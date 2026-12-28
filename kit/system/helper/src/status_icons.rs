@@ -13,7 +13,7 @@
 //!
 //! The value: `icons`, each with its `id` (a number, never given again), its `app`, and what the app
 //! says of it (status_icon.rs). One is told once it was read, or once it did not answer in time.
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::time::Duration;
 
 use futures_lite::{StreamExt, future};
@@ -247,9 +247,10 @@ struct Desk {
     icons: BTreeMap<u64, Icon>,
     last_id: u64,
     is_changed: bool,
-    /// Whose registrations are being looked into, and the names that went from the bus meanwhile.
+    /// Whose registrations are being looked into, and who has each name that changed hands meanwhile
+    /// (empty for nobody).
     asking: Vec<String>,
-    gone: HashSet<String>,
+    changed: HashMap<String, String>,
     connections: Spent,
     apps: Spent,
     /// The refusals said in the log: each once.
@@ -260,7 +261,7 @@ impl Desk {
     fn new(conn: Connection, ends: Sender<End>, group_of: GroupOf) -> Desk {
         let (connections, apps) = (Spent::new(MESSAGES), Spent::new(REGISTRATIONS));
         // (The first line says that there are none.)
-        Desk { conn, ends, group_of, has_name: false, icons: BTreeMap::new(), last_id: 0, is_changed: true, asking: Vec::new(), gone: HashSet::new(), connections, apps, said: BTreeSet::new() }
+        Desk { conn, ends, group_of, has_name: false, icons: BTreeMap::new(), last_id: 0, is_changed: true, asking: Vec::new(), changed: HashMap::new(), connections, apps, said: BTreeSet::new() }
     }
 
     fn line(&self) -> Json {
@@ -373,7 +374,7 @@ impl Desk {
         self.remove(|_, icon| icon.unique == name || icon.name == name && icon.unique != new).await;
         // (A name that is being asked about may be an icon's by the time the answer is here.)
         if !self.asking.is_empty() {
-            self.gone.insert(name);
+            self.changed.insert(name, new.to_string());
         }
     }
 
@@ -452,9 +453,9 @@ impl Desk {
         if let Some(at) = self.asking.iter().position(|caller| *caller == asked.caller) {
             self.asking.swap_remove(at);
         }
-        let is_gone = self.gone.contains(&asked.unique) || self.gone.contains(&asked.name);
+        let is_gone = [&asked.unique, &asked.name].into_iter().any(|name| self.changed.get(name).is_some_and(|owner| *owner != asked.unique));
         if self.asking.is_empty() {
-            self.gone.clear();
+            self.changed.clear();
         }
         let done = match owner {
             _ if is_gone => Err(NOBODY),

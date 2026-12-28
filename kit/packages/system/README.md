@@ -323,6 +323,23 @@ export const useBusyApps = controller(function useBusyApps(): BusyAppsController
 });
 ```
 
+### `statusIcons.items`
+
+For the desktop's bar alone (T2301): the icons that apps ask to have there, a list of `StatusIcon`, the oldest
+first. While it is watched, the session's apps are told that there is a place for them.
+
+| Field | |
+| --- | --- |
+| `id` | a number, never given again |
+| `appId` | the app's id, found from its sandbox. Name the icon by it |
+| `title` | what the app says of it: any words, another app's name included. Shown beside the app's name, never in its place |
+| `state` | `active`, `attention`, or `passive`: nothing to show now |
+| `picture` | its pixels, a square of at most 48, or `undefined` |
+
+`unknown` while another program has the name that apps look for: what runs is then not known, and nothing may be
+decided by it. `noService` on a Mac. What is read and what is bounded is in the
+[helper's README](../../system/README.md#statusicons).
+
 ### `apps.runs`, and `forceQuit`
 
 How each start of an app goes, and how it ended (T662), as the service manager says it: `runs`, those that
