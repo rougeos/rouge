@@ -13,6 +13,8 @@ rouge-test org.bluez.obex
 rouge-test org.gtk.GLib.PAC
 rouge-test Com.Rougeos.Test.Second
 rouge-test com.rougeos.test.*
+rouge-test com.rougeos.Store
+rouge-test com.rougeos.Beside
 rouge-test com.canonical.AppMenu
 as-file org.rouge.Test.*
 an-test org.rouge.Test
