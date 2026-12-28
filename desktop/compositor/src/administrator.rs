@@ -624,7 +624,7 @@ mod tests {
             let name = example["name"].as_str().unwrap();
             match serde_json::from_value(line.clone()).unwrap_or_else(|e| panic!("{name}: {e}")) {
                 Said::Question(Word::Ask(ask)) => {
-                    assert_eq!(ask.what == What::Else, name == "ask-a-setting-of-the-computer", "{name}");
+                    assert_eq!((ask.what == What::Else, ask.is_whole()), if name == "ask-a-setting-of-the-computer" { (true, false) } else { (false, true) }, "{name}");
                     assert_eq!(ask.by.len(), line["by"].as_array().unwrap().len(), "{name}");
                     assert_eq!(ask.by.iter().any(|p| p.own), name.ends_with("an-administrator-is-in-front"), "{name}");
                     assert_eq!((ask.more_people > 0, ask.more_by > 0), (line.get("more_people").is_some(), line.get("more_by").is_some()), "{name}");

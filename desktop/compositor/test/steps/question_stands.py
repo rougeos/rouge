@@ -1,0 +1,469 @@
+"""A question for an administrator stands (T2380; administrator.rs): over all of the desktop, with all of the
+person's input, until a yes, a no or whatever else ends it. Then the apps have their input again, and nothing is
+left of what was typed.
+
+The check is the account service, and also the program that draws the question: a green block, so that a picture
+says whether it is there and how dark what is behind it is."""
+import json
+import os
+import time
+
+SECONDS = (60, 0)  # an estimate
+LINES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "administrator-lines.jsonl")
+
+TAB, DOWN = 15, 108
+GREEN, BLOCK = (32, 192, 64), (300, 80)
+ON_IT, BESIDE = (100, 50), (700, 500)
+
+
+def step(hc, renderer, target, work):
+    rt = os.path.join(work, renderer + "-question-stands")
+    os.mkdir(rt, 0o700)
+    say = lambda ok, what: hc.check(bool(ok), f"{renderer}: {what} (T2380 stands)")
+    with open(LINES, encoding="utf-8") as f:
+        asks = [l["to_compositor"] for l in map(json.loads, f) if l.get("to_compositor", {}).get("say") == "ask"]
+    # What opens the lock, and what an administrator types here. (Of 12 characters, for `found_in`.)
+    right, secret = "vexqjypzwkbm", "kwzbmpyjqxev"
+    with hc.lock_draws(renderer, target, rt, "wayland-question-stands", right) as (c, born):
+        q = Question(hc, c, born, say)
+        q.service()
+        q.program()
+        drawing(hc, c, q, say, asks[0])
+        if renderer == "gles":
+            return
+        answers(hc, c, q, say, asks, secret)
+        presses(hc, c, q, say, asks, secret)
+        locks(hc, c, q, say, asks[0], right, secret)
+        endings(hc, c, q, say, asks[0], secret)
+        names(q, say, asks)
+        logged = c.logged()
+        found = [n for n in ("Marie", "Anna", "Café", secret[:6], secret[6:]) if n in logged]
+        say(not found, f"neither a name nor what was typed is in the log: {found}")
+
+
+class Question:
+    def __init__(self, hc, c, born, say):
+        self.hc, self.c, self.born, self.accounts = hc, c, born, c.accounts
+        self.numbers = iter(range(1, 1000))
+
+    # The service.
+
+    def service(self):
+        """One that has these words. (The compositor says version 1 to it. It asks all the same.)"""
+        a = self.accounts
+        a.stop()
+        a.knows, a.speaker = 2, None
+        a.start()
+        assert self.hc.wait_for(lambda: a.speaker and self.c.can_lock(), 10), "the service is not found"
+
+    def puts(self, **said):
+        self.accounts.speaker.sendall(json.dumps(said, ensure_ascii=False).encode() + b"\n")
+
+    def words(self):
+        """What the compositor said of questions."""
+        return [asks for _, asks in self.accounts.words if asks["op"] in ("asked", "confirm", "decline")]
+
+    def says(self, *want, within=3):
+        """That these are the last words, and none comes after them."""
+        self.hc.wait_for(lambda: self.words()[-len(want):] == list(want), within, 0.01)
+        time.sleep(0.05)
+        return self.words()[-len(want):] == list(want)
+
+    def ended(self, n, how="declined"):
+        self.puts(say="ended", question=n, how=how)
+
+    # The program.
+
+    def program(self):
+        """It starts, with both of its surfaces."""
+        self.d = self.born()
+        assert self.hc.wait_for(lambda: self.d.answers().get("stage"), 5, 0.02), "it is told nothing"
+        self.d.up()
+        self.d.p("layer question overlay 0 0 20c040 anchor=tlbr screen=0 argb")
+        self.d.p("layer-unmap question")
+        self.d.p("layer-map question %d %d 20c040 argb" % BLOCK)
+
+    def told(self):
+        return self.d.told().get("question") or {}
+
+    def until(self, **want):
+        """It answers until the question is told like that."""
+        is_so = lambda: self.d.answers() and all(self.told().get(k) == v for k, v in want.items())
+        return bool(self.hc.wait_for(is_so, 3, 0.02))
+
+    def state(self, what):
+        return self.hc.ask(self.c.ctl, {"cmd": "lock_state"})["question"][what]
+
+    # Both.
+
+    def puts_one(self, ask):
+        """Its number, once the program is told of it."""
+        n = next(self.numbers)
+        self.puts(**{**ask, "question": n})
+        assert self.hc.wait_for(lambda: self.told().get("number") == str(n), 3, 0.01), f"question {n} is not told: {self.d.told()}, {self.words()[-2:]}"
+        return n
+
+    def stands(self, ask):
+        """One that is seen, and has the keys."""
+        n = self.puts_one(ask)
+        assert self.until(number=str(n)) and self.says({"op": "asked", "question": n}), f"question {n} is not shown: {self.words()[-2:]}"
+        assert self.hc.wait_for(lambda: self.state("counts"), 3, 0.02), "no key counts"
+        return n
+
+    def types(self, text):
+        self.c.type(text)
+        return self.until(typed=len(text))
+
+    def click(self):
+        """On the block, which gets it."""
+        had = lambda: int(self.d.p("pointer").split()[3])
+        n = had()
+        for state in ("press", "release"):
+            self.hc.told_to(self.c.ctl, {"cmd": "test_button", "x": ON_IT[0], "y": ON_IT[1], "state": state})
+        assert self.hc.wait_for(lambda: had() == n + 2, 2), f"a click on it: {n} to {had()}"
+
+    def pixels(self, **of):
+        rows = self.c.look(**of)
+        w = self.window
+        return self.hc.pixel(rows, *ON_IT), self.hc.pixel(rows, *w)
+
+    def is_gone(self):
+        """The window has the keys and is as it was, and nothing of the question is there."""
+        self.d.answers()
+        n = self.c.keys()
+        self.hc.press(self.c.ctl, self.hc.KEYS["v"])
+        has_key = self.hc.wait_for(lambda: self.c.keys() == n + 1, 2)
+        is_red = self.hc.wait_for(lambda: self.hc.close(self.pixels()[1], (255, 0, 0)) and not self.hc.close(self.pixels()[0], GREEN), 2)
+        got = {"key": bool(has_key), "drawn": bool(is_red), "told": not self.told(), "stands": not self.state("stands"), "input": not self.state("input")}
+        return all(got.values()) or print(f"    it is not gone: {got}")
+
+    def is_wiped(self, secret):
+        return not self.hc.found_in(self.c.comp.pid, secret)
+
+
+def drawing(hc, c, q, say, ask):
+    c.click_window()
+    w = hc.window(c.ctl)
+    q.window = (w["x"] + 40, w["y"] + w["height"] - 40)
+    hc.told_to(c.ctl, {"cmd": "test_motion", "x": hc.SIZE[0] - 1, "y": hc.SIZE[1] - 1})
+    dimmed = lambda color: hc.close(color, (178, 0, 0), 3)
+    say(q.is_gone(), "with no question its block is not seen")
+
+    # Until its picture is here.
+    second = hc.ask(c.ctl, {"cmd": "test_screen_add", "width": 800, "height": 600})["output"]
+    n = c.keys()
+    number = q.puts_one(ask)
+    hc.press(c.ctl, hc.KEYS["v"])
+    has_key, (block, window) = c.keys() == n + 1, q.pixels()
+    say(has_key and hc.close(window, (255, 0, 0)) and not hc.close(block, GREEN) and not q.words(), f"until it is drawn the window has the keys, and nothing is dimmed: {has_key}, {block}, {window}")
+    people = [{**p, "own": p.get("own", False)} for p in ask["people"]]
+    by = [{**p, "own": p.get("own", False)} for p in ask["by"]]
+    main = hc.ask(c.ctl, {"cmd": "scale"})["outputs"][0]["name"]
+    want = {"number": str(number), "screen": main, "what": "restart", "thing": None, "people": people, "more": 0, "by": by, "moreBy": 0,
+            "chosen": 0, "typed": 0, "caps": False, "check": "ready", "until": None, "why": None}
+    say(q.told() == want, f"the program is told what it asks: {q.told()}")
+    q.d.answers()
+    ok = q.says({"op": "asked", "question": number})
+    # The first half second.
+    n = c.keys()
+    c.press = lambda *keys, **how: hc.press(c.ctl, *keys, **how)
+    c.press(hc.KEYS["v"], hc.ENTER, hc.ESCAPE)
+    was_early = not q.state("counts")
+    say(ok, f"once it is drawn it is said to be there: {q.words()}")
+    if was_early:
+        say(q.until(typed=0) and c.keys() == n and q.state("stands"), "in its first half second a key is nobody's, Return and Escape too")
+    else:
+        print("UNJUDGED the first half second was over before the keys were pressed", flush=True)
+    block, window = q.pixels()
+    say(hc.close(block, GREEN) and dimmed(window), f"it is over the desktop, which is dimmed: {block}, {window}")
+    empty = hc.pixel(c.look(), *BESIDE)
+    other = hc.pixel(c.look(output=second), *BESIDE)
+    say(hc.close(empty, other, 3) and not hc.close(hc.pixel(c.look(output=second), *ON_IT), GREEN), f"a second screen is dimmed the same, and has no block: {empty}, {other}")
+
+    # What comes later is under it.
+    assert hc.wait_for(lambda: q.state("counts"), 3), "no key counts"
+    n = c.keys()
+    c.menu("layer over overlay 0 0 ff00ff anchor=tlbr screen=0 keyboard=exclusive")
+    time.sleep(0.2)
+    c.type("we")
+    block, window = q.pixels()
+    entered = c.menu("keys")
+    say(hc.close(block, GREEN) and hc.close(window, (178, 0, 178), 3), f"a surface over the whole screen that comes now is behind it, and dimmed: {block}, {window}")
+    say(q.until(typed=2) and c.keys() == n and entered.startswith("keys 0"), f"and has no key, though it asks for all of them; nor has the window: {entered}, {c.keys() - n}")
+    c.menu("layer-destroy over")
+    hc.told_to(c.ctl, {"cmd": "test_motion", "x": ON_IT[0], "y": ON_IT[1]})
+    rows = c.look()
+    near = [hc.pixel(rows, x, y) for x in range(ON_IT[0], ON_IT[0] + 10) for y in range(ON_IT[1], ON_IT[1] + 14)]
+    say(any(not hc.close(p, GREEN, 40) for p in near), "the pointer is drawn over it")
+    hc.told_to(c.ctl, {"cmd": "test_motion", "x": hc.SIZE[0] - 1, "y": hc.SIZE[1] - 1})
+    c.press(hc.ESCAPE)
+    say(q.says({"op": "decline", "question": number, "why": "person"}) and q.is_gone(), f"Escape is no, and it goes at once: {q.words()[-1]}")
+    q.ended(number)
+    hc.told_to(c.ctl, {"cmd": "test_screen_remove", "output": second})
+
+
+def answers(hc, c, q, say, asks, secret):
+    a, ask = c.accounts, asks[0]
+    n, keys = q.stands(ask), c.keys()
+    ok = q.types(secret)
+    at = hc.found_in(c.comp.pid, secret)
+    say(ok and len(at) == 2, f"twelve characters are told as a number, and are in the memory once: {q.told().get('typed')}, {at}")
+    c.press(hc.CAPS)
+    ok = q.until(caps=True)
+    c.press(hc.CAPS)
+    say(ok and q.until(caps=False), "and Caps Lock is told")
+    c.press(hc.ENTER)
+    ok = q.until(check="checking", typed=12)
+    say(ok and a.approved == [({"op": "approve", "question": n, "by": 0, "length": 12}, secret.encode())] and q.is_wiped(secret), f"Return sends them, and nothing is left of them: {[l for l, _ in a.approved]}, {q.told()}")
+    c.type("v")
+    c.press(hc.ENTER)
+    time.sleep(0.1)
+    say(q.until(typed=12) and len(a.approved) == 1, "while they are checked no key counts")
+    now = time.clock_gettime(time.CLOCK_BOOTTIME)
+    q.puts(answer="wrong", question=n, seconds=30)
+    ok = q.until(check="wrong", typed=0)
+    say(ok and now + 30 <= q.told()["until"] <= now + 34, f"wrong, and until when to wait: {q.told()}")
+    for said, want in [({"answer": "early", "seconds": 9}, ("wait", None)), ({"answer": "busy"}, ("wait", None)), ({"answer": "unavailable", "reason": "memory"}, ("cannot", "memory"))]:
+        q.types("vex")
+        c.press(hc.ENTER)
+        ok = q.until(check="checking")
+        q.puts(**said, question=n)
+        say(ok and q.until(check=want[0], why=want[1], typed=0), f"{said}: {q.told()}")
+    ok = q.types("v")
+    say(ok and q.told()["check"] == "ready", f"and the next letter takes the sign away: {q.told()}")
+    text = json.dumps(q.d.lines())
+    say(secret[:4] not in text and c.keys() == keys and q.d.p("keys").startswith("keys 0 enter 0"), "no letter is in what the program is told, and neither it nor the window had a key")
+    came = a.came
+    c.press(hc.ENTER)
+    q.until(check="checking")
+    q.puts(answer="right", question=n)
+    say(q.says({"op": "confirm", "question": n}) and q.is_gone() and a.came == came, f"right: it is confirmed, and the desktop is back before the service says so: {q.words()[-1]}")
+    q.ended(n, "answered")
+
+    # Given up while its password is out.
+    q.stands(ask)
+    q.types(secret)
+    c.press(hc.ENTER)
+    q.until(check="checking")
+    said = len(q.words())
+    c.press(hc.ESCAPE)
+    ok = hc.wait_for(lambda: a.came == came + 1 and c.can_lock(), 5)
+    say(ok and q.is_gone() and len(q.words()) == said, f"Escape while it is checked ends the connection, and says nothing on the next: {q.words()[said:]}")
+
+    # The service ends it meanwhile.
+    n = q.stands(ask)
+    q.types(secret)
+    q.ended(n, "withdrawn")
+    say(hc.wait_for(lambda: not q.state("stands"), 2) and q.is_gone() and q.is_wiped(secret), "it goes as the service says that it has ended, with what was typed")
+    n = q.stands(ask)
+    q.types("vex")
+    c.press(hc.ENTER)
+    q.until(check="checking")
+    q.ended(n, "time")
+    ok = hc.wait_for(lambda: not q.state("stands"), 2) and q.is_gone()
+    m, sent, came = q.stands(ask), len(a.approved), a.came
+    q.types("we")
+    c.press(hc.ENTER)
+    time.sleep(0.2)
+    held = len(a.approved) == sent and q.told()["check"] == "ready"
+    q.puts(answer="right", question=n)
+    time.sleep(0.2)
+    say(ok and held and q.state("stands") and q.words()[-1] == {"op": "asked", "question": m} and a.came == came, f"an answer that comes after its question is for no other: {q.words()[-1]}")
+    c.press(hc.ENTER)
+    say(q.until(check="checking") and a.approved[-1][0]["question"] == m and a.approved[-1][1] == b"we", f"and then the next one's password is sent: {a.approved[-1][0]}")
+    q.puts(answer="unavailable", question=m, reason="over")
+    say(hc.wait_for(lambda: not q.state("stands"), 2) and q.is_gone(), "an answer that says that it is over takes it away")
+    q.ended(m, "time")
+
+
+def presses(hc, c, q, say, asks, secret):
+    """What the program says counts after a press that it was sent, and after a key that it was told."""
+    a = c.accounts
+    ask = next(ask for ask in asks if len(ask["by"]) > 1)
+    n = q.stands(ask)
+    q.types(secret)
+    sent, said = len(a.approved), len(q.words())
+    q.d.says({"submit": "now"}, {"by": 1}, {"answer": "no"})
+    time.sleep(0.3)
+    say(len(a.approved) == sent and len(q.words()) == said and q.told()["chosen"] == 0 and q.state("stands"), f"with no press it can say what it likes: {q.told()}")
+    before = c.win("pointer")
+    q.click()
+    say(c.win("pointer") == before, "a press on it is its own")
+    q.d.says({"by": 1}, {"submit": "now"})
+    say(q.until(chosen=1, typed=0) and q.is_wiped(secret) and len(a.approved) == sent, f"after one it may choose another administrator, and nothing more; what was typed is not for them: {q.told()}")
+    q.click()
+    q.d.says({"by": len(ask["by"])})
+    time.sleep(0.1)
+    say(q.until(chosen=1), "one that is not in the list is none")
+    q.types("vex")
+    q.click()
+    q.d.says({"submit": "now"})
+    ok = q.until(check="checking")
+    say(ok and a.approved[-1] == ({"op": "approve", "question": n, "by": 1, "length": 3}, b"vex"), f"and Return is asked for: {a.approved[-1][0]}")
+    q.puts(answer="wrong", question=n, seconds=0)
+    q.until(check="wrong")
+    q.click()
+    changes = lambda: [asks for _, asks in a.words if asks["op"] == "change"]
+    q.d.says({"choose": "marie"})
+    q.click()
+    q.d.says({"start": "restart"})
+    time.sleep(0.2)
+    say(not changes() and q.state("stands"), f"the words for the locked screen do nothing here: {changes()}")
+    # Beside it.
+    before = c.win("pointer")
+    for state in ("press", "release"):
+        hc.told_to(c.ctl, {"cmd": "test_button", "x": q.window[0], "y": q.window[1], "state": state})
+    say(c.win("pointer") == before and q.state("stands"), "a press beside it does nothing, and the window has none")
+
+    # By the keys.
+    lines = lambda: [l for l in q.d.lines() if "key" in l or "bar" in l or "menu" in l]
+    had, sent = len(lines()), len(a.approved)
+    q.types("vex")
+    c.press(TAB, DOWN, hc.ENTER)
+    ok = hc.wait_for(lambda: q.d.answers() and len(lines()) - had >= 3, 2, 0.02)
+    say(ok and lines()[had:] == [{"key": "tab"}, {"key": "down"}, {"key": "return"}] and len(a.approved) == sent, f"Tab leaves the field, and Return is then for what it is on: {lines()[had:]}")
+    q.d.says({"submit": "now"})
+    say(q.until(check="checking") and len(a.approved) == sent + 1, "which may be the button")
+    q.puts(answer="wrong", question=n, seconds=0)
+    q.until(check="wrong")
+    q.click()
+    q.d.says({"menu": "open"})
+    hc.wait_for(lambda: c.program()["menu"], 2)
+    c.press(hc.ESCAPE)
+    say(hc.wait_for(lambda: not c.program()["menu"], 2) and q.state("stands"), "Escape closes its menu first")
+    q.click()
+    q.d.says({"answer": "no"})
+    say(q.says({"op": "decline", "question": n, "why": "person"}) and q.is_gone(), f"a press on Cancel is no: {q.words()[-1]}")
+    q.ended(n)
+
+
+def locks(hc, c, q, say, ask, right, secret):
+    a = c.accounts
+    event = lambda what: hc.told_to(c.ctl, {"cmd": "test_lock", "event": what})
+    by_key = lambda: c.press(hc.KEYS["q"], held=(hc.CONTROL, hc.SUPER))
+
+    def is_locked():
+        return bool(hc.wait_for(lambda: q.d.answers().get("stage") == "locked", 5, 0.02)) and not q.told()
+
+    def opens():
+        c.press(hc.ESCAPE)
+        c.type(right)
+        c.press(hc.ENTER)
+        return bool(hc.wait_for(lambda: q.d.answers().get("stage") == "open", 5, 0.02))
+
+    def away():
+        event("away")
+        event("front")
+
+    for what, does in [("the key that locks", by_key), ("another session in front", away), ("a sleep", lambda: event("sleep"))]:
+        n = q.stands(ask)
+        q.types(secret)
+        does()
+        ok = q.says({"op": "decline", "question": n, "why": "locked"})
+        got = ok, is_locked(), q.is_wiped(secret), q.d.told()["typed"]
+        say(got == (True, True, True, 0), f"{what}: it goes, the screen is locked, and what was typed is not the lock's: {got}")
+        q.ended(n, "locked")
+        say(opens() and q.is_gone(), f"and the lock's own password opens it, with the window as it was: {c.stage()}")
+
+    # With its password out.
+    n, came, asked = q.stands(ask), a.came, len(a.asked)
+    q.types(secret)
+    c.press(hc.ENTER)
+    q.until(check="checking")
+    by_key()
+    ok = is_locked() and hc.wait_for(lambda: a.came == came + 1, 5)
+    say(ok and opens() and a.asked[asked:] == [right.encode()], f"locked while it is checked: its connection ends, and the next password is the lock's: {a.came - came}, {c.stage()}")
+    # And for a question that is over by then.
+    n, came = q.stands(ask), a.came
+    q.types("vex")
+    c.press(hc.ENTER)
+    q.until(check="checking")
+    q.ended(n, "time")
+    hc.wait_for(lambda: not q.state("stands"), 2)
+    by_key()
+    ok = is_locked() and hc.wait_for(lambda: a.came == came + 1, 5)
+    say(ok and opens(), f"the same for an answer that is still to come: {a.came - came}, {c.stage()}")
+    # One that is put while it is locked.
+    by_key()
+    assert is_locked(), "it is not locked"
+    n = next(q.numbers)
+    q.puts(**{**ask, "question": n})
+    say(q.says({"op": "decline", "question": n, "why": "cannot"}) and c.stage() == "locked", f"put while it is locked it is declined: {q.words()[-1]}")
+    q.ended(n, "not_shown")
+    assert opens(), "it is not open"
+
+
+def endings(hc, c, q, say, ask, secret):
+    a = c.accounts
+    # Its picture does not come.
+    n, keys, t0 = q.puts_one(ask), c.keys(), time.monotonic()
+    ok = q.says({"op": "decline", "question": n, "why": "cannot"})
+    took = time.monotonic() - t0
+    c.press(hc.KEYS["v"])
+    say(ok and took < 2 and c.keys() == keys + 1, f"a program that does not draw it: declined within the service's 2 s, and the window had the keys all the while: {took:.1f} s")
+    q.ended(n, "not_shown")
+    say(q.is_gone(), "and it goes on")
+
+    # It hangs.
+    n = q.stands(ask)
+    c.type("v")
+    ok = hc.wait_for(lambda: c.program()["late"], 3, 0.02)
+    keys = c.keys()
+    c.type("wex")
+    say(ok and c.keys() == keys and q.until(typed=1), f"a program that hangs: no key counts, and none is the window's: {q.told()}")
+    ok = hc.wait_for(lambda: q.state("counts"), 2)
+    c.type("vw")
+    say(ok and q.until(typed=3), f"it answers, and they do again: {q.told()}")
+    c.type("x")
+    ok = q.says({"op": "decline", "question": n, "why": "cannot"}, within=9)
+    say(ok, f"it hangs on: the program is ended, and the question with it: {q.words()[-1]}")
+    q.program()
+    say(q.is_gone(), "the window has the keys")
+    q.ended(n, "not_shown")
+
+    # Its surface goes, and its screen.
+    n = q.stands(ask)
+    q.types(secret)
+    q.d.p("layer-unmap question")
+    say(q.says({"op": "decline", "question": n, "why": "cannot"}) and q.is_gone() and q.is_wiped(secret), f"its picture is taken away: {q.words()[-1]}")
+    q.d.p("layer-map question %d %d 20c040 argb" % BLOCK)
+    q.ended(n, "not_shown")
+
+    # The service goes.
+    q.stands(ask)
+    q.types(secret)
+    said = len(q.words())
+    a.stop()
+    say(hc.wait_for(lambda: not q.state("stands"), 2) and q.is_gone() and q.is_wiped(secret), "the service goes, and the question with it")
+    q.service()
+    time.sleep(0.2)
+    n = len(q.words())
+    say(n == said and q.stands(ask), f"nothing is said of it to the next one, which may ask: {q.words()[said:n]}")
+    c.press(hc.ESCAPE)
+    q.ended(int(q.words()[-1]["question"]))
+
+
+def names(q, say, asks):
+    """A question that cannot be said as it is, is not said."""
+    a = asks[0]
+    person = lambda **p: {"name": "Paul", "user": "paul", **p}
+    bad = {
+        "nobody who can say yes": {**a, "by": []},
+        "no name": {**a, "by": [person(name="")]},
+        "a name of 65 letters": {**a, "by": [person(name="a" * 65)]},
+        "a name with a line's end": {**a, "people": [person(name="Paul\nAnna")]},
+        "a name that turns the rest round": {**a, "people": [person(name="Paul\u202e")]},
+        "a sign-in name that is none": {**a, "by": [person(user="../paul")]},
+        "a network with no name": {k: v for k, v in {**a, "what": "forget_network"}.items() if k != "thing"},
+        "eleven who can say yes": {**a, "by": [person()] * 11},
+        "a kind that is not known": {**a, "what": "set_the_time"},
+    }
+    got = []
+    for what, ask in bad.items():
+        n = next(q.numbers)
+        q.puts(**{**ask, "question": n})
+        t0 = time.monotonic()
+        if not q.says({"op": "decline", "question": n, "why": "cannot"}) or time.monotonic() - t0 > 1:
+            got.append(what)
+        q.ended(n, "not_shown")
+    say(not got, f"what cannot be said is declined at once: not {got}")

@@ -767,11 +767,22 @@ shares no build with the renderer.
     connection ends with it, so nothing that comes late has a way in.
 - **The question for an administrator** (T2380; `src/administrator.rs`): a restart with somebody else signed in,
   another person's network or device forgotten, one's own app data shown. The account service puts it to the
-  compositor in front, on the connection of the check, and will have the password for it from there. So far there are
-  only the words, and what follows from each: nothing can show a question, so the service is told that the words are not
-  known (`people`, version 1), and one that comes all the same is declined.
+  compositor in front, on the connection of the check, and has the password for it from there. The service is still
+  told that the words are not known (`people`, version 1), so that it puts none.
   - Each has a number. An answer that has one is never taken for the lock's.
   - `test/administrator-lines.jsonl` has every line and whole conversations. It is the base system's own, for both halves.
+  - **It is over all of the desktop**, on the screen with the pointer, and everything behind it is dimmed, on each
+    screen. The program that draws the locked screen draws it, on a surface of its own (`src/lock_program.rs`).
+  - **It has the person's input as the lock has it** (`Comp::input_is_taken`), though the screen stays open: no app, no
+    typing method and no piece of the shell has a key, a press or a scroll meanwhile. The keys for the volume and the
+    light work, and so do the one that locks and those for another terminal.
+  - **What is typed is in the lock's one block** (`src/password.rs`), for that question and that administrator alone. The
+    program that draws is told how many characters there are, and no other.
+  - **Keys and presses count half a second after it is on the screen.** No picture of it within 1.5 s, and it is declined.
+  - **It goes at once** at a lock, a sleep, another session in front, or as its picture, its screen or its connection
+    goes. The apps have their input again, and nothing is left of what was typed. A password that is being checked is
+    given up with its connection.
+  - A name that is empty, longer than 64 characters or has control characters makes it one that is not shown.
 - **Nobody at the screen** (T2205; `src/unused.rs`). The person's time is `lockAfter` in
   `~/config/desktop/screen.json` (30 to 86400 seconds, or `"never"`; not there, and anything else, is
   600), followed while the compositor runs.
@@ -1959,6 +1970,8 @@ What a client can and cannot do today:
   app's window handle (T664) are kept from it. Nothing privileged is
   exposed: no screen capture (screencopy, image copy), no virtual keyboard or pointer, no input
   injection, no output management, no session lock.
+  A capture that is added later (T065) gets the desktop without a question for an administrator, and not dimmed: that
+  is a step of its own over the finished picture (`asked`, `src/render.rs`), and is left out for it.
 - **Connections and descriptors** (T609, `src/clients.rs`). At its start the compositor raises its
   soft limit on open descriptors to its hard limit, 32,768 at most; what it starts gets the
   limit it had itself. A process has at most 128 connections through the Wayland socket, and an app in a

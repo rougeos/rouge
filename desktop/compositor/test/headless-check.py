@@ -26456,7 +26456,8 @@ class Accounts:
     administrator (administrator-lines.jsonl), of that version, and says so; with `others`
     that it can bring another person forward. `words` has what the compositor said of
     them, each with its connection; `say` says one, on the connection that said `people`
-    last. `greets` is said right after each `people`."""
+    last. `greets` is said right after each `people`. `approved` has each password for a
+    question, after its line: the test answers it, or does not."""
 
     ARRIVE, TURN = 10, 10  # check.rs, turns.rs
     READY = b'{"answer":"ready"}\n'
@@ -26471,7 +26472,7 @@ class Accounts:
         self.admits, self.takes, self.says, self.first = True, 0.0, "its answer", self.READY
         self.ready, self.turn = threading.Event(), threading.Lock()
         self.ready.set()
-        self.came, self.asked, self.answered, self.conns = 0, [], [], []
+        self.came, self.asked, self.answered, self.conns, self.approved = 0, [], [], [], []
         self.start()
 
     def start(self):
@@ -26551,6 +26552,9 @@ class Accounts:
                     self.speaker = s
                     if self.greets:
                         self.say(**self.greets)
+                return True
+            if self.knows and asks["op"] == "approve":
+                self.approved.append((asks, read(asks["length"])))
                 return True
             n = asks["length"] if asks["op"] == ("check" if self.people is None else "signin") else 0
         except (ValueError, KeyError, TypeError):
