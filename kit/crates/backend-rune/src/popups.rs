@@ -460,7 +460,8 @@ pub(crate) fn bind_shell(slot: Slot, overlay: &OverlayHandle<Host>) {
 /// Whether `o` opens in a popup: an overlay placed against a node or a point (a context menu)
 /// that lets the pointer in, while the switch is on and the window has a popup host.
 pub(crate) fn wants(o: &Overlay) -> bool {
-    enabled() && (o.anchor.is_some() || o.at.is_some()) && !o.passive && now().state.borrow().host.is_some()
+    // One that stays inside a part of the window is the window's own to draw.
+    enabled() && (o.anchor.is_some() || o.at.is_some()) && !o.passive && o.within.is_none() && now().state.borrow().host.is_some()
 }
 
 /// Before the view builds the tree. What it asks for is not gathered from scratch: a subtree the

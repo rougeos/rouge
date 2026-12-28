@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-28T11:11Z
+updated: 2026-12-28T11:56Z
 parent: T193
 ---
 
@@ -63,3 +63,8 @@ The interface file and its examples come first. Kit reads them before anything i
 - 2026-12-28T11:11Z Tests and page before the merge: BS2 and BS6 are image rows now and the sleep case is part of BS7.
   - On a local VM, BS2, BS6 and BS12 were each seen red with their fault; the other rows have not been.
   - Waiting on the Mac's build lock (over 15 minutes) to rebuild the unaltered service for a last full run.
+- 2026-12-28T11:22Z Pushed 3bcd23a01 with [image] [integrity:BS1]: run 52284418750.
+  - The VM is stopped and deleted.
+- 2026-12-28T11:54Z Run 52284418750 at 3bcd23a01 is green: BS1-BS4 and BS6-BS12, the sleep case included.
+  - Ready for the coordinator to merge. Who may forget a device is being written on top, not pushed yet.
+- 2026-12-28T11:56Z The service is read with its image run (eleven rows, all as wanted) and goes into the eighteenth joint branch at 3bcd23a01. Next on top: who paired a device, and who may remove it (D465).

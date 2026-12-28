@@ -123,8 +123,6 @@ Numbers are given out in ranges, so that two coordinators never take the same on
 | Q542 | Should Files reopen a previously used volume automatically after USB power loss during sleep? | owner | [Files](16-files-app.md#external-disks) (T2036) | D456 requires a first click per person for now. Try that on an installed system. Q402 covers requests by apps and agents and access on reconnection. |
 | Q543 | Which Arc workflows should Cosmos keep? Should a Favorite return to its live tab, and can different tab sets share a profile? | owner | [Cosmos](17-first-party-apps.md#cosmos) (T2058, T2059, T2064) | D555 sets the controls for the design round. Compare the behavior before choosing the defaults. |
 | Q544 | Start a fresh adapter worker for each operation or keep one warm for a single caller and source until idle? | owner | [Adapter access](adapter-access.md) (T2081, Q209) | D260 settles account ownership. Both alternatives propose fresh permission checks and a new channel on each attempt. |
-| Q545 | When Files cannot use the reserved window store, should a new window open temporarily, offer a choice or wait for Retry? | owner | [Files](16-files-app.md#window-state) (T1207) | D554 reserves space. This covers first allocation and contention. Keep an explicit Restore separate. |
-| Q546 | Which computers should run the first USB writer for PCs? | owner | [Bootable USB](17-first-party-apps.md#bootable-usb) (T745, T2182) | Windows, Linux and macOS are candidate hosts. D511 covers the app and D428 covers the installer that starts on the PC. |
 
 ## Resolved without a decision
 
@@ -577,3 +575,5 @@ Questions that were answered by a finding, not by a choice.
 | D558 | [Share up to 100 MB of Files thumbnails per account](../decisions/D558-files-thumbnail-budget.md). Resolves Q539 (T1742) and refines D533. | 2026-12-27 | Owner |
 | D559 | [Offer once to reopen windows after a confirmed Files crash](../decisions/D559-files-crash-recovery.md). Resolves Q540 (T1678). | 2026-12-27 | Owner |
 | D560 | [Start a rename with the name shown in Files](../decisions/D560-files-rename-visible-name.md). Show extensions to distinguish matching names and offer to replace or keep the original extension (T634). Refines D527. | 2026-12-28 | Owner |
+| D561 | [Offer a temporary Files window or Retry](../decisions/D561-files-temporary-window.md) if the window database is full or busy. No ongoing notice in the temporary window (Q545, T1207). Refines D554. | 2026-12-28 | Owner |
+| D562 | [Prepare a PC installer on Windows, Linux and macOS](../decisions/D562-usb-writer-hosts.md) in the first version of the USB app (Q546, T745). Refines D511. | 2026-12-28 | Owner |
