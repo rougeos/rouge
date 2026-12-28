@@ -4,7 +4,7 @@ import os
 import socket
 import time
 
-SECONDS = (35, 40)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (15, 15)  # pixman and gles on a hosted runner, as the check prints them
 
 # The kernel's numbers.
 ESC, TAB, SHIFT, GRAVE, DOT, ALT, SPACE, LEFT, RIGHT, META = 1, 15, 42, 41, 52, 56, 57, 105, 106, 125

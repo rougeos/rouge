@@ -2,7 +2,7 @@
 import os
 import time
 
-SECONDS = (20, 22)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (19, 19)  # pixman and gles on a hosted runner, as the check prints them
 
 ESC, TAB, C, V, META = 1, 15, 46, 47, 125
 
