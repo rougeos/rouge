@@ -35,7 +35,7 @@ MARIE, ADA, TOM = ({"name": n, "user": n.split()[0].lower()} for n in ("Marie Co
 
 
 class Accounts:
-    """The account service's socket: `heard` has what was said on it, a password as its own."""
+    """The account service's socket: `heard` has what was said on it, a password as its own. The lock's is right."""
 
     def __init__(self, path):
         self.heard, self.passwords, self.number, self.line = [], [], 8123456789, None
@@ -58,6 +58,8 @@ class Accounts:
                 word = json.loads(line)
                 if "length" in word:
                     self.passwords.append(told.read(word["length"]))
+                    if "question" not in word:
+                        s.sendall(b'{"answer":"right"}\n')
                 self.heard.append(word)
 
     def say(self, **word):
@@ -110,7 +112,7 @@ def run(work):
         f.write(f"command = /bin/sh {script}\nlock = yes\n")
     accounts = Accounts(os.path.join(work, "accounts"))
     env = {"USER": "ada", "KIT_LANG": "en", "ROUGE_COMPOSITOR_TEST_CHECK": os.path.join(work, "accounts")}
-    comp, log, log_path, ctl = start(1, work, "question", "/bin/true", env, (W, H), more=("--shell-folders", folder))
+    comp, log, log_path, ctl = start(1, work, "question", "/bin/true", env, (W, H), more=("--shell-folders", folder, "--start", "locked"))
 
     def told(**order):
         answer = ask(ctl, order)
@@ -190,6 +192,12 @@ def run(work):
         if not wait_for(lambda: os.path.exists(ctl), 15) or not wait_for(is_drawn, SOON) or not wait_for(lambda: accounts.line, SOON):
             check("question.start", False, {"log": open(log_path, errors="replace").read()[-1500:]})
             return
+        # (One that starts open has no password, and is asked nothing.)
+        keys("v", "w", "return")
+        if not wait_for(lambda: told(cmd="lock_state")["lock"]["stage"] == "open" and is_drawn(), SOON):
+            check("question.opens", False, told(cmd="lock_state"))
+            return
+        accounts.passwords.clear()
 
         began = time.monotonic()
         accounts.puts(**restart)

@@ -216,8 +216,10 @@ const readAs = (name: string): string => name.normalize("NFKC").replace(/\p{DI}/
 
 /** Which of these names is read as another of them. */
 function sharedOf(people: readonly { readonly name: string }[]): readonly boolean[] {
+  const names = new Map<string, number>();
   const read = people.map(p => readAs(p.name));
-  return read.map((name, i) => read.some((other, j) => other === name && i !== j));
+  read.forEach(name => names.set(name, (names.get(name) ?? 0) + 1));
+  return read.map(name => names.get(name)! > 1);
 }
 
 function personOf(v: unknown): SignInPerson | undefined {

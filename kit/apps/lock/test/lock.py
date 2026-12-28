@@ -738,7 +738,7 @@ def run(work, built):
         wait_for(lambda: program()["shown"] == 1, SOON, 0.005)
         check("lock.a-display-that-comes-at-its-start", *another_display("second-at-start"))
 
-        # An error that nothing catches, planted where the line for Caps Lock is made.
+        # An error that nothing catches, planted where the line for Caps Lock is made (and a question's own).
         places = re.findall(f"([\"`]){MESSAGE}\\1", built)
         for how, error in (("a-render", '(()=>{throw Error("planted")})()'), ("a-timer", f'(setTimeout(()=>{{throw Error("planted")}},100),"{MESSAGE}")')):
             if lock()["stage"] == "open":
@@ -756,7 +756,7 @@ def run(work, built):
                 f.write(built)
             told(cmd="test_key", code=CAPS)
             back = wait_for(is_seen, SOON)
-            check(f"lock.an-error-in-{how}-ends-it", len(places) == 1 and bool(faulty) and bool(ended) and bool(back), {"places": len(places), "began": bool(faulty), "ended": bool(ended), "back": bool(back)})
+            check(f"lock.an-error-in-{how}-ends-it", bool(places) and bool(faulty) and bool(ended) and bool(back), {"places": len(places), "began": bool(faulty), "ended": bool(ended), "back": bool(back)})
 
         # Nothing of the lock is in the log but that it was locked and opened.
         said = open(log_path, errors="replace").read()

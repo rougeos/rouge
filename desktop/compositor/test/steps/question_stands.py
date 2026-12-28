@@ -59,7 +59,7 @@ class Question:
         """One that has these words. (The compositor says version 1 to it. It asks all the same.)"""
         a = self.accounts
         a.stop()
-        a.knows, a.speaker = 2, None
+        a.knows, a.others, a.speaker = 2, True, None
         a.start()
         assert self.hc.wait_for(lambda: a.speaker and self.c.can_lock(), 10), "the service is not found"
 
@@ -224,7 +224,7 @@ def answers(hc, c, q, say, asks, secret):
     c.press(hc.CAPS)
     say(ok and q.until(caps=False), "and Caps Lock is told")
     c.press(hc.ENTER)
-    ok = q.until(check="checking", typed=12)
+    ok = q.until(check="checking", typed=12) and hc.wait_for(lambda: a.approved, 2, 0.01)
     say(ok and a.approved == [({"op": "approve", "question": n, "by": 0, "length": 12}, secret.encode())] and q.is_wiped(secret), f"Return sends them, and nothing is left of them: {[l for l, _ in a.approved]}, {q.told()}")
     c.type("v")
     c.press(hc.ENTER)
@@ -311,7 +311,7 @@ def presses(hc, c, q, say, asks, secret):
     q.types("vex")
     q.click()
     q.d.says({"submit": "now"})
-    ok = q.until(check="checking")
+    ok = q.until(check="checking") and hc.wait_for(lambda: len(a.approved) > sent, 2, 0.01)
     say(ok and a.approved[-1] == ({"op": "approve", "question": n, "by": 1, "length": 3}, b"vex"), f"and Return is asked for: {a.approved[-1][0]}")
     q.puts(answer="wrong", question=n, seconds=0)
     q.until(check="wrong")
