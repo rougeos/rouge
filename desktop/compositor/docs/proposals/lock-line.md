@@ -55,7 +55,7 @@ At the sign-in screen, and only there, a state has four more (T2326):
 | Word | Meaning |
 | --- | --- |
 | `people` | Everyone with an account, in the list's order: `user` (the sign-in name), `name` (the full name, or null), `state` as the account service says it (`active`: signed in; `closing`: just being signed out), `unsaved` (the last sign-out could not save everything) |
-| `chosen` | The `user` whose password the field takes. Null: nobody, and then there is no field. There is none either while everyone is `closing`, but for a sign-in that runs |
+| `chosen` | The `user` whose password the field takes. Null: nobody, and then there is no field: there is nobody at all, or who was picked on the screen before is not in the list yet. There is none either while everyone is `closing`, but for a sign-in that runs |
 | `step` | Of a sign-in that runs, once the service has said it: `checking`, `starting` (the password was right, the desktop starts), `showing`. Else null |
 | `why` | Of a sign-in too. Beside `cannot` and `wait`, where there is a reason: the service's (`memory`, `space`, `closing`, `image`, `repair`, `account`, `error`, `request`), or `desktop` for one that did not start. Else null |
 

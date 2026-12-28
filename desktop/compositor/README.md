@@ -719,7 +719,7 @@ shares no build with the renderer.
     names and a socket, asks nobody who can sign in, and is not locked, as nothing could open it (T2432).
   - **Who is chosen** is known to the compositor alone: whoever signed in last, or else the first of the list. Left and
     Right choose the one before or after, while nothing is typed, and Escape the one it began with. Where the chosen
-    person leaves the list, what was typed goes and nobody is chosen until the next arrow.
+    person leaves the list, what was typed goes, and the next one is chosen, or else the one before (T2472).
   - **There is a field** only where somebody can sign in: somebody is chosen, and at least one person is not just being
     signed out. Else the padlock stands alone and what is typed is not kept. A service that goes later leaves the
     field, with its sign.
@@ -764,8 +764,8 @@ shares no build with the renderer.
     session where neither comes. What could not be said is said on the next connection, but only while it is true.
   - **A screen that comes back without being picked has no field and takes no key** before a press on it, or Escape: the
     rest of a password typed for somebody else never lands there. The sign-in screen waits up to 2 s to hear who was
-    picked. If that is somebody who is not in its list yet, nobody is chosen until they are. In front it takes keys only
-    once the picture with who was picked is seen.
+    picked. If that is somebody who is not in its list yet, nobody is chosen until they are, or an arrow or the service
+    chooses. In front it takes keys only once the picture with who was picked is seen.
   - **The person asks for somebody else**, where the service says that it can bring them (`others`): by a press on the
     program that draws the locked screen, or, where the cover is seen instead, on a sign under its field (also Tab and
     Return). The pointer is drawn on the cover then. At the sign-in screen it is Return, for somebody who is signed in:

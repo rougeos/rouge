@@ -5,7 +5,8 @@ account service and that a choice of the program's counts only after a press; th
 
 - while it is not there yet, stopped, or killed, the cover is seen and a sign-in works by the keys alone;
 - with nobody to sign in: no person, no field, no pictures; with one: their picture and the field, no row;
-  and with one who is not chosen, as the chosen one's account has gone: a small picture to press;
+- the account that is shown goes, with something typed: the next one is there with an empty field, and what is typed
+  then is theirs (T2472);
 - with several: a picture each, in order, the chosen one ringed; and beyond five, four of them, the chosen one
   among them, and how many more there are;
 - each step of a sign-in and each reason for one that came to nothing has its sentence, also a reason that
@@ -308,7 +309,8 @@ def run(work):
         if not wait_for(lambda: os.path.exists(ctl), 15):
             check("sign-in.start", False, {"log": open(log_path, errors="replace").read()[-1500:]})
             return
-        accounts.people = [someone(ANN)]
+        # (Who signed in last has gone.)
+        accounts.people, accounts.last = [someone(ANN)], TOM
         time.sleep(1.5)
         cover = is_cover(picture("not-there-yet"))
         asked = tries()
@@ -322,15 +324,8 @@ def run(work):
         check("sign-in.nobody-has-no-field", bool(came) and ok and find(inspect.tree(), "lock-controls") is not None, saw)
         picture("nobody")
 
-        # One. (The chosen one had gone, so nobody is: greet.rs.)
+        # One.
         accounts.people = [someone(ANN)]
-        ok, saw = says(field=None, person=[], row=["Annwyl Ordinary"], chosen=[])
-        picture("one-not-chosen")
-        check("sign-in.the-one-who-is-left-can-be-pressed", ok, saw)
-        if ok:
-            press(f"lock-other-{ANN}")
-        else:
-            keys(RIGHT)
         ok, saw = says(field="Password for Annwyl Ordinary", person=["AO", "Annwyl Ordinary"], row=[], line="")
         check("sign-in.one-person-has-no-row", ok and not is_cover(picture("one")), saw)
         empty = dots()
@@ -416,6 +411,24 @@ def run(work):
         check("sign-in.the-line-of-the-one-before-goes-at-once", gone[0] and note.get("somebody goes") is True and note["else goes"] == [], note)
         keys(LEFT, LEFT)
         says(chosen=[ANN], line="")
+
+        # The account that is shown goes, with something typed for it (T2472); and then the next one too.
+        keys(RIGHT)
+        says(chosen=[MEI])
+        typed("abc")
+        three = bool(wait_for(is_seen, 5, 0.01)) and dots()
+        accounts.people = [EVERYONE[0], EVERYONE[2]]
+        ok, saw = says(row=[row[0], TOM], chosen=[TOM], person=[TOM[0].upper(), TOM], field=f"Password for {TOM}", line="")
+        left = dots()
+        picture("one-has-gone")
+        asked = tries("q", {"answer": "wrong", "seconds": 0})
+        answered = says(line="Incorrect password. Try again.")[0]
+        accounts.people = EVERYONE[:1]
+        alone = says(row=[], person=["AO", "Annwyl Ordinary"], field="Password for Annwyl Ordinary", line="")
+        check("sign-in.one-who-goes-gives-way-to-the-next", ok and three > 18 and left < 6 and answered and asked == [(TOM, "q")] and alone[0],
+              {"says": saw, "dark in the field": [three, left], "asked for": [(u, len(p)) for u, p in asked], "and the last who is left": alone[1]})
+        accounts.people = EVERYONE
+        says(row=row, chosen=[ANN], line="")
 
         # A press on a person, with something typed; and presses that are on nobody.
         typed("ab")

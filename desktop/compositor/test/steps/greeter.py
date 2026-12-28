@@ -3,7 +3,7 @@ stand-in for the account service (`Accounts`, with people).
 
 Each of these is a fault that was put back and seen here:
 1. a field with nobody who could sign in;
-2. the next person put in the place of one who leaves the list;
+2. nobody put in the place of one who leaves the list, or what was typed for them kept (T2472);
 3. a choice that keeps what was typed;
 4. a try that is given up and whose connection stays;
 5. a try given up as the session it brings comes to the front;
@@ -181,36 +181,35 @@ def step(hc, renderer, target, work):
         say(whose(t) == (tom, "tt") and named(f"< {tom}  "), f"and it stops at the last: {whose(t)}")
         then((0, "wrong"))
 
-        # The chosen one goes from the list while a password is typed.
+        # The chosen one goes from the list while a password is typed (T2472): the next is there, or the one before.
         types("vexq")
         then((4, None))
         a.people = everyone[:2]
-        say(shows(None) and named("<  >"), f"the chosen person has no account any more: no field, and nobody in their place: {seen()}")
-        n = len(a.tries)
-        types("jyp")
-        keys(hc.ENTER)
-        time.sleep(0.3)
-        say(len(a.tries) == n and seen() is None, f"what is typed on goes into nobody's field: asked {len(a.tries) - n} times, {seen()}")
+        say(shows((0, None)) and named(f"< {mei}  "), f"the last of the list has no account any more: the one before is there, with an empty field: {seen()}")
+        t = tries("jyp")
+        say(whose(t) == (mei, "jyp"), f"what is typed from then on is theirs, and nothing of what was typed before: {whose(t)}")
+        then((0, "wrong"))
         heard = are(everyone)
-        say(heard and seen() is None, f"nor as they are back: {seen()}")
-        keys(LEFT)
-        say(shows((0, None)), f"an arrow chooses, and the field is empty: {seen()}")
+        say(heard and seen() == (0, "wrong") and named(f"< {mei} >"), f"and they stay as the other is back: {seen()}")
+        types("vex")
+        then((3, None))
+        a.people = [everyone[0], everyone[2]]
+        say(shows((0, None)) and named(f"< {tom}  "), f"one in the middle goes: the next is there: {seen()}")
         t = tries("z")
         say(whose(t) == (tom, "z"), f"with only what is typed since: {whose(t)}")
         then((0, "wrong"))
-        # (The list that had them back empties the field too. Here none comes in between.)
-        types("vexq")
-        then((4, None))
-        a.people = everyone[:2]
-        then(None)
-        keys(LEFT)
-        say(shows((0, None)), f"they go once more, and an arrow chooses at once: {seen()}")
+        types("vex")
+        then((3, None))
+        n, gone = len(a.tries), are([])
+        types("qj")
+        keys(hc.ENTER)
+        time.sleep(0.3)
+        say(gone and seen() is None and len(a.tries) == n, f"nobody is left: no field, and nothing typed goes anywhere: {seen()}, {len(a.tries) - n}")
+        back = are(everyone)
+        say(back and shows((0, None)) and named(f"< {tom}  "), f"and somebody again: as at the start, who signed in last: {seen()}")
         t = tries("y")
-        say(whose(t) == (mei, "y"), f"and what was typed before it is in nobody's try: {whose(t)}")
+        say(whose(t) == (tom, "y"), f"and what was typed before is in nobody's try: {whose(t)}")
         then((0, "wrong"))
-        heard = are(everyone)
-        keys(RIGHT)
-        say(heard and shows((0, None)), f"and back to them: {seen()}")
 
         # A sign that is not true any more goes.
         closing = lambda *who: [someone(u, "closing" if u in who else "inactive") for u in (ann, mei, tom)]
@@ -364,6 +363,7 @@ def step(hc, renderer, target, work):
             a.stop()
     program(hc, renderer, target, rt, say, right, everyone)
     setup(hc, renderer, target, rt)
+    last_is_gone(hc, renderer, target, rt, say, right, everyone)
 
 
 def setup(hc, renderer, target, rt):
@@ -402,6 +402,24 @@ def setup(hc, renderer, target, rt):
             hc.stop(comp, log)
         log.close()
         listener.close()
+        a.stop()
+
+
+def last_is_gone(hc, renderer, target, rt, say, right, everyone):
+    """A start where who signed in last has no account any more (T2472)."""
+    sock, name = os.path.join(rt, "accounts-3"), "wayland-greeter-4"
+    a = hc.Accounts(sock, right, everyone[:2])
+    a.last = everyone[2]["user"]
+    comp, ctl, _, log = hc.lock_start(renderer, target, rt, name, None, {"XDG_SESSION_CLASS": "greeter", "ROUGE_COMPOSITOR_TEST_CHECK": sock})
+    try:
+        seen = lambda: hc.field_seen(hc.png_rgba(hc.ask(ctl, {"cmd": "picture"})["png"])[2])
+        there = hc.wait_for(lambda: seen() == (0, None), 10, 0.03)
+        hc.press(ctl, *(hc.KEYS[c] for c in "vex"), hc.ENTER)
+        hc.wait_for(lambda: a.tries, 3, 0.01)
+        asked = [(t.user, t.raw.decode()) for t in a.tries]
+        say(there and asked == [(everyone[0]["user"], "vex")], f"a start where who signed in last has gone: the first of the list, with a field: {bool(there)}, {asked}")
+    finally:
+        hc.stop(comp, log)
         a.stop()
 
 
@@ -538,6 +556,10 @@ def program(hc, renderer, target, rt, say, right, everyone):
         a.starts = 0
         a.people = [dict(everyone[0], state="active", unsaved=True), everyone[2]]
         say(until(lambda t: t["people"] == a.people), f"a change of the list is told: {d.told()['people']}")
+        types("vex")
+        until(lambda t: t["typed"] == 3)
+        a.people = [everyone[2]]
+        say(until(lambda t: (t["people"], t["chosen"], t["typed"]) == (a.people, tom, 0)), f"the chosen one goes: the next is, with nothing typed (T2472): {of(d.told())}")
         text = json.dumps(d.lines()) + open(os.path.join(rt, "wayland-greeter-2.log"), errors="replace").read()
         say(right not in text and right[:6] not in text, "and never what is typed")
         left = hc.found_in(d.pid, right)
