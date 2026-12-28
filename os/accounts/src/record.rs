@@ -131,19 +131,31 @@ pub fn system_names_and_ids() -> &'static (Vec<String>, Vec<u32>) {
     S.get_or_init(|| {
         let mut names = Vec::new();
         let mut ids = Vec::new();
-        for f in ["/etc/passwd", "/etc/group", "/usr/lib/passwd", "/usr/lib/group"] {
-            for line in std::fs::read_to_string(f).unwrap_or_default().lines() {
-                let p: Vec<&str> = line.split(':').collect();
-                if p.len() >= 3 {
-                    names.push(p[0].to_string());
-                    if let Ok(n) = p[2].parse() {
-                        ids.push(n);
-                    }
+        for line in system_users_and_groups().lines() {
+            let p: Vec<&str> = line.split(':').collect();
+            if p.len() >= 3 {
+                names.push(p[0].to_string());
+                if let Ok(n) = p[2].parse() {
+                    ids.push(n);
                 }
             }
         }
         (names, ids)
     })
+}
+
+/// The lines of the image's passwd and group files.
+#[cfg(not(test))]
+fn system_users_and_groups() -> String {
+    let files = ["/etc/passwd", "/etc/group", "/usr/lib/passwd", "/usr/lib/group"];
+    files.map(|f| std::fs::read_to_string(f).unwrap_or_default()).join("\n")
+}
+
+/// In the unit tests, made-up ones: the computer that runs them has users of its
+/// own, with the numbers the tests give their accounts.
+#[cfg(test)]
+fn system_users_and_groups() -> String {
+    "root:x:0:0::/root:/bin/sh\ndaemon:x:2:2::/:\nnobody:x:65534:65534::/:\nheld:x:4000:4000::/:\nheldgroup:x:4001:\n".into()
 }
 
 /// A record names an ordinary account, whatever wrote it (security
@@ -460,6 +472,14 @@ pub fn sample(name: &str) -> Record {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_name_or_a_number_the_system_holds_is_no_accounts() {
+        assert_eq!(check_identity("ann", 1000, 1000), Ok(()));
+        for (name, uid, gid) in [("held", 1000, 1000), ("heldgroup", 1000, 1000), ("ann", 4000, 1000), ("ann", 1000, 4001)] {
+            assert!(check_identity(name, uid, gid).is_err(), "{name} {uid} {gid}");
+        }
+    }
 
     #[test]
     fn record_round_trip() {
