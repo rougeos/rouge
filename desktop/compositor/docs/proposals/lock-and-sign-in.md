@@ -240,8 +240,9 @@ always. At the sign-in screen (a session of class `greeter`) the padlock stands 
 sign in: before the service has been heard, with no account, and while everyone is just being signed out (T2326).
 Over the field there is the chosen person's sign-in name, in small letters of ours (it has only `a` to `z`, digits, `_`
 and `-`), with `<` and `>` where Left and Right choose somebody. The full name comes with the lock program. So one person
-is shown at a time ([several-people.md](several-people.md), section 3). On a session's cover a small sign beside the
-padlock asks for somebody else, by a press, or Tab and Return, where the account service can bring them (T2315).
+is shown at a time ([several-people.md](several-people.md), section 3). On a session's cover a small sign asks for
+somebody else, by a press, or Tab and Return, where the account service can bring them (T2315). It is centered, 24 points
+under the field, and keeps its place where there is no field.
 
 **Where the lock program puts the person and the field** (T1618, step 5 takes it over; the owner's choice of
 2026-12-26, [lock-screen.md](../../../../kit/design/lock-screen.md), section 4). At the bottom: the line under the field

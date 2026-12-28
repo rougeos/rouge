@@ -456,10 +456,10 @@ def alone(hc, rows):
 
 
 def cover(hc, renderer, target, rt, say):
-    """With no program that draws the locked screen: the sign beside the padlock."""
+    """With no program that draws the locked screen: the sign under the field."""
     right = "vexqjypzwkbm"
     env = {"ROUGE_COMPOSITOR_TEST_CHECK_MS": str(int(LIMIT_S * 1000))}
-    TAB, middle = 15, (hc.SIZE[0] // 2 + 64, hc.SIZE[1] // 2)  # lock.rs OTHERS_RIGHT, and half of OTHERS
+    TAB, middle = 15, (hc.SIZE[0] // 2, hc.SIZE[1] // 2 + hc.FIELD_DOWN + hc.FIELD[1] + 24 + 18)  # lock.rs OTHERS_DOWN, and half of OTHERS
     with hc.lock_with(renderer, target, rt, "wayland-between-cover", right, env) as c:
         a = c.accounts
         l = Line(hc, c.ctl, a)
@@ -511,8 +511,13 @@ def cover(hc, renderer, target, rt, say):
         say(sign_is(None) and not nothing and not has_pointer(), f"a service that brings nobody else forward: no sign on the cover, no pointer, and nothing asks: {sign()}, {nothing}")
         restarts(others=True)
         ok = sign_is("sign")
-        say(ok and has_pointer() and hc.padlock_seen(c.look()), f"one that does: a sign beside the padlock, and the pointer: {sign()}")
-        nothing = asked(lambda: click(200, 100), lambda: click(hc.SIZE[0] // 2, middle[1]), lambda: hc.press(c.ctl, hc.ENTER))
+        # Back in front with nobody who picked it there is no field, and the sign has its place all the same.
+        l.event("away")(), l.event("front")()
+        ok = c.shows(None) and sign_is("sign") and ok
+        hc.press(c.ctl, hc.ESCAPE)
+        ok = c.shows((0, None)) and sign_is("sign") and ok
+        say(ok and has_pointer() and hc.padlock_seen(c.look()), f"one that does: a sign under the field, and the pointer: {sign()}")
+        nothing = asked(lambda: click(200, 100), lambda: click(hc.SIZE[0] // 2, hc.SIZE[1] // 2), lambda: click(middle[0] - 30, middle[1]), lambda: click(middle[0], middle[1] - 30), lambda: hc.press(c.ctl, hc.ENTER))
         say(not nothing, f"a press beside it asks for nobody, nor does Return: {nothing}")
         c.type("ve")
         got = asked(lambda: click(*middle))

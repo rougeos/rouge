@@ -96,10 +96,10 @@ const GROUND: f64 = 0.12;
 /// And down to the top of the name over it, at the sign-in screen (letters.rs).
 const NAME_DOWN: f64 = 29.0;
 const MARK: f64 = 0.85;
-/// The sign for somebody else: its side, and from the middle of the screen to its left
-/// edge, at the height of the padlock's middle.
+/// The sign for somebody else: its side, and from the middle of the screen down to its
+/// top, 24 under the field, whether that is there or not.
 const OTHERS: f64 = 36.0;
-const OTHERS_RIGHT: f64 = 46.0;
+const OTHERS_DOWN: f64 = FIELD_DOWN + FIELD.1 + 24.0;
 /// A dot's radius, from the field's edge to the first, and from one to the next.
 /// As many are drawn as leave room for the sign.
 const DOT: f64 = 4.0;
@@ -395,8 +395,7 @@ enum Place {
     Nothing,
 }
 
-/// The sign for somebody else, beside the padlock (between.rs): whether Return is
-/// for it.
+/// The sign for somebody else, under the field (between.rs): whether Return is for it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Others {
     pub has_keys: bool,
@@ -439,8 +438,8 @@ impl CoverDraw<'_> {
     }
 
     /// The pictures on it, and where each is in a pass of `size`: the padlock in
-    /// its middle, under that the name and the password's field, and at its right the
-    /// sign for somebody else.
+    /// its middle, and under that the name, the password's field and the sign for
+    /// somebody else.
     pub fn pictures(&self, size: Size<i32, Physical>) -> impl Iterator<Item = (&MemoryRenderBuffer, Rectangle<i32, Physical>)> {
         let padlock = self.padlock.map(|(scale, buf)| {
             let n = pixels(SIDE, *scale);
@@ -452,10 +451,7 @@ impl CoverDraw<'_> {
         };
         let field = self.field.map(|((scale, _), buf)| (buf, under(FIELD, FIELD_DOWN, *scale)));
         let name = self.name.map(|((scale, text), buf)| (buf, under((letters::width(text), letters::HEIGHT), NAME_DOWN, *scale)));
-        let others = self.others.map(|((scale, _), buf)| {
-            let (n, right) = (pixels(OTHERS, *scale), pixels(OTHERS_RIGHT, *scale));
-            (buf, Rectangle::new(Point::from((size.w / 2 + right, (size.h - n) / 2)), (n, n).into()))
-        });
+        let others = self.others.map(|((scale, _), buf)| (buf, under((OTHERS, OTHERS), OTHERS_DOWN, *scale)));
         padlock.into_iter().chain(field).chain(name).chain(others)
     }
 }
@@ -1317,7 +1313,7 @@ fn others(scale: f64, shows: Others) -> MemoryRenderBuffer {
 
 /// Whether a point is on the sign for somebody else, on a screen of `size`; all in points.
 pub fn is_on_others(at: Point<f64, Logical>, size: Size<i32, Logical>) -> bool {
-    let (x, y) = (at.x - f64::from(size.w) / 2.0 - OTHERS_RIGHT, at.y - (f64::from(size.h) - OTHERS) / 2.0);
+    let (x, y) = (at.x - (f64::from(size.w) - OTHERS) / 2.0, at.y - f64::from(size.h) / 2.0 - OTHERS_DOWN);
     (0.0..OTHERS).contains(&x) && (0.0..OTHERS).contains(&y)
 }
 
@@ -1714,8 +1710,10 @@ mod tests {
     fn where_the_sign_for_somebody_else_is_pressed() {
         // As `CoverDraw::pictures` has it, on a screen of 800x600.
         let is = |x: f64, y: f64| is_on_others((x, y).into(), (800, 600).into());
-        assert!(is(446.0, 282.0) && is(464.0, 300.0) && is(481.9, 317.9));
-        assert!(!is(445.9, 300.0) && !is(482.0, 300.0) && !is(464.0, 281.9) && !is(464.0, 318.0) && !is(400.0, 300.0));
+        assert!(is(382.0, 416.0) && is(400.0, 434.0) && is(417.9, 451.9));
+        // Beside it, over and under it, and on the field and the padlock.
+        assert!(!is(381.9, 434.0) && !is(418.0, 434.0) && !is(400.0, 415.9) && !is(400.0, 452.0));
+        assert!(!is(400.0, 391.0) && !is(400.0, 300.0));
     }
 
     #[test]

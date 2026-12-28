@@ -653,7 +653,7 @@ shares no build with the renderer.
     rest of a password typed for somebody else never lands there. The sign-in screen waits up to 2 s to hear who was
     picked.
   - **The person asks for somebody else**, where the service says that it can bring them (`others`): by a press on the
-    program that draws the locked screen, or, where the cover is seen instead, on a sign beside its padlock (also Tab and
+    program that draws the locked screen, or, where the cover is seen instead, on a sign under its field (also Tab and
     Return). The pointer is drawn on the cover then. At the sign-in screen it is Return, for somebody who is signed in:
     they have no field there. A check that runs ends, what was typed goes, and until the other's screen is there no key counts but
     Escape. That gives the change up, and so do a sleep, 1 s without a first word, and 15 s without an end. The

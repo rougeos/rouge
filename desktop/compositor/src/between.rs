@@ -489,7 +489,7 @@ impl Comp {
         self.lock_field();
     }
 
-    /// Whether a session's cover has a sign for somebody else, beside the padlock (lock.rs). For where
+    /// Whether a session's cover has a sign for somebody else, under the field (lock.rs). For where
     /// no program draws the locked screen.
     pub fn between_has_sign(&self) -> bool {
         self.between.offers() && !self.lock.is_greeter && !self.between.changes()
