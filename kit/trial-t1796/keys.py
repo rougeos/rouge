@@ -428,7 +428,8 @@ def main():
             comp, rt, args.ctl = tk.start_compositor(args.compositor, work, 1)
             got = run(name, args, work)
         except Exception as e:  # noqa: BLE001
-            got = {"not-run": f"{type(e).__name__}: {e}"}
+            import traceback
+            got = {"not-run": f"{type(e).__name__}: {e}", "where": traceback.format_exc()[-900:], "windows": args.ctl.ask({"cmd": "windows"})["windows"] if comp else []}
         finally:
             if comp:
                 comp.send_signal(signal.SIGTERM)
