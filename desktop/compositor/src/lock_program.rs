@@ -26,9 +26,10 @@
 //!   on the screen, which is seen again before any new frame of its, never has an old time on it. Where
 //!   it did not come to rest, what it drew before is not shown after it.
 //! - **Its moves** are its own, inside its picture (`moves`: whether there is to be one): it is told the
-//!   stage, and what it draws says nothing of how much of the desktop is seen (lock_move.rs). While the screen is open, its picture at rest is the
-//!   first one of the move that locks it, half gone. So where the screen locks with no move, no picture
-//!   from before that is shown: the cover is, until it has drawn itself in place (`lock_program_in_place`).
+//!   stage, and what it draws says nothing of how much of the desktop is seen (lock_move.rs). While the
+//!   screen is open, its picture at rest is the first one of the move that locks it, grown and blurred. So
+//!   where the screen locks with no move, no picture from before that is shown: the cover is, until it has
+//!   drawn itself in place (`lock_program_in_place`).
 //! - **It is seen** (`LockProgram::shown`) while the cover is, as strong as that, once it has drawn a
 //!   state told since the screen was open last. Not while it is late, and not after Escape three
 //!   times in a row, until the next lock.
