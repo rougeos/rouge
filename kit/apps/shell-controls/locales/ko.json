@@ -317,7 +317,8 @@
       "where": [
         "src/bluetoothTile.tsx:48",
         "src/darkModeTile.tsx:32",
-        "src/doNotDisturbTile.tsx:30"
+        "src/doNotDisturbTile.tsx:30",
+        "src/soundTile.tsx:38"
       ],
       "state": "draft",
       "translation": "켬"
@@ -341,7 +342,7 @@
     "1dPuqti2": {
       "source": "Controls and Notifications",
       "where": [
-        "src/controlColumn.tsx:94"
+        "src/controlColumn.tsx:95"
       ],
       "state": "draft",
       "translation": "제어 및 알림"
@@ -349,7 +350,7 @@
     "JmlKErRc": {
       "source": "Quick Controls",
       "where": [
-        "src/controlColumn.tsx:95"
+        "src/controlColumn.tsx:96"
       ],
       "state": "draft",
       "translation": "빠른 제어"
@@ -426,18 +427,124 @@
     "r9_VLNpQ": {
       "source": "{$label}, {$status}",
       "where": [
-        "src/quickTile.tsx:237"
+        "src/quickTile.tsx:239"
       ],
       "state": "draft",
       "translation": "{$label}, {$status}"
     },
+    "_RvKRCPr": {
+      "source": "Unnamed Device",
+      "where": [
+        "src/soundMenu.ts:13"
+      ],
+      "state": "draft",
+      "translation": "이름 없는 기기"
+    },
+    "DqbwqcA7": {
+      "source": "Sound Status Not Available",
+      "where": [
+        "src/soundMenu.ts:27"
+      ],
+      "state": "draft",
+      "translation": "사운드 상태를 사용할 수 없음"
+    },
+    "WRO4DJbk": {
+      "source": "Couldn’t Switch to {$name}",
+      "where": [
+        "src/soundMenu.ts:32"
+      ],
+      "state": "draft",
+      "translation": "{$name}(으)로 전환할 수 없음"
+    },
+    "fx5vX_gZ": {
+      "source": "Sound",
+      "where": [
+        "src/soundMenu.ts:35",
+        "src/soundTile.tsx:42"
+      ],
+      "state": "draft",
+      "translation": "사운드"
+    },
+    "idNgGApC": {
+      "source": "No Volume Control",
+      "where": [
+        "src/soundMenu.ts:36"
+      ],
+      "state": "draft",
+      "translation": "음량 조절 불가"
+    },
     "_cF7Rs7l": {
       "source": "Volume",
       "where": [
+        "src/soundMenu.ts:36",
         "src/volumeBar.tsx:34"
       ],
       "state": "draft",
       "translation": "음량"
+    },
+    "gh06VDcP": {
+      "source": "Output",
+      "where": [
+        "src/soundMenu.ts:39"
+      ],
+      "state": "draft",
+      "translation": "출력"
+    },
+    "QjCdtikl": {
+      "source": "No Output Devices",
+      "where": [
+        "src/soundMenu.ts:39"
+      ],
+      "state": "draft",
+      "translation": "출력 기기 없음"
+    },
+    "XU5AOgQ5": {
+      "source": "Input",
+      "where": [
+        "src/soundMenu.ts:41"
+      ],
+      "state": "draft",
+      "translation": "입력"
+    },
+    "bBMVPw0Y": {
+      "source": "No Input Devices",
+      "where": [
+        "src/soundMenu.ts:41"
+      ],
+      "state": "draft",
+      "translation": "입력 기기 없음"
+    },
+    "VHwky7LX": {
+      "source": "Sound Settings…",
+      "where": [
+        "src/soundMenu.ts:42"
+      ],
+      "state": "draft",
+      "translation": "사운드 설정…"
+    },
+    "yaTBfSqf": {
+      "source": "No Output",
+      "where": [
+        "src/soundTile.tsx:35"
+      ],
+      "state": "draft",
+      "translation": "출력 없음"
+    },
+    "-IJm1ZXU": {
+      "source": "Muted",
+      "where": [
+        "src/soundTile.tsx:36"
+      ],
+      "state": "draft",
+      "translation": "음소거"
+    },
+    "4ooABID9": {
+      "source": "Sound Options",
+      "where": [
+        "src/soundTile.tsx:46"
+      ],
+      "state": "draft",
+      "translation": "사운드 옵션"
     },
     "NtLnGEYq": {
       "source": "Network Status Not Available",
