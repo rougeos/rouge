@@ -524,8 +524,9 @@ def run(work, built):
             known = {"network": network} if network else {}
             return {"name": {"text": name, "bytes": base64.b64encode(name.encode()).decode()}, "security": "password", "bars": bars, **known, **more}
         def list_at(name=None):
+            # (Beside the time, whose last digit may turn meanwhile.)
             rows = png_rows(picture(name))
-            return [pixel(rows, x, y) for y in range(76, 320, 4) for x in range(W - 480, W, 4)]
+            return [pixel(rows, x, y) for y in range(76, 320, 4) for x in range(W - 400, W, 4)]
         def rests_at(name=None):
             looks = []
             def look():
