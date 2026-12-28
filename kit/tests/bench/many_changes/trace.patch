@@ -1,0 +1,56 @@
+diff --git a/kit/crates/backend-rune/src/at_once.rs b/kit/crates/backend-rune/src/at_once.rs
+index 5b29b4dd8..4e137da23 100644
+--- a/kit/crates/backend-rune/src/at_once.rs
++++ b/kit/crates/backend-rune/src/at_once.rs
+@@ -29,6 +29,11 @@ pub(crate) struct State {
+ /// The view of `h` begins. `is_moving`: a batch asked for motion since the last one.
+ pub(crate) fn before_view(h: &Host, is_moving: bool) {
+     let changes = h.tree_mut().take_changes(|tree, id| tree.root_of(id).is_none_or(|root| h.draws(root)));
++    for (id, c) in &changes {
++        if let Some(n) = h.tree().nodes.get(id).filter(|n| n.key.ends_with("-title-content")) {
++            trace(format!("view {} frame={} {}{}", n.key, if is_moving { "moves" } else { "lands" }, if c.lands { "lands" } else { "moves" }, if c.comes_at_once { " comes" } else { "" }));
++        }
++    }
+     let is_mixed = is_moving && changes.values().any(|c| c.lands || c.comes_at_once || c.loses_at_once);
+     if !is_mixed && !h.at_once.is_mixed.get() {
+         return;
+@@ -39,6 +44,15 @@ pub(crate) fn before_view(h: &Host, is_moving: bool) {
+     *h.at_once.changes.borrow_mut() = changes;
+ }
+ 
++/// A trial's: one line, with the time of day.
++pub(crate) fn trace(line: String) {
++    use std::io::Write;
++    let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64() * 1e3;
++    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open("/tmp/t614/views.log") {
++        let _ = writeln!(f, "{ms:.1} {line}");
++    }
++}
++
+ /// Of the changes of a frame, those an element is told of: what lands, and what moves inside that.
+ fn told(tree: &Tree, changes: &HashMap<NodeId, Change>) -> HashMap<NodeId, Change> {
+     let is_in_one = |id: NodeId| above(tree, id).skip(1).any(|id| changes.get(&id).is_some_and(|c| c.lands));
+diff --git a/kit/crates/backend-rune/src/host.rs b/kit/crates/backend-rune/src/host.rs
+index ec2ca428f..aa09cda69 100644
+--- a/kit/crates/backend-rune/src/host.rs
++++ b/kit/crates/backend-rune/src/host.rs
+@@ -597,6 +597,19 @@ impl Host {
+         self.program.hear(&b);
+         let had_nodes = !self.tree().nodes.is_empty();
+         let is_animated = b.is_moving();
++        {
++            let tree = self.program.tree.borrow();
++            let mut moves = b.animate;
++            for op in &b.ops {
++                match op {
++                    Op::Animate { on } => moves = *on,
++                    Op::Patch { id, changes, .. } if tree.nodes.get(id).is_some_and(|n| n.key.ends_with("-title-content")) => {
++                        crate::at_once::trace(format!("batch {} {} {}", tree.nodes[id].key, if moves { "moves" } else { "lands" }, serde_json::Value::Object(changes.clone())));
++                    }
++                    _ => {}
++                }
++            }
++        }
+         self.program.tree.borrow_mut().animate(b.animate);
+         self.program.apply(b.ops);
+         // Which window draws what from here on, before what is asked of each: those that close at once
