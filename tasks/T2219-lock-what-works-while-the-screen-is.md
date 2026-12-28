@@ -5,7 +5,7 @@ status: in-progress
 owner: t2219-lock-works
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T16:00Z
+updated: 2026-12-28T17:35Z
 parent: T1276
 ---
 
@@ -67,3 +67,11 @@ It needs the lock program first.
   - Others signed in, a line of the system's, or a failure: a sentence without names, and nothing happens.
   - Piece 1 is with the outside readers. The sign-in screen's repair is in the 64th by itself.
   - Next: the compositor's half of piece 2, Tab from the field to the bar.
+- 2026-12-28T16:07Z Both readings of piece 1 are received and judged; one round of repairs.
+- 2026-12-28T16:27Z Piece 1's round of repairs is on kit/t2219-levels, a branch without piece 2, so that it can be joined by itself. Its jobs run: the compositor's steps, the faults, and the framework's parts.
+- 2026-12-28T17:26Z Piece 1's branch has main in it (84115adaa). The pill now and then comes a second late: with the kept drawing programs removed it is drawn 1.29 s after the key in five starts of six, with them kept 0.29 s in six of six (gh-52344639475).
+  - The processor time of the program is the same both ways, so it waits for something and does not compile for that second. What it waits for is being read from what it and the compositor say to each other.
+  - The kit half of the bar's menu and of the leaving is on its own branch; a menu there now sees an arrow and Return that come in one go.
+- 2026-12-28T17:35Z The late pill is explained, and the last entry was wrong about it: the program does compile in that second. Its own lines show one frame of 1.55 s, the first with the pill's blurred content, and none like it with the kept programs there (gh-52347293430).
+  - That is T577, which the bar's own pill has too: the graphics driver makes the blur's programs at their first use. With a graphics card it is less than a tenth of a second.
+  - The check now tells it apart: a pill during which the driver kept new programs, and that was never whole, is said as known, and the next one is judged. Any other missing pill is red as before.

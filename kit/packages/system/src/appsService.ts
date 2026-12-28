@@ -242,6 +242,12 @@ export interface OfferedApp {
    *  computer's own rules cannot be read, and an app started now gets nothing; it was not refused
    *  anything. `too-many`: more than the service passes on, which is never a part of the list. */
   readonly permissions: Given<AppPermissions, "not-given" | "not-readable" | "rules-not-readable" | "too-many">;
+  /** What the person will be asked at the first start here, in order. What belongs to such a word is
+   *  in `refused` too, as nobody has said yes yet, and is not refused for good. An empty list means
+   *  every refusal stands, also for an app that declares words on a system that asks no such
+   *  question (unlike `InstalledAccess.asks`): no permission is asked about. Whether the publisher is
+   *  confirmed is a question of its own and may still come. */
+  readonly asks: Given<readonly string[], "not-given" | "not-readable">;
 }
 
 export type CatalogueRefresh =
@@ -514,6 +520,7 @@ function readOffered(answer: unknown): OfferedApp {
     brings: listOf(o.brings, readExtra),
     can: can.kind === "value" ? can.value : can.reason,
     permissions: given(o, "permissions", readPermissions, ["not-given", "not-readable", "rules-not-readable", "too-many"]),
+    asks: given(o, "asks", readWords, ["not-given", "not-readable"]),
   };
 }
 
@@ -527,12 +534,14 @@ function readAccess(answer: unknown): InstalledAccess {
     commit: textOf(o.commit),
     access: given(o, "access", readPermissions, ["not-readable", "rules-not-readable", "answers-not-readable", "too-many"]),
     isFirstStart: given(o, "first_start", truthOf, ["answers-not-readable"]),
-    asks: given(o, "asks", (v) => {
-      const names = listOf(v, textOf);
-      if (names.some((name) => !name.trim())) throw new Error("empty permission name");
-      return names;
-    }, ["not-readable"]),
+    asks: given(o, "asks", readWords, ["not-readable"]),
   };
+}
+
+function readWords(v: unknown): readonly string[] {
+  const words = listOf(v, textOf);
+  if (words.some((word) => !word.trim())) throw new Error("empty permission name");
+  return words;
 }
 
 function readAbout(answer: unknown): AppAbout {

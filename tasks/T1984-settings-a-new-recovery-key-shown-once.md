@@ -1,11 +1,11 @@
 ---
 id: T1984
 title: Settings: a new recovery key, shown once and confirmed
-status: queued
+status: in-progress
 owner: t2424-accounts-reset
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T15:45Z
+updated: 2026-12-28T17:32Z
 parent: T1830
 ---
 
@@ -27,3 +27,7 @@ It begins when the base has stage 4, and after the owner has said who sees a new
 
 - 2026-12-28T15:45Z assigned: t2424-accounts-reset
 - 2026-12-28T15:45Z Next for the agent of T2424, right after it. Until this is on main, Settings has no button that ends in a new key.
+- 2026-12-28T16:16Z started
+- 2026-12-28T16:24Z Built on kit/t1984-recovery-key at 2b9df9d9d: native store, the key read by the native part, RecoveryKeyText, confirm refused until drawn, the wipes, a behaviour part with a stand-in (recovery-key), docs and change note. Node tests and types pass here. First hosted run gh-52336214603 (Rust tests, clippy, behaviour) is under way; nothing of the Rust or the window behaviour is checked yet.
+- 2026-12-28T17:24Z Fault round gh-52342261511 (7e1921448): whole part 15 PASS 0 FAIL; 15 faults put back, each seen red by the check it is for (confirm before drawn, each wipe, given up, reading without waiting, another window's frame, a key in an error, no call keyed, key passed to the app, forget that keeps, inspect). Copies measured after a drawn key leaves the tree or window: 2 to 5 stay in the renderer's memory; a key never drawn leaves none. For the 65th: kit/t1984-65 (my commits cherry-picked onto main over kit/t2424-65), head f52def018; landing job gh-52347079651 under way.
+- 2026-12-28T17:32Z Kit coordinator: both outside readings received, judged; one round of repairs and a second short reading. For the 66th build.

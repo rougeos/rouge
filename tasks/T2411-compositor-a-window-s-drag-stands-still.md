@@ -1,11 +1,11 @@
 ---
 id: T2411
 title: Compositor: a window's drag stands still for 300 ms on arm64 with the graphics painter
-status: in-progress
+status: done
 owner: t2411-drag-stop
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T15:52Z
+updated: 2026-12-28T17:17Z
 parent: T1591
 ---
 
@@ -20,8 +20,8 @@ Found by the agent of T1922. Three runs of the step by itself showed it each tim
 ## Done when
 
 - [x] The cause of the stop is known, with the commit that brought it, or it is shown to be the test machine's
-- [ ] A window dragged with the graphics painter on arm64 shows no pause that a person would see, and the check judges it again
-- [ ] Told whether x86_64 and a real machine have it too
+- [x] A window dragged with the graphics painter on arm64 shows no pause that a person would see, and the check judges it again
+- [x] Told whether x86_64 and a real machine have it too
 
 ## Log
 
@@ -60,3 +60,25 @@ Found by the agent of T1922. Three runs of the step by itself showed it each tim
   - Rule changed in 92267589a: all waits are added up, no more than other programs ran, and never what the thread that draws ran itself. What it cannot tell on a busy machine: a stop of our own that is a sleep; that one can be UNJUDGED.
   - The compositor's whole check on 55ee792ea (run 52326341524): 8 of 8 parts on arm64 and on x86_64, no UNJUDGED line. It had the old rule.
   - Running on 92267589a: gh-52330347843 (arm64) and gh-52330376584 (x86_64), the faults again and a machine with 2, 8 and 40 other programs a core.
+- 2026-12-28T16:04Z arm64 on 92267589a, gh-52330347843: 31 of 31 runs as foretold.
+  - As committed: green 4 of 4 (3 with OpenGL ES, 1 with pixman), at most 22 ms in the drag.
+  - Red: the warm-up without its drag 3 of 3 (273 to 284 ms), a pass of 150 ms in mid-drag 4 of 4.
+  - Busy machine, nothing wrong: 2 other programs a core green 3 of 3; 8 and 40 a core, and 60 on one core, UNJUDGED 10 of 10. None red.
+  - Busy machine with a stop of our own, 8 programs a core: red 7 of 7, by computing and by sleeping.
+  - Started: the compositor's whole check on 92267589a, both processors.
+- 2026-12-28T16:07Z x86_64 on 92267589a, gh-52330376584: every drag as foretold, 31 of 31.
+  - As committed: green 4 of 4, at most 22 ms. Warm-up without its drag red 3 of 3 (168 to 180 ms), a pass of 150 ms red 4 of 4.
+  - Busy machine, nothing wrong: none red (green or UNJUDGED, 13 of 13). With a stop of our own: red 7 of 7.
+  - Three of the four runs with 40 other programs a core broke off later in the step, after the drag was judged: the check's own `sleep 60` had ended when the step asked for it. That is from the load I made, most likely by a step longer than 60 s (read from the code, not timed). No other run has it.
+  - Still going: run 52332427693, the compositor's whole check on 92267589a.
+- 2026-12-28T16:19Z checked: A window dragged with the graphics painter on arm64 shows no pause that a person would see, and the check judges it again
+- 2026-12-28T16:19Z Ready to land: kit/t2411-drag-stop at 92267589a, on 8f2aa4d65. Told to kit-coordinator for the 64th.
+  - Run 52332427693, the compositor's whole check: 8 of 8 parts on arm64 and on x86_64, no line UNJUDGED.
+  - Not seen yet: the warning on a real run, as nothing was UNJUDGED.
+  - Open: a real graphics chip is not measured (T2420).
+- 2026-12-28T16:21Z checked: Told whether x86_64 and a real machine have it too
+- 2026-12-28T17:17Z done
+
+## Result
+
+On main with the 64th build (642944739). A window's drag no longer stands still on arm64.

@@ -26,11 +26,13 @@ text = [
     "os/picture-helper/LICENSE",
     "os/memory-guard/LICENSE",
     "os/metadata-room/LICENSE",
+    "os/person-net/LICENSE",
     "os/services/answers/LICENSE",
     "os/services/apps/LICENSE",
     "os/services/audio-dsp/LICENSE",
     "os/services/disks/LICENSE",
     "os/services/bluetooth/LICENSE",
+    "os/services/environments/LICENSE",
     "os/services/example/LICENSE",
     "os/services/idle-guard/LICENSE",
     "os/services/leave/LICENSE",
@@ -470,6 +472,11 @@ ships = true
 keeper = "os"
 
 [[packages]]
+lock = "os/person-net/Cargo.lock"
+ships = true
+keeper = "os"
+
+[[packages]]
 lock = "os/picture-helper/Cargo.lock"
 ships = true
 keeper = "os"
@@ -491,6 +498,11 @@ keeper = "os"
 
 [[packages]]
 lock = "os/services/disks/Cargo.lock"
+ships = true
+keeper = "os"
+
+[[packages]]
+lock = "os/services/environments/Cargo.lock"
 ships = true
 keeper = "os"
 

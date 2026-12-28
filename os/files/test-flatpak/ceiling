@@ -1,14 +1,9 @@
 rouge-flatpak-ceiling 1
 # The TEST image's Flatpak ceiling (os/docs/flatpak-ceiling.md, task T277):
 # the most any app may be granted. It follows the owner's rulings (D190,
-# D196, D451); what is not here is refused. Every line below is in force on
-# the TEST image, those in the block too: the block is a mark for
-# os/tools/flatpak-ceiling-lint, which refuses it on a product image.
-#   "#yes" ... "#end": on a product image, given only on the person's yes
-#     (through the app's grant file); here, given to every app, since no
-#     dialog can say yes yet.
-# A product image's list is os/files/flatpak-ceiling/ceiling; no image
-# carries it yet.
+# D196, D451); what is not here is refused. It asks the person, as a product
+# image's list does: that one is os/files/flatpak-ceiling/ceiling, and no
+# image carries it yet.
 # Each app owns its own id and its own MPRIS name
 # (org.mpris.MediaPlayer2.<id>) without a line here. The one line on MPRIS
 # lets an app own the other player names its package declares, one by one:
@@ -87,10 +82,12 @@ filesystem xdg-config/gtk-3.0/gtk.css:ro
 # Given (D196): a secret of the app's own, to lock what it keeps in its folder.
 portal org.freedesktop.portal.Secret
 
-#yes
-filesystem ~/user
+# Asked (D443): given to an app whose package asks for it, on the person's yes
+# at its first start. The portal is every app's: who shows the notices looks at
+# the answer.
+ask files
+ask notifications
 portal org.freedesktop.portal.Notification
-#end
 
 # Given (D451, the full list): the three names a session program may answer
 # for an app; D196 asked for a short list of them.

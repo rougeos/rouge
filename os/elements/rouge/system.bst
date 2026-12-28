@@ -109,6 +109,8 @@ depends:
 - rouge/memory.bst
 # The memory guard (T1308): watches, and pauses nothing as shipped.
 - rouge/memory-guard.bst
+# The network and names of each person's apps and containers (T2143).
+- rouge/person-net.bst
 # Kernel settings that keep running programs apart.
 - rouge/hardening.bst
 # The sound server's settings of ours (T1740).

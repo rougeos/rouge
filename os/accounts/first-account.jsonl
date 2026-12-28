@@ -21,6 +21,7 @@
 {"name":"signin-step-showing","answer":{"step":"showing"}}
 {"name":"signin-done","answer":{"answer":"done"}}
 {"name":"signin-wrong","answer":{"answer":"wrong","seconds":3}}
+{"name":"signin-wrong-new-password","answer":{"answer":"wrong","password_set":{"by":{"display_name":"Eve","name":"eve"},"time":1798459200,"what":"password_by_administrator"},"seconds":0}}
 {"name":"signin-early","answer":{"answer":"early","seconds":9}}
 {"name":"signin-busy","answer":{"answer":"busy"}}
 {"name":"signin-failed-start","answer":{"answer":"failed","at":"start"}}

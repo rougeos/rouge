@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Store identical files once, as hard links: link-identical.py [--expect-some] DIR...
+"""Store identical files once, as hard links: link-identical.py [--expect-some] [--only DIR]... DIR...
 
 For the compiled locales (T095): localedef writes many identical files
 (LC_COLLATE, LC_CTYPE and others are the same for most locales), and
@@ -15,6 +15,11 @@ how many names each inode has. The first path in byte order is kept; every
 other becomes a hard link to it. The result does not depend on the order in
 which the file system lists directories. With --expect-some, linking
 nothing is an error (the files' times or owners no longer agree, say).
+
+--only DIR, under one of the DIRs walked: only names under it become links.
+The file kept is then the first identical one outside it, else the first in
+it; the rest of the tree stays as it was. For the image's app installation,
+whose files are copies of the image's own (task T515).
 """
 import hashlib
 import os
@@ -32,7 +37,7 @@ def key(p, st):
     return (st.st_size, h.digest(), st.st_mode, st.st_uid, st.st_gid, st.st_mtime_ns, xattrs)
 
 
-def main(dirs, expect_some):
+def main(dirs, expect_some, only=()):
     groups = defaultdict(list)
     for top in dirs:
         for dirpath, dirnames, filenames in os.walk(top):
@@ -44,9 +49,15 @@ def main(dirs, expect_some):
     files = linked = saved = 0
     for k, paths in groups.items():
         paths.sort(key=os.fsencode)
+        under = [p for p in paths if any(p.startswith(o.rstrip("/") + "/") for o in only)]
+        if only:
+            # A name outside comes first, to be what the ones under it link to.
+            paths = ([p for p in paths if p not in under][:1] or under[:1]) + under
         files += len(paths)
         first = paths[0]
         for p in paths[1:]:
+            if p == first:
+                continue
             if os.path.samefile(first, p):
                 continue
             tmp = p + ".link-identical"
@@ -63,6 +74,11 @@ if __name__ == "__main__":
     args = sys.argv[1:]
     expect = "--expect-some" in args
     args = [a for a in args if a != "--expect-some"]
-    if not args:
+    only = []
+    while "--only" in args[:-1]:
+        at = args.index("--only")
+        only.append(args[at + 1])
+        del args[at:at + 2]
+    if not args or "--only" in args:
         raise SystemExit(__doc__)
-    main(args, expect)
+    main(args, expect, only)

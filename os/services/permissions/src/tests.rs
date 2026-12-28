@@ -642,6 +642,7 @@ fn who_an_app_is_from() {
     assert_eq!(about(Maker::NotConfirmed, Some("Flathub")), ("Flathub".into(), None, vec!["maker-not-confirmed"], false));
     assert_eq!(about(Maker::Ours, Some("Rouge")), ("Rouge".into(), None, vec![], true));
     assert_eq!(about(Maker::Confirmed, None), (String::new(), publisher, vec!["unknown-source"], true));
+    assert_eq!(about(Maker::Ours, None), (String::new(), None, vec![], true), "one that comes with the image");
 }
 
 /// The rule beside the sound server.

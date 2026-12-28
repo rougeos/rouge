@@ -136,6 +136,39 @@ def judge_would_get(lo):
 STYLE_FILES = ["xdg-config/gtk-3.0/gtk.css:ro", "xdg-config/gtk-4.0/gtk.css:ro"]
 
 
+def judge_environments(en):
+    """F32's verdicts, by name, from what flatpak-guest.py environments() saw."""
+    g = lambda key: en.get(key) or {}
+    said = lambda key: (en.get(key) or [1, ""])[1]
+    failed = lambda key: (en.get(key) or [0])[0] != 0
+    denied = "this app is not linked to a dev environment"
+    # busctl says the error's kind for one it knows, and not its words.
+    refused = "Call failed: Access denied"
+    ours = "rouge-environments.service"
+    return {
+        "name": g("owner").get("unit") == ours and en.get("upstream_files") == []
+        and en.get("bus_files") == ["/usr/share/dbus-1/services/org.freedesktop.Flatpak.service"]
+        and f"SystemdService={ours}" in en.get("bus_file", ""),
+        "changes": g("changed").get("zone") == "Asia/Tokyo" and g("changed").get("resolver") == "1",
+        "certificate": en.get("anchor_on_computer") == 1 and g("start").get("added") == "1"
+        and g("start").get("socket") == "1",
+        "restart": en.get("pid_after") not in (None, "", "0", en.get("pid_before"))
+        and g("after_kill").get("zone") == "America/Lima" and g("after_kill").get("added") == "1"
+        and en.get("server_after") not in (None, "", "0", en.get("server_before"))
+        and g("stopped").get("added") == "1",
+        # Without a grant the app's bus proxy stops the call: it never reaches us.
+        "host": en.get("ran") is False and all(failed(k) for k in ("host_person", "host_spawn_person", "host_app",
+                                                                   "host_app_granted", "host_spawn_app"))
+        and all(refused in said(k) for k in ("host_person", "host_app_granted")) and denied in said("host_spawn_app")
+        and refused not in said("host_app"),
+        "no_server": g("no_server").get("rc") == 0 and g("no_server").get("socket") == "0"
+        and g("no_server").get("runtime") == "1" and g("server_again").get("added") == "1",
+        "no_service": g("no_service").get("rc") == 0 and g("no_service").get("runtime") == "1"
+        and g("no_service").get("zone") == "none",
+        "sign_in": g("owner_after").get("unit") == ours and en.get("old_after") == [],
+    }
+
+
 def judge_styles(st):
     """F19's verdicts, by name, from what flatpak-guest.py styles() saw."""
     def said(run):
@@ -1090,6 +1123,18 @@ def part_fp():
            "--sandbox sub-sandbox see none; a sub-sandbox that keeps the card sees the two; without the folder "
            "nothing changes (our Flatpak's patch 0013; without it no app sees them)",
            all(f27.values()), ", ".join(f"{k} {v}" for k, v in f27.items()) + "\n" + json.dumps(vd, indent=1)[:4000])
+
+    # F32: who answers org.freedesktop.Flatpak (T2355, D457).
+    en = r.get("environments", {})
+    f32 = judge_environments(en)
+    record("F32", "Starting an app is answered by a service of ours, which runs nothing on the computer",
+           "org.freedesktop.Flatpak is rouge-environments.service's and Flatpak's own helper is not in the image; a "
+           "running app is told of a new time zone and resolver; an authority added to the computer is in the app's "
+           "trust store; killed or stopped, the running app keeps its files and that authority; HostCommand and "
+           "flatpak-spawn --host are refused, from the person's session and from an app with a grant for the name, and "
+           "nothing runs; with no server for the certificates the app has its runtime's own and not none, and with no "
+           "service at all it still starts; after a new sign-in the name is ours and no other helper runs",
+           all(f32.values()), ", ".join(f"{k} {v}" for k, v in f32.items()) + "\n" + json.dumps(en, indent=1)[:9000])
 
     # F19: the two GTK style files (patch 0008, T1188).
     st = r.get("styles", {})

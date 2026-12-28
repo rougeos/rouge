@@ -549,6 +549,9 @@ impl Apps {
                 (false, true) => Can::Yes,
             }),
         };
+        let (declares, permissions) = if metadata.is_empty() { (Err("not-given"), Err("not-given")) } else { rules::ask_both(&self.rules, id, metadata, Vec::new()) };
+        // Look has no first start to say whether this image asks at all.
+        let asked = self.folders.asked();
         Ok(Ok(LookAnswer {
             id: id.into(),
             source: source.name.clone(),
@@ -561,7 +564,8 @@ impl Apps {
             disk: app.disk(),
             brings,
             can,
-            permissions: if metadata.is_empty() { Err("not-given") } else { rules::ask(&self.rules, id, metadata, Vec::new()) },
+            permissions,
+            asks: declares.map(|words| words.into_iter().filter(|word| asked.contains(word)).collect()),
         }))
     }
 
@@ -640,7 +644,7 @@ impl Apps {
     /// nobody confirmed.
     pub fn about(&self, id: &str) -> Result<AboutAnswer, Reason> {
         let (account, image) = (self.in_account()?, self.in_image());
-        let (app, _) = Self::installed(id, &account, &image)?;
+        let (app, place) = Self::installed(id, &account, &image)?;
         let is_confirmed = sources::is_confirmed(&self.folders, &app.source, id);
         let by_name = || is_confirmed.then(|| Source { name: app.source.clone(), title: app.source.clone(), is_ours: false, is_confirmed: false, is_apps_only: false, kept: None });
         let source = sources::of_image(&self.folders).into_iter().find(|s| s.name == app.source).or_else(by_name);
@@ -650,6 +654,9 @@ impl Apps {
             sources::check(s, &self.account).inspect_err(|why| rouge_peer::log!("rouge-apps: who {id} is from is not known: {}: {why}", s.name)).is_ok()
         });
         let (listed, maker, publisher) = match checked {
+            // The image's own folder holds what its build put there and nothing
+            // else, whatever the build called the source.
+            _ if place == Place::Image => (None, Maker::Ours, None),
             Some(s) if s.is_ours => (None, Maker::Ours, None),
             Some(s) => {
                 let remotes = self.open()?.remotes().map_err(|e| failed("the account's sources", &e))?;
