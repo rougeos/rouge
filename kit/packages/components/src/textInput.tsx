@@ -1,9 +1,9 @@
 // TextInput (components.md, section 7).
 //
 // Fields show focus with the same ring as every control (focus.ts), however focus arrived, as on
-// classic macOS; the border does not change. An invalid field keeps its danger border under the
-// ring (the ring's colour when invalid is a choice put to the owner: `invalidRing`). Text is the
-// solid ink (fields are opaque surfaces), the placeholder the second gray, selected text the accent at
+// classic macOS; the border does not change. A value that cannot be used turns the border and the ring
+// to danger, and its reason stands under the field that has the keyboard (`error`, useFieldError.ts). Text
+// is the solid ink (fields are opaque surfaces), the placeholder the second gray, selected text the accent at
 // 35%. A field with `onCancel` keeps Escape; without, Escape goes on to the window (a dialog's
 // Cancel, as on macOS).
 import { useState, type FC, type ReactNode } from "react";
@@ -15,6 +15,8 @@ import { useForced } from "./preview.tsx";
 import { useMetrics, useControlSize, controlStyle, fieldInset, type ControlSize } from "./scale.ts";
 import { useOnMaterial } from "./material-context.ts";
 import { useInToolbar } from "./toolbar-context.ts";
+import { FieldReason } from "./fieldReason.tsx";
+import { useFieldError } from "./useFieldError.ts";
 import { t, type Text } from "@rouge-kit/intl";
 
 //
@@ -31,6 +33,12 @@ export interface TextInputProps {
   readonly variant?: "base" | "light";
   /** The control scale (scale.ts). */
   readonly size?: ControlSize;
+  /** Why the value cannot be used: "Enter an address with an @." The field turns red, and the reason is
+   *  drawn under it while it has the keyboard, over what is below; nothing moves. It stays as long as
+   *  the app gives it: take it away in `onChange`. */
+  readonly error?: Text;
+  /** The red look alone, for a field whose reason the app draws itself in a place that is always there
+   *  (the locked screen's password). Everything else gives `error`. */
   readonly isInvalid?: boolean;
   readonly isDisabled?: boolean;
   /** Dots in the place of the text, which `onChange` still gives. A password that the app does not
@@ -74,9 +82,6 @@ export interface TextInputProps {
   readonly shouldClearOnCancel?: boolean;
   /** Show the field focused: previews, and the locked screen's, which has no keyboard (T2218). */
   readonly forceState?: ("focus")[];
-  /** Pending the owner's choice (canvas: "Text input: invalid and focused"): the ring's colour
-   *  on an invalid field. Default: the accent, as on every control. */
-  readonly invalidRing?: "accent" | "danger";
   readonly testID?: string;
   readonly onChange?: (text: string) => void;
   /** Return in the field. */
@@ -131,9 +136,9 @@ const Field = tiwi.input`
     },
     invalid: `
       border-danger
+      ring-danger/50
       caret-danger
     `,
-    invalidRing: { accent: "", danger: "ring-danger/50" },
     // In a toolbar of an inactive window (toolbar-context.ts): the text dims to about half its
     // contrast, as measured (secondary ink); the fill stays. The translucent one, as the
     // placeholder's: on the search field's fill the solid twin is fainter than it.
@@ -217,11 +222,12 @@ function keysOf(hasCancel: boolean, hasArrows: boolean): string[] | undefined {
 }
 
 export const TextInput: FC<TextInputProps> = props => {
-  const { label, value, defaultValue, placeholder, variant, size: sizeGiven, isInvalid, isDisabled, isSecure, password, spelling = "check", initialSelection, shouldAutoFocus, leading, trailing: trailingGiven, isClearable, clearLabel, shouldClearOnCancel, forceState, invalidRing = "accent", testID, onChange, onSubmit, onCancel, onEmptyArrow } = props;
+  const { label, value, defaultValue, placeholder, variant, size: sizeGiven, error, isInvalid = error !== undefined, isDisabled, isSecure, password, spelling = "check", initialSelection, shouldAutoFocus, leading, trailing: trailingGiven, isClearable, clearLabel, shouldClearOnCancel, forceState, testID, onChange, onSubmit, onCancel, onEmptyArrow } = props;
   const forced = useForced(forceState);
   const isInToolbar = useInToolbar();
   const hasMaterial = useOnMaterial() && variant === "light";
   const m = useMetrics(useControlSize(sizeGiven));
+  const refusal = useFieldError(error, !!forced.forceState?.includes("focus"), testID);
   // With a clear button the field's text is known here, so the button can hide when it is empty.
   const [own, setOwn] = useState(defaultValue ?? "");
   const text = value ?? own;
@@ -243,16 +249,21 @@ export const TextInput: FC<TextInputProps> = props => {
         $dim={!isInToolbar ? undefined : hasMaterial ? "material" : "chrome"}
         $material={hasMaterial}
         $invalid={isInvalid}
-        $invalidRing={isInvalid ? invalidRing : "accent"}
         style={style}
         role="textbox"
         aria-label={label}
+        aria-description={error}
         aria-invalid={isInvalid}
         value={isClearable ? text : value}
         defaultValue={isClearable ? undefined : defaultValue}
         placeholder={placeholder}
         onChangeText={isClearable ? change : onChange}
-        onSubmit={onSubmit}
+        onSubmit={onSubmit && (next => {
+          onSubmit(next);
+          refusal.sayAgain();
+        })}
+        onFocus={refusal.onFocus}
+        onBlur={refusal.onBlur}
         keys={keysOf(!!onCancel || !!shouldClearOnCancel, !!onEmptyArrow && text === "")}
         onKeyDown={(e) => {
           if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
@@ -274,7 +285,7 @@ export const TextInput: FC<TextInputProps> = props => {
         initialSelection={initialSelection}
         autoFocus={shouldAutoFocus}
         forceState={forced.forceState}
-        testID={testID}
+        testID={error === undefined ? testID : refusal.anchor}
       />
       {placeholder ? (
         <PlaceholderWidth style={placeholderWidthStyle} role="none">{placeholder}</PlaceholderWidth>
@@ -288,6 +299,7 @@ export const TextInput: FC<TextInputProps> = props => {
         {/* The slot fades with the field; a control in it should also be given `isDisabled`. */}
         {trailing ? <Slot $side="trailing" $off={isDisabled}>{trailing}</Slot> : undefined}
       </IconContext.Provider>
+      {error !== undefined ? <FieldReason anchor={refusal.anchor} text={error} metrics={m} said={refusal.said} isShown={refusal.isShown} /> : undefined}
     </Layout>
   );
 };
