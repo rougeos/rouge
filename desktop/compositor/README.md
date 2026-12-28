@@ -1686,11 +1686,12 @@ shares no build with the renderer.
   `kit/docs/proposals/app-commands-on-the-desktop.md`). An app can say where on the session bus a window's menus are,
   by KDE's `org_kde_kwin_appmenu_manager`, as Qt 6 does. Nothing shows them yet: they stay in the window.
   - The piece whose file says `app_menus = yes` is told on its feed of the front window's address, and whose window
-    it is. The window's last address counts, given before or after it was shown.
+    it is. The window's last address counts, given before or after it was shown. It is told too whether the window is
+    its program's only one but for those above it (`isOnly`), since a program can give one menu for itself and no window.
   - It says when the person has chosen an item. The shell's menu or the launcher's panel goes, the window has the
-    keyboard, and the press counts as one in that app: so Paste has something to paste, and what the item opens
-    comes forward. The piece is told `now` once the app has answered a ping sent after all that. An app that takes
-    longer than a second does not run it.
+    keyboard, and once the app has answered a ping sent after that the press counts as one in that app: so Paste has
+    something to paste, and what the item opens comes forward. The piece is told `now`. It is `refused` when the
+    keyboard leaves the window meanwhile, the screen is locked, or a second has passed. One item waits at a time.
   - Checks: `app_menus` and `app_menu_chosen` in `test/steps/`.
 - **How each app is** (T662, `src/apps.rs`; the design is
   [app-states.md](../../kit/docs/proposals/app-states.md)), for the piece with `apps = yes`:
