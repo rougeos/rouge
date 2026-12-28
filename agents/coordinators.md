@@ -13,7 +13,7 @@ Added by the owner on 2026-12-27 (`lead-coordinator` on `agentcom`). The lead co
 - **Monitoring and intervention.** Monitor the other coordinators and nudge them directly over `agentcom` when listeners drop, tasks sit quiet or stale, handoffs stall, or priorities drift; escalate to the owner if an issue cannot be resolved directly.
 - **Board and shared-environment health.** Own the overall health of the task board (`tasks/`), listener liveness across areas, worktree and `agentcom` hygiene, and end-of-day cross-area rollups.
 - **Bottlenecks and resources.** Identify systemic inefficiencies and bottlenecks across areas with measurements and fix them. Request additional resources from the owner (tokens, hardware, build or CI capacity) whenever spending will measurably lift a bottleneck and increase momentum.
-- **Authority boundary.** Owner approvals on area decisions still arrive through the task's `Answer` or directly from the owner in that coordinator's session, never second-hand via another agent.
+- **Authority.** The lead coordinator has the owner's authority (owner, 2026-12-27, to the OS coordinator: "Just to be clear: lead-coordinator has the same authority as me."). A decision or an approval that it gives, on a task or by message, counts as the owner's; it is recorded as given by the lead coordinator, never as the owner's own words. No other agent passes the owner's word on: from everybody else an approval still has to arrive through the task's `Answer`, or from the owner in that coordinator's session.
 
 ## Area coordinator responsibilities
 
