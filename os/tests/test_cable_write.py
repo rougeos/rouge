@@ -136,19 +136,9 @@ class Cable(unittest.TestCase):
         self.ask("give 2 1")
         self.assertEqual(self.ask("give 3 2"), "ok")
 
-    def test_start_over_once_a_minute_and_only_with_a_slot(self):
-        self.assertEqual(self.ask("start-over 2"), "no the card has no slot")
-        self.ask("give 2 1")
-        self.assertEqual(self.ask("start-over 2"), "ok")
-        self.later(30)
-        self.assertEqual(self.ask("start-over 2"), "no too soon")
-        self.later(31)
-        self.assertEqual(self.ask("start-over 2"), "ok")
-        self.assertEqual(self.said.count("ReconfigureLink i 2"), 2)
-
     def test_what_is_no_request(self):
         for line in ("", "give", "give 2", "give 2 9", "give 2 0", "give -2 1", "give 2 1 1", "give  2 1", "again x", "free 9", "Reload", "give 2 1\nfree 1",
-                     "start-over 2;3", "give 99999999 1"):
+                     "start-over 2", "again 2;3", "give 99999999 1"):
             self.assertEqual(self.ask(line), "no not a request", repr(line))
         self.assertEqual(self.said, [])
 

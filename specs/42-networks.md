@@ -45,12 +45,14 @@ The programs that read what strangers send are other people's and have been in u
 
 The image holds networkd's settings files: one for cables, one for Wi-Fi, and a few for links that need settings of their own, such as a fixed address. The additions to these files are in folders that are empty at every start of the computer.
 
-**The cable's additions are written by a small program of their own**, `rouge-cable-write` ([os/services/cable-write/](../os/services/cable-write/README.md)), so that `rouge-network` needs no right that reaches further than asking for a card's place. It runs as a user of its own, not as root. It takes four requests (give a card a place, ask again, free a place, start a card over), reads the card's name, kind and addresses from networkd itself, and keeps a budget for each card.
+**The cable's additions are written by a small program of their own**, `rouge-cable-write` ([os/services/cable-write/](../os/services/cable-write/README.md)), so that `rouge-network` needs no right that reaches further than asking for a card's place. It runs as a user of its own, not as root. It takes three requests (give a card a place, ask again, free a place), reads the card's name, kind and addresses from networkd itself, and keeps a budget for each card.
 
 networkd offers two commands that matter here:
 
 - **Read the files again.** When a link's file has been written anew, networkd starts asking for an address at once and *keeps* the one it has. This is used for a switch that opens its port late, for the check after a move between two base stations, and to change which link comes first.
 - **Begin afresh.** networkd drops everything of a link and starts over. This is used when a move has ended in another range of addresses. Without it the old network's IPv6 router stays beside the new one, and IPv6 stays broken. It costs about a second.
+
+On the cable it is not used, and `rouge-cable-write` cannot ask for it: a router that was replaced by one with another range is met by reading the files again, which keeps the address until another is given (measured on 28 December 2026, in a container).
 
 Two limits belong to the first command:
 
@@ -64,7 +66,7 @@ Two limits belong to the first command:
 - networkd leaves alone every route, rule and gateway that it did not make.
 - The companion unit that keeps networkd's data loses its stop command. With it, a networkd that was killed came back after 45 s; without it, after 0.2 s.
 
-On the cable, networkd answers root, `rouge-cable-write` (four calls) and `rouge-network` (reading only); the Wi-Fi helper answers `rouge-network` and root.
+On the cable, networkd answers root, `rouge-cable-write` (three calls) and `rouge-network` (reading only); the Wi-Fi helper answers `rouge-network` and root.
 
 ### 2.3 Saved networks and passwords
 

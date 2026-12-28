@@ -8,7 +8,6 @@ One request a connection, one line of words and numbers:
     give CARD SLOT     slot SLOT (1 to 8) is for the card with number CARD
     again CARD         ask for an address again: written anew and read
     free SLOT          the slot is empty again
-    start-over CARD    networkd drops everything of the card and begins
 
 The answer is `ok` or `no WHY`. Nothing that the caller sends goes into a file:
 the card's name, kind and addresses are read from networkd.
@@ -34,7 +33,7 @@ MOST_BYTES = 1 << 20
 MOST_ADDRESSES = 16
 CARD_NAME = re.compile(r"[A-Za-z0-9._-]{1,15}")
 # A budget for each card, in seconds, so that one card cannot use up another's.
-BUDGET = {"reload": 3, "slot": 60, "start-over": 60}
+BUDGET = {"reload": 3, "slot": 60}
 
 
 class No(Exception):
@@ -195,13 +194,6 @@ def request(line, times):
             times.did("slot", card)
             times.did("reload", card)
             networkd("Reload")
-    elif what == "start-over" and len(numbers) == 1:
-        card = wired(numbers[0])["Name"]
-        if not any(card_of(s) == card for s in SLOTS):
-            raise No("the card has no slot")
-        times.may("start-over", card)
-        times.did("start-over", card)
-        networkd("ReconfigureLink", "i", str(numbers[0]))
     else:
         raise No("not a request")
 
