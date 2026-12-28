@@ -378,6 +378,7 @@ surface's `name`; its piece file then says `launcher = <the app's id>.<name>`.
   still gives both words.
 - Under another compositor nothing says `"closed"`, and nothing keeps the panel off the screen. So
   the app mounts it only once `now` is there, or a first event comes.
+- `openLauncher()` opens the panel for a press on a button of the program's own, the dock's (T780). The compositor takes the word once for a press, and only for one on a surface of this program.
 - `askForLauncher(opening)` asks for the panel back, to say that an app started from it did not open.
   `opening` is what `launcherOpening()` gave as the app was started. The compositor shows the panel only
   for the last app started, while nobody has the keyboard for it and nothing was typed meanwhile

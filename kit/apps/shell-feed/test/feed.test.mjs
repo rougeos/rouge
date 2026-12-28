@@ -64,6 +64,15 @@ if (process.argv[2] === "area") {
   }).now ?? null);
   // Before any line: nothing is known of the compositor, so nothing is said to it.
   askToStayAwake(3600);
+} else if (process.argv[2] === "launcher") {
+  globalThis.__kitShellFeed = 3;
+  const { openLauncher, watchCapsLock } = await import("../src/index.ts");
+  // Before any line: nothing is said.
+  openLauncher();
+  watchCapsLock((isOn) => {
+    process.stdout.write(`SAW ${JSON.stringify(isOn ?? null)}\n`);
+    openLauncher();
+  });
 } else if (process.argv[2] === "apps") {
   globalThis.__kitShellFeed = 3;
   const { askApps, endProgram, watchApps } = await import("../src/index.ts");
@@ -187,6 +196,14 @@ if (process.argv[2] === "area") {
     const { saw, back } = await seen(lines, "lock");
     assert.deepEqual(saw, [["sent", false], ["at first", null], ["canLock", false], ["sent", false], ["canLock", true], ["sent", true], ["canLock", false], ["sent", false]]);
     assert.equal(back, '{"lock":"now"}\n');
+  });
+
+  test("the launcher is opened for a press only where the compositor says that it takes the word (T780)", async () => {
+    const lines = (more) => [false, true].map((capsLock) => ({ focus: null, launcher: "closed", launcherOpenings: 0, ...more, capsLock })).map((l) => `${JSON.stringify(l)}\n`);
+    const back = async (more) => (await seen(['{"feed":1}\n', ...lines(more)], "launcher")).back;
+    assert.equal(await back({}), "");
+    // (The first change comes as the first line is read, before the word is known.)
+    assert.equal(await back({ launcherOnPress: true }), '{"launcher":"open"}\n');
   });
 
   test("how each app is comes whole at each change, and the program can ask and end (T662)", async () => {

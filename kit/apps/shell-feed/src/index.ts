@@ -23,8 +23,9 @@
 //   also says `"launcher":"closed"` or `"opened"`, from the first on: the compositor keeps its panel
 //   off the screen until its key. `"launcherOpenings":3` beside it is how often it was on the screen:
 //   one that came and went between two lines is told from that. `{"launcher":"wanted"}` is a line of
-//   its own, when the key found no panel ready. The program can say one thing back,
-//   `{"launcher":"open","opening":3}` (`askForLauncher`), and only once it has read `"closed"`.
+//   its own, when the key found no panel ready. The program can say
+//   `{"launcher":"open","opening":3}` (`askForLauncher`), and only once it has read `"closed"`; and
+//   to a compositor whose line has `"launcherOnPress":true`, `{"launcher":"open"}` (`openLauncher`).
 // - For the piece that is told how each app is (`readsAppStates`, `apps = yes`; T662), the state line
 //   also has `"apps"` and `"programs"`, and the focus names one of them (desktop/compositor/README.md,
 //   "How each app is"). It can say two things back: ask them whether they answer (`askApps`), and end
@@ -201,6 +202,7 @@ let focus: FocusedApp | undefined;
 let capsLock: boolean | undefined;
 let launcher: LauncherState | undefined;
 let launcherOpenings: number | undefined;
+let opensLauncherOnPress = false;
 let toldApps: ToldApps | undefined;
 let toldAppsLine = "";
 let isOpened = false;
@@ -450,6 +452,7 @@ function openFeed(): void {
     if (message.launcher === "wanted") {
       launcherListeners.forEach((listener) => listener("wanted"));
     } else if (message.launcher === "opened" || message.launcher === "closed") {
+      opensLauncherOnPress = message.launcherOnPress === true;
       publishLauncher(message.launcher, typeof message.launcherOpenings === "number" ? message.launcherOpenings : undefined);
     }
   };
@@ -515,6 +518,16 @@ export function watchLauncher(listener: (event: LauncherEvent) => void): { reado
 /** How often the panel was opened, this time included: which opening of it an app is started from. */
 export function launcherOpening(): number | undefined {
   return launcherOpenings;
+}
+
+/** Opens the launcher's panel, for a press of the person's on this program's own button for it: the
+ *  compositor takes one word a press, and only such. While the panel is there, a press on that button
+ *  closes it and never reaches the program. A compositor that does not know the word is told
+ *  nothing. */
+export function openLauncher(): void {
+  if (opensLauncherOnPress) {
+    sayBack("the launcher could not be opened", { launcher: "open" });
+  }
 }
 
 /** Asks for the launcher's panel back, as an app that was started from it, at that `opening`, did not
