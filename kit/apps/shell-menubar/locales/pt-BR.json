@@ -929,7 +929,7 @@
     "H09FjAtE": {
       "source": "Menu bar",
       "where": [
-        "src/topBar.tsx:105"
+        "src/topBar.tsx:107"
       ],
       "state": "draft",
       "translation": "Barra de menus"
@@ -937,10 +937,34 @@
     "uAQUqIoZ": {
       "source": "Status",
       "where": [
-        "src/topBar.tsx:113"
+        "src/topBar.tsx:115"
       ],
       "state": "draft",
       "translation": "Status"
+    },
+    "h6S9YzEq": {
+      "source": "Korean",
+      "where": [
+        "src/typingStatus.tsx:31"
+      ],
+      "state": "draft",
+      "translation": "Coreano"
+    },
+    "1CXDzdf6": {
+      "source": "{$appName} Can’t Take {$name}",
+      "where": [
+        "src/typingStatus.tsx:48"
+      ],
+      "state": "draft",
+      "translation": "{$name} indisponível em {$appName}"
+    },
+    "S1R8oScm": {
+      "source": "Keyboard, {$name}",
+      "where": [
+        "src/typingStatus.tsx:49"
+      ],
+      "state": "draft",
+      "translation": "Teclado, {$name}"
     },
     "K6b1KSgf": {
       "source": "Not responding. It closes without saving.",
