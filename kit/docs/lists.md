@@ -457,6 +457,9 @@ over is shared evenly between the items. `IconGrid` is built on it.
   further). **Nothing the list draws may depend on it**: that would follow a frame late.
 - A record is still one row for everything else: a press names it, and `native.show` takes its key.
 - A list narrower than one item shows it from its start, cut at its end.
+- **For assistive technology** the list's holder is a `grid` and each item a `gridcell` with its name, and
+  no line needs an element. On Linux each cell then says its line and its place there. On macOS, where a
+  grid is read by its rows, it is told as an outline whose rows are the items.
 
 The core keeps the rows it built: 1,200 of a list, or six views of one that shows more than a sixth of that
 at once.
