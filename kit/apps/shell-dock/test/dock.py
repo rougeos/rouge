@@ -570,21 +570,21 @@ def with_a_manager():
         check("dock.a-press-opens-it-again", again and unmarked, {"said": d.said(MAIL), "marked": not unmarked})
 
         # As `flatpak run` ends where the question of the app's first start kept it closed (joinAppStates.ts).
+        # Each has a press of its own, once the last one's launch is over: that takes 1.2 s here.
+        d.comes(MAIL, None)
         for name, status, says in (("nobody-could-be-asked", 194, "Mail could not ask what it may do"), ("one-that-changed-meanwhile", 195, "Mail changed while you were asked about it"),
                                    ("closed-by-the-person", 193, None)):
+            d.press(MAIL)
+            opening = d.comes(MAIL, "Mail is opening", 1)
             start = str(status) * 10 + "00"
             manager.tells(MAIL, start)
             time.sleep(0.3)
-            before = d.said(MAIL)
             manager.tells(MAIL, start, "failed", "exit-code", 1, status)
             told = d.comes(MAIL, says)
             time.sleep(0.5)
             marked = d.is_marked(MAIL)
-            check(f"dock.{name}", before == "Mail is opening" and told and d.said(MAIL) == says and marked == (says is not None),
-                  {"before": before, "said": d.said(MAIL), "marked": marked})
-            if says:
-                d.press(MAIL)
-                d.comes(MAIL, "Mail is opening", 2)
+            check(f"dock.{name}", opening and told and d.said(MAIL) == says and marked == (says is not None),
+                  {"opening": opening, "said": d.said(MAIL), "marked": marked})
 
         # One whose start is refused: no unit ever tells of it.
         manager.step({"refuses": "StartTransientUnit"})
