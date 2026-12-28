@@ -339,6 +339,11 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             if let Some(edit) = h.editors.get(&id) {
                 crate::autocorrect::set_correcting(edit.model_id(), spelling == kit_core::props::Spelling::Correct);
             }
+            // A word wider than a text area is cut where its line ends, as in a wrapping text: it
+            // ran past the edge, where it could not be read.
+            if p.multiline {
+                e = e.wrap_anywhere()
+            }
             if !p.multiline {
                 e = e.single_line()
             } else if p.return_submits {

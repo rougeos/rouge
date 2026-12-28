@@ -408,6 +408,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | The Command key's switch goes both ways while a program runs (`command-switches.patch`, `904cb592`, in the pin from `904cb592`) | by hand on both processor types, until the framework follows the person's choice | T1796 |
 | A press is judged against the view as it is (`press-on-the-view-as-it-is.patch`, `9171de1b`, in the pin from `9171de1b`): the window or surface pressed takes what is queued, and builds a changed view, before the press is read | behaviour `shell-menus.at-once`, which failed now and then without it; the measure is presses timed to the menu's close (none of 840 lost, 10 of 840 without it) | T1592 |
 | A popup's fields are focused as its runtime says (`popup-field-focus.patch`, `af924499`, in the pin from `af924499`): in a runtime that borrows its state, the focus sync writes the runtime's focus over the fields' `focused` flags before it reads them | behaviour `overlay-surfaces`, `os.surface.field` (`secret`, `row`, `tab`, `plain`), red without it | T2043 |
+| A line of Korean breaks at its spaces (`hangul-breaks-at-spaces.patch`): a Hangul letter breaks as a Latin letter does, so a line is broken inside a word only where the word alone is wider than it and the text may be cut anywhere | behaviour `korean-lines` (`korean-lines.words`, `.latin`, `.area-words` and more), red without it; `.chinese`, `.chinese-comma` and `.japanese` hold without and with it | T2236 |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`, in the pin from `f17fb003`): a long name over two lines is cut in the second | behaviour `truncate-middle`, its cases of two lines: the first line whole, the cut in the second | T861 |
 | A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`, in the pin from `f17fb003`): a press held still is told on time with nothing else moving | behaviour `long-press`, on both painters | T872 |
 | A press under a text area's last line goes to the end of the text (`press-under-the-text.patch`, `443d4036`, in the pin from `f17fb003`) | behaviour `text-foot.*` | T901 |
@@ -533,6 +534,7 @@ This is the renderer's part of the running list of patches that their own projec
 | The Command key's switch goes both ways while a program runs (`command-switches.patch`, `904cb592`) | with `command-is-logo` | the switch has no other user today |
 | A press is judged against the view as it is (`press-on-the-view-as-it-is.patch`, `9171de1b`) | yes | a press could be taken by what a change not yet drawn had already taken away; no change of interface |
 | A popup's fields are focused as its runtime says (`popup-field-focus.patch`, `af924499`) | yes | a popup whose element is applied again as built takes focus back from a moved field, or drops it; `AppDriver` gains one method with a default |
+| A line of Korean breaks at its spaces (`hangul-breaks-at-spaces.patch`) | yes | what Korean readers expect of any app; a tailoring UAX #14 names |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`) | yes | a search that takes for granted what does not hold; no change of interface |
 | A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`) | yes | a plain fault: a hold or a key sequence's timeout does not fire in a window at rest |
 | The caret stays in view when its viewport gets shorter (`caret-in-view-when-shorter.patch`, `da108480`) | yes | a case its own rule leaves out |
@@ -3399,3 +3401,16 @@ size.
 - **Tests**: none in the renderer. `packages/components/test/overlay_surfaces.py`, `os.surface.field`.
 - **Upstream**: not reported.
 - **In the pin** since 2026-12-28: `af924499` (tag `pin-2026-12-28a`).
+
+### A line of Korean breaks at its spaces (T2236)
+
+- **What**: `hangul-breaks-at-spaces.patch`, in `rune-unicode`'s line breaking. A Hangul letter (a
+  syllable, a jamo, a compatibility jamo) takes UAX #14's class AL, a Latin letter's, and counts as not
+  East Asian where the rules ask.
+- **Why**: Korean writes spaces between words. A line was broken between any two syllables, as in Chinese.
+- **So**: a word stays whole with the Latin letters, digits and ASCII punctuation that touch it. A word
+  wider than its line is cut as before, where the text may be cut anywhere.
+- **Unchanged**: text with no Hangul, so Chinese and Japanese. A boundary between a Chinese character and a
+  Hangul letter may still be a break, a particle after hanja included.
+- **Tests**: none in the renderer. `packages/components/test/korean_lines.py`.
+- **Upstream**: not reported.

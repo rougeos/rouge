@@ -9,8 +9,8 @@ one given by hand is as many lines tall as it was written with (so none of them 
 The names: `words`, `long` (a word wider than its line), `latin`, `digits`, the two brackets,
 `percent`, `quotes`, `full-stop` (Hangul touching other things), `han` (Chinese before Korean),
 `chinese`, `chinese-comma` and `japanese` (as before the rule), `rich` (a text with a bold word),
-`clamp` (cut after two lines), `area-words`, `area-long` (a text area) and `area-typed` (the same
-while it is typed).
+`clamp` (cut after two lines), `area-words`, `area-long` and `area-latin` (a text area, the last
+two with a word wider than it) and `area-typed` (the sentence while it is typed).
 
 Linux, in the headless session (tests/lib/session.sh), with Noto Sans CJK.
   python3 korean_lines.py"""
@@ -27,7 +27,8 @@ import caret as C  # noqa: E402
 CASES = {
     "words": 3, "long": 3, "latin": 2, "digits": 2, "after-bracket": 2, "before-bracket": 2,
     "percent": 2, "quotes": 2, "full-stop": 2, "han": 2, "chinese": 3, "chinese-comma": 2,
-    "japanese": 3, "rich": 3, "clamp": 2, "area-words": 3, "area-long": 2, "area-typed": 3,
+    "japanese": 3, "rich": 3, "clamp": 2, "area-words": 3, "area-long": 2, "area-latin": 2,
+    "area-typed": 3,
 }
 SENTENCE = "오늘은 날씨가 정말 좋아서 산책을 갔어요"
 
