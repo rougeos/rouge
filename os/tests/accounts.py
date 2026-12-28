@@ -3782,10 +3782,10 @@ TABLE = [
     # The Flatpak tests (640 s).
     Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4, 17, 18)) + ("F22", "F23", "F24", "F25", "F26", "F27", "F28", "SPC7")),
     # Part P's power cuts (790 s).
-    stressed("P-power", functools.partial(part_p, "power", "P-power"), "short-2"),
+    stressed("P-power", functools.partial(part_p, "power"), "short-2"),
     # Part P's kills (310 s), Part A (190 s), and the question at an app's first
     # start (not measured on a runner yet).
-    stressed("P-kill", functools.partial(part_p, "kill", "P-kill"), "short-3"),
+    stressed("P-kill", functools.partial(part_p, "kill"), "short-3"),
     Part("RP", part_rp, "short-3", "O2", ids=numbered("RP", 8)),
     stressed("A", part_a, "short-3"),
     # 400 s and 160 s.

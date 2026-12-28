@@ -15,6 +15,7 @@ import os
 import pty
 import pwd
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -133,6 +134,32 @@ class FullJobs(unittest.TestCase):
         self.assertEqual(stress, jobs | {"B-restart", "C", "D", "E"})
         ids = {name for kind, name in host.wanted("full") if kind == "id"}
         self.assertEqual(ids, {i for p in host.TABLE for i in p.ids})
+
+
+class Rows(unittest.TestCase):
+    """Every row of the table gets as far as its first machine, with the
+    counts of the run it belongs to (T2270: two rows passed a part a name
+    where it takes a job's number, and only a run would have said so)."""
+
+    class Started(BaseException):
+        """Raised in place of a machine. No part's own handler takes it."""
+
+    def test_every_row_reaches_its_first_machine(self):
+        def stop(*args, **kwargs):
+            raise self.Started
+
+        args = unittest.mock.Mock(out=tempfile.mkdtemp(), seed="1")
+        self.addCleanup(shutil.rmtree, args.out, ignore_errors=True)
+        for part in host.TABLE:
+            for short, job in ((True, part.short), (False, part.full)):
+                if not job:
+                    continue
+                args.short = short
+                with self.subTest(part=part.name, short=short), \
+                        unittest.mock.patch.multiple(host, A=args, COUNTS=host.SHORT if short else host.FULL,
+                                                     new_box=stop, Box=stop, create=True), \
+                        self.assertRaises(self.Started):
+                    part.run()
 
 
 class Pushes(unittest.TestCase):
