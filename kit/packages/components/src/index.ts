@@ -36,6 +36,8 @@ export { WindowControl, type WindowControlProps } from "./windowControl.tsx";
 export { WindowTitle, type WindowTitleProps } from "./windowTitle.tsx";
 export { WindowTitleRow, type WindowTitleRowProps } from "./windowTitleRow.tsx";
 export { WindowContent, type WindowContentProps } from "./windowContent.tsx";
+export { WindowHeader, type WindowHeaderProps } from "./windowHeader.tsx";
+export { NavigationButtons, type NavigationButtonsProps } from "./navigationButtons.tsx";
 export { WindowFit, type WindowFitProps } from "./windowFit.tsx";
 export {
   TITLE_BALANCE, TITLE_BAR_HEIGHT, TOOLBAR_INSET, WINDOW_LIGHT, WINDOW_LIGHT_STEP, barMetrics, WindowChromeContext, useWindowLayout, useInWindowCard,
