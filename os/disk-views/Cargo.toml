@@ -1,0 +1,22 @@
+[package]
+name = "rouge-disk-views"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "One more person's folder on an external volume that is open (os/disk-views/README.md)"
+publish = false
+
+# A workspace and lock file of its own.
+[workspace]
+
+[dependencies]
+libc = "0.2"
+rouge-peer = { path = "../peer" }
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+debug = false
+panic = "abort"

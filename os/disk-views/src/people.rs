@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: MIT
+//! Who somebody is, and who is at the screen: asked of the system, never of the caller.
+
+use std::ffi::CStr;
+
+/// The accounts of people.
+const PEOPLE: std::ops::RangeInclusive<u32> = 1000..=60000;
+const SEAT: &str = "seat0";
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Person {
+    /// The short name of the account.
+    pub name: String,
+    pub uid: u32,
+    pub gid: u32,
+}
+
+pub trait People {
+    /// None: that is no person's.
+    fn person(&self, uid: u32) -> Option<Person>;
+    /// None: nobody is, or it cannot be told.
+    fn at_screen(&self) -> Option<u32>;
+}
+
+pub struct Real;
+
+/// One that can be a folder's name, and is none of those that mean another one.
+pub fn is_name(name: &str) -> bool {
+    let is_plain = |b: u8| b.is_ascii_alphanumeric() || b"._-".contains(&b);
+    !name.is_empty() && name.len() <= 64 && !name.starts_with(['.', '-']) && name.bytes().all(is_plain)
+}
+
+impl People for Real {
+    fn person(&self, uid: u32) -> Option<Person> {
+        if !PEOPLE.contains(&uid) {
+            return None;
+        }
+        // SAFETY: a record of plain numbers and pointers, for which zeros are allowed.
+        let mut of: libc::passwd = unsafe { std::mem::zeroed() };
+        let (mut text, mut found) = (vec![0; 16384], std::ptr::null_mut());
+        // SAFETY: each pointer is to something of ours that outlives the call, with its length.
+        let end = unsafe { libc::getpwuid_r(uid, &mut of, text.as_mut_ptr(), text.len(), &mut found) };
+        if end != 0 || found.is_null() || of.pw_uid != uid {
+            return None;
+        }
+        // SAFETY: the call has put the name into `text`, with its zero.
+        let name = unsafe { CStr::from_ptr(of.pw_name) }.to_str().ok().filter(|n| is_name(n))?.to_owned();
+        Some(Person { name, uid, gid: of.pw_gid })
+    }
+
+    fn at_screen(&self) -> Option<u32> {
+        rouge_peer::session::front(SEAT)
+    }
+}
