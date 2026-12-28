@@ -1,5 +1,5 @@
 import { currentLanguage, languageTag } from "@rouge-kit/intl";
-import { controller, type ImageSource } from "@rouge-kit/react";
+import { controller, type DecodedImage } from "@rouge-kit/react";
 import { appsServiceError, callService, followService, type InstalledApp } from "@rouge-kit/system";
 import type { Listing as CatalogRow } from "./listings.ts";
 import { readCatalog } from "./readCatalog.ts";
@@ -19,7 +19,7 @@ export interface Listing {
   readonly publisher?: string;
   readonly summary: string;
   readonly description?: string;
-  readonly icon?: ImageSource;
+  readonly icon?: DecodedImage;
   readonly row?: CatalogRow;
   readonly flatport?: CatalogRow["flatport"];
   readonly source?: string;
@@ -164,14 +164,14 @@ export const useMarket = controller(function useMarket(route: Route, services = 
       const pixels = icons.results.get(row);
       return {
         id: row.id, name: row.name || row.id, summary: row.summary ?? "", category: -1,
-        icon: pixels && { pixels }, publisher: row.origin.title || row.source, source: row.source, row,
+        icon: pixels, publisher: row.origin.title || row.source, source: row.source, row,
       };
     });
 
   const selected: Listing | undefined = !choice ? undefined
     : page?.installed ? copy(page.installed) : {
       id: choice.id, source: supplier, category: -1, summary: description?.summary ?? "",
-      icon: icons.page && { pixels: icons.page },
+      icon: icons.page,
       // Only Look identifies the offered branch. The search result can be
       // a different branch even when both belong to the same source.
       flatport: offer ? description?.flatport : undefined,
