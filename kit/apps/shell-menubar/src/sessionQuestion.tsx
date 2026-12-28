@@ -54,7 +54,9 @@ export const SessionQuestionDialog: FC = () => {
   }
 
   const { end } = question;
-  const asked = t`${select(end, { restart: "Restart the Computer?", shutDown: "Shut Down the Computer?", other: `Sign Out ${personName}?` })}`;
+  const asked = end === "signOut"
+    ? t`Sign Out ${personName}?`
+    : t`${select(end, { restart: "Restart the Computer?", other: "Shut Down the Computer?" })}`;
 
   if (question.kind === "unfinished") {
     const { apps } = question;
@@ -97,7 +99,7 @@ export const SessionQuestionDialog: FC = () => {
     const { people, administrators } = question;
     const names = people.join(", ");
     const count = people.length + question.more;
-    const signedIn = t.string`${plural(count, { one: `${names} is signed in.`, other: `${names} are signed in.` })}`;
+    const signedIn = t.string`${names} ${plural(count, { one: "is signed in.", other: "are signed in." })}`;
     const needed = t.string`${select(end, {
       shutDown: "A shutdown needs an administrator’s password.",
       other: "A restart needs an administrator’s password.",

@@ -54,11 +54,7 @@ export const SessionWaitingItem: FC = () => {
   }
   const { end, appName } = waiting;
   const anyway = t.string`${select(end, { restart: "Restart Anyway", shutDown: "Shut Down Anyway", other: "Sign Out Anyway" })}`;
-  const message = t.string`${select(end, {
-    restart: `Restart is waiting for ${appName}`,
-    shutDown: `Shut Down is waiting for ${appName}`,
-    other: `Sign Out is waiting for ${appName}`,
-  })}`;
+  const message = t.string`${select(end, { restart: "Restart", shutDown: "Shut Down", other: "Sign Out" })} is waiting for ${appName}`;
 
   return (
     <Layout role="status" aria-label={message}>
