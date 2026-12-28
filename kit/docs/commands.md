@@ -127,6 +127,8 @@ named `A`–`Z`, digits, punctuation (`[`, `/`, `Mod++` for the plus key), `Up`,
 isPhysical }`, read through the same parser. A key held down acts again each time it repeats, a
 chord too (`Mod+Z` goes on undoing), unless its stroke says `doesRepeat: false`. A sequence
 (`Mod+K Mod+S`) is shown by `Shortcut` but cannot be bound (below, "Left out").
+`shortcutOfKeys` writes the keys as another app's menu names them (`Control`, `Super`, `plus`) in this notation, to be
+shown; one it does not know is `undefined`, and that row has no shortcut.
 
 An entry's form decides its platforms: a string or a list is every platform; `{ default, mac }`
 splits them; `"none"` is no key, and it is still an entry, so a command is never forgotten.
@@ -422,6 +424,8 @@ nothing and reports a `missing-input` error, which the inspect report lists.
   window's own menu row all come from that app's `commands.ts`. For the real shell, each
   window's menus are on the session bus, which answers the desktop's own menu bar and launcher and nobody else
   ([the design](proposals/app-commands-on-the-desktop.md)). An app does nothing for that, and still draws its menus.
+  The launcher finds the commands in them (T741). An app made with Qt or Electron keeps its menus in its own window for
+  now, so the launcher finds that app and none of its commands.
 - **The person's choice on our desktop** (D257): Command, which is the default, or Control, said by
   the settings portal (`com.rougeos.desktop.keyboard`, `shortcut-key`: `command` or `control`; any
   other word changes nothing). The renderer's portal worker reads and follows it, so a start waits

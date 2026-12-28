@@ -56,8 +56,9 @@ test("the minimized windows, the one that came last at the end, each by its titl
   const window = (number, app, title, isMinimized = true) => ({ window: number, app, title, isInFront: false, isMinimized });
   const icon = { path: "/icons/a" };
   const known = { ...installed("a", "b"), icons: new Map([["a", icon]]) };
-  const told = [window(9, { id: "a" }, "Open", false), window(3, { id: "b" }, " "), window(7, { program: 4 }, "Loose"), window(5, { program: 6 }, ""), window(2, { id: "a" }, "Plans")];
+  const told = [window(9, { id: "a" }, "Open", false), { ...window(3, { id: "b" }, " "), picture: [48, 30] }, window(7, { program: 4 }, "Loose"), window(5, { program: 6 }, ""), window(2, { id: "a" }, "Plans")];
   assert.deepEqual(minimizedWindows(known, told), [
-    { window: 2, name: "Plans", icon }, { window: 5, name: "Window", icon: undefined }, { window: 7, name: "Loose", icon: undefined }, { window: 3, name: "B", icon: undefined },
+    { window: 2, name: "Plans", icon, picture: undefined }, { window: 5, name: "Window", icon: undefined, picture: undefined }, { window: 7, name: "Loose", icon: undefined, picture: undefined },
+    { window: 3, name: "B", icon: undefined, picture: [48, 30] },
   ]);
 });

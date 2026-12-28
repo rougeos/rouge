@@ -118,6 +118,8 @@ enum Refusal {
     Replaced,
     /// The app that copied it does not read what it is asked.
     Unread,
+    /// The app that copied it is paused (paused.rs).
+    Paused,
     /// It had `ANSWERS` for its last press.
     TooMany,
 }
@@ -129,6 +131,7 @@ impl fmt::Display for Refusal {
             Refusal::Late(since) => write!(f, "its last press was {:.1} s ago", since.as_secs_f32()),
             Refusal::Replaced => f.write_str("that copy is no longer there"),
             Refusal::Unread => f.write_str("the app that copied it does not answer"),
+            Refusal::Paused => f.write_str("the app that copied it is paused"),
             Refusal::TooMany => write!(f, "it had {ANSWERS} answers for its last press"),
         }
     }
@@ -281,6 +284,9 @@ impl Comp {
         let now = Instant::now();
         let given = self.may_read(offered, now).and_then(|()| {
             let source = offered.source.client().ok_or(Refusal::Replaced)?;
+            if self.client_paused(&source.id()) {
+                return Err(Refusal::Paused);
+            }
             if !clients::takes_another(self, &source) {
                 return Err(Refusal::Unread);
             }

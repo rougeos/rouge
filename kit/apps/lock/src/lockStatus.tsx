@@ -1,17 +1,21 @@
 // The locked screen's bar: what the computer says of itself, as signs, and the menu to put it to sleep, restart it
-// or shut it down (T2219). Nothing in it says which network, which app or whose notification. Beside it is the
-// way to somebody else, or everybody at the sign-in screen, which has no desktop to do what the menu says.
+// or shut it down (T2219). Nothing in it says which network, which app or whose notification, but for the menu of
+// the networks that the computer has saved, after a press on their sign. Beside it is the way to somebody else, or
+// everybody at the sign-in screen, which has no desktop to do what the menus say.
 import type { FC } from "react";
-import { PressableContext } from "@rouge-kit/components";
+import { PressableContext, type MenuEntry } from "@rouge-kit/components";
 import { batteryLevel, keyboard, moon, network, power, rotateCw, wifi, wifiHigh, wifiLow, wifiOff, wifiZero, type Icon } from "@rouge-kit/icons";
 import { t, type Text } from "@rouge-kit/intl";
 import { LockBar, type LockBarItem } from "@rouge-kit/lock-look";
+import { menuNote } from "@rouge-kit/shell-controls/menuNote";
+import type { WifiRow } from "@rouge-kit/shell-controls/wifiModel";
 import { tiwi } from "@rouge-kit/style";
 import type { BatteryCharge } from "./useBattery.ts";
-import { askToStart, type LockStart, type LockState } from "./lockLine.ts";
+import { askToJoin, askToStart, type LockStart, type LockState } from "./lockLine.ts";
 import { SignInPeople } from "./signInPeople.tsx";
 import { SOMEBODY_ELSE, SomebodyElse } from "./somebodyElse.tsx";
 import { useBarKeys } from "./useBarKeys.ts";
+import { useKnownNetworks, type KnownNetworksController } from "./useKnownNetworks.ts";
 import { useNetwork, type Connection } from "./useNetwork.ts";
 
 //
@@ -21,6 +25,8 @@ import { useNetwork, type Connection } from "./useNetwork.ts";
 /** The `testID` of the screen's own element, which has all the others in it. */
 export const SCREEN = "lock";
 
+const NETWORK = "lock-network";
+const POWER = "lock-power";
 const BARS: Record<1 | 2 | 3, Icon> = { 1: wifiLow, 2: wifiHigh, 3: wifi };
 
 function batteryItem({ level, state }: BatteryCharge): LockBarItem {
@@ -31,13 +37,31 @@ function batteryItem({ level, state }: BatteryCharge): LockBarItem {
   return { kind: "status", testID: "lock-battery", icon: batteryLevel(level, state === "charging"), label, text: t`${level}%` };
 }
 
-function networkItem(connection: Connection): LockBarItem {
-  const [icon, label]: [Icon, Text] = connection.kind === "cable" ? [network, t`Ethernet: Connected`]
+/** The desktop's rows of them (wifiMenu.ts of shell-controls), as far as they are for here. A row's place stands
+ *  for it: nothing of a network is in an id. */
+function networkEntries({ rows, look }: KnownNetworksController): MenuEntry[] {
+  // Of two that look the same, the one with no password says so.
+  const labelOf = ({ name: { text: name }, security }: WifiRow) =>
+    security === "open" && rows.some(row => row.name.text === name && row.security !== "open") ? t.string`${name} (No Password)` : name;
+  return rows.length === 0 ? [menuNote("none", look === "looking" ? t.string`Looking for Networks…`
+    : look === "failed" ? t.string`Network Status Not Available` : t.string`No Known Networks`)]
+    : rows.map((row, i) => ({
+      value: String(i),
+      label: labelOf(row),
+      icon: BARS[row.bars],
+      isChecked: row.isJoined,
+      isDisabled: row.isGone,
+    }));
+}
+
+function networkSign(connection: Connection, isJoining: boolean): { readonly icon: Icon; readonly label: Text } {
+  const [icon, label]: [Icon, Text] = isJoining ? [wifiZero, t`Wi-Fi: Connecting…`]
+    : connection.kind === "cable" ? [network, t`Ethernet: Connected`]
     : connection.kind === "wifi" ? [BARS[connection.bars], t`Wi-Fi: Connected`]
     : connection.kind === "wifiOff" ? [wifiOff, t`Wi-Fi: Off`]
     : [wifiZero, t`Wi-Fi: Not Connected`];
 
-  return { kind: "status", testID: "lock-network", icon, label };
+  return { icon, label };
 }
 
 //
@@ -69,14 +93,35 @@ const Outside = tiwi.view`
 
 export const LockStatus: FC<LockStatusProps> = props => {
   const { inset, battery, state, onChoose } = props;
-  const { between, isResting, layout, leave, question, signIn } = state;
+  const { between, isResting, join, layout, leave, question, signIn } = state;
   const { connection } = useNetwork(!isResting);
+  const hasOther = signIn === undefined && between?.hasOthers === true;
+  const isChanging = between?.isChanging === true;
+  const chooseOther = () => onChoose(undefined);
+  // Of a computer that could join one: not where it is on a cable, or Wi-Fi is off.
+  const hasNetworks = signIn === undefined && (connection?.kind === "wifi" || connection?.kind === "none");
+  const { keys, menu } = useBarKeys([
+    ...(hasOther && !isChanging ? [{ id: SOMEBODY_ELSE, onPress: chooseOther }] : []),
+    ...(hasNetworks ? [{ id: NETWORK }] : []),
+    ...(signIn ? [] : [{ id: POWER }]),
+  ], leave?.is === "asks" || question !== undefined, SCREEN);
+  const known = useKnownNetworks(!isResting && menu === NETWORK);
+  const sign = connection && networkSign(connection, hasNetworks && join === "goes");
   const items = [
     ...(battery ? [batteryItem(battery)] : []),
-    ...(connection ? [networkItem(connection)] : []),
+    ...(!sign ? [] : hasNetworks ? [{
+      kind: "menu", testID: NETWORK, trigger: sign.icon, triggerLabel: sign.label, label: t`Wi-Fi`,
+      entries: networkEntries(known),
+      onAction: place => {
+        const row = known.rows[Number(place)];
+        if (row?.savedId !== undefined && !row.isJoined) {
+          askToJoin(row.savedId);
+        }
+      },
+    } satisfies LockBarItem] : [{ kind: "status", testID: NETWORK, ...sign } satisfies LockBarItem]),
     { kind: "status", testID: "lock-layout", icon: keyboard, label: t`Keyboard Layout: ${layout}`, text: layout },
     ...(signIn ? [] : [{
-      kind: "menu", testID: "lock-power", trigger: power, label: t`Power`,
+      kind: "menu", testID: POWER, trigger: power, label: t`Power`,
       entries: [
         { value: "sleep", label: t`Sleep`, icon: moon },
         { value: "restart", label: t`Restart`, icon: rotateCw },
@@ -85,17 +130,10 @@ export const LockStatus: FC<LockStatusProps> = props => {
       onAction: what => askToStart(what as LockStart),
     } satisfies LockBarItem]),
   ] satisfies LockBarItem[];
-  const hasOther = signIn === undefined && between?.hasOthers === true;
-  const isChanging = between?.isChanging === true;
-  const chooseOther = () => onChoose(undefined);
-  const { keys, hasMenu } = useBarKeys([
-    ...(hasOther && !isChanging ? [{ id: SOMEBODY_ELSE, onPress: chooseOther }] : []),
-    ...items.filter(i => i.kind !== "status").map(i => ({ id: i.testID })),
-  ], leave?.is === "asks" || question !== undefined, SCREEN);
 
   return (
     <>
-      {hasMenu ? <Outside takesPointer role="none" testID="lock-outside" /> : undefined}
+      {!isResting && menu !== undefined ? <Outside takesPointer role="none" testID="lock-outside" /> : undefined}
       <LockBar label={t`System`} testID="lock-controls" inset={inset} items={items} keys={keys} isResting={isResting}>
         {signIn ? <SignInPeople signIn={signIn} onChoose={onChoose} /> : hasOther ? (
           <PressableContext.Provider value={{ hasKeys: keys.stop === SOMEBODY_ELSE }}>

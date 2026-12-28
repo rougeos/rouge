@@ -435,6 +435,7 @@ impl Comp {
         stand.has_input = true;
         self.lock.question_comes();
         self.take_from_all(had);
+        self.typing_lays();
         self.schedule_redraw();
     }
 
@@ -454,6 +455,7 @@ impl Comp {
         self.password.wipe();
         if stand.has_input {
             self.give_back_to_all();
+            self.typing_lays();
             self.schedule_redraw();
         }
     }

@@ -4,6 +4,9 @@
 // compositor shows no other cursor. It never has the keyboard, which the compositor keeps for itself.
 //
 // It is on its own display or nowhere: on another it would take the place of the one there.
+//
+// Nothing is seen through it: it is black under all that is drawn in it, and never fades itself. The
+// compositor, which fades it over the desktop, goes by that (desktop/compositor/README.md, "The moves").
 import type { FC, ReactNode } from "react";
 import { ShellSurface } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -46,7 +49,7 @@ export const LockDisplay: FC<LockDisplayProps> = props => {
   const { box, size } = useDrawnSize(surface, onDrawn);
 
   return (
-    <ShellSurface name={surface} display={display} isDisplayRequired level="aboveAll" keyboard="never" pointer="regions">
+    <ShellSurface name={surface} display={display} isDisplayRequired isOpaque level="aboveAll" keyboard="never" pointer="regions">
       <Layout ref={box} role="none">
         {size ? children(size.width, size.height) : undefined}
       </Layout>

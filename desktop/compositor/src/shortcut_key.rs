@@ -4,7 +4,7 @@
 //! changes nothing. The desktop's own keys are the same with either (lock.rs, launcher.rs,
 //! desktops.rs): what this decides is what other apps are told of Command (translate.rs, switcher.rs),
 //! and whether Alt-F4 closes a window (`closes`). The same file has the person's typing methods
-//! (typing.rs, `Method::listed`), which are told with it.
+//! (typing.rs, `Way::listed`), which are told with it.
 //!
 //! **A new account starts by its keyboard** (D257): in a session on a screen, when there is no
 //! file, we write it once, with Command where a Mac's keyboard is there and Control else.
@@ -30,7 +30,7 @@ use smithay::{
     reexports::calloop::channel::{Event, Sender, channel},
 };
 
-use crate::{state::Comp, typing::Method};
+use crate::{state::Comp, typing::Way};
 
 const NAME: &str = "keyboard.json";
 /// The portal service takes no larger file.
@@ -70,7 +70,7 @@ pub fn object(file: &Path) -> Result<Option<serde_json::Map<String, serde_json::
 struct Chosen {
     key: ShortcutKey,
     /// None: it is no list, and the last one stays.
-    methods: Option<Vec<Method>>,
+    methods: Option<Vec<Way>>,
     is_forgetting: bool,
 }
 
@@ -83,7 +83,7 @@ fn chosen(file: &Path) -> Option<Chosen> {
         Some("control") => ShortcutKey::Control,
         _ => ShortcutKey::Command,
     };
-    Some(Chosen { key, methods: Method::listed(file.get("methods")), is_forgetting: file.get(FORGETTING) == Some(&true.into()) })
+    Some(Chosen { key, methods: Way::listed(file.get("methods")), is_forgetting: file.get(FORGETTING) == Some(&true.into()) })
 }
 
 /// The methods have forgotten what they learned, and the file asks for it no more. The folder is locked
@@ -281,15 +281,15 @@ mod tests {
     fn the_file_says_the_key() {
         let file = std::env::temp_dir().join(format!("rouge-shortcut-key-{}", std::process::id()));
         let says = |key, methods| Some(Chosen { key, methods, is_forgetting: false });
-        let (none, korean) = (|| Some(vec![]), || Some(vec![Method::Korean]));
+        let (none, korean) = (|| Some(vec![]), || Some(vec![Way::Typing(crate::typing::Method::Korean)]));
         for (text, said) in [
             (r#"{"shortcutKey":"control"}"#, says(ShortcutKey::Control, none())),
             (r#"{"shortcutKey":"command","later":1}"#, says(ShortcutKey::Command, none())),
             (r#"{"shortcutKey":"alt"}"#, says(ShortcutKey::Command, none())),
             ("{}", says(ShortcutKey::Command, none())),
             (r#"{"shortcutKey":"control","methods":[{"typing":"korean"}]}"#, says(ShortcutKey::Control, korean())),
-            // A layout, what a later version knows, the check's own, and one that is there twice.
-            (r#"{"methods":[{"layout":"ru"},{"typing":"later"},{"typing":"small"},"korean",1,{"typing":"korean"},{"typing":"korean"}]}"#, says(ShortcutKey::Command, korean())),
+            // What a later version knows, the check's own, and one that is there twice.
+            (r#"{"methods":[{"later":"ru"},{"typing":"later"},{"typing":"small"},"korean",1,{"typing":"korean"},{"typing":"korean"}]}"#, says(ShortcutKey::Command, korean())),
             (r#"{"methods":[]}"#, says(ShortcutKey::Command, none())),
             // No list: the last one stays, and the key is the file's.
             (r#"{"shortcutKey":"control","methods":{"typing":"korean"}}"#, says(ShortcutKey::Control, None)),
@@ -301,6 +301,14 @@ mod tests {
             std::fs::write(&file, text).unwrap();
             assert_eq!(chosen(&file), said, "{text}");
         }
+        // Layouts, by their code and variant: none that is no layout, or no name of one, or there twice.
+        std::fs::write(&file, r#"{"methods":[{"layout":"ch","variant":"fr"},{"typing":"korean"},{"layout":"none"},{"layout":"../de"},{"layout":"fr","variant":1},{"layout":"ch","variant":"fr"},{"layout":"ch"}]}"#).unwrap();
+        let ways = chosen(&file).unwrap().methods.unwrap();
+        let names: Vec<_> = ways.iter().map(|w| match w {
+            Way::Layout(k) => (&*k.names.layout, &*k.names.variant, &*k.name),
+            Way::Typing(_) => ("", "", "a method"),
+        }).collect();
+        assert_eq!(names, [("ch", "fr", "French (Switzerland)"), ("", "", "a method"), ("fr", "", "French"), ("ch", "", "German (Switzerland)")]);
         std::fs::remove_file(&file).unwrap();
         assert_eq!(chosen(&file), says(ShortcutKey::Command, none()));
     }

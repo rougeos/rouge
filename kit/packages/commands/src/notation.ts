@@ -71,6 +71,9 @@ const KEYS: Record<string, string> = {
   Enter: "Enter", Return: "Enter", Escape: "Escape", Tab: "Tab", Backspace: "Backspace", Delete: "Delete",
   Home: "Home", End: "End", PageUp: "PageUp", PageDown: "PageDown", Insert: "Insert", Space: " ",
 };
+// What menus of other programs call them (`com.canonical.dbusmenu`), where it is not the same.
+const MENU_MODIFIERS = new Map([["Control", "Ctrl"], ["Alt", "Alt"], ["Shift", "Shift"], ["Super", "Meta"]]);
+const MENU_KEYS = new Map([["plus", "+"], ["minus", "-"], ["Esc", "Escape"], ["Del", "Delete"], ["Ins", "Insert"], ["PgUp", "PageUp"], ["PgDown", "PageDown"]]);
 const NAMES: Record<string, string> = Object.fromEntries(Object.entries(KEYS).filter(([n]) => n !== "Return").map(([n, k]) => [k, n]));
 
 // Symbols are the same in every language; key names written as words come from KEY_WORDS.
@@ -109,16 +112,38 @@ function keyOf(name: string, text: string): string {
   if (/^F([1-9]|1[0-9]|2[0-4])$/.test(name)) {
     return name;
   }
-  if ([...name].length !== 1) {
+  if (!isOneCharacter(name)) {
     throw new Error(`kit: shortcuts: "${name}" in "${text}" is not a key: one character, F1 to F24, or one of ${Object.keys(KEYS).join(", ")}`);
   }
   return name.toLowerCase();
 }
 
+const isOneCharacter = (text: string): boolean => [...text].length === 1;
+
 /** The stroke written in the notation ("Shift+Mod+N"). */
 export function strokeText(s: Stroke): string {
-  const key = NAMES[s.key] ?? ([...s.key].length === 1 ? s.key.toUpperCase() : s.key);
+  const capital = s.key.toUpperCase();
+  const key = NAMES[s.key] ?? (isOneCharacter(capital) ? capital : s.key);
   return [...ORDER.filter((m) => s.modifiers.includes(m)).map((m) => MODIFIER_NAMES[m]), key].join("+");
+}
+
+/** A shortcut in a menu of another program, in the notation: from the names of its keys, the modifiers first
+ *  (`["Control", "Shift", "S"]`). Undefined for one that the notation has no name for, and for none. Whatever
+ *  that program says, `formatShortcut` does not throw on what this gives. */
+export function shortcutOfKeys(keys: readonly string[]): string | undefined {
+  const modifiers = keys.slice(0, -1).map((key) => MENU_MODIFIERS.get(key));
+  const said = keys.at(-1) ?? "";
+  const key = MENU_KEYS.get(said) ?? said;
+  // (The capital of ß is two letters, and so is the small one of İ: what is written of such a key is no key.)
+  const isKept = !isOneCharacter(key) || (isOneCharacter(key.toUpperCase()) && isOneCharacter(key.toLowerCase()));
+  if (modifiers.includes(undefined) || !isKept) {
+    return undefined;
+  }
+  try {
+    return strokeText(parseStroke([...modifiers, key].join("+")));
+  } catch {
+    return undefined;
+  }
 }
 
 /** The keys of each stroke, in the platform's order and notation. */

@@ -38,6 +38,8 @@ interface DockItemProps {
   /** The picture, as large as the tile. */
   readonly children: ReactNode;
   readonly onPress: () => void;
+  /** The pointer is pressed on it, until it is released. */
+  readonly onHold?: (isHeld: boolean) => void;
   readonly onMenu?: (value: string) => void;
   readonly onMenuOpen?: () => void;
   readonly onContents?: (value: string) => void;
@@ -91,7 +93,7 @@ const Corner = tiwi.view`
 //
 
 export const DockItem: FC<DockItemProps> = props => {
-  const { start, metrics, label, description, menu = [], contents, isOpen = false, testID, mark, badge, children, onPress, onMenu = () => {}, onMenuOpen, onContents = () => {}, onContentsOpen } = props;
+  const { start, metrics, label, description, menu = [], contents, isOpen = false, testID, mark, badge, children, onPress, onHold, onMenu = () => {}, onMenuOpen, onContents = () => {}, onContentsOpen } = props;
   const { tile, inset, radius } = metrics;
   // From the tile's top edge to the screen's.
   const pressed = tile + inset + EDGE;
@@ -105,7 +107,15 @@ export const DockItem: FC<DockItemProps> = props => {
   };
 
   const press = (
-    <Press label={label} description={description} isOpen={isMenuOpen || isOpen} testID={testID} style={{ w: tile, h: pressed }} onPress={contents ? undefined : onPress}>
+    <Press
+      label={label}
+      description={description}
+      isOpen={isMenuOpen || isOpen}
+      testID={testID}
+      style={{ w: tile, h: pressed }}
+      onPress={contents ? undefined : onPress}
+      onTrack={onHold && (({ phase }) => phase !== "move" && onHold(phase === "down"))}
+    >
       <Shade role="none" style={{ w: tile, h: tile, radius: radius - inset }} />
     </Press>
   );

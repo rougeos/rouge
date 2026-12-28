@@ -86,6 +86,9 @@ pub struct Hiding {
     /// Its size and its scale, and until when its program draws at the screen's pace for them.
     laid: Option<(Size<i32, Logical>, f64)>,
     settles_until: Option<Instant>,
+    /// Another surface that is off the screen: the question's about the paused apps, with nothing in it
+    /// (paused.rs).
+    pub resting: Option<WlSurface>,
 }
 
 impl Hiding {
@@ -102,7 +105,8 @@ impl Hiding {
     /// `frame` apart.
     pub fn callbacks_apart(&self, surface: &WlSurface, frame: Duration) -> Duration {
         let settles = self.is_it(surface) && self.settles_until.is_some_and(|until| Instant::now() < until);
-        if settles { frame } else { FRAME_THROTTLE }
+        // (The question's is drawn before it is seen.)
+        if settles || self.resting.as_ref() == Some(surface) { frame } else { FRAME_THROTTLE }
     }
 
     /// How far below its place it is now, in points.
@@ -114,6 +118,9 @@ impl Hiding {
     /// How far below its place in the layer map a layer surface is drawn and reached, in points: 0 for every
     /// other one. None: it is off the screen.
     pub fn of(&self, surface: &WlSurface) -> Option<f64> {
+        if self.resting.as_ref() == Some(surface) {
+            return None;
+        }
         if !self.is_it(surface) {
             return Some(0.0);
         }
@@ -158,7 +165,7 @@ fn keeps_no_room(l: &LayerSurface) -> bool {
 
 impl Comp {
     /// The dock's surface, once it has said how it is.
-    fn dock_surface(&self) -> Option<LayerSurface> {
+    pub(crate) fn dock_surface(&self) -> Option<LayerSurface> {
         self.shell.iter().enumerate().filter(|(_, p)| p.dock.is_some()).find_map(|(i, p)| {
             self.screens.ids().find_map(|s| {
                 let map = layer_map_for_output(&self.screens[s].output);
