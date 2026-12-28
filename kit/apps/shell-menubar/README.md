@@ -22,7 +22,10 @@ and the keys do nothing.
 What plays is in the middle too (step 3): the player the system shows (`player.current`; one
 player, no chooser), as an item in the bar that grows into its panel under the pointer, with
 previous, play or pause and next; the media keys press the same player. A press or a drag on the
-panel's line goes to that place in the track, where the player can. The item stays while the
+panel's line goes to that place in the track, where the player can. The
+line is then a slider for assistive technology, by its name. The keyboard does not get to it: the
+bar never takes the keyboard (Control-Escape lends it only to open the system menu), and the panel
+stands under the pointer and is no menu. The item stays while the
 pill shows; the panel and the pill are never out together: a change while the panel is out takes
 its place, in the same shape, and the panel comes back after it if the pointer has stayed
 (`src/useCenterRules.ts`). Beside the title, four small bars move with what the computer plays, low frequencies to high
@@ -61,6 +64,15 @@ nothing. An app that goes on is said to be so in the place of its name.
 Eight are drawn, the newest first. Where there are more, an item before them says how many, and its menu has
 them by their apps' names, each with the icon's own title, cut short, at the row's end: one picked there comes into the bar, in the first place, and the oldest that
 had one goes into the menu. The helper takes 4 icons of an app, and 32 in all.
+
+## How the person types
+
+A person with a typing method (Korean; T1922) has an item for it before Bluetooth (`src/typingStatus.tsx`): two
+or three letters of the layout, or the method's own letter, and on a press all of them with a check on the one
+that is on. The compositor says which there are and which is on (`typing` on the feed;
+[shell-surfaces.md](../../docs/shell-surfaces.md)), so the item is true whichever way it was changed. It is
+dimmed while the keys type plain letters all the same. Everyone else has no such item. Its check is
+`test/typing_item.py`; its canvas entries are in `src/typing.canvas.tsx`.
 
 ## Known limits
 

@@ -21,7 +21,8 @@ ordinary window, and under our compositor.
 - `display`: a surface that names a display that is not there is on the main one, with a line; it
   goes to that display once it is there; the components in it are told that display's scale (2) and
   those in the bar are told theirs (1); the display gone, the app is told once (`onClose`) and the
-  surface is hidden, and given no display's name it is on the main one;
+  surface is hidden, and given no display's name it is on the main one. What is live in it is
+  announced as it comes, a second after, and not again as it goes to the other display;
 - `menus`: a menu that closes in the dock as another opens in the panel, in one update, still fades
   in the dock (T760); one that closes as another opens in the dock itself goes at once;
 - `gap`: the longest time between two frames of the bar's turning mark, at rest and while the
@@ -35,12 +36,13 @@ Linux, in the headless session:
     python3 packages/components/test/several_surfaces.py     # after building test/app/severalSurfaces.tsx
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import json, os, shutil, sys, tempfile, time, types
+import json, os, shutil, subprocess, sys, tempfile, time, types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
+from atspi import Client, said as announced  # noqa: E402
 from kitapp import App, CLI, Inspect, NODE, centre, find, pointer, window_rect  # noqa: E402
 from checks import check, failures, not_judged  # noqa: E402
 from driving import key, typed  # noqa: E402
@@ -313,12 +315,25 @@ def replaced(a, told):
 
 
 def display(a, told):
+    session = lambda is_on: subprocess.run([os.path.join(KIT, "tests", "lib", "session.sh"), "assistive", "on" if is_on else "off"], check=is_on, capture_output=True, timeout=10)
+    session(True)
+    try:
+        with Client(a.p.pid).events() as e:
+            to_another_display(a, told, lambda: announced(e.lines))
+    finally:
+        session(False)
+
+
+def to_another_display(a, told, words):
+    """`words`: what an assistive client has been told so far."""
     said_before = len(said(a, "there is no display"))
     outputs = lambda: [o["name"] for o in json.loads(sway("-t", "get_outputs", "-r"))]
     before = outputs()
     # A headless compositor numbers its displays: the next one's name is known.
     name = "HEADLESS-%d" % (max(int(o.split("-")[-1]) for o in before) + 1)
     told.say("background", "bar", "dock", barKey=1, dockDisplay=name)
+    wait_for(words, 10)
+    as_it_comes = words()
     lines = wait_for(lambda: said(a, "there is no display")[said_before:], 10) or []
     shown(a, "background", "bar", "dock")
     ow, oh = output_size()
@@ -341,6 +356,8 @@ def display(a, told):
               {"line": lines, "on_the_main_one": on_main, "displays": outputs(), "there": bool(there), "left_the_main_one": left})
         check("several.display.each-its-own-scale", bool(told_two) and scales("bar")[-1] == "1" and scales("background")[-1] == "1",
               {n: scales(n) for n in ("dock", "bar", "background")})
+        time.sleep(1.5)
+        moved = words()
     finally:
         sway("output", name, "unplug")
     wait_for(lambda: said(a, "several: dock closed"), 10)
@@ -348,6 +365,9 @@ def display(a, told):
     got = surfaces(a.tree())
     told.say("background", "bar", "dock", barKey=1)
     again, _ = shown(a, "background", "bar", "dock")
+    wait_for(lambda: len(words()) > len(moved), 5)
+    check("several.display.its-words-once", [as_it_comes, moved, words()] == [["The dock is here"], ["The dock is here"], 2 * ["The dock is here"]],
+          {"as it comes": as_it_comes, "on the other display too": moved, "shown again": words()})
     closed = len(said(a, "several: dock closed"))
     check("several.display.gone", closed == 1 and [n for n, s in got.items() if "shown" in s["states"]] == ["background", "bar"] and again and near(colour_at(ow // 2 - 146, oh - 12), OCHRE),
           {"closed": closed, "surfaces": got, "on_the_main_one_again": again})

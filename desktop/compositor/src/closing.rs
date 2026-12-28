@@ -18,9 +18,14 @@
 //! `ending` is there only while the order stands.
 //!
 //! The order stands until the piece takes it back (`{"end":"back"}`), until
-//! the screen locks, or until the piece's feed goes (it ended, or closed it);
-//! the record then runs on from what is open, and what has closed stays
-//! closed. The compositor sets no time limit of its own.
+//! the screen locks, or until the piece's feed goes (it ended, or closed it).
+//! Once it is over the record then runs on from what is open, and what has
+//! closed stays closed. The compositor sets no time limit of its own.
+//!
+//! One for what the person started at the locked screen itself (leave.rs) needs
+//! no press on the piece, and stands behind the lock. It has that order's number,
+//! `{"end":"begins","n":4}`, as its `back` has. With another number than the last
+//! it is late, and nothing.
 //!
 //! An end that waits for work to finish is ordered later, when the person has
 //! long pressed elsewhere: `{"end":"later"}` takes the press they have just
@@ -39,6 +44,7 @@ use smithay::{
 use crate::{
     apps::Which,
     dialogs::{parent_of, root_of},
+    leave::Order,
     state::{ClientState, Comp, client_id},
 };
 
@@ -48,6 +54,8 @@ pub struct Closing {
     /// Who gave it, and the feed it came on.
     piece: usize,
     generation: u64,
+    /// Of what was started at the locked screen: the number of that order.
+    n: Option<u64>,
     /// The end was not under way before: taking the order back takes it back.
     began: bool,
     /// The apps that are asked: whatever window of theirs is open counts as left.
@@ -75,11 +83,20 @@ impl Comp {
         self.end_permit = Some((i, generation));
     }
 
-    /// The piece's order: the end begins.
-    pub fn end_begins(&mut self, i: usize, generation: u64) {
-        let is_allowed = self.end_permit.take_if(|p| *p == (i, generation)).is_some()
-            || self.shell[i].client.as_ref().is_some_and(|c| self.activation.presses.take(c));
-        if !is_allowed || self.closing.is_some() || self.lock.is_shut() {
+    /// The piece's order: the end begins. (`n`: for the order of that number from the locked screen. If that does
+    /// not stand any more, the piece was told so, and this is too late to mean anything.)
+    pub fn end_begins(&mut self, i: usize, generation: u64, n: Option<u64>) {
+        let order = n.map(|n| Order { piece: i, generation, n });
+        if order.is_some_and(|order| !self.leave_is_order(order)) {
+            return;
+        }
+        let is_allowed = if self.lock.is_shut() {
+            self.closing.is_none() && order.is_some_and(|order| self.leave_closes(order))
+        } else {
+            self.end_permit.take_if(|p| *p == (i, generation)).is_some()
+                || self.shell[i].client.as_ref().is_some_and(|c| self.activation.presses.take(c))
+        };
+        if !is_allowed || self.closing.is_some() {
             // (No louder, as a piece can say it as often as it likes.)
             tracing::debug!("shell process `{}` orders an end with no press on it, or one stands", self.shell[i].name());
             return self.feed_end_refused(i);
@@ -96,8 +113,15 @@ impl Comp {
             self.unminimize(w, true);
         }
         let apps = asked.iter().filter_map(|(w, _)| client_id(w)).collect();
-        self.closing = Some(Closing { piece: i, generation, began, apps, asked, shown: Vec::new(), minimized, left: serde_json::Value::Null });
+        self.closing = Some(Closing { piece: i, generation, n, began, apps, asked, shown: Vec::new(), minimized, left: serde_json::Value::Null });
         self.closing_follow();
+    }
+
+    /// The piece takes its order back: that one, and no other that stands by now.
+    pub fn end_is_back(&mut self, n: Option<u64>) {
+        if self.closing.as_ref().map_or(n.is_none(), |c| c.n == n) {
+            self.end_back();
+        }
     }
 
     /// The order is taken back.
@@ -122,7 +146,7 @@ impl Comp {
             self.end_permit = None;
         }
         let Some(mut closing) = self.closing.take() else { return };
-        if self.lock.is_shut() || !self.feed_stands(closing.piece, closing.generation) {
+        if (self.lock.is_shut() && !self.leave_stands()) || !self.feed_stands(closing.piece, closing.generation) {
             self.closing = Some(closing);
             return self.end_back();
         }

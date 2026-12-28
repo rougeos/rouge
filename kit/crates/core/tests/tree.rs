@@ -18,6 +18,13 @@ fn apply(t: &mut Tree, ops: &str) {
 }
 
 #[test]
+fn what_is_inside_an_element_that_refuses_assistive_technology_is_known() {
+    let mut t = Tree::default();
+    apply(&mut t, r#"[["c",1,"view",{"id":"card","assistive_refusal":{"with_keyboard":"Go to it with Tab.","without":"Click it."}}],["c",2,"view",{}],["c",3,"view",{"id":"button"}],["c",4,"view",{"id":"beside"}],["a",0,1,0],["a",1,2,0],["a",2,3,0],["a",0,4,1]]"#);
+    assert_eq!([1, 2, 3, 4].map(|id| t.refuses_assistive(id)), [false, true, true, false]);
+}
+
+#[test]
 fn builds_and_reorders_children() {
     let mut t = Tree::default();
     apply(&mut t, r#"[["c",1,"view",{}],["c",2,"view",{"id":"b"}],["c",3,"view",{}],["a",0,1,0],["a",1,2,0],["a",1,3,2]]"#);
@@ -60,6 +67,28 @@ fn patches_merge_and_remove_props() {
     t.apply(Op::Patch { id: 1, changes: props(json!({"id": null})), classes: None }).unwrap();
     assert_eq!(t.nodes[&1].key, "n1");
     assert!(t.apply(Op::Patch { id: 99, changes: Map::new(), classes: None }).is_err());
+}
+
+#[test]
+fn a_dialog_stands_on_a_modal_overlay_that_says_nothing_of_itself() {
+    let ground = |ground: Value, inside: &str| {
+        let mut t = Tree::default();
+        t.apply(Op::Create { id: 1, kind: Kind::View, props: props(ground), classes: None }).unwrap();
+        t.apply(Op::Create { id: 2, kind: Kind::View, props: props(json!({"role": inside, "label": "Erase?"})), classes: None }).unwrap();
+        apply(&mut t, r#"[["a",0,1,0],["a",1,2,0]]"#);
+        assert!(!t.is_dialog_ground(2));
+        t.is_dialog_ground(1)
+    };
+    let modal = json!({"modal": true, "outside": false});
+    assert!(ground(json!({"overlay": modal}), "dialog"));
+    assert!(ground(json!({"overlay": modal, "role": "none"}), "dialog"));
+    // One that is a dialog itself (a popover), one with a name, one that holds no input, no overlay,
+    // and one with something else in it.
+    assert!(!ground(json!({"overlay": modal, "role": "dialog"}), "dialog"));
+    assert!(!ground(json!({"overlay": modal, "label": "Erase"}), "dialog"));
+    assert!(!ground(json!({"overlay": {"modal": false}}), "dialog"));
+    assert!(!ground(json!({}), "dialog"));
+    assert!(!ground(json!({"overlay": modal}), "group"));
 }
 
 #[test]

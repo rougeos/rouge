@@ -809,6 +809,7 @@ impl Comp {
                 tracing::warn!("layer surface: {e}");
             }
         }
+        crate::kept_room::settle(&mut layer_map_for_output(&main_output), &self.shell);
         // Those to its right close the gap, and then its windows come to the main one.
         let kept: Vec<(Window, ScreenId)> = windows_on.into_iter().filter(|(_, on)| *on != screen).collect();
         self.line_up_screens(&kept);
@@ -853,6 +854,7 @@ impl Comp {
         }
         self.lock.screen_goes(screen);
         self.let_go_head(screen, true);
+        self.ready_unseen("no screen is lit");
         let tick = Timer::from_duration(crate::render::FRAME_THROTTLE);
         self.screens[screen].dark_timer = self
             .handle
@@ -965,6 +967,7 @@ impl Comp {
         if !self.pass_draws(screen) {
             return;
         }
+        self.early_look();
         self.cost_step("before (callbacks)", t);
         let t = Instant::now();
         let pointer = self.scene_pointer(screen);

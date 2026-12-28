@@ -583,6 +583,25 @@ test("a small place takes the picture of a larger one that shows the same apps, 
   act(() => shown.unmount());
 });
 
+test("rows draw at once an icon that is kept at another size", async (t) => {
+  const { icons, end } = store();
+  t.mock.method(appIcons, "show", (...of) => icons.show(...of));
+  t.mock.method(appIcons, "image", (...of) => icons.image(...of));
+  t.mock.method(appIcons, "anyImage", (...of) => icons.anyImage(...of));
+  t.mock.method(appIcons, "tryAgain", () => {});
+  icons.show(iconOf("a"), 48, () => {});
+  await end("a");
+  const seen = [];
+  const Rows = () => {
+    seen.push(useAppIcons(["org.a"], new Map([["org.a", iconOf("a")]]), 16).pictures);
+    return null;
+  };
+  let shown;
+  await act(async () => { shown = create(h(Rows)); });
+  assert.equal(seen[0].get("org.a")?.name, "a", "in the first render, before its own size is read");
+  act(() => shown.unmount());
+});
+
 test("the icons of many: the same map until one of them changes, whatever the order", async (t) => {
   const { icons, end, names, released } = store(0);
   t.mock.method(appIcons, "show", (...of) => icons.show(...of));

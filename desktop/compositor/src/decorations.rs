@@ -401,18 +401,21 @@ impl Comp {
         if self.edge_strip().is_some_and(|s| s.contains(pos)) || self.screens[self.screen_at(pos)].row.is_moving() {
             return WinHit::Nothing;
         }
-        self.window_hit_among(pos, |w, loc, g| self.is_near(w, loc, g, pos))
+        self.window_hit_among(pos, |w, loc, g, pos| self.is_near(w, loc, g, pos))
     }
 
     /// The same, asking only the windows `is_asked` lets through (given its
-    /// place and its geometry's origin).
-    fn window_hit_among(&self, pos: Point<f64, Logical>, is_asked: impl Fn(&Window, Point<i32, Logical>, Point<i32, Logical>) -> bool) -> WinHit {
+    /// place, its geometry's origin and the point).
+    fn window_hit_among(&self, pos: Point<f64, Logical>, is_asked: impl Fn(&Window, Point<i32, Logical>, Point<i32, Logical>, Point<f64, Logical>) -> bool) -> WinHit {
         for w in self.windows_in_sight().rev() {
             let Some(loc) = self.space.element_location(w) else { continue };
             // Where the client's surface is: the true geometry origin, in
             // f64 (the clamp in shape::geometry is for our own sums only).
             let g = w.geometry().loc;
-            if !is_asked(w, loc, g) {
+            // The point as if it were drawn from its place alone (meet.rs).
+            let rest = self.space.rest_points(w);
+            let pos = pos - rest;
+            if !is_asked(w, loc, g, pos) {
                 continue;
             }
             // (A fullscreen window's smaller buffer is centered: mode.rs.)
@@ -432,7 +435,7 @@ impl Comp {
             if let Some((s, p)) = w.surface_under(local, WindowSurfaceType::POPUP) {
                 return match kept() {
                     Some(content) => WinHit::Frame(w.clone(), part.unwrap_or(content)),
-                    None => WinHit::Surface(s, p.to_f64().upscale(k) + render_loc),
+                    None => WinHit::Surface(s, p.to_f64().upscale(k) + render_loc + rest),
                 };
             }
             // The compositor's buttons are hit before the client's surface
@@ -454,7 +457,7 @@ impl Comp {
                 return match kept() {
                     Some(Part::Held) if self.in_drag_region(w, pos) => WinHit::Frame(w.clone(), Part::Bar),
                     Some(content) => WinHit::Frame(w.clone(), part.unwrap_or(content)),
-                    None => WinHit::Surface(s, p.to_f64().upscale(k) + render_loc),
+                    None => WinHit::Surface(s, p.to_f64().upscale(k) + render_loc + rest),
                 };
             }
             if let Some(part) = part {
@@ -510,12 +513,12 @@ impl Comp {
         for y in (0..size.h).step_by(step) {
             for x in (0..size.w).step_by(step) {
                 let pos = Point::from((x as f64 + 0.5, y as f64 + 0.5));
-                let found = self.window_hit_among(pos, |w, loc, g| {
+                let found = self.window_hit_among(pos, |w, loc, g, pos| {
                     let near = self.is_near(w, loc, g, pos);
                     passed.set(passed.get() + usize::from(!near));
                     near
                 });
-                let all = self.window_hit_among(pos, |_, _, _| true);
+                let all = self.window_hit_among(pos, |_, _, _, _| true);
                 check.points += 1;
                 check.hits += usize::from(all != WinHit::Nothing);
                 if found != all {
@@ -595,7 +598,7 @@ impl Comp {
         self.bar_held = None;
         self.schedule_redraw();
         let Some(w) = self.windows_in_sight().find(|w| win_id(w) == held.window).cloned() else { return true };
-        if self.frame_part(&w, pos) != Some(Part::Button(held.part)) {
+        if self.frame_part(&w, pos - self.space.rest_points(&w)) != Some(Part::Button(held.part)) {
             return true;
         }
         match held.part {
@@ -679,7 +682,7 @@ impl Comp {
         let active = tl.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Activated));
         let bar = bar_rect(content);
         let id = win_id(w);
-        let pointer = self.seat.get_pointer().map(|p| p.current_location());
+        let pointer = self.seat.get_pointer().map(|p| p.current_location() - self.space.rest_points(w));
 
         // In the window's own appearance (T812).
         let appearance = crate::shape::appearance(w);

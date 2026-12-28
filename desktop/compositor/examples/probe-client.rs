@@ -155,6 +155,7 @@
 //!                                                the order they came ("-": none)
 //!   pointer                                      "enter E buttons B at X Y" seen so far (X Y: the last
 //!                                                enter or motion, surface-local)
+//!   pointer exact                                "X Y": the same place, not rounded
 //!   leaves                                       "leaves L": pointer leaves seen so far
 //!   first-configure                              how many ms the last window mapped waited for its first
 //!                                                configure
@@ -297,6 +298,7 @@
 //!                                                itself, also while the compositor's loop is held (T830)
 //!   redraw                                       draw the window again at its size and the scale told now
 //!   layer-size                                   "size W H": the last layer surface configure's size
+//!   layers-told                                  "told N": how many of them came since the last `layers-told`
 //!   buffer-scale N                               set_buffer_scale(N) and commit (no new buffer): "ok" or "dead ..."
 //!   viewport W H                                 a `fractional` window's viewport destination, committed: "ok" or "dead ..."
 //!   scale-order                                  "scale configure ...": the scale events (preferred buffer scale,
@@ -732,6 +734,8 @@ struct State {
     kept_output: Option<WlOutput>,
     /// The last layer surface configure's size.
     layer_size: Option<(u32, u32)>,
+    /// How many of them came, for `layers-told`.
+    layers_told: u32,
     /// The last wl_surface.preferred_buffer_scale and fractional scale
     /// (120ths) told; 0: none.
     told_buffer: i32,
@@ -1606,9 +1610,16 @@ fn main() {
         }
         let Some(line) = read_line(input_fd.as_raw_fd()) else { break };
         let a: Vec<&str> = line.split_whitespace().collect();
-        // What answers from the events heard reads first what was sent before the command (T2437): the
-        // control socket answers a check before the events of that turn are on their way here.
-        if !frozen && matches!(a.first(), Some(&"token" | &"pings")) {
+        // What answers from the events heard, or sends back what it heard (a serial), reads first what
+        // was sent before the command (T2437): the control socket answers a check before the events
+        // of that turn are on their way here. Not while frozen, when nothing is to be read.
+        let hears_first = a.first().is_some_and(|c| {
+            matches!(*c, "token" | "pings" | "maximize" | "unmaximize" | "toggle-maximize" | "fullscreen")
+                || matches!(*c, "decoration" | "decoration-toggle")
+                || matches!(*c, "cursor" | "cursor-shape" | "cursor-xcursor" | "cursor-hot" | "cursor-hide" | "cursor-tree")
+                || matches!(*c, "copy" | "copy-own" | "copy-none" | "copy-picture" | "keep-offers")
+        });
+        if !frozen && hears_first {
             let _ = cx.queue.roundtrip(&mut cx.state);
         }
         let answer = match a.as_slice() {
@@ -3089,6 +3100,10 @@ fn main() {
                 let (x, y) = cx.state.pointer_at;
                 format!("enter {} buttons {} at {} {}", cx.state.enters, cx.state.buttons, x.round(), y.round())
             }
+            ["pointer", "exact"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                format!("{} {}", cx.state.pointer_at.0, cx.state.pointer_at.1)
+            }
             ["leaves"] => {
                 cx.dispatch_for(Duration::from_millis(100));
                 format!("leaves {}", cx.state.leaves)
@@ -3387,6 +3402,10 @@ fn main() {
                     Ok(_) => "ok".into(),
                     Err(e) => format!("dead ({e})"),
                 }
+            }
+            ["layers-told"] => {
+                cx.roundtrip();
+                format!("told {}", std::mem::take(&mut cx.state.layers_told))
             }
             ["layer-size"] => {
                 cx.dispatch_for(Duration::from_millis(50));
@@ -5067,6 +5086,7 @@ impl Dispatch<ZwlrLayerSurfaceV1, ()> for State {
             zwlr_layer_surface_v1::Event::Configure { serial, width, height } => {
                 ls.ack_configure(serial);
                 st.layer_size = Some((width, height));
+                st.layers_told += 1;
             }
             zwlr_layer_surface_v1::Event::Closed => st.layers_closed += 1,
             _ => {}

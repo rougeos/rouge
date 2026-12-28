@@ -75,15 +75,15 @@ fn last_frame(states: &SurfaceData) -> &Cell<Option<LastFrame>> {
 }
 
 /// A surface that no screen shows: the callbacks it waits for go out, unless its last ones did less
-/// than `FRAME_THROTTLE` ago. Then, when they do.
-fn answer_unseen(states: &SurfaceData, time: Duration) -> Option<Duration> {
+/// than `apart` ago. Then, when they do.
+fn answer_unseen(states: &SurfaceData, time: Duration, apart: Duration) -> Option<Duration> {
     let mut attrs = states.cached_state.get::<SurfaceAttributes>();
     let pending = &mut attrs.current().frame_callbacks;
     if pending.is_empty() {
         return None;
     }
     let last = last_frame(states);
-    let due = last.get().map_or(Duration::ZERO, |l| l.0 + FRAME_THROTTLE);
+    let due = last.get().map_or(Duration::ZERO, |l| l.0 + apart);
     if time < due {
         return Some(due);
     }
@@ -220,6 +220,8 @@ pub struct SceneInput<'a> {
     /// The end edge of that area, and what lies beside it (edge.rs): on the
     /// main screen, while there is any.
     pub edge: Option<&'a crate::edge::Edge>,
+    /// Where the dock is while it hides (hiding.rs).
+    pub hiding: &'a crate::hiding::Hiding,
     /// The grips' tints, when shown (grips_show.rs).
     pub grip_tints: &'a crate::grips_show::Tints,
     /// Whether surfaces' materials are blurred (material.rs, blur.rs).
@@ -249,6 +251,8 @@ pub struct SceneInput<'a> {
     pub lock: Option<&'a LayerSurface>,
     /// The black over it all while the screen is about to go dark (unused.rs).
     pub dim: Option<crate::unused::Dim>,
+    /// The early start's picture, while it stands in the place of everything (early.rs).
+    pub early: Option<&'a crate::early::Early>,
     /// Looking at what this frame is made of (cost.rs): none, mostly.
     pub cost: Option<&'a std::cell::RefCell<crate::cost::Cost>>,
 }
@@ -323,6 +327,7 @@ macro_rules! scene_input {
             corners: &$c.screens[screen].desktop_corners,
             corners_top: $c.corners_top(screen),
             edge: Some(&$c.edge).filter(|e| e.is_drawn() && screen == $c.main_screen()),
+            hiding: &$c.hiding,
             grip_tints: &$c.screens[screen].grip_tints,
             // Off for a failure, the materials stay in the scene, drawn as nothing, so that a
             // blur can be tried again on one (schedule.rs, `Health`).
@@ -338,6 +343,7 @@ macro_rules! scene_input {
             cover: $c.lock.cover($c.screens[screen].output.current_scale().fractional_scale()),
             lock: $c.lock_program.shown(&$c.screens[screen].output, $c.lock.stage()),
             dim: $c.unused.dim().cloned(),
+            early: $c.early.as_ref(),
             cost: $c.cost.as_ref().filter(|_| $c.cost_screen == screen),
         }
     }};
@@ -1767,11 +1773,37 @@ where
     Some(Composed { elems, inner: None, failed: None, whole: false })
 }
 
+/// The early start's picture on black, and nothing else (early.rs); for the first commit of a
+/// screen (udev.rs) and for a pass while it stands. `px`: the pass's size.
+pub fn early<R>(r: &mut R, early: &crate::early::Early, px: Size<i32, Physical>, scale: f64) -> Result<Vec<OutElem<R>>, String>
+where
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    let at = early.place(px).ok_or("it is larger than the screen")?;
+    // Its own pixels, one for one, whatever the output's scale is.
+    let src = Rectangle::from_size((at.size.w as f64, at.size.h as f64).into());
+    let points = at.size.to_f64().to_logical(scale).to_i32_ceil();
+    let inner = MemoryRenderBufferRenderElement::from_buffer(r, at.loc.to_f64(), &early.buf, None, Some(src), Some(points), Kind::Unspecified).map_err(|e| format!("{e:?}"))?;
+    let black = SolidColorRenderElement::new(early.black.clone(), Rectangle::from_size(px), CommitCounter::default(), [0.0, 0.0, 0.0, 1.0], Kind::Unspecified);
+    Ok(vec![OutElems::Snapped(Snapped { inner, geo: at, id: None }), OutElems::Solid(black)])
+}
+
+/// A pass while the early start's picture stands. None: it does not, or cannot be drawn there.
+fn held<R>(r: &mut R, s: &SceneInput<'_>) -> Option<Composed<R>>
+where
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    let elems = early(r, s.early?, pass_px(s)?, s.output.current_scale().fractional_scale()).ok()?;
+    Some(Composed { elems, inner: None, failed: None, whole: false })
+}
+
 /// What the output shows: the desktop (`desktop_gles`), what is up of the
 /// lock's cover over it, or the cover alone.
 pub fn compose_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache, screen: bool) -> Composed<GlesRenderer> {
     cache.seen_through.clear();
-    if let Some(c) = covered(r, s) {
+    if let Some(c) = held(r, s).or_else(|| covered(r, s)) {
         // (Nothing of a window is held on under it.)
         cache.entering_gles.clear();
         return c;
@@ -1789,7 +1821,7 @@ pub fn compose_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut Shrink
 /// `cache` again or drops it.
 pub unsafe fn compose_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache, screen: bool) -> Composed<PixmanRenderer> {
     cache.seen_through.clear();
-    if let Some(c) = covered(r, s) {
+    if let Some(c) = held(r, s).or_else(|| covered(r, s)) {
         // (Nothing of a window is held on under it.)
         cache.entering_pixman.clear();
         return c;
@@ -2332,8 +2364,10 @@ where
     R::TextureId: Clone + Texture + Send + 'static,
 {
     for l in which {
-        if let Some(geo) = map.layer_geometry(l) {
-            let loc = geo.loc.to_physical_precise_round(scale);
+        if let Some(geo) = map.layer_geometry(l)
+            && let Some(down) = s.hiding.of(l.wl_surface())
+        {
+            let loc = (geo.loc.to_f64() + Point::from((0.0, down))).to_physical_precise_round(scale);
             let app = App::of(l.wl_surface());
             let before = out.len();
             out.extend(l.render_elements::<AppSurface<R>>(r, loc, Scale::from(scale), 1.0).into_iter().map(|e| OutElems::Surface(Counted::new(app, e))));
@@ -2446,7 +2480,7 @@ where
         let own = out.len();
         // Its surfaces at its app's factor (app_scale.rs).
         let corner = crate::shape::sane_rect(w.geometry()).loc;
-        let at = Placed::new(loc + frame.map(|f| f.offset).unwrap_or_default(), corner, out_geo.loc, scale, crate::app_scale::of_window(w));
+        let at = Placed::new(loc + frame.map(|f| f.offset).unwrap_or_default(), corner, out_geo.loc, scale, crate::app_scale::of_window(w), s.space.rest(w, scale));
         // A window with a material and no frame of ours is drawn the framed
         // way, with nothing of a frame, so that its material has its place;
         // so is one that a popup is leaving from.
@@ -2627,13 +2661,13 @@ pub fn window_framed<R>(
         }
         Some(m)
     };
-    let memory = |r: &mut R, out: &mut Vec<OutElem<R>>, slices: &[crate::frames::Slice]| {
+    let memory = |r: &mut R, out: &mut Vec<OutElem<R>>, slices: &[crate::frames::Slice], strength: Option<f32>| {
         for (buf, src, at) in slices {
             let geo = placed(*at);
             if geo.is_empty() {
                 continue;
             }
-            match MemoryRenderBufferRenderElement::from_buffer(r, geo.loc.to_f64(), buf, None, Some(*src), Some(at.size), Kind::Unspecified) {
+            match MemoryRenderBufferRenderElement::from_buffer(r, geo.loc.to_f64(), buf, strength, Some(*src), Some(at.size), Kind::Unspecified) {
                 Ok(e) => out.push(OutElems::Snapped(Snapped { inner: e, geo, id: None })),
                 Err(e) => tracing::warn!("frame: {e:?}"),
             }
@@ -2691,9 +2725,9 @@ pub fn window_framed<R>(
     };
     around(r, out, &f.rim, "rim");
     let before = out.len();
-    memory(r, out, &f.bar);
-    if let Some(s) = &f.spinner {
-        memory(r, out, std::slice::from_ref(s));
+    memory(r, out, &f.bar, None);
+    if let Some((s, strength)) = &f.spinner {
+        memory(r, out, std::slice::from_ref(s), Some(*strength));
     }
     tag_for(s.cost, &out[before..], "title bar");
     let ground = ground(out);
@@ -3418,6 +3452,7 @@ impl Comp {
         // (Its step before the callbacks: the app draws it in that frame.)
         self.glide_frame(screen);
         self.edge_frame(screen);
+        self.hiding_frame(screen);
         self.row_frame(screen);
         self.send_frame_callbacks(screen);
     }
@@ -3436,10 +3471,11 @@ impl Comp {
         self.keep_awake_look();
         self.frames_shown(screen);
         self.screens[screen].last_empty_pass = (!drawn).then(Instant::now);
-        // The desktop's edge on its way (edge.rs), a row of desktops (row.rs), what leaves and what
-        // enters (leaving.rs, entering.rs), the cover that comes or goes (lock.rs): the next frame,
-        // at the next refresh (on the screen, once this one's page flip is done).
-        if self.edge.moves() && screen == self.main_screen() || self.screens[screen].row.goes() {
+        // The desktop's edge on its way (edge.rs), a dock that hides (hiding.rs), a row of
+        // desktops (row.rs), what leaves and what enters (leaving.rs, entering.rs), the cover that
+        // comes or goes (lock.rs): the next frame, at the next refresh (on the screen, once this
+        // one's page flip is done).
+        if self.edge.moves() && screen == self.main_screen() || self.hiding_is_moving(screen) || self.screens[screen].row.goes() {
             self.schedule_redraw_on(screen.bit());
         }
         if self.lock.moves() || self.unused.moves() {
@@ -3511,6 +3547,7 @@ impl Comp {
     /// A surface shown nowhere (covered) gets its pending ones once a second
     /// (`FRAME_THROTTLE`) after its last, here, even when nothing is drawn: a
     /// client waiting on one would otherwise wait for ever on an idle screen.
+    /// (A dock that hides gets them sooner for a moment: hiding.rs.)
     /// The wake-up is at the earliest such deadline.
     pub fn send_frame_callbacks(&mut self, screen: ScreenId) {
         self.mark_windows(screen);
@@ -3551,7 +3588,7 @@ impl Comp {
                 // Smithay sent them (or there were none): counted from now.
                 last_frame(states).set(Some(LastFrame(time)));
             } else {
-                next = earlier(next, answer_unseen(states, time));
+                next = earlier(next, answer_unseen(states, time, self.hiding.callbacks_apart(surface, self.frame_duration(screen))));
             }
         };
         for w in self.windows_shown(screen) {
@@ -3579,7 +3616,7 @@ impl Comp {
         let time = self.start.elapsed();
         let mut next = None;
         for l in self.lock_program.on(&self.screens[screen].output) {
-            l.with_surfaces(|_, states| next = earlier(next, answer_unseen(states, time)));
+            l.with_surfaces(|_, states| next = earlier(next, answer_unseen(states, time, FRAME_THROTTLE)));
         }
         let _ = self.dh.flush_clients();
         if let Some(at) = next {
@@ -3607,7 +3644,7 @@ impl Comp {
         let time = self.start.elapsed();
         let mut next = None;
         for w in self.windows().filter(|w| only.is_none_or(|o| o == *w) && self.space.away(w).is_some()) {
-            w.with_surfaces(|_, states| next = earlier(next, answer_unseen(states, time)));
+            w.with_surfaces(|_, states| next = earlier(next, answer_unseen(states, time, FRAME_THROTTLE)));
         }
         let _ = self.dh.flush_clients();
         let Some(at) = next else { return };
