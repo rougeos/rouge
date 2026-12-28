@@ -187,7 +187,7 @@ if [ "${1:-}" = check ]; then
   uncached=(-e '^oci/'
     # The image's app installation (T515): about 1.5 GB of copies, made in
     # minutes from cached pieces; its files are compared in again-image.
-    -e '^delivery/core\.bst$')
+    -e '^delivery/core\.bst$' -e '^delivery/core-files\.bst$')
   # Not compared: what an image is made from (its files are compared in the
   # image).
   uncompared=(-e '^oci/\(.*/\)\?\(filesystem\|init-scripts\|owners\|stack\)\.bst$')
@@ -355,7 +355,7 @@ case "${what}" in
   again-rust) again_rust ;;
   again-image)
     cache_elements | grep -vxF -f <(again_kernel; again_rust)
-    printf '%s\n' delivery/core.bst oci/image.bst oci/test/image.bst
+    printf '%s\n' delivery/core-files.bst delivery/core.bst oci/image.bst oci/test/image.bst
     if nvidia; then echo oci/nvidia/image.bst; fi
     ;;
   *) echo "own-elements: cache, blobs, kernel, vtools, node, kit, kitbuild or again-GROUP" >&2; exit 1 ;;

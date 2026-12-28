@@ -16,11 +16,12 @@
 # License texts: none. It builds nothing: each app and the framework carry theirs in
 # their files (delivery/test-app.bst, delivery/framework.bst), and the
 # Platform's pieces are the image's own files, whose texts are in it.
-kind: manual
-
-sources:
-- kind: local
-  path: files/delivery/core
+#
+# A script element, for one reason: its root can be written. Our Flatpak puts an
+# app under one of our ids in the image's installation and nowhere else (patch
+# 0007: the path is compiled in), so the installation is made at its own path,
+# /usr/share/rouge/flatpak/core, in the sandbox, and then copied out.
+kind: script
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/runtime-gnu.bst
@@ -29,6 +30,12 @@ build-depends:
 - freedesktop-sdk.bst:components/desktop-file-utils.bst
 - freedesktop-sdk.bst:components/gtk3.bst
 - rouge/flatpak.bst
+# The ids that only the image's apps may use, which our Flatpak reads: without
+# the list it refuses everything, the Platform too.
+- rouge/flatpak-config.bst
+- filename: delivery/core-files.bst
+  config:
+    location: /delivery/core-files
 - filename: delivery/repo.bst
   config:
     location: /delivery/repo
@@ -46,16 +53,18 @@ build-depends:
 - include/delivery.yml
 
 variables:
-  # The files stay the image's own.
-  strip-binaries: ''
   core: '%{datadir}/rouge/flatpak/core'
 
 config:
-  build-commands:
+  commands:
   - |
     set -euo pipefail
+    mkdir -p /tmp /var/tmp
+    cd "$(mktemp -d)"
     export HOME=$PWD/home
     mkdir -p "$HOME"
+    cp -a /delivery/core-files/. .
+    test ! -e "%{core}"
     # The framework and the apps as delivery/repo.bst wrote them, with the
     # Platform's three pieces beside them and the list Flatpak installs from.
     cp -a /delivery/repo/repo source
@@ -79,11 +88,11 @@ config:
     runtime/org.freedesktop.Platform.GL.default/%{arch}/%{platform-branch}
     $framework
     $apps"
-    ./make-installation "$PWD/core" "$PWD/source" %{arch} $refs
+    ./make-installation "%{core}" "$PWD/source" %{arch} $refs
     echo "$framework" | cut -d/ -f4 > framework-branch
-    python3 -I check-rights.py rights core %{arch} "$(cat framework-branch)" %{platform-branch}
+    python3 -I check-rights.py rights "%{core}" %{arch} "$(cat framework-branch)" %{platform-branch}
     # The check refuses, too: one line more in an app's metadata stops it.
-    cp -a core red
+    cp -a "%{core}" red
     app=$(ls red/app | head -1)
     printf '[Context]\nfilesystems=host;\n' >> "red/app/$app/current/active/metadata"
     # It has to stop, and for this line: a check that could not run fails too.
@@ -93,11 +102,6 @@ config:
       "1 $app asks for what its list does not have: [Context] filesystems=host;") echo "refused, as it must: $said" ;;
       *) echo "the rights check did not refuse the added line (status $status): $said"; exit 1 ;;
     esac
-    rm -rf red
-
-  install-commands:
-  - |
-    set -eu
     install -d "%{install-root}%{core}"
-    cp -a core/. "%{install-root}%{core}/"
+    cp -a "%{core}/." "%{install-root}%{core}/"
     install -Dm644 rouge.conf "%{install-root}%{sysconfdir}/flatpak/installations.d/rouge.conf"

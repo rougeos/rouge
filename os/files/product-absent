@@ -42,6 +42,7 @@ delivery/files-trial.bst  # Files under a trial's id (T1240): in no image, never
 delivery/app-store-catalog-reader.bst  # Software's catalog reader (T2068): in no image, its app's package carries it
 delivery/repo.bst       # these in repositories, not signed (T245): in no image
 delivery/core.bst       # the image's own app installation (T515): TEST/dev image only, as long as the framework is
+delivery/core-files.bst # what that element runs and reads: in no image
 /usr/share/rouge/flatpak/core*               # its files
 /etc/flatpak/installations.d/rouge.conf      # and what names it
 delivery/cef-ready-made.bst  # a ready-made Chromium (T1662): not our build; for tests only, never in a product
