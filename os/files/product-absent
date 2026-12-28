@@ -22,8 +22,10 @@ rouge/answers-rights.bst  # what the base gives rouge-answers (T1733): only with
 services/permissions/permissions.bst  # the questions about what an app may do (T1733): TEST/dev image only until both outside readings are done and the desktop asks
 rouge/microphone.bst  # the microphone shut until the person says yes (T2299): TEST/dev image only until the sound server's next version, with the two above
 services/network/network.bst  # the computer's networks (T898): TEST/dev image only until both outside readings are done
+services/bluetooth/bluetooth.bst  # the computer's Bluetooth (T2252): TEST/dev image only until both outside readings are done
 services/online/online.bst  # asks a network whether it wants a sign-in page (T751): only with that service, and both outside readings of its own
 rouge/network-rights.bst  # what the base gives rouge-network (T898): only with the service
+rouge/bluetooth-rights.bst  # what the base gives rouge-bluetooth (T2252): only with the service
 services/disks/disks.bst  # external disks (T2034): TEST/dev image only until both outside readings are done
 rouge/disks-rights.bst  # what the base gives rouge-disks and takes from everybody else (T2034): only with the service
 services/power/power.bst  # per-user power and brightness service (T601): TEST/dev image only for now
@@ -34,8 +36,10 @@ services/x11/x11.bst  # the units of an app's own X server (T919): TEST/dev imag
 rouge/picture-helper.bst  # the picture helper (T675): TEST/dev image only for now, with the framework and Files, which use it
 rouge/power-modes.bst  # the battery menu's power modes (T899): TEST/dev image only until seen on a real processor
 kit/painter.bst       # the desktop's painter (T258, T299): TEST/dev image only for now
+kit/lock.bst          # the program that draws the locked screen (T2218, T2296): TEST/dev image only for now
 kit/play.bst          # the play set and the development strip (T299): dev/TEST image only, never shipped
 apps/files.bst        # Files (T519): on the framework, so TEST/dev image only for now, as kit/launcher.bst
+apps/settings.bst     # Settings (T2387): on the framework, as Files
 delivery/framework.bst  # the framework as a Flatpak extension (T245): in no image, it is what an app installs
 delivery/test-app.bst   # a TEST app on it (T245): in no image, never published
 delivery/files-trial.bst  # Files under a trial's id (T1240): in no image, never published, for one test
@@ -80,5 +84,5 @@ test/accounts-test-hook.bst  # the account service built with its test hook (T19
 /usr/lib/rouge/keys/TEST-*
 /usr/lib/rouge/machine-secret/backends-test
 /usr/libexec/rouge/session/keeps-text-login
-/usr/libexec/rouge/session/greeter-only-when-asked
+/usr/libexec/rouge/session/text-login-when-asked
 /usr/lib/systemd/*-rouge-test-*

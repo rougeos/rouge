@@ -1,4 +1,5 @@
-// A menu that opens at the pointer on a secondary press (menuList.tsx has how every menu behaves).
+// A menu that opens at the pointer on a secondary press, or over what was pressed (menuList.tsx has how
+// every menu behaves).
 import { tiwi } from "@rouge-kit/style";
 import { useCallback, useEffect, useMemo, useRef, useState, type FC, type ReactNode } from "react";
 import { isMenuItem, MENU_SIZE, type MenuEntry } from "./menu-entry.ts";
@@ -19,6 +20,8 @@ export interface ContextMenuProps {
    *  does one on the table's header or on a disabled row, where it is not called. A list or a function,
    *  for as long as the menu is there. */
   readonly entries: MenuEntry[] | ((rows: readonly string[]) => MenuEntry[]);
+  /** Over the children and in their middle, not at the pointer: an icon's in the dock. */
+  readonly side?: "top";
   /** Previews only: open at this point in the window. */
   readonly defaultAt?: [number, number];
   /** Previews only: with `defaultAt`, open for these rows. */
@@ -32,6 +35,7 @@ export interface ContextMenuProps {
   /** `rows`: the ones the menu opened for, `[]` when the entries are a list. The menu closes when one of
    *  them goes or is disabled. */
   readonly onAction: (value: string, rows: readonly string[]) => void;
+  readonly onOpenChange?: (isOpen: boolean) => void;
 }
 
 //
@@ -56,9 +60,10 @@ const Region = tiwi.view`
 
 /** A menu that opens at the pointer on a secondary press (right-click, Control-click) over its children. */
 export const ContextMenu: FC<ContextMenuProps> = props => {
-  const { label, entries, defaultAt, defaultRows = [], defaultSubmenu, shouldFill, testID, children, onAction } = props;
+  const { label, entries, side, defaultAt, defaultRows = [], defaultSubmenu, shouldFill, testID, children, onAction, onOpenChange } = props;
   const [asked, setAsked] = useState<OpenMenu | undefined>(defaultAt && { place: { at: defaultAt }, rows: defaultRows, list: undefined, isByKeys: false });
   const key = useAnchorKey(testID && `${testID}-menu`);
+  const region = useAnchorKey(testID);
   const isForRows = typeof entries === "function";
   const now = useRef(entries);
   now.current = entries;
@@ -66,6 +71,8 @@ export const ContextMenu: FC<ContextMenuProps> = props => {
   const show = useCallback((menu: OpenMenu) => {
     if (typeof now.current !== "function" || now.current(menu.rows).length > 0) {
       setAsked(menu);
+    } else {
+      menu.onNothingChosen?.();
     }
   }, []);
 
@@ -78,6 +85,8 @@ export const ContextMenu: FC<ContextMenuProps> = props => {
       close();
     }
   }, [asked, isEmpty, close]);
+  const isOpen = open !== undefined;
+  useEffect(() => onOpenChange?.(isOpen), [isOpen]);
   // A choice runs a frame after it is made (menuList.tsx). If the menu was closed meanwhile, for a row
   // that went, nothing is done.
   const openNow = useRef(open);
@@ -88,7 +97,7 @@ export const ContextMenu: FC<ContextMenuProps> = props => {
     <Region
       $fill={shouldFill}
       onContextMenu={(p: { x: number; y: number }) => show({ place: { at: [p.x, p.y] }, rows: [], list: undefined, isByKeys: false })}
-      testID={testID}
+      testID={side ? region : testID}
     >
       <RowMenuContext.Provider value={rowMenu}>{children}</RowMenuContext.Provider>
       {open ? (
@@ -98,20 +107,24 @@ export const ContextMenu: FC<ContextMenuProps> = props => {
           label={label}
           entries={shown}
           role="menu"
-          overlay={"at" in open.place
+          overlay={side ? { anchor: region, side, align: "center", gap: 4, modal: true, restore: false } : "at" in open.place
             ? { at: open.place.at, side: "end", align: "start", gap: 0, modal: true, restore: false }
             : { anchor: open.place.under, side: "bottom", align: "start", gap: 2, modal: true, restore: false }}
           size={MENU_SIZE}
           initial={open.isByKeys ? shown.filter(isMenuItem).find((e) => !e.isDisabled)?.value : undefined}
           openSubmenu={defaultSubmenu}
           testID={key}
+          onSwitch={(v) => onAction(v, open.rows)}
           onPick={(v) => {
             if (openNow.current === open) {
               close();
               onAction(v, open.rows);
             }
           }}
-          onClose={close}
+          onClose={() => {
+            open.onNothingChosen?.();
+            close();
+          }}
         />
       ) : undefined}
     </Region>

@@ -7,7 +7,7 @@
 import { useEffect, useState } from "react";
 import { controller } from "@rouge-kit/react";
 import { askToStayAwake, sayOfAwakeApp, watchAwake, type Awake } from "@rouge-kit/shell-feed";
-import { apps as installedApps, useSystemValue } from "@rouge-kit/system";
+import { apps as installedApps, useSystemValue, type AppIconFile } from "@rouge-kit/system";
 
 //
 // Types.
@@ -16,6 +16,7 @@ import { apps as installedApps, useSystemValue } from "@rouge-kit/system";
 export interface KeepAwakeApp {
   readonly id: string;
   readonly name: string;
+  readonly icon: AppIconFile | undefined;
   /** The person has stopped it: it still asks, and the screen may turn off all the same. */
   readonly isStopped: boolean;
 }
@@ -53,7 +54,8 @@ export const useKeepAwake = controller(function useKeepAwake(): KeepAwakeControl
   }, []);
 
   const names = installed.kind === "value" ? installed.value.names : undefined;
-  const apps = awake?.apps.map(app => ({ ...app, name: names?.get(app.id) || app.id }));
+  const icons = installed.kind === "value" ? installed.value.icons : undefined;
+  const apps = awake?.apps.map(app => ({ ...app, name: names?.get(app.id) || app.id, icon: icons?.get(app.id) }));
   const until = awake?.until;
 
   const setStopped = (id: string, isStopped: boolean) => sayOfAwakeApp(isStopped ? "stop" : "allow", id);

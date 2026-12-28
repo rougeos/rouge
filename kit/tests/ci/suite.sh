@@ -27,10 +27,10 @@ build)
   # Built beside the stages below, giving way to them: the job ends 18 to 27 s earlier (T1127, docs/ci.md).
   # Its output is in its log and comes after theirs.
   # The stand-ins go with it: the test jobs have no cargo, the notices' check drives the first three
-  # (apps/shell-notices) and the menu bar's the player (apps/shell-menubar). The build of the whole workspace makes them already. Never in the image,
+  # (apps/shell-notices) and the menu bar's the player and the app with an icon (apps/shell-menubar). The build of the whole workspace makes them already. Never in the image,
   # which installs its programs by name (os/elements/kit/system.bst).
   stage system-helper "renice -n 10 \$\$ >/dev/null; mkdir -p target/addon; cd system && cargo build --release --locked -q \
-    && install -m 755 target/release/kit-system target/release/kit-system-fake-{helper,units,power,player} ../target/addon/ && ls -la ../target/addon/" >/dev/null 2>&1 &
+    && install -m 755 target/release/kit-system target/release/kit-system-fake-{helper,units,status-app,power,player} ../target/addon/ && ls -la ../target/addon/" >/dev/null 2>&1 &
   helper=$!
   # The native module (as build-addon.sh builds it locally), the virtual pointer the session
   # needs, and the headless scrolling tool of the conformance suite. /usr/bin/time reports the
@@ -79,6 +79,8 @@ unit)
   stage hosted-job "python3 tests/ci/unittest-lines.py ci.hosted-job tests/ci/hosted_job_test.py" || failed=1
   # How the behaviour shards are evened, and what says that they are not (tests/ci/shards.py, T1127).
   stage shards "python3 tests/ci/unittest-lines.py ci.shards tests/ci/shards_test.py" || failed=1
+  # Every picture check runs, whatever the one before it said (packages/components/test/snapshots.sh, T2415).
+  stage every-picture-check "python3 tests/ci/unittest-lines.py ci.every-picture-check tests/ci/snapshots_test.py" || failed=1
   # A wait that runs out says so, and the summary counts it (tests/lib/waits.py, T419).
   stage waits "python3 tests/ci/unittest-lines.py ci.waits tests/ci/waits_test.py" || failed=1
   # Importing the checks' library makes no folder on the machine (tests/lib/kitapp.py, T1171).
@@ -145,10 +147,10 @@ pictures)
   stage cap-centring "node packages/components/test/cap-centring.mjs" || failed=1
   ;;
 # What draws our apps (tests/ci/apps-readers), for the short path of a change to them (T2287): the
-# Files app's behaviour part, and a copy of the repository installed clean with every canvas entry drawn.
+# Files and Settings behaviour parts, and a copy of the repository installed clean with every canvas entry drawn.
 apps-screens)
   setup
-  stage components "bash packages/components/test/behaviour.sh --only files-home" || failed=1
+  stage components "bash packages/components/test/behaviour.sh --only files-home,settings" || failed=1
   stage conformance "KIT_SCROLL_TRACE=/src/kit/target/release/examples/scroll_trace bash tests/conformance/run.sh --only clean-install" || failed=1
   ;;
 autocorrect)
@@ -168,10 +170,10 @@ debug-check)
     echo "the image builds with: $f"; cargo check --locked -p kit-node-host --no-default-features --features "$f"' || failed=1
   # Clippy, tests and tools too, a warning as an error: a finding is repaired, or gets an `allow`
   # with its reason. Here because the dependencies have just been checked with the same profile.
-  # Not the web engine's two crates (a prototype): they download the engine and compile a TLS
+  # Not the web engine's program (a prototype): it downloads the engine and compiles a TLS
   # library, 330 s and not 22. It sees the Linux code: the macOS code is read by no job.
   # A finding has a line that begins FAIL, which is what `tests/tools/ci status` and the summary show.
-  stage clippy "rustup component add clippy && cargo clippy --locked --workspace --exclude kit-web-cef --exclude web-probe --all-targets --keep-going -- -D warnings 2>&1 \
+  stage clippy "rustup component add clippy && cargo clippy --locked --workspace --exclude kit-web-cef --all-targets --keep-going -- -D warnings 2>&1 \
     | awk '/^error/ { e = \$0 } e && /^ *--> / { print \"FAIL clippy kit/\" \$2 \": \" e; e = \"\" } { print }'" || failed=1
   # The same for the system helper's workspace (T1374), whose crates nothing else here has fetched.
   stage clippy-system "cd system && cargo clippy --locked --workspace --all-targets --keep-going --message-format=short -- -D warnings 2>&1 \

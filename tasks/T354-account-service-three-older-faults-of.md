@@ -1,11 +1,11 @@
 ---
 id: T354
 title: Account service: three older faults of the space manager
-status: in-progress
+status: done
 owner: t178-room
 area: os
 created: 2026-12-21
-updated: 2026-12-28T04:52Z
+updated: 2026-12-28T13:56Z
 ---
 
 ## Goal
@@ -14,9 +14,9 @@ Three faults in the account service's space manager that are older than the upda
 
 ## Done when
 
-- [ ] A folder that is busy during a rebalance is left out of the plan of shares, not counted as an empty participant (today another folder can be shrunk by gigabytes for nothing and grown back at the next tick)
-- [ ] The service's request read has a time limit, and a failure to set the run folder's mode stops the start instead of being ignored
-- [ ] A sign-in's minimum is judged on the folder's real free space once mounted, not on the superblock's estimate, which reads higher (a folder can open with less than the minimum)
+- [x] A folder that is busy during a rebalance is left out of the plan of shares, not counted as an empty participant (today another folder can be shrunk by gigabytes for nothing and grown back at the next tick)
+- [x] The service's request read has a time limit, and a failure to set the run folder's mode stops the start instead of being ignored
+- [x] A sign-in's minimum is judged on the folder's real free space once mounted, not on the superblock's estimate, which reads higher (a folder can open with less than the minimum)
 
 ## Log
 
@@ -37,3 +37,12 @@ Three faults in the account service's space manager that are older than the upda
 - 2026-12-28T04:52Z base/storage-small at ff79fac23 is green in accounts-root (run 52224919074) with the repairs that followed the outside readings.
   - Unit tests: 336 passed on the build machine; the hosted trial of them does not fit that runner.
   - S-C-died and SPC9 are still to be run by an image.
+- 2026-12-28T06:32Z blocked: Built and in the seventeenth joint branch. Waits for that branch's run on an image, then it lands.
+- 2026-12-28T13:56Z checked: A folder that is busy during a rebalance is left out of the plan of shares, not counted as an empty participant (today another folder can be shrunk by gigabytes for nothing and grown back at the next tick)
+- 2026-12-28T13:56Z checked: The service's request read has a time limit, and a failure to set the run folder's mode stops the start instead of being ignored
+- 2026-12-28T13:56Z checked: A sign-in's minimum is judged on the folder's real free space once mounted, not on the superblock's estimate, which reads higher (a folder can open with less than the minimum)
+- 2026-12-28T13:56Z done
+
+## Result
+
+On main with the seventeenth joint branch. A busy folder is left out of the plan of shares, a silent request is dropped, and a sign-in is judged on the room its folder really has.

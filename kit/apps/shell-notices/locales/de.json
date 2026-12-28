@@ -13,7 +13,7 @@
     "Thry0Gri": {
       "source": "{$appName}: {$title}",
       "where": [
-        "src/noticeCard.tsx:389"
+        "src/noticeCard.tsx:390"
       ],
       "state": "draft",
       "translation": "{$appName}: {$title}"
@@ -21,7 +21,7 @@
     "bUW6N8vR": {
       "source": "Open {$appName}: {$title}",
       "where": [
-        "src/noticeCard.tsx:408"
+        "src/noticeCard.tsx:409"
       ],
       "state": "draft",
       "translation": "{$appName} öffnen: {$title}"
@@ -29,7 +29,7 @@
     "hzS5fUmf": {
       "source": "{$title}. {$body}",
       "where": [
-        "src/noticeCard.tsx:412"
+        "src/noticeCard.tsx:413"
       ],
       "state": "draft",
       "translation": "{$title}. {$body}"
@@ -37,8 +37,8 @@
     "OtVxO6BY": {
       "source": "Close {$title}",
       "where": [
-        "src/noticeCard.tsx:420",
-        "src/noticeCard.tsx:430"
+        "src/noticeCard.tsx:421",
+        "src/noticeCard.tsx:431"
       ],
       "state": "draft",
       "translation": "„{$title}“ schließen"
@@ -46,8 +46,8 @@
     "0HkRiw7K": {
       "source": "Clear {$title}",
       "where": [
-        "src/noticeCard.tsx:420",
-        "src/noticeCard.tsx:430"
+        "src/noticeCard.tsx:421",
+        "src/noticeCard.tsx:431"
       ],
       "state": "draft",
       "translation": "„{$title}“ entfernen"
@@ -187,10 +187,74 @@
       "state": "draft",
       "translation": "Noch {$size} {$unit} frei. Apps können deine Arbeit vielleicht nicht sichern."
     },
+    "cjnsGXQI": {
+      "source": "1 of the {$total} apps that were open is still here.",
+      "where": [
+        "src/noticeView.ts:66"
+      ],
+      "state": "draft",
+      "translation": "1 der {$total} Apps, die geöffnet waren, ist noch da."
+    },
+    "Y-2pC7jb": {
+      "source": "{$count} of the {$total} apps that were open are still here.",
+      "where": [
+        "src/noticeView.ts:66"
+      ],
+      "state": "draft",
+      "translation": "{$count} der {$total} Apps, die geöffnet waren, sind noch da."
+    },
+    "tQCodwEM": {
+      "source": {
+        "match": [
+          "count"
+        ],
+        "one": "Open your app again?",
+        "other": "Open your apps again?"
+      },
+      "where": [
+        "src/noticeView.ts:68"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "count"
+        ],
+        "one": "Deine App wieder öffnen?",
+        "other": "Deine Apps wieder öffnen?"
+      }
+    },
+    "VuWJgzX0": {
+      "source": {
+        "match": [
+          "count"
+        ],
+        "one": "{$count} app was open last time.",
+        "other": "{$count} apps were open last time."
+      },
+      "where": [
+        "src/noticeView.ts:69"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "count"
+        ],
+        "one": "{$count} App war zuletzt geöffnet.",
+        "other": "{$count} Apps waren zuletzt geöffnet."
+      }
+    },
+    "ZaDIp0z1": {
+      "source": "Couldn’t Join {$name}",
+      "where": [
+        "src/noticeView.ts:73"
+      ],
+      "state": "draft",
+      "translation": "Verbindung mit {$name} nicht möglich"
+    },
     "QPLsRm1j": {
       "source": "Battery is low",
       "where": [
-        "src/noticeView.ts:66"
+        "src/noticeView.ts:76"
       ],
       "state": "draft",
       "translation": "Batterie fast leer"
@@ -198,7 +262,7 @@
     "Qze32pjS": {
       "source": "Plug in the power adapter.",
       "where": [
-        "src/noticeView.ts:67"
+        "src/noticeView.ts:77"
       ],
       "state": "draft",
       "translation": "Schließe das Netzteil an."
@@ -211,7 +275,7 @@
         "other": "{$percent}% is left. Plug in the power adapter."
       },
       "where": [
-        "src/noticeView.ts:67"
+        "src/noticeView.ts:77"
       ],
       "state": "draft",
       "translation": {
@@ -225,7 +289,7 @@
     "D-NlUCFN": {
       "source": "System",
       "where": [
-        "src/noticeView.ts:80"
+        "src/noticeView.ts:90"
       ],
       "state": "draft",
       "translation": "System"
@@ -233,10 +297,26 @@
     "n7laGhbv": {
       "source": "Open Again",
       "where": [
-        "src/noticeView.ts:84"
+        "src/noticeView.ts:95"
       ],
       "state": "draft",
       "translation": "Erneut öffnen"
+    },
+    "1TNIigcr": {
+      "source": "Open",
+      "where": [
+        "src/noticeView.ts:96"
+      ],
+      "state": "draft",
+      "translation": "Öffnen"
+    },
+    "3_XRacQ5": {
+      "source": "Not Now",
+      "where": [
+        "src/noticeView.ts:96"
+      ],
+      "state": "draft",
+      "translation": "Nicht jetzt"
     }
   }
 }

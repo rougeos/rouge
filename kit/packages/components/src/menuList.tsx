@@ -9,7 +9,8 @@
 // once (the layer's rule, docs/overlays.md). Items highlight under the pointer and with
 // the keyboard (the one list-like place where the pointer changes anything); keys as on the Mac:
 // Up and Down move, Home and End jump, typing a label's first letters moves to it, Return and
-// Space choose, Escape, Tab and a press outside close. Focus goes into the popup when it opens
+// Space choose, Escape (Control-Escape too, the key that opens the desktop's menu), Tab and a press
+// outside close. Focus goes into the popup when it opens
 // and back to the trigger when it closes. A chosen row blinks while its menu leaves (T1592, the
 // owner: "One blink, 100ms, when the menu leaves."): from then the menu takes nothing, the choice
 // runs as soon as that is drawn, and the row is unlit for 50 ms and lit for 50 while the menu's
@@ -52,8 +53,9 @@
 // moves to another title under the pointer or with Left and Right, as AppKit's does.
 //
 // A row's parts, from its start (the owner settled them in the canvas's Dropdowns page,
-// 2026-12-21, T337): 10 pt of padding; an icon of the size's icon (14 pt in a menu) and 9 pt to
-// the label, on every row of a menu where any row has an icon (a row without one keeps the space,
+// 2026-12-21, T337, and the spaces since, T454): the padding of a control of the size at each side
+// (8 pt in a menu), as its corner is that control's, so that a menu's row and a select are one
+// shape; an icon of the size's icon (14 pt in a menu) and 8 pt to the label, on every row of a menu where any row has an icon (a row without one keeps the space,
 // so the labels line up); the label; a shortcut, lighter; and one end column, 12 pt after the
 // shortcut, that holds a check or a submenu's chevron. The end column is kept only on a row that
 // can be checked or has a submenu, so every other row's shortcut runs to the row's end padding,
@@ -61,19 +63,30 @@
 // with checkmark + shorcuts doesn't look good. I don't think we should support both for now."):
 // its key still works, being its command's.
 //
+// A slider's row (`level`) is our slider across the row, after the icons' space where the menu has
+// icons, at least 200 wide. It is reached by the arrows and lit, as a switch's row is; the
+// pointer does not light it.
+//
+// A switch's row (`isSwitchedOn`) is a heading with our switch at its end, as the Wi-Fi menu of a
+// Mac has. A press, Space or Return turns it, and the menu stays open: what it lists may change
+// under it. The keys reach it and light it; the pointer does not light it, since it is no action.
+//
 // Where the system shows the app's menus (macOS: docs/proposals/system-menus.md), the
 // list draws nothing: it asks for the system's menu once, as its entries are then, and that
 // menu's answer is its onPick or onClose. Not in a preview, nor for a menu bar's menus.
 import { formatShortcut } from "@rouge-kit/commands";
 import { check, chevronRight } from "@rouge-kit/icons";
-import { native, SurfaceContext, useIsCommandLogo, type KeyDownEvent, type OverlaySpec, type SystemMenuEntry } from "@rouge-kit/react";
+import { native, SurfaceContext, useIsCommandLogo, type AdjustEvent, type KeyDownEvent, type OverlaySpec, type SystemMenuEntry } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { useContext, useEffect, useRef, useState, type FC, type ReactNode } from "react";
+import { AppIcon } from "./appIcon.tsx";
 import { Icon, IconContext } from "./icon.tsx";
 import { headingsOf, isMenuItem, SUBMENU_GAP, SUBMENU_GRACE_MS, SUBMENU_OPEN_MS, APEX_STEP, type MenuEntry, type MenuItem } from "./menu-entry.ts";
 import { isInside, useAnchorKey, type MenuDrive, type Pt } from "./menu-hold.ts";
 import { useInPreview } from "./preview.tsx";
 import { labelStyle, useMetrics, type ControlSize } from "./scale.ts";
+import { Slider } from "./slider.tsx";
+import { Switch } from "./switch.tsx";
 import type { Text } from "@rouge-kit/intl";
 
 //
@@ -82,10 +95,14 @@ import type { Text } from "@rouge-kit/intl";
 
 const TYPEAHEAD_MS = 1000;
 
+/** A row from the surface's edge at each side (Row's mx-1). */
+const ROW_MARGIN = 4;
 /** The stroke of a menu's icons, in units of their 24 unit grid. */
 const ICON_STROKE = 1.75;
 /** The system's menu is no narrower than ours (Surface's min-w-40). */
 const MIN_WIDTH = 160;
+/** A step of Left and Right on a slider's row. */
+const LEVEL_STEP = 0.05;
 
 const far = (a: Pt, p: Pt) => Math.hypot(p[0] - a[0], p[1] - a[1]) >= APEX_STEP;
 
@@ -101,11 +118,11 @@ function towardRect(a: Pt, p: Pt, r: [number, number, number, number]) {
 
 /** The entries as the system's menu takes them. */
 function systemEntries(entries: MenuEntry[], isOn: (e: MenuItem) => boolean): SystemMenuEntry[] {
-  return entries.map((e) => {
+  return entries.filter((e) => !isMenuItem(e) || e.level === undefined).map((e) => {
     if ("separator" in e) return { separator: true };
     if ("group" in e) return { group: e.group };
     if (e.submenu) return { label: String(e.label), icon: e.icon, isDisabled: e.isDisabled, entries: systemEntries(e.submenu, isOn) };
-    return { value: e.value, label: String(e.label), icon: e.icon, shortcut: e.shortcut, isDisabled: e.isDisabled, isChecked: isOn(e), isDestructive: e.isDestructive };
+    return { value: e.value, label: String(e.label), icon: e.icon, shortcut: e.shortcut, isDisabled: e.isDisabled, isChecked: e.isSwitchedOn ?? isOn(e), isDestructive: e.isDestructive };
   });
 }
 
@@ -144,6 +161,8 @@ export interface MenuListProps {
   readonly drive?: { current: MenuDrive | null };
   readonly testID?: string;
   readonly onPick: (value: string) => void;
+  /** A switch's row was turned; the menu stays. Where a switch can be listed. */
+  readonly onSwitch?: (value: string) => void;
   readonly onClose: () => void;
   /** A submenu: Left gives the keys back to the menu it came from. */
   readonly onBack?: () => void;
@@ -188,7 +207,6 @@ const Surface = tiwi.view`
 const Blink = tiwi.view`
   absolute
   inset-0
-  rounded-lg
   corner-continuous
   bg-fill-2
   loop-blink
@@ -201,17 +219,14 @@ const Rows = tiwi.view`
 `;
 
 // Rows as tall as a control of the menu's size (MENU_SIZE: regular, 24 pt; a select's list takes
-// its trigger's size), with its text size and line; inset 4 pt from the surface, 10 pt sides;
-// radius 8 (the surface's 12 less the 4 pt inset, so the corners are concentric). At 24 pt the
-// 16 pt line has 4 pt above and below.
+// its trigger's size), with its text size and line; inset 4 pt from the surface, with the side
+// padding and the corner of a control of that size (scale.ts). At 24 pt the 16 pt line has 4 pt
+// above and below.
 const Row = tiwi.view`
   flex
   flex-row
   items-center
   mx-1
-  ps-2.5
-  pe-2.5
-  rounded-lg
   corner-continuous
   text-primary
   highlighted:bg-fill-2
@@ -221,6 +236,8 @@ const Row = tiwi.view`
     tone: {
       normal: "",
       danger: "text-danger",
+      // A disabled line that warns: not faded as what cannot be used.
+      warning: "disabled:opacity-100",
     },
   }}
 `;
@@ -229,15 +246,38 @@ const Row = tiwi.view`
 // count for nothing in the popup's width, which is its rows' widest).
 const Label = tiwi.text`
   shrink-0
+
+  ${{
+    heading: "font-semibold",
+  }}
 `;
 
 const Spacer = tiwi.view`
   grow
 `;
 
+// The switch stands as far from its label as a check does from a shortcut.
+const SwitchSlot = tiwi.view`
+  flex
+  ms-3
+  shrink-0
+`;
+
+const SliderSlot = tiwi.view`
+  grow
+  min-w-[200px]
+`;
+
 // A shortcut is lighter than its label: the second gray (T862, D250; a third, lighter one from
 // T125 to then, which could not be read).
 const Shortcut = tiwi.text`
+  ms-8
+  shrink-0
+  text-secondary-material
+`;
+
+// What a row says of the thing it names, as faint as a shortcut.
+const Detail = tiwi.text`
   ms-8
   shrink-0
   text-secondary-material
@@ -252,7 +292,7 @@ const Slot = tiwi.view`
 
   ${{
     at: {
-      lead: "me-[9px]",
+      lead: "me-2",
       trail: `
         ms-3
         text-secondary-material
@@ -261,9 +301,9 @@ const Slot = tiwi.view`
   }}
 `;
 
+// As far in as a row's label.
 const Separator = tiwi.view`
   h-[0.5px]
-  mx-3.5
   my-1
   bg-line-1
 `;
@@ -271,8 +311,6 @@ const Separator = tiwi.view`
 // A group label is as tall as a row: its line 1 pt below the middle (4 and 2 pt at 24), so it
 // sits nearer the rows it names.
 const GroupLabel = tiwi.text`
-  ps-3.5
-  pe-3.5
   text-secondary-material
 `;
 
@@ -292,18 +330,37 @@ const SubAnchor = tiwi.view`
 export const MenuList: FC<MenuListProps> = props => {
   const {
     label, entries, role, overlay, control, initial, selected, minWidth, size, openSubmenu, extra, surfaceRef, keysTo, hasKeys = false, drive, testID,
-    onPick, onClose, onBack, onLeaving, onPointerInside, onSide,
+    onPick, onSwitch, onClose, onBack, onLeaving, onPointerInside, onSide,
   } = props;
   // The rows' shortcuts are written in the person's key.
   useIsCommandLogo();
   const m = useMetrics(size);
   const groupPad = (m.height - m.line) / 2;
   const text = { size: m.text, lh: m.line };
+  // Where a row's label stands from the surface: a separator and a group's label line up with it.
+  const labelInset = ROW_MARGIN + m.pad;
   // An icon slot as large as the size's icon.
   const slotStyle = { w: m.icon, h: m.icon };
   const items = entries.filter(isMenuItem);
   const enabled = items.filter((i) => !i.isDisabled);
+  const isSwitch = (e: MenuItem | undefined) => e?.isSwitchedOn !== undefined;
+  const isSlider = (e: MenuItem | undefined) => e?.level !== undefined;
+  // A row that is a control of its own: no press chooses it, and the pointer does not light it.
+  const isControl = (e: MenuItem | undefined) => isSwitch(e) || isSlider(e);
+  const setLevel = (e: MenuItem, level: number) => {
+    const next = Math.min(1, Math.max(0, Math.round(level * 100) / 100));
+    if (!chosenNow.current && !e.isDisabled && next !== e.level) e.onLevel?.(next);
+  };
   const headings = headingsOf(entries);
+  // What stands under a switch, up to the next separator, speaks for it: without an icon of its own
+  // it begins at the switch's label, not at the column of the other rows'.
+  const notes = new Set<string>();
+  let isUnderSwitch = false;
+  for (const e of entries) {
+    if (!isMenuItem(e)) isUnderSwitch = false;
+    else if (isSwitch(e)) isUnderSwitch = true;
+    else if (isUnderSwitch && !e.icon && !e.app) notes.add(e.value);
+  }
   const own = useRef<any>(null);
   const [hi, setHi] = useState<string | null>(initial ?? openSubmenu ?? null);
   const [sub, setSub] = useState<{ value: string; hasKeys: boolean } | null>(openSubmenu ? { value: openSubmenu, hasKeys: false } : null);
@@ -312,7 +369,7 @@ export const MenuList: FC<MenuListProps> = props => {
   const openSubNow = useRef(sub);
   const showSub = (next: typeof sub) => { openSubNow.current = next; setSub(next); };
   const typed = useRef({ text: "", at: 0 });
-  const hasIcons = items.some((i) => i.icon);
+  const hasIcons = items.some((i) => i.icon || i.app);
   const isPreview = useInPreview();
   const lk = useAnchorKey(testID);
   const subSurface = useRef<any>(null);
@@ -364,6 +421,8 @@ export const MenuList: FC<MenuListProps> = props => {
     setChosen(v);
     native.afterDrawn(own.current, () => answer.current.onPick(v));
   };
+
+  const turn = (v: string) => { if (!chosenNow.current) onSwitch?.(v); };
 
   const itemOf = (v: string | null) => (v == null ? undefined : items.find((i) => i.value === v));
   const clearOpen = () => { if (t.current.open) clearTimeout(t.current.open); t.current.open = null; };
@@ -488,14 +547,18 @@ export const MenuList: FC<MenuListProps> = props => {
       case "End": return enabled.length && highlight(enabled[enabled.length - 1].value);
       // The end and start directions: right and left while text runs left to right (Q86).
       case "ArrowRight":
+        if (it && isSlider(it)) return setLevel(it, it.level! + LEVEL_STEP);
         if (hi && it?.submenu && !it.isDisabled) openSub(hi, true);
         else onSide?.(1);
         return;
       case "ArrowLeft":
+        if (it && isSlider(it)) return setLevel(it, it.level! - LEVEL_STEP);
         return onBack ? onBack() : onSide?.(-1);
       case "Enter":
       case " ":
         if (hi && it?.submenu && !it.isDisabled) return openSub(hi, true);
+        if (hi && isSwitch(it) && !it?.isDisabled) return turn(hi);
+        if (isSlider(it)) return;
         // On macOS no key is held while the choice waits, and none may be lost to a picture: no blink.
         if (hi && enabled.some((i) => i.value === hi)) process.platform === "darwin" ? onPick(hi) : pick(hi);
         else close();
@@ -523,7 +586,7 @@ export const MenuList: FC<MenuListProps> = props => {
   const under = useRef<string | null>(null);
   const childDrive = useRef<MenuDrive | null>(null);
   const rowAt = (p: Pt) => (isInside(own.current ? native.rect(own.current) : null, p) ? items.find((e) => isInside(rows.current[e.value] ? native.rect(rows.current[e.value]) : null, p)) : undefined);
-  const hoverAny = (e: MenuItem, isOver: boolean) => (e.isDisabled ? onDisabledHover(e.value, isOver) : onRowHover(e.value, isOver));
+  const hoverAny = (e: MenuItem, isOver: boolean) => (e.isDisabled || isControl(e) ? onDisabledHover(e.value, isOver) : onRowHover(e.value, isOver));
   const mine = useRef<MenuDrive | null>(null);
   if (drive) {
     drive.current = mine.current = {
@@ -544,6 +607,8 @@ export const MenuList: FC<MenuListProps> = props => {
         if (r !== "none") return r;
         if (!isInside(own.current ? native.rect(own.current) : null, p)) return "none";
         const e = rowAt(p);
+        if (e && !e.isDisabled && isSwitch(e)) { turn(e.value); return "inside"; }
+        if (isSlider(e)) return "inside";
         if (e && !e.isDisabled && !e.submenu) { pick(e.value); return "chose"; }
         return "inside";
       },
@@ -567,7 +632,7 @@ export const MenuList: FC<MenuListProps> = props => {
       testID={testID}
       focusable={!keysTo}
       aria-activedescendant={hi !== null && !itemOf(hi)?.isDisabled ? `${lk}-${hi}` : undefined}
-      keys={keysTo ? undefined : ["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft", "Home", "End", "Enter", " ", "Escape", "Tab", "*"]}
+      keys={keysTo ? undefined : ["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft", "Home", "End", "Enter", " ", "Escape", "Ctrl+Escape", "Mod+Escape", "Tab", "*"]}
       onKeyDown={keysTo ? undefined : onKey}
       style={minWidth ? { min_w: minWidth } : undefined}
     >
@@ -576,40 +641,54 @@ export const MenuList: FC<MenuListProps> = props => {
       <Rows role="none">
         <IconContext.Provider value={{ size: m.icon, stroke: ICON_STROKE }}>
           {entries.map((e, k) => {
-            if ("separator" in e) return <Separator key={`s${k}`} role="separator" />;
+            if ("separator" in e) return <Separator key={`s${k}`} role="separator" style={{ ml: labelInset, mr: labelInset }} />;
             // Not told by itself: each of its rows is described by it, so that a reader who comes to
             // a row by an arrow or a letter hears it too (T1912).
-            if ("group" in e) return <GroupLabel key={`g${k}`} role="none" style={{ ...text, pt: groupPad + 1, pb: groupPad - 1 }}>{e.group}</GroupLabel>;
+            if ("group" in e) return <GroupLabel key={`g${k}`} role="none" style={{ ...text, pl: labelInset, pr: labelInset, pt: groupPad + 1, pb: groupPad - 1 }}>{e.group}</GroupLabel>;
             const isOn = role === "listbox" ? e.value === selected : !!e.isChecked;
             const isCheckable = role === "listbox" || e.isChecked !== undefined;
             return (
               <Row
                 key={e.value}
-                $tone={e.isDestructive ? "danger" : "normal"}
-                role={role === "menu" ? "menuitem" : "option"}
+                $tone={e.isWarning ? "warning" : e.isDestructive ? "danger" : "normal"}
+                role={isSlider(e) ? "slider" : isSwitch(e) ? "switch" : role === "menu" ? "menuitem" : "option"}
+                range={isSlider(e) ? { v: e.level!, min: 0, max: 1, step: LEVEL_STEP } : undefined}
+                onAdjust={isSlider(e) ? (a: AdjustEvent) => setLevel(e, a.limit ? (a.limit === "min" ? 0 : 1) : a.value ?? e.level! + (a.step ?? 0) * LEVEL_STEP) : undefined}
                 aria-label={e.label}
-                aria-description={headings.get(e.value)}
+                aria-description={e.detail ?? headings.get(e.value)}
                 aria-selected={role === "listbox" ? isOn : undefined}
-                aria-checked={role === "menu" && e.isChecked !== undefined ? isOn : undefined}
+                aria-checked={e.isSwitchedOn ?? (role === "menu" && e.isChecked !== undefined ? isOn : undefined)}
                 aria-haspopup={e.submenu ? "menu" : undefined}
                 aria-expanded={e.submenu ? sub?.value === e.value : undefined}
                 highlighted={hi === e.value && !e.isDisabled && chosen !== e.value}
                 readerFocus={hasKeys && !areKeysInSub && hi === e.value && !e.isDisabled}
                 disabled={e.isDisabled}
                 focusable={false}
-                onHoverChange={(isOver: boolean) => { if (!e.isDisabled) onRowHover(e.value, isOver); else onDisabledHover(e.value, isOver); }}
-                onPress={e.isDisabled ? undefined : () => (e.submenu ? openSub(e.value, false) : pick(e.value))}
+                onHoverChange={(isOver: boolean) => hoverAny(e, isOver)}
+                onPress={e.isDisabled || isSlider(e) ? undefined : () => (isSwitch(e) ? turn(e.value) : e.submenu ? openSub(e.value, false) : pick(e.value))}
                 testID={`${lk}-${e.value}`}
                 ref={(n: any) => { rows.current[e.value] = n; }}
                 measure
-                style={{ ...text, h: m.height }}
+                style={{ ...text, h: m.height, pl: m.pad, pr: m.pad, radius: m.radius }}
               >
-                {chosen === e.value ? <Blink role="none" testID={`${lk}-${e.value}-blink`} /> : undefined}
-                {hasIcons ? <Slot $at="lead" style={slotStyle}>{e.icon ? <Icon icon={e.icon} /> : undefined}</Slot> : undefined}
-                <Label style={labelStyle(m)}>{e.label}</Label>
-                <Spacer />
+                {chosen === e.value ? <Blink role="none" testID={`${lk}-${e.value}-blink`} style={{ radius: m.radius }} /> : undefined}
+                {hasIcons && !isSwitch(e) && !notes.has(e.value) ? <Slot $at="lead" style={slotStyle}>{e.app ? <AppIcon icon={e.app.file} size={m.icon + 4} /> : e.icon ? <Icon icon={e.icon} /> : undefined}</Slot> : undefined}
+                {isSlider(e) ? (
+                  <SliderSlot role="none">
+                    <Slider label={e.label} value={e.level} isDrawnInRow isDisabled={e.isDisabled} testID={`${lk}-${e.value}-slider`} onChange={(level) => setLevel(e, level)} />
+                  </SliderSlot>
+                ) : (
+                  <>
+                    <Label $heading={isSwitch(e)} style={labelStyle(m)} testID={`${lk}-${e.value}-label`}>{e.label}</Label>
+                    <Spacer />
+                  </>
+                )}
+                {e.detail ? <Detail style={labelStyle(m)}>{e.detail}</Detail> : undefined}
                 {e.shortcut && !isCheckable ? <Shortcut>{formatShortcut(e.shortcut)}</Shortcut> : undefined}
+                {/* A row that opens a submenu and is checked has both, the check first. */}
+                {e.submenu && isOn ? <Slot $at="trail" style={slotStyle} testID={`${lk}-${e.value}-on`} role="none"><Icon icon={check} /></Slot> : undefined}
                 {isCheckable || e.submenu ? <Slot $at="trail" style={slotStyle} testID={`${lk}-${e.value}-end`} role="none">{e.submenu ? <Icon icon={chevronRight} /> : isOn ? <Icon icon={check} /> : undefined}</Slot> : undefined}
+                {isSwitch(e) ? <SwitchSlot role="none"><Switch isDrawnOnly isChecked={e.isSwitchedOn} testID={`${lk}-${e.value}-switch`} /></SwitchSlot> : undefined}
                 {e.submenu ? <SubAnchor style={{ abs: [-4.5, -4.5, -4.5, null] }} testID={`${lk}-${e.value}-at`} role="none" /> : undefined}
               </Row>
             );
@@ -627,6 +706,7 @@ export const MenuList: FC<MenuListProps> = props => {
           keysTo={childKeys}
           hasKeys={areKeysInSub && (hasKeys || !keysTo)}
           onPick={onPick}
+          onSwitch={onSwitch}
           onClose={onClose}
           onBack={() => { setAreKeysInSub(false); showSub(null); }}
           onLeaving={leave}

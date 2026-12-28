@@ -94,9 +94,9 @@ export const Rows = entry("Section", () => (
         </SectionRow>
       </Section>
       <Section title="Storage">
-        <SectionRow picture={<Tile glyph={hardDrive} />} label="Operating System" value="24 GB" />
-        <SectionRow picture={<Tile glyph={box} />} label="Reserved Space" detail="For updates and emergencies" value="8 GB" />
-        <SectionRow picture={<Tile glyph={user} />} label="Other People" value="60 GB" onPress={() => {}} />
+        <SectionRow picture={<Tile glyph={hardDrive} />} label="Operating System" value="24 GB" isAlignedNumber />
+        <SectionRow picture={<Tile glyph={box} />} label="Reserved Space" detail="For updates and emergencies" value="8 GB" isAlignedNumber />
+        <SectionRow picture={<Tile glyph={user} />} label="Other People" value="60 GB" isAlignedNumber onPress={() => {}} />
         <SectionRow label="Show All" spokenLabel="Show All Storage" onPress={() => {}} />
       </Section>
     </Page>

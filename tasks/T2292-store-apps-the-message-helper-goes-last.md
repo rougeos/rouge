@@ -5,7 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T04:50Z
+updated: 2026-12-28T13:56Z
+blocked: On main with the seventeenth joint branch. Left: on the test PC, Chromium does not ask to restore pages after a sign-out.
 parent: T2231
 ---
 
@@ -43,3 +44,5 @@ What to build: Flatpak starts the helper so that it ignores the end signal, and 
 - 2026-12-28T04:43Z checked: On an image, a store app that uses the bus at its end ends cleanly when its scope is stopped, and the test is red without the change
 - 2026-12-28T04:43Z checked: Nothing of the app is left behind afterwards, also when the app is ended by force
 - 2026-12-28T04:50Z In the seventeenth joint branch (base/joint-17). Read there by the coordinator: a call on the bus is answered while the app ends, nothing is left after the stop or after a kill.
+- 2026-12-28T06:32Z blocked: Built and in the seventeenth joint branch. Waits for that branch's run on an image, then it lands.
+- 2026-12-28T13:56Z blocked: On main with the seventeenth joint branch. Left: on the test PC, Chromium does not ask to restore pages after a sign-out.

@@ -1,11 +1,11 @@
 ---
 id: T2074
 title: Images: a name for each kind of computer, or one name with a mark behind it
-status: queued
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-28T06:13Z
+updated: 2026-12-28T14:02Z
 parent: T1877
 ---
 
@@ -53,8 +53,8 @@ Lean: 1
 
 ## Done when
 
-- [ ] The owner has chosen
-- [ ] The names are in the publishing, the signature rule, the updater and the documents, before the Mac's first publication
+- [x] The owner has chosen
+- [x] The names are in the publishing, the signature rule, the updater and the documents, before the Mac's first publication
 
 ## Log
 
@@ -65,3 +65,18 @@ Lean: 1
 - 2026-12-28T06:13Z Built on base/image-names (20aa62840): rouge-apple-dev with latest, version and commit; policy and registries entry per name; updater, publishing, tags and documents.
   - Running: the rehearsal by hand (run 52237444918) and the [image] [dev] push (run 52237446835).
   - Seen on a local registry: the other kind's image is refused; still refused with matchRepository removed (the default rule compares the repository too); taken only by a rule that maps one name onto the other.
+- 2026-12-28T06:30Z checked: The owner has chosen
+- 2026-12-28T06:32Z The change is read whole by the coordinator and accepted. Its rehearsal and its image run decide when it goes into the seventeenth joint branch.
+- 2026-12-28T09:58Z Run 52237446835: the x86_64 image, its products, lint and disk are green (06:12Z to 08:02Z); the ARM image is still building. Run 52237444918, the rehearsal under the new name, is still building the Mac's image.
+- 2026-12-28T10:53Z Both runs stopped on the time limit, with main's ARM caches gone: the ARM image after 162 minutes (its caches were saved; started again), the Mac's image after 275 (to start again after that one). The rehearsal that shows the two refusals has not run yet.
+- 2026-12-28T12:02Z The generic ARM image build of the rehearsal passed on its second attempt (run 52237446835), dev tag included. Started the second attempt of the variant's run (52237444918), which had timed out on a cold cache.
+- 2026-12-28T13:51Z The rehearsal (run 52237444918) shows both refusals: each kind's image asked for under the other's name is refused.
+- 2026-12-28T13:51Z Run 52237444918: refused, an image signed for rouge-apple-dev asked for as rouge-dev; and an image signed for rouge-dev asked for as rouge-apple-dev.
+- 2026-12-28T13:51Z checked: The names are in the publishing, the signature rule, the updater and the documents, before the Mac's first publication
+- 2026-12-28T13:56Z checked: The names are in the publishing, the signature rule, the updater and the documents, before the Mac's first publication
+- 2026-12-28T13:56Z On main with the seventeenth joint branch: the Mac's development image is rouge-apple-dev. Its first publication is T1877.
+- 2026-12-28T14:02Z done
+
+## Result
+
+On main with the seventeenth joint branch (c7099415f). The Mac's development image is rouge-apple-dev, and each computer refuses the other's image by its signed name: both refusals seen in run 52237444918.

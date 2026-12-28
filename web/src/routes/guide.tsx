@@ -6,7 +6,7 @@ import { BentoCard } from '../components/bentoCard'
 import { BentoGrid } from '../components/bentoGrid'
 import { Eyebrow } from '../components/eyebrow'
 import { SectionContainer } from '../components/sectionContainer'
-import { useTranslations } from '../i18n'
+import { useGuideTranslations } from '../i18n/messages/guide'
 
 //
 // Style.
@@ -46,7 +46,7 @@ const ChaptersHeading = tiwi.h2`
 //
 
 const GuidePage: FC = () => {
-  const t = useTranslations()
+  const t = useGuideTranslations()
 
   return (
     <>

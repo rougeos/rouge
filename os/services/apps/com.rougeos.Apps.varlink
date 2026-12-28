@@ -14,6 +14,11 @@
 # were asked for, the service's own updates last; Watch tells of them. The same call again, while its job waits
 # or runs, gives the same job: so after an answer that was lost, make the call
 # again.
+#
+# Software calls from inside its sandbox. It may call List, Watch, Text and Art,
+# and gets NotAllowed for every other call, as any other sandboxed app does for
+# all of them. It may have eight calls open at once, two of them Watch: Busy for
+# one more, whichever call it is.
 interface com.rougeos.Apps
 
 # The copy that runs: the account's, or the one that comes with the system.
@@ -140,7 +145,8 @@ type Job (
 type Catalogue (
   # AppStream's folder: appstream.xml.gz and icons/. It is of this catalogue
   # alone, and gone once another one is there. With mark_missing it may be the
-  # link that leads to the one that is there.
+  # link that leads to the one that is there. Software cannot open it: Text and
+  # Art give what is in it.
   path: string,
   # When the source last answered.
   asked: int,
@@ -173,11 +179,15 @@ type Source (
   # never-fetched
   catalogue_missing: ?string,
   # Which source this is, under this name: another one for another address,
-  # collection, key of the account's or check of it. It stays while the source
-  # is off, and the same after a restart or a new image. Compare it, never
-  # read it.
+  # collection, key of the account's or check of it. Not for another key of the
+  # image's. It stays while the source is off, and the same after a restart or
+  # a new image. Compare it, never read it.
+  # When the image changes its keys, the catalogue is gone until the next
+  # Refresh. So show a copy of your own only while `catalogue` is there with the
+  # mark that your copy is of: that its source_mark was this one is not enough.
   mark: ?string,
-  # not-known: it cannot be told, or the account does not have the source
+  # not-known: it cannot be told, or the account does not have the source, or
+  # not yet with the image's keys: signing in puts that right
   mark_missing: ?string
 )
 
@@ -245,6 +255,39 @@ type Permissions (
   refused: []Refused
 )
 
+# Pictures of a source's catalogue.
+type CatalogueIcons (
+  source: string,
+  # Its Source.mark, as List gave it.
+  source_mark: string,
+  # Its Catalogue.mark, as the same List gave it.
+  catalogue_mark: string,
+  # The files' names, 1 to 24: each as the entry's <icon type="cached"> of the
+  # size asked for says it, never made from the app's id.
+  names: []string
+)
+
+# The picture of an installed app, out of the very build that List named.
+type InstalledIcon (
+  # The App's id, place and commit.
+  id: string,
+  place: Place,
+  commit: string
+)
+
+type Picture (
+  # Which one of those asked for: its place in the call's list, from 0.
+  item: int,
+  # There with `bytes`, and only then. svg only for an installed app that has no
+  # png of the size asked for: it is good for any size.
+  kind: ?(png, svg),
+  # The file as it is, in base64: at most 512 KiB of it before that.
+  bytes: ?string,
+  # unavailable: there is none to give, for whatever reason. It is about this one
+  # picture alone: show its app without one, and do not call List for it.
+  bytes_missing: ?string
+)
+
 # Why there are no Permissions:
 #   not-given: the source does not say what the app asks for
 #   not-readable: what the app says of itself cannot be read
@@ -266,6 +309,12 @@ method List() -> (
   shared_disk: ?int,
   # not-measured
   shared_disk_missing: ?string,
+  # The sources that the image names, the one to prefer first. Where several
+  # have an app that is not installed, offer the first one's that is on. The
+  # image alone says this order: go by it, and keep none of your own. It says
+  # nothing of an app that is installed: that one stays with its own source.
+  # Pass over one that is off, and no other: one that is on with no mark or no
+  # catalogue may have the app too, so say that it is not known.
   sources: []Source,
   # As Watch's: a mark of all the builds that are open, also of an app that was
   # removed meanwhile and is not in `apps`.
@@ -274,9 +323,9 @@ method List() -> (
   # not-known: what is open cannot be told. Then each app's `running: false`
   # and empty `open` mean only that none was seen, and its `restart` is missing.
   open_mark_missing: ?string,
-  # One mark of all the sources: of each, whether it is on, its mark, its
-  # catalogue's and who supplied that, its default branch and its title. As
-  # Watch's, to compare with it. Not of when a source last answered.
+  # One mark of all the sources: of their order, and of each, whether it is on,
+  # its mark, its catalogue's and who supplied that, its default branch and its
+  # title. As Watch's, to compare with it. Not of when a source last answered.
   sources_mark: ?string,
   # not-known
   sources_mark_missing: ?string
@@ -366,11 +415,13 @@ method About(id: string) -> (
   # unknown-source: not one of the image's
   title_missing: ?string,
   # ours: from our own source. confirmed: its source checked who publishes it, or
-  # the image itself says so (a TEST image, of the tests' apps).
+  # the image itself says so: of all of a source's apps (Flatport's), or of one
+  # (a TEST image, of the tests' apps).
   # not_confirmed: nobody has, or it is not known
   maker: (ours, confirmed, not_confirmed),
   # What they were confirmed by, a website or an account, as an address:
-  # jan.ai, github.com/name. Only with confirmed, and only if the source says it.
+  # jan.ai, github.com/name. Only with confirmed, and only if the source says it;
+  # never where the image itself confirms the app.
   publisher: ?string,
   # false also when it is not known.
   running: bool,
@@ -397,6 +448,65 @@ method Refresh(source: string) -> (
   percent: ?int,
   # There with `done`, and only then: the catalogue is another one.
   changed: ?bool
+)
+
+# A source's catalogue: its appstream.xml.gz as it is, in parts, one an answer.
+# Only with `more`, else BadRequest. Reads the machine only. Whatever List names,
+# also of a source that is off.
+#
+# `source_mark` and `catalogue_mark` are the Source.mark and the Catalogue.mark of
+# one List, and that Catalogue's source_mark has to equal the first of them. While
+# one of the three is missing there is nothing to ask for: Refresh first.
+#
+# The text is there only with the answer that has `end: done`. Whatever ends it
+# otherwise makes all that came before void:
+#   end: changed    another catalogue is there, or another source. Call List again
+#   an error        also after some parts. Busy: ask again once another Text has
+#                   ended. UnknownSource: call List again. Failed: it cannot be
+#                   read, and asking again for the same marks does not help
+#   no end at all   the connection closed: the service stopped, or the caller took
+#                   longer than 5 seconds for a part or a minute for all. Ask again
+#
+# To cancel, close the connection: the service lets go of everything at once.
+# At most one at a time: Busy.
+method Text(source: string, source_mark: string, catalogue_mark: string) -> (
+  # The length of the whole file: at most 16 MiB. There with `bytes`, and the same
+  # each time.
+  size: ?int,
+  # The next part of the file, in base64: at most 512 KiB of it before that. In
+  # every answer but the last.
+  bytes: ?string,
+  # There in the last answer, and only then. done: the parts are the whole file,
+  # `size` bytes, and the catalogue was the same one from the first to the last.
+  end: ?(done, changed)
+)
+
+# Pictures of apps, an answer for each as it comes, in any order. Only with `more`,
+# else BadRequest. Reads the machine only. It takes `catalogue` or `installed`,
+# exactly one of the two.
+#
+# One picture that is not there makes only that one unavailable. What makes the
+# whole answer void, the pictures that came too, is as for Text: `end: changed`,
+# an error, or no end at all. All of it may take half a minute here. To cancel,
+# close the connection.
+# At most three at a time, and beside those one that asks for a single picture:
+# Busy. A call is at most 4,096 bytes, so ask for fewer when names are long.
+method Art(
+  # 64 or 128: the side in pixels. A picture is only looked for under this size;
+  # what the file really holds is not looked at.
+  size: int,
+  catalogue: ?CatalogueIcons,
+  # 1 to 16.
+  installed: ?[]InstalledIcon
+) -> (
+  # One of those asked for. In every answer but the last, and each of them once
+  # before `end: done`.
+  picture: ?Picture,
+  # There in the last answer, and only then. done: every one asked for was
+  # answered, and the catalogue was the same one from the first to the last.
+  # changed: as for Text, and only with `catalogue`. An installed app that was
+  # updated or removed meanwhile makes its own picture unavailable.
+  end: ?(done, changed)
 )
 
 # Installs an app, the build that Look showed, with what it needs. The job ends
@@ -461,7 +571,8 @@ method SetUpdates(on: bool) -> (
   updates_missing: ?string
 )
 
-# Not the person's own program.
+# Neither the person's own program nor Software, or a call that Software may not
+# make.
 error NotAllowed ()
 
 # Not a call as above, or an id or a source's name that cannot be one.
@@ -513,7 +624,8 @@ error NotInstalled ()
 # is not what `installations` says. Look again.
 error Changed ()
 
-# Another job is there for this app, or too many wait; Watch: too many callers.
+# Another job is there for this app, or too many wait; Watch, Text, Art: too many
+# at once.
 error Busy ()
 
 # Cancel: no such job.

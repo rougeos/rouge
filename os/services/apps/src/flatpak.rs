@@ -65,6 +65,7 @@ mod ffi {
         pub fn g_variant_get_string(v: *mut c_void, size: *mut usize) -> Text;
         pub fn g_variant_get_uint64(v: *mut c_void) -> u64;
         pub fn g_key_file_ref(f: File) -> File;
+        pub fn g_base64_encode(data: *const u8, length: usize) -> *mut c_char;
         pub fn g_compute_checksum_for_data(kind: c_int, data: *const u8, length: usize) -> *mut c_char;
         pub fn g_key_file_new() -> File;
         pub fn g_key_file_to_data(f: File, length: *mut usize, e: Failure) -> *mut c_char;
@@ -478,6 +479,11 @@ pub fn sha256(data: &[u8]) -> String {
     const SHA256: c_int = 2;
     // SAFETY: the bytes and their length; the text given is ours.
     unsafe { taken(ffi::g_compute_checksum_for_data(SHA256, data.as_ptr(), data.len())).unwrap_or_default() }
+}
+
+pub fn base64(data: &[u8]) -> String {
+    // SAFETY: the bytes are only read, and the text is ours to free.
+    unsafe { taken(ffi::g_base64_encode(data.as_ptr(), data.len())).unwrap_or_default() }
 }
 
 /// This machine's kind, in Flatpak's words.

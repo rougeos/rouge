@@ -5,7 +5,7 @@ status: in-progress
 owner: t1974-sidebar-badge
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T21:04Z
+updated: 2026-12-28T15:59Z
 waiting: the owner
 parent: T1690
 preview: canvas kit/t1974-sidebar-badge: Sidebar: a long badge
@@ -52,3 +52,9 @@ The missing folder still has a shortcut. A person deciding whether to remove it 
   - A reader: the word stays as the row's own text in the drawn tree. A real screen reader was not tried.
   - Main now has SidebarItem.badgeLabel (T2038), which puts the word in the row's name. After the pick, use it instead of a new core binding.
 - 2026-12-27T21:04Z Settled with kit-coordinator: after the pick, a word badge without badgeLabel is put in the row's name too, since it may not be drawn. Counts stay as they are. Main is merged at the verification, not before.
+- 2026-12-28T14:06Z t2060-lists: on kit/t2060-lists with the lean B (a word is left out unless it fits whole), now alone in sidebar.tsx's Middle style; the word is in the row's name without badgeLabel too. The other two forms are not brought over. A row that expands keeps its chevron beside its name (the round's drawing would have clipped it). Hosted run to come. The question stays open.
+- 2026-12-28T14:41Z t2060-lists: gh-52311841795: sidebar-badge clean, 3 of 4 faults red for their line, the fourth (digits) only in the spoken name; its row now has a long name. Rerun gh-52317673950.
+- 2026-12-28T15:26Z Trial tree found the long badge's entry too short and the clipped word measured. 931a5a008: stage 784; a word row's line box is a declared viewport (a group); the picture checks skip what it hides. Run gh-52325815935 pending.
+- 2026-12-28T15:35Z gh-52325815935 (931a5a008) green: clippy, snapshots 155/155 at both scales, sidebar parts 94/0; the long badge's pictures looked at. Head 78f369911 (a comment) given to the Kit coordinator.
+- 2026-12-28T15:44Z For the 64th: 7de3de5e3 hides a word badge from a screen reader; the extra group and viewport of 931a5a008 are gone with it. Run gh-52328931695.
+- 2026-12-28T15:59Z Kit coordinator: on main with the 63rd build (0076a2596). Whole runs of kit and of the compositor green on arm64 but for one known line of a check (T2396); x86_64 runs on main now.

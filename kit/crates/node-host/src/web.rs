@@ -13,7 +13,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
 use kit_core::backend::Backend;
-use kit_web::{ViewOptions, WebView};
+use kit_web::ViewOptions;
+use kit_web::engine::View;
 use napi::bindgen_prelude::*;
 use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
 use napi_derive::napi;
@@ -24,7 +25,7 @@ use crate::backend;
 struct Shown {
     /// The name of its surface.
     source: String,
-    page: engine::Page,
+    page: View,
 }
 
 /// By the number that JavaScript knows it by.
@@ -47,17 +48,14 @@ fn folder() -> impl Fn() -> Option<String> {
 }
 
 /// The engine in a program of its own.
-#[cfg(target_os = "linux")]
 mod engine {
     use std::sync::OnceLock;
 
     use kit_core::surface::SurfaceHost;
-    use kit_web::engine::{Engine, Event, Standing, View, Wake};
+    use kit_web::engine::{Engine, Event, Standing, Wake};
     use kit_web::line::message::Answer;
 
     use super::*;
-
-    pub type Page = View;
 
     /// One an app. A package will say where the program is (T1662); without one a page has stopped.
     fn engine() -> &'static Engine {
@@ -65,15 +63,15 @@ mod engine {
         ENGINE.get_or_init(|| Engine::new(std::env::var_os("KIT_WEB_ENGINE").unwrap_or_default().into(), Box::new(folder())))
     }
 
-    pub fn open(host: Arc<dyn SurfaceHost>, options: ViewOptions, wake: Wake) -> Result<Page> {
-        Ok(engine().open(host, options, wake))
+    pub fn open(host: Arc<dyn SurfaceHost>, options: ViewOptions, wake: Wake) -> View {
+        engine().open(host, options, wake)
     }
 
-    pub fn hear(page: &Page) -> Vec<Value> {
+    pub fn hear(page: &View) -> Vec<Value> {
         page.hear().into_iter().filter_map(|event| said(page, event)).collect()
     }
 
-    fn said(page: &Page, event: Event) -> Option<Value> {
+    fn said(page: &View, event: Event) -> Option<Value> {
         match event {
             Event::State(s) => {
                 let life = match s.standing {
@@ -101,81 +99,6 @@ mod engine {
     }
 }
 
-/// The engine in this process, until its program is there too (T2054).
-#[cfg(not(target_os = "linux"))]
-mod engine {
-    use std::sync::OnceLock;
-
-    use kit_core::surface::SurfaceHost;
-    use kit_web::{EngineConfig, WebEngine, WebEvent};
-
-    use super::*;
-
-    pub struct Page {
-        view: Arc<dyn WebView>,
-        waiting: Arc<Mutex<Vec<Value>>>,
-    }
-
-    fn engine() -> Result<Arc<dyn WebEngine>> {
-        let post_ui = backend().post_ui().ok_or_else(|| Error::from_reason("this backend cannot host web views"))?;
-        static FOLDER: OnceLock<Option<String>> = OnceLock::new();
-        // Only the engine's own program removes a folder of one run. Here it is left to the system, which
-        // clears the person's folder for files of the moment.
-        let one_of_this_run = || Some(std::mem::ManuallyDrop::new(kit_web::folder::new(&std::env::temp_dir()).ok()?).path.clone());
-        let data_dir = FOLDER.get_or_init(|| folder()().or_else(one_of_this_run)).clone().ok_or_else(|| Error::from_reason("no folder for the web engine"))?;
-        Ok(kit_web_cef::engine(EngineConfig { post_ui, data_dir }))
-    }
-
-    pub fn open(host: Arc<dyn SurfaceHost>, options: ViewOptions, wake: Arc<dyn Fn() + Send + Sync>) -> Result<Page> {
-        let waiting: Arc<Mutex<Vec<Value>>> = Arc::default();
-        let said = waiting.clone();
-        let events = Arc::new(move |event: WebEvent| {
-            said.lock().unwrap().push(match event {
-                WebEvent::Url(url) => json!({ "is": "state", "state": { "url": url } }),
-                WebEvent::Title(title) => json!({ "is": "state", "state": { "title": title } }),
-                WebEvent::Loading { loading, can_back, can_forward } => {
-                    json!({ "is": "state", "life": "live", "state": { "isLoading": loading, "canGoBack": can_back, "canGoForward": can_forward } })
-                }
-                WebEvent::FirstFrame { ms } => json!({ "is": "first-frame", "ms": ms }),
-                WebEvent::LoadError { url, message } => json!({ "is": "error", "url": url, "message": message }),
-                WebEvent::Crashed => json!({ "is": "state", "life": "stopped", "state": {} }),
-                WebEvent::Closed => return,
-            });
-            wake();
-        });
-        let view = engine()?.create(host, options, events).map_err(Error::from_reason)?;
-        Ok(Page { view, waiting })
-    }
-
-    pub fn hear(page: &Page) -> Vec<Value> {
-        std::mem::take(&mut page.waiting.lock().unwrap())
-    }
-
-    impl WebView for Page {
-        fn navigate(&self, url: &str) {
-            self.view.navigate(url);
-        }
-        fn back(&self) {
-            self.view.back();
-        }
-        fn forward(&self) {
-            self.view.forward();
-        }
-        fn reload(&self) {
-            self.view.reload();
-        }
-        fn stop(&self) {
-            self.view.stop();
-        }
-        fn eval(&self, script: &str) -> bool {
-            self.view.eval(script)
-        }
-        fn close(&self) {
-            self.view.close();
-        }
-    }
-}
-
 /// Opens a web view drawing into the surface `source`. `on_said` is called when it has something to say.
 #[napi]
 pub fn web_open(source: String, url: String, transparent: bool, on_said: Function<(), ()>) -> Result<u32> {
@@ -184,7 +107,7 @@ pub fn web_open(source: String, url: String, transparent: bool, on_said: Functio
     let wake = Arc::new(move || {
         tell.call((), ThreadsafeFunctionCallMode::NonBlocking);
     });
-    let page = engine::open(host, ViewOptions { url, transparent, frame_rate: 0 }, wake)?;
+    let page = engine::open(host, ViewOptions { url, transparent, frame_rate: 0 }, wake);
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
     VIEWS.lock().unwrap().insert(id, Arc::new(Shown { source, page }));
     Ok(id)
@@ -198,7 +121,7 @@ pub fn web_hear(id: u32) -> String {
 
 #[napi]
 pub fn web_navigate(id: u32, url: String) -> Result<()> {
-    shown(id)?.page.navigate(&url);
+    shown(id)?.page.go(&url);
     Ok(())
 }
 
@@ -218,7 +141,7 @@ pub fn web_command(id: u32, command: String) -> Result<()> {
 
 #[napi]
 pub fn web_eval(id: u32, script: String) -> Result<()> {
-    if shown(id)?.page.eval(&script) { Ok(()) } else { Err(Error::from_reason("the script is too long")) }
+    if shown(id)?.page.script(&script) { Ok(()) } else { Err(Error::from_reason("the script is too long")) }
 }
 
 #[napi]

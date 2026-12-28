@@ -447,8 +447,8 @@ def an8():
     fresh = ("unanswered", True)
     must(f"bash {here}/flatpak-repo.sh {here}/repo")
     must(f"mkdir -p {here}/remotes && cp {remotes}/*.flatpakrepo {here}/remotes/ && printf '[Flatpak Repo]\nTitle=The test\n' > {here}/remotes/{source}.flatpakrepo")
-    # Nothing answers for Flathub: no install waits for it.
-    must("echo 127.0.0.1 dl.flathub.org >> /etc/hosts")
+    # Nothing answers for Flathub or Flatport: no install waits for them.
+    must("echo 127.0.0.1 dl.flathub.org dl.flatport.org >> /etc/hosts")
     must(f"systemd-run --unit=an-web python3 -m http.server {port} --bind 127.0.0.1 -d {here}/repo/repo && mount --bind {here}/remotes {remotes}")
     must(f"{as_an1} flatpak remote-add --user --gpg-import={here}/repo/key.gpg {source} http://127.0.0.1:{port}/")
     os.unlink(MASK)

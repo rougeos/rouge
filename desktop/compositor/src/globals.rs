@@ -8,7 +8,7 @@
 
 use smithay::reexports::wayland_server::Client;
 
-use crate::{clients, shell};
+use crate::{clients, shell, state::ClientState};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Rule {
@@ -18,6 +18,8 @@ enum Rule {
     NotApps,
     /// The shell's own pieces.
     Shell,
+    /// Whose toolkit was tried with it, for a person who has added a typing method (toolkit.rs, `comes`).
+    TakesText,
 }
 use Rule::*;
 
@@ -55,6 +57,9 @@ const TABLE: &[(&str, Rule)] = &[
     // learns of its own ones only. Whether another maker's app may is open
     // (kit/docs/proposals/restoring-apps.md, "Open"): without it, it is started as ever.
     ("rouge_restore_manager_v1", NotApps),
+    // Where on the bus a window's menus are (T741; app_menus.rs). Whether an app in a sandbox may say
+    // so is the owner's to rule (D184): until then it is not offered this.
+    ("org_kde_kwin_appmenu_manager", NotApps),
     // The owner, T1541, D246: a window says that it is a dialog, and modal
     // (T664; dialogs.rs).
     ("xdg_wm_dialog_v1", All),
@@ -78,6 +83,8 @@ const TABLE: &[(&str, Rule)] = &[
     // How long a person has been away is private (D184; idle.rs). It has no
     // cap on what one client asks for, because only our own pieces can.
     ("ext_idle_notifier_v1", Shell),
+    // Text put into its fields (T1922; text_input.rs).
+    ("zwp_text_input_manager_v3", TakesText),
 ];
 
 /// All that the piece that draws the locked screen is offered (lock_program.rs): a surface, what is in
@@ -112,6 +119,7 @@ pub fn offered(interface: &str, client: &Client) -> bool {
         All => true,
         NotApps => clients::app_of(client).is_none(),
         Shell => shell::is_shell(client),
+        TakesText => client.get_data::<ClientState>().is_some_and(|c| c.takes_text),
     }
 }
 

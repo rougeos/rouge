@@ -37,6 +37,9 @@ export interface SwitchProps {
   readonly isInitiallyChecked?: boolean;
   /** Takes no input, is skipped by Tab, and fades. */
   readonly isDisabled?: boolean;
+  /** The switch's picture alone, at `isChecked`: for a row that is itself the switch, with its
+   *  name, its state and its press (a menu's). */
+  readonly isDrawnOnly?: boolean;
   /** The control scale (scale.ts): with a label, the row's height and text. The switch itself
    *  keeps one size. */
   readonly size?: ControlSize;
@@ -121,11 +124,19 @@ const Label = tiwi.text`
 //
 
 export const Switch: FC<SwitchProps> = props => {
-  const { label, children, isChecked: isCheckedGiven, isInitiallyChecked = false, isDisabled, size: sizeGiven, forceState, testID, onChange } = props;
+  const { label, children, isChecked: isCheckedGiven, isInitiallyChecked = false, isDisabled, isDrawnOnly, size: sizeGiven, forceState, testID, onChange } = props;
   const [isChecked, setIsChecked] = useControlled(isCheckedGiven, isInitiallyChecked, onChange);
   const forced = useForced(forceState);
   const m = useMetrics(useControlSize(sizeGiven));
   const host = usePressable({ isDisabled, forceState, testID, label: label ?? children, role: "switch", onPress: () => setIsChecked(!isChecked) });
+
+  if (isDrawnOnly) {
+    return (
+      <Track role="none" aria-checked={isChecked} testID={testID}>
+        <Thumb $on={isChecked} />
+      </Track>
+    );
+  }
 
   if (!children) {
     return (

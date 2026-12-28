@@ -442,16 +442,22 @@ fn take<S: Listening>(socket: &S, app: Option<&Arc<App>>, state: &mut Comp) -> i
         let asked = process.and_then(|p| state.started_for(p));
         let raised = crate::app_scale::Raised::read(state.scale_switch.as_deref());
         let socket = Some(stream.as_raw_fd());
-        let data = Arc::new(ClientState { socket, peer: Some(peer), came: crate::apps::now(), app: app.cloned(), app_by_unit, process, asked, raised, ..ClientState::default() });
-        match state.dh.insert_client(stream, data.clone()) {
-            Ok(_) => state.app_came(&data),
-            Err(e) => tracing::warn!("client: {e}"),
-        }
+        let data = ClientState { socket, peer: Some(peer), came: crate::apps::now(), app: app.cloned(), app_by_unit, process, asked, raised, ..ClientState::default() };
+        state.comes(stream, data);
     }
     Ok(())
 }
 
 impl Comp {
+    /// It is a client from now on.
+    pub fn let_in(&mut self, stream: UnixStream, data: ClientState) {
+        let data = Arc::new(data);
+        match self.dh.insert_client(stream, data.clone()) {
+            Ok(_) => self.app_came(&data),
+            Err(e) => tracing::warn!("client: {e}"),
+        }
+    }
+
     /// Whether programs went: looked at after each turn of theirs.
     pub fn clients_left(&mut self) {
         // What one of them was holding goes with it, though nothing is drawn (ready.rs).

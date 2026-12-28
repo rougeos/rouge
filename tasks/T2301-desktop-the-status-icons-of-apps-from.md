@@ -1,0 +1,68 @@
+---
+id: T2301
+title: Desktop: the status icons of apps from the store in our menu bar
+status: in-progress
+owner: t2301-status-icons
+area: kit
+created: 2026-12-28
+updated: 2026-12-28T15:58Z
+---
+
+## Goal
+
+An app from the store that keeps running without a window shows its icon in our menu bar, so that a person sees it and can end it.
+
+489 of Flathub's 4,224 apps ask for it through `org.kde.StatusNotifierWatcher`. No portal does the same. They may reach it (D451), and nothing answers it on our system yet.
+
+It belongs to the rule that no app runs in the background unseen (D85), and to the owner's ruling that an app ends with its last window unless it has a status icon (T486).
+
+## Done when
+
+- [ ] The icon of a chat app and of a sync app from Flathub stands in the menu bar, with its menu, and goes when the app ends
+- [ ] The icon is shown as the app's, known by its sandbox, and can not be taken for one of the system's
+- [ ] An app sees its own icon only, not the list of the others
+
+## Log
+
+- 2026-12-28T05:57Z Placed in the desktop's plan ahead of T2300: it is what a person misses first, and it decides whether an app may go on without a window (T486). It begins after the network menu's round, since both add to the bar's right side.
+- 2026-12-28T14:34Z assigned: t2301-status-icons
+- 2026-12-28T14:38Z started: Read the design, the helper and the menu reader of T741; the plan follows
+- 2026-12-28T14:38Z -
+- 2026-12-28T14:39Z The plan. A new family of the desktop's helper, `kit-system statusIcons`, owns `org.kde.StatusNotifierWatcher`.
+  - Where it runs: a process of its own, a child of the desktop's program on a pipe, as the families `player` and `units`. It has the name only while the bar watches the source, on a connection that has no other name. The compositor and the desktop's JavaScript never see what an app sent, only cleaned lines.
+  - Whose an icon is: the bus gives the process behind the connection, and its control group and Flatpak's own facts say the app and its running instance (`kit-artwork`'s `process.rs`, as for the media players). What an app says of itself names nobody. Where it gives another connection's name, that one must be of the same running instance. A program that is in no sandbox gets no icon.
+  - What an app learns of the others: nothing. The list answers with the caller's own icons, no signal is sent to anybody, and nobody can register as a host.
+  - Pictures: an app sends raw pixels. They are bounded by their size before they are looked at, and scaled to 48 pixels at most in the helper. A picture in a file is decoded by the base's picture helper alone, as for the songs. With no picture of its own an app has its icon from the store.
+  - An app that hangs: each icon has a task and a time limit of its own, and the last line stands meanwhile.
+  - The pieces, each to land alone:
+  - 1. The family and its checks with a stand-in app. Nothing on the desktop watches it yet, so nothing changes for a person.
+  - 2. The icons in the bar, in a group of their own before the system's items, named by the app's name from the store. Then the pictures that are files.
+  - 3. The menu: the app's rows between its name and our "Quit", which ends the app by its unit and so works for any. One reader of menus, T741's.
+  - 4. The rule of T486: registrations that outlast a restart of the desktop first, then the end of an app with neither a window nor an icon.
+- 2026-12-28T14:42Z The coordinator agreed to the plan. The bar's icons and the menu are switched on together, so that no icon is there before "Quit" works. A passive icon is not drawn and counts as none.
+  - A program in no sandbox gets no icon. Looked through the image's apps and services: none of them asks for one today. Our own apps have no way to show an icon, the image has no other maker's app outside a sandbox, and a development environment does not reach the session's bus. So today this refuses nobody a person could have.
+  - Another bound: an app that registers an icon and lets it go in turn without end is not heard for a while.
+- 2026-12-28T14:56Z Piece 1, the helper: written and pushed (kit/t2301-status-icons), with a stand-in app, its check (tests/status_icons.py) and the typed source. The first hosted job stopped at a borrow (gh-52319097272); the second is running (gh-52319681291).
+- 2026-12-28T15:12Z Piece 1 checked: the whole of the helper's check has 682 lines passed and none failed (gh-52321051100, arm64); 19 of 20 faults put back turned the line red that was named beforehand (gh-52321079586).
+  - The twentieth, a signal said to all, was not seen: the check threw away what the stand-in had heard. The check is repaired and shown to hear first (gh-52323138549).
+- 2026-12-28T15:15Z Piece 1 is ready for the outside readers, at 31e3cbe46. The missed fault is caught now (gh-52323138549), and the package's 490 tests pass (gh-52322839815). Not proven: x86_64, and a real app from the store on the image.
+- 2026-12-28T15:19Z Plan of piece 2, the icons in the bar. It lands with piece 3, whose Quit it waits for.
+  - Place: before the system's own items, the newest first, so that nothing that is there moves as one comes.
+  - Told apart: each app's icon stands on a small tile that the bar draws. The system's items never have one. So an app that draws a battery or a fan of waves is still seen to be an app, and no icon is there unseen.
+  - Named by the app's name from the store, for a screen reader and in its menu; what the app says of the icon comes second.
+  - Its picture is drawn as it is sent. One that is too dark to be seen on black is drawn by its shape in the bar's ink, as macOS draws every one.
+  - An icon that the app names by a file or a theme's name, or with a broken picture, is shown as the app's own icon from the store. So no file of an app's is opened for this.
+  - Passive is not drawn. One that asks for attention has a dot.
+  - At most 8 in the bar; the others are behind one last item that says how many, with its menu. That one comes with piece 3.
+- 2026-12-28T15:24Z Piece 2: the icons of apps are drawn, each on a tile of the bar's own, over a fake of their source (ace367061). Not in the bar yet: they wait for piece 3's Quit. A job is drawing their pictures (gh-52325460228).
+  - A saturated red counted as too dark in my first rule; its own test showed that. It is judged by its light now.
+  - Piece 1: the first reading is in and its repair is written, not committed: it waits for the second reading.
+  - The new case with eight hundred registrations could not fail: the helper kept up with them (its fault was missed, gh-52324299967). The helper is stopped now while they pile up; not run yet.
+- 2026-12-28T15:52Z Piece 1: both outside readings received and judged; ready for the coordinator's reading at 6e2d81416.
+  - The whole folder's checks: 697 passed, 0 failed (gh-52327778069). The status icons' own: 62 lines, 162 unit tests, and each of 39 faults seen red.
+  - Not proven: x86_64, and a real app from the store on the image.
+  - Pieces 2 and 3: each icon opens a menu with the app's name, Open and Quit, over fakes (6e2d81416, pictures in gh-52328588493). Proposed to the coordinator: into the bar with these two, the app's own rows once the menus' reader has moved (T741).
+  - Next: Open and Quit tried on a running app, with a check in the bar.
+- 2026-12-28T15:58Z Piece 1 is accepted by the coordinator. The icons go into the bar with the bar's own rows alone; two changes asked for and made (330047caf, 71f4596b9).
+  - An app with a window on the screen has Force Quit in the place of Quit, read as the menu opens and again at the press; one that goes on is said to in the heading.
+  - A check of the running bar, with stand-ins for the apps and the service manager: 13 lines, 6 faults. Not run yet.

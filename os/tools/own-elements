@@ -279,6 +279,9 @@ cache_elements() {
   # The computer's networks (task T898), with what the base gives the service:
   # TEST/dev image only for now; a small Rust build.
   printf '%s\n' services/network/network.bst rouge/network-rights.bst
+  # The computer's Bluetooth (task T2252), with what the base gives the
+  # service: TEST/dev image only for now; a small Rust build.
+  printf '%s\n' services/bluetooth/bluetooth.bst rouge/bluetooth-rights.bst
   # Whether a network wants a sign-in page (task T751), with that service.
   echo services/online/online.bst
   # External disks (task T2034), with what the base gives the service:
@@ -296,6 +299,9 @@ cache_elements() {
   # The play set (task T299): TEST/dev image only, small too.
   echo kit/play.bst
   echo kit/painter.bst
+  # The program that draws the locked screen (task T2296), small as the
+  # painter.
+  echo kit/lock.bst
   # The framework's helper for system values (task T571): TEST/dev image
   # only; a small Rust build (58 crates), so in this entry.
   echo kit/system.bst
@@ -304,9 +310,9 @@ cache_elements() {
   echo rouge/power-modes.bst
   # The picture helper (task T675): TEST/dev image only; one crate.
   echo rouge/picture-helper.bst
-  # Our apps in the image (task T519, os/docs/apps.md): Files and the list
-  # of system apps, TEST/dev image only for now; small, so in this entry.
-  printf '%s\n' apps/files.bst apps/system-apps.bst
+  # Our apps in the image (tasks T519, T2387, os/docs/apps.md): Files, the list
+  # of system apps and Settings, TEST/dev image only for now; small, so in this entry.
+  printf '%s\n' apps/files.bst apps/system-apps.bst apps/settings.bst
   # The framework's Flatpak extension and a TEST app in one repository (task
   # T245), in no image. Only the repository: the elements it is made of
   # are copies of files kept elsewhere, needed again only to make it again.
