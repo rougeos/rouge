@@ -77,15 +77,18 @@ export function joinCopies(
     if (launch) scopesOf.set(launch, [...(scopesOf.get(launch) ?? []), scope]);
     else loose.push(scope);
   }
-  // An app has a part whose launch cannot be told: a scope the portal made, one that was not read yet,
-  // or one beside a launch whose own unit is empty, so that what it started is somewhere.
-  const unsure = new Set(loose.filter((scope) => {
+  // A scope that was not read yet cannot be told apart from a part of another of the app's runs: it is
+  // left out until it is, about a second, so that a new launch is one row from the first.
+  const told = loose.filter((scope) => useOf(scope) !== undefined || !runs.some((run) => run !== scope && run.id === scope.id));
+  // An app has a part whose launch cannot be told: a scope the portal made, or one beside a launch
+  // whose own unit is empty, so that what it started is somewhere.
+  const unsure = new Set(told.filter((scope) => {
     const read = useOf(scope);
-    return read === undefined || read.isFromPortal
-      || services.some((run) => run.id === scope.id && !scopesOf.has(run) && useOf(run)?.isEmpty === true);
+    return read !== undefined
+      && (read.isFromPortal || services.some((run) => run.id === scope.id && !scopesOf.has(run) && useOf(run)?.isEmpty === true));
   }).map((scope) => scope.id));
 
-  return [...services, ...loose].map((run): AppCopy => {
+  return [...services, ...told].map((run): AppCopy => {
     const members = [run, ...(scopesOf.get(run) ?? [])];
     // A unit with no process has nothing to count.
     const counted = members.map(useOf).filter((read) => read === undefined || !read.isEmpty);
@@ -148,7 +151,8 @@ export function observeCopies(
     const rows = new Map(read.map((row) => [row.unit, row]));
     for (const [unit, life] of lives) {
       // The first reading after a start is told may have been taken before it, of the unit's last life.
-      life.use = life.readings++ > 0 ? rows.get(unit) : undefined;
+      // A scope is named after its process, so its name is not another's from before.
+      life.use = life.readings++ > 0 || isScope(unit) ? rows.get(unit) : undefined;
     }
     tell();
   }, onNoService, places.slice, places.intervalMs, places.proc);

@@ -139,6 +139,20 @@ test("a sandbox's two units are one copy only where the processes prove it", asy
   assert.deepEqual(two.map((c) => c.starts).sort(), [["a"], ["s"]]);
 });
 
+test("a new sandbox's scope is not a row of its own while it is not read", async (t) => {
+  const it = computer(t);
+  it.group(SERVICE, { pids: [10] });
+  it.process(10, 1);
+  it.runs([run("org.a.Maps", "a", SERVICE, { pid: 10 })]);
+  it.watch();
+  await it.until((all) => all.length === 1, "the launch");
+  const from = it.told.length;
+  it.group(SCOPE, { pids: [10] });
+  it.runs([run("org.a.Maps", "a", SERVICE, { pid: 10 }), run("org.a.Maps", "s", SCOPE)]);
+  await it.until((all) => all[0].starts.length === 2, "one copy of two units");
+  assert.deepEqual(it.told.slice(from).filter((all) => all.length !== 1 || all[0].isLaunchUnsure), []);
+});
+
 test("what the portal started cannot be told, and two launches from a terminal can", async (t) => {
   const it = computer(t);
   const other = "app-flatpak-org.a.Maps-8.scope";
