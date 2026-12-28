@@ -23,8 +23,9 @@ os/tests/containers-guest.py), AD (rouge-audio-dsp: AD1 to AD3,
 os/tests/audio-dsp-guest.py), HC (the hard conditions: HC1 to HC7,
 os/tests/hard-conditions-guest.py), SP (only the system's programs outside a
 sandbox: SP1 to SP6, os/tests/system-programs-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
-P-power (P-power-1, -2, -3 in the full run: one job each), P-kill (P-kill-1
-and -2 in the full run, half the count each).
+P-power and P-kill. In the full run the long ones are split over several jobs,
+NAME-1, NAME-2 and on (FULL_SHARES), and C has a job apart from D and E, so
+that each job ends within 50 minutes.
 B-restart is what B-homed was with homed: the account service restarted
 during a request, as homed was (spec 26 section 12).
 --short runs the per-build version of spec 04 section 14.1: 50 rounds and
@@ -43,7 +44,6 @@ result is not a pass.
 """
 import argparse
 import atexit
-import base64
 import functools
 import glob
 import json
@@ -74,10 +74,28 @@ GUEST = os.path.join(HERE, "accounts-guest.py")
 # Full counts, spec 04 section 14.1. --short: the per-build version.
 # Part P (spec 26 section 12): password changes interrupted, half at each
 # step boundary of spec 26 section 6.1 in turn, half at random moments.
-# Full: 100 power cuts in each of three jobs, 350 kills of the service.
-FULL = {"A": 1000, "B": 100, "C": 1, "C_meta": 25, "D": 200, "E": 100, "F": 100, "F_power": 10, "P_power": 100, "P_kill": 350}
+# Full: 300 power cuts and 350 kills of the service in Part P.
+FULL = {"A": 1000, "B": 100, "C": 1, "C_meta": 25, "D": 200, "E": 100, "F": 100, "F_power": 10, "P_power": 300, "P_kill": 350}
 SHORT = {"A": 50, "B": 7, "C": 1, "C_meta": 3, "D": 14, "E": 7, "F": 7, "F_power": 2, "P_power": 14, "P_kill": 14}
 B_SHORT_SPLIT = {"power": 7, "restart": 7, "frontend": 6}
+# The full test's parts that do not fit one job (task T2270: 50 minutes, the
+# preparation included): what each of their jobs runs, one number a job, the
+# names NAME-1, NAME-2 and on. A part's numbers together are its full count
+# (FULL; B's is per kind): `check` holds them to it. F's are even, so that
+# half of each job's restarts have the records emptied, and F_power's are its
+# power cuts.
+FULL_SHARES = {
+    "A": (500, 500),
+    "B-power": (34, 33, 33),
+    "B-frontend": (50, 50),
+    "F": (52, 48),
+    "F_power": (6, 4),
+    "P-power": (50, 50, 50, 50, 50, 50),
+    "P-kill": (88, 88, 87, 87),
+}
+# The FULL count each row of FULL_SHARES divides.
+SHARED_COUNT = {"A": "A", "B-power": "B", "B-frontend": "B", "F": "F", "F_power": "F_power",
+                "P-power": "P_power", "P-kill": "P_kill"}
 # Where a password change (spec 26 section 6.1) is interrupted: after each
 # step 1 to 7, and "in7", inside step 7 (the old slot's destruction): the
 # service is held after step 6 and let go, and the interruption follows a
@@ -154,6 +172,11 @@ def last_json(out):
 BOXES = []
 
 
+# Starts of one machine between two tidyings of its firmware's variable store.
+# The firmware rewrites it itself on the 40th.
+TIDY_EVERY = 30
+
+
 class Box:
     """One test machine: a disk overlay, a TPM and a variable store that
     persist across its boots."""
@@ -179,6 +202,7 @@ class Box:
                 os.unlink(p)
         self.v = None
         self.boots = 0
+        self.starts = 0
         self.prepared = False
         self.boot_seconds = []
         self.state = {"size": A.size, "users": {}, "pace": {}, "events": []}
@@ -197,6 +221,11 @@ class Box:
                          extra_args=self.extra_args)
 
     def boot(self, tpm=None, prepare=True):
+        # Before the test firmware does it in a start of its own, which is
+        # past the limit on a start (vmtest.tidy_vars).
+        if self.starts and self.starts % TIDY_EVERY == 0:
+            vmtest.tidy_vars(self.vars)
+        self.starts += 1
         self.v = self.vm(tpm)
         self.v.start()
         self.boot_seconds.append(round(self.v.login(A.boot_timeout), 1))
@@ -227,11 +256,11 @@ class Box:
 
     def push(self, src, dst, data=None):
         raw = data if data is not None else open(src, "rb").read()
-        b = base64.b64encode(raw).decode()
+        b, unpack = vmtest.packed(raw, dst)
         self.run(f": > {dst}.b64", check=True)
         for i in range(0, len(b), 3500):
             self.run(f"printf '%s' '{b[i:i + 3500]}' >> {dst}.b64", check=True)
-        self.run(f"base64 -d {dst}.b64 > {dst} && rm {dst}.b64", check=True)
+        self.run(unpack, check=True)
 
     def run(self, cmd, timeout=300, check=False):
         rc, out = self.v.run(cmd, timeout=timeout)
@@ -991,9 +1020,20 @@ def finish(b, part, counts, extra_fail=False, note=""):
            v if v != "pass" else True, line + "\n" + note + "\n" + summarize(evs, crashes), counts=counts)
 
 
-def part_a():
-    n = COUNTS["A"]
-    b = new_box("A")
+def share_of(name, job, count):
+    """What the job `job` (from 0) of the part `name` runs, or all of the
+    count `count` where the part runs as one."""
+    return COUNTS[count] if job is None else FULL_SHARES[name][job]
+
+
+def job_name(name, job):
+    return name if job is None else f"{name}-{job + 1}"
+
+
+def part_a(job=None):
+    n = share_of("A", job, "A")
+    name = job_name("A", job)
+    b = new_box(name)
     t0 = time.time()
     res = b.ag("partA", str(n), timeout=n * 60 + 3600)["result"]
     b.crashscan("0")
@@ -1007,7 +1047,7 @@ def part_a():
               "signout_s_median": res["signout_s"]["median"],
               "seconds": round(time.time() - t0)}
     note = json.dumps(res, indent=1)
-    finish(b, "A", counts, extra_fail=res["rounds"] != n, note=note)
+    finish(b, name, counts, extra_fail=res["rounds"] != n, note=note)
 
 
 def part_c_ended(cr):
@@ -1047,8 +1087,20 @@ def died_ok(s):
     return True if s.get("cancelled_a_shrink") is True else "unjudged"
 
 
-def part_cde():
+def part_cde(only=("C", "D", "E")):
+    """Parts C, D and E, or those named in `only`, on one machine: the full
+    test runs C in a job of its own."""
     b = new_box("CDE")
+    if "C" in only:
+        run_part_c(b)
+    if "D" in only:
+        run_part_d(b)
+    if "E" in only:
+        run_part_e(b)
+    b.poweroff()
+
+
+def run_part_c(b):
     t0 = time.time()
     c = b.ag("partC", str(COUNTS["C_meta"]), timeout=3600 + COUNTS["C_meta"] * 900)
     b.crashscan("0")
@@ -1082,6 +1134,9 @@ def part_cde():
                         "recovery_key_opens": f"{rk}/{len(checked)}",
                         "seconds": round(time.time() - t0)},
                ev_c, json.dumps(c["result"], indent=1), extra_fail=after_ok != len(after) or not part_c_ended(cr))
+
+
+def run_part_d(b):
     t0 = time.time()
     d = b.ag("partD", str(COUNTS["D"]), timeout=COUNTS["D"] * 120 + 1800)
     b.crashscan("0")
@@ -1092,6 +1147,9 @@ def part_cde():
     refused = sum(v["refused_or_failed"] for v in d["result"].values())
     finish_sub(b, "D", {"pairs": f"{pairs}/{COUNTS['D']}", "refused_or_failed": refused, "seconds": round(time.time() - t0)},
                ev_d, json.dumps(d["result"], indent=1), extra_fail=pairs != COUNTS["D"])
+
+
+def run_part_e(b):
     t0 = time.time()
     e = b.ag("partE", str(COUNTS["E"]), timeout=COUNTS["E"] * 120 + 1800)
     b.crashscan("0")
@@ -1110,7 +1168,6 @@ def part_cde():
            "it answers again within 30 s, the folder is writable, its files are whole",
            died, ("not tried: no try ended the service while a shrink ran\n" if died == "unjudged" else "")
            + json.dumps(s, indent=1))
-    b.poweroff()
 
 
 def finish_sub(b, part, counts, evs, note, extra_fail=False):
@@ -1212,9 +1269,10 @@ def refused_by_the_stop(reply):
     return error.startswith("Busy: ") and error.endswith("stopped: the folder is being closed")
 
 
-def part_b(kind):
-    n = B_SHORT_SPLIT[kind] if A.short else COUNTS["B"]
-    b = new_box(f"B-{kind}")
+def part_b(kind, job=None):
+    n = B_SHORT_SPLIT[kind] if A.short else share_of(f"B-{kind}", job, "B")
+    name = job_name(f"B-{kind}", job)
+    b = new_box(name)
     cal = b.ag("calibrate", timeout=900)["result"]
     dur = {k: sorted(v)[len(v) // 2] for k, v in cal.items()}
     users = sorted(b.state["users"])
@@ -1323,7 +1381,7 @@ def part_b(kind):
         if attempts % 10 == 0:
             sp = b.ag("space")["result"]
             spaces.append((attempts, sp))
-            print(f"-- B-{kind}: {attempts} attempts, landed {landed}, /home free {sp.get('free', 0) >> 20} MiB", flush=True)
+            print(f"-- {name}: {attempts} attempts, landed {landed}, /home free {sp.get('free', 0) >> 20} MiB", flush=True)
             write_results()
     b.crashscan("0")
     # Crashes caused by Part B's own kills are not counted (spec): a killed
@@ -1347,7 +1405,7 @@ def part_b(kind):
         failed = [e for e in b.state["events"] if e.get("kind") == "restart-request-failed"]
         note += f"\nin-flight requests during a restart: {inflight['completed']} completed, {inflight['failed']} failed, {inflight['refused']} refused because everyone was being signed out"
         note += "".join(f"\n  failed: {json.dumps(e)[:400]}" for e in failed)
-    finish(b, f"B-{kind}", counts, extra_fail=total < n or landed["passwd"] < need_passwd or rk_opens != rk_total, note=note)
+    finish(b, name, counts, extra_fail=total < n or landed["passwd"] < need_passwd or rk_opens != rk_total, note=note)
 
 
 def ts_with_imports(folder, *names):
@@ -1365,9 +1423,10 @@ def ts_with_imports(folder, *names):
     return [os.path.join(folder, name) for name in sorted(found)]
 
 
-def part_f():
-    n, n_power = COUNTS["F"], COUNTS["F_power"]
-    b = new_box("F")
+def part_f(job=None):
+    n, n_power = share_of("F", job, "F"), share_of("F_power", job, "F_power")
+    name = job_name("F", job)
+    b = new_box(name)
     t0 = time.time()
     emptied_idx = list(range(1, n, 2))  # every second restart: records emptied
     present_idx = list(range(0, n, 2))
@@ -1423,7 +1482,7 @@ def part_f():
         done["emptied" if empty else "present"] += 1
         done["power_cut"] += cut
         if (i + 1) % 10 == 0:
-            print(f"-- F: {i + 1}/{n} restarts", flush=True)
+            print(f"-- {name}: {i + 1}/{n} restarts", flush=True)
             write_results()
     b.crashscan("0")
     b.poweroff()
@@ -1431,10 +1490,10 @@ def part_f():
               "power_cut": done["power_cut"], "taken_back_in": f"{adopted_ok}/{done['emptied']}",
               "admin_unknown_until_signin": f"{provisional}/{done['emptied']}",
               "boot_s_max": max(b.boot_seconds), "seconds": round(time.time() - t0)}
-    finish(b, "F", counts, extra_fail=adopted_ok != done["emptied"])
+    finish(b, name, counts, extra_fail=adopted_ok != done["emptied"])
 
 
-def part_p(kind, name):
+def part_p(kind, job=None):
     """Part P (spec 26 section 12): password changes interrupted by a power
     cut (kind power) or by killing the service (kind kill). Half of them at
     each step boundary of spec 26 section 6.1 in turn, by the service's test
@@ -1443,18 +1502,18 @@ def part_p(kind, name):
     condition 1), never both, and at a step boundary the one the spec says
     (fail condition X); the recovery key must still open it; then the usual
     check of every user (files, lock, sign-out)."""
-    n = COUNTS["P_power" if kind == "power" else "P_kill"]
-    if kind == "kill" and name != "P-kill":
-        # The full count of kills is split over two jobs (P-kill-1, -2), so
-        # each fits in a hosted runner's six hours; together they are the
-        # full count.
-        n = -(-n // 2)
+    count = "P_power" if kind == "power" else "P_kill"
+    n = share_of(f"P-{kind}", job, count)
+    name = job_name(f"P-{kind}", job)
     b = new_box(name)
     cal = b.ag("calibrate", timeout=900)["result"]
     dur = sorted(cal["passwd"])[len(cal["passwd"]) // 2]
     users = sorted(b.state["users"])
+    # One plan for the whole count, of which a job takes its own stretch: the
+    # jobs together then go through the steps as one run would.
+    first = 0 if job is None else sum(FULL_SHARES[f"P-{kind}"][:job])
     plan = []
-    for i in range(n):
+    for i in range(first, first + n):
         plan.append(("step", P_STEPS[(i // 2) % len(P_STEPS)]) if i % 2 == 0 else ("random", None))
     t0 = time.time()
     landed, attempts = 0, 0
@@ -3734,19 +3793,19 @@ TABLE = [
     # The Flatpak tests (640 s).
     Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4, 17, 18)) + ("F22", "F23", "F24", "F25", "F26", "F27", "F28", "SPC7")),
     # Part P's power cuts (790 s).
-    stressed("P-power", functools.partial(part_p, "power", "P-power"), "short-2"),
+    stressed("P-power", functools.partial(part_p, "power"), "short-2"),
     # Part P's kills (310 s), Part A (190 s), and the question at an app's first
     # start (not measured on a runner yet).
-    stressed("P-kill", functools.partial(part_p, "kill", "P-kill"), "short-3"),
-    Part("RP", part_rp, "short-3", "O", ids=numbered("RP", 8)),
-    stressed("A", part_a, "short-3", "A"),
+    stressed("P-kill", functools.partial(part_p, "kill"), "short-3"),
+    Part("RP", part_rp, "short-3", "O2", ids=numbered("RP", 8)),
+    stressed("A", part_a, "short-3"),
     # 400 s and 160 s.
-    stressed("B-power", functools.partial(part_b, "power"), "short-4", "B-power"),
-    stressed("B-frontend", functools.partial(part_b, "frontend"), "short-4", "B-frontend"),
+    stressed("B-power", functools.partial(part_b, "power"), "short-4"),
+    stressed("B-frontend", functools.partial(part_b, "frontend"), "short-4"),
     # 350 to 500 s.
-    stressed("CDE", part_cde, "short-5", "CDE", ("C", "D", "E")),
+    stressed("CDE", part_cde, "short-5", lines=("C", "D", "E")),
     # What a person's own programs ask of the accounts (110 s).
-    Part("AC", part_ac, "short-5", "O", ids=numbered("AC", 13)),
+    Part("AC", part_ac, "short-5", "O2", ids=numbered("AC", 13)),
     # The requests at the moments when they are most likely to be slow, with
     # the lock screen's checks (370 s), and containers (150 s).
     Part("HC", part_hc, "short-6", "O", ids=numbered("HC", 7) + numbered("LK", 6) + numbered("WT", 3)),
@@ -3755,28 +3814,35 @@ TABLE = [
     Part("CT", part_ct, "short-6", "O", ids=numbered("CT", 11) + ("SPC7c",)),
     # What a sign-out gives back (420 s), and F4, the Flatpak test with the
     # network: a real Flathub install (80 s).
-    Part("GB", part_gb, "short-7", "O", ids=numbered("GB", 9) + numbered("SPC", 9, (1, 7))),
+    Part("GB", part_gb, "short-7", "O2", ids=numbered("GB", 9) + numbered("SPC", 9, (1, 7))),
     Part("F4", part_f4, "short-7", "O", ids=("F4",)),
     # Only the system's programs outside a sandbox (T276), one start; not
     # measured on a runner yet.
-    Part("SP", part_sp, "short-7", "O", ids=numbered("SP", 6)),
+    Part("SP", part_sp, "short-7", "O2", ids=numbered("SP", 6)),
     # The two layouts of a folder (370 s), and the services, by the skeleton
     # rouge-example (190 s).
-    Part("TR", part_tr, "short-8", "O", ids=numbered("TR", 3) + ("F21",)),
-    Part("SV", part_sv, "short-8", "O", ids=numbered("SV", 14)),
+    Part("TR", part_tr, "short-8", "O2", ids=numbered("TR", 3) + ("F21",)),
+    Part("SV", part_sv, "short-8", "O2", ids=numbered("SV", 14)),
     # Part F (350 s), the account service restarted during requests (150 s),
     # and what each person said an app may do.
-    stressed("F", part_f, "short-9", "F"),
+    stressed("F", part_f, "short-9"),
     stressed("B-restart", functools.partial(part_b, "restart"), "short-9", "B-restart"),
-    Part("AN", part_an, "short-9", "O", ids=numbered("AN", 9)),
+    Part("AN", part_an, "short-9", "O2", ids=numbered("AN", 9)),
+    # The full test runs Part C in a job apart from D and E.
+    stressed("CDE-C", functools.partial(part_cde, only=("C",)), full="CDE-C", lines=("C",)),
+    stressed("CDE-DE", functools.partial(part_cde, only=("D", "E")), full="CDE-DE", lines=("D", "E")),
 ]
-for _j in (1, 2, 3):
-    TABLE.append(stressed(f"P-power-{_j}", functools.partial(part_p, "power", f"P-power-{_j}"), full=f"P-power-{_j}"))
-for _j in (1, 2):
-    TABLE.append(stressed(f"P-kill-{_j}", functools.partial(part_p, "kill", f"P-kill-{_j}"), full=f"P-kill-{_j}"))
+# The full test's jobs of the parts that are split.
+SPLIT_RUNS = {"A": part_a, "B-power": functools.partial(part_b, "power"),
+              "B-frontend": functools.partial(part_b, "frontend"), "F": part_f,
+              "P-power": functools.partial(part_p, "power"), "P-kill": functools.partial(part_p, "kill")}
+for _name, _j in [(name, j) for name in SPLIT_RUNS for j in range(len(FULL_SHARES[name]))]:
+    TABLE.append(stressed(f"{_name}-{_j + 1}", functools.partial(SPLIT_RUNS[_name], job=_j), full=f"{_name}-{_j + 1}"))
 PARTS = {p.name: p for p in TABLE}
-FULL_ORDER = ("O", "A", "B-power", "B-restart", "B-frontend", "CDE", "F",
-              "P-power-1", "P-power-2", "P-power-3", "P-kill-1", "P-kill-2")
+FULL_ORDER = ("O", "O2", "A-1", "A-2", "B-power-1", "B-power-2", "B-power-3", "B-restart",
+              "B-frontend-1", "B-frontend-2", "CDE-C", "CDE-DE", "F-1", "F-2",
+              "P-power-1", "P-power-2", "P-power-3", "P-power-4", "P-power-5", "P-power-6",
+              "P-kill-1", "P-kill-2", "P-kill-3", "P-kill-4")
 
 
 def job_names(mode, asked=""):
@@ -3827,6 +3893,8 @@ def table_faults():
             faults.append(f"the part {p.name} is in no job")
         if bool(p.stress) == bool(p.ids):
             faults.append(f"the part {p.name} needs either a stress line or test IDs")
+    faults += [f"the jobs of {name} run {sum(shares)} together, not the full count {FULL[SHARED_COUNT[name]]}"
+               for name, shares in FULL_SHARES.items() if sum(shares) != FULL[SHARED_COUNT[name]]]
     ids = [i for p in TABLE for i in p.ids]
     faults += [f"the test ID {i} is in two rows" for i in sorted({i for i in ids if ids.count(i) > 1})]
     faults += [f"the full test's job {j} has no part" for j in FULL_ORDER if not any(p.full == j for p in TABLE)]
