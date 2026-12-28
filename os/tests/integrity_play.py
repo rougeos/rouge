@@ -3855,9 +3855,11 @@ def t_play():
             return bool(pass_until(shown))
 
         v.run(f"{mgr} systemctl --user set-environment KIT_INSPECT={pass_sock}")
-        rc_o, o_o = rcrun(f"{mgr} systemctl --user start {set_unit}", timeout=60, lines=3)
-        v.run(f"{mgr} systemctl --user unset-environment KIT_INSPECT")
+        # By its name on the bus: its unit started alone runs with no window.
+        rc_o, o_o = rcrun(f"{mgr} busctl --user --timeout=30 call {set_id} /com/rougeos/Settings "
+                          f"org.freedesktop.Application Activate 'a{{sv}}' 0", timeout=60, lines=3)
         st = set_until(set_up, 30)
+        v.run(f"{mgr} systemctl --user unset-environment KIT_INSPECT")
         if len(st["windows"]) == 1:
             w = st["windows"][0]
             press(qsock, w["x"] + w["width"] // 2, w["y"] + 22)
