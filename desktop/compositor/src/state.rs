@@ -867,7 +867,7 @@ impl Comp {
         let kb = self.seat.get_keyboard().unwrap();
         if kb.current_focus() != to {
             // While the app that has it still reads what it is sent.
-            self.typing_word_ends();
+            self.typing_breaks_off();
         }
         let is_going = to.is_none();
         kb.set_focus(self, to, serial);
@@ -1903,7 +1903,7 @@ impl Comp {
                 KeyFate::Typed
             } else {
                 if modifier == Some(false) {
-                    data.typing_word_ends();
+                    data.typing_breaks_off();
                 }
                 KeyFate::Forwarded
             };
@@ -2221,7 +2221,7 @@ impl Comp {
         let others_held = self.buttons_down.iter().any(|b| *b != button);
         if state == smithay::backend::input::ButtonState::Pressed {
             self.glide_end();
-            self.typing_word_ends();
+            self.typing_breaks_off();
             // (Before anything is looked for under it.)
             self.rows_rest();
             self.button_is_down(button);

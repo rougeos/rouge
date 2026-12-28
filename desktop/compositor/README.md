@@ -2031,7 +2031,8 @@ What a client can and cannot do today:
   [docs/proposals/input-methods.md](docs/proposals/input-methods.md)), for typing Chinese and Korean and for
   the emoji picker: `zwp_text_input_v3` version 2, our own handling and not Smithay's (step `text_input`).
   - It is offered to an app only for a person who has added a typing method, which nobody can yet, and only if
-    the app's toolkit was tried with it (`src/toolkit.rs`, `comes`; step `text_offer`).
+    the app's toolkit was tried with it (`src/toolkit.rs`, `comes`; step `text_offer`). On a system without
+    sequences of dead keys nobody is offered it, for accents would be lost.
   - That is read from the app's process as it connects. The connection waits for it, 100 ms at most.
 - **The keys while a typing method is on** (T1922, `src/typing.rs`; the same page, sections 4, 6 and 9).
   There is no method yet but the check's own small one (`src/small_method.rs`, `test_typing`; step `typing`).
@@ -2044,9 +2045,11 @@ What a client can and cannot do today:
     window and the lock, and after 250 ms with no answer. The method is started again after 2 s without one,
     after three late ones in a row, and after one that can't be used. After three ends in a minute it stays off.
   - Dead keys and Compose are put together here in such a field (`src/accents.rs`), from the sequences that the
-    lock uses. A dead key that waits for its letter is not shown.
+    lock uses. A dead key that waits for its letter is not shown. What becomes of the method does not touch a
+    sequence that has begun; a shortcut, a click, another window and the lock end it.
   - An app of GTK 4 leaves that to the desktop once it is offered text input. So its keys go this way at any
-    time, with no method on too, and in a password's field, where no method is asked.
+    time, with no method on too, and in a password's field, where no method is asked. It is told nothing when a
+    method is turned on or off. A browser that has GTK 4 for its dialogs is no such app.
 - **A window that is opened again is where it was** (T423, `src/sessions.rs`, `src/places.rs`, `src/record.rs`;
   [the design](../../kit/docs/proposals/restoring-apps.md), step 1). An app names its windows with
   `xdg-session-management` v1, every app, and restores one by its name before its first commit.

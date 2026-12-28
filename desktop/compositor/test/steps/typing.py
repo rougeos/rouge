@@ -20,12 +20,13 @@ def step(hc, renderer, target, work):
     comp, ctl, cenv, log = hc.start(renderer, target, rt, "wayland-typing", {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "XKB_DEFAULT_LAYOUT": "us", "XKB_DEFAULT_VARIANT": "intl", "XKB_DEFAULT_OPTIONS": "compose:menu"})
     hc.ask(ctl, {"cmd": "test_typing", "added": True})
 
-    def app_with(file, cenv=cenv):
-        """An app of the toolkit that this file is of, as far as anyone can see."""
-        path = os.path.join(rt, file)
-        with open(path, "wb") as f:
-            f.write(b"x" * 4096)
-        return hc.Probe(target, dict(cenv, PROBE_MAPS=path))
+    def app_with(*files, cenv=cenv):
+        """An app of the toolkit that these files are of, as far as anyone can see."""
+        paths = [os.path.join(rt, file) for file in files]
+        for path in paths:
+            with open(path, "wb") as f:
+                f.write(b"x" * 4096)
+        return hc.Probe(target, dict(cenv, PROBE_MAPS=":".join(paths)))
     a = app_with("libgdk-3.so.0")
 
     def ask(cmd, **q):
@@ -310,7 +311,7 @@ def step(hc, renderer, target, work):
         hc.wait_for(lambda: r.extend(heard()) or "+46" in r, 8, 0.005)
         took = time.monotonic() - t
         r += settled()
-        say(took < 0.7 and wrote(r).lower() == "a" * 20 and r[-4:] == ["+29", "+46", "-46", "-29"],
+        say(took < 0.6 and wrote(r).lower() == "a" * 20 and r[-4:] == ["+29", "+46", "-46", "-29"],
             f"one that takes 240 ms for each key: a shortcut behind twenty letters is there after {took * 1000:.0f} ms, and all of them before it: {r}")
         starts = begins({"answers_after": 400})
         r, seen = [], []
@@ -321,6 +322,18 @@ def step(hc, renderer, target, work):
             seen.append(method()["starts"] - starts)
         r = types(D)
         say(seen == [0, 0, 1] and r == ["a", "b", "c", "[D]"], f"the third late answer in a row ends it, and it is started again: {seen}, {r}")
+
+        starts, r = begins({"answers_after": 100}), []
+        for _ in range(3):
+            key(A)
+            a("d open two 200 100 aa5533")
+            hc.wait_for(lambda: not method()["is_late"], 5, 0.01)
+            r += heard()
+            a("d close two")
+            hc.wait_for(lambda: a("kfocus") == "kfocus main", 5)
+            a("t 0 enable commit")
+            heard()
+        say(r == ["a", "gone", "here"] * 3 and method()["starts"] == starts, f"three answers in good time that a window made nobody wait for are not late: {method()['starts'] - starts} started, {r}")
 
         # The pointer behind a click.
         begins({"answers_after": 150})
@@ -385,6 +398,32 @@ def step(hc, renderer, target, work):
         key(ACUTE, "release")
         r = types(E)
         say(r == ["\u00e9"], f"a dead key that is held is one: {r}")
+        key(ACUTE)
+        key(ACUTE, "press")
+        time.sleep(0.75)
+        key(ACUTE, "release")
+        r = types(E)
+        say(r == ["\u00b4", "[E]"], f"so is one that is held and ends a sequence: {r}")
+        starts = begins("is_silent")
+        key(A)
+        hc.wait_for(lambda: method()["is_late"], 5, 0.01)
+        key(ACUTE)
+        hc.wait_for(lambda: method()["starts"] == starts + 1, 5, 0.02)
+        r = types(E)
+        say(r == ["a", "\u00e9"], f"a method that ends in the middle of a sequence takes nothing from it: {r}")
+        begins("is_silent")
+        t = time.monotonic()
+        key(A)
+        a("d open two 200 100 aa5533")
+        a("t 0 enable commit")
+        key(ACUTE)
+        waits = time.monotonic() - t
+        time.sleep(0.35)  # past the time for an answer
+        r = types(E)
+        say(waits < 0.25 and r == ["a", "gone", "here", "\u00e9"], f"nor does the end of the time for an answer, for a sequence begun after {waits * 1000:.0f} ms: {r}")
+        a("d close two")
+        hc.wait_for(lambda: a("kfocus") == "kfocus main", 5)
+        method(on=True)
         a(f"t 0 enable kind=0,{PASSWORD} commit")
         heard()
         r = types(ACUTE, E)
@@ -399,16 +438,28 @@ def step(hc, renderer, target, work):
         heard(g)
         r = types(E, ACUTE, E, RETURN, app=g)
         say(r == ["e", "\u00e9", "+28", "-28"], f"a GTK 4 app has its accents from here with no method on, and its letters as text: {r}")
+        key(ACUTE)
+        method(on=True)
+        r = types(E, E, app=g)
+        method(on=False)
+        r += types(ACUTE, E, app=g)
+        say(r == ["\u00e9", "[E]", "E", "\u00e9"], f"its field and a sequence go on through a method that is turned on or off: {r}")
         g(f"t 0 enable kind=0,{PASSWORD} commit")
         heard(g)
         r = types(E, ACUTE, E, app=g)
         method(on=True)
-        hc.wait_for(lambda: "enter" in g("t told"), 5, 0.01)
-        g(f"t 0 enable kind=0,{PASSWORD} commit")
-        heard(g)
         before = method()["asked"]
         r += types(E, ACUTE, E, app=g)
         say(r == ["e", "\u00e9"] * 2 and method()["asked"] == before, f"in its password's field too, where a method that is on is not asked: {r}")
+        g.close()
+        method(on=False)
+        g = app_with("libgtk-4.so.1", "libxul.so")
+        g("toplevel 300 200 aa5533")
+        g("t new 1")
+        g("t 0 enable commit")
+        heard(g)
+        r = types(ACUTE, E, app=g)
+        say(r == ["+40", "-40", "+18", "-18"], f"a browser that has GTK 4 for its dialogs makes its own: {r}")
         g.close()
         say(comp.poll() is None, "the compositor has run through all of it")
     finally:
@@ -418,7 +469,7 @@ def step(hc, renderer, target, work):
     # The key that locks waits its turn too, and what is typed after it is the password.
     with hc.lock_with(renderer, target, rt, "wayland-typing-lock", "right") as c:
         hc.told_to(c.ctl, {"cmd": "test_typing", "added": True})
-        w = app_with("libgdk-3.so.0", c.cenv)
+        w = app_with("libgdk-3.so.0", cenv=c.cenv)
         w("toplevel 300 200 3355aa")
         ready = hc.wait_for(c.can_lock, 5) and hc.wait_for(lambda: w("kfocus") == "kfocus main", 5)
         assert ready, "the window has no keyboard, or the screen can't be locked"
@@ -432,6 +483,6 @@ def step(hc, renderer, target, work):
         c.type("xyz")
         is_locked = hc.wait_for(lambda: c.stage() != "open", 8, 0.005)
         took, r = time.monotonic() - t, heard(w)
-        say(is_locked and took < 0.7 and wrote(r).lower() == "a" * 20 and r[-1] == "gone" and c.shows((3, None)),
+        say(is_locked and took < 0.6 and wrote(r).lower() == "a" * 20 and r[-1] == "gone" and c.shows((3, None)),
             f"with twenty letters before the key that locks and three behind it, the app has the twenty and the password three: after {took * 1000:.0f} ms, {r}, {c.seen()}")
         w.close()

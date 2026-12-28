@@ -147,6 +147,9 @@ An app is offered text input **only if the person has added a method of fcitx5's
 - **A password in a GTK 4 app** goes the same way, letters and accents. GTK 4 makes no accents there either [M], so a password with one could not be typed. No method is ever asked about it.
 - **In every app while a method is on,** the compositor makes them too: a letter that is sent as text never meets the dead key before it.
 - A dead key that waits for its letter is not shown. Some apps show it themselves today.
+- **A sequence that has begun is the keyboard's, not the method's.** It goes on when the method is late, ends or is switched. A shortcut, a click, another window and the lock end it.
+- **Only an app whose windows are GTK 4's** is treated so, and not a browser or a Qt app that has GTK 4 open for its dialogs.
+- **On a system without such sequences** nobody is offered text input: any app would lose an accent among letters that come as text.
 - The sequences are the system's, as at the lock. The person's own file of them (`~/.XCompose`) does not count here, though it does in most apps today.
 
 **The framework's three gaps:**
@@ -268,7 +271,7 @@ As [status-items 4.6](../../../../kit/design/status-items.md) has it, and only w
 | The keys that waited, and the next ones | Go straight to the app, in order, as plain letters |
 | The item | Is dimmed |
 | fcitx5 | A late answer is dropped, and it is told to forget the word. With no answer for 2 s it is ended |
-| It is late three times in a row, or sends what can't be used | Ended, as if it had not answered. The key goes to the app |
+| It is late three times in a row, or sends what can't be used | Ended, as if it had not answered. The key goes to the app. An answer that came in good time counts as such, also when another window had the keyboard by then |
 | Its next start | At once. It was ready again after 51 or 52 ms, in 6 of 6 tries [M]. The next word is typed in the method again |
 | If it ends three times in a minute | It is not started again by itself. The menu says "Korean stopped working", with Try Again |
 
@@ -331,7 +334,7 @@ How it is kept so:
 - **One that commits without end** has each commit read as it comes, and nothing follows from it: no answer, no frame, and nobody is woken. The field is looked at when a key needs it.
 - **Its words are not kept even until the commit** that would bring them. They are let go as the request that carries them is read.
 
-**What an app sees of it:** that a method is switched on or off. Its text inputs are told `enter` then, or `leave`.
+**What an app sees of it:** that a method is switched on or off. Its text inputs are told `enter` then, or `leave`. A GTK 4 app is told neither, since it is asked for its field all the time.
 
 ## 11. The learned words
 
@@ -420,7 +423,7 @@ Hosted arm64 machines, Fedora 44's packages, unpacked and not installed. Throwaw
 | [52258492494](https://github.com/rougeos/rouge/actions/runs/52258492494) | All of it again with the last changes: GTK 3, GTK 4, Qt 6, SDL 2 | 90 of 97; the seven only all at once |
 | [52258500352](https://github.com/rougeos/rouge/actions/runs/52258500352) | The same: Firefox, Chromium, Electron, ours | 125 of 128; the three are Firefox's, only all at once |
 
-**Not tried:** its limits; fcitx5 with our compositor; any of this on a real computer; x86_64; the private line from the compositor's own language; how long the desktop's program takes to draw a new list; Cangjie and other table methods; a build of fcitx5 without Wayland and X11; the figures on a slow or full computer.
+**Not tried:** apps of wxWidgets, and GIMP: they have SDL open without drawing with it, so they are taken for SDL's and get no Korean or Chinese; its limits; fcitx5 with our compositor; any of this on a real computer; x86_64; the private line from the compositor's own language; how long the desktop's program takes to draw a new list; Cangjie and other table methods; a build of fcitx5 without Wayland and X11; the figures on a slow or full computer.
 
 ## 16. For the base's coordinator
 
