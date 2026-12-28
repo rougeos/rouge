@@ -130,17 +130,19 @@ impl Pulling<'_> {
 
     /// The framework of an app that has one, and whether the two fit. The
     /// framework is the one that will be there: the plan's, else the one that
-    /// is installed.
+    /// is installed. Gives what must not fail beside the app: every extension
+    /// that an app of the framework declares, the framework itself and, say,
+    /// the web engine, without which the app comes half.
     fn check_framework(&self, plan: &[Operation]) -> Result<HashSet<String>, TooOld> {
         let arch = flatpak::arch();
         let of_plan = |p: &Piece| plan.iter().find(|o| o.piece == *p).map(|o| o.metadata.as_ref().and_then(framework::serves));
         let installed = |p: &Piece| self.account.iter().chain(&self.image).find(|i| i.piece == *p).and_then(|i| i.metadata().ok()).and_then(|m| framework::serves(&KeyFile::read(&m).ok()?));
-        let mut frameworks = HashSet::new();
+        let mut vital = HashSet::new();
         for (needs, extensions) in plan.iter().filter_map(|o| framework::of_app(o.metadata.as_ref()?, &arch)) {
+            vital.extend(extensions.iter().map(Piece::to_string));
             let found = extensions.iter().find_map(|p| of_plan(p).unwrap_or_else(|| installed(p)).map(|serves| (p, serves)));
             match found {
-                Some((piece, serves)) => {
-                    frameworks.insert(piece.to_string());
+                Some((_, serves)) => {
                     framework::fits(&needs, &serves)?;
                 }
                 // Until the framework in our source says what it serves
@@ -152,13 +154,14 @@ impl Pulling<'_> {
         for i in self.account.iter().filter(|i| i.piece.kind == Kind::App && !plan.iter().any(|o| o.piece == i.piece)) {
             let Some((needs, extensions)) = i.metadata().ok().and_then(|m| framework::of_app(&KeyFile::read(&m).ok()?, &arch)) else { continue };
             for piece in &extensions {
-                if let Some(Some(serves)) = of_plan(piece) {
-                    frameworks.insert(piece.to_string());
+                let Some(serves) = of_plan(piece) else { continue };
+                vital.insert(piece.to_string());
+                if let Some(serves) = serves {
                     framework::fits(&needs, &serves).inspect_err(|_| rouge_peer::log!("rouge-apps: {} needs {needs} of {piece}, and would get {serves}", i.piece))?;
                 }
             }
         }
-        Ok(frameworks)
+        Ok(vital)
     }
 }
 
@@ -190,8 +193,8 @@ impl Watcher for Pulling<'_> {
                 return self.stop(only(Reason::Failed));
             }
         }
-        let frameworks = match self.check_framework(plan) {
-            Ok(frameworks) => frameworks,
+        let vital = match self.check_framework(plan) {
+            Ok(vital) => vital,
             Err(too_old) => return self.stop((Reason::NoFramework, Some(too_old))),
         };
         let runtimes: HashSet<String> =
@@ -200,7 +203,7 @@ impl Watcher for Pulling<'_> {
             .iter()
             .map(|o| {
                 let piece = o.piece.to_string();
-                let is_vital = o.piece.kind == Kind::App || runtimes.contains(&piece) || frameworks.contains(&piece);
+                let is_vital = o.piece.kind == Kind::App || runtimes.contains(&piece) || vital.contains(&piece);
                 (Part { source: o.source.clone(), commit: o.commit.clone(), paths: o.paths.clone(), is_update: o.act == Act::Update, piece, is_vital }, o.download)
             })
             .collect();
@@ -437,8 +440,14 @@ pub fn place(apps: &Apps, home: &Path, parts: &[Part]) -> Result<Word, Failure> 
     for id in firsts {
         settings::write(&apps.settings, &apps.cards, home, &id);
     }
-    let new: Vec<(Piece, &str)> = parts.iter().filter_map(|p| Some((Piece::read(&p.piece)?, p.commit.as_str()))).filter(|(p, _)| p.kind == Kind::App).collect();
-    let restart = open::now().is_ok_and(|all| all.iter().any(|r| new.iter().any(|(p, commit)| p.id == r.id && p.branch == r.branch && r.commit != *commit)));
+    let new: Vec<(Piece, &str)> = parts.iter().filter_map(|p| Some((Piece::read(&p.piece)?, p.commit.as_str()))).collect();
+    let is_old = |r: &open::Running| {
+        new.iter().any(|(p, commit)| match p.kind {
+            Kind::App => p.id == r.id && p.branch == r.branch && r.commit != *commit,
+            Kind::Runtime => r.took.iter().any(|t| p.id == t.id && p.branch == t.branch && t.commit != *commit),
+        })
+    };
+    let restart = open::now().is_ok_and(|all| all.iter().any(is_old));
     Ok(Word::Placed { changed: now.is_some_and(|now| now != before), restart })
 }
 

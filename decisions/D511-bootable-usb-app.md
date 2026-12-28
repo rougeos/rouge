@@ -6,7 +6,7 @@ date: 2026-12-23
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: [D428]
+refined_by: [D428, D562]
 refines: [D92]
 specs:
   - specs/17-first-party-apps.md
@@ -28,6 +28,6 @@ The owner wants both a virtual machine on a Mac and a bootable USB drive as easy
 
 ## Consequences
 
-Apps owns the interface and OS supplies the image. T745 must establish how to identify the destination, warn about data loss and verify the result. Supported host systems and the operation that writes the image remain open.
+Apps owns the interface and OS supplies the image. T745 must establish how to identify the destination, warn about data loss and verify the result. [D562](D562-usb-writer-hosts.md) later settled the host systems. The operation that writes the image remains open.
 
 This extends D92 and supersedes no decision. See the [first-party apps](../specs/17-first-party-apps.md) and the [Apps plan](../specs/apps-plan.md).

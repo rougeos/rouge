@@ -1,9 +1,10 @@
 import type { FC } from 'react'
 import { Link, createLink } from '@tanstack/react-router'
 import tiwi from 'tiwi'
-import { useTranslations } from '../i18n'
+import { useRfdsTranslations } from '../i18n/messages/rfds'
 import { findRfdById, getRepoFileUrl, getRfdSourceUrl } from '../lib/rfds'
 import type { RfdMeta } from '../lib/rfds'
+import { RfdArrow } from './rfdArrow'
 import { RfdStatusBadge } from './rfdStatusBadge'
 
 //
@@ -298,7 +299,7 @@ const RelationRow: FC<RelationRowProps> = props => {
 
 export const RfdHeader: FC<RfdHeaderProps> = props => {
   const { rfd } = props
-  const t = useTranslations()
+  const t = useRfdsTranslations()
 
   const sourceUrl = getRfdSourceUrl(rfd.fileName)
 
@@ -306,7 +307,7 @@ export const RfdHeader: FC<RfdHeaderProps> = props => {
     <Container>
       <TopNavRow>
         <BackLink to="/rfds">
-          <span aria-hidden="true">&larr;</span>
+          <RfdArrow direction="previous" />
           <span>{t('rfds.detail.back')}</span>
         </BackLink>
 

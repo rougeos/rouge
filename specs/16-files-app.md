@@ -17,15 +17,19 @@ Decided elsewhere and binding here: the file manager shows a user's `user` folde
 
 **Decided on 2026-12-23 ([D514](../decisions/D514-files-folder-views.md), T775).** Offer large icons, list and columns. Files arranges the icons. There is no free placement or saved position for individual icons.
 
-**Design round (T775).** Try a single view switch in the toolbar. Keep the current folder, search, sort and selection as the person switches. Identify the selected item by its exact filename key, including when two display names look alike. Switching the presentation should leave Back and Forward intact.
+**Approved design (T775, iteration 6, 2026-12-28).** Use one view switch in the toolbar. Keep the current folder, search, sort, selection and Back and Forward history when switching views. Identify the selected item by its exact filename key, including when two display names look alike.
 
-- **Large icons.** Try a grid in sort order that fits as many items on each row as the window allows. Keep the selected item in view on resize. Request thumbnails only for visible items and keep an ordinary icon when a picture is unavailable (Kit T777).
+- **Large icons.** Fit as many items on each row as the window allows, in sort order. Highlight the icon and name separately. The selected name’s background is 24 pt high for one line, matching a List row, and 40 pt for two. Clearing the selection leaves the icons in place. Keep the selected item in view on resize. Give pictures rounded corners and a fine border. Request thumbnails only for visible items and keep an ordinary icon when a picture is unavailable (Kit T777).
 - **List.** Keep the current table. The owner confirmed the existing 16 pt thumbnail size is useful in this view (T524). A thumbnail uses the icon slot without changing row height.
-- **Columns.** Try adjacent lists along the current folder path without a heading over each list. Selecting a folder shows its name in the window title and its contents to the right. Selecting a file keeps the containing folder in the title. Selecting a sibling replaces the columns that belonged to the previous selection (T776).
+- **Columns.** Show adjacent lists along the current folder path, with space above and below the rows and no heading over each list. Selecting a folder shows its name in the window title and its contents to the right. Selecting a file keeps the containing folder in the title. Selecting a sibling replaces the columns that belonged to the previous selection (T776).
 
 **Decided in [D530](../decisions/D530-files-window-views.md) (T786, T875).** Keep one view while navigating within a window. Store the view and sidebar width in that window’s SQLite row. A newly created window copies these two choices from the most recently used window. Restoring an existing window uses its own saved choices. There is no per-folder view preference. [Sort order](#folder-sort-options) is saved separately for each folder.
 
-**New Window ([D556](../decisions/D556-files-new-window-folder.md), T1709).** Start in the folder visible in the window that received the command. Each window can navigate independently. The preview tries an empty selection in the second window. An explicit request to open a folder and the restoration of an existing window still supply their own locations.
+**Sidebar (T875, T822).** Start at 200 pt when there is no saved width. Drag between 160 and 320 pt, leaving at least 480 pt for the folder. At the smallest window size of 680 × 360, a wider sidebar temporarily uses 200 pt. Widen the window to recover the preferred width. Escape cancels a drag. Hiding the sidebar keeps its width for the next time it opens.
+
+**Drawings under test (T1126, T1907, T2386).** Use Kit’s folder and document drawings in List, Columns and Large Icons. Choose the document drawing from the original filename even when its extension is hidden. A thumbnail replaces the drawing when available. The 64 pt preview in Columns still uses a simple file icon while waiting for a picture. Open and Save keep their existing icons.
+
+**New Window ([D556](../decisions/D556-files-new-window-folder.md), T1709).** Open the folder visible in the window that received the command. Start with nothing selected, an empty search field and a fresh history. Leave the original window unchanged. Publish the command in the desktop File menu (T2369) and bind it to the usual New Window shortcut. The File button beside Search was for the preview only. An explicit request to open a folder and the restoration of an existing window still supply their own locations.
 
 ## Standard folders
 
@@ -175,7 +179,51 @@ When `isDuringSleep` is true, skip the unexpected disconnect warning. Still expl
 
 **Open.** Try the first click on an installed system before revisiting it with the owner. [Q542](open-questions.md) asks whether a previously used volume should reopen automatically after USB power loss during sleep (T2036). [Q402](open-questions.md) covers how an app asks for a drive, what access survives reconnection and how an agent might use one without a click (T2332).
 
-Q541 covers dragging between disks. Trash on other volumes and the folder cache policy for removable media (Q206) remain open. The launcher initially skips removable drives ([D175](../decisions/D175-file-search-names-first.md)).
+Trash on other volumes and the folder cache policy for removable media (Q206) remain open. The launcher initially skips removable drives ([D175](../decisions/D175-file-search-names-first.md)).
+
+For dragging between disks, see [Copy and move progress](#copy-and-move-progress).
+
+## Network shares
+
+**Goal ([D169](../decisions/D169-great-built-in-smb.md)).** A video editor can work directly on a film stored on a server. The following is a proposal for T104 and T2364. OS is collecting the open choices in [Q164](open-questions.md).
+
+**Connect.** Open Network to see nearby servers. Show the host alongside matching names. Keep **Go → Connect to Server** available even when discovery returns nothing. Enter a host to browse its shares, or enter an address such as `smb://studio.example/Films/Cut` to open a known folder even if the server hides its list. Show the server being contacted before signing in. Discovery alone never starts a sign-in.
+
+In the T104 draft, the server can return two share names that look the same after shortening. Show their numbers and select the exact offer from the service. A valid offer finishes the connection without asking for the password twice. If it expires, refresh the choices. In the example above, the share is Films and the first folder is Cut. A second window choosing another folder keeps its own destination.
+
+**Remember.** The first stage starts with a typed address. The second adds discovery, saved places and guest access. Offer separate choices to save the location and remember the login for this account. Files and the file dialogs use the same per-person list from the system. Keep passwords out of addresses, favorites and restored windows.
+
+Show the share with its server in the sidebar. A guest connection always requires a click to reconnect. Disconnecting leaves the saved location available. Removing a shortcut leaves files on the server alone.
+
+**Open one film.** Choosing a film gives a sandboxed editor that file alone. The first stage could use the document portal if another app can still open a local document promptly while the share is stalled.
+
+Kit will check the file dialog portal with a folder that never answers (T2381). OS will check the shared document portal on the image by cutting the connection to a real share (T104). Until both checks pass, single-file access through the portal remains open. If the document portal stalls, use the direct handoff planned for the third stage.
+
+**Open a project folder.** An editor that saves by writing a new file and renaming it over the original needs access to the folder. This limits the first stage. Try a save with each editor and name those affected.
+
+In the third stage, the editor asks to open a folder in a separate request. The file picker never offers to widen a single-file grant. The folder picker names the app and its button says what the person is granting. For example, choosing Cut makes that folder available at its real path each time the editor starts. Other folders in Films stay private. The person can withdraw access in Settings.
+
+For either choice, tie the handoff to this account and connection. If the connection changes during the choice, verify the destination again before delivering anything. A server with the same display name cannot inherit access.
+
+**During a break in the connection.** Keep Home and the rest of Files usable. Mark an old listing as unavailable and pause edits. Distinguish reconnecting, a required sign-in, lost access and a missing share. On a verified return, refresh the folder, discard late replies from the old connection and restore selection only for the same item.
+
+Draw the sidebar from the system’s report, without reading a folder on the server. A missing report leaves the state unknown and prevents new operations. Before Files or the chooser browses shares, `@rouge-kit/fs` must isolate each connection in its own process (T2381) so a stalled read leaves Home and other shares usable.
+
+**Slow reads.** If opening a folder takes two seconds and the server still answers, show that Files is waiting. End the read as interrupted if the system reports a lost connection or the wait reaches 30 seconds. A read timeout says nothing about whether a save reached the server.
+
+**Changes to files.** Disable Rename and Move where the server cannot guarantee an existing destination will survive a name conflict ([D505](../decisions/D505-rename-without-overwriting.md)). Explain why. Offer Copy separately only if it can create the destination safely and keep the original. Checking the name first leaves time for another person to create a file there.
+
+If a change never started, offer Retry. If it might have happened, refresh the folder when the connection returns. Never repeat the change automatically.
+
+**Unconfirmed saves.** Keep the local draft until the server confirms the save. After an uncertain result, Kit can compare the exact revision sent with the destination on the same verified connection. A match in the local cache alone cannot confirm a save. If the contents differ, keep the draft and let the person inspect both versions. A late success for an earlier edit cannot clear newer changes.
+
+A password request during an interrupted save must keep the pending writes visible. Dismiss the request if the connection it belongs to has ended. After a crash or power cut, name the affected share and explain which changes may be missing. A successful reconnection alone cannot confirm a save.
+
+For example, if the cable comes out while copying a film, show what finished and which file still needs checking. Count only progress the service can confirm. Keep the original when the destination is full or the result is uncertain. Resume only from verified progress after checking both files for changes. Otherwise let the person inspect the destination before retrying. An editor must confirm its own save.
+
+**Disconnect.** Show read-only access, open apps and pending writes separately from connection status. Use the same busy dialog as for a disk (T111) to return to an app with work open or cancel the request. Keep a disconnected saved share available to reconnect. Never suggest unplugging a network share.
+
+**Trial to agree with OS and Kit.** Use two servers with the same display name, two signed-in people and an editor limited to one project. Interrupt an open, a copy and a save. Switch networks, sleep, restart the server and change the password. Check that Home still responds, the editor keeps its unsaved work, and the bytes on the server match every reported success.
 
 ## Quick Look and native file dialogs
 
@@ -336,7 +384,9 @@ After an interruption, show each affected transfer with its source and destinati
 
 If the transfer is interrupted before removal, a check fails or the source changes, keep the original. Explain what arrived and what still needs attention. After an interruption, never infer permission to remove a source from the byte count or a saved transfer record.
 
-Files still refuses moves between volumes until the whole operation can meet those conditions. Copy remains available separately. Which drag gestures can request Move is open in Q541 (T1931).
+**Decided in [D563](../decisions/D563-files-drag-between-disks.md) (T1931).** Dragging a file to another disk requests Copy by default and leaves the original in place. Holding a modifier key at drop requests Move under the same verification rules as the Move command.
+
+Files still refuses moves between volumes until the whole operation can meet those conditions. A refused move never starts a copy. Copy remains available separately.
 
 In T1295 the byte count reached the file size before the destination name existed. Moving the destination folder during the copy left the new file in that folder at its new location. Editing the copy before Files received the result changed the contents while preserving the identity, size, permissions and modification time. None of those observations alone establishes that the original can be removed.
 
@@ -374,7 +424,7 @@ T1049 showed why comparing names alone is insufficient. A folder replacing a fil
 
 ## Renaming without overwriting
 
-[Kit will provide the operation](../decisions/D505-rename-without-overwriting.md) for renaming a single entry without replacing an existing one (T638, T641). Files will report any conflict and keep the other item intact. A filesystem that cannot make that guarantee must refuse the rename.
+Files uses [Kit’s rename operation](../decisions/D505-rename-without-overwriting.md) to rename a single entry without replacing an existing one (T638, T641). Files reports a conflict and keeps the other item intact. A filesystem that cannot make that guarantee must refuse the rename. See [New Folder and Rename](#new-folder-and-rename) for the interaction.
 
 ## Trash and restore under review
 
@@ -459,13 +509,21 @@ In the T988 trial on arm64 Linux, all 64 first requests with a busy queue starte
 
 In each workload, six of the 64 progressive images took longer than 100 ms. With both thumbnail slots busy, switching to a progressive photo took a median 0.8 ms to start the read. The median time from starting the decoder to receiving its first byte was 88.5 ms. OS T907 covers decoding and Kit T908 covers input and drawing.
 
-**Decided in [D547](../decisions/D547-quick-look-pdf-pages.md) (T1062).** Quick Look in Files can show every page of a PDF. Start with the first page, request later pages as needed and keep Left and Right available to switch files. Ignore late page replies after changing documents or closing the panel. The interaction for paging belongs to Kit T102, separate from the image motion review in T650.
+**Decided in [D547](../decisions/D547-quick-look-pdf-pages.md) (T1062).** Quick Look in Files can show every page of a PDF. Start with the first page and request later pages as needed. Ignore late page replies after changing documents or closing the panel.
+
+**PDF controls chosen by the owner (T102 and T1938, 2026-12-28).** Keep pages up to 520 pt wide for now, with no extra margin around the document. A button shows or hides page thumbnails beside the rounded panel. Remember that choice. Page Up and Page Down turn pages. Left and Right still switch files.
+
+**Under review in T102.** In the third preview each page and thumbnail keeps its own proportions. A landscape page fills the available page width without gray bands above or below it. The review of picture motion and the neutral close button stays in T650.
 
 In T1057 an isolated Quick Look trial used the same reader as Preview to decode the first page of a PDF. The existing panel declines PDFs before opening them. The trial returned the correct page for all 128 generated selections. On arm64 Linux the first page took a median 20 ms for a vector document and 129 ms for one starting with a 12 MP photo. With two thumbnail readers busy, the medians were 17 ms and 133 ms. These times end before drawing.
 
 All 16 replacements under the same name produced a fresh page. None of the 48 interrupted reads or 24 delayed replies published a stale page. The reader gives PDF dimensions in points. The current panel describes image dimensions in pixels.
 
-The owner approved New Folder and Rename in T634. Connect that design to the operations in T635 for creating one folder and renaming one item in the current folder. A conflict must leave the existing entry untouched. T081 records the keyboard shortcuts. After a rename moves the selected row, Up and Down continue from its new position.
+## New Folder and Rename
+
+In Home on Linux, use **New Folder** (Ctrl-Shift-N) in the current folder or select one file or folder and press Return to rename it in the list. Both actions are also available in the toolbar and File menu. Return accepts the draft and Escape cancels. The owner approved this interaction in T634. T081 records the keyboard shortcuts.
+
+Neither operation replaces an existing item (T635). After Files checks the changed entry in the refreshed listing, it selects the item and returns keyboard focus to the list. Up and Down continue from the new position after sorting. If Files cannot confirm the result, it tells the person to check the folder before trying again. A late result cannot take focus in a different folder.
 
 In T1182, another empty directory took the new folder’s name while Files refreshed the listing. T1177 highlighted the replacement. Comparing the refreshed entry with the directory still open from creation caught the swap on both Btrfs and ext4. T1187 takes that check into New Folder. The result describes the instant of the check. A later operation still has to verify what it will act on.
 
@@ -475,7 +533,7 @@ In T1182, another empty directory took the new folder’s name while Files refre
 
 When someone adds a new extension, show both complete names. Offer **Use “.png”** and **Keep “.png.jpg”** whether they type `Lake.png` over `Lake` or type `Map.png` over the selected part of `Map.jpg`. Cancel returns to the draft. Show a forbidden character or an existing name in the same tooltip beside the field (T634, T887). Keep the draft and focus in place.
 
-**Open.** Which extensions to hide by default and how to recognize a new extension. The sample shortens simple names ending in `.jpg`, `.pdf`, `.txt` or `.png`. It also recognizes `.md`, `.sh` and `.zip` when typed. A dot in `Map.edit.jpg` or a change from `Trail.png.jpg` to `Ridge.png.jpg` still finishes inline.
+**Open.** Which extensions to hide by default and how to recognize a new extension. The first implementation keeps the preview’s choices. It shortens unambiguous simple names ending in `.jpg`, `.pdf`, `.txt` or `.png`. It also recognizes `.md`, `.sh` and `.zip` when typed. A dot in `Map.edit.jpg` or a change from `Trail.png.jpg` to `Ridge.png.jpg` still finishes inline.
 
 ## Cache trial
 
@@ -526,7 +584,9 @@ In T2090 and T2099 the older Files code rejected the newer databases. The two fi
 
 An older backup without the reserved file looks like a first upgrade. Importing missing rows from it brought a closed window back. The trial required separate evidence of an upgrade to import those windows. Today the system gives the app no indication that its data came from a backup. Whether to import those old windows remains open. Losing the reserved file after the move left the four transfer records intact and started with no saved windows.
 
-**Open in Q545 (T1207).** Even with a reserve, a first launch can lack the space to create it. Another process can hold the store. The proposed fallback for a fresh launch or a verified Open is a temporary window with a notice that Files will forget its folder and layout. It uses the same reactive database in memory. File changes are real. A later launch can try saving again. Leave existing windows alone and never substitute a new window for a failed Restore.
+**Decided in [D561](../decisions/D561-files-temporary-window.md) (T1207, T2370).** A first launch can lack space for the reserve. Another process can hold the database. If Files can open the requested folder but cannot save a new window, offer a temporary window or Retry. Keep the temporary window free of ongoing notices. It forgets the folder and layout when it closes. A later launch tries normal storage again.
+
+File changes are real. Transfers still require a durable record. Retry only the window request. Leave existing visits intact and never substitute another folder for a failed Restore. A newer database version has its own refusal.
 
 In the Mac trial, another process held the writer while Files tried to open its window database. Kit’s T2063 branch (fad6fc98f) reported contention in 58–85 ms across ten attempts, down from 5.27 seconds. With a second connection in the same process, opening succeeded but the first write to initialize Files failed after about 1.1 seconds. Check both steps. The trial used a working transfer store and a page limit on the window database. It did not exercise a full filesystem.
 
@@ -534,7 +594,9 @@ Files uses the app ID `com.rougeos.Files` and stores its SQLite database in `~/a
 
 Keep a window's Home-relative folder, selected names and sort direction in its own SQLite row (T495). The listing comes from the directory. A missing item stays out of the visible selection. Keep the saved folder identity when a location is unavailable. A newly created window gets an opaque key. Only an explicit close retires it. Keep it on quit or a session restart, following [D501](10-reactive-data.md#what-belongs-to-the-app-and-the-desktop).
 
-The desktop offers placement IDs from front to back (T426, T1509). Files currently reopens the first one it recognizes (T1684). Look up the window key that holds that ID before restoring the folder. The first new window can reuse the placement of the last one closed while keeping its own key and folder (D245, T1490). A second launch must never take another window’s saved state based on its position in a list.
+The desktop offers placement IDs from front to back (T426, T1509). Look up the saved window key for each placement. Restore the known windows together in that order, skipping duplicates, unknown IDs and windows already open (T1709, extending T1684). A late offer can add other windows while keeping the folder someone just opened. A slow folder must leave its neighbors usable.
+
+The first new window can reuse the placement of the last one closed while keeping its own key and folder (D245, T1490). A second launch must never take another window’s saved state based on its position in a list.
 
 An empty restore request does not establish that a window is obsolete. An offer accepted just before expiry can survive a session ending and be offered again at a later sign-in (T1678). Age alone cannot tell Files that a saved window is safe to forget.
 
@@ -590,7 +652,6 @@ Apply the [folder sort](#folder-sort-options) within each group. Save only the s
   - **Earlier trials (T524, T758, T934, T938).** With a 30 MiB test database and a 4:3 image at 2×, Files could keep 9,392 list thumbnails or 268 large icons. In a separate test with a 2 MiB allowance for compressed images, protecting space for the list kept all 60 list thumbnails and 39 large icons. Keeping only the most recently used images left 41 large icons and no list thumbnails. Returning to the full list took 46 ms with protection and 233 ms without. These are medians of three trials in temporary storage with generated JPEGs. The earlier proposal reserved up to a quarter of 32 MiB for List, lending unused space to other views. Protection for particular views and reuse by Quick Look remain open.
   - T1433 tried the full 32 MiB with the index included. List and Large Icons together occupied about 26.4 MiB for 480 generated pictures. With List protected, returning to Large Icons after 0, 60 or 240 selections in Columns required 0, 97–98 or 480 new decodes. Reading all 480 grid pictures took 248, 556 or 1,633 ms respectively.
   - Evicting older Columns pictures first kept all 480 grid pictures and took 244 ms on the last return. The cost appeared on an immediate revisit in Columns. Only 31 of 240 pictures could be reused there, down from 170. After reading both listings again, either rule retained 31. These are three-run medians on arm64 in temporary memory-backed storage with simulated scrolling. Which view gets priority remains open.
-- **Dragging between disks (T1931, Q541).** Should a drop always copy, or should a modifier request a move? The [verification rules](#copy-and-move-progress) apply whenever Move is offered.
 
 - **Cloud storage (Q209).** Files will support cloud file adapters both from system accounts (such as Apple and Google) and exposed directly by installed apps, like macOS File Provider extensions (owner, 2026-12-28; [19-adapters.md](19-adapters.md)). The provider contract, how other apps open a cloud item, offline access and the scope of backups remain open.
 - **Q205:** what "nothing hidden" means for programs that write dot-files to a home, in and out of containers, and whether it covers the other places files are shown.

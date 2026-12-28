@@ -30,6 +30,9 @@ export interface TemplateListProps<T extends object> {
    *  a heading between the rows is not. Without it every row is. */
   readonly countedField?: keyof T & string;
   readonly rowHeight: number;
+  /** Rows are dragged into another order (docs/drags.md, "Rows in another order"). The rows are of
+   *  `rowHeight`. */
+  readonly reorder?: TemplateListReorder<T>;
   /** The row, written once; `r` stands for any record. */
   readonly row: (r: Fields<T>) => ReactNode;
   readonly className?: string;
@@ -60,12 +63,27 @@ export interface TemplateListProps<T extends object> {
   readonly reactRow?: { readonly key: string; readonly content: ReactNode };
 }
 
+export interface TemplateListReorder<T extends object> {
+  /** The record field with the key of the row that moves a row: its own, or that of the row it is
+   *  under, with which it moves. */
+  readonly blockField: keyof T & string;
+  /** The record field naming a row's group: rows move within theirs. Empty for a heading. */
+  readonly groupField: keyof T & string;
+  /** The record field that says whether a row can be dragged, and another dropped before it. */
+  readonly movableField: keyof T & string;
+  /** Drawn behind the dragged row's copy, in a box of one row. */
+  readonly lift: ReactNode;
+  /** The row keyed `key` was let go before the row keyed `before`, or after the last one of its
+   *  group that moves. The list shows the room until the items given in answer. */
+  readonly onReorder: (key: string, before: string | null) => void;
+}
+
 //
 // Component.
 //
 
 function TemplateListBody<T extends object>(props: TemplateListProps<T>) {
-  const { items, keyField, countedField, rowHeight, row, className, style, testID, hasScrollBar, listRef, initialScroll, shouldFollowEnd, onVisibleRange, reactRow } = props;
+  const { items, keyField, countedField, rowHeight, reorder, row, className, style, testID, hasScrollBar, listRef, initialScroll, shouldFollowEnd, onVisibleRange, reactRow } = props;
   // Made once, at the first render; an error names what the template cannot express.
   const cap = useRef<Captured | null>(null);
   cap.current ??= capture(row as (r: unknown) => ReactNode, toWire);
@@ -88,8 +106,10 @@ function TemplateListBody<T extends object>(props: TemplateListProps<T>) {
   const reactIndex = useMemo(() => (reactKey === undefined ? -1 : items.findIndex((it) => String((it as any)[keyField]) === reactKey)), [items, keyField, reactKey]);
   return (
     <tlist ref={listRef} template={cap.current.root} keyField={keyField} countedField={countedField} items={items} estimate={rowHeight}
+      reorder={reorder && { block: reorder.blockField, group: reorder.groupField, movable: reorder.movableField }} onReorder={reorder?.onReorder}
       onRowAction={onRowAction} testID={testID} className={className} style={style} scrollBar={hasScrollBar} initialScroll={initialScroll} followEnd={shouldFollowEnd} onRange={onVisibleRange}>
       {reactRow && reactIndex >= 0 ? <view key={reactKey} index={reactIndex} style={{ h: rowHeight, w: "full" }}>{reactRow.content}</view> : undefined}
+      {reorder ? <view key="reorder-lift" slot="reorder-lift" style={{ h: rowHeight, w: "full" }}>{reorder.lift}</view> : undefined}
     </tlist>
   );
 }

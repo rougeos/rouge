@@ -2,10 +2,10 @@
 id: T2305
 title: External disks: safe to pull out without ejecting, and who still uses one
 status: in-progress
-owner: t2034-external-disks
+owner: t2305-disks
 area: os
 created: 2026-12-28
-updated: 2026-12-28T10:07Z
+updated: 2026-12-28T14:17Z
 parent: T2034
 ---
 
@@ -126,3 +126,35 @@ First a design with a trial, at most one page: when a drive at rest can honestly
   - It is the fourth piece of T2325. Drives do not rest by themselves until it is on main and the joint trial has passed again with it.
 - 2026-12-28T10:07Z The run of the repairs has ended green, with the image test for external disks (31 min)
   - The branch with the rest, the kept name (T2331) and the limit for slow sticks (T2323) is pushed, and its run is under way
+- 2026-12-28T11:24Z Two people at one disk (D456): the design is written, nothing of it is built. Tried on small image files:
+  - A second person gets a folder of their own on the same volume. On FAT every file in it is theirs, and the first person's programs cannot get in
+  - The first person signs out and comes back while the second goes on: their folder can be made again
+  - On ext4 and Btrfs, disks that keep owners, a plain second folder gives each person what the rights on the disk allow, and nothing private of the other's
+  - Next: the coordinator reads the design. It changes the interface, so Files and Kit are asked before anything is built
+- 2026-12-28T11:27Z G29 passes in the image with the rest, on f42562693 (run 52272058346): nothing closes without the desktop's word or while a program holds the volume; else the disk is safe, and whole when it is pulled out. The outside readings of 40ed32a20..f42562693 can start
+  - Nothing rests for anybody yet. That waits for Kit's hold on files that were given to an app
+- 2026-12-28T11:30Z Two people at one disk, decided by the coordinator: on ext4 and Btrfs the rights on the disk decide for both people. Either may eject the disk as long as nothing of the other's holds it, and the other can read who did
+  - Files and Kit have the design. Nothing of it is built before both have agreed
+- 2026-12-28T11:42Z Both outside readings of the disks that close by themselves are judged. The design stands; one round of repairs.
+  - An eject that comes in the middle of such a closing does the last check alone, so that a disk is never called safe and failed at once.
+  - A loss that nobody was there to hear of is kept until somebody was told.
+- 2026-12-28T11:59Z Both outside readings of the rest are in, and their findings are repaired on base/disks-refused, not pushed yet:
+  - An eject, a sign-out or a shut-down that comes in the middle of a rest does the last of it by itself, so the disk is never called failed and safe at once
+  - A loss at a rest counts as told only once somebody who is signed in can read it
+  - Everything that keeps a volume from its rest is looked at once more right before it is closed
+  - 94 unit tests pass. Next: each repair taken out by itself, to see its test fail, then the image test
+- 2026-12-28T12:47Z The session is restarted, so the work stops here for now:
+  - The repair is committed locally on base/disks-refused (d06c074f5), not pushed: 94 unit tests and the source checks pass
+  - Left: three of the repairs still have to be taken out once to see their test fail, and the image test of the commit before (run 52285736142) has to be read
+  - After that the change goes to its readers, then to an image test of its own
+- 2026-12-28T12:56Z started
+- 2026-12-28T12:56Z Taken up again after the restart. First: why the image test of run 52285736142 is red
+- 2026-12-28T12:58Z The desktop's coordinator agrees to the part on two people at one disk, as written, with one wish: the list of who else has the disk open is named in the interface file before it is built, with an example of three people.
+- 2026-12-28T13:00Z The image test's run 52285736142: one row of G29 is red, and it is the test's own reading, not the eject (that ended as failed, as wanted). Being shown in a virtual machine now
+- 2026-12-28T13:00Z Two people at one disk (D456): Kit agrees to the design as written. It is built after the present list, on a branch of its own: first the interface file with its examples, for the coordinator to read, then the code
+- 2026-12-28T13:09Z assigned: t2305-disks
+- 2026-12-28T13:38Z Both outside readings are done. The part that forgives errors gets smaller, and one place alone writes the records.
+  - It comes with the nineteenth image or the one after.
+- 2026-12-28T13:46Z Review points are being repaired. First two unit tests for two old, rare faults, to see them fail; then the smaller form of the code.
+- 2026-12-28T13:59Z Both tests fail on the present code, as they should. The smaller form is written; its tests run next.
+- 2026-12-28T14:17Z The naming rule tried in a virtual machine: names stay complete, the disk is asked nothing at a change, and it is asked again when its number has no link (as after a changed medium). The unit tests of the smaller form run next.

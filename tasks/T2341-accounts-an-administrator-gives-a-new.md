@@ -2,12 +2,11 @@
 id: T2341
 title: Accounts: an administrator gives a new password to somebody who forgot theirs
 status: in-progress
-owner: os-coordinator
+owner: t1813-accounts
 area: os
 created: 2026-12-28
-updated: 2026-12-28T10:13Z
+updated: 2026-12-28T14:22Z
 parent: T1813
-priority: high
 ---
 
 ## Goal
@@ -87,3 +86,34 @@ Lean: 1
   - An administrator never has such a key, so none can reset another one. Whoever stops being an administrator stays protected.
   - Every use is kept in a list that no call can clear, and the person is told at their next sign-ins.
   - Four points are to be decided first, among them a new password with one's own recovery key.
+- 2026-12-28T10:20Z priority: cleared
+- 2026-12-28T10:21Z The coordinator accepts the design with five changes before the readers get it. A new password with one's own recovery key is decided: yes. The age groups (T2340) and the binding of the machine area (T2362) are conditions for the first release.
+- 2026-12-28T10:24Z The coordinator's five changes are in the design, which is ready for both outside readers. Nothing is built.
+  - The locking uses OpenSSL's own HPKE, which the base already has, so no new library is needed. A small trial on OpenSSL 3.5.9 did what the design asks; not yet tried inside the image or on x86_64.
+  - Keeping the recovery key itself in place of a third key was compared and set aside: it would go on opening the account after the way in is taken out.
+  - The first release that has this needs T2362 and T2340 too.
+- 2026-12-28T10:43Z The coordinator accepts the changed design and starts both outside readers on it. It stays as it is until their findings come.
+  - Decided: a new administrator makes a recovery key of their own before they can give others a new password. The right itself counts at once.
+  - A third condition for the first release that has this: no earlier version for people that keeps no list of entries.
+- 2026-12-28T10:44Z The design is written and read by the coordinator. Both outside readers have it now.
+  - A new administrator makes a recovery key of their own before they can give others a new password.
+  - Building waits for the readers. The change before it, showing the recovery key to whoever adds a person (T1813), begins now.
+- 2026-12-28T11:11Z Both outside readings and the coordinator's decisions on them are read whole. Six points go back to the coordinator before the page is written anew, among them who makes the computer's key pair where accounts exist already.
+  - The page is written after the answer; stage 4 of T1813 goes on meanwhile.
+- 2026-12-28T11:19Z The design is written anew after the coordinator's decisions, and is with the coordinator to read. Nothing is built.
+- 2026-12-28T11:22Z The coordinator has accepted the design. It is built once stage 4 of T1813 is green and what its readers find is repaired; the finished code then goes to both outside readers.
+- 2026-12-28T11:34Z The page is written anew after both outside readings and accepted. Building starts when stage 4 of T1813 is green.
+- 2026-12-28T12:47Z The administrators' pair, its copies and the list of events are written as a first piece on base/account-reset, local, work in progress.
+  - It is not compiled as it stands and none of its tests has run. The session ends here; the next steps are in the handoff.
+- 2026-12-28T12:56Z started
+- 2026-12-28T13:09Z assigned: t1813-accounts
+- 2026-12-28T13:32Z The account service has the third key, the reset, advanced protection, the list of events and the calls for them, with unit tests, the interface file, its examples, spec 26 section 18.5 and image tests AC16 to AC18. Nothing of it is compiled yet: the first compile waits for the shared build lock.
+- 2026-12-28T13:38Z Two sentences on what a person sees are in the design: an administrator who types their own recovery key is told that the password is not right and what to do instead, and a reset with the password that the person already had is told like any other. Neither goes against the owner's answer.
+  - 35 deliberate faults are written and apply to the code. The first compile still waits for the shared lock.
+- 2026-12-28T13:55Z The first compile of the whole stage found one error, in a test's own code, and it is mended.
+  - The second compile, with the quick tests in the same turn, waits in the shared light queue since 13:52Z with eight jobs before it.
+  - Meanwhile: the source checks on this tree, 36 passed, 0 failed, 3 not run here (they need Linux). All 35 deliberate faults still fit the code. No unit test of this stage has passed yet.
+- 2026-12-28T14:06Z The whole stage compiles, and the quick groups of unit tests pass: 170 passed, 0 failed (2 need root and run in the hosted job). It is committed on base/account-reset, local.
+  - The searches over every crash point, the rest of the crate's tests and the build with the deliberate faults are queued in the shared light lock.
+- 2026-12-28T14:22Z The searches over every crash point: 70 of 71 pass, in 206 s.
+  - The one that failed was right: the code let root's own password request take the recovery key too, and the design gives that to a person's own request alone. Mended in the code, the test is as it was. The next run is queued.

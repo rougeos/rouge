@@ -5,10 +5,10 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-17
-updated: 2026-12-28T06:21Z
-blocked: Waits for the owner: Quick Look's window (T650) and the PDF round, iteration 1 of this task's thread. After them one look is kept, its checks are written and the arrow steps measured.
+updated: 2026-12-28T13:23Z
+blocked: waiting for the owner's answer
 waiting: the owner
-preview: canvas kit/t102-pages-round: Picture to the Edges: Over a List; Picture in a Panel: Over a List; Picture to the Edges: PDF with Thumbnails
+preview: canvas kit/t102-pages-round: PDF: Before and Now; Picture in a Panel: Over a List; Picture to the Edges: Over a List
 ---
 
 ## Goal
@@ -27,6 +27,19 @@ Open points are Q163:
 
 Created by the OS coordinator from the owner's message; the kit coordinator owns it.
 
+## Choice
+
+Quick Look for PDFs: is this design right?
+
+Open Preview shows the first version beside the new one. What changed is in this task's thread, iterations 2 and 3.
+
+If you choose 1, I write the checks and it goes into Files.
+
+1. Yes, as it is
+2. Almost, see my note
+
+Lean: 1
+
 ## Thread
 
 - 2026-12-27T03:53Z agent, iteration 1: Quick Look now shows every page of a PDF, one under the other. The title bar says which page you are on.
@@ -37,6 +50,27 @@ Created by the OS coordinator from the owner's message; the kit coordinator owns
   - 3. Should Page Up and Page Down turn a page? I would say yes, with the arrows still going to the next file. This is not in the preview yet: today those two keys scroll the list.
   - One limit: every page gets the room of the first one. A wide page among tall ones has a gray gap above and below it, as page 4 has. If that bothers you, it can be fixed.
   - your turn: your answer to the three, and whether the gap bothers you
+- 2026-12-28T09:37Z owner: THis is mostly good but:
+  - We don't space around the PDF more than the panel itself already provides.
+  - Scrollbars should take into account rounded corners. Let's make sure the kit agent knows so that we have a standardized solution for this.
+  - 1. Yes keep 520 for now.
+  - 2. Allow thumbnails with a button, outside of the rounded panel (as if it was a sidebar). Remember setting.
+  - 3. Yes.
+  - I thought I had asked for a version where the traffic light close button is neutral color? If a different task/agent is tracking that, nevermind.
+- 2026-12-28T09:38Z agent: Clear, I'm building it: no space of our own around the pages, a button that shows thumbnails beside the rounded panel and remembers your choice, and Page Up and Page Down.
+  - Scroll bars and rounded corners: this has its own task, T2336. It is one solution for every list, with nothing to write by hand. The PDF pages will use it.
+  - The gray close button: yes, you asked for it. It is ready for you to try in T650, iteration 11, in both looks.
+- 2026-12-28T10:18Z agent, iteration 2: The PDF pages with your changes. The first entry shows the last version on the left (a drawing) and the new one on the right. If the preview is open, close it and open it again.
+  - No space of our own around the pages: they fill the rounded panel. There are 8 points between two pages.
+  - Thumbnails: the button beside the close button shows and hides them. They stand outside the rounded panel, like a sidebar. Press one to go to its page.
+  - The choice is remembered: here while the preview runs. In Files it will be kept with the window.
+  - Page Up and Page Down turn a page, also while the list has the keyboard. Try it in the second entry: press "Garden plan.pdf", then Page Down. The arrows still go to the next file.
+  - Not in this preview yet: the scroll bar that keeps clear of the rounded corners. That comes with T2336, for every list at once.
+  - The gray close button is in T650, iteration 11, so here it still has the accent color.
+  - your turn: is this right, or what should change?
+- 2026-12-28T13:23Z agent, iteration 3: A wide page now fills the width of the panel and is as high as its own shape, so there is no gray above or below it (page 4). The next page is 8 points under it, as everywhere.
+  - Its thumbnail follows the same rule.
+  - your turn: is this right now, or what should change?
 
 ## Done when
 
@@ -390,3 +424,42 @@ Created by the OS coordinator from the owner's message; the kit coordinator owns
 - 2026-12-27T21:40Z blocked: Waits for the owner: Quick Look's window (T650) and the PDF round, iteration 1 of this task's thread. After them one look is kept, its checks are written and the arrow steps measured.
 - 2026-12-28T06:21Z Files T659 needs the shared panel in a chooser. Today QuickLook requires onOpen and QuickLookContent always shows Open. Can Kit make the callback optional and omit that action when absent?
   - Space should still preview the selected picture. Escape dismisses the panel. Only the dialog’s own confirmation may return anything to the caller. A preview must never launch a viewer or grant access.
+- 2026-12-28T09:38Z The owner on iteration 1 of the PDF round, 2026-12-28T09:37Z:
+  - "We don't space around the PDF more than the panel itself already provides."
+  - "Scrollbars should take into account rounded corners. Let's make sure the kit agent knows so that we have a standardized solution for this." T2336 is that.
+  - On the page's width: "Yes keep 520 for now." On thumbnails: "Allow thumbnails with a button, outside of the rounded panel (as if it was a sidebar). Remember setting." On Page Up and Page Down: "Yes."
+  - On the neutral close button: T650 has it, iteration 11.
+- 2026-12-28T09:38Z started
+- 2026-12-28T09:44Z The second iteration of the PDF round is written, on kit/t102-pages-two (c9342cc12):
+  - no space around the pages, 8 points between two of them
+  - a button beside the close button shows the thumbnails, on the panel's own background beside the rounded part; the panel is wider by them and the page stays in place
+  - a press on a thumbnail shows its page; the page in view is marked and kept in sight
+  - Page Up and Page Down turn a page, with the list still focused
+  - the app keeps whether the thumbnails show, with its window's state: the panel takes it and tells of a change
+  - Plain tests pass (33 in the panel, 1 of them skipped, and 18 in the reading of pages). Job gh-52268915844 drives it in a window and makes the stills.
+- 2026-12-28T09:50Z Job gh-52268915844 (arm64, c9342cc12) drove the new pages in a window: 14 of 14 points hold.
+  - Page Down and Page Up turn a page while the list has the keyboard, and the list keeps it after a press in the panel
+  - the button makes the panel 96 points wider and the page stays where it was
+  - a press on a thumbnail shows its page; at the last page its thumbnail is in sight
+  - Two faults seen in the pictures, fixed in 7fc9eb4e4: a wide page's mark was a block, and on the white panel the thumbnails had no edge.
+  - Main and T2324 are merged into the branch. The panel now stands between the window's bars as T2324 asks. Two jobs check that: gh-52269296348 and gh-52269764377.
+- 2026-12-28T09:50Z A correction to the entry before: 15 of 15 points hold in gh-52268915844, not 14.
+- 2026-12-28T09:55Z The round's panel stands between the window's bars, as T2324's does: gh-52269861447 (arm64, cadf55d8b), 51 points, 0 failures.
+  - in the middle of the window and of the room, 16 points free on every side
+  - clear of the save dialog's rows at 680 x 360, also when they change while it is open
+  - The pages' trial again on the merged branch: gh-52269764377 (7fc9eb4e4), 15 of 15.
+  - Not run: Quick Look's older behavior part, which still presses the buttons the round took away.
+- 2026-12-28T09:57Z Iteration 2 is ready on kit/t102-pages-two (2d2ea0c0a), with an entry that shows the first iteration beside the new one (stills: gh-52270360843).
+  - It waits for a macOS module for its preview: the branch has T2324's Rust, which main does not have yet. Asked the coordinator: a module run for the branch, or T2324's landing.
+- 2026-12-28T10:11Z The coordinator chose a macOS module for the branch, so that Open Preview compiles nothing on the owner's machine. Its run is started: 52273217209, at d3ab5c3c1 with main merged.
+- 2026-12-28T10:13Z One of the new plain tests, a long run of thumbnails, failed once in about ten runs on the merged head.
+  - The likely cause is the test: it counted turns and did not wait for the thumbnail it needed. A failure could not be brought back in 30 more runs, so this is a reading and not proven.
+  - It waits for that thumbnail now, and still goes red when thumbnails are never let go (396 kept).
+- 2026-12-28T10:18Z preview: canvas kit/t102-pages-round: PDF: Before and Now; Picture in a Panel: Over a List; Picture to the Edges: Over a List
+- 2026-12-28T10:18Z asked: Quick Look for PDFs: is this design right? Open Preview shows the last version beside the new one. What changed is in this task's thread, iteration 2. If you choose 1, I write the checks and it goes into Files. (1: Yes, as it is; 2: Almost, see my note)
+- 2026-12-28T10:18Z Iteration 2 is with the owner, with a question, at 63ae79121 on kit/t102-pages-round. The preview has its module from run 52273217209 and compiles nothing.
+- 2026-12-28T13:02Z Iteration 3 in work (b on kit/t102-pages-round): the owner's remark in T1938 (11:09Z) on the letterboxed wide page. Each page is now as high as its own shape; thumbnails too. 52 plain tests pass, 1 skipped; a trial in a real window on a hosted runner follows.
+- 2026-12-28T13:22Z Iteration 3 is ready on kit/t102-pages-round (a66738525), not posted: it waits for the coordinator's yes.
+  - A wide page fills the panel's width, as high as its own shape, with 8 points to the next page; its thumbnail too.
+  - In a real window on hosted arm64: 58 of 58 points in light (gh-52301654795) and in dark (gh-52302822073): Page Up and Down, the page named, the marked thumbnail, and a page above the view that gets its height late moves nothing. No Rust changed.
+- 2026-12-28T13:23Z reworded: Quick Look for PDFs: is this design right? Open Preview shows the first version beside the new one. What changed is in this task's thread, iterations 2 and 3. If you choose 1, I write the checks and it goes into Files. (1: Yes, as it is; 2: Almost, see my note)

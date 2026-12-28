@@ -2,10 +2,10 @@
 id: T2299
 title: Apps: the microphone stays shut until the person says yes to that app
 status: in-progress
-owner: t1733-answers
+owner: t2299-microphone
 area: os
 created: 2026-12-28
-updated: 2026-12-28T10:18Z
+updated: 2026-12-28T14:37Z
 parent: T1733
 ---
 
@@ -103,3 +103,40 @@ First a trial, since two things are only read and not tried: what well-known app
   - Red, a row of the test: it waited for the answers' service to be starting, and nothing had called it. The test has to call it.
   - Red, a small fault of the rule: a program outside a sandbox sees the silent stand-in for some milliseconds after it connects. In the lab 43 % of single listings showed it. The real microphones were never seen through the apps' socket, in 142 tries.
   - A setting that lets those programs wait for the session manager's word hides it from the first moment. I am measuring what it costs.
+- 2026-12-28T10:42Z Going on after a pause (usage limit). In work: G34's two red rows. Both repairs are written and not committed yet; the lab is being read, then G34's group runs again on the finished image.
+- 2026-12-28T10:54Z Both red rows of G34 are repaired, joint-17 is merged in, and 7906480f0 is pushed with G3's machine as its only test: run 52279937034.
+  - The stand-in: programs on the usual sound socket now wait until the session manager looked at them, about 5 ms. In the lab none of 142 listings showed it, before that 58 of 142.
+  - The test calls the answers' service itself, so that it is starting and silent while the row is judged.
+  - This changes a file of the image, so the finished image could not show it and a new one is built.
+  - The lab with the played answers: 19 of 19 with the sound server's next version; with today's, only the known row on 'refused'.
+- 2026-12-28T10:54Z Correction to the entry before: without the repair 60 of 142 listings showed the stand-in, not 58.
+- 2026-12-28T11:19Z All of it is written, and the image test passed 17 of its 19 rows on the finished image; both others are repaired, and a run tests them. The outside readings have begun.
+- 2026-12-28T11:22Z Both outside readings are in and judged by the coordinator. I read them now and make the repairs in one go: the rule, its plugin, the two services, the tests and the pages.
+  - Run 52279937034 may finish on the commit before; it is read for what it still says. No push before the coordinator has seen the diff.
+- 2026-12-28T11:42Z The green run 52279937034 is read: G3, G5, G24, G31, G32 and G34 pass on the commit that the outside readers read.
+  - The repairs are being written. In the lab: the rule now also holds the links themselves, all recordings of a program are told as one, and the questions' service passes its 48 unit tests.
+  - Kit's own test needs its few lines for the reasons in the same push: they are written, as a commit of their own.
+- 2026-12-28T12:09Z The apps' service passes its tests with `reasons` inside `About` (142 of 142).
+  - The rule is being tried in the lab: silence for what the computer plays now comes from a second silent source that the sound server never lists.
+- 2026-12-28T12:47Z Stopped for a restart of the session. All 21 review points are written and committed on the work branch, not pushed.
+  - In the lab the rule holds: a recording that asks not to be moved follows a yes and a no, and a link made by hand is refused or taken down.
+  - Open: an app that asks for what the computer plays gets nothing where it should get silence.
+  - Not run yet with the last state: the image test, the plugin's limits, the older sound server, real apps.
+- 2026-12-28T12:57Z started
+- 2026-12-28T12:57Z Going on in a new session. First the one open point: an app that asks for what the computer plays gets nothing where it should get silence.
+- 2026-12-28T13:09Z assigned: t2299-microphone
+- 2026-12-28T13:15Z Cause of the open point found by reading, a run is to confirm it: the sound server's reply to a new recording names its source, and it knows no source of the class that the second silent one has. The reply then has no name.
+  - Waiting since 05:02 for the build machine: the Mac is short of memory (12.6 of 13.3 GB swap), and even 'uptime' takes minutes there.
+- 2026-12-28T13:49Z Waiting for the slot for short jobs: my first runs are the tenth in the queue at 05:49, after a run at 05:36 whose starter had given up on the busy machine.
+  - Meanwhile: a version of the rule without the second silent source is written, to be compared with real apps (Firefox, Chromium, the GNOME recorder, Mumble).
+- 2026-12-28T13:56Z The open point's cause is found, and shown by the smallest case.
+  - The sound server answers a new recording only once it is linked to something that it also lists as a source or a speaker. The second silent source was made so that it is never listed, so the answer never came: the app's recording hung, with no error.
+  - So a silent source that no app sees cannot work. Two ways are compared with real apps now: the app gets the usual error 'no such source', or a source that is listed.
+  - Seen on the way: Firefox lost its own playing through the hanging recording. That state does not go into an image.
+- 2026-12-28T14:14Z The open point is closed: an app that asks for what the computer plays hears silence, with every answer, also when the answer changes meanwhile. All rows of the lab's set on links hold with the sound server's next version.
+  - Why not simply an error: Firefox opens one stream for both ways, and with an error the page lost its own playing. After a no that is an ordinary case: what the speakers play is then the only source it lists.
+  - Why not a source that every app sees: after a no, Chromium took it for a microphone and reported a fault.
+  - So the silent source is shown only to the connection that asked for what is played. Mumble with its echo cancelling was fine in every form.
+  - Next: the rest of the set, the older sound server, real apps, the image test, the services' tests.
+- 2026-12-28T14:37Z On the sound server's next version all of the lab's sets that have run are green: links, the main set, what happens when a service fails, and one device that plays and records.
+  - The questions' service passes its 48 tests and rouge-answers its 30. In the queue: today's sound server, real apps, the image test's own code, the apps' service.

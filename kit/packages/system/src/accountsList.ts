@@ -56,6 +56,11 @@ export interface OwnAccount extends Account {
   readonly keyboard: AccountKeyboard | undefined;
   /** False: nobody has confirmed yet that they have the recovery key. Undefined: not said. */
   readonly isRecoveryKeySeen: boolean | undefined;
+  /** An administrator typed this account's password, or was shown it, and it is the password still.
+   *  Undefined: the computer cannot say, which is not "no". */
+  readonly isPasswordKnownToAdministrator: boolean | undefined;
+  /** The same of its recovery key, each apart from the other. */
+  readonly isRecoveryKeyKnownToAdministrator: boolean | undefined;
 }
 
 export interface AccountList {
@@ -98,6 +103,15 @@ function readAccount(o: Fields, words: readonly string[]): Account {
   };
 }
 
+/** What the reader's own row says an administrator knows. Absent: nothing. `unknown`, or a word not
+ *  known here, leaves open whatever is not named. */
+function readKnownToAdministrator(v: unknown) {
+  const known = optional(v, (words) => listOf(words, textOf)) ?? [];
+  const isLeftOpen = known.some((word) => word !== "password" && word !== "recovery_key");
+  const isKnown = (word: string) => (known.includes(word) ? true : isLeftOpen ? undefined : false);
+  return { isPasswordKnownToAdministrator: isKnown("password"), isRecoveryKeyKnownToAdministrator: isKnown("recovery_key") };
+}
+
 function readRow(v: unknown) {
   const o = fieldsOf(v);
   const words = listOf(o.may, textOf);
@@ -120,6 +134,7 @@ export function readAccountList(text: string): AccountList {
       formats: optional(own.o.formats, textOf),
       keyboard: optional(own.o.keyboard, readKeyboard),
       isRecoveryKeySeen: optional(own.o.recovery_key_seen, truthOf),
+      ...readKnownToAdministrator(own.o.known_to_administrator),
     },
     others: rows.filter((row) => row !== own).map((row) => row.account),
     isComplete: truthOf(o.complete),

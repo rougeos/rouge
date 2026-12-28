@@ -80,6 +80,9 @@ add-ld-path=lib
 no-autodownload=false
 autodelete=false
 
+[X-Rouge]
+follows-shortcut-key=true
+
 [Rouge Framework]
 needs=${INTERFACE}
 `);
@@ -444,6 +447,34 @@ test("the check refuses a package that is not what the declaration gives, each b
   assert.throws(() => checkPackage({ dir: SAMPLE, out: PACKAGE, framework: SAID, arch: "aarch64" }), /metadata is not what/);
 });
 
+test("kit.usesAppsService asks for the apps service's socket, to read, and for nothing else", async () => {
+  const context = (out) => /\[Context\]\n([^[]*)\n\n/.exec(read(out, "metadata"))[1];
+  const dir = app((pkg) => { pkg.kit.usesAppsService = true; });
+  const out = await packaged(dir);
+  assert.equal(context(out), "sockets=wayland;\ndevices=dri;\nfilesystems=xdg-run/rouge-apps/apps:ro;");
+  assert.equal(context(PACKAGE), "sockets=wayland;\ndevices=dri;");
+  checkPackage({ dir, out, framework: SAID, arch: "x86_64" });
+
+  // The check holds the line to the declaration, both ways, and to its mode.
+  const refused = (of, dirOf, from, to, what) => {
+    const spoiled = fresh("spoiled");
+    cpSync(of, spoiled, { recursive: true });
+    const metadata = read(spoiled, "metadata");
+    assert.ok(metadata.includes(from), from);
+    writeFileSync(join(spoiled, "metadata"), metadata.replace(from, to));
+    assert.throws(() => checkPackage({ dir: dirOf, out: spoiled, framework: SAID, arch: "x86_64" }), /metadata is not what the declaration gives/, what);
+  };
+  refused(PACKAGE, SAMPLE, "devices=dri;\n", "devices=dri;\nfilesystems=xdg-run/rouge-apps/apps:ro;\n", "asked by an app that does not declare it");
+  refused(out, dir, "filesystems=xdg-run/rouge-apps/apps:ro;\n", "", "not asked by one that does");
+  refused(out, dir, "apps:ro;", "apps;", "to write as well");
+
+  // A trial build has an id outside our namespace: it neither asks nor says that it uses the service.
+  const trial = fresh("out");
+  await packageApp({ dir, out: trial, framework: FRAMEWORK, arch: "x86_64", id: "org.example.SampleTrial" });
+  assert.equal(context(trial), "sockets=wayland;\ndevices=dri;");
+  assert.equal(JSON.parse(read(trial, "files/lib/app/package.json")).kit.usesAppsService, undefined);
+});
+
 test("code with no license stops the packaging: npm's own folder is not looked past", () => {
   const dir = join(fresh("npm"), "node_modules", "bare");
   mkdirSync(dir, { recursive: true });
@@ -481,6 +512,9 @@ directory=lib/web-engine
 version=1-26.08
 no-autodownload=false
 autodelete=false
+
+[X-Rouge]
+follows-shortcut-key=true
 
 [Rouge Framework]
 `), read(out, "metadata"));
@@ -590,5 +624,5 @@ test("a reason that a shipped language lacks, or says too long or in two lines, 
   writeFileSync(file, readFileSync(file, "utf8").replace("To record voice messages", "To call your friends"));
   await assert.rejects(packaged(dir), /de {2}stale {2}kit\.permissions\.microphone\.reason/);
   // Without permissions, no group.
-  assert.equal(read(PACKAGE, "metadata").includes("X-Rouge"), false);
+  assert.equal(read(PACKAGE, "metadata").includes("X-Rouge-Permissions"), false);
 });

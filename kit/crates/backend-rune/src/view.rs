@@ -60,7 +60,7 @@ pub(crate) fn press_mods(h: &Host, tx: &Tx, presses: u32) -> PressMods {
     let m = tx.mods();
     // A shell surface is no window that a press brings forward.
     let activating = crate::signals::is_activating(tx) && !crate::shell::active();
-    PressMods { shift: m.shift, cmd: m.cmd, alt: m.alt, count: presses, early: crate::signals::early(h, tx, presses), activating }
+    PressMods { shift: m.shift, cmd: m.cmd, alt: m.alt, count: presses, early: crate::signals::early(h, tx, presses), activating, began: crate::signals::began(h, tx, presses), repeat: crate::shell::active() && tx.key_repeat() }
 }
 
 /// The environment a node resolves in and the curve its size and place follow, as `build` works
@@ -128,8 +128,12 @@ pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Optio
         ver = mix(ver, crate::scene::revision());
         // A picture settled or was asked for again (image.rs).
         ver = mix(ver, crate::image::revision());
+        // A list's rows are being dragged (reorder.rs).
+        ver = mix(ver, crate::reorder::revision());
         // What was drawn unseen under Reduce Motion has been let in (motion_reduced.rs).
         ver = mix(ver, crate::motion_reduced::revision(h));
+        // Something in it landed in a frame that moves (at_once.rs).
+        ver = mix(ver, crate::at_once::version(h, id));
         ver = mix(ver, row_root as u64);
         // What keeps the keyboard while it is switched off changes with no change of the tree: it,
         // what is around it and what is switched off with it are built again (field_edits.rs).
@@ -148,6 +152,8 @@ pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Optio
                 ver = mix(ver, tree.nodes[&s].props.forced().press as u64 + 1);
             }
         }
+        // What stands around a scrolling element inside (corners.rs).
+        ver = mix(ver, crate::corners::hash());
         // What the window's own controls take, for the element that holds them (window.rs).
         ver = mix(ver, crate::window::version(h.slot));
         // Window-relative lengths depend on the exact size, not only on the breakpoint.
@@ -307,8 +313,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                     &fallback
                 }
             };
-            // A secure field draws dots.
-            if !p.secure {
+            // A secure field draws dots, but one that shows its letters.
+            if !p.secure || p.revealed {
                 crate::script_fonts::prepare(&edit.text);
             }
             // What an input method is composing is drawn before it is part of the text.
@@ -336,7 +342,12 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 e = e.selection_color(color(c.resolve(dark)))
             }
             if p.secure {
-                e = e.secure()
+                e = e.secure();
+                // The editor hears of a change after the tree does, and a frame may be drawn between the
+                // two: where the tree says dots, none draws letters.
+                if !p.revealed {
+                    e = e.revealed(false)
+                }
             }
             // Spelling: only when asked, and never in a secure field (the core's rule, T317).
             // `Correct` also corrects a slip when its word ends (autocorrect.rs; T343, D216).
@@ -439,6 +450,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         e = e.outline(r.0, r.1, paint::cv(&r.2, dark))
     }
     let mut plan = kit_core::motion::plan(p, &st, flow).with_text_size(inh2.size.unwrap_or(kit_core::style::DEFAULT_TEXT_SIZE));
+    plan = crate::at_once::plan(h, id, plan);
     if row_root {
         // A list's row appears and leaves at once, whatever its classes ask (D62, docs/lists.md).
         plan.enter = None;
@@ -452,6 +464,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         e = motion::apply(e, &plan, p.matched.is_some());
     }
     e = crate::motion_reduced::element(h, id, &st, &plan, e);
+    e = crate::at_once::element(h, id, e);
     if let Some(m) = &p.matched {
         e = e.matched(m.clone())
     }
@@ -557,7 +570,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if let Some(r) = told {
         e = e.role(role(r))
     }
-    if cfg!(target_os = "macos") && tree.is_in_mac_row(id) {
+    if p.assistive_hidden || (cfg!(target_os = "macos") && tree.is_in_mac_row(id)) {
         e = e.a11y_hidden()
     }
     if let Some(l) = &p.label {
@@ -638,7 +651,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     // Escape presses the cancel button, unless an open popup or a field uses Escape first.
     if p.cancel_action && p.listens(listen::PRESS) && !p.disabled {
         e = e.on_escape(move |h: &mut Host, tx: &mut Tx| {
-            emit(Event::Press { id, mods: PressMods { early: crate::signals::early(h, tx, 0), ..Default::default() } });
+            emit(Event::Press { id, mods: PressMods { early: crate::signals::early(h, tx, 0), began: crate::signals::key_began(tx), repeat: crate::shell::active() && tx.key_repeat(), ..Default::default() } });
             tx.live_only();
         });
     }
@@ -684,7 +697,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 return false;
             }
             let early = crate::signals::early(h, tx, 0);
-            emit(Event::KeyDown { id, key, shift: k.mods.shift, cmd: k.mods.cmd, alt: k.mods.alt, ctrl: k.mods.ctrl, repeat: tx.key_repeat(), early });
+            emit(Event::KeyDown { id, key, shift: k.mods.shift, cmd: k.mods.cmd, alt: k.mods.alt, ctrl: k.mods.ctrl, repeat: tx.key_repeat(), early, began: crate::signals::key_began(tx) });
             tx.live_only();
             true
         };
@@ -859,13 +872,16 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         e = crate::group_press::group(e, id);
     }
     if matches!(n.kind, Kind::View | Kind::Scroll | Kind::ShellSurface | Kind::Window | Kind::Image) {
-        let flow = kit_core::motion::flow(&plan, n.children.iter().map(|c| tree.nodes.get(c).and_then(|n| own_curve(n))));
+        let flow = kit_core::motion::flow(&plan, n.children.iter().map(|c| tree.nodes.get(c).and_then(|n| crate::at_once::curve(h, *c, n, own_curve))));
         if group {
             crate::group_press::enter(id, p.forced().press);
             crate::group_focus::enter(&n.key, p.forced().focus, p.focusable == Some(true), p.selected);
         }
         let mut holder = held.map(|st| crate::clip_box::holder(&n.key, &st, flow, dark));
+        let mark = crate::corners::mark();
+        crate::corners::enter(&tree, n, &st);
         for &c in &n.children {
+            crate::corners::reach(c);
             // What opens over the window is placed against the element, not against its holder.
             let is_overlay = tree.nodes.get(&c).is_some_and(|n| n.props.overlay.is_some());
             match holder.take_if(|_| !is_overlay) {
@@ -876,6 +892,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         if let Some(holder) = holder {
             e = e.child(holder)
         }
+        crate::corners::leave(mark);
         if group {
             crate::group_press::leave();
             crate::group_focus::leave();
@@ -911,19 +928,23 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     // takes the element's outer size and place, so it comes last.
     if crate::scroll_bar::wraps(n) {
         e = if n.kind == Kind::Scroll && p.horizontal && p.vertical {
-            crate::scroll_bar::attach_xy(e, dark, &st)
+            crate::scroll_bar::attach_xy(e, &n.key, dark, &st)
         } else {
-            crate::scroll_bar::attach(e, dark, n.kind == Kind::Scroll && p.horizontal, &st)
+            crate::scroll_bar::attach(e, &n.key, dark, n.kind == Kind::Scroll && p.horizontal, &st)
         };
         e = motion::presence_timing(e, &plan)
     }
+    if n.kind == Kind::TList {
+        e = crate::template::draggable_rows(h, e, crate::scroll_bar::wraps(n), id, &inh2, env);
+    }
     if let Some((outer, _)) = boxed {
-        e = reports_scroll(multiline_box(e, &n.key, &outer, forced_ring, &plan, p.matched.is_some(), dark), id, p)
+        e = reports_scroll(crate::at_once::element(h, id, multiline_box(e, &n.key, &outer, forced_ring, &plan, p.matched.is_some(), dark)), id, p)
     }
     // The press that brings a window forward moves no caret, drops no selection and destroys
-    // nothing (D213); the renderer keeps it from all of those, on this element and inside it.
+    // nothing (D213); the renderer keeps it from all of those, on this element and inside it. What a
+    // surface does with a press is not ours to know, so it gets none (surface.rs).
     let is_text = matches!(n.kind, Kind::Text | Kind::Raw) && st.select == Some(true);
-    if (n.kind == Kind::Input || is_text || p.is_destructive) && !crate::shell::active() {
+    if (matches!(n.kind, Kind::Input | Kind::Surface) || is_text || p.is_destructive) && !crate::shell::active() {
         e = e.waits_on_activating_press(true)
     }
     e
@@ -979,7 +1000,12 @@ fn child(h: &Host, parent: El, c: NodeId, inh: &Inherited, env: Env, flow: Optio
     // The overlays inside this one (a submenu in its menu) know what they are inside.
     #[cfg(feature = "overlay-surfaces")]
     crate::popups::enter(h, c, overlay, &env);
+    let mark = crate::corners::mark();
+    if overlay.is_some() {
+        crate::corners::cut();
+    }
     let built = build(h, c, inh, env, flow);
+    crate::corners::leave(mark);
     #[cfg(feature = "overlay-surfaces")]
     crate::popups::leave(overlay);
     match overlay {
@@ -995,7 +1021,7 @@ fn child(h: &Host, parent: El, c: NodeId, inh: &Inherited, env: Env, flow: Optio
 fn content(h: &Host, mut parent: El, env: Env) -> El {
     let tree = h.tree();
     let inh = Inherited::default();
-    let flow = kit_core::motion::flow(&Default::default(), tree.drawn_in(h.root).map(|c| tree.nodes.get(&c).and_then(|n| own_curve(n))));
+    let flow = kit_core::motion::flow(&Default::default(), tree.drawn_in(h.root).map(|c| tree.nodes.get(&c).and_then(|n| crate::at_once::curve(h, c, n, own_curve))));
     for c in tree.drawn_in(h.root) {
         parent = child(h, parent, c, &inh, env, flow)
     }
@@ -1035,6 +1061,8 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     crate::ASSISTIVE.store(cx.a11y_active(), std::sync::atomic::Ordering::Relaxed);
     h.env.set(Some(env));
     h.program.last_env.set(Some(env));
+    // A maximized window of macOS's keeps its corners.
+    crate::corners::begin(cx.is_full_screen() || (cx.is_maximized() && !cfg!(target_os = "macos")));
     crate::window::before_build(h.slot, cx);
     crate::window::read_parent(h);
     #[cfg(feature = "overlay-surfaces")]
@@ -1061,6 +1089,9 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
         // leaving the window closes what a press outside would close (activation.rs, T560).
         .on_window_focus(crate::activation::keyboard);
     root = crate::signals::notes_pointer(crate::signals::notes_presses(crate::pointer::back_and_forward(root), true));
+    if crate::shell::active() {
+        root = crate::signals::notes_keys(root);
+    }
     root = content(h, root, env);
     // The window's edge, over the content and under what opens over it (shape.rs).
     let is_busy = crate::busy::shown();

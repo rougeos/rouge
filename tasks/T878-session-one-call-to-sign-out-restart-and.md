@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-28T10:19Z
+updated: 2026-12-28T13:01Z
 ---
 
 ## Goal
@@ -231,3 +231,30 @@ A firmware update being written always holds a restart, whatever you choose here
 - 2026-12-28T10:19Z unblocked
 - 2026-12-28T10:19Z Stage 2 can be built, and could have been since 2026-12-26: the lock screen's part it waited for (T1516) was done that day. The reason on this task was not looked at again; that is the coordinator's slip.
   - It is built once for four callers: a restart with others signed in, the switch for one's own app data (D534), and forgetting another person's network or Bluetooth device (D465).
+- 2026-12-28T10:20Z started
+- 2026-12-28T10:24Z Stage 2: the design page is written and with the coordinator; nothing is built.
+  - One part of ours asks for all four callers: the account service, over the compositor's own connection. It replaces the way through polkit.
+  - It needs the words between people (T1940) on main first. Next: the coordinator's reading, Kit's half, both outside readings.
+- 2026-12-28T10:44Z The design is written and read by the coordinator (not public yet): the account service puts the question to the desktop in front, over the line they already have.
+  - One yes for one thing. A yes needs the right password and the question still on the screen.
+  - Wrong tries are counted for each pair, the person at the screen and the administrator, so nobody can shut an administrator out of their own account.
+  - Both outside readers have it now. After them the lines go to Kit, whose half is the look.
+- 2026-12-28T10:49Z The page is read by the coordinator and with both outside readers; it does not change until they are through.
+  - Settled: the desktop in front asks; one count of wrong tries for each pair, with the waits of the lock; one question at a time; a minute's pause after three that the person declined.
+  - The person can tell the real question from a copy by the key that no program can take, as at the lock. That is for Kit's look with the owner.
+  - To change on the page then: Networks and Bluetooth say not_administrator, also where nobody could be asked; a question that stands when a change between two people begins ends as declined.
+  - The example lines are written, 46 of them, and hold to the line's limits. Next: T1940's author reads them.
+- 2026-12-28T11:12Z Stage 2: both outside readings are in and judged; the design page and the example lines are corrected. Nothing is built.
+  - Wrong tries are now counted once for each account that asks, not for each pair, and kept on the disk.
+  - The service keeps the question's states and limits, and both sides hear every end from one closed list.
+  - A restart that was allowed is void after any lock, sleep or change of person.
+  - T1940's author agrees with the lines and takes the version and the longer line into their piece. Next: the lines go to Kit, then code.
+- 2026-12-28T11:15Z Second stage: the design is corrected by both outside readings, and the exact lines are with Kit for objections. The code begins after Kit's answer and T1940's next piece.
+- 2026-12-28T11:15Z The design is accepted. One change: after a yes the next question may come at once; after every other end it waits 5 seconds.
+  - The lines are with Kit. The code begins when Kit has answered and T1940's piece 4b is pushed.
+- 2026-12-28T12:58Z The desktop's coordinator agrees to the lines between the session service and the desktop for an administrator's yes, as written.
+  - A question that is open when the screen locks is declined first, and then the screen locks.
+  - Until both halves are there, Restart with somebody else signed in stays a notice with one button.
+  - It is built after the change between two people (T1940) is on main.
+- 2026-12-28T12:59Z Kit's half has its task: T2380, the question that wants an administrator's password. It is built after T2315 is on main.
+- 2026-12-28T13:01Z The desktop's half is T2380.

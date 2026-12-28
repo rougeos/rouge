@@ -1026,8 +1026,35 @@ def handed():
     sh(f"{user} start rouge-portal.service")
     say("handed-portal", "the desktop's portal", sh(f"{user} is-active rouge-portal.service")[1])
     grant("handed-read-again", doc)
+    holds(user, a)
     eject("handed-with", ANN, d, a)
     notes(doc=doc)
+
+
+def holds(user, a):
+    """What the desktop's portal says it holds (T2325): the app of the file that was handed runs, as a
+    scope with Flatpak's name, and then has ended. `user`: ann's systemctl."""
+    path = f"/run/user/{uid(ANN)}/rouge-portal/holds.json"
+    scope = f"app-flatpak-{APP}-4242.scope"
+
+    def held():
+        try:
+            return json.loads(read(path))["holds"]
+        except (ValueError, KeyError, TypeError):
+            return None
+
+    want = [{"volume": f"{a}-p2", "apps": [APP]}]
+    sh(f"{as_user(ANN)} systemd-run --user --quiet --collect --unit=g29-appscope -- "
+       f"systemd-run --user --quiet --collect --scope --slice=app.slice --unit={scope} sleep 600")
+    wait(lambda: sh(f"{user} is-active {scope}")[0] == 0, 10)
+    # A new start reads the disks' file, and asks the document portal what each running app was given.
+    sh(f"{user} restart rouge-portal.service")
+    wait(lambda: held() == want, 10)
+    say("holds-file", "holds.json: whose it is, its mode, and what is held",
+        f"{sh(f'stat -c %U:%a {path}')[1]} {'the volume, for the app' if held() == want else read(path, 'not there')}")
+    sh(f"{user} stop {scope}")
+    wait(lambda: held() == [], 10)
+    say("holds-ended", "the app has ended", "nothing held" if held() == [] else read(path, "not there"))
 
 
 def handed_back():

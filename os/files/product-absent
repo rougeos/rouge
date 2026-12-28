@@ -33,6 +33,7 @@ services/x11/x11.bst  # the units of an app's own X server (T919): TEST/dev imag
 rouge/picture-helper.bst  # the picture helper (T675): TEST/dev image only for now, with the framework and Files, which use it
 rouge/power-modes.bst  # the battery menu's power modes (T899): TEST/dev image only until seen on a real processor
 kit/painter.bst       # the desktop's painter (T258, T299): TEST/dev image only for now
+kit/lock.bst          # the program that draws the locked screen (T2218, T2296): TEST/dev image only for now
 kit/play.bst          # the play set and the development strip (T299): dev/TEST image only, never shipped
 apps/files.bst        # Files (T519): on the framework, so TEST/dev image only for now, as kit/launcher.bst
 delivery/framework.bst  # the framework as a Flatpak extension (T245): in no image, it is what an app installs
@@ -40,8 +41,12 @@ delivery/test-app.bst   # a TEST app on it (T245): in no image, never published
 delivery/files-trial.bst  # Files under a trial's id (T1240): in no image, never published, for one test
 delivery/app-store-catalog-reader.bst  # Software's catalog reader (T2068): in no image, its app's package carries it
 delivery/repo.bst       # these in repositories, not signed (T245): in no image
+delivery/cef-ready-made.bst  # a ready-made Chromium (T1662): not our build; for tests only, never in a product
+delivery/web-engine.bst      # the web engine's extension over it (T1662): in no image, and Chromium's sandbox is off
+delivery/web-test-app.bst    # a TEST app with a web view (T1662): in no image, never published
+delivery/web-test-repo.bst   # those two in a repository of their own (T1662): in no image
 test/machine-secret-none.bst  # the stand-in keeper of the machine's secret (T260): whoever has the disk has the key
-test/flatpak-ceiling.bst     # the TEST image's Flatpak ceiling (T277): its #open and #yes blocks are TEST only; and its list of the tests' apps that count as confirmed (T1733)
+test/flatpak-ceiling.bst     # the TEST image's Flatpak ceiling (T277): its #yes block is TEST only; and its list of the tests' apps that count as confirmed (T1733)
 test/btvirt.bst       # virtual Bluetooth controllers (T896): BlueZ's own test program, TEST/dev image only
 rouge/image-policy.bst  # the policy and public TEST keys for the published TEST/dev image (T1546): no product may trust them
 rouge/setup-rights.bst    # what the base lets the setup screens do, and does around them (T1757): only with them

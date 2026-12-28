@@ -110,6 +110,18 @@ if (mode === "--person") {
       }
     }
   });
+  await check("kept-for-a-document", async () => {
+    const at = join(media, "held/vol");
+    // The check before this one unmounted it.
+    execFileSync("mount", ["-o", "loop", join(root, "held.img"), at]);
+    opening++;
+    write(at);
+    const kept = disks.keepFor(join(at, "file"));
+    assert.deepEqual(await kept.held, { kind: "kept", volume: "mounts-1-p1" });
+    assert.throws(() => execFileSync("umount", [at], { stdio: "ignore" }), "it was not held");
+    await kept.release();
+    execFileSync("umount", [at], { stdio: "ignore" });
+  });
 }
 
 await service.stop();

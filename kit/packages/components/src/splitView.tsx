@@ -1,0 +1,428 @@
+// The split view: panels side by side, with a sidebar before them, and between each two a divider
+// that the user drags. For a window of the unified layout (windowFrame.tsx).
+//
+//   <SplitView
+//     panes={[
+//       { id: "places", label: t`Sidebar`, width: sizes.places, minWidth: 160, isSidebar: true, isCollapsible: true, isCollapsed: isHidden, content: <Sidebar … /> },
+//       { id: "files", label: t`Files`, minWidth: 260, content: <Table … /> },
+//       { id: "preview", label: t`Preview`, width: sizes.preview, minWidth: 200, content: <Preview … /> },
+//     ]}
+//     onResize={(pane, size) => setSize(pane, size)}
+//     onCollapsedChange={(pane, isCollapsed) => setHidden(pane, isCollapsed)}
+//   />
+//
+// What a pane keeps when the window's width changes is the app's to say (the owner, 2026-12-28,
+// T822): its `width`, or its `share` of the room that the widths leave. Exactly one pane says
+// neither, and takes what is left. So each divider changes one pane's one number, the pane beside it
+// on the side away from that one, and the app is told that number once, at the release: it keeps it
+// and gives it back at the next start (D501). In a window too narrow the panes are drawn narrower
+// (split-widths.ts), and what is kept stays.
+//
+// Every pane but a sidebar is on a panel, as `WindowContent` draws it: rounded, inset from the
+// window's edges. The 8 pt between two panels are the divider: it draws nothing but the focus's
+// ring. A sidebar lies on the window's material, and its divider is the 10 pt between its items and
+// the panel beside it. Its scroll bar is in that room too, so a divider lies under the content of
+// the pane before it: the wheel and a bar that shows are the list's, and the rest of the room is the
+// divider's. The pane itself keeps that room free of its content, whatever the content is; only a
+// Sidebar's and a List's own scroller goes on over it, for its bar (PaneMarginContext).
+//
+// Elements paint in tree order and Tab goes in tree order, so Tab reaches a divider just before the
+// content of the pane before it: the same for each one.
+//
+// Hidden or shown by a key, a double press on its divider or the app, a pane slides: its neighbors
+// move over it, or away from it, on the standard's Resize. A drag has already moved them.
+//
+// A pane's width is bound to a value that a Draggable drives (docs/drags.md), so that it follows
+// the pointer in the frame of the input. As in the table, what is dragged draws nothing (WidthMark):
+// its place is where the divider is, and its handle is the divider.
+import { axis, native, stops, useViewSize, within, type AdjustEvent, type DragEvent, type HostNode, type KeyDownEvent } from "@rouge-kit/react";
+import { t, type Text } from "@rouge-kit/intl";
+import { tiwi } from "@rouge-kit/style";
+import { Activity, createRef, useEffect, useId, useLayoutEffect, useRef, useState, type FC, type ReactNode, type RefObject } from "react";
+import { Column } from "./column.tsx";
+import { Draggable } from "./draggable.tsx";
+import { Row } from "./row.tsx";
+import { drawnWidths, keptSize, restIndex, widthLimits, type WidthLimits } from "./split-widths.ts";
+import { PaneMarginContext, WindowAloneContext } from "./window-context.ts";
+import { WindowContent } from "./windowContent.tsx";
+
+//
+// Types.
+//
+
+interface PaneContent {
+  readonly id: string;
+  /** Names the divider after it for assistive technology ("Files Width"). Never drawn. */
+  readonly label: Text;
+  readonly minWidth: number;
+  /** Lies on the window's material, not on a panel. */
+  readonly isSidebar?: boolean;
+  readonly content: ReactNode;
+}
+
+interface PaneHiding {
+  /** Dragged to less than half of its least width, or with a double press or Return on its divider, it is hidden. */
+  readonly isCollapsible?: boolean;
+  readonly isCollapsed?: boolean;
+}
+
+/** Keeps its width, in points: the one the person prefers. */
+interface PaneWithWidth extends PaneContent, PaneHiding {
+  readonly width: number;
+  readonly maxWidth?: number;
+  readonly share?: undefined;
+}
+
+/** Keeps its share, from 0 to 1, of the room that the widths leave to it and to the pane beside it that takes the rest. */
+interface PaneWithShare extends PaneContent, PaneHiding {
+  readonly share: number;
+  readonly width?: undefined;
+  readonly maxWidth?: undefined;
+}
+
+/** Takes the room that is left, so it is always there. Exactly one pane does. */
+interface PaneWithRest extends PaneContent {
+  readonly width?: undefined;
+  readonly maxWidth?: undefined;
+  readonly share?: undefined;
+  readonly isCollapsible?: undefined;
+  readonly isCollapsed?: undefined;
+}
+
+export type SplitViewPane = PaneWithWidth | PaneWithShare | PaneWithRest;
+
+/** A drag under way: the pane whose size it changes, its width as drawn at the press, now and at its
+ *  limits, and the mark's place for a width of 0. */
+interface Held extends WidthLimits {
+  readonly pane: string;
+  readonly start: number;
+  readonly origin: number;
+}
+
+/** Which panes are hidden, by their ids. */
+type Hidden = Readonly<Record<string, boolean>>;
+
+interface PaneNodes {
+  readonly content: RefObject<HostNode | null>;
+  readonly divider: RefObject<HostNode | null>;
+}
+
+//
+// Constants.
+//
+
+/** How much more readily each pane gives way than the one before it, in a window too narrow. */
+const GIVES_WAY = 1000;
+
+/** What a whole share is in the layout's `grow`: factors that add up to less than 1 leave a part of
+ *  the room empty, as the rest's own does while the pane with the share is hidden or dragged. */
+const WHOLE = 1000;
+
+/** On a divider: hides its pane, if it can be hidden. */
+const HIDE_KEYS = ["Enter"];
+
+/** After this a slide is at rest: 1.5 times the 0.3 s of Resize (docs/motion.md), and a little. Only
+ *  then does a pane that left stop being drawn; later than needed is not seen. */
+const SLIDE_MS = 500;
+
+const hiddenOf = (panes: readonly SplitViewPane[]): Hidden => Object.fromEntries(panes.map((p) => [p.id, !!p.isCollapsed]));
+
+//
+// Props.
+//
+
+export interface SplitViewProps {
+  readonly panes: readonly SplitViewPane[];
+  readonly testID?: string;
+  /** The person gave a pane another size, once at the release and at each key: its `width` in whole points, or its `share`. */
+  readonly onResize?: (pane: string, size: number) => void;
+  /** The person hid a pane with its divider. */
+  readonly onCollapsedChange?: (pane: string, isCollapsed: boolean) => void;
+}
+
+//
+// Style.
+//
+
+const Layout = tiwi(Row)`
+  relative
+  w-full
+  h-full
+  min-h-0
+`;
+
+const Frame = tiwi.view`
+  relative
+  h-full
+
+  ${{
+    slides: `motion-resize`,
+  }}
+`;
+
+// A pane narrower than its least width is being hidden: its content keeps that width and is cut.
+const Clip = tiwi(Row)`
+  w-full
+  h-full
+  overflow-hidden
+`;
+
+const Content = tiwi(Column)`
+  grow
+  h-full
+  shrink-0
+
+  ${{
+    // The divider's room (Divider).
+    sidebar: `pe-2.5`,
+  }}
+`;
+
+// The room at the end of the pane it is in, as tall as a panel. The focus's ring is inside it:
+// beside a panel there is no more room.
+const Divider = tiwi.view`
+  absolute
+  top-0
+  bottom-2
+  end-0
+  rounded-full
+  corner-continuous
+  cursor-col-resize
+  focus-visible:ring-2
+  ring-focus-ring
+  ring-inset
+
+  ${{
+    after: {
+      panel: `w-2`,
+      sidebar: `w-2.5`,
+    },
+  }}
+`;
+
+// A point in size, since what has none is not drawn, and has no place.
+const WidthMark = tiwi(Draggable)`
+  size-px
+`;
+
+//
+// Component.
+//
+
+export const SplitView: FC<SplitViewProps> = props => {
+  const { panes, testID, onResize, onCollapsedChange } = props;
+  const name = `split${useId()}`;
+  const rest = restIndex(panes);
+  const layout = useRef<HostNode>(null);
+  const nodes = useRef(new Map<string, PaneNodes>()).current;
+  // What the layout does by itself at every width of the window is only said anew once it rests: a
+  // divider's place, value and limits. A press and a key ask for the room as it is then.
+  const settledRoom = useViewSize(layout, { when: "settled" })?.width ?? 0;
+  const roomNow = () => (layout.current && native.rect(layout.current)?.[2]) || settledRoom;
+  const [held, setHeld] = useState<Held | undefined>(undefined);
+
+  // Which panes were hidden at the last render, and the slide that a change of it starts. A drag's
+  // release says its own change here, so nothing slides after it.
+  const [hidden, setHidden] = useState(() => hiddenOf(panes));
+  const [sliding, setSliding] = useState<readonly string[]>([]);
+  const changed = panes.filter((p) => !!p.isCollapsed !== !!hidden[p.id]).map((p) => p.id);
+  if (!held && changed.length > 0) {
+    setHidden(hiddenOf(panes));
+    setSliding(changed);
+  }
+  useEffect(() => {
+    if (sliding.length > 0) {
+      const timer = setTimeout(() => setSliding([]), SLIDE_MS);
+      return () => clearTimeout(timer);
+    }
+  }, [sliding]);
+
+  const nodesOf = (pane: SplitViewPane): PaneNodes => {
+    const known = nodes.get(pane.id) ?? { content: createRef<HostNode>(), divider: createRef<HostNode>() };
+    nodes.set(pane.id, known);
+    return known;
+  };
+
+  // The pane that has the keyboard's focus in it, and the one whose divider has it. When that pane is
+  // hidden, the focus goes to the first thing that takes it in the pane that takes the rest.
+  const focusedPane = useRef<string | undefined>(undefined);
+  const focusedDivider = useRef<string | undefined>(undefined);
+  useLayoutEffect(() => {
+    const had = focusedDivider.current ?? focusedPane.current;
+    if (!held && panes.some((p) => p.id === had && p.isCollapsed)) {
+      focusedPane.current = undefined;
+      focusedDivider.current = undefined;
+      void native.focusFirst(nodesOf(panes[rest]).content);
+    }
+  }, [panes, held]);
+
+  // A pane before the one that takes the rest has its divider at its end, and one after it at its
+  // start: the mark that is dragged goes with the pane's width, or against it.
+  const isShown = (pane: SplitViewPane) => !pane.isCollapsed || held?.pane === pane.id;
+  const isGone = (pane: SplitViewPane) => (held?.pane === pane.id ? held.width === 0 : !!pane.isCollapsed);
+  const way = (index: number) => (index < rest ? 1 : -1);
+  const limitsOf = (index: number, room: number) => (held?.pane === panes[index].id ? held : widthLimits(panes, index, room));
+
+  const settle = (index: number, width: number, room: number) => {
+    const pane = panes[index], isCollapsed = width === 0;
+    if (isCollapsed !== !!pane.isCollapsed) {
+      onCollapsedChange?.(pane.id, isCollapsed);
+    }
+    if (!isCollapsed) {
+      onResize?.(pane.id, keptSize(panes, index, room, width));
+    }
+  };
+  const onDrag = (index: number, e: DragEvent) => {
+    if (e.phase === "down") {
+      const limits = widthLimits(panes, index, roomNow());
+      setSliding([]);
+      setHeld({ ...limits, pane: panes[index].id, start: limits.width, origin: e.placed[0] - way(index) * limits.width });
+      return;
+    }
+    if (!held) {
+      return;
+    }
+    const width = Math.max(0, way(index) * (e.placed[0] - held.origin));
+    if (e.phase === "move") {
+      setHeld({ ...held, width });
+      return;
+    }
+    setHeld(undefined);
+    // Back where it began is no change: in a narrow window the width kept is another one.
+    if (!e.isCanceled && Math.round(width) !== Math.round(held.start)) {
+      setHidden((all) => ({ ...all, [panes[index].id]: width === 0 }));
+      settle(index, width, roomNow());
+    }
+  };
+
+  // A divider says the width of the pane before it, whichever of the two it changes: the keys toward
+  // the end move it that way, and the number goes up.
+  const said = (index: number, before: number, room: number) => {
+    const { width, min, max } = limitsOf(index, room), drawn = drawnWidths(panes, room);
+    const v = index === before ? width : drawn[before] - (width - drawn[index]);
+    const [back, on] = index === before ? [width - min, max - width] : [max - width, width - min];
+    return { v, min: Math.min(v, v - back), max: Math.max(v, v + on) };
+  };
+  const onAdjust = (index: number, before: number, e: AdjustEvent) => {
+    const room = roomNow(), { v, min, max } = said(index, before, room);
+    const asked = e.limit === "min" ? min : e.limit === "max" ? max : e.value ?? v + (e.step ?? 0);
+    const travel = Math.min(max, Math.max(min, asked)) - v;
+    // What moves nothing says nothing, as with a drag.
+    if (travel !== 0) {
+      settle(index, widthLimits(panes, index, room).width + way(index) * travel, room);
+    }
+  };
+
+  // What the user drags to change a pane's width.
+  const mark = (index: number) => {
+    const pane = panes[index], isHeld = held?.pane === pane.id;
+    const { width, min, max } = limitsOf(index, settledRoom);
+    const place = (w: number) => (isHeld ? held.origin : index < rest ? 0 : settledRoom) + way(index) * w;
+    return (
+      <WidthMark
+        key={`${pane.id}-mark`}
+        place={[place(width), 0]}
+        handle={nodesOf(pane).divider}
+        constraints={[
+          axis("x"),
+          within({ x: index < rest ? [place(min), place(max)] : [place(max), place(min)] }),
+          ...(pane.isCollapsible ? [stops([place(0)], { distance: pane.minWidth / 2, measure: "pointer" })] : []),
+        ]}
+        drives={{ name: `${name}-${pane.id}`, at: way(index) * (isHeld ? width : pane.isCollapsed ? 0 : pane.width ?? width) }}
+        onDrag={(e) => onDrag(index, e)}
+      />
+    );
+  };
+
+  // The divider at the end of the pane `before`: that pane's own, or past the pane that takes the
+  // rest, the next one's that is shown.
+  const divider = (before: number) => {
+    const index = before < rest ? before : panes.findIndex((p, i) => i > before && isShown(p));
+    if (index < 0 || !isShown(panes[before])) {
+      return undefined;
+    }
+    const pane = panes[index], { label: title } = panes[before];
+    const { v, min, max } = said(index, before, settledRoom);
+    const hide = pane.isCollapsible ? () => onCollapsedChange?.(pane.id, true) : undefined;
+    return (
+      <Divider
+        key={`${pane.id}-divider`}
+        ref={nodesOf(pane).divider}
+        role="separator"
+        aria-label={t`${title} Width`}
+        $after={panes[before].isSidebar ? "sidebar" : "panel"}
+        range={{ v: Math.round(v), min: Math.round(min), max: Math.round(max) }}
+        onAdjust={(e: AdjustEvent) => onAdjust(index, before, e)}
+        keys={hide && HIDE_KEYS}
+        onKeyDown={(e: KeyDownEvent) => {
+          if (e.key === "Enter") {
+            hide?.();
+          }
+        }}
+        onDoublePress={hide}
+        onFocus={() => { focusedDivider.current = pane.id; }}
+        onBlur={() => { focusedDivider.current = undefined; }}
+        testID={testID && `${testID}-divider-${pane.id}`}
+      />
+    );
+  };
+
+  const share = panes.find((p) => p.share !== undefined)?.share ?? 0;
+  const sizeStyle = (pane: SplitViewPane, index: number) => {
+    if (held?.pane === pane.id) {
+      return { w: held.width, shrink: 0, min_w: 0 };
+    }
+    if (pane.isCollapsed) {
+      return { w: 0, min_w: 0 };
+    }
+    return pane.width === undefined
+      ? { w: 0, grow: WHOLE * (pane.share ?? 1 - share), min_w: pane.minWidth }
+      : { w: pane.width, shrink: GIVES_WAY ** index, min_w: pane.minWidth };
+  };
+
+  return (
+    <Layout ref={layout} role="none" testID={testID}>
+      {panes.map((pane, i) => {
+        const isHeld = held?.pane === pane.id;
+        const isSliding = sliding.includes(pane.id);
+        const isLeaving = isSliding && !!pane.isCollapsed;
+        // One that leaves keeps the width it had, and is cut.
+        const width = isLeaving ? drawnWidths(panes.map((p) => (p === pane ? { ...p, isCollapsed: false } : p)), settledRoom)[i] : "full";
+        // A width can be bound at rest; a share is a width only while it is dragged.
+        const isBound = isHeld || (pane.width !== undefined && !isSliding);
+        return (
+          <Frame
+            key={pane.id}
+            role="none"
+            $slides={sliding.length > 0}
+            style={sizeStyle(pane, i)}
+            bind={isBound ? [{ p: "w", src: `${name}-${pane.id}`, i: [0, 1], o: [0, way(i)], extend: true }] : undefined}
+            onFocusWithin={(isWithin: boolean) => {
+              if (isWithin) {
+                focusedPane.current = pane.id;
+              } else if (focusedPane.current === pane.id) {
+                focusedPane.current = undefined;
+              }
+            }}
+            testID={testID && `${testID}-${pane.id}`}
+          >
+            {divider(i)}
+            <Clip role="none">
+              {/* Hidden, it keeps its state (a list's place), and the keyboard does not reach it. */}
+              <Activity mode={isShown(pane) || isLeaving ? "visible" : "hidden"}>
+                <Content ref={nodesOf(pane).content} role="none" $sidebar={pane.isSidebar} style={{ min_w: pane.minWidth, w: width }}>
+                  <WindowAloneContext.Provider value={panes.slice(0, i).every(isGone)}>
+                    <PaneMarginContext.Provider value={!!pane.isSidebar}>
+                      {pane.isSidebar ? pane.content : <WindowContent testID={testID && `${testID}-${pane.id}-panel`}>{pane.content}</WindowContent>}
+                    </PaneMarginContext.Provider>
+                  </WindowAloneContext.Provider>
+                </Content>
+              </Activity>
+            </Clip>
+          </Frame>
+        );
+      })}
+      {panes.flatMap((_, i) => (i === rest ? [] : [mark(i)]))}
+    </Layout>
+  );
+};

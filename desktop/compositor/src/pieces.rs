@@ -77,6 +77,11 @@ pub struct Decl {
     /// `reserves = yes`: the piece keeps space from windows (an exclusive
     /// zone), so READY=1 waits for that zone (shell.rs; T351).
     pub reserves: bool,
+    /// `zones = com.example.Shell.menu-bar com.example.Shell.dock`: the
+    /// namespaces of the layer surfaces of its that keep that space, so
+    /// READY=1 waits for the zone of each (shell.rs; T780). Empty: the file
+    /// does not say which, and the first zone counts. Needs `reserves = yes`.
+    pub zones: Vec<String>,
     /// `shows = no`: the piece makes no surface (a service that only
     /// listens), so READY=1 does not wait for it (shell.rs; T1505). Cannot be
     /// with `reserves = yes` or a `launcher`, which are surfaces of its.
@@ -100,6 +105,10 @@ pub struct Decl {
     /// session it is to start, and says there what the person wants of them
     /// (restore.rs; T426). Needs `feed = yes`.
     pub restores: bool,
+    /// `app_menus = yes`: the piece is told on its feed where the menus of the
+    /// window in front are, and whose window it is, and says there that the
+    /// person chose an item (app_menus.rs; T741). Needs `feed = yes`.
+    pub app_menus: bool,
     /// `may_lock = yes`: the piece may ask on its feed for the screen to be
     /// locked, and is told there whether it can be (feed.rs; T1516). Needs
     /// `feed = yes`.
@@ -108,11 +117,25 @@ pub struct Decl {
     /// surface of its that is kept off the screen and shown at the launcher's
     /// key (launcher.rs; T972). Needs `feed = yes`.
     pub launcher: Option<String>,
+    /// `switcher = com.example.Shell.switcher`: the namespace of the layer surface of its that
+    /// shows the apps while one is chosen (switcher_row.rs; T2208). Needs `feed = yes`.
+    pub switcher: Option<String>,
+    /// `dock = com.example.Shell.dock`: the piece is told on its feed of the person's windows, and
+    /// brings one forward at their press; this is the namespace of the layer surface of its that
+    /// shows them (dock.rs; T2390). Needs `feed = yes`.
+    pub dock: Option<String>,
     /// `area = com.example.Shell.column`: the piece may have the end edge of the
     /// desktop's area moved in, on its feed, and this is the namespace of the layer
     /// surface of its that lies beside it (edge.rs; T1731). It also says there
     /// whether motion is reduced. Needs `feed = yes`.
     pub area: Option<String>,
+    /// `questions = com.example.Shell.question`: the piece draws the system's questions, and this
+    /// is the namespace of the layer surface of its that shows them (questions.rs; T1734). Needs
+    /// `feed = yes`.
+    pub questions: Option<String>,
+    /// `ends = yes`: the piece may order on its feed that the other windows be
+    /// asked to close before a session ends (closing.rs).
+    pub ends: bool,
     /// `menu = com.example.Shell.menu-bar`: the namespace of the layer surface
     /// of its that is given the keyboard at the menu's key, to open its menu
     /// with (menu_key.rs; T2200).
@@ -137,8 +160,8 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
     if text.chars().all(|c| is_blank(c) || c == '\n') {
         return Ok(None);
     }
-    let (mut command, mut order, mut reserves, mut shows, mut feed, mut keys, mut awake, mut apps, mut restores, mut may_lock, mut launcher, mut area, mut menu, mut lock) =
-        (None, None, None, None, None, None, None, None, None, None, None, None, None, None);
+    let (mut command, mut order, mut reserves, mut shows, mut feed, mut keys, mut awake, mut apps, mut restores, mut app_menus, mut may_lock, mut launcher, mut switcher, mut area, mut questions, mut menu, mut lock, mut ends, mut zones, mut dock) =
+        (None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None);
     for (n, line) in text.split('\n').enumerate() {
         let line = line.trim_matches(is_blank);
         if line.is_empty() || line.starts_with('#') {
@@ -152,16 +175,22 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
             "command" => &mut command,
             "order" => &mut order,
             "reserves" => &mut reserves,
+            "zones" => &mut zones,
             "shows" => &mut shows,
             "feed" => &mut feed,
             "keys" => &mut keys,
             "awake" => &mut awake,
             "apps" => &mut apps,
             "restores" => &mut restores,
+            "app_menus" => &mut app_menus,
             "may_lock" => &mut may_lock,
             "launcher" => &mut launcher,
+            "switcher" => &mut switcher,
+            "dock" => &mut dock,
             "area" => &mut area,
+            "questions" => &mut questions,
             "menu" => &mut menu,
+            "ends" => &mut ends,
             "lock" => &mut lock,
             _ => return Err(format!("line {}: unknown key `{key}`", n + 1)),
         };
@@ -192,6 +221,15 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
         Some("no") => false,
         Some(s) => return Err(format!("`shows` must be `yes` or `no`, not `{s}`")),
     };
+    let zones: Vec<String> = match &zones {
+        None => Vec::new(),
+        Some(_) if !reserves => return Err("`zones` names the surfaces that keep space, so it needs `reserves = yes`".into()),
+        Some(z) if z.is_empty() => return Err("`zones` names no surface".into()),
+        Some(z) => z.split(is_blank).filter(|n| !n.is_empty()).map(str::to_string).collect(),
+    };
+    for name in &zones {
+        check_namespace("zones", name)?;
+    }
     if reserves && !shows {
         return Err("`reserves = yes` keeps space with a surface, so it cannot be `shows = no`".into());
     }
@@ -232,6 +270,14 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
     if restores && !feed {
         return Err("`restores = yes` comes on the feed, so it needs `feed = yes`".into());
     }
+    let app_menus = match app_menus.as_deref() {
+        None | Some("no") => false,
+        Some("yes") => true,
+        Some(a) => return Err(format!("`app_menus` must be `yes` or `no`, not `{a}`")),
+    };
+    if app_menus && !feed {
+        return Err("`app_menus = yes` comes on the feed, so it needs `feed = yes`".into());
+    }
     let may_lock = match may_lock.as_deref() {
         None | Some("no") => false,
         Some("yes") => true,
@@ -249,6 +295,18 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
     if launcher.is_some() && !shows {
         return Err("`launcher` is a surface of the piece's, so it cannot be `shows = no`".into());
     }
+    if let Some(s) = &switcher {
+        check_namespace("switcher", s)?;
+        if !feed {
+            return Err("`switcher` is told on the feed, so it needs `feed = yes`".into());
+        }
+        if !shows {
+            return Err("`switcher` is a surface of the piece's, so it cannot be `shows = no`".into());
+        }
+        if switcher == launcher || switcher == area {
+            return Err("`switcher`, `area` and `launcher` are surfaces of their own, so they need names of their own".into());
+        }
+    }
     if let Some(a) = &area {
         check_namespace("area", a)?;
         if !feed {
@@ -261,6 +319,24 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
             return Err("`area` and `launcher` are two surfaces, so they need two names".into());
         }
     }
+    if let Some(q) = &questions {
+        check_namespace("questions", q)?;
+        if !feed || !shows {
+            return Err("`questions` names a surface of the piece's and is told on the feed, so it needs `feed = yes` and not `shows = no`".into());
+        }
+        if [&launcher, &switcher, &area, &menu].into_iter().any(|other| other.as_ref() == Some(q)) {
+            return Err("`questions` is a surface of its own, so it needs its own name".into());
+        }
+    }
+    if let Some(d) = &dock {
+        check_namespace("dock", d)?;
+        if !feed || !shows {
+            return Err("`dock` names a surface of the piece's and is told on the feed, so it needs `feed = yes` and not `shows = no`".into());
+        }
+        if [&launcher, &switcher, &area, &questions, &menu].into_iter().any(|other| other.as_ref() == Some(d)) {
+            return Err("`dock` is a surface of its own, so it needs its own name".into());
+        }
+    }
     let lock = match lock.as_deref() {
         None | Some("no") => false,
         Some("yes") => true,
@@ -270,16 +346,24 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
     if lock && (feed || reserves || !shows) {
         return Err("`lock = yes` draws the locked screen and is told of nothing else, so it cannot be with `feed`, `reserves` or `shows = no`".into());
     }
+    let ends = match ends.as_deref() {
+        None | Some("no") => false,
+        Some("yes") => true,
+        Some(e) => return Err(format!("`ends` must be `yes` or `no`, not `{e}`")),
+    };
+    if ends && !feed {
+        return Err("`ends = yes` is asked for on the feed, so it needs `feed = yes`".into());
+    }
     if let Some(m) = &menu {
         check_namespace("menu", m)?;
         if !shows {
             return Err("`menu` names a surface of the piece's, so it cannot be `shows = no`".into());
         }
-        if menu == launcher || menu == area {
-            return Err("`menu`, `launcher` and `area` are different surfaces, so they need different names".into());
+        if menu == launcher || menu == area || menu == switcher {
+            return Err("`menu`, `launcher`, `switcher` and `area` are different surfaces, so they need different names".into());
         }
     }
-    Ok(Some(Decl { order, argv, reserves, shows, feed, keys, awake, apps, restores, may_lock, launcher, area, menu, lock }))
+    Ok(Some(Decl { order, argv, reserves, zones, shows, feed, keys, awake, apps, restores, app_menus, may_lock, launcher, switcher, dock, area, questions, menu, lock, ends }))
 }
 
 /// The program, resolved and checked; the resolved path is what runs.
@@ -483,17 +567,32 @@ pub fn read(folders: &[PathBuf], strict: bool) -> Vec<ShellProc> {
     for name in one_with(|d| &mut d.restores, &mut list) {
         tracing::warn!("shell piece `{name}`: `restores = yes` refused, an earlier piece has it; it starts without");
     }
+    for name in one_with(|d| &mut d.app_menus, &mut list) {
+        tracing::warn!("shell piece `{name}`: `app_menus = yes` refused, an earlier piece has it; it starts without");
+    }
     for name in one_with(|d| &mut d.may_lock, &mut list) {
         tracing::warn!("shell piece `{name}`: `may_lock = yes` refused, an earlier piece has it; it starts without");
     }
     for name in one_with(|d| &mut d.launcher, &mut list) {
         tracing::warn!("shell piece `{name}`: `launcher` refused, an earlier piece has it; it starts without");
     }
+    for name in one_with(|d| &mut d.ends, &mut list) {
+        tracing::warn!("shell piece `{name}`: `ends = yes` refused, an earlier piece has it; it starts without");
+    }
     for name in one_with(|d| &mut d.menu, &mut list) {
         tracing::warn!("shell piece `{name}`: `menu` refused, an earlier piece has it; it starts without");
     }
+    for name in one_with(|d| &mut d.switcher, &mut list) {
+        tracing::warn!("shell piece `{name}`: `switcher` refused, an earlier piece has it; it starts without");
+    }
+    for name in one_with(|d| &mut d.dock, &mut list) {
+        tracing::warn!("shell piece `{name}`: `dock` refused, an earlier piece has it; it starts without");
+    }
     for name in one_with(|d| &mut d.area, &mut list) {
         tracing::warn!("shell piece `{name}`: `area` refused, an earlier piece has it; it starts without");
+    }
+    for name in one_with(|d| &mut d.questions, &mut list) {
+        tracing::warn!("shell piece `{name}`: `questions` refused, an earlier piece has it; it starts without");
     }
     // Without the lock it would lay its locked screen over the desktop.
     for refused in one_with(|d| &mut d.lock, &mut list) {
@@ -534,7 +633,7 @@ mod tests {
     }
 
     fn decl(order: u32, argv: &[&str]) -> Option<Decl> {
-        Some(Decl { order, argv: argv.iter().map(|a| a.to_string()).collect(), reserves: false, shows: true, feed: false, keys: false, awake: false, apps: false, restores: false, may_lock: false, launcher: None, area: None, menu: None, lock: false })
+        Some(Decl { order, argv: argv.iter().map(|a| a.to_string()).collect(), reserves: false, zones: Vec::new(), shows: true, feed: false, keys: false, awake: false, apps: false, restores: false, app_menus: false, may_lock: false, launcher: None, switcher: None, dock: None, area: None, questions: None, menu: None, lock: false, ends: false })
     }
 
     #[test]
@@ -588,6 +687,19 @@ mod tests {
         }
         assert_eq!(parse_text("command = /a\napps = yes\n").unwrap_err(), "`apps = yes` comes on the feed, so it needs `feed = yes`");
         assert_eq!(parse_text("command = /a\nfeed = yes\napps = yes\napps = yes\n").unwrap_err(), "line 4: `apps` given twice");
+    }
+
+    #[test]
+    fn app_menus_is_yes_or_no_and_needs_the_feed() {
+        let d = parse_text("command = /a\nfeed = yes\napp_menus = yes\n").unwrap().unwrap();
+        assert!(d.app_menus && d.feed && !d.apps && d.menu.is_none());
+        assert!(!parse_text("command = /a\nfeed = yes\napp_menus = no\n").unwrap().unwrap().app_menus);
+        assert!(!parse_text("command = /a\nfeed = yes\n").unwrap().unwrap().app_menus);
+        for bad in ["Yes", "true", ""] {
+            assert!(parse_text(&format!("command = /a\nfeed = yes\napp_menus = {bad}\n")).is_err(), "{bad}");
+        }
+        assert_eq!(parse_text("command = /a\napp_menus = yes\n").unwrap_err(), "`app_menus = yes` comes on the feed, so it needs `feed = yes`");
+        assert_eq!(parse_text("command = /a\nfeed = yes\napp_menus = yes\napp_menus = yes\n").unwrap_err(), "line 4: `app_menus` given twice");
     }
 
     #[test]
@@ -645,6 +757,24 @@ mod tests {
     }
 
     #[test]
+    fn dock_is_a_namespace_of_its_own_and_needs_the_feed() {
+        // T2390.
+        let d = parse_text("command = /a\nfeed = yes\ndock = com.example.Shell.dock\n").unwrap().unwrap();
+        assert_eq!((d.dock.as_deref(), d.switcher), (Some("com.example.Shell.dock"), None));
+        assert_eq!(parse_text("command = /a\nfeed = yes\n").unwrap().unwrap().dock, None);
+        for bad in ["", "a b", "a/b"] {
+            assert!(parse_text(&format!("command = /a\nfeed = yes\ndock = {bad}\n")).is_err(), "{bad}");
+        }
+        let needs = "`dock` names a surface of the piece's and is told on the feed, so it needs `feed = yes` and not `shows = no`";
+        assert_eq!(parse_text("command = /a\ndock = a\n").unwrap_err(), needs);
+        assert_eq!(parse_text("command = /a\nfeed = yes\nshows = no\ndock = a\n").unwrap_err(), needs);
+        for other in ["launcher", "switcher", "area", "questions", "menu"] {
+            assert_eq!(parse_text(&format!("command = /a\nfeed = yes\ndock = a\n{other} = a\n")).unwrap_err(), "`dock` is a surface of its own, so it needs its own name", "{other}");
+        }
+        assert_eq!(parse_text("command = /a\nfeed = yes\ndock = a\ndock = b\n").unwrap_err(), "line 4: `dock` given twice");
+    }
+
+    #[test]
     fn the_piece_of_the_locked_screen_is_told_of_nothing_else() {
         // T2218.
         assert!(parse_text("command = /a\nlock = yes\n").unwrap().unwrap().lock);
@@ -661,7 +791,7 @@ mod tests {
 
     #[test]
     fn only_the_first_piece_that_asks_has_the_keys() {
-        let keyed = |order| Decl { order, argv: vec!["/a".into()], reserves: false, shows: true, feed: true, keys: true, awake: order != 10, apps: order != 20, restores: order != 10, may_lock: order > 20, launcher: (order > 20).then(|| "a.b".into()), area: (order != 10).then(|| "a.c".into()), menu: None, lock: order > 10 };
+        let keyed = |order| Decl { order, argv: vec!["/a".into()], reserves: false, zones: Vec::new(), shows: true, feed: true, keys: true, awake: order != 10, apps: order != 20, restores: order != 10, app_menus: order != 20, may_lock: order > 20, launcher: (order > 20).then(|| "a.b".into()), switcher: None, dock: (order != 10).then(|| "a.d".into()), area: (order != 10).then(|| "a.c".into()), questions: None, menu: None, lock: order > 10, ends: false };
         let mut list = vec![(10, "bar".to_string(), keyed(10)), (20, "plain".to_string(), Decl { keys: false, ..keyed(20) }), (30, "late".to_string(), keyed(30)), (40, "later".to_string(), keyed(40))];
         assert_eq!(one_with(|d| &mut d.keys, &mut list), ["late", "later"]);
         assert_eq!(list.iter().map(|(_, _, d)| d.keys).collect::<Vec<_>>(), [true, false, false, false]);
@@ -674,6 +804,9 @@ mod tests {
         // T426: and the last session's.
         assert_eq!(one_with(|d| &mut d.restores, &mut list), ["late", "later"]);
         assert_eq!(list.iter().map(|(_, _, d)| d.restores).collect::<Vec<_>>(), [false, true, false, false]);
+        // T741: and the apps' menus.
+        assert_eq!(one_with(|d| &mut d.app_menus, &mut list), ["late", "later"]);
+        assert_eq!(list.iter().map(|(_, _, d)| d.app_menus).collect::<Vec<_>>(), [true, false, false, false]);
         // T1516: and who may lock.
         assert_eq!(one_with(|d| &mut d.may_lock, &mut list), ["later"]);
         assert_eq!(list.iter().map(|(_, _, d)| d.may_lock).collect::<Vec<_>>(), [false, false, true, false]);
@@ -683,6 +816,9 @@ mod tests {
         // T1731: and the desktop's area.
         assert_eq!(one_with(|d| &mut d.area, &mut list), ["late", "later"]);
         assert_eq!(list.iter().map(|(_, _, d)| d.area.is_some()).collect::<Vec<_>>(), [false, true, false, false]);
+        // T2390: and the dock.
+        assert_eq!(one_with(|d| &mut d.dock, &mut list), ["late", "later"]);
+        assert_eq!(list.iter().map(|(_, _, d)| d.dock.is_some()).collect::<Vec<_>>(), [false, true, false, false]);
         // T2218: and the locked screen.
         assert_eq!(one_with(|d| &mut d.lock, &mut list), ["late", "later"]);
         assert_eq!(list.iter().map(|(_, _, d)| d.lock).collect::<Vec<_>>(), [false, true, false, false]);
@@ -700,6 +836,22 @@ mod tests {
             assert!(parse_text(&format!("command = /a\nreserves = {bad}\n")).is_err(), "{bad}");
         }
         assert_eq!(parse_text("command = /a\nreserves = yes\nreserves = yes\n").unwrap_err(), "line 3: `reserves` given twice");
+    }
+
+    #[test]
+    fn zones_are_surfaces_of_a_piece_that_reserves() {
+        // T780.
+        let of = |value: &str| parse_text(&format!("command = /a\nreserves = yes\nzones = {value}\n")).map(|d| d.unwrap().zones);
+        assert_eq!(of("a.b.menu-bar").unwrap(), ["a.b.menu-bar"]);
+        assert_eq!(of("a.b.menu-bar \t a.b.dock").unwrap(), ["a.b.menu-bar", "a.b.dock"]);
+        assert!(parse_text("command = /a\nreserves = yes\n").unwrap().unwrap().zones.is_empty());
+        for bad in ["a.b/dock", "a.b.menu-bar, a.b.dock", "a".repeat(MAX_NAMESPACE + 1).as_str()] {
+            assert!(of(bad).unwrap_err().starts_with("`zones` must be a surface's namespace"), "{bad}");
+        }
+        assert_eq!(of("").unwrap_err(), "`zones` names no surface");
+        for without in ["", "reserves = no\n"] {
+            assert_eq!(parse_text(&format!("command = /a\n{without}zones = a.b\n")).unwrap_err(), "`zones` names the surfaces that keep space, so it needs `reserves = yes`");
+        }
     }
 
     #[test]

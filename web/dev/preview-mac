@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Opens a task's web preview (`preview: web <branch>: <route>`) in a dedicated Electron window
-# with an auto-closing Vite dev server (HMR) and live Task Thread panel on the right.
+# Opens a web or page preview in a dedicated Electron window with a live Task Thread.
+# Hosted pages load directly. Local previews own their Vite server for the window's lifetime.
 #
 #   web/dev/preview-mac --task ID [--background]
 #   web/dev/preview-mac --task ID --close
@@ -31,7 +31,7 @@ while (( $# )); do
     --tasks-dir) tasks_dir=${2:-}; shift 2 ;;
     --close) close=true; shift ;;
     --background) background=(--background); shift ;;
-    --headless-test) extra_electron+=(--headless-test); shift ;;
+    --headless-test|--headless-smoke) extra_electron+=("$1"); shift ;;
     --headless-hold-ms) extra_electron+=(--headless-hold-ms "${2:-0}"); shift 2 ;;
     -h|--help) sed -n 2,9p "$0"; exit 0 ;;
     *) die "unknown option $1" ;;
@@ -167,12 +167,23 @@ record_cmd sweep "$main/build/preview" || true
 # parsing of `preview: web <branch>: <route>` while T1651 is in flight.
 info=$(node - "$tool" "$tasks_dir" "$tid" "$app_src/lib.mjs" <<'NODE'
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 const [tool, tasksDir, tid, libPath] = process.argv.slice(2);
 const lib = await import(pathToFileURL(libPath).href);
 
 function emitAndValidate(obj) {
+  if (obj.kind === "page") {
+    const info = { title: obj.title || tid, branch: "@page", route: "/", pageLabel: obj.name };
+    try {
+      info.pageKey = lib.readPageTarget(tasksDir, tid).pageKey;
+    } catch (error) {
+      info.error = error.message;
+    }
+    process.stdout.write(JSON.stringify(info));
+    return;
+  }
   if (obj.kind !== "web") {
     process.stderr.write(`${tid}'s preview is not a web preview (kind: ${obj.kind || "unknown"})\n`);
     process.exit(1);
@@ -210,8 +221,12 @@ try {
     process.exit(1);
   }
   try {
-    const parsed = lib.parseTaskWebPreviewFile(taskFile);
-    emitAndValidate(parsed);
+    // A broken private URL can make --print fail before we get the page kind.
+    // Still record the failure and retire a window opened on a prior target.
+    const { fields } = lib.splitFrontMatter(readFileSync(taskFile, "utf8"));
+    const page = /^page (\S.*)$/.exec(fields.preview);
+    emitAndValidate(page ? { kind: "page", name: page[1], title: fields.title }
+                         : lib.parseTaskWebPreviewFile(taskFile));
   } catch (fallbackErr) {
     const msg = fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr);
     process.stderr.write(`${tid}: ${msg}\n`);
@@ -224,6 +239,12 @@ NODE
 branch=$(field "$info" branch)
 route=$(field "$info" route)
 title=$(field "$info" title)
+page_key=
+page_error=
+if [[ $branch == @page ]]; then
+  page_key=$(field "$info" pageKey)
+  page_error=$(field "$info" error)
+fi
 
 put_failed() {
   trap - ERR
@@ -236,7 +257,9 @@ trap 'put_failed "web preview launcher stopped unexpectedly"' ERR
 state=$(field "$status" state)
 pid=$(field "$status" pid)
 if record_cmd is-running "$status"; then
-  if [[ $(field "$status" branch) == "$branch" && ( -z $(field "$status" route) || $(field "$status" route) == "$route" ) ]]; then
+  if [[ $(field "$status" branch) == "$branch" &&
+        ( -z $(field "$status" route) || $(field "$status" route) == "$route" ) &&
+        ( $branch != @page || ( -n $page_key && $(field "$status" pageKey) == "$page_key" ) ) ]]; then
     case $state in
       open)
         if (( ${#extra_electron[@]} == 0 )); then
@@ -255,8 +278,12 @@ if record_cmd is-running "$status"; then
   stop_pid "$pid"
 fi
 
-# Locate the worktree that has <branch> checked out on this machine.
-wt=$(git -C "$main" worktree list --porcelain | python3 -c 'import sys
+wt=
+if [[ $branch == @page ]]; then
+  [[ -z $page_error ]] || put_failed "$page_error"
+else
+  # Locate the worktree that has <branch> checked out on this machine.
+  wt=$(git -C "$main" worktree list --porcelain | python3 -c 'import sys
 want = "branch refs/heads/" + sys.argv[1]
 path = None
 for line in sys.stdin.read().splitlines():
@@ -266,8 +293,9 @@ for line in sys.stdin.read().splitlines():
         print(path)
         break' "$branch")
 
-[[ -n $wt ]] || put_failed "no worktree on this machine has $branch checked out"
-[[ -f $wt/web/package.json ]] || put_failed "$branch has no web/package.json"
+  [[ -n $wt ]] || put_failed "no worktree on this machine has $branch checked out"
+  [[ -f $wt/web/package.json ]] || put_failed "$branch has no web/package.json"
+fi
 [[ -f $app_src/package.json && -f $app_src/package-lock.json ]] || put_failed "web/dev/preview-app lockfile is missing"
 
 # Ensure the shared Electron preview runtime is installed once inside <main>/build/web-preview-runtime.
@@ -308,7 +336,7 @@ if [[ ! -f $runtime/node_modules/electron/path.txt || ! -x $runtime/node_modules
 fi
 
 # Ensure <worktree>/web/node_modules is installed (using npm cache inside <main>/build/).
-if [[ ! -x $wt/web/node_modules/.bin/vite ]]; then
+if [[ $branch != @page && ! -x $wt/web/node_modules/.bin/vite ]]; then
   put_status building "$branch" "$route" "$$" "estimate=25"
   wt_lock=$main/build/preview/.web-npm-$(basename "$wt").lock
   lockf -s "$wt_lock" bash -euo pipefail -c '
@@ -350,12 +378,16 @@ electron_args=(
   --title "$title"
   --branch "$branch"
   --route "$route"
-  --worktree "$wt"
   --main "$main"
   --status "$status"
   --tasks-dir "$tasks_dir"
   --tool "$tool"
 )
+if [[ $branch == @page ]]; then
+  electron_args+=(--page-key "$page_key" --page-label "$(field "$info" pageLabel)")
+else
+  electron_args+=(--worktree "$wt")
+fi
 (( ${#background[@]} )) && electron_args+=("${background[@]}")
 (( ${#extra_electron[@]} )) && electron_args+=("${extra_electron[@]}")
 
@@ -363,30 +395,47 @@ nohup python3 -c 'import os, sys; os.setsid(); os.closerange(3, 256); os.execv(s
   "$electron_bin" "${electron_args[@]}" > "$log_file" 2>&1 < /dev/null &
 electron_pid=$!
 
-# Wait for Electron + Vite to reach `open` (or fail / exit early).
-opened=false
-for _ in $(seq 450); do
-  cur_state=$(field "$status" state)
-  cur_pid=$(field "$status" pid)
-  if [[ $cur_state == open && $cur_pid == "$electron_pid" ]]; then
-    opened=true
-    break
-  fi
-  if [[ $cur_state == failed ]]; then
+# Leave 60 seconds beyond Electron's two-minute Vite budget for the window.
+# Read each status once in a single process, even during a long cold start.
+startup=$(python3 - "$status" "$electron_pid" <<'PYTHON'
+import json, os, sys, time
+path, pid = sys.argv[1], int(sys.argv[2])
+deadline = time.monotonic() + 180
+while True:
+    try:
+        with open(path) as f:
+            record = json.load(f)
+    except (OSError, ValueError):
+        record = {}
+    state = record.get("state")
+    if state == "failed" or (state == "open" and record.get("pid") == pid):
+        print(state)
+        break
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        print("exited")
+        break
+    if time.monotonic() >= deadline:
+        print("timeout")
+        break
+    time.sleep(0.1)
+PYTHON
+)
+
+case $startup in
+  open) ;;
+  failed)
     trap - ERR
     reason=$(field "$status" reason)
     die "${reason:-web preview failed to start}"
-  fi
-  if ! alive "$electron_pid"; then
-    put_failed "preview window exited at start (build/preview/$tid/preview.log)"
-  fi
-  sleep 0.1
-done
-
-if ! $opened; then
-  stop_pid "$electron_pid"
-  put_failed "timed out waiting for web preview to open (build/preview/$tid/preview.log)"
-fi
+    ;;
+  exited) put_failed "preview window exited at start (build/preview/$tid/preview.log)" ;;
+  *)
+    stop_pid "$electron_pid"
+    put_failed "timed out waiting for web preview to open (build/preview/$tid/preview.log)"
+    ;;
+esac
 
 trap - ERR
 

@@ -2,10 +2,10 @@
 id: T2143
 title: Apps: what an app with the network right reaches on this computer itself
 status: in-progress
-owner: t1983-proc-list
+owner: t2143-app-network
 area: os
 created: 2026-12-27
-updated: 2026-12-28T10:19Z
+updated: 2026-12-28T14:38Z
 parent: T1940
 ---
 
@@ -94,3 +94,29 @@ Lean: 1
   - The network gets two layers in place of one, so that an app keeps its person's number and has no right over the network.
   - Next: the first piece in an image, and Podman in the same network.
 - 2026-12-28T10:19Z Pieces 1 and 2 are on base/app-network (3b839d09e), pushed with G35. The second trial with a real app, the file chooser included, passed on the build machine.
+- 2026-12-28T11:00Z The first run of G35 was red: the holder was not enabled at sign-in. Fixed (c4bc7d52e); a second run is under way with G35, G28 and S1.
+- 2026-12-28T11:26Z Second run: G28 and S1 passed; G35 red only on the name of the interface inside, which followed the computer's. Fixed (8cb48fe7f), third run under way.
+- 2026-12-28T11:57Z G35 passed on the x86_64 image (8cb48fe7f). G28 and S1 passed on the commit before. Ready for the two outside readers; a full run is still needed before a merge.
+- 2026-12-28T11:59Z The network of their own for each person's apps works on the image: the test of it passed, also with no network at the start and with IPv6 alone. The code is read by the coordinator and is with both outside readers.
+  - A simpler lock than designed is accepted: the helper cannot use the way to this computer's own addresses at all, and looks at each start that this holds.
+- 2026-12-28T12:14Z Two outside readers have read the network for each person's apps. One round of repairs:
+  - The part that holds the network can end and come back without running apps losing it.
+  - More room for name lookups, limits for the helper, and addresses inside that do not collide with a home or office network.
+  - The test asks more: one app that keeps running while the network comes and goes, and the same from inside a container.
+- 2026-12-28T12:46Z The repairs from the two readings are written and committed on the branch, not pushed. The session restarts: a handoff is in the build folder.
+- 2026-12-28T12:57Z Taken up again after the session change: the crate is built and tested first, then the size of the network's packets is measured again on a quiet machine.
+- 2026-12-28T13:09Z assigned: t2143-app-network
+- 2026-12-28T13:11Z The source checks pass on the repairs (36 passed, 3 need Linux), the units and the element lists among them.
+  - Waiting since 12:56Z for the shared build machine, which is busy and short of memory: the crate's build and tests are in its queue, and two trials are written and queued behind them.
+  - The first trial says what a larger packet inside breaks, the second what an app finds on a home network through the helper.
+- 2026-12-28T14:03Z The repairs build without a warning and their tests pass.
+  - Measured again on a quiet machine, three times each: with packets of 1500 bytes inside, a download ran at about a fifth of the speed it has with the largest size (65520), and an upload at 13 to 28 MiB/s against 238 or more.
+  - Nothing was seen that works with 1500 and fails with the largest. The other way round there is: a datagram over 1472 bytes never arrived with 1500, and arrives with 65520. So the largest is taken, and G35 gets a check for it.
+  - What an app finds on a home network through the helper is measured too, with nine ways that programs use. The table goes to the coordinator.
+- 2026-12-28T14:15Z Correction to the entry before: an upload with the largest size is not always 238 MiB/s or more. Eight more tries of two seconds each gave 64 to 923 (middle 130), and 23 to 49 with 1500 (middle 25). Without the helper it was 1469 or more.
+  - The largest size stays the better one. But uploads through the helper wait at every size while the processor is idle, so something else holds them back. It is measured next on a line of ordinary speed and delay, where it may or may not be felt.
+- 2026-12-28T14:35Z Over a line of 1 Gbit/s the largest packet size costs nothing: up and down fill the line, near and far, as without the helper. With 1500 an upload got 8 to 48 MiB/s of about 108.
+  - The holder and the helper were tried again as real units on the code as it is now: ping, IPv6, a datagram of 9000 bytes, and the same network after the holder was killed. Nothing of the computer was reached.
+  - All is in local commits, not pushed. The diff goes to the coordinator for reading. G35 in its new form has not run yet.
+- 2026-12-28T14:37Z Read by the coordinator and pushed: cd76721c2, run 52316840974 (the image and G35 in its new form). Both outside readings go beside it; the code stays as it is meanwhile.
+- 2026-12-28T14:38Z The coordinator, after reading: this piece does not land on main before the relay that finds devices at home (T2333), or before the owner has said that it may. Finding a TV, a printer or a game at home would stop working until then, and a person notices that.

@@ -1,0 +1,39 @@
+---
+id: T2382
+title: Files — Edit the selected name in IconGrid and List
+status: in-progress
+owner: t2382-name-edit
+area: kit
+created: 2026-12-28
+updated: 2026-12-28T16:01Z
+parent: T775
+---
+
+## Goal
+
+Files can edit a selected name in Table today (T634). In Large Icons or a column, select Lake.jpg and press Return. The field should open on that name and let the person change it without leaving the view.
+
+IconGrid at d5282ec21 and the current List have no way to give a row or tile the editor that Table accepts. Keep extension handling, conflicts and writes with Files. Kit owns the field, selection, focus and scrolling.
+
+## Done when
+
+- [ ] Give Apps a supported way to edit one name in IconGrid and List. Show an error beside the same item and select the requested part of the name.
+- [ ] Check Return, Escape, focus after a rename and the edited item moving or disappearing. Keep other users of both controls unchanged.
+
+## Log
+
+- 2026-12-28T13:01Z The interface is settled, and Apps has it: `edit?: ItemEdit` on IconGrid and List.
+  - It is the table's `TableEdit` with `item` in the place of `row` and `column`. All else keeps its name and its meaning.
+  - T777 lands first. The look of the field under a large icon is shown to the owner before the checks.
+- 2026-12-28T13:02Z assigned: t777-icon-grid
+- 2026-12-28T14:15Z Begun, on a branch of its own on top of T777 (kit/t2382-item-edit). The field and its behavior are the table's (cellField.tsx, reactRow); the grid's look goes to the coordinator as a picture first.
+- 2026-12-28T14:40Z Built on kit/t2382-item-edit (head 4877c4a05, on top of T777's da25d67b1): edit?: ItemEdit on IconGrid and List, and a canvas entry, "Icon grid: a name being edited" (one to try, and open, refused, long name and list row held still).
+  - The look is with the coordinator before the owner sees it. Types clean, node tests 217/0, picture checks pass. Not driven live yet, and no behavior checks: those follow the owner's word on the look.
+- 2026-12-28T14:40Z Next, for whoever goes on: after the owner's word on the look, a behavior part for editing in the grid and the list (Return, Escape, focus after, the item moving or gone, the width changing mid-edit, a press elsewhere, refused name), each rule seen red once; then tell Apps. The worktree is build/worktrees/t777-main.
+- 2026-12-28T14:41Z assigned: t2382-name-edit
+- 2026-12-28T14:41Z Kit coordinator: the picture is right to go on with (the field in the name's place, the error under it, the row in a list). It ships as it is and the owner can judge the look later. t2382-name-edit takes it from here: driven live, its behavior checks, then the 64th build.
+- 2026-12-28T14:41Z started
+- 2026-12-28T14:42Z Merged main (with the 62nd build) into kit/t2382-item-edit: main's content, with this task's own change on top; in List the row gained main's sidebar form in the one function that draws it. Component types clean, node tests 237/0.
+- 2026-12-28T14:45Z Wrote the behavior part item-edit (grid, list and a sidebar's list under our compositor) and its app; 51202ca40. First hosted run of it with the table's, lists', grid's and sidebar's parts: gh-52318414642.
+- 2026-12-28T15:34Z Found: a show of a row React draws did nothing (its slot is keyed by the element, not the record), so an edit of an item out of view opened no field, in the grid, the list and the table. Fixed in kit/crates/backend-rune (a07f9bdcc); checks added for it, for moving keys in the field, for the reason just out of view and a removal while away. Runs: gh-52327196319 (all parts, clippy) and gh-52327224469 (faults).
+- 2026-12-28T16:01Z The show repair brings the row into view; the field then had no focus (the table too): fixed by focusing once shown (d74596e8d), main's 63rd content merged (8f2aa4d65). Runs on this head: gh-52331923304 (all parts, clippy), gh-52331886274 (without the Rust repair), gh-52331950652 and gh-52331983447 (faults).

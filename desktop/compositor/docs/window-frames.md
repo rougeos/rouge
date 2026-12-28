@@ -226,10 +226,9 @@ machine with stage (ii).
   for that one, the others come in, and a late picture is used when it comes.
 - **The compositor asks** with the event `paint(serial, kind, scale, appearance, args)`. `scale` is
   in 120ths. `appearance` is light or dark. `kind` is one of:
-  - `bar` (the start, middle and end of the title bar, with active or inactive);
   - `button` (close, minimize or zoom, in the normal, hover, pressed or inactive state);
   - `shadow` (active or inactive: one picture with its nine-slice insets);
-  - `corner_mask` (the radius);
+  - `rim` (the radius: one picture, a nine-slice as the shadow's);
   - `title` (the text, the widest it may be, active or inactive);
   - `cursor` (a name, and a frame number for an animated one).
 - **The painter answers** with `piece(serial, wl_buffer, insets, hotspot)` or `failed(serial,
@@ -239,9 +238,9 @@ machine with stage (ii).
 - **Bounds.** A piece has a fixed largest size for its kind (a title 2048 by 256 pixels, a shadow
   512 a side: the design's reach of 59 points at scale 2 around the corners of any radius a window may declare; T329, T155, T622), and the right size for its request. Only so many requests are outstanding at once.
   Late answers are not waited for: the compositor never waits on the painter.
-- **Before the first piece, and with no painter:** the compositor draws a fallback made in code: a
-  plain bar in one color, three plain discs for the buttons, no title, square corners and a plain
-  shadow (T329: also when a shadow piece is refused). Hit-testing, moves and buttons work the same with it. The pointer is the built-in arrow.
+- **Before the first piece, and with no painter:** the compositor draws a fallback made in code:
+  three plain discs for the buttons, no title, a plain
+  shadow (T329: also when a shadow piece is refused) and the light line on the edge (T828). Hit-testing, moves and buttons work the same with it. The pointer is the built-in arrow.
   When the painter dies, every piece already copied stays: only new or changed titles wait for its
   restart.
 
@@ -345,16 +344,36 @@ The check's bounds are 5 ms (pixman) and 16.7 ms (GLES on llvmpipe).
 In `src/decorations.rs`, with the painter's pieces (the README, "Server frames", says how it behaves;
 the check's `server_frames` step proves it on both renderers).
 
-- **Geometry.** The client's surface is the content and the space places the content; the bar is 28
+- **Geometry.** The client's surface is the content and the space places the content; the bar is 32
   points above it, outside the client's geometry, so every number the protocol and the client see
   is the content's. A new window is placed with its whole frame on the output; maximized, the
   content fills the usable area less the bar; the place and size saved before zooming are the
   content's.
-- **Pieces.** Bar start and end 12 points wide, the middle asked at 32 and stretched, buttons 14
-  points at 8, 28 and 48 points from the left, and the title centered in the window while it fits
-  between 72 points from each end, else moved toward the end, and cut only 12 points before it (its
-  piece is that room, from 72 to 12 before the end, asked at that width, so a resize asks for a new
-  one; at most the kind's bound of 2048 pixels, the title still centered then). Each window keeps its own copy of each piece it draws. **No title text without the
+- **The bar's ground** (T828) is our own windows' material: what the bar is behind its buttons and
+  its title is drawn by the compositor, by the code that draws the material of a window of ours
+  (`src/blur.rs`, `src/fill.rs`), so there is one of it and not a copy. The painter has no piece for it.
+  - Its color is the design's `--color-material` over the blur, tinted by the wallpaper as every
+    material is, in the appearance the window says it is drawn in. Four numbers in `src/fill.rs`
+    (`bar_tones`), which a plain test holds equal to `kit/design/theme.css`.
+  - In a frame that draws no blur there it is the opaque `--color-chrome`: the blur off, failing,
+    or given to others. The desktop never shows through a bar sharp.
+  - Bars take part last, after every app's own material (`src/schedule.rs`): past the 32 a frame
+    blurs, it is a bar that goes without.
+  - It is in front of the app's surfaces, so no app paints over it, and its blur leaves out all that
+    is the window's: the surfaces and the shadow.
+  - It is cut by the whole frame's rounded outline. It is the same with the keyboard and without.
+  - At rest it is one kept picture: nothing is blurred until something behind the bar changes.
+  - A window that opens or closes takes its bar and its line along (T1116): both are parts of its
+    moving picture, the bar with the color it was last drawn with (`fill.rs`, `Cache::as_drawn`).
+- **Measures** (T828). One table at the top of `src/decorations.rs`, the one of our own window
+  frame's short title bar (`kit/packages/components/src/window-context.ts`); a plain test holds the
+  two equal. The bar is 32 points high. Its lights are 12 wide and 20 apart, the first one's center
+  16 from the bar's start and its top. The pieces and what is made in code without a painter are
+  placed by the same table, and so are the lights of a window that draws its own bar.
+- **Pieces.** A button's is 14 points, its light in the middle. The title is centered in the window
+  while it fits between 74 points from each end, else moved toward the end, and cut only 10 points
+  before it (its piece is that room, from 74 to 10 before the end, asked at that width, so a resize
+  asks for a new one; at most the kind's bound of 2048 pixels, the title still centered then). Each window keeps its own copy of each piece it draws. **No title text without the
   painter**: the title has no fallback and the compositor draws no text, which is accepted until
   the real painter exists.
 - **Hit-testing** is the compositor's: windows front to back; in a window, its popups, its buttons,
@@ -374,12 +393,17 @@ the check's `server_frames` step proves it on both renderers).
   is the owner's open question. Window shade (in the plan above) is not built either.
 - **Shadow and corners.** For a frame the compositor draws the radius is ours: `FRAME_RADIUS`, 18
   points (the design's window radius, `rounded-window`; 10 until T450), in `src/decorations.rs`; a painter's set may carry it later.
-  The shadow goes around bar and content together; the bar's start and end pieces have their top
-  corner cut through the corner mask when they are copied for the window, and the content's bottom
-  corners are cut as in (ii). Maximized: square, no shadow.
-- **The fallback** is paler on an inactive window (bar f0 against d8, discs c0 against 80), so
-  that the window with the keyboard shows with no painter. On a window that says it is dark it is
-  dark (T812): bar 38, inactive 26; discs 90, inactive 48.
+  The shadow goes around bar and content together; the bar's ground is cut at the top corners, and
+  the content at the bottom ones as in (ii). Maximized: square, no shadow.
+- **The light line just inside the edge** (T828) is one ring around bar and content together, in front
+  of both: the painter's `rim`, a nine-slice placed by the shadow's code. Until then each piece of the bar
+  had its part of a square line, which the round cut took away at both corners, and there was none
+  beside the content. It is one color with the keyboard and without. None on a maximized window, nor on one
+  that draws its own header, which draws its own line. An edge of a nine-slice is only as deep as it
+  has something in it, so a ring costs four strips one line deep and four corners.
+- **The fallback**'s discs are paler on an inactive window (c0 against 80), so that the window with
+  the keyboard shows with no painter. On a window that says it is dark they are 90, inactive 48
+  (T812).
 - **Not yet**: the hover look (the protocol has it), the title's appearance (light only, as the
   rest).
 
@@ -789,7 +813,7 @@ button held, a press on a stuck window moves neither kind (S8).
 
 ### Open points
 
-- **An event giving the controls' block's size.** In version 1 the block (54 by 14 points) is the
+- **An event giving the controls' block's size.** In version 1 the block (52 by 12 points) is the
   compositor's and the client takes its size from its own theme, the numbers the painter draws
   with. A later version may tell it.
 - **The reserved key to leave fullscreen** (T263, above) comes with the shortcuts.

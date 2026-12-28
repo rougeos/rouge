@@ -16,15 +16,15 @@ The engine is a program of its own ([below](#the-engine-in-a-program-of-its-own)
 React            <WebView src=…>  (packages/web/src/webView.tsx)
                    └─ <surface source=NAME>  an element of ours, plus calls to the engine
 node-host        webOpen / webHear / webNavigate / webCommand / webClose  (crates/node-host/src/web.rs,
-                   feature `web`; chooses the engine)
+                   feature `web`; says where the engine's program is)
 core             Kind::Surface, prop `source`  (protocol: "surface")
                  kit_core::surface: SurfaceHost (a surface to be had), SurfaceHold (what the
                    producer that has it may do to it) and SurfaceClient (what the surface
                    reports back: size and input)
-kit-web          WebEngine, WebView, WebEvent: the engine interface, naming no engine
+kit-web          Engine and View, and the line to the engine's program; names no engine
 backend-rune     the surface element on Rune's NativeSurface (crates/backend-rune/src/surface.rs)
-kit-web-cef      the engine over the Embedded Framework (crates/web-cef): the only crate that
-                   names it; replaced by our own embedding later
+kit-web-cef      the engine's program over the Embedded Framework (crates/web-cef): the only
+                   crate that names it; replaced by our own embedding later
 ```
 
 Nothing of the Embedded Framework appears outside `crates/web-cef`, and nothing of Rune
@@ -73,7 +73,7 @@ thin margin that lasts a few frames.
 engine renders `points × scale` pixels, and at least one to the point. A surface that takes another's
 place in a box that keeps its size (an element given another `source`, or a new element with the `testID`
 of the one it replaces, as tabs are) is told that size too, once, by the layout that first shows it. On Linux
-the engine takes our scale only with one of its features off (`web-cef/src/lib.rs`); `web-probe scales` is
+the engine takes our scale only with one of its features off (`web-cef/src/main.rs`); `web-probe scales` is
 the check that tells if a later engine drops that name.
 
 **Input.** The element takes pointer (move, leave, buttons with click counts, the secondary
@@ -82,7 +82,29 @@ they type) and focus, and hands them to the producer through `SurfaceClient::inp
 drawing thread. Our scrolling physics are not applied: wheel deltas go to the page, which
 scrolls itself. Tab is the page's while it has focus; when the page gives focus up
 (`focus_next`), focus moves to our next or previous element, unless it is somewhere else by then. The page's
-cursor is shown over the element. The caret rectangle for input methods is placed where the page says, within the element.
+cursor is shown over the element.
+
+**Input methods** (accents, Japanese, Chinese, a panel of emoji). The engine tells the app where text goes in the
+page, or that it goes nowhere, and whether the field is a password's. While it goes somewhere and the view has the
+keyboard, the page gets what an input method makes: the text that is being composed, with its parts and the one that
+is chosen (`Input::Compose`), and the text that is written (`Input::Commit`).
+
+- The method's list is at the field's lower left corner until the first letter, and at the text from then on. In a
+  page that is one large editor that corner is far from the text. A field whose place is not found has its list in the
+  view's lower left corner: one in a frame of another site, when more than one frame has that frame's address, or the
+  document around it has more than 50,000 nodes.
+- A password's field has no input method. On Linux the desktop is told that it is one; on macOS there is no method
+  while such a field has the focus, and a dead key there waits for T1979. A field that was a password's once stays one
+  until the focus moves, and one whose kind is not known has no method.
+- Only the frame that the browser itself knows to have the keyboard counts. What it says of its field is asked at each
+  letter and whenever the selection changes (`crates/web/src/focus.rs`), and only ever makes this stricter. A page
+  that turns a field into a password's with no input at all is seen at the next letter, which has then gone to the
+  method. A page that does not answer costs no key.
+
+The press that brings a window forward does nothing in the page, with either button (D213; on macOS a right press brings
+no window forward and reaches the page): the producer hears no
+press, drag or release of it, and the next press is the first of its run. The pointer's place and the wheel reach a
+page in a window behind as before.
 
 **Whose the pixels are.** A producer that lends a frame for longer than the call gives a `Lent`
 with it (`present(layer, frame, lent)`). It is dropped when nothing reads the pixels any more: after
@@ -101,10 +123,10 @@ What `<WebView>` uses.
 | `crates/web/src/program.rs` | how the engine's program is started and ended, on both |
 | `crates/web/src/engine.rs` | the framework's side: `Engine`, one an app, and `View` |
 | `crates/web/src/serve.rs` | the engine's side, as far as it is the same for every engine |
-| `crates/web-cef/src/program.rs` | `kit-web-engine`, the program over the Embedded Framework |
+| `crates/web-cef` | `kit-web-engine`, the program over the Embedded Framework |
 | `crates/web/src/bin/kit-web-stand-in.rs` | an engine without a browser, for the checks (`crates/web/tests/engine.rs`) |
 
-On two real machines a page moves as evenly as with the engine in the app's process, or more so, and a key
+On two real machines a page moves as evenly as it did with the engine in the app's process, or more so, and a key
 press costs a little more, far less than the time of one picture. Why a key does and a pointer's move does
 not is not known.
 
@@ -329,44 +351,41 @@ The part `web-view` checks all of this with real input (`packages/web/test/web_v
 
 ## Threads and processes
 
-- Chromium's own processes: GPU, network, storage, one renderer per site, utilities. They are
-  started from `kit-web-helper`, an executable of ours (`crates/web-cef/src/bin/helper.rs`).
-- Our process: the Embedded Framework's UI thread is our main thread on macOS, which is also
-  Rune's drawing thread. Its message loop is run from there (`external_message_pump`): the
-  framework asks for work after a delay, and the work is queued on the main dispatch queue, so it
-  runs from the main run loop between the window toolkit's events, never inside its event
-  handler (running it there re-enters winit, which panics, and stalls drawing). Elsewhere a timer
-  thread posts the work to the drawing thread (`EngineConfig::post_ui`).
-- Frames arrive on the UI thread (`OnAcceleratedPaint`) and are handed to the surface there.
-  On macOS the IOSurface is kept, not copied: we retain it and mark it in use
+- Chromium's own processes: GPU, network, storage, one renderer per site, utilities. Each is
+  `kit-web-engine` again, started with switches that say which.
+- The engine's program runs Chromium's message loop on its first thread. All that comes over the
+  line is done there, and what Chromium draws, says and asks for is sent from there.
+- The app hears the line on a thread of its own and hands each picture to its surface there. On
+  macOS the IOSurface is kept, not copied: we retain it and mark it in use
   (`IOSurfaceIncrementUseCount`) until the renderer releases the frame. Chromium does not
   always wait for that mark: now and then it hands over a buffer we still hold an earlier frame
   on. Such a frame is copied (one GPU blit into a pool of our own) instead of kept.
   `KIT_SURFACE_COPY=1` copies every frame, for comparison.
-- Navigation, history and scripts can be called from any thread (JavaScript's); they are posted
-  to the UI thread.
+- Navigation, history and scripts can be called from any thread (JavaScript's).
 
 ## Running it
 
 ```sh
 crates/web-cef/fetch.sh               # the pinned distribution, checked, into build/cef
 export CEF_PATH=…/cef_binary_…        # printed by fetch.sh; read when building
-cargo build --release -p kit-web-cef -p web-probe --bins
-export KIT_CEF_DIR=$CEF_PATH/Release KIT_WEB_HELPER=target/release/kit-web-helper
+cargo build --release -p kit-web-cef -p web-probe
+cp target/release/kit-web-engine "$CEF_PATH/Release/"     # it finds the engine's files beside itself
+export KIT_WEB_ENGINE=$CEF_PATH/Release/kit-web-engine    # how an app finds the engine's program
 target/release/web-probe show         # the browser-like scene; `measure` runs the measurements
 ```
 
-The React demo (`apps/web-demo`) needs the native module built with `--features web`.
+The probe itself needs no engine to be built. The React demo (`apps/web-demo`) needs the native module built
+with `--features web`.
 Building the Embedded Framework's wrapper library needs CMake and Ninja.
 
 On Linux, under our compositor with no screen: `python3 -I tests/tools/web-probe/run-linux.py check`
 (its first lines say how; `scales` in place of `check` looks at the pictures and the input at every screen
-scale). The distribution's `Release` and `Resources` folders must be laid into one, which `CEF_PATH` and
-`KIT_CEF_DIR` then both name.
+scale). The distribution's `Release` and `Resources` folders must be laid into one, with the engine's program
+in it, and `CEF_PATH` names that one.
 
 ### Running it on macOS
 
-The demo with the engine in its own program, from `kit/`, after `npm ci` and with the Node we ship first on `PATH`
+The demo, from `kit/`, after `npm ci` and with the Node we ship first on `PATH`
 (`tests/ci/node-mac DIR` fetches it in a workflow's job):
 
 ```sh
@@ -397,11 +416,6 @@ An address and a title come before the page's first picture, by some seconds at 
 machine. A check that takes a picture waits for the picture: the demo writes "first frame … ms" beside the title.
 `snapshot` has the pages in it, and so has a picture of the window (`packages/components/test/macpicture.swift`).
 
-A process that hosts the engine itself, as an app did before the engine had its own program, must not be signed
-with the hardened runtime by another team: under the official Node binary (signed that way) Chromium aborts in a
-background thread about a second after start, with no message; under a copy of the same binary signed ad hoc it
-runs. An app whose engine is a program of its own runs under the official binary as it is.
-
 ## Linux: what a test on real hardware must check
 
 - Does the engine deliver `OnAcceleratedPaint` with dmabuf planes (`shared_texture_enabled`)
@@ -426,7 +440,7 @@ runs. An app whose engine is a program of its own runs under the official binary
 - **Accessibility.** The page's accessibility tree is not delivered to ours.
 - **Drag and drop, context menus, file choosers, dialogs (`alert`), permissions, downloads,
   new windows** (one that a person's press opens is the same view's next page for now).
-- **Input methods.** The engine takes composed and committed text (`web-probe states`), but the app's surface element
-  sends neither yet: only keys (T2303).
+- **Input methods.** Text that is written already is not taken back to be composed again (T2303). A script in a page
+  sees the composition and the input, and no key press for them, where a browser tells it of one.
 - **Frame pacing.** The engine draws at the rate we set (60 by default), not in step with our
   display; external begin frames would tie the two.

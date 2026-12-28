@@ -19,7 +19,7 @@
     rouge-update status [--json]    what runs, what is staged, what is kept to
                                     go back to, what is set aside
     rouge-update self-test
-    rouge-update boot check|fallback|clear
+    rouge-update boot check|fallback|clear|good
                                     for the system's own units only (see "A
                                     version on trial" below)
     rouge-update keys               for rouge-update-keys.service only (see
@@ -1023,6 +1023,43 @@ def on_trial(efivars=None, complete=None):
     return not (complete or (lambda: unit_active("systemd-bless-boot.service")))()
 
 
+COUNTED = re.compile(r"(?P<stem>.+)\+(?P<left>[0-9]+)(?:-(?P<done>[0-9]+))?(?P<suffix>(?:\.[^+]*)?)")
+
+
+def boot_good(efivars=None, esp=None, sync=None):
+    """`boot good`: the counter off the entry this start was counted by, so
+    that the loader takes it for good. In place of `systemd-bless-boot good`
+    (systemd 261), which syncs the folder before the file system: on FAT that
+    puts the new name on the disk with an empty file, and a cut right then
+    leaves an entry that the loader passes over and bootc cannot read. The
+    same renames; only the order of what follows differs (sync_folder)."""
+    path = efivar("LoaderBootCountPath", efivars)
+    if path is None:
+        raise Stop(1, "rouge-update: the boot loader did not count this start")
+    parts = [x for x in path.replace("\\", "/").split("/") if x]
+    m = COUNTED.fullmatch(parts[-1]) if parts and ".." not in parts else None
+    if not m:
+        raise Stop(1, f"rouge-update: the counted boot entry's name is not understood: {path[:TEXT_MAX]}")
+    folder = os.path.join(esp or esp_path(), *parts[:-1])
+    good = os.path.join(folder, m["stem"] + m["suffix"])
+    bad = os.path.join(folder, f"{m['stem']}+0-{m['done'] or 0}{m['suffix']}")
+    # Opened before the rename: syncfs tells an error from then on.
+    fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    try:
+        # The counted name, or the one it has where it was marked bad meanwhile.
+        source = next((n for n in (os.path.join(folder, parts[-1]), bad) if os.path.lexists(n)), None)
+        if os.path.lexists(good):
+            print("rouge-update: this start was marked good before", flush=True)
+        elif source is None:
+            raise Stop(1, f"rouge-update: the counted boot entry is not there: {path[:TEXT_MAX]}")
+        else:
+            os.rename(source, good)
+        (sync or sync_folder)(fd)
+    finally:
+        os.close(fd)
+    print("rouge-update: this start is marked good", flush=True)
+
+
 def say(level, message):
     """A line of a unit at start: to the journal, and to the kernel's log, so
     that it shows on the console."""
@@ -1976,16 +2013,6 @@ def variant(path=None):
     return None
 
 
-def version_tag(version, variant_id):
-    """The tag a published VERSION has for this machine's images. A hardware
-    variant's development images are in the same package under tags of its own
-    (VARIANT_ID test-NAME: NAME-VERSION); REPOSITORY:VERSION is the generic
-    one, which its computers must not take (task T1877)."""
-    if isinstance(variant_id, str) and variant_id.startswith("test-"):
-        return f"{variant_id[len('test-'):]}-{version}"
-    return version
-
-
 def versions_first(new, running):
     """The versions the target's list has this machine install before it,
     oldest first; ValueError when the list is not one. A target without a
@@ -2022,8 +2049,7 @@ def step_between(c):
                           f"Nothing was changed.")
         if transport != "registry":
             raise missing
-        tag = version_tag(version, c.get("variant") or variant())
-        s = dict(c, target=(transport, f"{repository(name)}:{tag}"))
+        s = dict(c, target=(transport, f"{repository(name)}:{version}"))
         try:
             step_target(s)
         except Stop as e:
@@ -3201,7 +3227,7 @@ def parse_args(args):
         return "keys", None
     if args == ["self-test"]:
         return "self-test", None
-    if len(args) == 2 and args[0] == "boot" and args[1] in ("check", "fallback", "clear"):
+    if len(args) == 2 and args[0] == "boot" and args[1] in ("check", "fallback", "clear", "good"):
         return "boot", args[1]
     if not args:
         return "update", None
@@ -5673,11 +5699,10 @@ def self_test_between(check):
                   lambda: s is not None and s.code == 1 and str(s) == said and "then" not in c)
     check("T1489: what was read says why another variant is refused",
           lambda: "'apple'" in run_it(V[10], newest, {V[20]: image(V[20], variant="apple")})[0]["said"])
-    mac = {f"apple-{V[20]}": image(V[20], variant="test-apple"), V[20]: stone}
+    mac = {V[20]: image(V[20], variant="test-apple")}
     c, s = run_it(V[10], image(V[30], V[20], variant="test-apple"), mac, variant_id="test-apple")
-    check("T1877: a variant's computer finds the listed version under the variant's own tag",
-          lambda: s is None and taken(c) == V[20] and f"docker://r.example:5000/os:apple-{V[20]}" in c["asked"]
-          and f"docker://r.example:5000/os:{V[20]}" not in c["asked"])
+    check("T1877: a variant's computer finds the listed version beside the name it follows",
+          lambda: s is None and taken(c) == V[20] and f"docker://r.example:5000/os:{V[20]}" in c["asked"])
     for bad in ("x", f"{V[20]},{V[10]}", V[30], V[40], ""):
         c, s = run_it(V[10], image(V[30], bad), tag)
         if bad:
@@ -5893,6 +5918,39 @@ def self_test_points(check):
               or calls == ["syncfs", "fsync"])
     finally:
         os.fsync = was
+
+    # -- marked good (boot good) --
+    with tempfile.TemporaryDirectory() as d:
+        vars_, entries = os.path.join(d, "vars"), os.path.join(d, "loader", "entries")
+        os.mkdir(vars_)
+        os.makedirs(entries)
+
+        def marked(counted_as, there, synced=None):
+            """(the names left, what was synced or the refusal)."""
+            for n in os.listdir(entries):
+                os.unlink(os.path.join(entries, n))
+            for n in there:
+                with open(os.path.join(entries, n), "w") as f:
+                    f.write(n)
+            with open(os.path.join(vars_, f"LoaderBootCountPath-{LOADER_GUID}"), "wb") as f:
+                f.write(b"\x07\0\0\0" + (f"\\loader\\entries\\{counted_as}\0").encode("utf-16-le"))
+            seen = []
+            try:
+                boot_good(vars_, d, lambda fd: seen.append(sorted(os.listdir(entries))))
+            except Stop as e:
+                return sorted(os.listdir(entries)), e.code
+            return sorted(os.listdir(entries)), seen
+
+        for what, counted_as, there, want in (
+                ("the counter goes, and the sync comes after the rename", "a-1+2-1.conf", ["a-0.conf", "a-1+2-1.conf"],
+                 (["a-0.conf", "a-1.conf"], [["a-0.conf", "a-1.conf"]])),
+                ("one that was marked bad meanwhile", "a+2-1.conf", ["a+0-1.conf"], (["a.conf"], [["a.conf"]])),
+                ("one marked good before", "a+2-1.conf", ["a.conf"], (["a.conf"], [["a.conf"]])),
+                ("a good one is never written over", "a+2-1.conf", ["a+2-1.conf", "a.conf"],
+                 (["a+2-1.conf", "a.conf"], [["a+2-1.conf", "a.conf"]])),
+                ("no entry: refused", "a+2-1.conf", ["b.conf"], (["b.conf"], 1)),
+                ("a name with no counter: refused", "a.conf", ["a.conf"], (["a.conf"], 1))):
+            check(f"good: {what}", lambda c=counted_as, t=there, w=want: marked(c, t) == w)
 
     # -- a staged entry that cannot be read --
     for what, text, marked, gone in (("an empty one", "", False, True), ("half of one", "title x\nversion 1\n", False, True),
@@ -6213,6 +6271,9 @@ def main():
             return 0
         if what == "boot" and arg == "clear":
             boot_clear()
+            return 0
+        if what == "boot" and arg == "good":
+            boot_good()
             return 0
         if what == "then":
             return run_then()

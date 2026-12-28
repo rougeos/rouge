@@ -18,7 +18,7 @@
 
 use std::{
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicBool, Ordering},
     },
     time::{Duration, Instant},
@@ -143,6 +143,8 @@ struct Press<C> {
     used: bool,
     /// One plain key after another: the person is typing.
     typed: bool,
+    /// It was made in the shell and counts as one in `to` (`hand`), which has no serial of it.
+    is_handed: bool,
 }
 
 /// What the person last pressed in one client: whether it is given what is
@@ -207,7 +209,7 @@ impl<C: PartialEq> Presses<C> {
         let typed = is_plain && before.is_some_and(|(t, _)| now.saturating_duration_since(t) <= TYPING);
         self.plain = is_plain.then_some((now, stroke == Stroke::Tab));
         self.commands += u64::from(!is_plain);
-        self.last = Some(Press { number: self.count, to: None, serials: Vec::new(), at: now, step, used: false, typed });
+        self.last = Some(Press { number: self.count, to: None, serials: Vec::new(), at: now, step, used: false, typed, is_handed: false });
     }
 
     /// That press was sent to a client, with this serial.
@@ -246,6 +248,22 @@ impl<C: PartialEq> Presses<C> {
             self.pressed.remove(0);
         }
         self.pressed.push(p);
+    }
+
+    /// The person chose something for `to` in the shell, by a press that the shell has used
+    /// (`take`): that is a press in `to`, made now. No serial names it there, so whatever its
+    /// client names stands for it (app_menus.rs).
+    pub fn hand(&mut self, to: C, now: Instant, step: u64)
+    where
+        C: Clone,
+    {
+        self.pressed(now, step, Stroke::Command);
+        if let Some(p) = &mut self.last {
+            (p.to, p.is_handed) = (Some(to.clone()), true);
+        }
+        // (Nothing of it is held down there.)
+        self.went_down(to, 0, now);
+        self.went_up(0, now);
     }
 
     /// A key or a button came up, whoever is sent it.
@@ -366,7 +384,7 @@ impl<C: PartialEq> Presses<C> {
     /// program has no serial to name, and a toolkit names 0. A press that is
     /// over, or has brought its window forward, gives no more than none.
     pub fn request(&self, client: &C, serial: Option<u32>, started_for: Option<u64>, answering: bool, now: Instant, life: Duration) -> Result<u64, Refusal> {
-        let is_its = |p: &&Press<C>| p.to.as_ref() == Some(client) && serial.is_some_and(|s| p.serials.contains(&s));
+        let is_its = |p: &&Press<C>| p.to.as_ref() == Some(client) && (p.is_handed || serial.is_some_and(|s| p.serials.contains(&s)));
         let p = self
             .last
             .as_ref()
@@ -389,6 +407,17 @@ impl<C: PartialEq> Presses<C> {
     fn good(&self, press: u64, now: Instant, life: Duration) -> Result<(), Refusal> {
         self.stands(press, now, life)?;
         if self.last.as_ref().is_some_and(|p| p.used) { Err(Refusal::Used) } else { Ok(()) }
+    }
+
+    /// Whether that press asks for something now: a token for it would open, and it was no
+    /// typing.
+    pub fn asks(&self, press: u64, now: Instant, life: Duration) -> bool {
+        self.good(press, now, life).is_ok() && self.last.as_ref().is_some_and(|p| !p.typed)
+    }
+
+    /// Whether the last press went to `client` and gave nothing yet.
+    pub fn is_unused_on(&self, client: &C) -> bool {
+        self.last.as_ref().is_some_and(|p| p.to.as_ref() == Some(client) && !p.used)
     }
 
     /// `client` asks for something that a press on it gives, other than a window:
@@ -423,13 +452,44 @@ struct Grant {
     /// The launch that it began (apps.rs), by its number: no other token says
     /// anything of that one, whatever app it names.
     launch: Option<u64>,
+    /// Of a start that a question of the system holds up (questions.rs).
+    later: Mutex<Later>,
+}
+
+/// What became of a token since it was made.
+#[derive(Default)]
+struct Later {
+    /// A question stands for its start: it is kept however long that takes.
+    is_held: bool,
+    /// The person's press that answered it, when, and the app that was asked about: the token
+    /// counts as made for that press, and opens a window of that app alone.
+    renewed: Option<(u64, Instant, String)>,
+    launch: Option<u64>,
 }
 
 impl Grant {
+    fn later(&self) -> std::sync::MutexGuard<'_, Later> {
+        self.later.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// A renewed one has the launch that the answer began, or none: not the one of before.
+    fn launch(&self) -> Option<u64> {
+        let later = self.later();
+        if later.renewed.is_some() { later.launch } else { self.launch }
+    }
+
+    /// The app whose windows a renewed token is for.
+    fn renewed_for(&self) -> Option<String> {
+        self.later().renewed.as_ref().map(|(.., app)| app.clone())
+    }
+
     /// The press it stands for as far as is known by now, and whether that is
     /// sure. The answer may come at any moment: read once, so that both are
     /// of the same one.
     fn press(&self) -> (Option<u64>, bool) {
+        if let Some((press, ..)) = self.later().renewed {
+            return (Some(press), true);
+        }
         match self.answer.as_ref().map(|a| a.get()) {
             None | Some(Some(true)) => (self.press, true),
             Some(Some(false)) => (None, true),
@@ -453,6 +513,14 @@ impl Grant {
     /// nothing; one made for a press stays, as a launcher may be gone before
     /// what it started uses it.
     fn remembered(&self, age: Duration) -> bool {
+        self.later().is_held || self.is_of_use(age)
+    }
+
+    /// Whether it may still open or ask for anything. Being held for a question only keeps it
+    /// from being thrown away.
+    fn is_of_use(&self, age: Duration) -> bool {
+        let renewed = self.later().renewed.as_ref().map(|(_, at, _)| *at);
+        let age = renewed.map_or(age, |at| at.elapsed());
         age < TOKEN_KEPT && (self.press().0.is_some() || !self.gone.load(Ordering::Relaxed))
     }
 }
@@ -567,7 +635,7 @@ impl Activation {
         self.presses.pressed(Instant::now(), crate::launched::step_now(), Stroke::Command);
         let press = self.presses.last.as_ref().map(|p| p.number);
         let (token, data) = self.state.create_external_token(None::<XdgActivationTokenData>);
-        data.user_data.insert_if_missing_threadsafe(|| Grant { press, answer: None, maker: None, gone: Arc::default(), launch: None });
+        data.user_data.insert_if_missing_threadsafe(|| Grant { press, answer: None, maker: None, gone: Arc::default(), launch: None, later: Default::default() });
         token.as_str().to_owned()
     }
 
@@ -584,6 +652,10 @@ impl Activation {
         let (mut all, mut own, mut least) = (0, Vec::new(), None::<(Worth, XdgActivationToken)>);
         state.retain_tokens(|t, d| {
             let Some(g) = d.user_data.get::<Grant>().filter(|g| g.remembered(now.saturating_duration_since(d.timestamp))) else { return false };
+            // One that is held for a question is not pushed out, and counts for nobody.
+            if g.later().is_held {
+                return true;
+            }
             all += 1;
             let worth = worth(g, d.timestamp);
             if least.as_ref().is_none_or(|(w, _)| worth < *w) {
@@ -599,6 +671,23 @@ impl Activation {
             state.remove_token(t);
         }
         true
+    }
+
+    /// Keeps the token of a start that waits for a question. Returns the press it was made for
+    /// and whether the person asked for that start: that press is still the last one, gave no
+    /// window yet, was no typing, and is known to be theirs. None and false of a token not known.
+    pub fn hold(&mut self, token: &XdgActivationToken, now: Instant) -> (Option<u64>, bool) {
+        let Some(grant) = self.state.data_for_token(token).and_then(|d| d.user_data.get::<Grant>()) else { return (None, false) };
+        grant.later().is_held = true;
+        let (press, is_sure) = grant.press();
+        (press, is_sure && press.is_some_and(|press| self.presses.asks(press, now, self.life)))
+    }
+
+    /// The question is down with nothing said: the token is as before.
+    pub fn let_go(&mut self, token: &XdgActivationToken) {
+        if let Some(grant) = self.state.data_for_token(token).and_then(|d| d.user_data.get::<Grant>()) {
+            grant.later().is_held = false;
+        }
     }
 
     /// The window of `surface` is judged once `answer` is there, or once
@@ -647,6 +736,28 @@ impl Comp {
         let app = self.dh.backend_handle().get_client_data(to.clone()).ok()?;
         let app = app.downcast_ref::<ClientState>()?.process?;
         self.activation.judge.ask(process, app, number, press)
+    }
+
+    /// The person answered the question that held up the start with this token, with `press`:
+    /// the token counts from now on as one made for it, and the app opens again as after a press
+    /// in the launcher (questions.rs).
+    pub fn renew(&mut self, token: &XdgActivationToken, app: String, press: u64) {
+        let Some(data) = self.activation.state.data_for_token(token) else { return };
+        let Some(grant) = data.user_data.get::<Grant>() else { return };
+        {
+            let mut later = grant.later();
+            (later.is_held, later.renewed) = (false, Some((press, Instant::now(), app.clone())));
+        }
+        self.activation.for_app = Some(press);
+        self.opening_begins(press);
+        let launch = self.launch_begins(app.clone(), true);
+        if let Some(grant) = self.activation.state.data_for_token(token).and_then(|d| d.user_data.get::<Grant>()) {
+            grant.later().launch = launch;
+        }
+        // (An app that shows no token takes the press with its first window.)
+        if launch.is_some() {
+            self.activation.named = Some((press, app));
+        }
     }
 
     /// The window of a good token, once it is shown and nothing holds the
@@ -927,7 +1038,7 @@ impl XdgActivationHandler for Comp {
         // The person opens an app from the shell: nobody has the keyboard until
         // its window is there (opening.rs).
         let opens = press.ok().filter(|_| answer.is_none() && known.shell.is_some());
-        let mut grant = Grant { press: press.ok(), answer, maker: crate::clients::key_of(known), gone: known.gone.clone(), launch: None };
+        let mut grant = Grant { press: press.ok(), answer, maker: crate::clients::key_of(known), gone: known.gone.clone(), launch: None, later: Default::default() };
         // Only one that opens something for sure names an app, and none that an
         // app in a sandbox asked for.
         let is_sure = matches!(grant.press(), (Some(_), true));
@@ -953,7 +1064,15 @@ impl XdgActivationHandler for Comp {
     fn request_activation(&mut self, _token: XdgActivationToken, data: XdgActivationTokenData, surface: WlSurface) {
         // One forgotten by now opens nothing and asks for nothing, whether or
         // not another token has been made since (`make_room`).
-        let Some(grant) = data.user_data.get::<Grant>().filter(|g| g.remembered(data.timestamp.elapsed())) else { return };
+        let Some(grant) = data.user_data.get::<Grant>().filter(|g| g.is_of_use(data.timestamp.elapsed())) else { return };
+        // A token that a question's answer made good again is for the app that was asked about:
+        // to any other it is one made for no press.
+        if let Some(app) = grant.renewed_for() {
+            let its = surface.client().and_then(|c| c.get_data::<ClientState>().and_then(|d| d.app.as_ref()?.id.clone()));
+            if its.as_ref() != Some(&app) {
+                return self.activation_use(None, surface);
+            }
+        }
         let (press, is_sure) = grant.press();
         if is_sure
             && let Some(w) = self.unmapped.iter().find(|w| w.toplevel().is_some_and(|t| *t.wl_surface() == surface))
@@ -961,7 +1080,7 @@ impl XdgActivationHandler for Comp {
         {
             d.borrow_mut().opened_by = press;
         }
-        if let Some(launch) = grant.launch {
+        if let Some(launch) = grant.launch() {
             self.launch_taken(launch, &surface);
         }
         if let (false, Some(press), Some(answer)) = (is_sure, press, &grant.answer)
@@ -1191,6 +1310,30 @@ mod tests {
     }
 
     #[test]
+    fn what_is_chosen_for_an_app_in_the_shell_is_a_press_in_that_app() {
+        // T741.
+        const SHELL: u32 = 1;
+        let mut p = Presses::default();
+        let t = Instant::now();
+        press(&mut p, SHELL, 10, t);
+        let old = p.number();
+        assert!(p.take(&SHELL) && !p.take(&SHELL), "one press gives one thing");
+        p.hand(2, t, 0);
+        // The app names what it had last, or nothing.
+        for serial in [Some(3), None] {
+            assert_eq!(p.request(&2, serial, None, true, t, LIFE), Ok(p.number()));
+        }
+        assert!(p.request(&3, Some(10), None, true, t, LIFE).is_err() && p.request(&SHELL, Some(10), None, true, t, LIFE).is_err());
+        assert!(p.good(old, t, LIFE).is_err(), "nothing the shell made of its press opens anything now");
+        assert!(!p.take(&SHELL) && p.since_press(&2, t) == Some(Duration::ZERO));
+        // It is over as any press is.
+        let later = t + Duration::from_secs(4);
+        assert_eq!(p.since_press(&2, later), Some(Duration::from_secs(4)), "it is not held");
+        press(&mut p, 3, 11, later);
+        assert!(p.request(&2, Some(3), None, true, later, LIFE).is_err());
+    }
+
+    #[test]
     fn a_release_sent_to_another_client_names_nothing() {
         let (mut p, t) = (Presses::default(), Instant::now());
         press(&mut p, STRIP, 7, t);
@@ -1335,7 +1478,7 @@ mod tests {
     #[test]
     fn a_token_is_remembered_a_minute_and_one_for_no_press_only_while_its_maker_is_there() {
         let gone = Arc::new(AtomicBool::new(false));
-        let grant = |press, answer| Grant { press, answer, maker: Some(Key::Process(7)), gone: gone.clone(), launch: None };
+        let grant = |press, answer| Grant { press, answer, maker: Some(Key::Process(7)), gone: gone.clone(), launch: None, later: Default::default() };
         let (made_for_one, made_for_none) = (grant(Some(1), None), grant(None, None));
         let within = TOKEN_KEPT - Duration::from_millis(1);
         assert!(made_for_one.remembered(within) && made_for_none.remembered(within));
@@ -1358,7 +1501,7 @@ mod tests {
     #[test]
     fn an_answer_that_comes_while_a_token_is_ranked_changes_nothing_of_its_rank() {
         let (t, answer) = (Instant::now(), Arc::new(Answer::default()));
-        let g = Grant { press: Some(1), answer: Some(answer.clone()), maker: None, gone: Arc::default(), launch: None };
+        let g = Grant { press: Some(1), answer: Some(answer.clone()), maker: None, gone: Arc::default(), launch: None, later: Default::default() };
         let no_comes = |_| {
             answer.give(false);
             true
@@ -1442,6 +1585,29 @@ mod tests {
         assert_eq!(of_all(GOOD, Opens::Yes), Some(vec![99]), "the oldest goes");
         assert_eq!(of_all(GOOD, Opens::Unknown), None);
         assert_eq!(of_all(GOOD, Opens::No), None);
+    }
+
+    #[test]
+    fn a_press_that_typed_or_gave_its_window_asks_for_nothing() {
+        let (mut p, t) = (Presses::<u32>::default(), Instant::now());
+        p.pressed(t, STEP, Stroke::Command);
+        assert!(p.asks(1, t, LIFE));
+        p.pressed(t, STEP, Stroke::Plain);
+        p.pressed(t, STEP, Stroke::Plain);
+        assert!(!p.asks(3, t, LIFE), "typing");
+        press(&mut p, STRIP, 7, t);
+        assert_eq!(p.spend(Some(4), t, LIFE), Ok(4));
+        assert!(!p.asks(4, t, LIFE), "used");
+    }
+
+    #[test]
+    fn a_held_token_is_kept_and_no_more_than_that() {
+        let grant = Grant { press: Some(1), answer: None, maker: None, gone: Arc::default(), launch: Some(3), later: Default::default() };
+        grant.later().is_held = true;
+        assert!(grant.remembered(TOKEN_KEPT) && !grant.is_of_use(TOKEN_KEPT));
+        // Made good again with no launch of its own: not the one of before.
+        grant.later().renewed = Some((2, Instant::now(), "org.example.Mail".into()));
+        assert_eq!((grant.launch(), grant.renewed_for().as_deref()), (None, Some("org.example.Mail")));
     }
 
     #[test]

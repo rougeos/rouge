@@ -3,7 +3,7 @@
 // Hygiene guarantees:
 // - Calls app.setPath(...) for userData, sessionData, logs, and crashDumps inside
 //   <main>/build/preview/electron-userdata/<TID> BEFORE app.whenReady().
-// - Spawns the branch worktree's Vite dev server through vite-runner.mjs on a freshly
+// - Starts local Vite projects (web worktrees or external pages) through vite-runner.mjs on a freshly
 //   allocated 127.0.0.1 ephemeral port in its own process group.
 // - Kills the entire Vite process group on normal close, SIGTERM, SIGINT, AND
 //   automatically via vite-runner.mjs if Electron itself is SIGKILL'd.
@@ -14,6 +14,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, watch } from "node:fs";
 import http from "node:http";
 import net from "node:net";
 import { dirname, join } from "node:path";
+import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { app, BrowserWindow, ipcMain, Menu, nativeTheme, shell, webContents } from "electron";
 import {
@@ -23,6 +24,7 @@ import {
   isValidRoute,
   normalizeTaskId,
   parseTaskThread,
+  readPageTarget,
   readStatus,
   writeStatusAtomic,
 } from "./lib.mjs";
@@ -36,6 +38,9 @@ function parseCliArgs(argv) {
     branch: "",
     route: "/",
     worktree: "",
+    pageKey: "",
+    pageLabel: "",
+    smoke: false,
     main: "",
     status: "",
     tasksDir: "",
@@ -51,6 +56,9 @@ function parseCliArgs(argv) {
       case "--title": opts.title = argv[++i] ?? ""; break;
       case "--branch": opts.branch = argv[++i] ?? ""; break;
       case "--route": opts.route = argv[++i] ?? "/"; break;
+      case "--page-key": opts.pageKey = argv[++i] ?? ""; break;
+      case "--page-label": opts.pageLabel = argv[++i] ?? ""; break;
+      case "--headless-smoke": opts.smoke = opts.headlessTest = true; break;
       case "--worktree": opts.worktree = argv[++i] ?? ""; break;
       case "--main": opts.main = argv[++i] ?? ""; break;
       case "--status": opts.status = argv[++i] ?? ""; break;
@@ -69,16 +77,19 @@ function parseCliArgs(argv) {
 const opts = parseCliArgs(process.argv.slice(2));
 const taskId = normalizeTaskId(opts.task);
 
-if (!taskId || !isValidBranch(opts.branch) || !isValidRoute(opts.route) || !opts.worktree || !opts.main || !opts.status) {
+const isPage = opts.branch === "@page";
+const targetValid = isPage ? !!opts.pageKey : isValidBranch(opts.branch) && !!opts.worktree;
+
+if (!taskId || !targetValid || !isValidRoute(opts.route) || !opts.main || !opts.status) {
   process.stderr.write(
-    "[web-preview] invalid arguments: --task, --branch, --route, --worktree, --main, and --status are required\n",
+    "[web-preview] invalid arguments: missing task, preview target, main checkout or status file\n",
   );
   process.exit(2);
 }
 
 const tasksDir = opts.tasksDir || join(opts.main, "tasks");
 const toolPath = opts.tool || join(opts.main, "tools", "task");
-const webDir = join(opts.worktree, "web");
+const targetLabel = isPage ? opts.pageLabel : opts.branch;
 const title = opts.title || taskId;
 
 // Redirect all Electron runtime state inside <main>/build/ BEFORE app.whenReady().
@@ -107,6 +118,7 @@ function putStatus(state, extra = {}) {
     state,
     branch: opts.branch,
     route: opts.route,
+    ...(isPage ? { pageKey: opts.pageKey } : {}),
     since: nowSeconds(),
     ...extra,
   };
@@ -144,17 +156,14 @@ function allocateFreePort() {
   });
 }
 
-function probeHttpReady(url) {
+function probeHttpReady(url, signal, onConnect) {
   return new Promise((resolve) => {
-    const req = http.get(url, { timeout: 1500 }, (res) => {
+    const req = http.get(url, { signal }, (res) => {
       res.resume();
       // Any HTTP response means Vite is listening and serving (even a 500 error overlay).
       resolve(res.statusCode !== undefined);
     });
-    req.once("timeout", () => {
-      req.destroy();
-      resolve(false);
-    });
+    req.once("socket", (socket) => socket.once("connect", onConnect));
     req.once("error", () => resolve(false));
   });
 }
@@ -172,28 +181,18 @@ let lastThreadKey = "";
 let shuttingDown = false;
 const viteLogTail = [];
 
-function recordViteOutput(chunk) {
-  const text = chunk.toString("utf8");
-  for (const line of text.split(/\r?\n/)) {
-    if (line.startsWith("__VITE_PGID__:")) {
-      const parsed = Number.parseInt(line.slice("__VITE_PGID__:".length), 10);
-      if (Number.isInteger(parsed) && parsed > 1) {
-        vitePgid = parsed;
-      }
-      continue;
-    }
-    if (line.trim()) {
-      viteLogTail.push(line);
-      if (viteLogTail.length > 40) {
-        viteLogTail.shift();
-      }
-    }
+function recordViteOutput(line) {
+  if (!isPage && line.trim()) {
+    viteLogTail.push(line);
+    if (viteLogTail.length > 40) viteLogTail.shift();
   }
 }
 
-function startViteRunner(port) {
+function startViteRunner(port, webDir) {
   const runnerScript = join(here, "vite-runner.mjs");
   const env = { ...process.env };
+  // Use bundled request metadata for local website previews, even offline.
+  if (!isPage) env.CLOUDFLARE_CF_FETCH_ENABLED = "false";
   delete env.ELECTRON_RUN_AS_NODE;
 
   const child = spawn(
@@ -206,6 +205,7 @@ function startViteRunner(port) {
       webDir,
       "--port",
       String(port),
+      ...(isPage ? ["--project-vite"] : []),
     ],
     {
       cwd: webDir,
@@ -215,8 +215,19 @@ function startViteRunner(port) {
   );
 
   viteRunner = child;
-  child.stdout.on("data", recordViteOutput);
-  child.stderr.on("data", recordViteOutput);
+  // The supervisor writes the group id before forwarding any project logs.
+  // Only its first stdout line identifies the group we may need to stop.
+  let first = true;
+  createInterface({ input: child.stdout }).on("line", (line) => {
+    if (first) {
+      first = false;
+      const control = /^__VITE_PGID__:(\d+)$/.exec(line);
+      if (control) vitePgid = Number(control[1]);
+      return;
+    }
+    recordViteOutput(line);
+  });
+  createInterface({ input: child.stderr }).on("line", recordViteOutput);
 
   child.on("exit", (code, signal) => {
     if (!shuttingDown && mainWindow && !mainWindow.isDestroyed()) {
@@ -230,29 +241,35 @@ function startViteRunner(port) {
   return child;
 }
 
-async function waitForViteReady(child, url, timeoutMs = 45_000) {
-  let exited = false;
-  let exitInfo = "";
-  const onExit = (code, signal) => {
-    exited = true;
-    exitInfo = `code=${code ?? "null"} signal=${signal ?? "null"}`;
-  };
+// A cold homepage can take tens of seconds to compile on the first request.
+// Retry refused connections, but let that first render use the remaining time
+// instead of cancelling it and starting another render every 1.5 seconds.
+async function waitForViteReady(child, url) {
+  const started = performance.now();
+  const elapsed = () => Math.round(performance.now() - started);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 120_000);
+  const onExit = () => controller.abort();
   child.once("exit", onExit);
-
-  const deadline = Date.now() + timeoutMs;
+  let connected;
+  const onConnect = () => { connected ??= elapsed(); };
   try {
-    while (Date.now() < deadline) {
-      if (exited) {
-        const tail = viteLogTail.slice(-3).join(" | ");
-        throw new Error(`Vite exited before becoming ready (${exitInfo})${tail ? `: ${tail}` : ""}`);
-      }
-      if (await probeHttpReady(url)) {
+    while (!controller.signal.aborted) {
+      if (await probeHttpReady(url, controller.signal, onConnect)) {
+        console.log(`[web-preview] Vite connected after ${connected} ms, first response after ${elapsed()} ms`);
         return;
       }
-      await new Promise((r) => setTimeout(r, 200));
+      if (!controller.signal.aborted) await new Promise((r) => setTimeout(r, 200));
     }
-    throw new Error(`Timed out waiting for Vite dev server at ${url}`);
+    if (child.exitCode !== null || child.signalCode !== null) {
+      const tail = viteLogTail.slice(-3).join(" | ");
+      const info = `code=${child.exitCode} signal=${child.signalCode}`;
+      throw new Error(`Vite exited before becoming ready (${info})${tail ? `: ${tail}` : ""}`);
+    }
+    const stage = connected === undefined ? "Vite to start" : "the first page response";
+    throw new Error(`Timed out after 120 seconds waiting for ${stage}.`);
   } finally {
+    clearTimeout(timer);
     child.removeListener("exit", onExit);
   }
 }
@@ -702,7 +719,11 @@ app.on("web-contents-created", (_event, contents) => {
     return;
   }
   guestWebContentsId = contents.id;
-  const expectedOrigin = `http://127.0.0.1:${vitePort}`;
+  const expectedOrigin = new URL(previewUrl).origin;
+  if (isPage) {
+    contents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+    contents.session.setPermissionCheckHandler(() => false);
+  }
 
   attachNavigationShortcuts(contents, { skipWhenWebviewFocused: false });
 
@@ -720,6 +741,12 @@ app.on("web-contents-created", (_event, contents) => {
   });
   pushNavState(contents);
 
+  if (isPage) {
+    contents.on("will-redirect", (event, url, _inPlace, isMainFrame) => {
+      if (isMainFrame && URL.parse(url)?.origin !== expectedOrigin) event.preventDefault();
+    });
+  }
+
   contents.on("will-navigate", (navEvent, targetUrl) => {
     try {
       const parsed = new URL(targetUrl);
@@ -727,7 +754,7 @@ app.on("web-contents-created", (_event, contents) => {
         return;
       }
       navEvent.preventDefault();
-      if (parsed.protocol === "https:") {
+      if (!isPage && parsed.protocol === "https:") {
         void shell.openExternal(parsed.href);
       }
     } catch {
@@ -738,7 +765,7 @@ app.on("web-contents-created", (_event, contents) => {
   contents.setWindowOpenHandler(({ url: targetUrl }) => {
     try {
       const parsed = new URL(targetUrl);
-      if (parsed.protocol === "https:") {
+      if (!isPage && parsed.protocol === "https:") {
         void shell.openExternal(parsed.href);
       }
     } catch {
@@ -751,8 +778,9 @@ app.on("web-contents-created", (_event, contents) => {
 ipcMain.handle("preview:get-config", () => ({
   taskId,
   title,
-  branch: opts.branch,
+  branch: targetLabel,
   route: opts.route,
+  isPage,
   url: previewUrl,
   theme: nativeTheme.themeSource,
   platform: process.platform,
@@ -801,56 +829,83 @@ ipcMain.handle("preview:toggle-devtools", (_event, id) => {
 async function boot() {
   putStatus("starting", { pid: process.pid });
 
-  try {
+  const page = isPage ? readPageTarget(tasksDir, taskId) : undefined;
+  if (page && page.pageKey !== opts.pageKey) {
+    throw new Error("Page target changed while opening.");
+  }
+  if (page?.url) {
+    previewUrl = page.url;
+  } else {
     vitePort = await allocateFreePort();
-    previewUrl = buildLocalPreviewUrl(vitePort, opts.route);
-    const runner = startViteRunner(vitePort);
+    previewUrl = buildLocalPreviewUrl(vitePort, page?.devServer.route ?? opts.route);
+    const runner = startViteRunner(vitePort, page?.devServer.cwd ?? join(opts.worktree, "web"));
     await waitForViteReady(runner, previewUrl);
-  } catch (err) {
-    const reason = err instanceof Error ? err.message : String(err);
-    putStatus("failed", { reason });
-    await stopViteCleanly();
-    app.exit(1);
-    return;
+  }
+
+  installAppMenu();
+  startTaskWatching();
+
+  mainWindow = new BrowserWindow({
+    width: 1440,
+    height: 900,
+    minWidth: 800,
+    minHeight: 560,
+    show: false,
+    title: `${taskId} — ${title} (${targetLabel})`,
+    webPreferences: {
+      preload: join(here, "preload.cjs"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webviewTag: true,
+    },
+  });
+  attachNavigationShortcuts(mainWindow.webContents, { skipWhenWebviewFocused: true });
+  attachWindowNavigationGestures(mainWindow);
+
+  mainWindow.webContents.on("will-attach-webview", (event, webPreferences, params) => {
+    delete webPreferences.preload;
+    webPreferences.nodeIntegration = false;
+    webPreferences.contextIsolation = true;
+    webPreferences.sandbox = true;
+
+    const expectedOrigin = new URL(previewUrl).origin;
+    try {
+      const parsed = new URL(params.src || "");
+      if (parsed.origin !== expectedOrigin) {
+        event.preventDefault();
+      }
+    } catch {
+      event.preventDefault();
+    }
+  });
+
+  // Read-only checks for page previews and smoke tests. No clicks, keystrokes or window activation.
+  if (opts.headlessTest && (isPage || opts.smoke)) {
+    await mainWindow.loadFile(join(here, "shell.html"));
+    const deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+      const guest = getGuestWebContents();
+      if (guest && guest.getURL() === previewUrl && !guest.isLoading()) {
+        const checks = {
+          guestHasRequire: await guest.executeJavaScript("typeof window.require !== 'undefined'"),
+          threadItems: await mainWindow.webContents.executeJavaScript(
+            `document.querySelectorAll('#thread-list [role="listitem"]').length`,
+          ),
+        };
+        process.stdout.write(`${JSON.stringify({ event: "headless-ready", pid: process.pid, vitePgid, port: vitePort, checks })}\n`);
+        putStatus("open", { pid: process.pid, port: vitePort });
+        if (opts.headlessHoldMs > 0) {
+          setTimeout(() => mainWindow.close(), opts.headlessHoldMs);
+        }
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    throw new Error("Timed out waiting for preview guest.");
   }
 
   if (opts.headlessTest) {
-    // Load the real shell.html + preload.cjs + <webview> inside a hidden BrowserWindow
-    // (show: false + dock hidden) so automated tests exercise the real IPC, viewport presets,
-    // nativeTheme.themeSource light/dark switch, and live Thread panel without flashing any GUI.
-    installAppMenu();
-    startTaskWatching();
-    mainWindow = new BrowserWindow({
-      width: 1440,
-      height: 900,
-      show: false,
-      title: `${taskId} — ${title} (${opts.branch})`,
-      webPreferences: {
-        preload: join(here, "preload.cjs"),
-        contextIsolation: true,
-        nodeIntegration: false,
-        sandbox: true,
-        webviewTag: true,
-      },
-    });
-    attachNavigationShortcuts(mainWindow.webContents, { skipWhenWebviewFocused: true });
-    attachWindowNavigationGestures(mainWindow);
-    mainWindow.webContents.on("will-attach-webview", (event, webPreferences, params) => {
-      delete webPreferences.preload;
-      webPreferences.nodeIntegration = false;
-      webPreferences.contextIsolation = true;
-      webPreferences.sandbox = true;
-      const expectedOrigin = `http://127.0.0.1:${vitePort}`;
-      try {
-        const parsed = new URL(params.src || "");
-        if (parsed.origin !== expectedOrigin) {
-          event.preventDefault();
-        }
-      } catch {
-        event.preventDefault();
-      }
-    });
-
     await mainWindow.loadFile(join(here, "shell.html"));
     const checks = await mainWindow.webContents.executeJavaScript(`(async () => {
       const wv = document.getElementById("preview-webview");
@@ -1050,44 +1105,6 @@ async function boot() {
     return;
   }
 
-  installAppMenu();
-  startTaskWatching();
-
-  mainWindow = new BrowserWindow({
-    width: 1440,
-    height: 900,
-    minWidth: 800,
-    minHeight: 560,
-    show: false,
-    title: `${taskId} — ${title} (${opts.branch})`,
-    webPreferences: {
-      preload: join(here, "preload.cjs"),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-      webviewTag: true,
-    },
-  });
-  attachNavigationShortcuts(mainWindow.webContents, { skipWhenWebviewFocused: true });
-  attachWindowNavigationGestures(mainWindow);
-
-  mainWindow.webContents.on("will-attach-webview", (event, webPreferences, params) => {
-    delete webPreferences.preload;
-    webPreferences.nodeIntegration = false;
-    webPreferences.contextIsolation = true;
-    webPreferences.sandbox = true;
-
-    const expectedOrigin = `http://127.0.0.1:${vitePort}`;
-    try {
-      const parsed = new URL(params.src || "");
-      if (parsed.origin !== expectedOrigin) {
-        event.preventDefault();
-      }
-    } catch {
-      event.preventDefault();
-    }
-  });
-
   let markedOpen = false;
   const markOpenOnce = () => {
     if (markedOpen) {
@@ -1121,7 +1138,9 @@ async function boot() {
 }
 
 app.whenReady().then(boot).catch(async (err) => {
-  const reason = err instanceof Error ? err.message : String(err);
+  const reason = isPage
+    ? "Could not start the page preview. Check its local target and dependencies."
+    : err instanceof Error ? err.message : String(err);
   putStatus("failed", { reason });
   await stopViteCleanly();
   app.exit(1);

@@ -5,7 +5,8 @@ status: in-progress
 owner: t807-apps-service
 area: os
 created: 2026-12-28
-updated: 2026-12-28T09:08Z
+updated: 2026-12-28T11:19Z
+blocked: Finished and read. Waits for the eighteenth joint branch; then a look at an image app and a browser on the test PC.
 parent: T1910
 ---
 
@@ -78,3 +79,4 @@ Apps does the other half: the question before an app is removed with its data sa
   - F29 passes in all fifteen checks. F3, RP4, RP5, DL4 and G7 pass, and so do the seven tests that were red on the older image in run 52252308999.
   - Items 1 to 4 are done. Item 5 is open: GIMP and a browser on the test PC, which is not for this agent to touch.
   - This run names its jobs, so it is no verdict for landing: that is the full run of the eighteenth joint branch.
+- 2026-12-28T11:19Z blocked: Finished and read. Waits for the eighteenth joint branch; then a look at an image app and a browser on the test PC.

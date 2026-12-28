@@ -431,6 +431,8 @@ What changed: our bootc carries a patch (`os/files/bootc/patches/0002-…`).
 - Where a removal fails part way, it still puts what was removed on the disk, and then returns the error.
 - Each time it calls syncfs and then fsync: on vfat syncfs writes everything but sends no cache flush to the drive, and the fsync does. Its cost was a few milliseconds in a VM.
 
+Marking a version good renames its entry too (task T2433). systemd-bless-boot syncs the folder before the partition, so a cut in between left the new version's entry empty; its unit now runs `rouge-update boot good`, which does the same rename and then syncfs and fsync. After such a cut the boot loader passes the empty entry over and starts the version from before the update, with nothing on the screen saying so, and bootc can no longer be asked what is installed, so no update comes; with the repair the entry is on the disk under its old name or its new one, and the new version starts.
+
 After a cut that came just after an update was staged (a start with nothing staged removes a staged entry that cannot be read):
 
 - A cut after `bootc switch` or `bootc upgrade` returned: the machine starts on the image it ran; the update is not applied. Its entry stays in `loader/entries.staged`, whole, with its UKI under `EFI/Linux/bootc`. The next `bootc switch` or `bootc upgrade` removes them and stages the update again (updates test P-a).

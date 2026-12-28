@@ -2,10 +2,10 @@
 id: T1813
 title: Accounts: what Settings may ask for a person and for an administrator
 status: in-progress
-owner: os-coordinator
+owner: t1813-accounts
 area: os
 created: 2026-12-26
-updated: 2026-12-28T10:13Z
+updated: 2026-12-28T13:38Z
 parent: T863
 ---
 
@@ -226,3 +226,44 @@ The switch for a person's app data (D534, T1607) goes its own way: an administra
   - Adding an account answers with the new person's recovery key and makes the account only at the confirmation.
   - The field that said whether a person had seen their key goes; it was never written.
 - 2026-12-28T10:13Z One correction to stage 4's words: a new recovery key wants the password itself, and the old key no longer does in its place.
+- 2026-12-28T10:43Z Stage 4 begins, on a branch from base/joint-17: the recovery key is shown to whoever adds a person, a person can make a new one, and neither counts before it is confirmed.
+  - Apps has agreed to the words. The final form of one field waits for Kit's answer.
+- 2026-12-28T10:59Z Stage 4 is written on the branch base/account-add, and not compiled yet: NewRecoveryKey, Add and Confirm, known_to_administrator, their unit tests, and two image tests (AC14, AC15).
+  - Nothing is on the disk while a new recovery key waits for its Confirm.
+  - The compile waits for the shared light slot, which had seven jobs before it.
+- 2026-12-28T11:19Z Stage 4 compiles and is pushed as 4aec6efbb on base/account-add. The diff is with the coordinator for both outside readers.
+  - No test of it has finished yet: runs 52283984187 (base) and 52283984052 (accounts-root) have started, and the unit tests wait for the shared light slot.
+  - Waiting for that slot took about 7 to 10 minutes for each compile today, with up to eight jobs in the queue.
+- 2026-12-28T11:28Z Unit tests of stage 4 on the build machine: 441 of 442 passed. The last one, the search over a first start, was not through when the slot's five minutes were over; the run on GitHub does it.
+  - The search over every cut of a new recovery key: 50 states, no violation.
+  - Pushed after that: two repairs of image tests only (AC3 asked for a call that is built now; AC15's full disk). The run starts again with them.
+- 2026-12-28T11:34Z Stage 4 (adding a person, a new recovery key): both outside readings are judged. The design stands; thirteen repairs are with its author.
+  - A new password has to be a different one.
+  - An account made by an earlier version says that it is not known whether an administrator has its password or key.
+  - What was shown and then refused at the last step has to be begun again, and the page says so.
+- 2026-12-28T11:34Z Both outside readings of stage 4 are in, and the design stands. Thirteen points to repair, in one go; they are in work now.
+- 2026-12-28T11:46Z Stage 4: the thirteen points of the readings are repaired in the code, the interface file, the image tests and spec 26. Compiling and the unit tests are next, then one commit.
+  - One of them (making the record durable before the intent of a creation goes) was in the code already: Area::remove_intent does it for every intent.
+  - Of the 24 deliberate faults the unit tests caught 22. The two others (a password's slow derivation for the recovery key, and the reason that is given for a creation undone meanwhile) have a test now.
+  - The root tests on GitHub passed for 4aec6efbb. The image run of the second commit is under way.
+- 2026-12-28T12:11Z Stage 4: review points repaired and pushed (d4c15b50f, and c4ca93127 for tests only).
+  - All unit tests pass on the build machine, with the search over a first start (18,000 states, 0 violations). The 24 deliberate faults are 33 now, one or more for each repair, and the tests catch every one.
+  - The image run of the second commit failed in its build: a unit test asked for the name root, and the build's sandbox has no root in its list of users. The test takes the names that are there now, and the image test asks for root instead. All tests pass without any name in the list too.
+  - No image test of stage 4 has a result yet: the new run (52292167922) is under way.
+- 2026-12-28T12:17Z Adding a person from Settings, and a new recovery key: all thirteen review points are repaired, read by the coordinator and accepted. 33 deliberate faults were put into the code, and the tests caught every one.
+  - Left are the tests on an image. Then it goes into the eighteenth image, and the reset of a forgotten password (T2341) starts on top of it.
+  - Kit and Apps know what changes for a page of theirs.
+- 2026-12-28T12:47Z Stage 4 is accepted by the coordinator; the evidence is not whole yet.
+  - accounts-root is green on c4ca93127, and all 33 deliberate faults are caught.
+  - Of the two tests that need a shutdown, one passed. The other was ended at its time limit on a very busy machine, and has to run again.
+  - The image tests (run 52292167922) are in progress. The session ends here; what is left is in the handoff.
+- 2026-12-28T12:56Z started
+- 2026-12-28T12:56Z Work goes on after the session change: the second test that needs a shutdown runs again, alone, on a quiet machine.
+- 2026-12-28T13:03Z The second test that needs a shutdown (a_stuck_writer_does_not_hold_a_sign_out) passes on a quiet machine, in 17.9 s. So both tests that GitHub cannot run have passed; what is left of stage 4 is the image run 52292167922.
+- 2026-12-28T13:09Z assigned: t1813-accounts
+- 2026-12-28T13:24Z Stage 4's run 52292167922 is red in two rows of the test itself, AC12 (an old list of what a person may do) and AC15 (it relied on an account that AC13 removes). Everything before that point in AC15 passed on an image, as did AC1 to AC11, AC13 and AC14.
+  - Both are repaired in the test; the rest of AC15 is tried in a virtual machine of its own before the next run.
+- 2026-12-28T13:27Z Stage 4 on an image (run 52292167922): red in AC12 and AC15, both faults of the tests. The end of AC15, an account added from start to end, has not run yet.
+- 2026-12-28T13:32Z AC12 and AC15 are repaired in one commit on the work branch, not pushed: the coordinator reads it first.
+  - A virtual machine of its own is being made from the run's image, to run AC1 to AC15 before the next run. It waits for the shared build lock.
+- 2026-12-28T13:38Z The trial in a virtual machine is dropped, as the coordinator decided, and its files are removed. The repair of AC12 and AC15 is pushed and its run has started.

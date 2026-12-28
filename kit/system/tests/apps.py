@@ -255,6 +255,16 @@ def names():
     got, took, _ = h.names_once(lambda n: n == want)
     report(got and took < 1, "a-flatpak-app-updated", f"{took:.2f} s")
 
+    # An app of the image's installation: its entry and icon, over a copy among the person's, and it is the image's.
+    image = f"{root}/usr/share/rouge/flatpak/core/exports/share"
+    put(f"{flatpak}/com.rougeos.Software.desktop", entry("An Old Copy"))
+    put(f"{image}/icons/hicolor/scalable/apps/com.rougeos.Software.svg", "<svg/>")
+    put(f"{image}/applications/com.rougeos.Software.desktop", entry("Software", "Icon=com.rougeos.Software"))
+    want["com.rougeos.Software"] = "Software"
+    got, _, _ = h.names_once(lambda n: n == want)
+    row = next((row for row in h.value["apps"] if row[0] == "com.rougeos.Software"), [])
+    report(got and row[2] == 3 and len(row) == 6, "an-app-of-the-images-installation", json.dumps(row))
+
     # Changed, written in place; its rights taken and given back, and its folder's; removed; and
     # its folder with it, then all of it again.
     with open(f"{persons}/mine.desktop", "w") as out:

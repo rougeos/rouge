@@ -1,11 +1,11 @@
 ---
 id: T2296
 title: Image: the program that draws the approved locked screen gets its element
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T09:33Z
+updated: 2026-12-28T13:56Z
 parent: T2218
 ---
 
@@ -43,7 +43,7 @@ The element has not been built yet.
 
 ## Done when
 
-- [ ] `os/elements/kit/lock.bst` builds at a pin that has `kit/apps/lock`, and is in the test image's stack and in the lists that name the painter
+- [x] `os/elements/kit/lock.bst` builds at a pin that has `kit/apps/lock`, and is in the test image's stack and in the lists that name the painter
 - [x] On the test image the locked screen is drawn by the program; with the program ended the cover is seen, and the program again once it is back
 - [x] Seen red once with `lock.shell` taken away
 
@@ -66,3 +66,19 @@ The element has not been built yet.
 - 2026-12-28T09:12Z checked: On the test image the locked screen is drawn by the program; with the program ended the cover is seen, and the program again once it is back
 - 2026-12-28T09:20Z G27 red proof (run 52262800873, image of 52248824955, the fifty-second): 'locked: the mark: False no' is the one failed check; every other one passed, the new phase's three others included.
 - 2026-12-28T09:33Z Pushed base/joint-18 at 1da1d5eb8 (pin 934a62375, main merged): run 52266899053, [image] [integrity:G7,G27]. Main's kit, desktop and mac module runs at that commit were green first. The words take both names. Waiting for the run.
+- 2026-12-28T10:49Z Run 52266899053 (fifty-fourth, 1da1d5eb8) is green: images x86_64, G7 54 of 54, G27 49 of 49 (the lock mark among them). Now: pin to the fifty-fifth (58f22078d), menu line in launcher.bst, a holds.json look in G29. Diff goes to the coordinator before any push.
+- 2026-12-28T11:32Z The fifty-fifth commits (to 97f3b83f1) are read by the coordinator and go into base/joint-17, whose run stands for them. joint-18 is not pushed. Waiting for that run's number to read G7, G27 and G29.
+- 2026-12-28T11:32Z The desktop's fifty-fifth version is in the seventeenth joint branch now, no longer in the eighteenth, so it reaches people one landing earlier. Its image run is 52286085375.
+- 2026-12-28T11:33Z Following joint-17's run 52286085375 (fb3d9765e). Red proof for the two holds rows started by hand: G29 on the fifty-fourth's image, run 52286145982.
+- 2026-12-28T11:41Z Run 52286085375 was stopped by two tool commits on joint-17. Following 52287428152 (38a4b7dd7) instead.
+- 2026-12-28T11:47Z Red proof for the holds rows (run 52286145982, G29 on the fifty-fourth's image): holds-file and holds-ended are the only two answers not as wanted; holds.json is not there. Waiting for 52287428152.
+- 2026-12-28T11:49Z The new check of a disk that an app holds can fail: against a desktop without the function, exactly its two answers were wrong. The run on the next version's branch is still going.
+- 2026-12-28T13:08Z The seventeenth joint branch is green on an image (run 52287428152): the locked screen is drawn by its program, seen in the picture too, and with the program ended the cover holds until it is back. Two people signed in at once and external disks passed with it.
+  - The last full run, with the rehearsal of the publishing, is started. Then it lands.
+- 2026-12-28T13:09Z The full run is 52301693198, started by hand: the last push changed nothing that starts one by itself. The rehearsal of the publishing is the one on the image names' branch (run 52237446835, green in every job); nothing of what seals, signs or tags has changed since.
+- 2026-12-28T13:56Z checked: `os/elements/kit/lock.bst` builds at a pin that has `kit/apps/lock`, and is in the test image's stack and in the lists that name the painter
+- 2026-12-28T13:56Z done
+
+## Result
+
+On main with the seventeenth joint branch (run 52301693198). The locked screen is drawn by its own program; while that is gone, the plain cover holds.

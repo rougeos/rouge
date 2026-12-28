@@ -1,12 +1,14 @@
 import { useContext, useMemo, type FC } from "react";
 import { SelectAll, useCommandHandler } from "@rouge-kit/commands";
-import { Table, type TableColumn, type TableSort } from "@rouge-kit/components";
-import { archive, file, fileText, folder, image } from "@rouge-kit/icons";
+import { Table, type TableColumn, type TableEdit, type TableSort } from "@rouge-kit/components";
+import { folder } from "@rouge-kit/icons";
 import { currentLanguage, formatSize, languageTag, t, type Text } from "@rouge-kit/intl";
 import { useDisplayScale } from "@rouge-kit/react";
 import { Open } from "./commands.ts";
-import { isImageName, suffix } from "./fileKinds.ts";
+import { fileIcon } from "./fileIcon.ts";
+import { suffix } from "./fileKinds.ts";
 import type { EntryDetails, FolderEntry, FolderSnapshot } from "./folderCache.ts";
+import { shortenedRows } from "./folderRows.ts";
 import { FolderCacheContext } from "./useFolder.ts";
 import { useVisibleDetails } from "./useVisibleDetails.ts";
 import { useVisiblePictures } from "./useVisiblePictures.ts";
@@ -25,6 +27,7 @@ interface ListEntry extends FolderEntry {
 
 const rowKey = (entry: FolderEntry) => entry.name;
 const isOpenable = (entry: FolderEntry) => entry.kind === "directory";
+const cannotOpen = () => false;
 
 export const FILE_COLUMNS = [
   {
@@ -32,21 +35,8 @@ export const FILE_COLUMNS = [
     cut: "middle",
     isIconFilled: true,
     iconTone: entry => entry.kind === "directory" ? "accent" : "secondary",
-    icon: entry => {
-      if (entry.kind === "directory") {
-        return folder;
-      }
-      if (entry.kind !== "file") {
-        return file;
-      }
-      switch (suffix(entry.name)) {
-        case "zip": case "gz": case "tar":
-          return archive;
-        case "pdf": case "txt": case "md":
-          return fileText;
-        default: return isImageName(entry.name) ? image : file;
-      }
-    },
+    // The file dialog keeps Kit’s standard folder. The browser uses the Line drawing.
+    icon: entry => entry.kind === "directory" ? folder : fileIcon(entry),
   },
   {
     id: "modified", title: t`Modified`, width: 123, isSortable: true,
@@ -112,6 +102,8 @@ export interface FilesTableProps {
   readonly byName: ReadonlyMap<string, FolderEntry>;
   readonly selected: readonly string[];
   readonly sort: TableSort;
+  readonly edit?: TableEdit;
+  readonly isBusy?: boolean;
   readonly emptyText: Text;
   readonly testID: string;
   readonly onSelect: (keys: string[]) => void;
@@ -124,7 +116,10 @@ export interface FilesTableProps {
 //
 
 export const FilesTable: FC<FilesTableProps> = props => {
-  const { path, contentKey, title, snapshot, rows, details, byName, selected, sort, emptyText, testID, onSelect, onSort, onOpen } = props;
+  const {
+    path, contentKey, title, snapshot, rows, details, byName, selected, sort, edit, isBusy,
+    emptyText, testID, onSelect, onSort, onOpen,
+  } = props;
   const cache = useContext(FolderCacheContext);
   const pixels = Math.ceil(16 * useDisplayScale());
   const { picture, onRowsInView } = useVisiblePictures(cache, {
@@ -132,26 +127,30 @@ export const FilesTable: FC<FilesTableProps> = props => {
   }, path, byName);
   const visible = useVisibleDetails(cache, path, details ? undefined : snapshot, byName);
   const values = details ?? visible.details;
+  const shortened = shortenedRows(snapshot);
   // Table caches cell text by row identity. Keep the original row for
   // thumbnail ownership and distinguish a missed lookup from one in flight.
   const measured = useMemo(() => {
     const result = new Map<string, ListEntry>();
     for (const [name, value] of values) {
       const row = byName.get(name);
-      if (row) result.set(name, { ...row, details: value ?? "unknown" });
+      if (row) result.set(name, { ...(shortened?.get(name) ?? row), details: value ?? "unknown" });
     }
     return result;
-  }, [values, byName]);
+  }, [values, byName, shortened]);
   // Reversing a complete reading keeps the rows and their formatted cells.
-  const displayed = useMemo(() => measured.size ? rows.map(row => measured.get(row.name) ?? row) : rows, [rows, measured]);
+  const displayed = useMemo(() => measured.size || shortened?.size
+    ? rows.map(row => measured.get(row.name) ?? shortened?.get(row.name) ?? row)
+    : rows, [rows, measured, shortened]);
   const columns = useMemo(() => [
-    { ...FILE_COLUMNS[0], picture: (row: ListEntry) => picture(byName.get(row.name) ?? row) },
+    { ...FILE_COLUMNS[0], icon: fileIcon, picture: (row: ListEntry) => picture(byName.get(row.name) ?? row) },
     FILE_COLUMNS[1], FILE_COLUMNS[2], FILE_COLUMNS[3],
   ], [picture, byName]);
+  const canAct = !edit && !isBusy;
   const canOpen = (keys: readonly string[]) =>
-    keys.length === 1 && rows.some(row => row.name === keys[0] && isOpenable(row));
+    canAct && keys.length === 1 && rows.some(row => row.name === keys[0] && isOpenable(row));
   useCommandHandler(Open, () => onOpen(selected[0]), { isEnabled: canOpen(selected) });
-  useCommandHandler(SelectAll, () => onSelect(rows.map(rowKey)), { isEnabled: rows.length > 0 });
+  useCommandHandler(SelectAll, () => onSelect(rows.map(rowKey)), { isEnabled: canAct && rows.length > 0 });
 
   return (
     <Table
@@ -159,9 +158,10 @@ export const FilesTable: FC<FilesTableProps> = props => {
       rows={displayed}
       rowKey={rowKey}
       columns={columns}
-      isOpenable={isOpenable}
+      isOpenable={canAct ? isOpenable : cannotOpen}
       selected={selected}
       sort={sort}
+      edit={edit}
       emptyText={emptyText}
       shouldBounce
       shouldAutoFocus

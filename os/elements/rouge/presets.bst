@@ -15,6 +15,9 @@
 # holds a signed loader; one keeps the main
 # system's half of systemd's TPM setup from running (T096).
 #
+# And the folders that services watch and no package brings, so that none of
+# them looks for one every 4 s (T2279).
+#
 # And systemd's SSH generator masked (task T216): with sshd in the image it
 # would bind a socket-activated sshd at every boot, on an AF_UNIX socket any
 # local process can reach and, in a VM, on AF_VSOCK port 22, and it takes
@@ -130,6 +133,11 @@ config:
   - install -Dm644 10-rouge-user.preset "%{install-root}%{indep-libdir}/systemd/user-preset/10-rouge.preset"
   - install -Dm644 rouge-boot-once.conf "%{install-root}%{indep-libdir}/tmpfiles.d/rouge-boot-once.conf"
   - install -Dm644 rouge-fsck-lock.conf "%{install-root}%{indep-libdir}/tmpfiles.d/rouge-fsck-lock.conf"
+  # The folders that services watch and no package brings (T2279; the file
+  # says why). Integrity test IW1.
+  - install -Dm644 rouge-watched-folders.conf "%{install-root}%{indep-libdir}/tmpfiles.d/rouge-watched-folders.conf"
+  - install -d "%{install-root}%{datadir}/fwupd/local.d"
+  - install -d "%{install-root}%{indep-libdir}/NetworkManager/VPN"
   - install -Dm644 50-rouge-boot-update-signed-only.conf "%{install-root}%{indep-libdir}/systemd/system/systemd-boot-update.service.d/50-rouge-boot-update-signed-only.conf"
   - install -Dm644 50-rouge-no-name-answers.conf "%{install-root}%{indep-libdir}/systemd/resolved.conf.d/50-rouge-no-name-answers.conf"
   - install -Dm644 50-rouge-mpris-proxy-stop.conf "%{install-root}%{indep-libdir}/systemd/user/mpris-proxy.service.d/50-rouge-mpris-proxy-stop.conf"

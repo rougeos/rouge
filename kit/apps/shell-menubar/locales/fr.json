@@ -25,6 +25,22 @@
       "state": "draft",
       "translation": "Batterie {$level} %, sur secteur"
     },
+    "7bkZieFi": {
+      "source": "Bluetooth",
+      "where": [
+        "src/bluetoothStatus.tsx:35"
+      ],
+      "state": "draft",
+      "translation": "Bluetooth"
+    },
+    "Q6nuVTSd": {
+      "source": "Bluetooth off",
+      "where": [
+        "src/bluetoothStatus.tsx:35"
+      ],
+      "state": "draft",
+      "translation": "Bluetooth désactivé"
+    },
     "O_44acap": {
       "source": "{$date}  {$time}",
       "where": [
@@ -279,7 +295,7 @@
       "source": "Try Again",
       "where": [
         "src/sessionQuestionDialog.tsx:48",
-        "src/sessionQuestionDialog.tsx:144"
+        "src/sessionQuestionDialog.tsx:169"
       ],
       "state": "draft",
       "translation": "Réessayer"
@@ -410,6 +426,29 @@
         "other": "Fermer quand même"
       }
     },
+    "gfatagLc": {
+      "source": {
+        "match": [
+          "end"
+        ],
+        "restart": "Cannot Restart Yet",
+        "shutDown": "Cannot Shut Down Yet",
+        "other": "You Cannot Be Signed Out Yet"
+      },
+      "where": [
+        "src/sessionQuestionDialog.tsx:103",
+        "src/sessionQuestionDialog.tsx:144"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "end"
+        ],
+        "restart": "Redémarrage impossible pour l’instant",
+        "shutDown": "Extinction impossible pour l’instant",
+        "other": "Fermeture de session impossible pour l’instant"
+      }
+    },
     "FkTcdtS6": {
       "source": {
         "match": [
@@ -419,7 +458,8 @@
         "other": "{$names} are signed in."
       },
       "where": [
-        "src/sessionQuestionDialog.tsx:102"
+        "src/sessionQuestionDialog.tsx:104",
+        "src/sessionQuestionDialog.tsx:115"
       ],
       "state": "draft",
       "translation": {
@@ -440,7 +480,7 @@
         "other": "A restart needs an administrator’s password."
       },
       "where": [
-        "src/sessionQuestionDialog.tsx:103"
+        "src/sessionQuestionDialog.tsx:116"
       ],
       "state": "draft",
       "translation": {
@@ -460,7 +500,7 @@
         "other": "The computer restarts once the windows are closed."
       },
       "where": [
-        "src/sessionQuestionDialog.tsx:107"
+        "src/sessionQuestionDialog.tsx:120"
       ],
       "state": "draft",
       "translation": {
@@ -474,7 +514,7 @@
     "OgI3cvQv": {
       "source": "{$signedIn} {$needed} {$then}",
       "where": [
-        "src/sessionQuestionDialog.tsx:112"
+        "src/sessionQuestionDialog.tsx:125"
       ],
       "state": "draft",
       "translation": "{$signedIn} {$needed} {$then}"
@@ -488,7 +528,7 @@
         "other": "Restart"
       },
       "where": [
-        "src/sessionQuestionDialog.tsx:113"
+        "src/sessionQuestionDialog.tsx:126"
       ],
       "state": "draft",
       "translation": {
@@ -502,7 +542,7 @@
     "FaptqtOC": {
       "source": "Administrator",
       "where": [
-        "src/sessionQuestionDialog.tsx:119"
+        "src/sessionQuestionDialog.tsx:132"
       ],
       "state": "draft",
       "translation": "Administrateur"
@@ -510,38 +550,16 @@
     "8ZsakTZc": {
       "source": "Password",
       "where": [
-        "src/sessionQuestionDialog.tsx:123",
-        "src/sessionQuestionDialog.tsx:123"
+        "src/sessionQuestionDialog.tsx:136",
+        "src/sessionQuestionDialog.tsx:136"
       ],
       "state": "draft",
       "translation": "Mot de passe"
     },
-    "gfatagLc": {
-      "source": {
-        "match": [
-          "end"
-        ],
-        "restart": "Cannot Restart Yet",
-        "shutDown": "Cannot Shut Down Yet",
-        "other": "You Cannot Be Signed Out Yet"
-      },
-      "where": [
-        "src/sessionQuestionDialog.tsx:131"
-      ],
-      "state": "draft",
-      "translation": {
-        "match": [
-          "end"
-        ],
-        "restart": "Redémarrage impossible pour l’instant",
-        "shutDown": "Extinction impossible pour l’instant",
-        "other": "Fermeture de session impossible pour l’instant"
-      }
-    },
     "b1EvaDyh": {
       "source": "The system has to finish something first.",
       "where": [
-        "src/sessionQuestionDialog.tsx:134"
+        "src/sessionQuestionDialog.tsx:147"
       ],
       "state": "draft",
       "translation": "Le système doit d’abord terminer une opération."
@@ -556,7 +574,7 @@
         "other": "You Could Not Be Signed Out"
       },
       "where": [
-        "src/sessionQuestionDialog.tsx:136"
+        "src/sessionQuestionDialog.tsx:149"
       ],
       "state": "draft",
       "translation": {
@@ -568,13 +586,37 @@
         "other": "Échec de la fermeture de session"
       }
     },
-    "qxONp0Mn": {
-      "source": "Nothing has been closed.",
+    "ZGlxzOEy": {
+      "source": {
+        "match": [
+          "closedFor"
+        ],
+        "restart": "The restart was not done.",
+        "shutDown": "The shutdown was not done.",
+        "signOut": "You have not been signed out.",
+        "other": "Nothing has been closed."
+      },
       "where": [
-        "src/sessionQuestionDialog.tsx:138"
+        "src/sessionQuestionDialog.tsx:152"
       ],
       "state": "draft",
-      "translation": "Rien n’a été fermé."
+      "translation": {
+        "match": [
+          "closedFor"
+        ],
+        "restart": "Le redémarrage n’a pas eu lieu.",
+        "shutDown": "L’extinction n’a pas eu lieu.",
+        "signOut": "Votre session n’a pas été fermée.",
+        "other": "Rien n’a été fermé."
+      }
+    },
+    "a05hFz9V": {
+      "source": "{$appName} was not finished. {$notDone}",
+      "where": [
+        "src/sessionQuestionDialog.tsx:160"
+      ],
+      "state": "draft",
+      "translation": "{$appName} n’a pas terminé. {$notDone}"
     },
     "DA8GpY1-": {
       "source": {
@@ -586,7 +628,7 @@
         "other": "Sign Out is waiting for {$appName}"
       },
       "where": [
-        "src/sessionWaitingItem.tsx:57"
+        "src/sessionWaitingItem.tsx:59"
       ],
       "state": "draft",
       "translation": {
@@ -598,14 +640,68 @@
         "other": "La fermeture de session attend {$appName}"
       }
     },
+    "lQPpAW2L": {
+      "source": {
+        "match": [
+          "end"
+        ],
+        "restart": "Restart is waiting for a program",
+        "shutDown": "Shut Down is waiting for a program",
+        "other": "Sign Out is waiting for a program"
+      },
+      "where": [
+        "src/sessionWaitingItem.tsx:60"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "end"
+        ],
+        "restart": "Le redémarrage attend un programme",
+        "shutDown": "L’extinction attend un programme",
+        "other": "La fermeture de session attend un programme"
+      }
+    },
     "dEgA5A3C": {
       "source": "Cancel",
       "where": [
-        "src/sessionWaitingItem.tsx:62",
-        "src/sessionWaitingItem.tsx:64"
+        "src/sessionWaitingItem.tsx:65",
+        "src/sessionWaitingItem.tsx:67"
       ],
       "state": "draft",
       "translation": "Annuler"
+    },
+    "JpSLga79": {
+      "source": "Sound, no output",
+      "where": [
+        "src/soundStatus.tsx:33"
+      ],
+      "state": "draft",
+      "translation": "Son, aucune sortie"
+    },
+    "UP0wnvqA": {
+      "source": "Sound, muted",
+      "where": [
+        "src/soundStatus.tsx:33"
+      ],
+      "state": "draft",
+      "translation": "Son, muet"
+    },
+    "fx5vX_gZ": {
+      "source": "Sound",
+      "where": [
+        "src/soundStatus.tsx:33"
+      ],
+      "state": "draft",
+      "translation": "Son"
+    },
+    "yeZ7ugvo": {
+      "source": "Volume {$percent}%",
+      "where": [
+        "src/soundStatus.tsx:33"
+      ],
+      "state": "draft",
+      "translation": "Volume {$percent} %"
     },
     "RF3zJcpf": {
       "source": "About This Computer",
@@ -699,7 +795,7 @@
     "H09FjAtE": {
       "source": "Menu bar",
       "where": [
-        "src/topBar.tsx:94"
+        "src/topBar.tsx:105"
       ],
       "state": "draft",
       "translation": "Barre des menus"
@@ -707,7 +803,7 @@
     "uAQUqIoZ": {
       "source": "Status",
       "where": [
-        "src/topBar.tsx:102"
+        "src/topBar.tsx:113"
       ],
       "state": "draft",
       "translation": "État"
@@ -715,7 +811,7 @@
     "K6b1KSgf": {
       "source": "Not responding. It closes without saving.",
       "where": [
-        "src/unfinishedApp.tsx:57"
+        "src/unfinishedApp.tsx:56"
       ],
       "state": "draft",
       "translation": "Ne répond pas. Elle se ferme sans enregistrer."
@@ -723,7 +819,7 @@
     "v05deFvr": {
       "source": "Network: connected by cable",
       "where": [
-        "src/wifiStatus.tsx:69"
+        "src/wifiStatus.tsx:43"
       ],
       "state": "draft",
       "translation": "Réseau : connecté par câble"
@@ -731,7 +827,7 @@
     "sOfJHcSj": {
       "source": "Wi-Fi off",
       "where": [
-        "src/wifiStatus.tsx:70"
+        "src/wifiStatus.tsx:44"
       ],
       "state": "draft",
       "translation": "Wi-Fi désactivé"
@@ -739,7 +835,7 @@
     "8iyPGIh2": {
       "source": "Wi-Fi, not connected",
       "where": [
-        "src/wifiStatus.tsx:71"
+        "src/wifiStatus.tsx:45"
       ],
       "state": "draft",
       "translation": "Wi-Fi, non connecté"
@@ -747,7 +843,7 @@
     "bJdN6Lfs": {
       "source": "Wi-Fi, connecting to {$name}",
       "where": [
-        "src/wifiStatus.tsx:72"
+        "src/wifiStatus.tsx:46"
       ],
       "state": "draft",
       "translation": "Wi-Fi, connexion à {$name}"
@@ -755,7 +851,7 @@
     "EpsxGw6j": {
       "source": "Wi-Fi {$name}, no internet connection",
       "where": [
-        "src/wifiStatus.tsx:73"
+        "src/wifiStatus.tsx:47"
       ],
       "state": "draft",
       "translation": "Wi-Fi {$name}, aucune connexion à Internet"
@@ -763,7 +859,7 @@
     "LumNVG5h": {
       "source": "Wi-Fi {$name}, sign in required",
       "where": [
-        "src/wifiStatus.tsx:74"
+        "src/wifiStatus.tsx:48"
       ],
       "state": "draft",
       "translation": "Wi-Fi {$name}, connexion requise"
@@ -771,7 +867,7 @@
     "GDOlnowZ": {
       "source": "Wi-Fi {$name}",
       "where": [
-        "src/wifiStatus.tsx:75"
+        "src/wifiStatus.tsx:49"
       ],
       "state": "draft",
       "translation": "Wi-Fi {$name}"

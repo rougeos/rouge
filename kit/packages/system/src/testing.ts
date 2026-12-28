@@ -15,6 +15,7 @@ import { disksAt, type Disks, type DisksPlaces } from "./disks.ts";
 import { answersAt, type Answers, type AnswerState, type AnswersRead, type AnswersSave, type AnswersService } from "./answersService.ts";
 import { bluetoothAt, type Bluetooth } from "./bluetooth.ts";
 import { fakeBluetoothService, type FakeBluetoothControls, type FakeBluetoothStart } from "./bluetoothTesting.ts";
+import { PERMISSIONS_SOCKET, permissionQuestionsAt, type PermissionQuestions } from "./permissionQuestions.ts";
 import { powerService } from "./powerService.ts";
 import { observeRunningApps as observe, type RunningApp } from "./runningApps.ts";
 import type { ServiceAddress, ServiceMethod } from "./serviceCall.ts";
@@ -509,6 +510,8 @@ export async function startFakeAccounts(
   const file = join(folder, "accounts-list", "1000.json");
   let now = list;
   let added = 0;
+  /** What waits for `Confirm`, by the connection that asked for the key (`FakeCall.left`). */
+  const waiting = new Map<Promise<void>, () => Promise<object | string>>();
   const setList: FakeAccounts["setList"] = async (next) => {
     now = next;
     if (next === undefined) return rm(file, { force: true });
@@ -524,13 +527,29 @@ export async function startFakeAccounts(
     const rows = now.accounts as readonly AccountRow[];
     const put = (accounts: readonly AccountRow[]) => setList({ ...(now as object), accounts });
     const given = call.parameters;
+    // As the service: the key first, and nothing until `Confirm` on the same connection.
+    const offer = (confirmed: () => Promise<object | string>) => {
+      waiting.set(call.left, confirmed);
+      void call.left.then(() => waiting.delete(call.left));
+      return answer({ recovery_key: "cbdefghi-jklnrtuv-cbdefghi-jklnrtuv-cbdefghi-jklnrtuv-cbdefghi-jklnrtuv" });
+    };
+    if (call.method === "Confirm") {
+      const confirmed = waiting.get(call.left);
+      waiting.delete(call.left);
+      const end = confirmed ? await confirmed() : "changed";
+      return typeof end === "string" ? refuse(end) : answer(end);
+    }
     if (call.method === "Add") {
-      const id = `00000000-0000-4000-8000-${String(++added).padStart(12, "0")}`;
-      await put([...rows, {
-        account: id, revision: 1, own: false, name: given.name, display_name: given.display_name,
-        administrator: given.administrator, signed_in: false, may: [],
-      }]);
-      return answer({ account: id });
+      return offer(async () => {
+        // The list as it is now: something may have come in between.
+        const rows = (now as { readonly accounts: readonly AccountRow[] }).accounts;
+        const id = `00000000-0000-4000-8000-${String(++added).padStart(12, "0")}`;
+        await put([...rows, {
+          account: id, revision: 1, own: false, name: given.name, display_name: given.display_name,
+          administrator: given.administrator, signed_in: false, may: [],
+        }]);
+        return { account: id, revision: 1 };
+      });
     }
     const row = rows.find((one) => (given.account === undefined ? one.own === true : one.account === given.account));
     if (call.method === "SetAppDataChanges") {
@@ -547,6 +566,16 @@ export async function startFakeAccounts(
       return answer({ revision });
     }
     if (row === undefined || row.revision !== given.revision) return refuse("changed");
+    if (call.method === "NewRecoveryKey") {
+      return offer(async () => {
+        const rows = (now as { readonly accounts: readonly AccountRow[] }).accounts;
+        const own = rows.find((one) => one.own === true);
+        if (own === undefined || own.revision !== given.revision) return "changed";
+        const revision = (own.revision as number) + 1;
+        await put(rows.map((one) => (one === own ? { ...own, revision } : one)));
+        return { account: own.account as string, revision };
+      });
+    }
     if (call.method === "RemoveOwn") return answer({});
     if (call.method === "Remove") {
       await put(rows.filter((one) => one !== row));
@@ -908,5 +937,113 @@ export async function startFakeBluetooth(options: FakeBluetoothStart = {}): Prom
       await end();
       await rm(folder, { recursive: true, force: true });
     },
+  };
+}
+
+/** A question as the service writes it. */
+export interface FakeQuestion {
+  readonly number: string;
+  readonly kind: "first" | "update" | "alone";
+  readonly id: string;
+  readonly name: string;
+  readonly name_from: "source" | "app";
+  readonly source: string;
+  readonly maker: "ours" | "confirmed" | "not_confirmed";
+  readonly publisher?: string;
+  readonly risks: readonly string[];
+  readonly running: boolean;
+  readonly token?: string;
+  readonly permissions: readonly { readonly word: string; readonly on: boolean; readonly reason?: string }[];
+}
+
+export interface FakePermissions {
+  /** `permissionQuestions`, asked of this stand-in. */
+  readonly questions: PermissionQuestions;
+  /** XDG_RUNTIME_DIR for the desktop's piece under test. */
+  readonly folder: string;
+  /** Puts a question in the place of the one that stands, and returns its number. What `question` does
+   *  not say is a first start of a confirmed app that asks for your files. */
+  readonly ask: (question?: Partial<Omit<FakeQuestion, "number">>) => string;
+  /** The question that stands. */
+  readonly standing: () => FakeQuestion | undefined;
+  /** Nobody waits for it any more, as when its app was removed. */
+  readonly takeBack: () => void;
+  /** The number whose `Shown` came, while that question stands. */
+  readonly shown: () => string | undefined;
+  /** Each answer that was kept, and each close, in order. */
+  readonly said: readonly ({ readonly number: string; readonly answers: unknown } | { readonly number: string; readonly isClosed: true })[];
+  /** True: an answer is not kept (`Failed`), and the question stands. */
+  readonly refuse: (isRefused: boolean) => void;
+  readonly followers: () => number;
+  /** The calls that came, by method, in order. */
+  readonly calls: readonly string[];
+  readonly stop: () => Promise<void>;
+}
+
+/** A stand-in for the service of the questions (`com.rougeos.Permissions`): one follower, and an answer
+ *  or a close counts only after `Shown`. */
+export async function startFakePermissions(): Promise<FakePermissions> {
+  let standing: FakeQuestion | undefined;
+  let shown: string | undefined;
+  let follower: FakeCall | undefined;
+  let isRefused = false;
+  let count = 0;
+  const said: FakePermissions["said"][number][] = [];
+  const tell = () => follower?.progress(standing ? { question: standing } : {});
+  const take = (question: FakeQuestion | undefined) => {
+    standing = question;
+    shown = undefined;
+    tell();
+  };
+  const fake = await startFakeService({ interface: "com.rougeos.Permissions", socket: { perPerson: PERMISSIONS_SOCKET } }, (call) => {
+    if (call.method === "Watch" && call.isFollowed) {
+      follower?.close();
+      follower = call;
+      shown = undefined;
+      void call.left.then(() => {
+        if (follower === call) follower = undefined;
+      });
+      return tell();
+    }
+    const { number, answers } = call.parameters as { number?: string; answers?: { word: string; yes: boolean }[] };
+    const isStanding = standing !== undefined && standing.number === number && follower !== undefined;
+    if (call.method === "Shown") {
+      if (!isStanding) return call.fail("Gone");
+      shown = number;
+      return call.answer({});
+    }
+    if (call.method !== "Answer" && call.method !== "Close") return call.fail("BadRequest");
+    if (!isStanding || shown !== number) return call.fail("Gone");
+    if (call.method === "Close") {
+      said.push({ number: number!, isClosed: true });
+    } else {
+      if (!answers || answers.some(({ word }) => !standing!.permissions.some((one) => one.word === word))) return call.fail("BadRequest");
+      if (isRefused) return call.fail("Failed");
+      said.push({ number: number!, answers });
+    }
+    call.answer({});
+    take(undefined);
+  });
+  return {
+    questions: permissionQuestionsAt({ path: join(fake.folder, PERMISSIONS_SOCKET) }),
+    folder: fake.folder,
+    ask: (question) => {
+      const number = String(++count);
+      take({
+        number, kind: "first", id: "org.example.App", name: "App", name_from: "source", source: "Flathub", maker: "confirmed",
+        risks: [], running: false, permissions: [{ word: "files", on: true }], ...question,
+      });
+      return number;
+    },
+    standing: () => standing,
+    takeBack: () => take(undefined),
+    shown: () => shown,
+    said,
+    refuse: (value) => {
+      isRefused = value;
+    },
+    followers: () => (follower ? 1 : 0),
+    calls: fake.calls,
+    stop: fake.stop,
   };
 }
