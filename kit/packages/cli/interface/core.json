@@ -103,7 +103,7 @@
       {"alt":true,"cmd":true,"ctrl":true,"key":"a","repeat":true,"root":7,"shift":true,"t":"key"}
     ],
     "keydown": [
-      {"alt":true,"cmd":true,"ctrl":true,"early":"repeat","id":7,"key":"Enter","repeat":true,"shift":true,"t":"keydown"},
+      {"alt":true,"began":9,"cmd":true,"ctrl":true,"early":"repeat","id":7,"key":"Enter","repeat":true,"shift":true,"t":"keydown"},
       {"alt":true,"cmd":true,"ctrl":true,"id":7,"key":"Enter","repeat":true,"shift":true,"t":"keydown"}
     ],
     "launch": [
@@ -128,7 +128,7 @@
       {"detail":"why","id":7,"kind":"tooLarge","t":"loadfailed"}
     ],
     "longpress": [
-      {"activating":true,"alt":true,"cmd":true,"count":2,"early":"shown","id":7,"shift":true,"t":"longpress"},
+      {"activating":true,"alt":true,"began":9,"cmd":true,"count":2,"early":"shown","id":7,"repeat":true,"shift":true,"t":"longpress"},
       {"id":7,"t":"longpress"}
     ],
     "motionreduced": [
@@ -155,7 +155,7 @@
       {"ask":9,"shown":true,"t":"presentedin"}
     ],
     "press": [
-      {"activating":true,"alt":true,"cmd":true,"count":2,"early":"shown","id":7,"shift":true,"t":"press"},
+      {"activating":true,"alt":true,"began":9,"cmd":true,"count":2,"early":"shown","id":7,"repeat":true,"shift":true,"t":"press"},
       {"id":7,"t":"press"}
     ],
     "quitrequest": [
@@ -165,7 +165,7 @@
       {"first":1,"id":7,"last":20,"t":"range"}
     ],
     "row": [
-      {"action":3,"activating":true,"alt":true,"cmd":true,"count":2,"early":"shown","id":7,"key":"r1","shift":true,"t":"row"},
+      {"action":3,"activating":true,"alt":true,"began":9,"cmd":true,"count":2,"early":"shown","id":7,"key":"r1","repeat":true,"shift":true,"t":"row"},
       {"action":3,"id":7,"key":"r1","t":"row"},
       {"action":3,"at":[1.5,2.5],"id":7,"key":"r1","t":"row"}
     ],

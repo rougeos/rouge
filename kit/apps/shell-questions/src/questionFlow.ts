@@ -11,9 +11,12 @@
 //   that comes again never does: a button or a key held from before answers nothing. The half second
 //   starts again when what the card asks changes and after it could not be seen. An early press is
 //   dropped, never kept.
-// - What the watch says counts at once for what is seen. The compositor is told `answered` only after
-//   the service has the person's yes: that line alone waits for the reply, two seconds at most once
-//   the watch has moved on, and the next question is said no sooner. `down` is for every end.
+// - The service hears of a press only after the compositor, asked with `answered`, says that it
+//   counts: it alone knows by its own clock when the press began and what was there. Else nothing is
+//   sent and the card is armed anew.
+// - What the watch says counts at once for what is seen. The service's reply is waited for two seconds
+//   at most once the watch has moved on, and the next question is said no sooner. `down` is for every
+//   end, with `saved` for a yes that is kept.
 import type { PermissionEnd, PermissionQuestion, PermissionQuestions } from "@rouge-kit/system";
 import type { InputBegan } from "@rouge-kit/react/platform";
 import type { QuestionFeed, QuestionLine } from "@rouge-kit/shell-feed";
@@ -68,8 +71,11 @@ export interface QuestionSurroundings {
 /** How long the card is in sight before a press counts, in ms. */
 export const IN_SIGHT = 500;
 
-/** How long `answered` waits for the service's reply once the watch has moved on, in ms. */
+/** How long the service's reply is waited for once the watch has moved on, in ms. */
 export const REPLY_WAIT = 2000;
+
+/** How long the compositor has to say whether a press counts, in ms. No word is no. */
+export const JUDGE_WAIT = 1000;
 
 /** What can be asked alone: the card's title is about it. */
 const ALONE_WORDS: readonly string[] = ["microphone"];
@@ -111,8 +117,11 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
   /** When the half second was over. */
   let armedAt = 0;
   let stopWaiting = () => {};
-  /** The yes or the close that is under way. `isUpSaid`: of its question, for when the watch moved on. */
-  let sending: { readonly number: string; readonly isYes: boolean; isUpSaid: boolean; stop?: () => void } | undefined;
+  /** The press that is under way: first the compositor is asked whether it counts (`press`, its
+   *  number here), then the service is told (`isSent`). `isUpSaid`: of its question, for when the
+   *  watch moved on. */
+  let sending: { readonly number: string; readonly isYes: boolean; readonly isKept: boolean; readonly press: number; isSent: boolean; isUpSaid: boolean; stop?: () => void } | undefined;
+  let presses = 0;
   /** Lines of an end that could not be written yet. */
   let owed: QuestionLine[] = [];
   let view: QuestionView | undefined;
@@ -174,11 +183,8 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
     stop?.();
     over.add(number);
     if (isKept && isYes) {
-      tell({ question: "answered", number });
-    }
-    // After `answered` this takes nothing back. It is for a compositor that did not take it, as
-    // with a press elsewhere meanwhile: the question must not stay as the one that is up.
-    if (wasUpSaid) {
+      tell({ question: "down", number, saved: true });
+    } else if (wasUpSaid) {
       tell({ question: "down", number });
     }
     // Last: the next question is said after these lines.
@@ -190,6 +196,11 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
 
   /** A question of another number, or none, takes the place of this one. */
   const leave = () => {
+    if (sending && sending.number === question!.number && !sending.isSent) {
+      // The service was told nothing of it.
+      sending.stop?.();
+      sending = undefined;
+    }
     if (sending && sending.number === question!.number) {
       sending.isUpSaid = isUpSaid;
       sending.stop = after(REPLY_WAIT, () => {
@@ -245,6 +256,9 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
     owed = [];
     late.forEach(tell);
     sayUp();
+    if (sending && next?.judged?.press === sending.press) {
+      judged(sending, next.judged.counts);
+    }
     publish();
   };
 
@@ -274,20 +288,41 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
     publish();
   };
 
+  /** The compositor's word on the press that is under way. */
+  const judged = (of: object, isCounted: boolean) => {
+    if (sending !== of || sending.isSent) {
+      return;
+    }
+    const mine = sending;
+    mine.stop?.();
+    if (!isCounted) {
+      sending = undefined;
+      startAgain();
+      return publish();
+    }
+    mine.isSent = true;
+    const { kind, permissions } = question!;
+    const words = permissions.filter((p) => DRAWN_WORDS.includes(p.word));
+    const sent = !mine.isKept
+      ? service.close(mine.number)
+      : service.answer(mine.number, words.map((p) => ({ word: p.word, isYes: mine.isYes && (kind === "alone" || allowed.has(p.word)) })));
+    publish();
+    void sent.then((end) => ended(mine, end));
+  };
+
   const send = (input: InputBegan | undefined, isYes: boolean, isKept: boolean) => {
     if (!isArmed(input)) {
       return;
     }
-    const { number, permissions } = question!;
-    const mine = { number, isYes, isUpSaid: false };
+    const { number } = question!;
+    const mine = { number, isYes, isKept, press: ++presses, isSent: false, isUpSaid: false, stop: undefined as (() => void) | undefined };
     sending = mine;
     isFailed = false;
-    const words = permissions.filter((p) => DRAWN_WORDS.includes(p.word));
-    const sent = !isKept
-      ? service.close(number)
-      : service.answer(number, words.map((p) => ({ word: p.word, isYes: isYes && (question!.kind === "alone" || allowed.has(p.word)) })));
+    mine.stop = after(JUDGE_WAIT, () => judged(mine, false));
     publish();
-    void sent.then((end) => ended(mine, end));
+    if (!say({ question: "answered", number, press: mine.press })) {
+      judged(mine, false);
+    }
   };
 
   feed = watchFeed(see).now;

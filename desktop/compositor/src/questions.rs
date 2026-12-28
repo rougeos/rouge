@@ -14,7 +14,9 @@
 //!   of one that stood. The app is no longer told as opening, and the token is kept meanwhile.
 //!   `asked` stays true while every press since has been on the question; only then is its
 //!   surface given the keyboard by itself.
-//! - `{"question":"answered","number":"7"}`: the person said yes on the question's surface. It
+//! - `{"question":"answered","number":"7","press":3}`: the person pressed a button of the
+//!   question's surface, and the piece asks whether the press counts, before it does anything with
+//!   it. The state line says `"judged":{"press":3,"counts":true}`. It
 //!   counts only if their last press went there, once, while a question may be shown, and if that
 //!   press began half a second or more after the question was said up (also again), its surface was
 //!   first drawn, and it could be seen again: by the compositor's own clock. The
@@ -42,8 +44,13 @@ const TOKEN_MAX: usize = 256;
 #[serde(tag = "question", rename_all = "lowercase", deny_unknown_fields)]
 pub enum Say {
     Up { number: String, app: String, token: Option<String> },
-    Answered { number: String },
-    Down { number: String },
+    Answered { number: String, press: u32 },
+    Down {
+        number: String,
+        /// The person's yes is saved: the app opens.
+        #[serde(default)]
+        saved: bool,
+    },
 }
 
 struct Up {
@@ -55,6 +62,8 @@ struct Up {
     upto: u64,
     /// Since when it has been where the person sees it, as it is now.
     since: Instant,
+    /// The person's press on it that last counted.
+    counted: Option<u64>,
 }
 
 /// How long it has to have been there before a press on it can be a yes.
@@ -67,6 +76,8 @@ pub struct Questions {
     press: Option<(u64, Instant)>,
     /// Its surface that has a picture.
     drawn: Option<WlSurface>,
+    /// What was last asked about a press, by the number the piece gave it, and whether it counts.
+    judged: Option<(u32, bool)>,
     /// Whether a question could be shown when last looked, and how often that ended: the piece
     /// hears of each time, also of one that was over before it was told.
     was_shown: bool,
@@ -151,6 +162,9 @@ impl Comp {
         if let Some(up) = &self.questions.up {
             (told["up"], told["asked"]) = (up.number.clone().into(), self.question_asked().into());
         }
+        if let Some((press, counts)) = self.questions.judged {
+            told["judged"] = serde_json::json!({"press": press, "counts": counts});
+        }
         told
     }
 
@@ -172,9 +186,12 @@ impl Comp {
     pub fn question_said(&mut self, i: usize, say: Say) {
         match say {
             Say::Up { number, app, token } => self.question_up(number, app, token),
-            Say::Answered { number } => self.question_answered(i, &number),
-            Say::Down { number } => {
+            Say::Answered { number, press } => self.question_answered(i, &number, press),
+            Say::Down { number, saved } => {
                 if self.questions.up.as_ref().is_some_and(|up| up.number == number) {
+                    if saved {
+                        self.question_saved();
+                    }
                     self.question_over();
                 }
             }
@@ -204,40 +221,53 @@ impl Comp {
         }
         self.launch_over(&app);
         let (asked, upto) = (is_asking && self.question_may_show(), self.activation.presses.number());
-        self.questions.up = Some(Up { number, app, token, asked, upto, since: Instant::now() });
+        self.questions.up = Some(Up { number, app, token, asked, upto, since: Instant::now(), counted: None });
         self.feed_area();
     }
 
-    fn question_answered(&mut self, i: usize, number: &str) {
+    /// Whether the person's last press is a yes to that question, or why not.
+    fn question_counts(&self, i: usize, number: &str) -> Result<u64, &'static str> {
+        let up = self.questions.up.as_ref().filter(|up| up.number == number).ok_or("that question is not up")?;
         // Behind the lock, another session or the switcher there is nothing to say yes to.
-        if !self.question_may_show() && self.questions.up.as_ref().is_some_and(|up| up.number == number) {
-            tracing::info!("a question is answered while none may be shown: it is over");
-            self.question_over();
-            return;
+        if !self.question_may_show() {
+            return Err("none may be shown");
         }
-        let pressed_at = self.questions.press.filter(|(n, _)| *n == self.activation.presses.number()).map(|(_, at)| at);
-        let is_pressed = pressed_at.is_some()
-            && self.shell[i].client.as_ref().is_some_and(|c| self.activation.presses.is_unused_on(c));
-        if !is_pressed || self.questions.up.as_ref().is_none_or(|up| up.number != number) {
-            tracing::info!("a question is answered with no press of the person's on it");
-            return;
+        let now = self.activation.presses.number();
+        let at = self.questions.press.filter(|(n, _)| *n == now).map(|(_, at)| at);
+        let is_unused = self.shell[i].client.as_ref().is_some_and(|c| self.activation.presses.is_unused_on(c));
+        let at = at.filter(|_| is_unused).ok_or("no press of the person's is on it")?;
+        if at.saturating_duration_since(up.since) < SETTLED {
+            return Err("the press began too soon");
         }
-        let is_too_soon = self.questions.up.as_ref().zip(pressed_at).is_some_and(|(up, at)| at.saturating_duration_since(up.since) < SETTLED);
-        if is_too_soon {
-            tracing::info!("a question is answered by a press that began too soon");
-            return;
+        Ok(now)
+    }
+
+    fn question_answered(&mut self, i: usize, number: &str, press: u32) {
+        let counted = self.question_counts(i, number);
+        match counted {
+            Ok(by) => {
+                if let Some(up) = &mut self.questions.up {
+                    up.counted = Some(by);
+                }
+            }
+            Err(why) => tracing::info!("a press on a question does not count: {why}"),
         }
-        let Some(up) = self.questions.up.take() else { return };
-        self.questions.press = None;
-        if let Some(token) = up.token {
-            self.renew(&token, up.app, self.activation.presses.number());
-        }
+        self.questions.judged = Some((press, counted.is_ok()));
         self.feed_area();
+    }
+
+    /// The person's yes is saved: the start's token is good again, if a press on it counted.
+    fn question_saved(&mut self) {
+        let Some(up) = &mut self.questions.up else { return };
+        let Some(press) = up.counted else { return };
+        if let Some(token) = up.token.take() {
+            let app = up.app.clone();
+            self.renew(&token, app, press);
+        }
     }
 
     /// It is down, or its piece is gone: the token is not kept any more.
     pub fn question_over(&mut self) {
-        (self.questions.press, self.questions.drawn) = (None, None);
         let Some(up) = self.questions.up.take() else { return };
         if let Some(token) = &up.token {
             self.activation.let_go(token);

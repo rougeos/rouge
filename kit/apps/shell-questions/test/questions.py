@@ -21,7 +21,7 @@ The desktop is the launcher's check's (apps/shell-launcher/test/launcher.py).
     python3 apps/shell-questions/test/questions.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import json, os, socket, sys, threading, time
+import json, os, signal, socket, subprocess, sys, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -142,6 +142,14 @@ class Questions:
 
     def goes(self):
         return bool(wait_for(lambda: self.surface() is None, 5, 0.02))
+
+    def program(self):
+        """The processes under the check's compositor: the desktop's, and no one else's."""
+        rows = [line.split() for line in subprocess.run(["ps", "-eo", "pid=,ppid="], capture_output=True, text=True, check=True).stdout.splitlines()]
+        found = [self.d.p.pid]
+        for parent in found:
+            found += [int(pid) for pid, ppid in rows if int(ppid) == parent]
+        return found[1:]
 
     def click(self, x, y):
         ask_ok(self.d.ctl, {"cmd": "test_click", "x": x, "y": y})
@@ -285,6 +293,27 @@ def switched_on():
         ask_ok(q.d.ctl, {**at, "state": "release"})
         time.sleep(0.3)
         check("questions.a-button-held-from-before-answers-nothing", came and shown and not q.service.of("Answer", "8"), {"came": came, "shown": shown, "answers": len(q.service.of("Answer", "8"))})
+        q.service.ask(None)
+        q.goes()
+        q.service.ask(None)
+        q.goes()
+        # A press at once on a program that then stands still, so that it reads it late and takes it
+        # for a late one: the compositor knows when it began.
+        q.service.ask(question("10", q.token()))
+        came, shown = q.comes(), q.shown("10")
+        x, y, w, h = q.d.node("question-answer")["bounds"]
+        pids = q.program()
+        for pid in pids:
+            os.kill(pid, signal.SIGSTOP)
+        try:
+            q.click(round(x + w / 2), round(y + h / 2))
+            time.sleep(0.7)
+        finally:
+            for pid in pids:
+                os.kill(pid, signal.SIGCONT)
+        time.sleep(1.0)
+        check("questions.a-press-read-late-saves-nothing", came and shown and bool(pids) and not q.service.of("Answer", "10") and q.surface() is not None,
+              {"came": came, "shown": shown, "processes": len(pids), "answers": len(q.service.of("Answer", "10"))})
         q.service.ask(None)
         q.goes()
         q.service.ask(question("9", q.token()))

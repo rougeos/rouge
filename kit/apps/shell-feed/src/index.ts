@@ -85,12 +85,17 @@ export interface QuestionFeed {
   readonly hidden: number;
   readonly up: string | undefined;
   readonly isAsked: boolean;
+  /** Its word on the last press it was asked about, by the piece's number for it. */
+  readonly judged?: { readonly press: number; readonly counts: boolean };
 }
 
 /** What the piece that draws the questions says of one. The token is a secret, never logged. */
 export type QuestionLine =
   | { readonly question: "up"; readonly number: string; readonly app: string; readonly token: string | undefined }
-  | { readonly question: "answered" | "down"; readonly number: string };
+  /** A button was pressed: does the person's press count? `press` is the piece's own number for it. */
+  | { readonly question: "answered"; readonly number: string; readonly press: number }
+  /** `saved`: the person's yes is kept, and the app opens. */
+  | { readonly question: "down"; readonly number: string; readonly saved?: true };
 
 /** How the launcher's panel stands: on the screen or off it. */
 export type LauncherState = "opened" | "closed";
@@ -207,7 +212,7 @@ function publishAppsToStart(start: readonly string[]): void {
 }
 
 function publishQuestion(next: QuestionFeed | undefined): void {
-  if (next?.mayShow === question?.mayShow && next?.hidden === question?.hidden && next?.up === question?.up && next?.isAsked === question?.isAsked) {
+  if (next?.mayShow === question?.mayShow && next?.hidden === question?.hidden && next?.up === question?.up && next?.isAsked === question?.isAsked && next?.judged?.press === question?.judged?.press) {
     return;
   }
   question = next;
@@ -219,8 +224,10 @@ function questionOf(value: unknown): QuestionFeed | undefined {
   if (value === null || typeof value !== "object") {
     return undefined;
   }
-  const { mayShow, hidden, up, asked } = value as { mayShow?: unknown; hidden?: unknown; up?: unknown; asked?: unknown };
-  return { mayShow: mayShow === true, hidden: typeof hidden === "number" ? hidden : 0, up: typeof up === "string" ? up : undefined, isAsked: asked === true };
+  const { mayShow, hidden, up, asked, judged } = value as { mayShow?: unknown; hidden?: unknown; up?: unknown; asked?: unknown; judged?: unknown };
+  const { press, counts } = (judged !== null && typeof judged === "object" ? judged : {}) as { press?: unknown; counts?: unknown };
+  return { mayShow: mayShow === true, hidden: typeof hidden === "number" ? hidden : 0, up: typeof up === "string" ? up : undefined, isAsked: asked === true,
+    judged: typeof press === "number" ? { press, counts: counts === true } : undefined };
 }
 
 function publishCanLock(value: boolean): void {

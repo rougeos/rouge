@@ -35,9 +35,10 @@ def step(hc, renderer, target, work):
         return states[-1] if states else None
 
     def question():
-        """Without the count of how often none could be shown (`hidden`)."""
+        """Without the count of how often none could be shown (`hidden`) and the last word on a
+        press (`judged`)."""
         q = (told() or {}).get("question")
-        return None if q is None else {k: v for k, v in q.items() if k != "hidden"}
+        return None if q is None else {k: v for k, v in q.items() if k not in ("hidden", "judged")}
 
     def hidden():
         return ((told() or {}).get("question") or {}).get("hidden")
@@ -53,6 +54,20 @@ def step(hc, renderer, target, work):
 
     def say(**line):
         return desk("feed-write " + (json.dumps(line, separators=(",", ":")) + "\n").encode().hex())
+
+    presses = [0]
+
+    def counts(number):
+        """Whether the compositor says that the person's press counts for that question; None with no
+        word."""
+        presses[0] += 1
+        say(question="answered", number=number, press=presses[0])
+
+        def judged():
+            return ((told() or {}).get("question") or {}).get("judged") or {}
+
+        hc.wait_for(lambda: judged().get("press") == presses[0], 5)
+        return judged().get("counts") if judged().get("press") == presses[0] else None
 
     def click(x, y):
         hc.check(hc.ask(ctl, {"cmd": "test_click", "x": x, "y": y}).get("ok"), f"{renderer}: a click at {x},{y} (set-up) (T1734)")
@@ -138,17 +153,19 @@ def step(hc, renderer, target, work):
         hc.check(second == {"mayShow": True, "up": "2", "asked": False} and again == up,
                  f"{renderer}: a new up takes the place of the one that stands: {second} {again} (T1734)")
 
-        refused = "answered with no press"
-        say(question="answered", number="1")
-        first_refused = logged(refused, 1)
+        first_refused = counts("1") is False
         unpressed = question()
         press_on_bar()
-        say(question="answered", number="1")
-        hc.check(first_refused and logged(refused, 2) and unpressed == up and becomes({"mayShow": True, "up": "1", "asked": False}, question) == {"mayShow": True, "up": "1", "asked": False},
-                 f"{renderer}: answered counts with no press on the question's surface neither before one nor after one on the piece's bar: {unpressed} {question()} (T1734)")
+        bar_refused = counts("1") is False
+        hc.check(first_refused and bar_refused and unpressed == up and becomes({"mayShow": True, "up": "1", "asked": False}, question) == {"mayShow": True, "up": "1", "asked": False},
+                 f"{renderer}: a press counts neither before one on the question's surface nor after one on the piece's bar: {unpressed} {question()} (T1734)")
 
         press_on_question()
-        say(question="answered", number="1")
+        counted = counts("1")
+        unsaved = opening()
+        hc.check(counted is True and unsaved == [] and (question() or {}).get("up") == "1",
+                 f"{renderer}: a press on the question's surface counts, and nothing opens before the yes is said to be saved: {counted} {unsaved} {question()} (T1734)")
+        say(question="down", number="1", saved=True)
         after = becomes({"mayShow": True}, question)
         renewed = becomes([APP], opening)
         stranger = opens_with(token)
@@ -156,7 +173,7 @@ def step(hc, renderer, target, work):
         boxes.append(sandbox)
         w = opens_with(token, dict(cenv, WAYLAND_DISPLAY=sandbox.path))
         hc.check(after == {"mayShow": True} and renewed == [APP] and stranger and stranger["attention"] and not stranger["focused"],
-                 f"{renderer}: answered on the surface: down, the app opens again, and a window of another with the start's token takes no keyboard: {after} {renewed} {stranger} (T1734)")
+                 f"{renderer}: the yes saved: down, the app opens again, and a window of another with the start's token takes no keyboard: {after} {renewed} {stranger} (T1734)")
         hc.check(bool(w and w["focused"] and not w["attention"]),
                  f"{renderer}: a window of the app that was asked about takes it, with the start's token: {w} (T1734)")
 
@@ -168,8 +185,7 @@ def step(hc, renderer, target, work):
         say(question="down", number="3")
         hc.check(becomes({"mayShow": True}, question) == {"mayShow": True}, f"{renderer}: down takes it: {question()} (T1734)")
         press_on_question()
-        say(question="answered", number="3")
-        read = logged(refused, 3)
+        read = counts("3") is False
         unopened = opening()
         # The person is in a window again, below the question's surface: an unasked window takes
         # the keyboard from nobody only where nobody has it.
@@ -253,8 +269,7 @@ def step(hc, renderer, target, work):
         # A press counts half a second after the question was put where the person sees it.
         def too_soon(times):
             press_on_question(after=0)
-            say(question="answered", number="11")
-            return logged("began too soon", times) and (question() or {}).get("up") == "11"
+            return counts("11") is False and logged("began too soon", times) and (question() or {}).get("up") == "11"
 
         say(question="up", number="11", app=APP)
         becomes({"mayShow": True, "up": "11", "asked": False}, question)
@@ -272,19 +287,22 @@ def step(hc, renderer, target, work):
         say(question="up", number="11", app=APP)
         hc.check(too_soon(4), f"{renderer}: a press at once after the same question is said again is no yes: {question()} (T1734)")
         press_on_question()
-        say(question="answered", number="11")
-        hc.check(becomes({"mayShow": True}, question) == {"mayShow": True}, f"{renderer}: a press half a second on is: {question()} (T1734)")
+        yes = counts("11")
+        say(question="down", number="11", saved=True)
+        hc.check(yes is True and becomes({"mayShow": True}, question) == {"mayShow": True}, f"{renderer}: a press half a second on is: {question()} (T1734)")
 
-        # Answered while none may be shown: it is over, and nothing is made good again.
+        # Behind the lock no press counts, and a yes said to be saved then opens nothing.
         say(question="up", number="10", app=APP, token=start_token())
         becomes({"mayShow": True, "up": "10", "asked": True}, question)
         press_on_question()
         hc.ask(ctl, {"cmd": "lock"})
-        say(question="answered", number="10")
+        behind = counts("10")
+        stands = (question() or {}).get("up")
+        say(question="down", number="10", saved=True)
         over = becomes({"mayShow": False}, question)
         hc.ask(ctl, {"cmd": "unlock"})
-        hc.check(over == {"mayShow": False} and APP not in opening() and logged("while none may be shown", 1),
-                 f"{renderer}: answered behind the lock: the question is over and no app opens: {over} {opening()} (T1734)")
+        hc.check(behind is False and stands == "10" and over == {"mayShow": False} and APP not in opening(),
+                 f"{renderer}: behind the lock no press counts, and a yes with no press that counted opens no app: {behind} {stands} {over} {opening()} (T1734)")
 
         desk("feed-write 780a")
         hc.check(becomes({"mayShow": True}, question) == {"mayShow": True},

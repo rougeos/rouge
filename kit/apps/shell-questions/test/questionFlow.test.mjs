@@ -3,7 +3,7 @@
 //     node --test apps/shell-questions/test/questionFlow.test.mjs
 import assert from "node:assert/strict";
 import test from "node:test";
-import { IN_SIGHT, REPLY_WAIT, isAsking, questionFlow } from "../src/questionFlow.ts";
+import { IN_SIGHT, JUDGE_WAIT, REPLY_WAIT, isAsking, questionFlow } from "../src/questionFlow.ts";
 
 const question = (partial = {}) => ({
   number: "1", kind: "first", id: "org.example.Mail", name: "Mail", nameFrom: "source", source: "Flathub",
@@ -15,7 +15,7 @@ const question = (partial = {}) => ({
 /** The program's surroundings: what it asked of the service and said on the feed, and a clock. */
 function desktop() {
   // As the compositor starts: none is up.
-  const d = { calls: [], said: [], logged: [], timers: new Set(), clock: 1000, feed: { mayShow: true, hidden: 0, up: undefined, isAsked: true }, isDeaf: false };
+  const d = { calls: [], said: [], logged: [], timers: new Set(), clock: 1000, feed: { mayShow: true, hidden: 0, up: undefined, isAsked: true }, isDeaf: false, judges: true };
   let watched, heard;
   const ends = [];
   const call = (...what) => {
@@ -32,11 +32,15 @@ function desktop() {
     watchFeed: (on) => ((heard = on), { now: d.feed }),
     say: (line) => {
       if (d.isDeaf) return false;
-      d.said.push(line.question === "up" ? `up ${line.number} ${line.app} ${line.token}` : `${line.question} ${line.number}`);
+      d.said.push(line.question === "up" ? `up ${line.number} ${line.app} ${line.token}` : `${line.question} ${line.number}${line.saved ? " saved" : ""}`);
       // The compositor's own reading of it: a new `up` takes the place of the one that stands, and
       // the end of another number changes nothing.
       if (line.question === "up") d.hears({ up: line.number });
-      else if (d.feed?.up === line.number) d.hears({ up: undefined });
+      else if (line.question === "answered") {
+        d.asked = line.press;
+        // `undefined`: it says nothing.
+        if (d.judges !== undefined) d.hears({ judged: { press: line.press, counts: d.judges } });
+      } else if (d.feed?.up === line.number) d.hears({ up: undefined });
       return true;
     },
     after: (ms, then) => {
@@ -123,17 +127,45 @@ test("nothing is answered before the service has said that it knows the card is 
   assert.equal(of(d, "answer").length, 0);
 });
 
-test("a yes is answered to the service first and then to the compositor", async () => {
+test("the compositor is asked whether a press counts before the service hears of it, and told of a yes that is kept", async () => {
   const d = desktop();
   await d.ready();
   d.flow.change("notifications", true);
   d.flow.answer();
   d.flow.answer();
   assert.deepEqual(of(d, "answer"), [["answer", "1", "files=true notifications=true"]]);
-  assert.equal(d.said.length, 1);
+  assert.deepEqual(d.said.slice(1), ["answered 1"]);
   await d.end();
-  assert.deepEqual(d.said.slice(1), ["answered 1", "down 1"]);
+  assert.deepEqual(d.said.slice(1), ["answered 1", "down 1 saved"]);
   assert.equal(d.flow.view(), undefined);
+});
+
+test("a press that the compositor does not count, or says nothing of for a second, sends nothing and arms the card anew", async () => {
+  for (const judges of [false, undefined]) {
+    for (const press of ["answer", "refuse", "close"]) {
+      const d = desktop();
+      await d.ready();
+      d.judges = judges;
+      d.flow[press]();
+      if (judges === undefined) {
+        assert.deepEqual([...d.timers].map((timer) => timer.ms), [1000]);
+        // A word on another press is none on this one.
+        d.hears({ judged: { press: d.asked - 1, counts: true } });
+        d.later(JUDGE_WAIT);
+        // Nor is its own that comes too late.
+        d.hears({ judged: { press: d.asked, counts: true } });
+      }
+      assert.deepEqual(d.calls.map(([what]) => what), ["shown"], press);
+      assert.equal(d.flow.view().question.number, "1");
+      d.judges = true;
+      d.draw();
+      d.flow[press]();
+      assert.equal(d.calls.length, 1, "armed anew");
+      d.later();
+      d.flow[press]();
+      assert.equal(d.calls.length, 2);
+    }
+  }
 });
 
 test("a close keeps nothing and is never an answer to the compositor", async () => {
@@ -142,18 +174,18 @@ test("a close keeps nothing and is never an answer to the compositor", async () 
   d.flow.close();
   await d.end();
   assert.deepEqual(of(d, "close"), [["close", "1"]]);
-  assert.deepEqual(d.said.slice(1), ["down 1"]);
+  assert.deepEqual(d.said.slice(1), ["answered 1", "down 1"]);
 });
 
-test("a watch that moves on while a yes is under way takes the card away at once, and `answered` follows the reply", async () => {
+test("a watch that moves on while a yes is under way takes the card away at once, and the compositor is told of the yes with the reply", async () => {
   const d = desktop();
   await d.ready();
   d.flow.answer();
   d.asks(undefined);
   assert.equal(d.flow.view(), undefined);
-  assert.equal(d.said.length, 1);
+  assert.equal(d.said.length, 2);
   await d.end();
-  assert.deepEqual(d.said.slice(1), ["answered 1", "down 1"]);
+  assert.deepEqual(d.said.slice(1), ["answered 1", "down 1 saved"]);
 });
 
 test("the next question waits for the reply, two seconds at most", async () => {
@@ -163,17 +195,17 @@ test("the next question waits for the reply, two seconds at most", async () => {
     d.flow.answer();
     d.asks(question({ number: "2" }));
     assert.equal(d.flow.view(), undefined);
-    assert.equal(d.said.length, 1);
+    assert.equal(d.said.length, 2);
     if (isReplied) {
       await d.end();
-      assert.deepEqual(d.said.slice(1), ["answered 1", "down 1", "up 2 org.example.Mail secret-token"]);
+      assert.deepEqual(d.said.slice(1), ["answered 1", "down 1 saved", "up 2 org.example.Mail secret-token"]);
     } else {
       assert.deepEqual([...d.timers].map((timer) => timer.ms).filter((ms) => ms !== IN_SIGHT), [2000]);
       d.later(REPLY_WAIT);
-      assert.deepEqual(d.said.slice(1), ["down 1", "up 2 org.example.Mail secret-token"]);
+      assert.deepEqual(d.said.slice(1), ["answered 1", "down 1", "up 2 org.example.Mail secret-token"]);
       // The reply that comes after all says nothing.
       await d.end();
-      assert.equal(d.said.length, 3);
+      assert.equal(d.said.length, 4);
     }
     assert.equal(d.flow.view().question.number, "2");
   }
@@ -185,11 +217,11 @@ test("a yes that was not saved leaves the question, which says so; one that is g
   d.flow.answer();
   await d.end("notDone", "Failed");
   assert.equal(d.flow.view().isFailed, true);
-  assert.equal(d.said.length, 1);
+  assert.equal(d.said.length, 2);
   d.flow.answer();
   await d.end("gone");
   assert.equal(d.flow.view(), undefined);
-  assert.deepEqual(d.said.slice(1), ["down 1"]);
+  assert.deepEqual(d.said.slice(1), ["answered 1", "answered 1", "down 1"]);
 });
 
 test("the card goes with the watch, and nothing is answered", async () => {
@@ -310,11 +342,17 @@ test("a line that could not be written is said with the next state", async () =>
   await d.ready();
   d.isDeaf = true;
   d.flow.answer();
+  assert.equal(of(d, "answer").length, 0, "nobody was asked");
+  d.isDeaf = false;
+  d.draw();
+  d.later();
+  d.flow.answer();
+  d.isDeaf = true;
   await d.end();
   d.isDeaf = false;
-  assert.equal(d.said.length, 1);
+  assert.equal(d.said.length, 2);
   d.hears({});
-  assert.deepEqual(d.said.slice(1), ["answered 1", "down 1"]);
+  assert.deepEqual(d.said.slice(1), ["answered 1", "down 1 saved"]);
 });
 
 test("one thing asked alone is drawn only for one word that the card has a title for", () => {
@@ -402,4 +440,15 @@ test("a press counts by when it went down: not one from before the half second, 
   assert.deepEqual(d.calls.map(([what]) => what), ["shown"]);
   d.flow.answer({ at: d.clock, isRepeat: false });
   assert.equal(of(d, "answer").length, 1);
+});
+
+test("a watch that moves on before the compositor's word sends nothing, and the next question is said at once", async () => {
+  const d = desktop();
+  await d.ready();
+  d.judges = undefined;
+  d.flow.answer();
+  d.asks(question({ number: "2" }));
+  assert.deepEqual(d.said.slice(1), ["answered 1", "down 1", "up 2 org.example.Mail secret-token"]);
+  d.hears({ judged: { press: d.asked, counts: true } });
+  assert.deepEqual(d.calls.map(([what]) => what), ["shown"]);
 });
