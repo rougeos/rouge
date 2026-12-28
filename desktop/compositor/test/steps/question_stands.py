@@ -196,7 +196,7 @@ def drawing(hc, c, q, say, ask):
     block, window = q.pixels()
     entered = c.menu("keys")
     say(hc.close(block, GREEN) and hc.close(window, (178, 0, 178), 3), f"a surface over the whole screen that comes now is behind it, and dimmed: {block}, {window}")
-    say(q.until(typed=2) and c.keys() == n and entered.startswith("keys 0"), f"and has no key, though it asks for all of them; nor has the window: {entered}, {c.keys() - n}")
+    say(q.until(typed=2) and c.keys() == n and entered.startswith("keys 0 enter 0"), f"and has no key, though it asks for all of them; nor has the window: {entered}, {c.keys() - n}")
     c.menu("layer-destroy over")
     hc.told_to(c.ctl, {"cmd": "test_motion", "x": ON_IT[0], "y": ON_IT[1]})
     ok = hc.wait_for(lambda: not hc.close(hc.pixel(c.look(), ON_IT[0] + 1, ON_IT[1] + 3), GREEN, 40), 2)

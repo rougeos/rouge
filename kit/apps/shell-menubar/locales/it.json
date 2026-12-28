@@ -907,7 +907,7 @@
     "1CXDzdf6": {
       "source": "{$appName} Can’t Take {$name}",
       "where": [
-        "src/typingStatus.tsx:55"
+        "src/typingStatus.tsx:62"
       ],
       "state": "draft",
       "translation": "{$name} non disponibile in {$appName}"
@@ -915,7 +915,7 @@
     "S1R8oScm": {
       "source": "Keyboard, {$name}",
       "where": [
-        "src/typingStatus.tsx:56"
+        "src/typingStatus.tsx:63"
       ],
       "state": "draft",
       "translation": "Tastiera, {$name}"

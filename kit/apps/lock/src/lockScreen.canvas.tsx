@@ -10,6 +10,7 @@ import type { WifiRow } from "@rouge-kit/shell-controls/wifiModel";
 import type { SystemChange } from "@rouge-kit/shell-menubar/overlay";
 import type { Between, LockState } from "./lockLine.ts";
 import { LockScreen } from "./lockScreen.tsx";
+import { SCREEN } from "./lockStatus.tsx";
 import { lockTimeAt } from "./lockTimeAt.ts";
 import { useBarKeys, type BarKeysController } from "./useBarKeys.ts";
 import { useBattery } from "./useBattery.ts";
