@@ -669,6 +669,38 @@
       "state": "draft",
       "translation": "Cancelar"
     },
+    "JpSLga79": {
+      "source": "Sound, no output",
+      "where": [
+        "src/soundStatus.tsx:33"
+      ],
+      "state": "draft",
+      "translation": "Som, sem saída"
+    },
+    "UP0wnvqA": {
+      "source": "Sound, muted",
+      "where": [
+        "src/soundStatus.tsx:33"
+      ],
+      "state": "draft",
+      "translation": "Som, silenciado"
+    },
+    "fx5vX_gZ": {
+      "source": "Sound",
+      "where": [
+        "src/soundStatus.tsx:33"
+      ],
+      "state": "draft",
+      "translation": "Som"
+    },
+    "yeZ7ugvo": {
+      "source": "Volume {$percent}%",
+      "where": [
+        "src/soundStatus.tsx:33"
+      ],
+      "state": "draft",
+      "translation": "Volume {$percent}%"
+    },
     "RF3zJcpf": {
       "source": "About This Computer",
       "where": [

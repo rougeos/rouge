@@ -11,16 +11,11 @@ import { useMemo, type FC } from "react";
 import type { Text } from "@rouge-kit/intl";
 import { Image } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
+import { drawnIcons, foldersWithBar } from "./drawn-icons.ts";
 import { folderColors } from "./folder-colors.ts";
-import { folderSvg, PICTURE, SMALL_TILE, type FolderDrawing, type FolderKind } from "./folder-drawing.ts";
+import { PICTURE, type FolderKind } from "./folder-drawing.ts";
+import { useDrawnIcons } from "./useDrawnIcons.ts";
 import { useIconAccent } from "./useIconAccent.ts";
-
-//
-// Constants.
-//
-
-/** One array a drawing: the renderer knows a picture by its array, and decodes it once. */
-const drawn = new Map<string, Uint8Array>();
 
 //
 // Props.
@@ -70,18 +65,6 @@ const Done = tiwi.view`
 `;
 
 //
-// Functions.
-//
-
-function folderBytes(drawing: FolderDrawing, accent: string): Uint8Array {
-  const { kind, isSmall, isOnAccent, hasBar } = drawing;
-  const key = [kind, isSmall, isOnAccent, hasBar, accent].join();
-  const bytes = drawn.get(key) ?? new TextEncoder().encode(folderSvg(drawing, accent));
-  drawn.set(key, bytes);
-  return bytes;
-}
-
-//
 // Component.
 //
 
@@ -89,8 +72,8 @@ export const FolderIcon: FC<FolderIconProps> = props => {
   const { kind, size, progress, isSelected = false, label, className, testID } = props;
   const accent = useIconAccent();
   const groove = useMemo(() => folderColors(accent).wall, [accent]);
-  const tile = (size * 832) / 1024, picture = tile * PICTURE;
-  const bytes = folderBytes({ kind, isSmall: tile <= SMALL_TILE, isOnAccent: isSelected, hasBar: progress !== undefined }, accent);
+  const tile = (size * 832) / 1024, side = tile * PICTURE;
+  const picture = useDrawnIcons(tile)((progress === undefined ? drawnIcons : foldersWithBar)[kind ?? "folder"], isSelected);
 
   // The bar's groove, on the drawing's grid: as far from the folder's foot as from its sides.
   const cell = tile / 16;
@@ -99,7 +82,7 @@ export const FolderIcon: FC<FolderIconProps> = props => {
 
   return (
     <Place role={label ? "image" : "none"} aria-label={label} style={{ w: size, h: size }} className={className} testID={testID}>
-      <Picture source={{ bytes }} isDecorative style={{ abs: [(size - picture) / 2, (size - picture) / 2], w: picture, h: picture }} />
+      <Picture source={{ pixels: picture }} isDecorative style={{ abs: [(size - side) / 2, (size - side) / 2], w: side, h: side }} />
       {progress === undefined ? undefined : (
         <Groove role="none" style={{ abs: [start + inset, start + Math.floor(12 * cell)], w: width, h: height, fill: { l: groove, d: groove } }}>
           <Done role="none" style={{ abs: [0, 0], w: Math.max(height, width * Math.min(progress, 1)), h: height }} />
