@@ -230,6 +230,8 @@ GROUPS = {
         # Here and not in graphics, which took 14.1 minutes against this group's 9.2 in
         # run 52310576446.
         "G42",
+        # The system menu by the keys and by the pointer, and Restart in it (T2200): two starts.
+        "G43",
     ],
     # The question that an app's first start waits for (T1733): two starts and
     # three sessions.
