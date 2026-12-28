@@ -1530,6 +1530,21 @@ jobs:
         printf '%s\n' "$out"
         { echo; echo "os.mac.script-fonts: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL) ' || true; } >> "$GITHUB_STEP_SUMMARY"
         exit "$code"
+    - &mac-web
+      name: The web engine's line on a Mac, with a stand-in for the engine (macos.web, T2054)
+      # The tests of crates/web: its ports, and the start, the end and the pages of a program that
+      # stands in for the engine. No window, and no browser.
+      if: ${{ !cancelled() }}
+      timeout-minutes: 10
+      run: |
+        t=$(date +%s); code=0
+        (cd kit && cargo test --locked --no-fail-fast -p kit-web) >"$KIT_CI_LOGS/macos-web.log" 2>&1 || code=$?
+        # (bash -e and pipefail: a log with none of these lines is not an error here.)
+        seen=$({ grep -E '^test result: ' "$KIT_CI_LOGS/macos-web.log" || true; } | { grep -v ' 0 passed' || true; } | sed 's/^test result: //; s/; 0 measured.*//' | paste -sd ',' -)
+        if [ -z "$seen" ] && [ "$code" = 0 ]; then code=1; fi
+        if [ "$code" = 0 ]; then line="PASS macos.web"; else line="FAIL macos.web"; tail -80 "$KIT_CI_LOGS/macos-web.log"; fi
+        echo "$line: $seen ($(( $(date +%s) - t ))s, exit $code)" | tee -a "$GITHUB_STEP_SUMMARY"
+        exit "$code"
     - &mac-fs
       name: The rename that never replaces and the open of a regular file only, on a Mac's file system (macos.fs, T641, T690)
       # The tests of @rouge-kit/fs with the native module above and the workspace os.mac installed.
@@ -1570,12 +1585,12 @@ jobs:
         path: build/ci-logs
         retention-days: 14
 
-  # The same checks on macOS 27 (T1034), which has shown faults that macOS 15 does not. It builds
-  # nothing of ours: it takes the module that the job above built, so one module is judged on both. On
-  # main and with `ci macos`, not on every branch run: the organization has five macOS runners at a time.
-  # It decides no run yet; `ci status` prints its red lines. The label follows Xcode and not the
-  # system (under this name it was macOS 26 until September 2026), so the job says what it ran on, and
-  # fails when that is not macOS 27.
+  # The same checks on macOS 27 (T1034), which has shown faults that macOS 15 does not. It takes the
+  # module that the job above built, so one module is judged on both, and compiles only what macos.web
+  # tests (crates/web). On main and with `ci macos`, not on every branch run: the organization has five
+  # macOS runners at a time. It decides no run yet; `ci status` prints its red lines. The label follows
+  # Xcode and not the system (under this name it was macOS 26 until September 2026), so the job says what
+  # it ran on, and fails when that is not macOS 27.
   macos-27:
     name: macos-27 (arm64)
     needs: macos
@@ -1625,6 +1640,7 @@ jobs:
     - *mac-blur-layers
     - *mac-description
     - *mac-script-fonts
+    - *mac-web
     - *mac-fs
     - name: A font registered from its file is in memory once (os.mac.font-memory, T653, T1080)
       # In this job alone: a font copied into a second buffer costs twice its size on macOS 27, and

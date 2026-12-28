@@ -4,28 +4,39 @@
 //! **How the two meet.** A program inherits the ports that its parent has registered. So does every other
 //! program that is started at that moment, by whatever part of the app, so what is registered is a door
 //! only: a port for one greeting. The kernel says who sent a message, and one from anybody but the
-//! program that we started is thrown away. The greeting brings the engine's port, the answer to it brings
-//! ours, and the door is gone. Nobody else ever holds a right to either port, so the kernel tells each side
-//! when the other is gone.
+//! program that we started is thrown away. The greeting brings a right to answer it, once, and the answer
+//! brings both ports, the one to receive from and a right to the other. Then the door is gone. The app makes
+//! both, so it never sends to a port that the engine names, but for that answer. Nobody else ever holds a right
+//! to either port, so the kernel tells each side when the other is gone.
 //!
 //! What a side sent before it went is read first: the kernel's word that nobody is left to send comes
 //! into the same queue, behind it.
+//!
+//! **What comes with a message stays in it until it is known to be a surface's.** A right may stand for
+//! anything, as a file that takes its time to close. So a message that is not taken is given back whole, on a
+//! thread that nobody waits for: that is `Received`'s end. A port that others may send to is [`Apart`], as it goes
+//! with all that waits in it.
 
 use std::io;
+use std::mem;
 use std::ops::Range;
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
-use super::{End, HANDLES, MESSAGE_BYTES};
+use super::channel::{AGAIN, Put};
+use super::closing::{Apart, let_go};
+use super::{End, HANDLES, MESSAGE_BYTES, Surface};
 
 /// A port's name in this process.
-type Name = u32;
+pub(super) type Name = u32;
 type Code = i32;
 
 /// Messages of one side that the kernel holds before it says that there is no room.
 const QUEUE: i32 = 64;
 /// How long the engine waits for room at the door, in milliseconds: strangers may have filled it.
 const AT_THE_DOOR: u32 = 3000;
+/// Messages of strangers at one door before it is given up. What each brings may take a thread to close.
+const STRANGERS: u32 = 16;
 
 /// What a message of ours is, in its header.
 const MESSAGE: i32 = 1;
@@ -44,17 +55,28 @@ const ROOM: usize = RIGHTS + HANDLES * RIGHT + 4 + MESSAGE_BYTES + TRAILER;
 const SEND: Code = 0x1;
 const RECEIVE: Code = 0x2;
 const SEND_TIMEOUT: Code = 0x10;
+const RECEIVE_TIMEOUT: Code = 0x100;
 const SEND_NOTIFY: Code = 0x80;
+/// What is longer than any message of ours stays where it is, and goes with its port.
+const LARGE_STAYS: Code = 0x4;
 /// The trailer that names the sender (MACH_RCV_TRAILER_AUDIT).
 const WHO: Code = 3 << 24;
 const IS_COMPLEX: u32 = 0x8000_0000;
+const MOVE_RECEIVE: u8 = 16;
 const MOVE_SEND: u8 = 17;
+const MOVE_SEND_ONCE: u8 = 18;
 const COPY_SEND: u8 = 19;
 const MAKE_SEND: u8 = 20;
 const MAKE_SEND_ONCE: u8 = 21;
 const SEND_TIMED_OUT: Code = 0x1000_0004;
 const SEND_INVALID_DEST: Code = 0x1000_0003;
+const SEND_NO_BUFFER: Code = 0x1000_000d;
+const RECEIVE_TIMED_OUT: Code = 0x1000_4003;
 const RECEIVE_TOO_LARGE: Code = 0x1000_4004;
+/// Not all that came with it could be unpacked, for the reasons in `WHY`: the rest is there, or only where it came.
+const RECEIVE_BODY: Code = 0x1000_400c;
+const RECEIVE_HEADER: Code = 0x1000_400b;
+const WHY: Code = 0x3e00;
 const RIGHT_RECEIVE: u32 = 1;
 const RIGHT_PORT_SET: u32 = 3;
 const LIMITS_INFO: Code = 1;
@@ -72,6 +94,7 @@ unsafe extern "C" {
     fn mach_port_mod_refs(task: Name, name: Name, right: u32, by: i32) -> Code;
     fn mach_port_insert_right(task: Name, name: Name, right: Name, how: u32) -> Code;
     fn mach_port_insert_member(task: Name, name: Name, set: Name) -> Code;
+    fn mach_port_extract_member(task: Name, name: Name, set: Name) -> Code;
     fn mach_port_set_attributes(task: Name, name: Name, flavor: Code, info: *const i32, count: u32) -> Code;
     fn mach_port_request_notification(task: Name, name: Name, what: i32, sync: u32, to: Name, how: u32, before: *mut Name) -> Code;
     fn mach_ports_register(task: Name, ports: *const Name, count: u32) -> Code;
@@ -97,6 +120,9 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 /// A right to send to a port. Dropped, it is given back.
 pub struct Right(Name);
+
+/// What a message takes along.
+pub type Handle = Right;
 
 impl Right {
     /// Takes over a right that the system gave to the caller.
@@ -131,10 +157,10 @@ impl Port {
         Ok(port)
     }
 
-    /// The kernel says into the port itself when nobody is left who may send to it. Asked for before the
-    /// first right is made, so it cannot be missed: it counts from the first one on.
-    fn tells_when_left(&self) -> io::Result<()> {
-        self.tells(self.0, NO_SENDERS, 1)
+    /// The kernel says into the port itself when nobody is left who may send to it, once so many rights to it
+    /// have been made: at once, if that is so already.
+    fn tells_when_left(&self, made: u32) -> io::Result<()> {
+        self.tells(self.0, NO_SENDERS, made)
     }
 
     /// Has the kernel say here what becomes of `port`, once.
@@ -169,13 +195,31 @@ impl Set {
         // SAFETY: a new name into a variable of ours.
         ok(unsafe { mach_port_allocate(me(), RIGHT_PORT_SET, &raw mut name) })?;
         let set = Set(name);
-        ports.iter().try_for_each(|p| set.hears(p))?;
+        ports.iter().try_for_each(|p| set.takes(p))?;
         Ok(set)
     }
 
-    fn hears(&self, port: &Port) -> io::Result<()> {
+    fn takes(&self, port: &Port) -> io::Result<()> {
         // SAFETY: a port and a set of ours.
         ok(unsafe { mach_port_insert_member(me(), port.0, self.0) })
+    }
+
+    fn hears(&self, port: Apart<Port>) -> io::Result<Heard> {
+        self.takes(&port)?;
+        Ok(Heard { port, set: self.0 })
+    }
+}
+
+/// A port that is heard for as long as this is there, and no moment longer: closing it may take any time.
+struct Heard {
+    port: Apart<Port>,
+    set: Name,
+}
+
+impl Drop for Heard {
+    fn drop(&mut self) {
+        // SAFETY: a port of ours, and the set that it is in.
+        unsafe { mach_port_extract_member(me(), self.port.0, self.set) };
     }
 }
 
@@ -205,31 +249,42 @@ fn who_is(pid: libc::pid_t) -> Option<(Who, Right)> {
 
 /// Where the program that we started is let in.
 struct Door {
-    port: Port,
+    at: Heard,
+    /// Where the program will receive, and the right to send there.
+    yours: (Port, Right),
     who: Who,
     /// Dies with the program.
     program: Right,
-    had_strangers: bool,
+    /// How many messages of theirs came.
+    strangers: u32,
     /// Somebody asks, or will ask, whether another start is right.
     is_awaited: bool,
-    /// The program ended out there, and it is.
-    is_given_up: bool,
 }
 
 /// One side's end.
-pub struct Ports {
+pub struct Way {
     /// Where the other side sends to.
     mine: Port,
     /// Where the kernel and this side's own threads say that there is something to do. Nobody else gets a
     /// right to it.
     news: Port,
+    /// Goes before the set that hears it.
+    door: Mutex<Entry>,
     all: Set,
-    door: Mutex<Option<Door>>,
     /// Something became of the door.
     turns: Condvar,
     theirs: Mutex<Theirs>,
     /// For the thread that receives.
     room: Mutex<Vec<u64>>,
+}
+
+#[derive(Default)]
+struct Entry {
+    door: Option<Door>,
+    /// Strangers have cost the program its door, and another start is right.
+    is_given_up: bool,
+    /// This side has ended: there is no other door.
+    is_shut: bool,
 }
 
 #[derive(Default)]
@@ -244,79 +299,128 @@ struct Theirs {
 /// Which ports are registered is one thing of the whole process.
 static STARTS: Mutex<()> = Mutex::new(());
 
-impl Ports {
-    pub fn new() -> io::Result<Ports> {
-        let (mine, news) = (Port::new()?, Port::new()?);
-        mine.tells_when_left()?;
+impl Way {
+    /// The app's side.
+    pub fn new() -> io::Result<Way> {
+        let mine = Port::new()?;
+        // Before the first right is made, so it cannot be missed: it counts from the first one on.
+        mine.tells_when_left(1)?;
+        Way::over(mine, None)
+    }
+
+    fn over(mine: Port, port: Option<Right>) -> io::Result<Way> {
+        let news = Port::new()?;
         let all = Set::new(&[&mine, &news])?;
-        Ok(Ports { mine, news, all, door: Mutex::default(), turns: Condvar::new(), theirs: Mutex::default(), room: Mutex::default() })
+        let theirs = Mutex::new(Theirs { port, ..Theirs::default() });
+        Ok(Way { mine, news, door: Mutex::default(), all, turns: Condvar::new(), theirs, room: Mutex::default() })
     }
 
     /// The app's side: runs `start`, which starts the engine's program and gives back its number. Whoever
-    /// receives here lets it in, and nobody else. [`Ports::was_crowded_out`] is to be asked next.
+    /// receives here lets it in, and nobody else. [`Way::was_crowded_out`] is to be asked next.
     pub fn start(&self, start: impl FnOnce() -> io::Result<libc::pid_t>) -> io::Result<()> {
-        let port = Port::new()?;
-        let way = port.right()?;
+        let (port, yours) = (Apart::new(Port::new()?), Port::new()?);
+        let (way, right) = (port.right()?, yours.right()?);
         let pid = {
             let _alone = lock(&STARTS);
+            // A library in the app may have some of its own there.
+            let before = registered()?;
             register(&[way.name()])?;
             let started = start();
-            register(&[])?;
+            register(&before.iter().map(|r| r.as_ref().map_or(0, Right::name)).collect::<Vec<_>>())?;
             started?
         };
         drop(way);
         let (who, program) = who_is(pid).ok_or_else(|| io::Error::other("the program ended at once"))?;
-        let mut door = lock(&self.door);
+        let mut entry = lock(&self.door);
+        if entry.is_shut {
+            // Nobody receives here any more.
+            return Err(io::ErrorKind::BrokenPipe.into());
+        }
         self.news.tells(program.name(), DEAD_NAME, 1)?;
-        self.all.hears(&port)?;
-        *door = Some(Door { port, who, program, had_strangers: false, is_awaited: true, is_given_up: false });
+        let at = self.all.hears(port)?;
+        entry.door = Some(Door { at, yours: (yours, right), who, program, strangers: 0, is_awaited: true });
         Ok(())
     }
 
-    /// Waits until the program is let in, or then at most. True when it ended outside and strangers had
-    /// been at the door: they may have left it no room, so one more start is right. In every other case
-    /// its end is the end of what is received here too.
+    /// Waits until the program is let in, or then at most. True when the door was given up: too many strangers
+    /// came, or some did and the program ended outside, where they may have left it no room. One more start is
+    /// right then. In every other case its end is the end of what is received here too.
     pub fn was_crowded_out(&self, until: Instant) -> bool {
-        let mut door = lock(&self.door);
-        while door.as_ref().is_some_and(|d| !d.is_given_up) && Instant::now() < until {
+        let mut entry = lock(&self.door);
+        while entry.door.is_some() && Instant::now() < until {
             let left = until.saturating_duration_since(Instant::now());
-            door = self.turns.wait_timeout(door, left).unwrap_or_else(PoisonError::into_inner).0;
+            entry = self.turns.wait_timeout(entry, left).unwrap_or_else(PoisonError::into_inner).0;
         }
-        if door.as_ref().is_some_and(|d| d.is_given_up) {
-            *door = None;
-            return true;
-        }
-        if let Some(d) = &mut *door {
+        if let Some(d) = &mut entry.door {
             d.is_awaited = false;
         }
-        false
+        mem::take(&mut entry.is_given_up)
     }
 
-    /// The engine's side: greets the app that started this program.
-    pub fn greet() -> io::Result<Ports> {
-        let ports = Ports::new()?;
-        let door = registered()?.into_iter().next().ok_or_else(|| io::Error::other("no app started this program"))?;
+    /// Nothing more is heard at this door, and what waits there goes with it.
+    fn give_up(&self, entry: &mut Entry) -> Result<(), End> {
+        entry.is_given_up = entry.door.take().is_some_and(|d| d.is_awaited);
+        self.turns.notify_all();
+        if entry.is_given_up { Ok(()) } else { Err(End::Broken("no room at the door")) }
+    }
+
+    /// One more message that a stranger sent.
+    fn stranger(&self, entry: &mut Entry) -> Result<(), End> {
+        let Some(d) = &mut entry.door else { return Ok(()) };
+        d.strangers += 1;
+        if d.strangers < STRANGERS { Ok(()) } else { self.give_up(entry) }
+    }
+
+    /// The engine's side: greets the app that started this program, and waits until it is let in. When it
+    /// never is, the kernel says so: it tells who greeted that the right to answer was given back.
+    pub fn greet() -> io::Result<Way> {
+        Way::enter(&Way::knock()?)
+    }
+
+    /// Greets. The answer comes to the port.
+    fn knock() -> io::Result<Port> {
+        let answer = Port::new()?;
+        let door = registered()?.into_iter().flatten().next().ok_or_else(|| io::Error::other("no app started this program"))?;
         // What this program starts gets none of it.
         register(&[])?;
         let mut room = Vec::new();
-        let size = write(&mut room, GREETING, (door.name(), COPY_SEND), &[(ports.mine.0, MAKE_SEND)], &[]);
+        let size = write(&mut room, GREETING, (door.name(), COPY_SEND), &[(answer.0, MAKE_SEND_ONCE)], &[]);
         send(&mut room, size, 0, AT_THE_DOOR)?;
-        Ok(ports)
+        Ok(answer)
     }
 
-    /// Whether the message went; false when there is no room now, or the two have not met yet.
-    pub fn put(&self, message: &[u8], rights: &[Right]) -> Result<bool, End> {
+    fn enter(answer: &Port) -> io::Result<Way> {
+        let mut room = vec![0; ROOM.div_ceil(8)];
+        // SAFETY: `room` has the size that is said.
+        ok(unsafe { mach_msg(room.as_mut_ptr(), RECEIVE | WHO, 0, ROOM as u32, answer.0, 0, 0) })?;
+        let mut m = Received { room: &mut room, is_taken: false };
+        let is_welcome = m.word(20) as i32 == WELCOME;
+        let (mine, port) = match m.parts() {
+            Ok((_, rights)) if is_welcome && rights.iter().map(|r| r.1).eq([MOVE_RECEIVE, MOVE_SEND]) => {
+                m.is_taken = true;
+                (Port(rights[0].0), Right(rights[1].0))
+            }
+            _ => return Err(io::Error::other("the app did not let this program in")),
+        };
+        // The first right to it was made by the app, which may be gone since.
+        mine.tells_when_left(0)?;
+        Way::over(mine, Some(port))
+    }
+
+    /// There is no room either before the two have met.
+    pub fn put(&self, message: &[u8], rights: &[Right]) -> Result<Put, End> {
         let mut theirs = lock(&self.theirs);
-        let Theirs { port: Some(port), is_asked, room } = &mut *theirs else { return Ok(false) };
+        let Theirs { port: Some(port), is_asked, room } = &mut *theirs else { return Ok(Put::Full) };
         let rights: Vec<_> = rights.iter().map(|r| (r.name(), COPY_SEND)).collect();
         loop {
             let size = write(room, MESSAGE, (port.name(), COPY_SEND), &rights, message);
             match send(room, size, if *is_asked { SEND_NOTIFY } else { 0 }, 0) {
-                Ok(()) => return Ok(true),
+                Ok(()) => return Ok(Put::Sent),
                 Err(e) if e.kind() == io::ErrorKind::BrokenPipe => return Err(End::Closed),
+                Err(e) if e.kind() == io::ErrorKind::OutOfMemory => return Ok(Put::Refused),
                 Err(e) if e.kind() != io::ErrorKind::WouldBlock => return Err(End::Broken("the system does not send it")),
                 // With the request made, a message that finds no room has the kernel say when there is some.
-                Err(_) if *is_asked => return Ok(false),
+                Err(_) if *is_asked => return Ok(Put::Full),
                 Err(_) => {
                     self.news.tells(port.name(), SEND_POSSIBLE, 0).map_err(|_| End::Closed)?;
                     *is_asked = true;
@@ -325,22 +429,36 @@ impl Ports {
         }
     }
 
-    /// Waits for something, and takes one message into `buffer`. `None` when it was something else.
-    pub fn receive(&self, buffer: &mut Vec<u8>) -> Result<Option<(usize, Vec<Right>)>, End> {
+    /// Waits for something, and takes one message into `buffer`. `None` when it was something else, as
+    /// room for what is left here: the kernel says that by itself, but for what it refused.
+    pub fn receive(&self, buffer: &mut Vec<u8>, left: Put) -> Result<Option<(usize, Vec<Surface>)>, End> {
         let mut room = lock(&self.room);
         room.resize(ROOM.div_ceil(8), 0);
+        let (options, most) = if matches!(left, Put::Refused) { (RECEIVE_TIMEOUT, AGAIN.as_millis() as u32) } else { (0, 0) };
         // SAFETY: `room` has the size that is said. The set is there as long as `self`.
-        let code = unsafe { mach_msg(room.as_mut_ptr(), RECEIVE | WHO, 0, ROOM as u32, self.all.0, 0, 0) };
+        let code = unsafe { mach_msg(room.as_mut_ptr(), RECEIVE | WHO | LARGE_STAYS | options, 0, ROOM as u32, self.all.0, most, 0) };
         match code {
             0 => {}
-            // The kernel threw it away. As long as there is a door it can only be a stranger's.
-            RECEIVE_TOO_LARGE => match &mut *lock(&self.door) {
-                Some(d) => {
-                    d.had_strangers = true;
-                    return Ok(None);
+            RECEIVE_TIMED_OUT => return Ok(None),
+            // While there is a door, both are a stranger's: nobody has a right to this side's own port yet.
+            RECEIVE_TOO_LARGE => {
+                let mut entry = lock(&self.door);
+                if entry.door.is_none() {
+                    return Err(End::Broken("a message too long"));
                 }
-                None => return Err(End::Broken("a message too long")),
-            },
+                return self.give_up(&mut entry).map(|()| None);
+            }
+            _ if matches!(code & !WHY, RECEIVE_BODY | RECEIVE_HEADER) => {
+                // What was unpacked is given back as with any message that is not taken. Without a header nothing was.
+                if code & !WHY == RECEIVE_BODY {
+                    drop(Received { room: &mut room, is_taken: false });
+                }
+                let mut entry = lock(&self.door);
+                if entry.door.is_none() {
+                    return Err(End::Broken("a message that cannot be unpacked"));
+                }
+                return self.stranger(&mut entry).map(|()| None);
+            }
             _ => return Err(End::Broken("the system does not receive it")),
         }
         let mut m = Received { room: &mut room, is_taken: false };
@@ -348,39 +466,60 @@ impl Ports {
         if at == self.news.0 {
             return self.hear(what, &m).map(|()| None);
         }
-        let mut door = lock(&self.door);
-        if let Some(d) = door.as_mut().filter(|d| d.port.0 == at) {
-            d.had_strangers |= who != d.who;
-            if what == GREETING && who == d.who {
-                let port = m.port()?;
-                let mut theirs = lock(&self.theirs);
-                let size = write(&mut theirs.room, WELCOME, (port.name(), COPY_SEND), &[(self.mine.0, MAKE_SEND)], &[]);
-                send(&mut theirs.room, size, 0, 0).map_err(|_| End::Closed)?;
-                theirs.port = Some(port);
-                *door = None;
-                self.turns.notify_all();
+        let mut entry = lock(&self.door);
+        if entry.door.as_ref().is_some_and(|d| d.at.port.0 == at) {
+            return match entry.door.take_if(|d| d.who == who) {
+                Some(door) => self.let_in(door, what, &mut m),
+                None => self.stranger(&mut entry),
             }
+            .map(|()| None);
+        }
+        drop(entry);
+        // From a door that has gone meanwhile: anybody may have sent it.
+        if at != self.mine.0 {
             return Ok(None);
         }
-        drop(door);
         if what == NO_SENDERS && who[PID] == 0 {
             return Err(End::Closed);
         }
-        let mut theirs = lock(&self.theirs);
-        match (what, &theirs.port) {
-            (WELCOME, None) => {
-                theirs.port = Some(m.port()?);
-                Ok(None)
-            }
-            (MESSAGE, Some(_)) => {
-                drop(theirs);
-                let (text, rights) = m.take()?;
-                buffer.clear();
-                buffer.extend_from_slice(&m.bytes()[text]);
-                Ok(Some((buffer.len(), rights)))
-            }
-            _ => Err(End::Broken("a message out of its turn")),
+        if what != MESSAGE {
+            return Err(End::Broken("a message out of its turn"));
         }
+        let (text, rights) = m.parts()?;
+        if rights.iter().any(|r| r.1 != MOVE_SEND) {
+            return Err(End::Broken("a right of another kind"));
+        }
+        // Until all of them are known, they stay the message's.
+        let surfaces = rights.iter().map(|r| Surface::of(r.0)).collect::<Option<Vec<_>>>().ok_or(End::Broken("a picture that is no surface"))?;
+        m.is_taken = true;
+        rights.into_iter().for_each(|r| drop(Right(r.0)));
+        buffer.clear();
+        buffer.extend_from_slice(&m.bytes()[text]);
+        Ok(Some((buffer.len(), surfaces)))
+    }
+
+    /// Answers our program's greeting, and the door is gone. The caller holds its lock.
+    fn let_in(&self, Door { yours: (yours, right), .. }: Door, what: i32, m: &mut Received) -> Result<(), End> {
+        self.turns.notify_all();
+        if what != GREETING {
+            return Err(End::Broken("a message out of its turn"));
+        }
+        if m.word(RIGHTS) == Name::MAX {
+            // Whoever sent it is gone since.
+            return Err(End::Closed);
+        }
+        // A right for one answer is made from a port that its maker receives from. So it is no file's and no
+        // other program's, sending to it never waits, and nothing is left of it after.
+        let (_, rights) = m.parts()?;
+        let &[(answer, MOVE_SEND_ONCE)] = &rights[..] else { return Err(End::Broken("a greeting without its answer's port")) };
+        let mut room = Vec::new();
+        let size = write(&mut room, WELCOME, (answer, MOVE_SEND_ONCE), &[(yours.0, MOVE_RECEIVE), (self.mine.0, MAKE_SEND)], &[]);
+        // The answer takes both along, or gives them back.
+        m.is_taken = true;
+        mem::forget(yours);
+        send(&mut room, size, 0, 0).map_err(|_| End::Closed)?;
+        lock(&self.theirs).port = Some(right);
+        Ok(())
     }
 
     fn hear(&self, what: i32, m: &Received) -> Result<(), End> {
@@ -389,13 +528,12 @@ impl Ports {
             DEAD_NAME => {
                 // The kernel gave one more hold on that name along.
                 let name = Right(m.word(HEADER + 8));
-                let mut door = lock(&self.door);
-                if let Some(d) = door.as_mut().filter(|d| d.program.name() == name.name()) {
-                    if !d.had_strangers || !d.is_awaited {
+                let mut entry = lock(&self.door);
+                if let Some(d) = entry.door.as_ref().filter(|d| d.program.name() == name.name()) {
+                    if d.strangers == 0 || !d.is_awaited {
                         return Err(End::Closed);
                     }
-                    d.is_given_up = true;
-                    self.turns.notify_all();
+                    return self.give_up(&mut entry);
                 }
             }
             _ => {}
@@ -404,7 +542,7 @@ impl Ports {
     }
 
     /// Wakes the thread that receives.
-    pub fn wake(&self) {
+    pub(super) fn wake(&self) {
         let mut room = Vec::new();
         let size = write(&mut room, MESSAGE, (self.news.0, MAKE_SEND), &[], &[]);
         // Without room it is awake already.
@@ -412,15 +550,26 @@ impl Ports {
     }
 
     /// Nothing more is sent. The other side reads what was sent, and then its end.
-    pub fn shut(&self) {
+    pub(super) fn shut(&self) {
+        // First the door, as the port comes from there, under its lock.
+        *lock(&self.door) = Entry { is_shut: true, ..Entry::default() };
         lock(&self.theirs).port = None;
-        *lock(&self.door) = None;
         self.turns.notify_all();
         self.wake();
     }
 }
 
-/// A message that came. Dropped, all that came with it is given back, but for what was taken out.
+/// A message as the kernel wrote it. Dropped, all that came with it is given back, which may take any time.
+struct Whole(Vec<u64>);
+
+impl Drop for Whole {
+    fn drop(&mut self) {
+        // SAFETY: a message as the kernel wrote it, and nothing in it is anybody else's by now.
+        unsafe { mach_msg_destroy(self.0.as_mut_ptr()) };
+    }
+}
+
+/// A message that came. Unless it was taken, all that came with it goes to a thread that nobody waits for.
 struct Received<'a> {
     room: &'a mut Vec<u64>,
     is_taken: bool,
@@ -442,9 +591,9 @@ impl Received<'_> {
         std::array::from_fn(|i| self.word(behind + i * 4))
     }
 
-    /// Where its text is, and its rights. Anything but a text and rights to send is refused: memory,
-    /// a port to receive from, a wish for an answer.
-    fn take(&mut self) -> Result<(Range<usize>, Vec<Right>), End> {
+    /// Where its text is, and its rights with the kind of each, which stay the message's. Anything but a text
+    /// and rights is refused: memory, a wish for an answer.
+    fn parts(&self) -> Result<(Range<usize>, Vec<(Name, u8)>), End> {
         let size = self.word(4) as usize;
         if size < RIGHTS + 4 {
             return Err(End::Broken("a message too short"));
@@ -458,38 +607,27 @@ impl Received<'_> {
         if size < text {
             return Err(End::Broken("a message too short"));
         }
-        let names: Vec<Name> = (0..count).map(|i| RIGHTS + i * RIGHT).map_while(|at| {
+        let rights: Vec<_> = (0..count).map(|i| RIGHTS + i * RIGHT).map_while(|at| {
             // What it is stands in the same place for every kind; 0 is a port.
-            let is_port = self.bytes()[at + 10..at + 12] == [MOVE_SEND, 0];
-            Some(self.word(at)).filter(|name| is_port && *name != 0 && *name != Name::MAX)
+            let (name, is_port) = (self.word(at), self.bytes()[at + 11] == 0);
+            (is_port && name != 0 && name != Name::MAX).then_some((name, self.bytes()[at + 10]))
         }).collect();
-        if names.len() < count {
+        if rights.len() < count {
             return Err(End::Broken("a right of another kind"));
         }
         let length = self.word(text - 4) as usize;
         if length > MESSAGE_BYTES || (text + length).next_multiple_of(4) != size {
             return Err(End::Broken("a text of another length"));
         }
-        self.is_taken = true;
-        Ok((text..text + length, names.into_iter().map(Right).collect()))
-    }
-
-    /// Its one right, for a message that brings a port.
-    fn port(&mut self) -> Result<Right, End> {
-        if self.word(RIGHTS) == Name::MAX {
-            // Whoever sent it is gone since.
-            return Err(End::Closed);
-        }
-        let (_, mut rights) = self.take()?;
-        rights.pop().filter(|_| rights.is_empty()).ok_or(End::Broken("a greeting without its port"))
+        Ok((text..text + length, rights))
     }
 }
 
 impl Drop for Received<'_> {
     fn drop(&mut self) {
-        if !self.is_taken {
-            // SAFETY: a message as the kernel wrote it, and nothing in it is anybody else's by now.
-            unsafe { mach_msg_destroy(self.room.as_mut_ptr()) };
+        let has_rights = self.word(0) & IS_COMPLEX != 0 || self.word(8) != 0;
+        if !self.is_taken && has_rights {
+            let_go(Whole(mem::take(self.room)));
         }
     }
 }
@@ -529,6 +667,7 @@ fn send(room: &mut Vec<u64>, size: u32, options: Code, ms: u32) -> io::Result<()
     Err(match code {
         SEND_TIMED_OUT => io::ErrorKind::WouldBlock.into(),
         SEND_INVALID_DEST => io::ErrorKind::BrokenPipe.into(),
+        SEND_NO_BUFFER => io::ErrorKind::OutOfMemory.into(),
         _ => io::Error::other(format!("mach: {code:#x}")),
     })
 }
@@ -539,13 +678,13 @@ fn register(ports: &[Name]) -> io::Result<()> {
     ok(unsafe { mach_ports_register(me(), ports.as_ptr(), ports.len() as u32) })
 }
 
-/// What the parent had registered when it started this process.
-fn registered() -> io::Result<Vec<Right>> {
+/// What this process has registered, or its parent when it started this process, each in its place.
+fn registered() -> io::Result<Vec<Option<Right>>> {
     let (mut list, mut count) = (std::ptr::null_mut(), 0);
     // SAFETY: the system makes the list, its rights are ours, and the memory is given back.
     unsafe {
         ok(mach_ports_lookup(me(), &raw mut list, &raw mut count))?;
-        let ports = (0..count as usize).filter_map(|i| Right::new(*list.add(i))).collect();
+        let ports = (0..count as usize).map(|i| Right::new(*list.add(i))).collect();
         vm_deallocate(me(), list as usize, count as usize * size_of::<Name>());
         Ok(ports)
     }

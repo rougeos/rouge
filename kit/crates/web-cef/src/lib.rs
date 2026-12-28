@@ -20,7 +20,7 @@
 mod keys;
 #[cfg(target_os = "macos")]
 mod mac;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 pub mod program;
 mod pump;
 mod view;
@@ -150,13 +150,7 @@ fn start(config: &EngineConfig) -> Result<(), String> {
     let helper = env("KIT_WEB_HELPER")?;
     #[cfg(target_os = "macos")]
     {
-        let lib = format!("{dir}/Chromium Embedded Framework.framework/Chromium Embedded Framework");
-        let c = std::ffi::CString::new(lib.clone()).map_err(|e| e.to_string())?;
-        // SAFETY: a NUL-terminated path.
-        if unsafe { load_library(Some(&*c.as_ptr().cast())) } != 1 {
-            return Err(format!("cannot load the Embedded Framework at {lib}"));
-        }
-        IS_LOADED.store(true, Ordering::Release);
+        mac::load(&format!("{dir}/Chromium Embedded Framework.framework"))?;
         mac::install_app_protocol();
     }
     let _ = api_hash(sys::CEF_API_VERSION_LAST, 0);
