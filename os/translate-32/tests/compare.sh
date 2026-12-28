@@ -20,6 +20,11 @@ unregister() {
 work=$(mktemp -d) || exit 2
 cd "$work" || exit 2
 failed=0
+no_result=0
+# Whether the time limit ended it: by the words of the two kinds of timeout there are.
+ran_out() {
+    grep -q -x -e 'exit 124' -e 'exit 137' -e 'exit 143' "$1"
+}
 limit=${SECONDS_EACH:-60}
 for name; do
     # Both run in a folder of the same name: a program may show how long its path is.
@@ -29,6 +34,12 @@ for name; do
     register
     (cd folder && timeout $limit "$programs/refuse32" "$translator" "$programs/$name" >../translated.txt 2>&1; echo "exit $?" >>../translated.txt)
     unregister
+    if ran_out native.txt; then
+        # Nothing to compare with, also when the other side ran out of time as well.
+        echo "NO RESULT: $name (out of time as the kernel runs it)"
+        no_result=$((no_result + 1))
+        continue
+    fi
     if cmp -s native.txt translated.txt; then
         echo "the same: $name ($(wc -l <native.txt) lines)"
     else
@@ -42,5 +53,5 @@ for name; do
     grep -H -e ': NO$' -e '^exit 1[2-9][0-9]$' native.txt && failed=$((failed + 1))
 done
 cd / && rm -rf "$work"
-echo "$failed failed"
-[ $failed = 0 ]
+echo "$failed failed, $no_result without a result"
+[ $failed = 0 ] && [ $no_result = 0 ]
