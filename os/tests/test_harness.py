@@ -111,6 +111,30 @@ class ShellVM(vmtest.VM):
         os.close(self.fd)
 
 
+class FullJobs(unittest.TestCase):
+    """The full test's jobs are smaller than its parts (task T2270): together
+    they still run every count, and the verdict wants each job's line."""
+
+    def test_the_jobs_together_run_the_full_counts(self):
+        # Spec 04 section 14.1 and spec 26 section 12.
+        self.assertEqual(host.FULL, {"A": 1000, "B": 100, "C": 1, "C_meta": 25, "D": 200, "E": 100, "F": 100,
+                                     "F_power": 10, "P_power": 300, "P_kill": 350})
+        for name, shares in host.FULL_SHARES.items():
+            self.assertEqual(sum(shares), host.FULL[host.SHARED_COUNT[name]], name)
+        # F empties the records at every second restart, and half its power
+        # cuts follow such a restart: in each job too.
+        self.assertFalse([n for n in host.FULL_SHARES["F"] + host.FULL_SHARES["F_power"] if n % 2])
+        self.assertEqual(host.table_faults(), [])
+
+    def test_the_verdict_wants_a_line_of_every_job(self):
+        stress = {name for kind, name in host.wanted("full") if kind == "stress"}
+        jobs = {f"{name}-{j + 1}" for name, shares in host.FULL_SHARES.items() if name != "F_power"
+                for j in range(len(shares))}
+        self.assertEqual(stress, jobs | {"B-restart", "C", "D", "E"})
+        ids = {name for kind, name in host.wanted("full") if kind == "id"}
+        self.assertEqual(ids, {i for p in host.TABLE for i in p.ids})
+
+
 class Pushes(unittest.TestCase):
     """A file sent over the console arrives gzipped and is checked (T2270),
     by both ways of pushing; the console here is a shell of this computer."""
