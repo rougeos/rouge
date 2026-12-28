@@ -182,7 +182,7 @@ def main():
         # button is as wide as its words, so its place is rounded to a pixel: half a point here.
         time.sleep(1)
         x, y, w, h = node(a, "dock-panel-downloads").get("bounds")
-        check("dock.folder", opened and [round(w), round(h)] == [466, 460], [w, h])
+        check("dock.folder", opened and [round(w), round(h)] == [466, 458], [w, h])
         bx, by, bw, bh = node(a, "dock-panel-downloads-files").get("bounds")
         tx, ty, _, th = node(a, "dock-panel-downloads-title").get("bounds")
         edges = {"button from the side": x + w - 1 - bx - bw, "button from the top": by - y - 1}
@@ -190,6 +190,7 @@ def main():
         shot(a, "09-downloads")
         # A pressed item's fill, clear of the 4 points that a list fades at rest. Let go elsewhere: no press.
         top = node(a, "dock-panel-downloads-scroller").get("bounds")[1]
+        check("dock.folder-same-room-round-the-button", abs((by - y - 1) - (top - by - bh)) <= 0.5, {"above": by - y - 1, "below, to the list": top - by - bh})
         room = node(a, "dock-panel-downloads-d1").get("bounds")[1] - top
         check("dock.folder-pressed-clear-of-fade", room >= 8, {"from the list's top to the item": room, "from the button to the item": top + room - by - bh})
         px, py = centre(a, "dock-panel-downloads-d1")
@@ -216,8 +217,7 @@ def main():
         pointer("scroll", -4000)
         time.sleep(0.25)
         rows = bar_rows(a, "09-downloads-start", card)
-        first = node(a, "dock-panel-downloads-d1").get("bounds")[1] - card[1]
-        check("dock.folder-bar-level-with-first-item", rows is not None and abs(rows[0] - first) <= 1, {"bar's rows": rows, "the first item": first})
+        check("dock.folder-bar-from-the-list-top", rows is not None and abs(rows[0] - (top - card[1])) <= 1, {"bar's rows": rows, "the list's top": top - card[1]})
         check("dock.folder-back-at-start", round(centre(a, "dock-panel-downloads-d6")[1] - py, 1) == 0, centre(a, "dock-panel-downloads-d6")[1] - py)
         x, y = centre(a, "dock-panel-downloads-d3")
         pointer("move", int(x), int(y) + 32)

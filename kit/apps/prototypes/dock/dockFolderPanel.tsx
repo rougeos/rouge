@@ -64,26 +64,26 @@ const Surface = tiwi.view`
 `;
 
 // As wide as four tiles and the card's own 8 on each side. The title starts where the names do; the
-// button stands 10 from the card's top and from its end. The title is 1 higher and 1 lower than the
+// button stands 10 from the card's top, from its end and from the list. The title is 1 higher and 1 lower than the
 // button, as in a window's bar.
 const Header = tiwi(Row)`
   shrink-0
   w-[464px]
-  h-[50px]
+  h-12
   pl-4
   pr-2.5
-  pt-2.5
-  pb-3
+  py-2.5
 `;
 
-// It ends in the card's own lower corners, so that its scroll bar keeps clear of them by itself. The room
-// round the items is its own, so that the bar starts level with the first of them, and above them too: a
-// list fades 4 at rest, and a pressed tile's fill stands clear of that.
+// It ends in the card's own lower corners, so that its scroll bar keeps clear of them by itself. At its
+// top there is no corner, and the bar goes up to its edge. It has room above its items too: a list fades
+// 4 at rest, and a pressed tile's fill stands clear of that.
 const Scroller = tiwi.scroll`
   max-h-[408px]
   p-2
   rounded-b-window
   corner-continuous
+  scroll-bar-inset-t-0
   scroll-fade
 `;
 
