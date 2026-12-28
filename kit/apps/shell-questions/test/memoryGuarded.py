@@ -7,6 +7,7 @@ the whole way from what the guard says to the order that it gets.
 - a press in the first half second orders nothing, and one after it does;
 - Force Quit ends every unit of the app that it stands beside, and Resume lets all go on;
 - it is away behind the lock, and there again after it;
+- a program that draws what it is told is not taken for one that hangs, however long the question stands;
 - when the desktop's program ends while it stands, the next one shows it and takes the person's order.
 
 What the program alone does is memory.py's; what an app that is paused is sent is the compositor's own check
@@ -30,6 +31,9 @@ SPACE = 57
 SIZE = (672, 640)
 LEFT, TOP = (SCREEN[0] - SIZE[0]) // 2, (SCREEN[1] - SIZE[1]) // 2
 MIB = 1 << 20
+# How often the compositor looks at a program that has not drawn: it ends one after four, that has run for
+# twelve (paused.rs). As it ships they are 5 s apart.
+LOOK = 2
 DRAW, MAIL = "org.example.Draw", "org.example.Mail"
 # (id, the unit, its app, its memory.) Two of them are of one app.
 UNITS = ((11, "app-org.example.Mail-1.scope", MAIL, 900 * MIB), (12, "app-org.example.Draw-1.scope", DRAW, 700 * MIB), (13, "app-org.example.Draw-2.scope", DRAW, 500 * MIB))
@@ -45,7 +49,7 @@ class Guarded:
         def prepare(desktop):
             desktop.install(DRAW, "Draw")
             desktop.install(MAIL, "Mail")
-            env["ROUGE_COMPOSITOR_TEST_MEMORY"] = desktop.at("guard")
+            env.update(ROUGE_COMPOSITOR_TEST_MEMORY=desktop.at("guard"), ROUGE_COMPOSITOR_TEST_MEMORY_LOOK_MS=str(LOOK * 1000))
             self.guard = Guard(desktop.at("guard"))
 
         self.d = Desktop(BUNDLE, prepare=prepare, compositor_env=env)
@@ -75,7 +79,7 @@ def said(calls):
 
 
 def the_whole_way():
-    g = Guarded()
+    began, g = time.monotonic(), Guarded()
     d, guard = g.d, g.guard
     try:
         up = {"menu bar": bool(wait_for(lambda: d.node("menu-bar-clock"), 30)), "launcher": bool(d.is_ready()), "guard": bool(guard.watched(10))}
@@ -125,6 +129,8 @@ def the_whole_way():
         check("memory-guarded.away-behind-the-lock", away and back, {"away": away, "back": back})
 
         first = d.pid()
+        time.sleep(max(12 * LOOK - (time.monotonic() - began), 0) + 5 * LOOK)
+        check("memory-guarded.one-that-draws-is-not-ended", d.pid() == first and g.question() is not None, {"was": first, "is": d.pid(), "s": round(time.monotonic() - began)})
         os.kill(first, signal.SIGKILL)
         other = bool(wait_for(lambda: d.pid() != first, 20))
         again = other and bool(wait_for(lambda: g.question(), 30)) and g.is_seen()

@@ -3,7 +3,7 @@
 // there does nothing. So nothing here guesses: a row says that it ends once the feed says so.
 import { useEffect, useState } from "react";
 import { controller } from "@rouge-kit/react";
-import { onMemoryOrderRefused, orderOfMemory, watchPausedMemory, type PausedMemory } from "@rouge-kit/shell-feed";
+import { onMemoryOrderRefused, orderOfMemory, sayMemoryDrawn, watchPausedMemory, type PausedMemory } from "@rouge-kit/shell-feed";
 import { apps, useSystemValue } from "@rouge-kit/system";
 import { memoryQuestionView, type MemoryQuestionView, type PausedApp } from "./pausedApps.ts";
 
@@ -16,6 +16,9 @@ export interface MemoryQuestionController {
   readonly question: MemoryQuestionView | undefined;
   /** The last order was not taken; the question stands. */
   readonly isFailed: boolean;
+  /** What the compositor waits to hear is drawn; undefined where it does not ask. */
+  readonly drawing: number | undefined;
+  readonly drawn: (drawing: number) => void;
   readonly end: (app: PausedApp) => void;
   readonly resume: () => void;
 }
@@ -43,7 +46,7 @@ export const useMemoryQuestion = controller(function useMemoryQuestion(): Memory
 
   useEffect(() => {
     const tell = (next: PausedMemory | undefined) =>
-      setTold(told => next ? { paused: next, hasEnded: told.hasEnded || next.units.some(unit => unit.isEnding), isFailed: false } : NOTHING);
+      setTold(told => next ? { paused: next, hasEnded: told.hasEnded || next.units.some(unit => unit.isEnding), isFailed: told.isFailed && isSameButNumber(told.paused, next) } : NOTHING);
     const watch = watchPausedMemory(tell);
     tell(watch.now);
     const stopHearing = onMemoryOrderRefused(() => setTold(told => ({ ...told, isFailed: told.paused !== undefined })));
@@ -57,5 +60,14 @@ export const useMemoryQuestion = controller(function useMemoryQuestion(): Memory
   const end = (app: PausedApp) => void orderOfMemory({ end: app.unitIds });
   const resume = () => void orderOfMemory("goOn");
 
-  return { question, isFailed, end, resume };
+  return { question, isFailed, drawing: paused?.number, drawn: sayMemoryDrawn, end, resume };
 });
+
+//
+// Functions.
+//
+
+/** A press alone counts the number up: what was said of the last order still stands. */
+function isSameButNumber(one: PausedMemory | undefined, other: PausedMemory): boolean {
+  return JSON.stringify({ ...one, number: undefined }) === JSON.stringify({ ...other, number: undefined });
+}
