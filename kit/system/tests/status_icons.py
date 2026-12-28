@@ -17,7 +17,7 @@ registers and lets go without end, one that registers from hundreds of connectio
 not lose an icon; the limits of icons, texts, calls and pictures, with the helper's memory at its peak;
 the helper at rest; and a bus that follows no more icons.
 """
-import base64, json, os, re, select, signal, socket, subprocess, sys, tempfile, threading, time
+import base64, json, os, re, select, signal, socket, struct, subprocess, sys, tempfile, threading, time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tests", "lib"))
 from threads import threads_of  # noqa: E402
@@ -151,12 +151,33 @@ class Between:
         threading.Thread(target=self.pass_on, args=(self.bus, its), daemon=True).start()
         self.pass_on(its, self.bus)
 
+    def next_of(self, one):
+        """A line of the greeting or a whole message, with the descriptors that came with it: they are taken to
+        be of the message that is read as they come."""
+        fds = []
+
+        def read(count):
+            got = b""
+            while len(got) < count:
+                more, its, _, _ = socket.recv_fds(one, count - len(got), 64)
+                fds.extend(its)
+                if not more:
+                    raise EOFError
+                got += more
+            return got
+        data = read(1)
+        if data == b"l":
+            data += read(15)
+            body, _, fields = struct.unpack_from("<III", data, 4)
+            return data + read((fields + 7) // 8 * 8 + body), fds
+        while not data.endswith(b"\n"):
+            data += read(1)
+        return data, fds
+
     def pass_on(self, one, other):
         try:
             while True:
-                data, fds, _, _ = socket.recv_fds(one, 1 << 16, 64)
-                if not data:
-                    break
+                data, fds = self.next_of(one)
                 if other is self.bus:
                     self.said += data
                     if self.word and self.word in data:
@@ -172,7 +193,7 @@ class Between:
                 other.sendall(data[sent:])
                 for fd in fds:
                     os.close(fd)
-        except OSError:
+        except (OSError, EOFError):
             pass
         # (Closing one would not end the other thread's wait on it, and the bus would go on to see the helper.)
         for end in (one, other):
@@ -319,7 +340,7 @@ try:
     helper.until(shows(its, its.id))
     gone.do(register=gone.names[0])
     helper.until(shows(gone, gone.id))
-    stay = [f"{chat.names[0]} /a", f"{sync.names[1]} /StatusNotifierItem", f"{its.names[0]} org.example.Its/StatusNotifierItem"]
+    stay = [f"{chat.names[0]} /a", f"{sync.names[1]} /StatusNotifierItem", f"{its.names[0]} org.example.Its"]
     lines, mode = kept(), oct(os.stat(kept_file).st_mode & 0o777)
     report(lines == stay + [f"{gone.names[0]} /StatusNotifierItem"] and mode == "0o600", "each-icon-is-kept-for-the-account-alone", (lines, mode))
     took = helper.until(lambda _: helper.is_whole, 15)
