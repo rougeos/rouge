@@ -9,6 +9,14 @@ import { useFieldError } from "./useFieldError.ts";
 import type { Text } from "@rouge-kit/intl";
 
 //
+// Constants.
+//
+
+const BORDER = 1;
+/** From the box's edge to its first line, and from its last line to its edge. */
+const EDGE = 6;
+
+//
 // Props.
 //
 
@@ -64,7 +72,6 @@ const Area = tiwi.input`
   shrink
   corner-continuous
   border
-  py-1.5
 
   bg-surface-2
   border-line-0
@@ -98,11 +105,14 @@ export const TextArea: FC<TextAreaProps> = props => {
   // The size's line, the font's own (scale.ts `line`): the caret, each line's selection
   // highlight and the line are one height, so a selection over several lines is equal bands.
   const line = m.line;
-  // The space around the lines, hairlines included: the box form's 6 pt above and below; the
+  // The space around the lines, hairlines included: the box form's 6 pt above and below (T454); the
   // growing form's makes one line as tall as a text input, its text where a text input puts it
   // (the same padding inside the hairlines, lowered where the scale says).
-  const around = isGrowing ? m.height - line : 14;
+  const around = isGrowing ? m.height - line : 2 * EDGE;
   const inset = fieldInset(m);
+  // Inside the 1 pt border; at its sides as a text input's.
+  const side = m.pad - BORDER;
+  const boxed = EDGE - BORDER;
 
   return (
     <>
@@ -135,7 +145,7 @@ export const TextArea: FC<TextAreaProps> = props => {
         autoFocus={shouldAutoFocus}
         forceState={forced.forceState}
         testID={isInvalid ? refusal.anchor : testID}
-        style={{ radius: m.radius, size: m.text, lh: line, pl: m.pad, pr: m.pad, pt: isGrowing ? inset.pt : 6, pb: isGrowing ? inset.pb : 6, min_h: minLines * line + around, max_h: maxLines * line + around }}
+        style={{ radius: m.radius, size: m.text, lh: line, pl: side, pr: side, pt: isGrowing ? inset.pt : boxed, pb: isGrowing ? inset.pb : boxed, min_h: minLines * line + around, max_h: maxLines * line + around }}
       />
       {isInvalid ? <FieldReason anchor={refusal.anchor} text={error} metrics={m} said={refusal.said} isShown={refusal.isShown} /> : undefined}
     </>

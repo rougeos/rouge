@@ -188,7 +188,7 @@ Several of these lines are an odd number of points, so in a control of even heig
 
 ## Spacing and sizing
 
-The spacing unit is 4 px (Tailwind's), used in quarter steps: 1, 2, 3, 4, 5, 6, 8, 10, 12, 13, 14, 16, 24, 32, 40 px all appear. Sizes that matter:
+Which space goes where, and the set it is taken from, is in [spacing.md](../docs/spacing.md) (T454); the table below holds measures, some of which predate it and move to it family by family. Sizes that matter:
 
 | What | Measure |
 | --- | --- |
@@ -197,12 +197,12 @@ The spacing unit is 4 px (Tailwind's), used in quarter steps: 1, 2, 3, 4, 5, 6, 
 | Icon button | a square of the control height, the icon centred; stroke 1.75 |
 | Text area frame | 6 px top and bottom, 8 px sides; grows from 1 to 16 lines by default |
 | Switch | track 38 × 20 px; thumb 22 × 16 px (a wide pill), inset 2 px, travels 12 px |
-| Menu and select row | as tall as a control of the menu's size (regular: 24 px, 4 px top and bottom around a 16 px line; T125); 10 px sides; inset 4 px from the popup edge; popup padding 4 px top and bottom |
+| Menu and select row | as tall as a control of the menu's size (regular: 24 px, 4 px top and bottom around a 16 px line; T125); the size's side padding and corner (8 px and radius 9 in a menu; T454); inset 4 px from the popup edge; popup padding 4 px top and bottom |
 | Menu columns | icon 14 px + 8 px gap; label; shortcut with 32 px lead; check 14 px with 12 px lead |
-| Group label | 14 px sides (aligned with item text), 6 px top, 4 px bottom |
+| Group label | as far in as item text (12 px in a menu), 6 px top, 4 px bottom |
 | Tooltip | 8 px sides, 4 px top and bottom, max width 288 px, 2 px from the trigger, 8 px from window edges |
 | Key cap | 16 px high, min 16 px wide, 4 px sides, radius 6 (`rounded`), 13 px medium text, 2 px between keys of a chord, 4 px between chords |
-| Dialog | 384 px wide (wide: 512), never wider than the window less 32 px; 16 px sides and bottom, 14 px top; title (one line), then 8 px, description, 12 px, body (8 px gaps), 16 px, actions (8 px gaps, right-aligned); large controls (T286) |
+| Dialog | 384 px wide (wide: 512), never wider than the window less 32 px; 20 px on every side (T454); title (one line), then 10 px, description on a line of 19 (T1612), 12 px, body (12 px gaps; 12 px under a title with no description), 20 px, actions (8 px gaps, right-aligned); large controls (T286) |
 | Card | 12 px padding, 8 px gap, icon 16 px in a 20 px line box, label/description gap 2 px |
 | Empty state | 24 px sides, 40 px top and bottom, 12 px gap, icon 48 px with stroke 1 |
 | Drop target | veil inset 8 px; frame 2 px dashed, radius 8, gap 10, icon 20 px |

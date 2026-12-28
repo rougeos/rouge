@@ -10,7 +10,7 @@ import { useEffect, useState, type FC, type ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { useIsMotionReduced } from "@rouge-kit/react";
 import { useOnMaterial } from "./material-context.ts";
-import { useMetrics, controlStyle, type ControlSize } from "./scale.ts";
+import { useMetrics, segmentStyle, type ControlSize } from "./scale.ts";
 import { SegmentContent } from "./segmentContent.tsx";
 import type { SegmentOption } from "./segmentedControl.tsx";
 
@@ -125,7 +125,7 @@ export const SegmentedPill: FC<SegmentedPillProps> = props => {
   const from = Math.min(index, other);
   const to = Math.max(index, other);
 
-  const place = { ...controlStyle(m), h: undefined, radius: m.radius - 2 };
+  const place = segmentStyle(m);
   const unseen = (option: SegmentOption<string>): ReactNode => (
     <Unseen key={option.value} style={place} $equal={hasEqualSegments}>
       <SegmentContent option={option} size={size} ink={undefined} />
@@ -135,7 +135,7 @@ export const SegmentedPill: FC<SegmentedPillProps> = props => {
   options.forEach((option, i) => {
     if (i === from) {
       cells.push(
-        <Pill key="pill" style={{ radius: m.radius - 2, grow: hasEqualSegments ? to - from + 1 : undefined }} $equal={hasEqualSegments} $material={isOnMaterial} testID={testID && `${testID}-pill`}>
+        <Pill key="pill" style={{ radius: place.radius, grow: hasEqualSegments ? to - from + 1 : undefined }} $equal={hasEqualSegments} $material={isOnMaterial} testID={testID && `${testID}-pill`}>
           {options.slice(from, to + 1).map(unseen)}
         </Pill>,
       );

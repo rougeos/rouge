@@ -9,7 +9,7 @@ import type { Icon as IconData } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
 import { useOnMaterial } from "./material-context.ts";
 import { PressableContext, usePressable } from "./usePressable.ts";
-import { useMetrics, useControlSize, controlStyle, type ControlSize } from "./scale.ts";
+import { useMetrics, useControlSize, segmentStyle, type ControlSize } from "./scale.ts";
 import { useInToolbar } from "./toolbar-context.ts";
 import { useControlled } from "./useControlled.ts";
 import { SegmentedPill } from "./segmentedPill.tsx";
@@ -170,7 +170,7 @@ function SegmentItem<V extends string>(props: SegmentItemProps<V>) {
   const ink: SegmentInk = isOff ? "off" : isSelected ? dim : isOnMaterial ? "restMaterial" : "rest";
 
   return (
-    <Segment style={{ ...controlStyle(m), h: undefined, radius: m.radius - 2 }} $equal={hasEqualSegments} {...host} aria-checked={isSelected} aria-selected={isSelected}>
+    <Segment style={segmentStyle(m)} $equal={hasEqualSegments} {...host} aria-checked={isSelected} aria-selected={isSelected}>
       <SegmentContent key={shape} option={option} size={size} ink={ink} />
     </Segment>
   );

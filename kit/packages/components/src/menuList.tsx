@@ -53,8 +53,9 @@
 // moves to another title under the pointer or with Left and Right, as AppKit's does.
 //
 // A row's parts, from its start (the owner settled them in the canvas's Dropdowns page,
-// 2026-12-21, T337): 10 pt of padding; an icon of the size's icon (14 pt in a menu) and 9 pt to
-// the label, on every row of a menu where any row has an icon (a row without one keeps the space,
+// 2026-12-21, T337, and the spaces since, T454): the padding of a control of the size at each side
+// (8 pt in a menu), as its corner is that control's, so that a menu's row and a select are one
+// shape; an icon of the size's icon (14 pt in a menu) and 8 pt to the label, on every row of a menu where any row has an icon (a row without one keeps the space,
 // so the labels line up); the label; a shortcut, lighter; and one end column, 12 pt after the
 // shortcut, that holds a check or a submenu's chevron. The end column is kept only on a row that
 // can be checked or has a submenu, so every other row's shortcut runs to the row's end padding,
@@ -88,6 +89,8 @@ import type { Text } from "@rouge-kit/intl";
 
 const TYPEAHEAD_MS = 1000;
 
+/** A row from the surface's edge at each side (Row's mx-1). */
+const ROW_MARGIN = 4;
 /** The stroke of a menu's icons, in units of their 24 unit grid. */
 const ICON_STROKE = 1.75;
 /** The system's menu is no narrower than ours (Surface's min-w-40). */
@@ -196,7 +199,6 @@ const Surface = tiwi.view`
 const Blink = tiwi.view`
   absolute
   inset-0
-  rounded-lg
   corner-continuous
   bg-fill-2
   loop-blink
@@ -209,17 +211,14 @@ const Rows = tiwi.view`
 `;
 
 // Rows as tall as a control of the menu's size (MENU_SIZE: regular, 24 pt; a select's list takes
-// its trigger's size), with its text size and line; inset 4 pt from the surface, 10 pt sides;
-// radius 8 (the surface's 12 less the 4 pt inset, so the corners are concentric). At 24 pt the
-// 16 pt line has 4 pt above and below.
+// its trigger's size), with its text size and line; inset 4 pt from the surface, with the side
+// padding and the corner of a control of that size (scale.ts). At 24 pt the 16 pt line has 4 pt
+// above and below.
 const Row = tiwi.view`
   flex
   flex-row
   items-center
   mx-1
-  ps-2.5
-  pe-2.5
-  rounded-lg
   corner-continuous
   text-primary
   highlighted:bg-fill-2
@@ -280,7 +279,7 @@ const Slot = tiwi.view`
 
   ${{
     at: {
-      lead: "me-[9px]",
+      lead: "me-2",
       trail: `
         ms-3
         text-secondary-material
@@ -289,9 +288,9 @@ const Slot = tiwi.view`
   }}
 `;
 
+// As far in as a row's label.
 const Separator = tiwi.view`
   h-[0.5px]
-  mx-3.5
   my-1
   bg-line-1
 `;
@@ -299,8 +298,6 @@ const Separator = tiwi.view`
 // A group label is as tall as a row: its line 1 pt below the middle (4 and 2 pt at 24), so it
 // sits nearer the rows it names.
 const GroupLabel = tiwi.text`
-  ps-3.5
-  pe-3.5
   text-secondary-material
 `;
 
@@ -327,6 +324,8 @@ export const MenuList: FC<MenuListProps> = props => {
   const m = useMetrics(size);
   const groupPad = (m.height - m.line) / 2;
   const text = { size: m.text, lh: m.line };
+  // Where a row's label stands from the surface: a separator and a group's label line up with it.
+  const labelInset = ROW_MARGIN + m.pad;
   // An icon slot as large as the size's icon.
   const slotStyle = { w: m.icon, h: m.icon };
   const items = entries.filter(isMenuItem);
@@ -618,10 +617,10 @@ export const MenuList: FC<MenuListProps> = props => {
       <Rows role="none">
         <IconContext.Provider value={{ size: m.icon, stroke: ICON_STROKE }}>
           {entries.map((e, k) => {
-            if ("separator" in e) return <Separator key={`s${k}`} role="separator" />;
+            if ("separator" in e) return <Separator key={`s${k}`} role="separator" style={{ ml: labelInset, mr: labelInset }} />;
             // Not told by itself: each of its rows is described by it, so that a reader who comes to
             // a row by an arrow or a letter hears it too (T1912).
-            if ("group" in e) return <GroupLabel key={`g${k}`} role="none" style={{ ...text, pt: groupPad + 1, pb: groupPad - 1 }}>{e.group}</GroupLabel>;
+            if ("group" in e) return <GroupLabel key={`g${k}`} role="none" style={{ ...text, pl: labelInset, pr: labelInset, pt: groupPad + 1, pb: groupPad - 1 }}>{e.group}</GroupLabel>;
             const isOn = role === "listbox" ? e.value === selected : !!e.isChecked;
             const isCheckable = role === "listbox" || e.isChecked !== undefined;
             return (
@@ -644,9 +643,9 @@ export const MenuList: FC<MenuListProps> = props => {
                 testID={`${lk}-${e.value}`}
                 ref={(n: any) => { rows.current[e.value] = n; }}
                 measure
-                style={{ ...text, h: m.height }}
+                style={{ ...text, h: m.height, pl: m.pad, pr: m.pad, radius: m.radius }}
               >
-                {chosen === e.value ? <Blink role="none" testID={`${lk}-${e.value}-blink`} /> : undefined}
+                {chosen === e.value ? <Blink role="none" testID={`${lk}-${e.value}-blink`} style={{ radius: m.radius }} /> : undefined}
                 {hasIcons && !isSwitch(e) && !notes.has(e.value) ? <Slot $at="lead" style={slotStyle}>{e.icon ? <Icon icon={e.icon} /> : undefined}</Slot> : undefined}
                 <Label $heading={isSwitch(e)} style={labelStyle(m)} testID={`${lk}-${e.value}-label`}>{e.label}</Label>
                 <Spacer />
