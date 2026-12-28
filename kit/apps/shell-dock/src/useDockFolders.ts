@@ -1,26 +1,28 @@
-// The dock's folders and what a press in one does: its controller of the folders (T774).
+// The dock's folders and what a press in one does: its controller of the folders (T774, T780).
 //
 // Each is followed for as long as it is in the dock, so that it opens whole. A folder that is not on
-// the disk is not in the dock, and comes back with it.
-import { useEffect, useState } from "react";
+// the disk is not in the dock, and comes back with it. Two that are one folder are there once.
+import { useEffect, useMemo, useRef, useState } from "react";
 import { openRegularFile } from "@rouge-kit/fs";
 import { readPicture } from "@rouge-kit/pictures";
 import { controller, log, type DecodedImage } from "@rouge-kit/react";
 import { folders as systemFolders, useSystemValue, type FolderPath } from "@rouge-kit/system";
 import { pictureFormat } from "./fileKind.ts";
+import { followFolder } from "./folderItems.ts";
 import { folderContents, type FolderContents, type ItemPicture } from "./folderContents.ts";
-import { folderPlace, openItem, openPlace, type FolderPlace } from "./openFolderItem.ts";
-import type { FolderView, KeptFolder } from "./tables.ts";
+import { folderPlace, home, openItem, openPlace, type FolderPlace } from "./openFolderItem.ts";
+import { placeOf, type FolderView, type KeptFolder } from "./tables.ts";
 import { useDockSettings } from "./useDockSettings.ts";
+import { useFoldersService } from "./useFoldersService.ts";
 
 //
 // Types.
 //
 
-export interface DockFolder extends KeptFolder {
+export type DockFolder = KeptFolder & {
   readonly place: FolderPlace;
   readonly contents: FolderContents<DecodedImage>;
-}
+};
 
 export interface DockFoldersController {
   /** In their order. Undefined until it is known where they are. */
@@ -32,8 +34,7 @@ export interface DockFoldersController {
 }
 
 interface Followed extends Pick<DockFolder, "place" | "contents"> {
-  /** Its path, as text that can be compared. */
-  readonly key: string;
+  readonly end: () => void;
 }
 
 //
@@ -48,56 +49,111 @@ const PATIENCE_MS = 1000;
 //
 
 export const useDockFolders = controller(function useDockFolders(): DockFoldersController {
-  const { isRead, folders: kept, onFolderView, onFolderRemove } = useDockSettings();
+  const { folders: kept, foldersNow, onFolderView, onFolderKeep } = useDockSettings();
   const standard = useSystemValue(systemFolders.standard);
   const [hasWaited, setHasWaited] = useState(false);
-  const [followed, setFollowed] = useState<Followed | undefined>(undefined);
 
   useEffect(() => {
     const timer = setTimeout(() => setHasWaited(true), PATIENCE_MS);
     return () => clearTimeout(timer);
   }, []);
 
-  // The same path is given anew with each change of another folder: it is followed on by its bytes.
-  const downloads = isRead && standard.kind === "value" && kept.length > 0 ? standard.value.downloads : undefined;
-  const key = downloads && Buffer.from(downloads).toString("latin1");
-  useEffect(() => {
-    if (key === undefined || downloads === undefined) {
-      return;
+  const places = standard.kind === "value" ? standard.value : undefined;
+  const isKnown = standard.kind !== "unknown" || hasWaited;
+  // By where each is: the first of two at one place.
+  const byPlace = useMemo(() => {
+    const found = new Map<string, KeptFolder>();
+    for (const folder of kept ?? []) {
+      const at = placeOf(folder, places);
+      if (at !== undefined && !found.has(at)) {
+        found.set(at, folder);
+      }
     }
-    const place = folderPlace(downloads);
-    const contents = folderContents<DecodedImage>(place.path, (wanted, signal) => pictureOf(place, wanted, signal));
-    setFollowed({ key, place, contents });
-    return () => {
-      setFollowed(undefined);
-      contents.end();
-    };
-  }, [key]);
+    return found;
+  }, [kept, places]);
+  const followed = useFollowed([...byPlace.keys()]);
 
-  const isKnown = isRead && standard.kind !== "unknown" && followed?.key === key;
+  // Only while it is known where the standard ones are: by its path alone, one of them would be there a second
+  // time, or stay as it is let go.
+  useFoldersService({ folders: places && kept, foldersNow, onKeep: (path, isKept) => onFolderKeep(places, path, isKept) });
+
+  const here = [...byPlace].map(([at, folder]) => ({ folder, its: followed.get(at) }));
+  const isRead = isKnown && kept && here.every(({ its }) => its && its.contents.now().kind !== "pending");
   const report = (error: Error) => log(`[dock] a file could not be opened: ${error.name}`);
 
   return {
-    folders: isKnown || hasWaited ? kept.flatMap(folder => (followed ? [{ ...folder, place: followed.place, contents: followed.contents }] : [])) : undefined,
+    folders: isRead || (kept && hasWaited)
+      ? here.flatMap(({ folder, its }) => (its && its.contents.now().kind !== "missing" ? [{ ...folder, place: its.place, contents: its.contents }] : []))
+      : undefined,
     onOpenItem: ({ place }, name) => void openItem(place, name).catch(report),
     onOpenFolder: ({ place }) => void openPlace(place).catch(report),
-    onView: ({ word }, view) => onFolderView(word, view),
-    onRemove: ({ word }) => onFolderRemove(word),
+    onView: ({ id }, view) => onFolderView(id, view),
+    onRemove: ({ place }) => void onFolderKeep(places, place.fromHome, false),
   };
 });
+
+/** What is in each of the folders at these places (`placeOf`), followed from one list to the next. Whoever uses
+ *  it draws again when one of them is read first, goes or comes back. */
+function useFollowed(places: readonly string[]): ReadonlyMap<string, Followed> {
+  const held = useRef<ReadonlyMap<string, Followed>>(new Map());
+  const [, setDrawn] = useState(0);
+  const key = JSON.stringify(places);
+
+  useEffect(() => {
+    const before = held.current;
+    held.current = new Map(places.map(at => [at, before.get(at) ?? follow(at, () => setDrawn(n => n + 1))]));
+    before.forEach((folder, at) => {
+      if (!held.current.has(at)) {
+        folder.end();
+      }
+    });
+    setDrawn(n => n + 1);
+  }, [key]);
+
+  useEffect(() => () => {
+    held.current.forEach(folder => folder.end());
+    held.current = new Map();
+  }, []);
+
+  return held.current;
+}
+
+function follow(at: string, onKind: () => void): Followed {
+  const place = folderPlace(Buffer.from(at, "latin1"));
+  const contents = folderContents<DecodedImage>(place.path, (wanted, signal) => pictureOf(place, wanted, signal), (path, onReading) => followFolder(path, onReading, home()));
+  let kind = contents.now().kind;
+  const stop = contents.subscribe(() => {
+    const now = contents.now().kind;
+    if (now !== kind) {
+      kind = now;
+      onKind();
+    }
+  });
+  return {
+    place,
+    contents,
+    end: () => {
+      stop();
+      contents.end();
+    },
+  };
+}
 
 /** Decoded by the system's helper, in a sandbox made for that one file, and never in the desktop. */
 async function pictureOf(place: FolderPlace, { item, side }: ItemPicture, signal: AbortSignal): Promise<DecodedImage | undefined> {
   const { constants } = process.getBuiltinModule("node:fs");
   const { open } = process.getBuiltinModule("node:fs/promises");
   const format = pictureFormat(Buffer.from(item.name).toString());
+  if (!format || signal.aborted) {
+    return undefined;
+  }
   const directory = await open(place.path, constants.O_RDONLY | constants.O_DIRECTORY);
   const opened = await openRegularFile(directory, item.name).finally(() => directory.close());
   if (opened.kind !== "opened") {
     return undefined;
   }
   try {
-    if (!format || signal.aborted) {
+    if (signal.aborted) {
       return undefined;
     }
     const read = await readPicture({ file: opened.file, size: { width: side, height: side }, fit: "contain", formats: [format], isBackground: true, signal });

@@ -25,8 +25,9 @@ pub use linux::{Far, Program, way};
 #[cfg(target_os = "macos")]
 pub use macos::{Far, Program, way};
 
-/// Ends the program and all that it started, and waits for it.
-pub fn end(pid: libc::pid_t) {
+/// Ends the program and all that it started, and waits for it. Gives back how it ended, as `waitpid` says it:
+/// its own way when it was ending already, and our signal when not. `None` when it takes longer than we wait.
+pub fn end(pid: libc::pid_t) -> Option<i32> {
     // SAFETY: signals to the group that the program leads, and to itself. The number is still its own, as
     // nobody has waited for it yet; that comes last.
     unsafe {
@@ -35,10 +36,21 @@ pub fn end(pid: libc::pid_t) {
     }
     // It runs no more. Its own end may still be held up, by what it had open or by who traces it, and then
     // the next one does not wait for it.
+    let (tell, told) = mpsc::channel();
     at_most(GRACE, "kit-web-waits", move || {
-        // SAFETY: waits for a child of this process, and asks for nothing else.
-        while unsafe { libc::waitpid(pid, std::ptr::null_mut(), 0) } < 0 && io::Error::last_os_error().kind() == io::ErrorKind::Interrupted {}
+        let mut status = 0;
+        // SAFETY: waits for a child of this process, and writes into a variable of ours.
+        let ended = loop {
+            match unsafe { libc::waitpid(pid, &raw mut status, 0) } {
+                -1 if io::Error::last_os_error().kind() == io::ErrorKind::Interrupted => {}
+                waited => break waited == pid,
+            }
+        };
+        if ended {
+            tell.send(status).ok();
+        }
     });
+    told.try_recv().ok()
 }
 
 /// Does what somebody else may hold up, on a thread of its own, and waits so long for it at most.
@@ -85,8 +97,8 @@ mod linux {
             Ok(Program(c.spawn()?.id() as libc::pid_t))
         }
 
-        pub fn end(self) {
-            end(self.0);
+        pub fn end(self) -> Option<i32> {
+            end(self.0)
         }
     }
 }
@@ -116,7 +128,7 @@ mod macos {
                 let started = way.start(|| Ok(program.insert(Program(spawn(how)?)).0));
                 match program {
                     Some(program) if started.is_ok() && !way.was_crowded_out(until) => return Ok(program),
-                    Some(program) => program.end(),
+                    Some(program) => _ = program.end(),
                     None => {}
                 }
                 started?;
@@ -124,8 +136,8 @@ mod macos {
             Err(io::Error::other("no room at the door"))
         }
 
-        pub fn end(self) {
-            end(self.0);
+        pub fn end(self) -> Option<i32> {
+            end(self.0)
         }
     }
 

@@ -57,7 +57,8 @@ export interface SeenStart {
   readonly entry?: { readonly path: string; readonly time: number };
 }
 
-const isScope = (unit: string) => unit.startsWith("app-flatpak-") && unit.endsWith(".scope");
+/** Whether a unit is one that Flatpak makes for a sandbox, by its name. */
+export const isScope = (unit: string): boolean => unit.startsWith("app-flatpak-") && unit.endsWith(".scope");
 
 /** Both, or not known. */
 const sum = (values: readonly (number | undefined)[]) =>

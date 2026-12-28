@@ -366,6 +366,12 @@ finish says `{"end":"later"}` at the press, and `begins` when the work is done. 
 back, as the lock and the end of the feed do. An order that is not taken is answered
 `{"end":"refused"}`. In `@rouge-kit/shell-feed`: `watchEnding`, `watchEndRefused`, `orderEnd`.
 
+That piece also does what a person starts at the locked screen (T2219): `{"leave":"restart","n":4}`, or
+`"sleep"` or `"shutDown"`, and `"back"` once nobody waits for it any more. There `begins` needs no press
+but the order's number, `{"end":"begins","n":4}`, and so does its `back`. If it comes to nothing the piece
+says one word of why, with no name: `{"leaves":"work","n":4}`, `"people"` or `"failed"`. In the package:
+`watchLeave`, `sayLeaves`.
+
 The parts of the desktop's one program (`apps/shell`) read the feed through one package,
 `@rouge-kit/shell-feed` (`apps/shell-feed`), which opens it once for the process: `watchFocus`,
 `watchCapsLock`, `watchSystemKeys`, `watchLauncher` and `watchApps`. A part watches there in a
@@ -393,6 +399,10 @@ const { states, focused, ask, dismiss, end } = useAppStates();
   apps is open: they are asked whether they answer.
 - **`dismiss(row)`** takes away the mark of one that ended.
 - **`end(row)`** is Force Quit. Work that was not saved is lost, so it is for the person's own word alone.
+- **An app that is left** with neither a window nor an icon in the bar is to be asked to go, ten seconds later
+  (T486, `apps/shell/src/leftStarts.ts` and `letGoOfLeft.ts`): one in Flatpak's sandbox that had a window
+  while the desktop's program ran, and has no work under way. For now the program only writes in its log
+  which it would be (`[left]`).
 - A row's `appId` is found by the unit it runs in. A `program` has none: its `claimed` name and title are
   its own words, to be shown as text and never acted on.
 
@@ -459,6 +469,10 @@ surface that shows them; its piece file then says `dock = <the app's id>.<name>`
 - **A title is private.** Show it, and write it into no log and no file. The compositor and
   `@rouge-kit/shell-feed` do the same.
 - With the feed gone there are none, and a press on an app starts it, as before.
+- **It hides while it keeps no room** (T780): with `isSpaceReserved` off, the compositor has the surface off the
+  screen until the pointer is at the edge under its `takesPointer` part, and moves it by itself. The program
+  is not told, and has nothing to do for it. `showDock()` has it shown for a few seconds, for what is to be
+  seen there at once: the dock says it as an app gets its mark. (desktop/compositor/README.md, "A dock that hides")
 
 The dock reads them by its own hook, `useDockWindows` (apps/shell-dock), and shows the minimized ones after
 the apps, each by its app's icon.
@@ -470,6 +484,15 @@ that declares `areaSurface` (below) is told of those of the bar's screen in its 
 `"desktops":{"all":[1,3],"inSight":3}`, from left to right, each by a number that is never used again. It
 says `{"desktop":3}` to go to one, at the person's press. The menu bar shows a dot for each while there are
 several (`useDesktops`, apps/shell-menubar).
+
+## How the person types
+
+For a person with a typing method (T1922, desktop/compositor/docs/proposals/input-methods.md) the same state
+line has `"typing":{"methods":[{"layout":"us","name":"English (US)"},{"typing":"korean"}],"on":1,"plain":null}`:
+the account's own layout, then their list, and which is on. The piece says `{"method":{"typing":"korean"}}` or
+`{"method":{"layout":"us"}}` for the one chosen in its menu. The menu bar's item shows it (`useTyping`,
+apps/shell-menubar), dimmed while `plain` says that the keys type plain letters all the same: `"app"`, the one
+in front takes no text, or `"field"`, which may want a password. Everyone else's line has no `typing`.
 
 ## The desktop's edge and the column
 
@@ -575,6 +598,19 @@ useEffect(() => {
 Between the states the line says how loud or how bright it is after a key for that (`watchLevel`; T2219). The
 pill for it is the menu bar's own, `OverlayPill` of `@rouge-kit/shell-menubar/overlayPill`. It is an event,
 which is not answered.
+
+The piece never has the keyboard, so it is told the keys that are for its bar (`watchKeys`; T2219): from Tab at the
+password's field on, the arrows, Tab and Return, until a character is typed, which is the password's again and which
+it is not told. `useBarKeys` has the bar's stops in Tab's order; an item that is to be reached by the keys goes in
+that list. A `Menu` on such a surface takes its keys through `keysTo`, and `hasKeys` draws the ring on its trigger.
+The compositor dismisses every popup of the piece, so the menu is drawn in the surface itself (`within`), which is
+the display's whole size. What is to be pressed there says `takesPointer`, as everywhere on a surface with
+`pointer="regions"`: the bar, the question, and the whole display while a menu is open, so that its rows
+take a press, and one beside them closes it and does nothing else.
+
+What is started there, Sleep, Restart and Shut Down and nothing else, it asks the compositor for (`askToStart`), and
+the state says what became of it (`state.leave`). The desktop's program does it (`watchLeave` and `sayLeaves` of
+`@rouge-kit/shell-feed`; `isAtLock` in `apps/shell-menubar/src/sessionEnd.ts`).
 
 `surfacesHanded()` answers when every surface of the program has given the display server the picture
 of all that was rendered before the call, seen or not. `presentedIn` waits for a picture to be on the
