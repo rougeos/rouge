@@ -6,7 +6,7 @@ date: 2026-12-28
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D466]
 refines: [D412]
 specs:
   - specs/00-vision.md
@@ -18,7 +18,7 @@ specs:
 
 A person installs a VPN app, such as Tailscale, as a Flatpak. While it is on, everything in their session goes through that network, other apps included. Another person who is signed in at the same computer is not on it.
 
-**Status:** decided on 2026-12-28 by the owner, in the answer to task T2143. The design is written (T1114) and nothing is built. Four details are still open ([Q401](../specs/open-questions.md)): who may offer a VPN, one or several at a time, what happens when the app crashes, and whether devices on the VPN may reach this computer.
+**Status:** decided on 2026-12-28 by the owner, in the answer to task T2143. The design is written (T1114) and nothing is built. Four details were decided later the same day ([D466](D466-choosing-and-losing-a-vpn.md)): who may offer a VPN, one or several at a time, what happens when the app crashes, and whether devices on the VPN may reach this computer.
 
 ## The decision, in the owner's words
 

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-28T10:19Z
+updated: 2026-12-28T11:11Z
 parent: T193
 ---
 
@@ -60,3 +60,6 @@ The interface file and its examples come first. Kit reads them before anything i
 - 2026-12-28T09:48Z The service's last changes are read and accepted. Before it goes into the eighteenth: two more checks on an image (a pairing that nobody asked for; off stays off), and three faults shown red.
 - 2026-12-28T10:19Z The owner's rule for forgetting a device (2026-12-28, in T2224; D465): the service remembers who paired it. That person may forget it, an administrator any, everybody else with an administrator's password.
   - It comes as a second step on this branch, after the run that is being prepared.
+- 2026-12-28T11:11Z Tests and page before the merge: BS2 and BS6 are image rows now and the sleep case is part of BS7.
+  - On a local VM, BS2, BS6 and BS12 were each seen red with their fault; the other rows have not been.
+  - Waiting on the Mac's build lock (over 15 minutes) to rebuild the unaltered service for a last full run.

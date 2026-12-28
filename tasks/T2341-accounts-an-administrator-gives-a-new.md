@@ -5,9 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T10:13Z
+updated: 2026-12-28T11:19Z
 parent: T1813
-priority: high
 ---
 
 ## Goal
@@ -87,3 +86,18 @@ Lean: 1
   - An administrator never has such a key, so none can reset another one. Whoever stops being an administrator stays protected.
   - Every use is kept in a list that no call can clear, and the person is told at their next sign-ins.
   - Four points are to be decided first, among them a new password with one's own recovery key.
+- 2026-12-28T10:20Z priority: cleared
+- 2026-12-28T10:21Z The coordinator accepts the design with five changes before the readers get it. A new password with one's own recovery key is decided: yes. The age groups (T2340) and the binding of the machine area (T2362) are conditions for the first release.
+- 2026-12-28T10:24Z The coordinator's five changes are in the design, which is ready for both outside readers. Nothing is built.
+  - The locking uses OpenSSL's own HPKE, which the base already has, so no new library is needed. A small trial on OpenSSL 3.5.9 did what the design asks; not yet tried inside the image or on x86_64.
+  - Keeping the recovery key itself in place of a third key was compared and set aside: it would go on opening the account after the way in is taken out.
+  - The first release that has this needs T2362 and T2340 too.
+- 2026-12-28T10:43Z The coordinator accepts the changed design and starts both outside readers on it. It stays as it is until their findings come.
+  - Decided: a new administrator makes a recovery key of their own before they can give others a new password. The right itself counts at once.
+  - A third condition for the first release that has this: no earlier version for people that keeps no list of entries.
+- 2026-12-28T10:44Z The design is written and read by the coordinator. Both outside readers have it now.
+  - A new administrator makes a recovery key of their own before they can give others a new password.
+  - Building waits for the readers. The change before it, showing the recovery key to whoever adds a person (T1813), begins now.
+- 2026-12-28T11:11Z Both outside readings and the coordinator's decisions on them are read whole. Six points go back to the coordinator before the page is written anew, among them who makes the computer's key pair where accounts exist already.
+  - The page is written after the answer; stage 4 of T1813 goes on meanwhile.
+- 2026-12-28T11:19Z The design is written anew after the coordinator's decisions, and is with the coordinator to read. Nothing is built.

@@ -155,6 +155,8 @@ The first person sees one continuous flow ([D528](../decisions/D528-first-setup-
 3. Create the first administrator account. Show a recovery key once for a local account. Only the system handles passwords and recovery keys.
 4. At first sign-in, [finish with appearance](../decisions/D551-first-setup-appearance.md) (D551). Later users start here too. Use the computer’s language and keyboard unless the account already has a preference. Offer theme, wallpaper and accent. Show the selected wallpaper immediately, then use the lock screen’s transition into the desktop.
 
+Offer [location services](#vpn-and-location-in-settings) during setup ([D467](../decisions/D467-finding-where-the-computer-is.md), T497, T2056). Explain what the computer sends and who receives it before asking. A person can leave the service off and enter a place manually. The wording and position in the sequence remain open.
+
 Ask about mail and calendar when first used. Offer a choice of app when a file needs one. Backup belongs later. Matching the accent to the wallpaper by default and offering a reminder about backup after a few days are proposals.
 
 On restart, the system resumes unfinished computer setup from confirmed answers and the actual account state. If the administrator already exists, setup must not create another one. After sign-in Onboarding resumes at the [first applicable unanswered question](10-reactive-data.md#onboarding-without-a-step-counter) for that account, restoring unfinished choices and respecting explicit skips. Personal setup never replays the recovery key.
@@ -325,6 +327,14 @@ Pair Bluetooth devices in Settings. Under [D465](../decisions/D465-who-saved-a-n
 Warn an administrator before removing another person’s item. Treat unknown ownership the same way. Explain that removal affects everyone on the computer without identifying who saved the network or paired the device. Other users need administrator approval. Until the desktop can ask for it (T878), explain that an administrator can do this.
 
 Use the actions offered for the current saved network or pairing (T2344, T2252). If it disappears while the question is open, refresh the list. Never apply the answer to a new entry with the same name.
+
+## VPN and location in Settings
+
+**VPN ([D466](../decisions/D466-choosing-and-losing-a-vpn.md), T498, T1114).** Let each person choose one VPN app at a time. Any app that declares this role can offer it. Explain at first launch that the app can see where traffic goes. Start with permission off.
+
+If the app crashes, the system tries restarting it. If that fails, the system goes online without the VPN and tells the person. Offer a switch to stay offline instead. A separate switch lets other devices on this VPN reach this person’s programs. Both switches start off.
+
+**Location ([D467](../decisions/D467-finding-where-the-computer-is.md), T498, T2056).** Let the person change the choice made during setup. When enabled, the system can request an approximate location through its own cloud service. When disabled, offer a manually entered place. Either source still requires the person’s permission for each app. The service providers and exact disclosure remain open.
 
 ## App permissions in Settings
 

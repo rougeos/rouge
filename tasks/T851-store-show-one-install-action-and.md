@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T09:34Z
+updated: 2026-12-28T10:54Z
 blocked: T508 design review and checking the installed window from main remain. T1349 verified the controller on both architectures.
 parent: T508
 ---
@@ -128,3 +128,5 @@ Show when an update is installed while the earlier version is still running. Kee
 - 2026-12-28T09:34Z Six focused checks passed against the Software sources on main. Four temporary cases kept the source mark unchanged and removed the catalog. The saved listing, details and icon disappeared. Using an old Install action sent no request.
   - The old listing stayed hidden across a late import, reopening the database, a failed refresh and conflicting replies in two windows. The alternative remained available. A new catalog mark required a matching import. Sent OS and Kit the results.
   - These checks used simulated service replies. The source picker, published catalogs and installed image still need review. Updated the Software spec with the default choice and cache rules.
+- 2026-12-28T10:54Z The Flatpak coordinator reported checking both published catalogs against the project’s two signing keys after run 52264479163. All 37 x86_64 entries and 32 arm64 entries carry source details. There are 36 hardware test records on x86_64. Resolve Studio has no test fields.
+  - All 32 arm64 listings report tests on x86_64. The installed page must preserve that distinction. Apps still needs to check the published entries as consumed by the OS and the actual display.
