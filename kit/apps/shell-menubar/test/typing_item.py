@@ -10,6 +10,11 @@ as a capital until a space finishes it.
   turns it on, and the window has the keyboard again;
 - `typing-item.felt`: a letter is on the screen as soon with the method on as without it, also straight
   after a Return, where it waits until the app has read that;
+- `typing-item.words`: with pinyin on, a letter brings the list of words (apps/shell-words) under the
+  caret, nine of them with the first one marked, and more letters change it without its ever going;
+- `typing-item.word`: the arrow marks the next one, a press on the third writes it, the list goes, and the
+  window has the keyboard still;
+- `typing-item.private`: no log has a word of it;
 - `typing-item.gone`: nothing again once their file has it no more;
 - `typing-item.language`: in Italian, a layout has its name in Italian, as the system's own list of layouts
   is translated, and its English one where that has no translation (T2481).
@@ -34,7 +39,7 @@ PROGRAM = os.path.join(KIT, "apps", "shell")
 WINDOW = os.path.join(COMPONENTS_TEST, "app", "dist", "shell.mjs")
 STAND_IN = os.path.join(KIT, "..", "desktop", "compositor", "test", "engine-stand-in.py")
 SCREEN = (1000, 700)
-CTRL, SPACE, KEY_A, BACKSPACE, ENTER = 29, 57, 30, 14, 28
+CTRL, SPACE, KEY_A, BACKSPACE, ENTER, DOWN, ESCAPE, KEY_W = 29, 57, 30, 14, 28, 108, 1, 17
 ITEM = "menu-bar-typing"
 ROUNDS = 12
 # How much later a letter may be there with the method on: less than two frames of 60 a second.
@@ -61,7 +66,7 @@ def desktop(name, language=None):
     with open(os.path.join(folder, "shell.shell"), "w") as f:
         # (A piece's program gets few variables of the compositor's: menu_key.py.)
         f.write(f"command = /usr/bin/env {' '.join(f'{k}={v}' for k, v in given.items())} {NODE} {CLI} start --app {PROGRAM} --bundle {PROGRAM}/dist/app.mjs\n"
-                "order = 20\nreserves = yes\nfeed = yes\narea = com.rougeos.Shell.column\n")
+                "order = 20\nreserves = yes\nfeed = yes\narea = com.rougeos.Shell.column\nwords = com.rougeos.Shell.words\n")
     env = dict(os.environ, XDG_RUNTIME_DIR=rt, HOME=home, ROUGE_COMPOSITOR_TEST_INPUT="1", ROUGE_COMPOSITOR_TEST_ENGINE=program, ROUGE_SHORTCUT_KEY_FOLDER=config, ROUGE_KEYBOARD_FOLDER=own)
     env.pop("WAYLAND_DISPLAY", None)
     env.pop("NOTIFY_SOCKET", None)
@@ -193,6 +198,12 @@ def item(name):
         def picture():
             return ask(ctl, {"cmd": "picture"})["png"]
 
+        def saved_picture(what):
+            folder = os.path.join(KIT, "tests", "results", "typing-item")
+            os.makedirs(folder, exist_ok=True)
+            with open(os.path.join(folder, what + ".png"), "wb") as f:
+                f.write(picture())
+
         def times(is_after_return):
             """From a letter's key to a picture of the screen that is another, in ms: the median of some.
             (A Return changes nothing in this field.)"""
@@ -221,6 +232,62 @@ def item(name):
         asked = ask(ctl, {"cmd": "test_typing"})["asked"] - asked
         check("typing-item.felt", None not in without + with_it and asked >= 2 * ROUNDS and all(there < plain + LATER_MS for there, plain in zip(with_it, without)),
               {"ms without, and after a Return": without, "ms with it": with_it, "asked": asked})
+
+        file_says([{"typing": "pinyin"}])
+        if becomes("Keyboard, English (US)") == "Keyboard, English (US)":
+            control_space()
+        becomes("Keyboard, Pinyin")
+        wait_for(lambda: ask(ctl, {"cmd": "test_typing"})["is_ready"], 5)
+        listed = lambda: ask(ctl, {"cmd": "word_list"})["word_list"]
+
+        def words():
+            """The words of the list as the program has them, with those that are marked."""
+            return [(row.get("label"), "selected" in (row.get("states") or [])) for row in (in_bar(f"word-list-{n}") for n in range(1, 10)) if row]
+
+        def is_drawn():
+            r = listed()
+            return r["shown"] and r["drawn"] == r["number"]
+
+        def letter():
+            """Milliseconds from a letter to the list that is of it."""
+            number, since = listed()["number"], time.monotonic()
+            key(KEY_A)
+            wait_for(lambda: listed()["number"] > number and is_drawn(), 5, 0.002)
+            took = round((time.monotonic() - since) * 1000)
+            time.sleep(0.1)
+            return took
+
+        old = typed()
+        took = [letter()]  # (The program makes its surface with the first list.)
+        key(ESCAPE)
+        wait_for(lambda: not listed()["shown"], 5)
+        took += [letter() for _ in range(3)]
+        first, at = words(), listed()
+        check("typing-item.words", first == [(f"AAA{n}", n == 1) for n in range(1, 10)] and at["shows"] == 2 and is_drawn(),
+              {"ms from a letter to its list, first the program's first": took, "list": at, "words": first})
+        key(DOWN)
+        wait_for(lambda: is_drawn() and (words() + [(None, False)] * 2)[1][1], 5)
+        marked = [word for word, is_marked in words() if is_marked]
+        row, plate = in_bar("word-list-3"), in_bar("word-list")
+        # (A node's bounds are its surface's, and `at` is where the list itself stands.)
+        (x, y), (px, py) = listed()["at"], plate["bounds"][:2] if plate else (0, 0)
+        saved_picture("list")
+        if row:
+            click(dict(row, bounds=[x + row["bounds"][0] - px, y + row["bounds"][1] - py, *row["bounds"][2:]]))
+        wait_for(lambda: typed() == old + "AAA3", 5)
+        gone = wait_for(lambda: not listed()["shown"], 5)
+        check("typing-item.word", marked == ["AAA2"] and typed() == old + "AAA3" and bool(gone) and has_keyboard() and not words(),
+              {"marked": marked, "field": typed(), "before": old, "the list": listed(), "the window has the keyboard": has_keyboard()})
+        key(KEY_W)
+        wait_for(lambda: is_drawn() and len(words()) == 2, 5)
+        rows, plate, at = words(), in_bar("word-list"), listed()["at"]
+        wide = plate["bounds"][2] if plate else 0
+        saved_picture("long")
+        check("typing-item.long", [len(word) for word, _ in rows] == [256, 3] and rows[1][0] == "W W" and 400 < wide and at[0] + wide <= SCREEN[0],
+              {"the list's width": wide, "at": at, "the second word": rows[1:]})
+        key(ESCAPE)
+        told = open(os.path.join(rt, "compositor.log"), errors="replace").read()
+        check("typing-item.private", "AAA" not in told and "WWW" not in told, {"bytes": len(told)})
 
         file_says([])
         wait_for(lambda: label() is None, 5)

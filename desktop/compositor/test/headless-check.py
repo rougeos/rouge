@@ -2369,7 +2369,10 @@ class ShellProbe:
             r, _, _ = select.select([self.s], [], [], max(left, 0))
             if not r:
                 return "(no answer)"
-            chunk = self.s.recv(4096)
+            try:
+                chunk = self.s.recv(4096)
+            except OSError:  # ended with our line unread
+                chunk = b""
             if not chunk:
                 return "(probe gone)"
             self.buf += chunk
