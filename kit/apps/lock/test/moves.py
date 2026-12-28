@@ -137,7 +137,7 @@ def run(work, renderer):
     below = lambda: told(cmd="picture", rect=[0, H // 2, W, H // 2])["png"]
     hold = lambda at: told(cmd="test_lock_move", at=at)
     in_place = lambda s: s[0] is not None and abs(s[0][0] - PLACE) <= 2 and s[0][1] < 4
-    is_grown = lambda s: s[0] is not None and -2 <= s[0][0] - GROWN <= 4 and s[0][1] > 10
+    is_grown = lambda s: s[0] is not None and abs(s[0][0] - GROWN) <= 1 and s[0][1] > 12
     is_gone = is_grown if has_moves else in_place
     # (By a point and a half: blurred, where it ends goes by the light around it too, which the flakes on their way change.)
     goes_on = lambda seen, way: all(a and b and (b[0] - a[0]) * way >= -1.5 for (a, _), (b, _) in zip(seen, seen[1:]))
@@ -180,7 +180,7 @@ def run(work, renderer):
             for name, there, back, way, is_at_its_end in (("opening", "unlock", "lock", -1, is_grown), ("locking", "lock", "unlock", 1, in_place)):
                 for _ in range(5):
                     told(cmd=there)
-                    wait_for(lambda: (at := field()) and (at[0] - (PLACE if way < 0 else GROWN)) * way > 4, 5, 0)
+                    wait_for(lambda: (at := field()) and (at[0] - (PLACE if way < 0 else GROWN)) * way > 2, 5, 0)
                     told(cmd=back)
                     turned = follows(f"turned-{name}")
                     far = max(turned, key=lambda s: (s[0] or (0, 0))[0] * way)
