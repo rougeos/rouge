@@ -2360,8 +2360,9 @@ def t_system_menu():
     crit = ("In one session by the keys and in one by the pointer: a screen reader finds the menu's rows by their names and "
             "is told of each in turn; Settings opens with the keyboard; Lock Screen locks and the password opens it; with work "
             "under way Sign Out asks, and Cancel leaves the session, its windows and the work; with none it signs out with no "
-            "question and the person's folder is closed. Escape gives the keyboard back. Then Restart, by the keys: the computer "
-            "starts again. Sleep and Shut Down are read and not chosen")
+            "question and the person's folder is closed. Escape gives the keyboard back. The mark says that it opens something and "
+            "whether it is open, and the question tells that Cancel has the focus. Then Restart, by the keys: the computer "
+            "starts again. Sleep and Shut Down are read and not chosen. For the desktop's 65th build and later")
     here = os.path.dirname(os.path.abspath(__file__))
     user, password, folder = "g43", f"g43-{os.urandom(6).hex()}", "/run/g43"
     ev, checks, up = [], {}, False

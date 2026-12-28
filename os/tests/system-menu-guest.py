@@ -3,7 +3,7 @@
 computer does what it says, by the keys alone and by the pointer, and a screen reader is told of
 each by its name. Run as root on the TEST or dev image, in a virtual machine or on a computer:
 
-    printf '%s\\n%s\\n' USER PASSWORD | system-menu-guest.py [--restart]
+    printf '%s\\n%s\\n' USER PASSWORD | system-menu-guest.py [--build 64] [--restart]
 
 USER is an account made for this, signed out, and is signed out at the end: the caller makes it and
 wipes it. The keyboard and the pointer are two devices of this program's own (/dev/uinput), so no
@@ -24,9 +24,10 @@ Sleep, Restart and Shut Down are read and never chosen, but for --restart: at th
 if every check before held, a third sign-in and Restart by the keys. The caller sees the computer go
 and come back.
 
-The rows are those of the desktop's 63rd build and later. No arrow to the side is pressed, which
-the 65th changed (T1790). That the mark says it opens something (T2427, the 65th) is a fact here
-and not a check.
+The rows are those of the desktop's 63rd build and later. Two things came with the 65th: the mark
+says that it opens something and whether it is open (T2427), and a question tells which of its
+buttons has the keyboard (T2430). With `--build 64` these are printed as facts and not judged. No
+arrow to the side is pressed, which the 65th changed too (T1790).
 
 Prints `check NAME: True|False ...` and `fact NAME: ...`, then what it left behind, then `end`. The
 exit status is the number of checks that did not hold.
@@ -60,6 +61,7 @@ DIALOG, MENU_ITEM = 16, 35
 EXPANDABLE, EXPANDED = 9, 10
 
 failed = []
+build = 65
 
 
 def check(name, ok, seen=""):
@@ -323,6 +325,12 @@ class Trial:
     def check(self, name, ok, seen=""):
         return check(f"{self.how}: {name}", ok, seen)
 
+    def check65(self, name, ok, seen=""):
+        """A check of what the desktop's 65th build brought."""
+        if build >= 65:
+            return self.check(name, ok, seen)
+        return fact(f"{self.how}: {name} (the 65th build)", {"holds": bool(ok), "seen": seen})
+
     def open(self):
         """The menu opened; its surface on the bus and its rows, name to path, in their order."""
         before, self.count = self.reader.children(self.reader.root), len(self.reader.told)
@@ -395,10 +403,11 @@ class Trial:
         return (names[:-1] == want[:-1] and last.startswith("Sign Out ") and last.endswith("…") == is_asking)
 
     def rows(self):
-        fact(f"{self.how}: the mark says that it opens something", self.reader.is_state(self.mark, EXPANDABLE))
+        says = [self.reader.is_state(self.mark, state) for state in (EXPANDABLE, EXPANDED)]
         surface, rows = self.open()
         self.check("the menu opens, and a screen reader finds its rows by their names", self.is_as_drawn(list(rows)), list(rows))
-        fact(f"{self.how}: the mark says that it is open", self.reader.is_state(self.mark, EXPANDED))
+        says += [self.reader.is_state(self.mark, state) for state in (EXPANDABLE, EXPANDED)]
+        self.check65("the mark says that it opens something, and whether it is open", says == [True, False, True, True], says)
         told = self.along(rows)
         self.check("it is told of each row in turn, by its name", self.is_as_drawn(told), told)
         self.hands.press(ESC)
@@ -459,27 +468,27 @@ class Trial:
         before, windows, count = self.reader.children(self.reader.root), self.desk.windows(), len(self.reader.told)
         self.choose("Sign Out")
 
-        def dialog():
+        def question():
             for surface in self.reader.children(self.reader.root):
                 if surface not in before:
-                    parts = list(self.reader.walk(surface))
-                    for p in parts:
-                        if self.reader.get(p, "GetRole") == DIALOG:
-                            return surface, p, {self.reader.name(q): q for q in parts}
+                    parts = [(p, self.reader.get(p, "GetRole"), self.reader.name(p)) for p in self.reader.walk(surface)]
+                    if any(role == DIALOG for _, role, _ in parts):
+                        return surface, parts
             return None
-        found = until(dialog, 10)
+        found = until(question, 10)
         if not self.check("Sign Out asks first", found):
             raise RuntimeError("no question")
-        surface, asked, parts = found
-        fact(f"{self.how}: the question", [n for n in parts if n])
-        self.check("the question has its name, and Wait, Sign Out Anyway and Cancel",
-                   self.reader.name(asked).startswith("Sign Out ") and {"Wait", "Sign Out Anyway", "Cancel"} <= set(parts), self.reader.name(asked))
+        surface, parts = found
+        fact(f"{self.how}: the question, each object's role and name", [f"{role} {name}" for _, role, name in parts if name or role == DIALOG])
+        self.check("the question is a dialog with its name", any(role == DIALOG and name.startswith("Sign Out ") for _, role, name in parts))
+        places = {name: p for p, _, name in parts}
+        self.check("it has Wait, Sign Out Anyway and Cancel", {"Wait", "Sign Out Anyway", "Cancel"} <= set(places))
         heard = until(lambda: self.reader.next_told(count) == "Cancel", 5)
-        self.check("a screen reader is told that Cancel has the focus", heard, [self.reader.name(p) for p in self.reader.told[count:]][-3:])
+        self.check65("a screen reader is told that Cancel has the focus", heard, [n for n in map(self.reader.name, self.reader.told[count:]) if n])
         if self.how == "keys":
             self.hands.press(SPACE if heard else ESC)  # the space bar presses what has the focus
         else:
-            x, y, _, _ = self.reader.place(parts["Cancel"])
+            x, y, _, _ = self.reader.place(places["Cancel"])
             _, _, w, h = self.reader.place(surface)  # the question's surface is the whole screen
             self.hands.to(x / w, y / h)
             self.hands.click()
@@ -557,7 +566,9 @@ def prepare():
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--restart", action="store_true", help="at the end, if all held, restart the computer by the menu")
+    p.add_argument("--build", type=int, default=build, help="the desktop's build in the image, where it is older")
     a = p.parse_args()
+    globals()["build"] = a.build
     name, password = (sys.stdin.readline().rstrip("\n") for _ in range(2))
     if not set(password) <= set(LETTERS):
         sys.exit("system-menu-guest.py: a password of small letters, digits and - only: it is typed")
