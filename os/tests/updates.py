@@ -2359,6 +2359,20 @@ sys.exit(E.main(sys.argv[1:], firmware=Cut()))
 """
 
 
+CUT_BEFORE_CALL = """#!/usr/bin/python3
+# rouge-enroll, which stops for good where the installation asks it to write:
+# the system is installed, no list is written yet, and the test takes the power
+# away. It only looks as it does.
+import os, sys, time
+if sys.argv[1] != "write":
+    os.execv("/usr/bin/python3", ["python3", "/run/rouge-enroll.kept", *sys.argv[1:]])
+os.sync()
+with open("/dev/console", "w") as f:
+    print("CUT-BEFORE-CALL", file=f, flush=True)
+time.sleep(3600)
+"""
+
+
 def t_enroll_install():
     """I20 (task T2361): rouge-install --protect from the TEST image A, onto a
     blank disk; then the installed disk alone, with the firmware variables the
@@ -2386,14 +2400,14 @@ def t_enroll_install():
                     "--add-db", guid, stranger + ".crt", "--add-db", guid, os.path.join(A.keys, "offline-1.crt"),
                     "--sb"], check=True)
 
-    def installer(tid, variables):
+    def installer(tid, variables, extra=()):
         """A started with these variables beside a blank disk: (machine, the
         disk's file, the VM, the disk's name in it)."""
         disk = os.path.join(A.work, f"{tid}.raw")
         with open(disk, "wb") as f:
             f.truncate(24 << 30)
         m = Machine(tid, overlay(tid), extra_args=["-drive", f"file={disk},format=raw,if=none,id=t",
-                                                   "-device", "nvme,serial=rouge-k,drive=t"])
+                                                   "-device", "nvme,serial=rouge-k,drive=t", *extra])
         shutil.copyfile(variables, m.vars)
         v = m.start()
         v.login(300)
@@ -2404,6 +2418,19 @@ def t_enroll_install():
         rc, out = typed(v, f"rouge-install --follow {follow} --from-self --protect /dev/{name}", name)
         said = re.search(r"start-up protection: (\{.*\})", out)
         return rc, out, json.loads(said.group(1)) if said else {}
+
+    def cut_at(v, name, program, mark_said):
+        """The installation on v with program in rouge-enroll's place, run until
+        program says mark_said on the console: whether it did."""
+        data = base64.b64encode(program.encode()).decode()
+        v.run("cp /usr/bin/rouge-enroll /run/rouge-enroll.kept", check=True)
+        v.run(f"echo {data} | base64 -d > /var/tmp/cut && chmod 755 /var/tmp/cut && "
+              "mount --bind /var/tmp/cut /usr/bin/rouge-enroll", check=True)
+        mark = v.mark()
+        v.send(f"rouge-install --follow {follow} --from-self --protect /dev/{name}\n")
+        v.wait([r"Type the disk's name"], 300, since=mark)
+        v.send(name + "\n")
+        return v.wait([mark_said], 1800, since=mark)[0] is not None
 
     def alone(tid, disk, variables):
         """The installed disk as the only one, with those variables. The disk
@@ -2460,6 +2487,34 @@ def t_enroll_install():
              + "; ".join(x.strip() for x in v.text().splitlines() if "Boot" in x)[-500:])
         m.stop()
 
+        # Again, onto a blank disk, on firmware that holds our keys by now.
+        # The installer's disk is asked first, as alone() does.
+        m, disk, v, name = installer("I20-again", after, ("-global", "virtio-blk-pci.bootindex=0"))
+        _, before = v.run("rouge-enroll look")
+        rc, out, said = install(v, name)
+        _, now = v.run("rouge-enroll look")
+        note(rc == 0 and said.get("state") == "protected" and said.get("why") is None and said.get("wrote") == []
+             and before == now,
+             f"a second installation, our keys in place: status {rc}, {said}, and the firmware as before: {before == now}")
+        v.poweroff()
+        m.stop()
+
+        # The power goes when the system is installed and before any list is
+        # written.
+        m, disk, v, name = installer("I20-early", empty)
+        note(cut_at(v, name, CUT_BEFORE_CALL, r"CUT-BEFORE-CALL"), "the installation reached the call that writes")
+        person_times.cut(v, "I20: the power goes before the keys are written")
+        v.power_cut()
+        after_early = m.vars
+        m = alone("I20-after-early", disk, after_early)
+        v = m.start()
+        v.login(300)
+        rc, out = v.run("rouge-enroll look")
+        note(rc == 0 and '"state": "setup"' in out and '"lists": {}' in out,
+             f"after that cut the installed system starts, in setup mode, with nothing written: {out[:400]}")
+        v.poweroff()
+        m.stop()
+
         # Somebody else's keys: nothing written.
         m, disk, v, name = installer("I20-theirs", theirs)
         _, before = v.run("rouge-enroll look")
@@ -2473,16 +2528,7 @@ def t_enroll_install():
 
         # The power goes between two of the writes.
         m, disk, v, name = installer("I20-cut", empty)
-        data = base64.b64encode(CUT_AT_PK.encode()).decode()
-        v.run("cp /usr/bin/rouge-enroll /run/rouge-enroll.kept", check=True)
-        v.run(f"echo {data} | base64 -d > /var/tmp/cut && chmod 755 /var/tmp/cut && "
-              "mount --bind /var/tmp/cut /usr/bin/rouge-enroll", check=True)
-        mark = v.mark()
-        v.send(f"rouge-install --follow {follow} --from-self --protect /dev/{name}\n")
-        p, _ = v.wait([r"Type the disk's name"], 300, since=mark)
-        v.send(name + "\n")
-        p, _ = v.wait([r"CUT-BEFORE-PK"], 1800, since=mark)
-        note(p is not None, "the installation reached the platform key's write")
+        note(cut_at(v, name, CUT_AT_PK, r"CUT-BEFORE-PK"), "the installation reached the platform key's write")
         person_times.cut(v, "I20: the power goes between the writes of the keys")
         v.power_cut()
         after = m.vars
@@ -2510,8 +2556,9 @@ def t_enroll_install():
             m.stop()
     record("I20", "rouge-install --protect writes our start-up keys, and the installed system starts under them",
            "On virtual firmware in setup mode the installation writes the keys, the installed system starts with "
-           "Secure Boot on and a loader somebody else signed does not; with somebody else's keys nothing is written; "
-           "after a power cut between two writes the installed system starts and the next run ends well",
+           "Secure Boot on and a loader somebody else signed does not; a second installation writes nothing, nor does one "
+           "with somebody else's keys; after a power cut before the writes, or between two of them, the installed system "
+           "starts, and the next run ends well",
            "pass" if ok and all(ok) else "fail", "\n".join(ev))
 
 
