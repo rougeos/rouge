@@ -5,7 +5,7 @@ status: in-progress
 owner: t1897-network
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T06:22Z
+updated: 2026-12-28T07:14Z
 parent: T193
 preview: canvas kit/t1897-piece2: Desktop/Wi-Fi/Not connected; Desktop/Wi-Fi/Joined; Desktop/Wi-Fi/Joined, weak signal; Desktop/Wi-Fi/Joined, no internet; Desktop/Wi-Fi/Joined, sign in required; Desktop/Wi-Fi/Connecting; Desktop/Wi-Fi/A join that failed; Desktop/Wi-Fi/Off; Desktop/Wi-Fi/Off by a switch; Desktop/Wi-Fi/Connected by cable; Desktop/Wi-Fi/Status not known, no item; Menu bar: on the laptop's screen
 ---
@@ -42,9 +42,9 @@ It begins when the base's interface is written down.
 
 ## Done when
 
-- [ ] The names and the ends are agreed with the base's and the apps' coordinators before either side builds
+- [x] The names and the ends are agreed with the base's and the apps' coordinators before either side builds
 - [x] A family in the system package tells whether Wi-Fi is on, the network joined, the networks seen while a menu asks for them, and each end of a request; a made-up service stands in for tests
-- [ ] The menu bar's Wi-Fi item and the Control Center's tile are real, with every state of the drawings, and are left out where the service is not there
+- [x] The menu bar's Wi-Fi item and the Control Center's tile are real, with every state of the drawings, and are left out where the service is not there
 - [ ] A network's password is typed into the field of T1825 and reaches no program's own code
 - [ ] Settings and the first setup have what they need for their network pages, and the apps' coordinator says so
 - [ ] Seen on both real machines: join, a wrong password, out of reach, off and on, a network that needs a sign-in page
@@ -97,3 +97,12 @@ It begins when the base's interface is written down.
 - 2026-12-28T06:04Z Checks written (part menu-switch, wifiMenu.test.mjs), main 0f5b007b3 merged, head a700ae0dd. Running: faults job gh-52236375067, whole run with x86_64. Failed-join notification: a piece of its own after landing. Plan of piece 3 sent to the coordinator.
 - 2026-12-28T06:17Z Menu-switch checks failed on the hosted job for the checks' own reasons, not the switch's: an open menu hides the page from the inspect tree, and the window started with no assistive tools. Fixed; the faults job runs again once the red run has ended.
 - 2026-12-28T06:22Z Red run 52236393190 read to its end: the other failures were all the missing translations. Pushed 50de4c40b; started the whole run with x86_64 and the faults job gh-52238871826.
+- 2026-12-28T06:39Z The switch row's checks had four faults of their own (what an open menu hides, how a toggle button says it is on, where a label is read from, a menu too close to the window's edge). Clean run now passes; the faults job gh-52241181506 is running.
+- 2026-12-28T06:50Z Faults job gh-52241181506: the clean run passes and each of the ten faults is seen by a check that passes clean. Whole run with x86_64 started on a87d75aa9.
+- 2026-12-28T06:57Z Own whole run 52242712988 cancelled at the coordinator's word: a87d75aa9 is in the build that runs (kit/joint-52b). Next: the two network password calls in the native list.
+- 2026-12-28T06:59Z First part of piece 3 written (2fc4438f1): com.rougeos.Network Join and JoinSaved on the native list, held to the service's interface file and examples; the network's examples added to what starts the kit workflow. Its unit tests run on a hosted runner (gh-52243942585). Outside readers not yet asked: that is the coordinator's.
+- 2026-12-28T07:08Z gh-52244735845: the ten password-call tests pass at 2fc4438f1 (the list against both services' files, and each example made from what was typed). Ready for the two outside readers.
+- 2026-12-28T07:14Z The menu bar's item, the Control Center's tile and their menu are on main: 651375f88. Left out where the service is not there. Next: a notification for a join that failed, then a network's password.
+- 2026-12-28T07:14Z checked: The names and the ends are agreed with the base's and the apps' coordinators before either side builds
+- 2026-12-28T07:14Z checked: The menu bar's Wi-Fi item and the Control Center's tile are real, with every state of the drawings, and are left out where the service is not there
+- 2026-12-28T07:14Z Menu and tile on main (651375f88). Coordinator's test-only list for the password calls and two rules for part 2 received (#15096). Now: the failed-join notification, on kit/t1897-failed-join.

@@ -5,8 +5,10 @@ status: in-progress
 owner: t061-frost
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T06:35Z
-preview: canvas kit/t780-dock: Dock: choose; Dock: over every wallpaper; Dock: what an icon can say
+updated: 2026-12-28T06:47Z
+blocked: waiting for the owner's answer
+waiting: the owner
+preview: canvas kit/t780-dock: Dock: choose; Dock: the folder card; Dock: the folder card, scrolled down and empty; Dock: over every wallpaper; Dock: what an icon can say
 priority: high
 ---
 
@@ -24,6 +26,27 @@ What already leans on it:
 - Any window can be moved from it (D202).
 
 The canvas has a prototype of it, whose sizes, colors and behavior were its agent's choices and not the owner's.
+
+## Choice
+
+Is the folder card in the dock right now?
+
+You asked for the two-line title from Files, and for the title and the button closer to the edge. Both are in.
+
+- The title is the one of a Files window, with the number of items under it. The button is the one of a toolbar.
+- Both stand 10 points from the edge, where it was 16. A switch shows 12 and 14 too. I would take 10: there the button follows the corner of the card best.
+- One thing I changed without being asked: the card holds everything in the folder now, and you scroll. Before, it stopped at the newest 12.
+
+Open Preview, page "Dock: choose": press Downloads in the dock. Two more pages show the card with many items, with few, with a long name, scrolled and empty.
+
+The icons for Settings and for folders are questions of their own in your inbox.
+
+1. Yes, build the dock like this
+2. Yes, but with 12 points
+3. Yes, but with 14 points
+4. Not yet, see my note
+
+Lean: 1
 
 ## Thread
 
@@ -86,6 +109,15 @@ The canvas has a prototype of it, whose sizes, colors and behavior were its agen
   - Settings icon is the only one that lacks contrast a little, get the coordinator to have the icons agent to give me more options.
   - How are we doing on our new folder icon that I requested a while back?
 - 2026-12-28T06:23Z agent, state: Working on it: the folder card's first line, with the title of a Files window and less room to the edges.
+- 2026-12-28T06:40Z agent, iteration 4: The folder card has the title of a Files window now, with the number of items under it, and the title and the button are closer to the edge.
+  - Both stand 10 from the edge; it was 16. I also tried 12 and 14, and they are on a switch, so you can compare. 10 is my pick: the button follows the card's corner best there.
+  - The card now holds everything in the folder, and you scroll. Before, it stopped at the newest 12. A fourth line shows, fading, so you can see that there is more. This makes the card a little taller.
+  - Dock: choose has the card where it opens: press Downloads in the dock.
+  - Dock: the folder card has it with many items, with one line, and with a long name, over a light and a dark wallpaper. Another page has it scrolled down, and empty.
+  - The number of items is what Files says too. Files shows no size there, so neither does the card.
+  - I looked at all of this in pictures, and tried opening and scrolling with a pointer on a test machine. I have not seen the preview's own window.
+  - The Settings icon and the new folder icon are with the agent who draws the icons. The folder icon is waiting for your choice in its own task, T1907.
+  - Your turn: is the card's first line right, and is 10 the distance?
 
 ## Done when
 
@@ -199,3 +231,10 @@ The canvas has a prototype of it, whose sizes, colors and behavior were its agen
   - Good: the title beside a Files window reads as the same thing, and the dock, the list and the icons are as before the merge.
   - My pick for the distance is 10. At 8 the title comes into the corner's curve; at 12 and 14 the button looks rounder than the corner around it.
   - Repaired after looking: the fourth line showed only a sliver, scrolled items ran up to the first line with no room, and the states page was cut off after two of its states. It is two pages now.
+- 2026-12-28T06:40Z preview: canvas kit/t780-dock: Dock: choose; Dock: the folder card; Dock: the folder card, scrolled down and empty; Dock: over every wallpaper; Dock: what an icon can say
+- 2026-12-28T06:40Z Iteration 4 posted, from a56602752. Pictures and pointer trial: gh-52240703160, 21 pages drawn, the trial passed whole.
+  - Measured in the trial: title 10 from the side, button 10 from the side and from the top, the middle of the title on the middle of the button.
+  - Every picture of the card looked at, light and dark, over the light and the dark wallpaper, and the two other distances.
+  - Main's native module fits the branch, so Open Preview compiles nothing.
+  - Not looked at: the preview's own window.
+- 2026-12-28T06:47Z asked: Is the folder card in the dock right now? You asked for the two-line title from Files, and for the title and the button closer to the edge. Both are in. - The title is the one of a Files window, with the number of items under it. The button is the one of a toolbar. - Both stand 10 points from the edge, where it was 16. A switch shows 12 and 14 too. I would take 10: there the button follows the corner of the card best. - One thing I changed without being asked: the card holds everything in the folder now, and you scroll. Before, it stopped at the newest 12. Open Preview, page "Dock: choose": press Downloads in the dock. Two more pages show the card with many items, with few, with a long name, scrolled and empty. The icons for Settings and for folders are questions of their own in your inbox. (1: Yes, build the dock like this; 2: Yes, but with 12 points; 3: Yes, but with 14 points; 4: Not yet, see my note)

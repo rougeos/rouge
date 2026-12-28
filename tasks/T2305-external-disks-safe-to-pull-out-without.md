@@ -5,7 +5,7 @@ status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-28
-updated: 2026-12-28T06:35Z
+updated: 2026-12-28T06:53Z
 parent: T2034
 ---
 
@@ -62,3 +62,10 @@ First a design with a trial, at most one page: when a drive at rest can honestly
   - Closed first, as at an eject: FAT and exFAT have everything and are clean
   - Apps has agreed to the word for the whole drive; Kit's answer is awaited, and nothing is pushed before
 - 2026-12-28T06:35Z Kit and Apps have agreed to the word for the whole drive. It is built on base/disks-at-rest, with a standing check that the file withdraws it before anything is opened
+- 2026-12-28T06:53Z The word for a whole disk is built and pushed to base/disks-at-rest (2a40adc4a). Run 52243018643 tries G29 alone.
+  - Each disk in a person's file says `safe`, `not_safe` or `not_known`, as Kit and Apps agreed.
+  - Tried in a virtual machine on virtual sticks, with the right build and with two wrong ones.
+  - The right build gave every wanted answer.
+  - A build that calls a disk safe once all its volumes are closed was wrong in each case for it: after an eject that failed (for the same person, for somebody who signs in later, after a new start), after an opening that failed, and after a failed eject of a disk nobody had opened.
+  - A build that opens first and writes the file after was wrong where the opening is held for a moment.
+  - Unit tests: 64 of 64 on the right build; 24 and 46 of 64 on the wrong ones.

@@ -1,11 +1,11 @@
 ---
 id: T2304
 title: Packing an app: the reason for the microphone and the camera goes into the package
-status: queued
-owner: kit-coordinator
+status: in-progress
+owner: t2304-app-reasons
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T05:57Z
+updated: 2026-12-28T07:06Z
 ---
 
 ## Goal
@@ -22,3 +22,10 @@ The words are `microphone` and `camera`. `files`, `notifications` and `location`
 - [ ] The packing step writes the section exactly as D450 says, with every language
 - [ ] A package with the section installs and runs where nothing of ours is
 - [ ] Apps and the base know the first version that writes it
+
+## Log
+
+- 2026-12-28T06:59Z assigned: t2304-app-reasons
+- 2026-12-28T06:59Z started
+- 2026-12-28T07:06Z Built on kit/t2304-app-reasons (1987b689e, docs 1a78b8e68): kit.permissions with a reason, translated in the app's catalogs, written as [X-Rouge-Permissions]. Node tests here: cli 115 of 115, intl 64 of 64. 16 faults put back, each seen red.
+  - Hosted job gh-52244925761 running: package built, read by GLib, exported and installed with Flatpak.
