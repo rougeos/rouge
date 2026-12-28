@@ -234,8 +234,8 @@ it. That is decided (spec 02, D236).
 **The cover** is a plain color, a padlock and a rounded field with dots, all drawn by the compositor, and three signs
 beside the dots: wrong, wait, cannot be checked now. It has no text, because the compositor has no text drawing (R: its
 frames' titles come from a program of the shell's). A person at the cover types the password and presses Return, as
-always. At the sign-in screen (a session of class `greeter`) the padlock stands alone, with no field, until there has
-been somebody to ask.
+always. At the sign-in screen (a session of class `greeter`) the padlock stands alone, with no field, where nobody can
+sign in: before the service has been heard, with no account, and while everyone is just being signed out (T2326).
 
 **Where the lock program puts the person and the field** (T1618, step 5 takes it over; the owner's choice of
 2026-12-26, [lock-screen.md](../../../../kit/design/lock-screen.md), section 4). At the bottom: the line under the field
@@ -490,7 +490,10 @@ then:
 **Before a sign-in nothing of a person's folder can be read,** since it is encrypted. So the greeter shows the gold and
 not a person's own wallpaper. Pictures, languages and keyboard layouts are to come from the account cards (D111); the
 service has only names today (R), and gets who signed in last with step 8. The cards have no date [OS]. Until then:
-initials, a color made from the name, and the image's layout.
+initials and a color made from the name.
+
+**The keyboard has the computer's own layout there, for everyone,** until step 10 brings each person's (T1776). Somebody
+who types with another in their session types their password with the computer's at the sign-in screen.
 
 The list changes by itself while it is shown: the helper keeps one request open and hears of each change. [OS]
 
