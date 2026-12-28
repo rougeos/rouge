@@ -35,6 +35,7 @@ use std::time::Duration;
 
 use futures_lite::StreamExt;
 use serde_json::{Map, Value as Json, json};
+use tokio::sync::Notify;
 use zbus::message::{Message, Type};
 use zbus::zvariant::{OwnedValue, Value};
 use zbus::{Connection, MessageStream};
@@ -49,6 +50,8 @@ struct State {
     icons: HashMap<String, Map<String, Json>>,
     is_held: bool,
     is_late: bool,
+    /// Told as reads are answered again.
+    answers: Arc<Notify>,
     is_saying_reads: bool,
     error: Option<String>,
 }
@@ -97,8 +100,12 @@ async fn answer(conn: Connection, state: Shared) {
             }
             (state.icons.get(&path).map(|says| says.get(&name).map(value)), state.error.clone())
         };
-        while state.lock().unwrap().is_late {
-            tokio::time::sleep(Duration::from_millis(5)).await;
+        // (Waited for from before it is looked at, so that `false` is seen however soon `true` follows.)
+        let answers = state.lock().unwrap().answers.clone();
+        let answered = answers.notified();
+        let is_late = state.lock().unwrap().is_late;
+        if is_late {
+            answered.await;
         }
         if let Some(error) = error {
             let _ = conn.reply_error(&header, error.as_str(), &"as it was told to").await;
@@ -173,7 +180,11 @@ impl App {
             self.state.lock().unwrap().is_held = is;
         }
         if let Some(is) = line["late"].as_bool() {
-            self.state.lock().unwrap().is_late = is;
+            let mut state = self.state.lock().unwrap();
+            state.is_late = is;
+            if !is {
+                state.answers.notify_waiters();
+            }
         }
         if let Some(error) = line.get("error") {
             self.state.lock().unwrap().error = error.as_str().map(Into::into);
