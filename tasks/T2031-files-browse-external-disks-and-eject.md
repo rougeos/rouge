@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-28T06:06Z
+updated: 2026-12-28T06:15Z
 blocked: Waiting for sidebar review (T2032), mount choice (T2036), access rules (T2034) and chooser review (T659). Installed browsing needs an image with the Files reader from desktop 50.
 parent: T117
 ---
@@ -198,3 +198,5 @@ Start with a focused design round and the interface with the system. Check the i
   - OS ran the Kit client from daccc5323 against the real service on arm64 image 52221675647. State, Open, busy and Eject passed on virtual FAT and exFAT drives. The file written to exFAT survived eject.
   - The image pins desktop 47. Desktop 49 has the client and desktop 50 at fe2995bd9 includes the Files reader from c71f13aaa. The trial bypassed Files and the chooser. Both architectures and physical media still need installed app checks.
 - 2026-12-28T06:06Z blocked: Waiting for sidebar review (T2032), mount choice (T2036), access rules (T2034) and chooser review (T659). Installed browsing needs an image with the Files reader from desktop 50.
+- 2026-12-28T06:15Z The owner wants the drive’s status visible and a named explanation when eject cannot finish (T2036). T2305 will test automatic preparation for removal. Kit proposed that T111 show the blocking apps and handle quit, save and retry in the desktop.
+  - Files will ask about the drive by its connection identity and recheck the result before showing safe. Do not infer safety from a quiet device or a copy reaching 100%.

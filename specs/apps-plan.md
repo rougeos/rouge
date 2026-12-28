@@ -14,6 +14,8 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
 
 ## Integration and review
 
+Before asking when disks should open, compare other systems and reported problems with ejecting (T2036). Work with OS and Kit on how to tell whether unplugging is safe, identify what is using the drive and help the person release it (T2031, T2032, T111).
+
 When checking app permissions (T498, T503), compare the installed app’s requests with the switches in Settings. Check microphone and camera separately once the OS reports them under [D450](../decisions/D450-a-package-names-the-microphone-in-a-section-of-ours.md). A playback-only app is the comparison case.
 
 The sixteenth base image uses desktop 47. Check window restoration across a restart (T1678), automatic locking and the language and region that apps receive after signing in again (T498).
