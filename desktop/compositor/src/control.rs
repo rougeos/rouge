@@ -98,8 +98,8 @@
 //!                       whether they are `drawn` now, `square_px`, and how
 //!                       many times their pictures were `made`
 //!   {"cmd":"set_desktop_corners","radius":16,"corners":"top"}  either or
-//!                       both set now: a radius in points (0 or "default":
-//!                       off), "all" or "top"
+//!                       both set now: a radius in points (0: off;
+//!                       "default": the windows' radius), "all" or "top"
 //!   {"cmd":"wallpaper"} what is behind everything (wallpaper.rs): `shows`
 //!                       ("gradient" or "none"), its mean `color`, the kept
 //!                       picture's `size` in pixels, how many were made
@@ -283,7 +283,8 @@ enum Request {
     /// whether they are drawn now, a square's side in pixels.
     DesktopCorners,
     /// Either or both set now: `radius` in points (a whole number from 0,
-    /// off, to `RADIUS_MAX`, or "default": off), `corners` "all" or "top".
+    /// off, to `RADIUS_MAX`, or "default": the windows'), `corners` "all" or
+    /// "top".
     SetDesktopCorners { radius: Option<Value>, corners: Option<String> },
     /// The wallpaper (wallpaper.rs): what it shows, its color, its kept picture.
     Wallpaper,
@@ -1138,7 +1139,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             let max = crate::corners::RADIUS_MAX;
             let radius = match radius {
                 None => Ok(state.screens[state.main_screen()].desktop_corners.radius),
-                Some(Value::String(d)) if d == "default" => Ok(0),
+                Some(Value::String(d)) if d == "default" => Ok(crate::decorations::FRAME_RADIUS),
                 Some(v) => v
                     .as_u64()
                     .filter(|r| *r <= max as u64)

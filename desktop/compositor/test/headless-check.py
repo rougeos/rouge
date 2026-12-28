@@ -19221,8 +19221,11 @@ def desktop_corners(renderer, target, work):
     layer's other surfaces, under the bar (a top-layer surface that reserves
     the top edge), the overlays and the pointer. On both renderers, at 1,
     1.75 and 2, and at 1.75 the shrink way:
-    - off (the default, and set back to 0) is the picture before, byte for
-      byte;
+    - with no setting at all they are on, all four, at the windows' 18
+      points: in the first frame, on a screen added later and after the lock
+      opens; the lock's cover is whole;
+    - off (0) is the picture without them, and set back to 0 it is that
+      picture byte for byte; "default" is the 18 points again;
     - on, every pixel of each corner's square is what is under it times the
       curve's coverage (a Python copy of corners.rs's, which a unit check
       holds to the shader's), and every pixel outside the squares is the
@@ -19239,6 +19242,8 @@ def desktop_corners(renderer, target, work):
     env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
     BG, BAR, STRIP, WIN = (0x80, 0xc0, 0xff), (0xff, 0x00, 0x00), (0x00, 0xaa, 0x00), (0x33, 0x55, 0xaa)
     BAR_H, STRIP_H, R = 24, 30, 16
+    # The windows' radius (decorations.rs, FRAME_RADIUS): the default.
+    DEFAULT = 18
     seq = [0]
 
     def comp_at(scale, way=None):
@@ -19270,70 +19275,87 @@ def desktop_corners(renderer, target, work):
         comp, ctl, cenv, log, sh = comp_at(scale, way)
         probes = []
         try:
+            # No picture has been asked for, which would make them too: a
+            # frame of the screen's own had them.
+            wait_for(lambda: ask(ctl, {"cmd": "frames"})["frames"]["first_frame_ms"] is not None, 2.0)
+            first = ask(ctl, {"cmd": "desktop_corners"})["desktop_corners"]
+            check(first.get("made", 0) >= 1, f"{name}: the first frame has the corners, with no setting: {first} (T431)")
             sh(f"layer bg background 0 0 {'%02x%02x%02x' % BG} anchor=tblr")
             sh(f"layer bar top 0 {BAR_H} {'%02x%02x%02x' % BAR} anchor=tlr exclusive={BAR_H}")
             sh(f"layer strip top 0 {STRIP_H} {'%02x%02x%02x' % STRIP} anchor=blr")
             time.sleep(0.3)
             d0 = ask(ctl, {"cmd": "desktop_corners"})
             dc = d0.get("desktop_corners") or {}
-            check(d0.get("ok") and dc.get("radius") == 0 and dc.get("drawn") is False,
-                  f"{name}: the desktop's corners are off by default: {d0} (T431)")
+            check(d0.get("ok") and dc.get("radius") == DEFAULT and dc.get("corners") == "all" and dc.get("drawn") is True,
+                  f"{name}: the desktop's corners are on by default, all four at {DEFAULT} points: {d0} (T431)")
             check(dc.get("area", {}).get("y") == BAR_H, f"{name}: their area starts under the bar's {BAR_H} points: {dc.get('area')} (T431)")
+            untouched = raw(ctl)
+            pw, ph, started = pic(ctl)
+            default_side = dc.get("square_px", 0)
+            setc(ctl, radius=0)
             before = raw(ctl)
-            pw, ph, off = pic(ctl)
+            _, _, off = pic(ctl)
+            top = round(BAR_H * scale)
+
+            def judge(off, on, points, side, what):
+                """Each corner's square is `off` times the curve at `points`,
+                and `on` is `off` everywhere else."""
+                nonlocal top
+                # The area in the picture's pixels, as the compositor rounds it.
+                top = round(BAR_H * scale)
+                rect = (0, top, pw, ph - top)
+                if way:
+                    # The shrink way rounds the area in its picture's pixels, at
+                    # the next whole scale, whose screen's edge is not a whole
+                    # pixel there: the area as the screen shows it.
+                    at = math.ceil(scale)
+                    k = scale / at
+                    shown = (round(pw * at / scale), round(ph * at / scale))
+                    top = round(round(BAR_H * at) * k)
+                    rect = (0, round(BAR_H * at) * k, shown[0] * k, (shown[1] - round(BAR_H * at)) * k)
+                rad = points * scale
+                squares = [(0, top), (pw - side, top), (pw - side, ph - side), (0, ph - side)]
+                worst, at, outside_diff = 0, None, 0
+                ins = lambda x, y: any(sx <= x < sx + side and sy <= y < sy + side for sx, sy in squares)
+                # In the shrink way the screen's last column and row show the
+                # picture's edge beyond what its surfaces cover, smoothed in (the
+                # same with the corners off): left out there. And on pixman the
+                # picture's right and bottom edges land up to a pixel and a half
+                # off where gles puts them (seen here, its own question, not
+                # this step's): only the top-left corner, at the mapping's
+                # origin, is judged there; the others are measured.
+                edge = 2 if way else 0
+                judged = squares[:1] if way and renderer == "pixman" else squares
+                others = 0
+                for sx, sy in squares:
+                    for y in range(sy, min(sy + side, ph - edge)):
+                        for x in range(sx, min(sx + side, pw - edge)):
+                            c = corner_coverage(rect, rad, (True,) * 4, x + 0.5, y + 0.5)
+                            want = tuple(round(v * c) for v in pixel(off, x, y))
+                            got = pixel(on, x, y)
+                            e = max(abs(a - b) for a, b in zip(got, want))
+                            if (sx, sy) not in judged:
+                                others = max(others, e)
+                            elif e > worst:
+                                worst, at = e, (x, y, got, want)
+                for y in range(0, ph, 3):
+                    for x in range(0, pw, 3):
+                        if not ins(x, y) and pixel(on, x, y) != pixel(off, x, y):
+                            outside_diff += 1
+                print(f"MEASURE {name}: the corners against the curve, largest difference {worst} of 255{f' at {at}' if at else ''}, "
+                      f"squares of {side} pixels, {what}{f'; the three not judged {others}' if len(judged) < 4 else ''} (T431)", flush=True)
+                # The shrink way smooths its picture down to the screen: the
+                # curve is where it should be, within that smoothing.
+                check(side > 0 and worst <= (64 if way else 3), f"{name}, {what}: each corner's square is what is under it times the curve: largest difference {worst} (T431)")
+                check(outside_diff == 0, f"{name}, {what}: outside the squares the picture is the one with the corners off: {outside_diff} pixels differ (T431)")
+
+            judge(off, started, DEFAULT, default_side, "no setting")
             r = setc(ctl, radius=R)
             dc = r.get("desktop_corners") or {}
             check(r.get("ok") and dc.get("radius") == R and dc.get("corners") == "all" and dc.get("drawn") is True,
                   f"{name}: set to {R} points, all four: {r} (T431)")
-            w_, h_, on = pic(ctl)
-            # The area in the picture's pixels, as the compositor rounds it.
-            top = round(BAR_H * scale)
-            rect = (0, top, pw, ph - top)
-            if way:
-                # The shrink way rounds the area in its picture's pixels, at
-                # the next whole scale, whose screen's edge is not a whole
-                # pixel there: the area as the screen shows it.
-                at = math.ceil(scale)
-                k = scale / at
-                shown = (round(pw * at / scale), round(ph * at / scale))
-                top = round(round(BAR_H * at) * k)
-                rect = (0, round(BAR_H * at) * k, shown[0] * k, (shown[1] - round(BAR_H * at)) * k)
-            rad = R * scale
-            side = dc.get("square_px", 0)
-            squares = [(0, top), (pw - side, top), (pw - side, ph - side), (0, ph - side)]
-            worst, at, outside_diff = 0, None, 0
-            ins = lambda x, y: any(sx <= x < sx + side and sy <= y < sy + side for sx, sy in squares)
-            # In the shrink way the screen's last column and row show the
-            # picture's edge beyond what its surfaces cover, smoothed in (the
-            # same with the corners off): left out there. And on pixman the
-            # picture's right and bottom edges land up to a pixel and a half
-            # off where gles puts them (seen here, its own question, not
-            # this step's): only the top-left corner, at the mapping's
-            # origin, is judged there; the others are measured.
-            edge = 2 if way else 0
-            judged = squares[:1] if way and renderer == "pixman" else squares
-            others = 0
-            for sx, sy in squares:
-                for y in range(sy, min(sy + side, ph - edge)):
-                    for x in range(sx, min(sx + side, pw - edge)):
-                        c = corner_coverage(rect, rad, (True,) * 4, x + 0.5, y + 0.5)
-                        want = tuple(round(v * c) for v in pixel(off, x, y))
-                        got = pixel(on, x, y)
-                        e = max(abs(a - b) for a, b in zip(got, want))
-                        if (sx, sy) not in judged:
-                            others = max(others, e)
-                        elif e > worst:
-                            worst, at = e, (x, y, got, want)
-            for y in range(0, ph, 3):
-                for x in range(0, pw, 3):
-                    if not ins(x, y) and pixel(on, x, y) != pixel(off, x, y):
-                        outside_diff += 1
-            print(f"MEASURE {name}: the corners against the curve, largest difference {worst} of 255{f' at {at}' if at else ''}, "
-                  f"squares of {side} pixels{f'; the three not judged {others}' if len(judged) < 4 else ''} (T431)", flush=True)
-            # The shrink way smooths its picture down to the screen: the
-            # curve is where it should be, within that smoothing.
-            check(side > 0 and worst <= (64 if way else 3), f"{name}: each corner's square is what is under it times the curve: largest difference {worst} (T431)")
-            check(outside_diff == 0, f"{name}: outside the squares the picture is the one with the corners off: {outside_diff} pixels differ (T431)")
+            _, _, on = pic(ctl)
+            judge(off, on, R, dc.get("square_px", 0), "set")
             check(close(pixel(on, 0, top), (0, 0, 0)) and close(pixel(on, 0, ph - 1), (0, 0, 0)),
                   f"{name}: the area's corner pixels are black, the strip's cut too: {pixel(on, 0, top)}, {pixel(on, 0, ph - 1)} (T431)")
             bar_rows = [pixel(on, x, y) for y in range(top) for x in (0, 1, pw // 2, pw - 1)]
@@ -19352,7 +19374,8 @@ def desktop_corners(renderer, target, work):
             check(r.get("ok") and raw(ctl) == before, f"{name}: set back to 0, the picture is the one before, byte for byte (T431)")
             r = setc(ctl, radius=R)
             r = setc(ctl, radius="default")
-            check(r.get("ok") and r["desktop_corners"]["radius"] == 0 and raw(ctl) == before, f"{name}: \"default\" is off, the picture before (T431)")
+            check(r.get("ok") and r["desktop_corners"]["radius"] == DEFAULT and raw(ctl) == untouched,
+                  f"{name}: \"default\" is the {DEFAULT} points again, the picture as it started: {r} (T431)")
             if scale != 1:
                 continue
             # A maximized window under a corner: cut; a press there reaches it.
@@ -19406,6 +19429,27 @@ def desktop_corners(renderer, target, work):
             pr("fullscreen off")
             time.sleep(0.4)
             check(ask(ctl, {"cmd": "desktop_corners"})["desktop_corners"].get("drawn") is True, f"{name}: out of full screen, the corners are back (T431)")
+            # The lock: its cover is whole, and the desktop it opens onto has
+            # them.
+            setc(ctl, radius="default")
+            corner = lambda rows: [pixel(rows, x, y) for x, y in ((0, 0), (pw - 1, 0), (pw - 1, ph - 1), (0, ph - 1))]
+            ask(ctl, {"cmd": "lock"})
+            locked = stage_is(ctl, "locked")
+            _, _, lk = pic(ctl)
+            check(locked and not any(close(c, (0, 0, 0)) for c in corner(lk)),
+                  f"{name}: the lock's cover is whole: locked {locked}, the screen's corners {corner(lk)} (T431)")
+            ask(ctl, {"cmd": "unlock"})
+            opened = stage_is(ctl, "open")
+            _, _, un = pic(ctl)
+            check(opened and close(pixel(un, 0, top), (0, 0, 0)) and close(pixel(un, pw - 1, ph - 1), (0, 0, 0)),
+                  f"{name}: after the lock opens the corners are there: open {opened}, {pixel(un, 0, top)}, {pixel(un, pw - 1, ph - 1)} (T431)")
+            # A screen added: its own corners, at its whole size.
+            added = ask(ctl, {"cmd": "test_screen_add", "width": SIZE[0], "height": SIZE[1]})
+            time.sleep(0.4)
+            w2, h2, rows = png_rgba(ask(ctl, {"cmd": "picture", "output": added.get("output")})["png"])
+            got = [pixel(rows, x, y) for x, y in ((0, 0), (w2 - 1, 0), (w2 - 1, h2 - 1), (0, h2 - 1))]
+            check(added.get("ok") and all(close(g, (0, 0, 0)) for g in got) and not close(pixel(rows, w2 // 2, h2 // 2), (0, 0, 0)),
+                  f"{name}: a screen added has them: {added}, its corner pixels {got} (T431)")
         finally:
             for pr in probes:
                 pr.close()
