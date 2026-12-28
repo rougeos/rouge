@@ -222,9 +222,8 @@ class Desk:
         return [(w["app_id"], w["focused"]) for w in self.ask("windows")["windows"] if w.get("mapped")]
 
     def lock(self):
-        r = self.ask("lock_state")
-        r = r.get("lock_state", r)
-        return r.get("stage"), r.get("shown")
+        r = self.ask("lock_state")["lock"]
+        return r["stage"], r["shown"]
 
 
 class Reader:
