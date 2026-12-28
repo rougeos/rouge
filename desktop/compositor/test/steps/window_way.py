@@ -6,7 +6,7 @@ import os
 import socket
 import time
 
-SECONDS = (60, 70)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (75, 80)  # pixman and gles on a hosted runner, as the check prints them
 
 DOCK = "org.rouge.Shell.dock"
 SCREEN = (1200, 800)
@@ -73,6 +73,7 @@ def step(hc, renderer, target, work):
             hc.stop(comp, log)
 
     run("way", SCREEN, 1, lambda d: paths(hc, d, say))
+    run("way-else", SCREEN, 1, lambda d: otherwise(hc, d, say))
     run("way-times", (1920, 1080), 2, lambda d: times(hc, renderer, d, say))
 
 
@@ -169,16 +170,17 @@ class Desk:
         return lambda x, y: self.hc.pixel(rows, round(x), round(y))
 
 
+def filled(hc, at, r, color):
+    """The points just inside a rectangle that have another color, and those just outside it that have it."""
+    x, y, w, h = r
+    inside = [(x + w * i, y + h * j) for i in (0.1, 0.5, 0.9) for j in (0.1, 0.5, 0.9)]
+    outside = [(x - 4, y + h / 2), (x + w + 4, y + h / 2), (x + w / 2, y - 4)]
+    return [p for p in inside if not hc.close(at(*p), color, 4)] + [p for p in outside if hc.close(at(*p), color, 4)]
+
+
 def paths(hc, d, say):
     near = lambda a, b, by=0.2: bool(a) and all(abs(x - y) <= by for x, y in zip(a, b))  # noqa: E731
     slot = [700, 740, 48, 32]
-
-    def filled(at, r, color):
-        """The points just inside a rectangle that have another color, and those just outside it that have it."""
-        x, y, w, h = r
-        inside = [(x + w * i, y + h * j) for i in (0.1, 0.5, 0.9) for j in (0.1, 0.5, 0.9)]
-        outside = [(x - 4, y + h / 2), (x + w + 4, y + h / 2), (x + w / 2, y - 4)]
-        return [p for p in inside if not hc.close(at(*p), color, 4)] + [p for p in outside if hc.close(at(*p), color, 4)]
 
     # From the left, the middle and the right, as the preview's path is; and back.
     for what, x in (("on the left", 20), ("in the middle", 400), ("on the right", 760)):
@@ -190,7 +192,7 @@ def paths(hc, d, say):
             d.minimize(p, i)
             want = path(home, slot, ms, True)
             w = hc.wait_for(lambda: (w := d.on_way(i)) and near(w["at"], want) and w, 2) or d.on_way(i)
-            off = filled(d.see(), w["at"], WIDE)
+            off = filled(hc, d.see(), w["at"], WIDE)
             say(near(w["at"], want) and w["named"] and not off, f"a window {what} is {ms} ms on its way to the dock where the preview has it, and drawn there: {w}, {want} is meant, {off}")
             d.hold()
             d.still()
@@ -198,11 +200,11 @@ def paths(hc, d, say):
             d.bring(i)
             want = path(home, slot, ms, False)
             w = hc.wait_for(lambda: (w := d.on_way(i)) and near(w["at"], want) and w, 2) or d.on_way(i)
-            off = filled(d.see(), w["at"], WIDE)
+            off = filled(hc, d.see(), w["at"], WIDE)
             say(near(w["at"], want) and not off, f"and {ms} ms on its way back: {w}, {want} is meant, {off}")
             d.hold()
             d.still()
-        say(d.place(i) == home and not filled(d.see(), home, WIDE), f"a window {what} is back where it was: {d.place(i)}, {home}")
+        say(d.place(i) == home and not filled(hc, d.see(), home, WIDE), f"a window {what} is back where it was: {d.place(i)}, {home}")
         d.minimize(p, i)
         d.still()
         p("drop-main")
@@ -214,7 +216,7 @@ def paths(hc, d, say):
     d.hold(60)
     d.minimize(p, i)
     w = hc.wait_for(lambda: d.on_way(i), 2)
-    off = filled(d.see(), w["at"], WIDE)
+    off = filled(hc, d.see(), w["at"], WIDE)
     say(not off, f"one that moved just before is drawn where it is on its way: {w}, {off}")
     d.hold()
     d.still()
@@ -230,7 +232,7 @@ def paths(hc, d, say):
     w = hc.wait_for(lambda: d.on_way(i), 2)
     at = d.see()
     over, x, y = path([100, 100, 300, 200], slot, 170, True), slot[0] + slot[2] - 4, slot[1] + slot[3] - 4
-    say(500 < over[0] < 900 and over[1] + over[3] < 710 and not filled(at, over, WIDE), f"on its way it is in front of another window: {over}, {filled(at, over, WIDE)}")
+    say(500 < over[0] < 900 and over[1] + over[3] < 710 and not filled(hc, at, over, WIDE), f"on its way it is in front of another window: {over}, {filled(hc, at, over, WIDE)}")
     say(hc.close(at(x, y), COLOR, 4), f"and its small picture is not in the dock yet: {at(x, y)}")
     d.hold(330)
     over = path([100, 100, 300, 200], slot, 330, True)
@@ -239,7 +241,7 @@ def paths(hc, d, say):
     say(y > d.screen[1] - HEIGHT and x < slot[0] - 5 and hc.close(at(x, y), WIDE, 4), f"and it is in front of the dock: {over}, {at(x, y)}")
     d.hold()
     d.still()
-    say(not filled(d.see(), slot, WIDE), f"then the small picture is where it went: {filled(d.see(), slot, WIDE)}")
+    say(not filled(hc, d.see(), slot, WIDE), f"then the small picture is where it went: {filled(hc, d.see(), slot, WIDE)}")
 
     # What lies under it takes a press.
     d.bring(i)
@@ -306,7 +308,7 @@ def paths(hc, d, say):
     d.still()
     say(bool(stood) and NAMED - 0.05 < took < NAMED + 0.3 and d.ways()["faded"] == faded + 1, f"never named one, it stops after {took:.2f} s and fades: {stood}")
     d.slot((i, *slot))
-    say(hc.wait_for(lambda: not filled(d.see(), slot, WIDE), 2), "and its small picture is there as soon as the dock names the place")
+    say(hc.wait_for(lambda: not filled(hc, d.see(), slot, WIDE), 2), "and its small picture is there as soon as the dock names the place")
 
     # Past the screen's edge at its place: whole on its way.
     d.bring(i)
@@ -323,7 +325,7 @@ def paths(hc, d, say):
         d.hold(ms)
         does()
         want = path(home, slot, ms, is_away)
-        off = filled(d.see(), want, WIDE)
+        off = filled(hc, d.see(), want, WIDE)
         say(home[0] < -150 and want[0] > 0 and not off, f"a window that is past the screen's edge is whole {'on its way' if is_away else 'on its way back'}: {home}, {want}, {off}")
         d.hold()
         d.still()
@@ -355,6 +357,101 @@ def paths(hc, d, say):
     d.ask(cmd="unlock")
     d.hold()
     say(bool(before) and locked, f"the lock ends it: {before}")
+
+
+def otherwise(hc, d, say):
+    """Its dialogs, a dock that is off the screen, and when there is no way or it ends at once."""
+    slot = [700, 740, 48, 32]
+    p, i = d.app(300, 200, at=(100, 100))
+    d.slot((i, *slot))
+    home = d.place(i)
+
+    def held(ms=100):
+        """Minimized, and held on its way."""
+        d.hold(ms)
+        d.minimize(p, i)
+        return hc.wait_for(lambda: d.on_way(i), 2)
+
+    def back():
+        d.hold()
+        if d.window(i)["minimized"]:
+            d.bring(i)
+        d.still()
+
+    # A dialog of it.
+    before = {w["id"] for w in d.windows()}
+    p("extra 1 120 60 cc8822 child")
+    p("frame 300")
+    d.still()
+    dialog = next(w["id"] for w in d.windows() if w["id"] not in before)
+    x, y, w, h = d.place(dialog)
+    for ms, does, is_away in ((100, lambda: d.minimize(p, i), True), (100, lambda: d.bring(i), False)):
+        d.hold(ms)
+        does()
+        to = path(home, slot, ms, is_away)
+        kx, ky = to[2] / home[2], to[3] / home[3]
+        its = [to[0] + (x - home[0]) * kx, to[1] + (y - home[1]) * ky, w * kx, h * ky]
+        off = filled(hc, d.see(), its, OTHER)
+        say(not off, f"its dialog lies on it as before {'on its way' if is_away else 'on its way back'}: {to}, {its}, {off}")
+        d.hold()
+        d.still()
+    p("extra-gone")
+    d.still()
+
+    # A dock that hides: to where its place is, under the screen's edge.
+    d.dock(f"layer-zone {DOCK} 0")
+    d.ask(cmd="test_motion", x=600, y=100)
+    away = hc.wait_for(lambda: not hc.close(d.see()(600, d.screen[1] - 20), COLOR, 4), 6)
+    w = held()
+    say(away and bool(w) and w["named"] and w["slot"] == [slot[0], slot[1] + HEIGHT, *slot[2:]], f"with a dock that is away it goes to its place under the screen's edge: {w}")
+    d.hold()
+    d.still()
+    d.dock(f"layer-zone {DOCK} {HEIGHT}")
+    assert hc.wait_for(lambda: hc.close(d.see()(600, d.screen[1] - 20), COLOR, 4), 6), "the dock is not back"
+    back()
+
+    # What ends it at once.
+    for what, does, undo in (("another scale", lambda: d.ask(cmd="set_scale", scale=1.25), lambda: d.ask(cmd="set_scale", scale=1)),
+                             ("another desktop", lambda: d.ask(cmd="test_desktop_go", desktop=other), lambda: d.ask(cmd="test_desktop_go", desktop=first))):
+        if what == "another desktop":
+            first = d.ask(cmd="desktops")["rows"][0]["in_sight"]
+            other = d.ask(cmd="test_desktop_add")["desktop"]
+        w = held()
+        does()
+        gone = hc.wait_for(lambda: not d.on_way(i), 1)
+        say(bool(w) and bool(gone) and d.window(i)["minimized"], f"{what} ends it at once, where it goes: {w}, then {d.on_way(i)}")
+        d.hold()
+        undo()
+        time.sleep(0.8)
+        back()
+
+    # No way at all: the fade in its place.
+    def fades(what):
+        was, looks = d.ways()["set_off"], []
+        for does in (lambda: d.minimize(p, i), lambda: d.bring(i)):
+            does()
+            looks.append((d.ways()["windows"], d.ways()["set_off"] - was))
+            d.still()
+        say(looks == [([], 0)] * 2, f"{what} it goes and comes by the fade: {looks}")
+
+    for word, want in (("reduced", True), ("full", False)):
+        assert d.dock("feed-write " + (json.dumps({"motion": word}) + "\n").encode().hex()) == "wrote"
+        time.sleep(0.2)
+        if want:
+            fades("with reduced motion")
+    w = held()
+    say(bool(w), f"and with full motion again it is on its way: {w}")
+    back()
+    d.ask(cmd="test_screen_add", width=d.screen[0], height=d.screen[1])
+    x, y, *_ = d.place(i)
+    d.ask(cmd="test_motion", x=x + 20, y=y + 20)
+    d.ask(cmd="test_button", x=x + 20, y=y + 20, state="press")
+    p("move")
+    d.ask(cmd="test_motion", x=d.screen[0] + 200, y=200)
+    d.ask(cmd="test_button", x=d.screen[0] + 200, y=200, state="release")
+    assert hc.wait_for(lambda: d.place(i)[0] >= d.screen[0], 3), f"it is not on the second screen: {d.place(i)}"
+    d.frame()
+    fades("from another screen than the dock's")
 
 
 def times(hc, renderer, d, say):
