@@ -209,6 +209,12 @@ impl Comp {
     }
 
     fn question_answered(&mut self, i: usize, number: &str) {
+        // Behind the lock, another session or the switcher there is nothing to say yes to.
+        if !self.question_may_show() && self.questions.up.as_ref().is_some_and(|up| up.number == number) {
+            tracing::info!("a question is answered while none may be shown: it is over");
+            self.question_over();
+            return;
+        }
         let pressed_at = self.questions.press.filter(|(n, _)| *n == self.activation.presses.number()).map(|(_, at)| at);
         let is_pressed = pressed_at.is_some()
             && self.shell[i].client.as_ref().is_some_and(|c| self.activation.presses.is_unused_on(c));
@@ -219,11 +225,6 @@ impl Comp {
         let is_too_soon = self.questions.up.as_ref().zip(pressed_at).is_some_and(|(up, at)| at.saturating_duration_since(up.since) < SETTLED);
         if is_too_soon {
             tracing::info!("a question is answered by a press that began too soon");
-            return;
-        }
-        if !self.question_may_show() {
-            tracing::info!("a question is answered while none may be shown: it is over");
-            self.question_over();
             return;
         }
         let Some(up) = self.questions.up.take() else { return };

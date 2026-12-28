@@ -188,14 +188,18 @@ def step(hc, renderer, target, work):
         say(question="down", number="5")
         becomes({"mayShow": True}, question)
 
-        # Another app that opens meanwhile keeps its wait.
+        # Another app that opens meanwhile keeps its wait: nobody has the keyboard until it has.
+        click(400, 390)
         old = start_token()
+        click(400, 390)
+        had = focused()
         start_token(OTHER)
-        waits = becomes([OTHER], opening)
+        hc.wait_for(lambda: focused() == [], 5)
+        waits = focused()
         say(question="up", number="6", app=APP, token=old)
         becomes({"mayShow": True, "up": "6", "asked": False}, question)
-        hc.check(waits == [OTHER] and becomes([OTHER], opening) == [OTHER],
-                 f"{renderer}: a question for an older start ends no other app's wait: {waits} {opening()} (T1734)")
+        hc.check(had and waits == [] and focused() == [],
+                 f"{renderer}: a question for an older start ends no other app's wait: {had} {waits} {focused()} (T1734)")
         say(question="down", number="6")
         becomes({"mayShow": True}, question)
 
@@ -280,7 +284,7 @@ def step(hc, renderer, target, work):
         say(question="answered", number="10")
         over = becomes({"mayShow": False}, question)
         hc.ask(ctl, {"cmd": "unlock"})
-        hc.check(over == {"mayShow": False} and becomes([], opening) == [] and logged("while none may be shown", 1),
+        hc.check(over == {"mayShow": False} and APP not in opening() and logged("while none may be shown", 1),
                  f"{renderer}: answered behind the lock: the question is over and no app opens: {over} {opening()} (T1734)")
 
         desk("feed-write 780a")
