@@ -1798,7 +1798,7 @@ AC = {
             "is none, and 8192 bytes are read and no more; the service's log has the changes and no other call"),
     "AC3": ("A right given or taken, and a record that cannot be read, show at once", "the right given: everybody in the file before the "
             "answer; taken: its own row alone, the other revisions as they were; an administrator's call is refused to anybody else "
-            "and not there yet for an administrator; a record that cannot be read: its account's file gone, the administrator's "
+            "and read for an administrator; a record that cannot be read: its account's file gone, the administrator's "
             "list not complete, an ordinary account's file not written; whole again after, and its own program answered at once"),
     "AC4": ("Only a person's own programs may ask, outside a sandbox", "an app in a sandbox as Flatpak makes one, given the socket, root, a "
             "service of the system and a unit of the system that runs as the person are refused; the person's own program is answered"),

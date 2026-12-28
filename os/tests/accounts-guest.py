@@ -5572,9 +5572,12 @@ def key(message, go):
     # The first reply, then what `go` says once it is there: the next message on
     # the same connection, or nothing, which closes it.
     s = connect()
-    print(json.dumps({"reply": send(s, message)}), flush=True)
-    while not os.path.exists(go):
+    first = send(s, message)
+    print(json.dumps({"reply": first}), flush=True)
+    while "recovery_key" in first.get("parameters", {}) and not os.path.exists(go):
         time.sleep(0.05)
+    if not os.path.exists(go):
+        return
     with open(go, "rb") as f:
         then = f.read()
     t0 = time.time()
@@ -5796,6 +5799,7 @@ def ac2(say):
 
 def ac3(say):
     """A right given and taken, and a record that cannot be read."""
+    # Without what the call needs.
     add = account_call("Add")
     first = lists()
     refused = asks(ACC, add)
@@ -5804,9 +5808,9 @@ def ac3(say):
     say("the right given: everybody in the file, before the answer", [reply, given[ACC]["all"]], ok and len(given[ACC]["rows"]) == 3
         and given[ACA]["rows"][ACC]["administrator"] is True)
     say("and only the administrators' files written", rewritten(first, given), sorted(rewritten(first, given)) == sorted([ACA, ACC]))
-    later = asks(ACC, add)
-    say("a call that is not there yet is that for an administrator, and refused to anybody else", [refused["reply"], later["reply"]],
-        refused["reply"] == refusal("not_allowed") and later["reply"] == {"error": CALLS + "NotYet", "parameters": {}})
+    read = asks(ACC, add)
+    say("an administrator's call is read for an administrator, and refused to anybody else", [refused["reply"], read["reply"]],
+        refused["reply"] == refusal("not_allowed") and read["reply"] == {"error": CALLS + "BadRequest", "parameters": {}})
     ok, reply, _ = fe("admin", ACC, "off")
     taken = lists()
     say("the right taken: its own row alone, before the answer", [reply, taken[ACC]["all"]], ok and list(taken[ACC]["rows"]) == [ACC])
@@ -6885,16 +6889,22 @@ def ac15(say):
     say("a wrong password is counted for who asks", [wrong["reply"], tries_asked(ACA), there()], wrong["reply"] == refusal("wrong", seconds=0)
         and tries_asked(ACA) == [1, 0] and there() == [])
 
-    full = f"{IMAGES}/.ag-fill"
-    filled = fill(full)
+    # Room is made for a new folder out of the open ones first, so the disk is
+    # filled until they have none to give.
+    full, got, t0 = f"{IMAGES}/.ag-fill", [], time.time_ns()
     try:
-        t0 = time.time_ns()
-        got = asks(ACA, add(ACA))
-        note(t0, op="create", user=ACD, what="on a full disk")
+        while len(got) < 5 and got[-1:] != [refusal("space")]:
+            fill_to(f"{full}/{len(got)}", 16)
+            key, then = key_waits(ACA, add(ACA))
+            if is_key(key):
+                then(None)
+                nothing()
+            got.append("a key" if is_key(key) else key)
     finally:
         shutil.rmtree(full, ignore_errors=True)
         os.sync()
-    say("no room on the disk: space, and nothing is left of it", [filled, got, there()], got["reply"] == refusal("space") and nothing() == [])
+        note(t0, op="create", user=ACD, what="on a full disk")
+    say("no room on the disk: space, and nothing is left of it", [got, there()], got[-1] == refusal("space") and nothing() == [])
 
     # While the key waits there is no account, and the name is nobody else's.
     log = len(ops_log())
