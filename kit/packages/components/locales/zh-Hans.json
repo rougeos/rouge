@@ -38,7 +38,7 @@
       "where": [
         "src/iconGrid.tsx:372",
         "src/list.tsx:606",
-        "src/table.tsx:904"
+        "src/table.tsx:941"
       ],
       "state": "draft",
       "translation": "无项目"
@@ -48,7 +48,7 @@
       "where": [
         "src/iconGrid.tsx:583",
         "src/quickLookContent.tsx:150",
-        "src/table.tsx:1319"
+        "src/table.tsx:1359"
       ],
       "state": "draft",
       "translation": "打开"
@@ -157,7 +157,7 @@
       "source": "Collapse {$name}",
       "where": [
         "src/sidebar.tsx:684",
-        "src/table.tsx:1177"
+        "src/table.tsx:1217"
       ],
       "state": "draft",
       "translation": "收起“{$name}”"
@@ -166,7 +166,7 @@
       "source": "Expand {$name}",
       "where": [
         "src/sidebar.tsx:684",
-        "src/table.tsx:1177"
+        "src/table.tsx:1217"
       ],
       "state": "draft",
       "translation": "展开“{$name}”"
@@ -182,7 +182,7 @@
     "1T0hk7Db": {
       "source": "{$title} Width",
       "where": [
-        "src/table.tsx:1446"
+        "src/table.tsx:1486"
       ],
       "state": "draft",
       "translation": "“{$title}”宽度"
