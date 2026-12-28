@@ -24,6 +24,7 @@ Keep the live transfer window, sidebar, stopping a copy, skipped conflicts and c
 
 ## Later work
 
+- After the installed document and app launch checks, verify [Show in Folder](16-files-app.md#show-in-folder-from-another-app) from Chromium and GIMP (T2302). Coordinate sandbox path handling with OS.
 - Finish setup (T497), signed-in app resource use (T506), and Notes editing and recovery (T496, T978). Follow the [five parallel starts](../decisions/D515-first-apps-in-parallel.md).
 - Keep account access with the system. Settle the [adapter lifetime](adapter-access.md) in T2081 before connecting Mail, Calendar and Contacts. Coordinate the Google provider with Branding (T1951).
 - Start Video with local playback (T504), then browse a Plex or Jellyfin library (T1685). Compare DOCX, XLSX and PPTX round trips before choosing defaults for the [productivity suite](17-first-party-apps.md#productivity-suite) (T1636).

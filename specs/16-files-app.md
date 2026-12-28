@@ -209,6 +209,12 @@ The shared chooser in Files and Settings (T644, T645) needs to distinguish a sav
 
 Use Kit’s list of compatible apps. Kit will use the image’s `text-kinds.list` to include plain-text editors for scripts and other file types the system treats as text. Keep the system’s refusal entry out of the chooser.
 
+### Show in Folder from another app
+
+[D451](../decisions/D451-the-list-of-what-a-sandboxed-app-may-reach.md) lets a sandboxed app contact `org.freedesktop.FileManager1`. The Files handler is planned in T2302. When someone chooses Show in Folder in Chromium or GIMP, open the containing folder in Files and select the requested item. Leave the document closed.
+
+The path the app sees can differ from the one Files sees. Work with OS to resolve it within the caller’s existing access. If the caller lacks access, leave Files unchanged and give the same response whether or not the item exists.
+
 ## First read-only window
 
 The owner approved **Browse Home**, iteration 4 of T484, for the first version on 2026-12-22. The canvas uses a sample directory. The app reads the actual Home folder and follows its changes.
