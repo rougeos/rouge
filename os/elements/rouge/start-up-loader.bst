@@ -18,6 +18,13 @@
 # Developers): the same source, of which the loader alone is built. At each
 # freedesktop-sdk update, take its new pin and carry the patch over: the build
 # stops while the two versions differ.
+#
+# The compiler's flags are freedesktop-sdk's too (its include/runtime.yml, -O2
+# among them). Compared on 2026-12-28 for x86_64 and aarch64: without the patch
+# and with their name and version, these options give their loader's program
+# code; for aarch64 every section is the same, and only the time in the header
+# differs. So what is meant to differ is the patch, the version, and our name
+# in the list that Secure Boot revokes by (SBAT).
 kind: manual
 
 build-depends:
@@ -73,7 +80,7 @@ config:
     }
   - |
     for p in .rouge-patches/*.patch; do
-      patch -p1 --no-backup-if-mismatch -i "$p"
+      patch -p1 --fuzz=0 --no-backup-if-mismatch -i "$p"
     done
     rm -r .rouge-patches
   # Only what the loader needs: everything else of systemd stays off.
@@ -85,6 +92,9 @@ config:
       -Dsbat-distro-url=https://github.com/rougeos/rouge -Dversion-tag=%{ours}
   build-commands:
   - ninja -v -j ${JOBS} -C %{build-dir} src/boot/%{loader}
+  # What was built says our version, by which a computer replaces its loader.
+  - |
+    LC_ALL=C grep -a -q '#### LoaderInfo: systemd-boot %{ours} ####' "%{build-dir}/src/boot/%{loader}"
   install-commands:
   - install -Dm644 "%{build-dir}/src/boot/%{loader}" "%{install-root}%{loader-dir}/%{loader}"
   - |

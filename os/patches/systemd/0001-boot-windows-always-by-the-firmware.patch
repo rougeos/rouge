@@ -6,52 +6,57 @@ the firmware (BootNext and a restart) where it finds an encrypted drive.
 
 Changed here:
 
-- The setting is on without a loader.conf: that file would lie on the other
-  system's partition, where nothing of ours is written but the loader.
-- No search for an encrypted drive. Windows binds its key to how it was
-  started, so every start has to be the same one, also those before its
-  encryption is turned on.
-- Where the firmware lists no Windows, a sentence says so for ten seconds and
-  the list is shown again.
+- Always, and no setting turns it off. No search for an encrypted drive:
+  Windows binds its key to how it was started, so every start has to be the
+  same one, also those before its encryption is turned on.
+- The firmware's entry for it is known by its path (Windows' own program, on
+  the partition that this loader lies on), and has to be active.
+- Where it cannot be started this way, a sentence says so for ten seconds, or
+  until a key is pressed, and the list is shown.
+- Where Windows is what starts by itself, the list is shown for five seconds
+  first, unless somebody has set the seconds.
 
-The setting's own name and place stay, so that a new version of systemd is
-easy to compare. Against systemd 261.5.
+Against systemd 261.5.
 
 --- a/src/boot/boot.c
 +++ b/src/boot/boot.c
-@@ -1603,6 +1603,7 @@
-                 .auto_entries = true,
-                 .auto_firmware = true,
-                 .reboot_on_error = REBOOT_AUTO,
-+                .reboot_for_bitlocker = true,
-                 .secure_boot_enroll = ENROLL_IF_SAFE,
-                 .secure_boot_enroll_action = ENROLL_ACTION_REBOOT,
-                 .secure_boot_enroll_timeout_sec = ENROLL_TIMEOUT_DEFAULT,
-@@ -2173,54 +2174,16 @@
+@@ -2172,95 +2172,134 @@
+ }
  
  #if defined(__i386__) || defined(__x86_64__) || defined(__arm__) || defined(__aarch64__)
- static EFI_STATUS call_boot_windows_bitlocker(const BootEntry *entry, EFI_FILE *root_dir, EFI_HANDLE parent_image) {
+-static EFI_STATUS call_boot_windows_bitlocker(const BootEntry *entry, EFI_FILE *root_dir, EFI_HANDLE parent_image) {
 -        _cleanup_free_ EFI_HANDLE *handles = NULL;
 -        size_t n_handles;
-         EFI_STATUS err;
- 
-         assert(entry);
- 
-+        /* Rouge: always, whether or not a drive is encrypted now. An encryption that Windows turns on
-+         * later is then bound to the same start as every one after it. */
-+
-         // FIXME: Experimental for now. Should be generalized, and become a per-entry option that can be
-         // enabled independently of BitLocker, and without a BootXXXX entry pre-existing.
+-        EFI_STATUS err;
 -
+-        assert(entry);
++/* Rouge: Windows is started by the firmware and never by this loader, whether or not a drive is encrypted
++ * now: an encryption that Windows turns on later is then bound to the same start as every one after it. */
++#define WINDOWS_LOADER u"\\EFI\\Microsoft\\Boot\\bootmgfw.efi"
++#define LOAD_OPTION_ACTIVE 0x00000001U
+ 
+-        // FIXME: Experimental for now. Should be generalized, and become a per-entry option that can be
+-        // enabled independently of BitLocker, and without a BootXXXX entry pre-existing.
++/* The node of a device path that names a partition by its UUID, NULL where there is none. */
++static const HARDDRIVE_DEVICE_PATH *partition_node(const EFI_DEVICE_PATH *dp) {
++        for (; !device_path_is_end(dp); dp = device_path_next_node(dp)) {
++                const HARDDRIVE_DEVICE_PATH *hd = (const HARDDRIVE_DEVICE_PATH *) dp;
+ 
 -        /* BitLocker key cannot be sealed without a TPM present. */
 -        if (!tpm_present())
 -                return EFI_NOT_FOUND;
--
++                if (dp->Type == MEDIA_DEVICE_PATH && dp->SubType == MEDIA_HARDDRIVE_DP &&
++                    dp->Length >= sizeof(*hd) && hd->SignatureType == SIGNATURE_TYPE_GUID)
++                        return hd;
++        }
+ 
 -        err = BS->LocateHandleBuffer(
 -                        ByProtocol, MAKE_GUID_PTR(EFI_BLOCK_IO_PROTOCOL), NULL, &n_handles, &handles);
 -        if (err != EFI_SUCCESS)
 -                return err;
--
++        return NULL;
++}
+ 
 -        /* Look for BitLocker magic string on all block drives. */
 -        bool found = false;
 -        for (size_t i = 0; i < n_handles; i++) {
@@ -59,54 +64,183 @@ easy to compare. Against systemd 261.5.
 -                err = BS->HandleProtocol(handles[i], MAKE_GUID_PTR(EFI_BLOCK_IO_PROTOCOL), (void **) &block_io);
 -                if (err != EFI_SUCCESS || block_io->Media->BlockSize < 512 || block_io->Media->BlockSize > 4096)
 -                        continue;
--
++/* Whether an entry of the firmware's list (an EFI_LOAD_OPTION) is active and starts the Windows that lies on
++ * this partition. By its path: the description is anybody's to write. */
++static bool starts_windows(const uint8_t *option, size_t size, const HARDDRIVE_DEVICE_PATH *partition) {
++        uint32_t attributes;
++        uint16_t path_size;
++        size_t offset = sizeof(attributes) + sizeof(path_size);
+ 
 -                EFI_DISK_IO_PROTOCOL *disk_io;
 -                err = BS->HandleProtocol(handles[i], MAKE_GUID_PTR(EFI_DISK_IO_PROTOCOL), (void **) &disk_io);
 -                if (err != EFI_SUCCESS) {
 -                        log_debug_status(err, "Failed to get disk I/O protocol: %m");
 -                        continue;
 -                }
++        if (size < offset)
++                return false;
++        memcpy(&attributes, option, sizeof(attributes));
++        memcpy(&path_size, option + sizeof(attributes), sizeof(path_size));
++        if (!FLAGS_SET(attributes, LOAD_OPTION_ACTIVE))
++                return false;
  
 -                char buf[STRLEN("-FVE-FS-")];
 -                err = disk_io->ReadDisk(disk_io, block_io->Media->MediaId, /* Offset= */ 3, sizeof(buf), buf);
 -                if (err != EFI_SUCCESS)
 -                        continue;
--
++        /* The path comes after the description. Both have to end within the entry. */
++        size_t n_max = (size - offset) / sizeof(char16_t);
++        size_t n = strnlen16((const char16_t *) (option + offset), n_max);
++        if (n == n_max)
++                return false;
++        offset += (n + 1) * sizeof(char16_t);
+ 
 -                if (memcmp(buf, "-FVE-FS-", STRLEN("-FVE-FS-")) == 0) {
 -                        found = true;
 -                        break;
 -                }
 -        }
--
++        const EFI_DEVICE_PATH *dp = (const EFI_DEVICE_PATH *) (option + offset);
++        if (path_size > size - offset || !device_path_is_valid(dp, path_size))
++                return false;
+ 
 -        /* If no BitLocker drive was found, we can just chainload bootmgfw.efi directly. */
 -        if (!found)
 -                return EFI_NOT_FOUND;
--
++        const HARDDRIVE_DEVICE_PATH *hd = partition_node(dp);
++        if (!hd || memcmp(hd->Signature, partition->Signature, sizeof(hd->Signature)) != 0)
++                return false;
+ 
++        const EFI_DEVICE_PATH *file = device_path_next_node(&hd->Header);
++        return file->Type == MEDIA_DEVICE_PATH && file->SubType == MEDIA_FILEPATH_DP &&
++                file->Length >= sizeof(*file) + sizeof(WINDOWS_LOADER) &&
++                strncaseeq16((const char16_t *) (file + 1), WINDOWS_LOADER, ELEMENTSOF(WINDOWS_LOADER)) &&
++                device_path_is_end(device_path_next_node(file));
++}
++
++/* Whether the firmware's variable holds the number of this entry. */
++static bool firmware_holds(const char16_t *variable, uint16_t number) {
++        _cleanup_free_ uint16_t *value = NULL;
++        size_t size;
++
++        return efivar_get_raw(MAKE_GUID_PTR(EFI_GLOBAL_VARIABLE), variable, (void **) &value, &size) == EFI_SUCCESS &&
++                size == sizeof(*value) && *value == number;
++}
++
++/* Returns only where it cannot be done; EFI_NOT_FOUND: the firmware does not list this Windows. */
++static EFI_STATUS restart_into_windows(const BootEntry *entry) {
          _cleanup_free_ uint16_t *boot_order = NULL;
          size_t boot_order_size;
++        EFI_DEVICE_PATH *dp;
++        EFI_STATUS err;
  
-@@ -2261,6 +2224,15 @@
+-        /* There can be gaps in Boot#### entries. Instead of iterating over the full
+-         * EFI var list or uint16_t namespace, just look for "Windows Boot Manager" in BootOrder. */
++        err = BS->HandleProtocol(entry->device, MAKE_GUID_PTR(EFI_DEVICE_PATH_PROTOCOL), (void **) &dp);
++        if (err != EFI_SUCCESS)
++                return err;
++        const HARDDRIVE_DEVICE_PATH *partition = partition_node(dp);
++        if (!partition)
++                return EFI_UNSUPPORTED;
++
+         err = efivar_get_raw(MAKE_GUID_PTR(EFI_GLOBAL_VARIABLE), u"BootOrder", (void**) &boot_order, &boot_order_size);
+-        if (err != EFI_SUCCESS || boot_order_size % sizeof(uint16_t) != 0)
++        if (err != EFI_SUCCESS)
+                 return err;
++        if (boot_order_size % sizeof(uint16_t) != 0)
++                return EFI_COMPROMISED_DATA;
+ 
+         for (size_t i = 0; i < boot_order_size / sizeof(uint16_t); i++) {
+-                _cleanup_free_ char *buf = NULL;
+-                size_t buf_size;
++                _cleanup_free_ uint8_t *option = NULL;
++                size_t option_size;
+ 
+-                _cleanup_free_ char16_t *name = xasprintf("Boot%04x", boot_order[i]);
+-                err = efivar_get_raw(MAKE_GUID_PTR(EFI_GLOBAL_VARIABLE), name, (void**) &buf, &buf_size);
+-                if (err != EFI_SUCCESS)
++                _cleanup_free_ char16_t *name = xasprintf("Boot%04X", boot_order[i]);
++                err = efivar_get_raw(MAKE_GUID_PTR(EFI_GLOBAL_VARIABLE), name, (void**) &option, &option_size);
++                if (err != EFI_SUCCESS || !starts_windows(option, option_size, partition) ||
++                    firmware_holds(u"BootCurrent", boot_order[i]))
+                         continue;
+ 
+-                /* Boot#### are EFI_LOAD_OPTION. But we really are only interested
+-                 * for the description, which is at this offset. */
+-                size_t offset = sizeof(uint32_t) + sizeof(uint16_t);
+-                if (buf_size < offset + sizeof(char16_t))
+-                        continue;
++                /* The firmware takes this note away as it follows it. Still there: it does not. */
++                if (firmware_holds(u"BootNext", boot_order[i]))
++                        return EFI_ABORTED;
+ 
+-                if (streq16((char16_t *) (buf + offset), u"Windows Boot Manager")) {
+-                        err = efivar_set_raw(
+-                                MAKE_GUID_PTR(EFI_GLOBAL_VARIABLE),
+-                                u"BootNext",
+-                                boot_order + i,
+-                                sizeof(boot_order[i]),
+-                                EFI_VARIABLE_NON_VOLATILE);
+-                        if (err != EFI_SUCCESS)
+-                                return err;
+-                        RT->ResetSystem(EfiResetWarm, EFI_SUCCESS, 0, NULL);
+-                        assert_not_reached();
+-                }
++                err = efivar_set_raw(
++                        MAKE_GUID_PTR(EFI_GLOBAL_VARIABLE),
++                        u"BootNext",
++                        boot_order + i,
++                        sizeof(boot_order[i]),
++                        EFI_VARIABLE_NON_VOLATILE);
++                if (err != EFI_SUCCESS)
++                        return err;
++                RT->ResetSystem(EfiResetWarm, EFI_SUCCESS, 0, NULL);
++                assert_not_reached();
+         }
  
          return EFI_NOT_FOUND;
  }
 +
 +/* Where that cannot be done, say so and go back to the list. */
 +static EFI_STATUS call_boot_windows(const BootEntry *entry, EFI_FILE *root_dir, EFI_HANDLE parent_image) {
-+        (void) call_boot_windows_bitlocker(entry, root_dir, parent_image);
++        uint64_t key;
 +
-+        printf("This computer's own start menu does not list Windows, so it cannot be started from here.\n");
-+        BS->Stall(10 * 1000 * 1000);
++        assert(entry);
++
++        EFI_STATUS err = restart_into_windows(entry);
++
++        (void) graphics_mode(false);
++        if (err == EFI_NOT_FOUND)
++                printf("This computer's own start menu does not list Windows, so it cannot be started from here.\n");
++        else
++                printf("Windows could not be started from here. Choose it in this computer's own start menu.\n");
++        (void) console_key_read(&key, 10 * 1000 * 1000);
 +        return EFI_SUCCESS;
 +}
  #endif
  
  static void config_add_entry_windows(Config *config, EFI_HANDLE *device, EFI_FILE *root) {
-@@ -2293,7 +2265,7 @@
+@@ -2292,8 +2331,8 @@
+                         title ?: u"Windows Boot Manager",
                          u"\\EFI\\Microsoft\\Boot\\bootmgfw.efi");
  
-         if (e && config->reboot_for_bitlocker)
+-        if (e && config->reboot_for_bitlocker)
 -                e->call = call_boot_windows_bitlocker;
++        if (e)
 +                e->call = call_boot_windows;
  #endif
  }
  
+@@ -3469,6 +3508,12 @@
+                 return log_error_status(
+                                 EFI_NOT_FOUND,
+                                 "No loader found. Configuration files in \\loader\\entries\\*.conf are needed.");
++
++        /* Rouge: Windows never starts by itself before the list was shown: it is the way to every other entry.
++         * Seconds that somebody set hold as they are. */
++        if (!config.force_menu && IN_SET(config.timeout_sec, TIMEOUT_MENU_HIDDEN, TIMEOUT_MENU_DISABLED) &&
++            streq16(config.entries[config.idx_default]->id, u"auto-windows"))
++                config.timeout_sec = 5;
+ 
+         /* select entry or show menu when key is pressed or timeout is set */
+         if (config.force_menu || !IN_SET(config.timeout_sec, TIMEOUT_MENU_HIDDEN, TIMEOUT_MENU_DISABLED))

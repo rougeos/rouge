@@ -168,7 +168,7 @@ fi
 #    It is ours, with its patch (rouge/start-up-loader.bst), and not the
 #    platform's that it was written over.
 bootdir=usr/lib/systemd/boot/efi
-grep -a -q '^systemd-boot\.rouge,' "${root}/${bootdir}/systemd-boot${efi}.efi" \
+LC_ALL=C grep -a -q '^systemd-boot\.rouge,' "${root}/${bootdir}/systemd-boot${efi}.efi" \
   || { echo "seal-image: the boot loader in this image is not our build" >&2; exit 1; }
 touch -r "${root}/${bootdir}" "${work}/mtime-ref"
 tool /usr/lib/systemd/systemd-sbsign sign \
