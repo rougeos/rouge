@@ -21,9 +21,11 @@ last line of each call is JSON, as the base script's.
 import importlib.util
 import json
 import os
+import platform
 import re
 import shlex
 import sys
+import threading
 import time
 import traceback
 
@@ -125,7 +127,9 @@ def inside():
 def start(u):
     """The app, opened as a launcher does, and what it has said of its page."""
     u("find ~/apps ~/.var -name web.json -delete 2>/dev/null; true")
-    u.background(UNIT, f"exec flatpak run --user {APP}")
+    # The engine's own errors go to the app's journal, where they are read when
+    # a page stops (T2435); they are thrown away otherwise.
+    u.background(UNIT, f"exec flatpak run --user --env=KIT_WEB_ENGINE_ERRORS=1 {APP}")
     said = {}
     for _ in range(90):
         _, out = u(f"find ~/apps/{APP} ~/.var/app/{APP} -name web.json -exec cat {{}} + 2>/dev/null")
@@ -167,10 +171,121 @@ def stop(u):
         time.sleep(1)
 
 
+TRACE = "/sys/kernel/tracing/instances/dl7"
+
+
+def put(path, text):
+    """A setting of the kernel's tracing; what it refuses is said, not fatal."""
+    try:
+        with open(path, "w") as f:
+            f.write(text)
+    except OSError as e:
+        note(f"the kernel refuses {path}", str(e))
+
+
+def trace_start():
+    """Who sends a signal that ends a process, and with what code a process
+    ends itself: what no log says of a page that only went away."""
+    try:
+        os.makedirs(TRACE, exist_ok=True)
+    except OSError as e:
+        return note("no tracing", str(e))
+    put(f"{TRACE}/trace_clock", "mono")
+    put(f"{TRACE}/buffer_size_kb", "2048")
+    put(f"{TRACE}/options/record-tgid", "1")
+    put(f"{TRACE}/events/signal/signal_generate/filter",
+        "||".join(f"sig=={n}" for n in (1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 15, 31)))
+    put(f"{TRACE}/events/signal/signal_generate/enable", "1")
+    exit_group = {"x86_64": 231, "aarch64": 94}[platform.machine()]
+    put(f"{TRACE}/events/raw_syscalls/sys_enter/filter", f"id=={exit_group}")
+    put(f"{TRACE}/events/raw_syscalls/sys_enter/enable", "1")
+    # A line in the kernel's log for each fault that ends a process.
+    put("/proc/sys/kernel/print-fatal-signals", "1")
+
+
+def meminfo():
+    with open("/proc/meminfo") as f:
+        kb = {l.split(":")[0]: int(l.split()[1]) for l in f}
+    return f"{kb['MemAvailable'] // 1024} MB available, {kb['SwapFree'] // 1024} of {kb['SwapTotal'] // 1024} MB swap free"
+
+
+def threads(pid):
+    """The names of a process's threads: they tell a page's from a spare one."""
+    names = set()
+    try:
+        for t in os.listdir(f"/proc/{pid}/task"):
+            with open(f"/proc/{pid}/task/{t}/comm") as f:
+                names.add(f.read().strip())
+    except OSError:
+        pass
+    return ",".join(sorted(names))[:300]
+
+
+class Watch:
+    """A look each second at the page processes and the memory."""
+
+    def __init__(self):
+        self.began, self.rows, self.seen, self.gone = time.monotonic(), [], {}, set()
+        self.over = threading.Event()
+        self.thread = threading.Thread(target=self.run, daemon=True)
+        self.thread.start()
+
+    def look(self):
+        at = f"{time.monotonic() - self.began:6.1f}s"
+        now = page_processes()
+        for p in now:
+            first = self.seen.get(p, {}).get("first", at)
+            self.seen[p] = {"first": first, "last": at, "threads": threads(p)}
+        self.gone |= set(self.seen) - set(now)
+        engine = len(pids("^/app/lib/web-engine/kit-web-engine"))
+        self.rows.append((at, now, engine, meminfo()))
+
+    def run(self):
+        while not self.over.wait(1):
+            try:
+                self.look()
+            except Exception as e:  # noqa: BLE001
+                self.rows.append(("", [], 0, f"the look failed: {e}"))
+
+    def end(self):
+        self.over.set()
+        self.thread.join(30)
+        self.look()
+
+    def tell(self):
+        """The looks at which something changed, the first and the last."""
+        rows = [r for i, r in enumerate(self.rows)
+                if i in (0, len(self.rows) - 1) or r[1:3] != self.rows[i - 1][1:3]]
+        note(f"the page processes, a look each second from {self.began:.1f}s after the start of the machine",
+             "\n".join(f"{at} pages {now} engine's processes {engine}; {mem}" for at, now, engine, mem in rows[-40:]))
+        note("each of them, first and last seen",
+             "\n".join(f"{p}: {v['first']} to {v['last']}: {v['threads']}" for p, v in self.seen.items()))
+
+
+def what_ended(u, seen):
+    """What the machine says of an engine's process that went away by itself.
+    Nothing here touches the app: its window is still to be looked at."""
+    note("memory now", f"{meminfo()}\n{sh('cat /proc/pressure/memory')[1]}")
+    _, out = sh(f"cat {TRACE}/trace")
+    # "comm-tid (tgid) [cpu] flags time: event"
+    want = {str(p) for p in seen}
+    lines = [l for l in out.splitlines() if not l.startswith("#")
+             and ("sig=" in l or "kit-web" in l or any(f"({p})" in l.replace(" ", "") for p in want))]
+    note("signals sent and processes that ended themselves (kernel's trace, seconds since the start)",
+         "\n".join(l.strip()[:220] for l in lines[-60:]))
+    note("the system's log", sh("journalctl -b -o short-monotonic --no-pager | grep -iE 'segfault|trap[s ]|fatal signal|dumped core|"
+                                "coredump|kit-web|libcef|TestWeb|oom|out of memory|killed process|memory pressure|denied' | tail -40 | cut -c1-260")[1])
+    note("core dumps", sh("coredumpctl list --no-pager 2>&1 | tail -15; coredumpctl info --no-pager 2>&1 | head -60 | cut -c1-200")[1])
+    note("the app's journal", u.direct("journalctl", "--user", "-u", UNIT, "-o", "short-monotonic", "--no-pager", "-n", "60")[1])
+    note("processes of the app's and the engine's now", sh("ps -eo pid,ppid,stat,etimes,args | grep -E '/app/|flatpak|bwrap|type=' | grep -v grep | cut -c1-200")[1])
+
+
 def draws(user):
     u = base.User(user)
     # The development session's own apps lie over a window that opens under them.
     u("systemctl --user stop 'app-com.rougeos.Demo@*.service' 'app-com.rougeos.Tasks@*.service'")
+    trace_start()
+    watch = Watch()
     said = start(u)
     note("the windows", u.windows("title", "focused", "in_sight", "width", "height"))
     note("the processes", sh("ps -eo pid,ppid,stat,args | grep -E 'web-engine|kit|type=' | grep -v grep | cut -c1-220")[1])
@@ -183,7 +298,13 @@ def draws(user):
         time.sleep(1)
     time.sleep(3)
     checks["its window is shown"] = shown(u)
-    checks["the engine runs, with a process for the page, from the extension"] = bool(page_processes())
+    running = bool(page_processes())
+    checks["the engine runs, with a process for the page, from the extension"] = running
+    watch.end()
+    watch.tell()
+    if not running or watch.gone:
+        note("page processes that went away by themselves", sorted(watch.gone))
+        what_ended(u, watch.seen)
 
 
 def crash(user):
@@ -191,6 +312,8 @@ def crash(user):
     u = base.User(user)
     before = inside()
     renderers = page_processes()
+    if not renderers:
+        what_ended(u, [])
     for p in renderers:
         sh(f"kill -SEGV {p}")
     time.sleep(8)
