@@ -53,7 +53,8 @@ it for a trial (T2408). Nothing of what a sandbox allows is changed for it.
 | `src/layouts/` | The kernel's structures, each in the forms that are needed |
 | `src/program.rs`, `src/elf.rs` | Loads a program and lays out its stack |
 | `src/address_space.rs` | Which pages of the lowest 4 GB are used, and where new ones go |
-| `src/signals.rs` | Handlers, their frames, and segments that the processor has no longer |
+| `src/signals.rs` | Handlers, their frames, and the loads of %gs and %fs that the processor refuses |
+| `src/segments.rs` | The three segments a thread may ask for, and which of them the two registers hold |
 | `src/process.rs` | What is known of the process: its name, its file, its handlers |
 | `src/journal.rs` | The lines for what is refused |
 | `src/vdso.rs` | The page through which C libraries make requests and read the clock |
@@ -91,6 +92,9 @@ four are the ones worth knowing.
   the older wireless and routing requests are refused. Graphics (DRM), controllers, `ntsync` and
   terminals are translated. Nvidia's own requests are passed on where their form is the same in both
   sizes, and were not tried.
+- **%gs and %fs**: a program that reads one sees another number than it would natively. Given back to
+  the kernel or to the register it means the same segment. Loading it costs a trap, and a segment's
+  length is told but not held.
 - **Files larger than 2 GB** open always, also for a program that did not say it can hold them.
 - **Another error** may be told first when several things are wrong at once.
 - **A program started from an open file** that is marked to close then finds that file open.

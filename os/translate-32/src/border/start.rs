@@ -114,7 +114,7 @@ pub fn arm(thread: &Thread) {
 /// Into the program, with the registers in its `Thread`.
 pub fn go(thread: &'static Thread) -> ! {
     processor::set_data_segments();
-    processor::set_gs(0);
+    processor::set_gs(None);
     // SAFETY: the crossing takes everything from the thread, whose stack it changes to.
     unsafe {
         asm!("mov {thread}, %r15", "jmp *{leave}", thread = in(reg) thread, leave = in(reg) crossing::leave(),

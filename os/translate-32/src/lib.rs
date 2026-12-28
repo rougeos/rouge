@@ -19,5 +19,6 @@ pub mod numbers;
 pub mod process;
 pub mod program;
 pub mod requests;
+pub mod segments;
 pub mod signals;
 pub mod vdso;

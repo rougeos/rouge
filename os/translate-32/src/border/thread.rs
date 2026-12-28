@@ -19,6 +19,7 @@ use super::scratch::Scratch;
 use crate::errno::{Errno, ENOMEM};
 use crate::layouts::signals::SignalInfo64;
 use crate::numbers as n;
+use crate::segments::Segments;
 use crate::signals::{Action, Actions};
 
 pub const REGION: usize = 256 * 1024;
@@ -107,11 +108,7 @@ pub struct Thread {
     pub vectors: Cell<VectorRegisters>,
     pub waiting_signal: Cell<WaitingSignal>,
     pub actions: Cell<&'static Actions>,
-    /// Where %gs points: the thread's own data.
-    pub gs_base: Cell<u32>,
-    pub fs_base: Cell<u32>,
-    /// The three segments a thread may ask for.
-    pub segments: Cell<[u32; 3]>,
+    pub segments: Cell<Segments>,
     pub alternate_stack: Cell<AlternateStack>,
     /// The signals the program believes it holds back, of those that never are (`signals::OPEN`).
     pub believed_held: Cell<u64>,
@@ -184,9 +181,7 @@ impl Thread {
                     mask: 0,
                 }),
                 actions: Cell::new(actions),
-                gs_base: Cell::new(0),
-                fs_base: Cell::new(0),
-                segments: Cell::new([0; 3]),
+                segments: Cell::new(Segments::NONE),
                 alternate_stack: Cell::new(AlternateStack::default()),
                 believed_held: Cell::new(0),
                 robust_list: Cell::new(0),
