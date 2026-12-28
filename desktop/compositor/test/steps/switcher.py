@@ -133,9 +133,10 @@ def command(hc, renderer, target, ctl, cenv, log, probes):
     # (a, c, b.)
 
     # A press takes it back and goes on as any press.
+    front = d.focused()  # on top, so a press in its middle is its own
     d.key(META, "press")
     d.key(TAB)
-    hc.ask(ctl, {"cmd": "test_click", "x": 5, "y": 700})
+    hc.ask(ctl, {"cmd": "test_click", "x": front["x"] + front["width"] // 2, "y": front["y"] + front["height"] // 2})
     d.key(META, "release")
     say(d.on() == "a", f"a button pressed takes the choice back: {d.on()}")
 
