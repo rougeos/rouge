@@ -45,7 +45,7 @@ def step(hc, renderer, target, work):
             return p("pasted")
 
         def set_to(p, words):
-            p(f"copy {words}")
+            p(f"copy-own {words}")
 
         for how in ("a tap", "held"):
             old, new, other = turn()
