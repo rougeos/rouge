@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The one row of a sidebar's list whose items have a line under their title (T1593). The app is
-app/sidebarRows.tsx. Places are in points, from the row's own box, which is its highlight.
+app/sidebarRows.tsx. Places are in points, from the row's own box, which is its highlight. Inks are
+read from pictures of the texts.
 
 - `sidebar-rows.plain.height`: 52, also for the item with no subtitle, and though the list is given a
   small size and a row height.
@@ -9,7 +10,7 @@ app/sidebarRows.tsx. Places are in points, from the row's own box, which is its 
   `.plain.no-subtitle`: the title of an item without one stands where the others' do.
 - `.pictured`, `.icons`: 52, the title after the disc or the icon, 6 before the end.
 - `.details.height`: 67 for every row; `.details.lines`: the three lines 15 and 16 apart;
-  `.details.ink`: the subject in the title's ink, on the selection too.
+  `.details.ink.*`: the subject in the title's ink, in light and dark, on the selection too.
 - `.content`: a list outside a sidebar keeps 40, regular weight and 6.
 - `.grows`: a second line given to a list that is on screen makes its rows 67 and is drawn.
 
@@ -18,11 +19,14 @@ import os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.append(os.path.join(KIT, "tests", "conformance"))
 from verdicts import check, failures  # noqa: E402
 from kitapp import App  # noqa: E402
+from caret import read_png  # noqa: E402
 
+SHOTS = os.path.join(KIT, "tests", "results", "sidebar-rows")
 BUNDLE = os.path.join(HERE, "app", "dist", "sidebarRows.mjs")
 
 
@@ -30,69 +34,88 @@ def near(x, y):
     return abs(x - y) <= 0.6
 
 
-def walk(node):
-    yield node
-    for child in node.get("children", []):
-        yield from walk(child)
-
-
 class Row:
-    """One row as drawn: its box, and its texts by what they say, from the box's corner."""
+    """One row as drawn: its box (the highlight), its texts from the box's corner, and the count's
+    capsule. A list's rows are drawn from a template, so its texts have no name in the tree: they
+    are the elements with a font inside the row's box, told apart by their size and their line."""
 
     def __init__(self, a, id):
-        placed = {e["id"]: e for e in a.inspect.call("layout")["elements"]}
-        node = next(n for root in a.inspect.call("nodes") for n in walk(root) if n.get("id") == id)
-        x, y, self.width, self.height = placed[id]["rect"]
-        self.texts, self.ids, self.places = {}, {}, {}
-        for n in walk(node):
-            text, e = n.get("text"), placed.get(n.get("id"))
-            if text and e:
-                left, top, width, height = e["rect"]
-                self.texts[text] = {"left": left - x, "end": x + self.width - left - width, "top": top - y, "font": e.get("font") or {}}
-                self.ids[text] = n["id"]
+        els = a.inspect.call("layout")["elements"]
+        x, y, self.width, self.height = next(e["rect"] for e in els if e["id"] == id)
 
-    def at(self, text, key):
-        return self.texts.get(text, {}).get(key, -999)
+        def inside(e):
+            left, top, width, height = e["rect"]
+            return left >= x - 0.5 and top >= y - 0.5 and left + width <= x + self.width + 0.5 and top + height <= y + self.height + 0.5
 
-    def font(self, text, key):
-        return self.texts.get(text, {}).get("font", {}).get(key, -999)
+        def placed(e):
+            left, top, width, height = e["rect"]
+            return {"id": e["id"], "left": left - x, "end": x + self.width - left - width, "top": top - y, "width": width, "height": height, "font": e.get("font") or {}}
+
+        texts = [placed(e) for e in els if "font" in e and inside(e)]
+        self.title = next((t for t in texts if t["font"]["size"] == 13), None)
+        # The other lines by how far below the title's they start: the accessory is on its line.
+        small = [t for t in texts if t["font"]["size"] == 12]
+        at = self.title["top"] if self.title else 0
+        self.accessory, self.subtitle, self.detail = (next((t for t in small if abs(t["top"] - at - down) <= 3), None) for down in (0, 16, 31))
+        count = next((t for t in texts if t["font"]["size"] == 11), None)
+        self.capsule = None
+        if count:
+            boxes = [placed(e) for e in els if "font" not in e and inside(e)]
+            self.capsule = next((b for b in boxes if b["height"] == 16 and b["width"] < 40 and b["left"] <= count["left"] <= b["left"] + b["width"]), None)
 
     def __repr__(self):
-        return f"{self.width}x{self.height} " + " ".join(f"{t!r}@{v['left']:.1f},{v['top']:.1f} end {v['end']:.1f} {v['font'].get('weight')}" for t, v in self.texts.items())
+        def said(t):
+            return None if t is None else f"{t['left']:.1f},{t['top']:.1f} end {t['end']:.1f} {t['font'].get('size')}/{t['font'].get('weight')}"
+        return f"{self.width}x{self.height} title {said(self.title)}, accessory {said(self.accessory)}, subtitle {said(self.subtitle)}, detail {said(self.detail)}, count {said(self.capsule)}"
 
 
-def color(a, row, text):
-    return a.inspect.call("node", id=row.ids[text])["style"].get("color") if text in row.ids else None
+def ink(a, text, name):
+    """The color of a text as drawn: the pixel of its box farthest from the box's corner."""
+    path = os.path.join(SHOTS, f"{name}.png")
+    a.inspect.call("snapshot", path=path, id=text["id"])
+    rows = read_png(path)[2]
+    ground = rows[0][0]
+    return max((p for row in rows for p in row), key=lambda p: sum(abs(p[i] - ground[i]) for i in range(3)))[:3]
+
+
+def alike(p, q):
+    return max(abs(p[i] - q[i]) for i in range(3)) <= 24
 
 
 def run(a):
     plain = {k: Row(a, f"plain-{k}") for k in "abc"}
     p, q, c = plain["a"], plain["b"], plain["c"]
     check("sidebar-rows.plain.height", all(near(r.height, 52) for r in plain.values()), plain)
-    check("sidebar-rows.plain.title", near(p.at("Alpha", "left"), 12) and p.font("Alpha", "weight") == 500 and p.font("Alpha", "size") == 13, p)
-    # The count's text is inside its capsule, which is what ends at the 12: 4 pt more for the text.
-    check("sidebar-rows.plain.end", near(p.at("4:12 PM", "end"), 12) and near(c.at("3", "end"), 16), (p, c))
-    check("sidebar-rows.plain.lines", abs(p.at("4:12 PM", "top") - p.at("Alpha", "top")) <= 2 and near(p.at("Under alpha", "top") - p.at("Alpha", "top"), 16), p)
-    check("sidebar-rows.plain.no-subtitle", near(q.at("Bravo", "top"), p.at("Alpha", "top")), (p, q))
+    check("sidebar-rows.plain.title", p.title and near(p.title["left"], 12) and p.title["font"]["weight"] == 500, p)
+    check("sidebar-rows.plain.end", p.accessory and c.capsule and near(p.accessory["end"], 12) and near(c.capsule["end"], 12), (p, c))
+    check("sidebar-rows.plain.lines", p.accessory and p.subtitle and near(p.subtitle["top"] - p.title["top"], 16), p)
+    check("sidebar-rows.plain.no-subtitle", q.title and near(q.title["top"], p.title["top"]), (p, q))
     for name, left in (("pictured", 46), ("icons", 28)):
         r = Row(a, f"{name}-a")
-        check(f"sidebar-rows.{name}", near(r.height, 52) and near(r.at("Alpha", "left"), left) and near(r.at("4:12 PM", "end"), 6) and r.font("Alpha", "weight") == 500, r)
+        check(f"sidebar-rows.{name}", near(r.height, 52) and r.title and r.accessory and near(r.title["left"], left) and near(r.accessory["end"], 6) and r.title["font"]["weight"] == 500, r)
     d, e = Row(a, "details-a"), Row(a, "details-b")
-    check("sidebar-rows.details.height", near(d.height, 67) and near(e.height, 67) and near(e.at("Bravo", "top"), d.at("Alpha", "top")), (d, e))
-    check("sidebar-rows.details.lines", near(d.at("A subject", "top") - d.at("Alpha", "top"), 16) and near(d.at("Its first words", "top") - d.at("A subject", "top"), 15), d)
-    selected = color(a, d, "A subject"), color(a, d, "4:12 PM")
-    rest = color(a, e, "Another subject"), color(a, e, "Monday")
-    check("sidebar-rows.details.ink", None not in selected + rest and selected[0] == selected[1] and rest[0] != rest[1] and rest[0] != selected[0], {"selected": selected, "rest": rest})
+    check("sidebar-rows.details.height", near(d.height, 67) and near(e.height, 67) and near(e.title["top"], d.title["top"]), (d, e))
+    check("sidebar-rows.details.lines", d.subtitle and d.detail and near(d.subtitle["top"] - d.title["top"], 16) and near(d.detail["top"] - d.subtitle["top"], 15), d)
+    for dark in (False, True):
+        look = "dark" if dark else "light"
+        a.inspect.call("appearance", dark=dark)
+        a.inspect.idle(5)
+        seen = {f"{row}.{part}": ink(a, getattr(r, part), f"{look}-{row}-{part}")
+                for row, r in (("selected", d), ("rest", e)) for part in ("title", "accessory", "subtitle") if getattr(r, part)}
+        check(f"sidebar-rows.details.ink.{look}",
+              len(seen) == 6 and alike(seen["selected.subtitle"], seen["selected.accessory"]) and alike(seen["rest.subtitle"], seen["rest.title"])
+              and not alike(seen["rest.subtitle"], seen["rest.accessory"]), seen)
     r = Row(a, "content-a")
-    check("sidebar-rows.content", near(r.height, 40) and near(r.at("Alpha", "left"), 6) and r.font("Alpha", "weight") == 400, r)
+    check("sidebar-rows.content", near(r.height, 40) and r.title and near(r.title["left"], 6) and r.title["font"]["weight"] == 400, r)
     before = Row(a, "grows-a")
     a.action("grow")
     a.inspect.idle(5)
     after = Row(a, "grows-a")
-    check("sidebar-rows.grows", near(before.height, 52) and near(after.height, 67) and "Its first words" in after.texts, (before, after))
+    check("sidebar-rows.grows", near(before.height, 52) and near(after.height, 67) and after.detail is not None, (before, after))
 
 
 def main():
+    os.makedirs(SHOTS, exist_ok=True)
     if not os.path.exists(BUNDLE):
         check("sidebar-rows.app", False, f"no bundle at {os.path.relpath(BUNDLE, KIT)} (its part builds it)")
         return len(failures)
