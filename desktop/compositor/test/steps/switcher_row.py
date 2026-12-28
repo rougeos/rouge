@@ -64,7 +64,8 @@ def step(hc, renderer, target, work):
 
             def middle():
                 _, _, rows = hc.png_rgba(hc.ask(c.ctl, {"cmd": "picture"})["png"])
-                return hc.pixel(rows, hc.SIZE[0] // 2, hc.SIZE[1] // 2)
+                # (Off the middle: the pointer lies there.)
+                return hc.pixel(rows, hc.SIZE[0] // 2 - 100, hc.SIZE[1] // 2 - 50)
 
             def click(x, y):
                 for state in ("press", "release"):
