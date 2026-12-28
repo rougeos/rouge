@@ -133,7 +133,8 @@ def menu_checks():
         check("sound-menu.keys", stepped and bool(said) and bool(back) and r.has(MENU),
               {"writes": writes(r.sound), "row": node(r.a, ROW + "volume"), "menu": r.has(MENU)})
 
-        click(r.a, ROW + "volume-slider")
+        # The slider fills the row but its padding, the same at both ends.
+        click(r.a, ROW + "volume")
         halved = r.wrote("set-volume 29 0.500")
         stays = r.has(ROW + "volume")
         time.sleep(0.4)
