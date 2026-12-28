@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { plural, t } from "@rouge-kit/intl";
 import type { UnfinishedWork } from "@rouge-kit/react";
 import { byteNames, isNameKey, nameBytes } from "./byteNames.ts";
-import type { TransferRequests } from "./transferRequests.ts";
+import { ClaimBlocked, type TransferRequests } from "./transferRequests.ts";
 import { combinedRate, TransferMeter, type TransferProgress, type TransferSnapshot } from "./transferProgress.ts";
 
 export interface TransferRequest {
@@ -149,6 +149,7 @@ function resultPhase(result: TransferResult) {
   }
 }
 
+const CLAIM_WAIT_MS = 100;
 const MAX_RUNNING = 2;
 const ANSWER_SAVE_DELAY_MS = 100;
 
@@ -159,6 +160,8 @@ export class TransferQueue {
   private readonly meter = new TransferMeter();
   private jobs = new Map<string, Job>();
   private waiting = new Set<Job>();
+  private claimWait?: ReturnType<typeof setTimeout>;
+  private canWaitForClaim = true;
   private readonly listeners = new Set<() => void>();
   private isScheduling = false;
   private isSavingSample = false;
@@ -312,6 +315,7 @@ export class TransferQueue {
   private stopAll() {
     // Close admission and dispatch before abort listeners can call back.
     this.waiting.clear();
+    this.clearClaimWait();
     for (const job of this.jobs.values()) {
       clearAnswerSave(job);
       if (job.controller) {
@@ -467,6 +471,7 @@ export class TransferQueue {
       return;
     }
     this.waiting.delete(job);
+    if (!this.waiting.size) this.clearClaimWait();
     this.finish(job, { kind: "canceled" });
   }
 
@@ -548,6 +553,24 @@ export class TransferQueue {
     return job;
   }
 
+  private clearClaimWait() {
+    if (this.claimWait !== undefined) clearTimeout(this.claimWait);
+    this.claimWait = undefined;
+  }
+
+  // Keep the blocked copy first. The wake asks the host again for each
+  // start. No claim in that pass can delay the remaining waiters again.
+  private waitForClaim(job: Job) {
+    this.waiting = new Set([job, ...this.waiting]);
+    const timer = setTimeout(() => {
+      if (this.claimWait !== timer || this.isStopping) return;
+      this.claimWait = undefined;
+      this.canWaitForClaim = false;
+      this.schedule();
+    }, CLAIM_WAIT_MS);
+    this.claimWait = timer;
+  }
+
   private schedule() {
     // A producer may enqueue more work or fail synchronously. Always ask
     // for each start, even when Keep Both leaves the summary unchanged.
@@ -559,7 +582,8 @@ export class TransferQueue {
     try {
       do {
         this.scheduleAgain = false;
-        const job = !this.isStopping && this.running < MAX_RUNNING ? this.waiting.values().next().value : undefined;
+        const job = !this.isStopping && this.claimWait === undefined && this.running < MAX_RUNNING
+          ? this.waiting.values().next().value : undefined;
         this.publishWork(!!job);
         if (job && this.waiting.delete(job)) {
           this.running++;
@@ -569,6 +593,7 @@ export class TransferQueue {
       } while (this.scheduleAgain);
     } finally {
       this.isScheduling = false;
+      this.canWaitForClaim = true;
     }
     this.notify();
   }
@@ -582,7 +607,15 @@ export class TransferQueue {
       let claimed = false;
       try {
         claimed = this.requests.claim(job.request);
-      } catch {
+      } catch (error) {
+        if (error instanceof ClaimBlocked && operation === "copy" && this.canWaitForClaim
+          && this.jobs.get(id) === job && !this.isStopping && !controller.signal.aborted) {
+          job.controller = undefined;
+          this.running--;
+          this.waitForClaim(job);
+          this.schedule();
+          return;
+        }
         // An uncertain commit does not authorize a start either.
       }
       if (!claimed) {

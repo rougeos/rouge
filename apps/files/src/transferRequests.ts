@@ -8,6 +8,14 @@ import { writeFilesDb } from "./writeFilesDb.ts";
 const TABLES = ["transfer_requests"];
 const READ = "SELECT session, state, request, progress, result FROM transfer_requests ORDER BY rowid";
 
+function isBusy(error: unknown) {
+  const { code, errcode } = (error ?? {}) as { code?: string; errcode?: number };
+  return code === "SQLITE_BUSY" || (code === "ERR_SQLITE_ERROR" && ((errcode ?? 0) & 0xff) === 5);
+}
+
+// A busy database prevented even trying the claim UPDATE.
+export class ClaimBlocked extends Error {}
+
 interface StoredAttempt {
   readonly request: TransferAttempt;
   readonly result?: TransferResult;
@@ -130,9 +138,19 @@ export class TransferRequests {
     const claimed = this.db.entry(`SELECT 1 FROM transfer_requests
       WHERE id = ? AND session = ? AND batch = ? AND request = ? AND state = 'claimed'`, key, TABLES);
     if (this.db.current(claimed).length) return false;
-    const changed = writeFilesDb(this.db, () => this.db.run(`UPDATE transfer_requests SET state = 'claimed'
-      WHERE id = ? AND session = ? AND batch = ? AND request = ? AND state = 'pending'`, key, TABLES).changes);
-    return changed === 1 && this.db.current(claimed).length === 1;
+    let attempted = false;
+    try {
+      const changed = writeFilesDb(this.db, () => {
+        attempted = true;
+        return this.db.run(`UPDATE transfer_requests SET state = 'claimed'
+          WHERE id = ? AND session = ? AND batch = ? AND request = ? AND state = 'pending'
+            AND result IS NULL AND progress IS NULL`, key, TABLES).changes;
+      });
+      return changed === 1 && this.db.current(claimed).length === 1;
+    } catch (error) {
+      if (!attempted && isBusy(error)) throw new ClaimBlocked();
+      throw error;
+    }
   }
 
   progress(request: TransferAttempt, progress: Progress) {
@@ -154,8 +172,7 @@ export class TransferRequests {
         [JSON.stringify(result), request.id, this.session, batch, JSON.stringify(request), state, conflict], TABLES).changes);
       return changes === 1 ? "matched" : "changed";
     } catch (error) {
-      const { code, errcode } = (error ?? {}) as { code?: string; errcode?: number };
-      if (code === "SQLITE_BUSY" || (code === "ERR_SQLITE_ERROR" && ((errcode ?? 0) & 0xff) === 5)) return "busy";
+      if (isBusy(error)) return "busy";
       throw error;
     }
   }
