@@ -1248,7 +1248,8 @@ shares no build with the renderer.
     before it gets low, and its path bends outward, the more the further from the screen's middle it stands. Back, the
     picture of a window that enters comes the same way. Its dialogs lie on it all along. The dock names the place some
     frames later: until then it heads for the end of the dock's bar, and with no place after 250 ms it goes no further
-    and fades. Called back on its way it turns round, from where it is and at the speed it has.
+    and fades. Called back on its way it turns round, from where it is and at the speed it has. At most four are on
+    their way at once, and each has ended after two seconds, with the screen off too.
   - *For all else it is there already:* away, it is minimized from the first moment, and a press on its picture is for
     what lies under it; back, it is at its place with the keyboard. Its app is told nothing more, and draws no frame
     for it.

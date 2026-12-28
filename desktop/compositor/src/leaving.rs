@@ -770,15 +770,16 @@ impl Comp {
         let kept = self.keep(s, if self.reduced_motion { Exit::Fade } else { exit });
         if let Some(gone) = self.leaving.stats.count("a popup", t0, kept) {
             self.leaving.gone.insert(front, gone);
-            self.let_go_later();
+            self.let_go_later(KEPT);
         }
     }
 
     /// Frames let a picture go as it ends; this does when none comes for it (its window unmapped or
     /// out of sight, its client gone), so that none is held on.
-    fn let_go_later(&mut self) {
-        let ended = Timer::from_duration(KEPT);
+    pub(crate) fn let_go_later(&mut self, after: Duration) {
+        let ended = Timer::from_duration(after);
         if let Err(e) = self.handle.insert_source(ended, |_, _, state: &mut Comp| {
+            state.ways.end_late();
             state.leaving.look_now(&state.ways);
             TimeoutAction::Drop
         }) {
@@ -860,7 +861,7 @@ impl Comp {
             && let Some(screen) = screen
         {
             self.leaving.windows.insert(at, GoneWindow { screen, surface: root.clone(), over: below, along: None, kept });
-            self.let_go_later();
+            self.let_go_later(KEPT);
         }
     }
 

@@ -30,6 +30,10 @@ use crate::way::{Points, Way, carried};
 
 /// How long the dock has to name a window's place.
 const NAMED: Duration = Duration::from_millis(250);
+/// The most on their way at once, as many as may leave at once (leaving.rs). One more fades in its place.
+const MOST: usize = 4;
+/// Each has ended by then. (With the screen off no frame comes to end it, and its picture is large.)
+const LONGEST: Duration = Duration::from_secs(2);
 
 struct OnWay {
     /// The window's number. Its dialogs are on this way too.
@@ -43,8 +47,9 @@ struct OnWay {
     place: Points,
     slot: Points,
     way: Way,
-    /// As it was when it set off last, for the check's `held`.
+    /// As it was when it set off last, for the check's `held`, and when that was.
     set_off: Way,
+    since: Instant,
     /// Until when the dock may name its place. None: it has.
     waits: Option<Instant>,
     /// It goes no further, and fades since then.
@@ -101,6 +106,12 @@ impl Ways {
         self.all.retain(|w| w.screen != screen);
     }
 
+    /// None that set off `LONGEST` ago is on its way any more.
+    pub fn end_late(&mut self) {
+        let is_held = self.held.is_some();
+        self.all.retain(|w| is_held || w.since.elapsed() < LONGEST);
+    }
+
     /// The screen is locked.
     pub fn forget(&mut self) {
         self.all.clear();
@@ -134,9 +145,10 @@ impl Comp {
             None => self.ways.set_off += 1,
         }
         let way = was.map_or_else(|| Way::at(if is_away { place } else { slot }), |w| w.way);
-        let mut now = OnWay { root, screen, area: self.output_rect(screen), scale: self.draw_scale(screen), is_away, place, slot, way, set_off: way, waits, fades: None };
+        let mut now = OnWay { root, screen, area: self.output_rect(screen), scale: self.draw_scale(screen), is_away, place, slot, way, set_off: way, since: Instant::now(), waits, fades: None };
         now.send();
         self.ways.all.push(now);
+        self.let_go_later(LONGEST);
         self.schedule_redraw_on(screen.bit());
     }
 
@@ -145,7 +157,7 @@ impl Comp {
         let id = win_id(root);
         // (One that fades on its way has no picture to go on with: a new one leaves from its place.)
         let was = self.ways.take(id).filter(|w| w.fades.is_none());
-        if self.reduced_motion || self.window_pictures.size_of(id).is_none() {
+        if self.reduced_motion || self.window_pictures.size_of(id).is_none() || self.ways.all.len() >= MOST {
             return;
         }
         let named = self.dock_slot(id);
@@ -153,6 +165,7 @@ impl Comp {
         if screen != at {
             return;
         }
+        let was = was.filter(|w| w.screen == screen);
         // From where it was seen last: it may have moved since, and its picture has not.
         let place = Rectangle::new((x - body.size.w / 2.0, y - body.size.h / 2.0).into(), body.size);
         self.sets_off(id, screen, true, (place, slot), was, named.is_none().then(|| Instant::now() + NAMED));

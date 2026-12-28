@@ -68,11 +68,11 @@ def step(hc, renderer, target, work):
         # (A piece with an area says how much motion the person wants.)
         f.write(f"command = {probe} --connect {file}\norder = 10\nfeed = yes\ndock = {DOCK}\narea = org.rouge.Shell.column\n")
 
-    def run(name, screen, scale, does):
+    def run(name, screen, scale, does, **more):
         """`does` with a compositor of its own, on a screen of that many points."""
         size, hc.SIZE = hc.SIZE, tuple(v * scale for v in screen)
         try:
-            comp, ctl, cenv, log = hc.start(renderer, target, rt, name, {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_ENTERING": "1"},
+            comp, ctl, cenv, log = hc.start(renderer, target, rt, name, {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_ENTERING": "1", **more},
                                             ("--shell-folders", folder, "--scale", str(scale)), corners=False)
         finally:
             hc.SIZE = size
@@ -86,6 +86,10 @@ def step(hc, renderer, target, work):
 
     run("way", SCREEN, 1, lambda d: paths(hc, d, say))
     run("way-else", SCREEN, 1, lambda d: otherwise(hc, d, say))
+    if renderer == "pixman":
+        home = os.path.join(rt, "home")
+        os.makedirs(home, 0o700)
+        run("way-most", SCREEN, 1, lambda d: most(hc, d, say, home), ROUGE_SHORTCUT_KEY_FOLDER=home, ROUGE_COMPOSITOR_TEST_SCREEN_SECOND_MS="100")
     run("way-times", (1920, 1080), 2, lambda d: times(hc, renderer, d, say))
 
 
@@ -455,6 +459,41 @@ def otherwise(hc, d, say):
     assert hc.wait_for(lambda: d.place(i)[0] >= d.screen[0], 3), f"it is not on the second screen: {d.place(i)}"
     d.frame()
     fades("from another screen than the dock's")
+
+
+def most(hc, d, say, home):
+    """How many are on their way at once, and that a picture is let go when no frame comes for it."""
+    apps = [d.app(200, 150, at=(100 + 160 * n, 100)) for n in range(5)]
+    d.slot(*((i, 500 + 50 * n, 740, 40, 30) for n, (_, i) in enumerate(apps)))
+    d.hold(100)
+    for p, i in apps:
+        d.minimize(p, i)
+        # (More may not leave in a quarter of a second.)
+        time.sleep(0.3)
+    on, want = [w["window"] for w in d.ways()["windows"]], [i for _, i in apps[:4]]
+    say(on == want, f"of five windows four are on their way at once: {on}, {want}")
+    d.hold()
+    d.still()
+
+    p, i = apps[0]
+    d.bring(i)
+    d.still()
+    d.frame()
+    with open(os.path.join(home, "screen.new"), "w") as f:
+        # (A second of it is a tenth of one here.)
+        json.dump({"lockAfter": 30}, f)
+    os.rename(os.path.join(home, "screen.new"), os.path.join(home, "screen.json"))
+    screen = lambda: d.ask(cmd="test_idle")["screen"]  # noqa: E731
+    drawn = lambda: d.ask(cmd="frames")["frames"]["drawn"]  # noqa: E731
+    assert hc.wait_for(lambda: screen()["is_off"], 8), f"the screen does not go off: {screen()}"
+    n = drawn()
+    d.minimize(p, i)
+    on = d.on_way(i)
+    time.sleep(1)
+    later = d.on_way(i)
+    gone = hc.wait_for(lambda: not d.on_way(i) and not d.ask(cmd="leaving")["leaving"]["windows"], 2)
+    say(bool(on) and bool(later) and bool(gone) and screen()["is_off"] and drawn() == n,
+        f"minimized with the screen off, its picture is let go without a frame: {on}, after a second {later}, then {d.on_way(i)}, {drawn() - n} frames")
 
 
 def times(hc, renderer, d, say):
