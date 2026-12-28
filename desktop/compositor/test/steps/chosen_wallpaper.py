@@ -389,9 +389,11 @@ def step(hc, renderer, target, work):
             pr.close()
 
     # A 4K screen's picture is 33 MB. Ours goes back to the system as soon as the renderer has it. The
-    # renderer is in our process here: pixman keeps the memory of one picture more after a change, and
-    # OpenGL ES on the processor lets go of the ones before it some changes later, so it is not judged.
-    with Desk("memory", args=("--size", "3840x2160")) as d:
+    # renderer is in our process here. Left to itself the C library keeps one or two of pixman's pictures
+    # for the next one, by what small pieces came to lie between them (mallopt(3), M_MMAP_THRESHOLD): here
+    # each goes back as it is let go of, so that what is seen is what somebody holds. OpenGL ES on the
+    # processor lets go of the ones before it some changes later, so it is not judged.
+    with Desk("memory", env={"MALLOC_MMAP_THRESHOLD_": str(4 << 20)}, args=("--size", "3840x2160")) as d:
         def held():
             with open(f"/proc/{d.comp.pid}/status") as f:
                 return round(int(next(l for l in f if l.startswith("RssAnon:")).split()[1]) / 1024)
@@ -405,7 +407,7 @@ def step(hc, renderer, target, work):
         w = d.wall()
         print(f"MEASURE {renderer}: 3840x2160: our memory with the gradient {gradients} MB, after each of five choices {sizes} MB; "
               f"the longest part {w['part_ms']:.2f} ms (T1528)", flush=True)
-        say(w["loads"] == 5 and (renderer == "gles" or max(sizes) - gradients < 40), f"after a change no more is held than one picture of the renderer's: {gradients} MB, then {sizes}")
+        say(w["loads"] == 5 and (renderer == "gles" or max(sizes) - gradients < 16), f"after a change no picture is held but the renderer's own: {gradients} MB, then {sizes}")
 
     # 6. What cannot be shown: the gradient, said once, asked for once.
     with Desk("failures", first={"blue": 40}) as d:
