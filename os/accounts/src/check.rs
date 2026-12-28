@@ -574,17 +574,16 @@ mod tests {
         assert_eq!(std::fs::metadata(path).unwrap().permissions().mode() & 0o777, 0o666);
         assert!(!std::path::Path::new(&format!("{path}.new")).exists());
         UnixStream::connect(path).unwrap();
-        // For a group that is not the test's own: root gives the file to it,
-        // and anyone else is refused, so that the change of group is seen.
+        // For a group that is not the test's own: the file is that group's, or
+        // the system refuses (no right to give it, or, in a build's sandbox,
+        // no such number there). Either way the change of group is seen.
         let other = 65_533;
-        // SAFETY: no arguments.
-        match (unsafe { libc::geteuid() }, listen(path, Open::Group(other))) {
-            (0, l) => {
-                let _l = l.unwrap();
+        match listen(path, Open::Group(other)) {
+            Ok(_l) => {
                 let m = std::fs::metadata(path).unwrap();
                 assert_eq!((m.permissions().mode() & 0o777, std::os::unix::fs::MetadataExt::gid(&m)), (0o660, other));
             }
-            (_, l) => assert_eq!(l.err().map(|e| e.kind()), Some(io::ErrorKind::PermissionDenied)),
+            Err(e) => assert!(matches!(e.raw_os_error(), Some(libc::EPERM | libc::EINVAL)), "{e}"),
         }
         let _ = std::fs::remove_file(format!("{path}.new"));
         std::fs::remove_file(path).unwrap();
