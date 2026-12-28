@@ -185,6 +185,9 @@ def step(hc, renderer, target, work):
                  f"{renderer}: the yes saved: down, the app opens again, and a window of another with the start's token takes no keyboard: {after} {renewed} {stranger} (T1734)")
         hc.check(bool(w and w["focused"] and not w["attention"]),
                  f"{renderer}: a window of the app that was asked about takes it, with the start's token: {w} (T1734)")
+        # Gone again: an app with a window is never told as opening.
+        probes.pop().close()
+        hc.check(bool(hc.wait_for(lambda: w and w["id"] not in [x["id"] for x in windows()], 5)), f"{renderer}: that window is gone (set-up) (T1734)")
 
         stale = start_token()
         click(700, 500)
