@@ -4,18 +4,21 @@
 Description=Network of the apps of user %i
 BindsTo=user@%i.service
 After=user-runtime-dir@%i.service
-# What searches the home network for the apps: started anew with each start.
-Wants=rouge-apps-relay@%i.service
 StartLimitIntervalSec=0
 
 [Service]
-# Ready once the interface inside is there and pasta has it. That waits for the
-# person's holder, however long.
+# Ready once the interface inside is there and pasta has it, which waits for the
+# person's holder. A start that never ends would keep the computer's own start
+# from being finished, so after a minute it is begun anew.
 Type=notify
-TimeoutStartSec=infinity
+TimeoutStartSec=1min
 User=%i
 ExecCondition=/usr/libexec/rouge-person-net/rouge-person-net is-person
 ExecStart=/usr/libexec/rouge-person-net/rouge-person-net helper
+# What searches the home network for the apps is started anew with each start.
+# Not by Wants=: that unit is bound to this one, and with both the manager starts
+# a helper that has failed again at once, without the second's pause.
+ExecStartPost=-+/usr/bin/systemctl start --no-block rouge-apps-relay@%i.service
 Restart=always
 RestartSec=1
 # No socket of this unit goes through the loopback interface, which is the way

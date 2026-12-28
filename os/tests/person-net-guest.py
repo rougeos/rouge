@@ -355,7 +355,8 @@ def look():
     check("an app starts with no network outside, in a network of its own",
           said.get("interfaces") == ["eth0", "lo"], f"rc={rc} {said.get('interfaces')} {o[-300:]}")
     listening = {(t, p) for t, p, _ in said.get("listeners", [])}
-    check("nothing listens inside at the start but the names", listening == {("tcp", 53), ("udp", 53)}, listening)
+    relays = {(t, p) for t in ("udp", "udp6") for p in (5353, 1900, 3702)}
+    check("nothing listens inside at the start but the names and the relay", listening == {("tcp", 53), ("udp", 53)} | relays, listening)
     out = start(A, "g35-across", f"across {FAR4} {FAR_PORT} {BIG_PORT}")
     check("an app started with no network runs", wait(lambda: lines(out), 30), lines(out))
     world()
@@ -523,6 +524,10 @@ def broken():
               wait(lambda: journal_has(f"not kept off the computer's own programs ({way}:9)"), 15))
         check(f"and an app then has no network, not an open one ({setting})",
               reaches(A, HERE4, HERE_PORT)[0] != "ok" and reaches(A, FAR4, FAR_PORT)[0] != "ok")
+    began = int(sh(f"systemctl show -P NRestarts {helper(A)}")[1])
+    time.sleep(5)
+    tries = int(sh(f"systemctl show -P NRestarts {helper(A)}")[1]) - began
+    check("it is tried again once a second, not without a pause", 1 <= tries <= 6, tries)
     shutil.rmtree(drop)
     sh(f"systemctl daemon-reload; systemctl restart {helper(A)}")
     check("with it back the network is back", wait(lambda: reaches(A, FAR4, FAR_PORT)[0] == "ok", 30))
@@ -835,6 +840,10 @@ def home():
     check("and the device is found", found == from_it, found)
     asker = probe(A, "hears 4 asks")[0]
     check("also when asked for all to hear", asker and all(from_it[k][0] in asker[0][k] for k in ("mdns4", "mdns6")), asker)
+    was = main()
+    sh(f"systemctl kill -s KILL {helper(A)}")
+    check("the helper ended by itself: another relay, which finds the device",
+          wait(lambda: active(relay(A)) and main() not in (was, "0") and probe(A, "search 2")[0] == from_it, 30), (was, main()))
     sh(f"systemctl kill -s KILL {relay(A)}")
     helped = sh(f"systemctl show -P MainPID {helper(A)}")[1]
     check("the relay ended: it is back, and the helper as it was", wait(lambda: active(relay(A)) and probe(A, "search 2")[0] == from_it, 20)

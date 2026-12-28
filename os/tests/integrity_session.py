@@ -2292,7 +2292,7 @@ def t_person_net():
             "of Podman's service is in the same network and reaches nothing of the computer either. The holder ended, "
             "an app and a container that run keep their network; stopped by hand, it makes a new one, which the helper "
             "takes up. The computer starting with no network, the helper or pasta alone ended, the computer's rules "
-            "flushed, a helper without either of its restrictions, no holder or one that does not answer, and every "
+            "flushed, a helper without either of its restrictions (tried again once a second), no holder or one that does not answer, and every "
             "fault of the launcher's file end in no network or no start, never in the computer's network, and no "
             "start waits longer than its bound. A person without subordinate numbers has a network. With IPv6 alone an IPv4 "
             "connection fails at once")
@@ -2330,8 +2330,8 @@ def t_home_devices():
             "program on this computer that listens and speaks on the same groups and to the relay's ports hears no "
             "question and reaches no app. A question that is open when the network goes gets no answer, and the next "
             "one does. A question from an address that the app's network got later is asked too. Of 60 questions at once "
-            "40 leave, and the journal says how many were dropped and nothing of who asked. The helper started anew "
-            "starts another relay, which finds the device; a relay that ends is back by itself")
+            "40 leave, and the journal says how many were dropped and nothing of who asked. The helper started anew, "
+            "or ended by itself, starts another relay, which finds the device; a relay that ends is back by itself")
     here = os.path.dirname(os.path.abspath(__file__))
     wire = [x for end in "ab" for x in ("-netdev", f"hubport,id=g41{end},hubid=41",
                                         "-device", f"virtio-net-pci,netdev=g41{end},mac=52:54:00:41:00:0{end}")]

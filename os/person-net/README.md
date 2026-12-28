@@ -105,6 +105,9 @@ What it does not do:
   that address means nothing inside.
 - A computer with two cards in the same network hears our question by the other
   one, and so may a program on it that listens there.
+- An app that takes one of the three ports for itself alone does not get it: the
+  relay listens there. Those that share it, as they have to beside any other
+  program that searches, do.
 - A firewall, which this system does not have, would have to let the answers in:
   the kernel does not take one for the reply to a question that was sent to all.
 - A network that gives each computer a single IPv6 address (DHCPv6 without a

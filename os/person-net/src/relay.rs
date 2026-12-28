@@ -550,8 +550,8 @@ pub fn relay() -> Res<()> {
         // Once a second at most the addresses inside are read again for it.
         if let Some((way, said, asker)) = relay.unknown.take().filter(|_| now >= read + SECOND) {
             read = now;
-            if let Ok(now) = apps() {
-                relay.apps = now;
+            if let Ok(addresses) = apps() {
+                relay.apps = addresses;
             }
             relay.ask(way, &said, asker, now);
             relay.unknown = None;
