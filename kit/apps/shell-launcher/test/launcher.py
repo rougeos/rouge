@@ -16,8 +16,8 @@ is its own check's (desktop/compositor/test/headless-check.py, `launcher`); here
   removed while the panel is away is right at the next opening;
 - an app that is in the person's Flatpak folder alone, or in the system's, is listed and Return runs it;
 - a sum typed shows its answer as it is typed; Return copies it, and the panel stays and says so for a
-  moment; another app pastes it, and the panel pastes what another app copied with `native.copy`; an app
-  that the text also finds stays first and selected (T143);
+  moment; another app pastes it, and what an app's window copies with `native.copy` a third one pastes;
+  an app that the text also finds stays first and selected (T143);
 - an app that cannot start: the panel comes back to say so, once; if something was typed meanwhile it
   stays away, and says so at the next opening;
 - at another scale, where the screen is lower than it, the panel is right in its first picture;
@@ -711,10 +711,10 @@ def icons_are_there():
 
 
 def sums():
-    """A sum typed in the panel (T143), and the clipboard both ways between the panel and a window of
-    another app."""
+    """A sum typed in the panel (T143), its answer pasted in a window, and `native.copy` from a window
+    pasted in a second one."""
     d = Desktop(BUNDLE, prepare=lambda d: d.install("org.example.Orange", "100% Orange Juice"))
-    other = None
+    other, third = None, None
     digits = dict(zip("123456789", range(2, 11))) | {"0": 11}
     # On the compositor's keys: "*" and "%" are Shift with 8 and 5.
     shifted = {"*": 9, "%": 6}
@@ -768,14 +768,17 @@ def sums():
         check("launcher.sum.another-app-pastes-it", bool(got), {"its_field": its("sh-field").get("value"), "focused": d.focused()})
         d.key(ENTER)
         taken = wait_for(lambda: its("sh-copied").get("label") == "true", 5, 0.05)
-        d.is_ready()
-        d.chord()
-        wait_for(lambda: d.field() == "", 3, 0.02)
+        # A second instance, in front and with the keyboard, as one the person opens.
+        before = d.focused()
+        token = ask(d.ctl, {"cmd": "test_token"})["token"]
+        third = window({**d.ours, "KIT_NEW_INSTANCE": "1", "XDG_ACTIVATION_TOKEN": token}, n=1)
+        wait_for(lambda: d.focused() and d.focused() != before, 10)
+        d.key(TAB)
+        time.sleep(0.3)
         paste()
-        pasted = wait_for(lambda: d.field() == "from a window", 5, 0.05)
-        check("launcher.copy.from-an-apps-window", bool(taken and pasted), {"its_answer": its("sh-copied").get("label"), "pasted": d.field()})
-        d.key(ESC)
-        wait_for(lambda: d.field() == "", 3, 0.02)
+        of_third = lambda: (find(third.tree(), "sh-field") or {}).get("value")
+        pasted = wait_for(lambda: of_third() == "from a window", 5, 0.05)
+        check("launcher.copy.from-an-apps-window", bool(taken and pasted), {"its_answer": its("sh-copied").get("label"), "pasted": of_third()})
 
         enter_text("100%")
         wait_for(lambda: d.node("launcher-answer"), 5, 0.02)
@@ -796,8 +799,9 @@ def sums():
         said = wait_for(lambda: label("launcher-copied"), 3, 0.02)
         check("launcher.sum.the-arrows-reach-it", bool(chosen) and said == "Copied" and d.now()["open"], {"chosen": bool(chosen), "said": said})
     finally:
-        if other is not None:
-            other.stop()
+        for app in (third, other):
+            if app is not None:
+                app.stop()
         d.stop("sums")
 
 
