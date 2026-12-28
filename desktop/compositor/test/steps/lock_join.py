@@ -31,7 +31,10 @@ def step(hc, renderer, target, work):
         d, desks, last = born(), [hc.ShellProbe(listener)], [0.0]
         heard = lambda: [json.loads(l) for l in json.loads(desks[-1]("feed"))["lines"]]
         orders = lambda: [l.get("join") or l.get("leave") for l in heard() if "join" in l or "leave" in l]
-        desk_says = lambda line: desks[-1]("feed-write " + (json.dumps(line) + "\n").encode().hex())
+        number = lambda: [l["n"] for l in heard() if "join" in l][-1]
+
+        def ends(word, n=None):
+            desks[-1]("feed-write " + (json.dumps({"joins": word, "n": n or number()}) + "\n").encode().hex())
 
         def until(pred, what, timeout=5):
             """The drawer answers each state until something is so of the last."""
@@ -75,23 +78,26 @@ def step(hc, renderer, target, work):
         press()
         d.says({"join": "n2"})
         say(stays("goes") and orders() == ["n1"], f"another one within {AGAIN} s is not passed on: {d.told().get('join')}, {orders()}")
+        first = number()
         joins("n2")
         say(stays("goes") and orders() == ["n1", "n2"], f"after that it is: {d.told().get('join')}, {orders()}")
-        desk_says({"joins": "done"})
+        ends("failed", first)
+        say(stays("goes") and number() > first, f"what became of the one before means nothing: {d.told().get('join')}, {first} and {number()}")
+        ends("done")
         say(is_() and c.stage() == "locked", f"joined, and nothing more is said of it: {d.told().get('join')}, {c.stage()}")
-        desk_says({"joins": "failed"})
+        ends("failed")
         say(stays(), f"nor of one that nobody asked for: {d.told().get('join')}")
 
         joins("n1")
         ok = is_("goes")
-        desk_says({"joins": "failed"})
+        ends("failed")
         say(ok and is_("failed"), f"it was not joined: {ok}, {d.told().get('join')}")
         c.type("a")
         say(is_() and d.told()["typed"] == 1, f"the next key ends the sentence, and is the password's: {d.told().get('join')}, {d.told()['typed']}")
         hc.press(c.ctl, hc.ESCAPE)
         joins("n1")
         is_("goes")
-        desk_says({"joins": "failed"})
+        ends("failed")
         ok = is_("failed")
         say(ok and hc.wait_for(lambda: "join" not in d.answers(), 11, 0.05), f"and it goes by itself: {d.told().get('join')}")
 

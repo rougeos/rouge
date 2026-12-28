@@ -366,7 +366,8 @@ That piece also does what a person starts at the locked screen (T2219): `{"leave
 `"sleep"` or `"shutDown"`, and `"back"` once nobody waits for it any more. There `begins` needs no press
 but the order's number, `{"end":"begins","n":4}`, and so does its `back`. If it comes to nothing the piece
 says one word of why, with no name: `{"leaves":"work","n":4}`, `"people"` or `"failed"`. In the package:
-`watchLeave`, `sayLeaves`.
+`watchLeave`, `sayLeaves`. A saved network that is chosen there comes the same way, `{"join":"<id>","n":5}`, and is
+answered `{"joins":"done","n":5}` or `"failed"` (`watchJoin`, `sayJoins`; `apps/shell/src/joinAtLock.ts`).
 
 The parts of the desktop's one program (`apps/shell`) read the feed through one package,
 `@rouge-kit/shell-feed` (`apps/shell-feed`), which opens it once for the process: `watchFocus`,
@@ -554,8 +555,9 @@ the display's whole size. What is to be pressed there says `takesPointer`, as ev
 `pointer="regions"`: the bar, the question, and the whole display while a menu is open, so that its rows
 take a press, and one beside them closes it and does nothing else.
 
-What is started there, Sleep, Restart and Shut Down and nothing else, it asks the compositor for (`askToStart`), and
-the state says what became of it (`state.leave`). The desktop's program does it (`watchLeave` and `sayLeaves` of
+What is started there, Sleep, Restart, Shut Down and a saved network and nothing else, it asks the compositor for
+(`askToStart`, `askToJoin`), and the state says what became of it (`state.leave`, `state.join`). The names of the
+networks are read while their menu is open and no longer (`useKnownNetworks`). The desktop's program does it (`watchLeave` and `sayLeaves` of
 `@rouge-kit/shell-feed`; `isAtLock` in `apps/shell-menubar/src/sessionEnd.ts`).
 
 `surfacesHanded()` answers when every surface of the program has given the display server the picture

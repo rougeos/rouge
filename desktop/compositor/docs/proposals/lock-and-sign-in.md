@@ -452,7 +452,7 @@ is built without the wait for the lock program's frame, which comes with step 5.
 | --- | --- |
 | **Volume, brightness, keyboard light, media keys** | Work. The desktop's program goes on receiving them and acting, as today. What it made of the level is passed on to the lock program, which draws the pill, since nothing of the desktop's program is seen (T2219, [lock-line.md](lock-line.md)). With the lock program dead they work without a pill |
 | **Music** | Plays on, and the play key works for whoever stands there. No title, no picture, no buttons on the screen |
-| **Battery, network** | Shown. The network menu shows networks and joins known ones, so whoever stands there can too. A new network's password is a second secret in the lock program: not in the first version |
+| **Battery, network** | Shown. After a press, the network menu shows the names of the networks near by that the computer has saved, and joins one, so whoever stands there can too (T2219). The names are asked for as it opens, and not kept. One whose password did not work is left out, and it cannot be opened on a cable or with Wi-Fi off. A new network's password is a second secret in the lock program: not in the first version |
 | **Notifications** | Collected, silent, not shown |
 | **Screen reader, larger text, contrast** | The person's own settings hold. In the greeter the shortcut and the button of spec 04 (H6). The image has no screen reader or voice yet (R, spec 04), so that part waits for them |
 | **Keyboard layout** | The menu in the look. The compositor has one layout, from its start, and no way to change it (R): it needs that first |
