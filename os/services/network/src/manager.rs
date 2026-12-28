@@ -18,6 +18,9 @@ use zbus::{Connection, MessageStream};
 use crate::messages::{Cable, Security};
 
 const BUS: &str = "org.freedesktop.DBus";
+/// The login service, for one signal alone.
+const LOGIN: &str = "org.freedesktop.login1";
+const SLEEP: &str = "PrepareForSleep";
 const OBJECTS: &str = "org.freedesktop.DBus.ObjectManager";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 const NAME: &str = "org.freedesktop.NetworkManager";
@@ -75,6 +78,8 @@ pub struct Picture {
     pub is_held_off: bool,
     pub metered: Option<bool>,
     pub cable: Option<Cable>,
+    /// Of each cable that is joined: another one after each time.
+    pub cable_joins: Vec<String>,
     pub radio: Option<Radio>,
     /// Every Wi-Fi network that is saved, or is being tried.
     pub profiles: Vec<Profile>,
@@ -111,6 +116,19 @@ pub enum Step {
 }
 
 impl Picture {
+    /// The Wi-Fi network that the computer is on.
+    pub fn on(&self) -> Option<(&Joined, &Profile)> {
+        let is_on = self.is_on && !self.is_held_off;
+        let on = self.radio.as_ref()?.joined.as_ref().filter(|j| is_on && j.step == Step::Joined)?;
+        Some((on, self.profiles.iter().find(|p| p.path == on.profile)?))
+    }
+
+    /// What the computer is joined to, by cable and by Wi-Fi; nothing: it is
+    /// offline. Another one after each join.
+    pub fn joins(&self) -> Vec<String> {
+        self.cable_joins.iter().cloned().chain(self.on().map(|(on, _)| on.path.clone())).collect()
+    }
+
     /// The saved profile of one network, by `is_it`. There can be two, left by a
     /// kill: then the one that is joined, or else the one with the newer
     /// password.
@@ -198,6 +216,8 @@ pub enum Heard {
     Ended(String),
     /// The settings of one were written.
     Profile(String),
+    /// The computer goes to sleep, or has woken: the login service's word.
+    Slept,
 }
 
 /// What is tried.
@@ -428,11 +448,11 @@ fn heard(message: &Message) -> Option<Heard> {
 impl Manager {
     /// Listens from here on. `bus` is used by nobody else.
     pub async fn new(bus: Connection) -> Result<(Manager, mpsc::Receiver<Heard>), Fault> {
-        let owner = Arc::new(Mutex::new(None));
+        let (owner, login) = (Arc::new(Mutex::new(None)), Arc::new(Mutex::new(None)));
         let (tell, told) = mpsc::channel(HEARD);
         // On a task of its own: the library stops reading, answers too, when a
         // stream that nobody empties is full.
-        let (mut stream, whose) = (MessageStream::from(&bus), owner.clone());
+        let (mut stream, whose, logins) = (MessageStream::from(&bus), owner.clone(), login.clone());
         let has_missed = Arc::new(AtomicBool::new(false));
         let missed = has_missed.clone();
         tokio::spawn(async move {
@@ -450,10 +470,16 @@ impl Manager {
                             *whose.lock().unwrap_or_else(PoisonError::into_inner) = Some(now);
                             Some(Heard::Changed)
                         }
+                        Ok((name, _, now)) if name == LOGIN => {
+                            *logins.lock().unwrap_or_else(PoisonError::into_inner) = Some(now);
+                            None
+                        }
                         _ => None,
                     }
                 } else if sender.is_some() && sender == whose.lock().unwrap_or_else(PoisonError::into_inner).as_deref() {
                     heard(&message)
+                } else if sender.is_some() && sender == logins.lock().unwrap_or_else(PoisonError::into_inner).as_deref() {
+                    header.member().is_some_and(|m| m == SLEEP).then_some(Heard::Slept)
                 } else {
                     None
                 };
@@ -481,15 +507,19 @@ impl Manager {
         ] {
             me.listen(&format!("{from},{rule}"), true).await?;
         }
-        let now = match me.send(BUS, "/org/freedesktop/DBus", BUS, "GetNameOwner", &NAME).await {
-            Ok(m) => m.body().deserialize::<String>().ok(),
-            Err(Fault::Refused(_)) => None,
-            // The answer here, and not a lost one: it is not there yet.
-            Err(Fault::Unknown(why)) if why == "org.freedesktop.DBus.Error.NameHasNoOwner" => None,
-            Err(e) => return Err(e),
-        };
-        // Unless it has come or gone since: that was heard.
-        me.owner.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert_with(|| now.unwrap_or_default());
+        me.listen(&format!("type='signal',sender='{BUS}',interface='{BUS}',member='NameOwnerChanged',arg0='{LOGIN}'"), true).await?;
+        me.listen(&format!("type='signal',sender='{LOGIN}',interface='{LOGIN}.Manager',member='{SLEEP}'"), true).await?;
+        for (name, owner) in [(NAME, &me.owner), (LOGIN, &login)] {
+            let now = match me.send(BUS, "/org/freedesktop/DBus", BUS, "GetNameOwner", &name).await {
+                Ok(m) => m.body().deserialize::<String>().ok(),
+                Err(Fault::Refused(_)) => None,
+                // The answer here, and not a lost one: it is not there yet.
+                Err(Fault::Unknown(why)) if why == "org.freedesktop.DBus.Error.NameHasNoOwner" => None,
+                Err(e) => return Err(e),
+            };
+            // Unless it has come or gone since: that was heard.
+            owner.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert_with(|| now.unwrap_or_default());
+        }
         Ok((me, told))
     }
 
@@ -635,7 +665,9 @@ impl Manager {
         let radio = radios.into_iter().next();
         let lists = radio.iter().filter_map(|r| objects.get(&r.path)?.get(WIRELESS)).flat_map(|r| paths(r, "AccessPoints"));
         let near: HashSet<String> = lists.chain(radio.iter().filter_map(|r| r.point.clone())).collect();
-        let cables = all(DEVICE).filter(|(_, d)| number(d, "DeviceType") == 1 && is_managed(d));
+        let cables: Vec<_> = all(DEVICE).filter(|(_, d)| number(d, "DeviceType") == 1 && is_managed(d)).collect();
+        let mut cable_joins: Vec<_> = cables.iter().filter(|(_, d)| number(d, "State") == 100).map(|(path, d)| self::path(d, "ActiveConnection").unwrap_or_else(|| path.to_string())).collect();
+        cable_joins.sort();
         let now = Picture {
             is_on: is(main, "WirelessEnabled").unwrap_or(false),
             is_held_off: is(main, "WirelessHardwareEnabled") == Some(false),
@@ -645,10 +677,11 @@ impl Manager {
                 2 | 4 => Some(false),
                 _ => None,
             },
-            cable: cable(cables.map(|(path, d)| {
-                let is_plugged = objects.get(path).and_then(|o| o.get(WIRED)).and_then(|w| is(w, "Carrier")) == Some(true);
+            cable: cable(cables.iter().map(|(path, d)| {
+                let is_plugged = objects.get(*path).and_then(|o| o.get(WIRED)).and_then(|w| is(w, "Carrier")) == Some(true);
                 (number(d, "State"), is_plugged)
             })),
+            cable_joins,
             radio,
             profiles,
             // Another radio's are out of reach for this one.

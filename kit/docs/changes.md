@@ -143,6 +143,11 @@ Format it as you draw, or draw `Shortcut`; a component that formats it itself ca
     changes now fades in at its new place, where it appeared at once. Nothing to change.
   - `useIsMotionReduced()` (`@rouge-kit/react`) says whether the setting is on, on Linux and on
     macOS. An app needs it only for motion it computes or times by itself.
+- **New. The first permission question for an installed app** (T2156). `appsService.access` now gives
+  `isFirstStart` and `asks` independently of the permission report. Show a pending question only
+  when the first is known to be true and the list is known and nonempty. An older service leaves both unknown.
+  `appsService.about` gives the origin of an installed app's name and whether its publisher was
+  confirmed. See [the system package](../packages/system/README.md#calling-a-service-of-the-systems).
 - **New: an app can refuse a database that a newer version made, and leave it as it was** (T2102).
   `LiveDb.open(path, { newestVersion: 7 })` answers the `LiveDb`, or `{ reason: "newer", found, newest }`;
   `openState` takes the same option. Without it, nothing changes

@@ -16,6 +16,7 @@ import json
 import os
 import pwd
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -26,6 +27,7 @@ RULE = ("/usr/share/wireplumber/wireplumber.conf.d/50-rouge-portal.conf",
 SERVERS = ("pipewire.service", "pipewire-pulse.service", "wireplumber.service")
 R, RWX = 0o400, 0o700
 WORK = "/run/g32"
+SETTINGS = f"{WORK}/pipewire"  # the image's settings for the server, with one file more
 me = pwd.getpwnam(sys.argv[1])
 RUN = f"/run/user/{me.pw_uid}"
 AS = ["setpriv", f"--reuid={me.pw_uid}", f"--regid={me.pw_gid}", "--init-groups", "--", "env", "-i", "PATH=/usr/bin:/bin",
@@ -36,12 +38,6 @@ checks, seen = {}, {}
 def own(*cmd):
     p = subprocess.run(AS + list(cmd), stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
     return (p.stdout + p.stderr).strip()
-
-
-def settings_file():
-    """In the person's own settings folder, as their service manager names it."""
-    named = re.search(r"^XDG_CONFIG_HOME=(.+)$", own("systemctl", "--user", "show-environment"), re.M)
-    return f"{named[1] if named else me.pw_dir + '/.config'}/pipewire/pipewire.conf.d/90-g32.conf"
 
 
 def server(*cmd):
@@ -190,14 +186,22 @@ def judge():
 def main():
     os.makedirs(WORK, exist_ok=True)
     os.chmod(WORK, 0o755)
-    dropin = settings_file()
-    own("mkdir", "-p", os.path.dirname(dropin))
+    # The server reads no settings file of the person's (T2157): it gets a copy of the image's folder, named by a
+    # drop-in for its unit that is gone with this test.
+    shutil.rmtree(SETTINGS, ignore_errors=True)
+    shutil.copytree("/usr/share/pipewire", SETTINGS)
+    os.makedirs(f"{SETTINGS}/pipewire.conf.d", exist_ok=True)
     # A socket more, whose connections the server calls the portal's. The others as the image has them.
-    with open(dropin, "w") as f:
+    with open(f"{SETTINGS}/pipewire.conf.d/90-g32.conf", "w") as f:
         f.write('module.protocol-native.args = { sockets = [ { name = "pipewire-0" } { name = "pipewire-0-manager" } '
                 '{ name = "pipewire-0-g32" } ] }\n'
                 'module.access.args = { access.socket = { pipewire-0 = "default" pipewire-0-manager = "unrestricted" '
                 'pipewire-0-g32 = "portal" } }\n')
+    dropin = f"{RUN}/systemd/user/pipewire.service.d/90-g32.conf"
+    own("mkdir", "-p", os.path.dirname(dropin))
+    with open(dropin, "w") as f:
+        f.write(f"[Service]\nEnvironment=PIPEWIRE_CONFIG_DIR={SETTINGS}\n")
+    own("systemctl", "--user", "daemon-reload")
     try:
         own("systemctl", "--user", "set-environment", "WIREPLUMBER_DEBUG=2,s-client:3")
         servers_again()
@@ -208,6 +212,7 @@ def main():
         seen["failed"] = f"{type(e).__name__}: {e}"
     finally:
         os.unlink(dropin)
+        own("systemctl", "--user", "daemon-reload")
         own("systemctl", "--user", "unset-environment", "WIREPLUMBER_DEBUG")
         own("gdbus", "call", "--session", "--dest", "org.freedesktop.impl.portal.PermissionStore",
             "--object-path", "/org/freedesktop/impl/portal/PermissionStore",

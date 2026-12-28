@@ -57,14 +57,23 @@ depends:
 # lets it do (rouge/leave-rights.bst): TEST/dev image only until both outside
 # readings are done and the desktop calls it (os/files/product-absent).
 - services/leave/leave.bst
-# Each person's answers to what an app may do (task T1733): TEST/dev image only
-# until both outside readings are done and the desktop asks
-# (os/files/product-absent).
+# Each person's answers to what an app may do (task T1733), with what the base
+# gives it (rouge/answers-rights.bst): TEST/dev image only until both outside
+# readings are done and the desktop asks (os/files/product-absent).
 - services/answers/answers.bst
+# The questions about it, and the starts that wait for them (the same task):
+# TEST/dev image only until the desktop draws them (os/files/product-absent).
+- services/permissions/permissions.bst
 # The computer's networks for the person at the screen (task T898), with what
 # the base gives it (rouge/network-rights.bst): TEST/dev image only until both
 # outside readings are done (os/files/product-absent).
 - services/network/network.bst
+# Whether a network wants a sign-in page, for that service (task T751).
+- services/online/online.bst
+# External disks for the person at the screen (task T2034), with what the base
+# gives it (rouge/disks-rights.bst): TEST/dev image only until both outside
+# readings are done (os/files/product-absent).
+- services/disks/disks.bst
 # Unprivileged per-user power and brightness session service (task T601, D300):
 # TEST/dev image only for now (os/files/product-absent).
 - services/power/power.bst

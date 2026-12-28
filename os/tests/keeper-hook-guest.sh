@@ -32,7 +32,10 @@ stop_all() {
     holders "with the two services stopped"
     systemctl stop rouge-machine-area.service && [ ! -e /dev/mapper/rouge-machine-area ]
 }
-journal() { journalctl -o cat --no-pager -u rouge-machine-area.service --since "@$1" | grep 'rouge-machine-area:'; }
+# The journal has the last line of a program that just ended only once it was
+# asked to write down what it has received.
+unit_log() { journalctl --sync; journalctl -o cat --no-pager -u rouge-machine-area.service --since "@$1"; }
+journal() { unit_log "$1" | grep 'rouge-machine-area:'; }
 usec() { systemctl show -P "$2" "$1"; }
 slots() { cryptsetup luksDump "$I" | sed -n '/^Keyslots:/,/^Tokens:/p' | grep -E '^  [0-9]+: '; }
 # A fresh second for --since, so that no line of the step before is read.
@@ -141,7 +144,7 @@ must rm -f "$K/describe-fails"
 must stop_all
 must touch "$K/broken"
 start_area
-J=$(journalctl -o cat --no-pager -u rouge-machine-area.service --since "@$t"); echo "$J"
+J=$(unit_log "$t"); echo "$J"
 result broken-variant-keeper-stops "$(judge eval '[ "$(area_open)" = closed ] && grep -q "hooktest probe: exit 2; the next keeper in the list is not tried" <<<"$J" && ! grep -q "keeper: tpm2" <<<"$J"')"
 must rm -f "$K/broken"
 
