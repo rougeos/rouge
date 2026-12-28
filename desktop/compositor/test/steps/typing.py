@@ -9,7 +9,7 @@ import time
 SECONDS = (16, 16)  # pixman and gles on a hosted runner, as the check prints them
 
 A, B, C, D, ONE, SPACE, RETURN, BACKSPACE, CTRL, SHIFT = 30, 48, 46, 32, 2, 57, 28, 14, 29, 42
-E, O, T, ESCAPE, ACUTE, GRAVE, COMPOSE = 18, 24, 20, 1, 40, 41, 127  # the last three by the layout below
+E, O, T, ESCAPE, ACUTE, GRAVE, CIRCUMFLEX, COMPOSE = 18, 24, 20, 1, 40, 41, 7, 127  # the last four by the layout below
 NORMAL, PASSWORD = 0, 8
 
 
@@ -410,6 +410,13 @@ def step(hc, renderer, target, work):
         types(SPACE)
         r = types(ACUTE, GRAVE, E, B)
         say(r == ["\u00e8\u0301", "[B]"], f"a dead key after a dead key goes on with it, and is no key of the app's: {ascii(r)}")
+        types(SPACE)
+        key(SHIFT, "press")
+        key(CIRCUMFLEX)
+        key(GRAVE)
+        key(SHIFT, "release")
+        r = types(E, B)
+        say([x for x in r if x[1:] != "42"] == ["\u1ec5", "[B]"], f"two of them are one character in either order: {ascii(r)}")
         types(SPACE)
         r = types(ACUTE, GRAVE, ACUTE, GRAVE, ACUTE, GRAVE, T)
         say(r == ["t\u0300\u0301\u0300\u0301"], f"of six the last four count: {ascii(r)}")
