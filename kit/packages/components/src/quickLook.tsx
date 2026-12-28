@@ -133,7 +133,13 @@ export const QuickLook: FC<QuickLookProps> = props => {
     return undefined;
   }
   return (
-    <Place $room={isPreview ? "container" : "window"} role="none" overlay={isPreview ? undefined : { modal: false }} onDismiss={isPreview ? undefined : close}>
+    <Place
+      $room={isPreview ? "container" : "window"}
+      role="none"
+      overlay={isPreview ? undefined : { modal: false }}
+      testID={testID && `${testID}-room`}
+      onDismiss={isPreview ? undefined : close}
+    >
       <Above $room={isPreview ? "container" : "window"} role="none" />
       <Panel isFloatingPanel role="group" aria-label={t`Quick Look`} testID={testID}>
         {/* Opaque: a panel shown from a control on the material is not on it (material-context.ts). */}
