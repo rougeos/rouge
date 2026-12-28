@@ -19,6 +19,7 @@ for com.rougeos.Permissions:
 - the card goes when the service takes the question back, also while an answer is under way;
 - a Shown that is refused leaves the card to the next word of the watch; an answer with no reply says
   that nothing was saved;
+- when the desktop's program ends while a question stands, the next one draws it and takes the answer;
 - with long texts on a screen of 360 x 480, the card, its warnings and both buttons are in sight.
 
 The desktop is the launcher's check's (apps/shell-launcher/test/launcher.py).
@@ -402,6 +403,20 @@ def switched_on():
         q.service.ask(None)
         gone = q.goes()
         check("questions.goes-while-an-answer-is-under-way", under_way and gone, {"under_way": under_way, "gone": gone})
+
+        # The desktop's program ends while a question stands: the start goes on waiting, and the next
+        # program draws the question and takes the answer (T2422).
+        q.service.ask(question("11", q.token()))
+        came, shown, first = q.comes(), q.shown("11"), q.d.pid()
+        os.kill(first, signal.SIGKILL)
+        ended = time.monotonic()
+        again = bool(wait_for(lambda: len(q.service.of("Shown", "11")) == 2, 30))
+        stands = q.comes() and q.d.pid() != first
+        time.sleep(0.8)
+        q.press("question-answer")
+        answered = bool(wait_for(lambda: len(q.service.of("Answer", "11")) == 1, 5))
+        check("questions.stands-again-with-the-next-program", came and shown and again and stands and answered,
+              {"came": came, "shown": shown, "shown again after s": round(q.service.of("Shown", "11")[-1][1] - ended, 1) if again else None, "stands": stands, "answered": answered})
     finally:
         if failures:
             print(q.d.text()[-3000:], flush=True)
