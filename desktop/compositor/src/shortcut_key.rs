@@ -18,7 +18,7 @@ use std::{
     io::{self, Read, Write},
     os::{
         fd::{AsRawFd, FromRawFd, OwnedFd},
-        unix::fs::OpenOptionsExt,
+        unix::fs::{MetadataExt, OpenOptionsExt},
     },
     path::{Path, PathBuf},
     thread,
@@ -47,15 +47,25 @@ pub enum ShortcutKey {
     Control,
 }
 
+type Object = serde_json::Map<String, serde_json::Value>;
+
+/// Which file was read: its number and its time. One that is written anew is another.
+pub type FileId = (u64, i64, i64);
+
 /// The object in `file`. None: there is no file. Err: it cannot be taken.
-pub fn object(file: &Path) -> Result<Option<serde_json::Map<String, serde_json::Value>>, ()> {
+pub fn object(file: &Path) -> Result<Option<Object>, ()> {
+    Ok(object_and_id(file)?.map(|(said, _)| said))
+}
+
+fn object_and_id(file: &Path) -> Result<Option<(Object, FileId)>, ()> {
     // No link is followed, and a pipe is opened without waiting for a writer.
     let open = match File::options().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(file) {
         Ok(open) => open,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(_) => return Err(()),
     };
-    if !open.metadata().map_err(drop)?.is_file() {
+    let about = open.metadata().map_err(drop)?;
+    if !about.is_file() {
         return Err(());
     }
     let mut text = Vec::new();
@@ -63,7 +73,8 @@ pub fn object(file: &Path) -> Result<Option<serde_json::Map<String, serde_json::
     if text.len() as u64 > FILE_MOST {
         return Err(());
     }
-    serde_json::from_slice(&text).map(Some).map_err(drop)
+    let said = serde_json::from_slice(&text).map_err(drop)?;
+    Ok(Some((said, (about.ino(), about.mtime(), about.mtime_nsec()))))
 }
 
 #[derive(Debug, PartialEq)]
@@ -71,19 +82,20 @@ struct Chosen {
     key: ShortcutKey,
     /// None: it is no list, and the last one stays.
     methods: Option<Vec<Way>>,
-    is_forgetting: bool,
+    /// It asks to forget what the methods learned.
+    forgets: Option<FileId>,
 }
 
 const FORGETTING: &str = "isForgettingWords";
 
 /// What `file` says. None: it cannot be taken, and what was understood before stays.
 fn chosen(file: &Path) -> Option<Chosen> {
-    let file = object(file).ok()?.unwrap_or_default();
+    let (file, id) = object_and_id(file).ok()?.unwrap_or_default();
     let key = match file.get("shortcutKey").and_then(serde_json::Value::as_str) {
         Some("control") => ShortcutKey::Control,
         _ => ShortcutKey::Command,
     };
-    Some(Chosen { key, methods: Way::listed(file.get("methods")), is_forgetting: file.get(FORGETTING) == Some(&true.into()) })
+    Some(Chosen { key, methods: Way::listed(file.get("methods")), forgets: (file.get(FORGETTING) == Some(&true.into())).then_some(id) })
 }
 
 /// The methods have forgotten what they learned, and the file asks for it no more. The folder is locked
@@ -167,7 +179,7 @@ pub fn start(state: &mut Comp, folder: Option<OsString>, wait: Duration, devices
     state
         .handle
         .insert_source(told, move |event, _, state| {
-            let Event::Msg(Chosen { key, methods, is_forgetting }) = event else { return };
+            let Event::Msg(Chosen { key, methods, forgets }) = event else { return };
             if key != state.shortcut_key {
                 state.shortcut_key = key;
                 tracing::info!("the key for shortcuts: {key:?}");
@@ -176,9 +188,9 @@ pub fn start(state: &mut Comp, folder: Option<OsString>, wait: Duration, devices
             if let Some(methods) = methods {
                 state.typing_lists(methods);
             }
-            if is_forgetting {
+            if let Some(id) = forgets {
                 let folder = ours.clone();
-                state.typing_unlearns(move || {
+                state.typing_unlearns(id, move || {
                     if let Err(e) = has_forgotten(&folder) {
                         tracing::warn!("{NAME} still asks to forget the learned words: {e}");
                     }
@@ -280,7 +292,7 @@ mod tests {
     #[test]
     fn the_file_says_the_key() {
         let file = std::env::temp_dir().join(format!("rouge-shortcut-key-{}", std::process::id()));
-        let says = |key, methods| Some(Chosen { key, methods, is_forgetting: false });
+        let says = |key, methods| Some(Chosen { key, methods, forgets: None });
         let (none, korean) = (|| Some(vec![]), || Some(vec![Way::Typing(crate::typing::Method::Korean)]));
         for (text, said) in [
             (r#"{"shortcutKey":"control"}"#, says(ShortcutKey::Control, none())),
@@ -294,7 +306,6 @@ mod tests {
             // No list: the last one stays, and the key is the file's.
             (r#"{"shortcutKey":"control","methods":{"typing":"korean"}}"#, says(ShortcutKey::Control, None)),
             (r#"{"isForgettingWords":"true"}"#, says(ShortcutKey::Command, none())),
-            (r#"{"isForgettingWords":true}"#, Some(Chosen { key: ShortcutKey::Command, methods: none(), is_forgetting: true })),
             ("{", None),
             ("[]", None),
         ] {
@@ -309,6 +320,17 @@ mod tests {
             Way::Typing(_) => ("", "", "a method"),
         }).collect();
         assert_eq!(names, [("ch", "fr", "French (Switzerland)"), ("", "", "a method"), ("fr", "", "French"), ("ch", "", "German (Switzerland)")]);
+        // One that asks to forget is known when it is read again, and is another once it is written anew.
+        let asks = || chosen(&file).unwrap().forgets;
+        let new = file.with_extension("new");
+        let mut last = None;
+        for _ in 0..2 {
+            std::fs::write(&new, r#"{"isForgettingWords":true}"#).unwrap();
+            std::fs::rename(&new, &file).unwrap();
+            assert!(asks().is_some() && asks() != last);
+            last = asks();
+            assert_eq!(asks(), last);
+        }
         std::fs::remove_file(&file).unwrap();
         assert_eq!(chosen(&file), says(ShortcutKey::Command, none()));
     }

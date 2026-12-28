@@ -2,6 +2,7 @@
 and the list in src/shortcut_key.rs): Control-Space and the key 한/영 are the desktop's only for a person who has
 a choice. fcitx5 (test/engine-stand-in.py in its place) runs for as long as there is one and the session is in
 front, so that nothing of a person who is away runs beside the next one's."""
+import fcntl
 import json
 import os
 import shutil
@@ -400,6 +401,19 @@ def step(hc, renderer, target, work):
             word = types(A)
             say("A" in r[0] and r[1:] in ([], [["b"]]) and not runs_meanwhile and now["on"] and word == ["[A]"],
                 f"{what}the word is finished, what is typed is written as it is until it runs again, with the same method: {r}, then {word}")
+
+        # The file is read again before it is written anew: that is no second request.
+        starts, folder = method()["starts"], os.open(config, os.O_RDONLY)
+        fcntl.flock(folder, fcntl.LOCK_EX)  # (Nobody writes the file meanwhile.)
+        file_says(**said, isForgettingWords=True)
+        runs = hc.wait_for(lambda: method()["starts"] == starts + 1 and is_ready(), 5, 0.01)
+        with open(os.path.join(config, "another"), "w"):
+            pass
+        is_twice, asks = hc.wait_for(lambda: method()["starts"] != starts + 1, 1, 0.01), "isForgettingWords" in file_has()
+        os.close(folder)
+        done = hc.wait_for(lambda: file_has() == said, 5, 0.01)
+        say(bool(runs and asks and done) and not is_twice and method()["starts"] == starts + 1,
+            f"a file that asks to forget is read again before that is taken out of it, and is no second request: {[bool(runs), asks, bool(done)]}, {method()['starts'] - starts} start")
 
         # What is no list changes none.
         file_says(methods={"typing": "korean"}, shortcutKey="control")
