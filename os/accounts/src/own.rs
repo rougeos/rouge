@@ -675,7 +675,8 @@ pub(crate) fn account_for_tests(area: &Path, user: &str, size: u64, password: &s
     let area = Area::open(area)?;
     let key = area.key()?;
     let _ = SVC.set(Svc { area, disk: Disk { home: PathBuf::from(folder::IMAGES) }, key, snap: Snapshot::default() });
-    steps::create(&ctx(), &NewAccount { user, uid: 1000, real_name: user, admin: true, language: None, layout: None, variant: None, size,
+    // Not 1000 or 1001: a build runner's own.
+    steps::create(&ctx(), &NewAccount { user, uid: crate::record::UID_MAX - 1, real_name: user, admin: true, language: None, layout: None, variant: None, size,
                                         password: password.as_bytes() }).map(drop)
 }
 

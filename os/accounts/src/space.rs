@@ -6644,7 +6644,6 @@ mod root {
         assert!(!opened("md").has_failed());
         folder::close("md").unwrap();
         // The third allocation of a sign-in is the top-up's.
-        sh(&format!("true"));
         FAIL_ALLOC.set(3);
         sign_in("md", &vk).unwrap();
         assert_eq!(FAIL_ALLOC.get(), 0, "the top-up allocated nothing");
