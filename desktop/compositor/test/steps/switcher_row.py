@@ -180,7 +180,11 @@ def step(hc, renderer, target, work):
             key(GRAVE)
             key(META, "release")
             time.sleep(0.1)
-            # The window that stays is the one sent behind.
+            # The keyboard to another app, and then the window that stays of this one is the one sent behind.
+            key(META, "press")
+            key(TAB)
+            key(META, "release")
+            time.sleep(0.1)
             many("unmap")
             time.sleep(0.2)
             key(META, "press")
