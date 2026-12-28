@@ -96,6 +96,9 @@ GROUPS = {
         # that was only near is not remembered, and Bluetooth works without the
         # machine area. Three starts, 81 s in run 51381556377.
         "BT1",
+        # BT4 (T2246): a person's session and BlueZ: one start, with a
+        # session, 84 s in run 52201283471.
+        "BT4",
         # NW1 to NW3 (T897): a cable works by itself from the first start, a Wi-Fi
         # network joined once is joined again after a restart with nobody signed
         # in, and the cable works without the machine area. Three starts, 75 s in
