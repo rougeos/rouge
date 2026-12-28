@@ -13,12 +13,14 @@
 // was at stays in view: the keyboard's item if it was, else the first one shown.
 //
 // The selection is the list's and the table's (selection.ts), with lines of several items.
+// A selected item shows one shape behind its icon and another behind its name (owner, T775), so that
+// the icon keeps its ink; the name's is as tall as a row of a list.
 //
 // A name too long for its two lines is cut in its middle, so that its end stays, and is shown whole
 // in a tooltip. A picture has the corner and the hairline of the table's (owner, T642).
 //
-// Open until the owner has chosen, each with a compare entry: the icons' size (`iconSize`) and how a
-// selected item looks (`selectedLook`).
+// A press on the empty ground between and after the items clears the selection, unless Shift or
+// Command is held, and gives the grid the focus.
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { t, useLocale, type Text } from "@rouge-kit/intl";
@@ -31,7 +33,7 @@ import { useForced, type ForcedState } from "./preview.tsx";
 import { Row } from "./row.tsx";
 import { useMetrics, wrappingLabelStyle } from "./scale.ts";
 import { GRID_KEYS, useSelectable } from "./selectable.ts";
-import { rowInk, selectionFamily, selectionShowsFocus, useFocusPreview, useSelectionLook, type SelectionLook } from "./selection-look.ts";
+import { selectionFamily, selectionShowsFocus, useFocusPreview, useSelectionLook, type SelectionLook } from "./selection-look.ts";
 import type { SelectionMode } from "./selection.ts";
 
 //
@@ -40,17 +42,13 @@ import type { SelectionMode } from "./selection.ts";
 
 export type IconGridSize = 48 | 64 | 96;
 
-/** `item`: one shape behind the icon and the name. `parts`: one behind the icon and one behind the
- *  name, as the Finder's. */
-export type IconGridSelectedLook = "item" | "parts";
-
 type Tone = "primary" | "secondary" | "accent";
 type Place = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23;
 
 const SELS = ["rest", "off", "f", "a", "t"] as const;
 type Sel = (typeof SELS)[number];
 
-const INKS = ["secondary", "primary", "accent", "contrast", "tint"] as const;
+const INKS = ["secondary", "primary", "accent"] as const;
 type Ink = (typeof INKS)[number];
 
 /** One item in its line. */
@@ -128,8 +126,6 @@ export interface IconGridProps<T> {
   readonly defaultSelected?: readonly string[];
   /** As the table's. */
   readonly look?: SelectionLook;
-  /** For the canvas's compare entry only, until the owner has chosen. */
-  readonly selectedLook?: IconGridSelectedLook;
   /** Shown when there are no items. */
   readonly emptyText?: Text;
   /** As the table's: the grid takes the keyboard focus as it appears. */
@@ -144,7 +140,8 @@ export interface IconGridProps<T> {
   readonly className?: string;
   readonly testID?: string;
   readonly onSelectionChange?: (keys: string[]) => void;
-  /** An item was pressed twice: open it. */
+  /** An item was pressed twice, or asked to open by assistive technology, which is offered that
+   *  when this is given as the grid appears. Return is the window's, as in the table. */
   readonly onOpen?: (keys: string[]) => void;
   /** A key the grid takes while it has the focus, before the grid acts on it; return true to say
    *  the app used it. */
@@ -231,24 +228,7 @@ const Item = tiwi(Column)`
   text-primary
 
   ${{
-    sel: {
-      rest: "",
-      off: "text-tertiary",
-      f: `
-        bg-fill-3
-        inactive:bg-fill-2
-      `,
-      a: `
-        bg-accent
-        text-accent-ink
-        inactive:bg-fill-2
-        inactive:text-primary
-      `,
-      t: `
-        bg-accent-tint
-        inactive:bg-fill-2
-      `,
-    },
+    faded: "opacity-disabled",
   }}
 `;
 
@@ -277,14 +257,6 @@ const IconBox = tiwi(Column)`
       secondary: "text-secondary",
       primary: "text-primary",
       accent: "text-accent",
-      contrast: `
-        text-accent-ink
-        inactive:text-secondary
-      `,
-      tint: `
-        text-primary
-        inactive:text-secondary
-      `,
     },
   }}
 `;
@@ -312,10 +284,6 @@ const IconBack = tiwi.view`
 
 const Glyph = tiwi.icon`
   shrink-0
-
-  ${{
-    faded: "opacity-50",
-  }}
 `;
 
 // The box is the largest it may be: the core gives it each picture's own shape (docs/lists.md),
@@ -341,7 +309,6 @@ const Picture = tiwi(Image)`
         h-24
       `,
     },
-    faded: "opacity-50",
   }}
 `;
 
@@ -387,7 +354,7 @@ const EmptyLayout = tiwi(Column)`
 `;
 
 const Empty = tiwi.text`
-  text-tertiary
+  text-secondary
 `;
 
 //
@@ -397,7 +364,7 @@ const Empty = tiwi.text`
 export function IconGrid<T>(props: IconGridProps<T>) {
   const {
     label, items, itemKey, title, icon, isIconFilled = false, iconTone, picture, isDisabled, iconSize = 64, selectionMode = "multiple",
-    selected, defaultSelected, look: ownLook = "accent", selectedLook = "item", emptyText = t`No Items`, shouldAutoFocus, reveal, contentKey,
+    selected, defaultSelected, look: ownLook = "accent", emptyText = t`No Items`, shouldAutoFocus, reveal, contentKey,
     forceState, className, testID = "grid", onSelectionChange, onOpen, onKeyDown, onItemsInView,
   } = props;
   const forced = useForced(forceState);
@@ -504,18 +471,15 @@ export function IconGrid<T>(props: IconGridProps<T>) {
   const cache = useRef(new Map<string, { sources: readonly unknown[]; line: Line }>());
   const lines = useMemo<Line[]>(() => {
     const next = new Map<string, { sources: readonly unknown[]; line: Line }>();
-    const ink = rowInk(family);
     const out = Array.from({ length: Math.ceil(items.length / columns) }, (_, l) => {
       const key = `l${l}`;
       const cells = items.slice(l * columns, (l + 1) * columns).map((item, i): Cell & { item: T } => {
         const k = order[l * columns + i]!;
         const isSelected = s.state.selected.has(k);
-        const tone = iconTone?.(item) ?? "secondary";
         return {
           item, key: k, title: title(item), icon: icon(item), picture: pictures?.[l * columns + i] ?? null, isSelected,
           sel: disabled.has(k) ? "off" : isSelected ? family : "rest",
-          // In parts, the icon stands on a neutral shape whatever the look, so it keeps its ink.
-          ink: !isSelected || ink === "none" || selectedLook === "parts" ? tone : ink === "contrast" ? "contrast" : "tint",
+          ink: iconTone?.(item) ?? "secondary",
           isCursor: s.state.cursor === k && !(isSelected && selectionShowsFocus(look)),
         };
       });
@@ -533,7 +497,7 @@ export function IconGrid<T>(props: IconGridProps<T>) {
           Object.assign(fields, {
             [`k${i}`]: c.key, [`t${i}`]: c.title, [`g${i}`]: c.icon, [`i${i}`]: c.ink, [`m${i}`]: c.picture,
             [`s${i}`]: c.sel, [`o${i}`]: c.isSelected, [`c${i}`]: c.isCursor,
-            // A disabled item's icon or picture fades with its name.
+            // A disabled item fades whole, as a list's row does.
             [`f${i}`]: c.sel === "off",
           });
         }
@@ -544,13 +508,12 @@ export function IconGrid<T>(props: IconGridProps<T>) {
     });
     cache.current = next;
     return out;
-  }, [items, order, columns, s.state.selected, s.state.cursor, disabled, family, look, selectedLook, title, icon, iconTone, pictures]);
+  }, [items, order, columns, s.state.selected, s.state.cursor, disabled, family, look, title, icon, iconTone, pictures]);
 
   const text = { size: m.text, lh: m.line };
   // Selected or not, so that a selection moves nothing.
   const namePadding = wrappingLabelStyle(m);
   const box = { w: iconSize, h: iconSize };
-  const isInParts = selectedLook === "parts";
 
   return (
     <Frame
@@ -570,7 +533,7 @@ export function IconGrid<T>(props: IconGridProps<T>) {
       onBlur={() => s.setFocused(false)}
     >
       <Across role="none"><FitCount width={WIDTHS[iconSize]} onChange={setFitting} /></Across>
-      <Body ref={s.bodyRef} measure role="none">
+      <Body ref={s.bodyRef} measure role="none" focusable={false} onPress={(e: PressEvent) => s.pressEmpty({ shift: e.shift, cmd: e.cmd, alt: e.alt })}>
         {items.length === 0 ? (
           <EmptyLayout role="none"><Empty testID={`${testID}-empty`}>{emptyText}</Empty></EmptyLayout>
         ) : fitting === undefined ? undefined : (
@@ -592,9 +555,11 @@ export function IconGrid<T>(props: IconGridProps<T>) {
                           role="gridcell"
                           aria-label={r[`t${i}`]}
                           aria-selected={r[`o${i}`]}
+                          aria-disabled={r[`f${i}`]}
                           testID={`${testID}-${r[`k${i}`]}`}
                           focusable={false}
-                          $sel={isInParts ? "rest" : r[`s${i}`].is(...SELS)}
+                          pressSelects
+                          $faded={r[`f${i}`]}
                           style={{ w: WIDTHS[iconSize] }}
                           onPress={(e: PressEvent) => {
                             const key = String(r[`k${i}`]);
@@ -604,14 +569,19 @@ export function IconGrid<T>(props: IconGridProps<T>) {
                               open.current?.([key]);
                             }
                           }}
+                          accessibleActions={onOpen ? [{ name: t`Open`, onInvoke: () => {
+                            const key = String(r[`k${i}`]);
+                            s.live.current(key, { shift: false, cmd: false, alt: false });
+                            open.current?.([key]);
+                          } }] : undefined}
                         >
                           <Cursor role="none" $cur={r[`c${i}`]} />
                           <IconBox role="none" $ink={r[`i${i}`].is(...INKS)} style={box}>
-                            {isInParts ? <IconBack role="none" $sel={r[`s${i}`].is(...SELS)} /> : undefined}
-                            {when(r[`m${i}`].not(), <Glyph glyph={r[`g${i}`]} filled={isIconFilled} stroke={1.25} style={box} $faded={r[`f${i}`]} />)}
-                            {when(r[`m${i}`], <Picture source={{ pixels: r[`m${i}`] }} $size={`${iconSize}`} $faded={r[`f${i}`]} testID={`${testID}-${r[`k${i}`]}-picture`} isDecorative />)}
+                            <IconBack role="none" $sel={r[`s${i}`].is(...SELS)} />
+                            {when(r[`m${i}`].not(), <Glyph glyph={r[`g${i}`]} filled={isIconFilled} stroke={1.25} style={box} />)}
+                            {when(r[`m${i}`], <Picture source={{ pixels: r[`m${i}`] }} $size={`${iconSize}`} testID={`${testID}-${r[`k${i}`]}-picture`} isDecorative />)}
                           </IconBox>
-                          <NameBox role="none" $sel={isInParts ? r[`s${i}`].is(...SELS) : "rest"} style={namePadding}>
+                          <NameBox role="none" $sel={r[`s${i}`].is(...SELS)} style={namePadding}>
                             <Name style={text}>{r[`t${i}`]}</Name>
                           </NameBox>
                         </Item>

@@ -1,12 +1,12 @@
-// The icon grid (iconGrid.tsx) over made-up files, for the design round of Files' large icon view:
-// one to try, and the choices put to the owner side by side. Every picture is painted in code.
+// The icon grid (iconGrid.tsx) over made-up files:
+// one to try, then a selected item, the icons' sizes and widths. Every picture is painted in code.
 import { useCallback, useMemo, useState, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { decodedImage, type DecodedImage } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { appWindow, file, fileImage, fileMusic, fileSpreadsheet, fileText, folder, type Icon as IconData } from "@rouge-kit/icons";
 import { Column } from "./column.tsx";
-import { IconGrid, type IconGridSelectedLook, type IconGridSize } from "./iconGrid.tsx";
+import { IconGrid, type IconGridSize } from "./iconGrid.tsx";
 import { Preview, type ForcedState } from "./preview.tsx";
 import { Row } from "./row.tsx";
 import { SegmentedControl } from "./segmentedControl.tsx";
@@ -76,15 +76,7 @@ const MANY: readonly FileItem[] = Array.from({ length: 12_000 }, (_, i) => {
 });
 
 const SIZES = [{ value: "48", label: "48" }, { value: "64", label: "64" }, { value: "96", label: "96" }] as const;
-const SELECTED = [{ value: "item", label: "Whole Item" }, { value: "parts", label: "Icon and Name" }] as const;
 const COUNTS = [{ value: "few", label: "18" }, { value: "many", label: "12,000" }] as const;
-
-const LOOK_CASES = [
-  { selectedLook: "item", isFocused: true, caption: "The Whole Item, with the Focus" },
-  { selectedLook: "parts", isFocused: true, caption: "The Icon and the Name, with the Focus" },
-  { selectedLook: "item", isFocused: false, caption: "The Whole Item, without the Focus" },
-  { selectedLook: "parts", isFocused: false, caption: "The Icon and the Name, without the Focus" },
-] as const;
 
 //
 // Props.
@@ -93,7 +85,6 @@ const LOOK_CASES = [
 interface FileGridProps {
   readonly items?: readonly FileItem[];
   readonly iconSize?: IconGridSize;
-  readonly selectedLook?: IconGridSelectedLook;
   readonly defaultSelected?: readonly string[];
   readonly forceState?: readonly ForcedState[];
   readonly testID: string;
@@ -185,7 +176,7 @@ const toneOf = (f: FileItem) => f.tone;
 const isArriving = (f: FileItem) => !!f.isArriving;
 
 const FileGrid: FC<FileGridProps> = props => {
-  const { items = FILES, iconSize, selectedLook, defaultSelected, forceState, testID, onSelectionChange, onOpen, onItemsInView } = props;
+  const { items = FILES, iconSize, defaultSelected, forceState, testID, onSelectionChange, onOpen, onItemsInView } = props;
   const pictures = usePictures();
   const picture = useCallback((f: FileItem) => (f.scene ? pictures.get(f.scene) : undefined), [pictures]);
 
@@ -201,7 +192,6 @@ const FileGrid: FC<FileGridProps> = props => {
       picture={picture}
       isDisabled={isArriving}
       iconSize={iconSize}
-      selectedLook={selectedLook}
       defaultSelected={defaultSelected}
       forceState={forceState}
       testID={testID}
@@ -214,7 +204,6 @@ const FileGrid: FC<FileGridProps> = props => {
 
 const Trial: FC = () => {
   const [size, setSize] = useState<(typeof SIZES)[number]["value"]>("64");
-  const [selectedLook, setSelectedLook] = useState<IconGridSelectedLook>("item");
   const [count, setCount] = useState<(typeof COUNTS)[number]["value"]>("few");
   const [selection, setSelection] = useState<readonly string[]>([]);
   const [opened, setOpened] = useState<string | undefined>(undefined);
@@ -224,15 +213,13 @@ const Trial: FC = () => {
     <Screen>
       <Choices role="none">
         <Choice role="none"><Caption>Icon Size</Caption><SegmentedControl label="Icon Size" options={[...SIZES]} value={size} size="small" testID="ig-size" onChange={setSize} /></Choice>
-        <Choice role="none"><Caption>Selection Behind</Caption><SegmentedControl label="Selection Behind" options={[...SELECTED]} value={selectedLook} size="small" testID="ig-selected" onChange={setSelectedLook} /></Choice>
         <Choice role="none"><Caption>Files</Caption><SegmentedControl label="Files" options={[...COUNTS]} value={count} size="small" testID="ig-count" onChange={setCount} /></Choice>
       </Choices>
       <FileGrid
-        // The icons' size and the selection's shape are fixed for a grid's life.
-        key={`${size}-${selectedLook}`}
+        // The icons' size is fixed for a grid's life.
+        key={size}
         items={count === "few" ? FILES : MANY}
         iconSize={Number(size) as IconGridSize}
-        selectedLook={selectedLook}
         testID="ig"
         onSelectionChange={setSelection}
         onOpen={(keys) => setOpened(keys[0])}
@@ -249,14 +236,14 @@ const Trial: FC = () => {
 
 export const Grid = entry("Icon grid", () => <Trial />, { group: "Components/Icon Grid", size: [900, 640], padding: 0 });
 
-export const SelectedLooks = entry("Icon grid: a selected item (compare)", () => (
+export const Selected = entry("Icon grid: a selected item", () => (
   <Preview>
     <Cases role="none">
-      {LOOK_CASES.map((c) => (
-        <Labeled key={c.caption} role="none">
-          <Caption>{c.caption}</Caption>
+      {([true, false] as const).map((isFocused) => (
+        <Labeled key={String(isFocused)} role="none">
+          <Caption>{isFocused ? "With the Focus" : "Without the Focus"}</Caption>
           <Pane role="none" style={{ w: 590, h: 430 }}>
-            <FileGrid items={FILES.slice(3)} selectedLook={c.selectedLook} defaultSelected={["archive", "lighthouse", "scan", "figures"]} forceState={c.isFocused ? ["focus"] : undefined} testID={`igl-${c.selectedLook}-${c.isFocused ? "focused" : "unfocused"}`} />
+            <FileGrid items={FILES.slice(3)} defaultSelected={["archive", "lighthouse", "scan", "figures"]} forceState={isFocused ? ["focus"] : undefined} testID={`igl-${isFocused ? "focused" : "unfocused"}`} />
           </Pane>
         </Labeled>
       ))}
@@ -264,7 +251,7 @@ export const SelectedLooks = entry("Icon grid: a selected item (compare)", () =>
   </Preview>
 ), { group: "Components/Icon Grid", size: "content" });
 
-export const Sizes = entry("Icon grid: sizes (compare)", () => (
+export const Sizes = entry("Icon grid: sizes", () => (
   <Cases role="none">
     {([48, 64, 96] as const).map((iconSize) => (
       <Labeled key={iconSize} role="none">
