@@ -4,7 +4,6 @@ import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { Icon } from "@rouge-kit/components";
 import { DOCUMENT_DRAWINGS, type DocumentKind } from "./document-drawings.ts";
-import type { Accent } from "./folder-choices.ts";
 
 //
 // Props.
@@ -13,8 +12,8 @@ import type { Accent } from "./folder-choices.ts";
 interface DocumentPictureProps {
   readonly kind: DocumentKind;
   readonly size: 16 | 96;
-  /** The selection it is on; none without it. */
-  readonly ground: Accent | "none";
+  /** On a selected row, the ink that reads on the accent. */
+  readonly ink: "rest" | "dark" | "light";
 }
 
 //
@@ -23,10 +22,10 @@ interface DocumentPictureProps {
 
 const Ink = tiwi.view`
   ${{
-    ground: {
-      none: `text-secondary`,
-      yellow: `text-accent-ink`,
-      blue: `text-white`,
+    ink: {
+      rest: `text-secondary`,
+      dark: `text-[#1a1a1a]`,
+      light: `text-white`,
     },
   }}
 `;
@@ -36,7 +35,7 @@ const Ink = tiwi.view`
 //
 
 export const DocumentPicture: FC<DocumentPictureProps> = props => {
-  const { kind, size, ground } = props;
+  const { kind, size, ink } = props;
   const drawings = DOCUMENT_DRAWINGS[kind];
-  return <Ink role="none" $ground={ground}><Icon icon={size === 16 ? drawings.small : drawings.large} size={size} isFilled /></Ink>;
+  return <Ink role="none" $ink={ink}><Icon icon={size === 16 ? drawings.small : drawings.large} size={size} isFilled /></Ink>;
 };

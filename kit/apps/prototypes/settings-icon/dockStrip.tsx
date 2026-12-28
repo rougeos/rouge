@@ -3,6 +3,9 @@ import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { METRICS } from "../dock/dock-geometry.ts";
 import { DockPicture } from "../dock/dockPicture.tsx";
+import { ACCENTS } from "../folder-icons/folder-choices.ts";
+import type { FolderKind } from "../folder-icons/folder-drawing.ts";
+import { FolderPicture } from "../folder-icons/folderPicture.tsx";
 import { WallpaperField } from "../materials/wallpaperField.tsx";
 import { STRENGTH, WALLPAPERS, chromeStyle, windowSample, type WallpaperId } from "../materials/wallpaper-tint.ts";
 
@@ -23,8 +26,8 @@ interface DockStripProps {
   readonly wallpaper: WallpaperId;
   /** The apps' pictures, in their order. */
   readonly apps: readonly string[];
-  /** The folders' pictures, after the separator; none, and there is no separator. */
-  readonly folders: readonly string[];
+  /** The folders after the separator; none, and there is no separator. */
+  readonly folders: readonly FolderKind[];
 }
 
 //
@@ -71,8 +74,8 @@ export const DockStrip: FC<DockStripProps> = props => {
           <view key={path} role="none" style={{ abs: [M.inset + i * STEP, M.inset], w: M.tile, h: M.tile }}><DockPicture path={path} tile={M.tile} /></view>
         ))}
         {folders.length ? <Separator role="none" style={{ abs: [line, M.inset + 4], w: 1, h: M.tile - 8 }} /> : null}
-        {folders.map((path, i) => (
-          <view key={path} role="none" style={{ abs: [line + 1 + M.gap + i * STEP, M.inset], w: M.tile, h: M.tile }}><DockPicture path={path} tile={M.tile} /></view>
+        {folders.map((kind, i) => (
+          <view key={kind} role="none" style={{ abs: [line + 1 + M.gap + i * STEP, M.inset], w: M.tile, h: M.tile }}><FolderPicture kind={kind} mark="pressed" accent={ACCENTS.yellow.l} size={M.tile} /></view>
         ))}
       </Bar>
     </Field>

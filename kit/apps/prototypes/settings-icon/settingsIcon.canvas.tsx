@@ -5,7 +5,7 @@ import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { Column, Row } from "@rouge-kit/components";
 import { APPS, KEPT } from "../dock/dock-apps.ts";
-import { folderPicture } from "../folder-icons/folder-choices.ts";
+import type { FolderKind } from "../folder-icons/folder-drawing.ts";
 import { WALLPAPER_IDS } from "../materials/wallpaper-tint.ts";
 import { ContrastTable } from "./contrastTable.tsx";
 import { DockStrip } from "./dockStrip.tsx";
@@ -21,7 +21,7 @@ const PAGE = { group: "Prototypes/Settings icon", size: [1388, 704] as [number, 
 const CHOICES = OPTION_IDS.map(id => OPTIONS[id]);
 /** Today's, the options, and Files' blue at the end: what they are measured against. */
 const COMPARED = [TODAY, ...CHOICES, FILES];
-const FOLDERS = [folderPicture("front-tab", "plain"), folderPicture("front-tab", "downloads")];
+const FOLDERS: readonly FolderKind[] = ["plain", "downloads"];
 
 //
 // Props.

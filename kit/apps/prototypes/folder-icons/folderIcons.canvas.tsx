@@ -1,10 +1,13 @@
-// The folder's icon (T1907), for the owner to choose: a page for each look, all with the dock's
-// row over every wallpaper, Files' list and grid, and every size. Made-up names.
+// The folder's icon (T1907), for the owner to choose: a page for each way to mark Documents, Downloads
+// and Projects, with the dock's row over every wallpaper, Files' list and large icons, and every size;
+// then the height beside the app icons, every accent, and a download's bar. Made-up names.
 import type { FC } from "react";
 import { entry, knob, useKnobs } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { Column, Row } from "@rouge-kit/components";
-import type { Accent, Look } from "./folder-choices.ts";
+import { ACCENTS, ACCENT_IDS, type AccentId } from "./folder-choices.ts";
+import type { MarkLook } from "./folder-drawing.ts";
+import { FolderAccents } from "./folderAccents.tsx";
 import { FolderBars } from "./folderBars.tsx";
 import { FolderDocks } from "./folderDocks.tsx";
 import { FolderFiles } from "./folderFiles.tsx";
@@ -14,14 +17,14 @@ import { FolderSizes } from "./folderSizes.tsx";
 // Constants.
 //
 
-const PAGE = { group: "Prototypes/Folder icons", size: [1388, 704] as [number, number], padding: 0 };
+const PAGE = { group: "Prototypes/Folder icons", size: [1404, 704] as [number, number], padding: 0 };
 
 //
 // Props.
 //
 
 interface FolderIconsProps {
-  readonly look: Look;
+  readonly mark: MarkLook;
 }
 
 //
@@ -40,39 +43,54 @@ const Below = tiwi(Row)`
 `;
 
 //
+// Functions.
+//
+
+const useAccent = () => ACCENTS[useKnobs({ accent: knob<AccentId>("yellow", ACCENT_IDS) }).accent];
+const useMark = () => useKnobs({ mark: knob<MarkLook>("pressed", ["pressed", "cut", "corner"]) }).mark;
+
+//
 // Component.
 //
 
 const FolderIcons: FC<FolderIconsProps> = props => {
-  const { look } = props;
-  const { accent } = useKnobs({ accent: knob<Accent>("yellow", ["yellow", "blue"]) });
-
+  const { mark } = props;
+  const accent = useAccent();
   return (
     <Page>
-      <FolderDocks look={look} />
+      <FolderDocks mark={mark} accent={accent.l} />
       <Below>
-        <FolderFiles look={look} accent={accent} />
-        <FolderSizes look={look} />
+        <FolderFiles mark={mark} accent={accent} />
+        <FolderSizes mark={mark} accent={accent.l} />
       </Below>
     </Page>
   );
 };
 
+const Height: FC = () => {
+  const accent = useAccent();
+  return <Page><FolderSizes mark={useMark()} accent={accent.l} hasFormer /></Page>;
+};
+
+const Accents: FC = () => <Page><FolderAccents mark={useMark()} /></Page>;
+
 const DownloadBar: FC = () => {
-  const { look } = useKnobs({ look: knob<Look>("front-tab", ["front-tab", "front-tab-green", "pocket"]) });
-  return <Page><FolderBars look={look} /></Page>;
+  const accent = useAccent();
+  return <Page><FolderBars mark={useMark()} accent={accent.l} /></Page>;
 };
 
 //
 // Entries.
 //
 
-export const FrontTab = entry("Folder icons: 1 Front tab", () => <FolderIcons look="front-tab" />, PAGE);
+export const Pressed = entry("Folder icons: 1 Pressed in", () => <FolderIcons mark="pressed" />, PAGE);
 
-export const FrontTabColors = entry("Folder icons: 1 Front tab, a color for each kind", () => <FolderIcons look="front-tab-colors" />, PAGE);
+export const Cut = entry("Folder icons: 2 Cut out", () => <FolderIcons mark="cut" />, PAGE);
 
-export const FrontTabGreen = entry("Folder icons: 1 Front tab, green", () => <FolderIcons look="front-tab-green" />, PAGE);
+export const Corner = entry("Folder icons: 3 Small, in the corner", () => <FolderIcons mark="corner" />, PAGE);
 
-export const Pocket = entry("Folder icons: 2 Pocket", () => <FolderIcons look="pocket" />, PAGE);
+export const Download = entry("Folder icons: a download under way", () => <DownloadBar />, { ...PAGE, size: [1304, 312] });
 
-export const Download = entry("Folder icons: a download under way", () => <DownloadBar />, { ...PAGE, size: [1120, 592] });
+export const Heights = entry("Folder icons: the height beside app icons", () => <Height />, { ...PAGE, size: [872, 388] });
+
+export const EveryAccent = entry("Folder icons: every accent", () => <Accents />, { ...PAGE, size: [1264, 976] });

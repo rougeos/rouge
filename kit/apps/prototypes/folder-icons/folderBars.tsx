@@ -1,5 +1,5 @@
-// The download's bar on the folder (T1907): a line for each look, with today's first, at four points of
-// a download, at both sizes of the dock and large.
+// The download's bar on the folder (T1907): its two places, at five points of a download, at both sizes
+// of the dock and large.
 import type { FC } from "react";
 import { t, type Text } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
@@ -8,18 +8,17 @@ import { METRICS } from "../dock/dock-geometry.ts";
 import type { DockSize } from "../dock/dock-choices.ts";
 import { WallpaperField } from "../materials/wallpaperField.tsx";
 import { STRENGTH, WALLPAPERS, chromeStyle, windowSample, type WallpaperId } from "../materials/wallpaper-tint.ts";
-import { folderPicture, type Look } from "./folder-choices.ts";
-import { FolderProgress, type BarLook } from "./folderProgress.tsx";
+import type { MarkLook } from "./folder-drawing.ts";
+import { FolderPicture } from "./folderPicture.tsx";
+import { FolderProgress, type BarPlace } from "./folderProgress.tsx";
 
 //
 // Constants.
 //
 
-const BARS: readonly { readonly bar: BarLook; readonly name: Text }[] = [
-  { bar: "today", name: t`Today` },
-  { bar: "front", name: t`1 On the front` },
-  { bar: "light", name: t`2 On the front, light` },
-  { bar: "foot", name: t`3 Along the foot` },
+const PLACES: readonly { readonly place: BarPlace; readonly name: Text }[] = [
+  { place: "under", name: t`Bar 1: under the arrow` },
+  { place: "middle", name: t`Bar 2: in the arrow's place` },
 ];
 const SHARES = [0.05, 0.35, 0.62, 0.95] as const;
 /** The wallpaper's room around the dock. */
@@ -31,11 +30,12 @@ const LARGE = 96;
 //
 
 interface FolderBarsProps {
-  readonly look: Look;
+  readonly mark: MarkLook;
+  readonly accent: string;
 }
 
 interface BarDockProps extends FolderBarsProps {
-  readonly bar: BarLook;
+  readonly place: BarPlace;
   readonly wallpaper: WallpaperId;
   readonly size: DockSize;
 }
@@ -80,19 +80,21 @@ const Bar = tiwi.view`
 // Component.
 //
 
+/** Downloads at rest, then with a download at each point. */
 const BarDock: FC<BarDockProps> = props => {
-  const { look, bar, wallpaper, size } = props;
+  const { mark, accent, place, wallpaper, size } = props;
   const { tile, gap, inset, radius } = METRICS[size];
-  const w = 2 * inset + SHARES.length * (tile + gap) - gap, h = tile + 2 * inset;
+  const w = 2 * inset + (SHARES.length + 1) * (tile + gap) - gap, h = tile + 2 * inset;
   const field = [w + 2 * ROOM, h + 2 * ROOM] as const;
   const sample = windowSample(WALLPAPERS[wallpaper], field, "whole", [0, 0, ...field]);
   return (
     <Field style={{ w: field[0], h: field[1] }}>
       <WallpaperField wallpaper={WALLPAPERS[wallpaper]} w={field[0]} h={field[1]} />
       <Bar role="none" style={{ abs: [ROOM, ROOM], w, h, radius, ...chromeStyle("material", sample, STRENGTH.strong) }}>
+        <view role="none" style={{ abs: [inset, inset], w: tile, h: tile }}><FolderPicture kind="downloads" mark={mark} accent={accent} size={tile} /></view>
         {SHARES.map((share, i) => (
-          <view key={share} role="none" style={{ abs: [inset + i * (tile + gap), inset], w: tile, h: tile }}>
-            <FolderProgress picture={folderPicture(look, "downloads")} bar={bar} share={share} tile={tile} />
+          <view key={share} role="none" style={{ abs: [inset + (i + 1) * (tile + gap), inset], w: tile, h: tile }}>
+            <FolderProgress mark={mark} accent={accent} place={place} share={share} tile={tile} />
           </view>
         ))}
       </Bar>
@@ -101,19 +103,19 @@ const BarDock: FC<BarDockProps> = props => {
 };
 
 export const FolderBars: FC<FolderBarsProps> = props => {
-  const { look } = props;
+  const { mark, accent } = props;
   return (
     <Table>
-      {BARS.map(({ bar, name }) => (
-        <Group key={bar}>
+      {PLACES.map(({ place, name }) => (
+        <Group key={place}>
           <Name>{name}</Name>
           <Line>
-            <BarDock look={look} bar={bar} wallpaper="cold" size="regular" />
-            <BarDock look={look} bar={bar} wallpaper="warm" size="regular" />
-            <BarDock look={look} bar={bar} wallpaper="night" size="small" />
+            <BarDock mark={mark} accent={accent} place={place} wallpaper="cold" size="regular" />
+            <BarDock mark={mark} accent={accent} place={place} wallpaper="bright" size="regular" />
+            <BarDock mark={mark} accent={accent} place={place} wallpaper="night" size="small" />
             {[0.35, 0.62].map(share => (
               <view key={share} role="none" style={{ w: LARGE, h: LARGE }}>
-                <FolderProgress picture={folderPicture(look, "downloads")} bar={bar} share={share} tile={LARGE} />
+                <FolderProgress mark={mark} accent={accent} place={place} share={share} tile={LARGE} />
               </view>
             ))}
           </Line>
