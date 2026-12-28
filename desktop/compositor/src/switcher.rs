@@ -263,6 +263,7 @@ impl Comp {
 
     /// Nobody has the keyboard: a menu goes, and nothing that was pressed before opens another.
     fn switcher_takes_keyboard(&mut self) {
+        self.copy_late_noted();
         if let Some((serial, grab)) = self.client_grab.as_ref().and_then(|g| Some((g.serial, g.popup.clone()?))) {
             self.end_menus(serial, grab);
         }
@@ -272,7 +273,7 @@ impl Comp {
         // `keyboard_to_nobody` calls it: the feed goes on naming the app, so that the bar does not
         // change at every tap. What else it would do is done: the press's serials above, and what
         // may be copied and by whom below (pasted.rs).
-        self.copy_holds();
+        self.copy_follows(None);
     }
 
     /// The choice without the apps that have gone, the same one still selected, else the one after.
@@ -377,6 +378,8 @@ impl Comp {
                 }
             }
             (len, front) => {
+                // (Another window of the app may be another client's.)
+                self.copy_late_noted();
                 let to = match front {
                     None => ring[0].clone(),
                     Some(front) if way == 1 => {

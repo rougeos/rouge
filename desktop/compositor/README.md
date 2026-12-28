@@ -2172,9 +2172,10 @@ What a client can and cannot do today:
     screen is locked. It does not end while nobody has the keyboard, as for a moment when a dialog
     closes in which Paste was chosen.
   - **But for one copy made just before switching apps** (T2208). An app pressed less than a second
-    before Command-Tab keeps the right to copy, and no other, though the keyboard has left it: once,
-    for a second at most, and over at once when the person presses a key or a button in another
-    app. So Command-C with Command-Tab at its heels copies, also in an app that is slow about it.
+    before Command-Tab may copy once more, for a second at most, though the keyboard has left it,
+    until the person presses a key or a button in another app. So Command-C with Command-Tab at its
+    heels copies, also in an app that is slow about it. The app that has the keyboard copies
+    meanwhile as ever, and the last copy stands.
   - An empty answer is no error: the descriptor is closed with nothing written. Toolkits keep it for as
     long as the offer is the same one, so the app is offered the copy again just before its next press.
   - The compositor holds the copy (the library gives an app's copy on by itself). The app that made it is
