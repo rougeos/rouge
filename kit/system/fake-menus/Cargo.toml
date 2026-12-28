@@ -1,0 +1,15 @@
+[package]
+name = "kit-system-fake-menus"
+version = "0.0.1"
+description = "rouge-menus with stand-in control groups, and a stand-in app with menus, for the checks only; never shipped"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+rouge-menus = { path = "../menus" }
+kit-system-fake-artwork = { path = "../fake-artwork" }
+futures-lite.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+zbus.workspace = true

@@ -51,16 +51,26 @@ impl Process {
         self.sandboxed_app(group_of).or_else(|| self.app_of_a_unit(group_of, units))
     }
 
-    /// The id of the sandboxed app this process is, if that is certain: it is in the scope of a
-    /// running instance of the app, whose own facts, out of the app's reach, say the same.
+    /// The id of the sandboxed app this process is, if that is certain (`sandbox`).
     pub fn sandboxed_app(&self, group_of: fn(i32) -> Option<String>) -> Option<String> {
+        self.sandbox(group_of).map(|(app, _)| app)
+    }
+
+    /// The sandboxed app this process is, by its id and its running instance, if that is certain: it
+    /// is in the scope of that instance, whose own facts, out of the app's reach, say the same.
+    pub fn sandbox(&self, group_of: fn(i32) -> Option<String>) -> Option<(String, String)> {
         self.known_by(group_of, |group| {
             let (app, instance) = scope(group)?;
             let facts = folder::instance(&instance)?;
             let is_same_app = name_in(&small(facts.info)?).is_some_and(|name| name == app);
             let other: i32 = small(facts.pid)?.trim().parse().ok()?;
-            (is_same_app && group_of(other).as_deref() == Some(group)).then_some(app)
+            (is_same_app && group_of(other).as_deref() == Some(group)).then_some((app, instance))
         })
+    }
+
+    /// The process's number, if it is the account's and still there.
+    pub fn number(&self) -> Option<i32> {
+        self.known(Some)
     }
 
     fn app_of_a_unit(&self, group_of: fn(i32) -> Option<String>, units: &Path) -> Option<String> {
@@ -70,17 +80,22 @@ impl Process {
         })
     }
 
-    /// What `known` reads from the process's control group, if the process is the account's and is
-    /// still there once that is read.
-    fn known_by(&self, group_of: fn(i32) -> Option<String>, known: impl FnOnce(&str) -> Option<String>) -> Option<String> {
+    /// What `known` reads from the process's control group, by the rules of `known`.
+    fn known_by<T>(&self, group_of: fn(i32) -> Option<String>, known: impl FnOnce(&str) -> Option<T>) -> Option<T> {
+        self.known(|pid| known(&group_of(pid)?))
+    }
+
+    /// What `known` reads of the process by its number, if the process is the account's and is still
+    /// there once that is read.
+    fn known<T>(&self, known: impl FnOnce(i32) -> Option<T>) -> Option<T> {
         let process = self.process.as_ref()?;
         if self.user != Some(rustix::process::getuid().as_raw()) {
             return None;
         }
         let pid = pid_of(process)?;
-        let app = known(&group_of(pid)?)?;
+        let told = known(pid)?;
         // Asked last: all that was read of that number was then of this process.
-        (is_running(process) && pid_of(process) == Some(pid)).then_some(app)
+        (is_running(process) && pid_of(process) == Some(pid)).then_some(told)
     }
 }
 
