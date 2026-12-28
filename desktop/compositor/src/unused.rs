@@ -281,6 +281,7 @@ impl Comp {
     }
 
     fn screens_dark(&mut self) {
+        self.switcher_cancel();
         self.undim();
         self.unused.is_off = true;
         tracing::info!("dark");

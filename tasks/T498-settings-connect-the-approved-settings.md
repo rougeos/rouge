@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-28T07:31Z
+updated: 2026-12-28T07:55Z
 blocked: The T372 design, approved screen integration and a clean installed app following real UPower changes still need verification.
 parent: T118
 ---
@@ -137,3 +137,5 @@ Kit is designing the layout in T372. Start with one real setting or status, such
   - Check the ten-minute default, an explicit interval and reset on the installed system. A successful save alone cannot demonstrate the screen locked.
 - 2026-12-28T07:31Z The lead coordinator decided in D452 that the microphone permission covers only microphone input. Recording the computer’s own audio will need its own question in T2320.
   - In the T2299 trial check silence before answering, microphone input alone after approval and withdrawal while playback continues. No change to the review layout.
+- 2026-12-28T07:55Z Read the proposed Reasons(id) call in OS 5080a9d98 (T2299). About is unchanged. Attribute the localized line to the app. The package supplies it and the system has not verified it. The service selects one line of up to 120 characters with an English fallback.
+  - Check a missing reason and a reason without a matching request. Use Access for the installed app’s requests and Answers for the saved choices. Wait for the interface on main and a matching image before the installed check.
