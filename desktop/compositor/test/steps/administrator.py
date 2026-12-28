@@ -105,9 +105,14 @@ def person(hc, renderer, target, rt, say, asks):
         say(ends(line(say="ended", question=1, how="time")), "and `ended` with no question")
         say(ends(line(answer="right", question=1)) and c.stage() == "open", "and an answer to a password that nobody sent")
 
+        def locks():
+            """From the menu, whose order needs a press there."""
+            c.click_menu()
+            c.orders()
+            assert hc.stage_is(c.ctl, "locked"), "it is not locked"
+
         # At the lock.
-        c.orders()
-        assert hc.stage_is(c.ctl, "locked"), "it is not locked"
+        locks()
         say(is_declined(asks[0]) and c.stage() == "locked", "locked: declined too")
         say(ends(line(answer="right", question=1)) and c.stage() == "locked", "`right` for a question does not open the lock")
 
@@ -127,8 +132,7 @@ def person(hc, renderer, target, rt, say, asks):
         # (The stand-in reads the answer after its check.)
         say(is_declined(asks[0]) and hc.stage_is(c.ctl, "open"), f"a question that is put and declined meanwhile leaves the check alone, which opens it: {c.stage()}")
         a.takes = 0
-        c.orders()
-        assert hc.stage_is(c.ctl, "locked"), "it is not locked again"
+        locks()
         say(opens(), f"and the lock is as it was: the password opens it: {c.stage()}")
         names = {p["name"] for ask in asks for p in ask["by"] + ask.get("people", [])} | {ask["thing"] for ask in asks if "thing" in ask}
         found = sorted(n for n in names if n in c.logged())
