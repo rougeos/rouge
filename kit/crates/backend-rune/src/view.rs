@@ -128,8 +128,12 @@ pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Optio
         ver = mix(ver, crate::scene::revision());
         // A picture settled or was asked for again (image.rs).
         ver = mix(ver, crate::image::revision());
+        // A list's rows are being dragged (reorder.rs).
+        ver = mix(ver, crate::reorder::revision());
         // What was drawn unseen under Reduce Motion has been let in (motion_reduced.rs).
         ver = mix(ver, crate::motion_reduced::revision(h));
+        // Something in it landed in a frame that moves (at_once.rs).
+        ver = mix(ver, crate::at_once::version(h, id));
         ver = mix(ver, row_root as u64);
         // What keeps the keyboard while it is switched off changes with no change of the tree: it,
         // what is around it and what is switched off with it are built again (field_edits.rs).
@@ -309,8 +313,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                     &fallback
                 }
             };
-            // A secure field draws dots.
-            if !p.secure {
+            // A secure field draws dots, but one that shows its letters.
+            if !p.secure || p.revealed {
                 crate::script_fonts::prepare(&edit.text);
             }
             // What an input method is composing is drawn before it is part of the text.
@@ -338,7 +342,12 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 e = e.selection_color(color(c.resolve(dark)))
             }
             if p.secure {
-                e = e.secure()
+                e = e.secure();
+                // The editor hears of a change after the tree does, and a frame may be drawn between the
+                // two: where the tree says dots, none draws letters.
+                if !p.revealed {
+                    e = e.revealed(false)
+                }
             }
             // Spelling: only when asked, and never in a secure field (the core's rule, T317).
             // `Correct` also corrects a slip when its word ends (autocorrect.rs; T343, D216).
@@ -441,6 +450,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         e = e.outline(r.0, r.1, paint::cv(&r.2, dark))
     }
     let mut plan = kit_core::motion::plan(p, &st, flow).with_text_size(inh2.size.unwrap_or(kit_core::style::DEFAULT_TEXT_SIZE));
+    plan = crate::at_once::plan(h, id, plan);
     if row_root {
         // A list's row appears and leaves at once, whatever its classes ask (D62, docs/lists.md).
         plan.enter = None;
@@ -454,6 +464,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         e = motion::apply(e, &plan, p.matched.is_some());
     }
     e = crate::motion_reduced::element(h, id, &st, &plan, e);
+    e = crate::at_once::element(h, id, e);
     if let Some(m) = &p.matched {
         e = e.matched(m.clone())
     }
@@ -861,7 +872,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         e = crate::group_press::group(e, id);
     }
     if matches!(n.kind, Kind::View | Kind::Scroll | Kind::ShellSurface | Kind::Window | Kind::Image) {
-        let flow = kit_core::motion::flow(&plan, n.children.iter().map(|c| tree.nodes.get(c).and_then(|n| own_curve(n))));
+        let flow = kit_core::motion::flow(&plan, n.children.iter().map(|c| tree.nodes.get(c).and_then(|n| crate::at_once::curve(h, *c, n, own_curve))));
         if group {
             crate::group_press::enter(id, p.forced().press);
             crate::group_focus::enter(&n.key, p.forced().focus, p.focusable == Some(true), p.selected);
@@ -923,8 +934,11 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         };
         e = motion::presence_timing(e, &plan)
     }
+    if n.kind == Kind::TList {
+        e = crate::template::draggable_rows(h, e, crate::scroll_bar::wraps(n), id, &inh2, env);
+    }
     if let Some((outer, _)) = boxed {
-        e = reports_scroll(multiline_box(e, &n.key, &outer, forced_ring, &plan, p.matched.is_some(), dark), id, p)
+        e = reports_scroll(crate::at_once::element(h, id, multiline_box(e, &n.key, &outer, forced_ring, &plan, p.matched.is_some(), dark)), id, p)
     }
     // The press that brings a window forward moves no caret, drops no selection and destroys
     // nothing (D213); the renderer keeps it from all of those, on this element and inside it. What a
@@ -1007,7 +1021,7 @@ fn child(h: &Host, parent: El, c: NodeId, inh: &Inherited, env: Env, flow: Optio
 fn content(h: &Host, mut parent: El, env: Env) -> El {
     let tree = h.tree();
     let inh = Inherited::default();
-    let flow = kit_core::motion::flow(&Default::default(), tree.drawn_in(h.root).map(|c| tree.nodes.get(&c).and_then(|n| own_curve(n))));
+    let flow = kit_core::motion::flow(&Default::default(), tree.drawn_in(h.root).map(|c| tree.nodes.get(&c).and_then(|n| crate::at_once::curve(h, c, n, own_curve))));
     for c in tree.drawn_in(h.root) {
         parent = child(h, parent, c, &inh, env, flow)
     }

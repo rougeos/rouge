@@ -5,7 +5,7 @@ status: in-progress
 owner: t1940-between
 area: os
 created: 2026-12-27
-updated: 2026-12-28T14:09Z
+updated: 2026-12-28T14:34Z
 blocked: At work: a change of person, first by the account service alone, then with both people's programs going on (pieces 4a and 4b, which land together after both outside readings). The trial with a desktop that hangs is done: the next person comes forward in 0.14 s.
 parent: T1939
 ---
@@ -106,3 +106,10 @@ What is missing:
   - 360 tests passed, 2 failed, 1 had not ended, 83 need root. All 45 tests of the change and of its connection passed.
   - The two that failed are in the disk encryption part, which this work does not change. Why they failed is not known yet.
   - No take-back has run: they wait for a green run.
+- 2026-12-28T14:14Z The coordinator has read the branch, and it is pushed at d32769dc5. The image run with the new part of G27 is 52312099616.
+  - The full test run and the 30 take-backs run on hosted runners, because the Mac was too busy to judge by.
+  - A known limit stays: where the other person is signed out in the seconds after the switch, the sign-in screen can stay in front.
+  - What would lift it: the screen rules ask the account service whether a change is under way before they bring the sign-in screen (piece 4d).
+- 2026-12-28T14:34Z Each of the 30 repairs taken out once fails its own test, on hosted runners. The unchanged code passes in all five groups.
+  - The full test run there: 362 passed, 1 failed, 83 need root. The three tests in doubt pass, so that was the load of the Mac.
+  - The one that failed is in a part this work does not change, and passed in earlier runs. It is with the coordinator.

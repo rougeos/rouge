@@ -5,7 +5,8 @@
 // KIT_TEST_OWN_UNIT, KIT_TEST_LOADED_WITHIN_MS, KIT_TEST_ROOT, KIT_TEST_HOLD_BEFORE_SEND_MS,
 // KIT_TEST_ANSWERS_HELD, KIT_TEST_OWNER_UNCHECKED, KIT_TEST_UNIT_WITHIN_MS, KIT_TEST_PRESS_TOKEN,
 // KIT_TEST_LATE_ANSWER, KIT_TEST_SHAPE_FAILS, KIT_TEST_SHAPE_VERSION, KIT_TEST_HOLD_CLOSING,
-// KIT_TEST_PASSWORD_SOCKET, KIT_TEST_HOLD_SHARES, KIT_TEST_HANG, KIT_TEST_HANG_TICK_MS, and the native call testSurface) are built into the checks' native module only, never into the image's (T558).
+// KIT_TEST_PASSWORD_SOCKET, KIT_TEST_HOLD_SHARES, KIT_TEST_HANG, KIT_TEST_HANG_TICK_MS,
+// KIT_TEST_LATE_LEAVE, and the native call testSurface) are built into the checks' native module only, never into the image's (T558).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-28
-updated: 2026-12-28T14:02Z
+updated: 2026-12-28T14:13Z
 ---
 
 ## Goal
@@ -97,3 +97,6 @@ Covers three layers: audited upstream kernel power fixes and hardware WKDM memor
 - 2026-12-28T13:46Z Landed built-in 5-workload benchmark drivers, calibrated display brightness mismatch guard (--fail-on-brightness-mismatch), and --profile quick|standard|steady (up to 300 s steady-state windows) in hardware/apple/hil/power-bench.py (main c2519e068; 56/56 HIL unit tests pass under python3 -I -B -W error).
 - 2026-12-28T13:56Z The sound protection's quiet wait is on main with the seventeenth joint branch.
 - 2026-12-28T14:02Z os-coordinator (#15882) landed our rouge-audio-dsp eventfd/60s-backstop idle-wakeup fix in the seventeenth joint branch on main alongside ghcr.io/rougeos/rouge-apple-dev (D449) and T2279 base idle fixes; deleted merged branch mac/t2274-audio-dsp-idle.
+- 2026-12-28T14:13Z Independent D195 pre-push reviewer approved all 48 rebased commits on rouge-apple-7.4-rev8 (f61b909ae24f: 47/48 patch-identical vs rev7, 1 trivial apple-kunit.c context shift, 0 new commits; base b9f347a8018c audited in 7.4.0-aurora-20261228b.md on main b25b7aebb).
+  - Signed tag rouge-apple-7.4.0-rev8 and pushed branch/tag to rougeos/linux-apple.
+  - Pushed mac/kernel-rev8 (47a1c307d) pinning rev8 with T1917 Kconfig parity (CONFIG_IP_ADVANCED_ROUTER=y, CONFIG_IP_MULTIPLE_TABLES=y, CONFIG_IPV6_ROUTER_PREF=y asserted; USB4_NET pruned and USB4_NET/USB4_STREAM asserted absent; os/docs/upstream.md updated); started variant-only Apple CI run 52312565972.

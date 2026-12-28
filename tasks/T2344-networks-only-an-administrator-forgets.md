@@ -5,7 +5,7 @@ status: in-progress
 owner: t2344-network-rules
 area: os
 created: 2026-12-28
-updated: 2026-12-28T14:12Z
+updated: 2026-12-28T14:19Z
 parent: T197
 ---
 
@@ -77,3 +77,7 @@ The fourth rule, that only the person at the screen changes networks, is built.
 - 2026-12-28T14:12Z All 90 unit tests pass and clippy is clean on abb6e833d, x86_64. Each of the 15 repairs was taken out once, and its test went red
   - One of them went red only after its test was made to wait until it is quiet: two lines, committed locally, not read yet
 - 2026-12-28T14:12Z Open: a change that root's own tools make to a saved network in the same moment as the service writes to it can be lost. A repair is written and not applied: it rests on a number that NetworkManager is said to compare, and that could not be seen at work here in two tries
+- 2026-12-28T14:19Z The image run for the network groups goes: 52313299398, on 5f287db8e (an empty commit on the last change of a unit test). Nothing more is pushed to the branch meanwhile
+- 2026-12-28T14:19Z Kit's test of the networks (network.test.mjs), run on the Mac with this branch's files: 26 of 27 pass, 1 is red. On main all 27 pass
+  - The red one: Kit's client reads the refusal not_administrator as "other", since it does not have that word yet. The word is in this branch's examples, and so in Kit's copy of them
+  - Needed in Kit, before or with the merge: the word in RefusedReason and in REFUSED of kit/packages/system/src/network.ts. Not changed here, it is Kit's code

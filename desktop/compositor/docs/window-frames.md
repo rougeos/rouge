@@ -96,8 +96,8 @@ learns every window's title, which it needs and which a shell process may know.
 window (the Control-Command drag stays only as the developers' interim way out of fullscreen, in the
 README's developer notes), and a window whose app is not answering is darkened with a spinner and
 moves from anywhere in it ("A window whose app is not answering", below) rather than getting a
-strip. Minimize is drawn disabled and takes no press until the dock exists; the window shade below
-was not built.
+strip. The window shade below was not built: minimize goes to the dock since T2390, and is drawn disabled and
+takes no press while none is there.
 
 **Minimize until there is a dock:** *window shade*, as Mac OS 8 and 9 did: the window collapses to
 its bar (ours, or for a client-drawn window, the strip of its bar's height) and stays where it was;
@@ -389,8 +389,8 @@ the check's `server_frames` step proves it on both renderers).
   and `"show":true` tints the grips over every window while they are tuned.
 - **Not answering**: move, resize and zoom are the compositor's; close on a window marked not
   answering is only logged until Force Quit (stage 5).
-- **Minimize** keeps its button and its piece, and does nothing: what it does before a dock exists
-  is the owner's open question. Window shade (in the plan above) is not built either.
+- **Minimize** sends the window to the dock (T2390, `src/minimize.rs`). While none is there its button is drawn
+  disabled and does nothing. Window shade (in the plan above) is not built.
 - **Shadow and corners.** For a frame the compositor draws the radius is ours: `FRAME_RADIUS`, 18
   points (the design's window radius, `rounded-window`; 10 until T450), in `src/decorations.rs`; a painter's set may carry it later.
   The shadow goes around bar and content together; the bar's ground is cut at the top corners, and

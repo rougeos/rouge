@@ -63,6 +63,8 @@ fn round_trips_through_the_encoder() {
             Op::PresentedIn { id: 1, ask: 14 },
             Op::Handed { ask: 15 },
             Op::SetValue { name: "table-1:name".into(), value: -12.5 },
+            Op::Animate { on: false },
+            Op::Animate { on: true },
             Op::Commands { root: 0, doc: json!({"commands": [{"id": "file.newFolder", "isEnabled": true}]}) },
             Op::Blur,
         ],
@@ -388,4 +390,12 @@ fn decodes_a_menu_shown_by_the_system() {
     ] {
         assert!(menu(bad).is_err(), "{bad}");
     }
+}
+
+#[test]
+fn a_batch_moves_when_any_change_in_it_does() {
+    let is_moving = |s: &str| decode_batch(s).unwrap().is_moving();
+    assert!(is_moving(r#"{"animate": true, "ops": [["b"]]}"#));
+    assert!(is_moving(r#"{"ops": [["b"], ["an", true], ["b"]]}"#));
+    assert!(!is_moving(r#"{"ops": [["b"]]}"#));
 }

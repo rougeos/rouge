@@ -25,6 +25,8 @@ interface DockItemProps {
   readonly testID: string;
   /** Under the tile and not pressed with it: the running mark. */
   readonly mark?: ReactNode;
+  /** At the tile's top end corner, over it: what is to be seen first. */
+  readonly badge?: ReactNode;
   /** The picture, as large as the tile. */
   readonly children: ReactNode;
   readonly onPress: () => void;
@@ -62,12 +64,16 @@ const Under = tiwi.view`
   absolute
 `;
 
+const Corner = tiwi.view`
+  absolute
+`;
+
 //
 // Component.
 //
 
 export const DockItem: FC<DockItemProps> = props => {
-  const { start, metrics, label, description, menu = [], testID, mark, children, onPress, onMenu = () => {}, onMenuOpen } = props;
+  const { start, metrics, label, description, menu = [], testID, mark, badge, children, onPress, onMenu = () => {}, onMenuOpen } = props;
   const { tile, inset, radius } = metrics;
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
@@ -81,7 +87,7 @@ export const DockItem: FC<DockItemProps> = props => {
   return (
     <Place role="none" style={{ abs: [start, 0], w: tile, h: inset + tile }}>
       <ContextMenu label={label} entries={() => menu} side="top" testID={`${testID}-place`} onAction={onMenu} onOpenChange={openMenu}>
-        <Tooltip label={label} isImmediate isSilent={isMenuOpen} testID={`${testID}-name`}>
+        <Tooltip label={label} isImmediate testID={`${testID}-name`}>
           <Body role="none" style={{ w: tile, h: inset + tile }}>
             <Face role="none" style={{ abs: [0, inset], w: tile, h: tile }}>{children}</Face>
             <Press label={label} description={description} isOpen={isMenuOpen} testID={testID} style={{ abs: [0, inset], w: tile, h: tile, radius: radius - inset }} onPress={onPress} />
@@ -89,6 +95,7 @@ export const DockItem: FC<DockItemProps> = props => {
         </Tooltip>
       </ContextMenu>
       <Under role="none" style={{ abs: [0, inset + tile], w: tile, h: inset }}>{mark}</Under>
+      {badge ? <Corner role="none" style={{ abs: [tile - 11, inset - 4] }}>{badge}</Corner> : null}
     </Place>
   );
 };

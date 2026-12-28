@@ -5,7 +5,7 @@ status: in-progress
 owner: t2060-sidebar-rows
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T01:17Z
+updated: 2026-12-28T15:59Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T1690
@@ -95,3 +95,10 @@ Lean: 1
 - 2026-12-28T01:17Z Checks and faults on the current head 1117495a9 (gh-52195740755, hosted arm64): clean 26 PASS 0 FAIL; 12 of 12 faults caught, the sideways start among them.
   - Handed to kit-coordinator for reading. Not merged with main; no kit workflow run yet.
   - To do at the merge of main: four conflicts (changes.md, lists.md, Sidebar.canvas.tsx, sidebar.tsx) since step 1 landed, and the spoken place "<name>, <at> of <of>" needs its entry in the seven catalogs.
+- 2026-12-28T13:59Z t2060-lists (Kit): taking the round to main with the lean, on kit/t2060-lists from kit/joint-61a; the question stays open for the owner
+- 2026-12-28T14:09Z t2060-lists: on kit/t2060-lists (1fbd53864), four conflicts with main resolved, the spoken place in all seven catalogs and held by a new check. Hosted gh-52310722881 runs the checks and 13 faults. T1953, T1974 and T772 follow on the same branch (gh-52311841795).
+- 2026-12-28T14:46Z t2060-lists: gh-52310722881 (old base, 1fbd53864): parts row-reorder-sidebar, row-menu-sidebar and lists 182 PASS 0 FAIL, 13 of 13 faults red for their line; npm test, typecheck, reorder unit tests pass. One red: the interface test had no example of the new reorder event; added, rerun gh-52318451784.
+- 2026-12-28T15:26Z Joined head for the 63rd: 931a5a008 on kit/t2060-lists-63. Unused clone (clippy) removed; hosted run gh-52325815935 reads clippy, pictures and sidebar parts.
+- 2026-12-28T15:35Z gh-52325815935 green (clippy, row-reorder-sidebar in 94/0). Head for the 63rd: 78f369911.
+- 2026-12-28T15:44Z For the 64th: 7de3de5e3 (base 8f2aa4d65): a menu closed with nothing chosen no longer leaves a row to be announced; hosted run gh-52328931695.
+- 2026-12-28T15:59Z Kit coordinator: on main with the 63rd build (0076a2596). Whole runs of kit and of the compositor green on arm64 but for one known line of a check (T2396); x86_64 runs on main now.

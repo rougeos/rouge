@@ -1,13 +1,70 @@
 // Visible Store icons and the open app's larger picture (T1036).
 import { useLayoutEffect, useRef, useState } from "react";
+import { readPicture } from "@rouge-kit/pictures";
 import { controller, type DecodedImage } from "@rouge-kit/react";
-import type { Listing, prepareListings } from "./listings.ts";
+import { appFolders, catalogueOf, readCatalogueArt, type CatalogueOf } from "@rouge-kit/system";
+import { isCachedIconName, type Listing, type prepareListings } from "./listings.ts";
+import { CatalogChanged, checkCatalog, withCatalogFile } from "./readCatalog.ts";
 import type { StoreInventoryController } from "./useStoreInventory.ts";
 
 /** A missing file returns undefined. Each image transfers one release to the controller. */
-type ReadIcon = (
+export type ReadIcon = (
   listing: Listing, variant: Listing["artwork"][number], target: 64 | 128, signal: AbortSignal,
 ) => Promise<DecodedImage | undefined>;
+
+// A second window or a remount must still count readers closing in the
+// first. Keep the same two slots through both transfer and decoding.
+const active = new Set<Promise<void>>();
+
+export async function readCatalogIcon(
+  listing: Listing, variant: Listing["artwork"][number], target: 64 | 128, signal: AbortSignal, decode = readPicture,
+): Promise<DecodedImage | undefined> {
+  signal.throwIfAborted();
+  const { cache } = appFolders();
+  const catalog = listing.origin.isOn && catalogueOf(listing.origin);
+  if (!cache || !catalog || catalog.source !== listing.source || !isCachedIconName(variant.name)) {
+    return undefined;
+  }
+  while (active.size >= 2) {
+    await Promise.race(active);
+    signal.throwIfAborted();
+  }
+  let release!: () => void;
+  const slot = new Promise<void>(resolve => { release = resolve; });
+  active.add(slot);
+  let image: DecodedImage | undefined;
+  try {
+    // The service looks in the folder of the declaration, even when a
+    // smaller picture is being used for the page or a larger one for a row.
+    const result = await readCatalogueArt(variant.size, catalog, [variant.name], { signal });
+    signal.throwIfAborted();
+    if (result.kind !== "done") {
+      checkCatalog(result);
+      throw new Error("Incomplete catalog artwork");
+    }
+    const { art } = result.pictures[0];
+    if (art?.kind !== "png") {
+      return undefined;
+    }
+    await withCatalogFile(cache, art.bytes, signal, async file => {
+      const picture = await decode({
+        file, size: { width: target, height: target }, fit: "contain", formats: ["png"], isBackground: target === 64, signal,
+      });
+      // The decoder owns the dimensions. The declaration says nothing
+      // about the size or shape of the pixels in this file.
+      if (picture.kind === "picture") {
+        image = picture.image;
+      }
+    });
+    return image;
+  } catch (error) {
+    image?.release();
+    throw error;
+  } finally {
+    active.delete(slot);
+    release();
+  }
+}
 
 export interface StoreIconsController {
   /** Borrowed until the row leaves view. */
@@ -35,11 +92,12 @@ export const useStoreIcons = controller(function useStoreIcons(
   store: StoreInventoryController,
   visible: readonly Listing[],
   catalog: Pick<ReturnType<typeof prepareListings>, "offeredFor"> | undefined,
-  read: ReadIcon,
+  read: ReadIcon = readCatalogIcon,
+  readOnlyPage?: Listing,
 ): StoreIconsController {
-  const queue = useRef({ jobs: new Map<Key, Job>(), active: 0 });
+  const queue = useRef({ jobs: new Map<Key, Job>(), active: 0, store, rechecked: new Map<string, CatalogueOf>() });
   const [shown, setShown] = useState(() => new Map<Key, Job>());
-  const page = catalog?.offeredFor(store);
+  const page = catalog?.offeredFor(store) ?? (!store.isStale && readOnlyPage?.origin === store.page?.source ? readOnlyPage : undefined);
   const wanted = new Map<Key, Listing>();
   if (page?.artwork.length) wanted.set("page", page);
   if (!store.isStale) {
@@ -81,6 +139,7 @@ export const useStoreIcons = controller(function useStoreIcons(
 
   useLayoutEffect(() => {
     const work = queue.current;
+    work.store = store;
     const next = new Map<Key, Job>();
     for (const [key, listing] of wanted) {
       const old = work.jobs.get(key);
@@ -124,7 +183,17 @@ export const useStoreIcons = controller(function useStoreIcons(
         let image: DecodedImage | undefined;
         try {
           image = await job.read(listing, variant, isPage ? 128 : 64, signal);
-        } catch {
+        } catch (error) {
+          if (error instanceof CatalogChanged && !signal.aborted && work.store.isCurrent()) {
+            // One local recheck per disputed edition, however many rows
+            // lost their icons. Don't loop if List still names it.
+            const before = work.rechecked.get(listing.source);
+            const now = catalogueOf(listing.origin);
+            if (now && (before?.sourceMark !== now.sourceMark || before.catalogueMark !== now.catalogueMark)) {
+              work.rechecked.set(listing.source, now);
+              work.store.rereadLocal();
+            }
+          }
           return;
         }
         if (!image) continue;

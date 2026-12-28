@@ -67,6 +67,12 @@
 //   `{"switcher":"drawn","n":7}` once its picture of that is with the compositor, and
 //   `{"switcher":"choose","n":7,"at":2}` for a press on an app.
 //
+// - For the piece that shows the dock (`dockSurface`, `dock = …`; T2390), the state line also says
+//   `"windows":[{"window":12,"id":"…","title":"…","front":true}]` (`program` in place of `id` for what is no
+//   app): the person's windows on every desktop, the one used last first, dialogs left out, 64 at most. The program
+//   says `{"bring":12}` for a press of the person's: that window comes forward. What a window is
+//   called is private: no line of a log here has it.
+//
 // - For the piece that may order an end (`ordersSessionEnd`, `ends = yes`; T933), the state line
 //   also says `"canEnd":true`, and while an order stands `"ending":{"left":[{"id":"…","answers":true}]}`
 //   (`program` for what is no app's): what is still open of what was asked to close. The program
@@ -211,6 +217,19 @@ export interface ToldProgram {
   readonly answers: boolean;
 }
 
+/** A window of the person's, on any desktop. */
+export interface ToldWindow {
+  /** The compositor's number for it, never given to another. */
+  readonly window: number;
+  readonly app: AppKey;
+  /** What it calls itself: private, so never logged. Empty when it says nothing. */
+  readonly title: string;
+  /** It has the keyboard, or a dialog of its has. */
+  readonly isInFront: boolean;
+  /** It is in the dock, and not on its desktop. */
+  readonly isMinimized: boolean;
+}
+
 /** How each app is, all of it at each change. */
 export interface ToldApps {
   readonly apps: readonly ToldApp[];
@@ -229,8 +248,11 @@ const FEED_VERSION = 1;
 /** The keys the desktop acts on; a key line naming another is skipped. */
 const SYSTEM_KEYS: ReadonlySet<string> = new Set<SystemKey>(["volumeUp", "volumeDown", "mute", "brightnessUp", "brightnessDown", "keyboardLightUp", "keyboardLightDown", "play", "next", "previous"]);
 
-/** More than this without a line end is not a line of the feed: it is dropped, and said once. */
-const MOST_PENDING = 64 * 1024;
+/** More characters than this without a line end are no line of the feed: they are dropped, and that is
+ *  said. Counted as a string here has them, where one of the longest titles is twice its characters. The
+ *  longest state line has 162 thousand, with 64 windows, 65 programs and 32 apps that ask for attention,
+ *  and 320 at most for each app that runs beside them. */
+const MOST_PENDING = 256 * 1024;
 
 //
 // The feed, read once for the process.
@@ -270,6 +292,9 @@ let launcherOpenings: number | undefined;
 let opensLauncherOnPress = false;
 let toldApps: ToldApps | undefined;
 let toldAppsLine = "";
+const windowsListeners = new Set<(windows: readonly ToldWindow[] | undefined) => void>();
+let toldWindows: readonly ToldWindow[] | undefined;
+let toldWindowsLine = "";
 let isOpened = false;
 
 function publishFocus(app: FocusedApp | undefined): void {
@@ -480,6 +505,30 @@ function appsOf({ apps, programs, focus: value }: Record<string, unknown>): Told
   };
 }
 
+/** `value`: a state line's `windows`. Read only when it is another than before, as most lines are for
+ *  something else. */
+function publishWindows(value: unknown): void {
+  const line = JSON.stringify(value) ?? "";
+  if (line === toldWindowsLine) {
+    return;
+  }
+  toldWindowsLine = line;
+  toldWindows = windowsOf(value);
+  windowsListeners.forEach((listener) => listener(toldWindows));
+}
+
+/** The windows a line names, or undefined for one that says nothing of them. */
+function windowsOf(value: unknown): readonly ToldWindow[] | undefined {
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+  return value.flatMap((row: unknown) => {
+    const { window, id, program, title, front, minimized } = (row !== null && typeof row === "object" ? row : {}) as Record<string, unknown>;
+    const app = typeof id === "string" ? { id } : typeof program === "number" ? { program } : undefined;
+    return typeof window === "number" && app !== undefined ? [{ window, app, title: typeof title === "string" ? title : "", isInFront: front === true, isMinimized: minimized === true }] : [];
+  });
+}
+
 /** The focus a line names, or undefined for a line that names none or is not understood. */
 function focusOf(value: unknown): FocusedApp | undefined {
   if (value === null || typeof value !== "object") {
@@ -515,7 +564,8 @@ function openFeed(): void {
     } catch {
       if (!hasSaidBadLine) {
         hasSaidBadLine = true;
-        log(`[shell-feed] a line of the compositor's feed is not JSON, and lines like it are skipped: ${line.slice(0, 200)}`);
+        // (Nothing of it: it may have a window's title.)
+        log(`[shell-feed] a line of the compositor's feed is not JSON, and lines like it are skipped: ${line.length} characters`);
       }
       return;
     }
@@ -541,6 +591,7 @@ function openFeed(): void {
       publishEnding(endingOf(message.canEnd, message.ending));
       publishFocus(focusOf(message.focus));
       publishAwake(awakeOf(message.awake, message.awakeUntil));
+      publishWindows(message.windows);
     }
     if (Array.isArray(message.apps)) {
       const { apps, programs, focus: value } = message;
@@ -605,6 +656,7 @@ function openFeed(): void {
     publishEnding({ canEnd: false, left: undefined });
     publishSwitcher(undefined);
     publishApps(undefined, "");
+    publishWindows(undefined);
     publishQuestion(undefined);
   });
 }
@@ -697,6 +749,23 @@ export function askApps(id?: string): void {
  *  alone. An app is ended by `forceQuit` (@rouge-kit/system). */
 export function endProgram(program: number): void {
   sayBack("a program could not be ended", { apps: "end", program });
+}
+
+/** The person's windows, the one used last first (undefined: the compositor does not say, as behind the
+ *  lock), and each change of them; returns the way to stop. */
+export function watchWindows(listener: (windows: readonly ToldWindow[] | undefined) => void): { readonly now: readonly ToldWindow[] | undefined; readonly stop: () => void } {
+  openFeed();
+  windowsListeners.add(listener);
+  return { now: toldWindows, stop: () => windowsListeners.delete(listener) };
+}
+
+/** Has a window come forward with the keyboard, and its desktop with it (`ToldWindow.window`), minimized
+ *  or not: for a press of the person's on this program, each good for one. */
+export function bringWindow(window: number): void {
+  // (Anything else is no word to the compositor, which would hear nothing more of this program.)
+  if (toldWindows !== undefined && Number.isSafeInteger(window) && window >= 0) {
+    sayBack("a window could not be brought forward", { bring: window });
+  }
 }
 
 /** One line to the compositor. Beside the socket that reads: a compositor that hears nothing refuses it
