@@ -126,7 +126,7 @@ def inside():
 
 # /app/bin/start is `kit-run /app/lib/app`. The line it writes first shows where
 # the app's standard error goes, which the engine inherits.
-KEPT = """p=/app/lib/kit/bin/kit-run; s=$(<$p); t=${s/ KIT_WEB_ENGINE_ERRORS / }
+KEPT = """p=/app/lib/kit/bin/kit-run; s=$(<$p); t=${s/ KIT_WEB_ENGINE_ERRORS KIT_WEB_FLAGS / }
 if [ "$t" = "$s" ]; then echo "DL7: kit-run does not name the variable" >&2; else echo "DL7: the engine's errors are kept" >&2; fi
 BASH_ARGV0=$p; eval "$t" """
 
@@ -137,6 +137,9 @@ def kept():
     mains = pids("^/app/lib/web-engine/kit-web-engine$")
     where = [f"{what} {p}: {sh(f'readlink /proc/{p}/fd/2')[1]}" for what, ps in
              (("the app", pids("kit-react.mjs start --app /app/lib/app")), ("the engine", mains)) for p in ps[:2]]
+    for p in pids("kit-react.mjs start --app /app/lib/app")[:1]:
+        set_ = sh(f"tr '\\0' '\\n' < /proc/{p}/environ | grep ^KIT_WEB_")[1]
+        where.append(f"the app was started with: {set_}")
     line = sh("journalctl -b -o short-monotonic --no-pager _TRANSPORT=stdout | grep 'DL7: ' | tail -2")[1]
     note("where standard error goes", "\n".join(where + [line]))
 
@@ -148,7 +151,8 @@ def start(u):
     # script unsets the variable that keeps it, so it is run here with that one
     # name taken out of its list, and the rest as it stands.
     u.direct("systemd-run", "--user", "--quiet", "--collect", "--expand-environment=no", f"--unit={UNIT}", "--",
-             "flatpak", "run", "--user", "--env=KIT_WEB_ENGINE_ERRORS=1", "--command=bash", APP, "-c", KEPT,
+             "flatpak", "run", "--user", "--env=KIT_WEB_ENGINE_ERRORS=1", "--env=KIT_WEB_FLAGS=--enable-logging=stderr",
+             "--command=bash", APP, "-c", KEPT,
              "kit-run", "/app/lib/app")
     said = {}
     for _ in range(90):
@@ -218,7 +222,8 @@ def trace_start():
         "||".join(f"sig=={n}" for n in (1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 15, 31)))
     put(f"{TRACE}/events/signal/signal_generate/enable", "1")
     exit_group = {"x86_64": 231, "aarch64": 94}[platform.machine()]
-    put(f"{TRACE}/events/raw_syscalls/sys_enter/filter", f"id=={exit_group}")
+    dups = {"x86_64": (33, 292), "aarch64": (24,)}[platform.machine()]
+    put(f"{TRACE}/events/raw_syscalls/sys_enter/filter", "||".join(f"id=={n}" for n in (exit_group, *dups)))
     put(f"{TRACE}/events/raw_syscalls/sys_enter/enable", "1")
     # A line in the kernel's log for each fault that ends a process.
     put("/proc/sys/kernel/print-fatal-signals", "1")
@@ -296,6 +301,30 @@ def long(title, text):
         note(f"{title} ({i + 1} of {len(pieces)})", piece)
 
 
+# Read from the oldest dump: the message of a failed check stays in the memory
+# of a program whose standard error went nowhere.
+SAID = """
+import mmap, os, re, subprocess
+core = "/var/tmp/dl7.core"
+subprocess.run(["coredumpctl", "dump", "-o", core], capture_output=True, timeout=200)
+if os.path.exists(core):
+    words = rb"FATAL:|Check failed|NOTREACHED|panicked at|double free|corrupted|Assertion |malloc\\(\\)|free\\(\\)|realloc\\(\\)"
+    with open(core, "rb") as f, mmap.mmap(f.fileno(), 0, prot=mmap.PROT_READ) as m:
+        found = []
+        for hit in re.finditer(words, m):
+            a = hit.start()
+            line = re.search(rb"[ -~]*$", m[max(0, a - 200):a]).group() + re.match(rb"[ -~]*", m[a:a + 300]).group()
+            if line not in found:
+                found.append(line)
+            if len(found) == 40:
+                break
+    print("\\n".join(l.decode() for l in found) or "none")
+    os.unlink(core)
+else:
+    print("no dump to read")
+"""
+
+
 def what_ended(u, seen):
     """What the machine says of an engine's process that went away by itself.
     Nothing here touches the app: its window is still to be looked at."""
@@ -304,13 +333,16 @@ def what_ended(u, seen):
     # "comm-tid (tgid) [cpu] flags time: event"
     want = {str(p) for p in seen}
     lines = [l for l in out.splitlines() if not l.startswith("#")
-             and ("sig=" in l or "kit-web" in l or any(f"({p})" in l.replace(" ", "") for p in want))]
+             and ("sig=" in l or "kit-web" in l or any(f"({p})" in l.replace(" ", "") for p in want))
+             # A dup is kept only when it is onto standard error.
+             and not re.search(r"NR (33|292|24) \([0-9a-f]+, (?!2,)", l)]
     long("signals sent and processes that ended themselves (kernel's trace, seconds since the start)",
          "\n".join(l.strip()[:220] for l in lines[-40:]))
     long("the core dump: who, which signal, and the crashing thread's first frames",
          sh("coredumpctl info --no-pager 2>&1 | grep -E '^ *(PID|Signal|Timestamp|Command Line|Executable|Message):|Stack trace of thread|^ *#[0-9]+ ' "
             "| head -45 | cut -c1-200")[1])
     # The dump's own entry holds every thread's frames: those lines, which begin with a space, are left out.
+    long("lines in the dump's memory that say why a program ends", sh(f"python3 -I -c {shlex.quote(SAID)}", timeout=300)[1])
     long("the journal and the kernel's log just before the first dump",
          sh("journalctl -b -o short-monotonic --no-pager | grep -v '^ ' | grep -m1 -B30 -A3 -E 'dumped core|systemd-coredump|fatal signal' | cut -c1-240")[1])
     long("what the app and the engine wrote",
@@ -320,13 +352,32 @@ def what_ended(u, seen):
     note("processes of the app's and the engine's now", sh("ps -eo pid,ppid,stat,etimes,args | grep -E '/app/|flatpak|bwrap|type=' | grep -v grep | cut -c1-200")[1])
 
 
+# More than one, on a branch only and by hand: the page opened and closed so
+# many times, a fresh engine each time, until one ends by itself (T2435).
+TRIES = 40
+
+
 def draws(user):
     u = base.User(user)
     # The development session's own apps lie over a window that opens under them.
     u("systemctl --user stop 'app-com.rougeos.Demo@*.service' 'app-com.rougeos.Tasks@*.service'")
     trace_start()
-    watch = Watch()
-    said = start(u)
+    began = time.monotonic()
+    for n in range(1, TRIES + 1):
+        mark = len(base.evidence)
+        watch = Watch()
+        said = start(u)
+        # The last one, or the one that ends by itself, stays open for what follows.
+        if n == TRIES or time.monotonic() - began > 360:
+            break
+        time.sleep(4)
+        ended = sh("coredumpctl list --no-pager 2>/dev/null | grep -c kit-web-engine")[1] != "0"
+        if ended or "firstFrameMs" not in said or not page_processes() or not pids("^/app/lib/web-engine/kit-web-engine$"):
+            break
+        watch.over.set()
+        stop(u)
+        del base.evidence[mark:]
+    note("starts of the page", f"{n}, in {time.monotonic() - began:.0f} s; all but the last stayed up for 4 s after the first frame")
     note("the windows", u.windows("title", "focused", "in_sight", "width", "height"))
     note("the processes", sh("ps -eo pid,ppid,stat,args | grep -E 'web-engine|kit|type=' | grep -v grep | cut -c1-220")[1])
     checks["the app's page is drawn and reports its title"] = said.get("title") == "web page drawn" and "firstFrameMs" in said
