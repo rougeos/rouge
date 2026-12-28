@@ -146,6 +146,18 @@ def step(hc, renderer, target, work):
         hc.check(shut == {"mayShow": False, "up": "4", "asked": False} and opened == {"mayShow": True, "up": "4", "asked": False},
                  f"{renderer}: locked, it may not be shown and nobody asked for it; open again, it may: {shut} {opened} (T1734)")
 
+        def key(code, state=None):
+            hc.ask(ctl, {"cmd": "test_key", "code": code, **({"state": state} if state else {})})
+
+        # Command held over Tab: an app is being chosen.
+        key(125, "press")
+        key(15)
+        choosing = becomes({"mayShow": False, "up": "4", "asked": False}, question)
+        key(125, "release")
+        chosen = becomes({"mayShow": True, "up": "4", "asked": False}, question)
+        hc.check(choosing == {"mayShow": False, "up": "4", "asked": False} and chosen == {"mayShow": True, "up": "4", "asked": False},
+                 f"{renderer}: none may be shown over a choice in the switcher: {choosing} {chosen} (T1734)")
+
         desk("feed-write 780a")
         hc.check(becomes({"mayShow": True}, question) == {"mayShow": True},
                  f"{renderer}: a piece that says what is none of the words is heard no more, and what it said is dropped: {question()} (T1734)")

@@ -5,7 +5,7 @@
 //! answered it.
 //!
 //! On the feed, that piece's state line has `"question":{"mayShow":true}`: false while the screen
-//! is locked or another session is in front. With a question up it also has `"up":"7"` and
+//! is locked, another session is in front or an app is being chosen with Command-Tab. With a question up it also has `"up":"7"` and
 //! `"asked":true` or `false`: whether the person's last press was the one that started the app.
 //! It says (feed.rs, by its rules):
 //!
@@ -84,7 +84,7 @@ impl Comp {
     }
 
     fn question_may_show(&self) -> bool {
-        !self.lock.is_shut() && self.lock.is_in_front()
+        !self.lock.is_shut() && self.lock.is_in_front() && self.switching().is_none()
     }
 
     /// What the piece's state line says.
@@ -96,7 +96,7 @@ impl Comp {
         told
     }
 
-    /// The lock or the session in front changed: behind them the person asked for nothing any more.
+    /// The lock, the session in front or the switcher changed: behind them the person asked for nothing any more.
     pub fn question_look(&mut self) {
         if !self.question_may_show()
             && let Some(up) = &mut self.questions.up

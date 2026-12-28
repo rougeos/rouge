@@ -1020,7 +1020,8 @@ const change = async () => {
 - **Only an error that says by its name that nothing was done is `refused`.** Any other is `notKnown`.
 - **A mistake rejects:** a password given as a text, or a call that the native part does not list.
 - **A service for another password is a line of that list** (`crates/core/src/password_calls.rs`), and a client here
-  whose `ServiceMethod` has `passwords: passwordCalls`.
+  whose `ServiceMethod` has `passwords: passwordCalls`. Its test holds it to the service's own file and
+  examples.
 
 A service that only one app asks is described in that app, as a `ServiceMethod`: the interface and the
 socket as its page gives them, and `read`, which turns the answer's JSON into a type. `read` throws at

@@ -175,6 +175,13 @@ pub fn states(p: &mut Probe) {
     p.views[other].1.eval("document.title = 'small'");
     let is_there = p.title_since(other, since, "small", LIMIT).is_some();
     check("states.a-small-scale-is-drawn", is_drawn && is_there, (is_drawn, is_there));
+    // A view that is longer than any picture, where the engine takes a scale (docs/web-view.md, "What is missing").
+    if cfg!(target_os = "macos") {
+        let since = Instant::now();
+        p.views[other].3.inject_layout(18_000.0, 20.0, 1.0);
+        let is_drawn = p.wait(other, LIMIT, |l| l.presents.iter().any(|(t, layer, w, _)| *t > since && *layer == Layer::Main && (16_000..=16_384).contains(w)));
+        check("states.a-long-view-is-drawn", is_drawn, is_drawn);
+    }
 
     // Windows that a frame of a page opens: they are the view's next page, for a press and a site only.
     let since = Instant::now();

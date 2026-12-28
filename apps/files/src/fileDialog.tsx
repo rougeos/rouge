@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useState, type FC } from "react";
 import { CommandScope, CommandWindow, useCommandRegistry } from "@rouge-kit/commands";
 import {
-  Button, Column, Dialog, Row, Select, Sidebar, WindowContent, WindowFrame, useMetrics, type SidebarSection,
+  Button, Column, Dialog, QuickLook, Row, Select, Sidebar, WindowContent, WindowFrame, useMetrics, type SidebarSection,
 } from "@rouge-kit/components";
 import { download, fileText, folderCode, house } from "@rouge-kit/icons";
 import { plural, t, Tr, type Text } from "@rouge-kit/intl";
@@ -14,7 +14,7 @@ import { DialogTable } from "./dialogTable.tsx";
 import { FilesToolbar } from "./filesToolbar.tsx";
 import { folderIndex } from "./folderRows.ts";
 import { SaveActions } from "./saveActions.tsx";
-import { useFileDialog } from "./useFileDialog.ts";
+import { useFileDialog, type FilePreview } from "./useFileDialog.ts";
 import { useStandardFolders } from "./useStandardFolders.ts";
 
 //
@@ -132,7 +132,8 @@ const Confirm = tiwi.view`
 export const FileDialog: FC<FileDialogProps> = props => {
   const { title, isAppWindow, isInitiallyBrowsing, testID, onMinimumChange } = props;
   const registry = useCommandRegistry(FILES_KEYMAP, isAppWindow ? FILES_MENUS : undefined);
-  const view = useFileDialog();
+  const [preview, setPreview] = useState<FilePreview>();
+  const view = useFileDialog(preview);
   const { state, links, navigation, check, acceptLabel, cancel, mayConfirm } = view;
   const { path, selected, name, snapshot, filters, filter, isMatching } = state;
   const { go, step, parent, canGoBack, canGoForward, hasParent, search, setSearch } = navigation;
@@ -196,6 +197,42 @@ export const FileDialog: FC<FileDialogProps> = props => {
   const canConfirm = !!snapshot && !snapshot.error && !isChecking && !isMatching
     && (isFolder || (name !== undefined ? !!name && !problem && !selected.some(links.isDisabled) : openChoice?.kind === "eligible"));
 
+  const canQuickLook = !!snapshot && !isChecking && !isMatching && !isReplacing && !isSimple && selectedCount > 0
+    && selected.every(key => !links.isDisabled(key) && folderIndex(snapshot).get(key)?.kind === "file");
+  const item = canQuickLook ? view.item : undefined;
+  const dismiss = () => setPreview(undefined);
+  useLayoutEffect(() => {
+    // A lost target must not bring the panel back on a later selection.
+    if (preview && !item) {
+      dismiss();
+    } else if (preview?.name !== undefined && selectedCount === 1) {
+      setPreview({ snapshot: preview.snapshot });
+    }
+  }, [preview, item, selectedCount]);
+  const togglePreview = () => {
+    if (item) {
+      dismiss();
+    } else if (canQuickLook) {
+      setPreview({ snapshot, name: selectedCount > 1 ? selected[0] : undefined });
+    }
+  };
+  const stepPreview = (by: -1 | 1) => {
+    if (!item || !preview) {
+      return;
+    }
+    const group = preview.name === undefined ? undefined : new Set(selected);
+    const files = view.rows.filter(row => row.kind === "file" && (!group || group.has(row.name))
+      && (name === undefined || isTextName(row.name)));
+    const next = files[files.findIndex(row => row.name === (preview.name ?? selected[0])) + by];
+    if (next) {
+      if (group) {
+        setPreview({ snapshot: preview.snapshot, name: next.name });
+      } else {
+        links.select([next.name]);
+      }
+    }
+  };
+
   const showPath = view.hasDestinationHint && needsPath;
   const hasOptions = showPath || filters.length > 0;
   const controlHeight = useMetrics("large").height;
@@ -210,6 +247,7 @@ export const FileDialog: FC<FileDialogProps> = props => {
     if (!mayConfirm() || !canConfirm || isReplacing !== !!replace) {
       return;
     }
+    dismiss();
     if (!isFolder && reviewDestination) {
       await reviewDestination();
       return;
@@ -225,6 +263,7 @@ export const FileDialog: FC<FileDialogProps> = props => {
     if (!mayConfirm() || isReplacing || keys.length !== 1) {
       return;
     }
+    dismiss();
     const [key] = keys;
     if (links.isOpenable(key)) {
       links.open(keys);
@@ -266,11 +305,12 @@ export const FileDialog: FC<FileDialogProps> = props => {
       name={name}
       isInvalid={!!problem}
       isLoading={!snapshot}
+      isQuickLookOpen={!!item}
       canSave={canConfirm && !isReplacing}
       action={isFolder ? t`Open Folder` : reviewDestination ? t`Review` : acceptLabel || t`Save`}
       testID={testID}
-      onFocusName={links.focusName}
-      onChange={view.changeName}
+      onFocusName={() => { dismiss(); links.focusName(); }}
+      onChange={value => { dismiss(); view.changeName(value); }}
       onVisit={go}
       onToggle={() => setSimple(false)}
       onSave={() => void confirm()}
@@ -293,9 +333,12 @@ export const FileDialog: FC<FileDialogProps> = props => {
             canGoBack={canGoBack}
             canGoForward={canGoForward}
             hasParent={hasParent}
+            canQuickLook={canQuickLook}
+            isQuickLookOpen={!!item}
             testID={`${testID}-toolbar`}
+            onQuickLook={togglePreview}
             onStep={step}
-            onSimplify={name !== undefined ? () => { links.focusName(); setSimple(true); } : undefined}
+            onSimplify={name !== undefined ? () => { dismiss(); links.focusName(); setSimple(true); } : undefined}
             onParent={parent}
             onSearch={setSearch}
           />
@@ -325,6 +368,7 @@ export const FileDialog: FC<FileDialogProps> = props => {
                       contentKey={navigation.contentKey}
                       rows={view.rows}
                       selected={selected}
+                      previewName={item && preview?.name}
                       direction={state.direction}
                       emptyText={!snapshot ? t`Opening folder…` : snapshot.error ? t`Can’t open this folder`
                         : isMatching ? t`Filtering…` : search || filter !== undefined ? t`No matches` : t`This folder is empty`}
@@ -338,10 +382,19 @@ export const FileDialog: FC<FileDialogProps> = props => {
                       onSelect={links.select}
                       onSelectAll={links.selectAll}
                       onOrder={view.changeOrder}
+                      onStepPreview={stepPreview}
                       onOpen={open}
                     />
                   </CommandScope>
                 </WindowContent>
+                {item && (
+                  <QuickLook
+                    item={item}
+                    testID={`${testID}-quick-look`}
+                    onStep={stepPreview}
+                    onClose={dismiss}
+                  />
+                )}
               </Body>
               {options}
               {save}
@@ -351,7 +404,7 @@ export const FileDialog: FC<FileDialogProps> = props => {
                   <Actions role="none">
                     <Hint>{selected.length > 1 ? t`${plural(selectedCount, { one: "# item selected", other: "# items selected" })}`
                       : selected.length ? destinationName(selected[0]) : t`Choose a file`}</Hint>
-                    <Button size="large" isCancel onPress={cancel} testID={`${testID}-cancel`}><Tr>Cancel</Tr></Button>
+                    <Button size="large" isCancel={!item} onPress={cancel} testID={`${testID}-cancel`}><Tr>Cancel</Tr></Button>
                     <Confirm role="none">
                       <Button variant="primary" size="large" isDefault isDisabled={!canConfirm} testID={`${testID}-open`} onPress={() => void confirm()}>
                         {isFolder ? t`Open Folder` : acceptLabel || t`Open`}

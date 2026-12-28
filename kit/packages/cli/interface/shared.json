@@ -21,6 +21,7 @@
     "opens",
     "opensReadOnly",
     "opensWithin",
+    "permissions",
     "questionSurface",
     "readsShellFeed",
     "restoresApps",
