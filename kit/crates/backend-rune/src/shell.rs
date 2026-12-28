@@ -451,8 +451,6 @@ fn show(s: &mut Surface, show: u32) {
             s.trace(&format!("first frame presented after the show: {p:?}"));
             if p.is_presented() {
                 s.step(PhaseEvent::FramePresented { show });
-                #[cfg(feature = "test-hooks")]
-                crate::busy::measure::shown();
             }
             s.handle.clone()
         });

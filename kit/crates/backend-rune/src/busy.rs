@@ -59,120 +59,6 @@ struct Log {
 
 static LOG: Mutex<Log> = Mutex::new(Log { since: None, stalls: Vec::new() });
 
-/// T2211, for measuring only, to be taken out before it lands: with KIT_HANG_MEASURE, how long the
-/// drawing thread and the app's take to answer a question, from the program's start on.
-#[cfg(feature = "test-hooks")]
-pub(crate) mod measure {
-    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-    use std::time::{Duration, Instant};
-
-    static ON: AtomicBool = AtomicBool::new(false);
-    static DREW: AtomicU64 = AtomicU64::new(0);
-    static ANSWERED: AtomicU64 = AtomicU64::new(0);
-    static SHOWN: AtomicU64 = AtomicU64::new(0);
-    static FRAMES: AtomicU64 = AtomicU64::new(0);
-
-    /// Since the process began, in ms (its start and the clock, both of the time since boot).
-    fn age() -> u64 {
-        let stat = std::fs::read_to_string("/proc/self/stat").unwrap_or_default();
-        let start: u64 = stat.rsplit(')').next().and_then(|r| r.split_whitespace().nth(19)).and_then(|v| v.parse().ok()).unwrap_or(0);
-        let up = std::fs::read_to_string("/proc/uptime").unwrap_or_default();
-        let up: f64 = up.split_whitespace().next().and_then(|v| v.parse().ok()).unwrap_or(0.0);
-        // SAFETY: a plain query.
-        let hz = unsafe { libc::sysconf(libc::_SC_CLK_TCK) }.max(1) as u64;
-        ((up * 1000.0) as u64).saturating_sub(start * 1000 / hz)
-    }
-
-    pub(crate) fn drew() {
-        DREW.store(age(), Ordering::Release);
-    }
-
-    pub(crate) fn answered() {
-        if ON.load(Ordering::Acquire) {
-            ANSWERED.store(age(), Ordering::Release);
-        }
-    }
-
-    pub(crate) fn shown() {
-        let _ = SHOWN.compare_exchange(0, age(), Ordering::AcqRel, Ordering::Acquire);
-    }
-
-    pub(crate) fn start() {
-        if std::env::var_os("KIT_HANG_MEASURE").is_none() || ON.swap(true, Ordering::AcqRel) {
-            return;
-        }
-        let redraws = true;
-        std::thread::spawn(move || {
-            let began = age();
-            eprintln!("hang-measure began at={began}");
-            // When the questions that are open were first put: the drawing thread's, the app's.
-            let (mut draw_since, mut app_since) = (None::<u64>, None::<u64>);
-            let (mut steady_draw, mut steady_app) = (0, 0);
-            let (mut max_draw, mut max_app, mut max_late, mut said_shown) = (0, 0, 0, false);
-            let (mut draws, mut apps, mut told, mut drawn_at) = (0u64, 0u64, Instant::now(), Instant::now());
-            loop {
-                let t = Instant::now();
-                let asked = age();
-                draw_since.get_or_insert(asked);
-                app_since.get_or_insert(asked);
-                if let Some(h) = crate::HANDLE.get() {
-                    let redraw = redraws && drawn_at.elapsed() >= Duration::from_secs(1);
-                    if redraw {
-                        drawn_at = Instant::now();
-                    }
-                    h.update_if(move |_, tx| {
-                        if redraw {
-                            tx.after_presented(|_: &mut crate::view::Host, p, _| {
-                                if p.is_presented() {
-                                    FRAMES.fetch_add(1, Ordering::Relaxed);
-                                }
-                            });
-                        }
-                        drew();
-                        crate::emit(kit_core::protocol::Event::Ping { seq: super::sent_so_far() });
-                        redraw
-                    });
-                }
-                std::thread::sleep(Duration::from_millis(100));
-                max_late = max_late.max(t.elapsed().as_millis().saturating_sub(100) as u64);
-                for (since, at, max, steady, n, name) in [(&mut draw_since, &DREW, &mut max_draw, &mut steady_draw, &mut draws, "draw"), (&mut app_since, &ANSWERED, &mut max_app, &mut steady_app, &mut apps, "app")] {
-                    let at = at.load(Ordering::Acquire);
-                    if let Some(from) = *since
-                        && at >= from
-                    {
-                        *since = None;
-                        *n += 1;
-                        if *n == 1 {
-                            eprintln!("hang-measure first-{name} at={at}");
-                        }
-                        // Questions put after the first frame.
-                        let shown = SHOWN.load(Ordering::Acquire);
-                        if shown != 0 && from > shown {
-                            *steady = (*steady).max(at - from);
-                        }
-                        // The first one is the start, told apart.
-                        if *n > 1 && at - from > *max {
-                            *max = at - from;
-                            eprintln!("hang-measure max-{name} ms={} at={at}", *max);
-                        }
-                    }
-                }
-                let shown = SHOWN.load(Ordering::Acquire);
-                if shown != 0 && !said_shown {
-                    said_shown = true;
-                    eprintln!("hang-measure first-frame at={shown}");
-                }
-                if told.elapsed() >= Duration::from_secs(5) {
-                    told = Instant::now();
-                    let open = age() - draw_since.unwrap_or_else(age).min(age());
-                    let open_app = age() - app_since.unwrap_or_else(age).min(age());
-                    eprintln!("hang-measure now at={at} draws={draws} apps={apps} max_draw={max_draw} max_app={max_app} max_late={max_late} steady_draw={steady_draw} steady_app={steady_app} presented={} open_draw={open} open_app={open_app}", FRAMES.load(Ordering::Relaxed), at = age());
-                }
-            }
-        });
-    }
-}
-
 pub fn limit() -> Duration {
     static MS: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
     Duration::from_millis(*MS.get_or_init(|| std::env::var("KIT_BUSY_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(1000)))
@@ -357,8 +243,6 @@ pub fn has_reached(count: u64) -> bool {
 /// The app answered the ping numbered `seq`: it has handled every event sent before it. Those still
 /// waiting are timed from now: an app that answers is slow, not stuck.
 pub fn pong(seq: u64) {
-    #[cfg(feature = "test-hooks")]
-    measure::answered();
     #[cfg(target_os = "linux")]
     crate::ping::code_turned();
     let is_news = ANSWERED.fetch_max(seq, Ordering::AcqRel) < seq;
