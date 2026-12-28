@@ -585,10 +585,11 @@ impl Leaving {
         Some((&kept.picture, Rectangle::new((from.x * per, from.y * per).into(), (part.size.w * per, part.size.h * per).into()), kept.scale))
     }
 
-    /// The screen that the window is leaving on, whole until now.
-    pub fn is_whole_on(&self, w: &Window) -> Option<ScreenId> {
+    /// The screen that the window is leaving on, whole until now, and its middle in the last frame, in points.
+    pub fn whole_on(&self, w: &Window) -> Option<(ScreenId, (f64, f64))> {
         let surface = w.toplevel()?.wl_surface();
-        self.windows.iter().find(|g| g.surface == *surface && g.kept.from.strength >= 1.0).map(|g| g.screen)
+        let g = self.windows.iter().find(|g| g.surface == *surface && g.kept.from.strength >= 1.0)?;
+        Some((g.screen, (g.kept.middle.0 / g.kept.scale, g.kept.middle.1 / g.kept.scale)))
     }
 
     /// The window that is leaving is on the way of the window `root`. `smaller` makes the smaller ones of its

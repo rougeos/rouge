@@ -167,10 +167,10 @@ mod tests {
         way.away(place, slot, W);
         assert!(apart(way.body(), place) < 1e-9 && !way.is_there());
         way = way.after(ms(720));
-        assert!(way.is_there() && way.body() == slot, "{way:?}");
+        assert!(way.is_there() && apart(way.body(), slot) < 1e-9, "{way:?}");
         way.back(place);
         way = way.after(ms(750));
-        assert!(way.is_there() && way.body() == place, "{way:?}");
+        assert!(way.is_there() && apart(way.body(), place) < 1e-9, "{way:?}");
     }
 
     #[test]

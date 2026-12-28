@@ -371,6 +371,7 @@ impl<T: Texture + Clone> Picture<T> {
 /// Each window entering, made one element of the pass from those it has (`Entering::has`), its
 /// materials with their blurs. What was shown of its surfaces is returned. One that cannot be drawn
 /// so is left as it is at rest.
+#[allow(clippy::too_many_arguments)]
 fn gather<R>(
     r: &mut R,
     elems: &mut Vec<OutElem<R>>,

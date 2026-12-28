@@ -84,6 +84,8 @@ class Desk:
         dock(f"layer {DOCK} top {screen[0]} {HEIGHT} 222222 anchor=blr exclusive={HEIGHT} keyboard=none")
         self.bar(True)
         self.ask(cmd="test_motion", x=1, y=1)
+        # A window goes where it is brought, and lines up with no other.
+        self.ask(cmd="set_alignment", hold=0)
         time.sleep(0.3)
 
     def bar(self, is_there):
@@ -103,8 +105,8 @@ class Desk:
         w = self.window(i)
         return [w["x"], w["y"], w["width"], w["height"]]
 
-    def app(self, w, h, color=WIDE, at=None):
-        """A window with no frame of ours; `at`: where its corner is brought."""
+    def app(self, w, h, color=WIDE, at=None, is_seen=True):
+        """A window with no frame of ours; `at`: where its corner is brought, and that is seen in a frame."""
         p = self.hc.Probe(self.target, self.cenv)
         self.probes.append(p)
         before = {v["id"] for v in self.windows()}
@@ -121,6 +123,8 @@ class Desk:
             self.ask(cmd="test_button", x=at[0] + 20, y=at[1] + 20, state="release")
             assert self.hc.wait_for(lambda: self.place(i)[:2] == list(at), 3), f"it was not moved to {at}: {self.place(i)}"
             self.ask(cmd="test_motion", x=1, y=1)
+            if is_seen:
+                self.frame()
         return p, i
 
     def ways(self):
@@ -153,11 +157,14 @@ class Desk:
     def hold(self, ms=None):
         self.ask(cmd="hold_ways", **({} if ms is None else {"ms": ms}))
 
-    def see(self):
-        """The color at a point of the screen."""
-        # (The last frame drawn is what there is to look at: one of now.)
+    def frame(self):
+        """The last frame drawn is what there is to look at: one of now."""
         n = self.ask(cmd="frames")["frames"]["drawn"]
         self.hc.wait_for(lambda: self.ask(cmd="frames")["frames"]["drawn"] > n + 1, 0.5, 0.01)
+
+    def see(self):
+        """The color at a point of the screen."""
+        self.frame()
         rows = self.hc.png_rgba(self.ask(cmd="picture")["png"])[2]
         return lambda x, y: self.hc.pixel(rows, round(x), round(y))
 
@@ -200,6 +207,19 @@ def paths(hc, d, say):
         d.still()
         p("drop-main")
         d.slot()
+
+    # Moved, and minimized before a frame showed it there: it goes from where it was seen.
+    p, i = d.app(400, 300, at=(20, 100), is_seen=False)
+    d.slot((i, *slot))
+    d.hold(60)
+    d.minimize(p, i)
+    w = hc.wait_for(lambda: d.on_way(i), 2)
+    off = filled(d.see(), w["at"], WIDE)
+    say(not off, f"one that moved just before is drawn where it is on its way: {w}, {off}")
+    d.hold()
+    d.still()
+    p("drop-main")
+    d.slot()
 
     # In front of the other windows and of the dock; the small picture is there when it is.
     p, i = d.app(300, 200, at=(100, 100))

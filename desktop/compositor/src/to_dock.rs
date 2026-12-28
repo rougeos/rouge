@@ -149,10 +149,12 @@ impl Comp {
             return;
         }
         let named = self.dock_slot(id);
-        let (Some(screen), Some((at, slot)), Some(place)) = (self.leaving.is_whole_on(root), named.or_else(|| self.dock_end()), self.body_place(root)) else { return };
+        let (Some((screen, (x, y))), Some((at, slot)), Some(body)) = (self.leaving.whole_on(root), named.or_else(|| self.dock_end()), self.body_place(root)) else { return };
         if screen != at {
             return;
         }
+        // From where it was seen last: it may have moved since, and its picture has not.
+        let place = Rectangle::new((x - body.size.w / 2.0, y - body.size.h / 2.0).into(), body.size);
         self.sets_off(id, screen, true, (place, slot), was, named.is_none().then(|| Instant::now() + NAMED));
         for w in its {
             self.leaving.goes_along(w, id, |p| self.backend.smaller_pictures(p));
