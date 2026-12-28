@@ -699,7 +699,7 @@ fn sign(repo: &Path, keys: &[&str]) {
     let keys: Vec<String> = keys.iter().map(of).collect();
     let (each, list) = (keys.join(" "), keys.iter().map(|k| format!("--gpg-sign={k}")).collect::<Vec<_>>().join(" "));
     sh(repo.parent().unwrap(), &format!(
-        r#"find repo/objects -name '*.commitmeta' -delete; rm -rf repo/summar*
+        r#"rm -f repo/objects/*/*.commitmeta; rm -rf repo/summar*
 flatpak build-update-repo repo > /dev/null
 for r in $(ostree --repo=repo refs); do ostree --repo=repo gpg-sign --gpg-homedir="$GNUPGHOME" "$(ostree --repo=repo rev-parse "$r")" {each} > /dev/null; done
 rm -rf repo/summar*; flatpak build-update-repo --no-update-appstream {list} repo > /dev/null"#
