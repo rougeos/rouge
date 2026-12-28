@@ -304,8 +304,10 @@ def step(hc, renderer, target, work):
         hc.check(behind is False and stands == "10" and over == {"mayShow": False} and APP not in opening(),
                  f"{renderer}: behind the lock no press counts, and a yes with no press that counted opens no app: {behind} {stands} {over} {opening()} (T1734)")
 
+        say(question="up", number="12", app=APP)
+        stands = becomes({"mayShow": True, "up": "12", "asked": False}, question)
         desk("feed-write 780a")
-        hc.check(becomes({"mayShow": True}, question) == {"mayShow": True},
+        hc.check(stands.get("up") == "12" and becomes({"mayShow": True}, question) == {"mayShow": True},
                  f"{renderer}: a piece that says what is none of the words is heard no more, and what it said is dropped: {question()} (T1734)")
     finally:
         for p in probes:
