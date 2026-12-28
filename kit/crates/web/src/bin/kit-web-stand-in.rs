@@ -15,6 +15,8 @@
 //!   and closes at once, told in each order that the browser's tabs were proved with.
 //! - `lists`: a press opens a list of the page's own over its middle, and sets a cursor and a caret. The list's
 //!   blue is 200.
+//! - `writes`: a press in the upper half is one in a field, and in the lower half one in a password's. What is
+//!   written there and what is being composed are in the title, after the steps: `[WRITTEN|COMPOSED]`.
 //! - `crashes`: a key ends the page's own process, and the engine goes on. A reload brings it back.
 //! - `hangs`: a press keeps the engine's thread for good.
 //! - What a page may do, and an engine stops before it is too much: `visits` a thousand addresses, `far`
@@ -67,6 +69,8 @@ mod stand_in {
         steps: u32,
         /// Those it got, each with a space before it.
         answers: String,
+        written: String,
+        composed: String,
         lender: Lender,
         /// What an offered page did before anyone took it.
         later: Option<VecDeque<Later>>,
@@ -219,7 +223,8 @@ mod stand_in {
 
         fn state(&mut self, page: u32, title: Option<String>, life: Life, loading: bool) {
             let Some(p) = self.pages.get_mut(&page) else { return };
-            p.title = title.unwrap_or_else(|| format!("{} {}{}", std::process::id(), p.steps, p.answers));
+            let text = if p.has("writes") { format!(" [{}|{}]", p.written, p.composed) } else { String::new() };
+            p.title = title.unwrap_or_else(|| format!("{} {}{}{text}", std::process::id(), p.steps, p.answers));
             let state = ToApp::State { page, life, address: Some(p.address.clone()), title: p.title.clone(), loading, can_back: false, can_forward: false };
             self.say(state);
         }
@@ -238,6 +243,25 @@ mod stand_in {
             p.lender.send(&self.served, page, Layer::Main, size, |_| Some(plain(size, blue)));
         }
 
+        fn write(&mut self, page: u32, input: &Input) {
+            let Some(p) = self.pages.get_mut(&page) else { return };
+            match input {
+                Input::Button { x, y, down: true, .. } => {
+                    let is_secret = *y > p.size.height / 2.0;
+                    self.say(ToApp::Caret { page, place: Some([*x, *y, 1.0, 16.0]), is_secret });
+                    return;
+                }
+                Input::Key { text: Some(text), down: true, .. } => p.written.push_str(text),
+                Input::Commit { text } => {
+                    p.written.push_str(text);
+                    p.composed.clear();
+                }
+                Input::Compose { text, .. } => p.composed.clone_from(text),
+                _ => return,
+            }
+            self.state(page, None, Life::Live, false);
+        }
+
         fn list(&mut self, page: u32) {
             let Some(p) = self.pages.get_mut(&page) else { return };
             let half = SurfaceSize { width: p.size.width / 2.0, height: p.size.height / 2.0, ..p.size };
@@ -245,7 +269,7 @@ mod stand_in {
             p.lender.send(&self.served, page, Layer::Popup, half.pixels(), |_| Some(plain(half.pixels(), 200)));
             self.say(ToApp::Popup { page, place });
             self.say(ToApp::Cursor { page, cursor: Cursor::Text });
-            self.say(ToApp::Caret { page, place });
+            self.say(ToApp::Caret { page, place, is_secret: false });
         }
 
         /// One that the app did not give room for.
@@ -276,6 +300,9 @@ mod stand_in {
             }
             if is_press && self.pages[&page].has("lists") {
                 self.list(page);
+            }
+            if self.pages[&page].has("writes") {
+                self.write(page, input);
             }
             if matches!(input, Input::Key { down: true, .. }) && self.pages[&page].has("crashes") {
                 return self.state(page, None, Life::Crashed, false);
@@ -367,7 +394,7 @@ mod stand_in {
 
     impl Page {
         fn new(address: String, size: SurfaceSize, later: Option<VecDeque<Later>>) -> Page {
-            Page { words: vec![], address, title: String::new(), size, steps: 0, answers: String::new(), lender: Lender::default(), later }
+            Page { words: vec![], address, title: String::new(), size, steps: 0, answers: String::new(), written: String::new(), composed: String::new(), lender: Lender::default(), later }
         }
 
         fn has(&self, word: &str) -> bool {

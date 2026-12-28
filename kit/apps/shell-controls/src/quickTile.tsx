@@ -189,10 +189,12 @@ const Chevron = tiwi(Pressable)`
       on: `
         border-black/15
         active:bg-accent-active
+        open:bg-accent-active
       `,
       off: `
         border-line-1
         active:bg-fill-3
+        open:bg-fill-3
       `,
     },
   }}
