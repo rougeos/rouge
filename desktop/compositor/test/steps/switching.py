@@ -240,6 +240,13 @@ def step(hc, renderer, target, work):
         field()
         rows.append(becomes(on=1))
         say(rows == [True] * 4, f"it is told why the keys type plain letters all the same, in a password and in an app that takes no text: {rows}, {told()}")
+        ask("lock")
+        chooses(layout="us")
+        kept = method()["on"]
+        ask("unlock")
+        hc.wait_for(lambda: a("kfocus") == "kfocus main", 5)
+        field()
+        say(kept and becomes(on=1), f"behind the lock nothing is chosen there: {told()}")
 
         # The desktop's own surfaces, whose program started before the list was read.
         own, question = in_piece("own"), in_piece("question")
@@ -257,7 +264,6 @@ def step(hc, renderer, target, work):
         say(bool(gone) and now["on"] and not now["runs"] and len(started()) == 1, f"as another session comes to the front it is ended, and nothing runs meanwhile: {now['runs']}")
         r = heard()
         say("A" in r, f"the word was finished first: {r}")
-        chooses(layout="us")  # (behind the lock nobody chose)
         ask("test_lock", event="front")
         ready = hc.wait_for(is_ready, 5, 0.01)
         if ask("lock_state")["lock"]["stage"] != "open":
