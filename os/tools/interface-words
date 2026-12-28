@@ -1,0 +1,171 @@
+#!/usr/bin/env python3
+"""No interface of ours hands over prose without a code beside it (task T172).
+
+    interface-words check [ROOT]
+        ROOT is os/ (default: beside this file). What a service says to a
+        person is a code with its values, and the program that shows it has the
+        words, in the person's language. So in each *.varlink file a text field
+        whose name is one for prose (PROSE), and a `reason` outside an error,
+        needs a `code: string` beside it, in the same type, reply or error. The
+        ones that are no words of ours are in EXCEPTIONS, each with its reason.
+        An exception for a field that is gone fails too.
+    interface-words self-test
+        the check against made-up files: good ones, and each fault.
+
+It judges names. Prose in a field called something else, or in a file that no
+*.varlink describes, is for the review.
+"""
+import os
+import re
+import sys
+import tempfile
+
+PROSE = {"caption", "description", "detail", "details", "explanation", "hint", "label", "message", "msg", "note", "sentence",
+         "summary", "text", "title", "warning", "why"}
+
+# FILE'S INTERFACE: the declaration and the field: why it is no prose of ours.
+EXCEPTIONS = {
+    "com.rougeos.Apps: Source.title": "a source's own name, such as Flathub",
+    "com.rougeos.Apps: About.title": "a source's own name, such as Flathub",
+    "com.rougeos.Disks: Name.text": "the name that whoever made or named the disk gave it",
+    "com.rougeos.Network: Name.text": "the network's own name",
+    "com.rougeos.Permissions: Permission.reason": "the app's own words, and shown as the app's",
+    "com.rougeos.Permissions: Start.why": "a code already, one word of the list above it",
+}
+
+TOKEN = re.compile(r"->|\[\]|\[string\]|[A-Za-z][A-Za-z0-9_.-]*|[():,?]")
+
+
+def fields(text):
+    """(line, declaration's kind and name, field, its type, the names beside it)
+    of every field in every struct of an interface."""
+    tokens = []
+    for number, line in enumerate(text.splitlines(), 1):
+        line, at = line.split("#", 1)[0], 0
+        while line[at:].strip():
+            at += len(line[at:]) - len(line[at:].lstrip())
+            m = TOKEN.match(line, at)
+            if not m:
+                raise ValueError(f"line {number}: not read: {line[at:]!r}")
+            tokens.append((number, m.group()))
+            at = m.end()
+    found, declared, depth, open_structs = [], None, 0, []
+    for i, (number, word) in enumerate(tokens):
+        after = tokens[i + 1][1] if i + 1 < len(tokens) else ""
+        if word == "(":
+            depth += 1
+            open_structs.append({})
+        elif word == ")":
+            if not depth:
+                raise ValueError(f"line {number}: a bracket too many")
+            depth -= 1
+            inside = open_structs.pop()
+            found += [(at, *declared, name, kind, inside) for name, (at, kind) in inside.items()]
+        elif depth and after == ":":
+            kind = ""
+            for _, t in tokens[i + 2:]:
+                if t not in ("?", "[]", "[string]"):
+                    kind += t
+                    break
+                kind += t
+            open_structs[-1][word] = (number, kind)
+        elif not depth and word in ("type", "method", "error"):
+            declared = (word, after)
+    if depth:
+        raise ValueError("a bracket is not closed")
+    return sorted(found, key=lambda f: f[0])
+
+
+def problems(root, exceptions):
+    bad, seen, used = [], 0, set()
+    for d, dirs, files in os.walk(root):
+        dirs[:] = sorted(n for n in dirs if n not in ("target", "vendor") and not n.startswith("."))
+        for n in sorted(files):
+            if not n.endswith(".varlink"):
+                continue
+            path = os.path.join(d, n)
+            where = os.path.relpath(path, root)
+            try:
+                with open(path, encoding="utf-8") as f:
+                    found = fields(f.read())
+            except ValueError as e:
+                bad.append(f"{where}: {e}")
+                seen += 1
+                continue
+            seen += len(found)
+            for number, what, name, field, kind, beside in found:
+                if not kind.endswith("string"):
+                    continue
+                if field not in PROSE and not (field == "reason" and what != "error"):
+                    continue
+                if beside.get("code", (0, ""))[1] == "string":
+                    continue
+                key = f"{n.removesuffix('.varlink')}: {name}.{field}"
+                if key in exceptions:
+                    used.add(key)
+                    continue
+                bad.append(f"{where}:{number}: `{field}` of {what} {name} is prose without a code beside it")
+    if not seen:
+        bad.append(f"no field of an interface under {root}: a failure, not \"nothing found\"")
+    bad += [f"EXCEPTIONS: {key}: there is no such field any more" for key in sorted(set(exceptions) - used)]
+    return bad
+
+
+def check(root):
+    bad = problems(root, EXCEPTIONS)
+    for b in bad:
+        print(f"interface-words: {b}", file=sys.stderr)
+    if bad:
+        print("interface-words: send a code with its values, and the program that shows it has the words "
+              "(os/docs/service.md); what is no text of ours goes into EXCEPTIONS with its reason", file=sys.stderr)
+        return 1
+    print("interface-words: no interface of ours hands over prose without a code")
+    return 0
+
+
+def self_test():
+    head = "interface org.example.A\n"
+    good = head + ("# message: string\ntype Note (code: string, names: [string]string, sentence: string)\n"
+                   "type Row (id: string, text: int, notes: ?[]Note, note: ?Note)\n"
+                   "error Refused (reason: string, field: ?string)\nmethod Go() -> ()\n")
+    cases = [
+        ("good", good, {}, None),
+        ("a type", head + "type A (id: string, message: string)\n", {}, "`message` of type A"),
+        ("absent or many", head + "type A (\n  id: string,\n  text: ?[]string\n)\n", {}, "a.varlink:4: `text`"),
+        ("an error", head + "error E (detail: string)\n", {}, "`detail` of error E"),
+        ("a reply", head + "method M(id: string) -> (why: ?string)\n", {}, "`why` of method M"),
+        ("a map", head + "type A (label: [string]string)\n", {}, "`label` of type A"),
+        ("a reason outside an error", head + "type A (reason: string)\n", {}, "`reason` of type A"),
+        ("a struct inside", head + "type A (code: string, in: (title: string))\n", {}, "`title` of type A"),
+        ("a code that is no text", head + "type A (code: int, title: string)\n", {}, "`title` of type A"),
+        ("an exception", head + "type A (title: string)\n", {"a: A.title": "a name"}, None),
+        ("an exception too many", good, {"a: A.title": "a name"}, "no such field"),
+        ("not closed", head + "type A (id: string\n", {}, "not closed"),
+        ("no interface", None, {}, "no field"),
+    ]
+    wrong = 0
+    for name, text, exceptions, wanted in cases:
+        with tempfile.TemporaryDirectory() as root:
+            if text is not None:
+                with open(os.path.join(root, "a.varlink"), "w", encoding="utf-8") as f:
+                    f.write(text)
+            bad = problems(root, exceptions)
+        ok = not bad if wanted is None else len(bad) == 1 and wanted in bad[0]
+        wrong += not ok
+        if not ok:
+            print(f"self-test: {name}: wanted {wanted!r}, got {bad}", file=sys.stderr)
+    print(f"interface-words self-test: {len(cases) - wrong} of {len(cases)} as wanted")
+    return 1 if wrong else 0
+
+
+def main():
+    if sys.argv[1:] == ["self-test"]:
+        return self_test()
+    if sys.argv[1:2] == ["check"] and len(sys.argv) <= 3:
+        return check(sys.argv[2] if len(sys.argv) == 3 else os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
