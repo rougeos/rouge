@@ -4159,7 +4159,7 @@ impl SeatHandler for Comp {
         if let Some(f) = focused {
             crate::behind::keep_more(&self.dh, f);
         }
-        self.text_came();
+        self.text_moves();
         // A window with the keyboard has the attention it asked for.
         if let Some(w) = focused.and_then(|f| self.window_of(f))
             && let Some(d) = w.user_data().get::<RefCell<WinData>>()
