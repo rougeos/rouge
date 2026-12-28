@@ -126,7 +126,8 @@ class Stand:
             self.send("test_key", code=KEYS[k], state=state)
 
     def scroll(self, dx, dy):
-        self.send("test_scroll", source="finger", dx=float(dx), dy=float(dy), time_us=int(time.monotonic() * 1e6))
+        """Two fingers move, and the content with them: right and down."""
+        self.send("test_scroll", source="finger", dx=-float(dx), dy=-float(dy), time_us=int(time.monotonic() * 1e6))
 
     def pinch_event(self, phase, **more):
         self.send("test_pinch", phase=phase, time_us=int(time.monotonic() * 1e6), **more)
