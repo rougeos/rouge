@@ -561,7 +561,8 @@ shares no build with the renderer.
     cover, and the lock needs nothing of it: where it is missing, dead, late (1 s) or put aside (Escape three times), the
     cover is seen from the next frame on, and the password is typed on.
     - It is told the lock's state and how many characters are typed, 13 at most, and never which. It has no keyboard and
-      no word that opens the screen. Return and a menu's keys it gets only after a press on it, once for each.
+      no word that opens the screen. Return and a menu's keys it gets only after a press on it, once for each, and
+      while it is what is seen. A Return ends its menu, so at worst one is lost to it: the next is the password's.
     - What it may not say ends it, as a window of its does, and 5 s without an answer. It is started again as any piece.
     - Before a sleep, and before the screens go dark, its picture without the time has to be on the screen, or the
       cover, which it is after 0.3 s.
@@ -2994,8 +2995,9 @@ And the lock (task T1360), in four steps, each started as on a screen, with a pe
   before the lock or during it is in no keyboard enter after it. A window and a layer surface that come under the
   lock wait. A token from before it opens nothing, nor does a press on the bar. An order while an app opens.
 - `lock_line`, on both renderers for the first part: the check itself is the program that draws the locked screen. What
-  it is told and offered, the first locked frame, a password, the presses, a menu; then it dies, stands still, is put
-  aside, says what it may not, has a second screen, and a sleep with it and without its answer.
+  it is told and offered, the first locked frame, a password, the presses, a menu, the cover in its place; then it dies,
+  stands still, falls behind, is put aside, says what it may not, leaves a client behind, has a second screen, and a
+  sleep with it, without its answer, and with a key between the two.
 - `lock_cover`, on both renderers: over a red window that draws all the time, then over one that has stopped
   answering, the cover is whole within its time, and from then on no pixel is anything but the cover's. No frame
   is drawn under it, and no material is blurred. The pointer goes with the order. The desktop is the same after

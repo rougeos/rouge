@@ -26026,22 +26026,61 @@ def lock_line(renderer, target, work):
 
     def covered(c, timeout=2):
         """The cover and nothing else, the pointer neither."""
-        return bool(wait_for(lambda: beside_cover(c.look()) is None and padlock_seen(c.look()), timeout, 0.03))
+        def is_covered():
+            rows = c.look()
+            return beside_cover(rows) is None and padlock_seen(rows)
+        return bool(wait_for(is_covered, timeout, 0.03))
+
+    def must(ok, what):
+        """What the step goes on from."""
+        assert ok, f"waited for {what}"
+        return ok
+
+    def buttons(d):
+        """How many presses and releases it has had."""
+        return int(d.p("pointer").split()[3])
+
+    def button(c, state, at=spot, **of):
+        told_to(c.ctl, {"cmd": "test_button", "x": at[0], "y": at[1], "state": state, **of})
 
     def click(c, d):
-        n = d.p("pointer").split()[3]
+        n = buttons(d)
         for state in ("press", "release"):
-            told_to(c.ctl, {"cmd": "test_button", "x": spot[0], "y": spot[1], "state": state})
-        return wait_for(lambda: int(d.p("pointer").split()[3]) == int(n) + 2, 2)
+            button(c, state)
+        return must(wait_for(lambda: buttons(d) == n + 2, 2), f"a click on it: {n} to {buttons(d)}")
+
+    def passes(c):
+        f = ask(c.ctl, {"cmd": "frames"})["frames"]
+        return f["drawn"] + f["empty"]
+
+    def frames_of(d, ms):
+        """How many frames it is told of while it asks for one after the other."""
+        return int(d.p(f"layer-frames one {ms}").split()[1])
+
+    def shown_again(c, d):
+        """After `layer-unmap`."""
+        aside(c)
+        d.p("layer-map one %d %d 2040a0" % SIZE)
+        must(blue(c), "its picture")
+
+    def is_mix(p):
+        """Whether a point between the window's red and the program's blue is a part of both, over as
+        much of the cover: the cover without the program is not."""
+        def of(s):
+            return [(r * (1 - s) + g * s) * (1 - s) + b * s for r, g, b in zip((255, 0, 0), COVER, BLUE)]
+        return any(close(p, of(i / 100), 5) for i in range(101))
 
     def until(d, pred, timeout=3):
         """Its answers go on until something is so of the last state told."""
         return bool(wait_for(lambda: pred(d.answers()), timeout, 0.03))
 
+    def told(d, pred, what, timeout=3):
+        return must(until(d, pred, timeout), f"{what}: {d.told()}")
+
     def lock(c, d):
         aside(c)
         press(c.ctl, KEYS["q"], held=(CONTROL, SUPER))
-        return until(d, lambda t: t["stage"] == "locked", 5)
+        return told(d, lambda t: t["stage"] == "locked", "the lock", 5)
 
     def opens(c, d):
         """By the password, and the program as it was before."""
@@ -26052,8 +26091,8 @@ def lock_line(renderer, target, work):
 
     with lock_draws(renderer, target, rt, "wayland-lock-line", right) as (c, born):
         d = born()
-        until(d, lambda t: t.get("stage") == "open")
-        main = d.told()["screens"]
+        told(d, lambda t: t.get("stage") == "open", "its first state")
+        main = [o["name"] for o in ask(c.ctl, {"cmd": "scale"})["outputs"]]
         rest = {"stage": "open", "rests": True, "screens": main, "typed": 0, "caps": False, "layout": "English (US)", "check": "ready", "until": None}
         say(d.lines()[0] == {"lock": 1} and {k: v for k, v in d.told().items() if k != "n"} == rest, f"open, it is told the version and to rest: {d.lines()}")
         has = set(d.p("globals").split())
@@ -26072,21 +26111,33 @@ def lock_line(renderer, target, work):
         time.sleep(0.2)
         say(len(d.lines()) == n, f"what is typed in a window is nothing it is told of: {d.lines()[n:]}")
 
+        # It draws all the time: that is no pass of ours, and its frames come once a second.
+        time.sleep(1)
+        n = passes(c)
+        done = frames_of(d, 2500)
+        say(done <= 4 and passes(c) - n <= 4, f"open, its frames are a hidden window's: {done} in 2.5 s, and {passes(c) - n} passes")
+        # Where a window's edge is, for later.
+        at = ((w["x"] - k, mid[1]) for k in range(1, 12))
+        edge = next((p for p in at if told_to(c.ctl, {"cmd": "test_motion", "x": p[0], "y": p[1]})["edges"]), None)
+
         # The lock comes with its picture, not with the cover.
         aside(c)
         press(c.ctl, KEYS["q"], held=(CONTROL, SUPER))
-        blues, t0 = [], time.monotonic()
+        mids, t0 = [], time.monotonic()
         while time.monotonic() - t0 < 5:
             stage = c.stage()
-            blues.append(pixel(c.look(), *mid)[2])
+            mids.append(pixel(c.look(), *mid))
             d.answers()
             if stage == "locked":
                 break
-        say(blues[-1] >= 158 and any(20 < b < 140 for b in blues) and all(b >= a - 2 for a, b in zip(blues, blues[1:])),
-            f"it comes over the desktop as the cover does, which is not seen before it: {blues[::max(1, len(blues) // 8)]}")
+        blues = [p[2] for p in mids]
+        say(blues[-1] >= 158 and any(20 < b < 140 for b in blues) and all(b >= a - 2 for a, b in zip(blues, blues[1:])) and all(map(is_mix, mids)),
+            f"over the window its picture comes slowly, and the cover without it at no moment: {mids[::max(1, len(mids) // 8)]}, {[p for p in mids if not is_mix(p)][:3]}")
         say(blue(c) and wait_for(lambda: lock_state(c.ctl)["shown"], 2), f"locked, its picture is all there is, and it is said that it is locked: {c.program()}, {lock_state(c.ctl)}")
         stages = [l["stage"] for l in d.lines() if "n" in l]
         say(stages[-2:] == ["locking", "locked"] and not d.told()["rests"], f"it was told of both: {stages}")
+        done = frames_of(d, 500)
+        say(done >= 5, f"seen, it has a frame at every pass: {done} in 0.5 s")
 
         # A password: how many, never which.
         c.type(right[:4])
@@ -26123,9 +26174,9 @@ def lock_line(renderer, target, work):
         before = c.win("pointer")
         ok = click(c, d)
         say(ok and c.win("pointer") == before, f"a press on it is its, and not the window's under it: {d.p('pointer')}")
-        d.says({"submit": "now"}, {"submit": "now"})
+        d.says({"submit": "now"})
         ok = until(d, lambda t: t["check"] == "wrong")
-        say(ok and c.accounts.asked[n:] == [right[:3].encode()], f"a press is good for one: asked {len(c.accounts.asked) - n} times")
+        say(ok and c.accounts.asked[n:] == [right[:3].encode()], f"and after it Return is asked for: asked {len(c.accounts.asked) - n} times")
         click(c, d)
         d.says({"submit": "now"})
         time.sleep(0.3)
@@ -26136,29 +26187,80 @@ def lock_line(renderer, target, work):
         d.says({"submit": "now"})
         time.sleep(0.3)
         say(len(c.accounts.asked) == n + 1, "nor for a press before the last key")
-        press(c.ctl, ESCAPE)
+        told(d, lambda t: t["typed"] == 1, "the letter")
 
         # A menu.
-        words = lambda: [l for l in d.lines() if "n" not in l][1:]
-        until(d, lambda t: t["typed"] == 0)
+        words = lambda: [l for l in d.lines() if "n" not in l]
+        has_menu = lambda: c.program()["menu"]
+        CLOSED = {"menu": "closed"}
+
+        def hears(k, *want, within=2):
+            """That it was told these since the first `k`, and nothing else."""
+            return bool(wait_for(lambda: words()[k:] == list(want), within, 0.02))
+
+        k = len(words())
         d.says({"menu": "open"})
         # (Sooner than it would be for the cover coming, which closes it too.)
-        say(wait_for(lambda: words() == [{"menu": "closed"}], 0.5, 0.02) and not c.program()["menu"], f"a menu with no press is closed at once: {words()}")
+        say(hears(k, CLOSED, within=0.5) and not has_menu(), f"a menu with no press is closed at once: {words()[k:]}")
+        k = len(words())
+        click(c, d)
+        d.says({"menu": "open"}, {"menu": "closed"}, {"menu": "open"})
+        say(hears(k, CLOSED) and not has_menu(), f"a press is good for one: {words()[k:]}")
+        click(c, d)
+        d.says({"menu": "open"}, {"submit": "now"})
+        must(wait_for(has_menu, 2), "a menu")
+        time.sleep(0.3)
+        say(len(c.accounts.asked) == n + 1, f"and not for a menu and Return: asked {len(c.accounts.asked) - n} times")
+        k = len(words())
+        press(c.ctl, DOWN, ENTER)
+        ok = hears(k, {"key": "down"}, {"key": "return"}, CLOSED)
+        say(ok and not has_menu() and len(c.accounts.asked) == n + 1 and d.told()["typed"] == 1, f"a menu has the arrows, and one Return, which closes it: {words()[k:]}")
+        press(c.ctl, ENTER)
+        say(until(d, lambda t: t["check"] == "wrong") and c.accounts.asked[n + 1:] == [b"v"], f"the next Return is the password's: asked {len(c.accounts.asked) - n} times")
         click(c, d)
         d.says({"menu": "open"})
-        wait_for(lambda: c.program()["menu"], 2)
-        press(c.ctl, DOWN, ENTER)
-        say(wait_for(lambda: words()[1:] == [{"key": "down"}, {"key": "return"}], 2) and len(c.accounts.asked) == n + 1, f"with one it has the arrows and Return: {words()}")
+        must(wait_for(has_menu, 2), "a menu")
+        k = len(words())
         c.type("v")
         ok = until(d, lambda t: t["typed"] == 1)
-        say(ok and words()[3:] == [{"menu": "closed"}] and not c.program()["menu"], f"a letter closes it and is in the field: {words()}, {d.told()}")
+        say(ok and hears(k, CLOSED) and not has_menu(), f"a letter closes it and is in the field: {words()[k:]}, {d.told()}")
         press(c.ctl, DOWN)
         click(c, d)
         d.says({"menu": "open"})
-        wait_for(lambda: c.program()["menu"], 2)
+        must(wait_for(has_menu, 2), "a menu")
         press(c.ctl, ESCAPE)
-        ok = wait_for(lambda: not c.program()["menu"], 2)
-        say(ok and words()[4:] == [{"menu": "closed"}] and d.told()["typed"] == 1, f"Escape closes the menu alone; and with none an arrow is not its: {words()}, {d.told()}")
+        ok = wait_for(lambda: not has_menu(), 2)
+        say(ok and hears(k, CLOSED, CLOSED) and d.told()["typed"] == 1, f"Escape closes the menu alone; and with none an arrow is not its: {words()[k:]}, {d.told()}")
+
+        # The cover takes its place: a press on it before that is good for nothing, and one held is let go.
+        n = len(c.accounts.asked)
+        for says in ({"submit": "now"}, {"menu": "open"}):
+            k = len(words())
+            click(c, d)
+            d.p("layer-unmap one")
+            d.says(says)
+            ok, had = covered(c), has_menu()
+            say(ok and not had and len(c.accounts.asked) == n and hears(k, *([CLOSED] if "menu" in says else [])), f"{says} while the cover is seen: {ok}, {had}, asked {len(c.accounts.asked) - n} times, {words()[k:]}")
+            shown_again(c, d)
+        was = buttons(d)
+        button(c, "press")
+        must(wait_for(lambda: buttons(d) == was + 1, 2), "a press on it")
+        d.p("layer-unmap one")
+        ok = wait_for(lambda: buttons(d) == was + 2, 2) and covered(c)
+        button(c, "release")
+        button(c, "release", button=0x112)
+        time.sleep(0.1)
+        say(ok and buttons(d) == was + 2, f"a button held on it is let go for it as the cover comes, and its release is nobody's: {was} to {buttons(d)}")
+        shown_again(c, d)
+        button(c, "release", button=0x112)
+        click(c, d)
+        say(buttons(d) == was + 4, f"nor is a release with no press: {was} to {buttons(d)}")
+
+        # A place of it that takes no input: there is no pointer of the window under the cover.
+        d.p("layer-input one %d 0 %d %d" % (SIZE[0] // 2, SIZE[0] // 2, SIZE[1]))
+        got = told_to(c.ctl, {"cmd": "test_motion", "x": edge[0], "y": edge[1]}) if edge else {}
+        say(got.get("edges") and got["cursor"] == "default" and not got["client"], f"where it takes no input the pointer is the arrow, over a window's edge too: {edge}, {got}")
+        d.p("layer-input one 0 0 %d %d" % SIZE)
 
         # The pointer, and what of it is not its.
         aside(c)
@@ -26180,7 +26282,7 @@ def lock_line(renderer, target, work):
         say(heard[0] == had and all(h.startswith("begins 0 ") for h in heard[1:]) and row == went and went["moving"] == [], f"nor is a touchpad's scroll, rest, pinch or swipe: {heard}, {row} to {went}")
         # A drag from the screen's edge, and one of the window under it by the keys that move a window.
         place = lambda: [window(c.ctl)[k] for k in ("x", "y", "width", "height")]
-        was, n, before = place(), int(d.p("pointer").split()[3]), c.win("pointer")
+        was, n, before = place(), buttons(d), c.win("pointer")
         for x, y, keys in ((SIZE[0] - 1, SIZE[1] // 2, ()), (*mid, (CONTROL, SUPER))):
             for k in keys:
                 told_to(c.ctl, {"cmd": "test_key", "code": k, "state": "press"})
@@ -26189,24 +26291,25 @@ def lock_line(renderer, target, work):
             told_to(c.ctl, {"cmd": "test_button", "x": x - 90, "y": y + 60, "state": "release"})
             for k in keys:
                 told_to(c.ctl, {"cmd": "test_key", "code": k, "state": "release"})
-        say(place() == was and int(d.p("pointer").split()[3]) == n + 4 and c.win("pointer") == before,
+        say(place() == was and buttons(d) == n + 4 and c.win("pointer") == before,
             f"a drag over it is presses of its own, and moves nothing under it: {was} to {place()}, {n} to {d.p('pointer')}, {before} to {c.win('pointer')}")
         aside(c)
 
         # It opens by the password alone, with the program's picture until it is gone.
-        told_to(c.ctl, {"cmd": "test_button", "x": spot[0], "y": spot[1], "state": "press"})
+        button(c, "press")
         press(c.ctl, ESCAPE)
         c.type(right)
         press(c.ctl, ENTER)
-        blues, t0 = [], time.monotonic()
+        mids, t0 = [], time.monotonic()
         while time.monotonic() - t0 < 5 and c.stage() != "open":
-            blues.append(pixel(c.look(), *mid)[2])
+            mids.append(pixel(c.look(), *mid))
             d.answers()
-        say(any(20 < b < 140 for b in blues) and all(b <= a + 2 for a, b in zip(blues, blues[1:])), f"the right one: it goes as it came: {blues[::max(1, len(blues) // 8)]}")
-        ups = int(d.p("pointer").split()[3])
+        blues = [p[2] for p in mids]
+        say(any(20 < b < 140 for b in blues) and all(b <= a + 2 for a, b in zip(blues, blues[1:])) and all(map(is_mix, mids)), f"the right one: it goes as it came: {mids[::max(1, len(mids) // 8)]}")
+        ups = buttons(d)
         held = c.win("pointer").split()[3]
-        told_to(c.ctl, {"cmd": "test_button", "x": mid[0], "y": mid[1], "state": "release"})
-        say(int(d.p("pointer").split()[3]) == ups and ups % 2 == 0 and c.win("pointer").split()[3] == held, f"a button held on it is let go for it, and its release is nobody's: {ups}, {c.win('pointer')}")
+        button(c, "release", mid)
+        say(buttons(d) == ups and ups % 2 == 0 and c.win("pointer").split()[3] == held, f"a button held on it is let go for it, and its release is nobody's: {ups}, {c.win('pointer')}")
         say(until(d, lambda t: {k: v for k, v in t.items() if k != "n"} == rest) and red(c.look()), f"open, the desktop is there and it rests: {d.told()}")
 
         if renderer == "gles":
@@ -26217,10 +26320,15 @@ def lock_line(renderer, target, work):
         lock(c, d)
         press(c.ctl, ESCAPE)
         c.type(right)
-        until(d, lambda t: t["typed"] == min(13, len(right)))
+        told(d, lambda t: t["typed"] == min(13, len(right)), "the password's dots")
         press(c.ctl, ENTER)
-        until(d, lambda t: t["stage"] == "opening")
-        assert stage_is(c.ctl, "open")
+        told(d, lambda t: t["stage"] == "opening", "it opens")
+        # (The keys are the apps' already.)
+        press(c.ctl, CAPS)
+        must(stage_is(c.ctl, "open"), "it is open")
+        press(c.ctl, CAPS)
+        last = [l["caps"] for l in d.lines() if l.get("stage") in ("opening", "open")][-3:]
+        say(not any(last), f"it hears nothing of Caps Lock as it opens: {last}")
         press(c.ctl, KEYS["q"], held=(CONTROL, SUPER))
         time.sleep(0.3)
         now = c.program()
@@ -26228,7 +26336,8 @@ def lock_line(renderer, target, work):
 
         # It dies in the middle of a password.
         c.type(right[:3])
-        until(d, lambda t: t["typed"] == 3)
+        told(d, lambda t: t["typed"] == 3, "three dots")
+        button(c, "press")
         os.kill(d.pid, signal.SIGKILL)
         t0 = time.monotonic()
         ok = covered(c, 1)
@@ -26238,8 +26347,15 @@ def lock_line(renderer, target, work):
         say(c.shows((4, None)), f"and typing goes on: {c.seen()}")
         d = born()
         say(until(d, lambda t: t.get("typed") == 4) and covered(c), f"it is started again and told of four; without a surface the cover stays: {d.told()}")
+        button(c, "release")
+        aside(c)
         d.up()
         say(blue(c), "and with one it is there again")
+        was = buttons(d)
+        for state in ("press", "release"):
+            button(c, state, button=0x111)
+        aside(c)
+        say(wait_for(lambda: buttons(d) == was + 2, 2), f"a button held as it died is not held for the next one: {was} to {buttons(d)}")
         c.type(right[4:])
         press(c.ctl, ENTER)
         say(until(d, lambda t: t["stage"] == "open", 4), "the password typed through it all opens the screen")
@@ -26261,14 +26377,49 @@ def lock_line(renderer, target, work):
         d = born(12)
         took = time.monotonic() - t0
         say(4.5 <= took <= 8 and "does not answer" in c.logged(), f"it stands still for longer: ended and started again after {took:.1f} s")
-        until(d, lambda t: t.get("typed") == 3)
+        told(d, lambda t: t.get("typed") == 3, "three dots")
         d.up()
         say(blue(c) and c.stage() == "locked", f"with the three that were typed: {d.told()}")
+
+        # Always behind: a part answered makes what is left no younger.
+        press(c.ctl, ESCAPE)
+        told(d, lambda t: t["typed"] == 0, "an empty field")
+        t0, first, answered, late = time.monotonic(), d.said, 0, []
+        for i in range(13):
+            c.type("v")
+            if time.monotonic() - t0 > 0.8 * (answered + 1):
+                answered += 1
+                d.says({"drawn": first + answered})
+            late.append(c.program()["late"])
+            time.sleep(max(0, t0 + 0.2 * (i + 1) - time.monotonic()))
+        say(answered >= 2 and not any(late[:4]) and late[-1], f"one that is ever further behind is late, though it goes on answering: {answered}, {late}")
+        say(until(d, lambda t: t["typed"] == 13) and blue(c) and not c.program()["late"], f"and there again once it is not: {c.program()}")
+
+        # We stand still, and not it.
+        press(c.ctl, BACKSPACE)
+        must(wait_for(lambda: d.told()["typed"] == 12, 2, 0.01), "a state to answer")
+        stall = threading.Thread(target=lambda: ask(c.ctl, {"cmd": "test_stall", "ms": 5000}, 20))
+        stall.start()
+        time.sleep(1)
+        d.answers()
+        stall.join()
+        time.sleep(0.3)
+        say(c.program()["runs"] and d.p("pid") == f"pid {d.pid}" and blue(c), f"it answered while we did not look: {c.program()}, {d.p('pid')}")
+
+        # Behind another session no frame is asked of it, and no answer.
+        told_to(c.ctl, {"cmd": "test_lock", "event": "away"})
+        ok = bool(wait_for(lambda: d.told()["rests"], 2))
+        time.sleep(5.5)
+        say(ok and c.program()["runs"] and not c.program()["late"] and d.p("pid") == f"pid {d.pid}", f"another session in front: nobody waits for it: {c.program()}, {d.told()}")
+        told_to(c.ctl, {"cmd": "test_lock", "event": "front"})
+        say(until(d, lambda t: not t["rests"]) and blue(c), f"and in front again it is there: {c.program()}")
 
         # Escape three times.
         press(c.ctl, ESCAPE, ESCAPE, ESCAPE)
         say(covered(c) and c.program()["aside"], f"Escape three times: the cover instead of it: {c.program()}")
-        until(d, lambda t: t["typed"] == 0)
+        told(d, lambda t: t["typed"] == 0, "an empty field")
+        done = frames_of(d, 1500)
+        say(done <= 3, f"put aside, its frames are a hidden window's: {done} in 1.5 s")
         say(covered(c) and opens(c, d) and lock(c, d) and blue(c), f"until the next lock: {c.program()}")
 
         # Each screen has its own.
@@ -26285,6 +26436,8 @@ def lock_line(renderer, target, work):
         n = closed()
         d.up("again")
         say(wait_for(lambda: closed() == n + 1, 2) and blue(c) and c.program()["surfaces"] == 1, f"one a screen, the newest: {c.program()}")
+        asks = [d.p(f"popup-ask {name} under") for name in ("again", "one")]
+        say(asks == ["done 2 configured false"] * 2, f"no popup of its is shown, nor one of a surface that was told to close, nor one of that popup: {asks}")
         say(opens(c, d), "and the password opens it after all of that")
         text = c.logged()
         say(right[:6] not in text and '"typed"' not in text, "the log has neither what was typed nor how much")
@@ -26292,7 +26445,7 @@ def lock_line(renderer, target, work):
     # It says what it may not. (Apart: each end makes the next start wait longer.)
     with lock_draws(renderer, target, rt, "wayland-lock-line-wrong", right) as (c, born):
         d = born()
-        until(d, lambda t: t.get("stage") == "open")
+        told(d, lambda t: t.get("stage") == "open", "its first state")
         d.up()
         lock(c, d)
         for what, does in (
@@ -26309,9 +26462,19 @@ def lock_line(renderer, target, work):
             ended = c.logged().count(": ended, to start again") - n
             if ended:
                 d = born(40)
-                until(d, lambda t: t.get("stage") == "locked")
+                told(d, lambda t: t.get("stage") == "locked", "its first state")
                 d.up()
             say(ok and ended == 1 and blue(c) and c.stage() == "locked", f"{what}: ended, the cover, and started again: {ok}, {ended}, {c.program()}")
+        # What it leaves behind is not the next one's.
+        old = d
+        old.p("outlive")
+        d = born(60)
+        told(d, lambda t: t.get("stage") == "locked", "its first state")
+        d.up()
+        must(blue(c), "its picture")
+        n = c.logged().count(": ended, to start again")
+        got = old.p("toplevel 300 200 00ff00", 2)
+        say(c.logged().count(": ended, to start again") == n and blue(c) and d.p("pid") == f"pid {d.pid}", f"a window of an earlier start of it does not end this one: {got}, {c.program()}")
         say(opens(c, d), "and none of it opened or kept shut")
 
     with lock_with(renderer, target, rt, "wayland-lock-none", right) as c:
@@ -26335,9 +26498,9 @@ def lock_line(renderer, target, work):
     env = {"NOTIFY_SOCKET": note.getsockname(), "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={rt}/bus", "ROUGE_KEYBOARD_FOLDER": keyboards,
            "ROUGE_IDLE_AFTER_FILE": os.path.join(rt, "idle-after"), "PATH": tools + ":" + os.environ.get("PATH", "")}
     with lock_draws(renderer, target, rt, "wayland-lock-line-sleep", right, env) as (c, born):
-        wait_for(lambda: bus.sleep_lines, 5)
+        must(wait_for(lambda: bus.sleep_lines, 5), "the line on a sleep")
         d = born()
-        until(d, lambda t: t.get("stage") == "open")
+        told(d, lambda t: t.get("stage") == "open", "its first state")
         d.up()
 
         def let_go(within=1.0):
@@ -26346,21 +26509,26 @@ def lock_line(renderer, target, work):
         def awake():
             n = len(bus.sleep_lines)
             bus.sleeps(False)
-            return bool(wait_for(lambda: len(bus.sleep_lines) > n, 3))
+            return must(wait_for(lambda: len(bus.sleep_lines) > n, 3), "the line on the next sleep")
 
-        def passes():
-            f = ask(c.ctl, {"cmd": "frames"})["frames"]
-            return f["drawn"] + f["empty"]
-
+        # (With a button held on the window.)
+        button(c, "press", (SIZE[0] // 2, SIZE[1] // 2))
         aside(c)
+        was = buttons(d)
         t0 = time.monotonic()
         bus.sleeps(True)
         gone, took = let_go(), time.monotonic() - t0
         say(gone and took < 0.25 and blue(c, 0.1) and c.stage() == "locked", f"a sleep while open: its resting picture is there already, and the line goes after {took:.2f} s")
-        until(d, lambda t: t["stage"] == "locked")
-        n = passes()
+        told(d, lambda t: t["stage"] == "locked", "the lock")
+        button(c, "release", (SIZE[0] - 1, SIZE[1] - 1))
+        say(buttons(d) == was, f"and a button that was held on a window is not its: {was} to {buttons(d)}")
+        awake()
+        told(d, lambda t: not t["rests"], "awake")
+        bus.sleeps(True)
+        must(wait_for(lambda: d.answers()["rests"], 0.25, 0.01) and let_go(), "the next sleep")
+        n = passes(c)
         time.sleep(0.3)
-        say(passes() == n and d.told()["rests"], f"asleep, nothing is drawn and it rests: {passes() - n}, {d.told()}")
+        say(passes(c) == n and d.told()["rests"], f"asleep, nothing is drawn and it rests: {passes(c) - n}, {d.told()}")
         say(awake() and until(d, lambda t: not t["rests"]) and blue(c), f"awake, it is told so: {d.told()}")
         own = os.path.join(keyboards, f"{os.geteuid()}.json")
         with open(own + ".new", "w") as f:
@@ -26376,7 +26544,25 @@ def lock_line(renderer, target, work):
         d.answers()
         say(ok and not early and let_go(0.2) and blue(c, 0.1), f"a sleep while locked: the line waits for the picture without the time: {ok}, {early}")
         awake()
-        until(d, lambda t: not t["rests"])
+        told(d, lambda t: not t["rests"], "awake")
+
+        # Something the person does after the word of the sleep: the key for it let go.
+        bus.sleeps(True)
+        must(wait_for(lambda: d.told()["rests"], 0.2, 0.01), "the rest")
+        press(c.ctl, CONTROL)
+        d.answers()
+        say(let_go(0.2) and d.told()["rests"] and blue(c, 0.1), f"a key after the word of the sleep: it rests all the same, and the line goes with its picture: {d.told()}, {c.program()}")
+        awake()
+        say(until(d, lambda t: not t["rests"]) and blue(c), f"awake, it is told so: {d.told()}")
+        bus.sleeps(True)
+        press(c.ctl, CONTROL)
+        ok = let_go(0.8) and covered(c, 0.1)
+        press(c.ctl, CONTROL)
+        d.answers()
+        time.sleep(0.1)
+        say(ok and covered(c, 0.1), f"its answer after the cover came does not take that away: {c.program()}")
+        awake()
+        say(until(d, lambda t: not t["rests"]) and blue(c), f"but the end of the sleep does: {c.program()}")
         t0 = time.monotonic()
         bus.sleeps(True)
         gone, took = let_go(2), time.monotonic() - t0
@@ -32270,7 +32456,7 @@ STEP_SECONDS = {
     "pasted": (10, 10), "row_carries": (10, 10), "screens": (10, 10), "stage1": (10, 10), "window_align": (20, 0),
     "desktops_row": (9, 9), "launcher_edges": (9, 9), "named_app": (8, 9), "run": (8, 9), "focus_after_menu": (8, 8),
     "focus_feed": (8, 8), "screens_own": (8, 8), "touchpad_replay": (8, 8), "buffers_held": (7, 7),
-    "lock_table": (14, 0), "lock_sleep": (50, 0), "screen_unused": (85, 0), "lock_line": (43, 11), "scales": (7, 7), "pointer_lookup": (12, 0), "popup_grabs": (6, 6), "pinches": (5, 6),
+    "lock_table": (14, 0), "lock_sleep": (50, 0), "screen_unused": (85, 0), "lock_line": (85, 18), "scales": (7, 7), "pointer_lookup": (12, 0), "popup_grabs": (6, 6), "pinches": (5, 6),
     "asked_unread": (5, 5), "connections": (5, 5), "desktops_long": (10, 0), "fill_wallpaper": (5, 5),
     "first_place": (5, 5), "holds": (5, 5), "key_release": (8, 0), "material_shared": (0, 8), "outermost": (4, 4),
     "pieces": (4, 4), "keyboard_lock_key": (6, 0), "sandboxed": (3, 3), "scrolling": (3, 3), "lock_starts": (5, 0),

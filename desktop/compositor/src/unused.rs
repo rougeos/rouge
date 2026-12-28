@@ -283,6 +283,7 @@ impl Comp {
 
     fn screens_lit(&mut self) {
         self.stop_waiting();
+        self.lock_program_is_back();
         if !std::mem::take(&mut self.unused.is_off) {
             return;
         }

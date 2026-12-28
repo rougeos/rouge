@@ -12,8 +12,11 @@ this file goes.
 - No program that it starts has that socket: its launcher marks it close-on-exec before the program runs, takes the
   variable away, and closes the socket where it cannot be marked.
 - It draws one layer surface an output, of the output's size. The compositor keeps them apart from
-  the desktop's: they have no zone, no keyboard and no place among the windows. A popup of its is
+  the desktop's: they have no zone, no keyboard and no place among the windows. Every popup of its is
   dismissed, and a window of its ends it.
+- While nobody is to see it, as the screen is open or it is put aside, its frames come once a second,
+  as a hidden window's do. It has every frame in the first second after it is told something, for its
+  resting picture, and until its first answer.
 - Of the compositor's globals it is offered only what it needs to draw and to have the pointer:
   no clipboard, no idle notices, nothing of other apps.
 
@@ -31,7 +34,7 @@ First `{"lock":1}`, the version. Then the whole state each time it changes, with
 | `rests` | Draw the finished picture without the time, then nothing |
 | `screens` | The outputs, each to have a surface: first the one that has the time and the person |
 | `typed` | How many characters, 13 at most: as many as the field shows |
-| `caps` | Caps Lock |
+| `caps` | Caps Lock. Both this and the layout stay as they were while the screen opens: the keys are the apps' then |
 | `layout` | What the keyboard types with now, by its name in the keyboard's data |
 | `check` | `ready`, `checking`, `wrong`, `wait`, `cannot`. `wait` with no `until`: the service is still busy with another check |
 | `until` | When the next password can be tried, in seconds since the machine started, sleeps included. It needs no line for each second, nor for its end: a time that is past is a wait that is over |
@@ -39,7 +42,8 @@ First `{"lock":1}`, the version. Then the whole state each time it changes, with
 While the screen is open, nothing that is typed is in it, so typing in an app sends no line.
 
 Two more lines come while it has a menu: `{"key":"down"}` (also `up`, `left`, `right`, `tab`,
-`backtab`, `return`) and `{"menu":"closed"}`.
+`backtab`, `return`) and `{"menu":"closed"}`. A `return` ends the menu, and `closed` follows it: no menu
+needs a second one, and at worst one Return is lost to a menu that nobody sees.
 
 ## What it says
 
@@ -49,8 +53,10 @@ Two more lines come while it has a menu: `{"key":"down"}` (also `up`, `left`, `r
 | `{"submit":"now"}` | Return. After a press on it, once for each press, and not with an empty field |
 | `{"menu":"open"}`, `{"menu":"closed"}` | `open` after a press on it, once for each press; else it is answered with `closed` |
 
-A press is good for 1 s, counted again from its release, and until the next key. Any other line, a
-line with no end, or a `drawn` of a state not told yet ends the program.
+A press is good for 1 s, counted again from its release, and until the next key. Neither word counts
+while the cover is seen instead of the program, and a press on it is over as the cover comes: a button
+held on it is let go for it. Any other line, a line with no end, or a `drawn` of a state not told yet
+ends the program.
 
 ## The first locked frame
 
@@ -64,8 +70,11 @@ the cover is.
 - "Seen" stays the compositor's own word: nothing of the desktop is on a lit screen.
 - The program is told to rest at once. The line on the sleep goes when what is on each screen is its
   resting picture or the cover.
-- After 0.3 s without that, the cover is put on the screen and the line goes. The limit of 2 s for a
-  screen that takes no frame stays as it is.
+- After 0.3 s without that, the cover is put on the screen and the line goes. The cover stays until
+  the sleep is over, whatever the program answers. The limit of 2 s for a screen that takes no frame
+  stays as it is.
+- It rests until the sleep is over, also where the person does something in between: the key for the
+  sleep is let go after the word of it.
 - So the picture that a sleep leaves, which is the first thing seen at the wake, never has an old
   time on it.
 - **The screens go dark** (T2205) the same way: the program is told to rest as it is due, and it is
@@ -77,8 +86,9 @@ the cover is.
 
 As the page's table has it, with these numbers:
 
-- **It hangs:** the cover after 1 s without an answer, ended after 5 s. Only while the screen is not
-  open: nobody looks at it before that, and it is asked for an answer with the next state.
+- **It hangs:** the cover once a state has not been drawn 1 s after it was told, ended after 5 s.
+  Answers to older states do not make it younger. Nobody looks while the screen is open or another
+  session is in front, and it is asked for an answer with the next state.
 - **It has just started:** 30 s instead of 5 s until its first answer. The cover is there meanwhile.
 - **It does not read:** a line that its socket does not take whole ends it.
 - **Escape three times** within 2 s shows the cover until the next lock.

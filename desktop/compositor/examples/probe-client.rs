@@ -208,7 +208,9 @@
 //!   layer-level NAME LAYER                       moved to another layer, committed
 //!   layer-unmap NAME                             its picture taken away: "configured" if that is answered with one, "none"
 //!   layer-map NAME W H RRGGBB                    shown again, as a new one: "configured W H", or "none" in 2 s
-//!   popup-ask NAME                               a popup of it asked for: "done N configured B", and destroyed
+//!   popup-ask NAME [under]                       a popup of it asked for: "done N configured B", and destroyed
+//!                                                (under: and one of that popup)
+//!   layer-input NAME X Y W H                     its input region, committed
 //!   output-told                                  "enter N leave N": how often its surfaces were told of an output
 //!   outlive                                      the process ends with code 1; a child of its goes on with its connections
 //!   layer-frames NAME MS                         committed again with a frame callback each time the last one is
@@ -3924,7 +3926,17 @@ fn main() {
                 told.map_or("none".into(), |(w, h)| format!("configured {w} {h}"))
             }
             // A popup of a layer surface that is asked for, and what comes of it.
-            ["popup-ask", name] => {
+            ["layer-input", name, of @ ..] => {
+                let of: Vec<i32> = of.iter().map(|v| v.parse().unwrap()).collect();
+                let r = cx.compositor.create_region(&cx.qh, ());
+                r.add(of[0], of[1], of[2], of[3]);
+                layers[*name].0.set_input_region(Some(&r));
+                r.destroy();
+                layers[*name].0.commit();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["popup-ask", name, under @ ..] => {
                 let before = cx.state.popup_done;
                 cx.state.popup_configured = false;
                 let pos: XdgPositioner = cx.wm.create_positioner(&cx.qh, ());
@@ -3934,9 +3946,19 @@ fn main() {
                 let xdg = cx.wm.get_xdg_surface(&surface, &cx.qh, ());
                 let p = xdg.get_popup(None, &pos, &cx.qh, ());
                 layers[*name].1.get_popup(&p);
+                let under = under.first().map(|_| {
+                    let surface = cx.compositor.create_surface(&cx.qh, ());
+                    let of = cx.wm.get_xdg_surface(&surface, &cx.qh, ());
+                    (of.get_popup(Some(&xdg), &pos, &cx.qh, ()), of, surface)
+                });
                 surface.commit();
                 cx.dispatch_for(Duration::from_millis(150));
                 let answer = format!("done {} configured {}", cx.state.popup_done - before, cx.state.popup_configured);
+                if let Some((p, of, surface)) = under {
+                    p.destroy();
+                    of.destroy();
+                    surface.destroy();
+                }
                 p.destroy();
                 xdg.destroy();
                 surface.destroy();

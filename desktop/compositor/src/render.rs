@@ -3466,7 +3466,8 @@ impl Comp {
             l.send_frame(&output, time, None, told);
         }
         // At every pass, also where the cover is seen instead: it is drawing what is to be seen.
-        for l in self.lock_program.on(&output) {
+        let is_lock_hidden = self.lock_program.is_hidden(self.lock.stage());
+        for l in self.lock_program.on(&output).filter(|_| !is_lock_hidden) {
             l.send_frame(&output, time, None, |_, _| Some(output.clone()));
         }
         if let CursorImageStatus::Surface(s) = &self.cursor_status {
@@ -3500,6 +3501,24 @@ impl Comp {
         }
         for l in layer_map_for_output(&output).layers() {
             l.with_surfaces(&mut covered);
+        }
+        let _ = self.dh.flush_clients();
+        if let Some(at) = next {
+            self.arm_overdue(screen, at);
+        }
+        if is_lock_hidden {
+            self.answer_lock_hidden(screen);
+        }
+    }
+
+    /// The same for the program that draws the locked screen, where nothing it draws now is to be
+    /// seen (lock_program.rs): once a second, asked with each commit of its and by the wake-up. No
+    /// pass is asked for.
+    pub fn answer_lock_hidden(&mut self, screen: ScreenId) {
+        let time = self.start.elapsed();
+        let mut next = None;
+        for l in self.lock_program.on(&self.screens[screen].output) {
+            l.with_surfaces(|_, states| next = earlier(next, answer_unseen(states, time)));
         }
         let _ = self.dh.flush_clients();
         if let Some(at) = next {

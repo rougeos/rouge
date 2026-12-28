@@ -117,8 +117,8 @@
 //!                       `program`: the program that draws it (lock_program.rs),
 //!                       whether it `runs`, on how many screens it is `shown`,
 //!                       how many `surfaces` it has, the last state it was `told`
-//!                       and has `drawn`, whether it is `late` or put `aside`,
-//!                       and whether it has a `menu`
+//!                       and has `drawn`, whether it is `late`, put `aside` or
+//!                       put `away` for a sleep, and whether it has a `menu`
 //!   {"cmd":"cursor_debug","on":true}   the cursor debug mark on or off
 //!                       (cursor.rs, docs/cursors.md "Seeing a miss");
 //!                       answers what it is now
