@@ -138,6 +138,8 @@ function systemEntries(entries: MenuEntry[], isOn: (e: MenuItem) => boolean): Sy
 export interface MenuListProps {
   /** The popup's accessible name. */
   readonly label: Text;
+  /** Said after its name: its place in a row of menus. */
+  readonly description?: Text;
   readonly entries: MenuEntry[];
   readonly role: "menu" | "listbox";
   readonly overlay: OverlaySpec;
@@ -175,7 +177,8 @@ export interface MenuListProps {
   readonly onLeaving?: (value: string) => void;
   /** A submenu: the pointer came into it. */
   readonly onPointerInside?: () => void;
-  /** In a menu bar: Left or Right that the menu does not use moves to the menu before or after. */
+  /** In a menu bar or a row of menus: Left or Right that the menu does not use moves to the menu before or
+   *  after. */
   readonly onSide?: (dir: 1 | -1) => void;
 }
 
@@ -334,7 +337,7 @@ const SubAnchor = tiwi.view`
 /** The popup: a modal overlay with the rows, the highlight, the keys and any submenu. */
 export const MenuList: FC<MenuListProps> = props => {
   const {
-    label, entries, role, overlay, control, initial, selected, minWidth, size, openSubmenu, extra, surfaceRef, keysTo, hasKeys = false, drive, testID,
+    label, description, entries, role, overlay, control, initial, selected, minWidth, size, openSubmenu, extra, surfaceRef, keysTo, hasKeys = false, drive, testID,
     onPick, onSwitch, onClose, onBack, onLeaving, onPointerInside, onSide,
   } = props;
   // The rows' shortcuts are written in the person's key.
@@ -637,6 +640,7 @@ export const MenuList: FC<MenuListProps> = props => {
       onPointerMove={onMove}
       role={role}
       aria-label={label}
+      aria-description={description}
       testID={testID}
       focusable={!keysTo}
       aria-activedescendant={hi !== null && !itemOf(hi)?.isDisabled ? `${lk}-${hi}` : undefined}
