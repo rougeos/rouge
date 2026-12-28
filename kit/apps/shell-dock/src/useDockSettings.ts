@@ -6,7 +6,7 @@ import { giveTables, rowsAtStart, type Store } from "@rouge-kit/shell-db";
 import type { FolderPath, StandardFolders } from "@rouge-kit/system";
 import type { DockSize } from "./dockGeometry.ts";
 import {
-  DOCK_TABLES, foldersOf, keptOf, setFolderKept, setFolderView, setKept, sizeOf,
+  DOCK_TABLES, foldersNow, foldersOf, keptOf, setFolderKept, setFolderView, setKept, sizeOf,
   type FolderRow, type FolderView, type KeepOutcome, type KeptFolder, type KeptRow, type SettingRow,
 } from "./tables.ts";
 
@@ -24,6 +24,8 @@ export interface DockSettingsController {
   readonly kept: readonly string[];
   /** Undefined until the file is read. */
   readonly folders: readonly KeptFolder[] | undefined;
+  /** The folders as the store has them when it is called, which is before `folders` has them. */
+  readonly foldersNow: () => readonly KeptFolder[];
   readonly onKeep: (id: string, isKept: boolean) => void;
   readonly onFolderView: (id: string, view: FolderView) => void;
   /** Of the folder at a path from Home, with where the standard ones are. */
@@ -35,7 +37,8 @@ export interface DockSettingsController {
 //
 
 let given: Promise<Store> | undefined;
-let isGiven = false;
+/** The same once it is there. */
+let opened: Store | undefined;
 /** What the file held of the settings before the store had it. */
 let atStart: readonly SettingRow[] | undefined;
 
@@ -45,8 +48,8 @@ function dockStore(): Promise<Store> {
     // First: from the next line on the file is the store's.
     atStart = rowsAtStart("desktop", "dockSettings");
     given = giveTables(DOCK_TABLES);
-    void given.then(() => {
-      isGiven = true;
+    void given.then(store => {
+      opened = store;
     });
   }
   return given;
@@ -59,7 +62,7 @@ function dockStore(): Promise<Store> {
 export const useDockSettings = controller(function useDockSettings(): DockSettingsController {
   // Before the first query: it makes the tables.
   void dockStore();
-  const [isRead, setIsRead] = useState(isGiven);
+  const [isRead, setIsRead] = useState(opened !== undefined);
   const apps = useLiveQuery("SELECT id, position FROM dockApps", [], ["dockApps"]) as readonly KeptRow[];
   const rows = useLiveQuery("SELECT id, position, view FROM dockFolders", [], ["dockFolders"]) as readonly FolderRow[];
   const settings = useLiveQuery("SELECT id, value FROM dockSettings", [], ["dockSettings"]) as readonly SettingRow[];
@@ -84,5 +87,14 @@ export const useDockSettings = controller(function useDockSettings(): DockSettin
     (standard: StandardFolders | undefined, path: FolderPath, isKept: boolean) => dockStore().then(store => setFolderKept(store, standard, path, isKept)), [],
   );
   const known = isRead ? settings : atStart;
-  return { size: known && sizeOf(known), isRead, kept, folders: isRead ? folders : undefined, onKeep, onFolderView, onFolderKeep };
+  return {
+    size: known && sizeOf(known),
+    isRead,
+    kept,
+    folders: isRead ? folders : undefined,
+    foldersNow: () => (opened ? foldersNow(opened) : []),
+    onKeep,
+    onFolderView,
+    onFolderKeep,
+  };
 });

@@ -12,8 +12,8 @@ program under our compositor, asked over its socket by a program beside it (askD
 - all of it is there after a restart;
 - no folder's name is in the program's log.
 
-Measured and not judged: the dock's pictures while calls flood it. That a flood holds a thread of its own and
-not the dock's is judged in foldersService.test.mjs.
+Measured and not judged: the dock's pictures while calls flood it, and while files come and go in one of its
+folders. That neither holds the dock's own thread is judged in foldersService.test.mjs and folderItems.test.mjs.
 
 Not here: that an app in a sandbox does not reach the socket, which needs the image; the bounds one by one,
 and what is mounted in Home (foldersService.test.mjs).
@@ -178,8 +178,23 @@ def keeps():
         second.stop("keepfolder-second")
 
 
+# Files come and go in the folder that is given, as fast as one program can make them; prints how many each second.
+FILES_FLOOD = """
+import os, sys, time
+at, n = time.monotonic(), 0
+while True:
+    name = os.path.join(os.fsencode(sys.argv[1]), b"flood %d" % (n % 500))
+    os.close(os.open(name, os.O_CREAT | os.O_WRONLY))
+    os.unlink(name)
+    n += 1
+    if time.monotonic() - at >= 1:
+        print(n, flush=True)
+        at, n = time.monotonic(), 0
+"""
+
+
 def flooded(d):
-    """The pointer goes along the dock, each icon showing its name, while nobody asks and while one floods."""
+    """The pointer goes along the dock, each icon showing its name, while nothing happens and in each flood."""
     points = [d.place(id) for id in KEPT]
 
     def sweep():
@@ -197,16 +212,20 @@ def flooded(d):
 
     sweep()
     calm = [sweep() for _ in range(3)]
-    p = d.ask("flood", b"Projects/plain")
-    counts = []
-    threading.Thread(target=lambda: counts.extend(int(line) for line in p.stdout), daemon=True).start()
-    time.sleep(1.5)
-    try:
-        flood = [sweep() for _ in range(3)]
-    finally:
-        p.kill()
+    print(f"MEASURE keepfolder: calm, the thread that draws {calm}; the program has {d.megabytes():.0f} MB", flush=True)
+    files = lambda: subprocess.Popen([sys.executable, "-c", FILES_FLOOD, d.home(b"Projects/plain")], stdout=subprocess.PIPE, text=True)  # noqa: E731
+    for what, start in (("calls", lambda: d.ask("flood", b"Projects/plain")), ("files that come and go", files)):
+        p, counts, before = start(), [], d.seconds()
+        threading.Thread(target=lambda: counts.extend(int(line) for line in p.stdout), daemon=True).start()
+        time.sleep(1.5)
+        try:
+            flood = [sweep() for _ in range(3)]
+        finally:
+            p.kill()
+        print(f"MEASURE keepfolder: {counts} {what} a second, the thread that draws {flood}; the program took {d.seconds() - before:.1f} s of the processor and has {d.megabytes():.0f} MB", flush=True)
+        if d.asked("keep", b"Projects/plain") != "kept":
+            print("MEASURE keepfolder: the folder was not kept again", flush=True)
     spent = d.seconds()
-    print(f"MEASURE keepfolder: {counts} calls a second; the thread that draws, calm {calm}, and in the flood {flood}; the program has {d.megabytes():.0f} MB", flush=True)
     time.sleep(1)
     rested = d.seconds()
     time.sleep(2)

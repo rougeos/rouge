@@ -49,7 +49,7 @@ const PATIENCE_MS = 1000;
 //
 
 export const useDockFolders = controller(function useDockFolders(): DockFoldersController {
-  const { folders: kept, onFolderView, onFolderKeep } = useDockSettings();
+  const { folders: kept, foldersNow, onFolderView, onFolderKeep } = useDockSettings();
   const standard = useSystemValue(systemFolders.standard);
   const [hasWaited, setHasWaited] = useState(false);
 
@@ -73,8 +73,9 @@ export const useDockFolders = controller(function useDockFolders(): DockFoldersC
   }, [kept, places]);
   const followed = useFollowed([...byPlace.keys()]);
 
-  // Not after PATIENCE_MS: a standard folder that is let go by its path has to be known by it.
-  useFoldersService({ folders: standard.kind !== "unknown" ? kept : undefined, onKeep: (path, isKept) => onFolderKeep(places, path, isKept) });
+  // Only while it is known where the standard ones are: by its path alone, one of them would be there a second
+  // time, or stay as it is let go.
+  useFoldersService({ folders: places && kept, foldersNow, onKeep: (path, isKept) => onFolderKeep(places, path, isKept) });
 
   const here = [...byPlace].map(([at, folder]) => ({ folder, its: followed.get(at) }));
   const isRead = isKnown && kept && here.every(({ its }) => its && its.contents.now().kind !== "pending");
@@ -143,13 +144,16 @@ async function pictureOf(place: FolderPlace, { item, side }: ItemPicture, signal
   const { constants } = process.getBuiltinModule("node:fs");
   const { open } = process.getBuiltinModule("node:fs/promises");
   const format = pictureFormat(Buffer.from(item.name).toString());
+  if (!format || signal.aborted) {
+    return undefined;
+  }
   const directory = await open(place.path, constants.O_RDONLY | constants.O_DIRECTORY);
   const opened = await openRegularFile(directory, item.name).finally(() => directory.close());
   if (opened.kind !== "opened") {
     return undefined;
   }
   try {
-    if (!format || signal.aborted) {
+    if (signal.aborted) {
       return undefined;
     }
     const read = await readPicture({ file: opened.file, size: { width: side, height: side }, fit: "contain", formats: [format], isBackground: true, signal });

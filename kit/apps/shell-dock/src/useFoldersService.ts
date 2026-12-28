@@ -13,6 +13,8 @@ import type { KeepOutcome, KeptFolder } from "./tables.ts";
 export interface FoldersServiceInput {
   /** Undefined until it is known where the folders are: until then there is no service. */
   readonly folders: readonly KeptFolder[] | undefined;
+  /** As they are when it is called. What is told comes from here, so that an older list is never told last. */
+  readonly foldersNow: () => readonly KeptFolder[];
   readonly onKeep: (path: Uint8Array, isKept: boolean) => Promise<KeepOutcome>;
 }
 
@@ -27,11 +29,11 @@ const AGAIN_MS = 5000;
 // Controller.
 //
 
-export const useFoldersService = controller(function useFoldersService({ folders, onKeep }: FoldersServiceInput): void {
-  const latest = useRef({ folders, onKeep });
-  latest.current = { folders, onKeep };
-  const service = useRef<FoldersService | undefined>(undefined);
+export const useFoldersService = controller(function useFoldersService({ folders, foldersNow, onKeep }: FoldersServiceInput): void {
   const isKnown = folders !== undefined;
+  const latest = useRef({ isKnown, foldersNow, onKeep });
+  latest.current = { isKnown, foldersNow, onKeep };
+  const service = useRef<FoldersService | undefined>(undefined);
 
   useEffect(() => {
     const runtime = process.env.XDG_RUNTIME_DIR;
@@ -43,8 +45,9 @@ export const useFoldersService = controller(function useFoldersService({ folders
       service.current = serveFolders({
         socket: `${runtime}/${DOCK_INTERFACE}`,
         home: home(),
-        folders: latest.current.folders ?? [],
-        onKeep: (path, isKept) => latest.current.onKeep(path, isKept),
+        folders: () => latest.current.foldersNow(),
+        // It is not known where the folders are from the drawing on, and the service ends a moment later.
+        onKeep: (path, isKept) => (latest.current.isKnown ? latest.current.onKeep(path, isKept) : undefined),
         onEnded: why => {
           log(`[dock] the folders' service ended: ${why}`);
           service.current = undefined;
@@ -61,8 +64,6 @@ export const useFoldersService = controller(function useFoldersService({ folders
   }, [isKnown]);
 
   useEffect(() => {
-    if (folders) {
-      service.current?.tell(folders);
-    }
+    service.current?.tell();
   }, [folders]);
 });

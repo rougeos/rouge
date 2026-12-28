@@ -109,6 +109,9 @@ export function foldersOf(rows: readonly FolderRow[], settings: readonly Setting
   });
 }
 
+/** The same as the store has them at this moment: what a query shows comes later. */
+export const foldersNow = (store: Store): readonly KeptFolder[] => foldersOf(store.all<FolderRow>("dockFolders"), store.all<SettingRow>("dockSettings"));
+
 /** Where a kept folder is, from Home, a character a byte: what two of them are compared by. Undefined for a
  *  standard folder that is not there, or not known yet. */
 export function placeOf(folder: KeptFolder, standard: StandardFolders | undefined): string | undefined {
@@ -116,31 +119,31 @@ export function placeOf(folder: KeptFolder, standard: StandardFolders | undefine
   return at === undefined ? undefined : Buffer.from(at).toString("latin1");
 }
 
-/** Keeps the folder at `path`, after the others, or lets it go for good, by whichever name it is there. */
+/** Keeps the folder at `path`, after the others, or lets it go for good, by whichever name it is there. One
+ *  of the first that is kept is written too: it stays when a later program has others. */
 export function setFolderKept(store: Store, standard: StandardFolders | undefined, path: FolderPath, isKept: boolean): KeepOutcome {
   const place = Buffer.from(path).toString("latin1");
-  const rows = store.all<FolderRow>("dockFolders");
-  const there = foldersOf(rows, store.all<SettingRow>("dockSettings")).filter(folder => placeOf(folder, standard) === place);
-  if (isKept && there.length > 0) {
-    return "kept";
+  const there = () => foldersNow(store).filter(folder => placeOf(folder, standard) === place);
+  if (!isKept && there().length === 0) {
+    return "letGo";
   }
-  // Those of a kind that this program does not know have their places too.
-  if (isKept && rows.length >= MAX_FOLDERS) {
-    return "full";
-  }
-  if (isKept || there.length > 0) {
-    store.together(() => {
-      arrangeFolders(store);
-      if (isKept) {
-        const last = Math.max(-1, ...store.all<FolderRow>("dockFolders").map(({ position }) => position));
-        const word = WORDS.find(one => placeOf({ id: one, word: one, view: "grid" }, standard) === place);
-        store.put("dockFolders", { id: word ?? `${PATH}${place}`, position: last + 1, view: "grid" });
-      } else {
-        there.forEach(({ id }) => store.remove("dockFolders", id));
+  let outcome: KeepOutcome = isKept ? "kept" : "letGo";
+  store.together(() => {
+    arrangeFolders(store);
+    if (!isKept) {
+      there().forEach(({ id }) => store.remove("dockFolders", id));
+    } else if (there().length === 0) {
+      // Those of a kind that this program does not know have their places too.
+      const positions = store.all<FolderRow>("dockFolders").map(({ position }) => position);
+      if (positions.length >= MAX_FOLDERS) {
+        outcome = "full";
+        return;
       }
-    });
-  }
-  return isKept ? "kept" : "letGo";
+      const word = WORDS.find(one => placeOf({ id: one, word: one, view: "grid" }, standard) === place);
+      store.put("dockFolders", { id: word ?? `${PATH}${place}`, position: Math.max(-1, ...positions) + 1, view: "grid" });
+    }
+  });
+  return outcome;
 }
 
 export function setFolderView(store: Store, id: string, view: FolderView): void {
