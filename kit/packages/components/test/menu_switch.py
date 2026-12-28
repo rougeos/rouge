@@ -59,7 +59,7 @@ def has_rows(a):
 
 
 def started(env=None):
-    a = App(bundle=BUNDLE, size="400x300", env=env or {})
+    a = App(bundle=BUNDLE, size="700x300", env=env or {})
     a.wait_first_frame()
     a.wait_sockets()
     a.inspect.idle(5)
