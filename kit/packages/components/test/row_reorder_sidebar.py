@@ -44,11 +44,15 @@ def at(a, row, dx=0, dy=0):
 
 
 def take(a, row, to, steps=8):
-    """Presses on `row` and drags to the screen point `to`, and holds."""
+    """Presses on `row` and drags to the screen point `to`, and holds. It sets off downwards: a press
+    that first travels sideways takes no row, and a check of where it then went would check nothing."""
     x, y = at(a, row)
     tx, ty = to
     pointer("move", x, y)
     pointer("down")
+    y += 6
+    pointer("move", x, y)
+    time.sleep(0.03)
     for i in range(1, steps + 1):
         pointer("move", x + (tx - x) * i // steps, y + (ty - y) * i // steps)
         time.sleep(0.03)
@@ -59,6 +63,14 @@ def drop(a):
     pointer("up")
     time.sleep(0.4)
     a.inspect.idle(5)
+
+
+def shown(a, folder, name):
+    """The window as shown, with the pointer where it is."""
+    path = os.path.join(folder, f"{name}.png")
+    screenshot(a, path)
+    with open(path, "rb") as file:
+        return file.read()
 
 
 def reset(a):
@@ -73,10 +85,7 @@ def pixels(a, folder, name):
     pointer("move", int(window["x"] + window["width"] - 4), int(window["y"] + 4))
     # A row's hover fades out.
     time.sleep(0.6)
-    path = os.path.join(folder, f"{name}.png")
-    screenshot(a, path)
-    with open(path, "rb") as file:
-        return file.read()
+    return shown(a, folder, name)
 
 
 def moves(a, folder):
@@ -108,9 +117,7 @@ def fixed(a, folder):
     # Held, with the pointer where `pixels` has it: a row that had been taken would be drawn there.
     take(a, "home", (int(window["x"] + window["width"] - 4), int(window["y"] + 4)))
     time.sleep(0.6)
-    screenshot(a, os.path.join(folder, "fixed-held.png"))
-    with open(os.path.join(folder, "fixed-held.png"), "rb") as file:
-        held = file.read()
+    held = shown(a, folder, "fixed-held")
     drop(a)
     now = state(a)
     check("row-reorder-sidebar.fixed.is-not-drawn-while-held", held == rest, "the window differs from the one at rest")
@@ -130,21 +137,24 @@ def nothing(a, folder):
     take(a, "downloads", at(a, "downloads", dy=8))
     drop(a)
     unchanged("own-place")
+    reset(a)
     take(a, "downloads", at(a, "projects", dx=300))
+    time.sleep(0.6)
+    held = shown(a, folder, "far-aside-held")
     drop(a)
+    check("row-reorder-sidebar.far-aside.a-row-was-held", held != rest, "the window while held is the window at rest")
     unchanged("far-aside")
+    reset(a)
     take(a, "downloads", at(a, "m0"))
     drop(a)
     unchanged("another-section")
+    reset(a)
     take(a, "downloads", at(a, "projects", dy=-10))
-    screenshot(a, os.path.join(folder, "held.png"))
-    with open(os.path.join(folder, "held.png"), "rb") as file:
-        held = file.read()
-    is_drawn = held != rest
+    held = shown(a, folder, "escape-held")
     key("Escape")
     time.sleep(0.3)
     drop(a)
-    check("row-reorder-sidebar.escape.had-something-to-undo", is_drawn, "the window while held is the window at rest")
+    check("row-reorder-sidebar.escape.had-something-to-undo", held != rest, "the window while held is the window at rest")
     unchanged("escape")
 
     reset(a)
@@ -185,11 +195,14 @@ def changed(a, folder):
 
     reset(a)
     a.inspect.act("soon-gone-held")
-    take(a, "downloads", at(a, "projects", dy=-10))
+    x, y = at(a, "projects", dy=-10)
+    take(a, "downloads", (x, y))
     gone = wait_for(lambda: not find(a.tree(), "sb-downloads"))
     a.inspect.idle(5)
     # The button is still down as the pointer goes away, so this is what the drag draws.
     held = pixels(a, folder, "gone-held")
+    # Released over the rows, where a held row would have named a place.
+    pointer("move", x, y)
     drop(a)
     now = state(a)
     check("row-reorder-sidebar.changed.the-held-row-gone-asks-nothing", bool(gone) and now["asked"] == "" and now["order"] == "documents projects backup", now)
