@@ -5,10 +5,11 @@ import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { t } from "@rouge-kit/intl";
 import {
-  archive, clock, cloud, download, eject, ellipsis, fileText, folder, hardDrive, house, inbox, plus, send, star, trash,
+  archive, clock, cloud, download, eject, ellipsis, fileText, folder, folderX, hardDrive, house, inbox, minusCircle, plus, send, star, trash,
 } from "@rouge-kit/icons";
 import { Sidebar, type SidebarAction, type SidebarItem, type SidebarProps, type SidebarSection } from "./sidebar.tsx";
 import { Preview } from "./preview.tsx";
+import { Row } from "./row.tsx";
 import { ContextMenu } from "./contextMenu.tsx";
 import type { MenuEntry } from "./menu-entry.ts";
 import { Table, type TableColumn } from "./table.tsx";
@@ -120,9 +121,50 @@ const LISTED_COLUMNS: readonly TableColumn<Listed>[] = [
 ];
 const listedKey = (one: Listed) => one.id;
 
+// A favorite whose folder is away, as Files draws it (T1972): a word at the row's end and the action
+// that removes it (T1974).
+const REMOVE: SidebarAction[] = [{ id: "remove", label: "Remove", icon: minusCircle }];
+const BADGE_WORDS = [
+  { language: "English", title: "Favorites", home: "Home", long: "Quarterly Reports and Budgets", photos: "Photos from the Old Drive", downloads: "Downloads", away: "Unavailable" },
+  { language: "German", title: "Favoriten", home: "Persönlicher Ordner", long: "Quartalsberichte und Budgets", photos: "Fotos vom alten Laufwerk", downloads: "Downloads", away: "Nicht verfügbar" },
+  { language: "Korean", title: "즐겨찾기", home: "홈", long: "분기별 보고서 및 예산 검토 자료", photos: "예전 드라이브의 사진 모음", downloads: "다운로드", away: "사용할 수 없음" },
+] as const;
+const BADGE_WIDTHS = [160, 200, 240] as const;
+
+function awaySections(words: (typeof BADGE_WORDS)[number]): SidebarSection[] {
+  return [{ id: "fav", title: words.title, items: [
+    { id: "home", label: words.home, icon: house, actions: [] },
+    { id: "vault", label: "Vault", icon: folderX, badge: words.away },
+    { id: "long", label: words.long, icon: folderX, badge: words.away },
+    { id: "photos", label: words.photos, icon: folder, badge: words.away, actions: [] },
+    { id: "downloads", label: words.downloads, icon: download, badge: 12 },
+    // As Files draws it once removal is in the row's menu: no button, and nothing to open.
+    { id: "gone", label: "Vault", icon: folderX, badge: words.away, actions: [], isDisabled: true },
+  ] }];
+}
+
 //
 // Style.
 //
+
+const Sheet = tiwi.view`
+  flex
+  flex-col
+  gap-6
+  p-6
+`;
+
+const Widths = tiwi(Row)`
+  gap-4
+`;
+
+const AwayPane = tiwi.view`
+  flex
+  flex-col
+  h-[220px]
+  border-hairline
+  border-line-1
+`;
 
 const Note = tiwi.text`
   text-xs
@@ -350,3 +392,19 @@ export const SidebarReorder = entry("Sidebar: rows in another order", () => (
 export const SidebarLong = entry("Sidebar: 2,000 rows", () => (
   <LongPane><Sidebar label="Projects" sections={LONG} defaultSelected="s0-3" testID="sb-long" /></LongPane>
 ), { group: "Components/Sidebar", size: [260, 460] });
+
+export const SidebarLongBadge = entry("Sidebar: a long badge", () => (
+  <Preview>
+    <Sheet>
+      {BADGE_WORDS.map(words => (
+        <Widths key={words.language}>
+          {BADGE_WIDTHS.map(width => (
+            <AwayPane key={width} style={{ w: width }}>
+              <Sidebar label={words.title} sections={awaySections(words)} selected="vault" actions={REMOVE} actionsShown="always" testID={`badge-${words.language}-${width}`} />
+            </AwayPane>
+          ))}
+        </Widths>
+      ))}
+    </Sheet>
+  </Preview>
+), { group: "Components/Sidebar", size: [700, 760] });
