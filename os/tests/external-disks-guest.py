@@ -1108,7 +1108,7 @@ def watched(do, a=None):
     return got, ", then ".join(seen) or "nothing"
 
 
-def read_again(d):
+def parts_again(d):
     """The kernel forgets a disk's partitions and finds them anew."""
     def ask():
         with open(f"/dev/{d}", "rb") as f:
@@ -1142,7 +1142,7 @@ def card():
     driver, d, a, file = starts(False)
     say("card-with-driver", "the same", driver)
     say("card-file", "ann's file, from the first moment on", file)
-    end, file = watched(lambda: read_again(d), a)
+    end, file = watched(lambda: parts_again(d), a)
     say("card-again", "its partitions are looked for once more", end)
     say("card-again-file", "ann's file meanwhile", file)
     p = open_it("card-open", ANN, a)
