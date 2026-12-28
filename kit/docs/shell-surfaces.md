@@ -363,7 +363,8 @@ const { states, focused, ask, dismiss, end } = useAppStates();
 ```
 
 - **`states`**: a row for each app and each program by itself, with how it is: `"open"`, `"opening"`,
-  `"takingLong"`, `"notAnswering"`, `"quitUnexpectedly"` or `"couldNotOpen"`. What each means is in
+  `"takingLong"`, `"notAnswering"`, `"quitUnexpectedly"`, `"couldNotOpen"`, or why it could not:
+  `"couldNotAsk"` and `"changedMeanwhile"`. What each means is in
   [proposals/app-states.md](proposals/app-states.md).
 - **`focused`**: the row whose window has the keyboard.
 - **`ask(row)`** at a press on its icon or its menu, and **`ask()`** once a second while a list of the

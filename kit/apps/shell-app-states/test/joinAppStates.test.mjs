@@ -85,6 +85,18 @@ test("asked for and not started: it could not open, until its next start or laun
   assert.deepEqual(told([1000, [row({ windows: 1 })], [run("a")]], notStarted(1200), [1200, [row({ windows: 1 })], [run("a")]], [2000, [], []]), ["open", undefined, "open", undefined]);
 });
 
+test("the question of its first start kept it closed: why, and nothing where the person closed it", () => {
+  const ends = (status, how = "exited") => told([1100, [opening(1000)], [run("a")]], [4000, [row()], [run("a")]], [9000, [], [], [{ ...exited("a", status), how }]])[2];
+  assert.deepEqual([193, 194, 195, 196].map((status) => ends(status)), [undefined, "couldNotAsk", "changedMeanwhile", "couldNotOpen"]);
+  // The status is a signal's number there.
+  assert.equal(ends(194, "fault"), "couldNotOpen");
+  // With no press nothing is said, and after a window the status is the app's own.
+  for (const status of [193, 194, 195]) {
+    assert.deepEqual(told([1100, [row()], [run("a")]], [1300, [], [], [exited("a", status)]]), ["open", undefined]);
+    assert.deepEqual(told([1100, [opening(1000)], [run("a")]], [5000, [row({ windows: 1 })], [run("a")]], [6000, [], [], [exited("a", status)]]), ["opening", "open", undefined]);
+  }
+});
+
 test("a start that nobody asked for may go with no window", () => {
   assert.deepEqual(told([1100, [row()], [run("a")]], [1300, [], [], [fault("a")]]), ["open", undefined]);
 });

@@ -114,10 +114,26 @@
       "state": "draft",
       "translation": "{$name} konnte nicht geöffnet werden"
     },
+    "eYxSSCA6": {
+      "source": "{$name} could not ask what it may do",
+      "where": [
+        "src/dockMenus.ts:71"
+      ],
+      "state": "draft",
+      "translation": "{$name} konnte nicht fragen, was die App darf"
+    },
+    "gDo2rqVZ": {
+      "source": "{$name} changed while you were asked about it",
+      "where": [
+        "src/dockMenus.ts:73"
+      ],
+      "state": "draft",
+      "translation": "{$name} hat sich geändert, während du dazu gefragt wurdest"
+    },
     "T3Mld1qj": {
       "source": "Window",
       "where": [
-        "src/dockRow.ts:89"
+        "src/dockRow.ts:94"
       ],
       "state": "draft",
       "translation": "Fenster"
