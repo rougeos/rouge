@@ -238,8 +238,11 @@ def detail_checks():
             row = client.find("Charged")
             said_of_it = row and client.call(row["path"], "org.freedesktop.DBus.Properties.Get", "org.a11y.atspi.Accessible", "Description")
             check("menu-switch.detail", "70%" in str(said_of_it) and "70%" in str(node(a, "menu-menu-charged")), [said_of_it])
-            check("menu-switch.checked-submenu", bool(find(a.tree(), "menu-menu-kept-on")) and bool(find(a.tree(), "menu-menu-kept-end")),
-                  [bool(find(a.tree(), "menu-menu-kept-on")), bool(find(a.tree(), "menu-menu-kept-end"))])
+            # The two marks are pictures with no node of their own: where each is drawn.
+            ids = [f"menu-menu-kept-{end}" for end in ("on", "end")]
+            drawn = a.inspect.call("drawn", ids=ids) or {}
+            on, end = [(drawn.get(i) or {}).get("bounds") for i in ids]
+            check("menu-switch.checked-submenu", on and end and on[0] + on[2] <= end[0] + 0.6, [on, end])
         finally:
             a.stop()
     finally:
