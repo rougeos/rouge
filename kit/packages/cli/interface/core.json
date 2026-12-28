@@ -9,7 +9,7 @@
   "counts": {
     "events": 51,
     "examples": 111,
-    "fields": 307,
+    "fields": 308,
     "kinds": 13,
     "listen": 20,
     "operations": 23,
@@ -287,7 +287,8 @@
       "outside": "bool",
       "passive": "bool",
       "restore": "bool",
-      "side": "overlay::Side"
+      "side": "overlay::Side",
+      "within": "text or null"
     },
     "props::Bind": {
       "extend": "bool",

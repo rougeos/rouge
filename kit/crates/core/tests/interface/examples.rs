@@ -137,6 +137,7 @@ pub const TEXTS: &[(&str, &[&str])] = &[
     ("drag::Drives.name", &[]),
     ("image::Source.path", &[]),
     ("overlay::Overlay.anchor", &[]),
+    ("overlay::Overlay.within", &[]),
     ("props::Bind.src", &[]),
     ("props::Drag.value", &[]),
     ("props::Glyph.f", &[]),
