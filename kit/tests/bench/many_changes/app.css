@@ -1,0 +1,4 @@
+/* The app of tests/bench/many_changes.py. */
+@import "tailwindcss/theme" theme(inline);
+@import "tailwindcss/utilities";
+@import "@rouge-kit/style/utilities.css";
