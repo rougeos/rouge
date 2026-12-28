@@ -5,7 +5,7 @@ status: in-progress
 owner: t2279-idle-wakes
 area: os
 created: 2026-12-28
-updated: 2026-12-28T02:51Z
+updated: 2026-12-28T03:20Z
 parent: T2274
 ---
 
@@ -51,3 +51,4 @@ Nothing may get slower or less safe by it: what the memory guard and the account
   - The repair is a few empty folders in the image, and a check that sees it when the wakes come back.
   - What the desktop's side can do about its own part is told to it.
 - 2026-12-28T02:51Z Red run of the new check IW1 pushed (91903460e, run 52212471387, on the image without the folders).
+- 2026-12-28T03:20Z Folders (tmpfiles and one in /usr) and the timer for the sign of life are committed locally; push follows the red run. Portal check and both crates' tests passed on a build machine.

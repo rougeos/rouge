@@ -5,7 +5,7 @@ status: in-progress
 owner: Files restore review
 area: apps
 created: 2026-12-26
-updated: 2026-12-28T02:44Z
+updated: 2026-12-28T03:51Z
 blocked: Kit T2075 landed in 17afccf22. Check startup, manual launch, Close and restore on an image with desktop 42 or later. Keep records when Files cannot tell which window owns a placement after a failed write.
 parent: T1490
 ---
@@ -117,3 +117,4 @@ Lean: 1
 - 2026-12-27T18:51Z blocked: Kit T2075 landed in 17afccf22. Check startup, manual launch, Close and restore on an image with desktop 42 or later. Keep records when Files cannot tell which window owns a placement after a failed write.
 - 2026-12-28T02:44Z unchecked: Exercise the grace period over restarts with a controlled clock. Explicit close still forgets the row immediately. Reclaim only obsolete window state. Keep unrelated windows, preferences, transfers and documents intact.
 - 2026-12-28T02:44Z reworded item 2 of 'Done when'; it was: Exercise the grace period over restarts with a controlled clock. Explicit close still forgets the row immediately. Reclaim only obsolete window state. Keep unrelated windows, preferences, transfers and documents intact.
+- 2026-12-28T03:51Z Desktop 45 restored one open Files window after a normal sign-out. The placement alone cannot show which saved rows survived. Check explicit Close, a manual launch, refusal and expiry with the stored rows available for comparison.

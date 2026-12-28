@@ -5,7 +5,8 @@ status: in-progress
 owner: t2246-bt-rights
 area: os
 created: 2026-12-27
-updated: 2026-12-28T01:54Z
+updated: 2026-12-28T03:08Z
+blocked: Accepted; lands with the sixteenth joint branch.
 parent: T193
 ---
 
@@ -39,3 +40,4 @@ This is the first half of what Kit's Bluetooth menu needs (T2224), and it stands
 - 2026-12-28T01:54Z Read whole by the coordinator (the bus file, the element, BT4 and what run 52201283471 saw) and accepted; merged into the sixteenth joint branch, whose full run covers it.
   - A stream plays to virtual headphones and their volume follows; the bus refuses no call of the sound server's.
   - What is the system's (pairing, forgetting, searching, the radio) is refused to a person's programs. The pairing service comes next (T2252).
+- 2026-12-28T03:08Z blocked: Accepted; lands with the sixteenth joint branch.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-27
-updated: 2026-12-28T02:40Z
+updated: 2026-12-28T03:15Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2031
@@ -286,3 +286,10 @@ Lean: 1
   - The number of the disk is read from the links that systemd's rules give each disk, in place of a line of our own. A run on the older image shows whether udisks hands them on for a stick, a card and a disc.
 - 2026-12-28T02:40Z The image hands on the links: a stick, a card and a disc each come with their own number, partitions too. So our own line in the rules is dropped.
   - The disc's test opened the tray in a way that this virtual drive does not hold to. It is opened by udisks now, and a run on the older image tries that.
+- 2026-12-28T02:54Z The disc's test works: opened by udisks, the tray gives a new disc each time, and all eight readings were right on the older image.
+  - The round is committed locally, 61 unit tests and the source checks are green. It is pushed when the image run in progress has ended.
+- 2026-12-28T03:04Z The first image with the new service: 176 of 178 rows of G29 are right, the card, the disc and the disk that is cut off among them.
+  - The two others are the disc's test itself, which opened the tray in the wrong way. That is corrected.
+  - The round is pushed as ea4c0bec2 and its image builds. G29 follows five times on it.
+- 2026-12-28T03:04Z Correction: 177 of the 178 rows were right. The other red line was a message of the test about the tray, not a row.
+- 2026-12-28T03:15Z Each of the service's 91 rules was taken away once: each time a unit test is red. Two rules had none and have one now; 62 tests are green.

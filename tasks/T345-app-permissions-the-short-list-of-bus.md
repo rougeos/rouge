@@ -5,9 +5,10 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-27T18:17Z
+updated: 2026-12-28T03:06Z
 blocked: waiting for the owner's answer
 waiting: the owner
+priority: high
 ---
 
 ## Goal
@@ -91,3 +92,4 @@ Lean: 1
   - Nothing answers the app menu, tray and show-in-folder names yet, and no task builds them.
 - 2026-12-27T17:37Z asked: Apps in a sandbox: is this the right list of what they may reach? You asked to review it once in full. Programs of yours talk to each other by name over a common line, the session bus. Example: a music app says "I am a player", and your media keys find it. An app in a sandbox reaches only the names on our list; everything else is refused. What an app may talk to, with how many of Flathub's 4,224 apps ask for it: - The app menu (1,061): the app's own menus in the top bar. - The tray (489): the app's icon in the top bar. - The file manager (94): "show in folder". - The screen saver, by its old name (114): a video keeps the screen on. I would drop it: the portal does the same, and it works today. What an app may be called stays as you ruled: its own name, its player name, and the second names on our list. The portal is the system's own counter, which can ask you first. All of it stays open, and camera, screen, location and USB devices only after your yes. One part goes: "game mode", since ours starts by itself. The trash: an app may move a file there that it could already change or delete. You get it back in Files. What stays refused, with what works instead: - Other programs' passwords (231): each app has a safe of its own. - Running programs outside the sandbox (189): nothing. - The old way to show notifications (392): most apps use the portal by themselves; a few older ones will show nothing. Not finished on our side, whatever you answer: nothing answers the app menu, the tray, "show in folder", the trash or notifications for these apps yet. I recommend the first option. The second keeps the old screen saver name because one video app we know of, Haruna, has no other way. (1: Yes, the list as above; 2: Yes, but keep the old screen saver name too; 3: I answer point by point)
 - 2026-12-27T18:17Z checked: The full list of bus names, each with what it is for, who serves it on Rouge and how many of Flathub's apps name it, from the audit
+- 2026-12-28T03:06Z priority: high

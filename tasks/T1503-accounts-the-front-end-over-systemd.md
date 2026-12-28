@@ -5,7 +5,8 @@ status: in-progress
 owner: t1503-homed-out
 area: os
 created: 2026-12-24
-updated: 2026-12-28T01:58Z
+updated: 2026-12-28T03:08Z
+blocked: Accepted; lands with the sixteenth joint branch.
 parent: T1389
 ---
 
@@ -42,3 +43,4 @@ When: after T1305 and T803 have landed, which work in the same crate.
   - Making an account, one at a time: 3.6 s in the middle, 5.3 s at the slowest, limit 7 s. Two at once: 6.9 s, limit 10 s.
   - The creation that had been over its limit in the run before took 5.3 s on a runner of ordinary speed.
   - The one red group, tamper-2, was our own stopwatch: a kernel line stood in the middle of the word "login" on the console. Repaired with a test on the sixteenth joint branch.
+- 2026-12-28T03:08Z blocked: Accepted; lands with the sixteenth joint branch.

@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-28
-updated: 2026-12-28T02:28Z
+updated: 2026-12-28T03:03Z
 ---
 
 ## Goal
@@ -78,3 +78,5 @@ Covers three layers: audited upstream kernel power fixes and hardware WKDM memor
   - Pushed branch rouge-apple-7.4-rev7 and signed tag rouge-apple-7.4.0-rev7 to rougeos/linux-apple.
   - Pushed branch mac/kernel-rev7 (ac0aa137886a) updating variants/apple/kernel.bst, kernel-licenses.bst, defconfig-fragment (opt-in CONFIG_ZRAM_BACKEND_WKDM=y + paired assertions), and os/docs/upstream.md; started Apple CI run 52209672142 and notified os-coordinator (#14694).
   - Also relaxed audio-dsp wakeup test upper bounds to 2 s per os-coordinator (#14690 -> d68b266a1 on mac/t2274-audio-dsp-idle, 53/53 pass, queued for seventeenth joint branch).
+- 2026-12-28T03:03Z os-coordinator (#14766) accepted rouge-audio-dsp idle-wait branch mac/t2274-audio-dsp-idle (29cb95453) after reading all three commits and both outside readings; queued for the seventeenth joint branch (branch frozen).
+  - Kernel rev7 (mac/kernel-rev7, variant-only Apple CI run 52210117679) keeps its standalone landing slot after the sixteenth joint branch, pending bare-metal M1 WKdm-vs-zstd measurements and the rev6-to-rev7 patch-by-patch summary.
