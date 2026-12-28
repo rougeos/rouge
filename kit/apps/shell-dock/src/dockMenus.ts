@@ -1,9 +1,12 @@
 // What a secondary press on an app in the dock offers, and the words for how the app is (T780): its
 // windows, each brought forward by its line, the one in front checked. One that is slow to open, does
-// not answer or ended by a fault says so in its menu's first line.
-import { t, type Text } from "@rouge-kit/intl";
-import type { MenuEntry } from "@rouge-kit/components";
+// not answer or ended by a fault says so in its menu's first line. And what a folder offers, and lists
+// where it is shown as a menu (T774).
+import { plural, t, type Text } from "@rouge-kit/intl";
+import type { MenuEntry, MenuItem } from "@rouge-kit/components";
 import { hasEnded, type DockApp, type DockCondition } from "./dockRow.ts";
+import type { ShownFolder, ShownItem } from "./folderContents.ts";
+import type { FolderView } from "./tables.ts";
 
 //
 // Constants.
@@ -11,6 +14,12 @@ import { hasEnded, type DockApp, type DockCondition } from "./dockRow.ts";
 
 /** A value that starts with this names a window, by its number. */
 export const WINDOW_VALUE = "window:";
+
+/** A value that starts with this names an item of a folder, by its id. */
+export const ITEM_VALUE = "item:";
+
+/** So many of a folder's newest items are in its menu; the rest is in Files. */
+const NEWEST = 11;
 
 /** So many characters of a title at most: a menu is as wide as its longest line. */
 const TITLE_MAX = 60;
@@ -33,6 +42,53 @@ export function appMenu({ name, isKept, windows }: Pick<DockApp, "name" | "isKep
     return [{ group: lineOf(name, condition) }, { value: "open", label: t`Open` }, { value: "dismiss", label: t`Dismiss` }, ...kept];
   }
   return [{ group: lineOf(name, condition) }, { value: "quit", label: t`Force Quit`, isDestructive: true }, ...kept];
+}
+
+/** On a folder: its values are `files`, a view, and `remove`. */
+export function folderMenu(view: FolderView): MenuEntry[] {
+  return [
+    { value: "files", label: t`Open Folder` },
+    { separator: true },
+    { value: "grid", label: t`Show as Grid`, isChecked: view === "grid" },
+    { value: "list", label: t`Show as List`, isChecked: view === "list" },
+    { separator: true },
+    { value: "remove", label: t`Remove from Dock` },
+  ];
+}
+
+/** What a folder shown as a list opens: its newest items, and the folder itself (`files`). */
+export function folderList(folder: ShownFolder<unknown>, iconOf: (kind: ShownItem<unknown>["kind"]) => MenuItem["icon"]): MenuEntry[] {
+  const items = folder.kind === "read" ? folder.items.slice(0, NEWEST) : [];
+  const head = folderNote(folder) ?? (folder.kind === "read" ? itemCount(folder.count) : undefined);
+  return [
+    ...(head === undefined ? [] : [{ group: String(head) }]),
+    ...items.map(({ id, label, kind }): MenuEntry => ({ value: `${ITEM_VALUE}${id}`, label: cutInMiddle(label), icon: iconOf(kind) })),
+    { separator: true },
+    { value: "files", label: t`Open Folder` },
+  ];
+}
+
+export const itemCount = (count: number): Text => t`${plural(count, { one: "# item", other: "# items" })}`;
+
+/** What stands in the place of a folder's items when none can be shown; nothing until it is read. */
+export function folderNote({ kind, ...folder }: ShownFolder<unknown>): Text | undefined {
+  switch (kind) {
+    case "missing":
+      return t`This folder is missing`;
+    case "unreadable":
+      return t`This folder cannot be read`;
+    case "read":
+      return "count" in folder && folder.count === 0 ? t`This folder is empty` : undefined;
+    case "pending":
+      return undefined;
+  }
+}
+
+/** Two files are told apart by their names' ends as by their beginnings. */
+function cutInMiddle(name: string): string {
+  const characters = Array.from(name);
+  const start = Math.ceil((TITLE_MAX - 1) / 2);
+  return characters.length > TITLE_MAX ? `${characters.slice(0, start).join("")}…${characters.slice(start + 1 - TITLE_MAX).join("")}` : name;
 }
 
 function windowLabel(title: string): string {

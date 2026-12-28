@@ -86,9 +86,10 @@ def within(node):
 
 
 class Dock(Desktop):
-    """The desktop with our apps installed, and the dock's file as `rows` have it, or as `file` is."""
+    """The desktop with our apps installed, and the dock's file as `rows` have it, or as `file` is. With
+    `downloads`, the person has that folder, which the function is given to fill before the desktop starts."""
 
-    def __init__(self, rows=None, file=None, **more):
+    def __init__(self, rows=None, file=None, downloads=None, **more):
         def prepare(desktop):
             for id in KEPT:
                 command, _ = desktop.marks(id)
@@ -100,6 +101,12 @@ class Dock(Desktop):
             open(desktop.at("units", f"app-{SETTINGS}.service"), "w").close()
             more["env"].update(KIT_TEST_IMAGE_UNITS=desktop.at("units"), KIT_TEST_OWNER_UNCHECKED="1")
             os.makedirs(os.path.dirname(desktop.file()))
+            if downloads is not None:
+                os.makedirs(desktop.downloads())
+                more["env"].update(XDG_CONFIG_HOME=desktop.at("home", "config"))
+                with open(desktop.at("home", "config", "user-dirs.dirs"), "w") as f:
+                    f.write('XDG_DOWNLOAD_DIR="$HOME/user/Downloads"\n')
+                downloads(desktop.downloads())
             if file is not None:
                 with open(desktop.file(), "wb") as f:
                     f.write(file)
@@ -119,6 +126,9 @@ class Dock(Desktop):
 
     def file(self):
         return self.at("home", "config", "desktop", "desktop.db")
+
+    def downloads(self):
+        return self.at("home", "user", "Downloads")
 
     def usable(self):
         """How far the windows' area ends over the screen's bottom."""

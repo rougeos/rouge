@@ -1,7 +1,7 @@
 // What an app's menu in the dock offers, by how the app is (T780).
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appMenu, appStateText } from "../src/dockMenus.ts";
+import { appMenu, appStateText, folderList, folderMenu, ITEM_VALUE } from "../src/dockMenus.ts";
 
 const values = (condition, isKept = true, windows = []) => appMenu({ name: "Notes", isKept, windows }, condition).flatMap(e => ("value" in e ? [e.value] : []));
 
@@ -29,4 +29,32 @@ test("one that runs offers its windows in place of Open, the one in front checke
 test("nothing is said of one that does not run", () => {
   assert.equal(appStateText("Notes", "closed"), undefined);
   assert.notEqual(appStateText("Notes", "running"), undefined);
+});
+
+test("a folder's menu says how it opens", () => {
+  const checked = view => folderMenu(view).filter(({ isChecked }) => isChecked).map(({ value }) => value);
+  assert.deepEqual([checked("grid"), checked("list")], [["grid"], ["list"]]);
+  assert.deepEqual(folderMenu("grid").flatMap(({ value }) => value ?? []), ["files", "grid", "list", "remove"]);
+});
+
+test("a folder as a list has its newest files, the count of all, and itself", () => {
+  const items = Array.from({ length: 20 }, (_, i) => ({ id: `${i}`, label: `file ${i}`, name: `file ${i}`, kind: "pdf", picture: undefined }));
+  const rows = folderList({ kind: "read", count: 57, items }, kind => kind);
+  assert.equal(rows[0].group, "57 items");
+  assert.deepEqual(rows.flatMap(({ value }) => value ?? []), [...items.slice(0, 11).map(({ id }) => `${ITEM_VALUE}${id}`), "files"]);
+  assert.equal(rows[1].icon, "pdf");
+});
+
+test("a folder that has nothing to list says why, and nothing before it is read", () => {
+  const said = folder => folderList(folder, kind => kind)[0].group;
+  assert.equal(said({ kind: "read", count: 0, items: [] }), "This folder is empty");
+  assert.equal(said({ kind: "missing" }), "This folder is missing");
+  assert.equal(said({ kind: "unreadable" }), "This folder cannot be read");
+  assert.equal(said({ kind: "pending" }), undefined);
+});
+
+test("a long name is cut in its middle, by whole characters", () => {
+  const [, row] = folderList({ kind: "read", count: 1, items: [{ id: "1", label: `${"a".repeat(80)}😀.pdf`, name: "", kind: "pdf", picture: undefined }] }, kind => kind);
+  assert.equal(Array.from(row.label).length, 60);
+  assert.ok(row.label.startsWith("aaa") && row.label.endsWith("a😀.pdf") && row.label.includes("…"));
 });
