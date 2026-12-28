@@ -1,6 +1,6 @@
 # Typing Chinese and Korean: the design (T1922)
 
-**Status:** proposed by a kit agent on 2026-12-28, for the desktop's coordinator to read first. Nothing here is built. It follows [the first page](../../../../kit/docs/proposals/typing-chinese-and-korean.md) and the owner's decision, [D263](../../../../decisions/D263-chinese-and-korean-are-typed-with-fcitx5-in-our-look.md).
+**Status:** proposed by a kit agent on 2026-12-28 and read by the desktop's coordinator, whose points are worked in. Nothing here is built. It follows [the first page](../../../../kit/docs/proposals/typing-chinese-and-korean.md) and the owner's decision, [D263](../../../../decisions/D263-chinese-and-korean-are-typed-with-fcitx5-in-our-look.md).
 
 How sure each claim is: **[M]** tried by us ([section 15](#15-what-was-tried-and-what-was-not)), **[S]** read at the source, **[R]** reported by others, **[J]** my judgment.
 
@@ -14,7 +14,7 @@ How sure each claim is: **[M]** tried by us ([section 15](#15-what-was-tried-and
 - **If it hangs or ends,** the keys go straight to the app after a quarter of a second at most, and what was on the screen stays.
 - **For everyone else nothing changes:** nothing runs, and apps are offered nothing for it.
 
-One question is for the owner, in [section 14](#14-for-the-owner): the Chinese word list, and the key marked 한/영.
+Two questions are for the owner, in [section 14](#14-for-the-owner): the Chinese word list, and the key marked 한/영.
 
 ## 2. Who talks with whom
 
@@ -46,7 +46,22 @@ There are two ways to join them:
 
 It was tried with a script at our end, not yet in the compositor's own code.
 
-**What fcitx5 sends is not trusted.** A message has a largest size, a list at most ten rows, and a word and an answer a largest length. Anything else ends fcitx5, as a crash would.
+### The line inside the compositor
+
+**What reads it:** a small reader of our own on the socket, and zvariant (MIT) to take a message apart. zvariant is the decoding part of zbus (MIT), which the compositor already has for the login and layout services. zbus's own connection is not used here: it reads on its own, apart from the compositor's loop, and takes a message of up to 128 MiB [S].
+
+**It never waits.** The socket never blocks. In one turn of the loop there is at most one read of a bounded size and one write, as for the desktop's pieces. What is left waits for the next turn.
+
+**When fcitx5 does not take what we send** (its socket is full), that ends like no answer. A question's time runs from the key press and not from the sending, so the keys go to the app after the same 250 ms ([section 9](#9-when-it-hangs-or-ends-in-the-middle-of-a-word)). At most 64 KiB is kept unsent. Past that fcitx5 is ended at once.
+
+**What fcitx5 sends is not trusted.** A length is checked before anything of that length is read [J]:
+
+- a message: 64 KiB;
+- a list: ten rows, each of 256 bytes;
+- finished or unfinished text: 4,000 bytes, since a message to an app holds 4,096 in all [S];
+- only the few kinds of message that this design uses.
+
+Anything else ends fcitx5, as a crash would.
 
 ## 3. The methods, and Control-Space
 
@@ -76,8 +91,8 @@ All of these have to be true:
 1. The method that is on is one of fcitx5's.
 2. The window with the keyboard has said, by text-input-v3, that a text field is active.
 3. The field does not say that it is a password or a PIN, or that its text is hidden.
-4. The key is no key of the desktop's own. Those are heard before.
-5. The key has no Command, Control or Option held. A shortcut first finishes the word, as a switch does, and then goes to the app.
+4. The key is no key of the desktop's own. Those are heard before all of this, and Control-Space is one of them.
+5. The key has no Command, Control or Option held. Such a key first finishes the word, as a switch does, and then goes to the app as today. That holds for Option with a letter too: it types what the layout under the method has there, which is nothing for most.
 
 So in a game, a list or a menu no question is asked, and a key costs what it costs today.
 
@@ -179,6 +194,11 @@ fcitx5 never learns the place. It has no use for it here.
 
 **In step.** Each list has a number, and a press on a row carries it. A press on an old list does nothing, so a wrong word is never picked.
 
+**When the desktop's program stalls or ends in the middle of a word, typing goes on.** It is on no key's way. fcitx5 holds the list, so Space still picks the marked row and the numbers still pick theirs.
+
+- **It ends:** the list goes, and the menu bar with it. The unfinished text stays in the app, and what is picked is seen there. The program is started again after 0.1 s, as any piece is [S], and is given the list as it is then.
+- **It stalls:** an old list is worse than none, since its rows are not the ones the keys pick. The program says which list its picture shows. If that is not the newest for 150 ms, the compositor takes the list off the screen until it is [J].
+
 **The look** is a design round with the owner. I would start from a menu:
 
 - The menu's panel, its rows and its highlight. The number stands before the word, in the secondary color.
@@ -230,6 +250,18 @@ If it ends, its line closes. That was known after 0.7 ms [M], and the same follo
 
 ## 10. What it may do, and what it costs
 
+**When the person is not there**
+
+| | The method that is on | fcitx5 |
+| --- | --- | --- |
+| The screen locks, or the computer sleeps | Kept. The password is typed in the account's own layout | It saves what it learned, and stays |
+| The unlock | It is on again, and the item says so before the first key | Asked again from the first field on |
+| Another person comes to the front | Kept, in the session that is left | It saves and is ended, so a person who is away holds none of its memory (10 to 74 MB) |
+| The first one comes back | As at an unlock: a desktop that was left is locked ([several people](several-people.md)) | Started as the locked screen comes to the front, so it is ready before the password is typed |
+| Sign-out | The next sign-in begins with the account's own layout | It saves and is ended |
+
+Each person has a compositor of their own, and so an fcitx5 of their own.
+
 **Its limits,** put on it before its first line runs, with bubblewrap, the program that already shuts in the reader of pictures:
 
 - no network at all;
@@ -241,11 +273,20 @@ What it needs fits in this: on the private line it opened two sockets, both on t
 
 **Memory** [M]: it runs only for a person who has added a method, 10 MB. Korean adds 1 MB and zhuyin 11 MB. Pinyin adds 64 MB, and only from the first switch to it.
 
-**Nothing typed is in any log.** Not a letter, a word, a row or a learned word, neither from us nor from it.
+**Nothing typed is written down or shown to anyone who asks.** Not a letter, a word, a row or a learned word, neither by us nor by fcitx5. That holds for each of these:
+
+- a line in any log;
+- an answer of the compositor's control socket;
+- what inspecting the desktop's program gives, its tree and its pictures. A piece is never started with that on in a session: the compositor hands on a fixed list of variables, and that one is not in it [S];
+- the desktop's saved state, or a picture kept of it.
+
+Two places do have the words, because the person wants them there: a screen reader reads the list aloud, and a picture the person takes of the screen shows what is on it.
+
+How it is kept so:
 
 - Its own output is thrown away. Our log has its starts and its ends, and why.
 - In a trial its log held nothing of what was typed. With its own tracing on it did, so that is never on [M].
-- The words for the list go to the one program that draws it, and are not in what the compositor's control socket can show.
+- The words go to the one program that draws them, as events, never as part of the state that is kept. They are in its memory alone, and only while the list is there.
 - It leaves no core dump.
 - The text around the caret is dropped as it arrives, as for the emoji picker, and never handed on.
 
@@ -259,15 +300,15 @@ Pinyin and zhuyin learn what a person picks. Korean learns nothing [S].
 
 ## 12. The Chinese word list
 
-fcitx5's pinyin has two files: a **word list** (198,000 words) and **statistics** of which word follows which.
+fcitx5's pinyin has two files: a **word list** (293,000 words) and **statistics** of which word follows which.
 
 **What we know of them**
 
 - Their maker's own statement, added in September 2026 after somebody asked, is LGPL-2.1 or later for both. It names no source [S].
-- **The list:** all 57,399 longer words of an older open list, open-gram, are in it (I compared them). Debian records that one as CC BY-SA 3.0 [S].
+- **The list:** an older open list, open-gram, is in it whole: all 84,053 words of its 2013 release (I compared them). Debian records that one as CC BY-SA 3.0 [S].
 - **The statistics:** open-gram's until 2022, the maker's own since [S]. I found nowhere which texts they were counted from.
 - **Who ships them today:** Debian in its main archive, and Fedora, both under LGPL [S].
-- The first page repeats a claim that the list comes from a commercial product. **I no longer find that claim at the page it cites,** nor support for it elsewhere.
+- The earlier claim that it comes from a commercial product was not found at the page cited for it, and is withdrawn ([D263](../../../../decisions/D263-chinese-and-korean-are-typed-with-fcitx5-in-our-look.md)).
 
 **What else there is.** Android's older pinyin keyboard published its list under Apache-2.0: 65,000 rows with how often each is used. How it was collected is not said there either, and nearly all of its longer words are in open-gram's list too.
 
@@ -298,11 +339,11 @@ After piece 3 a person types Korean; after 4 Chinese. Someone who types each eve
 
 ## 14. For the owner
 
-**One question, in two parts.** Each has my pick first.
+Two questions. Each has my pick first.
 
 **The word list for Chinese**
 
-1. **The one fcitx5 comes with** (my pick). It types clearly better, and Debian and Fedora ship it under the same license statement. The cost: its maker does not say where the words and the statistics come from. It stays a package of its own, so another can take its place.
+1. **The one fcitx5 comes with** (my pick). It types clearly better, and Debian and Fedora ship it under the same license statement. The cost: its maker does not say where the words and the statistics come from. That matters because an older open list, open-gram, is in it whole (84,000 of its 293,000 words), and that one is recorded under a share-alike license, which asks that what is made from it is shared on the same terms. It stays a package of its own, so another can take its place.
 2. **The phone keyboard's list,** Apache-2.0. The license is plain. More mistakes in long sentences, and newer words missing.
 
 **The key marked 한/영 on Korean keyboards.** You chose Control-Space alone.
@@ -322,6 +363,7 @@ Hosted arm64 machines, Fedora 44's packages, unpacked and not installed. Throwaw
 | [52234058923](https://github.com/rougeos/rouge/actions/runs/52234058923) | Its shortcuts and help lines, on and off | 7, all as expected |
 | [52234264034](https://github.com/rougeos/rouge/actions/runs/52234264034) | Its limits | **Did not run:** the hosted machine allows no such limits |
 | [52234550195](https://github.com/rougeos/rouge/actions/runs/52234550195) | The order, and accents, in GTK 3, GTK 4 and Qt 6 (the Wayland way) | 504 tries: 3 of 72 wrong with the space as a key, none as text |
+| [52236194887](https://github.com/rougeos/rouge/actions/runs/52236194887) | Where the packages' room goes | 834 files, 98.1 MB |
 | [52233465823](https://github.com/rougeos/rouge/actions/runs/52233465823) | The same, the first time | **Broke** for the script's own reasons; nothing of it is counted |
 
 **Not tried:** its limits; any of this in our compositor or on a real computer; x86_64; unfinished text in Firefox, Chromium, Electron and our own fields; the private line from the compositor's own language; how long the desktop's program takes to draw a new list; Cangjie and other table methods; a build of fcitx5 without Wayland and X11; the figures on a slow or full computer.
@@ -332,7 +374,7 @@ Hosted arm64 machines, Fedora 44's packages, unpacked and not installed. Throwaw
 
 | Package | Version | Installed | License |
 | --- | --- | --- | --- |
-| fcitx5 (program, libraries, data) | 5.1.25 | 19.2 MB, much of it icons and translations we do not need | LGPL-2.1+ |
+| fcitx5 (program, libraries, data) | 5.1.25 | 19.2 MB | LGPL-2.1+ |
 | fcitx5-hangul | 5.1.11 | 0.2 MB | LGPL-2.1+, BSD |
 | fcitx5-chinese-addons | 5.1.16 | 4.7 MB | LGPL-2.1+ |
 | fcitx5-chewing | 5.1.13 | 0.2 MB | LGPL-2.1+ |
@@ -342,7 +384,18 @@ Hosted arm64 machines, Fedora 44's packages, unpacked and not installed. Throwaw
 | opencc (Traditional from pinyin) | 1.1.9 | 1.4 MB | Apache-2.0 |
 | marisa (opencc needs it) | 0.3.0 | 1.8 MB | BSD-2 or LGPL-2.1+ |
 
-About 98 MB in all.
+**Size.** The base watches the size of the system's folder; this adds about 70 MB. As Fedora packs it, it is 98 MB, and 29 MB of that nobody would miss [M]:
+
+| Left out first | MB | What a person loses |
+| --- | --- | --- |
+| Tables of methods we do not offer, Wubi's the largest. Cangjie's is 0.2 MB and can stay | 11.9 | Nothing in this design |
+| Names of characters, emoji, spelling, themes | 11.4 | Nothing. Those parts are off |
+| Statistics for guessing the next word | 2.6 | Nothing. It is off |
+| Tools, icons, translations, documents, files for builders | 3.4 | Nothing. None of it is shown |
+| *Then, at a cost:* opencc and marisa | 3.2 | Traditional from pinyin |
+| Zhuyin, with its list | 6.3 | Zhuyin |
+
+Half of what stays is one file, pinyin's statistics (34.7 MB). That fcitx5 runs without the first four was not tried. The Chinese and Korean faces are in every image already.
 
 **Needed to build, and not in freedesktop-sdk at our pin** (looked for by name): Boost 1.61 or later (libime links its `iostreams`), `nlohmann_json`, and Corrosion for libchewing's Rust. **There already:** extra-cmake-modules, expat, fmt, gettext, iso-codes, libuuid, libxkbcommon, xkeyboard-config, SQLite, systemd's library, zstd, Rust.
 
@@ -355,5 +408,3 @@ About 98 MB in all.
 **Downloads inside the builds, to pin as sources of their own** [S]: libime's `lm_sc.arpa-20260629`, `dict-20260907` and `table-20240108`; chinese-addons' stroke and reading tables; the Rust crates of libchewing.
 
 **What it does not bring** [M]: no setuid or setgid file, no system service, nothing on the system bus. Its files for the session bus, its `.desktop` files and its `xinput.d` file are to be left out: only the compositor starts it.
-
-**Fonts:** Chinese and Korean faces have to be in the product images. Today Noto CJK is only in the test image ([fonts](../../../../os/docs/fonts.md)).
