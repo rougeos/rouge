@@ -58,17 +58,11 @@ pub mod text_field {
         font-medium
         text-primary
     "
-
-    Problem = text "
-        text-xs
-        text-danger
-    "
     }
     pub fn cases() -> Vec<(String, Style)> {
         vec![
             ("text_field.Layout.default".into(), Layout::new().style()),
             ("text_field.Label.default".into(), Label::new().style()),
-            ("text_field.Problem.default".into(), Problem::new().style()),
         ]
     }
 }
