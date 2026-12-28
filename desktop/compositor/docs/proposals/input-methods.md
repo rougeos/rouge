@@ -467,10 +467,13 @@ Half of what stays is one file, pinyin's statistics (34.7 MB). That fcitx5 runs 
 
 **Left out by build switches** [S], not yet tried:
 
-- fcitx5: `ENABLE_X11`, `ENABLE_WAYLAND`, `ENABLE_ENCHANT`, `ENABLE_XDGAUTOSTART`, `BUILD_SPELL_DICT`, and the tests, all off. With the first two off it needs no Cairo, Pango or picture library, and the part that draws its own windows is not built.
+- fcitx5: `ENABLE_X11`, `ENABLE_WAYLAND`, `ENABLE_ENCHANT`, `ENABLE_XDGAUTOSTART`, `BUILD_SPELL_DICT` and `ENABLE_TEST`, all off. With the first two off it needs no Cairo, Pango or picture library, and the part that draws its own windows is not built.
+- fcitx5's add-on for tests, `ENABLE_TESTING_ADDONS`, stays on for the build: fcitx5-hangul and fcitx5-chewing ask for it when they are configured, with their own tests off too. It is built and left out of the image.
 - fcitx5-chinese-addons: `ENABLE_GUI`, `ENABLE_BROWSER`, `ENABLE_CLOUDPINYIN`, all off, so no Qt and no curl.
 - Not packaged at all: its Lua add-on, its Qt and GTK plugins, its settings program.
 
 **Downloads inside the builds, to pin as sources of their own** [S]: libime's `lm_sc.arpa-20260629`, `dict-20260907` and `table-20240108`; chinese-addons' stroke and reading tables; the Rust crates of libchewing.
+
+**Two licenses to know of** [S]: GPL-2.0 or later stands in test files of fcitx5-hangul and fcitx5-chewing and in one Lua file of the Chinese add-ons, and none of those is in the image. Korean's tables of Chinese characters and of symbols are BSD-3-Clause.
 
 **What it does not bring** [M]: no setuid or setgid file, no system service, nothing on the system bus. Its files for the session bus, its `.desktop` files and its `xinput.d` file are to be left out: only the compositor starts it.
