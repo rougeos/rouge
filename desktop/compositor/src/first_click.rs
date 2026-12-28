@@ -1,5 +1,5 @@
 //! The first click on a window behind, for an app that draws with GTK 3 (T1683; README, "The first
-//! click").
+//! click on an app that draws with GTK 3").
 //!
 //! A press on a window behind goes to its app first, and the window comes forward at the release
 //! (D213, state.rs): the app is sent the release, then the keyboard, then the offer of what is copied.

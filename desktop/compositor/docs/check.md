@@ -776,6 +776,14 @@ the release the window is raised and activated; a press on the active window bri
 a popup grab and a move with the first press's serial raise and activate at once; a drag with it
 leaves the window behind and inactive through the drop.
 
+Then the first click on an app of GTK 3 with another app's copy (T1683, `first_click_paste`), a stand-in
+that logs all it is sent (`log FILE all`): the keyboard, the copy, and the release after them, for a tap,
+a click and a long press. With the wait made 1.5 s (`ROUGE_COMPOSITOR_TEST_FIRST_CLICK_MS`, test input
+only): the hand's times, also of a double click; the pointer's movement told after; each thing that
+sends the release first, in order and once; a menu, a drag and a move asked for meanwhile; a drag
+begun in the press; the lock, another session, a window that closes and an app that ends; and the apps
+that wait for nothing.
+
 Then activation tokens (task T511, `activation`), with a token's life cut to 3 s
 (`ROUGE_COMPOSITOR_TEST_PRESS_MS`, test input only): a good one from a press, its release, a key
 and the launcher's press brings an open window forward, waits for a menu's end, for the launcher
