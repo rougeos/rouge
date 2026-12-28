@@ -11,7 +11,7 @@ import subprocess
 import threading
 import time
 
-SECONDS = (30, 0)
+SECONDS = (23, 0)
 DRAWING, HERE = 6, 4  # apps that draw all the time, and how many of them on the desktop in sight
 STILL = 4
 
