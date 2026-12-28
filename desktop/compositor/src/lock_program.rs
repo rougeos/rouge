@@ -12,10 +12,14 @@
 //! - **Its line** is a socket of its own (`ENV`), a JSON object a line. It is told the version,
 //!   `{"lock":1}`, and then the whole state each time that changes, with a number (`Told`). No letter
 //!   is ever in it, only how many there are, and no more than the field shows (`lock::DOTS_MAX`).
+//!   At the sign-in screen the state has four fields more (greet.rs, `Who`): the `people`, who is
+//!   `chosen`, the `step` of a sign-in that runs, and `why` the last one came to nothing.
 //! - **It says** `{"drawn":N}` once its pictures of the state N are committed, on every output;
-//!   `{"submit":"now"}`, which is Return; `{"menu":"open"}` and `{"menu":"closed"}`. The second and
-//!   the third count after a press that it was sent, one for each press (`PRESS_LIFE`). It has no
-//!   word that opens the screen. Anything else that it says ends it.
+//!   `{"submit":"now"}`, which is Return; `{"choose":"tom"}`, by the sign-in name; `{"menu":"open"}`
+//!   and `{"menu":"closed"}`. The second to the fourth count after a press that it was sent, one for
+//!   each press (`PRESS_LIFE`). It has no word that opens the screen. Anything else that it says ends
+//!   it. On a person's own locked screen a choice asks for that person's (between.rs). A press while the lock
+//!   takes no keys asks for nothing, nor does one from before a sleep or before another session was in front.
 //! - **At rest** (`rests`: the screen is open, the computer goes to sleep, another session is in
 //!   front, no screen is lit or they are about to go dark) it is to draw its finished picture without the time, and nothing after
 //!   that. So the first frame of a lock is its picture, already there, and what a sleep or the dark leaves
@@ -64,6 +68,7 @@ use smithay::{
 
 use crate::{
     feed,
+    greet::Who,
     launcher::{is_configured, tell_size},
     lock::{Sign, Stage},
     password::Did,
@@ -104,14 +109,38 @@ struct Told {
     /// started, its sleeps included: it needs no other line while that comes,
     /// nor when it is past.
     until: Option<u64>,
+    /// Where the account service knows of a change between people (between.rs).
+    way: Option<Way>,
+    /// At the sign-in screen.
+    who: Option<Who>,
+}
+
+/// The way to another person.
+#[derive(Debug, Clone, PartialEq)]
+struct Way {
+    /// There is a field, and what is typed counts.
+    has_field: bool,
+    /// Somebody else can be asked for.
+    has_others: bool,
+    /// Somebody is asked for, and is not there yet.
+    is_asked: bool,
+    /// Why the last change came to nothing, while its sign stands: the service's reason.
+    why: Option<String>,
 }
 
 impl Told {
     fn line(&self, n: u64) -> serde_json::Value {
-        json!({
+        let mut line = json!({
             "n": n, "stage": self.stage.name(), "rests": self.rests, "screens": self.screens,
             "typed": self.typed, "caps": self.is_caps, "layout": self.layout, "check": self.check, "until": self.until,
-        })
+        });
+        if let Some(way) = &self.way {
+            (line["field"], line["others"], line["change"], line["why"]) = (json!(way.has_field), json!(way.has_others), json!(way.is_asked), json!(way.why));
+        }
+        if let Some(who) = &self.who {
+            who.add_to(&mut line);
+        }
+        line
     }
 }
 
@@ -121,6 +150,8 @@ impl Told {
 enum Say {
     Drawn(u64),
     Submit(Now),
+    /// None: somebody else, who is picked at the sign-in screen.
+    Choose(Option<String>),
     Menu(Menu),
 }
 
@@ -247,6 +278,12 @@ impl LockProgram {
     /// draws: it is not seen there at all, or it has drawn itself at rest.
     pub fn is_calm(&self, output: &Output, stage: Stage) -> bool {
         self.shown(output, stage).is_none() || self.line.as_ref().is_some_and(Line::is_at_rest)
+    }
+
+    /// The last state that it was told, and the one that it has drawn. None: the cover is seen in its
+    /// place, whatever it draws.
+    pub fn told_and_drawn(&self) -> Option<(u64, u64)> {
+        self.line.as_ref().filter(|_| !self.is_aside && !self.is_put_away).map(|l| (l.n, l.drawn))
     }
 
     /// Whether nothing that it draws now is to be seen: it is put aside, or the screen is open and it
@@ -402,6 +439,15 @@ impl Comp {
                     _ => self.lock_program.fault = Some("has drawn what it was not told"),
                 },
                 Say::Submit(Now::Now) => self.lock_program_submits(),
+                Say::Choose(user) => {
+                    let may_ask = self.lock_program_may_ask() && !self.between.changes();
+                    match user {
+                        _ if !may_ask => {}
+                        user if !self.lock.is_greeter => self.between_asks(user.as_deref()),
+                        Some(user) => self.greet_pick(&user),
+                        None => {}
+                    }
+                }
                 Say::Menu(Menu::Closed) => self.lock_program.has_menu = false,
                 Say::Menu(Menu::Open) => {
                     self.lock_program.has_menu = true;
@@ -414,14 +460,17 @@ impl Comp {
         self.lock_program.fault.is_none()
     }
 
-    /// Whether what it asks for counts: it comes from a press on it, and it is what the person sees.
+    /// Whether what it asks for counts: it comes from a press on it, and it is what the person sees, on a
+    /// screen that takes keys too.
     fn lock_program_may_ask(&mut self) -> bool {
-        self.lock_program.takes_press() && self.lock_program.is_seen() && self.screens.ids().any(|s| self.lock_program_has_pointer(s))
+        let is_pressed = self.lock_program.takes_press() && self.between.takes_keys();
+        is_pressed && self.lock_program.is_seen() && self.screens.ids().any(|s| self.lock_program_has_pointer(s))
     }
 
     /// It has a button for Return.
     fn lock_program_submits(&mut self) {
-        if self.lock_program_may_ask() && !self.check.runs() && self.password.dots() > 0 {
+        let has_question = self.password.dots() > 0 || self.greet_signed_in().is_some();
+        if self.lock_program_may_ask() && !self.check.runs() && !self.between.changes() && has_question {
             self.lock_typed(Did::Ask);
         }
     }
@@ -470,7 +519,7 @@ impl Comp {
             return;
         }
         let now = self.lock_program_state();
-        // (Behind another session no frame is asked of it.)
+        // (Behind another session it has no clock but that of its new picture, between.rs.)
         let is_looked_at = now.stage != Stage::Open && self.lock.is_in_front();
         if !is_looked_at {
             self.lock_program_unwatch();
@@ -479,6 +528,9 @@ impl Comp {
         let Some(l) = &mut self.lock_program.line else { return };
         if !is_looked_at {
             l.waits.clear();
+        } else if l.waits.is_empty() && l.drawn < l.n {
+            // It was told that while nobody looked: its time begins now.
+            l.waits.push_back((l.n, Instant::now()));
         }
         if l.told.as_ref() == Some(&now) && !is_stale {
             return;
@@ -509,7 +561,7 @@ impl Comp {
         let screens = std::iter::once(main).chain(others).map(|s| self.screens[s].output.name()).collect();
         let layout = self.layouts.name.clone();
         if stage == Stage::Open {
-            return Told { stage, rests: true, screens, typed: 0, is_caps: false, layout, check: "ready", until: None };
+            return Told { stage, rests: true, screens, typed: 0, is_caps: false, layout, check: "ready", until: None, way: None, who: None };
         }
         let (typed, sign) = self.lock.typed();
         let check = match sign {
@@ -526,7 +578,14 @@ impl Comp {
             Some(told) => (told.is_caps, told.layout.clone()),
             None => (false, layout),
         };
-        Told { stage, rests: self.lock.rests() || self.unused.rests(), screens, typed, is_caps, layout, check, until: self.lock.until }
+        let rests = self.lock.rests() || self.unused.rests();
+        let way = self.between.speaks().then(|| Way {
+            has_field: !self.has_no_field(),
+            has_others: self.between.offers(),
+            is_asked: self.between.changes(),
+            why: self.check.greet.why.clone().filter(|_| self.lock.said.is_some()),
+        });
+        Told { stage, rests, screens, typed, is_caps, layout, check, until: self.lock.until, way, who: self.greet_who() }
     }
 
     fn lock_program_unwatch(&mut self) {
@@ -582,6 +641,18 @@ impl Comp {
     pub fn lock_program_rested(&mut self) {
         let p = &mut self.lock_program;
         p.is_stale |= p.line.as_ref().is_some_and(|l| !l.is_at_rest());
+    }
+
+    /// What it drew before is not shown again, as it may be old: it is told how the lock is now, and
+    /// draws that.
+    pub fn lock_program_anew(&mut self) {
+        self.lock_program.is_stale = true;
+    }
+
+    /// Another session comes to the front, or a sleep: what was begun on it counts no more after that.
+    pub fn lock_program_forgets(&mut self) {
+        self.lock_program.menu_closes();
+        self.lock_program.press = None;
     }
 
     /// The screen is locked: the program has another chance.
@@ -727,7 +798,8 @@ impl Comp {
         if !self.lock_program_has_pointer(self.pointer_screen()) || !self.lock_program_is_pointed_at() {
             return false;
         }
-        self.lock_program.press = Some(Instant::now());
+        // (One that wakes the lock has done so by now: `between_wakes`.)
+        self.lock_program.press = self.between.takes_keys().then(Instant::now);
         self.lock_program_button(button, ButtonState::Pressed, time);
         true
     }
@@ -759,16 +831,18 @@ mod tests {
     fn it_has_no_word_but_these() {
         assert_eq!(heard(r#"{"drawn":7}"#), Some(vec![Say::Drawn(7)]));
         assert_eq!(heard(r#"{"submit":"now"}"#), Some(vec![Say::Submit(Now::Now)]));
+        assert_eq!(heard(r#"{"choose":"tom"}"#), Some(vec![Say::Choose(Some("tom".into()))]));
+        assert_eq!(heard(r#"{"choose":null}"#), Some(vec![Say::Choose(None)]));
         assert_eq!(heard(r#"{"menu":"open"}"#), Some(vec![Say::Menu(Menu::Open)]));
         assert_eq!(heard(r#"{"menu":"closed"}"#), Some(vec![Say::Menu(Menu::Closed)]));
-        for bad in [r#"{"drawn":-1}"#, r#"{"drawn":"7"}"#, r#"{"submit":"open"}"#, r#""submit""#, r#"{"unlock":"now"}"#, r#"{"stage":"open"}"#, r#"{"drawn":7,"unlock":"now"}"#, "{}", "", "7"] {
+        for bad in [r#"{"drawn":-1}"#, r#"{"drawn":"7"}"#, r#"{"submit":"open"}"#, r#""submit""#, r#"{"choose":7}"#, r#"{"unlock":"now"}"#, r#"{"stage":"open"}"#, r#"{"drawn":7,"unlock":"now"}"#, "{}", "", "7"] {
             assert_eq!(heard(bad), None, "{bad}");
         }
     }
 
     #[test]
     fn a_state_says_how_many_and_never_what() {
-        let told = Told { stage: Stage::Locked, rests: false, screens: vec!["eDP-1".into(), "DP-2".into()], typed: 4, is_caps: true, layout: "German".into(), check: "wrong", until: Some(90) };
+        let told = Told { stage: Stage::Locked, rests: false, screens: vec!["eDP-1".into(), "DP-2".into()], typed: 4, is_caps: true, layout: "German".into(), check: "wrong", until: Some(90), way: None, who: None };
         let is = json!({"n": 3, "stage": "locked", "rests": false, "screens": ["eDP-1", "DP-2"], "typed": 4, "caps": true, "layout": "German", "check": "wrong", "until": 90});
         assert_eq!(told.line(3), is);
     }
@@ -883,7 +957,7 @@ mod tests {
         let (mut p, _theirs) = program();
         let l = p.line.as_mut().unwrap();
         assert!(!l.is_at_rest(), "told nothing");
-        let of = |rests| Told { stage: Stage::Locked, rests, screens: Vec::new(), typed: 0, is_caps: false, layout: String::new(), check: "ready", until: None };
+        let of = |rests| Told { stage: Stage::Locked, rests, screens: Vec::new(), typed: 0, is_caps: false, layout: String::new(), check: "ready", until: None, way: None, who: None };
         (l.told, l.n, l.rest, l.drawn) = (Some(of(true)), 7, 6, 5);
         assert!(!l.is_at_rest(), "it has drawn what was before it");
         l.drawn = 6;

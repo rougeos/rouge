@@ -50,7 +50,7 @@ const BATTERY: TileBattery = { isPresent: true, percentage: 82, state: "discharg
 
 const OFF: Aids = { isContrastHigh: false, isMotionReduced: false };
 
-const app = (name: string, isStopped = false): KeepAwakeApp => ({ id: `org.example.${name}`, name, isStopped });
+const app = (name: string, isStopped = false): KeepAwakeApp => ({ id: `org.example.${name}`, name, icon: undefined, isStopped });
 
 const LAPTOP: Machine = { caption: "A laptop", isDark: true, aids: OFF, battery: BATTERY, brightness: 0.75, volume: 0.56, awake: [], network: "Home" };
 

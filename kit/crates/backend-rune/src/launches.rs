@@ -668,11 +668,19 @@ pub(crate) fn ask_token(app: Option<&str>, answer: impl FnOnce(Option<String>) +
 }
 
 /// As [`ask_token`], for a program that is known later: a window's press is taken now, and its token
-/// asked for with the app's id. A piece of the shell asks now, with `app` as far as it is named.
-pub(crate) fn press_token(app: Option<&str>) -> PressAsk {
+/// asked for with the app's id. A piece of the shell asks now, with `app` as far as it is named: the
+/// surface that was pressed may go at once. Where it is not `is_sure` that the app comes, it asks later
+/// too: from the token on nobody has the keyboard, until a window takes it.
+pub(crate) fn press_token(app: Option<&str>, is_sure: bool) -> PressAsk {
     let (tx, rx) = std::sync::mpsc::channel();
     let answer = move |token| _ = tx.send(token);
     if crate::shell::active() {
+        if !is_sure {
+            return Box::new(move |found| {
+                ask_shell(Some(found), answer);
+                rx
+            });
+        }
         ask_shell(app, answer);
         return Box::new(move |_| rx);
     }

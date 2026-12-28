@@ -137,11 +137,16 @@ def overlaps(root):
     return [f"two layers of {a[0]} meet on {len(a[1] & b[1])} pixels" for i, a in enumerate(seen) for b in seen[i + 1:] if a[0] == b[0] and len(a[1] & b[1]) > POINT]
 
 
-failed = 0
-for f in sys.argv[1:] or sorted(os.path.join(HERE, n) for n in os.listdir(HERE) if n.endswith(".svg")):
-    name, svg = os.path.basename(f)[:-4], open(f).read(); root = ET.fromstring(svg)
-    bad = [] if re.fullmatch(r"com\.rougeos\.[A-Z][A-Za-z]*", name) else ["its name is not an app id"]
-    off, box, mass = centering(root)
-    bad += features(root) + sizes(svg) + off + overlaps(root); failed += bool(bad)
-    print(f"{'FAIL' if bad else 'ok  '} {name:24s} box {box[0]:+3.0f}, {box[1]:+3.0f}   mass {mass[0]:+3.0f}, {mass[1]:+3.0f}" + "".join(f"\n       {b}" for b in bad), flush=True)
-sys.exit(1 if failed else 0)
+def main():
+    failed = 0
+    for f in sys.argv[1:] or sorted(os.path.join(HERE, n) for n in os.listdir(HERE) if n.endswith(".svg")):
+        name, svg = os.path.basename(f)[:-4], open(f).read(); root = ET.fromstring(svg)
+        bad = [] if re.fullmatch(r"com\.rougeos\.[A-Z][A-Za-z]*", name) else ["its name is not an app id"]
+        off, box, mass = centering(root)
+        bad += features(root) + sizes(svg) + off + overlaps(root); failed += bool(bad)
+        print(f"{'FAIL' if bad else 'ok  '} {name:24s} box {box[0]:+3.0f}, {box[1]:+3.0f}   mass {mass[0]:+3.0f}, {mass[1]:+3.0f}" + "".join(f"\n       {b}" for b in bad), flush=True)
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()

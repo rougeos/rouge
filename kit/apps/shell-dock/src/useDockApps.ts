@@ -1,0 +1,106 @@
+// The dock's apps and what a press on one does: its controller of the apps (kit/docs/app-structure.md).
+//
+// Nothing is kept here of a press: that an app opens, how long it has, and that it does not answer come
+// from the compositor and the service manager (useAppStates).
+import { useEffect, useMemo, useState } from "react";
+import { startApp } from "@rouge-kit/apps";
+import { controller, log } from "@rouge-kit/react";
+import { useAppStates } from "@rouge-kit/shell-app-states";
+import { openLauncher } from "@rouge-kit/shell-feed";
+import { noteStart } from "@rouge-kit/shell-launcher/starts";
+import { apps as installedApps, useSystemValue } from "@rouge-kit/system";
+import { dockRow, type DockApp } from "./dockRow.ts";
+import { useDockSettings } from "./useDockSettings.ts";
+
+//
+// Types.
+//
+
+export interface DockAppsController {
+  /** In their order. Undefined until the installed apps are known. */
+  readonly apps: readonly DockApp[] | undefined;
+  readonly onLauncher: () => void;
+  readonly onPress: (app: DockApp) => void;
+  /** Its menu opens: it is asked whether it answers. */
+  readonly onAsk: (app: DockApp) => void;
+  readonly onKeep: (app: DockApp, isKept: boolean) => void;
+  /** What the app had not saved is lost: the person's own word alone. */
+  readonly onForceQuit: (app: DockApp) => void;
+}
+
+//
+// Constants.
+//
+
+/** The image's apps are known first and the others a moment later: the dock waits this long for them,
+ *  so that it comes whole. */
+const PATIENCE_MS = 1000;
+
+//
+// Controller.
+//
+
+export const useDockApps = controller(function useDockApps(): DockAppsController {
+  const { kept, onKeep } = useDockSettings();
+  const installed = useSystemValue(installedApps.names);
+  const { states, focused, ask, end } = useAppStates();
+  const [hasWaited, setHasWaited] = useState(false);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setHasWaited(true), PATIENCE_MS);
+    return () => clearTimeout(timer);
+  }, []);
+
+  const names = installed.kind === "value" && (installed.value.isWhole || hasWaited) ? installed.value : undefined;
+  const apps = useMemo(() => names && dockRow(kept, names, states, focused), [kept, names, states, focused]);
+
+  const onAsk = ({ state }: DockApp) => {
+    if (state !== undefined) {
+      ask(state);
+    }
+  };
+
+  const start = ({ id, state }: DockApp) => {
+    // One with a window is only asked to come forward: with no bus name, a second copy would open.
+    const started = startApp(id, { isAlreadyRunning: state !== undefined && state.windows > 0 });
+    noteStart(id, started);
+    started.then(
+      ({ kind }) => {
+        if (kind !== "started" && kind !== "activated") {
+          log(`[dock] an app did not open: ${kind}`);
+        }
+      },
+      (error: Error) => log(`[dock] an app could not be started: ${error.message}`),
+    );
+  };
+
+  return {
+    apps,
+    onLauncher: openLauncher,
+    onPress: app => {
+      switch (app.condition) {
+        case "closed":
+          return start(app);
+        case "running":
+          onAsk(app);
+          return app.isInFront ? undefined : start(app);
+        case "starting":
+          return undefined;
+        case "late":
+        case "stuck":
+          return onAsk(app);
+      }
+    },
+    onAsk,
+    onKeep: ({ id }, isKept) => onKeep(id, isKept),
+    onForceQuit: ({ state }) => {
+      if (state !== undefined) {
+        void end(state).then(isOver => {
+          if (!isOver) {
+            log("[dock] an app goes on after a Force Quit");
+          }
+        });
+      }
+    },
+  };
+});

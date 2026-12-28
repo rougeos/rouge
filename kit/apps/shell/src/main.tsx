@@ -8,6 +8,7 @@
 // another process, as all of them share this thread.
 import { Part, render } from "@rouge-kit/react";
 import { ControlCenter } from "@rouge-kit/shell-controls";
+import { Dock } from "@rouge-kit/shell-dock";
 import { Launcher } from "@rouge-kit/shell-launcher";
 import { MenuBar } from "@rouge-kit/shell-menubar";
 import { NoticeBanners } from "@rouge-kit/shell-notices";
@@ -19,6 +20,7 @@ import { startAppsAgain } from "./startAppsAgain.ts";
 render(
   <>
     <Part name="menu-bar"><MenuBar /></Part>
+    <Part name="dock"><Dock /></Part>
     <Part name="launcher" comesBackOn={onLauncherWanted}><Launcher /></Part>
     <Part name="control-center"><ControlCenter /></Part>
     <Part name="notices"><NoticeBanners /></Part>
