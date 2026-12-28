@@ -59,6 +59,16 @@ test("what is read of an opening goes to it alone, and none of it after its clos
   assert.deepEqual(reads, []);
 });
 
+test("one that another is opened over has nothing more", async () => {
+  const first = open(3, "first");
+  await until(() => reads.length === 1);
+  const second = open(1, "second");
+  await until(() => reads.length === 4);
+  first.close();
+  second.close();
+  assert.deepEqual(reads.splice(0), [["first", "ready", "One"], ["first", "none"], ["second", "ready", "One"], ["second", "ready", "Two"]]);
+});
+
 test("an icon that is gone has none, and nor has one whose reader ended", async () => {
   const gone = open(2, "gone");
   await until(() => reads.length === 1);

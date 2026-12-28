@@ -81,7 +81,7 @@ const ROWS: App = {
 };
 
 const menuFixture = (app: App, hasWindow = false, hasQuitFailed = false): AppStatusMenuController =>
-  ({ app, isReady: true, hasWindow, hasQuitFailed, onMenuOpenChange: () => undefined, open: () => undefined, quit: () => undefined, quitByForce: () => undefined, press: () => undefined });
+  ({ app, isReady: true, hasWindow, hasQuitFailed, onMenuOpenChange: () => undefined, open: () => undefined, quit: () => undefined, press: () => undefined });
 
 const many = () => Array.from({ length: 11 }, (_, i) => icon(20 - i, `App ${20 - i}`, drawn("disc", i % 2 ? GREEN : BLUE)));
 

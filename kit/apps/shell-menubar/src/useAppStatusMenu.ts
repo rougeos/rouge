@@ -18,23 +18,27 @@ export interface AppStatusMenuController {
   readonly isReady: boolean;
   /** The app had a window on the screen as the menu opened: to end it loses what is not saved there. */
   readonly hasWindow: boolean;
-  /** The app was told to quit, and still runs. */
+  /** The app was told to quit, and still runs: until a menu that said so has closed. */
   readonly hasQuitFailed: boolean;
   readonly onMenuOpenChange: (isOpen: boolean) => void;
   readonly open: () => void;
-  /** Ends the app, unless a window of it came since the menu opened. */
+  /** Ends the app, whatever it has on the screen: also a window that came since the menu opened, or an app could
+   *  keep a person from ending it. */
   readonly quit: () => void;
-  /** Ends the app, whatever it has on the screen. */
-  readonly quitByForce: () => void;
-  /** Tells the app that a row of its own was chosen. */
+  /** Tells the app that a row of its own was chosen, in the opening that these rows are of. */
   readonly press: (row: number) => void;
+}
+
+/** What was read of an opening, with the opening itself. */
+interface Read extends Pick<StatusMenu, "state" | "rows"> {
+  readonly menu?: OpenedStatusMenu;
 }
 
 //
 // Constants.
 //
 
-const NONE = { state: "none", rows: [] } as const;
+const NONE: Read = { state: "none", rows: [] };
 
 /** So long an open menu waits for the app's rows, so that it is not seen to grow. Less than a person notices
  *  between a press and what comes of it. */
@@ -50,7 +54,7 @@ export const useAppStatusMenu = controller(function useAppStatusMenu(appId: stri
   const [hasQuitFailed, setHasQuitFailed] = useState(false);
   const told = useRef<ToldApps | undefined>(undefined);
   const isMenuOpen = useRef(false);
-  const [app, setApp] = useState<AppStatusMenuController["app"]>(NONE);
+  const [app, setApp] = useState(NONE);
   const [isReady, setIsReady] = useState(false);
   const opened = useRef<{ readonly menu: OpenedStatusMenu; readonly wait: NodeJS.Timeout } | undefined>(undefined);
 
@@ -75,23 +79,30 @@ export const useAppStatusMenu = controller(function useAppStatusMenu(appId: stri
   }, [appId]);
 
   const openMenu = () => {
+    closeMenu();
     const wait = setTimeout(() => setIsReady(true), WAIT_MS);
     const menu = openStatusMenu(icon, (read) => {
       clearTimeout(wait);
-      setApp(read);
+      setApp({ ...read, menu });
       setIsReady(true);
     });
     opened.current = { menu, wait };
   };
 
-  // (Told as the item goes from the bar too, with its menu open.)
   const closeMenu = () => {
-    clearTimeout(opened.current?.wait);
-    opened.current?.menu.close();
+    if (opened.current === undefined) {
+      return;
+    }
+    clearTimeout(opened.current.wait);
+    opened.current.menu.close();
     opened.current = undefined;
     setApp(NONE);
     setIsReady(false);
+    setHasQuitFailed(false);
   };
+
+  // Its item goes from the bar, or is another icon's.
+  useEffect(() => closeMenu, [icon]);
 
   const open = () => {
     startApp(appId).then(
@@ -127,14 +138,9 @@ export const useAppStatusMenu = controller(function useAppStatusMenu(appId: stri
       }
     },
     open,
-    quit: () => {
-      if (!hasWindowNow()) {
-        void end();
-      }
-    },
-    quitByForce: () => void end(),
+    quit: () => void end(),
     press: (row) => {
-      void opened.current?.menu.press(row).then(({ kind }) => {
+      void app.menu?.press(row).then(({ kind }) => {
         if (kind !== "done") {
           log(`[bar] an app was not told of a press in its menu: ${kind}`);
         }

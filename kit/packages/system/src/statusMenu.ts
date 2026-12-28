@@ -23,8 +23,8 @@ export function openStatusMenu(icon: number, onRead: (menu: Pick<StatusMenu, "st
     if (now.kind === "value" && now.value?.opening === opening) {
       hasRead = true;
       onRead(now.value);
-    } else if (now.kind !== "value" && hasRead) {
-      // (The helper has ended, and knows nothing of this opening as it is back.)
+    } else if (hasRead) {
+      // (Another was opened, or the helper has ended: it knows nothing of this opening as it is back.)
       hasRead = false;
       onRead(NONE);
     }

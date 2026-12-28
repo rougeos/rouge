@@ -362,23 +362,30 @@ def icons():
 
         b.manage({"refuses": "Stop"})
         b.menu("Chat")
-        picked, said = b.pick("Chat", "quit"), ""
-        end = time.monotonic() + 8
-        while "could not quit" not in said and time.monotonic() < end:
-            rows, said = b.menu("Chat")
-            b.keep("could-not-quit")
-            b.close_menu("Chat")
+        picked = b.pick("Chat", "quit")
+        rows, _ = b.menu("Chat")
+        words_now = lambda: json.dumps(b.d.node(f"{b.item('Chat')['id']}-menu"), ensure_ascii=False)
+        said = wait_for(lambda: "Chat could not quit" in words_now() and words_now(), 8, 0.05) or words_now()
+        b.keep("could-not-quit")
+        b.close_menu("Chat")
+        _, then = b.menu("Chat")
+        b.close_menu("Chat")
         check("app-icons.says-that-it-could-not-quit", picked and "Chat could not quit" in said and list(rows) == ["open", "quit"],
               {"rows": list(rows), "menu": said[:600]})
+        check("app-icons.and-says-so-once", "Chat" in then and "could not quit" not in then, {"menu": then[:600]})
         b.manage({"refuses": None})
 
-        # Between the menu and the press a window comes. (Two seconds: a word would be told at once.)
+        # Between the menu and the press a window comes.
         rows, _ = b.menu("Chat")
         window, is_heard = b.window(CHAT)
         still = list(rows), list(b.rows("Chat"))
-        picked, words = b.pick("Chat", "quit"), b.serve(2)
-        check("app-icons.quit-ends-nothing-once-a-window-came", is_heard and picked and words == [] and still[0] == still[1] == ["open", "quit"],
-              {"is_heard": is_heard, "picked": picked, "told": words, "rows_before_and_after": still})
+        picked, words = b.pick("Chat", "quit"), b.serve(8, lambda: b.item("Chat") is None)
+        check("app-icons.quit-ends-the-app-though-a-window-came", is_heard and picked and words == [("Stop", chat.start)] and still[0] == still[1] == ["open", "quit"]
+              and b.shows("Sync", "Sync", "Sync"), {"is_heard": is_heard, "picked": picked, "told": words, "rows_before_and_after": still})
+        # (The window is no process of the app's here, and stays.)
+        chat = b.app(CHAT)
+        b.icon(chat)
+        b.shows("Chat", "Sync", "Sync", "Sync")
         rows, _ = b.menu("Chat")
         b.keep("force-quit")
         named = {value: row.get("label") for value, row in rows.items()}

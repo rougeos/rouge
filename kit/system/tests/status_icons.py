@@ -241,7 +241,7 @@ class Helper(Lines):
             self.answers[got["write"]] = got["result"]
             return self.icons
         if got["source"] == "statusIcons.menu":
-            self.menus.append((time.monotonic(), got["value"], len(line)))
+            self.menus.append((time.monotonic(), got["value"], len(line.encode())))
             return self.icons
         assert got["source"] == "statusIcons.items", got
         self.lines.append((time.monotonic(), line))
@@ -268,12 +268,17 @@ class Helper(Lines):
             self.read(left)
         return time.monotonic() - begun
 
-    def write(self, **value):
-        """A write to the menu, and what is answered."""
+    def send(self, **value):
+        """A write to the menu, whose number in `answers` it returns."""
         self.writes += 1
         self.begin({"write": "statusIcons.menu", "id": self.writes, "value": value})
-        self.comes(lambda: self.writes in self.answers)
-        return self.answers.get(self.writes)
+        return self.writes
+
+    def write(self, **value):
+        """The same, and what is answered."""
+        sent = self.send(**value)
+        self.comes(lambda: sent in self.answers)
+        return self.answers.get(sent)
 
     def menu(self):
         return self.menus[-1][1] if self.menus else None
@@ -889,6 +894,30 @@ try:
     report(took is not None and took < 0.6 and late == [], "nor-the-menu-that-is-opened-after-it", (took, late))
     helper.write(opening=11, close=True)
 
+    # Opened again at once.
+    said_by(talk, None, 0.5)
+    before = int(App("Before").names[0][3:])
+    for opening in range(31, 36):
+        helper.send(opening=opening, open=menu_of(talk))
+        helper.comes(is_at(opening, "ready", *TITLES))
+        helper.send(opening=opening, close=True)
+    said = [line for line in said_by(talk, None, 1) if line.startswith("Event")]
+    report(said == ["Event 0 opened", "Event 0 closed"] * 5, "an-app-hears-that-its-menu-is-closed-before-it-opens-again", said)
+    after = int(App("After").names[0][3:])
+    said = calm.do(register="/a", at=f":1.{before + 5}")
+    report(after == before + 6 and said and said[0].startswith("refused"), "each-opening-is-read-on-a-connection-that-ends-with-it", (before, after, said))
+    helper.write(opening=36, open=menu_of(talk))
+    helper.comes(is_at(36, "ready", *TITLES))
+    pressed = helper.send(opening=36, press=1)
+    helper.send(opening=37, open=menu_of(mute))
+    took = helper.comes(is_at(37, "ready", *TITLES))
+    helper.comes(lambda: pressed in helper.answers)
+    said = [line for line in said_by(talk, None, 1) if line.startswith("Event")]
+    report(took is not None and took < 0.4 and helper.answers.get(pressed) == "done" and said == ["Event 0 opened", "Event 1 clicked", "Event 0 closed"],
+           "a-press-holds-up-no-other-menu", (took, helper.answers.get(pressed), said))
+    refused = helper.write(opening=38, open=99_999)
+    report(refused == "refused" and helper.menu() is None, "nothing-of-one-is-left-as-another-is-opened", (refused, helper.menu()))
+
     # One that says much.
     said_by(talk, None, 0.5)
     lazy = [{"id": 1, "label": "More", "isLazy": True, "children": [{"id": 2, "label": "Inner"}]}]
@@ -903,17 +932,36 @@ try:
     said += said_by(talk, None, 1)
     report(took is not None and said.count("AboutToShow 1") == 1 and is_at(12, "ready", "More 2")(), "a-menu-that-comes-empty-is-asked-for-once-an-opening", (took, said))
     helper.write(opening=12, close=True)
-    # (Each letter is one of two code units in the shell, and there are more of them than are told of a title.)
-    many = [{"id": 100 * m, "label": "\U0001f600" * 300} for m in range(1, 90)]
-    for menu in many[:5]:
-        menu["children"] = [{"id": menu["id"] + n, "label": "\U0001f600" * 300} for n in range(1, 90)]
-    talk.do(menuAt="/menu", menu=many)
-    helper.write(opening=13, open=menu_of(talk))
-    helper.comes(lambda: (helper.menu() or {}).get("opening") == 13 and helper.menu()["items"] != [])
-    rows = helper.menu()["items"]
-    inner = [len(row.get("items") or []) for row in rows]
-    longest = max(length for _, _, length in helper.menus)
-    report(len(rows) == 60 and inner[:5] == [60, 60, 60, 60, 0] and sum(inner) == 240 and 300 * 255 < longest < 1 << 19, "the-longest-is-cut-and-fits-a-line", (len(rows), inner[:6], longest))
+    # While one in it is being filled, the menu becomes another, and is refused once.
+    talk.do(menuAt="/menu", menu=lazy, slow=400)
+    said_by(talk, None, 0.5)
+    helper.write(opening=39, open=menu_of(talk))
+    older = helper.comes(is_at(39, "ready", "More"))
+    asked = "AboutToShow 1" in said_by(talk, "AboutToShow 1")
+    talk.do(menuAt="/menu", menu=[{"id": 7, "label": "Newer"}], slow=0, isSaid=True)
+    newer = helper.comes(is_at(39, "ready", "Newer"))
+    talk.do(menuAt="/menu", fails=1)
+    helper.quiet(2.5)
+    report(older is not None and asked and newer is not None and is_at(39, "ready", "Newer")(), "a-late-answer-does-not-bring-back-an-older-menu", (older, asked, newer, helper.menu()))
+    talk.do(menuAt="/menu", fails=0)
+    helper.write(opening=39, close=True)
+
+    def longest_of(opening, letters):
+        """Of a menu with too many rows of so many letters, each of four bytes: how many of its rows are told, how
+        many in each of the menus in it, and the line's bytes."""
+        many = [{"id": 100 * m, "label": "\U0001f600" * letters} for m in range(1, 90)]
+        for menu in many[:5]:
+            menu["children"] = [{"id": menu["id"] + n, "label": "\U0001f600" * letters} for n in range(1, 90)]
+        talk.do(menuAt="/menu", menu=many)
+        helper.write(opening=opening, open=menu_of(talk))
+        helper.comes(lambda: (helper.menu() or {}).get("opening") == opening and helper.menu()["items"] != [])
+        rows = helper.menu()["items"]
+        return len(rows), [len(row.get("items") or []) for row in rows[:5]], helper.menus[-1][2]
+    got = longest_of(40, 40)
+    report(got[:2] == (60, [60, 60, 60, 60, 0]) and got[2] < 1 << 16, "the-longest-is-cut", got)
+    # (Longer than is told of a title.)
+    got = longest_of(13, 300)
+    report(got[0] == 60 and 0 < got[1][0] < 5 and got[1][1:] == [0] * 4 and 60_000 < got[2] < (1 << 16) + 200, "and-the-line-is-never-longer-than-64-kb", got)
     before = len(helper.menus)
     for n in range(40):
         talk.do(menuAt="/menu", menu=[{"id": 1, "label": f"Row {n}"}], isSaid=True)

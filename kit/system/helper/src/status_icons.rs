@@ -246,14 +246,13 @@ async fn serve(mut conn: Connection, group_of: GroupOf, places: &watch::Sender<P
     tokio::spawn(async move {
         let _ = named.send(End::Named(bus::step("have the name of the status icons", take_name(&asker)).await)).await;
     });
-    let mut desk = Desk::new(conn, tx, group_of);
+    let mut desk = Desk::new(conn, tx, group_of, places);
     let mut last = Json::Null;
     let mut told_at: Option<Instant> = None;
     loop {
         let now = Instant::now();
         desk.read(now);
         desk.keep();
-        desk.place(places);
         let mut until = desk.next();
         match desk.whole_at {
             Some(at) if at > now => until = Some(until.map_or(at, |until| until.min(at))),
@@ -439,8 +438,10 @@ impl Icon {
     }
 }
 
-struct Desk {
+struct Desk<'a> {
     conn: Connection,
+    /// Where the icons are, for their menus.
+    places: &'a watch::Sender<Places>,
     ends: Sender<End>,
     group_of: GroupOf,
     has_name: bool,
@@ -466,12 +467,12 @@ struct Desk {
     is_whole: bool,
 }
 
-impl Desk {
-    fn new(conn: Connection, ends: Sender<End>, group_of: GroupOf) -> Desk {
+impl<'a> Desk<'a> {
+    fn new(conn: Connection, ends: Sender<End>, group_of: GroupOf, places: &'a watch::Sender<Places>) -> Desk<'a> {
         let (connections, apps) = (Spent::new(MESSAGES), Arc::new(Mutex::new(Spent::new(REGISTRATIONS))));
         // (The first line says that there are none.)
         Desk {
-            conn, ends, group_of, has_name: false, icons: BTreeMap::new(), last_id: 0, is_changed: true, line: Line::default(), changed: Changed::default(), connections, apps, said: BTreeSet::new(),
+            conn, places, ends, group_of, has_name: false, icons: BTreeMap::new(), last_id: 0, is_changed: true, line: Line::default(), changed: Changed::default(), connections, apps, said: BTreeSet::new(),
             early: Vec::new(), hints: 0, kept: Vec::new(), is_to_keep: false, whole_at: None, is_whole: false,
         }
     }
@@ -519,10 +520,11 @@ impl Desk {
         }
     }
 
-    /// Says where the icons are, if that is another than before.
-    fn place(&self, places: &watch::Sender<Places>) {
+    /// Says where the icons are, if that is another than before: at once, and before anything is waited for, since a
+    /// press in a menu is only for the icon that it was opened at.
+    fn place(&self) {
         let is_at = |icon: &Icon, (at, registered): &(Address, u64)| icon.unique == at.name && icon.path == at.path && icon.registered == *registered;
-        places.send_if_modified(|had| {
+        self.places.send_if_modified(|had| {
             let is_same = had.len() == self.icons.len() && self.icons.iter().all(|(id, icon)| had.get(id).is_some_and(|at| is_at(icon, at)));
             if !is_same {
                 *had = self.icons.iter().map(|(id, icon)| (*id, (Address { name: icon.unique.clone(), path: icon.path.clone() }, icon.registered))).collect();
@@ -643,6 +645,7 @@ impl Desk {
     async fn remove(&mut self, is_over: impl Fn(&u64, &Icon) -> bool) {
         let over: Vec<Icon> = self.icons.extract_if(.., |id, icon| is_over(id, icon)).map(|(_, icon)| icon).collect();
         self.is_to_keep |= !over.is_empty();
+        self.place();
         for icon in over {
             self.is_changed |= icon.look.is_some();
             unfollow(&self.conn, &icon.rules).await;
@@ -733,6 +736,7 @@ impl Desk {
             Ok(app) => add(&mut self.icons, &mut self.last_id, &asked, app, now),
             Err(refusal) => Err(refusal),
         };
+        self.place();
         unfollow(&self.conn, done.as_ref().unwrap_or(&asked.rules)).await;
         self.is_to_keep = true;
         match (&asked.by, done) {
