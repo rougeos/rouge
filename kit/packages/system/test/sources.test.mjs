@@ -102,6 +102,17 @@ test("the apps installed, by their ids, whatever the id", () => {
   assert.deepEqual([{}, { isWhole: false }, { isWhole: 1 }, { isWhole: true }].map((json) => read(json).isWhole), [false, false, false, true]);
 });
 
+test("the sound devices, read as the helper writes them, and a choice", () => {
+  const speakers = { id: 29, name: "Speakers", isDefault: true };
+  assert.deepEqual(sound.devices.read({ outputs: [speakers, { id: 30, name: null, isDefault: "yes" }, { name: "no id" }, null], inputs: 7 }, 0), {
+    outputs: [speakers, { id: 30, name: undefined, isDefault: false }],
+    inputs: [],
+  });
+  assert.deepEqual(sound.devices.read(null, 0), { outputs: [], inputs: [] });
+  assert.deepEqual(sound.devices.write({ output: 30 }), { output: 30 });
+  assert.deepEqual(sound.devices.write({ input: 61 }), { input: 61 });
+});
+
 test("a source read in the app's own process shares its family with no other", () => {
   // One family is one helper, or one such source: the second to be watched would never start.
   const all = [apps, folders, player, power, sound].flatMap((group) => Object.values(group));

@@ -1816,7 +1816,7 @@ fn windows(state: &Comp) -> Vec<Value> {
                 "app_id": app_id,
                 // Who its sandbox says it is (sandbox.rs); null: not in one.
                 "sandbox": smithay::reexports::wayland_server::Resource::client(tl.wl_surface()).as_ref().and_then(crate::clients::app_of)
-                    .map(|a| json!({"engine": a.engine, "app": a.id, "instance": a.instance})),
+                    .map(crate::sandbox::App::told),
                 "toolkit": crate::toolkit::of(tl.wl_surface()).name(),
                 "title": title,
                 "mapped": mapped,

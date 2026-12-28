@@ -37,7 +37,7 @@ static APP_ID: OnceLock<Option<String>> = OnceLock::new();
 
 /// The program's surfaces. Changed on the drawing thread only; the inspect interface and the
 /// thread that submits batches read it. Never held while the app is told something.
-static TABLE: Mutex<Table> = Mutex::new(Table { surfaces: Vec::new(), declared: Vec::new(), last_slot: OWN_WINDOW, shows: 0, is_ever_shown: false, used: Used { slot: None, node: None } });
+static TABLE: Mutex<Table> = Mutex::new(Table { surfaces: Vec::new(), declared: Vec::new(), last_slot: OWN_WINDOW, shows: 0, is_ever_shown: false });
 
 struct Table {
     /// In the order they were made.
@@ -49,7 +49,6 @@ struct Table {
     shows: u32,
     /// One of them has been shown: losing one later is no reason to end the program.
     is_ever_shown: bool,
-    used: Used,
 }
 
 struct Surface {
@@ -76,13 +75,6 @@ struct Declared {
     level: Level,
     /// Another before it has its name: it is not shown.
     is_second: bool,
-}
-
-/// What the person last used: the surface, by a press or by the keyboard it was given, or an
-/// element, which says its surface.
-struct Used {
-    slot: Option<Slot>,
-    node: Option<NodeId>,
 }
 
 impl Table {
@@ -213,31 +205,6 @@ pub(crate) fn is_at_bottom(slot: Slot) -> bool {
 /// Those of all the surfaces, as [`all`].
 pub(crate) fn slots() -> Vec<Slot> {
     table().surfaces.iter().map(|s| s.slot).collect()
-}
-
-/// Notes the element the person used, when an event says so: a press, a key or text it took.
-pub(crate) fn note_used(e: &Event) {
-    if let Event::Press { id, .. } | Event::DoublePress { id, .. } | Event::Row { id, .. } | Event::KeyDown { id, .. } | Event::Input { id, .. } | Event::Submit { id, .. } = e {
-        note_used_node(*id);
-    }
-}
-
-/// The person used an element.
-pub(crate) fn note_used_node(id: NodeId) {
-    table().used.node = Some(id);
-}
-
-/// The person used a surface: a press in it, or the keyboard it was given.
-pub(crate) fn note_used_surface(slot: Slot) {
-    table().used = Used { slot: Some(slot), node: None };
-}
-
-/// The overlay of the surface the person last used.
-pub(crate) fn last_used(h: &Host) -> Option<OverlayHandle<Host>> {
-    let table = table();
-    let by_node = table.used.node.and_then(|id| h.tree().root_of(id)).and_then(|root| table.of_node(root));
-    let by_slot = || table.surfaces.iter().find(|s| Some(s.slot) == table.used.slot);
-    by_node.or_else(by_slot).or_else(|| table.surfaces.iter().find(|s| s.is_requested())).map(|s| s.handle.clone())
 }
 
 /// Says why no shell surface can be had, on one line, and exits with status 69.
@@ -403,11 +370,6 @@ fn spec(overlay: &'static str, slot: Slot, s: &ShellSurface) -> OverlaySpec<Host
             crate::caret::drawn(rt);
             crate::rows::frame_drawn(rt);
             crate::material::frame_drawn(slot);
-        })
-        .on_window_pointer(move |e: &rune::WindowPointerEvent| {
-            if e.kind() == rune::WindowPointerKind::Down {
-                note_used_surface(slot);
-            }
         })
         .options(options)
         .keyboard_dispatch(crate::platform::INPUT_AT_ONCE.0)
