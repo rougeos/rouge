@@ -15,6 +15,7 @@ is its own check's (desktop/compositor/test/headless-check.py, `launcher`); here
   comes before it, and the app gets a token that brings its window in front; an app installed or
   removed while the panel is away is right at the next opening;
 - an app that is in the person's Flatpak folder alone, or in the system's, is listed and Return runs it;
+- a name that does not fit one line has two, so that apps whose names begin alike are told apart (T2475);
 - a sum typed shows its answer as it is typed; Return copies it, and the panel stays and says so for a
   moment; another app pastes it, and what an app's window copies with `native.copy` a third one pastes;
   an app that the text also finds stays first and selected (T143);
@@ -743,6 +744,65 @@ def icons_are_there():
         shutil.rmtree(work, ignore_errors=True)
 
 
+def long_names():
+    """Apps whose names begin alike, in German (T2475). A name that does not fit one line has a second, so
+    that they can be told apart, and a name that fits keeps one. Every cell has the same size."""
+    offices = [f"LibreOffice {n}" for n in ("Base", "Calc", "Draw", "Impress", "Math", "Writer")]
+    # The first line of the grid, then the apps of the image among the long ones.
+    shorts = [f"App {n}" for n in "ABCDE"]
+
+    def prepare(d):
+        for i, name in enumerate(shorts + offices + ["Remote Desktop Connection Manager"]):
+            d.install(f"org.example.N{i:02}", name)
+        d.install("org.example.Said", "Text Editor\nName[de]=Editor")
+
+    d = Desktop(BUNDLE, {"LC_ALL": "de_DE.UTF-8"}, prepare=prepare)
+    try:
+        ready = wait_for(lambda: d.now()["ready"], 40, 0.01) and wait_for(lambda: len(d.listed()[0]) == 16, 8, 0.02)
+        check("launcher.names.ready", bool(ready), {"listed": d.listed()[0]})
+        if not ready:
+            return
+        d.is_ready()
+        blurred(d, False)
+        d.chord()
+        time.sleep(0.6)
+        rows, surface = d.picture(), d.node("launcher")["bounds"]
+        tiles = {}
+        for id in d.listed()[0]:
+            node = d.node(f"launcher-{id}")
+            x, y, w, h = node["bounds"]
+            tiles[node["label"]] = (round((SCREEN[0] - surface[2]) / 2 + x), round((SCREEN[1] - surface[3]) / 2 + y), round(w), round(h))
+
+        def line(name, n):
+            """The pixels of a tile where its name's line `n` (0 or 1) stands, under the icon."""
+            x, y, w, _ = tiles[name]
+            return [pixel(rows, px, py) for py in range(y + 54 + 16 * n, y + 70 + 16 * n) for px in range(x + 2, x + w - 2)]
+
+        def has_ink(name, n):
+            x, y, _, _ = tiles[name]
+            bare = pixel(rows, x + 1, y + 54 + 16 * n)
+            return sum(not near(p, bare, 40) for p in line(name, n)) > 20
+
+        check("launcher.names.said-in-german", "Editor" in tiles and "Text Editor" not in tiles, {"names": sorted(tiles)})
+        check("launcher.names.cells-are-one-size", {t[2:] for t in tiles.values()} == {(96, 88)}, {"sizes": sorted({t[2:] for t in tiles.values()})})
+        long = offices + ["Remote Desktop Connection Manager"]
+        check("launcher.names.a-long-one-has-two-lines", all(has_ink(n, 0) and has_ink(n, 1) for n in long), {n: [has_ink(n, 0), has_ink(n, 1)] for n in long})
+        short = shorts + ["Editor"]
+        check("launcher.names.a-short-one-has-one", all(has_ink(n, 0) and not has_ink(n, 1) for n in short), {n: [has_ink(n, 0), has_ink(n, 1)] for n in short})
+        alike = [(a, b) for i, a in enumerate(offices) for b in offices[i + 1:] if line(a, 0) + line(a, 1) == line(b, 0) + line(b, 1)]
+        check("launcher.names.libreoffice-apps-are-told-apart", not alike, {"alike": alike})
+
+        saved = os.environ.get("KIT_JOB_FILES")
+        if saved:
+            for look in ("light", "dark"):
+                d.app.call("appearance", dark=look == "dark")
+                time.sleep(1.5)
+                with open(os.path.join(saved, f"launcher-names-{look}.png"), "wb") as f:
+                    f.write(ask(d.ctl, {"cmd": "picture"})["png"])
+    finally:
+        d.stop("names")
+
+
 def sums():
     """A sum typed in the panel (T143), its answer pasted in a window, and `native.copy` from a window
     pasted in a second one."""
@@ -1003,6 +1063,7 @@ def main():
     as_it_ships()
     pointer_and_closing()
     icons_are_there()
+    long_names()
     sums()
     heard()
     pasting()
