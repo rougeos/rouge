@@ -232,10 +232,10 @@ def step(hc, renderer, target, work):
         r += types(A)
         say(r == ["Cd", "+30", "-30"] and not now["on"] and now["starts"] == starts + 2, f"the third end within a minute is the last, and the keys are the app's: {r}, {now}")
 
-        def begins(how="answers", kind=NORMAL):
+        def begins(how="answers"):
             """A method turned on anew, in a field that is so too."""
             method(on=True, how=how)
-            a(f"t 0 enable kind=0,{kind} commit")
+            a("t 0 enable commit")
             heard()
             return method()["starts"]
 
