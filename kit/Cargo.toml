@@ -91,6 +91,9 @@ rune-core = { git = "https://github.com/rougeos/rune", rev = "6dc0e9b95bd92a6064
 # Linux; T486): the renderer's own client, already in the lock through its `dbus` feature.
 rune-dbus = { git = "https://github.com/rougeos/rune", rev = "6dc0e9b95bd92a6064ce9479db9b023bb17bc17f" }
 rune-edit = { git = "https://github.com/rougeos/rune", rev = "6dc0e9b95bd92a6064ce9479db9b023bb17bc17f" }
+# Whether what moves a scroll area shows its bars: a zoom does, which scrolls nothing
+# (crates/backend-rune/src/zoom_view.rs).
+rune-el = { git = "https://github.com/rougeos/rune", rev = "6dc0e9b95bd92a6064ce9479db9b023bb17bc17f", default-features = false }
 # The three the backend's own tests alone name (rune-font, rune-svg, rune-text-raster) take no
 # default features: they would add some to what the module is built with, and every build that
 # links a test or an example would compile the renderer a second time (T2140).

@@ -7,6 +7,7 @@ use kit_core::launch::Launch;
 use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt;
 use kit_core::protocol::{ClosingReason, Event, FieldEdit, Hold, PressMods};
+use kit_core::zoom_view::{Shown, Zoom};
 use serde_json::{Value, json};
 
 /// A type that reads itself, or that serde reads whole before choosing.
@@ -26,6 +27,7 @@ const DRAG: &str = include_str!("../../src/drag.rs");
 const IMAGE: &str = include_str!("../../src/image.rs");
 const PROPS: &str = include_str!("../../src/props.rs");
 const ROLE: &str = include_str!("../../src/role.rs");
+const ZOOM: &str = include_str!("../../src/zoom_view.rs");
 
 pub fn opaque() -> Vec<Opaque> {
     let o = |name, examples: Value, within, source: &[(&'static str, &'static str)]| {
@@ -128,6 +130,12 @@ pub fn opaque() -> Vec<Opaque> {
             |v| json!({"tw": {"truncate": v}}),
             &[(VALUES, "impl<'de> Deserialize<'de> for Truncate {")],
         ),
+        o(
+            "zoom_view::Zoom",
+            json!(["fit", 1.5]),
+            |v| json!({"zoomable": {"size": [300.0, 200.0], "zoom": v, "min": 0.1, "max": 3.0}}),
+            &[(ZOOM, "pub enum Fit {")],
+        ),
     ]
 }
 
@@ -218,6 +226,8 @@ pub fn batches() -> Vec<Value> {
             ["b"],
             ["s", 6, 1.5, 20.0],
             ["sh", 6, "end"],
+            ["zt", 6, "fit"],
+            ["zt", 6, 1.5, [1.5, 2.5]],
             ["it", 5, "pasted"],
             ["ed", 5, "undo"],
             ["ed", 5, "redo"],
@@ -245,6 +255,7 @@ pub fn requests() -> Vec<Value> {
         json!({"op": "rect", "id": 5}),
         json!({"op": "scroll", "id": 5}),
         json!({"op": "caret", "id": 5}),
+        json!({"op": "zoom", "id": 5}),
         json!({"op": "value", "name": "feed"}),
         json!({"op": "appearance", "dark": true}),
         json!({"op": "language", "tag": "fr", "words": {"cut": "Couper"}}),
@@ -307,6 +318,7 @@ pub fn events() -> Vec<Event> {
     let mods = PressMods { shift: true, cmd: true, alt: true, count: 2, early: Some("shown"), activating: true, began: Some(9), repeat: true };
     let none = PressMods { count: 1, ..PressMods::default() };
     let zoom = |phase| Event::Zoom { id: 7, scale: 1.5, x: 1.5, y: 2.5, phase, wheel: true };
+    let zoomed = |zoom| Event::Zoomed { id: 7, shown: Shown { zoom, scale: 1.5, visible: [1.5, 2.5, 30.5, 40.5], center: [15.5, 20.5] } };
     let track = |phase| Event::Track { id: 7, phase, x: 1.5, y: 2.5, w: 30.5, h: 40.5, dx: 5.5, dy: 6.5, canceled: false, input: 9, early: (phase == "up").then_some("focus"), activating: phase != "move" };
     let drag = |phase| Event::Drag { id: 7, phase, placed: [1.5, 2.5], room: [30.5, 40.5], canceled: false, input: 9 };
     let adjust = |step, limit, value| Event::Adjust { id: 7, step, limit, value };
@@ -334,6 +346,8 @@ pub fn events() -> Vec<Event> {
         zoom("begin"),
         zoom("change"),
         zoom("end"),
+        zoomed(Zoom::FIT),
+        zoomed(Zoom::Scale(1.5)),
         Event::Range { id: 7, first: 1, last: 20 },
         Event::Reorder { id: 7, key: "r1".into(), before: Some("r2".into()), input: 4 },
         Event::Reorder { id: 7, key: "r1".into(), before: None, input: 4 },
