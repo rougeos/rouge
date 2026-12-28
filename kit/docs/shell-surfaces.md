@@ -531,6 +531,27 @@ surface is closed or cannot be drawn: then say nothing.
 An error that nothing catches ends this piece's process, in a render too, where any other piece stays
 with nothing drawn. The cover is seen meanwhile, and the compositor starts the piece again.
 
+**The sign-in screen is the same piece** (T2398), and the only one that a sign-in screen's compositor
+starts. A state has four words more there: everybody with an account, who is chosen, the step of a
+sign-in and why the last one came to nothing (`signIn` in `lockLine.ts`). A press on a person's picture
+says `{"choose": …}`, and the compositor decides. It runs there as a user that is nobody's, so what it
+draws has to do without the session bus, the accounts' list of a person, and anything in a home folder:
+the people come from the compositor alone, and a person's color from their sign-in name. The accounts'
+list is not even asked for there. Two people whose names read the same have their sign-in names beside
+them. Of the display only the pictures of people hear the pointer, and the button for Return while it can
+be pressed.
+
+A state that is not whole (a word missing or unknown where only some are possible, somebody chosen who is
+not in the list, one sign-in name twice, a line without the people once there were some) is left out: it is
+not drawn and not answered, so the compositor shows its cover. Of several states that come together only
+the newest is read.
+
+**Another person can be asked for from one's own locked screen** (T2316; `between` in `lockLine.ts`),
+where the account service offers it: a button beside the bar says `{"choose": null}`. While the change
+runs there is no field, and nor is there on a screen that came to the front without being picked. That
+one says after a second how the field comes: not at once, as a screen that was picked has none either
+until its first picture is seen.
+
 The launcher closes this piece to the person's other programs before the app starts
 (`PR_SET_DUMPABLE`, the native `closeToOthers`), and does not start it where that fails.
 

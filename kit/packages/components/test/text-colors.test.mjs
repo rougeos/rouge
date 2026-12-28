@@ -57,6 +57,8 @@ const UNNAMED = [
   ["shell-menubar/src/nowPlayingSource.tsx", "white/50", "on the black panel"],
   ["shell-controls/src/levelBar.tsx", "black", "on the accent's fill, black in light and dark"],
   ["shell-notices/src/noticeTile.tsx", "white", "on the tile's own color"],
+  ["lock/src/somebodyElse.tsx", "white", "on the gold, white in light and dark"],
+  ["lock/src/signInPeople.tsx", "white/70", "on the gold, white in light and dark"],
   ["settings/src/areaTile.tsx", "white", "on the tile's own color, white in light and dark"],
   ["app-store/src/discover.tsx", "white", "on the featured app's picture, white in light and dark"],
   ["shell-painter/src/cursorPiece.tsx", "white", "the pointer's drawing"],
