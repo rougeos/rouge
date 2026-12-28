@@ -869,7 +869,8 @@ shares no build with the renderer.
       `/usr`, which is read-only and signed, so a path an argument names is as trusted as the
       program.
     - `order` (optional, digits only, 0 to 999, default 500; `+10` is bad): pieces start in
-      increasing order, and by name when two are equal.
+      increasing order, and by name when two are equal. Where several keep space at one edge, the
+      smaller number lies nearer to the windows ("Layer surfaces" below).
     - `reserves` (optional, `yes` or `no`, default `no`): the piece keeps space from windows (an
       exclusive zone: a menu bar, a dock, the development strip). The session's start waits for
       that space to count (below, "The session's side"). kit writes it with `kit-react
@@ -993,6 +994,10 @@ shares no build with the renderer.
   the top and overlay layers) takes it while it is there, a click on a window does not take it
   back, and when it goes the keyboard returns to the window that had it. One output: a layer
   surface asking for another output gets this one.
+  - Where several pieces keep space at one edge, they lie there in the order of their files, whoever came
+    first and also after one has started again (T2474, `src/kept_room.rs`): the smaller `order` nearer to the
+    windows, and on one level drawn over the other. While the outer one's process is away, the inner one lies at
+    the edge; the windows stay.
 - **Windows.** A new window is placed on its first commit with a buffer. It is centered in the
   output less the layer surfaces' exclusive zones, and later windows cascade from there by the
   first step no shown window holds (a closed window frees its step); one

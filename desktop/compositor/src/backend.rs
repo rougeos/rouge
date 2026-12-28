@@ -809,6 +809,7 @@ impl Comp {
                 tracing::warn!("layer surface: {e}");
             }
         }
+        crate::kept_room::settle(&mut layer_map_for_output(&main_output), &self.shell);
         // Those to its right close the gap, and then its windows come to the main one.
         let kept: Vec<(Window, ScreenId)> = windows_on.into_iter().filter(|(_, on)| *on != screen).collect();
         self.line_up_screens(&kept);

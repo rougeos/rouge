@@ -297,6 +297,7 @@
 //!                                                itself, also while the compositor's loop is held (T830)
 //!   redraw                                       draw the window again at its size and the scale told now
 //!   layer-size                                   "size W H": the last layer surface configure's size
+//!   layers-told                                  "told N": how many of them came since the last `layers-told`
 //!   buffer-scale N                               set_buffer_scale(N) and commit (no new buffer): "ok" or "dead ..."
 //!   viewport W H                                 a `fractional` window's viewport destination, committed: "ok" or "dead ..."
 //!   scale-order                                  "scale configure ...": the scale events (preferred buffer scale,
@@ -732,6 +733,8 @@ struct State {
     kept_output: Option<WlOutput>,
     /// The last layer surface configure's size.
     layer_size: Option<(u32, u32)>,
+    /// How many of them came, for `layers-told`.
+    layers_told: u32,
     /// The last wl_surface.preferred_buffer_scale and fractional scale
     /// (120ths) told; 0: none.
     told_buffer: i32,
@@ -3388,6 +3391,10 @@ fn main() {
                     Err(e) => format!("dead ({e})"),
                 }
             }
+            ["layers-told"] => {
+                cx.roundtrip();
+                format!("told {}", std::mem::take(&mut cx.state.layers_told))
+            }
             ["layer-size"] => {
                 cx.dispatch_for(Duration::from_millis(50));
                 let (w, h) = cx.state.layer_size.unwrap_or((0, 0));
@@ -5067,6 +5074,7 @@ impl Dispatch<ZwlrLayerSurfaceV1, ()> for State {
             zwlr_layer_surface_v1::Event::Configure { serial, width, height } => {
                 ls.ack_configure(serial);
                 st.layer_size = Some((width, height));
+                st.layers_told += 1;
             }
             zwlr_layer_surface_v1::Event::Closed => st.layers_closed += 1,
             _ => {}
