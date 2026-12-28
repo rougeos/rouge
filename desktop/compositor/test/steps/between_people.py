@@ -830,7 +830,7 @@ def greeter(hc, renderer, target, rt, say):
             hc.press(l.ctl, hc.ESCAPE)
             took = time.monotonic() - since
             time.sleep(0.1)
-            say(until(lambda t: is_its(), 1) and took < 1.8, f"and one Escape after {ways[0]} puts nothing aside: {is_its()}, {took:.1f} s after the first")
+            say(until(lambda t: is_its(), 1) and took < 1.8, f"and one Escape after {ways[0]} puts nothing aside: {is_its()}, {took:.1f} s after the first (from 1.8 s on, the check itself was too slow)")
 
     # Its button for Return, as the meaning of that changes: the chosen one has a field, and then is signed in.
     picked = {"say": "get_ready", "change": 1, "picked": True, "user": mei}

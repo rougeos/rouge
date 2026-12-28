@@ -8,6 +8,7 @@ import { barInset, clockTop, dayTop, LeavingScreen, LockClock, LockDay, personCo
 import { tiwi } from "@rouge-kit/style";
 import { CORNERS, LockGold, TIME } from "./lockGold.tsx";
 import type { LockState } from "./lockLine.ts";
+import { LockLevel } from "./lockLevel.tsx";
 import { LockPassword } from "./lockPassword.tsx";
 import { LockStatus } from "./lockStatus.tsx";
 import { SignInPeople } from "./signInPeople.tsx";
@@ -86,6 +87,7 @@ export const LockScreen: FC<LockScreenProps> = props => {
                 : between?.hasOthers ? <SomebodyElse isDisabled={between.isChanging} onPress={() => onChoose(undefined)} />
                 : undefined}
             </LockStatus>
+            <LockLevel w={w} h={h} isResting={isResting} />
           </>
         ) : undefined,
       })}
