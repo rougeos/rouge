@@ -1,12 +1,13 @@
 """The keys that switch between apps and between one app's windows (T2208, D264)."""
 import json
 import os
+import socket
 import time
 
-SECONDS = (25, 30)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (35, 40)  # pixman and gles on a hosted runner, as the check prints them
 
 # The kernel's numbers.
-ESC, TAB, CTRL, SHIFT, GRAVE, DOT, ALT, LEFT, RIGHT, META = 1, 15, 29, 42, 41, 52, 56, 105, 106, 125
+ESC, TAB, SHIFT, GRAVE, DOT, ALT, SPACE, LEFT, RIGHT, META = 1, 15, 42, 41, 52, 56, 57, 105, 106, 125
 
 
 def step(hc, renderer, target, work):
@@ -26,6 +27,57 @@ def step(hc, renderer, target, work):
             for p in probes:
                 p.close()
             hc.stop(comp, log)
+    kept(hc, renderer, target, work)
+
+
+def kept(hc, renderer, target, work):
+    """Where the key is not the switcher's: under the lock and under a question of the system; and
+    over the launcher, which goes."""
+    say = lambda ok, what: hc.check(ok, f"{renderer}: switcher: {what}")
+    rt = os.path.join(work, f"{renderer}-switcher-kept")
+    os.mkdir(rt, 0o700)
+    panel, sock = "org.rouge.Shell.launcher", os.path.join(rt, "prompt.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(1)
+    probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    piece = f"command = {probe} --connect {sock}\nfeed = yes\nlauncher = {panel}\n"
+    with hc.lock_with(renderer, target, rt, "wayland-switcher-kept", "right", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}, pieces={"prompt": piece}) as c:
+        prompt = hc.ShellProbe(listener)
+        d = Desk(hc, target, c.ctl, c.cenv, [])
+        other = d.app("other")
+        try:
+            here = d.focused()["id"]
+            prompt(f"layer {panel} overlay 200 120 cc2222 anchor=t margin=50 keyboard=exclusive")
+            time.sleep(0.5)
+            d.chord(META, SPACE)
+            hc.wait_for(lambda: d.focused() is None, 5)
+            open_ = d.focused() is None
+            d.chord(META, TAB)
+            got = open_, d.focused() and d.focused()["id"] != here
+            say(got == (True, True), f"with the launcher open it goes and the switch is made: {got}")
+
+            here = d.focused()["id"]
+            c.menu("layer question overlay 100 100 00ff00 keyboard=exclusive")
+            time.sleep(0.3)
+            before = counted(c.menu)
+            d.chord(META, TAB)
+            d.chord(META, GRAVE)
+            seen = counted(c.menu)[0] - before[0]
+            c.menu("layer-destroy question")
+            time.sleep(0.3)
+            got = seen, d.focused()["id"] == here
+            say(got == (2, True), f"under a question of the system it does nothing, and the question sees Command alone: {got}")
+
+            c.orders()
+            time.sleep(0.5)
+            d.chord(META, TAB)
+            d.chord(META, GRAVE)
+            got = d.focused() and d.focused()["id"]
+            say(got is None, f"under the lock it does nothing: {got}")
+        finally:
+            other.close()
+            prompt.close()
 
 
 class Desk:
@@ -159,6 +211,7 @@ def command(hc, renderer, target, ctl, cenv, log, probes):
     say(lines() == n, f"a switch writes no line to the log: {lines() - n}")
 
     windows(hc, say, d, a, b, c)
+    more(hc, say, d, target, cenv, probes)
 
 
 def windows(hc, say, d, a, b, c):
@@ -211,6 +264,45 @@ def windows(hc, say, d, a, b, c):
     d.chord(META, TAB)
     hc.wait_for(lambda: d.on() == "far", 5)
     say(d.on() == "far" and d.focused()["desktop"] == two and d.focused()["in_sight"], f"an app on another desktop: its desktop comes: {d.on()}")
+
+
+def more(hc, say, d, target, cenv, probes):
+    # A window that opens behind and was never used comes after all that were.
+    here = d.on()
+    unasked = hc.Probe(target, {k: v for k, v in cenv.items() if k != "PROBE_CONTROL"})
+    probes.append(unasked)
+    unasked("toplevel 200 150 333333 app=behind")
+    time.sleep(0.3)
+    got = [d.on()]
+    d.chord(META, TAB)
+    got.append(d.on())
+    d.chord(META, TAB)
+    d.key(META, "press")
+    d.key(SHIFT, "press")
+    d.key(TAB)
+    d.key(SHIFT, "release")
+    d.key(META, "release")
+    got.append(d.on())
+    say(got[0] == here and got[1] != "behind" and got[2] == "behind", f"one opened behind is the last, and no tap goes to it: {got}, from {here}")
+
+    # A window that fills the screen keeps no key to itself.
+    filling = next(p for p in probes if p is unasked)
+    filling("fullscreen on")
+    time.sleep(0.3)
+    before = counted(filling)
+    d.chord(META, TAB)
+    got = d.on(), counted(filling)[0] - before[0]
+    say(got[0] != "behind" and got[1] == 1, f"an app that fills the screen is left like any other: {got}")
+
+    # A button that is held does not stop it: what it holds goes along.
+    w = d.focused()
+    at = {"x": w["x"] + w["width"] // 2, "y": w["y"] + w["height"] // 2}
+    hc.ask(d.ctl, dict({"cmd": "test_button", "state": "press"}, **at))
+    was = d.on()
+    d.chord(META, TAB)
+    got = was, d.on()
+    hc.ask(d.ctl, dict({"cmd": "test_button", "state": "release"}, **at))
+    say(got[0] != got[1], f"with a button held from before the switch is made: {got}")
 
 
 def control(hc, renderer, target, ctl, cenv, log, probes):
