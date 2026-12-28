@@ -5,7 +5,7 @@ status: in-progress
 owner: t431-corners-on
 area: kit
 created: 2026-12-22
-updated: 2026-12-28T12:47Z
+updated: 2026-12-28T12:55Z
 ---
 
 ## Goal
@@ -139,3 +139,5 @@ And one thing a bar needs: which window has the focus (its app and its title), g
   - Left: the failures of runs 52293380799 (desktop) and 52293385541 (kit) decided step by step, two pictures of the whole desktop for the coordinator, the decision record
 - 2026-12-28T12:47Z t431-corners-on, stopping at the coordinator's word: kit/t431-corners-on at 6c68c4365 (default on, new checks; not finished).
   - Left: the desktop run 52293380799 is red where older checks meet the new corners (decide per step), then reruns, faults, cost, pictures. Kit's arm64 passed (52293385541).
+- 2026-12-28T12:55Z started
+- 2026-12-28T12:55Z Resumed by an agent of the same name at 6c68c4365. Going through the failing steps of desktop run 52293380799 one by one.
