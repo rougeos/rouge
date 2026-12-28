@@ -618,7 +618,10 @@ shares no build with the renderer.
     - With reduced motion it is a fade of 0.18 s. Without a graphics card, or where there is no memory for the picture,
       it fades in the time of the move.
     - As much of the desktop is seen with the lock program's picture over it as with the cover alone, so a program that
-      ends in the middle uncovers nothing.
+      ends in the middle uncovers nothing. That program is told the stage and whether there is a move, and moves what
+      is in its picture by itself.
+    - Where the screen locks with no move, no picture that the program drew for one is seen: the cover is, until the
+      program has drawn itself in its place (`lock_program_in_place`).
     - What takes a picture of the screen may have the whole cover, from the order on until the screen is open again
       (`Lock::cover_captured`). Nothing but the test tool can take one today.
     - What a frame of it costs: `test/blur-trial.py --headless --move`.
@@ -652,7 +655,7 @@ shares no build with the renderer.
     order. So a piece that orders again and again does not lock the screen each time it has opened. A press that no
     device made (a screen reader's action) does not count yet: such a person has the key.
   - **Not yet**: waits after wrong passwords (step 4 of the page), a lock program in the image (step 5: `kit/apps/lock`)
-    and the part of the moves that is inside the locked screen (step 9). Nothing writes the permission yet either (T1306). So until then the
+    and the sign-in's move (step 9). Nothing writes the permission yet either (T1306). So until then the
     test session starts with `--start open`: an order or a sleep locks it, and the control socket opens it too.
   - **The program that draws the locked screen** (T2218; `src/lock_program.rs`, whose top has its line and its rules;
     `docs/proposals/lock-line.md`) is the piece whose file says `lock = yes`, one alone. Its surfaces are over the

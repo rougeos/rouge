@@ -25,13 +25,14 @@ this file goes.
 First `{"lock":1}`, the version. Then the whole state each time it changes, with a number:
 
 ```json
-{"n":7,"stage":"locked","rests":false,"screens":["eDP-1","HDMI-A-1"],"typed":4,"caps":false,"layout":"English (US)","check":"ready","until":null}
+{"n":7,"stage":"locked","rests":false,"moves":true,"screens":["eDP-1","HDMI-A-1"],"typed":4,"caps":false,"layout":"English (US)","check":"ready","until":null}
 ```
 
 | Word | Meaning |
 | --- | --- |
 | `stage` | `open`, `locking`, `locked`, `opening` |
 | `rests` | Draw the finished picture without the time, then nothing |
+| `moves` | The screen comes and goes with a move: what is in the picture grows and blurs as the screen opens, and comes back as it locks (T2220). False with reduced motion and without a graphics card: then it stays in its place. Either way the compositor fades the whole picture over the desktop, so it is always drawn whole |
 | `screens` | The outputs, each to have a surface: first the one that has the time and the person |
 | `typed` | How many characters, 13 at most: as many as the field shows |
 | `caps` | Caps Lock. Both this and the layout stay as they were while the screen opens: the keys are the apps' then |
@@ -108,6 +109,11 @@ The program draws its locked picture, without the time, while the screen is stil
 So the lock's first frame has the approved picture and the cover does not flash before it. A
 picture drawn before the screen was open last is never shown: until the new one is said to be drawn,
 the cover is.
+
+With `moves`, the picture at rest while the screen is open is the first one of the move that locks it: grown
+and blurred. Where the screen locks with no move (a sleep, another session in front, dark screens), that one
+is not shown either: the cover is, until the program has said that it has drawn itself in its place. A sleep
+and the dark wait for it as for any picture at rest, 0.3 s at most.
 
 ## A sleep
 

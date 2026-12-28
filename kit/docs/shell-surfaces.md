@@ -544,6 +544,12 @@ of all that was rendered before the call, seen or not. `presentedIn` waits for a
 screen, which one under the cover never is, so it would never answer here. `isHanded` is false when a
 surface is closed or cannot be drawn: then say nothing.
 
+**It comes and goes with the screen** (T2220; `useLockMove.ts`). The compositor moves the desktop and fades this
+piece's whole picture over it, by its own clock; what is in the picture grows and blurs here, once the stage is
+told. So the piece is drawn whole all the way (`isFadedAround` of `LeavingScreen`), and nothing waits for it. While
+the desktop is open its picture at rest is the first one of the way back. Where the screen locks with no move it is
+to draw itself in its place, and the compositor shows nothing from before that.
+
 An error that nothing catches ends this piece's process, in a render too, where any other piece stays
 with nothing drawn. The cover is seen meanwhile, and the compositor starts the piece again.
 

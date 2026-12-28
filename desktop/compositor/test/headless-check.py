@@ -26793,11 +26793,11 @@ def lock_line(renderer, target, work):
         does()
         stall.join()
 
-    def is_mix(p):
+    def is_mix(p, is_dark=True):
         """Whether a point between the window's red and the program's blue is a part of both, over as
-        much of the cover: the cover without the program is not."""
+        much of the cover as it locks (`is_dark`), and over none as it opens: the cover without the program is not."""
         def of(s):
-            return [(r * (1 - s) + g * s) * (1 - s) + b * s for r, g, b in zip((255, 0, 0), COVER, BLUE)]
+            return [(r * (1 - s) + g * s * is_dark) * (1 - s if is_dark else 1) + b * s for r, g, b in zip((255, 0, 0), COVER, BLUE)]
         return any(close(p, of(i / 100), 5) for i in range(101))
 
     def until(d, pred, timeout=3):
@@ -27037,7 +27037,7 @@ def lock_line(renderer, target, work):
             mids.append(pixel(c.look(), *beside))
             d.answers()
         blues = [p[2] for p in mids]
-        say(any(20 < b < 140 for b in blues) and all(b <= a + 2 for a, b in zip(blues, blues[1:])) and all(map(is_mix, mids)), f"the right one: it goes as it came: {mids[::max(1, len(mids) // 8)]}")
+        say(any(20 < b < 140 for b in blues) and all(b <= a + 2 for a, b in zip(blues, blues[1:])) and all(is_mix(p, False) for p in mids), f"the right one: it goes as it came: {mids[::max(1, len(mids) // 8)]}")
         ups = buttons(d)
         held = c.win("pointer").split()[3]
         button(c, "release", mid)
