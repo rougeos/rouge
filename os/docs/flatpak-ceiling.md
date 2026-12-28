@@ -39,7 +39,14 @@ and read-only. An app's grant file is
 that one app beyond the ceiling. Both paths are compiled into Flatpak; no
 environment variable or option moves them.
 
-The grant file is for the whole computer, and no dialog writes it. What a
+The grant file is for the whole computer, and no dialog writes it. The image
+brings one, copied into the folder at each start of the computer: Software's, for
+the socket of `rouge-apps` (`os/files/flatpak/software-grant`, T516). Like any
+grant file it counts only where the image has a ceiling: without one nothing is
+granted, this included, and a product image has none yet. A grant only raises
+the limit: the override for every app resets the folders an app asks for, so
+the image also gives Software the socket in an override of its own
+(`/usr/share/rouge/flatpak/overrides/com.rougeos.Store`). What a
 person allowed is asked of `rouge-answers` at each start, never read from a
 file. Without an answer within 5 seconds nothing is added.
 

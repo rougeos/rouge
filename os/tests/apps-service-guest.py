@@ -3,7 +3,8 @@
 inside the booted TEST image, as root, after the Flatpak tests of the same
 part, whose signed repository and helpers it uses (/run/fg/repo-dir;
 flatpak-guest.py as fg.py beside this file). What changes an app is in
-apps-jobs-guest.py, beside it as jobs.py.
+apps-jobs-guest.py, beside it as jobs.py. F31, what Software gets from inside
+its sandbox (T516), is in apps-software-guest.py, beside it as software.py.
 
     apps-service-guest.py USER
 
@@ -37,6 +38,7 @@ import traceback
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fg  # noqa: E402
 import jobs  # noqa: E402
+import software  # noqa: E402
 
 WORK = "/run/as"
 REPO = "/run/fg/repo-dir"
@@ -776,6 +778,7 @@ def run(user):
         ({"id": APP, "name_missing": "not-given", "source": SOURCE, "title": "The test", "maker": "confirmed", "running": False}, None),
         ({}, "com.rougeos.Apps.UnknownApp")), about)
     places(s, test)
+    software.sandboxed(s, note, evidence, grant, SOURCE, REPO, WORK)
     permissions(s, test)
 
     # An update that the service begins itself holds off the idle sleep

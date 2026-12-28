@@ -25,6 +25,8 @@ The others change one, or are about those that do. They are in [Installing, upda
 | `Cancel(job)` | stops a job | nothing more |
 | `Watch()` | every job, as it changes | the list, again and again |
 | `Settings()`, `SetUpdates(on)` | whether the service makes updates by itself | the setting |
+| `Text(source, marks)` | the text of a source's catalogue, for who cannot open its folder | the file, in parts |
+| `Art(size, …)` | pictures of a catalogue or of installed apps | an answer for each picture |
 
 ## Talking to it
 
@@ -44,12 +46,12 @@ From a terminal of a development image:
 varlinkctl call "unix:$XDG_RUNTIME_DIR/rouge-apps/apps" com.rougeos.Apps.List '{}'
 ```
 
-**Who may call:** programs of the person that run outside a sandbox. A sandboxed app does not see the socket, and is refused if it reaches it. The App Store as a sandboxed app gets its own line later (T516).
+**Who may call:** programs of the person that run outside a sandbox. A sandboxed app does not see the socket, and is refused if it reaches it. One is not: Software ([below](#software-in-its-sandbox)).
 
 **Limits**
 
 - A call is at most 4,096 bytes, without its zero byte. It must arrive whole within 10 seconds. Otherwise the connection is closed, or reset, without an answer.
-- Sixteen connections may be open at once. One more is closed without an answer. At most eight of them may be a `Watch`: the ninth gets `Busy`.
+- Sixteen connections may be open at once. One more is closed without an answer. At most eight of them may be a `Watch`: the ninth gets `Busy`. Software has limits of its own, below these.
 - An answer is at most 1 MiB. It can come in several pieces: read until the zero byte.
 - `Look` answers within 30 seconds: a source that has not answered by then is `SourceDown`.
 
@@ -240,6 +242,63 @@ It is AppStream's: `appstream.xml.gz` with every app's texts, and PNG icons in `
 **Nothing says which build an icon is from.** The builds of one app that use the same file name share one file, the last in the source's own order. So an icon is a picture of the app, never a sign of a build or of its commit.
 
 A refresh replaces the folder whole. Read it again after a `Refresh` that says `changed`, and open a file again if it vanished while you read.
+
+## Software in its sandbox
+
+Software is an app of this image and runs in a sandbox as every app does (T516). It reaches this one socket and may call what only reads the machine: `List`, `Watch`, `Text` and `Art`. Any other call gives it `NotAllowed`, as every call does to every other sandboxed app.
+
+- **Which app that is** stands in the image: the id in `/usr/share/rouge/flatpak/software`. It has to be one of the ids that are [kept for the image's own apps](apps.md), so that no app from a source can have it. When either file cannot be read, no sandboxed app is answered.
+- **The app asks for the socket** in its metadata, `xdg-run/rouge-apps/apps:ro`, and the image grants it to that id and gives it in an override of the app's own, without which the override for every app would take it away ([flatpak-ceiling.md](flatpak-ceiling.md)).
+- **It is judged when it connects**, for as long as that connection lasts.
+- **It has eight calls at once at most**, of which two may be a `Watch`, one a `Text` and three an `Art`, and one more an `Art` for a single picture. One too many gets `Busy`. The other half of the sixteen connections is always left to the person's own programs, which have places of their own for each of these.
+- `List` gives it the same as anyone. The `path` in it leads to a folder that it cannot open: it uses the next two calls.
+
+## Text(source, source_mark, catalogue_mark)
+
+The catalogue's `appstream.xml.gz` as it is, in parts. It reads only what is on the machine, also of a source that is off, and needs `more`.
+
+```
+→ {"method": "com.rougeos.Apps.Text", "parameters": {"source": "flathub", "source_mark": "a07b…", "catalogue_mark": "4c1f…"}, "more": true}
+← {"parameters": {"size": 7340032, "bytes": "H4sI…"}, "continues": true}
+← …
+← {"parameters": {"end": "done"}}
+```
+
+- **The marks** are the `mark` of the source and that of its catalogue, from one `List`. The catalogue's `source_mark` has to equal the first. While one of the three is missing there is nothing to ask for: `Refresh` first.
+- **A part** is at most 512 KiB of the file, in base64. The whole is at most 16 MiB, and `size` says how long it is.
+- **Only `end: done` makes it a text.** It says that all of the file came and that the catalogue was this one from the first part to the last.
+
+| How it ends | What it means | What to do |
+| --- | --- | --- |
+| `end: done` | the parts are the file | use it, and keep it under its marks |
+| `end: changed` | another catalogue is there, or another source, before the answer or during it | let go of the parts, and call `List` again |
+| an error, also after some parts | `Failed`: the file is not there, is empty, too large or not a plain file. Asking again for the same marks does not help. `Busy`: ask again when another `Text` has ended | let go of the parts |
+| closed without either | the service stopped, or the caller took more than 5 seconds for a part or a minute for all | let go of the parts, and ask again |
+
+**To cancel, close the connection.** The next part is only read when the last one is taken.
+
+## Art(size, catalogue or installed)
+
+Up to 24 pictures of a catalogue, or up to 16 of installed apps, an answer for each. It needs `more`.
+
+```
+→ {"method": "com.rougeos.Apps.Art", "parameters": {"size": 64, "catalogue":
+     {"source": "flathub", "source_mark": "a07b…", "catalogue_mark": "4c1f…", "names": ["org.gnome.Maps.png", "org.example.Gone.png"]}}, "more": true}
+← {"parameters": {"picture": {"item": 0, "kind": "png", "bytes": "iVBO…"}}, "continues": true}
+← {"parameters": {"picture": {"item": 1, "bytes_missing": "unavailable"}}, "continues": true}
+← {"parameters": {"end": "done"}}
+```
+
+- **`size`** is 64 or 128, one for the whole call. A picture is only looked for under that size; ask again for the other. The service does not open the file, so what is really in it is for the reader to see.
+- **Of a catalogue**, `names` are the files' names as the entries' `<icon type="cached">` give them.
+- **Of installed apps**, `installed` has the `id`, `place` and `commit` of each, from `List`. This is the only way to a picture of an app that comes with the image. The icon is taken out of that very build: the PNG of this size that it has for its catalogue, else the one for the desktop, else its SVG, which is good for any size.
+- **`item`** is the picture's place in the list of the call. Do not count on any order.
+- **`unavailable` is about one picture**, whatever the reason: no such file, one over 512 KiB, a link, an app that was updated or removed. Show that app without it, and do not call `List` for it.
+- It ends as `Text` does, in half a minute at most. `end: changed` comes only with `catalogue`, and makes the pictures that came before it void too.
+
+What Kit and Apps test their readers with is in `os/services/apps/examples.jsonl`: whole exchanges, one a line, which this service's own tests hold to its code.
+
+**How it reads them.** The service runs as the person, and so it can read nothing that they cannot. It keeps the catalogue's folder open from the first part to the last, compares the marks before and after, and opens a name only under that folder, never by a link. It hands the bytes on without looking into them. Strangers wrote them: decode them in a sandbox.
 
 ## Look(id, source)
 
@@ -627,7 +686,7 @@ All are `com.rougeos.Apps.<name>`, with empty parameters. The details are in the
 | `Offline` | Look, Refresh, a job | the machine has no network | that, and the catalogue it has |
 | `SourceDown` | Look, Refresh, a job | there is a network, but a source does not answer, or not with what it should | "try again later"; after a `Refresh` also the source's title |
 | `BadSignature` | Look, Refresh, a job | the source's list is not signed as it must be. Nothing was taken | that the source cannot be trusted now |
-| `UnknownSource` | Look, Refresh, Install, Update | not one of `List`'s `sources` | |
+| `UnknownSource` | Look, Refresh, Install, Update, Text, Art | not one of `List`'s `sources` | |
 | `SourceOff` | Look, Refresh, Install, Update | turned off or removed in this account | |
 | `UnknownApp` | Look, Access, About, an install's job | Look, Install: the source has no such app for this kind of machine. Access, About: the app is not installed | |
 | `InImage` | Look, Install, Update, Remove | the system carries the app, whichever copy runs. It is never installed anew: a newer build is an update, and `List` says if there is one. Update, Remove: the account has no copy of its own | |
@@ -638,13 +697,13 @@ All are `com.rougeos.Apps.<name>`, with empty parameters. The details are in the
 | `OtherSource` | Install | installed from another source | "remove it first" |
 | `NotInstalled` | Update, Remove | the account does not have the app | |
 | `Changed` | Install, Update, Remove | Install: the source has another build now. Update, Remove: what is installed is not what `installations` says | the new state, and ask again |
-| `Busy` | what makes a job, Watch | another job is there for this app, or too many wait. Watch: eight are open | |
+| `Busy` | what makes a job, Watch, Text, Art; all, for Software | another job is there for this app, or too many wait. The others: as many are open as may be | |
 | `UnknownJob`, `TooLate` | Cancel | no such job; it is over, or puts the app in place | |
 | `NoRuntime` | an install's job | no source here has the runtime it needs | |
 | `NoFramework` | a job | the app and the framework do not fit | what `too_old` says |
 | `Interrupted` | a job | the service or the computer stopped before it was done | "try again" |
 | `BadRequest` | all | the call is not written as above, or `id` is not an app's id | a fault of the caller |
-| `NotAllowed` | all | the caller is not the person's own program | |
+| `NotAllowed` | all | the caller is neither the person's own program nor Software, or Software may not make this call | |
 | `Failed` | all | anything else | "something went wrong" |
 
 For `Look` and for a job, `Offline`, `SourceDown` and `BadSignature` can also be about another source than the app's own. Both ask the others only when the app needs a runtime that is not here and that its own source does not have. The error does not say which source it was; the journal does, and a job says while it lasts which one it `waits_for`. So after a `Look` or a job, do not name the app's source in what you show.
@@ -684,4 +743,4 @@ for await (const now of callApps("Refresh", { source: "flathub" }, true)) {
 ## What comes next
 
 - Erasing the data that a removed app left, and a list of such data (T516, stage D).
-- The App Store as a sandboxed app, with the same calls and the desktop asking the person (T516).
+- The rest of the calls for Software in its sandbox, with the desktop asking the person (T516).

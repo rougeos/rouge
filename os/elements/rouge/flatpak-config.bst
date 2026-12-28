@@ -44,6 +44,11 @@
 #   install (D446), which rouge-apps reads (os/services/apps/src/settings.rs).
 # - The ids only the image's own apps may use (T527, os/docs/apps.md), read
 #   by our Flatpak's patch 0007.
+# - Which of them is Software's (T516), for rouge-apps, and that app's grant:
+#   the service's socket. The grants' folder is made at each boot, so the grant
+#   is copied into it then; Flatpak follows no link there. The socket itself
+#   comes from an override for that app, linked at boot as the others are: the
+#   reset for every app drops what the app's own metadata asks for.
 # License texts: none. Our own files (MIT) and Flathub's and Flatport's repository files, which are configuration and carry no license.
 kind: manual
 
@@ -107,6 +112,35 @@ config:
 
   - |
     set -eu
+    # One id, and a kept one: the grant is given to it by name.
+    names() { sed '1d; /^#/d; /^$/d' "$1"; }
+    test "$(sed -n 1p software)" = 'rouge-software 1'
+    id="$(names software)"
+    test "$(names software | grep -cxE '[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*){2,}')" = 1
+    test "$(names software | grep -c .)" = 1
+    names reserved-ids | while read -r name; do case "$id" in "$name" | "$name".*) echo kept ;; esac; done | grep -q kept
+    install -Dm644 software-grant "grants/$id"
+    printf '%s\n' "# Software's grant (T516)." \
+      "C /var/lib/rouge/flatpak/grants/$id 0644 root root - %{datadir}/rouge/flatpak/grants/$id" >> tmpfiles.conf
+    tail -n 2 tmpfiles.conf
+    # The grant only raises what the app may have at most, and the override for
+    # every app resets what an app asks for itself. So the image gives the
+    # socket too, in an override of the app's own, from the grant's one line.
+    socket="$(sed -n 's/^filesystem //p' software-grant)"
+    test "$socket" = xdg-run/rouge-apps/apps:ro
+    test ! -e "own-overrides/$id"
+    t="$(mktemp -d)"
+    HOME="$t" FLATPAK_USER_DIR="$t/user" FLATPAK_SYSTEM_DIR="$t/system" FLATPAK_CONFIG_DIR="$t/etc" \
+      flatpak override --user --filesystem="$socket" "$id"
+    cp "$t/user/overrides/$id" "own-overrides/$id"
+    rm -rf "$t"
+    test "$(grep -c . "own-overrides/$id")" = 2
+    grep -qx '\[Context\]' "own-overrides/$id"
+    test "$(sed -n 's/^filesystems=//p' "own-overrides/$id")" = "$socket;"
+    echo "L+ /var/lib/flatpak/overrides/$id - - - - %{datadir}/rouge/flatpak/overrides/$id" >> tmpfiles.conf
+
+  - |
+    set -eu
     # Five words or more in each line, and a card that is one.
     while read -r app card file unless line; do
       case "$app" in ''|'#'*) continue ;; esac
@@ -146,6 +180,8 @@ config:
   - install -Dm644 global-override "%{install-root}%{datadir}/rouge/flatpak/overrides/global"
   - install -Dm644 -t "%{install-root}%{datadir}/rouge/flatpak/overrides" own-overrides/*
   - install -Dm644 reserved-ids "%{install-root}%{datadir}/rouge/flatpak/reserved-ids"
+  - install -Dm644 software "%{install-root}%{datadir}/rouge/flatpak/software"
+  - install -Dm644 -t "%{install-root}%{datadir}/rouge/flatpak/grants" grants/*
   - install -Dm644 tmpfiles.conf "%{install-root}%{indep-libdir}/tmpfiles.d/rouge-flatpak.conf"
   - install -Dm644 /flathub%{sysconfdir}/flatpak/remotes.d/flathub.flatpakrepo "%{install-root}%{datadir}/rouge/flatpak/remotes/flathub.flatpakrepo"
   - install -Dm644 -t "%{install-root}%{datadir}/rouge/flatpak/remotes" flatport.flatpakrepo
