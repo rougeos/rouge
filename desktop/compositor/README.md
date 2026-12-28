@@ -2183,7 +2183,8 @@ What a client can and cannot do today:
     sequences of dead keys nobody is offered it, for accents would be lost.
   - That is read from the app's process as it connects. The connection waits for it, 100 ms at most.
 - **The keys while a typing method is on** (T1922, `src/typing.rs`; the same page, sections 4, 6 and 9).
-  There is no method yet but the check's own small one (`src/small_method.rs`, `test_typing`; step `typing`).
+  Nobody can turn one on yet: a check does, with a small one of its own (`src/small_method.rs`, `test_typing`;
+  step `typing`) or with fcitx5's Korean.
   - It is asked about a key only in a field that is no password's. Keys and buttons that come while a question
     is open wait behind it.
   - A character that it does not take goes to the app as text, and any other key as a key.
@@ -2201,6 +2202,18 @@ What a client can and cannot do today:
   - An app of GTK 4 leaves that to the desktop once it is offered text input. So its keys go this way at any
     time, with no method on too, and in a password's field, where no method is asked. It is told nothing when a
     method is turned on or off. A browser that has GTK 4 for its dialogs is no such app.
+- **fcitx5, which makes Korean and Chinese of the keys** (T1922, `src/engine.rs`; the same page, sections 2, 9
+  and 10). The compositor starts it, plays the bus that it looks for on a socket of their own, and ends it.
+  - **The line** (`src/engine_line.rs`; step `engine`, with `test/engine-stand-in.py` in its place): only the
+    process that was started is heard, which the kernel says of each connection. The socket's file goes once
+    both its connections are there. What it says is bounded, and what can't be read ends it.
+  - It hears of the keys that it is asked about and of nothing else, so not of a password, nor of when one was
+    typed. Its output is thrown away, and the log has only why it ended.
+  - **Its limits** (`src/engine_limits.rs`): bubblewrap, a list of system calls that it is refused, and bounds
+    on its memory and files. It sees the system's files and writes to one folder, `fcitx5` in the person's data
+    folder. Where that can't be made it is not started.
+  - `test/engine-limits-check.py` tries each of them from inside, and types Korean with fcitx5 behind them. It
+    needs a machine where a program may make a user namespace, so it is a step of the job with the virtual card.
 - **A window that is opened again is where it was** (T423, `src/sessions.rs`, `src/places.rs`, `src/record.rs`;
   [the design](../../kit/docs/proposals/restoring-apps.md), step 1). An app names its windows with
   `xdg-session-management` v1, every app, and restores one by its name before its first commit.

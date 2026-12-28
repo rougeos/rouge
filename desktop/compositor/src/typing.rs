@@ -41,6 +41,7 @@ use smithay::{
 
 use crate::{
     accents::{Accents, Made},
+    engine::Engine,
     small_method::Small,
     state::{Comp, KeyFate},
     text_input::{Put, TEXT_MAX},
@@ -62,6 +63,9 @@ pub struct Key {
     pub code: Keycode,
     pub sym: Keysym,
     pub time: InputTime,
+    /// What was held, or on, with it.
+    pub is_shifted: bool,
+    pub is_caps: bool,
 }
 
 impl Key {
@@ -90,6 +94,22 @@ impl Answer {
     }
 }
 
+/// What turns the keys into text.
+#[derive(Clone, Copy, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Method {
+    /// The checks' own.
+    Small,
+    /// fcitx5's.
+    Korean,
+}
+
+/// One start of what a method is asked of.
+pub enum AskedOf {
+    Small(Small),
+    Engine(Box<Engine>),
+}
+
 /// What the person did while a question was open.
 pub enum Waiting {
     /// The field that it was typed in (`typing_field`), and since when it waits.
@@ -103,12 +123,13 @@ pub struct Typing {
     /// The person has added a method: who connects from now on is offered text input, if its toolkit was
     /// tried with it (toolkit.rs). For anybody else nothing changes.
     pub is_added: bool,
-    is_on: bool,
-    /// Who is asked. None while `is_on`: it has just ended.
-    pub method: Option<Small>,
+    /// The method that is on.
+    on: Option<Method>,
+    /// Who is asked. None while one is on: it has just ended.
+    pub asked_of: Option<AskedOf>,
     /// The sequences of dead keys and Compose, which come before the method.
     pub accents: Accents,
-    /// How many were started, for the check.
+    /// How many were started. A start is known by this number.
     pub starts: u32,
     ends: Vec<Instant>,
     /// The number of the last question.
@@ -141,7 +162,20 @@ impl Typing {
     }
 
     pub fn is_on(&self) -> bool {
-        self.is_on
+        self.on.is_some()
+    }
+
+    /// fcitx5, if that start of it is the one that is asked.
+    pub fn engine(&mut self, number: u32) -> Option<&mut Engine> {
+        match &mut self.asked_of {
+            Some(AskedOf::Engine(engine)) if engine.number == number => Some(engine),
+            _ => None,
+        }
+    }
+
+    /// fcitx5 was started and does not type yet.
+    pub fn is_starting(&self) -> bool {
+        matches!(&self.asked_of, Some(AskedOf::Engine(engine)) if !engine.is_ready())
     }
 
     /// How much waits (for the check).
@@ -182,30 +216,45 @@ impl Typing {
 
     fn forgets(&mut self) {
         self.shown.clear();
-        if let Some(method) = &mut self.method {
-            method.forgets();
+        match &mut self.asked_of {
+            Some(AskedOf::Small(small)) => small.forgets(),
+            Some(AskedOf::Engine(engine)) => engine.forgets(),
+            None => {}
         }
     }
 }
 
 impl Comp {
     /// A method is on from now, or none.
-    pub fn typing_turns(&mut self, on: bool) {
+    pub fn typing_turns(&mut self, on: Option<Method>) {
         self.typing_word_ends();
         self.typing_clock_stops();
-        self.typing.is_on = on;
+        self.typing.on = on;
         self.typing.owes = false;
         self.typing.lates = 0;
-        self.typing.method = on.then(Small::default);
-        self.typing.starts += u32::from(on);
+        self.typing.asked_of = None;
         self.typing.ends.clear();
-        self.text_ask(on);
+        self.text_ask(on.is_some());
+        self.typing_starts();
+    }
+
+    fn typing_starts(&mut self) {
+        let Some(on) = self.typing.on else { return };
+        self.typing.starts += 1;
+        let started = match on {
+            Method::Small => Ok(AskedOf::Small(Small::default())),
+            Method::Korean => Engine::start(&self.handle, self.typing.starts, "hangul").map(|engine| AskedOf::Engine(Box::new(engine))),
+        };
+        match started {
+            Ok(asked_of) => self.typing.asked_of = Some(asked_of),
+            Err(e) => self.typing_starts_again(&format!("it can't be started: {e}")),
+        }
     }
 
     /// The field that keys are written in as text now, by its number.
     pub fn typing_field(&self) -> Option<u64> {
         let field = self.text_field()?;
-        (field.leaves_accents || (self.typing.is_on && !field.kind.is_secret)).then_some(field.number)
+        (field.leaves_accents || (self.typing.is_on() && !field.kind.is_secret)).then_some(field.number)
     }
 
     /// A key pressed in the field that `typing_field` names.
@@ -232,18 +281,29 @@ impl Comp {
         if self.typing.is_behind {
             self.typing_word_ends();
         }
-        let is_secret = self.text_field().is_some_and(|f| f.kind.is_secret);
-        let Some(method) = self.typing.method.as_mut().filter(|_| !self.typing.owes && !self.typing.is_behind && !is_secret) else {
+        let kind = self.text_field().map(|f| f.kind);
+        let may_ask = !self.typing.owes && !self.typing.is_behind && kind.is_some_and(|k| !k.is_secret);
+        let Some(asked_of) = self.typing.asked_of.as_mut().filter(|_| may_ask) else {
             return self.typing_writes(Put { is_typed: true, ..Put::default() }, Some(key), false);
         };
         self.typing.asked += 1;
         let number = self.typing.asked;
         self.typing.question = Some(key);
-        method.asks(&self.handle, number, key);
+        let asked = match asked_of {
+            AskedOf::Small(small) => {
+                small.asks(&self.handle, number, key);
+                Ok(())
+            }
+            AskedOf::Engine(engine) => engine.asks(number, key, kind.is_some_and(|k| k.is_sensitive)),
+        };
         self.typing.is_overdue = false;
         let clock = self.handle.insert_source(Timer::from_duration(ANSWERS_WITHIN), |_, _, state| {
             if !std::mem::replace(&mut state.typing.is_overdue, true) {
                 state.typing_word_ends();
+                return TimeoutAction::ToDuration(ENDED_AFTER - ANSWERS_WITHIN);
+            }
+            // One that still starts has a time of its own for that (engine.rs), and answers after it.
+            if state.typing.is_starting() {
                 return TimeoutAction::ToDuration(ENDED_AFTER - ANSWERS_WITHIN);
             }
             // (This source ends with its own answer.)
@@ -255,8 +315,11 @@ impl Comp {
             Ok(token) => self.typing.clock = Some(token),
             Err(e) => {
                 tracing::warn!("no timer for a typing method: {e}");
-                self.typing_ended("it can't be waited for");
+                return self.typing_ended("it can't be waited for");
             }
+        }
+        if let Err(why) = asked {
+            self.typing_ended(&why);
         }
     }
 
@@ -303,7 +366,8 @@ impl Comp {
         } else if is_change {
             self.typing.forgets();
         }
-        let is_done = if is_change { is_put && (is_taken || letter.is_some()) } else { is_taken };
+        let is_there = || self.text_field().is_some_and(|f| f.number == self.typing.field);
+        let is_done = if is_change { is_put && (is_taken || letter.is_some()) } else { is_taken && is_there() };
         // (A menu of the app may have taken the keyboard by itself, and gets the key. Another app does not:
         // the keyboard goes there by `give_keyboard`, which ends the word first.)
         if let Some(key) = key.filter(|_| !is_done) {
@@ -333,7 +397,7 @@ impl Comp {
     /// The method's program has ended, or is ended here for its silence.
     pub fn typing_ended(&mut self, why: &str) {
         // (Turned off meanwhile.)
-        if self.typing.method.take().is_none() {
+        if self.typing.asked_of.take().is_none() {
             return;
         }
         self.typing_clock_stops();
@@ -342,16 +406,20 @@ impl Comp {
         self.typing_goes_on();
         self.typing.owes = false;
         self.typing.lates = 0;
+        self.typing_starts_again(why);
+    }
+
+    /// The next start, unless too many have ended.
+    fn typing_starts_again(&mut self, why: &str) {
         let now = Instant::now();
         self.typing.ends.retain(|t| now.duration_since(*t) < ENDS_WITHIN);
         self.typing.ends.push(now);
         if self.typing.ends.len() >= ENDS {
             tracing::warn!("the typing method has ended {ENDS} times within {} s ({why}): it stays off", ENDS_WITHIN.as_secs());
-            return self.typing_turns(false);
+            return self.typing_turns(None);
         }
         tracing::warn!("the typing method has ended ({why}), and is started again");
-        self.typing.method = Some(Small::default());
-        self.typing.starts += 1;
+        self.typing_starts();
     }
 
     /// What waited is done, up to the next question.

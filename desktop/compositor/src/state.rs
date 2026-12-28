@@ -1942,7 +1942,7 @@ impl Comp {
                 dropped = Some(sym == keysyms::KEY_Escape);
                 KeyFate::Dropped
             } else if modifier == Some(false) && field.is_some() && !(held.ctrl || held.alt || held.logo) {
-                asked = Some(crate::typing::Key { code, sym: keysym.modified_sym(), time });
+                asked = Some(crate::typing::Key { code, sym: keysym.modified_sym(), time, is_shifted: held.shift, is_caps: held.caps_lock });
                 KeyFate::Typed
             } else {
                 if modifier == Some(false) {
@@ -2068,6 +2068,8 @@ impl Comp {
             self.take_out();
         }
         if let (Some(field), Some(key)) = (field, asked) {
+            // (Its repeat first: where the method can't be asked, what waited is done inside the second call,
+            // and this key's release may be in it.)
             self.key_repeat_start(code, Repeats::Typed(key));
             self.typing_key(field, key);
         }
