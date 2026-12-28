@@ -512,7 +512,7 @@ def run(work, built):
         check("lock.the-menu-by-a-held-button", bool(held and chosen) and bare() is not None, {"opened": bool(held), "ordered": orders()[n:]})
         # The networks near by that the computer has saved, after a press and no sooner. (One that needs a password is
         # not there, saved or not.)
-        def near(name, bars, network=None, **more):
+        def near_by(name, bars, network=None, **more):
             known = {"network": network} if network else {}
             return {"name": {"text": name, "bytes": base64.b64encode(name.encode()).decode()}, "security": "password", "bars": bars, **known, **more}
         def list_at(name=None):
@@ -524,7 +524,7 @@ def run(work, built):
                 looks.append(is_composed() and list_at(name))
                 return len(looks) > 1 and looks[-1] and looks[-1] == looks[-2]
             return looks[-1] if wait_for(look, 5, 0.2) else None
-        empty_list, known = rests_at(), [near("Home", 3, "7f3a90c2"), near("Den", 2, "a1")]
+        empty_list, known = rests_at(), [near_by("Home", 3, "7f3a90c2"), near_by("Den", 2, "a1")]
         networks.near = known
         joined("Home", 3)
         has_sign = comes(lambda b: b != plain)
@@ -535,7 +535,7 @@ def run(work, built):
         only_known = rests_at("networks-known")
         key(ESCAPE, ESCAPE)
         closed = wait_for(lambda: list_at() == empty_list, 5) and wait_for(lambda: networks.listening == 0, 5)
-        networks.near = [*known, near("Next Door", 3), near("Cafe", 2, security="open"), near("Work", 2, "c41d07be", wrong_password=True)]
+        networks.near = [*known, near_by("Next Door", 3), near_by("Cafe", 2, security="open"), near_by("Work", 2, "c41d07be", wrong_password=True)]
         key(TAB, ENTER)
         no_more = wait_for(lambda: is_composed() and list_at("networks-all") == only_known, 5)
         check("lock.the-saved-networks-after-a-press-alone", has_sign and too_soon == 0 and bool(listens) and only_known not in (None, empty_list) and bool(closed) and bool(no_more),
