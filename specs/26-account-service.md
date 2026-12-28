@@ -581,6 +581,25 @@ It says nothing of anyone's files or apps, or of who is signed in. With two acco
 
 All numbers below were read from the results files of the runs named (`stress-results.txt`, `results.json`), x86_64 under Secure Boot with throwaway test keys.
 
+**Full counts in 24 jobs (task T2270; accounts run 52209001053 on the images of base run 52198118399, the scripts of `base/full-counts`).** Every part passed at its full count, with fail conditions 1 to 5 and X counted 0 in every job; no job took more than 45 minutes. **The run itself is red:** in each of the 10 jobs that start their machine 40 times or more (`F`, `B-power`, `P-power`), the 40th start took 44 to 65 s against the limit of 30 s (`PT-<job>`), the console silent for 37 to 52 s before the firmware loaded; from the kernel's first line every start was within its limit, and no other start of the run was above 25 s. The full run 49717331294 had a start of 72 s in part F, before that limit existed. The cause is not established; the firmware tidying its full variable store would fit (an inference).
+
+| Part | Counts |
+| --- | --- |
+| A | 1000/1000 rounds, 3200 requests, 0 failed; probe 926,550 attempts, 0 in the window; by job: median password change 7.8 and 10.3 s, sign-in 2.2 and 3.1 s, sign-out 0.33 and 0.29 s (two accounts at once) |
+| B-power | 100/100 landed in 118 attempts (34 password changes, 24 sign-ins, 21 record changes, 21 sign-outs); recovery key 118/118 |
+| B-restart | 100/100 in 102; in-flight requests 78 completed, 22 refused because everyone was being signed out, 0 failed; recovery key 102/102 |
+| B-frontend | 100/100 in 107; recovery key 107/107 |
+| C | pass: 5 cases; 25/25 rounds with the partition's metadata full, none failed |
+| D | 200/200 pairs, 0 refused or failed |
+| E | 100/100 sign-outs with programs running in every one; device closed in at most 0.15 s, programs ended in at most 5.2 s |
+| F | 100/100 restarts (50 with the records emptied, 10 power cuts); 50/50 taken back in |
+| P-power | 300/300: at steps 1 to 6, 19 each, at step 7 and inside it 18 each, 150 at random moments; old password opened 207, new 93, both 0, neither 0, inconclusive 0; recovery key 300/300 |
+| P-kill | 350/350: at steps 1 to 7, 22 each, inside step 7 21, 175 at random moments; old 241, new 109, both 0, neither 0, inconclusive 0; recovery key 350/350 |
+
+Interrupted password changes: 752, as in run 49717331294. None left both passwords opening, none left neither, none at an exact point left the wrong one.
+
+**Why the jobs no longer ended (runs 49717331294 and 52191402074).** A power-cut attempt took 45 s on 2026-12-16 and 62 s on 2026-12-27, mostly because the test's driver had grown from 81 to 305 KB and is typed into the machine after every boot; it is sent gzipped since, which saves about 20 s a boot. Sign-in grew from 1.08 s to 1.50 to 1.81 s alone, which is the 12 passes of section 4 (task T1135); sign-out from 0.06 to 0.24 s, in the systemctl calls added since.
+
 **D155, stage 1 (then on branch `base/accounts-space`, base run 49994145169 on d08d644; short mode).** Every part and every judged test passed; the only non-pass line is O27, a record. The `verdict` job of that run failed on that record alone (its check accepted only `pass`; fixed in the next commit, as O22's was before). **Confirmed on the branch merged with `main`** (base run 50008574330 on 2a3d9f9, short mode in three jobs): every job and every verdict passed; Part C as above, except that this time the sign-in while the partition was full was refused (`NoDiskSpace`, 13 MiB free on the partition), then worked once space was freed; median sign-in 1.36 s, sign-out 0.15 s.
 
 | Part | Result |
