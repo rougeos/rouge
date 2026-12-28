@@ -5,7 +5,7 @@ import json
 import os
 import socket
 
-SECONDS = (6, 8)
+SECONDS = (1, 6)
 
 APP = "org.example.Mail"
 
@@ -126,9 +126,15 @@ def step(hc, renderer, target, work):
         hc.check(becomes({"mayShow": True}, question) == {"mayShow": True}, f"{renderer}: down takes it: {question()} (T1734)")
         press_on_question()
         say(question="answered", number="3")
-        logged(refused, 3)
+        read = logged(refused, 3)
+        unopened = opening()
+        # The person is in a window again, below the question's surface: an unasked window takes
+        # the keyboard from nobody only where nobody has it.
+        click(400, 390)
+        busy = next((w["id"] for w in windows() if w["focused"]), None)
         w = opens_with(stale)
-        hc.check(w and w["attention"] and not w["focused"], f"{renderer}: a token of a question that went down is as before: {w} (T1734)")
+        hc.check(read and unopened == [] and busy and w and w["attention"] and not w["focused"],
+                 f"{renderer}: a token of a question that went down is as before: {unopened} {busy} {w} (T1734)")
 
         token = start_token()
         say(question="up", number="4", app=APP, token=token)
