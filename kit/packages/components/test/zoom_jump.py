@@ -215,6 +215,21 @@ def measure(frame):
     return out, off, at
 
 
+def band(frame):
+    """How far past an edge the view's own place is, which two fingers that do not pinch scrolled
+    there: on its way there, content may show as much."""
+    if frame["pinched"]:
+        return [0.0, 0.0]
+    c, v = frame["content"], frame["view"]
+    natural = (900, 1200) if c[3] > c[2] else (1440, 960)
+    out = [0.0, 0.0]
+    for i in (0, 1):
+        size, at, port = natural[i] * frame["scale"], frame["at"][i], v[2 + i]
+        if size > port + 0.5:
+            out[i] = max(at, port - at - size, 0.0)
+    return out
+
+
 def judge(frames, is_at_rest=True):
     """The first frame that breaks the rule, or none; `frames[0]` is one at rest."""
     was = None
@@ -229,7 +244,7 @@ def judge(frames, is_at_rest=True):
                 # What the fingers, or the glide after them, scrolled in this frame.
                 is_theirs = frame["source"] in ("Direct", "Momentum")
                 went = abs(frame["offset"][i] - was_frame["offset"][i]) if is_theirs else 0.0
-                if out[i] > was_out[i] + went + EPS:
+                if out[i] > max(was_out[i] + went, band(frame)[i]) + EPS:
                     said = "more out"
                 elif out[i] > max(BAND, was_out[i]) + EPS:
                     said = "past the rubber band"

@@ -936,7 +936,12 @@ mod tests {
         fn frame(&mut self, pushed: [f32; 2]) {
             let (out, off) = self.measured();
             for i in 0..2 {
-                let is_more_out = out[i] > self.was.0[i] + pushed[i] + 1.5;
+                // Where two fingers that do not pinch scrolled the view past an edge, it may show
+                // as much on its way there.
+                let v = &self.view;
+                let (size, at) = (v.is.size[i] * v.scale(), v.at()[i]);
+                let band = if v.is_pinched() || size <= v.port[i] + 0.5 { 0.0 } else { at.max(v.port[i] - at - size) };
+                let is_more_out = out[i] > (self.was.0[i] + pushed[i]).max(band) + 1.5;
                 let is_away = matches!((off[i], self.was.1[i]), (Some(now), Some(was)) if now > was + pushed[i] + 1.5);
                 assert!(
                     !is_more_out && !is_away,
