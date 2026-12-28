@@ -57,6 +57,7 @@ mod login;
 mod mode;
 mod grabs;
 mod painter;
+mod questions;
 mod opening;
 mod password;
 mod pieces;

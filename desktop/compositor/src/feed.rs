@@ -187,6 +187,9 @@
 //!   and `{"motion":"reduced"}` or `{"motion":"full"}`, the person's choice as it
 //!   starts and at each change, which holds for all that the compositor moves, and
 //!   stays when the piece ends.
+//! - **The system's questions** (T1734, questions.rs): the piece whose file gives `questions`
+//!   has `"question":{"mayShow":true}` in its state line, and says what became of the one it
+//!   shows; the words are in questions.rs.
 //! - **Its limit**: a piece runs as the person's user, so another process of
 //!   the same user that can inspect it (ptrace, its descriptors under /proc)
 //!   could read the feed through it, as it could the piece's display
@@ -364,6 +367,8 @@ struct Conn {
     switcher: bool,
     /// Its file gives an `area`.
     area: bool,
+    /// Its file gives `questions`.
+    questions: bool,
     /// What it says is read; the line not yet whole.
     is_heard: bool,
     heard: Vec<u8>,
@@ -377,8 +382,8 @@ struct Conn {
 /// What a piece's state line holds beside the focus: Caps Lock (it has the
 /// keys), what keeps the screen on, how the launcher's panel stands, which apps
 /// come back, whether the screen can be locked, where the desktop's area ends,
-/// how each app is, what an end waits for, and the row of the open apps. Read by
-/// name: a field added does not move another's.
+/// how each app is, what an end waits for, the row of the open apps, and the system's
+/// questions. Read by name: a field added does not move another's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 struct Kind {
     keys: bool,
@@ -390,6 +395,7 @@ struct Kind {
     apps: bool,
     ends: bool,
     switcher: bool,
+    questions: bool,
 }
 
 impl Conn {
@@ -404,6 +410,7 @@ impl Conn {
             apps: self.apps,
             ends: self.ends,
             switcher: self.switcher,
+            questions: self.questions,
         }
     }
 
@@ -424,6 +431,7 @@ impl Conn {
                     Said::Lock(_) => self.may_lock,
                     Said::End(_) => self.ends,
                     Said::Area(_) | Said::Motion(_) | Said::Desktop(_) => self.area,
+                    Said::Question(_) => self.questions,
                 };
                 if said.iter().all(is_its) { Ok(said) } else { Err(NOT_KNOWN) }
             }
@@ -631,6 +639,8 @@ enum Said {
     Motion(MotionIs),
     /// Of the same: the desktop to be shown (desktops.rs).
     Desktop(crate::desktops::Say),
+    /// Of the piece that draws the system's questions (questions.rs).
+    Question(crate::questions::Say),
 }
 
 /// `{"motion":"reduced"}`, `{"motion":"full"}`: whether the person wants less of it.
@@ -811,15 +821,16 @@ impl Comp {
             apps: p.apps,
             ends: p.may_end,
             switcher: p.switcher.is_some(),
+            questions: p.questions.is_some(),
         };
-        let Kind { keys, awake, launcher, restores, may_lock, area, apps, ends, switcher } = kind;
+        let Kind { keys, awake, launcher, restores, may_lock, area, apps, ends, switcher, questions } = kind;
         if apps {
             self.launches_look();
         }
         let queue = Queue::new(self.feed_line(kind));
-        let conn = Conn { stream, queue, watch: None, generation, keys, awake, launcher, restores, may_lock, area, apps, ends, switcher, is_heard: false, heard: Vec::new(), is_current: false, unread_since: None };
+        let conn = Conn { stream, queue, watch: None, generation, keys, awake, launcher, restores, may_lock, area, apps, ends, switcher, questions, is_heard: false, heard: Vec::new(), is_current: false, unread_since: None };
         self.feed.conns.insert(i, conn);
-        if awake || launcher || restores || may_lock || area || apps || ends || switcher {
+        if awake || launcher || restores || may_lock || area || apps || ends || switcher || questions {
             self.feed_listen(i);
         }
         self.feed_flush(i);
@@ -869,6 +880,8 @@ impl Comp {
                         Said::Area(s) => self.edge_said(s),
                         Said::Desktop(s) => self.desktop_said(s),
                         Said::Motion(m) => self.motion_said(m.motion == Motion::Reduced),
+                        // In the order said, as an answer is judged by the last press.
+                        Said::Question(s) => self.question_said(i, s),
                     }
                 }
                 self.apps_said(apps);
@@ -906,6 +919,9 @@ impl Comp {
     /// (A key may be in hand here, `feed_is_open`, and the edge gives the keyboard
     /// away.)
     fn feed_unheard(&self, i: usize) {
+        if self.shell[i].questions.is_some() {
+            self.handle.insert_idle(|state| state.question_over());
+        }
         if self.shell[i].area.is_some() {
             self.handle.insert_idle(|state| state.edge_back(edge::Why::Surface));
         }
@@ -1004,7 +1020,7 @@ impl Comp {
         for s in said {
             match s {
                 Said::Awake(s) => awake.push(s),
-                Said::Launcher(_) | Said::Switcher(_) | Said::Area(_) | Said::Desktop(_) => {}
+                Said::Launcher(_) | Said::Switcher(_) | Said::Area(_) | Said::Desktop(_) | Said::Question(_) => {}
                 Said::Motion(m) => self.motion_said(m.motion == Motion::Reduced),
                 Said::Apps(s) => _ = apps.insert(s),
                 Said::Restore(s) => restore.push(s),
@@ -1166,7 +1182,8 @@ impl Comp {
     /// (edge.rs), or the screen is locked or open again, or another desktop is shown: the state of
     /// the piece that asks.
     pub fn feed_area(&mut self) {
-        if self.feed.conns.values().any(|c| c.area) {
+        self.question_look();
+        if self.feed.conns.values().any(|c| c.area || c.questions) {
             self.feed_update();
         }
     }
@@ -1365,7 +1382,7 @@ impl Comp {
 
     /// The state line of a piece of that kind.
     fn feed_line(&self, kind: Kind) -> String {
-        let Kind { keys, awake, launcher, restores, may_lock, area, apps, ends, switcher } = kind;
+        let Kind { keys, awake, launcher, restores, may_lock, area, apps, ends, switcher, questions } = kind;
         let mut v = match self.feed_focused() {
             Some(s) => serde_json::json!({"focus": {"app_id": app_told(s).unwrap_or_default(), "title": claims(s).1}}),
             None => serde_json::json!({"focus": null}),
@@ -1415,6 +1432,9 @@ impl Comp {
             // What lies beside the area shows nothing of the person's behind a lock.
             v["locked"] = self.lock.is_shut().into();
             v["desktops"] = self.desktops_told();
+        }
+        if questions {
+            v["question"] = self.question_told();
         }
         v.to_string()
     }
@@ -1552,7 +1572,7 @@ mod tests {
                 let (stream, theirs) = pair(true).unwrap();
                 UnixStream::from(theirs).write_all(&[b"{\"apps\":\"ask\"}\n", line].concat()).unwrap();
                 let queue = Queue::new(String::new());
-                let mut c = Conn { stream, queue, watch: None, generation: 0, keys: true, awake: true, apps: true, restores: true, may_lock, ends: true, launcher: true, switcher: true, area, is_heard: true, heard: Vec::new(), is_current: false, unread_since: None };
+                let mut c = Conn { stream, queue, watch: None, generation: 0, keys: true, awake: true, apps: true, restores: true, may_lock, ends: true, launcher: true, switcher: true, area, questions: true, is_heard: true, heard: Vec::new(), is_current: false, unread_since: None };
                 assert_eq!(c.hear().map(|said| said.len()), if is_its { Ok(2) } else { Err(NOT_KNOWN) });
             }
         }

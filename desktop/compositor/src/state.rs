@@ -389,6 +389,7 @@ pub struct Comp {
     pub edge: crate::edge::Edge,
     /// An app that opens, while nobody has the keyboard (opening.rs).
     pub opening: crate::opening::Opening,
+    pub questions: crate::questions::Questions,
     /// The core's speed asked for the thread that draws (speed.rs).
     pub speed: crate::speed::Speed,
     /// The held system key that repeats, and its timer.
@@ -672,6 +673,7 @@ impl Comp {
             lock_program: Default::default(),
             edge: Default::default(),
             opening: Default::default(),
+            questions: Default::default(),
             speed: Default::default(),
             key_repeat: None,
             switcher: Default::default(),
@@ -843,7 +845,9 @@ impl Comp {
                 layer_map_for_output(&self.screens[screen].output)
                     .layers_on(layer)
                     .rev()
-                    .find(|l| l.cached_state().keyboard_interactivity == KeyboardInteractivity::Exclusive && !self.edge.is_it(l.wl_surface()))
+                    .find(|l| {
+                        l.cached_state().keyboard_interactivity == KeyboardInteractivity::Exclusive && !self.edge.is_it(l.wl_surface()) && !self.is_unasked_question(l)
+                    })
                     .map(|l| l.wl_surface().clone())
             })
         })
@@ -1933,7 +1937,11 @@ impl Comp {
             if let Some(c) = to {
                 self.activation.presses.sent(c.clone(), serial.into());
                 self.activation.presses.went_down(c, number, now);
+                if let Some(focus) = kb.current_focus() {
+                    self.question_pressed(&focus);
+                }
             }
+            self.question_press_look();
             if !is_launcher {
                 self.opening_over("another press");
                 self.launcher_forget();
@@ -2149,6 +2157,7 @@ impl Comp {
             // it is (below): wherever this function returns before that, no
             // client has it and the tokens made before it are over.
             self.activation.presses.pressed(std::time::Instant::now(), crate::launched::step_now(), Stroke::Command);
+            self.question_press_look();
             self.launcher_forget();
         } else {
             self.buttons_down.retain(|b| *b != button);
@@ -2328,9 +2337,12 @@ impl Comp {
         // another client's when it ended a menu's grab. A release went to the
         // focus before it, which it may have ended.
         if pressed {
-            if let Some(c) = pointer.current_focus().and_then(|t| t.client()) {
+            if let Some(t) = pointer.current_focus()
+                && let Some(c) = t.client()
+            {
                 self.activation.presses.sent(c.id(), serial.into());
                 self.activation.presses.went_down(c.id(), button, std::time::Instant::now());
+                self.question_pressed(&t.0);
             }
         } else if let Some(c) = target.as_ref().and_then(|t| t.client()) {
             self.activation.presses.followed(&c.id(), serial.into());
@@ -2953,6 +2965,7 @@ impl CompositorHandler for Comp {
         crate::damage::bound(surface, &mut self.screens[screen].redrawn);
         let had_buffer = has_buffer(surface);
         smithay::backend::renderer::utils::on_commit_buffer_handler::<Self>(surface);
+        self.question_commit(surface, has_buffer(surface));
         self.cursor_commit(surface);
         self.drag_commit(surface);
         // (Sent only if it changed since the surface was last told.)

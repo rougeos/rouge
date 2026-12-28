@@ -231,6 +231,9 @@ pub struct ShellProc {
     /// The namespace of the layer surface of its that lies beside the desktop's
     /// area (`area` in its piece file, by the same rules): edge.rs, T1731.
     pub area: Option<String>,
+    /// The namespace of the layer surface of its that shows the system's
+    /// questions (questions.rs).
+    pub questions: Option<String>,
     /// The namespace of the layer surface of its that has the system menu
     /// (`menu` in its piece file): menu_key.rs, T2200.
     pub menu: Option<String>,
@@ -252,7 +255,7 @@ impl ShellProc {
 
     /// A piece from a folder: a program and its arguments, run with no shell.
     pub fn piece(name: String, d: crate::pieces::Decl) -> Self {
-        Self { launcher: d.launcher, switcher: d.switcher, area: d.area, menu: d.menu, may_end: d.ends, apps: d.apps, restores: d.restores, may_lock: d.may_lock, lock: d.lock, shows: d.shows && !d.lock, ..Self::with(name, Launch::Argv(d.argv), d.reserves, d.feed, d.keys, d.awake) }
+        Self { launcher: d.launcher, switcher: d.switcher, area: d.area, questions: d.questions, menu: d.menu, may_end: d.ends, apps: d.apps, restores: d.restores, may_lock: d.may_lock, lock: d.lock, shows: d.shows && !d.lock, ..Self::with(name, Launch::Argv(d.argv), d.reserves, d.feed, d.keys, d.awake) }
     }
 
     /// Its process runs now (not between two starts, not stopped).
@@ -293,6 +296,7 @@ impl ShellProc {
             launcher: None,
             switcher: None,
             area: None,
+            questions: None,
             menu: None,
             may_end: false,
             lock: false,
@@ -327,7 +331,7 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
     let feed = match state.shell[i].feed {
         true => {
             let p = &state.shell[i];
-            let (ours, theirs) = crate::feed::pair(p.awake || p.apps || p.restores || p.may_lock || p.may_end || p.launcher.is_some() || p.switcher.is_some() || p.area.is_some())?;
+            let (ours, theirs) = crate::feed::pair(p.awake || p.apps || p.restores || p.may_lock || p.may_end || p.launcher.is_some() || p.switcher.is_some() || p.area.is_some() || p.questions.is_some())?;
             Some((ours, above_stdio(theirs)?))
         }
         false => None,
