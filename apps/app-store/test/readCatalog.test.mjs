@@ -12,9 +12,14 @@ const { folder, controllers } = await bundleControllers("catalog-reader", `
   export { startFakeService } from "@rouge-kit/system/testing";
   export { CatalogChanged, readCatalog } from "./src/readCatalog.ts";
   export { readCatalogIcon } from "./src/useStoreIcons.ts";
+  export { iconShape } from "@rouge-kit/components/app-icons";
   export { resolveListings } from "./src/listings.ts";
 `);
-const { appsService, startFakeService, CatalogChanged, readCatalog, readCatalogIcon, resolveListings } = controllers;
+// In the native module's place: a picture is only named by what holds it.
+let released = 0;
+globalThis.__kitHost = { putPixels: () => ({ id: 1, release() { released++; } }) };
+
+const { appsService, iconShape, startFakeService, CatalogChanged, readCatalog, readCatalogIcon, resolveListings } = controllers;
 
 // This executable stands in only for the parser. Its open input carries generated
 // records, including cases impossible to exercise with the production binary.
@@ -339,7 +344,7 @@ test("Art asks for the declared size and keeps the decoder's dimensions and owne
       call.answer({ end: "done" });
     };
     let opened;
-    const image = { width: 37, height: 26, release: assert.fail };
+    const pixels = { width: 37, height: 26, rgba: new Uint8Array(37 * 26 * 4).fill(255) };
     const { signal } = new AbortController();
     const result = await readCatalogIcon(listing, variant, target, signal, async ({ file, ...options }) => {
       opened = file;
@@ -349,10 +354,12 @@ test("Art asks for the declared size and keeps the decoder's dimensions and owne
       assert.equal((await file.stat()).nlink, 0);
       await assert.rejects(file.write("x"), { code: "EBADF" });
       assert.deepEqual(await file.readFile(), opaque);
-      return { kind: "picture", image };
+      return { kind: "pixels", pixels };
     });
     assert.equal(opened.fd, -1);
-    assert.equal(result, image);
+    assert.deepEqual([result.width, result.height], [37, 26]);
+    // Looked at as every app's icon is, for the shape AppIcon draws it in (a wide one stays whole).
+    assert.equal(iconShape(result), "other");
   }
 });
 
@@ -376,16 +383,16 @@ test("a missing or provisional picture never reaches the decoder", async () => {
 
 test("a picture returned after cancellation is released before the read ends", async () => {
   const request = new AbortController();
-  let released = 0;
+  const before = released;
   answer = call => {
     call.progress({ picture });
     call.answer({ end: "done" });
   };
   await assert.rejects(readCatalogIcon(listing, listing.artwork[0], 64, request.signal, async () => {
     request.abort();
-    return { kind: "picture", image: { release() { released++; } } };
+    return { kind: "pixels", pixels: { width: 2, height: 2, rgba: new Uint8Array(16) } };
   }), { name: "AbortError" });
-  assert.equal(released, 1);
+  assert.equal(released, before + 1);
 });
 
 test("two Art calls keep their places until their decoders finish, even across views", { timeout: 5000 }, async () => {

@@ -1,11 +1,11 @@
 ---
 id: T1984
 title: Settings: a new recovery key, shown once and confirmed
-status: queued
+status: in-progress
 owner: t2424-accounts-reset
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T15:45Z
+updated: 2026-12-28T19:48Z
 parent: T1830
 ---
 
@@ -27,3 +27,12 @@ It begins when the base has stage 4, and after the owner has said who sees a new
 
 - 2026-12-28T15:45Z assigned: t2424-accounts-reset
 - 2026-12-28T15:45Z Next for the agent of T2424, right after it. Until this is on main, Settings has no button that ends in a new key.
+- 2026-12-28T16:16Z started
+- 2026-12-28T16:24Z Built on kit/t1984-recovery-key at 2b9df9d9d: native store, the key read by the native part, RecoveryKeyText, confirm refused until drawn, the wipes, a behaviour part with a stand-in (recovery-key), docs and change note. Node tests and types pass here. First hosted run gh-52336214603 (Rust tests, clippy, behaviour) is under way; nothing of the Rust or the window behaviour is checked yet.
+- 2026-12-28T17:24Z Fault round gh-52342261511 (7e1921448): whole part 15 PASS 0 FAIL; 15 faults put back, each seen red by the check it is for (confirm before drawn, each wipe, given up, reading without waiting, another window's frame, a key in an error, no call keyed, key passed to the app, forget that keeps, inspect). Copies measured after a drawn key leaves the tree or window: 2 to 5 stay in the renderer's memory; a key never drawn leaves none. For the 65th: kit/t1984-65 (my commits cherry-picked onto main over kit/t2424-65), head f52def018; landing job gh-52347079651 under way.
+- 2026-12-28T17:32Z Kit coordinator: both outside readings received, judged; one round of repairs and a second short reading. For the 66th build.
+- 2026-12-28T17:56Z Both readings received, judged. The second round is on kit/t1984-65; the full hosted run passed (467 unit tests, 108 behaviour checks). The run that puts faults back is still going.
+- 2026-12-28T18:09Z Third round is pushed on kit/t1984-65 (04d573408). The Node tests of the system, react and components packages pass with no type errors. The hosted run and the run that puts faults back are going.
+- 2026-12-28T18:19Z Third round passed the hosted run: 468 unit tests, 110 behaviour checks, none failing. The faults put back were each caught where a check can catch them. Head 04d573408 on kit/t1984-65.
+- 2026-12-28T18:20Z Both outside readings and two rounds after them are done; accepted for the 66th. Without a check, and staying so: a read that cannot be given a second handle, and no thread to read on.
+- 2026-12-28T19:48Z Head for the 66th is 56a8a8274 on kit/t1984-65, with the 65th's joint tree merged. 495 unit tests and 111 behaviour checks pass on it; clippy is clean but for a lint that is not this task's.

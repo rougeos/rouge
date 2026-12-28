@@ -5,7 +5,7 @@ status: in-progress
 owner: t2301-status-icons
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T15:58Z
+updated: 2026-12-28T19:56Z
 ---
 
 ## Goal
@@ -66,3 +66,87 @@ It belongs to the rule that no app runs in the background unseen (D85), and to t
 - 2026-12-28T15:58Z Piece 1 is accepted by the coordinator. The icons go into the bar with the bar's own rows alone; two changes asked for and made (330047caf, 71f4596b9).
   - An app with a window on the screen has Force Quit in the place of Quit, read as the menu opens and again at the press; one that goes on is said to in the heading.
   - A check of the running bar, with stand-ins for the apps and the service manager: 13 lines, 6 faults. Not run yet.
+- 2026-12-28T16:37Z The icons are in the bar with Open and Quit: ready to be joined at d64b5e262.
+  - In the running desktop under our compositor: 13 passed, 0 failed, and 7 faults each seen red (gh-52335519455). Types, 25 tests and 9 canvas entries (gh-52338059418).
+  - Not proven: x86_64, and the image, with a real app from the store and the real service manager.
+  - Still to come: the app's own menu rows (T741's reader), registrations kept over a restart, the rule of T486.
+- 2026-12-28T16:38Z The plan of piece 4 is with the coordinator, with four questions; nothing of it is built.
+  - First, a gap of piece 2: with more than eight icons the others are in nobody's sight. An item with their number takes the first place; picking an app in its menu brings its icon into the bar.
+  - Then icons kept over a restart of the desktop, as hints that are looked up again.
+  - Then the rule: a start in a sandbox that had a window and has neither a window nor an icon for 10 s is asked to stop. Never while the compositor, the service manager or the icons are unknown.
+  - To be seen on the image before it is switched on: the windows of an X11 app are told as that app's (T919).
+- 2026-12-28T16:39Z Kit coordinator: the icons in the bar are read and accepted, and joined to the 64th build. Next: the plan for what is kept over a restart.
+- 2026-12-28T16:40Z The bar's part is read by the coordinator and joined to the 64th's tree (d64b5e262). The plan of piece 4 is agreed:
+  - The item for the icons with no place comes first (written, e580c0329; its check is running).
+  - An app that never had a window is left alone: that is Q200, the owner's.
+  - An app is asked to stop, and killed 30 s after that; a window or an icon that comes in between does not call it back. One with unfinished work is waited for, however long.
+  - At first a line in the log stands in place of the end. The end itself lands only after a trial on the image that the coordinator and I have both read.
+  - For the trial: the longest time an app is without a window between two of its own, before 10 s is kept; and an app that plays sound with its window closed, which this ends.
+  - A window that is minimized, hidden or on another desktop is a window. A plain test for each.
+  - What is kept over a restart: 32 lines at most, readable by the person's account alone, and a line that is too long is dropped.
+- 2026-12-28T16:54Z Written on the branch, each in a check now and not proven yet:
+  - The icons with no place: an item that says how many, whose menu brings one in (e580c0329). Two runs of its check ended before anything was checked, through mistakes of mine (a translation, a build); the third runs.
+  - The icons are kept over a restart of the desktop, in their order, and the helper says when they are whole (2403adf2c to d-head).
+  - The compositor tells since when a window of an app waits to be shown. Without that, an app that closes its login window while the next one loads would count as one with no window.
+  - The rule of T486, for the trial: the desktop's program writes in its log which app it would end, and ends none (945f5fdff).
+  - Found on the way and repaired: a value that is served on demand could be an old one at the next watch (95d08244a).
+- 2026-12-28T17:07Z The item for the icons with no place is proven on aarch64 (57a7ebbeb, gh-52341580083): app-icons 14 passed, 0 failed, the types clean, four faults put in and each caught. Its pictures are looked at.
+  - (In the entry before this one, the commits of the kept icons are 2403adf2c to 57a7ebbeb.)
+  - The kept icons: six of seven faults caught in gh-52341306318, but my check then stopped halfway by a mistake of its own. Repaired (82862d254), and it runs again whole.
+- 2026-12-28T17:16Z The kept icons are proven on aarch64 (82862d254, gh-52342845207): clippy, 165 unit tests, 70 lines of the check, nine faults each caught. The prompt for both outside readers is with the coordinator.
+  - The trial of T486 is green in its clean runs (gh-52341332503). Two of its seven faults were not caught, so two of the checks proved nothing; repaired in 77c3e7023, and running.
+- 2026-12-28T17:17Z On main with the 64th build (642944739). Icons of apps from the store, with Open and Quit. Left: the app's own menu, a ninth icon, and the trial with real apps on an image.
+- 2026-12-28T17:24Z The first part is on main with the 64th (642944739). The branch has main merged (855390efb), for the 65th.
+  - Main's helper now tells each unit's name, so a sandbox's start is known by that, and my own change in the helper is gone.
+  - A job runs on the merged head: every clean run, the menu bar's own parts and the canvas's pictures.
+- 2026-12-28T17:31Z Kit coordinator: both outside readings of the kept icons received, judged; one round of repairs, for the 66th build. The icons with no place in the bar go by themselves, for the 65th.
+- 2026-12-28T17:35Z Both outside readings of the kept icons are received and judged; one round of repairs follows, for the 66th.
+  - The icons with no place go alone into the 65th: kit/t2301-ninth, 752360916, made from main. Its check runs.
+  - The trial of T486 comes with the 66th. All seven of its faults are seen red now; an app whose window is minimized is added to its check.
+- 2026-12-28T17:48Z For the 65th: kit/t2301-ninth, 752360916, is green (gh-52348980623): app-icons 14, the bar's part 67, 66 canvas entries, no failure; four faults each caught.
+  - For the 66th: the repairs of the kept icons are written and run on the private machine.
+- 2026-12-28T18:05Z The one round of repairs of the kept icons is written (7ab3251f4 to ddc59e89e). On the private machine: clippy, 176 unit tests, six unit faults each caught, and every new check red with the helper as it was before.
+  - Three clean rounds of the final head run now, and the whole check of the branch beside them.
+  - In the menu of the icons with no place, a row has the icon's own title after its app's name (5402336de).
+- 2026-12-28T18:33Z Ready to be joined for the 66th: kit/t2301-status-icons at ac3dee0c7, told to the coordinator.
+  - It has the one round on the kept icons, the icon's own title in the menu of those with no place, and the trial of T486, which only writes log lines.
+  - Job gh-52355467965: clippy, 176 unit tests, types, 595 package tests, status_icons.py 84/0, app_states 42/0, apps-left 8/0, app-icons 15/0, menubar 67/0, system-menu-key 12/0, sound-menu 12/0, 66 canvas entries with 0 failed.
+  - The end itself waits on kit/t2301-let-go (358ce0e4b, gh-52355488495: left 6/0, app-icons 15/0) until the trial on the image is read.
+  - Not run: x86_64, and the image with real apps. Still to come: the app's own rows, once T741's reader is in the helper.
+- 2026-12-28T18:35Z The coordinator has accepted ac3dee0c7 for the 66th. Once the 65th is on main: main merged once, and the checks again on the merged head, before heads close at 03:00Z.
+  - Meanwhile, with T741: what an icon's menu needs of its reader, for the app's own rows. A draft is sent; nothing is built before both are on main.
+- 2026-12-28T18:37Z The app's own rows in its icon's menu (T2301 with T741): agreed between t741-commands and t2301-status-icons. Nothing is built before the reader is on main.
+  - HOW IT IS USED
+  - One icon's menu is open at a time, and nothing is read before the person opens it.
+  - It is read from the icon's own connection (:1.x), at the path its `Menu` property has then, over a second bus connection that has no name and answers nobody.
+  - It is dropped as the menu closes, as the icon goes, or as it is registered anew.
+  - A press is sent once, and only for the opening it was made in.
+  - T741: one commit of its own, after the registrar and the export; both outside readers see that form only
+  - 1. menu.rs and reader.rs move to kit/system/helper/src/menus/.
+  - 2. A menu can begin with its top as the one that opens: AboutToShow(0), `opened`, GetLayout(0) with all levels, `closed` at the end.
+  - 3. The lines go to a function that the caller gives.
+  - 4. The stand-in's menu object is a library.
+  - 5. Later, with its build order 7: our menu component says that a submenu opens. Until then I use Ask::All where one came empty.
+  - I hear of the commit before the readers get it, to say what is missing.
+  - T2301, once that is on main
+  - 6. The `Menu` property, the second connection, the source `statusIcons.menu` with open, close and press.
+  - 7. The type of a row in `@rouge-kit/system`: id, title, isSeparator, isDisabled, mark (checkmark or radio), isMarked, shortcut, isMenu, items.
+  - 8. The function from rows to our menu's entries in `@rouge-kit/components`, not in system as I first said: components depends on system. The bar and the launcher use both.
+  - 9. In 8 a shortcut's key names become our notation, and one that the notation does not know is left out. `parseStroke` throws on it, and a menu formats its shortcuts as it is drawn, so an app could end the bar otherwise. It gets a check of its own.
+  - Not settled: a radio mark is drawn as a check, since our menus have no other.
+- 2026-12-28T18:39Z The page on the app's own rows is agreed by the coordinator as written.
+  - A radio mark is drawn as a check; no new mark in our menus without a design.
+  - The check of the shortcuts has a key name that the notation does not know, and an empty one: the row stays, without its shortcut.
+  - The order: T741's registrar, its export, then the reader's move. If the move has not been to both outside readers by 02:00Z it is for the 67th, and this task's side comes after it.
+- 2026-12-28T19:04Z Read T741's move of the menu reader into the helper (kit/t741-menu-reader, 49b468055) for the app's own rows. The form fits; two small changes are asked for by message, before the outside readings.
+- 2026-12-28T19:05Z For the app's own rows: how much of a menu goes to the bar.
+  - 60 rows of a menu and 300 in all, the outer menus first, cut in the helper before the line is sent, and at most ten lines a second. The shell passes over a line of more than 1,048,576 characters, and a menu within the reader's bounds can be longer than that.
+  - Measured with plain Node on an Apple M5: 300 rows are read and made into entries in 0.05 ms, 2,000 in 0.8 ms at the most. Drawing them is not measured yet.
+  - T741 changes three things in its reader with the points of the outside readings: a function that can hold something, reads that end with the menu, and 250 ms between two readings of an open menu.
+- 2026-12-28T19:05Z Correction to the entry before: 0.8 ms is the median for the longest line of 2,000 rows; its 99th percentile is 1.9 ms.
+- 2026-12-28T19:14Z In the test and development images since c679471ad (run 52346729081). No test of the base covers the icons yet: they are looked at on a real computer with an app from the store.
+- 2026-12-28T19:16Z Settled with T741 for the app's own rows: a submenu that an app fills only as it opens is asked for once in an opening, after the first rows have come.
+- 2026-12-28T19:35Z The 65th's joint branch (1c167502b) is merged into kit/t2301-status-icons: fa32205f73. The whole check runs on it (gh-52369916502), with the bar's new arrow-key part.
+  - Here: types, translations, and the tests of the bar, the desktop's program and its feed pass. Five of packages/system fail in this worktree alone, where the password module is there twice; the job decides on those.
+- 2026-12-28T19:45Z Agreed with T741: it writes the shared type of a menu's row and its reading in @rouge-kit/system now, for the launcher; this task uses them. The function from rows to our menu's entries stays here.
+- 2026-12-28T19:56Z On main with the 65th build (3d698d72c). The icons with no place are in a menu of their own. Left: icons kept over a restart, the app's own menu, a trial with real apps on an image.

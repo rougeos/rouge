@@ -32,7 +32,7 @@ export const useIconsAhead = controller(function useIconsAhead(apps: readonly La
     }
     let stopReading = () => {};
     const read = () => {
-      stopReading = readAppIconsAhead(apps.flatMap(({ icon }) => icon ?? []), ICON_SIZE, scale);
+      stopReading = readAppIconsAhead("launcher", apps.flatMap(({ icon }) => icon ?? []), ICON_SIZE, scale);
     };
     const { now, stop } = watchLauncher(event => {
       clearTimeout(first);

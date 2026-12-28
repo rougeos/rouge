@@ -5,7 +5,7 @@ status: in-progress
 owner: t2299-microphone
 area: os
 created: 2026-12-28
-updated: 2026-12-28T14:37Z
+updated: 2026-12-28T18:46Z
 parent: T1733
 ---
 
@@ -140,3 +140,20 @@ First a trial, since two things are only read and not tried: what well-known app
   - Next: the rest of the set, the older sound server, real apps, the image test, the services' tests.
 - 2026-12-28T14:37Z On the sound server's next version all of the lab's sets that have run are green: links, the main set, what happens when a service fails, and one device that plays and records.
   - The questions' service passes its 48 tests and rouge-answers its 30. In the queue: today's sound server, real apps, the image test's own code, the apps' service.
+- 2026-12-28T15:38Z The rule and its test are ready to be read; nothing is pushed.
+  - Real apps found a fault in my own repairs: Firefox ended its recording at the yes, because the silent microphone went from its list. Now a connection that had it keeps it with the yes, and loses it with a no. A new connection never sees it.
+  - Firefox and the GNOME recorder then go on in the same recording, as Chromium and Mumble did before.
+  - The test is G39 now (G34 is taken). Two new rows hold that case; each was red with a rule made wrong on purpose.
+  - The rule needs the desktop's dialog, which listens only where the image asks at a first start. So that switch goes in first (T1733). G39 is red on an image without it.
+  - On the way: the integrity script still wanted 19 rows of this test, which has 31. It would have been red in the image, whatever the rule did.
+- 2026-12-28T15:56Z The final state is checked, and the coordinator has the range to read.
+  - On the sound server's next version and on today's: all 31 rows of G39's own code in the lab, and the sets for failures and for one device that plays and records.
+  - rouge-apps: 142 tests pass. check-sources: 36 passed, 0 failed, 3 need Linux.
+  - Not run yet: G39 in an image. That is the full run after the first-start switch is on main.
+- 2026-12-28T15:57Z The three commits are read whole and approved. One outside reading of the rule and its small plugin is being prepared; then one full run, once the first-start question is switched on.
+- 2026-12-28T16:03Z The text for one more outside reading of the rule and its plugin is ready; the coordinator starts it.
+  - The page now also says what has to stay true of the sound server.
+  - check-sources on the newest commit: 36 passed, 0 failed, 3 need Linux.
+- 2026-12-28T16:17Z A second outside reading is in, its points are being repaired.
+- 2026-12-28T17:59Z The points of the second outside reading are being repaired: of ten, nine are repaired, each with a test, and one is a sentence in the page. The last trials on the build machine are running.
+- 2026-12-28T18:46Z The review points are repaired and the change is read. The joint branch with tonight's test repairs is merged into the work branch, on the machine only; check-sources: 37 passed, 0 failed. The last trials run before the test in the image.

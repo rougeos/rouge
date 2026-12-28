@@ -1,4 +1,3 @@
-import { trees, bird, notebookText, languages, earth, libraryBig, school, graduationCap, flaskConical, audioLines, mic, drum, piano, cassetteTape, guitar, audioWaveform, listMusic, slidersVertical, brush, camera, headphones, listTodo, bookOpen, gamepad2, codeXml, wrench, penTool, film, music, notebook, leaf, puzzle, terminal, compass, palette, aperture, radio, calendar, telescope, dice5, code, clock, folder } from "@rouge-kit/icons";
 // Local, original artwork for the generated catalog. No remote images or fonts.
 const encoder = new TextEncoder();
 const art = (w: number, h: number, body: string) => ({ bytes: encoder.encode(
@@ -52,36 +51,6 @@ export const ORBIT = art(1000, 300, `
 <path d="M0 268L301 250L494 277L591 266L683 288L748 267L818 259L891 225L917 231L1000 193V300H0Z" fill="#462d6a"/>
 <path d="M0 228L312 234L400 223L547 270L745 299L902 257L1000 243V300H0Z" fill="#18183f"/>
 <rect width="1000" height="300" fill="url(#shade)"/>`);
-
-const stamps = [
-  ["#242055","#603ab9",'<circle cx="52" cy="50" r="26" fill="#ff897c"/><path d="M53 25A26 26 0 0 1 75 61L38 29Z" fill="#ffd0a1"/><ellipse cx="52" cy="51" rx="44" ry="10" transform="rotate(-22 52 51)" stroke-width="4" stroke="#fff2c8" fill="none"/>'],
-  ["#ffcb61","#f34346",'<path d="M23 76L26 56L67 15Q70 12 75 17L84 26Q87 29 82 34L43 73Z" fill="white"/><path d="M23 76L26 56L43 73Z" fill="#603463"/><path d="M29 52L49 68M37 44L57 60" stroke="#fec87c" stroke-width="3"/><path d="M18 83Q41 96 80 72" stroke="#7b2852" stroke-width="5" fill="none" stroke-linecap="round"/>'],
-  ["#2b2441","#0c0b21",'<g fill="#eabaef">'+[22,38,61,43,72,50,26].map((n,i)=>`<rect x="${16+10*i}" y="${50-n/2}" width="7" height="${n}" rx="3.5" fill="${["#ff8661","#ff5989","#ed47c4","#bd6ff7","#9b83ff","#7aafff","#69dfff"][i]}"/>`).join("")+'</g>'],
-  ["#68e6d4","#0983b1",'<path d="M20 26Q20 20 26 20H75Q81 20 81 26V76Q81 82 75 82H26Q20 82 20 76Z" fill="#fff"/><path d="M34 51L46 63L69 38" stroke="#0d967b" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" fill="none"/>'],
-  ["#8ac0ff","#6057e9",'<g transform="translate(50 50)">'+Array.from({length:6},(_,i)=>`<path d="M-13 -35Q-2-39 14-35L30-14H-2Z" transform="rotate(${i*60})" fill="${["#ffdc67","#ff9c44","#ff5a70","#f2a8ff","#b1faff","#55e3cb"][i]}"/>`).join("")+'<circle r="13" fill="#242763"/></g>'],
-  ["#7195ff","#1950b9",'<path fill="#def7ff" d="M14 68L75 13L64 52L86 65L37 83Z"/><path fill="#70dbfb" d="M14 68L64 52L37 83Z"/><path fill="white" d="M14 68L48 26L75 13Z"/>'],
-  ["#dd90ff","#8a34c9",'<path fill="white" d="M22 18L78 49L22 81Z"/><circle cx="69" cy="70" r="15" fill="#ffb557"/>'],
-  ["#58c578","#14695d",'<circle cx="70" cy="30" r="11" fill="#ffe597"/><path fill="#dafff5" d="M8 81L36 25L55 61L70 43L92 81Z"/><path fill="#7ae3b8" d="M30 81L70 43L92 81Z"/>'],
-  ["#354567","#0a1027",'<path stroke="#acffe1" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" fill="none" d="M21 31L42 49L21 67M51 68H75"/>'],
-  ["#ffea93","#fb9154",'<g transform="rotate(12 50 50)"><rect x="22" y="15" width="56" height="70" rx="7" fill="#fffcde"/><path d="M32 36H68M32 48H68M32 60H53" stroke-width="4" stroke-linecap="round" stroke="#bb6944"/></g>'],
-];
-
-const marks = [brush, camera, headphones, listTodo, bookOpen, gamepad2, codeXml, wrench, penTool, film, music, notebook, leaf, puzzle, terminal, compass, palette, aperture, radio, calendar, telescope, dice5, code, clock];
-const education = [trees, bird, notebookText, languages, earth, libraryBig, telescope, school, graduationCap, flaskConical];
-const instruments = [audioLines, mic, drum, piano, cassetteTape, radio, guitar, audioWaveform, listMusic, slidersVertical, music, headphones];
-const glyph = (path: string) => `<path transform="translate(21 21) scale(2.42)" d="${path}" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`;
-stamps.push(["#59c6ff","#176fc3",glyph(folder.o)]);
-for (let i = 0; i < 96; i++) {
-  const [from,to] = stamps[(i * 7 + Math.floor(i/8)) % 10];
-  const shape = i % 3 === 0 ? '<circle cx="50" cy="50" r="43" fill="#061837" opacity=".17"/>' : '<path fill="#061837" opacity=".16" d="M0 75L100 24V100H0Z"/>';
-  const variant = Math.floor(i / 8);
-  const mark = i % 8 === 4 ? education[variant % education.length] : i % 8 === 2 ? instruments[variant] : marks[i % 24];
-  stamps.push([from, to, shape + glyph(mark.o)]);
-}
-
-export const ICONS = stamps.map(([a,b,body])=>art(100,100,`
-<defs><linearGradient id="bg" x1=".3" x2=".7" y2="1"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs>
-<rect width="100" height="100" fill="url(#bg)"/>${body}`));
 
 export const COVERS = [
  art(400,160,`<rect width="400" height="160" fill="#ffe9be"/><g transform="rotate(-27 210 80)">${["#ea503e","#ffac2d","#269784","#194566"].map((c,i)=>`<rect x="${32+i*81}" y="-20" width="75" height="216" rx="38" fill="${c}"/>`).join("")}</g><circle cx="280" cy="60" r="37" fill="#ffeed0"/><path d="M0 107 Q129 50 203 114T400 54" fill="none" stroke="white" stroke-width="8"/>`),

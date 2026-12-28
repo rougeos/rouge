@@ -1,11 +1,11 @@
 ---
 id: T2396
 title: launcher.right-at-another-scale is red with the dock: the check takes the frame before the panel
-status: in-progress
+status: done
 owner: t061-frost
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T15:48Z
+updated: 2026-12-28T17:17Z
 ---
 
 ## Goal
@@ -31,9 +31,9 @@ What stays open, and is not this line's cause:
 ## Done when
 
 - [x] The cause is named, with a measurement that shows it
-- [ ] The compositor says which of the panel's frames a picture is, with a check of its own that is red without it
-- [ ] The check takes the first frame that has the panel, and is red with the old fault of T1185 put back
-- [ ] launcher.right-at-another-scale is green with the dock, 6 runs of 6
+- [x] The compositor says which of the panel's frames a picture is, with a check of its own that is red without it
+- [x] The check takes the first frame that has the panel, and is red with the old fault of T1185 put back
+- [x] launcher.right-at-another-scale is green with the dock, 6 runs of 6
 
 ## Log
 
@@ -77,3 +77,18 @@ What stays open, and is not this line's cause:
 - 2026-12-28T15:48Z The cause is found, and it is the check: it takes the frame before the panel. The goal is written anew.
   - Repaired on kit/t2396-first-picture (34b8d9578, on the 63rd's content 8f2aa4d65); 93332cad6 on it takes out the tooltip's isSilent (T780).
   - Under way: gh-52329627398 (compositor), gh-52329639898 (its faults), gh-52329651953 (the launcher's check six times, T1185's fault, and what draws).
+- 2026-12-28T16:08Z checked: The compositor says which of the panel's frames a picture is, with a check of its own that is red without it
+- 2026-12-28T16:09Z checked: The check takes the first frame that has the panel, and is red with the old fault of T1185 put back
+- 2026-12-28T16:09Z checked: launcher.right-at-another-scale is green with the dock, 6 runs of 6
+- 2026-12-28T16:09Z Proven, and with the coordinator for the 64th: kit/t2396-first-picture 93332cad6.
+  - 6 runs of 6 green with the dock, every judged picture the panel's frame 1 (gh-52329651953).
+  - What drew: the dock says "Broken is opening" for 10 s, 30 frames each half second; the picture right after the key is then one to three frames early. With nothing drawing it is the panel's first, 9 of 9.
+  - T1185's old fault put back turns the line red.
+  - Compositor 324 passed, 0 failed, 561 unit tests, clippy (gh-52329627398); two faults of the new number seen (gh-52329639898).
+- 2026-12-28T16:09Z Kit coordinator: read and in the 64th's tree.
+- 2026-12-28T16:33Z Also on x86_64: 3 runs of 3 green with 39 passed each, and T1185's old fault seen (gh-52333492389).
+- 2026-12-28T17:17Z done
+
+## Result
+
+On main with the 64th build (642944739). The launcher's check at another scale waits for the panel, and was green 6 of 6 with the dock.

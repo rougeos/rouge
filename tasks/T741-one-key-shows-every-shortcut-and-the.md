@@ -5,7 +5,7 @@ status: in-progress
 owner: t741-commands
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T15:54Z
+updated: 2026-12-28T19:56Z
 blocked: waiting for the owner's answer
 waiting: the owner
 preview: canvas kit/t741-round-2: Launcher: an app's commands
@@ -264,3 +264,41 @@ Lean: 1
 - 2026-12-28T15:33Z Both outside readings of rouge-menus and of the compositor's part are received and judged. One round of repairs, each with a check that is seen red, before it lands.
 - 2026-12-28T15:54Z The compositor's part and rouge-menus after both outside readings, which were received and judged: the repairs are written, and the design page and the README say what is new.
   - rouge-menus builds, its 14 unit tests and clippy pass; the cases against stand-in apps are running, then a fault for each. Heads so far: kit/t741-appmenu-63 at 2fe7f258f, kit/t741-rouge-menus at 3e71909c7.
+- 2026-12-28T16:24Z The round of repairs after both readings is on two branches made anew from main: kit/t741-appmenu-65 (043a905e1, the compositor) and kit/t741-rouge-menus-65 (4b64bda3a, the helper with the page).
+  - Compositor: 562 unit tests and clippy (gh-52331860507); the two steps on both renderers and nine faults, each caught (gh-52331860526, gh-52331860585, gh-52333837651).
+  - Helper: 14 unit tests, clippy, 66 cases (gh-52333854812); the whole check of kit/system twice on the commit before (gh-52331973353, 714 passed each time). Two fault lists are still running.
+  - The framework's part, build order 5, has its first draft on kit/t741-menu-export: what a menu says and what changed in it is checked with twelve faults (gh-52334217074).
+- 2026-12-28T16:38Z The repairs after the two readings are done and with the coordinator: kit/t741-appmenu-65 (043a905e1) and kit/t741-rouge-menus-65 (4b64bda3a), for the 65th build at the earliest.
+  - Compositor: 562 unit tests, its two steps on both renderers, nine faults each caught. Helper: 66 cases, 14 unit tests, 48 faults each caught. All on arm64.
+  - The framework's export (build order 5) is written on kit/t741-menu-export: clippy and unit tests pass, its fault lists run now. A trial of the whole path with Qt, Electron and our own app runs beside it.
+- 2026-12-28T16:45Z Kit coordinator: the compositor's half of the app menus is accepted for the 65th build. The reader of the menus: both readings received, judged; it is made simpler first, for the 66th.
+- 2026-12-28T17:22Z Both outside readings of the registrar were received and judged. It is written anew on kit/t741-rouge-menus-66: one task that takes one message at a time, on a connection of its own; for the 66th build at the earliest.
+  - The compositor's half (kit/t741-appmenu-65) joins the 65th build.
+  - The framework's export: clippy and all unit tests pass, and 15 faults put in were each caught by its check. One claim that no fault could turn red was taken out of the check.
+  - The whole path was tried once with real apps on arm64 (Qt 6, Qt 5, Electron, ours): the menus of the window in front in 1 to 2 ms, and an item that is chosen runs 10 to 40 ms later. Electron with two windows shows none, as designed.
+- 2026-12-28T18:15Z The registrar and the framework's export are both with the two outside readers. Their checks pass on arm64 (kit/system whole, twice), and every fault put into them is caught: 26 in the registrar and the desk, 15 in the export.
+  - Measured under load: the menu in front and other programs stay quick.
+  - Next: what the readings find, then both on top of the 65th, a commit each, for the 66th. Not run yet: x86_64, and a whole run of the export.
+- 2026-12-28T18:28Z Both rounds are written and on their branches.
+  - The registrar: a connection whose program the bus does not say has its place, and is asked for again.
+  - The menus of our own apps: told what is new since they were read, and no window waits for the bus.
+  - Both checks passed on x86_64 before that. The cases and faults of the rounds run now.
+- 2026-12-28T19:03Z The registrar's round is done and accepted by the coordinator (kit/t741-registrar-66 at f13f6fb1d).
+  - The whole check of the system helper passed twice (731 lines), and each of its 32 faults was caught.
+  - It lands as one commit once the 65th build is on main.
+  - The reader of one menu is moved into the helper's library, on a branch of its own, so that an icon's menu is read by it too (with T2301).
+  - The menus of our own apps: repaired, the last faults run.
+- 2026-12-28T19:13Z The export of our apps' menus: its round is written and checked (kit/t741-menu-export at 4d18e45af), and reported to the coordinator.
+  - The check has 22 lines, one of them new for an app in a sandbox, which gets nothing.
+  - 24 faults were caught. A whole run follows on the landing commit.
+- 2026-12-28T19:15Z Both outside readings of the menu reader are in and judged; five repairs go to its author. The export of an app's menus is read and accepted, for the 66th.
+- 2026-12-28T19:26Z The reader of one menu: both outside readings were received and judged, and the coordinator's five points are written (kit/t741-menu-reader).
+  - What an app is told of a menu is now sent to its end, whatever the person does meanwhile.
+  - A menu that cannot be read is tried again after the pauses only.
+  - Its cases and their faults run.
+- 2026-12-28T19:41Z The reader of the apps' menus is read again after its repairs and accepted for the 66th build, with the registrar and our apps' export. Next: the launcher finds the front app's commands, for our own apps first, by the design the owner approved on 2026-12-27.
+- 2026-12-28T19:52Z The three commits for the 66th are on kit/t741-menus-66 (a70224aed), cut from the 65th's joint branch: the registrar, the export, the reader's move. Read by kit-coordinator, no further reading.
+  - kit/system whole, twice each: arm64 854 PASS, x86_64 854 PASS, 0 FAIL, 0 UNJUDGED (gh-52370958086, gh-52370956784); clippy and unit tests clean (gh-52370957137); the seventeenth fault is caught (gh-52370958103).
+  - Still running: the export's parts on arm64 and x86_64. Then one whole kit run with x86_64.
+  - Build order 6 has begun on kit/t741-launcher-commands: the launcher finds the commands of the app in front, for our own apps.
+- 2026-12-28T19:56Z On main with the 65th build (3d698d72c). The compositor's half: which program a window's menus belong to. Left: the reader of the apps' menus, for the 66th.

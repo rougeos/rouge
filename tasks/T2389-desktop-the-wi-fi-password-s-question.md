@@ -5,7 +5,7 @@ status: done
 owner: t2389-question-stays
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T16:00Z
+updated: 2026-12-28T19:56Z
 parent: T1897
 ---
 
@@ -74,6 +74,10 @@ The field is on main since the 57th build, so the next image for the test PC has
   - Still open: job gh-52331175705, for the commit that puts one check in its right order (6e1482183); it goes into the 64th by itself.
 - 2026-12-28T15:59Z Kit coordinator: on main with the 63rd build (0076a2596). Whole runs of kit and of the compositor green on arm64 but for one known line of a check (T2396); x86_64 runs on main now.
 - 2026-12-28T16:00Z done
+- 2026-12-28T16:12Z Job gh-52331175705 passed (6e1482183): the real pieces clean, then each half of the library's condition taken out is red by its own line, late-asked and late-open. The commit goes into the 64th by itself; it changes a check, its test bundle and the checks' hook.
+- 2026-12-28T17:39Z A line more for the check of the real pieces (6d9fca2ff, kit/t2389-question-by-key, on T1790's branch): the Wi-Fi menu reached by the keys alone, before a press on the bar and after one.
+  - Job gh-52347552648: after a press it is red with the renderer as pinned and green with T1790's patch, 56 of 56. It lands with T1790's arrows and the pin that has the patch, not before.
+- 2026-12-28T19:56Z On main with the 65th build (3d698d72c). A rule for who has the keyboard after a menu of the bar, with its check.
 
 ## Result
 

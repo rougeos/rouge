@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-28T11:36Z
+updated: 2026-12-28T19:22Z
 blocked: The base's half is done. It is switched on together with the desktop version that has the dialog (T1734).
 parent: T277
 ---
@@ -260,3 +260,63 @@ Lean: 1
 - 2026-12-28T10:42Z Nothing in work here: my part is done, and the switch-on waits for the desktop's dialog. The work goes on in T2299.
 - 2026-12-28T11:36Z checked: The interface is agreed with Kit (the dialog) and Apps (Settings) before it is built
 - 2026-12-28T11:36Z blocked: The base's half is done. It is switched on together with the desktop version that has the dialog (T1734).
+- 2026-12-28T15:13Z started
+- 2026-12-28T15:26Z The switch is on a new branch from the nineteenth joint branch, for the TEST image only.
+  - Every test that starts an app was read again: G36's app with the menu now asks for nothing, and its namesake counts as confirmed.
+  - A trial of the question on the real desktop is written as integrity G38: launcher, dock, the desktop's program killed, an app used before, the way back, and an app that comes back by itself. It has not run yet.
+- 2026-12-28T15:29Z The switch and its trial G38 are two local commits, for the coordinator to read before the push.
+  - The source checks pass, and G38's flow was rehearsed against a small model: green with the question, red without it, red when a start hangs. Nothing has run on an image yet.
+- 2026-12-28T15:30Z The switch for the development image and its test are read. Next: its run on an image. It joins tonight's last image only if that run is green.
+- 2026-12-28T15:35Z The switch is pushed on its work branch, and its image run has started (run 52326529768).
+  - G38's own steps are to be tried first on an image without the switch, where they have to be red. No finished image has the desktop with the dock yet, so this waits for the nineteenth joint branch's.
+- 2026-12-28T15:40Z Corrected: the gap noted at 08:48Z does not exist in the desktop's own starts.
+  - The desktop never starts a Flatpak app through the message bus. Flatpak marks each entry it exports, and since 2026-12-23 the desktop starts a marked app by its line only. So an app that comes back at a session's return is told not to ask.
+  - That was read in the code of both sides. G38 tries it on a running machine.
+  - What is left is an app that another program calls on the bus. T2422's second half needs no change of code in the desktop.
+- 2026-12-28T15:43Z G38 runs on two finished images without the switch: the eighteenth joint branch's (run 52327619262) and the nineteenth's, which has the dock (run 52328889819).
+  - Its next version also tries the case corrected at 15:40Z: the app that comes back then says that the bus can start it. The two runs under way do not have that yet.
+- 2026-12-28T15:53Z G38's first try stopped in its own setup, before any app was opened: the test installed its apps without the folders that a person's session names. It says nothing about the switch.
+  - The setup is repaired and is being read. The try on the nineteenth joint branch's image was stopped, since it had the same fault, and starts again with the repair.
+- 2026-12-28T15:54Z G38's repaired setup is read. It runs now on the nineteenth joint branch's image, which has no switch (run 52330672001).
+- 2026-12-28T16:17Z G38 on the nineteenth joint branch's image, which has no switch, ran to its end (run 52330672001, 553 s). It is red, as it has to be.
+  - All 19 red checks are red because no question comes. The 6 that need no question are green: an app used before keeps its data and its files, an app with an answer comes back by itself, and the way back works.
+  - "The second start asks nothing" is red by its count of starts. Without the switch the app really starts when it comes back after the restart, so it has one start more than with it.
+  - Next: the same test on the image with the switch, as soon as that image is there (run 52326529768).
+- 2026-12-28T16:27Z The image with the switch is built (run 52326529768). G38 runs on it now (run 52336802490).
+- 2026-12-28T16:52Z G38 on the image with the switch (run 52336802490) ran to its end: the question comes, from the launcher and from the dock, and it works.
+  - Seen there: Don't Open leaves nothing running. Open and Return open the app in front. The second start asks nothing. An app used before keeps its data and its files. After a restart nobody is asked.
+  - With the desktop's program ended while the question stood, the question came back, and Open opened the app.
+  - The run is still red, by a fault of the test: its apps had no name where the question reads it, so the question showed their ids and the test did not know them. They have a name now, and the test runs again (run 52341248499).
+- 2026-12-28T16:59Z The image run of the switch (52326529768) is read, each red row by itself.
+  - Seven rows of the accounts tests are red because of the switch: F2, F4, F14, F17, F18, F23 and F29. In each the system does what it should; the test expected an app to have the person's files without an answer.
+  - Their repair is written and is to be read. It has not run on an image yet.
+  - Not the switch's: G3 (the dock's space, T2434), two points of G7 (repaired on the next branch), and the service test SV-after, which fails the same way in a run without the switch (52317993045).
+- 2026-12-28T17:00Z The repair of the seven rows is read, and the accounts tests run with it on the image with the switch (run 52342506635).
+  - The switch goes in with the twenty-second joint branch, not the twenty-first. It then needs: G38 green (run 52341248499), those seven rows green, and one merge of the joint branch with the repairs of G3, G7 and the service test.
+- 2026-12-28T17:11Z G38, the trial of the first-start question, is green on the image with the switch (run 52341248499): all 25 rows, 215 s.
+  - Launcher and dock: Open opens the app in front, Don't Open leaves nothing running, a second start asks nothing.
+  - With the desktop's program ended while the question stands, the question came back in 0.8 s and Open opened the app.
+  - An app used before the switch is asked about at its first start by hand and keeps its data and files; after a restart its own return asks nobody.
+  - The accounts tests on the same image (run 52342506635) are still running.
+- 2026-12-28T17:14Z The question before an app's first start works on an image: all 25 rows of its test are green (52341248499), also after the desktop's program was ended in the middle of it.
+- 2026-12-28T17:28Z The accounts tests on the image with the switch ended (run 52342506635): 225 rows pass, 2 are only recorded, 2 are red.
+  - F2, F4, F17, F18, F23 and F29 are green after their repair.
+  - F14 is red in one of its 83 checks: the kept example of Look was wrong, the system's answer is right. Look tells of an app before anybody was asked, so the person's files are not in it. The example is repaired and waits for its reading; F14 then runs once more.
+  - SV-after is red by the known Bluetooth cause; its repair comes with the merge.
+- 2026-12-28T17:28Z The repaired example of Look is read; F14 is judged by the base run after the merge.
+  - Added to the same change: Look says what the first start will ask (asks), as Access does, so the App Store can say it before an install.
+- 2026-12-28T17:28Z The accounts tests on the image: all rows of this task are green but one, and that one was a wrong example in the test (repaired). The store will be told before an install what an app is going to ask about, so that it does not call it refused.
+- 2026-12-28T17:52Z Look says what an app's first start will ask (asks, asks_missing), so that the App Store can say it before an install; the change is local and waits for its reading.
+  - On an image that asks about nothing it is empty.
+  - F14 has an app that asks for the person's files, which are asked about, and for the whole session bus, which is refused.
+  - The service's unit tests: 141 pass. Kit's reader has to read the new field in the same merge, or its test against the interface file is red.
+- 2026-12-28T17:53Z The change to Look is read. Kit's reader comes as a commit of its own in the same joint branch.
+  - Next: the merge with main, once the twentieth joint branch is there.
+- 2026-12-28T18:42Z Ready, and waits for one thing: tonight's landing on main (its full run ends at about 19:20Z). This piece is merged onto that and gets its own run then.
+- 2026-12-28T19:19Z Merged main (the eighteenth to twenty-first) into the switch's branch, not pushed: no conflict, 17 files changed on both sides.
+  - A new test on main (F31) starts two stand-in apps from the tests' source. With the switch they would have met the question of an app that nobody confirmed; two lines in the TEST image's list of confirmed apps repair that.
+  - The sentence on when the question has the keyboard is in os/docs/flatpak-ceiling.md.
+  - The source checks and the service's tests run on the merged code now.
+- 2026-12-28T19:22Z On the merged code: source checks 37 passed, 0 failed (4 need Linux); the service's tests 168 passed, 0 failed.
+  - Kit's test of the interface file is red until T2441's reader is beside it, and green with it. It is not in Kit's sixty-fifth as pushed.
+  - Not run on an image yet: that is the twenty-second's run.

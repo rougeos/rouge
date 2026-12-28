@@ -23,6 +23,10 @@ export interface PopoverProps {
   readonly anchor: string;
   readonly side?: "top" | "bottom" | "start" | "end";
   readonly align?: "start" | "center" | "end";
+  /** The desktop's own, that holds a toolbar with a list under it: on the material, with a window's
+   *  corners, nothing kept free at its edges, and as far from its anchor as a menu over an icon. On a
+   *  screen too low for it, it is as high as there is room, and its list is to give way. */
+  readonly isPanel?: boolean;
   readonly testID?: string;
   readonly children: ReactNode;
   /** Asked to close: a press outside, or Escape. */
@@ -37,11 +41,7 @@ export interface PopoverProps {
 const Surface = tiwi.view`
   flex
   flex-col
-  p-3
-  rounded-xl
   corner-continuous
-  bg-surface-1
-  dark:bg-surface-2
   text-primary
   border-hairline
   border-line-1
@@ -49,6 +49,23 @@ const Surface = tiwi.view`
   shadow-menu
   enter-standard
   exit-standard
+
+  ${{
+    look: {
+      popover: `
+        p-3
+        rounded-xl
+        bg-surface-1
+        dark:bg-surface-2
+      `,
+      panel: `
+        overflow-hidden
+        rounded-window
+        bg-material
+        backdrop-material
+      `,
+    },
+  }}
 `;
 
 //
@@ -58,12 +75,12 @@ const Surface = tiwi.view`
 /** Content beside the element it opens from, closed by a press outside or Escape. Render it
  *  while open. Focus goes inside, and back to the element when it closes. */
 export const Popover: FC<PopoverProps> = props => {
-  const { label, anchor, side = "bottom", align = "center", testID, children, onClose } = props;
+  const { label, anchor, side = "bottom", align = "center", isPanel = false, testID, children, onClose } = props;
   const isPreview = useInPreview();
   return (
-    <Surface overlay={{ anchor, side, align, gap: 2, modal: !isPreview }} onDismiss={isPreview ? undefined : onClose} role="dialog" aria-label={label} testID={testID}>
-      {/* Opaque: a popover opened from a control on the material is not on it (material-context.ts). */}
-      <OnMaterial.Provider value={false}>
+    <Surface $look={isPanel ? "panel" : "popover"} overlay={{ anchor, side, align, gap: isPanel ? 4 : 2, modal: !isPreview, fit: isPanel }} onDismiss={isPreview ? undefined : onClose} role="dialog" aria-label={label} testID={testID}>
+      {/* An opaque one, opened from a control on the material, is not on it (material-context.ts). */}
+      <OnMaterial.Provider value={isPanel}>
         <ControlSizeContext.Provider value={DEFAULT_SIZE}>{children}</ControlSizeContext.Provider>
       </OnMaterial.Provider>
     </Surface>

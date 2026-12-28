@@ -5,7 +5,7 @@ status: in-progress
 owner: t1813-accounts
 area: os
 created: 2026-12-28
-updated: 2026-12-28T14:22Z
+updated: 2026-12-28T19:28Z
 parent: T1813
 ---
 
@@ -117,3 +117,30 @@ Lean: 1
   - The searches over every crash point, the rest of the crate's tests and the build with the deliberate faults are queued in the shared light lock.
 - 2026-12-28T14:22Z The searches over every crash point: 70 of 71 pass, in 206 s.
   - The one that failed was right: the code let root's own password request take the recovery key too, and the design gives that to a person's own request alone. Mended in the code, the test is as it was. The next run is queued.
+- 2026-12-28T14:44Z The mended code compiles and the quick groups pass: 170 passed, 0 failed. The rest of the crate passed before the mending: 148 passed, 0 failed.
+  - It is committed as f89415a08 on base/account-reset, local, with stage 4's last commit merged in, and waits for the coordinator's reading.
+  - After that: the push, and eight hosted jobs side by side (the crash searches and the rest of the crate, the same without user names, the 35 deliberate faults).
+- 2026-12-28T14:53Z The stage is one signed commit, 1426e26a4, read by the coordinator and pushed to base/account-reset. Source checks: 36 passed, 0 failed, 3 not run here.
+  - Eight hosted jobs run side by side: the whole crate, the same where no user has a name, and the 35 deliberate faults in six parts.
+  - The texts for the two outside readings are prepared. They wait for the jobs.
+- 2026-12-28T15:00Z The first eight hosted jobs were red by a fault of the jobs themselves: the container's own user has the number that the tests give to their second account. Not one deliberate fault has run in them.
+  - They are corrected and started again. The branch is as it was.
+  - One more test is red there and is looked into: it is not of this stage's code.
+- 2026-12-28T15:18Z Both outside reviews of the new password by an administrator are read. Twelve points are being repaired, most of them small.
+  - Next: the coordinator reads the repairs, then a run on the image, after tonight's landings.
+- 2026-12-28T15:42Z Review points repaired: two signed commits on base/account-reset, 9c6fa785a and f2fb6c43e. Not pushed yet: the coordinator reads the range first.
+  - Tests on the last commit, debug build on aarch64: 174 quick ones and all 76 of the steps pass. Each repair was taken out once, and its test was red then.
+  - Hosted jobs on the commit before (1426e26a4, x86_64): every test passes but one about memory in an unoptimized build. That one is looked at apart.
+- 2026-12-28T15:44Z The coordinator has read both commits and approves them (f2fb6c43e). They are pushed once, merged with the twentieth joint branch, so that the image run shows what lands.
+  - The test about memory is explained: a library leaves something behind in an unoptimized build alone, and the image is optimized. The change for test builds comes with T1940.
+- 2026-12-28T15:51Z The 35 faults put into the code on purpose have all been looked at. Three were caught by no test: one went with the repairs, and two have a test now, each seen red: the check of the folder at a reset, and the form of the new password.
+  - One local commit, tests alone (1e215db47).
+- 2026-12-28T16:40Z Review points repaired, committed on the work branch and not pushed yet.
+  - Run on it: the quick unit tests, the searches over every crash point, check-sources. The image tests AC16 to AC18 run with the push.
+- 2026-12-28T17:02Z The repairs of the review points are read and approved. A last short look by the same reader follows, then it waits for the twentieth joint branch.
+- 2026-12-28T17:04Z The local commits of the work branch have new messages and so new numbers, with the same content: 9c6fa785a is 1645e1f7b, f2fb6c43e is 67e62b7f3, 1e215db47 is ab7364fdb. The head is 772c2f551. Not pushed yet.
+- 2026-12-28T17:58Z Review points repaired, in one local commit more (e0d49149d). Run on it: the quick unit tests, the `steps::` tests with their searches, one test as root, check-sources. Not pushed yet.
+- 2026-12-28T17:59Z The last review points are repaired and read (e0d49149d). One new word in a person's own list, own_password, is told to Kit and Apps. Next: one image run with the accounts tests, once the twentieth is on main.
+- 2026-12-28T18:42Z Ready, and waits for one thing: tonight's landing on main (its full run ends at about 19:20Z). This piece is merged onto that and gets its own run then.
+- 2026-12-28T19:28Z Merged main (the eighteenth to twenty-first) and T2409's branch. The service's logic and its tests had no conflict; spec 26 keeps both sides' lines, and Kit's copy of the examples is the base's.
+  - check-sources: 37 passed, 4 need Linux. The service's own tests: 326 passed, and the root test of a sign-in passes with both additions.
