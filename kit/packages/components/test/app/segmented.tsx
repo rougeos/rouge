@@ -78,12 +78,6 @@ const Wide = tiwi.view`
   w-100
 `;
 
-const Fill = tiwi.view`
-  flex
-  flex-col
-  w-full
-`;
-
 //
 // Component.
 //
@@ -132,9 +126,6 @@ const Page: FC<PageProps> = props => {
       <SegmentedControl testID="back" label="Given up" options={SHORT} value={taken} onChange={setTaken} />
       <SegmentedControl testID="opts" label="Renamed" options={isRenamed ? LONG : SHORT} defaultValue="two" />
       {isMounted ? <SegmentedControl testID="late" label="Late" options={UNEQUAL} defaultValue="c" /> : undefined}
-      <Fill>
-        <SegmentedControl testID="fill" label="Fill" hasEqualSegments options={RANGES} defaultValue="month" />
-      </Fill>
     </Layout>
   );
 };

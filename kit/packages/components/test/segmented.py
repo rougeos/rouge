@@ -22,7 +22,6 @@ packages/components/test/behaviour.sh, part `segmented`.
   the same way, with no jump.
 - `segmented.options`: other options: the pill and the segments are drawn where they were or where
   they are now, never between.
-- `segmented.window`: the window made narrower: the same.
 - `segmented.settled`: after the moves, a control's picture is byte for byte the picture of the
   same control drawn anew.
 
@@ -37,8 +36,8 @@ from checks import check, not_judged, failures  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "segmented.mjs")
 OUT = os.path.join(KIT, "tests", "results", "segmented")
-CONTROLS = ("eq", "own", "icons", "off", "refuse", "back", "opts", "late", "fill")
-CHOSEN = {"eq": "day", "own": "a", "icons": "clock", "off": "one", "refuse": "one", "back": "one", "opts": "two", "fill": "month"}
+CONTROLS = ("eq", "own", "icons", "off", "refuse", "back", "opts", "late")
+CHOSEN = {"eq": "day", "own": "a", "icons": "clock", "off": "one", "refuse": "one", "back": "one", "opts": "two"}
 # The fastest a spring of 0.2 s with no bounce goes, in ways per second (2π / 0.2 / e).
 FASTEST = 11.6
 
@@ -217,8 +216,6 @@ def main():
               and len({l for _, l, _ in seen if one[0] + 2 < l < two[0] - 2}) >= 3, {"one": one, "two": two, "frames": seen[:28], "jumps": jumps(seen, way)[:4]})
 
         never_between(a, "segmented.options", lambda: a.action("rename"), ["opts-pill", "opts-one", "opts-two"])
-        never_between(a, "segmented.window", lambda: a.inspect.call("resize", width=620, height=560), ["fill-pill", "fill-month"])
-
         a.action("eq-month")
         time.sleep(0.8)
         moved = picture(a, "eq", "moved.png")

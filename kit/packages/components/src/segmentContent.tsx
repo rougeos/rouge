@@ -32,7 +32,7 @@ interface SegmentContentProps {
 //
 
 // The ink is on the text and the icon themselves, with the pill's motion, so that the two change
-// in step: a color that a child only inherits lands at once.
+// together: a color that a child only inherits lands at once.
 const Glyph = tiwi(Icon)`
   motion-state
 
