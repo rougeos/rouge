@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-28
-updated: 2026-12-28T01:51Z
+updated: 2026-12-28T02:04Z
 ---
 
 ## Goal
@@ -65,3 +65,6 @@ Covers three layers: audited upstream kernel power fixes and hardware WKDM memor
 - 2026-12-28T01:49Z Coordinated with kit-coordinator (#14616) and os-coordinator (#14617). os-coordinator (#14620) agreed to WKDM as a variant=apple-only option once audited and measured against zstd (pages/s, ratio, light-load power, incompressible-page behavior), asked for any base daemons waking at idle by name and wakes/min, and reserved a clean rev7 kernel slot after the sixteenth joint branch.
 - 2026-12-28T01:51Z Owner follow-up (2026-12-27): 'Because we also need to be able to identify regressions and prevent load creep over time as we add more features.'
   - Added hard regression gates to power-bench.py compare (--fail-on-regression-pct, --max-idle-wakes-per-min with explicit --allow-daemon list, --max-gpu-irq-per-sec) and chronological JSONL trend tracking (--append-history / history subcommand) so every kernel, compositor, and OS update is checked against prior baselines and gradual load creep is caught by exact daemon/commit.
+- 2026-12-28T02:04Z Landed Apple Silicon power/battery benchmarking, idle-wakeup auditing, regression gating, and longitudinal trend tool at hardware/apple/hil/power-bench.py with 19 offline unit tests (46/46 total hil tests pass) and verified live over SSH on bare-metal M1 (dpms-off blank/restore, auto-discovered macsmc_hwmon rails, multi-threaded /proc/<pid>/task/*/status userspace daemon audit, kernel-thread separation, wkdm-zram graceful skip, compare regression gates, and history JSONL).
+- 2026-12-28T02:04Z Completed WKDM kernel audit (os-coordinator #14634/#14635): safe to enable CONFIG_ZRAM_BACKEND_WKDM=y opt-in in rev7 (paired with CONFIG_ZRAM=m and kernel.bst assertion, preceded by a 4-line defense-in-depth zero-tail/bounds hardening commit; zram stays zstd default until measured against wkdm on bare-metal M1). Shared bare-metal M1 idle wakeup audit with os-coordinator (#14656/#14659), who opened a base child task under T2274 enforcing <= 1 wake/min at idle for base services; also identified 1 Hz IDLE_POLL_TIMEOUT_MS in os/services/audio-dsp/src/pcm_linux.rs for our own audio-dsp daemon.
+- 2026-12-28T02:04Z kit-coordinator (#14638) opened a desktop child task under T2274 for hardware YUV video plane scanout/underlay, FB_DAMAGE_CLIPS, and opaque-interior blend skip, and noted Apple Silicon trackpad pointer acceleration on the touchpad task.
