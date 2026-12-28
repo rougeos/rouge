@@ -68,6 +68,7 @@ const UNNAMED = [
 /** Views that hand the accent to the icon in them: [file, template]. Their words have a color of
  *  their own. */
 const ACCENT_MARKS = [
+  ["components/src/iconGrid.tsx", "IconBox"],
   ["components/src/list.tsx", "IconCell"],
   ["components/src/spinner.tsx", "Box"],
   ["components/src/table.tsx", "CellIcon"],

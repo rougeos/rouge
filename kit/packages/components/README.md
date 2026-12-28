@@ -32,6 +32,7 @@ variant, size and state, in light and dark. Everything is exported from `src/ind
 | (no export) | `material-context.ts` | Set by the window frame on its unified chrome: buttons, icon buttons, joined buttons and the segmented control there take the material look (T185); the content card, popovers and dialogs set it back |
 | Sidebar | `sidebar.tsx` | A source list on the template list: sections, disclosure, the keyboard of an outline view |
 | Table | `table.tsx` | Columns, sortable headers, selection as AppKit's table view keeps it, a cell edited in its row (`edit`), on the template list. With `selected` given, here and in List, an `onSelectionChange` that throws leaves the selection, its cursor and its anchor as they were |
+| IconGrid | `iconGrid.tsx` | Items as large icons or pictures over their names, in lines that hold as many as fit and reflow with the width; selection, `reveal` and `contentKey` as the table's; on the template list, so only the lines near the view are built |
 | List | `list.tsx` | The table's single-column sibling: icon, title, subtitle, accessory; a person's row with initials and a count |
 | WindowFit | `windowFit.tsx` | What a window takes its height from (`<Window size>` with `height: "content"`) |
 | WindowFrame, WindowContent | `windowFrame.tsx`, `windowContent.tsx` | Our window frame and the unified layout (window management is previewed in the canvas) |
@@ -95,8 +96,8 @@ Run from `kit/`. The workflow runs all but the last group (`kit/docs/ci.md`).
   and the Tasks app at scales 1 and 2, then the checks on the pictures: `checks.mjs` (optical
   centering of labels and icons, focus rings, and nothing reaching outside the stage except what
   a scroll view or a declared viewport holds beyond its edges: a node whose test id starts with
-  `viewport-`, `VIEWPORT_PREFIX`, which only the desktop prototypes' `ScreenMask` declares, for a
-  strip of a taller screen; a control such a viewport hides wholly is not measured either, and
+  `viewport-`, `VIEWPORT_PREFIX`, which the desktop prototypes' `ScreenMask` declares, for a
+  strip of a taller screen, and `FitCount`, for its ruler; a control such a viewport hides wholly is not measured either, and
   the count of those is printed in the summary line; its library is `picture.mjs`;
   `overflow.test.mjs` holds the rule),
   `window-corner.mjs`, `window-shadow.mjs`, `clipped-shadow.mjs`, `toolbar-size.mjs`, `window-layout.mjs`, `blur.mjs`, `code-view.mjs` (the
