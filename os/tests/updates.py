@@ -2351,6 +2351,27 @@ def t_enroll():
         ev.append(f"[{'ok' if good else 'FAIL'}] {what}")
         print(f"[I10] {ev[-1]}", flush=True)
 
+    def put(v, raw, dst):
+        data, unpack = vmtest.packed(raw, dst)
+        v.run(f": > {dst}.b64", check=True)
+        for i in range(0, len(data), 3000):
+            v.run(f"printf '%s' '{data[i:i + 3000]}' >> {dst}.b64", check=True)
+        v.run(unpack, check=True)
+
+    # rouge-enroll as a module, with a firmware at whose platform key the
+    # power goes: db and KEK are written by then.
+    cut_at_pk = """import importlib.machinery, importlib.util, sys
+loader = importlib.machinery.SourceFileLoader("enroll", "/usr/bin/rouge-enroll")
+E = importlib.util.module_from_spec(importlib.util.spec_from_loader("enroll", loader))
+loader.exec_module(E)
+class Cut(E.Firmware):
+    def write(self, name, attributes, payload):
+        if name == "PK":
+            print("CUT-BEFORE-PK", flush=True)
+            sys.exit(7)
+        super().write(name, attributes, payload)
+sys.exit(E.main(sys.argv[1:], firmware=Cut()))
+"""
     m = Machine("I10", overlay("I10"))
     # No key at all, as after "delete the keys" in a firmware's settings.
     shutil.copyfile(vmtest.firmware_x86(True)[1], m.vars)
@@ -2362,11 +2383,8 @@ def t_enroll():
         v.run(f"mkdir -p {keys}", check=True)
         for name in ("offline-1.crt", "offline-2.crt", "KEK.crt"):
             with open(os.path.join(A.keys, name), "rb") as f:
-                data, unpack = vmtest.packed(f.read(), f"{keys}/{name}")
-            v.run(f": > {keys}/{name}.b64", check=True)
-            for i in range(0, len(data), 3000):
-                v.run(f"printf '%s' '{data[i:i + 3000]}' >> {keys}/{name}.b64", check=True)
-            v.run(unpack, check=True)
+                put(v, f.read(), f"{keys}/{name}")
+        put(v, cut_at_pk.encode(), "/var/tmp/cut-at-pk.py")
         rc, out = v.run(enroll.format("look"))
         note(rc == 0 and '"state": "setup"' in out, f"look: {out[:600]}")
         loader = "/boot/EFI/BOOT/BOOTX64.EFI"
@@ -2379,6 +2397,18 @@ def t_enroll():
         note(rc == 1 and '"why": "not_ours"' in out and '"wrote": []' in out,
              f"a loader that is not ours on the partition: nothing written: {out[:600]}")
         v.run(f"cp /var/tmp/loader.kept {loader} && sync", check=True)
+        # The power goes between the writes: nothing is enforced yet, the
+        # computer starts, and an ordinary run does everything again.
+        cut = write.replace("rouge-enroll write", "python3 -I /var/tmp/cut-at-pk.py write")
+        rc, out = v.run(cut, timeout=300)
+        note(rc == 7 and "CUT-BEFORE-PK" in out, f"cut before the platform key: status {rc}: {out[-300:]}")
+        v.run("sync", check=True)
+        m.power_cycle()
+        v = m.vm
+        v.login()
+        rc, out = v.run(enroll.format("look"))
+        note(rc == 0 and '"state": "setup"' in out and out.count('"kind": "ours"') == 3,
+             f"after the cut: it starts, still in setup mode, db and KEK written: {out[:900]}")
         # The platform key's private half must reach no file: list what is
         # written while the keys are.
         v.run("sync; touch /var/tmp/mark; sleep 1", check=True)
