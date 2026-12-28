@@ -13,7 +13,7 @@ def part_t32():
     b = Box("T32")
     b.netdev = ",restrict=on"
     img = os.environ["TRIAL_PAYLOAD"]
-    b.extra_args = ["-drive", f"file={img},format=raw,if=none,id=t32,readonly=on", "-device", "virtio-blk-pci,drive=t32,serial=t32"]
+    b.extra_args = ["-drive", f"file={img},format=raw,if=none,id=t32", "-device", "virtio-blk-pci,drive=t32,serial=t32"]
     b.boot()
     b.run("mkdir -p /run/t32", check=True)
     b.push(FG, "/run/t32/fg.py")

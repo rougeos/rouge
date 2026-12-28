@@ -1,5 +1,5 @@
 #!/bin/bash
-# payload.sh OUT.img: the trial's programs, built here on the runner, on a small read-only disk for the
+# payload.sh OUT.img: the trial's programs, built here on the runner, on a small disk for the
 # test machine: the translator, a 32-bit program (static and dynamic) with the C library it needs, a
 # 64-bit "game", and Wine's 32-bit Debian build with a small Windows program.
 set -euo pipefail
@@ -26,5 +26,5 @@ if [ "${WINE:-1}" = 1 ]; then
   i686-w64-mingw32-gcc-posix -O2 -static -o "$p/wine/w.exe" w.c
   cp xlat "$p/wine/bin/"; du -sm "$p/wine" | cut -f1
 fi
-chmod -R a+rX "$p"; size=$(( $(du -sm "$p" | cut -f1) * 13 / 10 + 64 ))
+chmod -R a+rX "$p"; size=$(( $(du -sm "$p" | cut -f1) * 13 / 10 + 5000 ))   # and room for the repository made in the machine
 rm -f "$out"; truncate -s "${size}M" "$out"; mkfs.ext4 -q -m 0 -O ^has_journal -d "$p" "$out"; rm -rf "$p"; ls -la "$out"

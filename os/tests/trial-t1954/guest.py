@@ -19,15 +19,22 @@ import fg  # noqa: E402
 
 guest_lib.test_machine_only()
 USER = sys.argv[1]
-WORK, DISK, TRANSLATOR = "/var/tmp/t32", "/run/t32/disk", "/run/t32/translator"
+# /var is a small memory disk in the test machine, so the work lies on the trial's own disk.
+DISK, TRANSLATOR = "/run/t32/disk", "/run/t32/translator"
+WORK = f"{DISK}/work"
 ONE, ASKS, WINE = "org.rouge.Test.Old32", "org.rouge.Test.Old32Asks", "org.rouge.Test.Wine32"
-KILLED = (159, 128 + 31, -31)
 REGISTER = "/proc/sys/fs/binfmt_misc"
 OUT = []
 
 
 def note(name, held, saw):
     OUT.append([name, bool(held), saw])
+
+
+def refused(out):
+    """The program did not run, and the output says why: ended by the filter's signal, or the shell found no
+    loader for it. Nothing else counts: an app that never started says nothing about its programs."""
+    return "hello from" not in out and ("rc=159" in out or "cannot execute" in out or "required file not found" in out)
 
 
 def app(app_id, files, command, context="", script=""):
@@ -37,7 +44,7 @@ def app(app_id, files, command, context="", script=""):
     fg.sh(f"mkdir -p {d}/export/share/applications && cp -a {files} {d}/files")
     with open(f"{d}/metadata", "w") as f:
         f.write(f"[Application]\nname={app_id}\nruntime={fg.RUNTIME}/{arch}/1\nsdk={fg.RUNTIME}/{arch}/1\ncommand={command}\n\n"
-                f"[Environment]\nX32ROOT=/app/root32\n\n{context}")
+                f"[Environment]\nX32ROOT=/app/root32\nLD_LIBRARY_PATH=/app/root32/lib\n\n{context}")
     if script:
         with open(f"{d}/files/bin/{command}", "w") as f:
             f.write(script)
@@ -84,12 +91,13 @@ def wine(prefix):
 
 
 def main():
-    fg.sh(f"mkdir -p {DISK} {WORK} && chmod 755 /run/t32 {WORK}")
-    fg.sh("modprobe -q ext4")
-    note("the trial's disk is there", fg.sh(f"mount -o ro /dev/disk/by-id/virtio-t32 {DISK}")[0] == 0, os.listdir(DISK))
+    fg.sh(f"mkdir -p {DISK} && chmod 755 /run/t32; modprobe -q ext4")
+    note("the trial's disk is there", fg.sh(f"mount /dev/disk/by-id/virtio-t32 {DISK} && mkdir -p {WORK} && chmod 755 {DISK} {WORK}")[0] == 0, os.listdir(DISK))
+    session = fg.manager(USER)
+    note("the person is signed in, with a session of their own", session["state"] == "active" and session["env_rc"] == 0, [session["start"], session["state"], session["env_rc"]])
     rel = os.uname().release
     note("the kernel has what it takes", True, fg.sh(f"grep -E 'IA32_EMULATION|BINFMT_MISC|X86_X32_ABI|MODIFY_LDT|GENERIC_ENTRY|EXT4_FS=' /usr/lib/modules/{rel}/config; "
-                                                    f"uname -r; flatpak --version; df -h /var/tmp /run | cut -c1-100; grep -c multiarch /usr/share/rouge/flatpak/ceiling; mount | grep binfmt")[1])
+                                                    f"uname -r; flatpak --version; df -h /var/tmp /run {DISK} /home/{USER} | cut -c1-100; grep -c multiarch /usr/share/rouge/flatpak/ceiling; mount | grep binfmt")[1])
     note("outside a sandbox, nothing of ours", True, fg.sh(f"{DISK}/app/bin/t32s hello; echo rc=$?")[1])
     note("the repository", fg.sh(f"bash {os.path.dirname(os.path.abspath(__file__))}/flatpak-repo.sh {WORK}/repo", timeout=600)[0] == 0, "")
     small = f"{DISK}/app"
@@ -106,7 +114,7 @@ def main():
     for i in (ONE, ASKS):
         for p in ("t32s", "t32d"):
             rc, out = run(i, f"/app/bin/{p} hello; echo rc=$?")
-            note(f"without the translator, {i}: {p} does not run", "hello from" not in out, [rc, out])
+            note(f"without the translator, {i}: {p} does not run", refused(out), [rc, out])
     # The loader's own path is not in the runtime, so the dynamic one is also started through its loader.
     rc, out = run(ONE, "/app/root32/lib/ld-linux.so.2 --library-path /app/root32/lib /app/bin/t32d hello; echo rc=$?")
     note("without the translator: the dynamic one, through its loader, is killed", "hello from" not in out and "rc=159" in out, [rc, out])
@@ -117,7 +125,7 @@ def main():
     line = next((l[5:].strip() for l in open(entry[0]) if l.startswith("Exec=")), "") if entry else ""
     said = f"/home/{USER}/apps/{ONE}"
     rc, out = fg.as_user(USER, line or "false")
-    saw = fg.sh(f"find {said} -name said -exec cat {{}} +")[1]
+    saw = fg.sh(f"find {said} /home/{USER}/.var/app/{ONE} -name said -exec cat {{}} +")[1]
     note("started by its entry in the person's list of apps", "hello from a 32-bit program (i686)" in saw and "rc=0" in saw, [line, rc, out[-300:], saw])
 
     # 3. Registered with the kernel, once for the computer; the translator lies outside every sandbox.
@@ -133,7 +141,7 @@ def main():
     cases("registered", "")
     rc, out = run(ASKS, "/app/bin/t32d hello; echo rc=$?")
     note("registered: the app that asks for the old door gets the translator too", "(i686)" in out and "rc=0" in out, [rc, out])
-    rc, out = fg.sh(f"X32ROOT={DISK}/app/root32 {DISK}/app/bin/t32d hello; echo rc=$?")
+    rc, out = fg.sh(f"X32ROOT={DISK}/app/root32 LD_LIBRARY_PATH={DISK}/app/root32/lib {DISK}/app/bin/t32d hello; echo rc=$?")
     note("registered: outside a sandbox too", "(i686)" in out, [rc, out])
 
     # 4. Wine's old kind, with a 32-bit Linux side.
