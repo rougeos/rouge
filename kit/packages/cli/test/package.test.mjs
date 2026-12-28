@@ -452,3 +452,30 @@ test("the image's launcher, bundled into one file, still starts without the buil
   assert.equal(r.status, 2, r.stderr);
   assert.match(r.stderr, /^usage: kit-react/);
 });
+
+const WITH_ENGINE = { ...SAID, web_engine: "com.example.Platform.Web", web_engine_branch: "1-26.08", web_engine_directory: "lib/web-engine" };
+const usesWeb = (pkg) => { pkg.dependencies["@rouge-kit/web"] = "*"; };
+
+test("an app that depends on the web view names the web engine too, and no other app does", async () => {
+  const framework = frameworkFile(WITH_ENGINE);
+  const out = await packaged(app(usesWeb), "x86_64", framework);
+  assert.ok(read(out, "metadata").includes(`autodelete=false
+
+[Extension com.example.Platform.Web]
+directory=lib/web-engine
+version=1-26.08
+no-autodownload=false
+autodelete=false
+
+[Rouge Framework]
+`), read(out, "metadata"));
+  assert.deepEqual(readdirSync(join(out, "files/lib/web-engine")), []);
+  const plain = await packaged(SAMPLE, "x86_64", framework);
+  assert.doesNotMatch(read(plain, "metadata"), /Platform\.Web/);
+  assert.ok(!existsSync(join(plain, "files/lib/web-engine")));
+});
+
+test("a framework.json without a web engine refuses an app with a web view, and half of one refuses every app", async () => {
+  await assert.rejects(packaged(app(usesWeb)), /names no web engine/);
+  await assert.rejects(packaged(SAMPLE, "x86_64", frameworkFile({ ...SAID, web_engine: "com.example.Platform.Web" })), /"web_engine_branch" is missing/);
+});

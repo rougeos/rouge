@@ -57,6 +57,15 @@ const FRAMEWORK = {
   start: PATH,
   app_branch: BRANCH,
 };
+/** The web engine's extension, which only an app with a web view names (T1662). A framework.json
+ *  may lack all three. */
+const WEB_ENGINE = {
+  web_engine: FRAMEWORK.extension,
+  web_engine_branch: BRANCH,
+  web_engine_directory: PATH,
+};
+/** An app has a web view when it depends on this package. A developer writes nothing else. */
+const WEB_PACKAGE = "@rouge-kit/web";
 const LICENSE_FILE = /^(LICEN[SC]E|COPYING|NOTICE)/i;
 
 const byName = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
@@ -78,9 +87,17 @@ export function readFramework(file) {
     if (typeof v !== "string" || !form.test(v)) throw new Error(`--framework ${file}: "${key}" is ${v === undefined ? "missing" : `not valid: ${JSON.stringify(v)}`}`);
     framework[key] = v;
   }
-  const { directory } = framework;
-  if (["bin", "share", "lib"].includes(directory) || `${directory}/`.startsWith(`${APP_DIR}/`)) {
-    throw new Error(`--framework ${file}: "directory" ${directory} would cover the app's own files`);
+  if (Object.keys(WEB_ENGINE).some((key) => said[key] !== undefined)) {
+    for (const [key, form] of Object.entries(WEB_ENGINE)) {
+      if (typeof said[key] !== "string" || !form.test(said[key])) throw new Error(`--framework ${file}: "${key}" is ${said[key] === undefined ? "missing" : `not valid: ${JSON.stringify(said[key])}`}`);
+      framework[key] = said[key];
+    }
+  }
+  for (const key of ["directory", "web_engine_directory"]) {
+    const directory = framework[key];
+    if (["bin", "share", "lib"].includes(directory) || `${directory}/`.startsWith(`${APP_DIR}/`)) {
+      throw new Error(`--framework ${file}: "${key}" ${directory} would cover the app's own files`);
+    }
   }
   return framework;
 }
@@ -106,7 +123,7 @@ function readApp(dir, trialId) {
   for (const key of ["name", "summary", "description", "icon"]) if (!decl[key]?.trim()) throw new Error(`${file}: kit.${key} is missing`);
   for (const key of ["name", "summary", "description"]) oneLine(`kit.${key}`, decl[key]);
   if (typeof pkg.license !== "string" || !pkg.license) throw new Error(`${file}: license is missing`);
-  const app = { ...decl, license: oneLine("license", pkg.license), packageJson: readFileSync(file) };
+  const app = { ...decl, license: oneLine("license", pkg.license), packageJson: readFileSync(file), hasWebView: pkg.dependencies?.[WEB_PACKAGE] !== undefined };
   if (trialId === undefined) return app;
   const problem = appIdProblem(trialId);
   if (problem) throw new Error(`--id ${trialId}: ${problem}`);
@@ -149,6 +166,22 @@ export function licensesOf(inputs) {
 
 // The last group is ours: Flatpak carries it and gives it no meaning. The base system's apps service
 // reads it before a download, against the framework that will be there (docs/interface-number.md).
+/** The extensions an app names, each with where it is mounted: the framework, and the web engine
+ *  for an app with a web view. */
+function extensions(app, framework) {
+  const out = [{ name: framework.extension, directory: framework.directory, version: framework.branch, libraries: framework.libraries }];
+  if (!app.hasWebView) return out;
+  if (!framework.web_engine) throw new Error(`the app depends on ${WEB_PACKAGE}, and this framework.json names no web engine`);
+  return [...out, { name: framework.web_engine, directory: framework.web_engine_directory, version: framework.web_engine_branch }];
+}
+
+const extensionGroup = ({ name, directory, version, libraries }) => `[Extension ${name}]
+directory=${directory}
+version=${version}
+${libraries ? `add-ld-path=${libraries}\n` : ""}no-autodownload=false
+autodelete=false
+`;
+
 const metadata = (app, framework, arch, needs) => `[Application]
 name=${app.id}
 runtime=org.freedesktop.Platform/${arch}/${framework.platform}
@@ -159,13 +192,7 @@ command=start
 sockets=wayland;
 devices=dri;
 
-[Extension ${framework.extension}]
-directory=${framework.directory}
-version=${framework.branch}
-add-ld-path=${framework.libraries}
-no-autodownload=false
-autodelete=false
-
+${extensions(app, framework).map(extensionGroup).join("\n")}
 [Rouge Framework]
 needs=${needs}
 `;
@@ -287,7 +314,7 @@ export function checkPackage({ dir, out, framework, arch, id: trialId }) {
     [`export/share/${iconPath(app.id)}`]: readIcon(dir, app.icon),
   };
   const bundle = `files/${APP_DIR}/dist/app.mjs`;
-  const mount = `files/${framework.directory}`;
+  const mounts = extensions(app, framework).map(({ directory }) => `files/${directory}`);
   // The compiled translations: which there are is the build's to say, so each is read for its form.
   const locales = existsSync(join(out, localesPath)) ? readdirSync(join(out, localesPath)).map((name) => localesPath + name) : [];
   for (const path of locales) {
@@ -296,7 +323,7 @@ export function checkPackage({ dir, out, framework, arch, id: trialId }) {
   }
   const helper = helperIn(app);
   const files = new Set([...Object.keys(written), ...Object.keys(copied), ...locales, bundle, ...(helper ? [helper] : [])]);
-  const folders = new Set([mount, ...parents(mount), ...parents(`${licensesPath(app)}x`), ...[...files].flatMap(parents)]);
+  const folders = new Set([...mounts, ...mounts.flatMap(parents), ...parents(`${licensesPath(app)}x`), ...[...files].flatMap(parents)]);
   const isLicense = (path) => path.startsWith(licensesPath(app));
 
   const found = new Set();
@@ -316,7 +343,7 @@ export function checkPackage({ dir, out, framework, arch, id: trialId }) {
     found.add(path);
   }
   for (const path of [...files].sort(byName)) if (!found.has(path)) problems.push(`${path} is missing`);
-  if (!existsSync(join(out, mount))) problems.push(`${mount} is missing: the framework is mounted there`);
+  for (const mount of mounts) if (!existsSync(join(out, mount))) problems.push(`${mount} is missing: an extension is mounted there`);
   if (!licenses) problems.push(`${licensesPath(app)} holds no license`);
 
   if (helper && found.has(helper)) {
@@ -406,7 +433,7 @@ export async function packageApp({ dir, out, framework: frameworkFile, arch, id,
     ...helperFiles,
   };
   try {
-    mkdirSync(join(out, "files", framework.directory), { recursive: true });
+    for (const { directory } of extensions(app, framework)) mkdirSync(join(out, "files", directory), { recursive: true });
     for (const [path, content] of Object.entries(files)) {
       mkdirSync(dirname(join(out, path)), { recursive: true });
       writeFileSync(join(out, path), content);
