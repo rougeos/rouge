@@ -8,7 +8,9 @@
 //!   and in a password's field, where none is ever asked: accents as text among letters as keys can
 //!   change places in it.
 //! - **What comes while a question is open waits behind it,** keys and buttons, and the pointer behind
-//!   a button (`Typing::waits`). So nothing overtakes, and the keyboard's own state is read in order.
+//!   a button (`Typing::waits`). So nothing overtakes, and the keyboard's own state is read in order. A
+//!   key that waited is asked about only in the field that it was typed in, and only for as long as an
+//!   answer may take: nothing waits for more than twice that.
 //! - **A character that it does not take goes to the app as text,** in one change with what the method
 //!   finished: a space sent as a key can land in front of the word that it ends. Any other key goes on
 //!   as a key, after the text.
@@ -16,7 +18,8 @@
 //!   and the method is told to forget it. So it is before a shortcut, a press of a button and another
 //!   surface with the keyboard, the lock included, and when no answer comes.
 //! - **A method that hangs or ends costs a moment and no letter:** `ANSWERS_WITHIN`, `ENDED_AFTER`,
-//!   `ENDS`. While it owes an answer the keys go on as they are, and that answer is dropped.
+//!   `LATES`, `ENDS`. While it owes an answer the keys go on as they are, and that answer is dropped.
+//!   One whose answer can't be used is ended.
 //! - What is typed is in the word that is shown and in the keys that wait, for as long as they are. None
 //!   of these types can be written in a log.
 
@@ -39,14 +42,16 @@ use smithay::{
 use crate::{
     accents::{Accents, Made},
     small_method::Small,
-    state::Comp,
-    text_input::Put,
+    state::{Comp, KeyFate},
+    text_input::{Put, TEXT_MAX},
 };
 
 /// How long the keys wait for an answer.
 const ANSWERS_WITHIN: Duration = Duration::from_millis(250);
 /// A method that has not answered for this long is ended, and started again.
 const ENDED_AFTER: Duration = Duration::from_secs(2);
+/// So is one with this many late answers in a row.
+const LATES: u32 = 3;
 /// One that ends this often within `ENDS_WITHIN` is not started again.
 const ENDS: usize = 3;
 const ENDS_WITHIN: Duration = Duration::from_secs(60);
@@ -77,9 +82,18 @@ pub struct Answer {
     pub marked: Option<Range<usize>>,
 }
 
+impl Answer {
+    /// Whether an app can be sent it, and either text with the letter of the key besides (`typing_writes`).
+    fn is_sound(&self) -> bool {
+        let has_room = |text: &str| text.len() + char::MAX.len_utf8() <= TEXT_MAX;
+        has_room(&self.finished) && has_room(&self.unfinished) && Put { finished: &self.finished, unfinished: &self.unfinished, marked: self.marked.clone(), is_typed: false }.is_sound()
+    }
+}
+
 /// What the person did while a question was open.
 pub enum Waiting {
-    Key(Keycode, KeyState, InputTime),
+    /// The field that it was typed in (`typing_field`), and since when it waits.
+    Key(Keycode, KeyState, InputTime, Option<u64>, Instant),
     Button(u32, ButtonState, InputTime),
     Pointer(Point<f64, Logical>, InputTime),
 }
@@ -103,6 +117,8 @@ pub struct Typing {
     question: Option<Key>,
     /// Nobody waits for the answer to the last question any more. Until it has come nothing is asked.
     owes: bool,
+    /// The answers in a row that came after `ANSWERS_WITHIN`.
+    lates: u32,
     /// Runs from a question to its answer.
     clock: Option<RegistrationToken>,
     /// The field that was last asked for, and what is shown unfinished in it.
@@ -110,7 +126,9 @@ pub struct Typing {
     shown: String,
     waiting: VecDeque<Waiting>,
     /// `waiting` is being gone through: what is done now is what waited.
-    is_going_on: bool,
+    pub is_going_on: bool,
+    /// And that is a key that has waited for too long to be asked about.
+    is_behind: bool,
 }
 
 impl Typing {
@@ -139,8 +157,8 @@ impl Typing {
             return false;
         }
         if let Waiting::Pointer(..) = what {
-            // Only behind a button, which is to land where the pointer was.
-            if !self.waiting.iter().any(|w| matches!(w, Waiting::Button(..))) {
+            // Only behind a button, which is to land where the pointer was, and a move that waits itself.
+            if !self.waiting.iter().any(|w| matches!(w, Waiting::Button(..) | Waiting::Pointer(..))) {
                 return false;
             }
             self.waiting.pop_back_if(|w| matches!(w, Waiting::Pointer(..)));
@@ -169,6 +187,7 @@ impl Comp {
         self.typing_clock_stops();
         self.typing.is_on = on;
         self.typing.owes = false;
+        self.typing.lates = 0;
         self.typing.method = on.then(Small::default);
         self.typing.starts += u32::from(on);
         self.typing.ends.clear();
@@ -195,12 +214,16 @@ impl Comp {
             Made::Part => return self.key_repeat_stop(),
             Made::Text(text) => {
                 self.typing_word_ends();
-                return self.typing_writes(Put { finished: &text, is_typed: true, ..Put::default() }, None);
+                return self.typing_writes(Put { finished: &text, is_typed: true, ..Put::default() }, None, false);
             }
         }
+        // (After the accents: this forgets a sequence that has begun.)
+        if self.typing.is_behind {
+            self.typing_word_ends();
+        }
         let is_secret = self.text_field().is_some_and(|f| f.kind.is_secret);
-        let Some(method) = self.typing.method.as_mut().filter(|_| !self.typing.owes && !is_secret) else {
-            return self.typing_writes(Put { is_typed: true, ..Put::default() }, Some(key));
+        let Some(method) = self.typing.method.as_mut().filter(|_| !self.typing.owes && !self.typing.is_behind && !is_secret) else {
+            return self.typing_writes(Put { is_typed: true, ..Put::default() }, Some(key), false);
         };
         self.typing.asked += 1;
         let number = self.typing.asked;
@@ -221,8 +244,8 @@ impl Comp {
         match clock {
             Ok(token) => self.typing.clock = Some(token),
             Err(e) => {
-                tracing::warn!("a typing method can't be waited for: {e}");
-                self.typing_word_ends();
+                tracing::warn!("no timer for a typing method: {e}");
+                self.typing_ended("it can't be waited for");
             }
         }
     }
@@ -234,28 +257,47 @@ impl Comp {
     }
 
     pub fn typing_answered(&mut self, answer: Answer) {
-        if answer.number != self.typing.asked {
+        // (Nobody is asked: it is of a method that has ended.)
+        if answer.number != self.typing.asked || (self.typing.question.is_none() && !self.typing.owes) {
             return;
+        }
+        // While the key still waits: it goes on then.
+        if !answer.is_sound() {
+            return self.typing_ended("its answer can't be used");
         }
         self.typing_clock_stops();
         self.typing.owes = false;
-        // None: it came too late. The method was told to forget that word.
-        let Some(key) = self.typing.question.take() else { return };
+        let Some(key) = self.typing.question.take() else {
+            // It came too late. The method was told to forget that word.
+            self.typing.lates += 1;
+            if self.typing.lates == LATES {
+                self.typing_ended("it was late each time");
+            }
+            return;
+        };
+        self.typing.lates = 0;
         let put = Put { finished: &answer.finished, unfinished: &answer.unfinished, marked: answer.marked, is_typed: false };
-        self.typing_writes(put, (!answer.is_taken).then_some(key));
+        self.typing_writes(put, Some(key), answer.is_taken);
     }
 
     /// One change of the field, and with it a key that nobody took: a character as the end of what is
-    /// finished, any other key after it.
-    fn typing_writes(&mut self, put: Put, key: Option<Key>) {
-        let letter = key.and_then(|k| k.letter());
+    /// finished, any other key after it. Where the change can't be made, a key that was taken goes on too.
+    fn typing_writes(&mut self, put: Put, key: Option<Key>, is_taken: bool) {
+        let letter = key.filter(|_| !is_taken).and_then(|k| k.letter());
         let mut finished = put.finished.to_owned();
         finished.extend(letter);
         let unfinished = put.unfinished;
         let is_change = !(finished.is_empty() && unfinished.is_empty() && self.typing.shown.is_empty());
         let is_put = is_change && self.text_put(self.typing.field, &Put { finished: &finished, ..put });
-        self.typing.shown = if is_put { unfinished.to_owned() } else { String::new() };
-        if let Some(key) = key.filter(|_| letter.is_none() || !is_put) {
+        if is_put {
+            self.typing.shown = unfinished.to_owned();
+        } else if is_change {
+            self.typing.forgets();
+        }
+        let is_done = if is_change { is_put && (is_taken || letter.is_some()) } else { is_taken };
+        // (A menu of the app may have taken the keyboard by itself, and gets the key. Another app does not:
+        // the keyboard goes there by `give_keyboard`, which ends the word first.)
+        if let Some(key) = key.filter(|_| !is_done) {
             self.key_goes_on(key);
         }
     }
@@ -271,7 +313,7 @@ impl Comp {
         self.typing.owes |= key.is_some();
         let shown = std::mem::take(&mut self.typing.shown);
         self.typing.forgets();
-        self.typing_writes(Put { finished: &shown, ..Put::default() }, key);
+        self.typing_writes(Put { finished: &shown, ..Put::default() }, key, false);
     }
 
     /// The method's program has ended, or is ended here for its silence.
@@ -285,6 +327,7 @@ impl Comp {
         // Before the next one starts: the word that they belong to is over.
         self.typing_goes_on();
         self.typing.owes = false;
+        self.typing.lates = 0;
         let now = Instant::now();
         self.typing.ends.retain(|t| now.duration_since(*t) < ENDS_WITHIN);
         self.typing.ends.push(now);
@@ -304,7 +347,12 @@ impl Comp {
         {
             self.typing.is_going_on = true;
             match what {
-                Waiting::Key(code, state, time) => self.key_input(code, state, time),
+                Waiting::Key(code, state, time, field, since) => {
+                    self.typing.is_behind = since.elapsed() > ANSWERS_WITHIN;
+                    let field = field.filter(|f| self.typing_field() == Some(*f));
+                    self.key_is_done(code, state, time, field);
+                    self.typing.is_behind = false;
+                }
                 Waiting::Button(button, state, time) => self.button_input(button, state, time),
                 Waiting::Pointer(at, time) => self.pointer_to(at, time),
             }
@@ -312,7 +360,8 @@ impl Comp {
         }
     }
 
-    /// Nothing is unfinished and nothing waits: the releases that would come won't (the session pauses).
+    /// Nothing is unfinished and nothing waits: the screen is about to lock, or the session pauses and the
+    /// releases that would come won't.
     pub fn typing_settles(&mut self) {
         self.typing_word_ends();
         while !self.typing.waiting.is_empty() {
@@ -323,11 +372,13 @@ impl Comp {
 
     /// The repeat of a key that is held in a field. False: it is over.
     pub fn typing_repeats(&mut self, key: Key) -> bool {
-        let field = self.typing_field().filter(|f| *f == self.typing.field);
+        let held = self.seat.get_keyboard().unwrap().modifier_state();
+        let field = self.typing_field().filter(|f| *f == self.typing.field && !(held.ctrl || held.alt || held.logo));
         // (With a question open, this time is left out.)
         if let Some(field) = field.filter(|_| !self.typing.is_busy()) {
             self.typing_key(field, key);
         }
-        field.is_some()
+        // (It may have gone on as a key, which the app repeats.)
+        field.is_some() && matches!(self.key_fates.get(&key.code), Some(KeyFate::Typed))
     }
 }

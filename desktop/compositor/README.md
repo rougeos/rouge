@@ -2017,9 +2017,11 @@ What a client can and cannot do today:
   - It is asked about a key only in a field that is no password's. Keys and buttons that come while a question
     is open wait behind it.
   - A character that it does not take goes to the app as text, and any other key as a key.
+  - A key that waited is asked about only in the field that it was typed in, and only for 250 ms. So nothing
+    waits for more than twice that, the key that locks included.
   - The compositor finishes the word itself, as it is shown: before a shortcut, a press of a button, another
-    window and the lock, and after 250 ms with no answer. After 2 s the method is started again, and after
-    three ends in a minute it stays off.
+    window and the lock, and after 250 ms with no answer. The method is started again after 2 s without one,
+    after three late ones in a row, and after one that can't be used. After three ends in a minute it stays off.
   - Dead keys and Compose are put together here in such a field (`src/accents.rs`), from the sequences that the
     lock uses. A dead key that waits for its letter is not shown.
   - An app of GTK 4 leaves that to the desktop once it is offered text input. So its keys go this way at any

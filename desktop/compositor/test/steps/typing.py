@@ -20,7 +20,7 @@ def step(hc, renderer, target, work):
     comp, ctl, cenv, log = hc.start(renderer, target, rt, "wayland-typing", {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "XKB_DEFAULT_LAYOUT": "us", "XKB_DEFAULT_VARIANT": "intl", "XKB_DEFAULT_OPTIONS": "compose:menu"})
     hc.ask(ctl, {"cmd": "test_typing", "added": True})
 
-    def app_with(file):
+    def app_with(file, cenv=cenv):
         """An app of the toolkit that this file is of, as far as anyone can see."""
         path = os.path.join(rt, file)
         with open(path, "wb") as f:
@@ -35,6 +35,7 @@ def step(hc, renderer, target, work):
 
     method = lambda **q: ask("test_typing", **q)
     key = lambda code, *state: ask("test_key", code=code, **({"state": state[0]} if state else {}))
+    pointer = lambda: ask("scale")["outputs"][0]["pointer"]
 
     def heard(app=a):
         """What the app was told, in one row: "[A]" is unfinished text, "AB[C]" finished and unfinished
@@ -52,6 +53,10 @@ def step(hc, renderer, target, work):
                 row.append(finished + (f"[{unfinished}]" if unfinished or not finished else ""))
                 finished = unfinished = ""
         return row
+
+    def wrote(row):
+        """The finished text in it."""
+        return "".join(x.split("[")[0] for x in row if x[0] not in "+-" and x not in ("press", "release", "gone", "here"))
 
     def settled(app=a):
         """`heard` once every question so far has its answer and nothing waits."""
@@ -92,7 +97,9 @@ def step(hc, renderer, target, work):
         # What waits, waits in order.
         method(how={"answers_after": 150})
         t = time.monotonic()
-        for code in (A, B, SPACE, C, RETURN):
+        key(A)
+        method(how="answers")
+        for code in (B, SPACE, C, RETURN):
             key(code)
         ask("test_button", state="press", **inside)
         ask("test_button", state="release", **inside)
@@ -100,9 +107,8 @@ def step(hc, renderer, target, work):
         key(D)
         waits, took = method()["waiting"], time.monotonic() - t
         r = settled()
-        say(waits >= 12 and r == ["[A]", "[AB]", "AB ", "[C]", "C", "+28", "-28", "press", "release", "[D]"],
+        say(waits == 14 and pointer() == [win["x"] - 20, win["y"] - 40] and r == ["[A]", "[AB]", "AB ", "[C]", "C", "+28", "-28", "press", "release", "[D]"],
             f"keys and a click that come while a question is open ({waits} of them within {took * 1000:.0f} ms) are done after it, in order, and the click where the pointer was: {r}")
-        method(how="answers")
 
         # What finishes the word.
         key(CTRL, "press")
@@ -118,7 +124,7 @@ def step(hc, renderer, target, work):
         r = types(A)
         a("d open two 200 100 aa5533")
         r += heard()
-        say(r[:3] == ["[A]", "A", "gone"], f"and another window, while the first still has the keyboard: {r}")
+        say(r == ["[A]", "A", "gone", "here"], f"and another window, while the first still has the keyboard: {r}")
         a("d close two")
         hc.wait_for(lambda: a("kfocus") == "kfocus main", 5)
         a("t 0 enable commit")
@@ -141,7 +147,7 @@ def step(hc, renderer, target, work):
         key(B)
         r += heard()
         now = method()["asked"]
-        say(r[:3] == ["[A]", "A", "gone"] and "+48" not in r and now == before, f"and the lock, under which nothing is asked: {r}, {now - before} asked")
+        say(r == ["[A]", "A", "gone"] and now == before, f"and the lock, under which nothing is asked: {r}, {now - before} asked")
         ask("unlock")
         hc.wait_for(lambda: a("kfocus") == "kfocus main", 5)
 
@@ -166,25 +172,27 @@ def step(hc, renderer, target, work):
         types(SPACE)
 
         # A key that is held.
-        key(A, "press")
-        many = []
+        many, t = [], time.monotonic()
 
-        def more(n):
+        def more():
             many.extend(heard())
-            return len(many) >= n
-        hc.wait_for(lambda: more(5), 5)
+            return len(many)
+        key(A, "press")
+        hc.wait_for(lambda: more() >= 5, 5)
         key(A, "release")
-        more(0)
+        most = 2 + (time.monotonic() - t - 0.6) * 25  # the keyboard's delay and its rate
+        more()
         time.sleep(0.15)  # three more, if it went on
         rests = heard()
-        say(many[:5] == ["[A]", "[AA]", "AA[A]", "[AA]", "AA[A]"] and rests == [], f"a letter that is held comes again until its release: {len(many)} times, then {rests}")
+        say(5 <= len(many) <= most and many == (["[A]"] + ["[AA]", "AA[A]"] * len(many))[:len(many)] and rests == [],
+            f"a letter that is held comes again until its release: {many}, {most:.1f} at most, then {rests}")
         types(SPACE)
         types(A, B)
         key(BACKSPACE, "press")
         many = []
-        hc.wait_for(lambda: more(3), 5)
+        hc.wait_for(lambda: more() >= 3, 5)
         key(BACKSPACE, "release")
-        more(0)
+        more()
         say(many == ["[A]", "[]", "+14", "-14"], f"Backspace held through the word is the app's from there on: {many}")
 
         # A method that does not answer.
@@ -228,6 +236,115 @@ def step(hc, renderer, target, work):
         now = method()
         r += types(A)
         say(r == ["Cd", "+30", "-30"] and not now["on"] and now["starts"] == starts + 2, f"the third end within a minute is the last, and the keys are the app's: {r}, {now}")
+
+        def begins(how="answers", kind=NORMAL):
+            """A method turned on anew, in a field that is so too."""
+            method(on=True, how=how)
+            a(f"t 0 enable kind=0,{kind} commit")
+            heard()
+            return method()["starts"]
+
+        # A field that changes under the keys.
+        begins({"answers_after": 150})
+        key(A)
+        a(f"t 0 kind=0,{PASSWORD} commit")
+        key(B)
+        a(f"t 0 kind=0,{NORMAL} commit")
+        r = settled()
+        asked = method()["asked"]
+        r += types(C)
+        say(r == ["+30", "-30", "+48", "-48", "[C]"] and method()["asked"] == asked + 1,
+            f"a password's field for a moment, while a question is open: what was typed in it is not asked about, nor what was asked before put there: {r}")
+        begins()
+        r = types(A)
+        a(f"t 0 kind=0,{PASSWORD} commit")
+        a(f"t 0 kind=0,{NORMAL} commit")
+        r += types(B)
+        say(r == ["[A]", "[B]"], f"and a word does not go on after it: {r}")
+        begins({"answers_after": 100})
+        key(A)
+        a("t 0 disable commit")
+        r = settled()
+        a("t 0 enable commit")
+        method(how="answers")
+        r += types(B)
+        say(r == ["+30", "-30", "[B]"], f"a key that the method took is the app's after all, if the field has gone: {r}")
+
+        # Control after a letter that is held.
+        begins()
+        key(A, "press")
+        key(CTRL, "press")
+        asked = method()["asked"]
+        time.sleep(0.75)  # past the keyboard's delay
+        now = method()["asked"]
+        key(A, "release")
+        key(CTRL, "release")
+        r = heard()
+        say(r == ["[A]", "+29", "-29"] and now == asked, f"a letter that is held is not repeated under Control: {r}, {now - asked} asked")
+
+        # A slow one.
+        begins({"answers_after": 240})
+        t = time.monotonic()
+        for _ in range(20):
+            key(A)
+        key(CTRL, "press")
+        key(C)
+        key(CTRL, "release")
+        r = []
+        hc.wait_for(lambda: r.extend(heard()) or "+46" in r, 8, 0.005)
+        took = time.monotonic() - t
+        r += settled()
+        say(took < 0.7 and wrote(r).lower() == "a" * 20 and r[-4:] == ["+29", "+46", "-46", "-29"],
+            f"one that takes 240 ms for each key: a shortcut behind twenty letters is there after {took * 1000:.0f} ms, and all of them before it: {r}")
+        starts = begins({"answers_after": 400})
+        r, seen = [], []
+        for code in (A, B, C):
+            key(code)
+            hc.wait_for(lambda: method()["is_late"], 5, 0.01)
+            hc.wait_for(lambda: not method()["is_late"], 5, 0.01)
+            seen.append(method()["starts"] - starts)
+        r = types(D)
+        say(seen == [0, 0, 1] and r == ["a", "b", "c", "[D]"], f"the third late answer in a row ends it, and it is started again: {seen}, {r}")
+
+        # The pointer behind a click.
+        begins({"answers_after": 150})
+        ask("test_motion", **inside)
+        heard()
+        key(A)
+        ask("test_button", state="press", **inside)
+        ask("test_button", state="release", **inside)
+        key(B)
+        ask("test_motion", x=win["x"] + 60, y=win["y"] + 60)
+        r = []
+        hc.wait_for(lambda: r.extend(heard()) or "release" in r, 5, 0.005)
+        busy = method()
+        ask("test_motion", x=win["x"] + 70, y=win["y"] + 70)
+        r += settled()
+        say(busy["is_busy"] and busy["waiting"] == 2 and r == ["[A]", "A", "press", "release", "[B]"] and pointer() == [win["x"] + 70, win["y"] + 70],
+            f"a move behind one that still waits is the last: {pointer()}, {r}")
+
+        # Answers that can't be used.
+        for what in ("mark", "zero", "long"):
+            starts = begins()
+            r = types(A)
+            method(how={"is_unsound": what})
+            r += types(B)
+            now = method()["starts"]
+            r += types(C)
+            say(r == ["[A]", "Ab", "[C]"] and now == starts + 1, f"an answer that can't be used ends it, and the key goes on ({what}): {[x[:20] for x in r]}, {now - starts} started")
+
+        # The lock, with keys that wait.
+        begins({"answers_after": 150})
+        for code in (A, B, C):
+            key(code)
+        ask("lock")
+        r = settled()
+        say(r == ["a", "b", "c", "gone"], f"as the screen locks, what was typed for the app is there before: {r}")
+        ask("unlock")
+        method(on=False)
+        hc.wait_for(lambda: a("kfocus") == "kfocus main", 5)
+        a("t 0 enable commit")
+        heard()
 
         # Accents: made here in the fields where the keys are written in as text.
         r = types(ACUTE, E)
@@ -281,3 +398,24 @@ def step(hc, renderer, target, work):
     finally:
         a.close()
         hc.stop(comp, log)
+
+    # The key that locks waits its turn too, and what is typed after it is the password.
+    with hc.lock_with(renderer, target, rt, "wayland-typing-lock", "right") as c:
+        hc.told_to(c.ctl, {"cmd": "test_typing", "added": True})
+        w = app_with("libgdk-3.so.0", c.cenv)
+        w("toplevel 300 200 3355aa")
+        ready = hc.wait_for(c.can_lock, 5) and hc.wait_for(lambda: w("kfocus") == "kfocus main", 5)
+        assert ready, "the window has no keyboard, or the screen can't be locked"
+        w("t new 1")
+        hc.told_to(c.ctl, {"cmd": "test_typing", "on": True, "how": {"answers_after": 240}})
+        w("t 0 enable commit")
+        heard(w)
+        t = time.monotonic()
+        c.type("a" * 20)
+        hc.press(c.ctl, hc.KEYS["q"], held=(hc.CONTROL, hc.SUPER))
+        c.type("xyz")
+        is_locked = hc.wait_for(lambda: c.stage() != "open", 8, 0.005)
+        took, r = time.monotonic() - t, heard(w)
+        say(is_locked and took < 0.7 and wrote(r).lower() == "a" * 20 and r[-1] == "gone" and c.shows((3, None)),
+            f"with twenty letters before the key that locks and three behind it, the app has the twenty and the password three: after {took * 1000:.0f} ms, {r}, {c.seen()}")
+        w.close()

@@ -61,7 +61,9 @@ It was tried with a script at our end, not yet in the compositor's own code.
 - finished or unfinished text: 4,000 bytes, since a message to an app holds 4,096 in all [S];
 - only the few kinds of message that this design uses.
 
-Anything else ends fcitx5, as a crash would.
+Anything else ends fcitx5, as a crash would. That is judged as a message is read. The compositor looks at an answer's text once more before it is used, wherever it came from.
+
+**Every start has a number,** and an answer or an end says which start it is of. One that belongs to the start before is dropped.
 
 ## 3. The methods, and Control-Space
 
@@ -113,6 +115,8 @@ So in a game, a list or a menu no question is asked, and a key costs what it cos
 | Pinyin | 2.2 ms | 7.9 ms | 9.0 ms |
 
 - Keys and clicks that come while a question is open wait behind it, so nothing overtakes.
+- **A key that waited is asked about only in the field it was typed in.** A field that becomes a password's, or is none any more, counts as another one: nothing typed in the one before goes on in it.
+- **Nothing waits long.** A key that has waited for 250 ms is not asked about any more and goes to the app as it is. So with a method that is slow at every key, the longest wait is about half a second, for the key that locks the screen too.
 - A held key that fcitx5 takes, such as Backspace in a word, is repeated by the compositor. One that goes to the app as a key is repeated by the app, as today.
 
 ## 5. Which apps this reaches
@@ -259,6 +263,7 @@ As [status-items 4.6](../../../../kit/design/status-items.md) has it, and only w
 | The keys that waited, and the next ones | Go straight to the app, in order, as plain letters |
 | The item | Is dimmed |
 | fcitx5 | A late answer is dropped, and it is told to forget the word. With no answer for 2 s it is ended |
+| It is late three times in a row, or sends what can't be used | Ended, as if it had not answered. The key goes to the app |
 | Its next start | At once. It was ready again after 51 or 52 ms, in 6 of 6 tries [M]. The next word is typed in the method again |
 | If it ends three times in a minute | It is not started again by itself. The menu says "Korean stopped working", with Try Again |
 
@@ -268,6 +273,8 @@ If it ends, its line closes. That was known after 0.7 ms [M], and the same follo
 
 **One way for all of it** (`typing_word_ends` in `src/typing.rs`). The compositor finishes the word itself, from what is shown, and tells the method to forget it. It does so for a shortcut, a click, another window, the lock and a missing answer, so none of them waits for the method.
 
+- As the screen locks, the keys that still wait go to the app first, so none of them lands in the password. What was typed after the key that locks is the password's.
+- If the app has left the field when an answer comes, its text goes nowhere, and the key goes to the app as a key.
 - A window that comes to the front by itself while a question is open does not wait either. The key in question goes to the window before; what was typed after it goes to the new one, as any key would.
 - A key that is held repeats for 10 s at most, as the volume keys do, in case its release never comes.
 
@@ -318,6 +325,8 @@ How it is kept so:
 - **One that never commits** holds a few numbers for each of its text inputs: what it sent last and what it committed last. At most 32 of them count. It can make more, and those are told nothing.
 - **One that commits without end** has each commit read as it comes, and nothing follows from it: no answer, no frame, and nobody is woken. The field is looked at when a key needs it.
 - **Its words are not kept even until the commit** that would bring them. They are let go as the request that carries them is read.
+
+**What an app sees of it:** that a method is switched on or off. Its text inputs are told `enter` then, or `leave`.
 
 ## 11. The learned words
 
