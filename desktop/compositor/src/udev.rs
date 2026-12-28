@@ -2200,6 +2200,7 @@ impl Comp {
                 }
                 // Held keys and grabs end with the pause: their releases
                 // would never come.
+                self.switcher_cancel();
                 let time = smithay::backend::input::InputTime::now();
                 let kb = self.seat.get_keyboard().unwrap();
                 for code in kb.pressed_keys() {
