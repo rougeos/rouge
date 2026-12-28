@@ -29,7 +29,7 @@ Usage (from desktop/compositor, after `cargo build --profile checked --features 
 
     python3 -I test/headless-check.py [--renderer pixman|gles|all] [--target DIR]
 
-Exits 0 when every step passes; prints PASS or FAIL lines as it goes.
+Exits 0 when every step passes and at least one check was made; prints PASS or FAIL lines as it goes.
 """
 import argparse
 import contextlib
@@ -76,16 +76,38 @@ FRAME_BAR, TITLE_FROM, TITLE_TO = 32, 74, 10
 FRAME_P95_BOUND_MS = {"pixman": 5.0, "gles": 16.7}
 
 failures = []
+# How many checks were made.
+CHECKS = [0]
 SLEPT = {"fixed": 0.0, "poll": 0.0}  # per step, for its time (main)
 DECODED = {"n": 0, "s": 0.0}
 LAST_PNG = [None, None]  # png_rgba's last picture and its decoding
 
 
 def check(ok, what):
+    CHECKS[0] += 1
     print(("PASS " if ok else "FAIL ") + what, flush=True)
     if not ok:
         failures.append(what)
     return ok
+
+
+def only_known(names, known, what):
+    """Ends the script where `names`, which its `--only` gave, has one that is not in `known`, and says the
+    nearest there are: left out in silence, the run would pass as if it had been in it (T2488)."""
+    wrong = [n for n in names if n not in known]
+    for n in wrong:
+        near = ", ".join(difflib.get_close_matches(n, known))
+        print(f"--only: no {what} is named {n!r}; {'near it: ' + near if near else 'none is near it'}", file=sys.stderr)
+    if wrong:
+        sys.exit(2)
+
+
+def ending(ran, made, failed):
+    """A run's last line, and its exit status: `ran` steps, in which `made` checks were made. With none it
+    is no pass, whatever the reason (T2488)."""
+    if not made:
+        return f"FAIL: no check was made in {ran} steps", 1
+    return f"{'FAIL' if failed else 'PASS'}: {failed} failed", 1 if failed else 0
 
 
 def watch_unseen():
@@ -9478,14 +9500,20 @@ def judge_frames(who, bound, what, ms, a, b, tag="frame time"):
 
 
 def wrong_names(_target):
-    """T2488: a name after `--only` that no step has is refused before anything is started. (By itself such
+    """T2488: a name after `--only` that there is not is refused before anything is started, by this check
+    and by three beside it; and a run in which no check was made is no pass. (With an unknown name alone,
     a run had no step, and passed.)"""
-    for only, near in ("lock_sleeps", "lock_sleep"), ("run,edges", "edge"), ("qqqq", "none"):
-        r = subprocess.run([sys.executable, "-I", os.path.abspath(__file__), "--target", "/nonexistent", "--only", only],
-                           capture_output=True, text=True, timeout=60)
-        wrong = only.split(",")[-1]
-        check(r.returncode == 2 and r.stdout == "" and r.stderr.count("\n") == 1 and f"'{wrong}'" in r.stderr and near in r.stderr.split(";")[-1],
-              f"--only {only} is refused and starts nothing: exit {r.returncode}, {r.stderr.strip()[-200:]!r}, {r.stdout.strip()[-60:]!r} (T2488)")
+    for script, only, wrong, near in (
+            ("headless-check", "lock_sleeps", "lock_sleeps", "lock_sleep"), ("headless-check", "run,edges", "edges", "edge"),
+            ("headless-check", "qqqq", "qqqq", "none"), ("frame-cost", "rest,scrol", "scrol", "scroll"),
+            ("scanout-check", "not fullscren", "not fullscren", "not fullscreen"), ("early-check", "sing-in", "sing-in", "sign-in")):
+        r = subprocess.run([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), script + ".py"),
+                            "--target", "/nonexistent", "--only", only], capture_output=True, text=True, timeout=60)
+        check(r.returncode == 2 and r.stdout == "" and r.stderr.count("\n") == 1 and f"named {wrong!r}" in r.stderr and near in r.stderr.split(";")[-1],
+              f"{script}.py --only {only} is refused and starts nothing: exit {r.returncode}, {r.stderr.strip()[-200:]!r}, {r.stdout.strip()[-60:]!r} (T2488)")
+    ends = [ending(*n) for n in ((0, 0, 0), (2, 0, 0), (2, 9, 0), (2, 9, 1))]
+    check([status for _, status in ends] == [1, 1, 0, 1] and [line.split(":")[0] for line, _ in ends] == ["FAIL", "FAIL", "PASS", "FAIL"],
+          f"no step, or none that made a check, is no pass: {[(line.lower(), status) for line, status in ends]} (T2488)")
 
 
 def frame_rule(_target):
@@ -36076,18 +36104,6 @@ def file_steps(taken, folder=STEP_FILES):
     return found
 
 
-def named(only, steps):
-    """The steps that `--only` names, in their usual order. A name that is no step's ends the check, with
-    the nearest names there are: left out in silence, the run would pass as if it had been in it (T2488)."""
-    known, names = [f.__name__ for f in steps], only.split(",")
-    wrong = {n: difflib.get_close_matches(n, known) for n in names if n not in known}
-    if wrong:
-        print("\n".join(f"--only: no step is named {n!r}; {'near it: ' + ', '.join(near) if near else 'none is near it'}"
-                        for n, near in wrong.items()), file=sys.stderr)
-        sys.exit(2)
-    return [f for f in steps if f.__name__ in names]
-
-
 def shard_of(units, spec):
     """The K-th of N parts of the (renderer, step) pairs, by spec "K/N". Every
     pair is put in exactly one part: the longest first, each into the part
@@ -36136,7 +36152,9 @@ def main():
         os.makedirs(a.pictures, exist_ok=True)
         PICTURES[0] = a.pictures
     if a.only:
-        steps = named(a.only, steps + ASKED)
+        steps, names = steps + ASKED, a.only.split(",")
+        only_known(names, [f.__name__ for f in steps], "step")
+        steps = [f for f in steps if f.__name__ in names]
     renderers = ["pixman", "gles"] if a.renderer == "all" else [a.renderer]
     units = ([] if a.only else [(None, bad_options), (None, frame_rule), (None, wrong_names)]) + [(r, s) for r in renderers for s in steps]
     if a.shard:
@@ -36192,8 +36210,9 @@ def main():
         ran = [f"{t[1]} {t[2]}" for t in times if t[2] in {f.__name__ for f in files}]
         print(f"--- from step files: {', '.join(ran) or 'none'}", flush=True)
     print(f"--- ran {len(times)} steps", flush=True)
-    print(f"{'FAIL' if failures else 'PASS'}: {len(failures)} failed", flush=True)
-    sys.exit(1 if failures else 0)
+    line, status = ending(len(times), CHECKS[0], len(failures))
+    print(line, flush=True)
+    sys.exit(status)
 
 
 if __name__ == "__main__":
