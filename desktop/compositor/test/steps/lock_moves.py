@@ -9,7 +9,7 @@ import os
 import signal
 import time
 
-SECONDS = (60, 75)
+SECONDS = (60, 62)
 
 SIZE, BLUR = 0.94, 8.0  # lock_move.rs, of the whole lock: the desktop's size, and its blur in points
 REDUCED_S, TURNED_S = 0.18, 0.6
