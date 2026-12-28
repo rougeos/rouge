@@ -46,8 +46,8 @@ Where the account service knows of a change between people, a locked state has f
 | --- | --- |
 | `field` | False: there is no field, and no key counts. Nobody picked this screen, and a press on it or Escape brings the field; or another person is asked for; or, at the sign-in screen, the chosen one is signed in, and Return brings their own locked screen |
 | `others` | Somebody else can be asked for, with `choose`. Where it is false nothing of that is shown |
-| `change` | Somebody is asked for, and their screen is not there yet. `check` is `wait` meanwhile. After 1.5 s: "One moment…" |
-| `why` | Beside `cannot`, of a change that came to nothing: `silent` ("Tom's desktop does not answer"), `memory`, `closing`, and else "Cannot change now". Null for a password. Beside `wait` it is null: another change runs, "One moment…" |
+| `change` | Somebody is asked for, and their screen is not there yet. `check` is `ready` at first, and nothing is shown in the field's place. 1.5 s after the service has begun it is `wait`: "One moment…" |
+| `why` | Beside `cannot`, of a change that came to nothing: `silent` ("Tom's desktop does not answer"), `memory`, and else "Cannot change now". Null for a password. Beside `wait` it is `closing` (they are being signed out), or null: another change runs, "One moment…" |
 
 At the sign-in screen, and only there, a state has four more (T2326):
 
@@ -81,7 +81,9 @@ needs a second one, and at worst one Return is lost to a menu that nobody sees.
 | `{"choose":"tom"}` | At the sign-in screen: this person is chosen, by the sign-in name. After a press on it, once for each press, and only one of `people`. It empties the field and gives up a sign-in that runs. **On a person's own locked screen**, with `others`: the service is asked to bring that person forward. It empties the field and ends a check. Null is somebody else, who is then picked at the sign-in screen. While `change` is true it counts nowhere |
 | `{"menu":"open"}`, `{"menu":"closed"}` | `open` after a press on it, once for each press; else it is answered with `closed` |
 
-A press is good for 1 s, counted again from its release, and until the next key. None of these words counts
+A press is good for 1 s, counted again from its release, and until the next key. It is over at a sleep and as another
+session comes to the front, and so is a menu (`closed`). While no key counts, a press only brings the field, where
+nobody picked this screen, and nothing that needs a press counts. None of these words counts
 while the cover is seen instead of the program, and a press on it is over as the cover comes: a button
 held on it is let go for it. Any other line, a line with no end, or a `drawn` of a state not told yet
 ends the program.
@@ -110,7 +112,8 @@ the cover is.
   are dark, so a sleep that comes then waits for nothing. It is told again as they are lit.
 - The click that lights them is not the program's. A key that does is typed, as at the cover.
 - **Another person's session is in front** (T2315): it rests as well. Shortly before this one comes to the front it is told
-  a state with `rests` false, still behind. It has 1.5 s to draw that and to say so; else the cover comes to the front.
+  a state with `rests` false, still behind. It has 1.5 s to draw that and to say so; else the cover comes to the front. If nobody is brought forward within 15 s it
+  is told to rest again.
 
 ## When it fails
 
@@ -129,4 +132,3 @@ As the page's table has it, with these numbers:
   character, a sleep. Until then its clock may be old.
 - A menu's letters: one that is typed goes to the password, so a menu has no type to select.
 - Which key goes from the field to the bar (T2219).
-- "This person is chosen" on a person's own locked screen does nothing yet (T2315).

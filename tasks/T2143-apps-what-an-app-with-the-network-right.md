@@ -5,7 +5,7 @@ status: in-progress
 owner: t1983-proc-list
 area: os
 created: 2026-12-27
-updated: 2026-12-28T09:48Z
+updated: 2026-12-28T11:59Z
 parent: T1940
 ---
 
@@ -93,3 +93,9 @@ Lean: 1
 - 2026-12-28T09:48Z Tried with a real app: its window, a document, a notification and the apps' own inner sandboxes work inside the person's network.
   - The network gets two layers in place of one, so that an app keeps its person's number and has no right over the network.
   - Next: the first piece in an image, and Podman in the same network.
+- 2026-12-28T10:19Z Pieces 1 and 2 are on base/app-network (3b839d09e), pushed with G35. The second trial with a real app, the file chooser included, passed on the build machine.
+- 2026-12-28T11:00Z The first run of G35 was red: the holder was not enabled at sign-in. Fixed (c4bc7d52e); a second run is under way with G35, G28 and S1.
+- 2026-12-28T11:26Z Second run: G28 and S1 passed; G35 red only on the name of the interface inside, which followed the computer's. Fixed (8cb48fe7f), third run under way.
+- 2026-12-28T11:57Z G35 passed on the x86_64 image (8cb48fe7f). G28 and S1 passed on the commit before. Ready for the two outside readers; a full run is still needed before a merge.
+- 2026-12-28T11:59Z The network of their own for each person's apps works on the image: the test of it passed, also with no network at the start and with IPv6 alone. The code is read by the coordinator and is with both outside readers.
+  - A simpler lock than designed is accepted: the helper cannot use the way to this computer's own addresses at all, and looks at each start that this holds.

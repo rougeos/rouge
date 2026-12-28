@@ -18,6 +18,9 @@ type NativeCursor = *mut u8;
 #[cfg(not(target_os = "macos"))]
 type NativeCursor = std::os::raw::c_ulong;
 
+/// Composed text goes where the caret is. With no range at all the Embedded Framework drops the text.
+const AT_THE_CARET: Range = Range { from: u32::MAX, to: u32::MAX };
+
 pub struct CefView {
     id: u32,
     engine: Arc<CefEngine>,
@@ -445,7 +448,7 @@ impl SurfaceClient for CefView {
                 });
             }
             Input::Commit { text } => {
-                me.with(move |b| b.host().into_iter().for_each(|h| h.ime_commit_text(Some(&CefString::from(text.as_str())), None, 0)));
+                me.with(move |b| b.host().into_iter().for_each(|h| h.ime_commit_text(Some(&CefString::from(text.as_str())), Some(&AT_THE_CARET), 0)));
             }
             Input::Compose { text, cursor } => {
                 me.with(move |b| {
@@ -454,7 +457,7 @@ impl SurfaceClient for CefView {
                             h.ime_cancel_composition()
                         } else {
                             let sel = Range { from: cursor as u32, to: cursor as u32 };
-                            h.ime_set_composition(Some(&CefString::from(text.as_str())), None, None, Some(&sel))
+                            h.ime_set_composition(Some(&CefString::from(text.as_str())), None, Some(&AT_THE_CARET), Some(&sel))
                         }
                     }
                 });

@@ -51,6 +51,7 @@ mod idle;
 mod launched;
 mod launcher;
 mod letters;
+mod menu_key;
 mod light;
 mod layout;
 mod login;
@@ -98,6 +99,7 @@ mod socket_file;
 mod state;
 mod swipe;
 mod switcher;
+mod switcher_row;
 mod test_hooks;
 mod toolkit;
 mod touchpad;
@@ -538,6 +540,10 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
             state.launcher.patience = std::time::Duration::from_millis(ms);
             state.launcher.given_up = std::time::Duration::from_millis(5 * ms);
         }
+        // How long the bar has to open its menu at the key (menu_key.rs, PATIENCE), longer for the check.
+        if let Some(ms) = test_hooks::parsed(Hook::MenuKeyMs) {
+            state.menu_key.patience = Some(std::time::Duration::from_millis(ms));
+        }
         // How long the program that draws the locked screen has to start (lock_program.rs, STARTS), shorter for the check.
         if let Some(ms) = test_hooks::parsed(Hook::LockStartsMs) {
             state.lock_program.starts = std::time::Duration::from_millis(ms);
@@ -562,6 +568,10 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         // How long after a press what is copied is given (pasted.rs, PASTE_LIFE), shorter for the check.
         if let Some(ms) = test_hooks::parsed(Hook::PasteMs) {
             state.clipboard.life = std::time::Duration::from_millis(ms);
+        }
+        // How long a key is held before the row of apps is there (switcher_row.rs, AFTER), longer for the check.
+        if let Some(ms) = test_hooks::parsed(Hook::SwitcherMs) {
+            state.switcher_row.after = Some(std::time::Duration::from_millis(ms));
         }
     }
     // Locked from here on, or open: before any client is let in, and before the
@@ -714,6 +724,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
                 state.drag_recheck();
                 state.lock_program_turn();
                 state.between_turn();
+                state.switcher_row_turn();
                 state.menu_takes_pointer_back();
                 state.pointer_follow();
                 state.restore_turn();

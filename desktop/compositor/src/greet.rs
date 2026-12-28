@@ -12,8 +12,9 @@
 //!   else the first of the list. Left and Right choose another while nothing is
 //!   typed, and Escape the one that it began with. A choice empties the field.
 //! - **Nobody is put in another's place.** Where the chosen person leaves the list,
-//!   what was typed goes, and nobody is chosen until the next arrow. So no key that
-//!   was meant for one comes into the field of another.
+//!   what was typed goes, and nobody is chosen until the next arrow. Nor is anybody
+//!   where the one who was picked on the screen before this is not in the list, until
+//!   they are. So no key that was meant for one comes into the field of another.
 //! - **There is a field** once somebody could sign in (`Greet::has_field`), and then
 //!   also while the service is gone, with its sign, as at any lock. And not before it is
 //!   known who was picked on the screen before this one (between.rs), nor for somebody who
@@ -164,7 +165,7 @@ pub struct Greet {
     chosen: Option<String>,
     /// Who was chosen first, by the list or on the screen before this one.
     began: Option<String>,
-    /// Who was picked there, until there is a list.
+    /// Who was picked there, until a list has them. Nobody is chosen meanwhile.
     told: Option<String>,
     /// The chosen person has left the list, and nobody has been chosen since.
     is_left: bool,
@@ -203,9 +204,24 @@ impl Greet {
     fn pick(&mut self, user: &str) -> bool {
         let is_other = self.chosen.as_deref() != Some(user) && self.people.iter().any(|p| p.user == user);
         if is_other {
-            (self.chosen, self.is_left) = (Some(user.into()), false);
+            (self.chosen, self.is_left, self.told) = (Some(user.into()), false, None);
         }
         is_other
+    }
+
+    /// Who was picked on the screen before this one, if anybody. Whether another person is chosen by that,
+    /// or nobody.
+    fn tells(&mut self, user: Option<String>) -> bool {
+        self.told = user;
+        let Some(user) = &self.told else { return false };
+        let was = self.chosen.take();
+        if self.people.iter().any(|p| p.user == *user) {
+            (self.chosen, self.is_left) = (self.told.take(), false);
+        } else {
+            self.is_left |= !self.people.is_empty();
+        }
+        self.began = self.chosen.clone();
+        was != self.chosen
     }
 
     /// What stands over the field on the plain screen (letters.rs): the chosen
@@ -237,6 +253,10 @@ impl Greet {
     /// The list is this now. Whether another person is chosen by that, or nobody.
     fn list_is(&mut self, list: List) -> bool {
         self.people = Rc::new(list.accounts.into_iter().filter(|p| is_name(&p.user)).collect());
+        // Nobody stands in for who was picked.
+        if let Some(told) = self.told.take() {
+            return self.tells(Some(told));
+        }
         let has = |name: &String| self.people.iter().any(|p| p.user == *name);
         if self.chosen.as_ref().is_some_and(has) {
             return false;
@@ -244,8 +264,7 @@ impl Greet {
         self.is_left |= self.chosen.is_some();
         let was = self.chosen.take();
         if !self.is_left {
-            let told = self.told.take().or(list.last);
-            self.chosen = told.filter(has).or_else(|| self.people.first().map(|p| p.user.clone()));
+            self.chosen = list.last.filter(has).or_else(|| self.people.first().map(|p| p.user.clone()));
             self.began = self.chosen.clone();
         }
         was != self.chosen
@@ -268,7 +287,7 @@ impl Greet {
             (Way::Back, _) => self.people.iter().position(|p| Some(&p.user) == self.began.as_ref()),
         };
         let Some(next) = next.and_then(|n| self.people.get(n)) else { return false };
-        (self.chosen, self.is_left) = (Some(next.user.clone()), false);
+        (self.chosen, self.is_left, self.told) = (Some(next.user.clone()), false, None);
         true
     }
 }
@@ -372,14 +391,13 @@ impl Comp {
         }
     }
 
-    /// Somebody was picked on the screen before this one.
-    pub fn greet_told(&mut self, user: String) {
-        if !self.greet_has_list() {
-            self.check.greet.told = Some(user);
-            return;
+    /// Somebody was picked on the screen before this one, or nobody was: then who is chosen stays so.
+    pub fn greet_told(&mut self, user: Option<String>) {
+        if self.check.greet.tells(user) {
+            self.greet_ends("somebody was picked on the screen before");
+            self.greet_other();
+            self.lock_field();
         }
-        self.greet_pick(&user);
-        self.check.greet.began = self.check.greet.chosen.clone();
     }
 
     /// Whom Return brings forward, with no password here: the chosen person is signed in, and the
@@ -602,12 +620,46 @@ mod tests {
     }
 
     #[test]
-    fn whoever_was_picked_before_there_is_a_list_is_chosen_by_the_first() {
-        for (told, is) in [("mei", "mei"), ("gone", "ann")] {
-            let mut g = Greet { told: Some(told.into()), ..Default::default() };
-            g.list_is(list(&["ann", "mei", "tom"], Some("tom")));
-            assert_eq!((chosen(&g), g.can_go_back(), &g.told), (Some(is), false, &None));
+    fn nobody_stands_in_for_who_was_picked_before() {
+        let (all, others) = (|| list(&["ann", "mei", "tom"], Some("tom")), || list(&["ann", "tom"], Some("tom")));
+        let mei = || Some("mei".to_string());
+        let is_mei = |g: &Greet| assert_eq!((chosen(g), g.has_field(), g.can_go_back(), &g.told), (Some("mei"), true, false, &None));
+        // Before the first list, that has them or not, or has nobody at all.
+        for before in [vec![], vec![others()], vec![list(&[], None)], vec![list(&[], None), others(), others()]] {
+            let mut g = Greet::default();
+            assert!(!g.tells(mei()));
+            for l in before {
+                assert!(!g.list_is(l));
+                assert_eq!((chosen(&g), g.has_field()), (None, false));
+            }
+            assert!(g.list_is(all()));
+            is_mei(&g);
         }
+        // With somebody chosen.
+        let mut g = Greet::default();
+        g.list_is(others());
+        assert!(g.tells(mei()));
+        assert_eq!((chosen(&g), g.has_field(), g.can_go_back()), (None, false, false));
+        assert!(!g.list_is(others()) && chosen(&g).is_none());
+        assert!(g.list_is(all()));
+        is_mei(&g);
+        assert!(!g.tells(mei()) && g.tells(Some("ann".into())));
+        assert_eq!((chosen(&g), g.can_go_back()), (Some("ann"), false));
+        // Over, or the person chooses: a list that has them later chooses nobody.
+        for by_the_person in [false, true] {
+            let mut g = Greet::default();
+            g.list_is(others());
+            g.tells(mei());
+            assert_eq!(if by_the_person { g.choose(Way::After) } else { g.tells(None) }, by_the_person);
+            assert!(!g.list_is(all()));
+            assert_eq!(chosen(&g), by_the_person.then_some("ann"));
+        }
+        // Over before there was a list: as if nobody had been picked.
+        let mut g = Greet::default();
+        g.tells(mei());
+        g.tells(None);
+        assert!(g.list_is(all()));
+        assert_eq!(chosen(&g), Some("tom"));
     }
 
     #[test]

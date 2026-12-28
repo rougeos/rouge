@@ -18,7 +18,8 @@
 //!   `{"submit":"now"}`, which is Return; `{"choose":"tom"}`, by the sign-in name; `{"menu":"open"}`
 //!   and `{"menu":"closed"}`. The second to the fourth count after a press that it was sent, one for
 //!   each press (`PRESS_LIFE`). It has no word that opens the screen. Anything else that it says ends
-//!   it. A choice does nothing yet on a person's own locked screen (T2315).
+//!   it. On a person's own locked screen a choice asks for that person's (between.rs). A press while the lock
+//!   takes no keys asks for nothing, nor does one from before a sleep or before another session was in front.
 //! - **At rest** (`rests`: the screen is open, the computer goes to sleep, another session is in
 //!   front, no screen is lit or they are about to go dark) it is to draw its finished picture without the time, and nothing after
 //!   that. So the first frame of a lock is its picture, already there, and what a sleep or the dark leaves
@@ -459,15 +460,17 @@ impl Comp {
         self.lock_program.fault.is_none()
     }
 
-    /// Whether what it asks for counts: it comes from a press on it, and it is what the person sees.
+    /// Whether what it asks for counts: it comes from a press on it, and it is what the person sees, on a
+    /// screen that takes keys too.
     fn lock_program_may_ask(&mut self) -> bool {
-        self.lock_program.takes_press() && self.lock_program.is_seen() && self.screens.ids().any(|s| self.lock_program_has_pointer(s))
+        let is_pressed = self.lock_program.takes_press() && self.between.takes_keys();
+        is_pressed && self.lock_program.is_seen() && self.screens.ids().any(|s| self.lock_program_has_pointer(s))
     }
 
     /// It has a button for Return.
     fn lock_program_submits(&mut self) {
         let has_question = self.password.dots() > 0 || self.greet_signed_in().is_some();
-        if self.lock_program_may_ask() && !self.check.runs() && has_question {
+        if self.lock_program_may_ask() && !self.check.runs() && !self.between.changes() && has_question {
             self.lock_typed(Did::Ask);
         }
     }
@@ -525,6 +528,9 @@ impl Comp {
         let Some(l) = &mut self.lock_program.line else { return };
         if !is_looked_at {
             l.waits.clear();
+        } else if l.waits.is_empty() && l.drawn < l.n {
+            // It was told that while nobody looked: its time begins now.
+            l.waits.push_back((l.n, Instant::now()));
         }
         if l.told.as_ref() == Some(&now) && !is_stale {
             return;
@@ -641,6 +647,12 @@ impl Comp {
     /// draws that.
     pub fn lock_program_anew(&mut self) {
         self.lock_program.is_stale = true;
+    }
+
+    /// Another session comes to the front, or a sleep: what was begun on it counts no more after that.
+    pub fn lock_program_forgets(&mut self) {
+        self.lock_program.menu_closes();
+        self.lock_program.press = None;
     }
 
     /// The screen is locked: the program has another chance.
@@ -786,7 +798,8 @@ impl Comp {
         if !self.lock_program_has_pointer(self.pointer_screen()) || !self.lock_program_is_pointed_at() {
             return false;
         }
-        self.lock_program.press = Some(Instant::now());
+        // (One that wakes the lock has done so by now: `between_wakes`.)
+        self.lock_program.press = self.between.takes_keys().then(Instant::now);
         self.lock_program_button(button, ButtonState::Pressed, time);
         true
     }

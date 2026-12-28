@@ -17,8 +17,10 @@ not signed in. The **service** is the account service.
 - **Whoever gives up what they asked for ends the connection,** as today, and opens the next. So a late "right" has no
   way in. Escape, a sleep and a limit do it to both. Leaving the front does it to a check and not to a change.
 - **The service's three words** (`say`) come at any moment, during a check too. They are no answer to anything.
-- **An answer to a word belongs to the session, not to the connection.** It may come on the next one, after `people`.
-  `done` and `back` are for the connection that asked: where that has ended, nobody is told.
+- **An answer to a word belongs to the session, not to the connection.** It may come on the next one, after `people`, as
+  long as it is still true. `will_open` never does: the `open` has lapsed with its connection. Nor does a `drawn` for a
+  picture that was not there yet as the connection ended. `setting_up` and `shown` do not once the session is behind
+  another, and nothing but `locked` does after a sleep. `done` and `back` are for the connection that asked: where that has ended, nobody is told.
 - **A pick, or the word `lock`, during a check** ends it. `change`, or `locked`, goes over the next connection.
 - **What the service needs for this** [OS]: to write a word, each line whole, while that connection's thread is at a
   check; and to read `drawn`, `will_open`, `locked`, `setting_up`, `shown` and `no` while a change runs.
@@ -39,12 +41,12 @@ Neither side says a new line before the other has said `people`. `1` is the vers
 | The service says | When, and what the compositor does |
 | --- | --- |
 | `{"answer":"ready","people":1,"others":true}` | Today's first line, with two more fields. `others`: the service makes the changes. Without it nobody else is offered or asked for |
-| `{"step":"changing","change":41}` | The `change` is taken. The field is gone, keys are dropped but Escape, and after 1.5 s it says "One moment…" |
+| `{"step":"changing","change":41}` | The `change` is taken. The field has been gone since the press, with nothing in its place, and keys are dropped but Escape. After 1.5 s it says "One moment…". A number that is not higher than all before ends the connection |
 | `{"answer":"done","change":41}` | The other's first frame was shown |
 | `{"answer":"back","change":41,"reason":"silent"}` | Given up after `changing`; Mei is in front, still or again. `silent`: "Tom's desktop does not answer". `start` (the greeter was not ready), `sleep`, `error`, and a connection that is lost: "Cannot change now" |
 | `{"answer":"busy"}` | Another change runs: "One moment…", and the field is back |
-| `{"answer":"unavailable","reason":"memory"}` | Not begun. `memory`: section 9's sentence. `closing`: "Signing out…". `account` (nobody has that name), `sleep`, `error`: "Cannot change now" |
-| `{"say":"get_ready","change":41,"picked":true}` | Before a session is brought forward. The lock program draws a new picture. `picked`: keys count right after the first frame. To the greeter also `"user":"tom"`, if somebody was chosen |
+| `{"answer":"unavailable","reason":"memory"}` | Not begun. `memory`: section 9's sentence. `closing`: "Signing out…", with the clock. `account` (nobody has that name), `sleep`, `error`: "Cannot change now" |
+| `{"say":"get_ready","change":41,"picked":true}` | Before a session is brought forward. The lock program draws a new picture. `picked`: keys count right after the first frame. To the greeter also `"user":"tom"`, if somebody was chosen. Until they are in its list nobody is chosen; without `user`, or with the next change, that ends |
 | `{"say":"open","change":41}` | After a sign-in at the greeter, before that session is brought forward: it opens as it comes to the front |
 | `{"say":"lock","change":41}` | Be locked. What `get_ready` and `open` gave is gone. To the one in front where nobody asked (a sign-out), and to the one behind when a change is given up |
 
@@ -61,7 +63,7 @@ Neither side says a new line before the other has said `people`. `1` is the vers
 
 - **A field that one does not know is passed over, a line that one does not know ends the connection,** on both sides,
   as today (R). So a new line needs a higher version, and each side keeps to the lower of the two.
-- **An unknown reason** is "Cannot change now". The cover shows a clock for `changing` and `busy`, `!` for the rest. Where
+- **An unknown reason** is "Cannot change now". The cover shows a clock for `changing` (after 1.5 s), `busy` and `closing`, `!` for the rest. Where
   there is no field the sign stands alone in its place.
 - Every line fits today's limits (R): 64 bytes to the service, its end included, and 256 to the compositor. `change`
   leaves 38 for the name, and an account's has 31 at most (R, `valid_name`). A longer one is nobody's: the service
@@ -76,7 +78,8 @@ Neither side says a new line before the other has said `people`. `1` is the vers
 - `setting_up` and `shown` carry the highest number heard. With none heard they are not said, and the service goes by
   `STATUS=shown N`.
 - **`open` counts once.** It lapses at `lock`, at a sleep and with its connection, and so does `picked`. A second one
-  with the same number, or one after such an end, is `no`.
+  with the same number, or one after such an end, is `no`. So is one after a `no`, and one whose change had any word
+  while a sleep was near.
 
 ## Every state
 
@@ -105,15 +108,21 @@ Neither side says a new line before the other has said `people`. `1` is the vers
   service says on its first `people`, whoever started it: with `picked` if nobody is signed in, or if it was picked.
 - **A greeter in front that hears no `get_ready`** takes keys 2 s after its own `people`, or after its list where nobody
   answers the other connection: nobody else's screen can be meant. One that comes after that empties the field and says
-  who is picked, as always.
+  who is picked, as always. The 2 s are not begun anew by a connection that is lost.
+- **A greeter that is in front as it is picked** takes keys once what is seen is new: the lock program's next picture, or
+  the cover with who was picked, which comes after 1 s if the program does not draw. `drawn` is said then.
+- **A press counts only while keys do.** Else one on the lock program does nothing but bring the field. One from before a
+  sleep, or before another session was in front, is over, and so is a menu.
 
 ## The limits
 
 | From, to | Limit | Whose clock | Past it |
 | --- | --- | --- | --- |
 | The press, to `changing` or an answer, with a new connection if one is needed | 1 s | Compositor in front | It ends the connection: "Cannot change now" |
+| `changing`, to "One moment…" | 1.5 s | Compositor in front | The sign, on the cover and by the lock program |
 | `changing`, to `done` or `back`, as long as it is in front, and anew when it is again | 15 s | Compositor in front | The same. The service takes the change back |
 | `get_ready`, to the lock program's picture | 1.5 s | Compositor behind | `drawn`, with the cover |
+| `drawn`, to the front | 15 s | Compositor behind | It rests again, and `picked` has lapsed. If it comes to the front later, its old picture is not shown |
 | `changing`, to the switch: all that comes before it | 12 s | Service | `back`. So the service's end comes before the 15 s |
 | `get_ready`, to `drawn` | 2 s | Service | Not brought forward at all: `back`, `silent` |
 | The greeter's start, to its `drawn` | 10 s | Service | `back`, `start` |

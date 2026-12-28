@@ -15,8 +15,9 @@
 //!
 //! What does not fit is answered with `no` (`Word::does` is the page's table). One with a
 //! lower number than the highest heard is dropped, and a higher one ends what a lower one
-//! gave. So do a sleep, `lock`, and the end of the connection. An answer that is still
-//! owed then is said on the next connection.
+//! gave. So do a sleep, `lock`, and the end of the connection. An answer that could not be
+//! said is said on the next connection, as long as it is true: `will_open` never, and what
+//! is said of a stay in front only until that is over.
 //!
 //! - **The connection** is the one for password checks (check.rs). The sign-in screen has
 //!   one for this alone, beside its list's. `people` is the first thing said on each, to a
@@ -30,7 +31,9 @@
 //!   up, as do a sleep and a limit: the connection ends, so that nothing the service still
 //!   says of it has a way in. It is offered only where the service says that it can.
 //! - **A screen that comes back without being picked takes no key** (`Keys`) until a press
-//!   on it, or Escape: the rest of somebody's password never lands in another's field.
+//!   on it, or Escape: the rest of somebody's password never lands in another's field. One that
+//!   was picked takes them once it is what is seen, and the sign-in screen with the name that
+//!   was picked.
 //! - **The log** has the words and their numbers, and nobody's name.
 
 use std::{
@@ -64,6 +67,8 @@ const TOLD: Duration = Duration::from_secs(2);
 /// one up before that.)
 const TAKEN: Duration = Duration::from_secs(1);
 const CHANGES: Duration = Duration::from_secs(15);
+/// How long a change that is taken goes on before it has a sign.
+const MOMENT: Duration = Duration::from_millis(1500);
 /// Between two frames of the program that draws behind another session, where no screen
 /// has a refresh.
 const FRAME: Duration = Duration::from_millis(16);
@@ -158,7 +163,8 @@ impl Word {
 enum Keys {
     #[default]
     Take,
-    /// It was picked, and its first frame is not on a screen yet.
+    /// It was picked, and that is not what is seen yet: its first frame, and what the lock's
+    /// program was told last.
     AfterFrame,
     /// Nobody picked it: not before a press on it, or Escape.
     Never,
@@ -176,12 +182,16 @@ struct Draws {
 }
 
 /// The change that the person has asked for.
+#[derive(Default)]
 struct Change {
     /// Its line, until that is said.
     asks: Option<String>,
     /// Once the service has taken it.
     number: Option<u64>,
     clock: Option<RegistrationToken>,
+    /// It goes on since `MOMENT`; and the end of that.
+    is_long: bool,
+    moment: Option<RegistrationToken>,
 }
 
 impl Change {
@@ -193,6 +203,8 @@ impl Change {
             (Answer::Done { change }, Some(n)) if change == n => Some((None, None)),
             (Answer::Back { change, reason }, Some(n)) if change == n => Some((Some(Sign::Cannot), Some(reason))),
             (Answer::Busy, None) => Some((Some(Sign::Wait), None)),
+            // They are being signed out: a press after that is taken.
+            (Answer::Unavailable { reason }, None) if reason == "closing" => Some((Some(Sign::Wait), Some(reason))),
             (Answer::Unavailable { reason }, None) => Some((Some(Sign::Cannot), Some(reason))),
             _ => None,
         }
@@ -218,6 +230,8 @@ pub struct Between {
     over: Option<u64>,
     /// It was told to get ready, and whether it was picked.
     ready: Option<bool>,
+    /// The end of that, once its picture is there.
+    ready_clock: Option<RegistrationToken>,
     draws: Option<Draws>,
     /// The change whose `lock` has no answer yet.
     locks: Option<u64>,
@@ -253,6 +267,11 @@ impl Between {
         self.change.is_some()
     }
 
+    /// And whether that has a sign by now.
+    pub fn is_long(&self) -> bool {
+        self.change.as_ref().is_some_and(|c| c.is_long)
+    }
+
     /// A word with that number comes. None: a higher one was heard, and it is dropped.
     /// Else whether it is of another change than the last.
     fn hears(&mut self, change: u64) -> Option<bool> {
@@ -261,6 +280,17 @@ impl Between {
             self.heard = Some(change);
             is_new
         })
+    }
+
+    /// Whether an `open` of the change that `word` is of still counts. It does once at most: not after one
+    /// that was refused, nor after a `lock`, nor after anything that is said while a sleep is near.
+    fn may_open(&mut self, word: &Word, is_sleep_near: bool) -> bool {
+        let change = Some(word.change());
+        let may_open = self.over != change;
+        if is_sleep_near || !matches!(word, Word::GetReady { .. }) {
+            self.over = change;
+        }
+        may_open
     }
 
     /// It comes to the front: whether what is typed counts from then on.
@@ -353,13 +383,17 @@ impl Comp {
         let line = self.between_holder().line;
         let is_shown = self.lock.is_in_front() && self.lock.has_frame();
         line(self).say(&format!("{{\"op\":\"people\",\"version\":{VERSION},\"shown\":{is_shown}}}\n"))?;
-        (self.between.is_open, self.between.speaks) = (true, true);
+        self.between.is_open = true;
+        // `TOLD` is from its first `people`, and not from each: a service that comes and goes would keep
+        // the keys away for ever.
+        if !std::mem::replace(&mut self.between.speaks, true) {
+            self.between_told_stops();
+        }
         while let Some(&(word, change)) = self.between.unsaid.first() {
             line(self).say(&said_line(word, change))?;
             self.between.unsaid.remove(0);
         }
         self.between_change_said()?;
-        self.between_told_stops();
         self.between_waits();
         Ok(())
     }
@@ -385,30 +419,26 @@ impl Comp {
         }
     }
 
-    /// The connection has ended, by whomever. What was given on it is gone; what is owed is
-    /// said on the next.
+    /// The connection has ended, by whomever. What was given on it is gone. `locked` is said on the next, if
+    /// it is still owed, and a picture that is not drawn is owed no more: the service has a limit for it.
     pub fn between_line_ends(&mut self) {
         if !std::mem::take(&mut self.between.is_open) {
             return;
         }
-        let (owed, locks) = (self.between_draws_no_more(), self.between.locks);
+        let locks = self.between.locks;
         self.between_over();
         self.between.locks = locks;
-        if let Some(change) = owed {
-            self.between_says("drawn", change);
-        }
         // Of a change that it was asked for nobody hears any more. (One that is not said yet goes over
         // the next.)
         if self.between.change.as_ref().is_some_and(|c| c.asks.is_none()) {
             self.between_change_over();
             tracing::warn!("the change to another person has no answer: the connection is lost");
-            if self.lock.is_in_front() {
-                self.between_cannot();
-            }
+            self.between_cannot();
         }
     }
 
-    /// An answer, or a word of ours: now, or on the next connection.
+    /// An answer, or a word of ours: now, or on the next connection. (Not `will_open`: with its
+    /// connection an `open` has lapsed.)
     fn between_says(&mut self, word: &'static str, change: u64) {
         let holder = self.between_holder();
         if self.between.is_open {
@@ -417,8 +447,10 @@ impl Comp {
                 Err(why) => (holder.lost)(self, &why),
             }
         }
-        self.between.unsaid.retain(|(w, _)| *w != word);
-        self.between.unsaid.push((word, change));
+        if word != "will_open" {
+            self.between.unsaid.retain(|(w, _)| *w != word);
+            self.between.unsaid.push((word, change));
+        }
     }
 
     /// One of the three words. Err: nobody has said to the service that they are known.
@@ -429,34 +461,40 @@ impl Comp {
         let change = word.change();
         let Some(is_new) = self.between.hears(change) else { return Ok(()) };
         if is_new {
-            self.between_over();
-            self.between.unsaid.clear();
+            self.between_newer();
         }
         // It opens by the word from now on, or by the file, and never by both.
         self.lock.permit_ends();
         let now = Now { is_sleep_near: self.lock.is_sleep_near, is_greeter: self.lock.is_greeter, is_in_front: self.lock.is_in_front() };
         let does = word.does(&now);
         tracing::info!("the account service: {}, change {change}: {does:?}", word.name());
+        let may_open = self.between.may_open(&word, now.is_sleep_near);
         match (does, word) {
             (Does::Draws, Word::GetReady { picked, user, .. }) => self.between_draws(change, picked, user),
-            (Does::Opens, _) if self.between.over != Some(change) => {
-                self.between.over = Some(change);
+            (Does::Opens, _) if may_open => {
                 self.lock.is_told_open = true;
                 self.between_says("will_open", change);
             }
             (Does::Locks, _) => {
                 self.between_over();
-                self.between.over = Some(change);
                 if !self.lock.is_greeter {
                     self.check_ends("the account service has it locked");
                 }
                 self.lock_on(Event::Order, "the account service");
+                self.lock_field();
                 self.between.locks = Some(change);
             }
             (Does::Nothing, _) => {}
             _ => self.between_says("no", change),
         }
         Ok(())
+    }
+
+    /// A change with a higher number than all before: nothing of those is waited for, or owed.
+    fn between_newer(&mut self) {
+        self.between_over();
+        self.between.unsaid.clear();
+        self.greet_told(None);
     }
 
     /// The person has pressed for another one: for `to`, or, with nobody, for whoever is then picked at
@@ -475,7 +513,7 @@ impl Comp {
         if let Some(name) = to {
             asks["user"] = name.into();
         }
-        self.between.change = Some(Change { asks: Some(format!("{asks}\n")), number: None, clock: None });
+        self.between.change = Some(Change { asks: Some(format!("{asks}\n")), ..Default::default() });
         if !self.between_change_has(TAKEN) {
             // (Without a limit it could last for ever.)
             self.between_fails("no limit to its time");
@@ -539,19 +577,41 @@ impl Comp {
         has_one
     }
 
-    /// The service has taken the change. Err: there is none that it could have.
+    /// One that is taken has `CHANGES` in front, and behind another session, which may be the one that it is
+    /// for, as long as the service needs. (Until then it has `TAKEN`, wherever this session is.)
+    fn between_change_goes_on(&mut self) {
+        let is_in_front = self.lock.is_in_front();
+        let Some(change) = self.between.change.as_mut().filter(|c| c.number.is_some()) else { return };
+        if is_in_front {
+            self.between_change_has(CHANGES);
+        } else if let Some(t) = change.clock.take() {
+            self.handle.remove(t);
+        }
+    }
+
+    /// The service has taken the change. Err: there is none that it could have, or its number is of one that
+    /// was before.
     pub fn between_step(&mut self, step: Step) -> Result<(), &'static str> {
         let Step::Changing { change: n } = step;
-        let change = self.between.change.as_mut().filter(|c| c.asks.is_none() && c.number.is_none()).ok_or(TURN)?;
-        change.number = Some(n);
+        if !self.between.change.as_ref().is_some_and(|c| c.asks.is_none() && c.number.is_none()) {
+            return Err(TURN);
+        }
+        if self.between.hears(n).ok_or(TURN)? {
+            self.between_newer();
+        }
         tracing::info!("change {n} to another person begins");
-        if self.between.hears(n) == Some(true) {
-            self.between_over();
-            self.between.unsaid.clear();
+        // (For the check, within its limit.)
+        let moment = self.after(self.check.test_limit.map_or(MOMENT, |limit| limit / 2), |state| {
+            if let Some(change) = &mut state.between.change {
+                (change.moment, change.is_long) = (None, true);
+            }
+            state.lock_field();
+        });
+        if let Some(change) = &mut self.between.change {
+            (change.number, change.is_long, change.moment) = (Some(n), moment.is_none(), moment);
         }
-        if self.lock.is_in_front() {
-            self.between_change_has(CHANGES);
-        }
+        self.between_change_goes_on();
+        self.lock_field();
         Ok(())
     }
 
@@ -587,14 +647,17 @@ impl Comp {
         }
     }
 
+    /// The person hears that it came to nothing, if they are there.
     fn between_cannot(&mut self) {
-        self.check.greet.why = Some("error".into());
-        self.lock_says(Sign::Cannot);
+        if self.lock.is_in_front() {
+            self.check.greet.why = Some("error".into());
+            self.lock_says(Sign::Cannot);
+        }
     }
 
     fn between_change_over(&mut self) -> Option<Change> {
         let mut change = self.between.change.take()?;
-        if let Some(t) = change.clock.take() {
+        for t in [change.clock.take(), change.moment.take()].into_iter().flatten() {
             self.handle.remove(t);
         }
         Some(change)
@@ -603,41 +666,46 @@ impl Comp {
     /// What the last word gave is gone, and what was being done for it.
     fn between_over(&mut self) {
         self.between_draws_no_more();
-        (self.between.ready, self.between.locks) = (None, None);
-        (self.lock.is_told_open, self.lock.gets_ready) = (false, false);
+        self.between_unready();
+        (self.between.locks, self.lock.is_told_open) = (None, false);
+    }
+
+    /// What `get_ready` gave is gone. Behind another session it rests again.
+    fn between_unready(&mut self) {
+        if let Some(t) = self.between.ready_clock.take() {
+            self.handle.remove(t);
+        }
+        (self.between.ready, self.lock.gets_ready) = (None, false);
     }
 
     /// `get_ready`: a new picture. In front, which only the sign-in screen can be, it says who
     /// was picked.
     fn between_draws(&mut self, change: u64, is_picked: bool, user: Option<String>) {
         self.between_draws_no_more();
+        self.between_unready();
         if self.lock.is_greeter {
             // With what was typed goes a sign-in that waits to be sent.
             self.greet_ends("somebody was picked on the screen before");
             self.password.wipe();
             self.lock.said = None;
-            if let Some(user) = user {
-                self.greet_told(user);
-            }
+            self.greet_told(user);
         }
         if self.lock.is_in_front() {
             self.between_told_stops();
-            self.between_keys(match is_picked {
-                true if self.between.shows => Keys::AfterFrame,
-                true => Keys::Take,
-                false => Keys::Never,
-            });
+            self.between.keys = if is_picked { Keys::AfterFrame } else { Keys::Never };
         } else {
             self.between.ready = Some(is_picked);
             self.lock.gets_ready = true;
             // What it drew before may be hours old.
             self.lock_program_anew();
         }
-        // (With no timer there would be no end to it, so it is not waited for.)
-        let clock = self.handle.insert_source(Timer::from_duration(FRAME), |_, _, state| state.between_tick());
-        match clock {
-            Ok(clock) => self.between.draws = Some(Draws { change, state: None, since: Instant::now(), clock: Some(clock) }),
-            Err(_) => self.between_says("drawn", change),
+        self.lock_field();
+        let clock = self.handle.insert_source(Timer::from_duration(FRAME), |_, _, state| state.between_tick()).ok();
+        let has_end = clock.is_some();
+        self.between.draws = Some(Draws { change, state: None, since: Instant::now(), clock });
+        // With no timer there would be no end to it, so it is not waited for.
+        if !has_end {
+            self.between_drawn();
         }
     }
 
@@ -659,8 +727,16 @@ impl Comp {
     }
 
     fn between_drawn(&mut self) {
-        if let Some(change) = self.between_draws_no_more() {
-            self.between_says("drawn", change);
+        let Some(change) = self.between_draws_no_more() else { return };
+        self.between_says("drawn", change);
+        // A change may come to nothing with no word of it. Then the program would draw behind the other session
+        // for as long as that is there, and be shown at the next front with what it drew then.
+        if self.lock.gets_ready {
+            self.between.ready_clock = self.after(self.check.limit(CHANGES), |state| {
+                state.between.ready_clock = None;
+                tracing::info!("the account service brings nobody forward: at rest again");
+                state.between_unready();
+            });
         }
     }
 
@@ -678,9 +754,6 @@ impl Comp {
     pub fn between_turn(&mut self) {
         if self.between.shows && self.lock.has_frame() {
             self.between.shows = false;
-            if self.between.keys == Keys::AfterFrame {
-                self.between_keys(Keys::Take);
-            }
             if let Some(change) = self.between.heard {
                 self.between_says("shown", change);
             }
@@ -690,15 +763,18 @@ impl Comp {
         {
             self.between_says("locked", change);
         }
-        if let Some(draws) = &mut self.between.draws {
-            let is_drawn = match self.lock_program.told_and_drawn() {
-                // The cover is what is seen.
-                None => true,
-                Some((told, drawn)) => drawn >= *draws.state.get_or_insert(told),
-            };
-            if is_drawn {
-                self.between_drawn();
-            }
+        // Where it has none the cover is what is seen, which is always new. In front that is also so once the
+        // program is late with it.
+        let is_in_front = self.lock.is_in_front();
+        let program = self.lock_program.told_and_drawn().filter(|_| !is_in_front || self.lock_program.is_seen());
+        if let Some(draws) = &mut self.between.draws
+            && program.is_none_or(|(told, drawn)| drawn >= *draws.state.get_or_insert(told))
+        {
+            self.between_drawn();
+        }
+        let is_new = !self.between.shows && program.is_none_or(|(told, drawn)| drawn >= told);
+        if self.between.keys == Keys::AfterFrame && is_in_front && is_new {
+            self.between_keys(Keys::Take);
         }
     }
 
@@ -714,30 +790,33 @@ impl Comp {
     pub fn between_comes(&mut self) {
         self.between_sets_up();
         self.between_draws_no_more();
-        if self.between.changes() {
-            self.between_change_has(CHANGES);
-        }
+        self.between_change_goes_on();
         self.between.comes();
+        self.between_unready();
         self.between_waits();
         self.lock_field();
     }
 
-    /// Another session comes to the front. A change that the service has goes on: it may be that one.
+    /// Another session comes to the front. A change that the service has goes on: it may be that one. What was
+    /// to be said of this stay in front, and to be seen or waited for in it, is over.
     pub fn between_goes(&mut self) {
         (self.between.was_behind, self.between.shows, self.between.has_keys) = (true, false, false);
+        self.between.unsaid.retain(|(word, _)| !matches!(*word, "setting_up" | "shown"));
+        self.between_draws_no_more();
+        self.between_told_stops();
         if self.between.change.as_ref().is_some_and(|c| c.asks.is_some()) {
             self.between_gives_up("another session is in front");
-        } else if let Some(t) = self.between.change.as_mut().and_then(|c| c.clock.take()) {
-            self.handle.remove(t);
         }
+        self.between_change_goes_on();
     }
 
     /// The computer goes to sleep: that ends a change for everyone. The next one has another
-    /// number.
+    /// number. That it is locked stays true.
     pub fn between_sleeps(&mut self) {
         self.between_gives_up("the computer is about to sleep");
         self.between_over();
         self.between.over = self.between.heard;
+        self.between.unsaid.retain(|(word, _)| *word == "locked");
     }
 
     /// The person is there: a press on the screen, or Escape.
@@ -811,7 +890,7 @@ mod tests {
 
     #[test]
     fn what_ends_a_change() {
-        let change = |is_said: bool, number| Change { asks: (!is_said).then(String::new), number, clock: None };
+        let change = |is_said: bool, number| Change { asks: (!is_said).then(String::new), number, ..Default::default() };
         let back = |change| Answer::Back { change, reason: "silent".into() };
         let no = || Answer::Unavailable { reason: "memory".into() };
         // Asked for, and not said yet: nothing is an answer to it.
@@ -821,6 +900,8 @@ mod tests {
         // Said, and not taken.
         assert_eq!(change(true, None).ends(Answer::Busy), Some((Some(Sign::Wait), None)));
         assert_eq!(change(true, None).ends(no()), Some((Some(Sign::Cannot), Some("memory".into()))));
+        let closing = Answer::Unavailable { reason: "closing".into() };
+        assert_eq!(change(true, None).ends(closing), Some((Some(Sign::Wait), Some("closing".into()))));
         for answer in [back(41), Answer::Done { change: 41 }, Answer::Right, Answer::Wrong { seconds: 0 }] {
             assert_eq!(change(true, None).ends(answer), None);
         }
@@ -836,6 +917,24 @@ mod tests {
     fn a_lower_number_is_dropped() {
         let mut b = Between::default();
         assert_eq!([41, 41, 40, 0, 42, 41, 42].map(|n| b.hears(n)), [Some(true), Some(false), None, None, Some(true), None, Some(false)]);
+    }
+
+    #[test]
+    fn it_opens_once_for_each_change() {
+        let get_ready = |change| Word::GetReady { change, picked: true, user: None };
+        let open = |change| Word::Open { change };
+        let mut b = Between::default();
+        assert!(b.may_open(&get_ready(1), false) && b.may_open(&open(1), false));
+        assert!(!b.may_open(&open(1), false) && !b.may_open(&get_ready(1), false));
+        b.may_open(&Word::Lock { change: 2 }, false);
+        assert!(!b.may_open(&open(2), false));
+        // Whatever was said while a sleep was near, it opens nothing after it.
+        for word in [get_ready(3), open(3), Word::Lock { change: 3 }] {
+            let mut b = Between::default();
+            b.may_open(&word, true);
+            assert!(!b.may_open(&open(3), false), "{word:?}");
+            assert!(b.may_open(&open(4), false), "and another change does");
+        }
     }
 
     #[test]

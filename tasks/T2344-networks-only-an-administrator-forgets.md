@@ -1,11 +1,11 @@
 ---
 id: T2344
 title: Networks: only an administrator forgets one, the Wi-Fi switch is each account's, and each network sees another address
-status: queued
+status: in-progress
 owner: t-network-service
 area: os
 created: 2026-12-28
-updated: 2026-12-28T09:48Z
+updated: 2026-12-28T11:50Z
 parent: T197
 ---
 
@@ -27,3 +27,26 @@ The fourth rule, that only the person at the screen changes networks, is built.
 - [ ] Two people with different choices each find Wi-Fi as they left it, after a sign-out, a switch and a restart, and a removed account leaves nothing behind
 - [ ] Two networks see two addresses, neither of them the card's own, and one network sees the same one again after a restart
 - [ ] Kit and Apps have the changed words of the interface before they are on main, with an example of each
+
+## Log
+
+- 2026-12-28T09:55Z started
+- 2026-12-28T09:55Z Design first: the interface's new words, where each account's switch is kept, and the addresses go to the coordinator before anything is built
+  - Who is an administrator is asked of the account service at each call; the base's crate has that already
+  - NetworkManager's manual: a saved network can carry an address of its own
+- 2026-12-28T09:56Z The design is with the coordinator: the words with their examples, the place of each account's switch, a change of the person in front, the addresses. Nothing is built before the answer
+- 2026-12-28T10:19Z The owner changed the rule for forgetting on 2026-12-28 (D465, in the answer to T2224): whoever saved a network may forget it, an administrator any, everybody else with an administrator's password.
+  - The service keeps who saved a network first. Settings is told "mine", "another person's" or "not known".
+  - The administrator's question comes with T878's second stage.
+- 2026-12-28T10:21Z The words of the interface stand, D465's among them (who saved a network: me, another, unknown), and are with the coordinator for Kit and Apps
+  - Built so far, tests pass: the list, a change, forgetting, who is an administrator, each account's own switch, an address for each network. D465's rule comes next
+  - Wi-Fi that was left off stays off over a restart from NetworkManager's own start: its small file of switches moves to the machine area
+- 2026-12-28T10:58Z The base's files are written: the service's folder and its limit, NetworkManager's switch file in the machine area, and a check that stops the build when NetworkManager's own start line changes.
+  - Next: the test NW26, the README, one image run.
+- 2026-12-28T11:14Z The code, the base's files, the README and the test NW26 are written. One unit test's stand-in had a clock that a busy test could hold up; that is repaired.
+  - The unit tests wait for the short-job slot of the build machine, about ten minutes a turn with seven others in the queue.
+- 2026-12-28T11:36Z Pushed to base/network-rules, on top of base/online-server and today's main. All 81 unit tests pass, and the source checks pass.
+  - The run names the network tests: NW1, NW4, NW8, NW10, NW18, NW24 and the new NW26.
+- 2026-12-28T11:45Z Nine faults were put into the code one at a time, and each turned its test red: among them the note about who saved a network written after the network, anybody allowed to forget, and an old state of the list accepted.
+  - The image run is under way.
+- 2026-12-28T11:50Z The first image run stopped in the build after 8 minutes: the step that looks at NetworkManager's start line used a tool that is not there in the build. It is written with the shell alone now, tried here with four different units, and pushed again.

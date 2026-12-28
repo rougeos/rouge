@@ -6,7 +6,7 @@ date: 2026-12-28
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D465]
 refines: [D35, D112]
 specs:
   - specs/04-state-model.md
@@ -14,7 +14,7 @@ specs:
 
 # D462: Four rules for a computer's networks
 
-Only an administrator can make the computer forget a saved Wi-Fi network. Whether Wi-Fi is on is remembered for each account. Every network sees a different hardware address of the computer. Networks are changed only by the person whose session is on the screen.
+Only an administrator can make the computer forget a saved Wi-Fi network. Whether Wi-Fi is on is remembered for each account. Every Wi-Fi network sees a different hardware address of the computer. Networks are changed only by the person whose session is on the screen.
 
 **Status:** decided on 2026-12-28 by the owner, answering task T898. The last rule is built. The first three are being built (T2344).
 
@@ -28,7 +28,7 @@ Saved networks belong to the whole computer ([D35](D035-share-wifi-bluetooth.md)
 
 ## The four rules
 
-**a) Forgetting a network: administrators only.** It is then gone for everybody. The coordinator had recommended anybody who uses the computer, since anybody may add one. With the owner's rule a child cannot throw out the home network.
+**a) Forgetting a network: administrators only.** It is then gone for everybody. The coordinator had recommended anybody who uses the computer, since anybody may add one. With the owner's rule a child cannot throw out the home network. *Changed later the same day by [D465](D465-who-saved-a-network-may-forget-it.md): whoever saved a network may forget it too.*
 
 **b) Wi-Fi on or off: for each account.** The question was whether it stays off after a restart, also for the next person. The owner's answer is another way: each person finds it as they left it.
 
@@ -41,11 +41,12 @@ Saved networks belong to the whole computer ([D35](D035-share-wifi-bluetooth.md)
 - An account that never touched the switch has Wi-Fi on.
 - While nobody is signed in, Wi-Fi is as the last person left it.
 - With several people signed in, the choice of the one at the screen counts.
+- The made-up address is for Wi-Fi. On a cable the computer does not know which network it is before it joins, and offices often go by the card's own number.
 - Anybody at the screen can still leave a network, and can set whether the computer joins it by itself. Neither takes it away.
 
 ## What it costs
 
-- A person who is no administrator and saved a network by mistake needs one to remove it.
+- A person who is no administrator and saved a network by mistake needs one to remove it. *Not any more, since [D465](D465-who-saved-a-network-may-forget-it.md).*
 - When somebody who switched Wi-Fi off comes to the screen, the downloads of the others stop too, as there is one radio.
 - A router that lets in only the devices on its list needs the new number once.
 

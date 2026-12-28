@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-28T06:32Z
+updated: 2026-12-28T12:02Z
 parent: T1877
 ---
 
@@ -67,3 +67,6 @@ Lean: 1
   - Seen on a local registry: the other kind's image is refused; still refused with matchRepository removed (the default rule compares the repository too); taken only by a rule that maps one name onto the other.
 - 2026-12-28T06:30Z checked: The owner has chosen
 - 2026-12-28T06:32Z The change is read whole by the coordinator and accepted. Its rehearsal and its image run decide when it goes into the seventeenth joint branch.
+- 2026-12-28T09:58Z Run 52237446835: the x86_64 image, its products, lint and disk are green (06:12Z to 08:02Z); the ARM image is still building. Run 52237444918, the rehearsal under the new name, is still building the Mac's image.
+- 2026-12-28T10:53Z Both runs stopped on the time limit, with main's ARM caches gone: the ARM image after 162 minutes (its caches were saved; started again), the Mac's image after 275 (to start again after that one). The rehearsal that shows the two refusals has not run yet.
+- 2026-12-28T12:02Z The generic ARM image build of the rehearsal passed on its second attempt (run 52237446835), dev tag included. Started the second attempt of the variant's run (52237444918), which had timed out on a cold cache.

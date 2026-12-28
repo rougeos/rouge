@@ -853,6 +853,7 @@ impl Comp {
         match event {
             Event::Away => {
                 self.lock.off_screen();
+                self.lock_program_forgets();
                 self.between_goes();
             }
             Event::Front => {
@@ -862,7 +863,10 @@ impl Comp {
                 }
                 self.between_comes();
             }
-            Event::Sleep => self.between_sleeps(),
+            Event::Sleep => {
+                self.lock_program_forgets();
+                self.between_sleeps();
+            }
             _ => {}
         }
         if was != is {
@@ -1024,6 +1028,10 @@ impl Comp {
             }
             return Did::Nothing;
         }
+        // A sign that stands alone goes, and nothing else.
+        if is(keysyms::KEY_Escape) && self.has_no_field() && self.lock.said.is_some() {
+            return Did::Emptied;
+        }
         if self.lock.is_greeter
             && let Some(way) = self.greet_key(syms, held)
         {
@@ -1119,11 +1127,13 @@ impl Comp {
     pub fn lock_field(&mut self) {
         let place = match self.has_no_field() {
             false => Place::Field,
-            true if self.between.changes() || self.lock.said.is_some() => Place::Sign,
+            true if self.between.is_long() || self.lock.said.is_some() => Place::Sign,
             true => Place::Nothing,
         };
         let sign = match () {
-            _ if self.check.runs() || self.between.changes() => Some(Sign::Wait),
+            _ if self.check.runs() => Some(Sign::Wait),
+            // One that is quick goes by without a sign.
+            _ if self.between.changes() => self.between.is_long().then_some(Sign::Wait),
             _ if self.check.is_lost() || !self.password.is_there() => Some(Sign::Cannot),
             _ => self.lock.said,
         };

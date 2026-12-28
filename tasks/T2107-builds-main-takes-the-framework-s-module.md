@@ -5,8 +5,7 @@ status: in-progress
 owner: t1491-module
 area: os
 created: 2026-12-27
-updated: 2026-12-28T06:46Z
-blocked: Accepted and in the fourteenth. Waits until that is on main; then main's first image builds are read.
+updated: 2026-12-28T11:41Z
 parent: T2098
 ---
 
@@ -60,3 +59,9 @@ The cause, measured in T2098: main takes a module only from a run of the head th
   - To read once more in two days.
 - 2026-12-28T06:46Z The cache was over its limit on 2026-12-28 (58.9 GB listed, 50 allowed): 42 GB were copies of freedesktop-sdk's x86_64 parts, one for each branch.
   - The cause and the repair are in T1503's log. The two days of this task's last item count from the seventeenth's landing.
+- 2026-12-28T11:36Z unblocked
+- 2026-12-28T11:36Z Read on main's first run after the sixteenth joint branch (52236522205): the module was compiled again, 18 minutes on x86_64, though the branch had built it. The cause is being looked for.
+- 2026-12-28T11:39Z Why main compiled the module on x86_64: the joint branch's second run found it in an older entry after its cache key moved, so it handed nothing on.
+  - aarch64 had no such entry, compiled, and main took it.
+  - Repair ready for reading: a branch restores the module by its exact key only.
+- 2026-12-28T11:41Z Repaired in the seventeenth joint branch: a branch takes the module from a cache only under its exact name, so that it always has one of its own to hand on. Seen when main builds after that landing.
