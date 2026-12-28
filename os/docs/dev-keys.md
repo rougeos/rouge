@@ -16,7 +16,7 @@ Once, about 10 minutes, on your Mac, in Terminal with no agent in it.
 
 **You get**
 
-- On the sticks: `rouge-dev-root-1.locked` and `rouge-dev-root-2.locked`. Put them away, apart.
+- On the sticks: `rouge-dev-root-1.locked` and `rouge-dev-root-2.locked`. Put them away, apart. Each holds that holder's keys for starting a computer and, apart from them, for images, so that a key that signs images can never start a computer.
 - In GitHub: the secrets `DEV_DB_KEY`, `DEV_MODULE_KEY` and `DEV_SIGN_KEY`. The old ones stay until the test PC has moved.
 - In `~/rouge-dev-public`: the public certificates, at their places in the repository.
 

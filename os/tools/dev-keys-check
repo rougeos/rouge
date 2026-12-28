@@ -3,11 +3,12 @@
 # podman, skopeo and python3: the images are signed with the rehearsal's image
 # keys by `dev-publish sign`, as the signing job signs, and the skopeo inside
 # the published TEST/dev image judges them as a computer with a `pki` policy
-# would; and the withdrawal notice is read by the check sealing uses.
+# would; a start file is signed with each key and checked against db's roots;
+# and the withdrawal notice is read by the check sealing uses.
 #
 #   os/tools/dev-keys-check DIR      DIR: what `dev-keys --rehearse DIR` made
 #
-# Uses sudo podman and a registry on 127.0.0.1:5917. Nothing but DIR is
+# Needs sbsign and sbverify. Uses sudo podman and a registry on 127.0.0.1:5917. Nothing but DIR is
 # written; the keys are the rehearsal's, throwaway.
 set -euo pipefail
 [ $# = 1 ] || { echo "usage: os/tools/dev-keys-check DIR" >&2; exit 2; }
@@ -25,6 +26,23 @@ python3 -I "$here/../files/update/rouge_signer.py" notice "$d/public/lab/keys/KE
   "$d/public/lab/keys/offline-1.crt" "$d/public/lab/keys/offline-2.crt" "$d/public/lab/keys/db.crt" \
   -- "$d"/public/os/files/update/dbx/*.auth
 echo "the notice: signed by a KEK of ours, of the form firmware takes, and names neither a root nor the new key"
+
+failed=0
+# A start file signed with the boot key and with the image key, asked of db's
+# roots as firmware would, and of the image roots: each the other way round.
+efi=$(ls /usr/lib/systemd/boot/efi/systemd-boot*.efi | head -1)
+for k in "lab-signing/DEV_DB_KEY lab/keys/db.crt boot taken refused" \
+  "dev-image-signing/DEV_SIGN_KEY os/files/image-policy/TEST-dev-sign.crt image refused taken"; do
+  read -r key crt what by_db by_image <<< "$k"
+  sbsign --key "$d/github/$key" --cert "$d/public/$crt" --output "$w/start.efi" "$efi" >/dev/null 2>&1
+  for roots in "db offline $by_db" "image image $by_image"; do
+    read -r name file want <<< "$roots"
+    got=refused
+    for i in 1 2; do ! sbverify --cert "$d/public/lab/keys/$file-$i.crt" "$w/start.efi" >/dev/null 2>&1 || got=taken; done
+    echo "a start file signed with the $what key | against the $name roots: $got"
+    [ "$got" = "$want" ] || { echo "  WRONG: expected $want" >&2; failed=1; }
+  done
+done
 
 reg=t2294-reg
 R=localhost:5917/check
@@ -44,13 +62,17 @@ printf 'basicConstraints=critical,CA:FALSE\nextendedKeyUsage=codeSigning\nsubjec
 openssl x509 -req -in "$w/other.csr" -CA "$w/other-root.crt" -CAkey "$w/other-root.key" -set_serial 7 -days 30 \
   -extfile "$w/other.ext" -out "$w/other.crt" 2>/dev/null
 
+cat "$d/public/lab/keys/offline-1.crt" "$d/public/lab/keys/offline-2.crt" > "$w/db-roots.pem"
 for g in 1 2; do
+  # The other way round: the same policy trusting db's roots.
+  printf '{"default":[{"type":"reject"}],"transports":{"docker":{"%s":[{"type":"sigstoreSigned","pki":{"caRootsPath":"%s","subjectEmail":"gen-%s@rouge-dev.invalid"},"signedIdentity":{"type":"matchRepository"}}]}}}\n' \
+    "$R" "$w/db-roots.pem" "$g" > "$w/swapped-$g.json"
   printf '{"default":[{"type":"reject"}],"transports":{"docker":{"%s":[{"type":"sigstoreSigned","pki":{"caRootsPath":"%s","subjectEmail":"gen-%s@rouge-dev.invalid"},"signedIdentity":{"type":"matchRepository"}}]}}}\n' \
     "$R" "$d/public/os/files/image-policy/TEST-dev-roots.pem" "$g" > "$w/policy-$g.json"
 done
 
-failed=0
 n=0
+rules=policy
 # $1 private key (PEM), $2 certificate or "", $3 what, $4 $5 what a computer
 # asking gen-1 and one asking gen-2 are to say.
 one() {
@@ -94,7 +116,7 @@ SIGN
     fi
     for g in 1 2; do
       want=$4; [ $g = 1 ] || want=$5
-      if out=$(skopeo --policy "$w/policy-$g.json" --registries.d "$w/reg.d" copy -q --all --src-tls-verify=false \
+      if out=$(skopeo --policy "$w/$rules-$g.json" --registries.d "$w/reg.d" copy -q --all --src-tls-verify=false \
           "docker://$R@$t" "dir:$w/out-$n-$i-$g" 2>&1); then got=taken
       else
         got=refused
@@ -110,6 +132,13 @@ one "$d/github-generation-1/dev-image-signing/DEV_SIGN_KEY" "$d/public-generatio
 one "$d/github/dev-image-signing/DEV_SIGN_KEY" "$d/public/os/files/image-policy/TEST-dev-sign.crt" "generation 2" taken taken
 one "$w/other.key" "$w/other.crt" "a key no root of ours issued" refused refused
 one "" "" "a key with no certificate" refused refused
+# The boot key and its certificate, which no image root issued (and which names
+# no generation: two reasons).
+one "$d/github/lab-signing/DEV_DB_KEY" "$d/public/lab/keys/db.crt" "the boot key" refused refused
+rules=swapped
+one "$d/github/dev-image-signing/DEV_SIGN_KEY" "$d/public/os/files/image-policy/TEST-dev-sign.crt" \
+  "roots swapped: generation 2" refused refused
+one "$d/github/lab-signing/DEV_DB_KEY" "$d/public/lab/keys/db.crt" "roots swapped: the boot key" refused refused
 sudo rm -rf "$w"/out-*
 [ $failed = 0 ] && echo "all as expected"
 exit $failed
