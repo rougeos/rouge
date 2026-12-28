@@ -68,6 +68,12 @@ def step(hc, renderer, target, work):
         say(becomes(None), f"what is no address is none: {menus()}")
         a("app-menus set 0 :1.7 /MenuBar/3")
         say(becomes((":1.7", "/MenuBar/3")), f"and a good one after it counts: {menus()}")
+        # An app that says another address without end: the piece hears of some 60 a second, and of the last.
+        n, start = len(lines(bar)), time.monotonic()
+        a("app-menus flood 0 20000")
+        is_last = becomes((":1.7", "/flood/20000"))
+        took, n = time.monotonic() - start, len(lines(bar)) - n
+        say(is_last and 0 < n <= 65 * took + 3, f"20000 addresses in {took:.2f} s are {n} lines, the last among them: {menus()}")
         a("app-menus drop 0")
         say(becomes(None) and "client" in focus(), f"the object goes, and its address with it; whose window it is is still said: {focus()}")
 

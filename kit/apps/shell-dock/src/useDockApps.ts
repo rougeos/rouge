@@ -24,6 +24,8 @@ export interface DockAppsController {
   /** Its menu opens: it is asked whether it answers. */
   readonly onAsk: (app: DockApp) => void;
   readonly onKeep: (app: DockApp, isKept: boolean) => void;
+  /** Takes away the mark of one that ended. */
+  readonly onDismiss: (app: DockApp) => void;
   /** What the app had not saved is lost: the person's own word alone. */
   readonly onForceQuit: (app: DockApp) => void;
 }
@@ -43,7 +45,7 @@ const PATIENCE_MS = 1000;
 export const useDockApps = controller(function useDockApps(): DockAppsController {
   const { kept, onKeep } = useDockSettings();
   const installed = useSystemValue(installedApps.names);
-  const { states, focused, ask, end } = useAppStates();
+  const { states, focused, ask, dismiss, end } = useAppStates();
   const [hasWaited, setHasWaited] = useState(false);
 
   useEffect(() => {
@@ -80,6 +82,8 @@ export const useDockApps = controller(function useDockApps(): DockAppsController
     onPress: app => {
       switch (app.condition) {
         case "closed":
+        case "ended":
+        case "unopened":
           return start(app);
         case "running":
           onAsk(app);
@@ -93,6 +97,11 @@ export const useDockApps = controller(function useDockApps(): DockAppsController
     },
     onAsk,
     onKeep: ({ id }, isKept) => onKeep(id, isKept),
+    onDismiss: ({ state }) => {
+      if (state !== undefined) {
+        dismiss(state);
+      }
+    },
     onForceQuit: ({ state }) => {
       if (state !== undefined) {
         void end(state).then(isOver => {

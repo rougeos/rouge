@@ -75,7 +75,7 @@ const Separator = tiwi.view`
 
 export const DockBar: FC<DockBarProps> = props => {
   const { size, testID } = props;
-  const { apps, onLauncher, onPress, onAsk, onKeep, onForceQuit } = useDockApps();
+  const { apps, onLauncher, onPress, onAsk, onKeep, onDismiss, onForceQuit } = useDockApps();
   const room = useRef<HostNode>(null);
   const width = useViewSize(room)?.width;
 
@@ -106,6 +106,7 @@ export const DockBar: FC<DockBarProps> = props => {
               onPress={() => onPress(app)}
               onAsk={() => onAsk(app)}
               onKeep={isKept => onKeep(app, isKept)}
+              onDismiss={() => onDismiss(app)}
               onForceQuit={() => onForceQuit(app)}
             />
           ))}

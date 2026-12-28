@@ -87,6 +87,17 @@ export interface CallOptions {
   readonly signal?: AbortSignal;
 }
 
+/** A call's connection, kept after its answer for a second call that the service takes on it alone. */
+export interface HeldCall {
+  /** Sends `method`, with no parameters, on the same connection and waits for its one answer, with no time
+   *  limit. `notSent`: the connection was gone already, so the service never had it. Once only. */
+  readonly send: <R>(method: ServiceMethod<Record<string, never>, R>) => Promise<ServiceResult<R>>;
+  /** Closes the connection. */
+  readonly close: () => void;
+  /** Resolves if the service ends the connection before `send` or `close`. */
+  readonly lapsed: Promise<void>;
+}
+
 export interface FollowOptions<R> extends CallOptions {
   /** Each answer before the last. */
   readonly onProgress: (value: R) => void;
@@ -108,6 +119,86 @@ const FULL_PAUSE_MS = 50;
  *  `signal` stops the wait. */
 export function callService<P extends object, R>(method: ServiceMethod<P, R>, parameters: P, options: CallOptions = {}): Promise<ServiceResult<R>> {
   return ask(method, parameters, options.signal, undefined);
+}
+
+/** `callService`, where the answer is half of the work: once it is done, `held` is the connection it came on.
+ *  Whoever has it closes it. It closes by itself when `signal` aborts before `send`. */
+export async function callServiceHolding<P extends object, R>(
+  method: ServiceMethod<P, R>, parameters: P, options: CallOptions = {},
+): Promise<{ readonly result: ServiceResult<R>; readonly held?: HeldCall }> {
+  let held: HeldCall | undefined;
+  const result = await exchange(method, parameters, options.signal, undefined, (socket) => {
+    held = holdOn(socket, method.service.interface, options.signal);
+  });
+  return { result, held };
+}
+
+function holdOn(socket: Socket, interfaceName: string, signal: AbortSignal | undefined): HeldCall {
+  let isSpent = false;
+  let isGone = false;
+  let onGone = () => {};
+  let lapse = () => {};
+  const lapsed = new Promise<void>((resolve) => { lapse = resolve; });
+  const gone = () => {
+    if (isGone) return;
+    isGone = true;
+    signal?.removeEventListener("abort", close);
+    socket.destroy();
+    if (!isSpent) lapse();
+    onGone();
+  };
+  const close = () => {
+    isSpent = true;
+    gone();
+  };
+  socket.on("error", () => {});
+  socket.on("end", gone);
+  socket.on("close", gone);
+  signal?.addEventListener("abort", close);
+  if (signal?.aborted) close();
+
+  return {
+    lapsed,
+    close,
+    send: <R>(method: ServiceMethod<Record<string, never>, R>) => new Promise<ServiceResult<R>>((resolve) => {
+      if (isGone || isSpent) return resolve({ kind: "notSent", reason: "noConnection" });
+      isSpent = true;
+      signal?.removeEventListener("abort", close);
+      let isOver = false;
+      let isUntaken = false;
+      let taken = Buffer.alloc(0);
+      const end = (result: ServiceResult<R>) => {
+        if (isOver) return;
+        isOver = true;
+        gone();
+        resolve(result);
+      };
+      onGone = () => end(isUntaken ? { kind: "notSent", reason: "noConnection" } : { kind: "unknown", reason: "closed" });
+      socket.on("data", (data: Buffer) => {
+        if (isOver) return;
+        taken = Buffer.concat([taken, data]);
+        const zero = taken.indexOf(0);
+        if (zero < 0) {
+          if (taken.length > MAX_ANSWER_BYTES) end({ kind: "unknown", reason: "tooLarge" });
+          return;
+        }
+        try {
+          const answer: unknown = JSON.parse(taken.subarray(0, zero).toString("utf8"));
+          if (!isAnswer(answer) || answer.continues === true) return end({ kind: "unknown", reason: "unreadable" });
+          const given = answer.parameters ?? {};
+          if (answer.error !== undefined) return end({ kind: "failed", error: answer.error, parameters: given });
+          end({ kind: "done", value: method.read(given) });
+        } catch {
+          end({ kind: "unknown", reason: "unreadable" });
+        }
+      });
+      socket.write(JSON.stringify({ method: `${interfaceName}.${method.method}`, parameters: {} }) + "\0", (error) => {
+        if (!error) return;
+        isUntaken = true;
+        gone();
+      });
+    }),
+  };
 }
 
 /** Asks once, and gives each answer before the last to `onProgress`. It rejects only with what
@@ -159,6 +250,7 @@ async function ask<P extends object, R>(
 
 function exchange<P extends object, R>(
   method: ServiceMethod<P, R>, parameters: P, signal: AbortSignal | undefined, onProgress: ((value: R) => void) | undefined,
+  keep?: (socket: Socket) => void,
 ): Promise<ServiceResult<R>> {
   const { service, read, passwords, maxBytes = MAX_ANSWER_BYTES } = method;
   const timeoutMs = passwords ? undefined : method.timeoutMs ?? (onProgress ? SILENCE_MS : CALL_MS);
@@ -180,25 +272,29 @@ function exchange<P extends object, R>(
     let isOver = false;
     let clearPasswords: (() => void) | undefined;
 
-    const end = (settle: () => void) => {
+    const end = (settle: () => void, isKept = false) => {
       if (isOver) return;
       isOver = true;
       clearTimeout(wait);
       clearTimeout(retry);
       signal?.removeEventListener("abort", stop);
-      socket?.destroy();
+      if (!isKept) socket?.destroy();
       settle();
     };
-    const finish = (result: ServiceResult<R>) => end(() => {
-      resolve(result);
-      if (result.kind !== "done") return;
-      // Before the caller goes on, which is after this turn. The call is done whatever comes of this.
-      try {
-        clearPasswords?.();
-      } catch (error) {
-        console.error("the fields of a call's passwords were not emptied:", error);
-      }
-    });
+    const finish = (result: ServiceResult<R>) => {
+      const isKept = !isOver && keep !== undefined && result.kind === "done" && socket !== undefined;
+      if (isKept) keep(socket!);
+      end(() => {
+        resolve(result);
+        if (result.kind !== "done") return;
+        // Before the caller goes on, which is after this turn. The call is done whatever comes of this.
+        try {
+          clearPasswords?.();
+        } catch (error) {
+          console.error("the fields of a call's passwords were not emptied:", error);
+        }
+      }, isKept);
+    };
     // Without an answer, a call that was never taken is not one that may have been acted on.
     const lose = (reason: UnknownReason) => finish(isUntaken ? { kind: "notSent", reason: "noConnection" } : { kind: "unknown", reason });
     const stop = () => (isSent ? lose("stopped") : finish({ kind: "notSent", reason: "stopped" }));

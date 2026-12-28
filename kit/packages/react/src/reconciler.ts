@@ -242,6 +242,8 @@ export function surfacesHanded(): Promise<{ readonly isHanded: boolean }> {
 // kinds of commit land at once instead: the first one (the app appearing), the commits of a hot
 // reload (a remounted tree must not replay its entrances), and the rows a virtual list renders
 // while it scrolls (they must not fly in).
+// Commits of both kinds can go out in one batch: the batch says how its first one lands, and an
+// `an` op where that changes.
 
 let committed = false;
 let instantDepth = 0;
@@ -249,14 +251,30 @@ let instantDepth = 0;
 /**
  * Runs `fn` and commits what it changed at once, without motion: a hot reload, a reset.
  * React commits before `instantly` returns; the batch goes out at the end of the task (flush).
+ * What was changed before it is not of `fn`, and moves as it would have.
  */
 export function instantly<T>(fn: () => T): T {
+  if (instantDepth === 0) commitWaiting();
   instantDepth++;
   try {
     return reconciler.flushSyncFromReconciler(fn);
   } finally {
     instantDepth--;
   }
+}
+
+// The lanes that React renders together with those of a synchronous update (getHighestPriorityLanes):
+// the synchronous, the continuous and the default one.
+const RENDERED_WITH_SYNC = 2 | 8 | 32;
+
+/** Commits the changes that wait for React, on their own: rendered with those of `instantly` they would
+ *  be one commit with it, and land at once too. A default update is rendered in a task of its own, or
+ *  with a synchronous one, which rendering the same element again is. */
+function commitWaiting() {
+  const app = thread.mounted;
+  if (!app || app.reconciler !== reconciler || !((app.root as { pendingLanes: number }).pendingLanes & RENDERED_WITH_SYNC)) return;
+  reconciler.updateContainerSync(app.element, app.root, null, null);
+  reconciler.flushSyncWork();
 }
 
 // Rows a frame is waiting for (the `rows` event, docs/lists.md): the next batch says it answers
@@ -291,8 +309,11 @@ const tracer = () => (trace ??= { ranges: [], rows: [] });
 // One update in one pass (D76, docs/threads.md): the commits React makes in one task go out as one
 // batch, at the end of the task. A layout effect that sets state (measure, then update) makes
 // React commit a second time before the task ends; sent as it came, the first commit could be
-// drawn without the second. A batch animates only if every commit in it does.
+// drawn without the second. Each commit in it keeps its own mark (above, "motion").
+/** Whether the first commit of the batch being collected moves; undefined: it has none yet. */
 let pendingAnimate: boolean | undefined;
+/** The same of the last commit in it. */
+let lastAnimate = false;
 // The latest drag input handled since the last batch: the next batch names it (`input`), with
 // when it arrived here, when its handler returned and when the batch was sent, so the backend
 // can measure the delay from the input to the frame that shows it (docs/protocol.md, "Drag
@@ -309,10 +330,12 @@ let focusAsks: { target: HostNode | RefObject<HostNode | null>; answer: (found: 
 let lastAsk = 0;
 const focusAnswers = new Map<number, (found: boolean) => void>();
 const focusPlaceAnswers = new Map<number, (place: FocusPlace | undefined) => void>();
-function commitDone() {
+/** A commit begins: its changes follow those that the batch has already. */
+function commitBegins() {
   const animate = committed && instantDepth === 0;
-  pendingAnimate = pendingAnimate === undefined ? animate : pendingAnimate && animate;
-  scheduleFlush();
+  if (pendingAnimate === undefined || ops.length === 0) pendingAnimate = animate;
+  else if (animate !== lastAnimate) ops.push(["an", animate]);
+  lastAnimate = animate;
 }
 function scheduleFlush() {
   if (flushQueued) return;
@@ -1732,6 +1755,7 @@ export const hostConfig: any = {
   getChildHostContext: (ctx: object) => ctx,
   getPublicInstance: (i: Instance) => i,
   prepareForCommit: () => {
+    commitBegins();
     commitStart = performance.now();
     stats.lastCommitAt = commitStart;
     if (trace) trace.commitStart = performance.timeOrigin + commitStart;
@@ -1740,7 +1764,7 @@ export const hostConfig: any = {
     return null;
   },
   resetAfterCommit: () => {
-    commitDone();
+    scheduleFlush();
     for (const f of thread.afterCommit.splice(0)) queueMicrotask(f);
     thread.hasCommitted = true;
     // After the commit's layout effects: a `<Window>` of this commit has claimed the close, or
