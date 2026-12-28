@@ -2186,17 +2186,18 @@ jobs:
           fi
           echo "test_signing_keys_absent_$v=yes" | tee -a out/image-${{ matrix.arch }}.txt
         done
-    # The play set and the painter (task T299, kit/play.bst and
-    # kit/painter.bst) in the TEST/dev image only: by file, beside the
-    # element names in os/files/product-absent. A step of its own: the step
-    # above is at GitHub's limit for one run block with expressions.
+    # The play set, the painter and the locked screen's program (tasks T299,
+    # T2296; kit/play.bst, kit/painter.bst, kit/lock.bst) in the TEST/dev
+    # image only: by file, beside the element names in
+    # os/files/product-absent. A step of its own: the step above is at
+    # GitHub's limit for one run block with expressions.
     - name: The play set and the painter, TEST image only
       run: |
         products="$PRODUCTS"
         sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} sh -c 'ls -d /usr/lib/rouge/apps/* /usr/lib/rouge/dev/apps.list /usr/libexec/rouge-dev/rouge-dev-app /usr/share/rouge/shell.d/* /usr/lib/systemd/user/rouge-dev-apps.service /usr/lib/systemd/user/graphical-session.target.wants/rouge-dev-apps.service' | tee -a out/image-${{ matrix.arch }}.txt
         for v in $products; do
-          if sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'ls -d /usr/lib/rouge/apps /usr/lib/rouge/dev /usr/libexec/rouge-dev /usr/share/rouge/shell.d/dev-strip.shell /usr/share/rouge/shell.d/painter.shell /usr/lib/systemd/user/rouge-dev-apps.service /usr/lib/systemd/user/*.wants/rouge-dev-apps.service 2>/dev/null' | grep .; then
-            echo "the product image $v carries the play set or the painter" >&2; exit 1
+          if sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'ls -d /usr/lib/rouge/apps /usr/lib/rouge/dev /usr/libexec/rouge-dev /usr/share/rouge/shell.d/dev-strip.shell /usr/share/rouge/shell.d/painter.shell /usr/share/rouge/shell.d/lock.shell /usr/lib/systemd/user/rouge-dev-apps.service /usr/lib/systemd/user/*.wants/rouge-dev-apps.service 2>/dev/null' | grep .; then
+            echo "the product image $v carries the play set, the painter or the locked screen" >&2; exit 1
           fi
           echo "play_set_absent_$v=yes" | tee -a out/image-${{ matrix.arch }}.txt
         done
