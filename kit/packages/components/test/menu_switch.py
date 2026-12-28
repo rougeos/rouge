@@ -28,7 +28,7 @@ from reading import bounds, out, node, walk  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "menuSwitch.mjs")
 ROW = "menu-menu-switch"
-CHECKED = 4  # ATSPI_STATE_CHECKED
+PRESSED = 20  # ATSPI_STATE_PRESSED: how a toggle button, a Switch, says it is on
 
 
 def is_open(a):
@@ -172,14 +172,14 @@ def read_checks():
         time.sleep(1.0)
         row = client.find("Wi-Fi")
         shown = node(a, ROW)
-        check("menu-switch.role", row and plain and row["role"] == plain["role"] and CHECKED in row["states"]
+        check("menu-switch.role", row and plain and row["role"] == plain["role"] and PRESSED in row["states"] and PRESSED in plain["states"]
               and shown.get("role") == "switch" and "checked" in shown.get("states", []),
               [row and [row["role"], row["states"]], plain and plain["role"], shown.get("role"), shown.get("states")])
         if row:
             client.call(row["path"], "org.a11y.atspi.Action.DoAction", "0")
         wait_for(lambda: said(a)[0] == "off")
         after = client.find("Wi-Fi")
-        check("menu-switch.reader", state(a) == ["off", "1", True, "0"] and after and CHECKED not in after["states"],
+        check("menu-switch.reader", state(a) == ["off", "1", True, "0"] and after and PRESSED not in after["states"],
               [state(a), after and after["states"]])
     finally:
         a.stop()
@@ -189,7 +189,10 @@ def look_checks():
     a = started()
     try:
         click(a, "menu")
-        title, note, item = [node(a, f"menu-menu-{v}-label").get("bounds") for v in ("switch", "note", "one")]
+        # A row's label is its name in the tree, no node of its own: where it is drawn.
+        ids = [f"menu-menu-{v}-label" for v in ("switch", "note", "one")]
+        drawn = a.inspect.call("drawn", ids=ids) or {}
+        title, note, item = [(drawn.get(i) or {}).get("bounds") for i in ids]
         check("menu-switch.note", title and note and item and abs(note[0] - title[0]) < 0.6 and item[0] > title[0] + 10, [title, note, item])
     finally:
         a.stop()
