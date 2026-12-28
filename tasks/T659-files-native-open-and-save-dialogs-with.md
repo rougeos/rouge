@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T06:42Z
+updated: 2026-12-28T06:57Z
 blocked: Waiting for review of the access choice and failure messages in iteration 8. Quick Look and live window sizing need Kit T2309. The installed check needs an image with the dialog, then T1701 and T935 for a sandboxed caller.
 waiting: the owner
 parent: T651
@@ -333,3 +333,5 @@ A person should be able to attach a picture in another app, try several pictures
   - Merged to main in f20008fe4. The Files tree matches the checked branch exactly. The entry point leaves desktop requests disabled. A full main run and an installed trial remain.
 - 2026-12-28T06:42Z Full main run 52241466661 is queued behind 52239163671. Set a single bounded wake on the run. Keep the integration and preview worktrees while T659 remains active.
 - 2026-12-28T06:42Z blocked: Waiting for review of the access choice and failure messages in iteration 8. Quick Look and live window sizing need Kit T2309. The installed check needs an image with the dialog, then T1701 and T935 for a sandboxed caller.
+- 2026-12-28T06:57Z Kit split T2309 across builds. Desktop 52 is testing Quick Look without Open. Live window sizing follows in the next build, with explicit dimensions before measured height.
+  - Check the preview separately from resizing. Returning to Browse must restore the size the person chose without changing the parent window.

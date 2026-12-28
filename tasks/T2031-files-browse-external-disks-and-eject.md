@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-28T06:36Z
+updated: 2026-12-28T06:57Z
 blocked: Waiting for the sidebar review (T2032), disk policy and safety signal (T2034, T2036, T2305), chooser handoff (T2035) and an image with desktop 50 or later.
 parent: T117
 ---
@@ -204,3 +204,6 @@ Start with a focused design round and the interface with the system. Check the i
 - 2026-12-28T06:24Z blocked: Waiting for the sidebar review (T2032), disk policy and safety signal (T2034, T2036, T2305), chooser handoff (T2035) and an image with desktop 50 or later.
 - 2026-12-28T06:36Z Kit and OS agreed on takingOut for each connected disk in T2305. Treat unknown status or a stale number as unconfirmed. Check both another app opening the volume and returning to an inactive session. Measure to the first frame that clears the safe label.
   - The seventeenth image has desktop 49. Check the desktop version in the eighteenth before trying Files or assuming that the status signal is available.
+- 2026-12-28T06:57Z Kit recorded the disk case in T111. Files sends the disk connection and asks to eject it. Only the desktop names apps. Files receives ejected, cancelled or failed.
+  - Cancel in a Save prompt stops the whole request without retry, including when Files is saving. Test that case as well as a successful quit and a failed eject.
+  - OS reports that its T2305 virtual drive checks caught a false safe result after failure and a late withdrawal during opening. The installed sidebar still needs verification.
