@@ -5,8 +5,8 @@ status: in-progress
 owner: Files thumbnail agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-28T03:51Z
-blocked: Check the cache budget and eviction order with installed dependencies. Verify thumbnail reuse after sign-out with the installed Files window and the restored account alongside T1490 and T1678.
+updated: 2026-12-28T21:06Z
+blocked: Waiting for the installed cache limit and eviction checks and List thumbnail reuse across sign-out alongside T1678. The window placement check passed.
 parent: T524
 ---
 
@@ -62,3 +62,4 @@ Keep the first implementation private. Use an adjustable trial budget from T1433
 - 2026-12-28T03:51Z blocked: Check the cache budget and eviction order with installed dependencies. Verify thumbnail reuse after sign-out with the installed Files window and the restored account alongside T1490 and T1678.
 - 2026-12-28T03:51Z Reviewed the per-read timings and retained sizes from OS. Both repeated reads delivered the correct picture sooner than decoding the original. Replacement during a hit and denied access published no picture. The journal refusal preserved the database and the following read hit the cache.
   - The installed session also restored one Files window after sign-out. That separate check did not measure thumbnail reuse across the sign-out. The cache limit and eviction order still need an installed check.
+- 2026-12-28T21:06Z blocked: Waiting for the installed cache limit and eviction checks and List thumbnail reuse across sign-out alongside T1678. The window placement check passed.

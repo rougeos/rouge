@@ -42,7 +42,7 @@ await build({
     name: "edit-host",
     setup(b) {
       b.onResolve({ filter: /^(edit-host|@rouge-kit\/react|\.\/(?:files|fileDialogs)\.tsx)$/ }, ({ path, importer }) =>
-        path === "edit-host" || importer.endsWith("/startFiles.tsx") ? { path: "host", namespace: "test" } : undefined);
+        path === "edit-host" || /\/(?:startFiles|filesWindow)\.tsx$/.test(importer) ? { path: "host", namespace: "test" } : undefined);
       b.onLoad({ filter: /.*/, namespace: "test" }, () => ({
         resolveDir: app,
         contents: `

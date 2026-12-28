@@ -72,7 +72,7 @@ const KEPT = {
   // The bar's overlay, on the now-playing motion (T344). The owner, 2026-12-21: "0.3s is the right
   // duration, with bounce 0.15 and 50% overlap".
   "kit/apps/shell-menubar/src/overlay.ts": ["bounce: 0.15"],
-  "kit/apps/shell-menubar/src/barCenter.tsx": ["duration-200", "ease-out", "spring={…}", "spring={…}", "transition"],
+  "kit/apps/shell-menubar/src/overlayPill.tsx": ["duration-200", "ease-out", "spring={…}", "spring={…}", "transition"],
 
   // The bar's now playing (T555): the prototype's motion (T313, below) as the owner settled it
   // again on the real bar. The owner, 2026-12-27, of its last round: "Yes. Good."
@@ -114,7 +114,7 @@ const KEPT = {
   "kit/apps/prototypes/desktop/desktop.tsx": ["enter-delay-40"],
   // The same wait in the product: the Control Center's content, behind the desktop's edge, which
   // the compositor moves (T1732; design/notifications.md, section 15).
-  "kit/apps/shell-controls/src/controlCenter.tsx": ["enter-delay-40"],
+  "kit/apps/shell-controls/src/columnPlace.tsx": ["enter-delay-40"],
   // The liquid pill of T226, set aside for the now-playing motion (T344) and kept as a prototype.
   "kit/apps/prototypes/desktop/liquidOverlay.tsx": ["duration-100", "ease-out", "transition"],
   // The lock screen's leaving at sign-in and its coming back at a lock, as long as its page's knob

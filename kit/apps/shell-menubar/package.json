@@ -6,7 +6,9 @@
   "license": "MIT",
   "description": "The menu bar, an early version (T430): a black band along the top of the screen with the focused app's name at its start and the battery and the clock at its end, a part of the desktop's one program (kit/apps/shell)",
   "exports": {
-    ".": "./src/menuBar.tsx"
+    ".": "./src/menuBar.tsx",
+    "./overlay": "./src/overlay.ts",
+    "./overlayPill": "./src/overlayPill.tsx"
   },
   "scripts": {
     "test": "node --test test/*.test.mjs"

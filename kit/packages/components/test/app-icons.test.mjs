@@ -210,7 +210,7 @@ test("what nothing shows is let go, the first left first, and never what is show
 test("ahead: two at a time in their order, after all that is shown, and each once", async () => {
   const { icons, end, names } = store();
   icons.show(iconOf("a"), 32, () => {});
-  icons.readAhead(["a", "b", "c", "d", "e"].map((name) => iconOf(name)), 32);
+  icons.readAhead("launcher", ["a", "b", "c", "d", "e"].map((name) => iconOf(name)), 32);
   assert.deepEqual(names(), ["a"], "what is shown first");
   await end("a");
   assert.deepEqual(names(), ["a", "b", "c"]);
@@ -221,7 +221,7 @@ test("ahead: two at a time in their order, after all that is shown, and each onc
   icons.show(iconOf("x"), 32, () => told++);
   const stopE = icons.show(iconOf("e"), 32, () => told++);
   assert.deepEqual(names().slice(4), ["x", "e"]);
-  icons.readAhead(["a", "b", "c", "d", "e", "f"].map((name) => iconOf(name)), 32);
+  icons.readAhead("launcher", ["a", "b", "c", "d", "e", "f"].map((name) => iconOf(name)), 32);
   await end("c");
   await end("d");
   await end("x");
@@ -231,7 +231,7 @@ test("ahead: two at a time in their order, after all that is shown, and each onc
   await end("f");
   stopE();
   await settled();
-  icons.readAhead(["a", "b", "c", "d", "e", "f"].map((name) => iconOf(name)), 32);
+  icons.readAhead("launcher", ["a", "b", "c", "d", "e", "f"].map((name) => iconOf(name)), 32);
   await settled();
   assert.equal(names().length, 7, "all are there");
   assert.equal(icons.image(iconOf("f"), 32).name, "f");
@@ -240,7 +240,7 @@ test("ahead: two at a time in their order, after all that is shown, and each onc
 test("ahead: a shown one that is left before its turn holds up nothing", async () => {
   const { icons, end, names } = store();
   const [stopA, stopB, stopC] = ["a", "b", "c"].map((name) => icons.show(iconOf(name), 32, () => {}));
-  icons.readAhead([iconOf("d")], 32);
+  icons.readAhead("launcher", [iconOf("d")], 32);
   await end("a");
   assert.deepEqual(names(), ["a", "b", "c"]);
   stopA();
@@ -253,13 +253,13 @@ test("ahead: a shown one that is left before its turn holds up nothing", async (
 test("ahead: ended, it begins none; what is being read is kept, and a later call goes on", async () => {
   const { icons, end, names } = store();
   const all = ["a", "b", "c", "d", "e"].map((name) => iconOf(name));
-  const stop = icons.readAhead(all, 32);
+  const stop = icons.readAhead("launcher", all, 32);
   stop();
   await end("a");
   await end("b");
   assert.deepEqual([names(), icons.image(iconOf("b"), 32).name], [["a", "b"], "b"]);
   // The end of an earlier one does not end a later one.
-  icons.readAhead(all, 32);
+  icons.readAhead("launcher", all, 32);
   stop();
   await end("c");
   await end("d");
@@ -269,23 +269,23 @@ test("ahead: ended, it begins none; what is being read is kept, and a later call
 test("ahead: one that gives no picture is not read again until it is shown or drawn anew", async () => {
   const { icons, end, fail, names } = store();
   const all = ["a", "b", "c"].map((name) => iconOf(name));
-  icons.readAhead(all, 32);
+  icons.readAhead("launcher", all, 32);
   await end("a", false);
   await fail("b");
   await end("c");
-  icons.readAhead(all, 32);
+  icons.readAhead("launcher", all, 32);
   await settled();
   assert.deepEqual(names(), ["a", "b", "c"]);
   icons.show(iconOf("b"), 32, () => {});
   assert.deepEqual(names(), ["a", "b", "c", "b"]);
   await end("b");
-  icons.readAhead([iconOf("a", "2"), iconOf("b"), iconOf("c"), iconOf("d")], 32);
+  icons.readAhead("launcher", [iconOf("a", "2"), iconOf("b"), iconOf("c"), iconOf("d")], 32);
   assert.deepEqual(names().slice(4), ["a", "d"], "the changed one and the new one, and no other");
   // An app that went and comes back is a new one.
   await end("a", false);
   await end("d");
-  icons.readAhead([iconOf("d")], 32);
-  icons.readAhead([iconOf("a", "2"), iconOf("d")], 32);
+  icons.readAhead("launcher", [iconOf("d")], 32);
+  icons.readAhead("launcher", [iconOf("a", "2"), iconOf("d")], 32);
   assert.deepEqual(names().slice(6), ["a"]);
 });
 
@@ -295,15 +295,15 @@ test("ahead: it stops where there is no room, and lets none go for another", asy
   const all = ["a", "b", "c", "d", "e"].map((name) => iconOf(name));
   icons.show(iconOf("x"), 10, () => {});
   await end("x");
-  icons.readAhead(all, 10);
+  icons.readAhead("launcher", all, 10);
   await end("a");
   await end("b");
   assert.deepEqual([names(), released], [["x", "a", "b"], []], "what is shown takes room too");
-  icons.readAhead(all, 10);
+  icons.readAhead("launcher", all, 10);
   await settled();
   assert.equal(names().length, 3);
   // One that is gone leaves its room.
-  icons.readAhead(all.slice(1), 10);
+  icons.readAhead("launcher", all.slice(1), 10);
   assert.deepEqual([names().slice(3), released], [["c"], ["a"]]);
 });
 
@@ -314,10 +314,10 @@ test("ahead: at another size the pictures of the one before go, those still show
   icons.show(iconOf("other"), 16, () => {})();
   await end("a");
   await end("other");
-  const stopAhead = icons.readAhead(all, 48);
+  const stopAhead = icons.readAhead("launcher", all, 48);
   await end("b");
   stopAhead();
-  icons.readAhead(all, 96);
+  icons.readAhead("launcher", all, 96);
   assert.deepEqual(released, ["b"], "one that is being read goes as it ends");
   await end("c", true, 48);
   assert.deepEqual(released, ["b", "c"]);
@@ -328,15 +328,54 @@ test("ahead: at another size the pictures of the one before go, those still show
   assert.deepEqual(reads.map(({ name, side }) => `${name} ${side}`), ["a 48", "other 16", "b 48", "c 48", "a 96", "b 96", "c 96"]);
   assert.equal(icons.image(iconOf("other"), 16).name, "other", "another place's size stays");
   // And back.
-  icons.readAhead(all, 48);
+  icons.readAhead("launcher", all, 48);
   await end("a", true, 48);
   assert.deepEqual(released, ["b", "c", "a", "a", "b", "c"]);
   const stopAgain = icons.show(iconOf("a"), 48, () => {});
-  icons.readAhead(all, 96);
-  icons.readAhead(all, 48);
+  icons.readAhead("launcher", all, 96);
+  icons.readAhead("launcher", all, 48);
   stopAgain();
   await settled();
   assert.equal(icons.image(iconOf("a"), 48).name, "a", "the size before is this one again");
+});
+
+test("ahead: two parts of a program each have all of theirs, whichever asks last", async () => {
+  const all = ["a", "b", "c", "d"].map((name) => iconOf(name));
+  for (const order of [["launcher", "switcher"], ["switcher", "launcher"]]) {
+    const { icons, reads, released, end } = store();
+    const sides = { launcher: 48, switcher: 96 };
+    const [first, second] = order;
+    const stops = { [first]: icons.readAhead(first, all, sides[first]) };
+    await end("a", true, sides[first]);
+    stops[second] = icons.readAhead(second, all, sides[second]);
+    for (let i = 1; i < reads.length; i++) await end(reads[i].name, true, reads[i].side);
+    assert.deepEqual(reads.map(({ name, side }) => `${name} ${side}`).sort(), ["a 48", "a 96", "b 48", "b 96", "c 48", "c 96", "d 48", "d 96"], order.join());
+    // One asks again, as the launcher does each time it is closed: nothing of the other's goes.
+    stops.launcher();
+    icons.readAhead("launcher", all, 48);
+    await settled();
+    assert.deepEqual([reads.length, released], [8, []]);
+  }
+});
+
+test("ahead: one part that ends its reading ends no other's, and what two want is read once", async () => {
+  const { icons, reads, released, end, names } = store();
+  const [a, b, c, d] = ["a", "b", "c", "d"].map((name) => iconOf(name));
+  const stop = icons.readAhead("launcher", [a, b, c], 48);
+  icons.readAhead("dock", [b, c, d], 48);
+  icons.readAhead("switcher", [a], 96);
+  stop();
+  await end("a");
+  await end("b");
+  assert.deepEqual(reads.map(({ name, side }) => `${name} ${side}`), ["a 48", "b 48", "c 48", "d 48"], "the smaller pictures first");
+  await end("c");
+  await end("d");
+  assert.deepEqual(names(), ["a", "b", "c", "d", "a"]);
+  // One that a part wants no more stays for the other.
+  icons.readAhead("launcher", [], 48);
+  assert.deepEqual(released, ["a"]);
+  icons.readAhead("dock", [d], 48);
+  assert.deepEqual(released, ["a", "b", "c"]);
 });
 
 test("one that a render shows elsewhere is not let go on the way", async () => {
@@ -496,12 +535,12 @@ test("places of nearly one size share a picture; a small one has its own", () =>
 
 test("icons are read ahead at the size that their place then asks for", (t) => {
   const asked = [];
-  t.mock.method(appIcons, "readAhead", (icons, side) => {
-    asked.push(side);
+  t.mock.method(appIcons, "readAhead", (reader, icons, side) => {
+    asked.push([reader, side]);
     return () => {};
   });
-  readAppIconsAhead([iconOf("a")], 32, 2);
-  assert.deepEqual(asked, [96]);
+  readAppIconsAhead("launcher", [iconOf("a")], 32, 2);
+  assert.deepEqual(asked, [["launcher", 96]]);
 });
 
 test("while an icon is read at one size, the one kept at another is drawn", async () => {

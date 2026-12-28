@@ -5,7 +5,7 @@ status: in-progress
 owner: t822-split-view
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T17:26Z
+updated: 2026-12-28T19:56Z
 parent: T780
 ---
 
@@ -56,3 +56,18 @@ Until this is done, G3 writes a late dock down instead of failing for it. A late
   - The 64th is on main, so the same commit is now on kit/t2434-65, cut from main (e3c4219ca). It applied without a conflict; types and plain tests pass.
   - Last job on that head: twelve parts that run the desktop's program, the tests of the database, the live queries and the framework, and the nine faults again.
 - 2026-12-28T17:26Z Kit coordinator: read and accepted for the 65th build at e3c4219ca, once its last job is green.
+- 2026-12-28T17:41Z The last job on kit/t2434-65 at e3c4219ca is green (gh-52346560764):
+  - twelve parts that run the desktop's program: 334 pass, none red, none unjudged. The dock's own among them.
+  - Tests: the database 32, the dock 22, the live queries 102, the framework 240, none red or skipped.
+  - All nine faults red again, each in the line named beforehand.
+  - One thing to look at: with the old behavior put back, two more lines of the dock's part were red once, which had nothing to do with the fault as far as I see: dock.a-press-on-one-behind-brings-it and dock.a-press-on-the-app-in-front-does-not-ask-it (T2390). The first press on an app behind was lost; the second, 0.5 s later, brought it. I run that function ten times in each state, to know whether it is rare on main too.
+- 2026-12-28T17:50Z The repeat (gh-52350022263) did not judge the two lines: my job had not built the bundles of the check's other windows, so each start ended before them. Up to there: on the head 10 of 10 starts without a red line, with the old behavior 10 of 10 red in dock.keeps-its-room-with-the-bar alone. Again, with the bundles.
+- 2026-12-28T18:07Z The two extra red lines were my own doing, not a fault of the dock or of its check (gh-52351592070).
+  - They are red in 20 of 20 starts, 10 on the head and 10 with the old behavior: 'com.rougeos.Settings was not opened: no session bus'. My runner for the faults calls the check's function without the session bus that the part's own runner starts. In the part itself they are green, also in this job (47 pass, none red).
+  - So what I wrote of a lost press is wrong, and nothing is to be repaired.
+  - The one line that tells the two states apart, dock.keeps-its-room-with-the-bar: green in 20 of 20 starts on the head, red in 20 of 20 with the old behavior (this job and gh-52350022263).
+  - Final head for the 65th: kit/t2434-65 at e3c4219ca. Not seen by me: the image in a virtual machine (both lines of Done when), x86_64.
+- 2026-12-28T19:13Z Until this is done, G3 writes a late dock down and does not fail for it, on main with c679471ad. Take that rule out of G3 with the repair.
+- 2026-12-28T19:14Z The sixty-fourth is in the images (c679471ad). G3 still writes a late dock down and does not fail for it, until this is done.
+- 2026-12-28T19:19Z In the 65th's joint tree (kit/joint-65), on main with that build, about 22:30Z. The compositor's run of that tree is green on both processors.
+- 2026-12-28T19:56Z On main with the 65th build (3d698d72c). Left: seen on an image, and the base's check G3.

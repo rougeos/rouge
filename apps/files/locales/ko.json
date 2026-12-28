@@ -58,8 +58,8 @@
       "source": "Home",
       "where": [
         "src/fileDialog.tsx:154",
-        "src/files.tsx:100",
-        "src/files.tsx:106",
+        "src/files.tsx:102",
+        "src/files.tsx:108",
         "src/filesNeighbor.tsx:36",
         "src/saveActions.tsx:121"
       ],
@@ -111,7 +111,7 @@
       "source": "Favorites",
       "where": [
         "src/fileDialog.tsx:175",
-        "src/files.tsx:105"
+        "src/files.tsx:107"
       ],
       "state": "draft",
       "translation": "즐겨찾기"
@@ -145,7 +145,6 @@
       "where": [
         "src/fileDialog.tsx:195",
         "src/fileDialog.tsx:395",
-        "src/files.tsx:236",
         "src/filesNeighbor.tsx:38"
       ],
       "state": "draft",
@@ -237,7 +236,7 @@
       "source": "Places",
       "where": [
         "src/fileDialog.tsx:376",
-        "src/files.tsx:262"
+        "src/files.tsx:275"
       ],
       "state": "draft",
       "translation": "위치"
@@ -246,7 +245,6 @@
       "source": "Opening folder…",
       "where": [
         "src/fileDialog.tsx:395",
-        "src/files.tsx:236",
         "src/filesNeighbor.tsx:38"
       ],
       "state": "draft",
@@ -263,8 +261,7 @@
     "4TVVsSme": {
       "source": "No matches",
       "where": [
-        "src/fileDialog.tsx:396",
-        "src/files.tsx:237"
+        "src/fileDialog.tsx:396"
       ],
       "state": "draft",
       "translation": "일치하는 항목 없음"
@@ -273,7 +270,6 @@
       "source": "This folder is empty",
       "where": [
         "src/fileDialog.tsx:396",
-        "src/files.tsx:237",
         "src/filesNeighbor.tsx:38"
       ],
       "state": "draft",
@@ -289,7 +285,7 @@
       },
       "where": [
         "src/fileDialog.tsx:427",
-        "src/files.tsx:246"
+        "src/files.tsx:259"
       ],
       "state": "draft",
       "translation": {
@@ -359,7 +355,7 @@
     "yD_wHrtC": {
       "source": "An item with this name already exists.",
       "where": [
-        "src/files.tsx:40",
+        "src/files.tsx:41",
         "src/rename.ts:66"
       ],
       "state": "draft",
@@ -368,7 +364,7 @@
     "VovQJ0AW": {
       "source": "This name contains an invalid character.",
       "where": [
-        "src/files.tsx:41",
+        "src/files.tsx:42",
         "src/rename.ts:56"
       ],
       "state": "draft",
@@ -377,7 +373,7 @@
     "BndyfWH1": {
       "source": "Choose a shorter name.",
       "where": [
-        "src/files.tsx:42",
+        "src/files.tsx:43",
         "src/rename.ts:57"
       ],
       "state": "draft",
@@ -386,7 +382,7 @@
     "XTajKNwP": {
       "source": "The folder or item has changed. Check the folder and try again.",
       "where": [
-        "src/files.tsx:43"
+        "src/files.tsx:44"
       ],
       "state": "draft",
       "translation": "폴더 또는 항목이 변경되었습니다. 폴더를 확인하고 다시 시도하세요."
@@ -394,7 +390,7 @@
     "samzAiLp": {
       "source": "You don’t have permission to make this change.",
       "where": [
-        "src/files.tsx:44"
+        "src/files.tsx:45"
       ],
       "state": "draft",
       "translation": "이 항목을 변경할 권한이 없습니다."
@@ -402,7 +398,7 @@
     "P8VnhtA4": {
       "source": "There isn’t enough space on the disk.",
       "where": [
-        "src/files.tsx:45"
+        "src/files.tsx:46"
       ],
       "state": "draft",
       "translation": "디스크 공간이 부족합니다."
@@ -410,7 +406,7 @@
     "N54kf1DZ": {
       "source": "This location doesn’t support this change.",
       "where": [
-        "src/files.tsx:46"
+        "src/files.tsx:47"
       ],
       "state": "draft",
       "translation": "이 위치에서는 이 항목을 변경할 수 없습니다."
@@ -418,7 +414,7 @@
     "9AwCZciS": {
       "source": "Files couldn’t make the change. Check the folder and try again.",
       "where": [
-        "src/files.tsx:47"
+        "src/files.tsx:48"
       ],
       "state": "draft",
       "translation": "파일 앱에서 변경하지 못했습니다. 폴더를 확인하고 다시 시도하세요."
@@ -426,7 +422,7 @@
     "7EZXQUz1": {
       "source": "Files made the change but couldn’t save your new selection.",
       "where": [
-        "src/files.tsx:48"
+        "src/files.tsx:49"
       ],
       "state": "draft",
       "translation": "파일 앱에서 변경을 완료했지만 새 선택 항목을 저장하지 못했습니다."
@@ -434,7 +430,7 @@
     "KCa1EGz6": {
       "source": "Files made the change, but a different item now has that name.",
       "where": [
-        "src/files.tsx:49"
+        "src/files.tsx:50"
       ],
       "state": "draft",
       "translation": "파일 앱에서 변경을 완료했지만 지금은 다른 항목이 이 이름을 사용합니다."
@@ -442,7 +438,7 @@
     "H--j0Zrd": {
       "source": "Files made the change but couldn’t verify the result. Check the folder.",
       "where": [
-        "src/files.tsx:50"
+        "src/files.tsx:51"
       ],
       "state": "draft",
       "translation": "파일 앱에서 변경을 완료했지만 결과를 확인하지 못했습니다. 폴더를 확인하세요."
@@ -450,7 +446,7 @@
     "6RS7qTur": {
       "source": "New name",
       "where": [
-        "src/files.tsx:192"
+        "src/files.tsx:194"
       ],
       "state": "draft",
       "translation": "새 이름"
@@ -458,7 +454,7 @@
     "598XO1hq": {
       "source": "Opening…",
       "where": [
-        "src/files.tsx:240"
+        "src/files.tsx:253"
       ],
       "state": "draft",
       "translation": "여는 중…"
@@ -466,7 +462,7 @@
     "jqzUyMi-": {
       "source": "Unavailable",
       "where": [
-        "src/files.tsx:241"
+        "src/files.tsx:254"
       ],
       "state": "draft",
       "translation": "사용할 수 없음"
@@ -474,7 +470,7 @@
     "lX1IJYBd": {
       "source": "Sorting by size…",
       "where": [
-        "src/files.tsx:242"
+        "src/files.tsx:255"
       ],
       "state": "draft",
       "translation": "크기순 정렬 중…"
@@ -482,7 +478,7 @@
     "q72xV-AB": {
       "source": "Sorting by date…",
       "where": [
-        "src/files.tsx:243"
+        "src/files.tsx:256"
       ],
       "state": "draft",
       "translation": "날짜순 정렬 중…"
@@ -490,7 +486,7 @@
     "YMwvW5zo": {
       "source": "Sort stopped. Showing name order.",
       "where": [
-        "src/files.tsx:244"
+        "src/files.tsx:257"
       ],
       "state": "draft",
       "translation": "정렬을 중지하고 이름순으로 표시합니다."
@@ -498,7 +494,7 @@
     "wbQ98Lys": {
       "source": "Some details unavailable",
       "where": [
-        "src/files.tsx:245"
+        "src/files.tsx:258"
       ],
       "state": "draft",
       "translation": "일부 정보 사용 불가"
@@ -512,7 +508,7 @@
         "other": "{$count} items"
       },
       "where": [
-        "src/files.tsx:247"
+        "src/files.tsx:260"
       ],
       "state": "draft",
       "translation": {
@@ -525,7 +521,7 @@
     "uWi2Q-sG": {
       "source": "Sidebar",
       "where": [
-        "src/files.tsx:252",
+        "src/files.tsx:265",
         "src/filesToolbar.tsx:75"
       ],
       "state": "draft",
@@ -534,7 +530,7 @@
     "sER-bsx1": {
       "source": "Files",
       "where": [
-        "src/files.tsx:275"
+        "src/files.tsx:288"
       ],
       "state": "draft",
       "translation": "파일"
@@ -542,7 +538,7 @@
     "IcSWCjng": {
       "source": "Change File Extension?",
       "where": [
-        "src/files.tsx:396"
+        "src/files.tsx:409"
       ],
       "state": "draft",
       "translation": "파일 확장자를 변경하시겠습니까?"
@@ -550,7 +546,7 @@
     "5uspPyIT": {
       "source": "Remove File Extension?",
       "where": [
-        "src/files.tsx:396"
+        "src/files.tsx:409"
       ],
       "state": "draft",
       "translation": "파일 확장자를 제거하시겠습니까?"
@@ -558,7 +554,7 @@
     "rbCdqgzj": {
       "source": "Rename “{$original}” to “{$proposed}” or “{$both}”? Changing the extension won’t convert the file.",
       "where": [
-        "src/files.tsx:398"
+        "src/files.tsx:411"
       ],
       "state": "draft",
       "translation": "‘{$original}’의 이름을 ‘{$proposed}’ 또는 ‘{$both}’ 중 무엇으로 변경하시겠습니까? 확장자를 변경해도 파일 형식은 변환되지 않습니다."
@@ -566,7 +562,7 @@
     "4gU7aiYM": {
       "source": "Rename “{$original}” to “{$proposed}”? Changing the extension won’t convert the file.",
       "where": [
-        "src/files.tsx:399"
+        "src/files.tsx:412"
       ],
       "state": "draft",
       "translation": "‘{$original}’의 이름을 ‘{$proposed}’(으)로 변경하시겠습니까? 확장자를 변경해도 파일 형식은 변환되지 않습니다."
@@ -574,7 +570,7 @@
     "qKBO1ryN": {
       "source": "Rename “{$original}” to “{$proposed}”? Without “{$previousExtension}”, apps may not recognize the file.",
       "where": [
-        "src/files.tsx:400"
+        "src/files.tsx:413"
       ],
       "state": "draft",
       "translation": "‘{$original}’의 이름을 ‘{$proposed}’(으)로 변경하시겠습니까? ‘{$previousExtension}’ 확장자가 없으면 앱에서 파일을 인식하지 못할 수 있습니다."
@@ -582,7 +578,7 @@
     "R8lp6XVd": {
       "source": "Remove Extension",
       "where": [
-        "src/files.tsx:401"
+        "src/files.tsx:414"
       ],
       "state": "draft",
       "translation": "확장자 제거"
@@ -590,7 +586,7 @@
     "daBuk6cr": {
       "source": "Use New Extension",
       "where": [
-        "src/files.tsx:402"
+        "src/files.tsx:415"
       ],
       "state": "draft",
       "translation": "새 확장자 사용"
@@ -598,7 +594,7 @@
     "Ey8mkQq7": {
       "source": "Use “{$nextExtension}”",
       "where": [
-        "src/files.tsx:402"
+        "src/files.tsx:415"
       ],
       "state": "draft",
       "translation": "‘{$nextExtension}’ 사용"
@@ -606,7 +602,7 @@
     "swExigPI": {
       "source": "Keep “{$bothExtensions}”",
       "where": [
-        "src/files.tsx:405"
+        "src/files.tsx:418"
       ],
       "state": "draft",
       "translation": "‘{$bothExtensions}’ 유지"
@@ -614,7 +610,7 @@
     "0X8SXWTj": {
       "source": "Keep Both Extensions",
       "where": [
-        "src/files.tsx:405"
+        "src/files.tsx:418"
       ],
       "state": "draft",
       "translation": "두 확장자 모두 유지"
@@ -622,7 +618,7 @@
     "9OZLKHLy": {
       "source": "“{$proposed}” is already in use.",
       "where": [
-        "src/files.tsx:424"
+        "src/files.tsx:437"
       ],
       "state": "draft",
       "translation": "‘{$proposed}’ 이름이 이미 사용 중입니다."
@@ -630,7 +626,7 @@
     "78AbI-Eq": {
       "source": "“{$both}” is already in use.",
       "where": [
-        "src/files.tsx:425"
+        "src/files.tsx:438"
       ],
       "state": "draft",
       "translation": "‘{$both}’ 이름이 이미 사용 중입니다."
@@ -638,7 +634,7 @@
     "sP_gHkCt": {
       "source": "Change Made",
       "where": [
-        "src/files.tsx:446"
+        "src/files.tsx:459"
       ],
       "state": "draft",
       "translation": "변경 완료"
@@ -646,7 +642,7 @@
     "krM5KTGC": {
       "source": "Couldn’t Make Change",
       "where": [
-        "src/files.tsx:446"
+        "src/files.tsx:459"
       ],
       "state": "draft",
       "translation": "변경할 수 없음"
@@ -896,6 +892,70 @@
       ],
       "state": "draft",
       "translation": "간단한 대화상자 보기"
+    },
+    "CsRlVOK-": {
+      "source": "You don’t have permission to open this folder.",
+      "where": [
+        "src/folderStatus.tsx:27"
+      ],
+      "state": "draft",
+      "translation": "이 폴더를 열 권한이 없습니다."
+    },
+    "LQ8WvicF": {
+      "source": "The folder couldn’t be found at this location.",
+      "where": [
+        "src/folderStatus.tsx:28"
+      ],
+      "state": "draft",
+      "translation": "이 위치에서 폴더를 찾을 수 없습니다."
+    },
+    "lijeoh-l": {
+      "source": "Go Up",
+      "where": [
+        "src/folderStatus.tsx:30"
+      ],
+      "state": "draft",
+      "translation": "상위 폴더"
+    },
+    "BURMMTXW": {
+      "source": "Can’t Open This Folder",
+      "where": [
+        "src/folderStatus.tsx:35"
+      ],
+      "state": "draft",
+      "translation": "이 폴더를 열 수 없음"
+    },
+    "o7sWa9eS": {
+      "source": "No Matching Items",
+      "where": [
+        "src/folderStatus.tsx:35"
+      ],
+      "state": "draft",
+      "translation": "일치하는 항목 없음"
+    },
+    "GJr1spZ4": {
+      "source": "This Folder Is Empty",
+      "where": [
+        "src/folderStatus.tsx:35"
+      ],
+      "state": "draft",
+      "translation": "빈 폴더"
+    },
+    "6gRgw8Tt": {
+      "source": "Retry",
+      "where": [
+        "src/folderStatus.tsx:44"
+      ],
+      "state": "draft",
+      "translation": "다시 시도"
+    },
+    "NGh5_uly": {
+      "source": "Clear Search",
+      "where": [
+        "src/folderStatus.tsx:47"
+      ],
+      "state": "draft",
+      "translation": "검색어 지우기"
     },
     "CE6nYOcq": {
       "source": "Create a folder in “{$folder}”.",

@@ -19,6 +19,9 @@
 //   stir       `stir` to its other width
 //   one        the ordinary change and then `moved`, in one handler
 //   turned     `moved` and then the ordinary change, in one handler
+//   grown      as `one`, and with `moved` the window's list grows to show four times the rows, which it
+//              does not know until it is laid out: the renderer runs the view again for the same commit
+//   short      the list back to its first height, at once
 //
 // A press of `one-ID` or `turned-ID` does the last two as a person's press does. Both change every width
 // to 300 and back.
@@ -28,7 +31,7 @@ import { rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { useEffect, useLayoutEffect, useRef, useState, type FC } from "react";
 import { Button, Column } from "@rouge-kit/components";
-import { instantly, native, render, ShellSurface, Window } from "@rouge-kit/react";
+import { instantly, native, render, ShellSurface, VirtualList, Window } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
 //
@@ -59,12 +62,24 @@ const Beside = tiwi(Moved)`
   h-3
 `;
 
+const Listed = tiwi.view`
+  w-full
+`;
+
+const Row = tiwi.view`
+  h-5
+  w-full
+`;
+
 //
 // Component.
 //
 
 const FROM = 100;
 const TO = 300;
+const SHORT = 30;
+const GROWN = 120;
+const ROWS = Array.from({ length: 200 }, (_, i) => i);
 
 const go: Record<string, (how: string, to: number) => void> = {};
 
@@ -73,6 +88,7 @@ const Content: FC<ContentProps> = props => {
   const [moved, setMoved] = useState(FROM);
   const [ordinary, setOrdinary] = useState(FROM);
   const [stir, setStir] = useState(FROM);
+  const [listed, setListed] = useState(SHORT);
   const next = useRef<(() => void) | undefined>(undefined);
   // The ordinary change is committed, and its batch goes at the end of this microtask.
   useLayoutEffect(() => {
@@ -103,6 +119,14 @@ const Content: FC<ContentProps> = props => {
       move();
       setOrdinary(to);
     }
+    if (how === "grown") {
+      setOrdinary(to);
+      instantly(() => {
+        setMoved(to);
+        setListed(GROWN);
+      });
+    }
+    if (how === "short") instantly(() => setListed(SHORT));
   };
   useEffect(() => { go[id] = change; });
   const other = moved === FROM ? TO : FROM;
@@ -114,6 +138,9 @@ const Content: FC<ContentProps> = props => {
       </Moved>
       <Beside role="none" testID={`beside-${id}`} style={{ w: ordinary }} />
       <Beside role="none" testID={`stir-${id}`} style={{ w: stir }} />
+      <Listed role="none" style={{ h: listed }}>
+        <VirtualList items={ROWS} rowHeight={20} className="size-full" getKey={(i) => i} renderRow={() => <Row role="none" />} />
+      </Listed>
       <Button testID={`one-${id}`} onPress={() => change("one", other)}>One</Button>
       <Button testID={`turned-${id}`} onPress={() => change("turned", other)}>Turned</Button>
     </Page>

@@ -49,7 +49,7 @@ The code is the letter and the version's number. `A`: nothing was written down, 
 
 ## A start that fails in the running system
 
-One program counts in both places, `90rouge-boot-failed/rouge-boot-failed.sh`, installed for the running system as `/usr/libexec/rouge/count-failed`. It mounts the EFI partition the loader started from and, for an entry without a counter, renames it to `NAME+2-1.conf`: one try of three used. An entry the loader already counts is left as it is. It writes `RougeStartFailed` (the letter, the version, the first failed unit). An entry with a counter is counted where the loader says it did (`LoaderBootCountPath`) or no try is left. What is certainly no entry of bootc's, such as the installer's stick, only restarts. If no entry can be counted, `RougeStartRetries` counts: the third restart asks the loader for this screen once, and after that, or where no variable can be written or read, the computer turns off after 5 minutes and does not restart. The screen, once shown, leaves the count at 2.
+One program counts in both places, `90rouge-boot-failed/rouge-boot-failed.sh`, installed for the running system as `/usr/libexec/rouge/count-failed`. It mounts the EFI partition the loader started from and, for an entry without a counter, renames it to `NAME+2-1.conf`: one try of three used. An entry the loader already counts is left as it is. It writes `RougeStartFailed` (the letter, the version, the first failed unit). An entry with a counter is counted where the loader says it did (`LoaderBootCountPath`) and a try was left: it moves the counter of one without tries too (`+0-4`). It mounts the partition only where one alone has its id: with a copy of the disk attached, which has the same ids, nothing is renamed on either. What is certainly no entry of bootc's, such as the installer's stick, only restarts. If no entry can be counted, `RougeStartRetries` counts, also for a version without tries that the loader starts all the same because a default names it: the third restart asks the loader for this screen once, and after that, or where no variable can be written or read, the computer turns off after 5 minutes and does not restart. The screen, once shown, leaves the count at 2.
 
 `emergency.service` and `rescue.service` run `/usr/libexec/rouge/boot-failed` in place of a shell, in every image: it counts (`B`) and restarts, and only where the count says so; else it turns the computer off. Nobody is waited for: emergency mode stops every session. A failure after the start had finished costs a try too, which the next good start gives back. What a failed start does never waits for what it says: the lines for the console are written by a shell that nobody waits for; in the initramfs the units that run the hook have no terminal, and PID 1 writes no status line (`ShowStatus=no`), so what failed is read in the journal.
 
@@ -102,6 +102,8 @@ The QR code is made when the screen is shown, since the code differs: about 150 
 | C5 | One version: no earlier one offered; turns off unless a key is pressed |
 | C6 | The installation's words, as text and drawn; "Turn off" |
 | C7 | A version with a try left: the loader takes it, not the screen |
+
+Updates test G8 (`os/tests/updates.py --trial failed`, part GF) starts an installed system whose default names a version that fails at every start: six starts, then the screen.
 
 ## Limits
 
