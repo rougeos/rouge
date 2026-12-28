@@ -62,6 +62,7 @@ pub struct InputState {
     /// Bumped on every user edit; the interface echoes it back so stale values are ignored.
     pub seq: u64,
     pub secure: bool,
+    pub revealed: bool,
     pub multiline: bool,
     /// It asks for a password: `value` is then always empty.
     pub password: Option<Password>,
@@ -221,6 +222,9 @@ impl Tree {
         if props.password.is_some() {
             props.secure = true;
             props.multiline = false;
+        } else if props.revealed {
+            props.revealed = false;
+            self.warnings.push("only a field that asks for a password can show its letters (`revealed`)".into());
         }
         self.window_relative |= props.uses_window();
         props
@@ -391,7 +395,7 @@ impl Tree {
                 }
                 let key = key_for(id, &props);
                 if kind == Kind::Input {
-                    let state = InputState { secure: props.secure, multiline: props.multiline, password: props.password, ..InputState::default() };
+                    let state = InputState { secure: props.secure, revealed: props.revealed, multiline: props.multiline, password: props.password, ..InputState::default() };
                     self.inputs.insert(id, state);
                     self.ask(id, Effect::InputCreated(id));
                 } else if props.autofocus {
@@ -469,7 +473,7 @@ impl Tree {
                 n.classes = classes;
                 if n.kind == Kind::Input
                     && let Some(i) = self.inputs.get_mut(&id)
-                    && (i.secure != props.secure || i.multiline != props.multiline || i.password != props.password)
+                    && (i.secure != props.secure || i.revealed != props.revealed || i.multiline != props.multiline || i.password != props.password)
                 {
                     // An ordinary input from here on asks for one: what is in it is none.
                     if i.password != props.password {
@@ -477,6 +481,7 @@ impl Tree {
                         i.value.clear();
                     }
                     i.secure = props.secure;
+                    i.revealed = props.revealed;
                     i.multiline = props.multiline;
                     i.password = props.password;
                     self.effects.push((About::Node(id), Effect::InputConfigured(id)));

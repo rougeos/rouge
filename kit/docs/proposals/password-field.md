@@ -137,11 +137,14 @@ prints and saves as nothing, and only `<RecoveryKeyText of={key}>` opens it.
 
 1. **The message** is plain UTF-8, never escaped: at most 4,096 bytes, on purpose fewer than the service's 8,192.
 2. **The field stops at 1,024 typed bytes.** The service says what is too long: today a new password has 1 to 256.
-   Each field runs out after **five minutes,** and **no button shows the password** at first.
+   Each field runs out after **five minutes,** and **no button shows the password** at first; a
+   "Show Password" switch came with the Wi-Fi question (`isRevealed`, T1897): the letters are drawn and all else
+   holds. A shared or captured screen shows them, and the text shaping library's working memory is not promised to
+   be wiped.
 3. **A crash while something is typed:** the soft core limit is zero while a field holds a text. On our image
    systemd-coredump then gets the dump and stores nothing ([sealing](../../../os/docs/sealing.md), 5.5). Not tried in an
    app, and not certain elsewhere.
-4. **A Wi-Fi network's password** is one more line of the list, later (T898). **The setup keeps its way** (T1817).
+4. **A Wi-Fi network's password** is two more lines of the list (T1897). **The setup keeps its way** (T1817).
 
 ## 8. The order, each piece landing alone (both outside readers for 1 and 2)
 
