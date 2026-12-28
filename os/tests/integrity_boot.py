@@ -1523,6 +1523,8 @@ G33_UNIT_PATH = [
     "/run/systemd/user",
     "/run/user/{uid}/systemd/generator",
     "/home/{user}/.local/share/systemd/user",
+    # The image's own app installation (T515): in /usr, so only the image could put a unit there.
+    "/usr/share/rouge/flatpak/core/exports/share/systemd/user",
     "/var/lib/flatpak/exports/share/systemd/user",
     "/usr/local/share/systemd/user",
     "/usr/share/systemd/user",
