@@ -1,7 +1,8 @@
 // A menu whose first row is a switch (test/menu_switch.py, T1897): what stands below it comes and
 // goes as it is turned, and a note right under it has no icon while the rows after the separator
-// have one. A Switch of its own stands beside the menu, for what the row is compared with. With
-// MENU_SWITCH_HELD the row's switch is disabled.
+// have one. A Switch of its own stands beside the menu, for what the row is compared with. An open
+// menu is modal and hides the page from the inspect tree, so the menu's last row says what the page
+// says. With MENU_SWITCH_HELD the row's switch is disabled.
 import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
 import { wifi } from "@rouge-kit/icons";
@@ -39,6 +40,8 @@ const App: FC = () => {
     { value: "switch", label: "Wi-Fi", isSwitchedOn: isOn, isDisabled: IS_HELD },
     { value: "note", label: "A note", isDisabled: true },
     ...(isOn ? [{ separator: true } as const, { value: "one", label: "One", icon: wifi }, { value: "two", label: "A much longer row than the switch's", icon: wifi }] : []),
+    { separator: true },
+    { value: "state", label: `s:${isOn ? "on" : "off"} ${turns} ${picked || "none"} ${closings}`, isDisabled: true },
   ];
   const onAction = (value: string) => {
     if (value === "switch") {
