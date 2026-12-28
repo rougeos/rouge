@@ -1,0 +1,12 @@
+# Where the elements of the service rouge-bluetooth may install files, checked
+# by os/tools/service-check within its own outer bound. What gives this
+# service its rights and its folder is not among them: that is the base's
+# (os/elements/rouge/bluetooth-rights.bst).
+usr/libexec/rouge-bluetooth/rouge-bluetooth
+usr/lib/systemd/system/rouge-bluetooth.service
+usr/lib/systemd/system/rouge-bluetooth.socket
+usr/lib/systemd/system/sockets.target.wants/rouge-bluetooth.socket
+usr/lib/systemd/system/multi-user.target.wants/rouge-bluetooth.service
+usr/lib/sysusers.d/rouge-bluetooth.conf
+usr/share/rouge-bluetooth/com.rougeos.Bluetooth.varlink
+usr/share/licenses/rouge-bluetooth/**

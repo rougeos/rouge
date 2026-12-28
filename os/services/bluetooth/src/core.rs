@@ -1,0 +1,744 @@
+// SPDX-License-Identifier: MIT
+//! The one thread that drives BlueZ: what is under way, what is told, and what
+//! happens in the middle of it.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::mpsc::SyncSender;
+use std::time::Duration;
+
+use rouge_peer::log;
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
+use tokio::time::Instant;
+use zbus::message::Message;
+
+use crate::bus::{Ask, Bus, Fault as Lost, Heard, Screen};
+use crate::file::{self, StateFile};
+use crate::hub::{Hub, Order};
+use crate::inputs;
+use crate::messages::{
+    Added, Call, End, Ended, Fault, Name, Pairing, Power, Question, QuestionKind, Refused, State, Stopped, Unavailable,
+    Watched,
+};
+use crate::model::{self, Besides, For, Kind, Names, Picture, Rows};
+use crate::screen::{self, Who};
+
+const SEARCH: Duration = Duration::from_secs(120);
+const IDLE: Duration = Duration::from_secs(600);
+/// A question not answered; a number typed on the device, anew with each digit
+/// and at the most.
+const ANSWER: Duration = Duration::from_secs(30);
+const TYPE: Duration = Duration::from_secs(55);
+const TYPE_ALL: Duration = Duration::from_secs(120);
+const CONNECT: Duration = Duration::from_secs(30);
+/// How often things are looked at without anything heard: the kernel's side
+/// (a keyboard plugged in, a switch) says nothing on the bus.
+const LOOK: Duration = Duration::from_secs(2);
+const ERROR_REJECTED: &str = "org.bluez.Error.Rejected";
+const ERROR_CANCELED: &str = "org.bluez.Error.Canceled";
+/// The one bit that the service keeps: the person switched Bluetooth off.
+const OFF: &str = "off";
+
+enum Done {
+    /// A call that changes something is over.
+    Call { tell: SyncSender<Result<(), Fault>>, connected: Option<String>, end: Result<(), Fault> },
+    Paired { turn: u64, end: Result<(), Lost> },
+}
+
+struct Asked {
+    /// BlueZ's call, while it waits for an answer.
+    message: Option<Message>,
+    question: Question,
+    until: Instant,
+    /// The end of typing on the device.
+    last: Instant,
+}
+
+struct Under {
+    path: String,
+    turn: u64,
+    asked: Option<Asked>,
+    is_refused_here: bool,
+    is_timed_out: bool,
+}
+
+struct Adding {
+    session: String,
+    who: Who,
+    from: u64,
+    rows: Rows,
+    search_until: Instant,
+    is_searching: bool,
+    last_call: Instant,
+    pairing: Option<Under>,
+    ended: Option<Ended>,
+}
+
+pub struct Core {
+    bus: Bus,
+    hub: Arc<Hub>,
+    state_dir: PathBuf,
+    sys: PathBuf,
+    file: StateFile,
+    done: UnboundedSender<Done>,
+    picture: Option<Picture>,
+    besides: Besides,
+    screen: Option<Screen>,
+    names: Names,
+    connecting: Vec<String>,
+    failed: Vec<String>,
+    add: Option<Adding>,
+    /// Switched off by the person, and kept.
+    is_off_kept: bool,
+    /// An adapter that has come is still to be set as the person left it.
+    is_to_be_set: bool,
+    was_on_for_keyboard: bool,
+    said: Option<Watched>,
+    changed: u64,
+    counted: u64,
+}
+
+pub async fn run(bus: Bus, hub: Arc<Hub>, folder: &Path, state_dir: PathBuf, sys: PathBuf, mut heard: UnboundedReceiver<Heard>, mut orders: UnboundedReceiver<Order>) -> Result<(), String> {
+    let file = StateFile::new(folder).map_err(|e| format!("the state file: {e}"))?;
+    let is_off_kept = rouge_peer::state::load(&state_dir, OFF, 4).map_err(|e| format!("what was kept: {e}"))?.is_some_and(|v| v == b"yes");
+    let (done, mut done_rx) = unbounded_channel();
+    let mut core = Core {
+        bus,
+        hub,
+        state_dir,
+        sys,
+        file,
+        done,
+        picture: None,
+        besides: Besides::default(),
+        screen: None,
+        names: Names { salt: salt(), ..Names::default() },
+        connecting: Vec::new(),
+        failed: Vec::new(),
+        add: None,
+        is_off_kept,
+        is_to_be_set: true,
+        was_on_for_keyboard: false,
+        said: None,
+        changed: file::since_start(),
+        counted: 0,
+    };
+    core.register().await;
+    core.look().await;
+    core.publish()?;
+    let mut tick = tokio::time::interval(LOOK);
+    loop {
+        let next = core.deadline();
+        tokio::select! {
+            h = heard.recv() => {
+                let Some(h) = h else { return Err("nothing is heard any more".into()) };
+                core.hear(h).await;
+                // What came with it, so that the list is read once.
+                while let Ok(h) = heard.try_recv() {
+                    core.hear(h).await;
+                }
+            }
+            o = orders.recv() => {
+                let Some(o) = o else { return Err("no orders any more".into()) };
+                core.order(o).await;
+            }
+            d = done_rx.recv() => {
+                let Some(d) = d else { return Err("no ends any more".into()) };
+                core.finish(d).await;
+            }
+            _ = tokio::time::sleep_until(next.unwrap_or_else(|| Instant::now() + IDLE)), if next.is_some() => core.expire().await,
+            _ = tick.tick() => core.look().await,
+        }
+        core.publish()?;
+    }
+}
+
+fn salt() -> u32 {
+    let mut s = [0u8; 4];
+    // SAFETY: fills four bytes of ours. A failure leaves them zero: the names
+    // only must differ from those of an earlier process.
+    unsafe { libc::getrandom(s.as_mut_ptr().cast(), s.len(), 0) };
+    u32::from_ne_bytes(s)
+}
+
+impl Core {
+    fn adapter(&self) -> Option<&str> {
+        self.picture.as_ref()?.adapter.as_ref().map(|a| a.path.as_str())
+    }
+
+    async fn register(&self) {
+        if let Err(e) = self.bus.register_agent().await {
+            log!("rouge-bluetooth: the agent is not registered: {}", e.name());
+        }
+    }
+
+    /// Reads BlueZ, the screen and the kernel's side anew, and does what
+    /// follows from them.
+    async fn look(&mut self) {
+        self.screen = match self.bus.screen().await {
+            Ok(screen) => screen,
+            Err(e) => {
+                log!("rouge-bluetooth: who is at the screen is not known: {}", e.name());
+                None
+            }
+        };
+        self.besides = inputs::besides(&self.sys);
+        let before = self.adapter().map(str::to_owned);
+        self.picture = self.bus.read().await.ok();
+        if self.adapter() != before.as_deref() {
+            self.is_to_be_set = true;
+        }
+        self.set_power_as_left().await;
+        self.check_add().await;
+        if let Some(p) = &self.picture {
+            let there = |path: &str| p.devices.iter().any(|d| d.path == path);
+            let kept = self.add.as_ref().map(|a| a.rows.paths().map(str::to_owned).collect::<Vec<_>>()).unwrap_or_default();
+            self.names.keep(|path| there(path) || kept.iter().any(|k| k == path));
+            self.failed.retain(|path| there(path));
+        }
+    }
+
+    /// An adapter that has come is switched on by bluetoothd. One that the
+    /// person had switched off is switched off again; but with no other
+    /// keyboard than a paired one of Bluetooth's it stays on, and is said so.
+    async fn set_power_as_left(&mut self) {
+        let Some(picture) = &self.picture else { return };
+        let Some(adapter) = &picture.adapter else { return };
+        if !self.is_to_be_set {
+            return;
+        }
+        let needs_keyboard = !self.besides.has_keyboard
+            && picture.devices.iter().any(|d| d.is_paired && model::kind_of(&d.icon) == Kind::Keyboard);
+        let (path, is_powered) = (adapter.path.clone(), adapter.is_powered);
+        self.was_on_for_keyboard = self.is_off_kept && needs_keyboard;
+        let wanted = !self.is_off_kept || needs_keyboard;
+        if is_powered == wanted {
+            // Off and to be off may still be bluetoothd's own switching on to
+            // come: it is waited for.
+            self.is_to_be_set = !wanted;
+            return;
+        }
+        if let Err(e) = self.bus.set_powered(&path, wanted).await {
+            log!("rouge-bluetooth: the adapter is not set as it was left: {}", e.name());
+            return;
+        }
+        self.is_to_be_set = false;
+        self.picture = self.bus.read().await.ok();
+    }
+
+    async fn hear(&mut self, heard: Heard) {
+        match heard {
+            Heard::Bluez | Heard::Login => self.look().await,
+            Heard::BluezOwner => {
+                self.stop_add(Stopped::NotRunning).await;
+                self.is_to_be_set = true;
+                self.picture = None;
+                self.register().await;
+                self.look().await;
+            }
+            Heard::Sleep(true) => self.stop_add(Stopped::Sleep).await,
+            Heard::Sleep(false) => self.look().await,
+            Heard::Asked(message, device, ask) => self.asked(message, device, ask).await,
+            Heard::AskGone => {
+                if let Some(p) = self.add.as_mut().and_then(|a| a.pairing.as_mut()) {
+                    p.asked = None;
+                }
+            }
+        }
+    }
+
+    /// Whether what is under way may go on.
+    async fn check_add(&mut self) {
+        let Some(add) = &self.add else { return };
+        let why = match &self.picture {
+            None => Some(Stopped::NotRunning),
+            Some(p) => match &p.adapter {
+                None => Some(Stopped::NoAdapter),
+                Some(a) if !a.is_powered => Some(Stopped::Off),
+                _ if !screen::may(add.who, self.screen.as_ref()) => Some(Stopped::Behind),
+                _ if add.who != Who::Root && self.screen.as_ref().is_some_and(|s| s.is_locked) => Some(Stopped::Locked),
+                _ => None,
+            },
+        };
+        if let Some(why) = why {
+            self.stop_add(why).await;
+            return;
+        }
+        let who = add.who.sees();
+        let picture = self.picture.as_ref().expect("checked above");
+        if let Some(add) = &mut self.add {
+            add.rows.update(picture, who);
+        }
+    }
+
+    /// Ends the Add and all that is under way; its caller hears why.
+    async fn stop_add(&mut self, why: Stopped) {
+        if let Some(session) = self.close_add().await {
+            self.hub.tell(|t| t.add = Some((session, Err(Fault::Stopped(why)))));
+        }
+    }
+
+    async fn close_add(&mut self) -> Option<String> {
+        let mut add = self.add.take()?;
+        if let Some(mut under) = add.pairing.take() {
+            self.give_up(&mut under).await;
+        }
+        if let Some(adapter) = self.adapter().map(str::to_owned) {
+            // Not heard of when the adapter is gone or off: nothing to undo.
+            let _ = self.bus.stop_search(&adapter).await;
+            let _ = self.bus.set_pairable(&adapter, false).await;
+        }
+        Some(add.session)
+    }
+
+    /// Ends a pairing: its question is answered as cancelled, BlueZ is told.
+    async fn give_up(&mut self, under: &mut Under) {
+        if let Some(message) = under.asked.take().and_then(|a| a.message) {
+            self.bus.refuse(&message, ERROR_CANCELED).await;
+        }
+        let _ = self.bus.cancel_pairing(&under.path).await;
+    }
+
+    async fn order(&mut self, order: Order) {
+        match order {
+            Order::Closed { session } => {
+                if self.add.as_ref().is_some_and(|a| a.session == session) {
+                    self.close_add().await;
+                    self.hub.tell(|t| t.add = None);
+                }
+            }
+            Order::Add { who, from, tell } => {
+                let end = self.begin_add(who, from).await;
+                if end.is_ok() {
+                    // Before the caller hears its session: its list is there.
+                    let _ = self.publish();
+                }
+                let _ = tell.send(end);
+            }
+            Order::Call { who, from, call, tell } => {
+                self.look().await;
+                if let Err(e) = screen::may_change(who, self.screen.as_ref()) {
+                    let _ = tell.send(Err(e));
+                    return;
+                }
+                self.call(who, from, call, tell).await;
+            }
+        }
+    }
+
+    fn ready(&self) -> Result<&str, Fault> {
+        let picture = self.picture.as_ref().ok_or(Fault::Unavailable(Unavailable::NotRunning))?;
+        let adapter = picture.adapter.as_ref().ok_or(Fault::Unavailable(Unavailable::NoAdapter))?;
+        if !adapter.is_powered {
+            return Err(Fault::Unavailable(if self.besides.is_held_off { Unavailable::HeldOff } else { Unavailable::Off }));
+        }
+        Ok(&adapter.path)
+    }
+
+    async fn begin_add(&mut self, who: Who, from: u64) -> Result<String, Fault> {
+        self.look().await;
+        screen::may_change(who, self.screen.as_ref())?;
+        if self.add.is_some() {
+            return Err(Fault::Unavailable(Unavailable::Busy));
+        }
+        let adapter = self.ready()?.to_owned();
+        let failed = |e: Lost| {
+            log!("rouge-bluetooth: a search does not begin: {}", e.name());
+            Fault::Unavailable(Unavailable::Failed)
+        };
+        self.bus.set_pairable(&adapter, true).await.map_err(failed)?;
+        if let Err(e) = self.bus.search(&adapter).await {
+            let _ = self.bus.set_pairable(&adapter, false).await;
+            return Err(failed(e));
+        }
+        self.counted += 1;
+        let session = format!("{:08x}{:x}", salt(), self.counted);
+        let now = Instant::now();
+        self.add = Some(Adding {
+            session: session.clone(),
+            who,
+            from,
+            rows: Rows::default(),
+            search_until: now + SEARCH,
+            is_searching: true,
+            last_call: now,
+            pairing: None,
+            ended: None,
+        });
+        self.look().await;
+        Ok(session)
+    }
+
+    /// The path of a paired device that this caller knows.
+    fn paired(&self, id: &str) -> Result<(String, bool), Fault> {
+        let picture = self.picture.as_ref().ok_or(Fault::Unavailable(Unavailable::NotRunning))?;
+        let path = self.names.path_of(id);
+        let dev = path.and_then(|p| picture.devices.iter().find(|d| d.path == p && d.is_paired));
+        dev.map(|d| (d.path.clone(), d.is_connected)).ok_or(Fault::Refused(Refused::Changed))
+    }
+
+    async fn call(&mut self, who: Who, from: u64, call: Call, tell: SyncSender<Result<(), Fault>>) {
+        // The setup of a new computer does nothing with a paired device.
+        if who.sees() == For::Setup && matches!(call, Call::Connect { .. } | Call::Disconnect { .. } | Call::Forget { .. }) {
+            let _ = tell.send(Err(Fault::Refused(Refused::NotAllowed)));
+            return;
+        }
+        let end = match call {
+            Call::SetPower { on } => return self.set_power(on, tell).await,
+            Call::Connect { device } => match self.ready().map(|_| ()).and_then(|()| self.paired(&device)) {
+                Ok((_, true)) => Ok(()),
+                Ok((path, false)) => {
+                    self.failed.retain(|p| *p != path);
+                    self.connecting.push(path.clone());
+                    self.spawn(tell, Some(path.clone()), move |bus| async move { bus.connect(&path, CONNECT).await });
+                    return;
+                }
+                Err(e) => Err(e),
+            },
+            Call::Disconnect { device } => match self.ready().map(|_| ()).and_then(|()| self.paired(&device)) {
+                Ok((_, false)) => Ok(()),
+                Ok((path, true)) => {
+                    self.spawn(tell, None, move |bus| async move { bus.disconnect(&path).await });
+                    return;
+                }
+                Err(e) => Err(e),
+            },
+            Call::Forget { device } => match self.ready().map(str::to_owned).and_then(|a| Ok((a, self.paired(&device)?.0))) {
+                Ok((adapter, path)) => {
+                    self.spawn(tell, None, move |bus| async move { bus.remove(&adapter, &path).await });
+                    return;
+                }
+                Err(e) => Err(e),
+            },
+            Call::Pair { session, found } => self.pair(from, &session, &found).await,
+            Call::Answer { session, question, is_yes, code } => self.answer(from, &session, question, is_yes, code).await,
+            Call::Cancel { session } => self.cancel(from, &session).await,
+            Call::Search { session } => self.search_again(from, &session).await,
+            Call::Watch | Call::Add => Err(Fault::BadRequest),
+        };
+        // The list has what a call changed before its reply.
+        let _ = self.publish();
+        let _ = tell.send(end);
+    }
+
+    fn spawn<F>(&self, tell: SyncSender<Result<(), Fault>>, connected: Option<String>, what: impl FnOnce(Bus) -> F + 'static)
+    where
+        F: Future<Output = Result<(), Lost>> + 'static,
+    {
+        let (bus, done) = (self.bus.clone(), self.done.clone());
+        tokio::task::spawn_local(async move {
+            let end = what(bus).await.map_err(|e| {
+                log!("rouge-bluetooth: a call did not succeed: {}", e.name());
+                if e == Lost::Lost { Fault::NotKnown } else { Fault::Unavailable(Unavailable::Failed) }
+            });
+            let _ = done.send(Done::Call { tell, connected, end });
+        });
+    }
+
+    async fn set_power(&mut self, on: bool, tell: SyncSender<Result<(), Fault>>) {
+        let adapter = self.picture.as_ref().and_then(|p| p.adapter.clone());
+        let end = match adapter {
+            None if self.picture.is_none() => Err(Fault::Unavailable(Unavailable::NotRunning)),
+            None => Err(Fault::Unavailable(Unavailable::NoAdapter)),
+            Some(_) if on && self.besides.is_held_off => Err(Fault::Unavailable(Unavailable::HeldOff)),
+            Some(adapter) => {
+                // Kept first: a restart in between leaves what was asked for.
+                let word: &[u8] = if on { b"no" } else { b"yes" };
+                if let Err(e) = rouge_peer::state::save(&self.state_dir, OFF, word, 4) {
+                    log!("rouge-bluetooth: what was asked for is not kept: {e}");
+                    let _ = tell.send(Err(Fault::Unavailable(Unavailable::Failed)));
+                    return;
+                }
+                self.is_off_kept = !on;
+                self.is_to_be_set = false;
+                self.was_on_for_keyboard = false;
+                if adapter.is_powered == on {
+                    Ok(())
+                } else {
+                    self.spawn(tell, None, move |bus| async move { bus.set_powered(&adapter.path, on).await });
+                    return;
+                }
+            }
+        };
+        let _ = self.publish();
+        let _ = tell.send(end);
+    }
+
+    /// The Add that this caller holds.
+    fn add_of(&mut self, from: u64, session: &str) -> Result<&mut Adding, Fault> {
+        let add = self.add.as_mut().filter(|a| a.session == session && a.from == from).ok_or(Fault::Refused(Refused::Changed))?;
+        add.last_call = Instant::now();
+        Ok(add)
+    }
+
+    async fn pair(&mut self, from: u64, session: &str, found: &str) -> Result<(), Fault> {
+        let path = self.names.path_of(found).map(str::to_owned);
+        let add = self.add_of(from, session)?;
+        if add.pairing.is_some() {
+            return Err(Fault::Unavailable(Unavailable::Busy));
+        }
+        let path = path.filter(|p| add.rows.get(p).is_some()).ok_or(Fault::Refused(Refused::Changed))?;
+        self.counted += 1;
+        let turn = self.counted;
+        let adapter = self.ready()?.to_owned();
+        if let Some(add) = &mut self.add {
+            add.pairing = Some(Under { path: path.clone(), turn, asked: None, is_refused_here: false, is_timed_out: false });
+        }
+        // The search rests while a pairing is under way.
+        let _ = self.bus.stop_search(&adapter).await;
+        let (bus, done) = (self.bus.clone(), self.done.clone());
+        tokio::task::spawn_local(async move {
+            let end = bus.pair(&path).await;
+            let _ = done.send(Done::Paired { turn, end });
+        });
+        Ok(())
+    }
+
+    async fn answer(&mut self, from: u64, session: &str, question: u64, is_yes: bool, code: Option<String>) -> Result<(), Fault> {
+        let add = self.add_of(from, session)?;
+        let under = add.pairing.as_mut().ok_or(Fault::Refused(Refused::Changed))?;
+        let asked = under.asked.as_ref().filter(|a| a.question.question == question && a.message.is_some()).ok_or(Fault::Refused(Refused::Changed))?;
+        let kind = asked.question.kind;
+        let takes_code = is_yes && matches!(kind, QuestionKind::TypeNumberHere | QuestionKind::TypeCodeHere);
+        let number = match (&code, takes_code) {
+            (None, false) => None,
+            (Some(code), true) if kind == QuestionKind::TypeNumberHere => {
+                let is_number = code.len() == 6 && code.bytes().all(|c| c.is_ascii_digit());
+                Some(code.parse::<u32>().ok().filter(|_| is_number).ok_or(Fault::Refused(Refused::Value("code")))?)
+            }
+            (Some(code), true) if (1..=16).contains(&code.chars().count()) && !code.chars().any(char::is_control) => None,
+            _ => return Err(Fault::Refused(Refused::Value("code"))),
+        };
+        if !is_yes {
+            under.is_refused_here = true;
+        }
+        let Some(message) = under.asked.take().and_then(|a| a.message) else { return Err(Fault::Refused(Refused::Changed)) };
+        if !is_yes {
+            self.bus.refuse(&message, ERROR_REJECTED).await;
+        } else {
+            match (kind, number, code) {
+                (QuestionKind::TypeNumberHere, Some(n), _) => self.bus.answer(&message, &n).await,
+                (QuestionKind::TypeCodeHere, _, Some(code)) => self.bus.answer(&message, &code).await,
+                _ => self.bus.answer(&message, &()).await,
+            }
+        }
+        Ok(())
+    }
+
+    async fn cancel(&mut self, from: u64, session: &str) -> Result<(), Fault> {
+        let add = self.add_of(from, session)?;
+        let Some(under) = add.pairing.as_mut() else { return Ok(()) };
+        under.is_refused_here = true;
+        let (message, path) = (under.asked.take().and_then(|a| a.message), under.path.clone());
+        if let Some(message) = message {
+            self.bus.refuse(&message, ERROR_CANCELED).await;
+        }
+        let _ = self.bus.cancel_pairing(&path).await;
+        Ok(())
+    }
+
+    async fn search_again(&mut self, from: u64, session: &str) -> Result<(), Fault> {
+        let adapter = self.ready().map(str::to_owned);
+        let add = self.add_of(from, session)?;
+        add.search_until = Instant::now() + SEARCH;
+        add.is_searching = true;
+        if add.pairing.is_none() {
+            self.bus.search(&adapter?).await.map_err(|_| Fault::Unavailable(Unavailable::Failed))?;
+        }
+        Ok(())
+    }
+
+    /// A question of BlueZ's. One that nobody asked for is refused, with
+    /// nothing shown and nothing queued; a paired device reconnects its
+    /// services without a question.
+    async fn asked(&mut self, message: Message, device: String, ask: Ask) {
+        let is_paired = self.picture.as_ref().is_some_and(|p| p.devices.iter().any(|d| d.path == device && d.is_paired));
+        let under = self.add.as_mut().and_then(|a| a.pairing.as_mut()).filter(|p| p.path == device);
+        let Some(under) = under else {
+            if ask == Ask::Service && is_paired {
+                self.bus.answer(&message, &()).await;
+            } else {
+                self.bus.refuse(&message, ERROR_REJECTED).await;
+            }
+            return;
+        };
+        let now = Instant::now();
+        let (kind, number, typed, is_waiting) = match ask {
+            // The pairing was the yes.
+            Ask::Authorize | Ask::Service => return self.bus.answer(&message, &()).await,
+            Ask::Confirm(key) => (QuestionKind::Compare, Some(format!("{key:06}")), None, true),
+            Ask::Passkey => (QuestionKind::TypeNumberHere, None, None, true),
+            Ask::PinCode => (QuestionKind::TypeCodeHere, None, None, true),
+            Ask::ShowPinCode(code) => (QuestionKind::TypeOnDevice, Some(code), None, false),
+            Ask::ShowPasskey(key, typed) => (QuestionKind::TypeOnDevice, Some(format!("{key:06}")), Some(typed), false),
+        };
+        let shown = under.asked.as_ref().filter(|a| a.question.kind == kind && a.question.number == number);
+        let (question, last) = match shown {
+            Some(a) if kind == QuestionKind::TypeOnDevice => (a.question.question, a.last),
+            _ => {
+                self.counted += 1;
+                (self.counted, now + TYPE_ALL)
+            }
+        };
+        let until = if kind == QuestionKind::TypeOnDevice { (now + TYPE).min(last) } else { now + ANSWER };
+        // A number to show has its answer at once.
+        if !is_waiting {
+            self.bus.answer(&message, &()).await;
+        }
+        if let Some(under) = self.add.as_mut().and_then(|a| a.pairing.as_mut()) {
+            if let Some(old) = under.asked.take().and_then(|a| a.message) {
+                self.bus.refuse(&old, ERROR_CANCELED).await;
+            }
+            under.asked = Some(Asked { message: is_waiting.then_some(message), question: Question { question, kind, number, typed }, until, last });
+        }
+    }
+
+    async fn finish(&mut self, done: Done) {
+        match done {
+            Done::Call { tell, connected, end } => {
+                if let Some(path) = connected {
+                    self.connecting.retain(|p| *p != path);
+                    if end.is_err() {
+                        self.failed.push(path);
+                    }
+                }
+                self.look().await;
+                let _ = self.publish();
+                let _ = tell.send(end);
+            }
+            Done::Paired { turn, end } => self.paired_end(turn, end).await,
+        }
+    }
+
+    async fn paired_end(&mut self, turn: u64, end: Result<(), Lost>) {
+        self.look().await;
+        let Some(add) = &mut self.add else { return };
+        let Some(under) = add.pairing.take_if(|p| p.turn == turn) else { return };
+        let path = under.path.clone();
+        let end = match end {
+            Ok(()) => End::Paired,
+            Err(_) if under.is_refused_here => End::RefusedHere,
+            Err(_) if under.is_timed_out => End::TimedOut,
+            Err(e) => match e.name() {
+                "AlreadyExists" => End::Paired,
+                "AuthenticationFailed" | "AuthenticationRejected" => End::RefusedByDevice,
+                // Not by anybody here: the system gave the pairing up.
+                "AuthenticationCanceled" | "AuthenticationTimeout" => End::TimedOut,
+                "ConnectionAttemptFailed" => End::OutOfReach,
+                _ => End::NotKnown,
+            },
+        };
+        let row = add.rows.get(&path).cloned();
+        if end != End::Paired {
+            add.rows.keep(&path);
+        }
+        let kind = row.as_ref().map_or(Kind::Other, |r| r.kind);
+        let name: Option<Name> = row.and_then(|r| r.name);
+        let (found, _) = self.names.of(&path, name.as_ref(), kind);
+        if end == End::Paired {
+            if let Err(e) = self.bus.set_trusted(&path).await {
+                log!("rouge-bluetooth: a paired device is not trusted: {}", e.name());
+            }
+            let (bus, path) = (self.bus.clone(), path.clone());
+            // Pairing connects nothing by itself; how this ends the list says.
+            tokio::task::spawn_local(async move {
+                let _ = bus.connect(&path, CONNECT).await;
+            });
+        }
+        let number = self.add.as_ref().and_then(|a| a.ended.as_ref()).map_or(0, |e| e.number) + 1;
+        let device = (end == End::Paired).then(|| found.clone());
+        if let Some(add) = &mut self.add {
+            add.ended = Some(Ended { number, found, name, end, device });
+            add.last_call = Instant::now();
+        }
+        // The search goes on if its two minutes are not over.
+        let resume = self.add.as_ref().is_some_and(|a| a.search_until > Instant::now());
+        if let (true, Some(adapter)) = (resume, self.adapter().map(str::to_owned)) {
+            let _ = self.bus.search(&adapter).await;
+        }
+        self.look().await;
+    }
+
+    /// The next time at which something has to be done by itself.
+    fn deadline(&self) -> Option<Instant> {
+        let add = self.add.as_ref()?;
+        let search = add.is_searching.then_some(add.search_until);
+        let question = add.pairing.as_ref().and_then(|p| p.asked.as_ref()).map(|a| a.until);
+        let idle = add.pairing.is_none().then(|| add.last_call + IDLE);
+        [search, question, idle].into_iter().flatten().min()
+    }
+
+    async fn expire(&mut self) {
+        let now = Instant::now();
+        let adapter = self.adapter().map(str::to_owned);
+        let Some(add) = &mut self.add else { return };
+        if add.pairing.is_none() && now >= add.last_call + IDLE {
+            return self.stop_add(Stopped::TooLong).await;
+        }
+        if add.is_searching && now >= add.search_until {
+            add.is_searching = false;
+            if let Some(adapter) = &adapter {
+                let _ = self.bus.stop_search(adapter).await;
+            }
+        }
+        let Some(add) = &mut self.add else { return };
+        if let Some(under) = add.pairing.as_mut()
+            && under.asked.as_ref().is_some_and(|a| now >= a.until)
+        {
+            under.is_timed_out = true;
+            let (message, path) = (under.asked.take().and_then(|a| a.message), under.path.clone());
+            if let Some(message) = message {
+                self.bus.refuse(&message, ERROR_CANCELED).await;
+            }
+            let _ = self.bus.cancel_pairing(&path).await;
+        }
+    }
+
+    /// Puts what there is to tell where the callers' threads read it, and the
+    /// state file.
+    fn publish(&mut self) -> Result<(), String> {
+        let (person, setup) = match &self.picture {
+            None => (None, None),
+            Some(p) => {
+                let mut of = |who| model::watched(p, &mut self.names, &self.connecting, &self.failed, self.besides, who, self.was_on_for_keyboard);
+                (Some(of(For::Person)), Some(of(For::Setup)))
+            }
+        };
+        if person != self.said {
+            self.changed += 1;
+            self.said = person.clone();
+        }
+        let state = person.as_ref().map(|w| State {
+            version: 1,
+            has_adapter: w.power != Power::NoAdapter,
+            on: w.power.is_on(),
+            changed: self.changed,
+        });
+        self.file.say(state).map_err(|e| format!("the state file: {e}"))?;
+        let add = self.add.as_ref().map(|a| {
+            let pairing = a.pairing.as_ref().map(|p| (p.path.clone(), p.asked.as_ref().map(|q| q.question.clone())));
+            (a.session.clone(), a.is_searching, a.rows.shown(&mut self.names), pairing, a.ended.clone())
+        });
+        let add = add.map(|(session, is_searching, found, pairing, ended)| {
+            let pairing = pairing.map(|(path, question)| {
+                let found_id = self.names.of_path(&path);
+                Pairing { found: found_id, question }
+            });
+            (session.clone(), Ok(Added { session, is_searching, found, pairing, ended }))
+        });
+        let screen = self.screen.clone();
+        let is_new = {
+            let told = self.hub.told();
+            told.person != person || told.setup != setup || told.screen != screen || add.as_ref().is_some_and(|a| told.add.as_ref() != Some(a))
+        };
+        if is_new {
+            self.hub.tell(|t| {
+                (t.person, t.setup, t.screen) = (person, setup, screen);
+                if add.is_some() {
+                    t.add = add;
+                }
+            });
+        }
+        Ok(())
+    }
+}

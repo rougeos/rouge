@@ -1,0 +1,86 @@
+# What the desktop, Settings and the setup of a new computer speak to about
+# Bluetooth (os/docs/bluetooth-service.md). The skeleton's unit
+# (os/docs/service.md).
+[Unit]
+Description=The computer's Bluetooth
+Requires=rouge-bluetooth.socket
+After=rouge-bluetooth.socket
+# It starts with the computer, so that the one pairing agent is BlueZ's from
+# the start and the state file is there. No order towards bluetooth.service:
+# it waits for BlueZ by itself.
+# The one bit that it keeps is in the machine area: no area, no service.
+Requires=rouge-machine-area.service
+After=rouge-machine-area.service
+AssertPathIsMountPoint=/var/lib/rouge/area
+# Without this line, five quick failures leave the service and its socket
+# down until the next start of the machine.
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/libexec/rouge-bluetooth/rouge-bluetooth
+# However it ended: a file that nobody keeps true says nothing.
+ExecStopPost=/usr/bin/rm -f /run/rouge/bluetooth/state.json
+# Its own system user, with a fixed number (os/files/services/users). What
+# this user may do beyond nothing is the base's: os/files/bluetooth-rights.
+User=rouge-bluetooth
+Group=rouge-bluetooth
+StateDirectory=rouge/area/services/rouge-bluetooth
+StateDirectoryMode=0700
+UMask=0077
+# No capability at all.
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+# The file system: read-only; no users' folders; a /tmp of its own; no
+# devices.
+ProtectSystem=strict
+# The run folder is read-only but for the one that holds its file. That one
+# is the base's (tmpfiles.d) and not a RuntimeDirectory=, which goes and
+# comes with the service: whoever watches it would be left with nothing.
+ReadOnlyPaths=/run
+ReadWritePaths=/run/rouge/bluetooth
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+DevicePolicy=closed
+# No network and no Bluetooth socket, no other IPC, no keyrings of others. It
+# speaks to BlueZ by the system bus's Unix socket.
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+PrivateIPC=yes
+RemoveIPC=yes
+KeyringMode=private
+# The kernel's knobs, modules, logs, clock, host name, control groups.
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+# Only processes in /proc. Not ProtectProc=invisible: the caller check reads
+# the caller's /proc/PID/cgroup, which that hides.
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+# It makes every openat2 fail (os/docs/service.md). Nothing here calls that.
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @aio
+SystemCallErrorNumber=EPERM
+# No code typed for a device in a core file.
+LimitCORE=0
+# Its numbers: 42 threads, made at the start (the main one, the accepting
+# one, and PER_UID + TOTAL = 8 + 32 that serve), and a few to spare, so that
+# one of a library's would not end it. It starts no program.
+MemoryMax=64M
+MemorySwapMax=0
+TasksMax=48
+Restart=on-failure
+RestartSec=1
+
+[Install]
+WantedBy=multi-user.target
