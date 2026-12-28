@@ -5,7 +5,7 @@ status: in-progress
 owner: t061-frost
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T12:47Z
+updated: 2026-12-28T12:56Z
 preview: canvas kit/t780-dock: Dock: choose; Dock: the folder card with few files; Dock: the folder card
 ---
 
@@ -402,3 +402,4 @@ Lean: 1
   - The dock does not come over a full screen window. The button to minimize is live only while a dock runs. The switcher brings back an app's last window
   - Which desktop a minimized window returns to: as the classic Mac does (D63); my lean is the one it was minimized on
   - The prototype (kit/t780-dock a9fc96073) lands with the next kit build, after a look at its three new exceptions in checks.mjs
+- 2026-12-28T12:56Z started

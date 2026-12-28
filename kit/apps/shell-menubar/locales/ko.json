@@ -25,6 +25,22 @@
       "state": "draft",
       "translation": "배터리 {$level}%, 전원 연결됨"
     },
+    "7bkZieFi": {
+      "source": "Bluetooth",
+      "where": [
+        "src/bluetoothStatus.tsx:35"
+      ],
+      "state": "draft",
+      "translation": "Bluetooth"
+    },
+    "Q6nuVTSd": {
+      "source": "Bluetooth off",
+      "where": [
+        "src/bluetoothStatus.tsx:35"
+      ],
+      "state": "draft",
+      "translation": "Bluetooth 꺼짐"
+    },
     "O_44acap": {
       "source": "{$date}  {$time}",
       "where": [
@@ -741,7 +757,7 @@
     "H09FjAtE": {
       "source": "Menu bar",
       "where": [
-        "src/topBar.tsx:104"
+        "src/topBar.tsx:105"
       ],
       "state": "draft",
       "translation": "메뉴 막대"
@@ -749,7 +765,7 @@
     "uAQUqIoZ": {
       "source": "Status",
       "where": [
-        "src/topBar.tsx:112"
+        "src/topBar.tsx:113"
       ],
       "state": "draft",
       "translation": "상태"
@@ -765,7 +781,7 @@
     "v05deFvr": {
       "source": "Network: connected by cable",
       "where": [
-        "src/wifiStatus.tsx:69"
+        "src/wifiStatus.tsx:43"
       ],
       "state": "draft",
       "translation": "네트워크: 케이블로 연결됨"
@@ -773,7 +789,7 @@
     "sOfJHcSj": {
       "source": "Wi-Fi off",
       "where": [
-        "src/wifiStatus.tsx:70"
+        "src/wifiStatus.tsx:44"
       ],
       "state": "draft",
       "translation": "Wi-Fi 꺼짐"
@@ -781,7 +797,7 @@
     "8iyPGIh2": {
       "source": "Wi-Fi, not connected",
       "where": [
-        "src/wifiStatus.tsx:71"
+        "src/wifiStatus.tsx:45"
       ],
       "state": "draft",
       "translation": "Wi-Fi, 연결 안 됨"
@@ -789,7 +805,7 @@
     "bJdN6Lfs": {
       "source": "Wi-Fi, connecting to {$name}",
       "where": [
-        "src/wifiStatus.tsx:72"
+        "src/wifiStatus.tsx:46"
       ],
       "state": "draft",
       "translation": "Wi-Fi, {$name}에 연결 중"
@@ -797,7 +813,7 @@
     "EpsxGw6j": {
       "source": "Wi-Fi {$name}, no internet connection",
       "where": [
-        "src/wifiStatus.tsx:73"
+        "src/wifiStatus.tsx:47"
       ],
       "state": "draft",
       "translation": "Wi-Fi {$name}, 인터넷 연결 없음"
@@ -805,7 +821,7 @@
     "LumNVG5h": {
       "source": "Wi-Fi {$name}, sign in required",
       "where": [
-        "src/wifiStatus.tsx:74"
+        "src/wifiStatus.tsx:48"
       ],
       "state": "draft",
       "translation": "Wi-Fi {$name}, 로그인 필요"
@@ -813,7 +829,7 @@
     "GDOlnowZ": {
       "source": "Wi-Fi {$name}",
       "where": [
-        "src/wifiStatus.tsx:75"
+        "src/wifiStatus.tsx:49"
       ],
       "state": "draft",
       "translation": "Wi-Fi {$name}"

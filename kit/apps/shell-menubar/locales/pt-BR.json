@@ -25,6 +25,22 @@
       "state": "draft",
       "translation": "Bateria {$level}%, na tomada"
     },
+    "7bkZieFi": {
+      "source": "Bluetooth",
+      "where": [
+        "src/bluetoothStatus.tsx:35"
+      ],
+      "state": "draft",
+      "translation": "Bluetooth"
+    },
+    "Q6nuVTSd": {
+      "source": "Bluetooth off",
+      "where": [
+        "src/bluetoothStatus.tsx:35"
+      ],
+      "state": "draft",
+      "translation": "Bluetooth desativado"
+    },
     "O_44acap": {
       "source": "{$date}  {$time}",
       "where": [
@@ -745,7 +761,7 @@
     "H09FjAtE": {
       "source": "Menu bar",
       "where": [
-        "src/topBar.tsx:104"
+        "src/topBar.tsx:105"
       ],
       "state": "draft",
       "translation": "Barra de menus"
@@ -753,7 +769,7 @@
     "uAQUqIoZ": {
       "source": "Status",
       "where": [
-        "src/topBar.tsx:112"
+        "src/topBar.tsx:113"
       ],
       "state": "draft",
       "translation": "Status"
@@ -769,7 +785,7 @@
     "v05deFvr": {
       "source": "Network: connected by cable",
       "where": [
-        "src/wifiStatus.tsx:69"
+        "src/wifiStatus.tsx:43"
       ],
       "state": "draft",
       "translation": "Rede: conectado por cabo"
@@ -777,7 +793,7 @@
     "sOfJHcSj": {
       "source": "Wi-Fi off",
       "where": [
-        "src/wifiStatus.tsx:70"
+        "src/wifiStatus.tsx:44"
       ],
       "state": "draft",
       "translation": "Wi-Fi desativado"
@@ -785,7 +801,7 @@
     "8iyPGIh2": {
       "source": "Wi-Fi, not connected",
       "where": [
-        "src/wifiStatus.tsx:71"
+        "src/wifiStatus.tsx:45"
       ],
       "state": "draft",
       "translation": "Wi-Fi, não conectado"
@@ -793,7 +809,7 @@
     "bJdN6Lfs": {
       "source": "Wi-Fi, connecting to {$name}",
       "where": [
-        "src/wifiStatus.tsx:72"
+        "src/wifiStatus.tsx:46"
       ],
       "state": "draft",
       "translation": "Wi-Fi, conectando a {$name}"
@@ -801,7 +817,7 @@
     "EpsxGw6j": {
       "source": "Wi-Fi {$name}, no internet connection",
       "where": [
-        "src/wifiStatus.tsx:73"
+        "src/wifiStatus.tsx:47"
       ],
       "state": "draft",
       "translation": "Wi-Fi {$name}, sem conexão com a internet"
@@ -809,7 +825,7 @@
     "LumNVG5h": {
       "source": "Wi-Fi {$name}, sign in required",
       "where": [
-        "src/wifiStatus.tsx:74"
+        "src/wifiStatus.tsx:48"
       ],
       "state": "draft",
       "translation": "Wi-Fi {$name}, é necessário fazer login"
@@ -817,7 +833,7 @@
     "GDOlnowZ": {
       "source": "Wi-Fi {$name}",
       "where": [
-        "src/wifiStatus.tsx:75"
+        "src/wifiStatus.tsx:49"
       ],
       "state": "draft",
       "translation": "Wi-Fi {$name}"

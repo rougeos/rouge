@@ -1,12 +1,11 @@
 // The one focus treatment (focus.ts) on every focusable component, each forced focused, for
-// test/checks.mjs to measure the drawn ring (colour, width, offset) on all of them; and the choice
-// of ring colour for an invalid field.
+// test/checks.mjs to measure the drawn ring (color, width, offset) on all of them. A refused field's is
+// in fieldReason.canvas.tsx.
 import { entry } from "@rouge-kit/canvas";
 import { Preview } from "./preview.tsx";
 import { tiwi } from "@rouge-kit/style";
 import * as icons from "@rouge-kit/icons";
 import { Row } from "./row.tsx";
-import { Column } from "./column.tsx";
 import { Text } from "./text.tsx";
 import { Button } from "./button.tsx";
 import { IconButton } from "./iconButton.tsx";
@@ -45,10 +44,6 @@ const Line = tiwi(Row)`
   gap-6
 `;
 
-const Choice = tiwi(Column)`
-  gap-2
-`;
-
 //
 // Entries.
 //
@@ -72,21 +67,3 @@ export const FocusRing = entry("Focus ring", () => (
     </Line>
   </Stage></Preview>
 ), { group: "Foundations/Focus", size: "content" });
-
-// Invalid and focused: the danger border stays under the ring either way; the choice is the ring.
-export const InvalidFocus = entry("Text input: invalid and focused (compare)", () => (
-  <Preview><Stage>
-    <Line>
-      {([
-        ["A · accent ring (as every control)", "accent"],
-        ["B · danger ring (danger at 50%)", "danger"],
-      ] as const).map(([name, ring]) => (
-        <Choice key={ring}>
-          <Text $weight="medium">{name}</Text>
-          <Wide><TextInput label={`Title, ${ring} ring`} value="Quarterly report" isInvalid invalidRing={ring} forceState={["focus"]} /></Wide>
-          <Wide><TextInput label={`Title, ${ring} ring, not focused`} value="Quarterly report" isInvalid invalidRing={ring} /></Wide>
-        </Choice>
-      ))}
-    </Line>
-  </Stage></Preview>
-), { group: "Components/Text input", size: "content" });

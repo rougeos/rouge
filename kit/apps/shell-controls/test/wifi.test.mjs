@@ -1,7 +1,7 @@
 // What the Wi-Fi item, its tile and their menu show (src/wifiModel.ts). Made-up names.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { canJoin, looksAround, wifiRows, wifiShown } from "../src/wifiModel.ts";
+import { canJoin, looksAround, needsPassword, wifiRows, wifiShown } from "../src/wifiModel.ts";
 
 const name = (text) => ({ text, bytes: Buffer.from(text).toString("base64") });
 const seen = (text, more = {}) => ({ name: name(text), security: "open", bars: 2, savedId: undefined, hasWrongPassword: false, ...more });
@@ -43,15 +43,16 @@ test("one name with two kinds of security is two rows", () => {
   assert.equal(wifiRows([], [seen("a"), seen("a", { security: "password" })], undefined).length, 2);
 });
 
-test("a press joins only what needs no password typed", () => {
+test("a press joins, or asks for the password, and does nothing where neither can be", () => {
   const rows = wifiRows([], [
     seen("open"), seen("locked", { security: "password" }), seen("kept", { security: "password", savedId: "a" }),
     seen("stale", { security: "password", savedId: "b", hasWrongPassword: true }),
     seen("work", { security: "enterprise" }), seen("old", { security: "other" }),
   ], undefined);
   assert.deepEqual(Object.fromEntries(rows.map((row) => [row.name.text, canJoin(row)])), {
-    open: true, locked: false, kept: true, stale: false, work: false, old: false,
+    open: true, locked: true, kept: true, stale: true, work: false, old: false,
   });
+  assert.deepEqual(rows.filter(needsPassword).map((row) => row.name.text).sort(), ["locked", "stale"]);
 });
 
 test("what is shown for each state", () => {
