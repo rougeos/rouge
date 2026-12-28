@@ -77,8 +77,9 @@ fn mounted(line: &str) -> Option<Mounted> {
     let mount: Vec<&str> = mount.split(' ').collect();
     let of: Vec<&str> = of.split(' ').collect();
     // The options at the end are the file system's own. Those of the mount are
-    // of this service's view, where /run can be read-only.
-    let is_read_only = of.get(2)?.split(',').any(|o| o == "ro");
+    // of this service's view, where /run can be read-only. ext4 stays `rw` when it has
+    // stopped after an error, and adds a word of its own.
+    let is_read_only = of.get(2)?.split(',').any(|o| o == "ro" || o == "emergency_ro");
     Some(Mounted { numbers: mount.get(2)?.to_string(), source: plain(of.get(1)?), folder: plain(mount.get(4)?), is_read_only })
 }
 
@@ -250,7 +251,8 @@ mod tests {
         let line = r"512 35 8:17 / /run/media/ann/3f9a1c2b-41-p1-417 ro,nosuid,nodev,noexec shared:301 - vfat /dev/sdb1 rw,uid=1000,errors=remount-ro";
         let is = Mounted { numbers: "8:17".into(), source: "/dev/sdb1".into(), folder: "/run/media/ann/3f9a1c2b-41-p1-417".into(), is_read_only: false };
         assert_eq!(mounted(line), Some(is.clone()), "a view that is read-only says nothing of the volume");
-        assert_eq!(mounted(&line.replace(" rw,uid", " ro,uid")), Some(Mounted { is_read_only: true, ..is }));
+        assert_eq!(mounted(&line.replace(" rw,uid", " ro,uid")), Some(Mounted { is_read_only: true, ..is.clone() }));
+        assert_eq!(mounted(&line.replace("vfat", "ext4").replace(",uid=1000,errors=remount-ro", ",errors=remount-ro,emergency_ro")), Some(Mounted { is_read_only: true, ..is }), "ext4 has stopped");
         assert_eq!(mounted(r"1 2 0:44 / /mnt/a\040b\134c rw - btrfs /dev/sdc1 rw").unwrap().folder, r"/mnt/a b\c");
         assert_eq!(mounted("1 2 0:44 / /mnt rw"), None);
     }
