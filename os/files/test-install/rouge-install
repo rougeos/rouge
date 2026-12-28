@@ -3,7 +3,7 @@
 into partitions made for it beforehand, leaving the rest of their disk as it is.
 
   rouge-install --follow NAME [--from NAME | --from-self] [--ssh-key FILE]...
-                [--proxy URL] [--swap GIB] [--without-chip] DISK
+                [--proxy URL] [--swap GIB] [--without-chip] [--protect] DISK
   rouge-install --into-esp ID --into-root ID [--into-swap ID] ... DISK
 
   DISK            the whole disk to erase: /dev/DISK, or a /dev/disk/by-id/ name
@@ -23,6 +23,8 @@ into partitions made for it beforehand, leaving the rest of their disk as it is.
                   given no contents (default: on a disk of at least 120 x 10^9
                   bytes, as much as the computer's memory, between 8 and 32
                   GiB; on a smaller one, none)
+  --protect       with --from-self, on a whole disk, in a virtual machine only:
+                  write this computer's start-up keys once it is installed
   --without-chip  install on a computer with no security chip (TPM 2.0): the
                   key of the machine's own area is then kept on the disk
 
@@ -328,7 +330,7 @@ def out(msg=""):
 def parse_args(argv):
     """The options, strictly: each given once, values that are not options."""
     o = {"follow": None, "from": None, "self": False, "keys": [], "disk": None, "proxy": None, "swap": None,
-         "without_chip": False, "into": None}
+         "without_chip": False, "into": None, "protect": False}
     into = {}
     i = 0
     while i < len(argv):
@@ -357,6 +359,9 @@ def parse_args(argv):
             if o["without_chip"]:
                 raise Refuse("--without-chip given twice")
             o["without_chip"] = True
+            i += 1
+        elif a == "--protect":
+            o["protect"] = True
             i += 1
         elif a == "--from-self":
             if o["self"]:
@@ -2957,7 +2962,7 @@ class Install:
     def protect(self, p1):
         """The computer's start-up keys, once the installation is done: what
         became of them. Nothing here fails the installation. An older set of
-        ours that the firmware enforces is left as it is: the update's to renew.
+        ours is left as it is: the update's to renew.
         """
         if not protection_offered(self.given):
             return protection(why="not_offered")
@@ -2967,7 +2972,7 @@ class Install:
         try:
             status, said = enroll("look")
             state = said.get("state")
-            if state in ("protected", "older_on", "ours_off", "after_restart"):
+            if state in ("protected", "older_on", "ours_off", "older_off", "after_restart"):
                 return protection(state, setup_mode=said.get("setup_mode"))
             if state in ("foreign_on", "foreign_off"):
                 return protection(state, "not_ours", setup_mode=said.get("setup_mode"))
@@ -3274,6 +3279,8 @@ def start_files(image, folder):
     layer = f"{folder}/layer.tar"
     with open(layer, "wb") as f:
         stored_layer(json.loads(config)["rootfs"]["diff_ids"][-1], f)
+    # Both this and the copies are held in memory on a running stick.
+    journal(f"the image's top layer: {os.path.getsize(layer)} bytes")
     found = []
     with tarfile.open(layer, "r:") as tar:
         for member in tar:
@@ -3433,6 +3440,8 @@ def by_hand(argv, windows):
         out(done)
         out(f"  the image's composefs digest: {r['verity']}")
         out(f"It follows {o['follow']}: update it with `rouge-update` and a restart.")
+        if r.get("protection") is not None:
+            out(f"  start-up protection: {json.dumps(r['protection'], sort_keys=True)}")
         out("Power off, remove the stick, then start from the disk.")
     if SIGNALS["held"]:
         say(f"signal {SIGNALS['held'][0]} was held during the writes; stopping now")

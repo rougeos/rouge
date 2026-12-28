@@ -533,7 +533,7 @@ def main(d):
           (status, said.get("state"), len(E.entries(fw.kept["db"])), len(E.entries(fw.kept["KEK"]))),
           (0, "ours_off", 3, 1))
     status, said = run(fw, command="check")
-    check("check: a certificate nobody named is another's", (status, said["state"]), (1, "foreign_off"))
+    check("check: lists without what the caller kept are not this set", (status, said["state"]), (1, "older_off"))
 
     # A set of ours that other roots signed: the lists differ, the platform
     # key has the name that `write` gives it. Under another name it is not ours.
@@ -552,7 +552,7 @@ def main(d):
         check(what, (status, said["state"], len(fw.writes)), (0, want, before))
     fw = held(None)
     fw.kept["SecureBoot"] = b"\x00"
-    check("an older set of ours, not enforced", run(fw, command="look")[1]["state"], "foreign_off")
+    check("an older set of ours, not enforced", run(fw, command="look")[1]["state"], "older_off")
     fw = Made()
     run(fw)
     fw.kept.update(PK=E.signature_list([b"another platform key" * 4]), SecureBoot=b"\x01")

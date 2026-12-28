@@ -486,9 +486,9 @@ def state(firmware, crypto, keys):
         word = "after_restart" if ours and firmware.read("PK") else "setup"
     elif ours and made_here(firmware, crypto):
         word = "protected" if secure else "ours_off"
-    elif secure and made_here(firmware, crypto):
-        # An older set of ours: what starts this system is trusted still.
-        word = "older_on"
+    elif made_here(firmware, crypto):
+        # An older set of ours. Enforced, it trusts what started this system.
+        word = "older_on" if secure else "older_off"
     else:
         word = "foreign_on" if secure else "foreign_off"
     return {"state": word, "secure_boot": secure, "setup_mode": setup}

@@ -2340,6 +2340,179 @@ print("LOST-RC=%d" % os.waitstatus_to_exitcode(st), flush=True)
 """
 
 
+CUT_AT_PK = """#!/usr/bin/python3
+# rouge-enroll, whose firmware stops for good at the platform key's write: db
+# and KEK are in by then, and the test takes the power away.
+import importlib.machinery, importlib.util, os, sys, time
+loader = importlib.machinery.SourceFileLoader("enroll", "/run/rouge-enroll.kept")
+E = importlib.util.module_from_spec(importlib.util.spec_from_loader("enroll", loader))
+loader.exec_module(E)
+class Cut(E.Firmware):
+    def write(self, name, attributes, payload):
+        if name == "PK":
+            os.sync()
+            with open("/dev/console", "w") as f:
+                print("CUT-BEFORE-PK", file=f, flush=True)
+            time.sleep(3600)
+        super().write(name, attributes, payload)
+sys.exit(E.main(sys.argv[1:], firmware=Cut()))
+"""
+
+
+def t_enroll_install():
+    """I19 (task T2361): rouge-install --protect from the TEST image A, onto a
+    blank disk; then the installed disk alone, with the firmware variables the
+    installation left. A carries the job's own public certificates in
+    /usr/lib/rouge/firmware-keys (the workflow adds them)."""
+    ev, ok = [], []
+
+    def note(good, what):
+        ok.append(bool(good))
+        ev.append(f"[{'ok' if good else 'FAIL'}] {what}")
+        print(f"[I19] {ev[-1]}", flush=True)
+
+    follow = f"{REGISTRY}/rouge-test:follow"
+    empty = vmtest.firmware_x86(True)[1]
+    # Keys of somebody else, under which this system still starts: their PK and
+    # KEK, and in db their certificate beside ours.
+    stranger = os.path.join(A.work, "stranger")
+    subprocess.run(["openssl", "req", "-new", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-batch",
+                    "-subj", "/CN=THROWAWAY TEST somebody else/", "-keyout", stranger + ".key", "-out",
+                    stranger + ".crt"], check=True, capture_output=True)
+    theirs = os.path.join(A.work, "vars-theirs.fd")
+    guid = open(os.path.join(A.keys, "guid")).read().strip()
+    subprocess.run(["virt-fw-vars", "--input", empty, "--output", theirs,
+                    "--set-pk", guid, stranger + ".crt", "--add-kek", guid, stranger + ".crt",
+                    "--add-db", guid, stranger + ".crt", "--add-db", guid, os.path.join(A.keys, "offline-1.crt"),
+                    "--sb"], check=True)
+
+    def installer(tid, variables):
+        """A started with these variables beside a blank disk: (machine, the
+        disk's file, the VM, the disk's name in it)."""
+        disk = os.path.join(A.work, f"{tid}.raw")
+        with open(disk, "wb") as f:
+            f.truncate(24 << 30)
+        m = Machine(tid, overlay(tid), extra_args=["-drive", f"file={disk},format=raw,if=none,id=t",
+                                                   "-device", "nvme,serial=rouge-k,drive=t"])
+        shutil.copyfile(variables, m.vars)
+        v = m.start()
+        v.login(300)
+        _, out = v.run("for d in /sys/block/nvme*; do echo DISK ${d##*/}; done")
+        return m, disk, v, re.findall(r"^DISK (nvme\w+)", out.replace("\r", ""), re.M)[0]
+
+    def install(v, name):
+        rc, out = typed(v, f"rouge-install --follow {follow} --from-self --protect /dev/{name}", name)
+        said = re.search(r"start-up protection: (\{.*\})", out)
+        return rc, out, json.loads(said.group(1)) if said else {}
+
+    def alone(tid, disk, variables):
+        """The installed disk as the only one, with those variables."""
+        m = Machine(tid, disk)
+        shutil.copyfile(variables, m.vars)
+        return m
+
+    def secure_boot(v):
+        return v.run("bootctl status 2>/dev/null | sed -n 's/^ *Secure Boot: //p'")[1].strip()
+
+    m = None
+    try:
+        # Setup mode: protected.
+        m, disk, v, name = installer("I19-setup", empty)
+        rc, out, said = install(v, name)
+        note(rc == 0 and said.get("why") is None and "PK" in said.get("wrote", []) and said.get("setup_mode") is False,
+             f"onto a blank disk, firmware in setup mode: status {rc}, {out.strip()[-700:]}")
+        _, size = v.run("journalctl -b -t rouge-install -o cat --no-pager | grep -E 'top layer|start-up protection'")
+        ev.append(size.strip()[-600:])
+        v.poweroff()
+        m.stop()
+        after = m.vars
+        m = alone("I19-own", disk, after)
+        v = m.start()
+        v.login(300)
+        sb = secure_boot(v)
+        rc, out = v.run("rouge-enroll check")
+        note(sb.startswith("enabled") and rc == 0 and '"state": "protected"' in out,
+             f"the installed system starts: Secure Boot {sb}; check: {out[:400]}")
+        # A loader that somebody else signed.
+        bare = os.path.join(A.work, "loader.efi")
+        _, out = v.run("echo B64; base64 /usr/lib/systemd/boot/efi/systemd-bootx64.efi; echo END")
+        with open(bare, "wb") as f:
+            f.write(base64.b64decode(re.search(r"^B64\n(.*?)^END$", out.replace("\r", ""), re.M | re.S).group(1)))
+        subprocess.run(["sbsign", "--key", stranger + ".key", "--cert", stranger + ".crt", "--output",
+                        bare + ".signed", bare], check=True, capture_output=True)
+        with open(bare + ".signed", "rb") as f:
+            data, unpack = vmtest.packed(f.read(), "/var/tmp/theirs.efi")
+        v.run(": > /var/tmp/theirs.efi.b64", check=True)
+        for i in range(0, len(data), 3000):
+            v.run(f"printf '%s' '{data[i:i + 3000]}' >> /var/tmp/theirs.efi.b64", check=True)
+        v.run(unpack, check=True)
+        v.run("cp /var/tmp/theirs.efi /boot/EFI/BOOT/BOOTX64.EFI && "
+              "cp /var/tmp/theirs.efi /boot/EFI/systemd/systemd-bootx64.efi && sync", check=True)
+        v.poweroff()
+        m.stop()
+        v = m.start()
+        p, _ = v.wait([r"BdsDxe: failed to (?:load|start) Boot[0-9A-F]{4} [^\r\n]*(?:Access Denied|Security Violation)"],
+                      240)
+        later, _ = v.wait([vmtest.LOGIN], 60)
+        note(p is not None and later is None, "with a loader that somebody else signed it does not start: "
+             + "; ".join(x.strip() for x in v.text().splitlines() if "Boot" in x)[-500:])
+        m.stop()
+
+        # Somebody else's keys: nothing written.
+        m, disk, v, name = installer("I19-theirs", theirs)
+        _, before = v.run("rouge-enroll look")
+        rc, out, said = install(v, name)
+        _, now = v.run("rouge-enroll look")
+        note(rc == 0 and said.get("why") == "not_ours" and said.get("wrote") == [] and before == now
+             and '"state": "foreign_on"' in now,
+             f"with somebody else's keys: status {rc}, {said}, and the firmware as before: {before == now}")
+        v.poweroff()
+        m.stop()
+
+        # The power goes between two of the writes.
+        m, disk, v, name = installer("I19-cut", empty)
+        data = base64.b64encode(CUT_AT_PK.encode()).decode()
+        v.run("cp /usr/bin/rouge-enroll /run/rouge-enroll.kept", check=True)
+        v.run(f"echo {data} | base64 -d > /var/tmp/cut && chmod 755 /var/tmp/cut && "
+              "mount --bind /var/tmp/cut /usr/bin/rouge-enroll", check=True)
+        mark = v.mark()
+        v.send(f"rouge-install --follow {follow} --from-self --protect /dev/{name}\n")
+        p, _ = v.wait([r"Type the disk's name"], 300, since=mark)
+        v.send(name + "\n")
+        p, _ = v.wait([r"CUT-BEFORE-PK"], 1800, since=mark)
+        note(p is not None, "the installation reached the platform key's write")
+        person_times.cut(v, "I19: the power goes between the writes of the keys")
+        v.power_cut()
+        after = m.vars
+        m = alone("I19-after-cut", disk, after)
+        v = m.start()
+        v.login(300)
+        rc, out = v.run("rouge-enroll look")
+        note(rc == 0 and '"state": "setup"' in out and out.count('"kind": "ours"') == 3,
+             f"after the cut the installed system starts, in setup mode, with db and KEK written: {out[:600]}")
+        v.run("cp -r /boot/EFI/Linux /var/tmp/esp-ours", check=True)
+        rc, out = v.run("rouge-enroll write --esp /boot --like /usr/lib/systemd/boot/efi/systemd-bootx64.efi.signed "
+                        "$(find /var/tmp/esp-ours -iname '*.efi')", timeout=300)
+        note(rc == 0 and '"wrote": ["PK"]' in out, f"the next run: {out[:400]}")
+        v.poweroff()
+        m.stop()
+        v = m.start()
+        v.login(300)
+        sb = secure_boot(v)
+        note(sb.startswith("enabled"), f"and the start after it: Secure Boot {sb}")
+        v.poweroff()
+    except Exception as e:  # noqa: BLE001
+        note(False, f"harness error: {e!r}")
+    finally:
+        if m:
+            m.stop()
+    record("I19", "rouge-install --protect writes our start-up keys, and the installed system starts under them",
+           "On virtual firmware in setup mode the installation writes the keys, the installed system starts with "
+           "Secure Boot on and a loader somebody else signed does not; with somebody else's keys nothing is written; "
+           "after a power cut between two writes the installed system starts and the next run ends well",
+           "pass" if ok and all(ok) else "fail", "\n".join(ev))
+
+
 def t_enroll():
     """I10 (task T2361): rouge-enroll on firmware in setup mode, run from the
     TEST image A. There is no stick here: A's own files on its start-up
@@ -4459,6 +4632,7 @@ def main():
             t_install()
         if A.enroll:
             t_enroll()
+            t_enroll_install()
         if A.install_cuts:
             t_install_cut()
         if A.install_beside:

@@ -895,7 +895,7 @@ named = max(i for i, (n, a) in enumerate(seen) if n == "sfdisk")
 check("the keys go in after the disk says it is whole", named < [n for n, _ in seen].index("rouge-enroll"), seen)
 check("and the result says what was written", r["failed"] is False and r["protection"]
       == ri.protection("ours_off", wrote=["db", "KEK", "PK"], setup_mode=False), r)
-for state in ("protected", "older_on", "ours_off", "after_restart"):
+for state in ("protected", "older_on", "ours_off", "older_off", "after_restart"):
     r, calls, _ = start_keys(answer(state))
     check(f"{state}: nothing written", [c[0] for c in calls] == ["look"]
           and r["protection"] == ri.protection(state, setup_mode=False), (calls, r))
