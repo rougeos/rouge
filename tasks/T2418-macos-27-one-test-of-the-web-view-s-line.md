@@ -1,11 +1,11 @@
 ---
 id: T2418
 title: macOS 27: one test of the web view's line waited ten seconds
-status: in-progress
+status: done
 owner: t2418-web-door
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T15:45Z
+updated: 2026-12-28T17:17Z
 parent: T2365
 ---
 
@@ -33,3 +33,8 @@ If the ten seconds can also be met outside a test, a person would wait that long
 - 2026-12-28T15:44Z checked: The cause is known: a slow test computer, or a start of the engine's program that can wait its whole ten seconds
 - 2026-12-28T15:44Z checked: The test held in 30 rounds on macOS 27, beside other work
 - 2026-12-28T15:45Z For later: a close set to linger 10 s was once seen to end at 5.1 s (run 52326648730, one fault round of 5). The tests with slow_to_close allow 5 s, so if one of them is ever red again, or misses a fault, begin there.
+- 2026-12-28T17:17Z done
+
+## Result
+
+On main with the 64th build (642944739). The web view's test on macOS 27 no longer waits ten seconds.

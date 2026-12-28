@@ -4,9 +4,8 @@ in the desktop's own shell surfaces under our compositor. The network is chosen 
 by the keys; the question then stays, a letter typed and Return answer it, and Escape and a press elsewhere
 close it, with the keyboard back where it was. Without a window too, as after the first sign in. The Wi-Fi
 is made up (apps/shell/test/app/wifiQuestionStays.tsx): it joins with whatever was typed, and with nothing
-typed the question stands. In the bar also with the question 50 ms after the choice, together with the
-menu's going or after it, and the menu's loss of the keyboard heard only then (KIT_TEST_LATE_LEAVE, the
-checks' build): the question does not close for that. The compositor's binary as for the column's check. Linux:
+typed the question stands. In the bar also with the menu's loss of the keyboard heard late, as the question
+is asked for or once it is open (KIT_TEST_LATE_LEAVE, the checks' build): it does not close for that. The compositor's binary as for the column's check. Linux:
 
     python3 apps/shell-controls/test/wifi_question_stays.py
 
@@ -113,8 +112,8 @@ def judge(name, ok, q, more=None):
 
 
 def run(place, with_window, late=None):
-    """`late`: "with" or "after" (the bundle's WIFI_QUESTION_LATE)."""
-    EXTRA.update({"KIT_TEST_LATE_LEAVE": "1", "WIFI_QUESTION_LATE": late} if late else {})
+    """`late`: when the menu's loss of the keyboard is heard, "asked" or "open" (KIT_TEST_LATE_LEAVE)."""
+    EXTRA.update({"KIT_TEST_LATE_LEAVE": late, "WIFI_QUESTION_LATE": "1"} if late else {})
     c = Column(services=False)
     q = Question(c, place)
     at = f"wifi-question-stays.{place}{'' if with_window else '.no-window'}{f'.late-{late}' if late else ''}"
@@ -161,7 +160,7 @@ def main():
         else:
             print("UNJUDGED wifi-question-stays: SKIPPED, no compositor (KIT_COMPOSITOR)", flush=True)
         return len(failures)
-    for place, with_window, late in (("bar", True, None), ("bar", False, None), ("column", True, None), ("bar", True, "with"), ("bar", True, "after")):
+    for place, with_window, late in (("bar", True, None), ("bar", False, None), ("column", True, None), ("bar", True, "asked"), ("bar", True, "open")):
         try:
             run(place, with_window, late)
         except Exception as e:  # noqa: BLE001: a step that got stuck is a failure of its own

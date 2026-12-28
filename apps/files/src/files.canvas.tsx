@@ -6,6 +6,7 @@ import type { EntryDetails, FolderEntry, FolderSnapshot } from "./folderCache.ts
 import { useFileEdits } from "./useFileEdits.ts";
 import { FolderCacheContext } from "./useFolder.ts";
 import { useFolderView } from "./useFolderView.ts";
+import { useSidebar } from "./useSidebar.ts";
 import { useVisibleDetails } from "./useVisibleDetails.ts";
 import { useWindowState } from "./useWindowState.ts";
 import type { FilesView, WindowState } from "./windowState.ts";
@@ -133,6 +134,11 @@ const SampleFiles: FC<SampleFilesProps> = props => {
     fake(useWindowState, () => ({
       state, get: () => state, update: change => setState(current => ({ ...current, ...change })),
     })),
+    fake(useSidebar, function usePreviewSidebar() {
+      const [width, resize] = useState(200);
+      const [isCollapsed, setCollapsed] = useState(false);
+      return { width, isCollapsed, resize, setCollapsed };
+    }),
     fake(useFolderView, () => ({ view, changeView })),
     fake(useFileEdits, ({ path, selected }, listing, navigation, byName) => {
       const single = selected.length === 1 ? byName.get(selected[0]) : undefined;

@@ -1,7 +1,7 @@
 // Which apps the dock shows, in what order, and how each is (T780).
 import assert from "node:assert/strict";
 import test from "node:test";
-import { dockRow } from "../src/dockRow.ts";
+import { dockRow, minimizedWindows } from "../src/dockRow.ts";
 
 const installed = (...ids) => ({
   apps: new Map(ids.map(id => [id, { id, isUnlisted: id.startsWith("helper") }])),
@@ -29,9 +29,9 @@ test("a kept app that is not installed is not drawn, unless it runs", () => {
 });
 
 test("each condition as the dock shows it, how an app ended too, kept or not", () => {
-  const all = ["open", "opening", "takingLong", "notAnswering", "quitUnexpectedly", "couldNotOpen"];
+  const all = ["open", "opening", "takingLong", "notAnswering", "quitUnexpectedly", "couldNotOpen", "couldNotAsk", "changedMeanwhile"];
   assert.deepEqual(row([], installed(...all), all.map(each => state(each, each)), undefined),
-    [["open", "running"], ["opening", "starting"], ["takingLong", "late"], ["notAnswering", "stuck"], ["quitUnexpectedly", "ended"], ["couldNotOpen", "unopened"]]);
+    [["open", "running"], ["opening", "starting"], ["takingLong", "late"], ["notAnswering", "stuck"], ["quitUnexpectedly", "ended"], ["couldNotOpen", "unopened"], ["couldNotAsk", "unasked"], ["changedMeanwhile", "changed"]]);
   assert.deepEqual(row(["a"], installed("a", "helper"), [state("a", "quitUnexpectedly", 0), state("helper", "couldNotOpen", 0)], undefined), [["a", "ended"], ["helper", "unopened"]]);
 });
 
@@ -50,4 +50,14 @@ test("each app has its own windows, in the order told; those of a program that i
   const told = [window(3, { id: "b" }), window(1, { id: "a" }), window(7, { program: 4 }), window(2, { id: "b" })];
   const apps = dockRow(["a", "c"], installed("a", "b", "c"), [state("a"), state("b", "open", 2)], undefined, told);
   assert.deepEqual(apps.map(({ id, windows }) => [id, windows.map(w => w.window)]), [["a", [1]], ["c", []], ["b", [3, 2]]]);
+});
+
+test("the minimized windows, the one that came last at the end, each by its title or its app (T2390)", () => {
+  const window = (number, app, title, isMinimized = true) => ({ window: number, app, title, isInFront: false, isMinimized });
+  const icon = { path: "/icons/a" };
+  const known = { ...installed("a", "b"), icons: new Map([["a", icon]]) };
+  const told = [window(9, { id: "a" }, "Open", false), window(3, { id: "b" }, " "), window(7, { program: 4 }, "Loose"), window(5, { program: 6 }, ""), window(2, { id: "a" }, "Plans")];
+  assert.deepEqual(minimizedWindows(known, told), [
+    { window: 2, name: "Plans", icon }, { window: 5, name: "Window", icon: undefined }, { window: 7, name: "Loose", icon: undefined }, { window: 3, name: "B", icon: undefined },
+  ]);
 });

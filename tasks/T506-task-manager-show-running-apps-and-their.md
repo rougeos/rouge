@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-28T11:20Z
-blocked: Kit T1661 supplies expandable rows, T2337 supplies app icons in the table, and T1151 supplies the original launches and desktop actions with T662. The owner approved iteration 6. Check the installed window with OS in T853.
+updated: 2026-12-28T16:48Z
+blocked: Waiting for Kit 65 to include 299a272b0 and pass its combined checks. Verify the launcher, resource readings, reopening and the active account’s list after a clean install on main in T853. Quit and Force Quit remain disabled pending T1151 and T662.
 parent: T118
 preview: canvas kit/t506-disclosure: Apps/Task Manager/Running apps
 ---
@@ -198,3 +198,67 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
   - Requested the launch details separately from the desktop Quit work in T1151. Keep the current reader and its public testing interface from T2149. Do not merge the Kit preview or wire actions to an app name.
   - After the app, entry and icon land, OS will include them in T853 for the installed check with a second account.
 - 2026-12-28T11:20Z blocked: Kit T1661 supplies expandable rows, T2337 supplies app icons in the table, and T1151 supplies the original launches and desktop actions with T662. The owner approved iteration 6. Check the installed window with OS in T853.
+- 2026-12-28T12:50Z Kit confirmed that T1151 can deliver each running copy’s original launch ID, name, start time and readings before the common Quit action in T662.
+  - The approved screen uses Table.childRows. It is present in kit/joint-57a at f346dc1b6 and absent from main. Use the read-only list first. Quit and Force Quit must still recheck the original selection before acting.
+- 2026-12-28T12:50Z blocked: Waiting for the live list of running copies in T1151, expandable rows in T1661 and icons in T2337. T662 is needed for Quit and Force Quit. Verify the installed window with OS in T853.
+- 2026-12-28T13:12Z Kit 57 includes Table.childRows in f2a40ee49. For a closed app whose copies are loaded on demand, return an empty array until expansion and start the read in onExpandedChange. Returning undefined would hide the arrow.
+- 2026-12-28T13:12Z blocked: Waiting for icons in Table (T2337) and running copies (T1151). Expandable rows are on main. Keep Quit and Force Quit off until T662, then check the installed app with OS in T853.
+- 2026-12-28T15:02Z Kit has started the Table icon work in T2337 for build 64. Asked Kit to schedule the list of running copies in T1151 separately from the actions. Showing the copies needs their original launch IDs, names, start times and available readings. Quit and Force Quit still wait for T662.
+- 2026-12-28T15:04Z blocked: The read-only list of running copies now has its own Kit task, T2412. Waiting for its interface and Table icons in T2337. Quit and Force Quit remain separate in T1151 and T662. Verify on the installed desktop with T853.
+- 2026-12-28T15:05Z Kit split the running-copy reader into T2412. Apps accepted start times in milliseconds since 1970, CPU in cores and memory in bytes, each attached to the original launch. Missing measurements stay unknown. Keep the group total from the existing app reader.
+  - Asked Kit to show one child for a single launch that starts both a service and a scope. Keep two distinct launches under the same app separate. The desktop must verify their original identities before T1151 can enable actions.
+- 2026-12-28T15:05Z blocked: Waiting for the running-copy reader in T2412 and Table icons in T2337. Review how Kit associates multiple units with one launch. T1151 and T662 still own Quit and Force Quit. Check the installed app in T853.
+- 2026-12-28T15:19Z Read the T2412 implementation at ba12cdcc0. A service and its Flatpak scope count as one launch when linked by process ancestry. If Kit marks the launch uncertain, show only the app total. No guessed count and no action on that selection.
+  - The tests used generated process trees. Check against real launches on the installed system in T853. T2337 has an initial Table icon column at a9c09697b. Kit has the request for the revision containing both.
+- 2026-12-28T15:19Z blocked: Waiting for Kit’s tested T2412 and T2337 interfaces for the live screen. Check real launch grouping on the installed image with T853. T1151 and T662 cover Quit and Force Quit.
+- 2026-12-28T15:27Z Kit tested the launch reader on a hosted arm64 machine with Flatpak in T2412. Two desktop starts and one terminal start produced three rows. Resource readings followed about one to two seconds later. The revision f4613ff59 keeps a launch identifiable as it ends.
+  - The installed check in T853 still matters. Closing just the desktop service left its sandbox running. Keep both Quit commands unavailable pending T1151 and T662.
+- 2026-12-28T16:13Z unblocked: Kit confirmed the read-only Task Manager can follow build 64. T2337 passed at 69f770a2c. Preparing the approved screen for build 65 with the T2412 reader from bd4e88686 locally, subject to its comparison run and the joint revision. Keep the installed window read-only. Leave Quit and Force Quit for T1151 and T662. T853 checks the installed app and its account boundary.
+- 2026-12-28T16:13Z Connecting the running app controller to Kit’s read-only launch data in T2412. Checking it with generated readings and launch records only.
+- 2026-12-28T16:14Z started: Preparing the read-only desktop entry, icon and package for T853. Checking the existing window declaration and the approved minimum size.
+- 2026-12-28T16:14Z started: Adapting the approved table to show app icons and individual launches. Quit and Force Quit stay visible and disabled for live activity. Testing with generated readings only.
+- 2026-12-28T16:15Z The earlier package at a2f40a25d gives com.rougeos.TaskManager, a 640 × 460 window and a 480 × 280 minimum. The title bar stays hidden.
+  - Its icon is the template placeholder. Kit’s current set has no Task Manager drawing. Preparing an original draft and leaving the shared icon set to Kit.
+- 2026-12-28T16:16Z The controller now keeps the measured app totals and adds only unambiguous launch groups. A sole copy keeps its original name and drops the new icon when the installation changed (T2233).
+- 2026-12-28T16:16Z Task Manager now uses Table’s app icons and keeps the clock for launches, including when the start time is unknown. Individual names come from the recorded start. Only generated samples can quit.
+  - Adding saved window size, search and sort from the window controller. Launch selection stays temporary.
+- 2026-12-28T16:17Z All three controller tests passed in 0.96 s. Kit read generated account counters, with generated names and launches. No live processes were read or controlled.
+  - The tests distinguish equal-time launches, unknown readings and zeros, check replacement and exit, and hide uncertain groups while retaining the app totals.
+- 2026-12-28T16:18Z The entry now opens the live screen with a small, versioned window database. It keeps the search, column order and final size for D501.
+  - Only changes to those values write a row. The canvas gets no database, and a missing folder or a newer database leaves the screen in memory.
+- 2026-12-28T16:19Z The three window tests passed locally. Reopening restored a Unicode search, the sort column and direction, and the final size. No redraw or repeated setting wrote a row.
+  - A failed save retained the change for the next edit. The canvas opened no database. Missing storage and newer schemas stayed in memory. Used a scratch SQLite file in place of Kit’s reserved storage.
+- 2026-12-28T16:20Z Kit has put both the table icon and copy reader in its build 64 tree. OS confirmed T853 will take Task Manager as a desktop program when the Kit pin includes it. CPU readings use the time since the preceding sample, about a second. The app adds no smoothing.
+  - The first local render with main 0076a2596 native inputs and module 52331545142 shows the icons, chevrons and aligned child readings in both appearances. The standalone canvas unit case tried to load a native image decoder. Keeping the test independent of the module and reviewing the rendered pictures separately.
+- 2026-12-28T16:20Z Kit generated the desktop entry, D-Bus service, user unit and scalable icon for com.rougeos.TaskManager. The desktop entry starts dist/app.mjs. The exported SVG matches the app’s file byte for byte.
+- 2026-12-28T16:21Z All five screen tests passed in plain Node over generated launches. No host or live process was used.
+  - Loading, unavailable and empty readings stay distinct without saved settings. The screen restores size, search and sort and keeps zero and missing readings separate. Times follow the local clock.
+  - Closing a group or replacing a selected launch clears its selection. Only sample rows can quit. The standard Close and Quit shortcuts address Task Manager itself.
+- 2026-12-28T16:22Z The updated tests pass in plain Node, 11 passed and none skipped. The scoped types, six structure checks, bundle and 34 messages in each draft catalog passed. Kit wrote the desktop, bus and service entries and the SVG for com.rougeos.TaskManager.
+  - Checked the 480 × 280 layout in English, German and Korean. German fades the end of the title in the narrow window. The controls and numbers fit. The installed launch against real services waits for the Kit 65 pin and T853.
+- 2026-12-28T16:23Z The draft launcher icon shows a white gauge on a cyan tile. Checked its 256 px rendering. The automated icon check is waiting on the single shared build slot, about three minutes so far.
+- 2026-12-28T16:27Z Compared the editable gauge with Files and Mail at 64, 32 and 16 px on light and dark backgrounds. The outline and needle stay distinct. At 16 px the rim marks soften.
+  - Stopped the queued check.py job after seven minutes waiting for the shared slot. Automated centering and overlap checks and public mark review remain open for the draft. Left integration and T853 to the coordinator.
+- 2026-12-28T16:28Z Reviewed local commit e44b508ac on kit/t506-running. It contains only Task Manager and its workspace dependencies. The early trial used Kit’s pending copy reader. The final app bundle is 466 KiB with no warnings.
+  - Kit confirmed the draft gauge follows the 832 pt tile convention. It stays in the app pending review. The automated icon check spent seven minutes in the shared build queue and was stopped before running.
+- 2026-12-28T16:28Z blocked: Waiting for the combined Kit 64 revision to check the read-only app on both Linux architectures for Kit 65. OS will verify startup and account separation in T853. Quit and Force Quit still need T1151 and T662.
+- 2026-12-28T16:29Z unblocked
+- 2026-12-28T16:29Z Kit supplied 26d86e948 on kit/joint-64b. Moving the reviewed port to that tree now and checking the real package inputs.
+- 2026-12-28T16:31Z Port 299a272b0 on kit/t506-65 uses Kit 26d86e948 without overlays. A clean dependency install, the 11 tests, types, six structure checks and both draft catalogs passed. The bundle is 466 KiB. Preparing the Linux launch, reopen and disabled action checks against the Kit 64b binaries.
+- 2026-12-28T16:33Z Kit run 52336394829 built the arm64 modules. Its x86_64 compositor passed but the x86_64 build job was skipped. Checking for reusable modules before the second Linux trial.
+  - The local icon validator has been waiting about three minutes for the one open slot on the second attempt.
+- 2026-12-28T16:33Z Hosted Linux trials at 299a272b0 are 52337844261 on arm64 and 52337940380 on x86_64. The first reuses the matching build from 52336394829. The second builds the missing module, input tool and helper. They exercise the standalone window in a session without the account service and reopen a saved search.
+- 2026-12-28T16:37Z The first arm64 trial passed 11 tests, the bundle and both sample renders. The standalone window opened in 80 ms without account activity. The driver then tried to type into a disabled Find field.
+  - The next trial keeps the original bundle for the unavailable state. It starts a second, test-only entry with Kit reading two generated app folders to check filtering, sorting and reopening.
+- 2026-12-28T16:40Z Both initial trials passed 11 tests and drew the sample and standalone windows. The x86_64 trial also stopped on the disabled search. Trial 52338524926 verified unavailable, enabled search for two generated apps and sorting by memory. Reopening lost the preference because the test launcher supplied only Data.
+  - The desktop gives each app a separate reserved folder for window state. Trials 52338947399 and 52339054869 now supply both folders and check the saved database. No app code changed.
+- 2026-12-28T16:40Z The second wait for the icon check reached nine minutes on the one heavy slot. The lead coordinator approved using a short job slot for this Python check with prebuilt resvg. Moved just that check to the short queue.
+- 2026-12-28T16:41Z Arm64 run 52338947399 passed at 299a272b0. The unmodified bundle showed unavailable with all actions and Find disabled. A test-only entry used Kit’s real reader over two generated folders, sorted by Memory and filtered by piano. The database existed and the reopened window showed one match with the same sort.
+  - Checked the pictures and tree, including the two readings of 42 MB and dashes for unknown CPU use. Awaiting x86_64 run 52339054869. The actual signed-in apps remain for T853.
+- 2026-12-28T16:44Z Kit confirmed that the battery menu, menu bar icons for installed store apps and the failure notice for an app that exits before its first window are joining build 64. Check a windowless app against the menu bar when the image has both T2301 and Task Manager.
+- 2026-12-28T16:44Z Kit’s icon validator passed the draft at 16, 32, 64 and 128 px at both scales, including layer overlap and centering. The bounding box was 6 units high and the center of mass 14 units low on the 1024 grid, within the limits. The draft remains in the app pending visual review.
+- 2026-12-28T16:46Z The x86_64 rerun has taken six minutes so far. Its predecessor needed 52 seconds of preparation and 148 seconds of commands, including the uncached native build. The hosted tool has no output until it ends.
+- 2026-12-28T16:48Z x86_64 trial 52339054869 passed at 299a272b0. Both Linux architectures passed 11 tests, built the 466 KiB bundle and passed the unavailable, filter, sort, close and reopen checks. The samples matched byte for byte in both appearances.
+  - Four of five window captures were identical. The last caught one CPU reading at different times. One showed a dash before the second sample, the other 0.0% once it measured idle. The search, one match and Memory sort matched across architectures.
+  - Sent only 299a272b0 for Kit 65. The installation check on main is still open.
+- 2026-12-28T16:48Z blocked: Waiting for Kit 65 to include 299a272b0 and pass its combined checks. Verify the launcher, resource readings, reopening and the active account’s list after a clean install on main in T853. Quit and Force Quit remain disabled pending T1151 and T662.

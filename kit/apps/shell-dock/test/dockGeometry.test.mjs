@@ -1,7 +1,7 @@
 // The dock's settled sizes, and what it does with more apps than fit (T780).
 import assert from "node:assert/strict";
 import test from "node:test";
-import { EDGE, layoutDock, metricsFor, reservedHeight, SEPARATOR, surfaceHeight } from "../src/dockGeometry.ts";
+import { EDGE, layoutDock, metricsFor, reservedHeight, SEPARATOR, surfaceHeight, WINDOWS_SEPARATOR } from "../src/dockGeometry.ts";
 
 const keys = count => ["launcher", SEPARATOR, ...Array.from({ length: count }, (_, i) => `app-${i}`)];
 
@@ -31,4 +31,11 @@ test("with more than fit, the tiles are the largest that do, and the room kept i
   const larger = { tile: metrics.tile + 1, gap: Math.round((metrics.tile + 1) / 4), inset: Math.round((metrics.tile + 1) / 4), radius: 0 };
   assert.ok(layoutDock(many, larger).width > 1280 - 2 * EDGE);
   assert.equal(metricsFor("regular", keys(500), 1280).tile, 16);
+});
+
+test("the line before the minimized windows is as the one after the button (T2390)", () => {
+  const all = [...keys(1), WINDOWS_SEPARATOR, "window-3"];
+  const { width, starts } = layoutDock(all, metricsFor("regular", all, 1280));
+  assert.deepEqual([...starts.values()], [12, 72, 85, 145, 158]);
+  assert.equal(width, 158 + 48 + 12);
 });
