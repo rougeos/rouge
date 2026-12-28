@@ -49,7 +49,11 @@ ASKS = {"Restart", "Shut Down", "Sign Out"}  # with an ellipsis while work is un
 SETTINGS = "com.rougeos.Settings"
 SHELL = "/usr/lib/rouge/apps/shell"
 WORK = "app-org.rouge.Test.Letter@7e22.service"
+# What a sign-in is given for the trial, and has no more after it: no window of the TEST image's own
+# (Tasks and the demo), and an accessibility bus that says from its start that a screen reader reads:
+# an app that has started keeps what it found then.
 MASK = "/run/systemd/user/rouge-dev-apps.service"
+READS = "/run/systemd/user/at-spi-dbus-bus.service.d/90-trial.conf"
 ACCESSIBLE = "org.a11y.atspi.Accessible"
 # AT-SPI's numbers of roles and states.
 DIALOG, MENU_ITEM = 16, 35
@@ -175,16 +179,15 @@ class Person:
             return None
 
     def sign_in(self):
-        """Signed in, a screen reader said to be there before the desktop starts, and the desktop."""
+        """Signed in, and the desktop started. What went wrong, or nothing."""
         rc, out = run("rouge-accounts", "signin", self.name, env={"PASSWORD": self.password})
         if rc:
             return f"sign-in: {out[-300:]}"
-        rc, out = self.run("busctl", "--user", "--timeout=20", "call", "org.a11y.Bus", "/org/a11y/bus", "org.freedesktop.DBus.Properties",
-                           "Set", "ssv", "org.a11y.Status", "IsEnabled", "b", "true")
-        if rc:
-            return f"the accessibility bus: {out[-300:]}"
         rc, out = run("rouge-session", "start", self.name)
-        return f"the session: {out[-300:]}" if rc else ""
+        if rc:
+            return f"the session: {out[-300:]}"
+        said = self.call(self.bus, "org.a11y.Bus", "/org/a11y/bus", "org.freedesktop.DBus.Properties", "Get", "ss", "org.a11y.Status", "IsEnabled")
+        return "" if said and said[0]["data"] is True else f"the accessibility bus does not say that a screen reader reads: {said}"
 
 
 class Desk:
@@ -504,22 +507,52 @@ class Trial:
 
 
 def session(person, hands, how, steps):
-    """One session: signed in, the steps, and whatever comes, no session left."""
-    trouble = person.sign_in()
+    """One session: signed in, the steps, and whatever comes, no session left. A step that ends early
+    does not keep the next ones from being tried, but on a screen that stays locked."""
     trial = None
     try:
+        trouble = person.sign_in()
         if trouble:
             raise RuntimeError(trouble)
         trial = Trial(person, hands, how)
         for step in steps:
-            getattr(trial, step)()
-    except Exception as e:  # noqa: BLE001 - what is left is told and put away all the same
+            try:
+                getattr(trial, step)()
+            except Exception as e:  # noqa: BLE001
+                check(f"{how}: {step} ran to its end", False, f"{type(e).__name__}: {e}")
+                fact(f"{how}: then", {"windows": trial.desk.windows(), "lock": trial.desk.lock()})
+                if trial.desk.lock()[0] != "open":
+                    break
+                hands.press(ESC)
+                hands.press(ESC)
+                time.sleep(1)
+    except Exception as e:  # noqa: BLE001 - told, and what is left is put away all the same
         check(f"{how}: ran to its end", False, f"{type(e).__name__}: {e}")
-        if trial:
-            fact(f"{how}: windows", trial.desk.windows() if person.is_in() else "no session")
     finally:
         if trial:
             trial.reader.close()
+        if not person.is_gone():
+            run("rouge-accounts", "signout", person.name)
+
+
+def prepare():
+    """What the sign-ins are given; returns what puts it away and says what is still there."""
+    made = []
+    if not os.path.lexists(MASK):
+        os.makedirs(os.path.dirname(MASK), exist_ok=True)
+        os.symlink("/dev/null", MASK)
+        made.append(MASK)
+    os.makedirs(os.path.dirname(READS), exist_ok=True)
+    with open(READS, "w") as f:
+        f.write("[Service]\nExecStart=\nExecStart=/usr/libexec/at-spi-bus-launcher --a11y=1\n")
+    made.append(READS)
+
+    def put_away():
+        for path in made:
+            os.unlink(path)
+        os.rmdir(os.path.dirname(READS))
+        return [path for path in made if os.path.lexists(path)]
+    return put_away
 
 
 def main():
@@ -532,18 +565,11 @@ def main():
     if "running" in run("systemctl", "list-units", "--no-legend", "--plain", "rouge-session@*")[1]:
         sys.exit("system-menu-guest.py: refused: somebody has a session")
     person, began = Person(name, password), time.monotonic()
-    is_masked = os.path.lexists(MASK)
-    if not is_masked:
-        # The TEST image's two windows at each start (Tasks and the demo) would be in the way.
-        os.makedirs(os.path.dirname(MASK), exist_ok=True)
-        os.symlink("/dev/null", MASK)
     hands = Input()
+    put_away = prepare()
     try:
         session(person, hands, "keys", ["rows", "settings", "escape_gives_back", "lock", "question", "sign_out"])
-        if person.is_gone():
-            session(person, hands, "pointer", ["rows", "settings", "lock", "question", "sign_out"])
-        else:
-            check("pointer: its session", False, "the first session is still there")
+        session(person, hands, "pointer", ["rows", "settings", "lock", "question", "sign_out"])
         fact("seconds", round(time.monotonic() - began))
         if a.restart and not failed:
             print("restart: chosen in the menu now; the computer goes", flush=True)
@@ -552,11 +578,7 @@ def main():
             print(f"restart: not tried, {len(failed)} checks before it did not hold", flush=True)
     finally:
         hands.close()
-        if not is_masked:
-            os.unlink(MASK)
-        if not person.is_gone():
-            run("rouge-accounts", "signout", name)
-    left = [what for what, there in (("a session", not person.is_gone()), ("the mask of the dev apps", not is_masked and os.path.lexists(MASK))) if there]
+        left = put_away() + ([] if person.is_gone() else ["a session"])
     print(f"left behind: {', '.join(left) or 'nothing'}", flush=True)
     print("end", flush=True)
     sys.exit(len(failed))
