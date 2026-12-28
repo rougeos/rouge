@@ -2,12 +2,12 @@
 # that runs as a person may read and ask, first of all Settings (T1813). This
 # file is the truth for names and types. examples.jsonl beside it has one line
 # for each call, each way it can end and each kind of file, with its `stage`
-# where that is not the first. Stages 1 to 3 are built, and SetAppDataChanges but
+# where that is not the first. Stages 1 to 4 are built, and SetAppDataChanges but
 # for its stage 5.
 #
 # Reading:  /run/rouge/accounts-list/<uid>.json, one List, replaced whole.
 # Asking:   /run/rouge/accounts-ask, one call a connection. Only Confirm comes
-#           second, on the connection of its NewRecoveryKey.
+#           second, on the connection of its Add or NewRecoveryKey.
 #
 # The file comes before the reply. When a call replies, the file says already
 # what the call did, or something newer. So show what the file says, never what
@@ -32,9 +32,14 @@
 # its padding, of what was typed. Every parameter named password, or with a name
 # that ends in _password, is one, and no other is. No file ever holds one.
 # `password` is always the caller's own; their recovery key does in its place,
-# but not in SetPassword. One that is empty, longer than 1024 bytes or not UTF-8
-# is Refused `value`. A call that carries a password has no backslash in it; one
-# that has is BadRequest, unread.
+# but not in SetPassword and NewRecoveryKey. One that is empty, longer than 1024
+# bytes or not UTF-8 is Refused `value`. A call that carries a password has no
+# backslash in it; one that has is BadRequest, unread.
+#
+# A recovery key is in the reply of Add and of NewRecoveryKey, once, and nowhere
+# else. Let the part of the window that the system draws show it, so that it is
+# never in an app's state, a log or a saved view. Close the connection when the
+# person leaves that page.
 #
 # A revision is a whole number from 0 to 2^53 - 1.
 #
@@ -131,9 +136,10 @@ type Account (
   # What is saved. Absent: the computer's holds. A new one holds at once.
   keyboard: ?Keyboard,
 
-  # false: nobody has confirmed yet that they have the key. Absent until stage
-  # 4.
-  recovery_key_seen: ?bool
+  # Stage 4. What an administrator typed or was shown when they added this
+  # account, and it has not been replaced since: password, recovery_key. Absent:
+  # nothing. With password, ask the person for one of their own (SetPassword).
+  known_to_administrator: ?[]string
 )
 
 # As the computer's own is named: layout ch with variant fr. Two layouts are
@@ -173,8 +179,14 @@ method RemoveOwn(revision: int, password: string) -> ()
 # one ends, at Confirm.
 method NewRecoveryKey(revision: int, password: string) -> (recovery_key: string)
 
-# Stage 4. The person has the key.
-method Confirm() -> (revision: int)
+# Stage 4. Second on the connection of an Add or a NewRecoveryKey: whoever is to
+# keep the key has it. The account is the new one, or the caller's own.
+# Everything is looked at once more: `changed` where something came between, and
+# `not_allowed` for who is no administrator any more (Add). The key opens nothing
+# then, so begin again. The service closes the connection after 30 minutes
+# without a Confirm, and nothing has changed.
+# One key at a time for each person: a second call for one is `busy`.
+method Confirm() -> (account: string, revision: int)
 
 
 # ---- The app data switch ----
@@ -196,7 +208,10 @@ method SetAppDataChanges(account: string, revision: int, app_data_changes: bool)
 
 # Stage 4. `name` is the sign-in name. first_password is no proof: it opens the
 # new account the first time, and has the form of a new_password.
-method Add(password: string, name: string, display_name: string, first_password: string, administrator: bool) -> (account: string)
+# The reply is the new person's recovery key, for the administrator to keep, once
+# (D464). There is no account until Confirm on the same connection, and there will
+# be none if that closes.
+method Add(password: string, name: string, display_name: string, first_password: string, administrator: bool) -> (recovery_key: string)
 
 # Stage 3. Another person's account and everything in it; the caller's own is
 # Refused `value`, `account`. signed_in: whether the page said that they are
@@ -212,14 +227,15 @@ method SetAdministrator(password: string, account: string, revision: int, admini
 # Certainly not done.
 #   not_allowed: in a sandbox, not a person's program, or not (any more) an
 #     administrator
-#   changed: the account has changed or is gone: read the file again
+#   changed: the account has changed or is gone, or what waited for Confirm is:
+#     read the file again
 #   wrong: `password` is not right; the next try in `seconds`, 0 for at once
 #   early: `password` was not looked at; the next try in `seconds`
 #   declined: no administrator said yes to the desktop's question (stage 5)
 #   last_administrator: the computer needs one
 #   signed_in: they are signed in, and the call said they were not
 #   value: `field` cannot be like that
-#   taken: `field` belongs to another account
+#   taken: `field` belongs to another account, or to one that is being added
 #   space: no room on the disk for the new account (Add)
 #   memory: not enough now to take the call, or to check a password
 #   busy: somebody else's turn, for 10 seconds

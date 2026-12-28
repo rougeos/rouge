@@ -42,6 +42,10 @@ pub struct Record {
     /// alone has it: a person could write the one in their folder, and with
     /// neither of the two others it is off again.
     pub app_data_changes: bool,
+    /// The kinds of the keys that whoever added the account typed or was shown
+    /// (D464), each until it is replaced. Not in the header's copy, which anyone
+    /// with the disk can read.
+    pub known: Vec<String>,
     /// The person's own language (`fr_CH.UTF-8`), keyboard layout (`ch`) and
     /// its variant (`fr`, or empty), as the first setup asked them. None: the
     /// computer's.
@@ -230,6 +234,13 @@ fn more_languages(v: &Value) -> Res<Vec<String>> {
         .map(|all| if v["language"].is_null() { Vec::new() } else { all }).map_err(String::from)
 }
 
+/// Of the two kinds alone; none in a record made before it was kept.
+fn known(v: &Value) -> Vec<String> {
+    let all = v.get("known").and_then(Value::as_array);
+    let is_known = |kind: &&str| all.is_some_and(|all| all.iter().any(|k| k == kind));
+    [KIND_PASSWORD, KIND_RECOVERY].iter().filter(|k| is_known(k)).map(|k| k.to_string()).collect()
+}
+
 fn real_name(v: &Value) -> Res<String> {
     let n = text(v, "realName")?;
     if !valid_real_name(&n) {
@@ -245,7 +256,7 @@ fn text(v: &Value, k: &str) -> Res<String> {
 impl Record {
     pub fn to_json(&self) -> Value {
         json!({"version": 1, "userName": self.user_name, "uid": self.uid, "gid": self.gid,
-               "realName": self.real_name, "admin": self.admin, "appDataChanges": self.app_data_changes, "luksUuid": self.luks_uuid,
+               "realName": self.real_name, "admin": self.admin, "appDataChanges": self.app_data_changes, "known": self.known, "luksUuid": self.luks_uuid,
                "language": self.language, "moreLanguages": self.more_languages, "formats": self.formats, "layout": self.layout, "variant": self.variant,
                "vkCheck": self.vk_check, "keys": keys_json(&self.keys), "generation": self.generation, "provisional": self.provisional})
     }
@@ -271,6 +282,7 @@ impl Record {
             real_name: real_name(v)?,
             admin: v.get("admin").and_then(Value::as_bool).ok_or("record: no admin")?,
             app_data_changes: v.get("appDataChanges").and_then(Value::as_bool).unwrap_or(false),
+            known: known(v),
             language: locale_name(v, "language", valid_language)?,
             more_languages: more_languages(v)?,
             formats: locale_name(v, "formats", valid_language)?,
@@ -290,19 +302,25 @@ impl Record {
     }
 
     pub fn password_slot(&self) -> Res<u32> {
-        self.slot(KIND_PASSWORD).ok_or_else(|| format!("{}: the record has no password slot", self.user_name))
+        self.slot_of(KIND_PASSWORD)
     }
 
-    /// The same record with the password in slot `new` (fingerprint `fp`)
-    /// instead of `old`, one generation on.
-    pub fn with_password_slot(&self, old: u32, new: u32, fp: &str) -> Record {
+    /// `slot`, which every account has of either kind.
+    pub fn slot_of(&self, kind: &str) -> Res<u32> {
+        self.slot(kind).ok_or_else(|| format!("{}: the record has no {kind} slot", self.user_name))
+    }
+
+    /// The same record with the key of this kind in slot `new` (fingerprint
+    /// `fp`) instead of `old`, one generation on. Nobody but its person knows it.
+    pub fn with_slot(&self, kind: &str, old: u32, new: u32, fp: &str) -> Record {
         let mut r = self.clone();
         for k in r.keys.iter_mut() {
-            if k.kind == KIND_PASSWORD && k.slot == old {
+            if k.kind == kind && k.slot == old {
                 k.slot = new;
                 k.fp = fp.to_string();
             }
         }
+        r.known.retain(|k| k != kind);
         r.generation += 1;
         r
     }
@@ -368,6 +386,7 @@ impl Record {
             gid: id32(id, "gid")?,
             admin: id.get("admin").and_then(Value::as_bool).ok_or("token: no admin")?,
             app_data_changes: false,
+            known: Vec::new(),
             language: None,
             more_languages: Vec::new(),
             formats: None,
@@ -443,6 +462,7 @@ pub fn sample(name: &str) -> Record {
         real_name: format!("{name} Example"),
         admin: true,
         app_data_changes: false,
+        known: Vec::new(),
         language: Some("fr_CH.UTF-8".into()),
         more_languages: Vec::new(),
         formats: None,
@@ -481,6 +501,22 @@ mod tests {
             j["appDataChanges"] = v;
             assert_eq!(Record::from_json(&j), Ok(off.clone()), "{j}");
         }
+    }
+
+    /// Anyone with the disk can read the header's copy.
+    #[test]
+    fn what_another_knows_is_in_every_copy_but_the_headers() {
+        let (own, key) = (sample("u1"), [7u8; 32]);
+        let added = Record { known: vec![KIND_PASSWORD.into(), KIND_RECOVERY.into()], ..own.clone() };
+        assert_eq!((Record::from_json(&added.to_json()), Record::from_json(&added.folder_json())), (Ok(added.clone()), Ok(added.clone())));
+        assert_eq!(added.token_json(&key), own.token_json(&key));
+        for (v, want) in [(Value::Null, own.known.clone()), (json!("password"), own.known.clone()), (json!([7, "another", "recovery"]), vec![KIND_RECOVERY.into()])] {
+            let mut j = added.to_json();
+            j["known"] = v;
+            assert_eq!(Record::from_json(&j).unwrap().known, want, "{j}");
+        }
+        assert_eq!(added.with_slot(KIND_PASSWORD, 0, 5, "f").known, [KIND_RECOVERY]);
+        assert_eq!(added.with_slot(KIND_RECOVERY, 1, 5, "f").known, [KIND_PASSWORD]);
     }
 
     #[test]

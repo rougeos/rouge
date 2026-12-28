@@ -55,7 +55,7 @@ const SIGNIN: Duration = Duration::from_secs(5 * 60);
 /// have not yet seen closed.
 const CONNECTIONS: usize = 4;
 /// How long a creation waits for its person.
-const HOLD: Duration = Duration::from_secs(30 * 60);
+pub(crate) const HOLD: Duration = Duration::from_secs(30 * 60);
 /// The longest request there can be, its end included: every value as long as
 /// it may be, and each of its characters written as `\uXXXX`, or as two of them.
 const LINE_MAX: usize = 5760;
@@ -101,18 +101,22 @@ fn asked(req: &Value) -> Result<(NewAccount<'_>, u64), &'static str> {
         return Err("name");
     }
     // The ID, the size and the rest of the answer are the service's to give.
-    Ok((NewAccount { user, uid: 0, real_name, admin: true, language: Some(language), layout: Some(layout), variant: Some(variant),
+    Ok((NewAccount { user, uid: 0, real_name, admin: true, by_another: false, language: Some(language), layout: Some(layout), variant: Some(variant),
                      size: 0, password: b"" }, length))
 }
 
-/// The recovery key, sent; gone from memory whether it was or not.
-fn send_key(s: &mut impl Write, key: RecoveryKey) -> bool {
+/// What a creation says around its recovery key.
+const KEY: [&str; 2] = ["{\"answer\":\"key\",\"recovery_key\":\"", "\"}\n"];
+
+/// The recovery key, sent between the two parts of `around`; gone from memory
+/// whether it was or not.
+pub(crate) fn send_key(s: &mut impl Write, key: RecoveryKey, around: [&str; 2]) -> bool {
     // Sized up front: nothing is moved and left behind. A key is letters,
     // digits and dashes, which JSON writes as they are.
-    let mut text = String::with_capacity(64 + key.len());
-    text.push_str("{\"answer\":\"key\",\"recovery_key\":\"");
+    let mut text = String::with_capacity(around[0].len() + key.len() + around[1].len());
+    text.push_str(around[0]);
     text.push_str(&key);
-    text.push_str("\"}\n");
+    text.push_str(around[1]);
     let sent = s.write_all(text.as_bytes()).is_ok();
     util::zero(&mut text);
     sent
@@ -154,7 +158,7 @@ fn held(s: &mut UnixStream, made: Created, hold: Duration, leader: RawFd,
         confirm: impl FnOnce(&Record) -> Result<(), NotDone>, undo: impl FnOnce(&Record)) -> Held {
     let Created { record, recovery_key, .. } = made;
     let end = Instant::now() + hold;
-    let confirmed = send_key(s, recovery_key)
+    let confirmed = send_key(s, recovery_key, KEY)
         && check::awaited(s.as_raw_fd(), leader, Some(end)).is_some()
         && line::<64>(s, Instant::now() + ARRIVE) == Some(json!({"op": "confirm"}))
         && !gone(s.as_raw_fd(), leader);
@@ -194,7 +198,7 @@ fn create(s: &mut UnixStream, leader: RawFd, req: &Value, busy: &Mutex<()>) {
     drop(password);
     match made {
         // Still the one creation until it returns: `state` waits.
-        Ok(made) => match held(s, made, HOLD, leader, own::first_confirm, own::first_undo) {
+        Ok(made) => match held(s, made, HOLD, leader, own::first_confirm, own::undo_made) {
             Held::Made(user) => sign_in(s, leader, &user),
             // As `state` would, without a program that may be gone.
             Held::Unknown => {
@@ -465,7 +469,7 @@ pub(crate) mod tests {
         }
         let (mut screen, mut s) = UnixStream::pair().unwrap();
         assert!(check::ready(&mut s, leader.as_raw_fd()));
-        assert!(send_key(&mut s, steps::key_for_tests("abcd-efgh")));
+        assert!(send_key(&mut s, steps::key_for_tests("abcd-efgh"), KEY));
         drop(s);
         let mut text = String::new();
         screen.read_to_string(&mut text).unwrap();

@@ -8,7 +8,7 @@
 //! alone. `look` reads the accounts as they are, `Files` writes what changed.
 
 use crate::answer;
-use crate::record::{Record, Res};
+use crate::record::{Record, Res, KIND_RECOVERY};
 use crate::store::Area;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -63,14 +63,17 @@ fn row(p: &Person, own: bool, another: bool) -> Value {
         // (D131).
         (false, ..) => vec!["remove", "administrator"],
         (true, true, ..) => vec![],
-        (true, false, false, _) => vec!["change", "password", "remove"],
+        (true, false, false, _) => vec!["change", "password", "recovery_key", "remove"],
         // The last administrator stays one (D131).
-        (true, false, true, false) => vec!["change", "password"],
-        (true, false, true, true) => vec!["change", "password", "remove", "administrator"],
+        (true, false, true, false) => vec!["change", "password", "recovery_key"],
+        (true, false, true, true) => vec!["change", "password", "recovery_key", "remove", "administrator"],
     };
     // Off by anybody for themselves, on by an administrator alone (D534).
     if !own || r.admin || r.app_data_changes {
         may.push("app_data_changes");
+    }
+    if own && r.admin && !r.provisional {
+        may.push("add");
     }
     let mut v = json!({"account": r.luks_uuid, "revision": r.generation, "own": own, "name": r.user_name, "administrator": r.admin,
                        "app_data_changes": r.app_data_changes, "may": may});
@@ -97,6 +100,10 @@ fn row(p: &Person, own: bool, another: bool) -> Value {
         }
         if let Some(layout) = &r.layout {
             v["keyboard"] = json!({"layout": layout, "variant": r.variant.as_deref().unwrap_or("")});
+        }
+        if !r.known.is_empty() {
+            let word = |kind: &String| if kind == KIND_RECOVERY { "recovery_key" } else { "password" };
+            v["known_to_administrator"] = json!(r.known.iter().map(word).collect::<Vec<_>>());
         }
     }
     v
@@ -182,8 +189,9 @@ mod tests {
         for line in include_str!("../examples.jsonl").lines() {
             let e: Value = serde_json::from_str(line).unwrap();
             // The files of a later stage say what is not built yet.
-            let Some(want) = e.get("list").filter(|_| e["stage"].as_u64().unwrap_or(1) <= 3) else { continue };
+            let Some(want) = e.get("list").filter(|_| e["stage"].as_u64().unwrap_or(1) <= 4) else { continue };
             let text = |v: &Value| v.as_str().map(String::from);
+            let kind = |v: &Value| Some(if v == "recovery_key" { KIND_RECOVERY } else { v.as_str()? }.to_string());
             let mut people: Vec<Person> = want["accounts"].as_array().unwrap().iter().map(|a| Person {
                 record: Record {
                     user_name: text(&a["name"]).unwrap(),
@@ -196,6 +204,7 @@ mod tests {
                     language: text(&a["language"]),
                     more_languages: a["more_languages"].as_array().into_iter().flatten().filter_map(text).collect(),
                     formats: text(&a["formats"]),
+                    known: a["known_to_administrator"].as_array().into_iter().flatten().filter_map(kind).collect(),
                     layout: text(&a["keyboard"]["layout"]),
                     // Not said in a record that was made with a layout alone.
                     variant: text(&a["keyboard"]["variant"]).filter(|v| !v.is_empty()),
@@ -218,7 +227,7 @@ mod tests {
             assert_eq!(list(&all, &reader), *want, "{}", e["name"]);
             seen += 1;
         }
-        assert_eq!(seen, 15);
+        assert_eq!(seen, 17);
     }
 
     /// The interface ties the three together: no display name, and nothing is
@@ -228,7 +237,7 @@ mod tests {
         let mut p = person(1000, "ann", false, "active");
         (p.record.language, p.record.layout) = (Some("de_CH.UTF-8".into()), Some("ch".into()));
         let said = |p: &Person| ["display_name", "language", "keyboard"].map(|k| row(p, true, false).get(k).is_some());
-        assert_eq!((said(&p), &row(&p, true, false)["may"]), ([true; 3], &json!(["change", "password", "remove"])));
+        assert_eq!((said(&p), &row(&p, true, false)["may"]), ([true; 3], &json!(["change", "password", "recovery_key", "remove"])));
         p.record.provisional = true;
         assert_eq!((said(&p), &row(&p, true, false)["may"]), ([false; 3], &json!([])));
         // To an administrator it is an account like the others.
@@ -266,10 +275,23 @@ mod tests {
         let another = json!(["remove", "administrator", "app_data_changes"]);
         for provisional in [false, true] {
             all.people[1].record.provisional = provisional;
-            assert_eq!(may(&all), [json!(["change", "password", "remove", "administrator", "app_data_changes"]), another.clone(), another.clone()]);
+            assert_eq!(may(&all), [json!(["change", "password", "recovery_key", "remove", "administrator", "app_data_changes", "add"]), another.clone(), another.clone()]);
         }
         all.people.remove(1);
-        assert_eq!(may(&all), [json!(["change", "password", "app_data_changes"]), another]);
+        assert_eq!(may(&all), [json!(["change", "password", "recovery_key", "app_data_changes", "add"]), another]);
+    }
+
+    /// Who added the account is told nothing of it afterwards, and it does not
+    /// say so about an account taken back in.
+    #[test]
+    fn what_an_administrator_knows_is_said_on_ones_own_row_alone() {
+        let mut p = person(1000, "ann", false, "active");
+        assert_eq!(row(&p, true, false).get("known_to_administrator"), None);
+        p.record.known = vec!["password".into(), KIND_RECOVERY.into()];
+        assert_eq!(row(&p, true, false)["known_to_administrator"], json!(["password", "recovery_key"]));
+        assert_eq!(row(&p, false, true).get("known_to_administrator"), None);
+        p.record.provisional = true;
+        assert_eq!(row(&p, true, false).get("known_to_administrator"), None);
     }
 
     #[test]
