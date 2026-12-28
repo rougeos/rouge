@@ -266,7 +266,7 @@ mod tests {
         for (list, key) in [("pc", ShortcutKey::Control), ("cable", ShortcutKey::Command), ("radio", ShortcutKey::Command), ("none", ShortcutKey::Control)] {
             let folder = root.join(format!("{list}-config"));
             first_choice(&folder, &root.join(list)).unwrap();
-            assert_eq!(chosen(&folder.join(NAME)), Some((key, vec![])), "{list}");
+            assert_eq!(chosen(&folder.join(NAME)), Some(Chosen { key, methods: Some(vec![]), is_forgetting: false }), "{list}");
             assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1, "{list}: nothing else is left");
         }
         // What is there stays, whatever it says.
