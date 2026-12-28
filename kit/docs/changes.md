@@ -111,8 +111,8 @@ Format it as you draw, or draw `Shortcut`; a component that formats it itself ca
   address, not the present one: an app that gives it what `onStateChange` tells visits each page again
   ([web-view.md](web-view.md#in-react)).
 - **New: a page that stopped, or does not answer, says so** (T2054). `WebView` shows a notice with a
-  Reload button over the last picture, and the rest of the window goes on. Its look is a proposal. The
-  engine is a program of its own, named by `KIT_WEB_ENGINE` until it has a package
+  Reload button over the last picture, and the rest of the window goes on. Its look is a proposal. On
+  Linux the engine is a program of its own, named by `KIT_WEB_ENGINE` until it has a package
   ([web-view.md](web-view.md#the-engine-in-a-program-of-its-own)).
 
 - **Note: the lock screen's look is a package, `@rouge-kit/lock-look`** (T1945, T2218). For the desktop's own
