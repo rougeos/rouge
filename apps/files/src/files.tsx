@@ -54,6 +54,7 @@ export interface FilesProps {
   readonly initialColumn?: "modified" | "size";
   readonly width?: number;
   readonly testID: string;
+  readonly onNewWindow?: () => void;
   readonly onVisit?: VisitHandler;
   readonly onSearch?: () => void;
 }
@@ -90,7 +91,7 @@ const RenameProblem = tiwi.text`
 //
 
 export const Files: FC<FilesProps> = props => {
-  const { isAppWindow, initialColumn, width = 980, testID, onVisit, onSearch } = props;
+  const { isAppWindow, initialColumn, width = 980, testID, onNewWindow, onVisit, onSearch } = props;
   const registry = useCommandRegistry(FILES_KEYMAP, isAppWindow ? BROWSER_MENUS : undefined);
   const view = useWindowState();
   const { state } = view;
@@ -239,6 +240,7 @@ export const Files: FC<FilesProps> = props => {
             actions={{
               canCreate: edits.canCreate,
               canRename: edits.canRename,
+              onNewWindow: holdEdit ? undefined : onNewWindow,
               onNewFolder: edits.beginCreate,
               onRename: beginRename,
             }}
