@@ -5,7 +5,7 @@ status: in-progress
 owner: t054-fallback
 area: os
 created: 2026-12-25
-updated: 2026-12-28T12:47Z
+updated: 2026-12-28T12:52Z
 parent: T054
 ---
 
@@ -155,3 +155,5 @@ Lean: 1
 - 2026-12-28T12:40Z The owner's answer of 12:34Z: the screen is right, the address is /help on the project's own domain, and the square code gets rounded corners.
   - The rounding is being made. The domain's name was not in the answer and is asked for again.
 - 2026-12-28T12:41Z priority: cleared
+- 2026-12-28T12:51Z The code's white square has rounded corners (base/stop-round, not on main yet). It goes with the eighteenth joint image. Left: the address, once its domain is named.
+- 2026-12-28T12:52Z The white square behind the code and the chosen row now have smooth round corners (base/stop-round 0de501bc4, not pushed). Pictures: build/t1540/pictures/*-round.png, each read by a decoder. The full test has not run.
