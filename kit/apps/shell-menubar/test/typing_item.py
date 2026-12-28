@@ -218,7 +218,7 @@ def run(work):
 
         def words():
             """The words of the list as the program has them, with those that are marked."""
-            return [(row.get("label"), "selected" in (row.get("states") or [])) for row in (in_bar(f"words-{n}") for n in range(1, 10)) if row]
+            return [(row.get("label"), "selected" in (row.get("states") or [])) for row in (in_bar(f"word-list-{n}") for n in range(1, 10)) if row]
 
         def is_drawn():
             r = listed()
@@ -237,7 +237,7 @@ def run(work):
         key(DOWN)
         wait_for(lambda: is_drawn() and (words() + [(None, False)] * 2)[1][1], 5)
         marked = [word for word, is_marked in words() if is_marked]
-        row, plate = in_bar("words-3"), in_bar("words")
+        row, plate = in_bar("word-list-3"), in_bar("word-list")
         # (A node's bounds are its surface's, and `at` is where the list itself stands.)
         (x, y), (px, py) = listed()["at"], plate["bounds"][:2] if plate else (0, 0)
         saved_picture("list")

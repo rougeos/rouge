@@ -31,7 +31,7 @@ export const Words: FC = () => {
   return hasSurface ? (
     <ShellSurface name="words" level="aboveAll" edge="top" align="start" keyboard="never" pointer="regions">
       <Room role="none">
-        {list ? <WordList rows={list.rows} marked={list.marked} text={list.text} hasBefore={list.hasBefore} hasAfter={list.hasAfter} testID="words" onPick={pick} /> : null}
+        {list ? <WordList rows={list.rows} marked={list.marked} text={list.text} hasBefore={list.hasBefore} hasAfter={list.hasAfter} testID="word-list" onPick={pick} /> : null}
       </Room>
     </ShellSurface>
   ) : null;

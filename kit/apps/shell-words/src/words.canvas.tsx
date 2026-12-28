@@ -1,6 +1,6 @@
 // The list of words on the canvas (T1922), as it ships. The compositor's
 // part (where it stands, and when it is seen) is not here.
-import type { FC } from "react";
+import type { FC, ReactNode } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { WordList } from "./wordList.tsx";
@@ -57,7 +57,7 @@ const Case: FC<CaseProps> = props => {
   return (
     <Page role="none">
       <Line>{line}</Line>
-      <WordList rows={rows} marked={marked} text={text} hasBefore={hasBefore} hasAfter={hasAfter} testID="words" onPick={() => {}} />
+      <WordList rows={rows} marked={marked} text={text} hasBefore={hasBefore} hasAfter={hasAfter} testID="word-list" onPick={() => {}} />
     </Page>
   );
 };
@@ -66,7 +66,7 @@ const Case: FC<CaseProps> = props => {
 // Entries.
 //
 
-const show = (title: string, shown: FC) => entry(`Words: ${title}`, shown, { group: "Desktop/Typing", size: "content" });
+const show = (title: string, shown: () => ReactNode) => entry(`Words: ${title}`, shown, { group: "Desktop/Typing", size: "content" });
 
 export const First = show("the first page", () => <Case line="ni" rows={NI} marked={0} text={undefined} hasBefore={false} hasAfter />);
 export const Later = show("a later page, the third marked", () => <Case line="ni" rows={NI} marked={2} text={undefined} hasBefore hasAfter />);
