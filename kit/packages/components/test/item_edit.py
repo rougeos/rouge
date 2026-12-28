@@ -144,12 +144,16 @@ def by_keys(e, view):
     e.click(e.item(2))
     e.check("input-arrives", wait_for(lambda: out(e.a, "selected") == "n02", 3) and e.has_focus(), e.seen())
     was = [bounds(e.a, i) for i in others]
+    # The folder's drawing, or in a list the pale one that a selection in the accent shows.
+    drawings = lambda: [bounds(e.a, f"{e.item(2)}-drawing{end}") for end in ("", "-on-accent")]
+    drawn = drawings()
     e.p.key(RETURN)
     wait_for(lambda: e.value() is not None, 3)
     e.check("return.opens", e.value() == "item 2.txt" and focused(e.a) == [e.field()], e.seen())
     e.check("open.nothing-moves", [bounds(e.a, i) for i in others] == was, [was, [bounds(e.a, i) for i in others]])
     ok, at = e.inside(e.field(), e.item(2), 4)
     e.check("open.the-field-is-in-the-item", ok, at)
+    e.check("open.the-drawn-icon-stays", any(drawn) and drawings() == drawn, [drawn, drawings()])
     e.typed("report")
     e.check("typing.replaces-the-stem", e.keeps("report.txt"), e.seen())
     e.typed(" item 9")

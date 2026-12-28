@@ -8,7 +8,7 @@ import { command, CommandWindow, defineShortcuts, ShowQuickLook, STANDARD_SHORTC
 import { fileText } from "@rouge-kit/icons";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { Button, Column, IconGrid, List, Row, type ItemEdit, type ListItem } from "../../src/index.ts";
+import { Button, Column, drawnIcons, IconGrid, List, Row, type ItemEdit, type ListItem } from "../../src/index.ts";
 
 //
 // Types.
@@ -39,7 +39,8 @@ const KEYMAP = defineShortcuts([Rename, Close, ShowQuickLook], { "file.rename": 
 
 const keyOf = (item: Item) => item.id;
 const nameOf = (item: Item) => item.name;
-const iconOf = () => fileText;
+// The second item is a folder, whose icon is a drawing (drawn-icons.ts).
+const iconOf = (item: Item) => (item.id === "n02" ? drawnIcons.folder : fileText);
 const byName = (a: Item, b: Item) => a.name.localeCompare(b.name);
 
 //
@@ -157,7 +158,7 @@ const App: FC = () => {
       setEditing(undefined);
     },
   };
-  const rows: readonly ListItem[] = items.map(({ id, name }) => ({ id, title: name, icon: fileText, subtitle: view === "rows" ? "Plain text" : undefined }));
+  const rows: readonly ListItem[] = items.map(({ id, name }) => ({ id, title: name, icon: iconOf({ id, name }), subtitle: view === "rows" ? "Plain text" : undefined }));
 
   return (
     <CommandWindow registry={registry}>
