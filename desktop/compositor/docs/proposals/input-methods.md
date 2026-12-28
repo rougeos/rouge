@@ -252,7 +252,7 @@ In the first three the Returns come after the text that was typed after them, an
 
 fcitx5 never learns the place. It has no use for it here.
 
-**The pointer.** A row lights up under it, and a press picks the word. The list stays while the pointer goes to it. A press anywhere else finishes the word first and then does what it does.
+**The pointer.** A press picks the word. Nothing changes under the pointer, as in our other lists: the one row that is lit is the one Space takes. The list stays while the pointer goes to it. A press anywhere else finishes the word first and then does what it does.
 
 **The keys,** all fcitx5's own [M]: the up and down arrows move the mark, 1 to 9 pick, Space picks the marked one, and going past the last row turns the page, as `=` and Page Down do, and `-` and Page Up back. Return writes the letters as they are. Escape drops the word.
 
@@ -267,11 +267,21 @@ fcitx5 never learns the place. It has no use for it here.
 - **It ends:** the list goes, and the menu bar with it. The unfinished text stays in the app, and what is picked is seen there. The program is started again after 0.1 s, as any piece is [S], and is given the list as it is then.
 - **It stalls:** an old list is worse than none, since its rows are not the ones the keys pick. The program says which list its picture shows. If that is not the newest for 150 ms, the compositor takes the list off the screen until it is [J].
 
-**The look** is a design round with the owner. I would start from a menu:
+**The look** is a design round with the owner, which has not been held. What is built takes a menu's parts as they are (`kit/apps/shell-words`):
 
-- The menu's panel, its rows and its highlight. The number stands before the word, in the secondary color.
-- One column of nine rows. Two small arrows at the bottom, only if there are more pages.
+- The menu's panel, its rows of 24 points and its highlight. The number stands before the word, in the secondary color.
+- One column of up to nine rows. Two small arrows under them, only if there are more pages; the one with no page on its side is faint.
+- What is typed so far as a first line, small, only in an app that may not show it.
 - No help lines, no emoji among the words (we have the picker), no movement: it is there, and it is gone.
+
+What the round has to settle, each with what is built first:
+
+1. **One column, or one row of words** as a Mac has it, which covers less of the text below.
+2. **The size of the characters:** a menu's 13 points, or larger. A character of many strokes is hard to tell from its neighbor at 13.
+3. **The marked word:** a menu's gray, or the accent color.
+4. **The arrows:** under the words, with no press on them. Or a button for each, or none.
+5. **The width:** as wide as the longest word, so it changes with each letter. Or one width while a word lasts.
+6. **The numbers:** always there, or only once an arrow key was used.
 
 **fcitx5's own words are never on the list.** I pressed 11 of its shortcuts. As shipped 7 did something: five switched the method and two brought a line of help. With all of them taken off none did [M]. The two lines:
 
@@ -422,7 +432,7 @@ I built fcitx5's two files from it with fcitx5's own tools. It works [M]:
 | 3a | The person's list, Control-Space and the key marked 한/영; the system's question is refused as a whole (section 4) | With a choice and with none; keys that wait; a switch between two people; three ends in a minute | medium |
 | 3b | The item and its menu (built). Seen by a person: with the list of words, piece 4 | A person's day: apps, lock, a password, a game, two people | small |
 | 4a | Pinyin, and its words in the compositor (built) | Words with their keys, at both ends of the list; a word that is too long; a switch between two methods; what it learned is saved; typed with fcitx5 itself, in its limits | medium |
-| 4b | The list of words, after its design round | Its place at each edge, on two screens at two scales, with no caret given; an old list pressed; read aloud by the screen reader | large |
+| 4b | The list of words (built, with a menu's look); its design round is still to come | Its place at each edge, on two screens at two scales, with no caret given; an old list pressed; read aloud by the screen reader | large |
 | 5 | Settings and first setup | Add, remove, switch, forget learned words | medium |
 | 6 | Zhuyin, and Traditional from pinyin | As 4, with these | small |
 
@@ -487,6 +497,12 @@ Hosted arm64 machines, Fedora 44's packages, unpacked and not installed. Throwaw
 | [52326085763](https://github.com/rougeos/rouge/actions/runs/52326085763) | What ends the wait at once: GTK 3, GTK 4, Qt 6 | Each of the five, 5 times of 5. For the other four apps it does not count: the script's click took the field away |
 | [52328890857](https://github.com/rougeos/rouge/actions/runs/52328890857) | The same: Firefox, Chromium, Electron, ours | The same, all 5 of 5. In Firefox the Return was lost in most |
 | [52349104434](https://github.com/rougeos/rouge/actions/runs/52349104434) | The desktop's own program under our compositor, with a stand-in for fcitx5: the item in the bar, and the time from a letter's key to a picture that has it, in our own app | All 6 points. 8 ms with no method, 12 with one, 19 right behind a Return |
+| [52351558881](https://github.com/rougeos/rouge/actions/runs/52351558881) | Pinyin on our own line: what it sends, and in which order | The list always comes before the answer to its key (520 keys). It does not load without `punctuation`. The last part, long words, **broke** for the script's own reasons |
+| [52352915383](https://github.com/rougeos/rouge/actions/runs/52352915383) | The same: the keys of the list, long words, the settings by name | Up at the first word goes to the last page. One sentence takes 14 ms a key at 50 letters, 0.8 s at 70, and no answer in 5 s at 86 |
+| [52353669075](https://github.com/rougeos/rouge/actions/runs/52353669075) | The same: switches between methods, signs, what it saves and its end | **Broke** for the script's own reasons; nothing of it is counted |
+| [52354110416](https://github.com/rougeos/rouge/actions/runs/52354110416) | The same again | The first switch to pinyin takes 22 ms, later ones under 2 ms. Three signs alone ask which form. It saves in 4 ms, and ends by itself 7 ms after its line is closed. The last part, three more sentences, **broke** for the script's own reasons |
+| [52354762509](https://github.com/rougeos/rouge/actions/runs/52354762509) | The same: how long a word may be, in eleven kinds | Eight stay under 15 ms a key up to 50 letters. Three that are no words grow slow from 30 to 45 |
+| [52355663932](https://github.com/rougeos/rouge/actions/runs/52355663932) | Pinyin in its limits, after Korean and from the same start, on a hosted machine that is no container, with Ubuntu's older fcitx5 | All as expected. 50 letters take 35 ms at the most, and it holds 52 MB of the 256. Without pinyin's package Korean still types |
 
 **Not tried:** apps of wxWidgets, and GIMP: they have SDL open without drawing with it, so they are taken for SDL's and get no Korean or Chinese; fcitx5 with our compositor as the base will build it (tried with Fedora's and, in its limits, Ubuntu's older one); zhuyin from our compositor, and in its limits; any of this on a real computer; how long the desktop's program takes to draw a new list; Cangjie and other table methods; a build of fcitx5 without Wayland and X11; the figures on a slow or full computer.
 

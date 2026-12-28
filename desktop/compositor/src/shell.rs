@@ -235,6 +235,8 @@ pub struct ShellProc {
     pub launcher: Option<String>,
     /// The namespace of the one that shows the apps while one is chosen (switcher_row.rs).
     pub switcher: Option<String>,
+    /// The namespace of the one that shows the words of a typing method (word_list.rs).
+    pub words: Option<String>,
     /// The namespace of the one that shows the person's windows (dock.rs).
     pub dock: Option<String>,
     /// The namespace of the layer surface of its that lies beside the desktop's
@@ -264,7 +266,7 @@ impl ShellProc {
 
     /// A piece from a folder: a program and its arguments, run with no shell.
     pub fn piece(name: String, d: crate::pieces::Decl) -> Self {
-        Self { zones: d.zones, launcher: d.launcher, switcher: d.switcher, dock: d.dock, area: d.area, questions: d.questions, menu: d.menu, may_end: d.ends, apps: d.apps, restores: d.restores, app_menus: d.app_menus, may_lock: d.may_lock, lock: d.lock, shows: d.shows && !d.lock, ..Self::with(name, Launch::Argv(d.argv), d.reserves, d.feed, d.keys, d.awake) }
+        Self { zones: d.zones, launcher: d.launcher, switcher: d.switcher, words: d.words, dock: d.dock, area: d.area, questions: d.questions, menu: d.menu, may_end: d.ends, apps: d.apps, restores: d.restores, app_menus: d.app_menus, may_lock: d.may_lock, lock: d.lock, shows: d.shows && !d.lock, ..Self::with(name, Launch::Argv(d.argv), d.reserves, d.feed, d.keys, d.awake) }
     }
 
     /// Its process runs now (not between two starts, not stopped).
@@ -306,6 +308,7 @@ impl ShellProc {
             stopped: false,
             launcher: None,
             switcher: None,
+            words: None,
             dock: None,
             area: None,
             questions: None,
@@ -343,7 +346,7 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
     let feed = match state.shell[i].feed {
         true => {
             let p = &state.shell[i];
-            let (ours, theirs) = crate::feed::pair(p.awake || p.apps || p.restores || p.app_menus || p.may_lock || p.may_end || p.launcher.is_some() || p.switcher.is_some() || p.dock.is_some() || p.area.is_some() || p.questions.is_some())?;
+            let (ours, theirs) = crate::feed::pair(p.awake || p.apps || p.restores || p.app_menus || p.may_lock || p.may_end || p.launcher.is_some() || p.switcher.is_some() || p.words.is_some() || p.dock.is_some() || p.area.is_some() || p.questions.is_some())?;
             Some((ours, above_stdio(theirs)?))
         }
         false => None,
@@ -611,7 +614,7 @@ fn died(state: &mut Comp, i: usize, end: std::io::Result<ExitStatus>) {
     p.stderr = None;
     p.drew = None;
     state.launcher_died(i);
-    state.switcher_row_died(i);
+    state.kept_died(i);
     if state.shell[i].lock {
         state.lock_program_gone();
     }

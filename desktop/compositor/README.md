@@ -827,6 +827,9 @@ shares no build with the renderer.
       the person's windows; written as `launcher`, and a name of its own. The piece is told of them on its
       feed, titles too, and brings one forward at a press on it (below, "The dock's windows"). One piece
       has it, as with the launcher (T2390).
+    - `words` (optional, needs `feed = yes`): the namespace of the layer surface of the piece's that shows
+      the words of a typing method; written as `launcher`, and a name of its own. The piece is told on its
+      feed what the person is typing (below, "The list of words"). One piece has it, as with the launcher (T1922).
     - `questions` (optional, needs `feed = yes`): the namespace of the layer surface of the piece's that
       shows the system's questions, on its feed (`src/questions.rs`, T1734); written as `launcher`, and a
       name of its own. One piece has it, as with the launcher.
@@ -2239,12 +2242,28 @@ What a client can and cannot do today:
   - An app of GTK 4 leaves that to the desktop once it is offered text input. So its keys go this way at any
     time, with no method on too, and in a password's field, where no method is asked. It is told nothing when a
     method is turned on or off. A browser that has GTK 4 for its dialogs is no such app.
-- **Pinyin's words** (T1922, `Words` in `src/typing.rs`; the same page, section 7; step `pinyin`). **Nothing
-  draws them yet,** so a person who adds pinyin by hand types it blind.
+- **Pinyin's words** (T1922, `Words` in `src/typing.rs`; the same page, section 7; step `pinyin`).
   - fcitx5 sends them before its answer to the key that changed them. They are a part of that answer, and go
     with the word. They are in no log.
   - Two keys go nowhere: Up at the first word of all, and a letter more than the 50 that a word may have.
   - A sign with more than one form is written as the first of them.
+- **The list of words** (T1922, `src/word_list.rs`; step `word_list`) is drawn by the piece of the shell whose
+  file has `words = NAMESPACE`: the desktop's program (`kit/apps/shell-words`). Without one the keys choose
+  among the same words, unseen.
+  - That piece alone is told, on its feed: `"words":{"n":7,"rows":["你好","你"],"marked":0,"before":false,"after":true}`,
+    with `"text"`, what is unfinished, in an app that does not say where its caret is. **It is what the person
+    types:** no log has it, here or there.
+  - It says `{"words":"drawn","n":7}` once its picture of that is committed. The list is seen from then on. One
+    that is not the newest for 150 ms is taken off, as its words are not those that the keys choose.
+  - A press on a word is the piece's `{"words":"choose","n":7,"at":2}`, which is asked of the method as the
+    key 3. It counts only for the newest list, and only if the person's last press was on it.
+  - The compositor says where it stands: 4 below the caret, where the word began; above it where there is no
+    room; whole, in the area that windows may use. Where an app does not say its caret, 24 above the bottom of
+    its window, in the middle. What counts is the part of the surface that takes the pointer: its shadow is around it.
+  - It never has the keyboard. It is never over the locked screen, nor for a password's field, also not one
+    that becomes it in the middle of a word.
+  - `src/kept.rs` is what it shares with the row of apps: a surface that a piece keeps, off the screen until its
+    picture is the newest.
 - **fcitx5, which makes Korean and Chinese of the keys** (T1922, `src/engine.rs`; the same page, sections 2, 9
   and 10). The compositor starts it, plays the bus that it looks for on a socket of their own, and ends it.
   - **The line** (`src/engine_line.rs`; step `engine`, with `test/engine-stand-in.py` in its place): only the

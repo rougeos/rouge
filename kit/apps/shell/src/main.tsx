@@ -14,6 +14,7 @@ import { MenuBar } from "@rouge-kit/shell-menubar";
 import { NoticeBanners } from "@rouge-kit/shell-notices";
 import { Questions } from "@rouge-kit/shell-questions";
 import { Switcher } from "@rouge-kit/shell-switcher";
+import { Words } from "@rouge-kit/shell-words";
 import { onLauncherWanted } from "./onLauncherWanted.ts";
 import { startAppsAgain } from "./startAppsAgain.ts";
 
@@ -26,6 +27,7 @@ render(
     <Part name="notices"><NoticeBanners /></Part>
     <Part name="questions"><Questions /></Part>
     <Part name="switcher"><Switcher /></Part>
+    <Part name="words"><Words /></Part>
   </>,
 );
 // The apps of the last session, which the compositor says to start (T426). It draws nothing.

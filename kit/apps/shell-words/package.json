@@ -1,0 +1,19 @@
+{
+  "name": "@rouge-kit/shell-words",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "MIT",
+  "description": "The list of the words that a typing method offers (T1922), a part of the desktop's one program (kit/apps/shell)",
+  "exports": {
+    ".": "./src/words.tsx"
+  },
+  "dependencies": {
+    "@rouge-kit/components": "*",
+    "@rouge-kit/icons": "*",
+    "@rouge-kit/intl": "*",
+    "@rouge-kit/react": "*",
+    "@rouge-kit/shell-feed": "*",
+    "@rouge-kit/style": "*"
+  }
+}

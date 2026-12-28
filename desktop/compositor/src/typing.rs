@@ -81,6 +81,8 @@ pub struct Key {
     /// What was held, or on, with it.
     pub is_shifted: bool,
     pub is_caps: bool,
+    /// The person pressed the word of this number in the list (word_list.rs): it is the method's or nobody's.
+    pub is_of_list: bool,
 }
 
 impl Key {
@@ -124,6 +126,9 @@ impl Answer {
 /// The most letters of a word that is unfinished. Pinyin takes a whole sentence, and from some 60 on it can
 /// need seconds for the next one, and more memory than it has.
 const LETTERS_MAX: usize = 50;
+
+/// The code of the key 1 in the first row.
+const CODE_OF_1: u32 = 10;
 
 /// The most entries that are read of the person's list.
 const LISTED: usize = 16;
@@ -394,9 +399,13 @@ impl Typing {
         self.waiting.iter().rev().find_map(|w| if let Waiting::Pointer(at, _) = w { Some(*at) } else { None })
     }
 
-    /// (For the check.)
     pub fn words(&self) -> &Words {
         &self.words
+    }
+
+    /// What is unfinished, as it is shown.
+    pub fn shown(&self) -> &str {
+        &self.shown
     }
 
     fn forgets(&mut self) {
@@ -498,6 +507,14 @@ impl Comp {
         (field.leaves_accents || (self.typing.is_on() && !field.kind.is_secret)).then_some(field.number)
     }
 
+    /// The words to choose from, for whoever shows them: only while the field that they were typed for is the
+    /// one in use, and none once it is a password's or the screen is locked.
+    pub fn typing_offers(&self) -> Option<&Words> {
+        let words = Some(&self.typing.words).filter(|w| !w.rows.is_empty() && !self.lock.is_shut())?;
+        let field = self.text_field().filter(|f| f.number == self.typing.field)?;
+        (!field.kind.is_secret && !self.question_has_keyboard()).then_some(words)
+    }
+
     /// A key pressed in the field that `typing_field` names.
     pub fn typing_key(&mut self, field: u64, key: Key) {
         if field != self.typing.field {
@@ -524,12 +541,29 @@ impl Comp {
         }
         let kind = self.text_field().map(|f| f.kind);
         let may_ask = self.typing.is_on() && !self.typing.owes && !self.typing.is_behind && kind.is_some_and(|k| !k.is_secret);
-        let Some(asked_of) = self.typing.asked_of.as_mut().filter(|_| may_ask) else {
+        if !may_ask || self.typing.asked_of.is_none() {
             return self.typing_writes(Put { is_typed: true, ..Put::default() }, Some(key), false);
-        };
-        if is_past_an_end(&self.typing.words, &self.typing.shown, key) {
-            return;
         }
+        if !is_past_an_end(&self.typing.words, &self.typing.shown, key) {
+            self.typing_asks(key, kind.is_some_and(|k| k.is_sensitive));
+        }
+    }
+
+    /// The person pressed the word at `at` in the list that is there now.
+    pub fn typing_chooses(&mut self, at: usize) {
+        let typing = &self.typing;
+        let Some(number) = u32::try_from(at).ok().filter(|n| *n < 9 && at < typing.words.rows.len()) else { return };
+        // (While a key waits, the list is about to be another one.)
+        let is_its = !typing.is_busy() && !typing.owes && self.typing_field() == Some(typing.field);
+        let Some(field) = self.text_field().filter(|_| is_its) else { return };
+        let code = Keycode::new(CODE_OF_1 + number);
+        let sym = Keysym::new(keysyms::KEY_1 + number);
+        self.typing_asks(Key { code, sym, time: InputTime::now(), is_shifted: false, is_caps: false, is_of_list: true }, field.kind.is_sensitive);
+    }
+
+    /// The method is asked about a key, and is given its time to answer.
+    fn typing_asks(&mut self, key: Key, is_sensitive: bool) {
+        let Some(asked_of) = self.typing.asked_of.as_mut() else { return };
         self.typing.asked += 1;
         let number = self.typing.asked;
         self.typing.question = Some(key);
@@ -538,7 +572,7 @@ impl Comp {
                 small.asks(&self.handle, number, key);
                 Ok(())
             }
-            AskedOf::Engine(engine) => engine.asks(number, key, kind.is_some_and(|k| k.is_sensitive)),
+            AskedOf::Engine(engine) => engine.asks(number, key, is_sensitive),
         };
         self.typing.is_overdue = false;
         let clock = self.handle.insert_source(Timer::from_duration(ANSWERS_WITHIN), |_, _, state| {
@@ -630,6 +664,7 @@ impl Comp {
     /// One change of the field, and with it a key that nobody took: a character as the end of what is
     /// finished, any other key after it. Where the change can't be made, a key that was taken goes on too.
     fn typing_writes(&mut self, put: Put, key: Option<Key>, is_taken: bool) {
+        let key = key.filter(|k| !k.is_of_list);
         let letter = key.filter(|_| !is_taken).and_then(|k| k.letter());
         let mut finished = put.finished.to_owned();
         finished.extend(letter);
@@ -858,7 +893,7 @@ mod tests {
     #[test]
     fn two_keys_go_nowhere_at_an_end() {
         let words = |marked, has_before| Words { rows: vec!["a".into(), "b".into()], marked, has_before, has_after: true };
-        let key = |sym| Key { code: Keycode::new(38), sym, time: InputTime::from_millis(0), is_shifted: false, is_caps: false };
+        let key = |sym| Key { code: Keycode::new(38), sym, time: InputTime::from_millis(0), is_shifted: false, is_caps: false, is_of_list: false };
         let first = words(Some(0), false);
         assert!(is_past_an_end(&first, "ni", key(Keysym::Up)));
         for (words, sym) in [(&words(Some(1), false), Keysym::Up), (&words(Some(0), true), Keysym::Up), (&words(None, false), Keysym::Up), (&Words::default(), Keysym::Up), (&first, Keysym::Down)] {

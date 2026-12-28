@@ -458,6 +458,24 @@ the account's own layout, then their list, and which is on. The piece says `{"me
 apps/shell-menubar), dimmed while `plain` says that the keys type plain letters all the same: `"app"`, the one
 in front takes no text, or `"field"`, which may want a password. Everyone else's line has no `typing`.
 
+## The list of words
+
+With pinyin on, one shell surface of one piece shows the words for what is being typed (T1922; the reasons are
+in desktop/compositor/docs/proposals/input-methods.md, section 7, what the compositor does in
+desktop/compositor/src/word_list.rs). The piece declares `wordsSurface`, the surface's `name`; its piece file
+then says `words = <the app's id>.<name>`. The desktop's program has it (`apps/shell-words`).
+
+- The surface may stay mounted, with nothing in it while there are no words. The compositor keeps it off the
+  screen until the piece has said that it drew the newest ones, and takes it off when they go.
+- It says where the list stands, by what of the surface takes the pointer (`pointer="regions"`): leave room
+  for the shadow around that. It never has the keyboard, whatever it asks.
+- `watchWords` gives them: a page of nine at most, each chosen with the key of its place, which one is marked,
+  whether there are more before and after, and `text`, what is typed, where the app may not show it. A mouse
+  is the only way that the piece chooses: `chooseWord(number, index)` at a press.
+- `sayWordsDrawn(number)` once a picture of them is committed. Say it soon: a list that is not the newest is
+  taken off after 150 ms.
+- **It is what the person is typing.** Show it, and write it into no log and no file.
+
 ## The desktop's edge and the column
 
 The compositor can move the desktop's end edge in and show one surface of one piece beside it: the

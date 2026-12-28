@@ -405,6 +405,8 @@ pub struct Comp {
     pub switcher: crate::switcher::Switcher,
     /// The row of apps that goes with it (switcher_row.rs).
     pub switcher_row: crate::switcher_row::SwitcherRow,
+    /// The words to choose from that a typing method offers (word_list.rs).
+    pub word_list: crate::word_list::WordList,
     /// What the dock was last told of the windows (dock.rs).
     pub dock: crate::dock::Dock,
     /// Whether windows can be minimized now (minimize.rs).
@@ -700,6 +702,7 @@ impl Comp {
             key_repeat: None,
             switcher: Default::default(),
             switcher_row: Default::default(),
+            word_list: Default::default(),
             dock: Default::default(),
             minimizing: Default::default(),
             repeat_limit: REPEAT_LIMIT,
@@ -2065,7 +2068,7 @@ impl Comp {
                 dropped = Some(sym == keysyms::KEY_Escape);
                 KeyFate::Dropped
             } else if modifier == Some(false) && field.is_some() && !(held.ctrl || held.alt || held.logo) {
-                asked = Some(crate::typing::Key { code, sym: keysym.modified_sym(), time, is_shifted: held.shift, is_caps: held.caps_lock });
+                asked = Some(crate::typing::Key { code, sym: keysym.modified_sym(), time, is_shifted: held.shift, is_caps: held.caps_lock, is_of_list: false });
                 KeyFate::Typed
             } else {
                 if modifier == Some(false) {
@@ -2423,9 +2426,14 @@ impl Comp {
         // Another button held when this one is pressed (none of the shape's
         // own handling starts then).
         let others_held = self.buttons_down.iter().any(|b| *b != button);
+        let mut is_on_words = false;
         if state == smithay::backend::input::ButtonState::Pressed {
             self.glide_end();
-            self.typing_breaks_off();
+            // (A press on the words to choose from goes on with the word, and with what it is typed in.)
+            is_on_words = self.word_list_press(pos);
+            if !is_on_words {
+                self.typing_breaks_off();
+            }
             // (Before anything is looked for under it.)
             self.rows_rest();
             self.button_is_down(button);
@@ -2461,14 +2469,14 @@ impl Comp {
         }
         // A press outside the open launcher closes it and does nothing else
         // (launcher.rs).
-        if state == smithay::backend::input::ButtonState::Pressed && self.launcher_press_outside(pos) {
+        if state == smithay::backend::input::ButtonState::Pressed && !is_on_words && self.launcher_press_outside(pos) {
             self.press_kept(button);
             return;
         }
         // With the desktop's edge in, a press on the desktop gives it back and
         // does nothing else, and one beside it that is on nothing does nothing
         // (edge.rs).
-        if state == smithay::backend::input::ButtonState::Pressed && self.edge_press(pos) {
+        if state == smithay::backend::input::ButtonState::Pressed && !is_on_words && self.edge_press(pos) {
             self.press_kept(button);
             return;
         }
@@ -3330,7 +3338,7 @@ impl CompositorHandler for Comp {
         // After an unmap the client commits again to ask for its initial
         // configure; it is not sent with the unmap.
         let hides = had_buffer && !has_buffer(surface);
-        if !unmapped && !self.lock_program_commit(surface, &root, hides) && !self.launcher_commit(surface) && !self.switcher_row_commit(surface) {
+        if !unmapped && !self.lock_program_commit(surface, &root, hides) && !self.launcher_commit(surface) && !self.kept_commit(surface) {
             ensure_initial_configure(self, surface, hides);
         }
         grabs::resize_commit(self, surface);
@@ -3352,7 +3360,7 @@ impl CompositorHandler for Comp {
         self.feed_gone(surface);
         self.keeper_gone(surface);
         self.launcher_gone(|l| l.wl_surface() == surface);
-        self.switcher_row_gone(|l| l.wl_surface() == surface);
+        self.kept_gone(|l| l.wl_surface() == surface);
         self.lock_program_lost(|l| l.wl_surface() == surface);
         self.edge_gone(surface);
         // A subsurface, a popup or a drag's picture going takes its pixels with it.
@@ -4373,7 +4381,7 @@ impl WlrLayerShellHandler for Comp {
 
     fn new_layer_surface(&mut self, surface: WlrLayerSurface, wl_output: Option<WlOutput>, _layer: Layer, namespace: String) {
         let layer = LayerSurface::new(surface, namespace);
-        if self.lock_program_made(&layer, wl_output.as_ref()) || self.launcher_made(&layer) || self.switcher_row_made(&layer) || self.edge_made(&layer) {
+        if self.lock_program_made(&layer, wl_output.as_ref()) || self.launcher_made(&layer) || self.kept_made(&layer) || self.edge_made(&layer) {
             return;
         }
         let output = match &wl_output {
@@ -4399,8 +4407,8 @@ impl WlrLayerShellHandler for Comp {
         if self.popup_refused(&popup, false) {
             return;
         }
-        // Nobody would see it (launcher.rs, edge.rs).
-        if self.launcher.is_kept(&parent) || self.edge.is_kept(&parent) || self.switcher_row.kept().is_some_and(|l| l.layer_surface() == &parent) {
+        // Nobody would see it (launcher.rs, edge.rs, kept.rs).
+        if self.launcher.is_kept(&parent) || self.edge.is_kept(&parent) || self.kept_off_screen().any(|(l, _)| l.layer_surface() == &parent) {
             popup.send_popup_done();
             return;
         }
@@ -4414,7 +4422,7 @@ impl WlrLayerShellHandler for Comp {
             return;
         }
         self.launcher_gone(|l| *l.layer_surface() == surface);
-        self.switcher_row_gone(|l| *l.layer_surface() == surface);
+        self.kept_gone(|l| *l.layer_surface() == surface);
         self.edge_gone(surface.wl_surface());
         self.end_menus_of(surface.wl_surface());
         let screen = self.surface_screen(surface.wl_surface());
