@@ -273,10 +273,11 @@ def run(work, built):
         saw["after it"] = bool(wait_for(is_seen, SOON))
         return both and saw["the time on the first"] > 300 and saw["white on the other"] < 40 and min(saw["the other's middle"]) > 21 and saw["after it"], saw
 
-    def wakes(pid, seconds, waits=None):
+    def wakes(pid, seconds, how=None):
         """How often each of the program's threads woke in that time: its name, and its number from the first one's on,
-        as a thread with no name of its own has the one that started it. `waits` is given what the first thread was asleep
-        in after its wakes (the system call's number, the kernel's name for the wait), with their count."""
+        as a thread with no name of its own has the one that started it. `how` is given what the first thread's wakes were
+        like: how many came so many ms after the one before, and its page faults, those from the disk and its CPU time
+        meanwhile. (What it sleeps in is not to be read: the program lets no other look into it.)"""
         def count():
             n = collections.Counter()
             for thread in os.listdir(f"/proc/{pid}/task"):
@@ -285,20 +286,24 @@ def run(work, built):
                     n[f"{said['Name']} +{int(thread) - pid}"] = int(said["voluntary_ctxt_switches"])
             return n
         def first():
-            with open(f"/proc/{pid}/status") as status, open(f"/proc/{pid}/syscall") as call, open(f"/proc/{pid}/wchan") as wait:
+            with open(f"/proc/{pid}/status") as status, open(f"/proc/{pid}/stat") as stat:
                 n = next(int(line.split()[1]) for line in status if line.startswith("voluntary"))
-                return n, f"{call.read().split()[0]} {wait.read()}"
+                said = stat.read().rpartition(")")[2].split()
+                return n, [int(said[7]), int(said[9]), 10 * (int(said[11]) + int(said[12]))]
         before = count()
-        if waits is None:
+        if how is None:
             time.sleep(seconds)
         else:
-            end, last = time.monotonic() + seconds, first()[0]
-            while time.monotonic() < end:
-                time.sleep(0.002)
-                n, asleep = first()
+            (last, spent), at = first(), time.monotonic()
+            end, gaps = at + seconds, collections.Counter()
+            while (now := time.monotonic()) < end:
+                n, _ = first()
                 if n > last:
-                    waits[asleep] += n - last
-                    last = n
+                    gaps[round((now - at) * 1000)] += n - last
+                    last, at = n, now
+                time.sleep(0.002)
+            how["ms apart"] = dict(gaps.most_common(12))
+            how["faults, from the disk, CPU ms"] = [b - a for a, b in zip(spent, first()[1])]
         return dict(count() - before)
 
     # The time's line, above the middle; the field without its button, light with dark dots; the line
@@ -341,11 +346,11 @@ def run(work, built):
         time.sleep(1)
         frames, p = drawn_frames(), program()
         # (What it draws is under the desktop, and in no frame of the compositor's: so its wakes are counted.)
-        waits = collections.Counter()
-        woke = wakes(pid_of_program(), 5, waits)
+        how = {}
+        woke = wakes(pid_of_program(), 5, how)
         if sum(woke.values()) >= 40:
             # Now and then it wakes for some seconds after its start, and then no more (T2471). One that goes on is red.
-            print(f"KNOWN lock.rests-while-open.first: T2471, {sum(woke.values())} wakes in the first 5 s: {woke}; the first thread then slept in {dict(waits)}", flush=True)
+            print(f"KNOWN lock.rests-while-open.first: T2471, {sum(woke.values())} wakes in the first 5 s: {woke}; the first thread's: {how}", flush=True)
             woke = wakes(pid_of_program(), 5)
         # As on the image: the session has the accessibility service, which the program looks for.
         address = subprocess.run(["gdbus", "call", "--session", "--dest", "org.a11y.Bus", "--object-path", "/org/a11y/bus", "--method", "org.a11y.Bus.GetAddress"], capture_output=True, text=True)
