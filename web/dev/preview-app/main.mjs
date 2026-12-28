@@ -15,7 +15,7 @@ import http from "node:http";
 import net from "node:net";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { app, BrowserWindow, ipcMain, nativeTheme, shell, webContents } from "electron";
+import { app, BrowserWindow, ipcMain, Menu, nativeTheme, shell, webContents } from "electron";
 import {
   buildLocalPreviewUrl,
   findTaskFile,
@@ -165,6 +165,7 @@ let vitePort = 0;
 let previewUrl = "";
 let mainWindow = null;
 let guestWebContentsId = null;
+let appMenu = null;
 let taskWatcher = null;
 let taskPollTimer = null;
 let lastThreadKey = "";
@@ -427,6 +428,274 @@ app.on("before-quit", (event) => {
   }
 });
 
+function getGuestWebContents() {
+  if (typeof guestWebContentsId !== "number") {
+    return null;
+  }
+  const target = webContents.fromId(guestWebContentsId);
+  if (!target || target.isDestroyed()) {
+    return null;
+  }
+  return target;
+}
+
+function getNavigationState(contents = getGuestWebContents()) {
+  if (!contents || contents.isDestroyed()) {
+    return { canGoBack: false, canGoForward: false, url: "" };
+  }
+  const history = contents.navigationHistory;
+  const canGoBack =
+    history && typeof history.canGoBack === "function"
+      ? history.canGoBack()
+      : typeof contents.canGoBack === "function"
+        ? contents.canGoBack()
+        : false;
+  const canGoForward =
+    history && typeof history.canGoForward === "function"
+      ? history.canGoForward()
+      : typeof contents.canGoForward === "function"
+        ? contents.canGoForward()
+        : false;
+  const url = typeof contents.getURL === "function" ? contents.getURL() : "";
+  return {
+    canGoBack: Boolean(canGoBack),
+    canGoForward: Boolean(canGoForward),
+    url: typeof url === "string" ? url : "",
+  };
+}
+
+function syncMenuNavState(state) {
+  if (!appMenu) {
+    return;
+  }
+  const backItem = appMenu.getMenuItemById("nav-back");
+  if (backItem) {
+    backItem.enabled = Boolean(state.canGoBack);
+  }
+  const forwardItem = appMenu.getMenuItemById("nav-forward");
+  if (forwardItem) {
+    forwardItem.enabled = Boolean(state.canGoForward);
+  }
+}
+
+function pushNavState(contents = getGuestWebContents()) {
+  const state = getNavigationState(contents);
+  syncMenuNavState(state);
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send("preview:nav-state", state);
+  }
+  return state;
+}
+
+function navigateGuestBack() {
+  const target = getGuestWebContents();
+  if (!target) {
+    return false;
+  }
+  const history = target.navigationHistory;
+  if (history && typeof history.canGoBack === "function" && typeof history.goBack === "function") {
+    if (!history.canGoBack()) {
+      return false;
+    }
+    history.goBack();
+    return true;
+  }
+  if (typeof target.canGoBack === "function" && target.canGoBack()) {
+    target.goBack();
+    return true;
+  }
+  return false;
+}
+
+function navigateGuestForward() {
+  const target = getGuestWebContents();
+  if (!target) {
+    return false;
+  }
+  const history = target.navigationHistory;
+  if (history && typeof history.canGoForward === "function" && typeof history.goForward === "function") {
+    if (!history.canGoForward()) {
+      return false;
+    }
+    history.goForward();
+    return true;
+  }
+  if (typeof target.canGoForward === "function" && target.canGoForward()) {
+    target.goForward();
+    return true;
+  }
+  return false;
+}
+
+function reloadGuest() {
+  const target = getGuestWebContents();
+  if (!target) {
+    return false;
+  }
+  target.reload();
+  return true;
+}
+
+function buildEditableCheckScript(skipWhenWebviewFocused) {
+  return `(() => {
+    let el = document.activeElement;
+    while (el && el.shadowRoot && el.shadowRoot.activeElement) {
+      el = el.shadowRoot.activeElement;
+    }
+    if (!el) return false;
+    const tag = (el.tagName || "").toUpperCase();
+    if (${skipWhenWebviewFocused ? "true" : "false"} && tag === "WEBVIEW") return true;
+    if (el.isContentEditable) return true;
+    if (tag === "TEXTAREA" || tag === "SELECT") return true;
+    if (tag === "INPUT") {
+      const type = (el.type || "text").toLowerCase();
+      return !["button", "submit", "reset", "checkbox", "radio", "file", "image", "color", "range"].includes(type);
+    }
+    return false;
+  })()`;
+}
+
+function attachNavigationShortcuts(contents, { skipWhenWebviewFocused = false } = {}) {
+  const isMac = process.platform === "darwin";
+  const editableCheckJs = buildEditableCheckScript(skipWhenWebviewFocused);
+
+  contents.on("before-input-event", (event, input) => {
+    if (input.type !== "keyDown" || input.isAutoRepeat) {
+      return;
+    }
+
+    if (input.key === "BrowserBack") {
+      event.preventDefault();
+      navigateGuestBack();
+      return;
+    }
+    if (input.key === "BrowserForward") {
+      event.preventDefault();
+      navigateGuestForward();
+      return;
+    }
+
+    // Unconditional history shortcuts that never conflict with text input cursor movement.
+    if (isMac && input.meta && !input.control && !input.alt && !input.shift) {
+      if (input.key === "[") {
+        event.preventDefault();
+        navigateGuestBack();
+        return;
+      }
+      if (input.key === "]") {
+        event.preventDefault();
+        navigateGuestForward();
+        return;
+      }
+    }
+
+    if (!isMac && input.alt && !input.control && !input.meta && !input.shift) {
+      if (input.key === "ArrowLeft") {
+        event.preventDefault();
+        navigateGuestBack();
+        return;
+      }
+      if (input.key === "ArrowRight") {
+        event.preventDefault();
+        navigateGuestForward();
+        return;
+      }
+    }
+
+    // On macOS, Cmd+Left/Right and Option+Left/Right move the cursor inside text inputs,
+    // so only treat them as history navigation when no editable element is focused.
+    if (
+      isMac &&
+      !input.control &&
+      !input.shift &&
+      ((input.meta && !input.alt) || (input.alt && !input.meta)) &&
+      (input.key === "ArrowLeft" || input.key === "ArrowRight")
+    ) {
+      const direction = input.key === "ArrowLeft" ? "back" : "forward";
+      void contents
+        .executeJavaScript(editableCheckJs, true)
+        .then((shouldSkip) => {
+          if (shouldSkip) {
+            return;
+          }
+          if (direction === "back") {
+            navigateGuestBack();
+          } else {
+            navigateGuestForward();
+          }
+        })
+        .catch(() => {
+          // Ignore if contents closed mid-check.
+        });
+    }
+  });
+}
+
+function attachWindowNavigationGestures(win) {
+  win.on("swipe", (_event, direction) => {
+    if (direction === "left") {
+      navigateGuestBack();
+    } else if (direction === "right") {
+      navigateGuestForward();
+    }
+  });
+  win.on("app-command", (_event, command) => {
+    if (command === "browser-backward") {
+      navigateGuestBack();
+    } else if (command === "browser-forward") {
+      navigateGuestForward();
+    }
+  });
+}
+
+function installAppMenu() {
+  const isMac = process.platform === "darwin";
+  const template = [
+    ...(isMac ? [{ role: "appMenu" }] : []),
+    { role: "fileMenu" },
+    { role: "editMenu" },
+    {
+      label: "History",
+      submenu: [
+        {
+          id: "nav-back",
+          label: "Back",
+          accelerator: isMac ? "Command+[" : "Alt+Left",
+          enabled: false,
+          click: () => navigateGuestBack(),
+        },
+        {
+          id: "nav-forward",
+          label: "Forward",
+          accelerator: isMac ? "Command+]" : "Alt+Right",
+          enabled: false,
+          click: () => navigateGuestForward(),
+        },
+      ],
+    },
+    {
+      label: "View",
+      submenu: [
+        {
+          label: "Reload Preview",
+          accelerator: "CmdOrCtrl+R",
+          click: () => reloadGuest(),
+        },
+        { type: "separator" },
+        { role: "resetZoom" },
+        { role: "zoomIn" },
+        { role: "zoomOut" },
+        { type: "separator" },
+        { role: "togglefullscreen" },
+      ],
+    },
+    { role: "windowMenu" },
+  ];
+  appMenu = Menu.buildFromTemplate(template);
+  Menu.setApplicationMenu(appMenu);
+  syncMenuNavState(getNavigationState());
+}
+
 // Enforce strict security on any embedded webview guest contents.
 app.on("web-contents-created", (_event, contents) => {
   if (contents.getType() !== "webview") {
@@ -434,6 +703,22 @@ app.on("web-contents-created", (_event, contents) => {
   }
   guestWebContentsId = contents.id;
   const expectedOrigin = `http://127.0.0.1:${vitePort}`;
+
+  attachNavigationShortcuts(contents, { skipWhenWebviewFocused: false });
+
+  const syncNav = () => pushNavState(contents);
+  contents.on("did-navigate", syncNav);
+  contents.on("did-navigate-in-page", syncNav);
+  contents.on("did-finish-load", syncNav);
+  contents.on("did-stop-loading", syncNav);
+  contents.on("dom-ready", syncNav);
+  contents.on("destroyed", () => {
+    if (guestWebContentsId === contents.id) {
+      guestWebContentsId = null;
+      pushNavState(null);
+    }
+  });
+  pushNavState(contents);
 
   contents.on("will-navigate", (navEvent, targetUrl) => {
     try {
@@ -470,7 +755,21 @@ ipcMain.handle("preview:get-config", () => ({
   route: opts.route,
   url: previewUrl,
   theme: nativeTheme.themeSource,
+  platform: process.platform,
+  navState: getNavigationState(),
 }));
+
+ipcMain.handle("preview:get-nav-state", () => getNavigationState());
+
+ipcMain.handle("preview:go-back", () => {
+  const ok = navigateGuestBack();
+  return { ok, ...getNavigationState() };
+});
+
+ipcMain.handle("preview:go-forward", () => {
+  const ok = navigateGuestForward();
+  return { ok, ...getNavigationState() };
+});
 
 ipcMain.handle("preview:get-thread", () => readCurrentThread());
 
@@ -519,6 +818,7 @@ async function boot() {
     // Load the real shell.html + preload.cjs + <webview> inside a hidden BrowserWindow
     // (show: false + dock hidden) so automated tests exercise the real IPC, viewport presets,
     // nativeTheme.themeSource light/dark switch, and live Thread panel without flashing any GUI.
+    installAppMenu();
     startTaskWatching();
     mainWindow = new BrowserWindow({
       width: 1440,
@@ -533,6 +833,8 @@ async function boot() {
         webviewTag: true,
       },
     });
+    attachNavigationShortcuts(mainWindow.webContents, { skipWhenWebviewFocused: true });
+    attachWindowNavigationGestures(mainWindow);
     mainWindow.webContents.on("will-attach-webview", (event, webPreferences, params) => {
       delete webPreferences.preload;
       webPreferences.nodeIntegration = false;
@@ -591,6 +893,66 @@ async function boot() {
       // Thread entries rendered
       const threadItems = document.querySelectorAll('#thread-list [role="listitem"]').length;
 
+      // Back / Forward navigation controls (SPA pushState + button click + full navigation)
+      const btnBack = document.getElementById("btn-back");
+      const btnForward = document.getElementById("btn-forward");
+      const metaRoute = document.getElementById("meta-route");
+
+      const waitCond = async (fn, label, timeoutMs = 10000) => {
+        const deadline = Date.now() + timeoutMs;
+        while (Date.now() < deadline) {
+          if (fn()) return;
+          await new Promise((r) => setTimeout(r, 40));
+        }
+        throw new Error("Timed out waiting for " + label + " (route=" + metaRoute.textContent + ", backDisabled=" + btnBack.disabled + ", fwdDisabled=" + btnForward.disabled + ")");
+      };
+
+      await waitCond(() => metaRoute.textContent === "/" && btnBack.disabled && btnForward.disabled, "initial nav state");
+      const navInitial = {
+        route: metaRoute.textContent,
+        backDisabled: btnBack.disabled,
+        forwardDisabled: btnForward.disabled,
+      };
+
+      // Real TanStack Router SPA navigation (/ -> /guide) via clicking the guide link
+      await wv.executeJavaScript(
+        "(() => { const a = Array.from(document.querySelectorAll('a')).find((el) => el.getAttribute('href') === '/guide'); if (!a) throw new Error('missing /guide link'); a.click(); })()",
+        true,
+      );
+      await waitCond(() => metaRoute.textContent === "/guide" && !btnBack.disabled && btnForward.disabled, "after SPA link click");
+      const navAfterSpa = {
+        route: metaRoute.textContent,
+        backDisabled: btnBack.disabled,
+        forwardDisabled: btnForward.disabled,
+      };
+
+      // Click Back toolbar button (/guide -> /)
+      btnBack.click();
+      await waitCond(() => metaRoute.textContent === "/" && btnBack.disabled && !btnForward.disabled, "after Back button");
+      const navAfterBackBtn = {
+        route: metaRoute.textContent,
+        backDisabled: btnBack.disabled,
+        forwardDisabled: btnForward.disabled,
+      };
+
+      // Click Forward toolbar button (/ -> /guide)
+      btnForward.click();
+      await waitCond(() => metaRoute.textContent === "/guide" && !btnBack.disabled && btnForward.disabled, "after Forward button");
+      const navAfterForwardBtn = {
+        route: metaRoute.textContent,
+        backDisabled: btnBack.disabled,
+        forwardDisabled: btnForward.disabled,
+      };
+
+      // Full document navigation (/guide -> /help)
+      await wv.executeJavaScript('window.location.assign("/help");', true);
+      await waitCond(() => metaRoute.textContent === "/help" && !btnBack.disabled && btnForward.disabled, "after full navigation");
+      const navAfterFull = {
+        route: metaRoute.textContent,
+        backDisabled: btnBack.disabled,
+        forwardDisabled: btnForward.disabled,
+      };
+
       return {
         title: document.title,
         hasNodeRequire,
@@ -601,8 +963,74 @@ async function boot() {
         darkMatches,
         lightMatches,
         threadItems,
+        navInitial,
+        navAfterSpa,
+        navAfterBackBtn,
+        navAfterForwardBtn,
+        navAfterFull,
       };
     })()`, true);
+
+    // Keyboard shortcut verification via real Electron before-input-event on guest & shell.
+    const guest = getGuestWebContents();
+    const waitShellNav = async (expectedRoute, expectBack, expectForward, label) => {
+      const deadline = Date.now() + 10_000;
+      while (Date.now() < deadline) {
+        const snap = await mainWindow.webContents.executeJavaScript(`({
+          route: document.getElementById("meta-route").textContent,
+          backDisabled: document.getElementById("btn-back").disabled,
+          forwardDisabled: document.getElementById("btn-forward").disabled,
+        })`, true);
+        if (
+          snap.route === expectedRoute &&
+          snap.backDisabled === !expectBack &&
+          snap.forwardDisabled === !expectForward
+        ) {
+          return snap;
+        }
+        await new Promise((r) => setTimeout(r, 40));
+      }
+      throw new Error(`Timed out waiting for ${label}`);
+    };
+
+    const isMac = process.platform === "darwin";
+    // Send Back shortcut directly to embedded guest webContents
+    guest.sendInputEvent({
+      type: "keyDown",
+      keyCode: isMac ? "[" : "Left",
+      modifiers: [isMac ? "meta" : "alt"],
+    });
+    const navAfterShortcutBack = await waitShellNav("/guide", true, true, "shortcut Back");
+
+    // Send Forward shortcut directly to embedded guest webContents
+    guest.sendInputEvent({
+      type: "keyDown",
+      keyCode: isMac ? "]" : "Right",
+      modifiers: [isMac ? "meta" : "alt"],
+    });
+    const navAfterShortcutForward = await waitShellNav("/help", true, false, "shortcut Forward");
+
+    // Focus the shell's #thread-input textarea and verify Cmd+Left / Alt+Left do NOT navigate away.
+    await mainWindow.webContents.executeJavaScript(`(() => {
+      const ta = document.getElementById("thread-input");
+      ta.value = "hello world";
+      ta.focus();
+      ta.setSelectionRange(ta.value.length, ta.value.length);
+    })()`, true);
+    if (isMac) {
+      mainWindow.webContents.sendInputEvent({ type: "keyDown", keyCode: "Left", modifiers: ["meta"] });
+      mainWindow.webContents.sendInputEvent({ type: "keyDown", keyCode: "Left", modifiers: ["alt"] });
+      await new Promise((r) => setTimeout(r, 180));
+    }
+    const navAfterEditableArrow = await mainWindow.webContents.executeJavaScript(`({
+      route: document.getElementById("meta-route").textContent,
+      backDisabled: document.getElementById("btn-back").disabled,
+      forwardDisabled: document.getElementById("btn-forward").disabled,
+    })`, true);
+
+    checks.navAfterShortcutBack = navAfterShortcutBack;
+    checks.navAfterShortcutForward = navAfterShortcutForward;
+    checks.navAfterEditableArrow = navAfterEditableArrow;
 
     putStatus("open", { pid: process.pid, port: vitePort });
     process.stdout.write(
@@ -622,6 +1050,7 @@ async function boot() {
     return;
   }
 
+  installAppMenu();
   startTaskWatching();
 
   mainWindow = new BrowserWindow({
@@ -639,6 +1068,8 @@ async function boot() {
       webviewTag: true,
     },
   });
+  attachNavigationShortcuts(mainWindow.webContents, { skipWhenWebviewFocused: true });
+  attachWindowNavigationGestures(mainWindow);
 
   mainWindow.webContents.on("will-attach-webview", (event, webPreferences, params) => {
     delete webPreferences.preload;

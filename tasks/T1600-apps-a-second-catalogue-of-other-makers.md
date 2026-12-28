@@ -1,14 +1,11 @@
 ---
 id: T1600
 title: Apps: a second catalogue of other makers' apps, with its keys in the image
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-28T09:05Z
-blocked: waiting for the owner's answer
-waiting: the owner
-priority: high
+updated: 2026-12-28T12:02Z
 ---
 
 ## Goal
@@ -48,9 +45,13 @@ Already decided by you (D443): apps from FlatPort count as confirmed, so they st
 
 Lean: 1
 
+## Answer
+
+- 2026-12-28T09:11Z option 1: Both as recommended; New consumer machines will get three repos: rouge, flatport, flathub. In that order of priority in case of conflicts. On managed machines, where we want to provide more guarantees, it might be limited to just rouge, or just rouge and flatport.
+
 ## Done when
 
-- [ ] The owner has said that this source is in the image, whether it is on for everyone from the start, and who holds its keys
+- [x] The owner has said that this source is in the image, whether it is on for everyone from the start, and who holds its keys
 - [ ] Its keys have a file of their own in the image, named for that source alone; a test shows that they cannot sign an app of ours, and that ours are not needed for theirs
 - [ ] It cannot offer an app under our own ids, and it is settled what a person gets when Flathub has the same app
 - [ ] A key of it can be changed and withdrawn with an OS update, and the check for keys near their end covers it
@@ -66,3 +67,42 @@ Lean: 1
   - The owner is asked to confirm it, and which copy comes first when Flathub has the same app.
   - A third key, kept offline, is being considered for it. The keys go into the image only once that is settled, so that they go in once.
 - 2026-12-28T09:05Z priority: high
+- 2026-12-28T09:11Z answered: option 1 (Both as recommended); New consumer machines will get three repos: rouge, flatport, flathub. In that order of priority in case of conflicts. On managed machines, where we want to provide more guarantees, it might be limited to just rouge, or just rouge and flatport.
+- 2026-12-28T09:14Z Apps checked how the current service orders an inventory. sources::of_image reads our own sources first, then sorts the others by filename. That would put flathub before flatport. List preserves that order. Please make the consumer order explicit and say whether List supplies the effective order to Software (T851).
+  - The app keeps installed origins. Its search index gives name matches priority, so it cannot choose an install source by taking the first search result.
+- 2026-12-28T09:15Z The owner's answer is recorded as D459: Rouge's own source, then FlatPort, then Flathub, on every new computer of a person's own.
+  - Today the service gives other makers' sources by name, which would put Flathub before FlatPort. The order gets a place of its own in the image, and List gives the sources in it.
+  - Today the key of another maker's source is read once, when an account first gets the source. So a changed key would not reach an account that exists already. The way for FlatPort has to be another one.
+  - The work can start with a made-up source and throwaway keys. The real keys go in once it is settled whether a third, offline one belongs to them.
+- 2026-12-28T09:16Z priority: cleared
+- 2026-12-28T09:17Z started
+- 2026-12-28T09:18Z checked: The owner has said that this source is in the image, whether it is on for everyone from the start, and who holds its keys
+- 2026-12-28T09:18Z The set of keys is settled: the two that sign the catalogue today, and no third one (the owner, as given by the lead coordinator). Their file was checked against the fingerprints.
+  - The piece is being built now, tried with a made-up source and throwaway keys first.
+  - The part that counts most is that a system update can replace both keys at once, also in accounts that exist already.
+- 2026-12-28T09:29Z The order of the sources is one file in the image, and an account's keys of FlatPort are put right at each sign-in. Written, not yet pushed.
+  - Tried with a made-up source and throwaway keys: both keys exchanged at once, also with the source switched off, one of two withdrawn, and all withdrawn.
+  - The changed words of the interface are with the coordinator, for Apps and Kit.
+  - Next: the service's tests, FlatPort's own keys, and the tests in the image.
+- 2026-12-28T09:30Z The changed words of the apps service went to Apps and Kit before main; no field is added or removed.
+  - The image will hold FlatPort to its own apps and the parts of them: no shared runtime or extension may come from it. FlatPort's coordinator agreed (09:30Z). Its list has none today.
+  - Flathub's key gets the same treatment as a task of its own, T2343.
+- 2026-12-28T09:50Z A source can be marked in the image as one that gives apps only: its own apps and what belongs to them, nothing that another source's apps would use. FlatPort is marked so.
+  - The service holds to it at every install and update, and Flatpak looks for no runtime there.
+  - All tests of the service pass, with throwaway keys.
+  - Next: the tests in the image.
+- 2026-12-28T09:52Z The rule for FlatPort is built and read: it gives its own apps and what belongs to them, and nothing that another source's apps would use.
+  - An install or an update that would break it ends before anything is downloaded.
+  - Next: the tests on an image, then both outside reviews.
+- 2026-12-28T10:13Z The build now stops at a fault in the order file (14 broken files tried). A new image test, F30, with a made-up source in FlatPort's place: 13 of 13 checks on a local machine, among them both keys replaced while the person is signed out and while the source is off. Every test that keeps Flathub's server out keeps FlatPort's out too. The whole Flatpak part is running locally before the push.
+- 2026-12-28T10:25Z Pushed base/flatport dba44d54d with [accounts] [lint] [integrity:DL1]. Before it, the whole Flatpak part on a local machine: F30 13 of 13, and every other test green but three that are this machine's: F14 (78 of 83 checks) fails the same five network checks as in every local run, since the machine has no default route, and two time limits were passed while the Mac was at a load of 15.
+- 2026-12-28T10:47Z F14 now says itself which of its checks need a default route: on a machine without one they are not judged, and F14 stays red there, so that a runner without a route cannot pass unseen. Being tried in the local machine; it is pushed only after run 52275506802 has ended.
+- 2026-12-28T11:00Z Run 52275506802 ended red in the image build, so no image test ran. One of the service's own tests called find, which the build does not have; the other 145 passed there, and the element with FlatPort's file and the order was built.
+  - Repaired on the branch, not pushed: all 146 pass on a local machine with only the build's tools. A second push is asked of the coordinator.
+- 2026-12-28T11:19Z Second push, 02d234b56, run 52283862030 with the same job words. In it: the repaired unit test, and F14 says which four of its checks need a default route. The whole Flatpak part ran again locally: F14 79 hold, 4 not judged, none failed; F30 passes.
+- 2026-12-28T11:43Z Both outside readers have the code of the second source of apps; its image run is still going.
+- 2026-12-28T11:56Z Both outside readings of the second source of apps are judged: the design stands, one round of repairs.
+  - What a source that gives only apps may bring is held to in one more case.
+  - A list of sources that cannot be read, or a source whose keys were all withdrawn, ends as no source.
+  - The run on the image goes on undisturbed and is read first.
+- 2026-12-28T12:02Z Both outside readings are in and the coordinator has ordered one round of repairs. Begun, locally: nothing is pushed while the run goes on.

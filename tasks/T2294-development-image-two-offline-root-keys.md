@@ -5,7 +5,7 @@ status: in-progress
 owner: dev-keys
 area: os
 created: 2026-12-28
-updated: 2026-12-28T08:12Z
+updated: 2026-12-28T11:49Z
 blocked: The script and the move are written, read and accepted. They wait for two runs of the image names (T2074), whose ARM parts are still being built; then the script goes to main with the seventeenth, and the owner gets the one step that is theirs.
 parent: T1546
 ---
@@ -47,3 +47,11 @@ The owner runs one script once, in a terminal without an agent. Agents write it 
   - Images get roots of their own, which the computer's start-up never trusts: a key that signs images cannot start a computer.
   - It lands with the seventeenth joint branch. Until then the owner has nothing to do.
 - 2026-12-28T08:12Z blocked: The script and the move are written, read and accepted. They wait for two runs of the image names (T2074), whose ARM parts are still being built; then the script goes to main with the seventeenth, and the owner gets the one step that is theirs.
+- 2026-12-28T09:37Z The rehearsal of the move found a fault in reading the signed images back: it started the ARM image's own program on an x86_64 machine. It is repaired on the branch, not yet pushed.
+  - Asked for with it: the reading back runs in a job of its own, which never had the signing key.
+  - The image names (T2074) and the seventeenth are not affected.
+- 2026-12-28T09:58Z The read-back of a signed image has a job of its own, dev read-back, with no environment and no right to write; the tags wait for it. Committed on base/dev-keys, not pushed. The source checks pass (37 of 37); no run has had it yet.
+- 2026-12-28T11:40Z The image's roots and the image signing key are RSA-4096 now, the keys that a firmware reads stay at 2048; the rehearsal checks every length.
+- 2026-12-28T11:41Z checked: A page says how each of the two signatures is issued by an offline root, how a signing key is replaced and an old one refused, and what the test PC needs to move; read by the coordinator
+- 2026-12-28T11:42Z The keys no firmware reads are RSA-4096 in the script (the image's roots and leaf), on base/dev-keys-script at 055f338e6; the rehearsal checks each length. The sign, accept and refuse check is waiting for the build lock.
+- 2026-12-28T11:49Z The check that an image signed with the longer keys is accepted, and one with another key refused, has not run yet: its first start was from the wrong branch. The seventeenth joint branch holds the change and does not land before that check has passed.

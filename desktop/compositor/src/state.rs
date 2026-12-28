@@ -377,6 +377,8 @@ pub struct Comp {
     pub key_fates: std::collections::HashMap<smithay::input::keyboard::Keycode, KeyFate>,
     /// The launcher's panel, kept off the screen until its key (launcher.rs).
     pub launcher: crate::launcher::Launcher,
+    /// The system menu's key (menu_key.rs).
+    pub menu_key: crate::menu_key::MenuKey,
     /// The program that draws the locked screen, over the cover (lock_program.rs).
     pub lock_program: crate::lock_program::LockProgram,
     /// The end edge of the desktop's area, and what lies beside it (edge.rs).
@@ -389,6 +391,8 @@ pub struct Comp {
     pub key_repeat: Option<KeyRepeat>,
     /// The key that switches apps and windows (switcher.rs).
     pub switcher: crate::switcher::Switcher,
+    /// The row of apps that goes with it (switcher_row.rs).
+    pub switcher_row: crate::switcher_row::SwitcherRow,
     /// The longest a held system key repeats (`key_repeat_start`).
     pub repeat_limit: std::time::Duration,
     /// The control socket's open connections, and whether a picture is
@@ -659,12 +663,14 @@ impl Comp {
             activation,
             key_fates: Default::default(),
             launcher: Default::default(),
+            menu_key: Default::default(),
             lock_program: Default::default(),
             edge: Default::default(),
             opening: Default::default(),
             speed: Default::default(),
             key_repeat: None,
             switcher: Default::default(),
+            switcher_row: Default::default(),
             repeat_limit: REPEAT_LIMIT,
             control_conns: 0,
             control_picture_busy: false,
@@ -983,6 +989,7 @@ impl Comp {
             && self.window_for_surface(&f).is_none()
             && !self.layer_takes_keyboard(&f)
             && self.popups.find_popup(&f).is_none()
+            && !self.menu_key_waits_on(&f)
         {
             let had = self.focus_return.take();
             if !self.give_back(had.as_ref()) {
@@ -1775,6 +1782,11 @@ impl Comp {
             self.activation.presses.went_up(number, std::time::Instant::now());
             self.switcher_up(number);
         }
+        // Before the key is routed: the bar is given the keyboard, and the key then goes to it
+        // as any key, with a serial it can open its menu with.
+        if pressed && self.is_menu_key(code) {
+            self.menu_key_pressed();
+        }
         let kb = self.seat.get_keyboard().unwrap();
         let focus = kb.current_focus();
         let keyed = focus.as_ref().and_then(|f| f.client()).map(|c| c.id());
@@ -2043,11 +2055,6 @@ impl Comp {
     /// (launcher.rs), and for all that its release does.
     pub fn button_input(&mut self, button: u32, state: smithay::backend::input::ButtonState, time: smithay::backend::input::InputTime) {
         let is_down = state == smithay::backend::input::ButtonState::Pressed;
-        // A new press takes the choice of app back, and goes on as any press; one held from
-        // before goes on too, with what it drags.
-        if is_down {
-            self.switcher_cancel();
-        }
         if !is_down {
             self.activation.presses.went_up(button, std::time::Instant::now());
         }
@@ -2154,6 +2161,13 @@ impl Comp {
             && let Some(i) = self.kept_presses.iter().position(|b| *b == button)
         {
             self.kept_presses.remove(i);
+            return;
+        }
+        // While an app is chosen a press ends the choice, and goes on as any press (one held
+        // from before goes on too, with what it drags); but for one on the row of apps, which is
+        // its own, and one beside it, which does nothing else (switcher_row.rs).
+        if state == smithay::backend::input::ButtonState::Pressed && self.switching().is_some() && self.switcher_row_press(pos) {
+            self.press_kept(button);
             return;
         }
         // A press outside the open launcher closes it and does nothing else
@@ -2987,7 +3001,7 @@ impl CompositorHandler for Comp {
         // After an unmap the client commits again to ask for its initial
         // configure; it is not sent with the unmap.
         let hides = had_buffer && !has_buffer(surface);
-        if !unmapped && !self.lock_program_commit(surface, &root, hides) && !self.launcher_commit(surface) {
+        if !unmapped && !self.lock_program_commit(surface, &root, hides) && !self.launcher_commit(surface) && !self.switcher_row_commit(surface) {
             ensure_initial_configure(self, surface, hides);
         }
         grabs::resize_commit(self, surface);
@@ -3009,6 +3023,7 @@ impl CompositorHandler for Comp {
         self.feed_gone(surface);
         self.keeper_gone(surface);
         self.launcher_gone(|l| l.wl_surface() == surface);
+        self.switcher_row_gone(|l| l.wl_surface() == surface);
         self.lock_program_lost(|l| l.wl_surface() == surface);
         self.edge_gone(surface);
         // A subsurface, a popup or a drag's picture going takes its pixels with it.
@@ -4020,7 +4035,7 @@ impl WlrLayerShellHandler for Comp {
 
     fn new_layer_surface(&mut self, surface: WlrLayerSurface, wl_output: Option<WlOutput>, _layer: Layer, namespace: String) {
         let layer = LayerSurface::new(surface, namespace);
-        if self.lock_program_made(&layer, wl_output.as_ref()) || self.launcher_made(&layer) || self.edge_made(&layer) {
+        if self.lock_program_made(&layer, wl_output.as_ref()) || self.launcher_made(&layer) || self.switcher_row_made(&layer) || self.edge_made(&layer) {
             return;
         }
         let output = match &wl_output {
@@ -4047,7 +4062,7 @@ impl WlrLayerShellHandler for Comp {
             return;
         }
         // Nobody would see it (launcher.rs, edge.rs).
-        if self.launcher.is_kept(&parent) || self.edge.is_kept(&parent) {
+        if self.launcher.is_kept(&parent) || self.edge.is_kept(&parent) || self.switcher_row.kept().is_some_and(|l| l.layer_surface() == &parent) {
             popup.send_popup_done();
             return;
         }
@@ -4061,6 +4076,7 @@ impl WlrLayerShellHandler for Comp {
             return;
         }
         self.launcher_gone(|l| *l.layer_surface() == surface);
+        self.switcher_row_gone(|l| *l.layer_surface() == surface);
         self.edge_gone(surface.wl_surface());
         self.end_menus_of(surface.wl_surface());
         let screen = self.surface_screen(surface.wl_surface());

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-28T08:28Z
+updated: 2026-12-28T11:56Z
 parent: T193
 ---
 
@@ -55,3 +55,16 @@ The interface file and its examples come first. Kit reads them before anything i
 - 2026-12-28T08:10Z All 36 checks of the Bluetooth group are green on an image (run 52251166156). Next is the trial with the desktop's own client, then one more run with the changes since the coordinator's reading.
 - 2026-12-28T08:28Z BS1's group is green on the x86_64 image (run 52251166156, 36 checks). Kit's client trial, by hand in an aarch64 VM with the service installed into main's image: 0 failed, with and without --pair.
   - base/joint-17 merged and pushed for the x86_64 build with the BT and BS tests.
+- 2026-12-28T09:43Z Run 52256778738 green on 2d6f9a5ba (base/joint-17 merged): BT1 to BT4, BS1, BS3 to BS5, BS7 to BS12 pass.
+  - Left for the coordinator: landing it (the eighteenth), and the items of the task that need real devices.
+- 2026-12-28T09:48Z The service's last changes are read and accepted. Before it goes into the eighteenth: two more checks on an image (a pairing that nobody asked for; off stays off), and three faults shown red.
+- 2026-12-28T10:19Z The owner's rule for forgetting a device (2026-12-28, in T2224; D465): the service remembers who paired it. That person may forget it, an administrator any, everybody else with an administrator's password.
+  - It comes as a second step on this branch, after the run that is being prepared.
+- 2026-12-28T11:11Z Tests and page before the merge: BS2 and BS6 are image rows now and the sleep case is part of BS7.
+  - On a local VM, BS2, BS6 and BS12 were each seen red with their fault; the other rows have not been.
+  - Waiting on the Mac's build lock (over 15 minutes) to rebuild the unaltered service for a last full run.
+- 2026-12-28T11:22Z Pushed 3bcd23a01 with [image] [integrity:BS1]: run 52284418750.
+  - The VM is stopped and deleted.
+- 2026-12-28T11:54Z Run 52284418750 at 3bcd23a01 is green: BS1-BS4 and BS6-BS12, the sleep case included.
+  - Ready for the coordinator to merge. Who may forget a device is being written on top, not pushed yet.
+- 2026-12-28T11:56Z The service is read with its image run (eleven rows, all as wanted) and goes into the eighteenth joint branch at 3bcd23a01. Next on top: who paired a device, and who may remove it (D465).

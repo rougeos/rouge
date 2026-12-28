@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Whether an opened folder is the root of a mount, and what keeps a volume busy, on real mounts
-# (packages/system/test/disksMounts.mjs; T2035). On GitHub's runner, after the unit suite: mounting
+# (packages/system/test/disksMounts.mjs, T2035; disks-hold.sh, T2325). On GitHub's runner, after the unit suite: mounting
 # takes root and the loop devices, which the suites' container has not, so one of its own image is
 # started with them.
 #
@@ -23,4 +23,5 @@ exec docker run --rm --privileged -v /dev:/dev -v "$repo:/src" -w /src/kit \
     node packages/system/test/disksMounts.mjs $d || code=1
     setpriv --reuid=4000 --regid=4000 --clear-groups node packages/system/test/disksMounts.mjs $d --person || code=1
     umount $m/vol/bound $m/vol $m/hidden/vol || true
+    bash tests/ci/disks-hold.sh $d || code=1
     exit $code'

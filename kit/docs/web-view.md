@@ -84,6 +84,11 @@ scrolls itself. Tab is the page's while it has focus; when the page gives focus 
 (`focus_next`), focus moves to our next or previous element, unless it is somewhere else by then. The page's
 cursor is shown over the element. The caret rectangle for input methods is placed where the page says, within the element.
 
+The press that brings a window forward does nothing in the page, with either button (D213; on macOS a right press brings
+no window forward and reaches the page): the producer hears no
+press, drag or release of it, and the next press is the first of its run. The pointer's place and the wheel reach a
+page in a window behind as before.
+
 **Whose the pixels are.** A producer that lends a frame for longer than the call gives a `Lent`
 with it (`present(layer, frame, lent)`). It is dropped when nothing reads the pixels any more: after
 a newer frame took its place and the graphics card is done with it, or at once for a frame that is
@@ -426,6 +431,7 @@ runs. An app whose engine is a program of its own runs under the official binary
 - **Accessibility.** The page's accessibility tree is not delivered to ours.
 - **Drag and drop, context menus, file choosers, dialogs (`alert`), permissions, downloads,
   new windows** (one that a person's press opens is the same view's next page for now).
-- **Input methods.** Composition and commit are forwarded; not tested with a real input method.
+- **Input methods.** The engine takes composed and committed text (`web-probe states`), but the app's surface element
+  sends neither yet: only keys (T2303).
 - **Frame pacing.** The engine draws at the rate we set (60 by default), not in step with our
   display; external begin frames would tie the two.

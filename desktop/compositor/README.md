@@ -44,7 +44,11 @@ shares no build with the renderer.
     - Not while the screen is locked, at the sign-in screen, or while a question of the system has
       the keyboard. A press of a button, a swipe, the lock, a dark screen or another session ends a
       choice with nothing switched.
-    - Nothing of it is written to the log. The row of icons that shows the choice is not built yet.
+    - Nothing of it is written to the log. While the key is held, the desktop's program draws the row
+      of apps (`src/switcher_row.rs`; kit/docs/shell-surfaces.md, "The row of apps"). It is told the
+      apps in order and the place in its feed, and the row is on the screen only with a picture of the
+      newest state, 150 ms after the first key at the soonest. A tap shows nothing, and a program that
+      is slow or gone leaves the key as it is.
   - **The keyboard's layout** (T1774, `src/layout.rs`) is the person's own, else the computer's. The
     person's is `/run/rouge/keyboard/<uid>.json`, `{"layout":"ch","variant":"fr"}` (D421; the base
     system writes it, 4 KiB at most), read at the start and at each change. The computer's is
@@ -603,6 +607,16 @@ shares no build with the renderer.
     process of the person may read it or attach to it, as the libraries that a key passes through zero nothing.
     **It leaves no core dump there either**, and a debugger, a profiler and a count of its memory (`smaps`) need
     root. Without a screen it stays open.
+  - **The check**: a connection to `/run/rouge/accounts-check`, opened at the start and kept
+    ([spec 26](../../specs/26-account-service.md), 18.4). There is a check once the service has said
+    `{"answer":"ready"}` on it. A lost connection is opened again after 1 s, then after twice as long each time, up
+    to 60 s, and at once at a Return.
+  - **The signs** in the field: a clock while it is checked, and where the service asks for a later try; a cross
+    for a wrong one; an exclamation mark where it cannot be checked now, and after a check whose connection was lost,
+    until the next key. While it is checked only Escape is taken.
+  - **An answer counts for the check that runs, and for no other.** Escape, a sleep, another session in front, and
+    45 s without an answer end a check: its connection is closed and the next one is opened, so what the service still
+    says of it goes nowhere.
 - **The sign-in screen** (T2326; `src/greet.rs`; the page's sections 3, 4 and 9). In a session of class `greeter`
   (`XDG_SESSION_CLASS`, read once at the start) the lock asks the account service for the list of people and for a
   sign-in, on `/run/rouge/greet`, and never for a check. Nothing there opens the screen: the service starts the
@@ -785,6 +799,13 @@ shares no build with the renderer.
       lies beside the desktop's area when the piece has its end edge moved in, on its feed (above, "The
       desktop's end edge"); written as `launcher`, and not the same name. The piece also says there
       whether motion is reduced. One piece has it, as with the launcher.
+    - `menu` (optional): the namespace of the layer surface of the piece's that is the menu bar,
+      written as `launcher` and not the same name. Control-Escape gives that surface the keyboard,
+      then the key, so that the bar opens its menu with a popup of its own (`src/menu_key.rs`). If no
+      menu takes the keyboard within 250 ms, the window that had it has it again and a menu asked for
+      later is refused. Not while the screen is locked, while a surface holds the keyboard for itself
+      or a grab is open, while a button is held, or over a full screen window. One piece has it, as
+      with the launcher.
     - Anything else (an unknown key, a key twice, a missing `command`, an `order` out of range, a
       program as above that does not pass, a file that cannot be read, a symbolic link, a pipe or
       anything that is not a regular file, a file over 4 KiB, a `.shell` name that is not UTF-8
