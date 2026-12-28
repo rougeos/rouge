@@ -13,6 +13,7 @@
     "./useWifi": "./src/useWifi.ts",
     "./wifiMenu": "./src/wifiMenu.ts",
     "./wifiModel": "./src/wifiModel.ts",
+    "./wifiPassword": "./src/wifiPassword.tsx",
     "./wifiTile": "./src/wifiTile.tsx"
   },
   "scripts": {
