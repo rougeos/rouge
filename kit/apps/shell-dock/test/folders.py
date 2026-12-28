@@ -306,6 +306,10 @@ def as_a_card():
         before = d.said(FILES)
         wait_for(lambda: d.said(FILES) is None, 5, 0.05)
         time.sleep(1)
+        # The menu bar's clock draws one of its own a little after each minute begins (minute.ts), so nothing
+        # is counted around that: the count takes 4 to 5 s.
+        into = time.time() % 60
+        time.sleep(61 - into if into > 51 else max(0, 1 - into))
         frames, spent, size = d.app.frames(), d.seconds(), d.megabytes()
         began = time.monotonic()
         for i in range(1000):

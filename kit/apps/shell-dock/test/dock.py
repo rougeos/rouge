@@ -683,7 +683,7 @@ def is_told_away(d, client, x):
     away = showing()
     with client.events() as heard:
         at(True)
-        out = bool(wait_for(lambda: showing() == sorted(items.values()), 3, 0.05)) and d.is_seen()
+        out = bool(wait_for(lambda: d.is_seen() and showing() == sorted(items.values()), 5, 0.05))
         at(False)
         went = gone() and bool(wait_for(lambda: showing() == [], 3, 0.05))
     told = {name: [int(m[1]) for line in heard.lines if line.startswith(path + ":") and (m := re.search(r"StateChanged \('showing', (\d)", line))] for path, name in items.items()}
@@ -692,23 +692,36 @@ def is_told_away(d, client, x):
           {"items": sorted(items.values()), "showing_while_away": away, "all_showing_as_it_comes": out, "none_after": went, "told": told, "showing_elsewhere": [len(others), kept]})
 
     # Brought by a pointer under it, at a scale that came while it was away, once more, and at one that comes
-    # while it is out: the same picture.
+    # while it is out: the same picture, each time once nothing in it moves.
+    picture = lambda: ask(d.ctl, {"cmd": "picture", "rect": [0, SCREEN[1] - 160, SCREEN[0], 160]})["png"]  # noqa: E731
+
+    def still():
+        seen = [None]
+        wait_for(lambda: seen.append(picture()) or seen[-1] == seen[-2], 6, 0.3)
+        return seen[-1]
+
+    # (A scale that is set tells it to every surface, also where it is the one there was.)
+    sets = lambda scale: ask(d.ctl, {"cmd": "set_scale", "scale": scale})  # noqa: E731
+
     def drawn(scale):
-        ask(d.ctl, {"cmd": "set_scale", "scale": scale})
         d.over(x / scale, SCREEN[1] / scale - 1)
-        time.sleep(1.5)
-        return d.picture()[-160:]
-    ask(d.ctl, {"cmd": "set_scale", "scale": 2})
-    time.sleep(1)
+        wait_for(lambda: picture() != without, 3, 0.05)
+        return still()
+    sets(2)
+    without = still()
     first = drawn(2)
     d.over(x / 2, 100)
-    time.sleep(1.5)
-    without, again, one, out = d.picture()[-160:], drawn(2), drawn(1), drawn(2)
-    ask(d.ctl, {"cmd": "set_scale", "scale": 1})
+    wait_for(lambda: picture() == without, 5, 0.05)
+    again = drawn(2)
+    sets(1)
+    one = drawn(1)
+    sets(2)
+    out = drawn(2)
+    sets(1)
     at(False)
     went = gone()
     check("dock.away-its-scale-is-the-screen-s", first == again == out and without != out != one and went,
-          {"at_the_scale_that_came_while_away": first == out, "once_more": again == out, "it_is_in_the_picture": without != out, "another_at_scale_1": one != out, "gone_after": went})
+          {"at_the_scale_that_came_while_away": first == out, "once_more": again == out, "it_is_in_the_picture": without not in (first, out), "another_at_scale_1": one != out, "gone_after": went})
 
 
 class Unasked(Window):
