@@ -97,6 +97,9 @@ def by_number(a, at_start):
     """Runs the menu bar's items from outside, with the focus in the first list, which has rows."""
     n = numbers(doc(a))
     left = rows(a, "drafts")
+    # With a row selected Delete can run: a wrong number would take the row away.
+    click(a, "panels-drafts-d2")
+    wait_for(lambda: selected(a, "drafts") == ["d2"] and command(doc(a), "edit.delete").get("isEnabled"))
     a.inspect.call("menuitem", number=n["Edit"])
     a.inspect.call("menuitem", number=max(n.values()) + 1000)
     time.sleep(0.3)
@@ -111,7 +114,7 @@ def by_number(a, at_start):
     disabled = command(doc(a), "edit.delete").get("isEnabled") is False
     a.inspect.call("menuitem", number=n["edit.delete"])
     time.sleep(0.3)
-    check("commands.menu-item-by-number-runs-nothing", untouched["rows"] == left and untouched["selected"] != left and disabled and not doc(a).get("errors"),
+    check("commands.menu-item-by-number-runs-nothing", untouched == {"rows": left, "selected": ["d2"]} and disabled and not doc(a).get("errors"),
           {"after a menu's number and no item's": untouched, "Delete is disabled": disabled, "errors": doc(a).get("errors")})
 
 
