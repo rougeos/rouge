@@ -1,5 +1,5 @@
 // One command of an app. In the launcher it says whose it is and where it is in the menus, so that the
-// next time it is found there. In the list of shortcuts both are over it already.
+// next time it is found there, and is not taken for an app. In the list of shortcuts both are over it already.
 //
 // At its end is its shortcut, always: both places teach it. In the launcher one that is on has its
 // check before the shortcut: a menu never shows both on a row (menuList.tsx), but this row has the room.
@@ -10,6 +10,7 @@ import type { FC, RefObject } from "react";
 import { AppIcon, Icon } from "@rouge-kit/components";
 import { formatShortcut } from "@rouge-kit/commands";
 import { check } from "@rouge-kit/icons";
+import { t } from "@rouge-kit/intl";
 import type { HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { ResultRow } from "./resultRow.tsx";
@@ -73,11 +74,18 @@ const Keys = tiwi.text`
 
 export const CommandRow: FC<CommandRowProps> = props => {
   const { command, app, isSelected, rowRef, testID, onRun } = props;
-  const { name, place, shortcut, isChecked, isDisabled } = command;
+  const { name, isChecked, isDisabled } = command;
+  const place = command.place.join(" › ");
+  const keys = command.shortcut && formatShortcut(command.shortcut);
+  const inMenus = place && keys ? t`${place}, ${keys}` : place || keys;
+  const inApp = app && t`In ${app.name}`;
+  // (`aria-checked` of an option says that it is the selected one.)
+  const where = app && inMenus ? t`In ${app.name}, ${inMenus}` : inApp ?? inMenus;
 
   return (
     <ResultRow
       label={name}
+      description={isChecked && where ? t`On, ${where}` : where}
       size={app ? "regular" : "compact"}
       isSelected={isSelected}
       isDisabled={isDisabled}
@@ -87,9 +95,9 @@ export const CommandRow: FC<CommandRowProps> = props => {
     >
       {app ? <AppIcon icon={app.icon} size={22} /> : null}
       <Name role="none" $disabled={isDisabled}>{name}</Name>
-      <Place role="none" $selected={isSelected}>{app ? place.join(" › ") : ""}</Place>
+      <Place role="none" $selected={isSelected}>{app ? place || inApp : ""}</Place>
       {app && isChecked ? <Icon icon={check} size={16} /> : null}
-      {shortcut ? <Keys role="none" $selected={isSelected} $disabled={isDisabled}>{formatShortcut(shortcut)}</Keys> : null}
+      {keys ? <Keys role="none" $selected={isSelected} $disabled={isDisabled}>{keys}</Keys> : null}
     </ResultRow>
   );
 };

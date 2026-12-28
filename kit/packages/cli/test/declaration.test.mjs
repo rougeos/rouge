@@ -77,6 +77,11 @@ test("the declaration is read and checked", () => {
   assert.equal(withApp({ id: "com.rougeos.Shell", hasWindow: false, readsShellFeed: true, readsAppStates: true }, readDeclaration).readsAppStates, true);
   assert.throws(() => withApp({ hasWindow: false, readsAppStates: true }, readDeclaration), /needs kit.readsShellFeed/);
   assert.throws(() => withApp({ hasWindow: false, readsShellFeed: true, readsAppStates: 1 }, readDeclaration), /readsAppStates must/);
+  // Who shows the menus of the app in front, told on that feed (T741).
+  const menus = { hasWindow: false, readsShellFeed: true, showsAppMenus: true };
+  assert.equal(withApp(menus, readDeclaration).showsAppMenus, true);
+  assert.throws(() => withApp({ ...menus, readsShellFeed: false }, readDeclaration), /needs kit.readsShellFeed/);
+  assert.throws(() => withApp({ ...menus, showsAppMenus: "yes" }, readDeclaration), /showsAppMenus must/);
   // The launcher's panel, told on that feed what became of it (T972).
   const launcher = { id: "com.rougeos.Shell", hasWindow: false, readsShellFeed: true, launcherSurface: "launcher" };
   assert.equal(withApp(launcher, readDeclaration).launcherSurface, "launcher");
