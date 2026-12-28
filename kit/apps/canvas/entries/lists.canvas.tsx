@@ -2,7 +2,7 @@
 // every record, with no JavaScript while scrolling. Fake data: 2,000 records per list. The rows
 // follow today's components: a table's 24 pt row, a checkbox's box and a small icon button.
 import { entry } from "@rouge-kit/canvas";
-import { Icon } from "@rouge-kit/components";
+import { Icon, initialsOf } from "@rouge-kit/components";
 import { check, file, folder, star, trash2 } from "@rouge-kit/icons";
 import { TemplateList, plural, when } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";

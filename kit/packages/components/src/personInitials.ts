@@ -36,5 +36,5 @@ export const initialsOf = (name: string): string => {
   if (!words.length) return graphemesOf(name).find(g => EMOJI.test(g)) ?? "";
   const letters = words.slice(0, 2).map(w => capitalOf(graphemesOf(w).find(g => LETTER.test(g))!));
   // Two Arabic letters side by side would join into what reads as a word.
-  return letters.join(letters.every(l => /\p{Script=Arabic}/u.test(l)) ? "\u200c" : "");
+  return letters.join(letters.every(l => /\p{Script=Arabic}/u.test(l)) ? "\u2009" : "");
 };
