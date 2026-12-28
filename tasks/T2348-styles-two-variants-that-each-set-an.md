@@ -5,7 +5,7 @@ status: in-progress
 owner: t2330-app-icon
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T20:58Z
+updated: 2026-12-28T21:29Z
 ---
 
 ## Goal
@@ -18,10 +18,14 @@ Either the edges add up, as a person who writes the two would expect, or the bui
 
 ## Done when
 
-- [ ] Two variants of one component that each set an edge give both edges, or the build says that they do not, in TypeScript and in Rust
-- [ ] The rule stands in kit/docs/component-style.md, and today's components are searched for the case
+- [x] Two variants of one component that each set an edge give both edges, or the build says that they do not, in TypeScript and in Rust
+- [x] The rule stands in kit/docs/component-style.md, and today's components are searched for the case
 
 ## Log
 
 - 2026-12-28T20:58Z assigned: t2330-app-icon
 - 2026-12-28T20:58Z started
+- 2026-12-28T21:03Z Done with T1908 (same fault, one rule): see that task's log. Head on kit/t1908-style-parts once gh-52385071533 is read.
+- 2026-12-28T21:28Z checked: Two variants of one component that each set an edge give both edges, or the build says that they do not, in TypeScript and in Rust
+- 2026-12-28T21:28Z checked: The rule stands in kit/docs/component-style.md, and today's components are searched for the case
+- 2026-12-28T21:29Z Accepted for the 67th build of the desktop: 363cf6eda0.

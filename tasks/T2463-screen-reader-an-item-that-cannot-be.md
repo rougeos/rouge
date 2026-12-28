@@ -2,10 +2,10 @@
 id: T2463
 title: Screen reader: an item that cannot be used says so
 status: queued
-owner: kit-coordinator
+owner: t2060-lists
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T20:18Z
+updated: 2026-12-28T22:07Z
 ---
 
 ## Goal
@@ -22,3 +22,7 @@ Heard in the trial of the icon grid (T2395) on 28 December. It waits until the r
 
 - [ ] It is known what Orca and VoiceOver say of an item that cannot be used, in the icon grid, a list and a table
 - [ ] Each says that it is unavailable, where the platform has a word for it, and a check holds it
+
+## Log
+
+- 2026-12-28T22:07Z assigned: t2060-lists

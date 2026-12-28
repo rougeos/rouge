@@ -1,11 +1,11 @@
 ---
 id: T2195
 title: Lists: a screen reader's own command opens a row's menu
-status: queued
-owner: kit-coordinator
+status: in-progress
+owner: t2060-lists
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T20:57Z
+updated: 2026-12-28T22:08Z
 parent: T1670
 ---
 
@@ -24,3 +24,9 @@ Found while the sidebar got its menus (T2060). The apps' coordinator has an exam
 - [ ] A screen reader's own command for a menu opens the menu of the row it is on, in a table and in a sidebar, on Linux
 - [ ] The same on macOS, by VoiceOver's command for a menu
 - [ ] It is checked on both, seen failing first
+
+## Log
+
+- 2026-12-28T22:07Z assigned: t2060-lists
+- 2026-12-28T22:08Z started
+- 2026-12-28T22:08Z The renderer passes the action on already (a node with a secondary press gets ShowContextMenu and performs it); neither the Linux nor the macOS adapter offers it to the system. So a patch on the pin is needed, in the two adapters only. Told the coordinator and t1118-zoom.

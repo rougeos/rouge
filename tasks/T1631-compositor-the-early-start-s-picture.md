@@ -5,7 +5,8 @@ status: in-progress
 owner: t2411-drag-stop
 area: kit
 created: 2026-12-26
-updated: 2026-12-28T20:59Z
+updated: 2026-12-28T22:39Z
+blocked: Only item 3 is left: os-coordinator looks at it in a boot, with the first image that has kit/joint-66 in it and starts as the product images do. The code is finished and its checks are green.
 parent: T217
 ---
 
@@ -70,3 +71,5 @@ What was read in the library for it is in specs/35, section 3. It belongs beside
   - `READY=1` came within 2 ms of that frame, so waiting for it should cost nothing there.
   - That image keeps the kernel's text on the screen, so it cannot show that the picture stays. Item 3 needs one that starts as the product images do.
   - Whether a real card sets a mode at the first commit is said in the journal of the first image that has this in it.
+- 2026-12-28T22:39Z On the tree of the 66th build. Its whole run on the desktop's side is green on both processors; it lands when the last check of the framework's run is read.
+- 2026-12-28T22:39Z blocked: Only item 3 is left: os-coordinator looks at it in a boot, with the first image that has kit/joint-66 in it and starts as the product images do. The code is finished and its checks are green.

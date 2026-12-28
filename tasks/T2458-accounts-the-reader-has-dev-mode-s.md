@@ -1,11 +1,11 @@
 ---
 id: T2458
 title: Accounts: the reader has dev mode's switch, and the call that turns it on and off
-status: in-progress
+status: done
 owner: t2424-accounts-reset
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T20:20Z
+updated: 2026-12-28T22:49Z
 parent: T2352
 ---
 
@@ -34,3 +34,12 @@ The list says in that person's own row whether it is on, and that they may chang
 - 2026-12-28T20:19Z checked: Turning it on and off is one call each; the password goes from the field to the service and never into the app's code
 - 2026-12-28T20:19Z checked: Each rule has a test, seen red once
 - 2026-12-28T20:20Z Read by the coordinator and joined for the 66th build of the desktop. Types, and 508 tests of the system package, on the joined tree.
+- 2026-12-28T22:00Z blocked: Done and on the tree of the 66th build; it waits for the landing alone.
+- 2026-12-28T22:48Z unblocked
+- 2026-12-28T22:49Z done
+
+## Result
+
+On main with the desktop's sixty-sixth build (a936014a4), 2026-12-28.
+
+The reader knows whether dev mode is on, and the call that turns it on asks for a password. An app that is still being installed shows once the base system says so.

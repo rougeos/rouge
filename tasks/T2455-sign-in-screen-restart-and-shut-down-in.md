@@ -5,7 +5,8 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T19:44Z
+updated: 2026-12-28T21:40Z
+blocked: The base's part: its service answers only the person at the screen, and the sign-in screen asks before there is one. It is placed with T878's second stage, after T1940. A menu that always fails is not shown.
 parent: T1276
 ---
 
@@ -40,3 +41,6 @@ The design page wants it (`desktop/compositor/docs/proposals/lock-and-sign-in.md
 ## Log
 
 - 2026-12-28T19:44Z The base's part is placed: with the second stage of T878 (an administrator's password in the leave service), which starts once several people signed in at once (T1940) is on main.
+- 2026-12-28T21:40Z Read on today's main, before building: the leave service still answers the person at the screen alone, so a menu at the sign-in screen would offer two things that always fail. The desktop's half waits for the base's (second stage of T878, after T1940).
+- 2026-12-28T21:40Z blocked: The base's part: its service answers only the person at the screen, and the sign-in screen asks before there is one. It is placed with T878's second stage, after T1940. A menu that always fails is not shown.
+- 2026-12-28T21:40Z The base would let these two in earlier, on their own: its service answers the sign-in screen's own user for the two orders while that screen is in front, and asks for an administrator where somebody else is signed in. At the earliest with the twenty-fourth image. The words of the interface come first.

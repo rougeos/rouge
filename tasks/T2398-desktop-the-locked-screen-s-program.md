@@ -5,7 +5,7 @@ status: in-progress
 owner: t2398-sign-in
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T19:56Z
+updated: 2026-12-28T22:17Z
 parent: T1276
 ---
 
@@ -116,3 +116,32 @@ Found by the base system's work on joint branch 19 (T2391).
 - 2026-12-28T19:56Z checked: At the sign-in screen the program shows the people, who is chosen, the step of a sign-in and why the last one came to nothing
 - 2026-12-28T19:56Z checked: With no such program, or while it is gone, the compositor's own cover does the same, as today
 - 2026-12-28T19:56Z On main with the 65th build (3d698d72c). The locked screen's program is the sign-in screen's look. Left: the unit's switch, with the base.
+- 2026-12-28T21:03Z The base takes up the unit's switch now, for the next image but one. The sign-in screen on the test PC has the plain cover until then.
+- 2026-12-28T21:04Z The base's half has begun, on base/sign-in-look: the sign-in screen's unit loses --no-shell-folders.
+  - Read first: in a session of the greeter's class the compositor keeps only the piece with lock = yes, so no dock, bar or other piece starts there.
+  - To be shown on an image: the plain cover first and the program after it, a password begun on the cover is kept, what the unit refuses the program, its memory, and a program that dies or hangs.
+- 2026-12-28T21:11Z The unit's change and its test are written on base/sign-in-look, and not run yet.
+  - The test G43: from the start of the machine the plain cover first and the look after it; one person and two; a password begun on the cover; a program that is killed, hangs, or ends at each start; what runs, with which limits, and what it takes.
+  - G20 keeps reading the plain cover, which is what an image without the program has.
+  - To be measured: whether the sign-in screen says later that it is ready, as it now waits for the program, and whether a sign-out takes longer by that.
+  - Next: a trial on the aarch64 image of the twenty-second branch, red first with the unit as it is there.
+- 2026-12-28T21:32Z First trial on an image (aarch64, a virtual machine, the unit changed by a drop-in): the plain cover comes first and the look over it.
+  - From the unit's start: the cover after 0.07 s, the look after 1.7 to 2.5 s. The screen says that it is ready after 0.03 s, so it does not wait for the program.
+  - Only the lock's program is started, as the screen's own user, with no capability and the unit's filter of system calls.
+  - It takes 328 MiB with software drawing, beside 59 MiB for the compositor. Killed, or ending at each start, it leaves the plain cover.
+  - Not shown yet: a password begun on the cover, and sign-ins with the program stopped or dead. The machine of the trial had no keyboard; the test is repaired and has to run again, green and then red.
+- 2026-12-28T21:34Z The test of the base's half is now G44: the number G43 belongs to the system menu's test.
+  - Measured, for Kit: the program that draws the sign-in screen takes 328 MiB of memory (its share, Pss), beside 59 MiB for the compositor. That is an aarch64 virtual machine with software drawing and a screen of 1280 x 800. With a real graphics card it is not measured.
+  - Its processor time there is 0.1 % of one processor over 10 s, with nobody touching anything.
+  - Seen in the picture: the initials of the name "Developer (TEST/dev image)" are drawn as "D(".
+- 2026-12-28T21:49Z The base's half is shown on an image: G44 is green, 46 checks, on the aarch64 image of the twenty-second branch in a virtual machine, with the unit changed by a drop-in. On the image as it is the same test is red at the look.
+  - The plain cover is on the screen 7.7 s after the kernel's start and the look 3 s after it. At a later start of the screen: 0.08 s and 1.7 to 2.5 s.
+  - A password begun on the cover counts with what is typed on the look. With the program killed, hanging, or ending at each start the cover stays, and with the last two a person signed in there with the keyboard. After a sign-in nothing of the screen is left.
+  - A sign-out is not slower: 0.6 s to the sign-in screen, 0.8 s without the program.
+  - The program takes 328 to 333 MiB, and 6 to 26 % of one processor while its ground moves, which is for a minute after the last thing done. All with software drawing; a real card is not measured.
+  - Not shown yet: x86_64, and the test of the plain cover (G20) as it is changed. Both come with the hosted run.
+- 2026-12-28T21:56Z The base's half is pushed on base/sign-in-look at d83a9acd49, with the repaired twenty-second branch merged in. Its run is 52393855792: the images, the lint, G44 and G20.
+  - It is the first run of both tests on x86_64 and with the unit as committed.
+- 2026-12-28T22:17Z Corrected: the 6 to 26 % of one processor (21:49Z) are not the moving background. In a virtual machine that background is not drawn at all: without a graphics card the screen has one plain color, and the pictures show it.
+  - Four runs measured the same 10 s after the start: 0.1 %, 5.6 %, 19.5 % and 26.3 %. In the last two the clock went to the next minute meanwhile, and its figures roll. At 5.6 % the first picture was still fading in. That fits, and is not shown by a trial of its own.
+  - So what the moving background costs is not measured anywhere yet. It takes a real graphics card.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2414-reader-press
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T20:31Z
+updated: 2026-12-28T22:49Z
 parent: T2414
 ---
 
@@ -49,3 +49,18 @@ It is a design for the owner, for later: no new round while the inbox is as full
 - 2026-12-28T20:31Z The key on kit/t2431-key 99b77adca6 passes on arm64 (gh-52374970764) and x86_64 (gh-52375004127): questions 49, notices 49, column 35, launcher 56, shell-menus 30.
   - With Orca (gh-52375033025): the key goes to the question, to the newest banner and to the column, each is read, and the key again or Escape gives the keyboard back.
   - Its 21 faults run as 20261228-203044-8701.
+- 2026-12-28T21:05Z Point 1's last fault, only-what-comes-later, is red as named now, and the clean build green after it: 20261228-203042-bff5. With it all 13 are proven.
+  - The key's faults so far (20261228-203044-8701): 17 of 21 read, 15 of them red as named.
+  - behind-the-lock was not red: two things keep the key from doing anything while the screen is locked, and the fault took out one. It runs again with both out.
+  - the-notice-takes-no-focus turned one line more red than named, since the notice then stays unanswered and the key goes to it again. It runs again with both lines named: 20261228-210523-fba2.
+- 2026-12-28T21:16Z The key's faults, 20261228-203044-8701, read to the end. The entry before this one miscounted.
+  - See the counts in the next lines: 21 put in, 19 red as they should be, and the two named there again in 20261228-210523-fba2.
+  - The new pin (pin-2026-12-28f) has point 1. The key is merged with it on kit/t2431-key-pin 4686a2de4c, with a line for a surface that is off the screen before its second is over. Its last round runs: gh-52387172268, gh-52387205327, gh-52387236723, gh-52387267611, gh-52387297951, and two faults in 20261228-211621-7675.
+- 2026-12-28T21:17Z What is said of a question that comes by itself is on the joint tree of the 66th build (0da0c66b81, pin-2026-12-28f). The key comes with the 67th.
+- 2026-12-28T21:19Z The key's faults, counted right this time (the two entries before this one are wrong in it). 21 were put in; 18 were red as they should be in 20261228-203044-8701.
+  - behind-the-lock and the-notice-takes-no-focus are red as named in 20261228-210523-fba2, and the clean build after them is green.
+  - the-next-has-no-focus stayed green: the code it broke did nothing. As a banner is closed with the keyboard, the renderer moves the focus to its neighbor by itself. That code is taken out; the check stays, and other faults turn it red.
+  - The key is merged with the 66th's joint tree and its pin (593ecf1bf9): kit/t2431-key 6fbdc1944b. The final round runs on it: gh-52387687295, gh-52387716472, gh-52387743153, gh-52387770337, gh-52387792161. The faults for a surface off the screen: 20261228-211621-7675.
+- 2026-12-28T21:56Z The notices check with a screen reader took the accessibility bus from the parts after it in the same shard. The check's own buses have their files in a folder of their own now: kit/t2431-own-bus aab01c0363, a check alone. Proof runs: gh-52393938802 (arm64), gh-52393952686 (x86_64).
+- 2026-12-28T22:16Z The first two proof runs of kit/t2431-own-bus tested nothing: my script stopped at its first step. Started again: gh-52396877366 (arm64), gh-52396886453 (x86_64).
+- 2026-12-28T22:49Z On main with the desktop's sixty-sixth build (a936014a4), 2026-12-28.

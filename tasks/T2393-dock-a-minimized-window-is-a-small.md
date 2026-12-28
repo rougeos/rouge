@@ -5,7 +5,7 @@ status: in-progress
 owner: t2390-dock-windows
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T20:59Z
+updated: 2026-12-28T22:08Z
 parent: T780
 ---
 
@@ -43,3 +43,11 @@ The way from the window to its place in the dock (T1941) needs the same.
 - 2026-12-28T20:59Z The running dock shows the picture where it belongs, and it goes with its window (gh-52379943010, aarch64). Two things came out of its picture.
   - A light square stood round the app's icon while the bar grows: the bar paints its own background then, and the whole square of the icon's file was in front of the picture. Now what is in front has round corners of its own, close round the icon and its shadow. That is one number more for each place in the protocol.
   - Two of my checks looked at the wrong pixel: the pressed one lay under the pointer's tip, and the last of the corner's was past the picture. So the press check was red for a wrong reason, and one fault was missed. Both corrected, and running again with five faults.
+- 2026-12-28T21:29Z The compositor is proven again with the round part in front, at the head before this entry (gh-52384825051, aarch64): 586 unit tests, clippy, 33 checks, and all 18 faults caught.
+  - On the running dock (gh-52384425970) all five faults are caught, and one check was red for a good reason: while it is pressed, the picture vanished. The dock laid its own darkened tile over it, and in this setup the dock paints its bar itself also at rest, so the bar covered the picture.
+  - Now the compositor darkens the picture itself, as strong as the dock says. Both halves are running again, with two more faults for it.
+- 2026-12-28T21:56Z The running dock's picture looked at by the coordinator: it reads as the window, with the app's icon in its corner. One more is asked for with windows that are hard on it (white, dark, tall, wide).
+- 2026-12-28T22:08Z The running dock is green with its pictures, and each of its five faults is caught (gh-52389417166, aarch64, 56 checks).
+  - The compositor's steps are green too, with 20 faults caught (gh-52389432535). One line of the check itself was wrong there and is corrected: window_pictures 35, stuck 93, corners_review 29, no failure (gh-52393835492).
+  - The branch has the joint build's c7e90c504e now, head 9461924225, and the check says that nothing is drawn while nothing changes.
+  - Next: a picture of the dock with windows that are hard on it, light and dark, for the coordinator; then both processors at this head.
