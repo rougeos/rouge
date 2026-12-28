@@ -384,3 +384,7 @@ for a runner after their build.
 `quick-look-room` (T2324: the Quick Look panel in short and narrow windows, and at its own place where there
 is room) took 4 s on a hosted arm64 runner (job gh-52250309521). It needs no compositor and is in shard
 4, beside `quick-look`.
+
+`sign-in` (T2398: the sign-in screen as the locked screen's program draws it, under our compositor) took 48 to
+49 s on hosted arm64 runners in eight rounds on two machines (jobs gh-52326042807 and gh-52326057335). It needs
+the compositor's binary and is in shard 10.

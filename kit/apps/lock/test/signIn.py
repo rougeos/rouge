@@ -302,17 +302,18 @@ def run(work):
         check("sign-in.a-dot-for-each-letter", empty < 6 and three > 18 and abs(six - 2 * three) <= 8, {"dark in the field": [empty, three, six]})
         keys(ESCAPE)
 
-        # The longest name (greeter.py), of characters that are two units of a JavaScript text each; and of words, as
-        # only between those does a line break.
+        # The longest name (greeter.py), of characters that are two units of a JavaScript text each.
         longest = " ".join(["\U0001F600" * 3] * 64)
         tall = lambda: inspect.drawn("lock-chosen")["bounds"]
         usual = tall()
         accounts.people = [dict(someone(ANN), name=longest)]
         ok, saw = says(person=["\U0001F600" * 2, longest], field="Password for " + longest)
-        picture("the-longest-name")
+        rows = picture("the-longest-name")
         long = tall() if ok else [0, 0, W, H]
+        # A name that is not cut is drawn on past its box: anything as light as a letter on its line, beside the box.
+        beside = sum(1 for y in range(H - 184, H - 158) for x in (*range(4, W // 2 - 244), *range(W // 2 + 244, W - 4)) if max(pixel(rows, x, y)) > 100)
         # (The pictures' font makes its line a point taller. A second line would be 26.)
-        check("sign-in.the-longest-name-stays-on-its-line", ok and long[3] - usual[3] < 6 and long[2] < W / 2, {"it says it": ok, "initials": saw.get("person", [None])[0], "usual": usual, "long": long})
+        check("sign-in.the-longest-name-stays-on-its-line", ok and long[3] - usual[3] < 6 and long[2] < W / 2 and beside == 0, {"it says it": ok, "drawn beside its box": beside, "initials": saw.get("person", [None])[0], "usual": usual, "long": long})
 
         # Several, in light and in dark.
         accounts.people = EVERYONE
