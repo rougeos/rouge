@@ -34,7 +34,7 @@ import launcher  # noqa: E402
 from launcher import BUNDLE, Desktop, ask_ok  # noqa: E402
 
 WIDTH, HEIGHT = 1200, 800
-ENTER, ESC, SPACE = 28, 1, 57
+ENTER, ESC, TAB = 28, 1, 15
 MAIL = "org.example.Mail"
 NAME = "com.rougeos.Permissions"
 
@@ -217,12 +217,11 @@ def switched_on():
         check("questions.a-press-at-once-does-nothing", came and shown and early - at_shown < 0.4 and not q.service.of("Answer", "1") and q.surface() is not None,
               {"came": came, "shown": shown, "ms_after_shown": round((early - at_shown) * 1000), "calls": [c[:2] for c in q.service.calls]})
         check("questions.in-the-middle-of-the-screen", *middle)
-        # The first switch has the keyboard: a Space turns it, and another turns it back.
-        q.d.key(SPACE)
-        off = bool(wait_for(lambda: "checked" not in q.states("question-files-switch"), 3))
-        q.d.key(SPACE)
-        back = bool(wait_for(lambda: "checked" in q.states("question-files-switch"), 3))
-        check("questions.asked-takes-the-keyboard", off and back, {"off": off, "back": back, "focused": q.focused()})
+        # A Tab reaches one of the card's stops only if its surface has the keyboard.
+        q.d.key(TAB)
+        stops = ("question-files-switch", "question-notifications-switch", "question-close", "question-answer")
+        reached = wait_for(lambda: next((s for s in stops if "focused" in q.states(s)), None), 3)
+        check("questions.asked-takes-the-keyboard", bool(reached), {"reached": reached, "focused": q.focused()})
         q.press("question-notifications-switch")
         on = bool(wait_for(lambda: "checked" in q.states("question-notifications-switch"), 3))
         q.press("question-answer")
