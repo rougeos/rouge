@@ -144,12 +144,16 @@ class OursDesk(Desk):
     def apart(self):
         if not wait_for(lambda: len(self.side.windows(self.app)) == 2, 10):
             raise RuntimeError(f"two windows: {sorted(self.side.windows(self.app))}")
-        for name, x in (("b", 560), ("a", 10)):
+        # The windows cover each other, in whichever order they happened to draw. So `b` is taken by its right
+        # end, where `a` is not, and `a` once nothing is over it.
+        for name, x, grab in (("b", 560, 380), ("a", 10, 100)):
             before = self.window(name)
-            # In front first: the drag is of whatever is under the pointer, and the windows cover each other in
-            # whichever order they happened to draw.
-            self.request({"cmd": "test_focus", "id": before["id"]})
-            self.hand(name).move_to(x, 40)
+            hand = self.hand(name)
+            for code in (OursHand.CTRL, OursHand.LOGO):
+                self.request({"cmd": "test_key", "code": code, "state": "press"})
+            self.request({"cmd": "test_drag", **hand.at(grab, 100), "to_x": x + grab, "to_y": 40 + 100})
+            for code in (OursHand.LOGO, OursHand.CTRL):
+                self.request({"cmd": "test_key", "code": code, "state": "release"})
             wait_for(lambda: self.window(name)["x"] != before["x"], 3, 0.02)
         a, b = self.window("a"), self.window("b")
         if a["x"] + a["size"][0] > b["x"]:
