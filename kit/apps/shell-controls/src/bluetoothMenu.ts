@@ -50,7 +50,7 @@ const mayToggle = (device: BluetoothDevice) => device.may.includes(device.link =
 
 function rowOf(device: BluetoothDevice, i: number, failure: BluetoothController["failure"]): MenuEntry {
   const name = String(deviceName(device));
-  const row = { value: `device:${i}`, label: name, icon: KINDS[device.kind], detail: detailOf(device, failure) };
+  const row = { value: `device:${i}`, label: name, icon: KINDS[device.kind], detail: detailOf(device, failure), isAmongMany: true, onWord: t.string`Connected` };
   const lost = device.link === "connected" ? lostInput(device.isLastKeyboard, device.isLastPointer) : undefined;
   // A press closes a menu, so the last keyboard or pointer is disconnected from a submenu that says
   // first what that does.

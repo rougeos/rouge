@@ -8,6 +8,8 @@
   "exports": {
     ".": "./src/controlCenter.tsx",
     "./edge": "./src/useDesktopEdge.ts",
+    "./useKeepAwake": "./src/useKeepAwake.ts",
+    "./keepAwakeMenu": "./src/keepAwakeMenu.ts",
     "./bluetoothFixture": "./src/bluetoothFixture.ts",
     "./bluetoothMenu": "./src/bluetoothMenu.ts",
     "./bluetoothModel": "./src/bluetoothModel.ts",

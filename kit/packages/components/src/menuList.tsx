@@ -73,7 +73,7 @@ import { formatShortcut } from "@rouge-kit/commands";
 import { check, chevronRight } from "@rouge-kit/icons";
 import { native, SurfaceContext, useIsCommandLogo, type KeyDownEvent, type OverlaySpec, type SystemMenuEntry } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { useContext, useEffect, useRef, useState, type FC, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type FC, type ReactNode, createContext } from "react";
 import { Icon, IconContext } from "./icon.tsx";
 import { headingsOf, isMenuItem, SUBMENU_GAP, SUBMENU_GRACE_MS, SUBMENU_OPEN_MS, APEX_STEP, type MenuEntry, type MenuItem } from "./menu-entry.ts";
 import { isInside, useAnchorKey, type MenuDrive, type Pt } from "./menu-hold.ts";
@@ -114,6 +114,70 @@ function systemEntries(entries: MenuEntry[], isOn: (e: MenuItem) => boolean): Sy
     return { value: e.value, label: String(e.label), icon: e.icon, shortcut: e.shortcut, isDisabled: e.isDisabled, isChecked: e.isSwitchedOn ?? isOn(e), isDestructive: e.isDestructive };
   });
 }
+
+//
+// Round only (T2360): the ways to show that a row among several is on, side by side until the owner
+// picks one. All of this goes with the pick.
+//
+
+export type MenuMark = "disc" | "switch" | "box" | "word" | "dot";
+
+export const MenuMarkContext = createContext<{ readonly mark?: MenuMark; readonly lit?: string }>({});
+
+const Disc = tiwi.view`
+  flex
+  items-center
+  justify-center
+  size-[20px]
+  shrink-0
+  me-[6px]
+  rounded-full
+
+  ${{
+    isFilled: `
+      bg-accent
+      text-accent-ink
+    `,
+  }}
+`;
+
+const Box = tiwi.view`
+  flex
+  items-center
+  justify-center
+  size-3.5
+  ms-3
+  shrink-0
+  rounded-[4px]
+  border-[1px]
+  border-line-1
+  bg-fill-2
+
+  ${{
+    isFilled: `
+      bg-accent
+      border-accent
+      text-accent-ink
+    `,
+  }}
+`;
+
+const DotColumn = tiwi.view`
+  flex
+  items-center
+  w-[6px]
+  me-[7px]
+  shrink-0
+`;
+
+const Dot = tiwi.view`
+  size-[6px]
+  rounded-full
+
+  ${{
+    isFilled: "bg-accent",
+  }}
+`;
 
 //
 // Props.
@@ -350,6 +414,8 @@ export const MenuList: FC<MenuListProps> = props => {
   const showSub = (next: typeof sub) => { openSubNow.current = next; setSub(next); };
   const typed = useRef({ text: "", at: 0 });
   const hasIcons = items.some((i) => i.icon);
+  const { mark: asked, lit } = useContext(MenuMarkContext);
+  const hasMany = items.some((i) => i.isAmongMany);
   const isPreview = useInPreview();
   const lk = useAnchorKey(testID);
   const subSurface = useRef<any>(null);
@@ -623,6 +689,7 @@ export const MenuList: FC<MenuListProps> = props => {
             if ("group" in e) return <GroupLabel key={`g${k}`} role="none" style={{ ...text, pt: groupPad + 1, pb: groupPad - 1 }}>{e.group}</GroupLabel>;
             const isOn = role === "listbox" ? e.value === selected : !!e.isChecked;
             const isCheckable = role === "listbox" || e.isChecked !== undefined;
+            const mark = e.isAmongMany ? asked : undefined;
             return (
               <Row
                 key={e.value}
@@ -635,7 +702,7 @@ export const MenuList: FC<MenuListProps> = props => {
                 aria-checked={e.isSwitchedOn ?? (role === "menu" && e.isChecked !== undefined ? isOn : undefined)}
                 aria-haspopup={e.submenu ? "menu" : undefined}
                 aria-expanded={e.submenu ? sub?.value === e.value : undefined}
-                highlighted={hi === e.value && !e.isDisabled && chosen !== e.value}
+                highlighted={(hi === e.value || lit === e.value) && !e.isDisabled && chosen !== e.value}
                 readerFocus={hasKeys && !areKeysInSub && hi === e.value && !e.isDisabled}
                 disabled={e.isDisabled}
                 focusable={false}
@@ -647,14 +714,19 @@ export const MenuList: FC<MenuListProps> = props => {
                 style={{ ...text, h: m.height }}
               >
                 {chosen === e.value ? <Blink role="none" testID={`${lk}-${e.value}-blink`} /> : undefined}
-                {hasIcons && !isSwitch(e) && !notes.has(e.value) ? <Slot $at="lead" style={slotStyle}>{e.icon ? <Icon icon={e.icon} /> : undefined}</Slot> : undefined}
+                {asked === "dot" && hasMany && !isSwitch(e) && !notes.has(e.value) ? <DotColumn role="none"><Dot role="none" $isFilled={mark === "dot" && isOn} /></DotColumn> : undefined}
+                {asked === "disc" && hasMany && !isSwitch(e) && !notes.has(e.value) ? <Disc role="none" $isFilled={mark === "disc" && isOn}>{e.icon ? <Icon icon={e.icon} size={13} /> : undefined}</Disc> : undefined}
+                {hasIcons && !(asked === "disc" && hasMany) && !isSwitch(e) && !notes.has(e.value) ? <Slot $at="lead" style={slotStyle}>{e.icon ? <Icon icon={e.icon} /> : undefined}</Slot> : undefined}
                 <Label $heading={isSwitch(e)} style={labelStyle(m)} testID={`${lk}-${e.value}-label`}>{e.label}</Label>
                 <Spacer />
                 {e.detail ? <Detail style={labelStyle(m)}>{e.detail}</Detail> : undefined}
+                {mark === "word" && isOn && e.onWord ? <Detail style={labelStyle(m)}>{e.onWord}</Detail> : undefined}
                 {e.shortcut && !isCheckable ? <Shortcut>{formatShortcut(e.shortcut)}</Shortcut> : undefined}
                 {/* A row that opens a submenu and is checked has both, the check first. */}
-                {e.submenu && isOn ? <Slot $at="trail" style={slotStyle} testID={`${lk}-${e.value}-on`} role="none"><Icon icon={check} /></Slot> : undefined}
-                {isCheckable || e.submenu ? <Slot $at="trail" style={slotStyle} testID={`${lk}-${e.value}-end`} role="none">{e.submenu ? <Icon icon={chevronRight} /> : isOn ? <Icon icon={check} /> : undefined}</Slot> : undefined}
+                {e.submenu && isOn && !mark ? <Slot $at="trail" style={slotStyle} testID={`${lk}-${e.value}-on`} role="none"><Icon icon={check} /></Slot> : undefined}
+                {(isCheckable && !mark) || e.submenu ? <Slot $at="trail" style={slotStyle} testID={`${lk}-${e.value}-end`} role="none">{e.submenu ? <Icon icon={chevronRight} /> : isOn && !mark ? <Icon icon={check} /> : undefined}</Slot> : undefined}
+                {mark === "switch" ? <SwitchSlot role="none"><Switch isDrawnOnly isChecked={isOn} testID={`${lk}-${e.value}-mark`} /></SwitchSlot> : undefined}
+                {mark === "box" ? <Box role="none" $isFilled={isOn}>{isOn ? <Icon icon={check} size={11} stroke={3} /> : undefined}</Box> : undefined}
                 {isSwitch(e) ? <SwitchSlot role="none"><Switch isDrawnOnly isChecked={e.isSwitchedOn} testID={`${lk}-${e.value}-switch`} /></SwitchSlot> : undefined}
                 {e.submenu ? <SubAnchor style={{ abs: [-4.5, -4.5, -4.5, null] }} testID={`${lk}-${e.value}-at`} role="none" /> : undefined}
               </Row>

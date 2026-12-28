@@ -41,6 +41,7 @@ export { Menu, type MenuProps } from "./menu.tsx";
 export { MenuBar, type MenuBarProps, type MenuBarMenu } from "./menuBar.tsx";
 export { ContextMenu, type ContextMenuProps } from "./contextMenu.tsx";
 export { Select, type SelectProps, type SelectOption } from "./select.tsx";
+export { MenuMarkContext, type MenuMark } from "./menuList.tsx";
 export { MENU_SIZE, SUBMENU_GAP, type MenuEntry, type MenuItem } from "./menu-entry.ts";
 export { CutTextTooltip, type CutTextTooltipProps } from "./cutTextTooltip.tsx";
 export { Tooltip, TOOLTIP_DELAY_MS, type TooltipProps } from "./tooltip.tsx";

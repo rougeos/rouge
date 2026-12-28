@@ -3,17 +3,11 @@
 // 1 hour". While an app asks, its menu has that hour and each app, with its check mark.
 import type { FC, Ref } from "react";
 import type { HostNode } from "@rouge-kit/react";
-import { appWindow, clock, coffee } from "@rouge-kit/icons";
+import { coffee } from "@rouge-kit/icons";
 import { formatTime, plural, t, type Text } from "@rouge-kit/intl";
+import { HOUR, keepAwakeEntries } from "./keepAwakeMenu.ts";
 import { QuickTile } from "./quickTile.tsx";
 import { useKeepAwake, type KeepAwakeApp } from "./useKeepAwake.ts";
-
-//
-// Constants.
-//
-
-/** The menu's row of the person's own hour: an app's id has a dot, so none reads as this. */
-const HOUR = "hour";
 
 //
 // Props.
@@ -61,10 +55,7 @@ export const KeepAwakeTile: FC<KeepAwakeTileProps> = props => {
       icon={coffee}
       state={holding.length > 0 || until !== undefined ? "on" : "off"}
       menuLabel={apps.length > 0 ? t`Keep Awake Options for ${asking}` : undefined}
-      menu={apps.length > 0 ? [
-        { value: HOUR, label: t`For 1 hour`, icon: clock, isChecked: until !== undefined },
-        ...apps.map(app => ({ value: app.id, label: app.name, icon: appWindow, isChecked: !app.isStopped })),
-      ] : undefined}
+      menu={apps.length > 0 ? keepAwakeEntries(apps, until) : undefined}
       isMenuInitiallyOpen={isMenuInitiallyOpen}
       toggleRef={toggleRef}
       isFixedWidth
