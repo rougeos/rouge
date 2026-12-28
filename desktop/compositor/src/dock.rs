@@ -28,6 +28,7 @@ use smithay::{
         RegistrationToken,
         timer::{TimeoutAction, Timer},
     },
+    utils::IsAlive,
 };
 
 use crate::{
