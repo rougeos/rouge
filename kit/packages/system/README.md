@@ -636,6 +636,9 @@ await kept.release();
 - It never wakes or opens a closed volume. Where the drive rested before the document was opened, or
   the volume's mount is gone, `held` is `notNeeded` and the app's own read of the path fails, as for
   any file that is not there.
+- **A file dragged into another app's window** is not handed over by anything that could hold its
+  drive. The app the drag starts in holds it with `keepFor` from the start of the drag until a little
+  after the drop.
 - An eject goes through as without it: the hold lets go when the disk begins to be ejected, and takes
   the volume again if the eject ends `busy`. It also lets go at a word about rest that is newer than
   this client.

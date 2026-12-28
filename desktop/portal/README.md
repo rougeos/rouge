@@ -106,9 +106,20 @@ The disk service (`rouge-disks`) closes a volume that nobody uses, so that the d
 
 **Nothing rests without this program's word** (`MayRest` on the disk service's socket). It is said for a `soon`, with the number of the file that says it, after the document portal has answered anew and while nothing is held on the volume; and once more when the last hold on a volume ends, so that the service tries again soon. So a volume with only a grant the net catches stays open when this program is not running, is stuck or late, or cannot tell which apps run or what they were given.
 
-It does not cover an app of ours that shows a document and holds no handle on it (T2325): the service's rest stays off until that is answered.
+An app of ours that shows a document and holds no handle on it says so to Kit (`disks.keepFor`, `kit/packages/system/README.md`).
+
+An app of another maker that opens a file through the desktop has that file itself, so its volume is held by that app already.
 
 **Which apps run** (`disks/running.rs`): those with processes in a scope `app-flatpak-ID-N.scope` under the person's `app.slice`, window or not, and those that Flatpak lists in `$XDG_RUNTIME_DIR/.flatpak` with a process that has not ended. The end of either is told by the kernel; nothing is polled.
+
+### A file on its way to an app
+
+Between a press on "Open with" and the app's having the file, nothing may use the drive. So Kit, before it hands a file over, asks for a hold on the socket `$XDG_RUNTIME_DIR/rouge-portal/hold`, and our file dialog holds before it answers.
+
+- **Who may ask:** the person's own programs outside a sandbox (`rouge-peer`). An app in a sandbox cannot reach the socket.
+- **The words:** one line `{"app":"ID","uris":[…]}`, answered `{"paths":[…]}` with `held`, `closed` (on a volume that is not open any more) or `other` for each. A line `{"handed":["UNIT",…]}` then passes the hold to the app; a connection that ends without it lets go.
+- **How long:** while the caller is connected, at most 60 s if it says nothing; after `handed`, while a unit that was asked to start the app has processes, and 60 s more, or until the app is seen running, from when it is the app's by the rule above. An app outside Flatpak is never seen: its hold ends with those limits.
+- **A chosen volume that closed before the dialog answered** is opened again (`Open`), the files are found by their place in it, and the answer has their new addresses. Where that fails, the dialog ends without a choice.
 
 **For the desktop**, which finds this program as the user of the drive: `$XDG_RUNTIME_DIR/rouge-portal/holds.json`, only the person's to read and out of a sandbox's reach, replaced whole: `{"version":1,"written":N,"holds":[{"volume":"...","apps":["..."]}]}`. `written` is the number of the disks' file that was read last.
 
