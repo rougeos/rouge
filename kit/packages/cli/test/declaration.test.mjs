@@ -71,6 +71,9 @@ test("the declaration is read and checked", () => {
   assert.equal(withApp(locks, readDeclaration).locksScreen, true);
   assert.throws(() => withApp({ ...locks, readsShellFeed: false }, readDeclaration), /needs kit.readsShellFeed/);
   assert.throws(() => withApp({ ...locks, locksScreen: "yes" }, readDeclaration), /locksScreen must/);
+  const ends = { hasWindow: false, readsShellFeed: true, ordersSessionEnd: true };
+  assert.equal(withApp(ends, readDeclaration).ordersSessionEnd, true);
+  assert.throws(() => withApp({ ...ends, readsShellFeed: false }, readDeclaration), /ordersSessionEnd is said/);
   // The launcher's panel, told on that feed what became of it (T972).
   const launcher = { id: "com.rougeos.Shell", hasWindow: false, readsShellFeed: true, launcherSurface: "launcher" };
   assert.equal(withApp(launcher, readDeclaration).launcherSurface, "launcher");

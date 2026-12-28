@@ -59,6 +59,13 @@
 //   `{"switcher":"drawn","n":7}` once its picture of that is with the compositor, and
 //   `{"switcher":"choose","n":7,"at":2}` for a press on an app.
 //
+// - For the piece that may order an end (`ordersSessionEnd`, `ends = yes`; T933), the state line
+//   also says `"canEnd":true`, and while an order stands `"ending":{"left":[{"id":"…","answers":true}]}`
+//   (`program` for what is no app's): what is still open of what was asked to close. The program
+//   says `{"end":"begins"}` with a press of the person's, `{"end":"later"}` to keep that press for a
+//   `begins` that comes once work has finished, and `{"end":"back"}`. `{"end":"refused"}` is a line
+//   of its own: the order was not taken.
+//
 // A field not known here is ignored, never an error: later versions add to the lines.
 //
 // The app id of a sandboxed app is its sandbox's (T2065). What else the feed says of a window (its
@@ -119,6 +126,19 @@ export interface Awake {
   readonly apps: readonly AwakeApp[];
   /** When the person's own hour ends, in milliseconds since 1970; undefined while none runs. */
   readonly until: number | undefined;
+}
+
+/** An app, or a program that is none, with a window still open before an end. */
+export interface EndingApp {
+  /** Its app's id; undefined for a program that is no app. */
+  readonly id: string | undefined;
+  readonly isResponding: boolean;
+}
+
+/** Whether an end's closing can be ordered, and what is left while an order stands. */
+export interface Ending {
+  readonly canEnd: boolean;
+  readonly left: readonly EndingApp[] | undefined;
 }
 
 /** The desktop's end edge: how far in it is (0: not), how many asks for it are over, and what gave
@@ -194,6 +214,9 @@ let awake: Awake | undefined;
 const questionListeners = new Set<(feed: QuestionFeed | undefined) => void>();
 let question: QuestionFeed | undefined;
 let focus: FocusedApp | undefined;
+const endingListeners = new Set<(ending: Ending) => void>();
+const endRefusedListeners = new Set<() => void>();
+let ending: Ending = { canEnd: false, left: undefined };
 let capsLock: boolean | undefined;
 let launcher: LauncherState | undefined;
 let launcherOpenings: number | undefined;
@@ -258,6 +281,28 @@ function publishAppsOffered(offer: readonly string[]): void {
   }
   appsOffered = offer;
   offerListeners.forEach((listener) => listener(offer));
+}
+
+function publishEnding(next: Ending): void {
+  if (JSON.stringify(next) === JSON.stringify(ending)) {
+    return;
+  }
+  ending = next;
+  endingListeners.forEach((listener) => listener(next));
+}
+
+/** What a state line says of an end. */
+function endingOf(canEnd: unknown, value: unknown): Ending {
+  const left = value !== null && typeof value === "object" ? (value as { left?: unknown }).left : undefined;
+  return {
+    canEnd: canEnd === true,
+    left: Array.isArray(left)
+      ? left.flatMap((app: unknown) => {
+          const { id, program, answers } = (app !== null && typeof app === "object" ? app : {}) as { id?: unknown; program?: unknown; answers?: unknown };
+          return typeof id === "string" || typeof program === "number" ? [{ id: typeof id === "string" ? id : undefined, isResponding: answers !== false }] : [];
+        })
+      : undefined,
+  };
 }
 
 function publishCanLock(value: boolean): void {
@@ -412,6 +457,7 @@ function openFeed(): void {
     if ("focus" in message) {
       publishLocked(message.locked === true);
       publishCanLock(message.canLock === true);
+      publishEnding(endingOf(message.canEnd, message.ending));
       publishFocus(focusOf(message.focus));
       publishAwake(awakeOf(message.awake, message.awakeUntil));
     }
@@ -422,6 +468,9 @@ function openFeed(): void {
       const key = message.key as SystemKey;
       const isRepeat = message.repeat === true;
       keyListeners.forEach((listener) => listener(key, isRepeat));
+    }
+    if (message.end === "refused") {
+      endRefusedListeners.forEach((listener) => listener());
     }
     if ("switcher" in message) {
       publishSwitcher(switcherOf(message.switcher));
@@ -465,6 +514,7 @@ function openFeed(): void {
     publishAwake(undefined);
     publishAppsToStart([]);
     publishCanLock(false);
+    publishEnding({ canEnd: false, left: undefined });
     publishSwitcher(undefined);
     publishQuestion(undefined);
   });
@@ -631,6 +681,37 @@ export function watchCanLock(listener: (canLock: boolean) => void): { readonly n
   openFeed();
   canLockListeners.add(listener);
   return { now: shellFeed() === undefined ? false : canLock, stop: () => canLockListeners.delete(listener) };
+}
+
+/** Whether an end can be ordered and what is left of an order, and each change; returns the way
+ *  to stop. */
+export function watchEnding(listener: (ending: Ending) => void): { readonly now: Ending; readonly stop: () => void } {
+  openFeed();
+  endingListeners.add(listener);
+  return { now: ending, stop: () => endingListeners.delete(listener) };
+}
+
+/** Each order of an end that was not taken; returns the way to stop. */
+export function watchEndRefused(listener: () => void): () => void {
+  openFeed();
+  endRefusedListeners.add(listener);
+  return () => endRefusedListeners.delete(listener);
+}
+
+/** `begins` and `later` need a press of the person's on this program; `back` takes the order back.
+ *  Says whether the line was sent. */
+export function orderEnd(word: "begins" | "later" | "back"): boolean {
+  const fd = shellFeed();
+  if (fd === undefined || !ending.canEnd) {
+    return false;
+  }
+  try {
+    writeSync(fd, `${JSON.stringify({ end: word })}\n`);
+    return true;
+  } catch (e) {
+    log(`[shell-feed] the end could not be ordered: ${(e as Error).message}`);
+    return false;
+  }
 }
 
 /** Orders the screen locked, for a press of the person's on this program's menu (the compositor takes

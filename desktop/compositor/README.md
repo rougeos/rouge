@@ -776,6 +776,14 @@ shares no build with the renderer.
     - `questions` (optional, needs `feed = yes`): the namespace of the layer surface of the piece's that
       shows the system's questions, on its feed (`src/questions.rs`, T1734); written as `launcher`, and a
       name of its own. One piece has it, as with the launcher.
+    - `ends` (optional, `yes` or `no`, default `no`; needs `feed = yes`): the piece may order on its
+      feed, with a press on it, that the other windows be asked to close before a session ends
+      (`{"end":"begins"}`, `{"end":"back"}`; `src/closing.rs`). `{"end":"later"}` takes the press
+      for a `begins` that comes once work has finished. A refused order is answered
+      `{"end":"refused"}`, and the state line says `"canEnd":true`. While the order stands the record of
+      what is open does not change or expire, apps that have named no window are sent close (not a
+      dialog, nor the window it holds), and the feed says what is left. The lock, or the piece's
+      feed going, takes the order back. One piece has it, the first that asks.
     - `menu` (optional): the namespace of the layer surface of the piece's that is the menu bar,
       written as `launcher` and not the same name. Control-Escape gives that surface the keyboard,
       then the key, so that the bar opens its menu with a popup of its own (`src/menu_key.rs`). If no

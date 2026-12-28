@@ -25,6 +25,9 @@
 // - `locksScreen`: with `readsShellFeed`, true for the one piece whose menu locks the screen
 //   (T1516; docs/shell-surfaces.md, "The compositor's feed"): `kit-react shell-piece` writes
 //   `may_lock = yes`. Only the menu bar.
+// - `ordersSessionEnd`: with `readsShellFeed`, true for the one piece that asks the other windows
+//   to close before a sign-out, a restart or a shutdown (T933; docs/shell-surfaces.md, "The
+//   compositor's feed"): `kit-react shell-piece` writes `ends = yes`. Only the menu bar.
 // - `drawsLock`: with `hasWindow: false`, true for the one piece that draws the locked screen
 //   (T2218; docs/shell-surfaces.md, "The locked screen"): `kit-react shell-piece` writes
 //   `lock = yes`, and the compositor hands it a line of its own. It has no feed.
@@ -114,7 +117,7 @@ export const APP_ID_NAMESPACE = "com.rougeos";
 
 /** Every field of the declaration. A package and an app's files in the image refuse any other
  *  (refuseUnknownFields): a new field is added here and in readDeclaration. */
-export const DECLARED_FIELDS = ["id", "name", "summary", "description", "icon", "hasWindow", "hasSurfaces", "readsShellFeed", "takesSystemKeys", "locksScreen", "drawsLock", "restoresApps", "showsAwakeApps", "launcherSurface", "areaSurface", "questionSurface", "menuSurface", "switcherSurface", "minSize", "size", "titleBar", "isListedInCanvas", "languages", "runsWithoutWindow", "endsWhenHung", "actions", "opens", "opensWithin", "links", "opensReadOnly", "helper", "permissions"];
+export const DECLARED_FIELDS = ["id", "name", "summary", "description", "icon", "hasWindow", "hasSurfaces", "readsShellFeed", "takesSystemKeys", "locksScreen", "ordersSessionEnd", "drawsLock", "restoresApps", "showsAwakeApps", "launcherSurface", "areaSurface", "questionSurface", "menuSurface", "switcherSurface", "minSize", "size", "titleBar", "isListedInCanvas", "languages", "runsWithoutWindow", "endsWhenHung", "actions", "opens", "opensWithin", "links", "opensReadOnly", "helper", "permissions"];
 
 /** The words of kit.permissions (D450), in the order a package writes them. */
 export const PERMISSIONS = ["microphone", "camera", "files", "notifications", "location"];
@@ -257,6 +260,8 @@ export function readDeclaration(dir = process.cwd()) {
   if (kit.takesSystemKeys === true && kit.readsShellFeed !== true) throw new Error(`${file}: kit.takesSystemKeys comes on the compositor's feed, so it needs kit.readsShellFeed`);
   if (kit.locksScreen !== undefined && typeof kit.locksScreen !== "boolean") throw new Error(`${file}: kit.locksScreen must be true or false`);
   if (kit.locksScreen === true && kit.readsShellFeed !== true) throw new Error(`${file}: kit.locksScreen is asked for on the compositor's feed, so it needs kit.readsShellFeed`);
+  if (kit.ordersSessionEnd !== undefined && typeof kit.ordersSessionEnd !== "boolean") throw new Error(`${file}: kit.ordersSessionEnd must be true or false`);
+  if (kit.ordersSessionEnd === true && kit.readsShellFeed !== true) throw new Error(`${file}: kit.ordersSessionEnd is said on the compositor's feed, so it needs kit.readsShellFeed`);
   if (kit.drawsLock !== undefined && typeof kit.drawsLock !== "boolean") throw new Error(`${file}: kit.drawsLock must be true or false`);
   if (kit.drawsLock === true && kit.hasWindow !== false) throw new Error(`${file}: kit.drawsLock is only for a piece of the desktop (kit.hasWindow false)`);
   if (kit.drawsLock === true && kit.readsShellFeed === true) throw new Error(`${file}: kit.drawsLock: the piece that draws the locked screen is told nothing else, so it has no kit.readsShellFeed`);
@@ -379,6 +384,7 @@ export function readDeclaration(dir = process.cwd()) {
     readsShellFeed: kit.readsShellFeed ?? false, takesSystemKeys: kit.takesSystemKeys ?? false, runsWithoutWindow: kit.runsWithoutWindow ?? false,
     ...(kit.endsWhenHung ? { endsWhenHung: true } : {}),
     ...(kit.locksScreen ? { locksScreen: true } : {}),
+    ...(kit.ordersSessionEnd ? { ordersSessionEnd: true } : {}),
     ...(kit.drawsLock ? { drawsLock: true } : {}),
     ...(kit.restoresApps ? { restoresApps: true } : {}),
     ...(kit.showsAwakeApps ? { showsAwakeApps: true } : {}),

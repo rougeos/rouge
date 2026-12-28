@@ -293,7 +293,7 @@
       "source": "Try Again",
       "where": [
         "src/sessionQuestionDialog.tsx:48",
-        "src/sessionQuestionDialog.tsx:144"
+        "src/sessionQuestionDialog.tsx:169"
       ],
       "state": "draft",
       "translation": "Tentar novamente"
@@ -424,6 +424,29 @@
         "other": "Encerrar mesmo assim"
       }
     },
+    "gfatagLc": {
+      "source": {
+        "match": [
+          "end"
+        ],
+        "restart": "Cannot Restart Yet",
+        "shutDown": "Cannot Shut Down Yet",
+        "other": "You Cannot Be Signed Out Yet"
+      },
+      "where": [
+        "src/sessionQuestionDialog.tsx:103",
+        "src/sessionQuestionDialog.tsx:144"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "end"
+        ],
+        "restart": "Ainda não é possível reiniciar",
+        "shutDown": "Ainda não é possível desligar",
+        "other": "Ainda não é possível encerrar a sessão"
+      }
+    },
     "FkTcdtS6": {
       "source": {
         "match": [
@@ -433,7 +456,8 @@
         "other": "{$names} are signed in."
       },
       "where": [
-        "src/sessionQuestionDialog.tsx:102"
+        "src/sessionQuestionDialog.tsx:104",
+        "src/sessionQuestionDialog.tsx:115"
       ],
       "state": "draft",
       "translation": {
@@ -454,7 +478,7 @@
         "other": "A restart needs an administrator’s password."
       },
       "where": [
-        "src/sessionQuestionDialog.tsx:103"
+        "src/sessionQuestionDialog.tsx:116"
       ],
       "state": "draft",
       "translation": {
@@ -474,7 +498,7 @@
         "other": "The computer restarts once the windows are closed."
       },
       "where": [
-        "src/sessionQuestionDialog.tsx:107"
+        "src/sessionQuestionDialog.tsx:120"
       ],
       "state": "draft",
       "translation": {
@@ -488,7 +512,7 @@
     "OgI3cvQv": {
       "source": "{$signedIn} {$needed} {$then}",
       "where": [
-        "src/sessionQuestionDialog.tsx:112"
+        "src/sessionQuestionDialog.tsx:125"
       ],
       "state": "draft",
       "translation": "{$signedIn} {$needed} {$then}"
@@ -502,7 +526,7 @@
         "other": "Restart"
       },
       "where": [
-        "src/sessionQuestionDialog.tsx:113"
+        "src/sessionQuestionDialog.tsx:126"
       ],
       "state": "draft",
       "translation": {
@@ -516,7 +540,7 @@
     "FaptqtOC": {
       "source": "Administrator",
       "where": [
-        "src/sessionQuestionDialog.tsx:119"
+        "src/sessionQuestionDialog.tsx:132"
       ],
       "state": "draft",
       "translation": "Administrador"
@@ -524,38 +548,16 @@
     "8ZsakTZc": {
       "source": "Password",
       "where": [
-        "src/sessionQuestionDialog.tsx:123",
-        "src/sessionQuestionDialog.tsx:123"
+        "src/sessionQuestionDialog.tsx:136",
+        "src/sessionQuestionDialog.tsx:136"
       ],
       "state": "draft",
       "translation": "Senha"
     },
-    "gfatagLc": {
-      "source": {
-        "match": [
-          "end"
-        ],
-        "restart": "Cannot Restart Yet",
-        "shutDown": "Cannot Shut Down Yet",
-        "other": "You Cannot Be Signed Out Yet"
-      },
-      "where": [
-        "src/sessionQuestionDialog.tsx:131"
-      ],
-      "state": "draft",
-      "translation": {
-        "match": [
-          "end"
-        ],
-        "restart": "Ainda não é possível reiniciar",
-        "shutDown": "Ainda não é possível desligar",
-        "other": "Ainda não é possível encerrar a sessão"
-      }
-    },
     "b1EvaDyh": {
       "source": "The system has to finish something first.",
       "where": [
-        "src/sessionQuestionDialog.tsx:134"
+        "src/sessionQuestionDialog.tsx:147"
       ],
       "state": "draft",
       "translation": "O sistema precisa terminar algo antes."
@@ -570,7 +572,7 @@
         "other": "You Could Not Be Signed Out"
       },
       "where": [
-        "src/sessionQuestionDialog.tsx:136"
+        "src/sessionQuestionDialog.tsx:149"
       ],
       "state": "draft",
       "translation": {
@@ -582,13 +584,37 @@
         "other": "Não foi possível encerrar a sessão"
       }
     },
-    "qxONp0Mn": {
-      "source": "Nothing has been closed.",
+    "ZGlxzOEy": {
+      "source": {
+        "match": [
+          "closedFor"
+        ],
+        "restart": "The restart was not done.",
+        "shutDown": "The shutdown was not done.",
+        "signOut": "You have not been signed out.",
+        "other": "Nothing has been closed."
+      },
       "where": [
-        "src/sessionQuestionDialog.tsx:138"
+        "src/sessionQuestionDialog.tsx:152"
       ],
       "state": "draft",
-      "translation": "Nada foi fechado."
+      "translation": {
+        "match": [
+          "closedFor"
+        ],
+        "restart": "O computador não foi reiniciado.",
+        "shutDown": "O computador não foi desligado.",
+        "signOut": "Sua sessão não foi encerrada.",
+        "other": "Nada foi fechado."
+      }
+    },
+    "a05hFz9V": {
+      "source": "{$appName} was not finished. {$notDone}",
+      "where": [
+        "src/sessionQuestionDialog.tsx:160"
+      ],
+      "state": "draft",
+      "translation": "{$appName} não terminou. {$notDone}"
     },
     "DA8GpY1-": {
       "source": {
@@ -600,7 +626,7 @@
         "other": "Sign Out is waiting for {$appName}"
       },
       "where": [
-        "src/sessionWaitingItem.tsx:57"
+        "src/sessionWaitingItem.tsx:59"
       ],
       "state": "draft",
       "translation": {
@@ -612,11 +638,33 @@
         "other": "O encerramento está esperando {$appName}"
       }
     },
+    "lQPpAW2L": {
+      "source": {
+        "match": [
+          "end"
+        ],
+        "restart": "Restart is waiting for a program",
+        "shutDown": "Shut Down is waiting for a program",
+        "other": "Sign Out is waiting for a program"
+      },
+      "where": [
+        "src/sessionWaitingItem.tsx:60"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "end"
+        ],
+        "restart": "Reiniciar está aguardando um programa",
+        "shutDown": "Desligar está aguardando um programa",
+        "other": "Encerrar a sessão está aguardando um programa"
+      }
+    },
     "dEgA5A3C": {
       "source": "Cancel",
       "where": [
-        "src/sessionWaitingItem.tsx:62",
-        "src/sessionWaitingItem.tsx:64"
+        "src/sessionWaitingItem.tsx:65",
+        "src/sessionWaitingItem.tsx:67"
       ],
       "state": "draft",
       "translation": "Cancelar"
