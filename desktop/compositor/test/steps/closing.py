@@ -59,9 +59,10 @@ def step(hc, renderer, target, work):
         plain, asking, deaf, named = window(), window(), window(), hc.Probe(target, cenv)
         probes.append(named)
         r = asking("d open dlg 120 80 cc2222 over=main")
-        named("s get s1 - 0")
+        named("s get s1 - 1")
         r2 = named("s open w 200 150 228844 name=a in=s1")
         time.sleep(0.5)
+        say(len(hc.ask(ctl, {"cmd": "windows"})["windows"]) == 5, f"four apps have a window open, one a dialog too: {r}; {r2}")
         say(ending() is None, f"no end ordered, nothing about one on the feed: {ending()}; {r} {r2}")
 
         order("begins")

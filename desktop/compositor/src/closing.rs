@@ -42,6 +42,8 @@ pub struct Closing {
     generation: u64,
     /// The end was not under way before: taking the order back takes it back.
     began: bool,
+    /// The apps that are asked: whatever window of theirs is open counts as left.
+    apps: HashSet<ClientId>,
     /// The windows that were open and are to close, and whether each was asked yet.
     asked: Vec<(Window, bool)>,
     /// The dialogs that were brought forward.
@@ -66,7 +68,8 @@ impl Comp {
         for (w, _) in &asked {
             self.ping_window(w);
         }
-        self.closing = Some(Closing { piece: i, generation, began, asked, shown: Vec::new(), left: serde_json::Value::Null });
+        let apps = asked.iter().filter_map(|(w, _)| client_id(w)).collect();
+        self.closing = Some(Closing { piece: i, generation, began, apps, asked, shown: Vec::new(), left: serde_json::Value::Null });
         self.closing_follow();
     }
 
@@ -112,10 +115,9 @@ impl Comp {
         for d in bring {
             self.focus_window(&d);
         }
-        let apps: HashSet<ClientId> = closing.asked.iter().filter_map(|(w, _)| client_id(w)).collect();
         let who = self.apps_who();
         let mut left: Vec<(Which, bool)> = Vec::new();
-        for client in open.iter().filter_map(client_id).filter(|c| apps.contains(c)) {
+        for client in open.iter().filter_map(client_id).filter(|c| closing.apps.contains(c)) {
             let Some(which) = who.get(&client) else { continue };
             let answers = !self.client_stuck(&client);
             match left.iter_mut().find(|(w, _)| w == which) {
