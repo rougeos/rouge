@@ -103,7 +103,7 @@ def step(hc, renderer, target, work):
             env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_SHORTCUT_KEY_FOLDER": self.folder,
                    "ROUGE_COMPOSITOR_TEST_PICTURE_HELPER": helper, **(env or {})}
             self.comp, self.ctl, self.cenv, self.out = hc.start(
-                renderer, target, rt, f"wayland-{name}", env, ("--no-shell-folders", *args), plain=False)
+                renderer, target, rt, f"wayland-{name}", env, ("--no-shell-folders", *args), plain=False, corners=False)
 
         def __enter__(self):
             return self
@@ -239,32 +239,34 @@ def step(hc, renderer, target, work):
             d.do("test_screen_remove", output=tall)
             say(d.until(lambda w: w["pictures"] == [[W, H]], 2), f"the screen gone, so is its picture: {d.wall()['pictures']}")
 
-            # 3. A material's blur is of the picture behind it.
+            # 3. A material's blur is of the picture behind it. (By the blue, which is the same all over
+            # a picture: a blur also makes colors stronger. The window is a quarter black over it.)
+            d.choose(230)
+            d.until(lambda w: w["loads"] == 5)
             pr = hc.Probe(target, d.cenv)
             try:
-                pr("toplevel 500 400 00000000")
+                pr("toplevel 500 400 40000000")
                 win = hc.wait_for(lambda: hc.window(d.ctl))
                 pr("material win rects 0 0 500 400 0")
                 pr("material win commit")
-                at = (win["x"] + 250, win["y"] + 100)
-                inside = lambda blue: (*picture(blue)(*at, W, H)[:2], blue)
-                seen = lambda: hc.pixel(d.rows()[2], *at)
-                time.sleep(0.5)
+                seen = lambda: hc.pixel(d.rows()[2], win["x"] + 250, win["y"] + 100)
+                ok = hc.wait_for(lambda: seen()[2] > 150, 3)
                 blurs, got = d.do("material")["stats"]["blurs"], seen()
-                say(blurs > 0 and hc.close(got, inside(140), 12), f"a material in a window blurs it: {got} for {inside(140)}, {blurs} blurs")
-                d.choose(230)
-                d.until(lambda w: w["loads"] == 5)
-                ok = hc.wait_for(lambda: hc.close(seen(), inside(230), 12), 3)
-                say(ok and d.do("material")["stats"]["blurs"] > blurs, f"and blurs the next one after a change: {seen()} for {inside(230)}")
+                say(ok and blurs > 0, f"a material in a window blurs it: blue of 230 is seen as {got}, {blurs} blurs")
+                d.choose(20)
+                d.until(lambda w: w["loads"] == 6)
+                ok = hc.wait_for(lambda: seen()[2] < 40, 3)
+                say(ok and d.do("material")["stats"]["blurs"] > blurs, f"and blurs the next one after a change: blue of 20 is seen as {seen()}")
             finally:
                 pr.close()
+            hc.wait_for(lambda: not hc.ask(d.ctl, {"cmd": "leaving"})["leaving"]["windows"], 3)
 
             # 4. Another scale keeps it the exact way.
             asked = len(d.notes())
             d.do("set_scale", scale=2)
             park(d, 2)
             time.sleep(0.4)
-            e = off(d, picture(230))
+            e = off(d, picture(20))
             say(e[0] <= 1.6 and len(d.notes()) == asked, f"another scale the exact way keeps the picture: {e}, {len(d.notes()) - asked} asked")
 
     # 5. A change, looked at while the renderer is given the parts, on a screen of eight.
@@ -320,6 +322,22 @@ def step(hc, renderer, target, work):
                 f"a change makes no frame late: the longest wait {max(changed, default=0):.1f} ms of {len(changed)}, {max(still, default=0):.1f} ms before")
         finally:
             pr.close()
+
+    # A 4K screen's picture is 33 MB: what was held for a change is let go of after it.
+    with Desk("memory", args=("--size", "3840x2160"), first={"blue": 40}) as d:
+        def held():
+            with open(f"/proc/{d.comp.pid}/status") as f:
+                return int(next(l for l in f if l.startswith("RssAnon:")).split()[1]) / 1024
+        d.until(lambda w: w["loads"] == 1)
+        time.sleep(0.5)
+        sizes = [held()]
+        for n in range(4):
+            d.choose(60 + 40 * n)
+            d.until(lambda w: w["loads"] == 2 + n)
+            time.sleep(0.3)
+            sizes.append(held())
+        print(f"MEASURE {renderer}: the compositor's own memory with a picture of 3840x2160, then after each of four changes: {[round(m) for m in sizes]} MB (T1528)", flush=True)
+        say(d.wall()["loads"] == 5 and max(sizes[1:]) - sizes[0] < 16, f"changes leave no memory behind: {[round(m) for m in sizes]} MB")
 
     # 6. What cannot be shown: the gradient, said once, asked for once.
     with Desk("failures", first={"blue": 40}) as d:
