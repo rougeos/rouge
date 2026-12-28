@@ -1034,6 +1034,9 @@ impl Comp {
         if dock {
             self.dock_look();
         }
+        if memory {
+            self.memory_came();
+        }
         let queue = Queue::new(self.feed_line(kind));
         let levels = self.lock.is_shut();
         let conn = Conn { stream, queue, watch: None, generation, keys, awake, launcher, restores, app_menus, may_lock, area, apps, ends, switcher, words, dock, questions, memory, is_heard: false, heard: Vec::new(), is_current: false, unread_since: None, levels };
@@ -1235,6 +1238,9 @@ impl Comp {
         self.feed_unheard(i);
         if c.dock {
             self.dock_forget();
+        }
+        if c.memory {
+            self.memory_rests();
         }
         // (The panel went with it, the dock, and what lies beside the desktop's area: a word on
         // those is of no use now.)

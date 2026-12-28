@@ -273,6 +273,11 @@ impl ShellProc {
         Self { zones: d.zones, launcher: d.launcher, switcher: d.switcher, words: d.words, dock: d.dock, area: d.area, questions: d.questions, banners: d.banners, memory: d.memory, menu: d.menu, may_end: d.ends, apps: d.apps, restores: d.restores, app_menus: d.app_menus, may_lock: d.may_lock, lock: d.lock, shows: d.shows && !d.lock, ..Self::with(name, Launch::Argv(d.argv), d.reserves, d.feed, d.keys, d.awake) }
     }
 
+    /// For how long it has run; none while it does not.
+    pub fn ran(&self) -> Option<Duration> {
+        self.started.map(|t| t.elapsed())
+    }
+
     /// Its process runs now (not between two starts, not stopped).
     pub fn is_running(&self) -> bool {
         self.child.is_some()
