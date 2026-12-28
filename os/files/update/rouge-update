@@ -3852,12 +3852,25 @@ def self_test_failed_counter(check):
             with open(os.path.join(vars_, f"{SELECTED}-{LOADER_GUID}"), "wb") as f:
                 f.write(b"\x07\0\0\0" + (name + "\0").encode("utf-16-le"))
 
-        def counted_by_loader(yes):
+        def counted_by_loader(name):
             path = os.path.join(vars_, f"LoaderBootCountPath-{LOADER_GUID}")
-            if yes:
-                open(path, "w").close()
+            if name:
+                with open(path, "wb") as f:
+                    f.write(b"\x07\0\0\0" + (f"\\loader\\entries\\{name}\0").encode("utf-16-le"))
             elif os.path.exists(path):
                 os.unlink(path)
+
+        # The partition this start came from, and the kernel's list of them.
+        uuid, block = "1a2b3c4d-1111-4222-8333-0123456789ab", os.path.join(d, "block")
+        with open(os.path.join(vars_, f"LoaderDevicePartUUID-{LOADER_GUID}"), "wb") as f:
+            f.write(b"\x07\0\0\0" + (uuid.upper() + "\0").encode("utf-16-le"))
+
+        def disks(*ids):
+            shutil.rmtree(block, ignore_errors=True)
+            for i, x in enumerate(("another", *ids)):
+                os.makedirs(os.path.join(block, f"sd{i}1"))
+                with open(os.path.join(block, f"sd{i}1", "uevent"), "w") as f:
+                    f.write(f"MAJOR=8\nDEVNAME=sd{i}1\nDEVTYPE=partition\nPARTN=1\nPARTUUID={x}\n")
 
         def run(*names, esp=d, efivars=vars_, where=None, unit=""):
             for n in os.listdir(entries):
@@ -3866,25 +3879,52 @@ def self_test_failed_counter(check):
                 with open(os.path.join(entries, n), "w") as f:
                     f.write("title x\nversion 1.20261224.2900\nsort-key bootc-x-0\n")
             env = dict(os.environ, ROUGE_TEST_EFIVARS=efivars, ROUGE_TEST_ESP=esp, ROUGE_TEST_WAIT="0",
-                       ROUGE_TEST_CONSOLE="/dev/null", ROUGE_TEST_POWEROFF=f"touch {off}",
+                       ROUGE_TEST_BLOCK=block, ROUGE_TEST_CONSOLE="/dev/null", ROUGE_TEST_POWEROFF=f"touch {off}",
                        ROUGE_FAILED_WHERE=where or "", ROUGE_FAILED_UNIT=unit)
             subprocess.run(["/bin/sh", "-c", '. "$1"', "sh", script], env=env, stdout=subprocess.DEVNULL,
                            stderr=subprocess.DEVNULL, check=False)
             return sorted(os.listdir(entries))
 
+        def forget():
+            for path in (off, os.path.join(vars_, f"{RETRIES}-{ROUGE_GUID}"),
+                         os.path.join(vars_, f"LoaderEntryOneShot-{LOADER_GUID}")):
+                with contextlib.suppress(FileNotFoundError):
+                    os.unlink(path)
+
+        disks(uuid)
         selected("bootc_x-1.conf")
         check("initrd: a good version is counted, one try of three used",
               lambda: run("bootc_x-1.conf", "bootc_x-0.conf") == ["bootc_x-0.conf", "bootc_x-1+2-1.conf"]
               and rouge_var(FAILED, vars_) == "D 1.20261224.2900" and rouge_var(RETRIES, vars_) is None)
-        counted_by_loader(True)
-        check("initrd: a start the loader counted is left as it is",
-              lambda: run("bootc_x-1+1-2.conf") == ["bootc_x-1+1-2.conf"] and rouge_var(RETRIES, vars_) is None)
-        counted_by_loader(False)
-        check("initrd: a person's start of a version without tries is counted already",
-              lambda: run("bootc_x-1+0-3.conf") == ["bootc_x-1+0-3.conf"] and rouge_var(RETRIES, vars_) is None)
+        for name in "bootc_x-1+1-2.conf", "bootc_x-1+0-3.conf":
+            counted_by_loader(name)
+            check(f"initrd: a start the loader counted is left as it is ({name})",
+                  lambda: run(name) == [name] and rouge_var(RETRIES, vars_) is None)
+        # The loader moves the counter of a version without tries as well.
+        for i, name in enumerate(("bootc_x-1+0-4.conf", "bootc_x-1+0-5.conf", "bootc_x-1+0-6.conf", "bootc_x-1+0-10.conf")):
+            counted_by_loader(name)
+            check(f"initrd: a version without tries is counted in the variable, start {i + 1}: "
+                  + ("a restart", "a restart", "the screen", "off")[i],
+                  lambda: run(name) == [name] and rouge_var(RETRIES, vars_) == str(i + 1)
+                  and (efivar("LoaderEntryOneShot", vars_) == SCREEN_ENTRY) is (i >= 2) and os.path.exists(off) is (i == 3))
+        forget()
+        counted_by_loader(None)
         check("initrd: a counter the loader could not move is counted in the variable",
               lambda: run("bootc_x-1+2-1.conf") == ["bootc_x-1+2-1.conf"] and rouge_var(RETRIES, vars_) == "1")
-        os.unlink(os.path.join(vars_, f"{RETRIES}-{ROUGE_GUID}"))
+        forget()
+        for what, ids in (("a copy of the disk, with the same ids", (uuid, uuid)), ("no partition with its id", ())):
+            disks(*ids)
+            check(f"initrd: {what}: nothing is renamed, and the variable counts",
+                  lambda: run("bootc_x-1.conf") == ["bootc_x-1.conf"] and rouge_var(RETRIES, vars_) == "1")
+            counted_by_loader("bootc_x-1+2-1.conf")
+            check("  and a start the loader counted is not counted there too",
+                  lambda: run("bootc_x-1+2-1.conf") == ["bootc_x-1+2-1.conf"] and rouge_var(RETRIES, vars_) == "1")
+            counted_by_loader("bootc_x-1+0-4.conf")
+            check("  but one without tries is",
+                  lambda: run("bootc_x-1+0-4.conf") == ["bootc_x-1+0-4.conf"] and rouge_var(RETRIES, vars_) == "2")
+            counted_by_loader(None)
+            forget()
+        disks(uuid)
         selected("bootc_x-1.conf")
         check("running system: the same, with the letter and the unit",
               lambda: run("bootc_x-1.conf", where="B", unit="home-a\\x2db.mount") == ["bootc_x-1+2-1.conf"]
