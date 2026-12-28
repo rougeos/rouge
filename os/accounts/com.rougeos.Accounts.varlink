@@ -11,7 +11,9 @@
 #
 # The file comes before the reply. When a call replies, the file says already
 # what the call did, or something newer. So show what the file says, never what
-# a reply said. The one exception is RemoveOwn, which replies as it begins.
+# a reply said. The one exception is RemoveOwn, which replies as it begins. Where
+# a file could not be written, the call ends in NotKnown, also if its change was
+# made.
 #
 # Who may call: a person's programs outside a sandbox; root and services may
 # not. The kernel says who calls. Anybody else, and a person who is no
@@ -136,9 +138,13 @@ type Account (
   # What is saved. Absent: the computer's holds. A new one holds at once.
   keyboard: ?Keyboard,
 
-  # Stage 4. What an administrator typed or was shown when they added this
-  # account, and it has not been replaced since: password, recovery_key. Absent:
-  # nothing. With password, ask the person for one of their own (SetPassword).
+  # Stage 4. What an administrator knows, each until it is replaced: password,
+  # recovery_key, which they typed or were shown when they added this account;
+  # unknown, where the computer cannot say it of one or both, as for an account
+  # that came back with its folder or was made before this was kept.
+  # Absent: nothing. Never take unknown for that, nor a word you do not know.
+  # With password, ask the person for one of their own (SetPassword). unknown goes
+  # once they have a new password and a new recovery key.
   known_to_administrator: ?[]string
 )
 
@@ -157,7 +163,8 @@ type Keyboard (
 
 # Stage 1. Only what is named changes. What is so already stays, and with
 # nothing else named the revision does too.
-# display_name: 1 to 256 characters, none a control character or a colon.
+# display_name: 1 to 256 characters, none a control character, a colon, a double
+# quote (") or a backslash.
 # language: "" for the computer's again.
 # more_languages: at most 8, [] for none. They come after a language of one's
 # own: without one, the refusal (value) names language, whichever was sent.
@@ -167,7 +174,8 @@ type Keyboard (
 # computer has them.
 method Change(revision: int, display_name: ?string, language: ?string, more_languages: ?[]string, formats: ?string, keyboard: ?Keyboard) -> (revision: int)
 
-# Stage 2. new_password: 1 to 256 bytes, and not of a recovery key's form.
+# Stage 2. new_password: 1 to 256 bytes, and not of a recovery key's form. Once
+# `password` was right, the same one again is Refused `value`, `new_password`.
 method SetPassword(revision: int, password: string, new_password: string) -> (revision: int)
 
 # Stage 2. Removes the account and everything in it. The reply comes when all
@@ -182,9 +190,10 @@ method NewRecoveryKey(revision: int, password: string) -> (recovery_key: string)
 # Stage 4. Second on the connection of an Add or a NewRecoveryKey: whoever is to
 # keep the key has it. The account is the new one, or the caller's own.
 # Everything is looked at once more: `changed` where something came between, and
-# `not_allowed` for who is no administrator any more (Add). The key opens nothing
-# then, so begin again. The service closes the connection after 30 minutes
-# without a Confirm, and nothing has changed.
+# `not_allowed` for who is no administrator any more (Add). After any Refused,
+# `busy` too, nothing waits any more and the key opens nothing: begin again. The
+# service closes the connection where the whole Confirm is not there within 30
+# minutes, and nothing has changed. It may leave out `parameters`.
 # One key at a time for each person: a second call for one is `busy`.
 method Confirm() -> (account: string, revision: int)
 
@@ -211,6 +220,9 @@ method SetAppDataChanges(account: string, revision: int, app_data_changes: bool)
 # The reply is the new person's recovery key, for the administrator to keep, once
 # (D464). There is no account until Confirm on the same connection, and there will
 # be none if that closes.
+# display_name is as in Change. One with a double quote or a backslash would need
+# a backslash in the call, which is BadRequest and does not say which field it
+# was: look at it before you send. Write no character as \u.
 method Add(password: string, name: string, display_name: string, first_password: string, administrator: bool) -> (recovery_key: string)
 
 # Stage 3. Another person's account and everything in it; the caller's own is
@@ -245,7 +257,7 @@ method SetAdministrator(password: string, account: string, revision: int, admini
 # seconds: with wrong and early.
 error Refused (reason: string, field: ?string, seconds: ?int)
 
-# It is not known whether it was done.
+# It is not known whether it was done, or it was and a file could not be written.
 error NotKnown ()
 
 # A call of a later stage. Nothing of it was read but its name.

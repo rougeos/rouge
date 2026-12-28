@@ -86,7 +86,7 @@ impl Said {
     /// The end of a change that was begun, for ops.log.
     pub fn logged(&self) -> Value {
         match self {
-            Said::Done(_) | Said::Begun | Said::Removed => json!({"ok": true}),
+            Said::Done(_) | Said::Begun | Said::Removed | Said::Confirmed(..) => json!({"ok": true}),
             Said::Refused(reason) => json!({"ok": false, "error": reason}),
             _ => json!({"ok": false, "error": "not known whether it was done"}),
         }
@@ -179,8 +179,8 @@ fn given<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<
     T::deserialize(d).map(Some)
 }
 
-fn valid_display_name(n: &String) -> bool {
-    !n.is_empty() && record::valid_real_name(n)
+fn valid_display_name(n: &str) -> bool {
+    !n.is_empty() && record::valid_new_real_name(n)
 }
 
 impl Change {
@@ -196,7 +196,7 @@ impl Change {
                 record::valid_layout(layout) && record::valid_variant(&k.variant) && parts(&k.variant) <= parts(layout)
             }
         };
-        if !self.display_name.as_ref().is_none_or(valid_display_name) {
+        if !self.display_name.as_deref().is_none_or(valid_display_name) {
             Some("display_name")
         } else if !self.language.as_ref().is_none_or(language) {
             Some("language")
@@ -350,7 +350,8 @@ fn is_confirm(message: &[u8]) -> bool {
     #[serde(deny_unknown_fields)]
     struct Nothing {}
     let call: serde_json::Result<Call<Nothing>> = serde_json::from_slice(message);
-    call.is_ok_and(|c| c.method.strip_prefix(INTERFACE) == Some(".Confirm") && c.parameters.is_some() && !c.more)
+    // It has no parameters, so they may be left out.
+    call.is_ok_and(|c| c.method.strip_prefix(INTERFACE) == Some(".Confirm") && !c.more)
 }
 
 /// The same for a call of an administrator's.
@@ -449,6 +450,7 @@ pub const NOT_ALLOWED: &str = "NotAllowed: no administrator, or not any more";
 pub const ITSELF: &str = "Itself: the account is the caller's own";
 const SIGNED_IN: &str = "SignedIn: its person is signed in, and the call said they were not";
 pub const TAKEN: &str = "Taken: another account has the name";
+const SAME: &str = "Same: the new password is the one before";
 
 /// The record of the account `name`, if it is still that of the user `uid` and
 /// as it was at `revision`.
@@ -624,18 +626,25 @@ pub fn removal_cut(area: &Area, before: &Record, was_closed: bool, left: &[Strin
 }
 
 /// The new password set, as `change` makes a change. `proven` is called once
-/// `password` was found right, before anything is written.
-pub fn set_password(ctx: &Ctx, uid: u32, name: &str, want: &mut SetPassword, proven: impl FnOnce()) -> Said {
+/// `password` was found right, and `begin` before anything is written.
+pub fn set_password(ctx: &Ctx, uid: u32, name: &str, want: &mut SetPassword, proven: impl FnOnce(), begin: impl FnOnce()) -> Said {
     let op = "set-password";
     let before = match as_seen(ctx.area, uid, name, want.revision) {
         Ok(r) if r.generation == REVISION_MAX => return not_begun(op, name, "there is no revision after this one"),
         Ok(r) => r,
         Err(e) => return not_begun(op, name, &e),
     };
+    let is_same = want.password.bytes() == want.new_password.bytes();
     let mut begun = false;
     let r = steps::passwd_proven(ctx, name, want.password.bytes(), want.new_password.bytes(), || {
-        begun = true;
         proven();
+        // It would count as one that nobody else knows.
+        if is_same {
+            return Err(SAME.into());
+        }
+        begun = true;
+        begin();
+        Ok(())
     });
     match r {
         Ok(()) => Said::Done(before.generation + 1),
@@ -652,16 +661,17 @@ fn has_another_key(before: &Record, after: &Record, kind: &str) -> bool {
 }
 
 /// The recovery key that its person has kept, set as `change` makes a change.
-pub fn set_recovery_key(ctx: &Ctx, new: &NewKey, begin: impl FnOnce()) -> Said {
+/// `before`: the account as it was when `new` was made.
+pub fn set_recovery_key(ctx: &Ctx, before: &Record, new: NewKey, begin: impl FnOnce()) -> Said {
     let op = "new-recovery-key";
-    let (before, name) = (&new.before, &new.before.user_name);
+    let name = &before.user_name;
     match ctx.area.read_record(name) {
         Ok(Some(r)) if r == *before => {}
         Ok(_) => return not_begun(op, name, CHANGED),
         Err(e) => return not_begun(op, name, &e),
     }
     let mut begun = false;
-    let r = steps::set_recovery_key(ctx, new, || {
+    let r = steps::set_recovery_key(ctx, before, new, || {
         begun = true;
         begin();
     });
@@ -715,6 +725,9 @@ pub fn not_begun(op: &str, name: &str, e: &str) -> Said {
     if e == TAKEN {
         return Said::Taken("name");
     }
+    if e == SAME {
+        return Said::Value("new_password");
+    }
     let reason = if e.starts_with("Busy") {
         "busy"
     } else if e == CHANGED || e == steps::GONE || e.ends_with(steps::NO_ACCOUNT) {
@@ -747,6 +760,15 @@ pub fn reply(s: &mut UnixStream, said: &Said) -> bool {
     write_message(s, said.message().as_bytes(), TIME).is_ok()
 }
 
+/// What the caller is told: a change is done once the files say so, and where
+/// one cannot be written it is not known to be.
+fn once_written(said: Said, are_written: impl Fn() -> bool) -> Said {
+    match said {
+        Said::Done(_) | Said::Removed | Said::Confirmed(..) if !are_written() => Said::NotKnown,
+        said => said,
+    }
+}
+
 /// What a call came to.
 enum Next {
     Said(Said),
@@ -758,10 +780,12 @@ enum Next {
 /// A recovery key that counts once its `Confirm` comes.
 pub struct Waits {
     pub key: RecoveryKey,
-    /// Makes it count, or says why it does not.
-    pub confirm: Box<dyn FnOnce(&UnixStream) -> Said>,
-    /// Leaves nothing of what waited. Also after a `confirm` that refused.
-    pub undo: Box<dyn FnOnce()>,
+    /// Makes it count, or says why it does not. It waits for no lock after the
+    /// time that it is given.
+    pub confirm: Box<dyn FnOnce(&UnixStream, Instant) -> Said>,
+    /// Leaves nothing of what waited, and waits as `confirm` does. Also after one
+    /// that refused, for whatever reason: the key opens nothing then.
+    pub undo: Box<dyn FnOnce(Instant)>,
     /// Until all is over there is no other for this person.
     pub one: own::OneKey,
 }
@@ -771,26 +795,37 @@ impl Waits {
     /// than the connection stands. No lock is held meanwhile, and a stop of the
     /// service does not wait for the person.
     fn serve(self, s: &mut UnixStream, hold: Duration) {
+        let Waits { key, confirm, undo, one } = self;
         let end = Instant::now() + hold;
         let _ = s.set_write_timeout(Some(TIME));
-        let sent = first::send_key(s, self.key, ["{\"parameters\":{\"recovery_key\":\"", "\"}}\0"]);
+        let sent = first::send_key(s, key, ["{\"parameters\":{\"recovery_key\":\"", "\"}}\0"]);
         // No process to watch beside the connection.
         let is_there = sent && check::awaited(s.as_raw_fd(), -1, Some(end)).is_some();
-        let asked = is_there.then(|| match read_message(s, CONFIRM_MAX, TIME) {
+        let left = end.saturating_duration_since(Instant::now());
+        let asked = is_there.then(|| match read_message(s, CONFIRM_MAX, TIME.min(left)) {
             Ok(message) => Some(is_confirm(&message)),
             Err(ReadError::TooLong) => Some(false),
             // Gone, or not a whole call in all that time.
             Err(_) => None,
-        }).flatten();
+        }).flatten().filter(|_| Instant::now() < end);
         let _answering = own::under_way();
         own::serving(s);
-        let said = asked.map(|is_confirm| if is_confirm { (self.confirm)(s) } else { Said::BadRequest });
+        // Of all the waits from here on together.
+        let end = Instant::now() + own::CHECK_WAIT;
+        let said = match asked {
+            Some(true) => Some(confirm(s, end)),
+            not => {
+                // With the keys that it holds, before anybody is told.
+                drop(confirm);
+                not.map(|_| Said::BadRequest)
+            }
+        };
         if !matches!(said, Some(Said::Confirmed(..) | Said::NotKnown)) {
-            (self.undo)();
+            undo(end);
         }
-        drop(self.one);
+        drop(one);
         if let Some(said) = said {
-            reply(s, &said);
+            reply(s, &once_written(said, own::are_told));
         }
     }
 }
@@ -822,7 +857,7 @@ fn serve_one(s: &mut UnixStream, account: Option<&str>, is_administrator: impl F
     };
     match next {
         Next::Said(said) => {
-            reply(s, &said);
+            reply(s, &once_written(said, own::are_told));
         }
         Next::Nothing => {}
         Next::Waits(waits) => {
@@ -893,7 +928,7 @@ mod tests {
     fn password_set(ctx: &Ctx, uid: u32, name: &str, revision: u64, old: &str, new: &str) -> (Said, bool) {
         let mut proven = false;
         let mut want = SetPassword { revision, password: password_of(old), new_password: password_of(new) };
-        let said = set_password(ctx, uid, name, &mut want, || proven = true);
+        let said = set_password(ctx, uid, name, &mut want, || proven = true, || {});
         (said, proven)
     }
 
@@ -1250,7 +1285,7 @@ mod tests {
         for i in 0..all.len() {
             assert_eq!(ends(&all[i..]), Some(Said::Value(all[i].0)));
         }
-        for (field, bad) in [("password", json!("eA")), ("name", json!("b\"")), ("name", Value::Null), ("administrator", json!(1)), ("revision", json!(1)),
+        for (field, bad) in [("password", json!("eA")), ("name", json!("b\"")), ("display_name", json!("Ben \"B\"")), ("display_name", json!("Ben\\B")), ("name", Value::Null), ("administrator", json!(1)), ("revision", json!(1)),
                              ("first_password", json!("eA"))] {
             assert_eq!(ends(&[(field, bad.clone())]), Some(Said::BadRequest), "{field} {bad}");
         }
@@ -1288,13 +1323,13 @@ mod tests {
         let ctx = b.ctx(&images, &NoHook);
         let record = || b.area.read_record("ann").unwrap().unwrap();
         let new = || {
-            let (rec, vk) = steps::opened(&ctx, "ann", b"pw").unwrap();
-            let (new, key) = NewKey::new(rec, &vk).unwrap();
+            let (_, vk) = steps::opened(&ctx, "ann", b"pw").unwrap();
+            let (new, key) = NewKey::new(&vk).unwrap();
             (new, key.take())
         };
-        let set = |ctx: &Ctx, new: &NewKey| {
+        let set = |ctx: &Ctx, before: &Record, new: NewKey| {
             let mut begun = false;
-            let said = set_recovery_key(ctx, new, || begun = true);
+            let said = set_recovery_key(ctx, before, new, || begun = true);
             (said, begun)
         };
         let opens = |k: &str| b.disk.opens("ann", k.as_bytes());
@@ -1302,29 +1337,31 @@ mod tests {
         let first = record();
 
         // The display name changed, or the account was removed, or made again.
-        let (key, shown) = new();
         for other in [Record { real_name: "X".into(), generation: 2, ..first.clone() }, Record { luks_uuid: "0".repeat(36), ..first.clone() },
                       Record { app_data_changes: true, ..first.clone() }] {
             b.area.write_record(&other).unwrap();
-            assert_eq!(set(&ctx, &key), changed);
+            assert_eq!(set(&ctx, &first, new().0), changed);
         }
+        b.area.write_record(&first).unwrap();
+        let (key, shown) = new();
         b.area.remove_record("ann").unwrap();
-        assert_eq!(set(&ctx, &key), changed);
+        assert_eq!(set(&ctx, &first, key), changed);
         assert_eq!((opens(&shown), opens(&old)), (false, true));
         b.area.write_record(&first).unwrap();
 
-        assert_eq!(set(&ctx, &key), (Said::Confirmed(first.luks_uuid.clone(), 2), true));
+        let (key, shown) = new();
+        assert_eq!(set(&ctx, &first, key), (Said::Confirmed(first.luks_uuid.clone(), 2), true));
         assert_eq!((opens(&shown), opens(&old), opens("pw")), (true, false, true));
         assert_eq!(record(), Record { generation: 2, keys: record().keys, ..first.clone() });
-        // The same once more does nothing.
-        assert_eq!(set(&ctx, &key), changed);
+        // Another for the account as it was before does nothing.
+        assert_eq!(set(&ctx, &first, new().0), changed);
 
         // Cut by an error after each step: the old one up to the third, the new
         // one from the fourth, and what is said is so.
         for step in 1..=7 {
             let (before, (key, shown)) = (record(), new());
             let hook = At { op: "recovery-key", step, check: None };
-            let (said, begun) = set(&b.ctx(&images, &hook), &key);
+            let (said, begun) = set(&b.ctx(&images, &hook), &before, key);
             let done = step >= 4;
             let want = if done { Said::Confirmed(first.luks_uuid.clone(), before.generation + 1) } else { Said::Refused("failed") };
             assert_eq!((said, begun, opens(&shown), opens("pw")), (want, true, done, true), "{step}");
@@ -1340,13 +1377,20 @@ mod tests {
         let did = Arc::new(Mutex::new(Vec::new()));
         let (confirmed, undone) = (did.clone(), did.clone());
         let one = own::OneKey::take(&s, Instant::now() + TIME, 1, None).unwrap();
+        // What `confirm` holds is gone before anything else is done.
+        let held = Arc::new(());
+        let is_held = Arc::downgrade(&held);
         let waits = Waits {
             key: steps::key_for_tests("abcd-efgh"),
-            confirm: Box::new(move |_| {
+            confirm: Box::new(move |_, end| {
+                assert!(Arc::strong_count(&held) == 1 && end > Instant::now());
                 confirmed.lock().unwrap().push("confirm");
                 confirms
             }),
-            undo: Box::new(move || undone.lock().unwrap().push("undo")),
+            undo: Box::new(move |end| {
+                assert!(is_held.upgrade().is_none() && end > Instant::now());
+                undone.lock().unwrap().push("undo")
+            }),
             one,
         };
         let after = std::thread::scope(|sc| {
@@ -1379,17 +1423,20 @@ mod tests {
     #[test]
     fn a_recovery_key_counts_at_its_confirm_and_at_nothing_else() {
         let yes = b"{\"method\":\"com.rougeos.Accounts.Confirm\",\"parameters\":{}}\0";
+        let short = b"{\"method\":\"com.rougeos.Accounts.Confirm\"}\0";
         let long = Duration::from_secs(60);
         let done = Said::Confirmed("x".into(), 2);
         let told = |said: &Said| format!("{}\0", said.message());
-        assert_eq!(waited(Some(yes), false, long, done.clone()), (told(&done), vec!["confirm"]));
+        for word in [&yes[..], short] {
+            assert_eq!(waited(Some(word), false, long, done.clone()), (told(&done), vec!["confirm"]));
+        }
         // Nobody can tell what is so: nothing more is done to it.
         assert_eq!(waited(Some(yes), false, long, Said::NotKnown), (told(&Said::NotKnown), vec!["confirm"]));
         for no in [Said::Refused("changed"), Said::Refused("not_allowed"), Said::Refused("busy")] {
             assert_eq!(waited(Some(yes), false, long, no.clone()), (told(&no), vec!["confirm", "undo"]));
         }
         let more = "x".repeat(CONFIRM_MAX + 1);
-        for other in ["{}\0", "\0", "{\"method\":\"com.rougeos.Accounts.Confirm\"}\0", "{\"method\":\"com.rougeos.Accounts.Confirm\",\"parameters\":{\"revision\":7}}\0",
+        for other in ["{}\0", "\0", "{\"method\":\"com.rougeos.Accounts.Confirm\",\"parameters\":{\"revision\":7}}\0",
                       "{\"method\":\"com.rougeos.Accounts.Confirm\",\"parameters\":{},\"more\":true}\0",
                       "{\"method\":\"com.rougeos.Accounts.Change\",\"parameters\":{\"revision\":7}}\0", &more] {
             assert_eq!(waited(Some(other.as_bytes()), false, long, done.clone()), (told(&Said::BadRequest), vec!["undo"]), "{other}");
@@ -1398,6 +1445,41 @@ mod tests {
         for (message, closes, hold) in [(None, true, long), (Some(&yes[..20]), true, long), (None, false, Duration::ZERO)] {
             assert_eq!(waited(message, closes, hold, done.clone()), (String::new(), vec!["undo"]));
         }
+        // Begun in time and not whole by the end of it.
+        let t = Instant::now();
+        assert_eq!(waited(Some(&yes[..20]), false, Duration::from_millis(300), done.clone()), (String::new(), vec!["undo"]));
+        assert!(t.elapsed() < TIME / 2);
+    }
+
+    #[test]
+    fn a_change_whose_file_is_not_written_is_not_said_to_be_done() {
+        for said in [Said::Done(8), Said::Removed, Said::Confirmed("x".into(), 2)] {
+            assert_eq!(once_written(said.clone(), || true), said);
+            assert_eq!(once_written(said, || false), Said::NotKnown);
+        }
+        // Nothing has changed, or it has only begun.
+        for said in [Said::Refused("busy"), Said::Value("name"), Said::BadRequest, Said::NotKnown, Said::Begun] {
+            assert_eq!(once_written(said.clone(), || panic!("{said:?}")), said);
+        }
+    }
+
+    /// Whoever set the password before would be taken for not knowing it.
+    #[test]
+    fn a_new_password_that_is_the_old_one_is_refused_to_who_knows_it() {
+        let b = Bed::new("ask-same");
+        b.account("ann", "pw");
+        let images = Imgs(b.disk.clone());
+        let ctx = b.ctx(&images, &NoHook);
+        let first = Record { known: vec![KIND_PASSWORD.into()], ..b.area.read_record("ann").unwrap().unwrap() };
+        b.area.write_record(&first).unwrap();
+        assert_eq!(password_set(&ctx, first.uid, "ann", 1, "pw", "pw"), (Said::Value("new_password"), true));
+        assert_eq!(password_set(&ctx, first.uid, "ann", 1, "not it", "not it"), (Said::Wrong(0), false));
+        assert_eq!((b.area.read_record("ann").unwrap(), b.area.read_intent("ann").unwrap()), (Some(first), None));
+    }
+
+    #[test]
+    fn a_creation_that_was_undone_meanwhile_is_changed() {
+        assert_eq!(not_begun("add", "ben", steps::GONE), Said::Refused("changed"));
     }
 
     /// The volume key that a new recovery key waits with goes when that does.
@@ -1407,7 +1489,7 @@ mod tests {
         let mut bytes = Vec::with_capacity(60);
         (0..20).for_each(|_| bytes.extend(turned.map(|b| !b)));
         let vk = steps::VolumeKey::new(bytes);
-        let (new, _) = NewKey::new(record::sample("ann"), &vk).unwrap();
+        let (new, _) = NewKey::new(&vk).unwrap();
         drop(vk);
         assert!(is_in_memory(&turned), "it was not found while it is held");
         drop(new);
@@ -1421,6 +1503,8 @@ mod tests {
             (json!({"display_name": ""}), Some("display_name")),
             (json!({"display_name": "Ann\nB"}), Some("display_name")),
             (json!({"display_name": "Ann:B"}), Some("display_name")),
+            (json!({"display_name": "Ann \"B\""}), Some("display_name")),
+            (json!({"display_name": "Ann\\B"}), Some("display_name")),
             (json!({"display_name": long(257)}), Some("display_name")),
             (json!({"display_name": long(256)}), None),
             (json!({"language": "fr CH"}), Some("language")),
@@ -1585,15 +1669,16 @@ mod tests {
         assert_eq!(password_set(&ctx, first.uid, "ann", 1, "old", "new"), (Said::Refused("changed"), false));
         // Nothing but the slot is another than at first.
         assert_eq!(record(), Record { generation: 2, keys: record().keys, ..first.clone() });
-        assert_eq!(password_set(&ctx, first.uid, "ann", 2, "new", "new"), (Said::Done(3), true));
+        assert_eq!(password_set(&ctx, first.uid, "ann", 2, "new", "new"), (Said::Value("new_password"), true));
+        assert_eq!(record().generation, 2);
 
         b.disk.slot_fails.set(Some(record().password_slot().unwrap()));
-        assert_eq!(password_set(&ctx, first.uid, "ann", 3, "new", "x"), (Said::Refused("failed"), false));
+        assert_eq!(password_set(&ctx, first.uid, "ann", 2, "new", "x"), (Said::Refused("failed"), false));
         b.disk.slot_fails.set(None);
         // Memory for the check, and then none for the new one's slot.
-        let mut want = SetPassword { revision: 3, password: password_of("new"), new_password: password_of("x") };
-        let said = set_password(&ctx, first.uid, "ann", &mut want, || b.disk.no_turn.set(Some(turns::NO_MEMORY)));
-        assert_eq!((said, record().generation, opens("new"), opens("x")), (Said::Refused("memory"), 3, true, false));
+        let mut want = SetPassword { revision: 2, password: password_of("new"), new_password: password_of("x") };
+        let said = set_password(&ctx, first.uid, "ann", &mut want, || b.disk.no_turn.set(Some(turns::NO_MEMORY)), || {});
+        assert_eq!((said, record().generation, opens("new"), opens("x")), (Said::Refused("memory"), 2, true, false));
         b.disk.no_turn.set(None);
         b.area.write_record(&Record { generation: REVISION_MAX, ..record() }).unwrap();
         assert_eq!(password_set(&ctx, first.uid, "ann", REVISION_MAX, "new", "x"), (Said::Refused("failed"), false));
@@ -1966,7 +2051,9 @@ mod tests {
 
     #[test]
     fn the_log_has_the_end_that_the_caller_is_told() {
-        assert_eq!(Said::Done(8).logged(), json!({"ok": true}));
+        for done in [Said::Done(8), Said::Removed, Said::Confirmed("x".into(), 2)] {
+            assert_eq!(done.logged(), json!({"ok": true}));
+        }
         assert_eq!(Said::Refused("failed").logged(), json!({"ok": false, "error": "failed"}));
         assert_eq!(Said::NotKnown.logged()["ok"], false);
     }

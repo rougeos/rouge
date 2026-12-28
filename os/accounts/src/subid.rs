@@ -238,16 +238,18 @@ pub fn note_given(records: &[Record]) -> Res<()> {
 /// An ID reserved by a creation that failed stays reserved until the next
 /// start (only root can ask for a creation, and the block holds 1023).
 pub fn take(used: &[u32]) -> Res<u32> {
-    with_list(|l| {
-        let mut all = l.given()?;
-        all.extend(used.iter().copied());
-        let all: Vec<u32> = all.into_iter().collect();
-        let id = free_id(&all).ok_or_else(|| {
-            format!("no account ID is free: every ID from {FIRST} to {LAST} is in use or was given to an account since the machine started (restart it to free the IDs of accounts removed since)")
-        })?;
-        l.note([id]).map_err(|e| format!("the list of given IDs could not be written ({e}); no account was created"))?;
-        Ok(id)
-    })
+    with_list(|l| take_from(l, used))
+}
+
+fn take_from(l: &mut List, used: &[u32]) -> Res<u32> {
+    let mut all = l.given()?;
+    all.extend(used.iter().copied());
+    let all: Vec<u32> = all.into_iter().collect();
+    let id = free_id(&all).ok_or_else(|| {
+        format!("no account ID is free: every ID from {FIRST} to {LAST} is in use or was given to an account since the machine started (restart it to free the IDs of accounts removed since)")
+    })?;
+    l.note([id]).map_err(|e| format!("the list of given IDs could not be written ({e}); no account was created"))?;
+    Ok(id)
 }
 
 #[cfg(test)]
@@ -373,6 +375,18 @@ mod tests {
         assert!(damaged.given().is_err());
         assert!(damaged.note([1003]).is_err());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Two accounts that wait to be confirmed have no record yet: the list alone
+    /// keeps their numbers apart, also after the service has started again.
+    #[test]
+    fn no_number_is_given_twice_before_there_is_a_record() {
+        let dir = crate::store::temp_dir("subid-take");
+        let list = || List::new(dir.join("ids-given"));
+        let mut l = list();
+        assert_eq!([take_from(&mut l, &[1000]), take_from(&mut l, &[1000])], [Ok(1001), Ok(1002)]);
+        assert_eq!([take_from(&mut list(), &[1000]), take_from(&mut list(), &[])], [Ok(1003), Ok(1000)]);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

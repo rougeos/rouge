@@ -1804,7 +1804,7 @@ AC = {
             "service of the system and a unit of the system that runs as the person are refused; the person's own program is answered"),
     "AC5": ("The file comes before the reply, whatever happens between the two", "the service killed between them, between the record and "
             "the file, and before the record: no reply, and the next service's file has the change; another request in the way: busy after 10 s with nothing "
-            "done; a new file that cannot be written: done, with no old file left, and written once it can be; no file while the "
+            "done; a new file that cannot be written: not known, with no old file left, and written before the next reply once it can be; no file while the "
             "service is stopped"),
     "AC6": ("One person's flood keeps nobody out", "four silent connections and new ones without end, then changes without a pause: the fifth "
             "is closed without a word, another person's changes are each answered in under 3 s, and the flood's own person is signed out"),
@@ -1845,7 +1845,7 @@ AC = {
     "AC15": ("An administrator adds an account", "refused with no try: anybody else, a name that somebody has or that cannot be; a full disk: space, "
              "and nothing left; while the key waits there is no account, and the name is taken for another administrator; the page closed, the right "
              "taken or the service killed before Confirm: nothing left; confirmed: the file says so at the reply; the service killed on each side of "
-             "the record: no account, or a whole one; the new person is told what an administrator knows until each is replaced, and then nothing of "
+             "the record: no account, or a whole one; the new person is told what an administrator knows until each is replaced, which the same password again does not do, and then nothing of "
              "it opens; no key and no first password is in a log"),
 }
 

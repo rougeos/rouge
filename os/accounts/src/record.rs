@@ -43,8 +43,8 @@ pub struct Record {
     /// neither of the two others it is off again.
     pub app_data_changes: bool,
     /// The kinds of the keys that whoever added the account typed or was shown
-    /// (D464), each until it is replaced. Not in the header's copy, which anyone
-    /// with the disk can read.
+    /// (D464), each until it is replaced, and `KIND?` where that is not known. Not
+    /// in the header's copy, which anyone with the disk can read.
     pub known: Vec<String>,
     /// The person's own language (`fr_CH.UTF-8`), keyboard layout (`ch`) and
     /// its variant (`fr`, or empty), as the first setup asked them. None: the
@@ -186,6 +186,12 @@ pub fn valid_real_name(s: &str) -> bool {
     s.chars().count() <= REAL_NAME_MAX && !s.chars().any(|c| c.is_control() || c == ':')
 }
 
+/// The same for one that a call gives. JSON writes these two with a backslash,
+/// which no call with a password may have: what one call takes, each does.
+pub fn valid_new_real_name(s: &str) -> bool {
+    valid_real_name(s) && !s.contains(['"', '\\'])
+}
+
 /// The longest of the three below.
 pub const LOCALE_MAX: usize = 128;
 const MORE_LANGUAGES_MAX: usize = 8;
@@ -234,11 +240,22 @@ fn more_languages(v: &Value) -> Res<Vec<String>> {
         .map(|all| if v["language"].is_null() { Vec::new() } else { all }).map_err(String::from)
 }
 
-/// Of the two kinds alone; none in a record made before it was kept.
+/// Never an error, which would keep somebody from signing in. A record that does
+/// not have it, as an earlier image writes them, or has a word in it that is not
+/// ours, never says that nobody knows a key.
 fn known(v: &Value) -> Vec<String> {
     let all = v.get("known").and_then(Value::as_array);
-    let is_known = |kind: &&str| all.is_some_and(|all| all.iter().any(|k| k == kind));
-    [KIND_PASSWORD, KIND_RECOVERY].iter().filter(|k| is_known(k)).map(|k| k.to_string()).collect()
+    let says = |word: &str| all.is_some_and(|all| all.iter().any(|w| w == word));
+    let is_ours = |w: &Value| [KIND_PASSWORD, KIND_RECOVERY].iter().any(|k| w == k || *w == format!("{k}?"));
+    let is_whole = all.is_some_and(|all| all.iter().all(is_ours));
+    [KIND_PASSWORD, KIND_RECOVERY].iter().filter_map(|k| {
+        let not_known = format!("{k}?");
+        if says(k) {
+            Some(k.to_string())
+        } else {
+            (!is_whole || says(&not_known)).then_some(not_known)
+        }
+    }).collect()
 }
 
 fn real_name(v: &Value) -> Res<String> {
@@ -320,7 +337,7 @@ impl Record {
                 k.fp = fp.to_string();
             }
         }
-        r.known.retain(|k| k != kind);
+        r.known.retain(|k| k.trim_end_matches('?') != kind);
         r.generation += 1;
         r
     }
@@ -386,7 +403,7 @@ impl Record {
             gid: id32(id, "gid")?,
             admin: id.get("admin").and_then(Value::as_bool).ok_or("token: no admin")?,
             app_data_changes: false,
-            known: Vec::new(),
+            known: known(&Value::Null),
             language: None,
             more_languages: Vec::new(),
             formats: None,
@@ -510,13 +527,44 @@ mod tests {
         let added = Record { known: vec![KIND_PASSWORD.into(), KIND_RECOVERY.into()], ..own.clone() };
         assert_eq!((Record::from_json(&added.to_json()), Record::from_json(&added.folder_json())), (Ok(added.clone()), Ok(added.clone())));
         assert_eq!(added.token_json(&key), own.token_json(&key));
-        for (v, want) in [(Value::Null, own.known.clone()), (json!("password"), own.known.clone()), (json!([7, "another", "recovery"]), vec![KIND_RECOVERY.into()])] {
-            let mut j = added.to_json();
-            j["known"] = v;
-            assert_eq!(Record::from_json(&j).unwrap().known, want, "{j}");
-        }
         assert_eq!(added.with_slot(KIND_PASSWORD, 0, 5, "f").known, [KIND_RECOVERY]);
         assert_eq!(added.with_slot(KIND_RECOVERY, 1, 5, "f").known, [KIND_PASSWORD]);
+        // Nobody: said, not left out.
+        assert_eq!(own.to_json()["known"], json!([]));
+    }
+
+    #[test]
+    fn where_a_record_does_not_say_what_another_knows_it_is_not_nothing() {
+        let (own, key) = (sample("u1"), [7u8; 32]);
+        let of = |v: Option<Value>| {
+            let mut j = own.to_json();
+            j.as_object_mut().unwrap().remove("known");
+            v.into_iter().for_each(|v| j["known"] = v);
+            Record::from_json(&j).unwrap()
+        };
+        let neither = ["password?", "recovery?"];
+        for v in [None, Some(Value::Null), Some(json!("password")), Some(json!({"password": true})), Some(json!([7])), Some(json!(["another"]))] {
+            assert_eq!(of(v.clone()).known, neither, "{v:?}");
+        }
+        assert_eq!(Record::from_token(&own.token_json(&key).unwrap(), &key, &own.luks_uuid, "u1").unwrap().known, neither);
+        // What is said stands beside it.
+        assert_eq!(of(Some(json!(["another", "recovery"]))).known, ["password?", "recovery"]);
+        // It stays so when the record is written, until each is replaced.
+        let r = of(None);
+        assert_eq!(Record::from_json(&r.to_json()), Ok(r.clone()));
+        let r = r.with_slot(KIND_PASSWORD, 0, 5, &"f".repeat(64));
+        assert_eq!(r.known, ["recovery?"]);
+        assert_eq!(Record::from_json(&r.to_json()).unwrap().with_slot(KIND_RECOVERY, 1, 6, "f").known, Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_name_with_what_json_writes_with_a_backslash_is_kept_and_not_taken_anew() {
+        for (name, is_new) in [("Ann \u{201c}M\u{201d} O'Neill", true), ("Ann \"M\"", false), ("Ann\\M", false)] {
+            assert_eq!((valid_real_name(name), valid_new_real_name(name)), (true, is_new), "{name}");
+            let r = Record { real_name: name.into(), ..sample("u1") };
+            assert_eq!(Record::from_json(&r.to_json()), Ok(r));
+        }
+        assert!(!valid_new_real_name("a:b"));
     }
 
     #[test]

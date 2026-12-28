@@ -5968,14 +5968,16 @@ def ac5(say):
     os.mkdir(f"{LIST_DIR}/{uid}.new")
     try:
         got = asks(ACB, account_call("Change", revision=revision, display_name="Ben Unseen"))
-        say("the new file cannot be written: done all the same, and no old file", got, got["reply"] == {"parameters": {"revision": revision + 1}}
+        say("the new file cannot be written: not known, and no old file", got, got["reply"] == {"error": CALLS + "NotKnown", "parameters": {}}
             and got["file"] == {"no file": 2})
         theirs = list_read(ACA)["rows"].get(ACB, {})
         say("the administrator's is written", theirs, theirs.get("display_name") == "Ben Unseen")
     finally:
         os.rmdir(f"{LIST_DIR}/{uid}.new")
-    row = list_until(ACB, lambda r: ACB in r["rows"])["rows"].get(ACB, {})
-    say("written once it can be", row, (row.get("revision"), row.get("display_name")) == (revision + 1, "Ben Unseen"))
+    again = asks(ACB, account_call("Change", revision=revision + 1, display_name="Ben Unseen"))
+    row = {r["name"]: r for r in again["file"].get("accounts", [])}.get(ACB, {})
+    say("written once it can be, before the next reply", again, again["reply"] == {"parameters": {"revision": revision + 1}}
+        and (row.get("revision"), row.get("display_name")) == (revision + 1, "Ben Unseen"))
 
     sh(["systemctl", "stop", "rouge-accounts.service"], timeout=300)
     say("the service stopped: no file at all", os.path.exists(LIST_DIR) and os.listdir(LIST_DIR), not os.path.exists(LIST_DIR))
@@ -6822,9 +6824,9 @@ def ac14(say):
     account_in(ACB)
     revision, log, (key, then) = list_generation(ACB), len(ops_log()), key_waits(ACB, call())
     shown.append(key)
-    got = then()
+    got = then(json.dumps({"method": CALLS + "Confirm"}))
     row = (got["file"].get("accounts") or [{}])[0]
-    say("confirmed: the reply has the account and its revision, and the file says so by then", got, got["seconds"] < 3
+    say("confirmed, with no `parameters`: the reply has the account and its revision, and the file says so by then", got, got["seconds"] < 3
         and got["reply"] == {"parameters": {"account": row.get("account"), "revision": revision + 1}} and row.get("revision") == revision + 1)
     opens = key_opens(ACB, old, key, S["users"][ACB]["pw"])
     say("the new key opens the folder, the old one does not, and the password does", opens, opens == [False, True, True])
@@ -6881,6 +6883,7 @@ def ac15(say):
         ("no administrator", ACB, add(ACB, "not it"), refusal("not_allowed")),
         ("a name that somebody has", ACA, add(ACA, "not it", name=ACB), refusal("taken", field="name")),
         ("a name that cannot be", ACA, add(ACA, "not it", name="Dan"), refusal("value", field="name")),
+        ("a display name with a double quote", ACA, add(ACA, "not it", display_name='Dan "D"'), {"error": CALLS + "BadRequest", "parameters": {}}),
         ("a first password in a recovery key's form", ACA, add(ACA, "not it", first_password=base64_of(NO_KEY)), refusal("value", field="first_password")),
     ]:
         got = asks(who, call)
@@ -6923,7 +6926,8 @@ def ac15(say):
     shown.append(key)
     fe("admin", ACB, "off")
     got = then()
-    say("who is no administrator any more: refused, and nothing is left", [got, nothing()], got["reply"] == refusal("not_allowed") and nothing() == [])
+    say("who is no administrator any more: refused, and nothing is left or logged as begun", [got, nothing(), changes_logged(log, "confirm")],
+        got["reply"] == refusal("not_allowed") and nothing() == [] and changes_logged(log, "confirm") == (0, []))
     key, then = key_waits(ACA, add(ACA))
     shown.append(key)
     service_killed()
@@ -6967,8 +6971,11 @@ def ac15(say):
 
     def known():
         return list_read(ACD)["rows"][ACD].get("known_to_administrator")
-    told = [known()]
-    own = new_password(ACD)
+    told, own, log = [known()], new_password(ACD), len(ops_log())
+    same = asks(ACD, account_call("SetPassword", revision=list_generation(ACD), password=base64_of(first), new_password=base64_of(first)))
+    say("the same password again: refused, no try and no change", [same["reply"], tries_asked(ACD), changes_logged(log, "set-password")],
+        same["reply"] == refusal("value", field="new_password") and tries_asked(ACD) == [0, 0]
+        and changes_logged(log, "set-password") == (0, []) and known() == told[0])
     r = asks(ACD, account_call("SetPassword", revision=list_generation(ACD), password=base64_of(first), new_password=base64_of(own)))
     S["users"][ACD]["pw"] = own
     told.append(known())

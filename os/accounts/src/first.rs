@@ -97,7 +97,7 @@ fn asked(req: &Value) -> Result<(NewAccount<'_>, u64), &'static str> {
     if !util::valid_name(user) || record::system_names_and_ids().0.iter().any(|n| n == user) {
         return Err("user");
     }
-    if !record::valid_real_name(real_name) {
+    if !record::valid_new_real_name(real_name) {
         return Err("name");
     }
     // The ID, the size and the rest of the answer are the service's to give.
@@ -168,7 +168,10 @@ fn held(s: &mut UnixStream, made: Created, hold: Duration, leader: RawFd,
     }
     let (answer, became) = match confirm(&record) {
         Ok(()) => (json!({"answer": "done"}), Held::Made(record.user_name)),
-        Err(NotDone::Undone(_)) => (json!({"answer": "again"}), Held::Not),
+        Err(NotDone::Undone(_)) => {
+            undo(&record);
+            (json!({"answer": "again"}), Held::Not)
+        }
         Err(NotDone::Unknown(_)) => (unavailable("error"), Held::Unknown),
     };
     send(s, &answer);
@@ -198,7 +201,7 @@ fn create(s: &mut UnixStream, leader: RawFd, req: &Value, busy: &Mutex<()>) {
     drop(password);
     match made {
         // Still the one creation until it returns: `state` waits.
-        Ok(made) => match held(s, made, HOLD, leader, own::first_confirm, own::undo_made) {
+        Ok(made) => match held(s, made, HOLD, leader, own::first_confirm, |rec| own::undo_made(rec, Instant::now() + own::CHECK_WAIT)) {
             Held::Made(user) => sign_in(s, leader, &user),
             // As `state` would, without a program that may be gone.
             Held::Unknown => {
@@ -337,7 +340,7 @@ pub(crate) mod tests {
             r.as_object_mut().unwrap().remove(*k);
             assert_eq!(asked(&r).err(), Some("request"), "no {k}");
         }
-        for (k, v, why) in [("user", json!("../x"), "user"), ("user", json!(7), "request"), ("name", json!("a:b"), "name"),
+        for (k, v, why) in [("user", json!("../x"), "user"), ("user", json!(7), "request"), ("name", json!("a:b"), "name"), ("name", json!("a\"b"), "name"),
                             ("length", json!("8"), "request"), ("length", json!(-1), "request"), ("length", json!(8.5), "request"),
                             ("language", json!("fr\nX=1"), "request"), ("layout", json!(""), "request"), ("variant", Value::Null, "request")] {
             assert_eq!(asked(&with(k, v.clone())).err(), Some(why), "{k} {v}");
@@ -550,9 +553,10 @@ pub(crate) mod tests {
         let yes = "{\"op\":\"confirm\"}\n";
         let confirmed = |answer: &str| (format!("{answer}\n"), vec!["confirm ann".to_string()]);
         let undone = (String::new(), vec!["undo ann".to_string()]);
-        // Its three outcomes. What became of it is `confirm`'s to settle.
+        // Its three outcomes. Nothing more is done where it is, or may be, there.
         assert_eq!(hold(Then::Says(yes), Ok(())), confirmed("{\"answer\":\"done\"}"));
-        assert_eq!(hold(Then::Says(yes), Err(NotDone::Undone("disturbed".into()))), confirmed("{\"answer\":\"again\"}"));
+        let (answer, did) = hold(Then::Says(yes), Err(NotDone::Undone("disturbed".into())));
+        assert_eq!((answer.as_str(), did), ("{\"answer\":\"again\"}\n", vec!["confirm ann".to_string(), "undo ann".into()]));
         assert_eq!(hold(Then::Says(yes), Err(NotDone::Unknown("a disk's error".into()))),
                    confirmed("{\"answer\":\"unavailable\",\"reason\":\"error\"}"));
         for other in ["{\"op\":\"state\"}\n", "{\"op\":\"confirm\",\"admin\":true}\n", "yes\n",
