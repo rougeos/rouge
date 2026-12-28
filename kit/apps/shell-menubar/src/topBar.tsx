@@ -1,13 +1,13 @@
 // The menu bar's band (T430), as the Desktop prototype's black bar draws it (T133;
 // apps/prototypes/desktop/desktop.tsx, `TopBar` with the `black` look): 28 pt of black, the
-// system menu's mark and the focused app's name at the start, Wi-Fi, the battery and the clock at the
+// system menu's mark and the focused app's name at the start, Bluetooth, Wi-Fi, the battery and the clock at the
 // end, in the dark appearance's primary ink (white at 90%). Its first and last ink stand 16 pt
 // from the screen's edges: the band's 8 pt of padding and each end item's own 8. Before the status, a
 // dot for each desktop while there are several (T629).
 //
 // Early: only what is true. Not yet, and absent rather than drawn: the app's menus (after its
 // name, once the command system publishes them, T094), what the system menu holds, and the status
-// items that need the base system (sound, Bluetooth; T197), before the battery at the end.
+// item that needs the base system (sound; T197), before the battery at the end.
 // The clock opens the Control Center (apps/shell-controls), where the compositor can make room. The
 // two rows are laid out to take them.
 import type { FC, ReactNode } from "react";
@@ -18,6 +18,7 @@ import { useDoNotDisturb, useHasNewNotices } from "@rouge-kit/shell-notices";
 import { tiwi } from "@rouge-kit/style";
 import { PLAIN_BAR, type BarShape } from "./barShape.ts";
 import { BatteryStatus } from "./batteryStatus.tsx";
+import { BluetoothStatus } from "./bluetoothStatus.tsx";
 import { Clock } from "./clock.tsx";
 import { DesktopDots } from "./desktopDots.tsx";
 import { FocusedAppName } from "./focusedAppName.tsx";
@@ -95,6 +96,7 @@ export const TopBar: FC<TopBarProps> = props => {
       <DesktopDots />
       <End role="group" aria-label={t`Status`}>
         {status}
+        <BluetoothStatus />
         <WifiStatus />
         <BatteryStatus />
         <Clock isDoNotDisturb={isDoNotDisturb} hasNewNotices={hasNewNotices} isOpen={isWanted} onPress={isAvailable ? toggle : undefined} />

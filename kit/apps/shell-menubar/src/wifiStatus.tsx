@@ -3,11 +3,11 @@
 // before the service's first word, and nothing while its state is not known: an item is a claim.
 import { useState, type FC } from "react";
 import { ethernetPort, wifiZero, type FilledIcon } from "@rouge-kit/icons";
-import { Icon, Menu, Pressable } from "@rouge-kit/components";
+import { Menu } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
 import { useWifi } from "@rouge-kit/shell-controls/useWifi";
 import { wifiEntries, wifiGlyph, wifiPick } from "@rouge-kit/shell-controls/wifiMenu";
-import { tiwi } from "@rouge-kit/style";
+import { StatusItem } from "./statusItem.tsx";
 
 //
 // Props.
@@ -25,33 +25,6 @@ interface WifiStatusProps {
 // Wi-Fi on and nothing joined: the empty fan, whole, at the secondary ink (design/status-items.md,
 // section 4.1). `wifiZero`'s own parts are all faint, which on the bar's black all but vanishes.
 const NOT_CONNECTED: FilledIcon = { name: "wifi-zero-bar", o: "", f: wifiZero.faint ?? "" };
-
-//
-// Style.
-//
-
-// The bar's menu title, as the clock's (clock.tsx): it reaches into the bar's spacing, so the glyph
-// stands where it would as a picture alone.
-const ItemBox = tiwi(Pressable)`
-  flex
-  flex-row
-  items-center
-  h-6
-  px-2
-  -ms-2
-  -me-2
-  rounded-md
-  corner-continuous
-  active:bg-white/12
-  open:bg-white/12
-
-  ${{
-    ink: {
-      full: `text-white/90`,
-      secondary: `text-white/58`,
-    },
-  }}
-`;
 
 //
 // Component.
@@ -84,9 +57,7 @@ export const WifiStatus: FC<WifiStatusProps> = props => {
       isInitiallyOpen={isMenuInitiallyOpen}
       testID="menu-bar-wifi"
       trigger={
-        <ItemBox label={label} $ink={isUnconnected ? "secondary" : "full"} testID="menu-bar-wifi-item">
-          <Icon icon={glyph} />
-        </ItemBox>
+        <StatusItem label={label} icon={glyph} isFaint={isUnconnected} testID="menu-bar-wifi-item" />
       }
       onAction={wifiPick(controller)}
       onOpenChange={setIsMenuOpen}

@@ -25,6 +25,22 @@
       "state": "draft",
       "translation": "배터리 {$level}%, 전원 연결됨"
     },
+    "7bkZieFi": {
+      "source": "Bluetooth",
+      "where": [
+        "src/bluetoothStatus.tsx:33"
+      ],
+      "state": "new",
+      "translation": ""
+    },
+    "Q6nuVTSd": {
+      "source": "Bluetooth off",
+      "where": [
+        "src/bluetoothStatus.tsx:33"
+      ],
+      "state": "new",
+      "translation": ""
+    },
     "O_44acap": {
       "source": "{$date}  {$time}",
       "where": [
@@ -238,7 +254,7 @@
     "H09FjAtE": {
       "source": "Menu bar",
       "where": [
-        "src/topBar.tsx:88"
+        "src/topBar.tsx:90"
       ],
       "state": "draft",
       "translation": "메뉴 막대"
@@ -246,10 +262,66 @@
     "uAQUqIoZ": {
       "source": "Status",
       "where": [
-        "src/topBar.tsx:95"
+        "src/topBar.tsx:97"
       ],
       "state": "draft",
       "translation": "상태"
+    },
+    "v05deFvr": {
+      "source": "Network: connected by cable",
+      "where": [
+        "src/wifiStatus.tsx:42"
+      ],
+      "state": "new",
+      "translation": ""
+    },
+    "sOfJHcSj": {
+      "source": "Wi-Fi off",
+      "where": [
+        "src/wifiStatus.tsx:43"
+      ],
+      "state": "new",
+      "translation": ""
+    },
+    "8iyPGIh2": {
+      "source": "Wi-Fi, not connected",
+      "where": [
+        "src/wifiStatus.tsx:44"
+      ],
+      "state": "new",
+      "translation": ""
+    },
+    "bJdN6Lfs": {
+      "source": "Wi-Fi, connecting to {$name}",
+      "where": [
+        "src/wifiStatus.tsx:45"
+      ],
+      "state": "new",
+      "translation": ""
+    },
+    "EpsxGw6j": {
+      "source": "Wi-Fi {$name}, no internet connection",
+      "where": [
+        "src/wifiStatus.tsx:46"
+      ],
+      "state": "new",
+      "translation": ""
+    },
+    "LumNVG5h": {
+      "source": "Wi-Fi {$name}, sign in required",
+      "where": [
+        "src/wifiStatus.tsx:47"
+      ],
+      "state": "new",
+      "translation": ""
+    },
+    "GDOlnowZ": {
+      "source": "Wi-Fi {$name}",
+      "where": [
+        "src/wifiStatus.tsx:48"
+      ],
+      "state": "new",
+      "translation": ""
     }
   }
 }

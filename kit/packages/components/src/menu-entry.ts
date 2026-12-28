@@ -14,6 +14,9 @@ export type MenuEntry =
     readonly label: Text;
     readonly icon?: IconData;
     readonly shortcut?: string;
+    /** A few faint words or a figure at the row's end, of what the row names: "Connecting…", "70%". A
+     *  switch has none, and the system's own menu (macOS) does not draw it. */
+    readonly detail?: Text;
     readonly isDisabled?: boolean;
     readonly isChecked?: boolean;
     readonly isSwitchedOn?: boolean;

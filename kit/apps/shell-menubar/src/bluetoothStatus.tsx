@@ -1,0 +1,47 @@
+// Bluetooth's item at the bar's end, before Wi-Fi: on or off, and on a press the menu the column's tile
+// has too. Nothing without the service or an adapter, and nothing while its state is not known. The
+// devices are followed only while the menu is open, so the glyph does not say what is connected.
+import { useState, type FC } from "react";
+import { bluetooth, bluetoothOff } from "@rouge-kit/icons";
+import { Menu } from "@rouge-kit/components";
+import { t } from "@rouge-kit/intl";
+import { bluetoothEntries, bluetoothPick } from "@rouge-kit/shell-controls/bluetoothMenu";
+import { useBluetooth } from "@rouge-kit/shell-controls/useBluetooth";
+import { StatusItem } from "./statusItem.tsx";
+
+//
+// Props.
+//
+
+interface BluetoothStatusProps {
+  /** Previews only: the menu open. */
+  readonly isMenuInitiallyOpen?: boolean;
+}
+
+//
+// Component.
+//
+
+export const BluetoothStatus: FC<BluetoothStatusProps> = props => {
+  const { isMenuInitiallyOpen } = props;
+  const [isMenuOpen, setIsMenuOpen] = useState(!!isMenuInitiallyOpen);
+  const controller = useBluetooth(isMenuOpen, isMenuOpen);
+  const { shown, isOn } = controller;
+  if (shown.kind !== "there") {
+    return undefined;
+  }
+  const label = isOn ? t`Bluetooth` : t`Bluetooth off`;
+
+  return (
+    <Menu
+      label={label}
+      entries={bluetoothEntries(controller)}
+      align="end"
+      isInitiallyOpen={isMenuInitiallyOpen}
+      testID="menu-bar-bluetooth"
+      trigger={<StatusItem label={label} icon={isOn ? bluetooth : bluetoothOff} isFaint={false} testID="menu-bar-bluetooth-item" />}
+      onAction={bluetoothPick(controller)}
+      onOpenChange={setIsMenuOpen}
+    />
+  );
+};
