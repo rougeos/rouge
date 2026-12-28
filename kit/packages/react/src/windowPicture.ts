@@ -26,6 +26,7 @@ export interface WindowPicturePlaceProps {
 /** The picture fills it, over what the dock draws there and under its menus, cut to its corners (one radius,
  *  `corner-continuous`). */
 export const WindowPicturePlace: FC<WindowPicturePlaceProps> = props => {
-  const { window, front, ...place } = props;
-  return createElement("view", { role: "none", windowPicture: front ? { window, front } : { window }, ...place });
+  const { window, front, className, ...place } = props;
+  // (No JSX, whose types have no such property: so the compiled style goes where JSX puts it, in `tw`.)
+  return createElement("view", { role: "none", windowPicture: front ? { window, front } : { window }, tw: className, ...place });
 };
