@@ -56,7 +56,7 @@ The same unit serves a launch through the bus and a restart after a crash. Nothi
 
 ## An app with no background life
 
-Settings (`com.rougeos.Settings`, `apps/settings`, T2387) ends with its last window. Its element is Files' with less in it:
+Settings (`com.rougeos.Settings`, `apps/settings`, T2387) ends with its last window, and so does Task Manager (`com.rougeos.TaskManager`, `apps/task-manager`, T853). Their elements are Files' with less in them:
 
 - `kit.runsWithoutWindow` is refused, and the unit's `ExecStart` must not have `--windowless`. The framework's command then writes no `After=`, `PartOf=` or `Restart=`;
 - no link in `graphical-session.target.wants`, and no line in the list of system apps;

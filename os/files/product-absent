@@ -42,6 +42,7 @@ kit/lock.bst          # the program that draws the locked screen (T2218, T2296):
 kit/play.bst          # the play set and the development strip (T299): dev/TEST image only, never shipped
 apps/files.bst        # Files (T519): on the framework, so TEST/dev image only for now, as kit/launcher.bst
 apps/settings.bst     # Settings (T2387): on the framework, as Files
+apps/task-manager.bst # Task Manager (T853): on the framework, as Files
 delivery/framework.bst  # the framework as a Flatpak extension (T245): in no image, it is what an app installs
 delivery/test-app.bst   # a TEST app on it (T245): in no image, never published
 delivery/files-trial.bst  # Files under a trial's id (T1240): in no image, never published, for one test

@@ -1304,7 +1304,7 @@ def t_play():
             "each time, its unit app-com.rougeos.Settings.service active in app.slice and its main process "
             "owning its name: from the launcher with the keyboard, by its name without it, as no press of a person's came with "
             "the call, until its title bar is pressed. It asks for this machine's power readings (kit-system power among the "
-            "unit's processes) and Control with W leaves neither window nor process, both times. G7-settings.png is kept, to be looked at: the machine has no "
+            "unit's processes) and Control with W leaves neither window nor process, both times. Task Manager (T853), typed in the launcher, opens one window the same way and leaves neither with Control and W (G7-task-manager.png). G7-settings.png is kept, to be looked at: the machine has no "
             "battery, so its page is titled Power and says 'No battery detected', with no charge level and no made-up "
             "reading. Recorded: the time from that key to the panel's first frame; pictures G7-launcher.png, G7-launcher-typed.png, G7-launcher-quagga.png, G7-launcher-zebra.png, G7-play.png, G7-fitted.png, G7-spelling.png, G7-japanese.png, G7-before-tall.png, G7-cursor-*.png, G7-opened.png and G7-return.png, the journal's 'could not paint' lines, and "
             "ours' lines on the session's pause and return. The locked screen's program (kit/apps/lock, T2296) is a piece "
@@ -3636,6 +3636,28 @@ def t_play():
         checks["a press on its title bar gives Settings the keyboard, and it ends with that window too"] = (
             pressed and set_gone(set_close()))
         ev.append(f"--- Settings after the press: {json.dumps(st)[:2000]}\n--- Settings took {round(time.time() - t_set)} s")
+
+        # T853: Task Manager, an app of the image as Settings is, opened by its
+        # entry's name in the launcher ("task" alone would find Tasks too) and gone
+        # with its window. The state is read as Settings' is, under its own names.
+        set_id, set_unit = "com.rougeos.TaskManager", "app-com.rougeos.TaskManager.service"
+        set_keys(("meta_l", True), ("spc", True), ("spc", False), ("meta_l", False))
+        time.sleep(1)
+        set_keys(*[("spc" if k == " " else k, down) for k in "task manager" for down in (True, False)])
+        time.sleep(1)
+        set_keys(("ret", True), ("ret", False))
+        st = set_until(set_open, 60)
+        checks["Task Manager, typed in the launcher, opens one window with the keyboard, in its unit in app.slice"] = set_open(st)
+        ev.append(f"--- Task Manager from the launcher: {json.dumps(st)[:2000]}")
+        if not st["windows"]:
+            # A panel that found nothing is still up.
+            set_keys(("esc", True), ("esc", False))
+        was_open = set_open(st)
+        time.sleep(4)
+        screendump(qsock, "G7-task-manager")
+        st = set_close()
+        checks["Task Manager ends with its last window"] = was_open and set_gone(st)
+        ev.append(f"--- Task Manager after Control and W: {json.dumps(st)[:2000]}")
 
         # The way a crash is read, proven in every full run (T1888), last so that no
         # check needs Files after it: its unit started if it is not running, ended
