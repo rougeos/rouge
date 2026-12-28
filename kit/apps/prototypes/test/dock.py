@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A trial drive of the dock's prototype (T780), for the design round: it does with the pointer what a
 person would, prints what was drawn on the way, and leaves a picture of each step. Not a check of the
-suite: the checks are written once the look is settled (docs/design-rounds.md).
+suite: the real dock's checks are written with it, and this says what they hold.
 
 Linux, in the headless session, after building test/app/dock.tsx:
 

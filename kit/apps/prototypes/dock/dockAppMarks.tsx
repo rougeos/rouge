@@ -1,4 +1,4 @@
-// An app's icon and what it says of the app (T780, T662), each in its own place so that two never
+// What an app's icon in the dock says of the app (T780, T662), each in its own place so that two never
 // cover each other:
 //
 // - under the icon, the mark: it is running, and here as it starts, when the mark pulses;
@@ -8,10 +8,8 @@
 //   the person), or that it quit by a fault.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import type { DockApp } from "./dock-apps.ts";
 import type { AppState } from "./useDockDesktop.ts";
 import { DockAppVeil } from "./dockAppVeil.tsx";
-import { DockPicture } from "./dockPicture.tsx";
 
 //
 // Props.
@@ -19,11 +17,6 @@ import { DockPicture } from "./dockPicture.tsx";
 
 /** A count of what waits in the app, or `asks`: it wants the person and has no number for it. */
 export type AppBadge = number | "asks" | undefined;
-
-interface DockAppFaceProps {
-  readonly app: DockApp;
-  readonly tile: number;
-}
 
 interface DockAppMarksProps {
   readonly tile: number;
@@ -87,11 +80,6 @@ const BadgeText = tiwi.text`
 //
 // Component.
 //
-
-export const DockAppFace: FC<DockAppFaceProps> = props => {
-  const { app, tile } = props;
-  return <DockPicture path={app.icon} tile={tile} />;
-};
 
 export const DockAppMarks: FC<DockAppMarksProps> = props => {
   const { tile, inset, state, badge, testID } = props;

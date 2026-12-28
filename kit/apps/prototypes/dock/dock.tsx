@@ -11,10 +11,11 @@ import { Icon } from "@rouge-kit/components";
 import { APPS, FOLDERS, type AppId } from "./dock-apps.ts";
 import type { DockChoices } from "./dock-choices.ts";
 import { layoutDock, type DockMetrics } from "./dock-geometry.ts";
-import { DockAppFace, DockAppMarks, type AppBadge } from "./dockAppFace.tsx";
+import { DockAppMarks, type AppBadge } from "./dockAppMarks.tsx";
 import { DockFolderFace } from "./dockFolderFace.tsx";
 import { DockFolderPanel } from "./dockFolderPanel.tsx";
 import { DockItem } from "./dockItem.tsx";
+import { DockPicture } from "./dockPicture.tsx";
 import { appMenu, dockMenu, folderContents, folderMenu, windowMenu, WINDOW_VALUE } from "./dockMenus.ts";
 import type { DockDesktopState, DockWindow } from "./useDockDesktop.ts";
 import { WindowMiniature } from "./windowMiniature.tsx";
@@ -157,7 +158,7 @@ export const Dock: FC<DockProps> = props => {
         onPress={() => state.pressApp(app.id)}
         onMenu={pickApp(app.id, windows)}
       >
-        <DockAppFace app={app} tile={tile} />
+        <DockPicture path={app.icon} tile={tile} />
       </DockItem>
     );
   };

@@ -8,7 +8,7 @@ import { WallpaperField } from "../materials/wallpaperField.tsx";
 import { STRENGTH, WALLPAPERS, chromeStyle, windowSample } from "../materials/wallpaper-tint.ts";
 import { APPS, KEPT } from "./dock-apps.ts";
 import { METRICS } from "./dock-geometry.ts";
-import { DockAppFace } from "./dockAppFace.tsx";
+import { DockPicture } from "./dockPicture.tsx";
 
 //
 // Constants.
@@ -71,7 +71,7 @@ export const DockWallpapers: FC = () => (
             <WallpaperField wallpaper={WALLPAPERS[value]} w={W} h={H} />
             <Bar role="none" style={{ abs: [ROOM, ROOM], w: BAR_W, h: BAR_H, radius: M.radius, ...chromeStyle("material", sample, STRENGTH.strong) }}>
               {KEPT.map((id, i) => (
-                <view key={id} role="none" style={{ abs: [M.inset + i * (M.tile + M.gap), M.inset], w: M.tile, h: M.tile }}><DockAppFace app={APPS[id]} tile={M.tile} /></view>
+                <view key={id} role="none" style={{ abs: [M.inset + i * (M.tile + M.gap), M.inset], w: M.tile, h: M.tile }}><DockPicture path={APPS[id].icon} tile={M.tile} /></view>
               ))}
             </Bar>
           </Field>

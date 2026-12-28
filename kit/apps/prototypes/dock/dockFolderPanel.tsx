@@ -102,7 +102,7 @@ const Line = tiwi(Row)`
   items-stretch
 
   ${{
-    isCentered: "justify-center",
+    centered: "justify-center",
   }}
 `;
 
@@ -211,7 +211,7 @@ export const DockFolderPanel: FC<DockFolderPanelProps> = props => {
         {lines.length > 0 ? (
           <CutTextTooltip isEnabled testID={`${testID}-names`}>
             <Scroller testID={`${testID}-scroller`} initialScroll={isAtEnd ? "end" : undefined}>
-              <Column>{lines.map((line, i) => <Line key={i} $isCentered={tiles.length === 1}>{line}</Line>)}</Column>
+              <Column>{lines.map((line, i) => <Line key={i} $centered={tiles.length === 1}>{line}</Line>)}</Column>
             </Scroller>
           </CutTextTooltip>
         ) : (

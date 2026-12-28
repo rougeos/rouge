@@ -8,8 +8,9 @@ import { WallpaperField } from "../materials/wallpaperField.tsx";
 import { STRENGTH, WALLPAPERS, chromeStyle, windowSample } from "../materials/wallpaper-tint.ts";
 import { APPS, type AppId } from "./dock-apps.ts";
 import { METRICS } from "./dock-geometry.ts";
-import { DockAppFace, DockAppMarks, type AppBadge } from "./dockAppFace.tsx";
+import { DockAppMarks, type AppBadge } from "./dockAppMarks.tsx";
 import { DockFolderFace } from "./dockFolderFace.tsx";
+import { DockPicture } from "./dockPicture.tsx";
 import type { AppState } from "./useDockDesktop.ts";
 
 //
@@ -145,7 +146,7 @@ const AppStateCell: FC<AppStateCellProps> = props => {
   const { app, state, badge, title, children } = props;
   return (
     <StateCell name={APPS[app].name} title={title} meaning={children}>
-      <DockAppFace app={APPS[app]} tile={M.tile} />
+      <DockPicture path={APPS[app].icon} tile={M.tile} />
       <DockAppMarks tile={M.tile} inset={M.inset} state={state} badge={badge} testID={`state-${state}`} />
     </StateCell>
   );

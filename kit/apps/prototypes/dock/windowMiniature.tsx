@@ -38,7 +38,11 @@ const Layout = tiwi.view`
   ${{
     entering: {
       no: "",
-      yes: "motion-appear enter-scale enter-delay-250",
+      yes: `
+        motion-appear
+        enter-scale
+        enter-delay-250
+      `,
     },
   }}
 `;

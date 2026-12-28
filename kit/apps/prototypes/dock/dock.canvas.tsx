@@ -1,7 +1,12 @@
-// The dock's design round (T780), in the canvas only: made-up apps, windows, files and downloads,
-// on a whole screen. "Choose" is live, with a switch for what a person can set; "what an icon can say"
-// shows every state at once, "the folder card" an open folder in every state, "over every wallpaper" the icons on each tint. The other entries are the same screen held in one state, for pictures.
-// The two folders' icons are stand-ins.
+// The dock as the owner settled it in its design round (T780, 2026-12-28), in the canvas only: made-up
+// apps, windows, files and downloads, on a whole screen. The real one is built from it.
+//
+// "Choose" is live, with a switch for what a person can set. "What an icon can say" shows every state at
+// once, "the folder card" an open folder in every state, "over every wallpaper" the icons on each tint.
+// The other entries are the same screen held in one state, for pictures.
+//
+// Still open: the two folders' icons, stand-ins until T1907, with the bar of a download on them; the
+// Settings icon (T2310); and how a window travels to the dock (T1941).
 import { entry } from "@rouge-kit/canvas";
 import { Preview } from "@rouge-kit/components";
 import { FIXTURE as FILES, NOW } from "../files/fixture.ts";
