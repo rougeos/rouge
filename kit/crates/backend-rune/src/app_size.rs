@@ -162,3 +162,21 @@ pub(crate) fn wants_fit(slot: Slot) -> bool {
 pub(crate) fn said_no_fit(slot: Slot) {
     states().entry(slot).or_default().said_no_fit = true;
 }
+
+/// The view of the window `slot` runs.
+pub(crate) fn seen(slot: Slot, cx: &Cx<Host>) {
+    let is_filling = cx.is_maximized() || cx.is_full_screen() || cx.tiled_edges().is_some_and(|e| e.any());
+    let due = {
+        let mut all = states();
+        let s = all.entry(slot).or_default();
+        s.is_filling = is_filling;
+        s.window = cx.window_size();
+        (!is_filling && std::mem::take(&mut s.waits)).then_some(()).and(s.given).map(|given| (given, s.room, s.window))
+    };
+    if let Some((given, room, window)) = due
+        && let Some(to) = resolve(slot, given, window.1, None).map(|to| held(slot, to, room))
+        && let Some(app) = crate::windows::of_slot(slot)
+    {
+        app.update(move |_, tx| ask(slot, given, to, tx));
+    }
+}
