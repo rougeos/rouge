@@ -38,6 +38,9 @@ const LEFT_AGAIN: Duration = Duration::from_secs(3);
 /// While it cannot be read how things are: until the next try, and how often
 /// something under way tries.
 const READ_AGAIN: Duration = Duration::from_secs(1);
+/// When the views of a disk that has gone are looked for: these after each other, and the last one
+/// again and again.
+const CLEARING: [Duration; 5] = [Duration::ZERO, Duration::from_millis(500), Duration::from_secs(2), Duration::from_secs(10), Duration::from_secs(60)];
 const READS: usize = 20;
 /// How long a disk's partitions are waited for, before the disk is shown as it
 /// is known.
@@ -599,14 +602,16 @@ impl<B: Base> Disks<B> {
         faults.set_missed_tick_behavior(MissedTickBehavior::Delay);
         let mut look_at = Some(Instant::now());
         // What the process before this one could not see to.
-        spawn_local(self.clone().clear());
+        let mut clearing = spawn_local(self.clone().clear());
         loop {
             if look_at.is_some_and(|at| at <= Instant::now()) {
                 self.look().await;
                 look_at = None;
             }
             if std::mem::take(&mut self.inner_mut().has_left_views) {
-                spawn_local(self.clone().clear());
+                // From the beginning, for all of them.
+                clearing.abort();
+                clearing = spawn_local(self.clone().clear());
             }
             // Whoever looked last.
             if !self.inner().is_known || self.inner().is_held_back {
@@ -903,8 +908,16 @@ impl<B: Base> Disks<B> {
         }
     }
 
+    /// Until none is left. It can take a moment until everything of such a disk has gone, and
+    /// somebody can hold a view of a card that is not in its reader any more.
     async fn clear(self: Rc<Self>) {
-        self.base.clear().await;
+        for wait in CLEARING.into_iter().chain(std::iter::repeat(CLEARING[CLEARING.len() - 1])) {
+            sleep(wait).await;
+            let listed = self.inner().disks.iter().map(|d| d.at.seq).collect();
+            if self.base.clear(&listed).await {
+                return;
+            }
+        }
     }
 
     /// It is not there any more, or switched off. The list can have it for a moment still.

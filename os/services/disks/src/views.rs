@@ -3,6 +3,7 @@
 //! (os/disk-views/README.md). It is told numbers, looks for itself whether that can be, and says
 //! no if not. Each call waits for its answer: these are for a thread of their own.
 
+use std::collections::BTreeSet;
 use std::ffi::CString;
 use std::io::{Read, Write};
 use std::net::Shutdown;
@@ -10,6 +11,7 @@ use std::os::unix::net::UnixStream;
 use std::time::Duration;
 
 use crate::base::Fault;
+use crate::device::Device;
 
 const SOCKET: &str = "/run/rouge-disk-views/views";
 /// It makes one at once. (With the end of one, the volume's last can be written out, for as long
@@ -64,6 +66,22 @@ impl View {
     }
 }
 
+/// Has the views of disks that are not there any more taken away. The kernel keeps them, and
+/// nobody can write to them. False: one is left, or it cannot be told. One of a disk that the
+/// kernel has still counts too, once udisks (`listed`) has it no more: it is about to go.
+pub async fn clear(device: &Device, listed: &BTreeSet<u64>, take_away: impl AsyncFn(View) -> Result<(), Fault>) -> bool {
+    let Ok(mounts) = device.mounts() else { return false };
+    let mut is_over = true;
+    for view in mounts.iter().filter_map(|m| View::of(&m.folder)) {
+        is_over &= match device.has(view.seq) {
+            Some(false) => take_away(view).await.is_ok(),
+            Some(true) => listed.contains(&view.seq),
+            None => false,
+        };
+    }
+    is_over
+}
+
 /// The user's number, from the name of the account.
 fn number_of(name: &str) -> Option<u32> {
     let name = CString::new(name).ok()?;
@@ -88,6 +106,44 @@ mod tests {
         for other in ["/run/media/bob/0123abcd-41-p1-7", "/run/media/bob/0123abcd-41-v7", "/run/media/bob/x-p1-v7", "/run/media/0123abcd-41-p1-v7", "/mnt/bob/0123abcd-41-p1-v7", "/run/media/bob/0123abcd-41-p1-v7/x", "/run/media/bob/0123abcd-41-p1-v"] {
             assert_eq!(of(other), None, "{other}");
         }
+    }
+
+    /// As the kernel has it: a disk with this number, or none, and these folders.
+    #[test]
+    fn views_of_a_disk_that_has_gone() {
+        let root = std::env::temp_dir().join(format!("rouge-disks-clear-{}", std::process::id()));
+        let clear = |seq: Option<&str>, folders: &[&str], listed: &[u64], is_taken: bool| {
+            let _ = std::fs::remove_dir_all(&root);
+            std::fs::create_dir_all(root.join("block/sda")).unwrap();
+            if let Some(seq) = seq {
+                std::fs::write(root.join("block/sda/diskseq"), format!("{seq}\n")).unwrap();
+            }
+            let lines: String = folders.iter().map(|f| format!("512 35 8:1 / /run/media/{f} rw - vfat /dev/sda1 rw\n")).collect();
+            std::fs::write(root.join("mounts"), lines).unwrap();
+            let device = Device { sys: root.clone(), udev: root.clone(), mounts: root.join("mounts") };
+            let (asked, listed) = (std::cell::RefCell::new(Vec::new()), listed.iter().copied().collect());
+            let ask = async |view: View| {
+                asked.borrow_mut().push(view.person);
+                if is_taken { Ok(()) } else { Err(Fault::Busy) }
+            };
+            let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
+            let is_over = runtime.block_on(super::clear(&device, &listed, ask));
+            (is_over, asked.into_inner().join(" "))
+        };
+        const ALL: &[&str] = &["ann/0123abcd-41-p1-417", "bob/0123abcd-41-p1-v7", "eve/0123abcd-41-p1-v8"];
+        // What udisks made is its own.
+        assert_eq!(clear(None, ALL, &[], true), (true, "bob eve".into()));
+        assert_eq!(clear(Some("42"), ALL, &[42], true), (true, "bob eve".into()), "another card is in the reader");
+        assert_eq!(clear(None, ALL, &[], false), (false, "bob eve".into()), "somebody holds them");
+        // udisks has told that it went, and the kernel is not that far yet.
+        assert_eq!(clear(Some("41"), ALL, &[], true), (false, String::new()));
+        assert_eq!(clear(Some("41"), ALL, &[41], true), (true, String::new()), "it is there");
+        assert_eq!(clear(Some("?"), ALL, &[], true), (false, String::new()), "it cannot be told");
+        assert_eq!(clear(Some("?"), &ALL[..1], &[], true), (true, String::new()), "there is no view");
+        let nothing = Device { sys: root.clone(), udev: root.clone(), mounts: root.join("none") };
+        let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
+        assert!(!runtime.block_on(super::clear(&nothing, &BTreeSet::new(), async |_| Ok(()))), "no list");
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

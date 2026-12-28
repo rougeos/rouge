@@ -505,7 +505,9 @@ impl Base for Computer {
         if self.world().setting.opening == AtOpen::Lost { Err(Fault::Lost("a test".into())) } else { Ok(folder) }
     }
 
-    async fn clear(&self) {}
+    async fn clear(&self, _: &BTreeSet<u64>) -> bool {
+        true
+    }
 
     async fn close(&self, volume: &Volume, view: Option<&str>) -> Result<(), Fault> {
         self.asks("a closing");

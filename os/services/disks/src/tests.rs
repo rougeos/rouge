@@ -53,6 +53,9 @@ struct World {
     after_hold: Option<fn(&mut World)>,
     /// How often the views of disks that have gone were asked away.
     cleared: u32,
+    /// So many tries leave something. And the disks that were listed at the last one.
+    not_cleared: u32,
+    listed: BTreeSet<u64>,
     /// These go away in the middle of their closing.
     pulled: BTreeSet<String>,
     /// And the list still has them then.
@@ -311,8 +314,13 @@ impl Base for Rc<Fake> {
         Ok(())
     }
 
-    async fn clear(&self) {
-        self.world.borrow_mut().cleared += 1;
+    async fn clear(&self, listed: &BTreeSet<u64>) -> bool {
+        let mut world = self.world.borrow_mut();
+        world.cleared += 1;
+        world.listed = listed.clone();
+        let is_over = world.not_cleared == 0;
+        world.not_cleared = world.not_cleared.saturating_sub(1);
+        is_over
     }
 
     async fn flush(&self, disk: &base::Disk) -> Result<Rc<()>, NotOut> {
@@ -4226,6 +4234,31 @@ fn a_disk_of_two_people_is_pulled_out() {
         let t = Trial::together(&["HOLIDAY"], &[ANN]).await;
         t.change(|w| w.disks.clear()).await;
         assert_eq!(t.fake.world.borrow().cleared, 1, "there was no view");
+    });
+}
+
+/// It is tried until nothing is left, soon at first, and from the beginning when one more goes.
+#[test]
+fn views_that_stay_a_while() {
+    trial(|| async {
+        let t = Trial::together(&["HOLIDAY"], &[ANN, BOB]).await;
+        let cleared = || t.fake.world.borrow().cleared;
+        t.change(|w| (w.disks.clear(), w.not_cleared = 10).0).await;
+        sleep(Duration::from_secs(3)).await;
+        assert_eq!((cleared(), t.fake.world.borrow().listed.clone()), (4, BTreeSet::new()));
+        sleep(Duration::from_secs(200)).await;
+        assert_eq!(cleared(), 8);
+        t.change(|w| (w.disks = vec![stick(42, "sdb", &["MORE"]), stick(43, "sdc", &["LAST"])], w.people.at_screen = Some(ANN)).1).await;
+        for uid in [ANN, BOB] {
+            t.change(|w| w.people.at_screen = Some(uid)).await;
+            opened(t.open(uid, "boot-42-p1").await);
+        }
+        assert_eq!(cleared(), 8);
+        t.change(|w| w.disks.retain(|d| d.seq == 43)).await;
+        sleep(Duration::from_secs(3)).await;
+        assert_eq!((cleared(), t.fake.world.borrow().listed.clone()), (11, BTreeSet::from([43])));
+        sleep(Duration::from_secs(3600)).await;
+        assert_eq!(cleared(), 12, "nothing is left");
     });
 }
 

@@ -2,6 +2,7 @@
 //! The computer: udisks and the login service (bus.rs), the kernel (device.rs)
 //! and the files (file.rs), as the rules ask for them.
 
+use std::collections::BTreeSet;
 use std::fs::File;
 use std::os::unix::fs::FileExt;
 use std::rc::Rc;
@@ -9,7 +10,7 @@ use std::rc::Rc;
 use rouge_peer::log;
 use tokio::sync::Notify;
 use tokio::task::spawn_blocking;
-use tokio::time::{Duration, Instant, sleep};
+use tokio::time::Instant;
 
 use crate::asleep::{self, Sleep};
 use crate::base::{Base, Disk, Fault, NotOut, People, Still, Volume};
@@ -18,7 +19,7 @@ use crate::device::{self, Device};
 use crate::file::{Files, since_start};
 use crate::messages::State;
 use crate::records::{Count, Records};
-use crate::views::View;
+use crate::views::{self, View};
 
 pub struct Real {
     bus: Bus,
@@ -35,9 +36,6 @@ impl Real {
         Ok(Real { bus: Bus::new(changed.clone()).await?, device: Device::real(), files, changed, boot })
     }
 }
-
-/// When the views of a disk that has gone are looked for.
-const CLEARING: [Duration; 5] = [Duration::ZERO, Duration::from_millis(500), Duration::from_secs(2), Duration::from_secs(10), Duration::from_secs(60)];
 
 /// On a thread of its own.
 async fn apart(ask: impl FnOnce() -> Result<(), Fault> + Send + 'static) -> Result<(), Fault> {
@@ -116,20 +114,8 @@ impl Base for Real {
         }
     }
 
-    /// Views of disks that are not there any more. The kernel keeps them, and nobody can write
-    /// to them. It can take a moment until everything of such a disk has gone.
-    async fn clear(&self) {
-        for wait in CLEARING {
-            sleep(wait).await;
-            let mounts = self.device.mounts().unwrap_or_default();
-            let left: Vec<View> = mounts.iter().filter_map(|m| View::of(&m.folder)).filter(|v| self.device.has(v.seq) == Some(false)).collect();
-            if left.is_empty() {
-                return;
-            }
-            for view in left {
-                let _ = apart(move || view.take_away()).await;
-            }
-        }
+    async fn clear(&self, listed: &BTreeSet<u64>) -> bool {
+        views::clear(&self.device, listed, async |view: View| apart(move || view.take_away()).await).await
     }
 
     async fn switch_off(&self, switch: &str) -> Result<(), Fault> {

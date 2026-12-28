@@ -3,6 +3,8 @@
 //! (disks.rs) know only this; real.rs is the computer, and the tests have one
 //! of their own.
 
+use std::collections::BTreeSet;
+
 use tokio::time::Instant;
 
 use crate::asleep::Sleep;
@@ -198,8 +200,9 @@ pub trait Base: 'static {
     /// `view`: the folder, if it is not the one that udisks made. With the last of a
     /// volume's, it writes out first, for as long as that takes.
     async fn close(&self, volume: &Volume, view: Option<&str>) -> Result<(), Fault>;
-    /// Has the views of disks that have gone taken away.
-    async fn clear(&self);
+    /// Has the views of disks that have gone taken away. `listed`: the disks that udisks has.
+    /// False: something may be left, and it is worth another try.
+    async fn clear(&self, listed: &BTreeSet<u64>) -> bool;
     /// Has the disk write out what it holds. While what comes back is kept,
     /// nobody else can use the disk.
     async fn flush(&self, disk: &Disk) -> Result<Self::Held, NotOut>;
