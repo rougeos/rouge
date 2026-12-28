@@ -882,7 +882,7 @@ pub(crate) fn released(slot: Slot) {
     crate::shape::window_released(slot);
     crate::material::released(slot);
     #[cfg(target_os = "linux")]
-    crate::menu_address::released(slot);
+    crate::menu_address::forget(slot);
     #[cfg(all(feature = "overlay-surfaces", target_os = "linux"))]
     crate::popup_exit::window_released();
 }

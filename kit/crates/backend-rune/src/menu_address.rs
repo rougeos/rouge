@@ -25,16 +25,19 @@ use crate::windows::{self, PerWindow};
 
 pub(crate) const MANAGER: &str = "org_kde_kwin_appmenu_manager";
 
+/// The root that a window draws, and its menus.
+type Drawn = (Option<NodeId>, Option<Arc<Value>>);
+
 /// Of a window.
 #[derive(Default)]
 struct Of {
     /// It has drawn a frame.
     is_drawn: Cell<bool>,
-    /// The root it drew as its menus were published last, and those menus. None before, and again once it is released.
-    last: RefCell<Option<(Option<NodeId>, Option<Arc<Value>>)>>,
+    /// As published last. None before.
+    last: RefCell<Option<Drawn>>,
     /// Its number on the bus, once it has menus there.
     number: Cell<Option<u32>>,
-    /// Dropped as the window is released or goes; what is left at the thread's end is not (shape.rs, `Held`).
+    /// Dropped by `forget`; what is left at the thread's end is not (shape.rs, `Held`).
     told: Held<wl::Address>,
 }
 
@@ -71,7 +74,7 @@ fn publish(slot: Slot, ours: &Of, h: &Host) {
     let root = windows::node_of(slot);
     let menus = h.tree().commands_kept(root.unwrap_or(ROOT));
     // (Each publication is another document, also where it says the same.)
-    let is_last = |(of, last): &(Option<NodeId>, Option<Arc<Value>>)| *of == root && last.as_ref().map(Arc::as_ptr) == menus.as_ref().map(Arc::as_ptr);
+    let is_last = |(of, last): &Drawn| *of == root && last.as_ref().map(Arc::as_ptr) == menus.as_ref().map(Arc::as_ptr);
     if ours.last.borrow().as_ref().is_some_and(is_last) {
         return;
     }
@@ -119,24 +122,17 @@ fn with(number: u32, then: impl FnOnce(Slot, &Of) + Send + 'static) {
     });
 }
 
-/// The window is about to be destroyed: its address goes first, then its object.
-pub(crate) fn released(slot: Slot) {
+/// The window is about to be destroyed, or was never made: its address goes first, then its object. One that is
+/// opened again in its place begins anew.
+pub(crate) fn forget(slot: Slot) {
     if !crate::shape::takes_menus() {
         return;
     }
     let ours = of(slot);
     ours.told.borrow_mut().take();
-    ours.is_drawn.set(false);
-    // (The one that may be opened again in its place has another object.)
-    ours.last.take();
-    if let Some(number) = ours.number.take() {
+    if let Some(number) = ours.number.get() {
         menus::gone(number);
     }
-}
-
-/// A further window's go with it.
-pub(crate) fn forget(slot: Slot) {
-    released(slot);
     WINDOWS.with(|all| all.forget(slot));
 }
 
