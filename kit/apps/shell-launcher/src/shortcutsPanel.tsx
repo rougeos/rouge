@@ -42,6 +42,8 @@ const LAUNCHER_KEY = "Mod+ ";
 const LIST_KEYS = ["ArrowDown", "ArrowUp", "Enter", "Escape", LAUNCHER_KEY];
 const SHEET_KEYS = [...LIST_KEYS, "ArrowLeft", "ArrowRight"];
 
+const NOBODY = { app: undefined, commands: [] };
+
 const hasShortcut = (command: AppCommand) => command.shortcut !== undefined;
 
 //
@@ -61,7 +63,8 @@ interface ShortcutsPanelProps {
 
 export const ShortcutsPanel: FC<ShortcutsPanelProps> = props => {
   const { testID, onClose, onSwitch } = props;
-  const { app, commands, desktopCommands, run } = useAppCommands();
+  const { front, desktopCommands, run } = useAppCommands();
+  const { app, commands } = front ?? NOBODY;
   const [state, setState] = useState(START);
 
   const { text } = state;

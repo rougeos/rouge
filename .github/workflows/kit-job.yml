@@ -171,7 +171,7 @@ jobs:
       run: |
         case "$CONTAINER" in
         kit)
-          for f in release/vinput release/kit-web-stand-in release/examples/scroll_trace addon/kit-system addon/kit-system-fake-{helper,units,status-app,power,player} compositor/rouge-compositor compositor/rouge-portal compositor/probe-client; do
+          for f in release/vinput release/kit-web-stand-in release/examples/scroll_trace addon/kit-system addon/rouge-menus addon/kit-system-fake-{helper,units,status-app,power,player} compositor/rouge-compositor compositor/rouge-portal compositor/probe-client; do
             if [ -f "kit/target/$f" ]; then chmod +x "kit/target/$f"; fi
           done
           kit/tests/ci/box.sh start --card --rust
