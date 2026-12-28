@@ -21,6 +21,7 @@ const Layout = tiwi.text`
   text-xs
   font-semibold
   text-secondary-material
+  truncate
 `;
 
 //

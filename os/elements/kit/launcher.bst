@@ -122,7 +122,8 @@ config:
   # waits for); `awake = yes` (T868:
   # kit.showsAwakeApps, what keeps the screen on, for the Control Center;
   # without it no app can); `apps = yes` (T662: kit.readsAppStates, how each app
-  # is, for the dock); `may_lock = yes` (kit.locksScreen, Lock Screen in the
+  # is, for the dock); `app_menus = yes` (T741: kit.showsAppMenus, where the menus of the app in front
+  # are, for the launcher; without it the launcher finds apps alone); `may_lock = yes` (kit.locksScreen, Lock Screen in the
   # system menu); and `ends = yes` (T2200: kit.ordersSessionEnd, windows are
   # asked to close before Restart, Shut Down and Sign Out). The lines are checked.
   - |
@@ -138,7 +139,7 @@ config:
                 "reserves = yes" "feed = yes" "keys = system" "restores = yes" "launcher = com.rougeos.Shell.launcher" \
                 "area = com.rougeos.Shell.column" "menu = com.rougeos.Shell.menu-bar" "switcher = com.rougeos.Shell.switcher" \
                 "dock = com.rougeos.Shell.dock" \
-                "questions = com.rougeos.Shell.question" "awake = yes" "apps = yes" "may_lock = yes" "ends = yes" \
+                "questions = com.rougeos.Shell.question" "awake = yes" "apps = yes" "app_menus = yes" "may_lock = yes" "ends = yes" \
                 "zones = com.rougeos.Shell.menu-bar com.rougeos.Shell.dock"; do
       found=no
       while IFS= read -r line; do [ "$line" = "$want" ] && found=yes; done < ../../../shell.shell
