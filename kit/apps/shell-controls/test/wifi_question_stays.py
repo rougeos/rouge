@@ -4,7 +4,9 @@ in the desktop's own shell surfaces under our compositor. The network is chosen 
 by the keys; the question then stays, a letter typed and Return answer it, and Escape and a press elsewhere
 close it, with the keyboard back where it was. Without a window too, as after the first sign in. The Wi-Fi
 is made up (apps/shell/test/app/wifiQuestionStays.tsx): it joins with whatever was typed, and with nothing
-typed the question stands. The compositor's binary as for the column's check. Linux:
+typed the question stands. In the bar also with the question 50 ms after the choice, together with the
+menu's going or after it, and the menu's loss of the keyboard heard only then (KIT_TEST_LATE_LEAVE, the
+checks' build): the question does not close for that. The compositor's binary as for the column's check. Linux:
 
     python3 apps/shell-controls/test/wifi_question_stays.py
 
@@ -110,10 +112,12 @@ def judge(name, ok, q, more=None):
     return ok
 
 
-def run(place, with_window):
+def run(place, with_window, late=None):
+    """`late`: "with" or "after" (the bundle's WIFI_QUESTION_LATE)."""
+    EXTRA.update({"KIT_TEST_LATE_LEAVE": "1", "WIFI_QUESTION_LATE": late} if late else {})
     c = Column(services=False)
     q = Question(c, place)
-    at = f"wifi-question-stays.{place}{'' if with_window else '.no-window'}"
+    at = f"wifi-question-stays.{place}{'' if with_window else '.no-window'}{f'.late-{late}' if late else ''}"
     try:
         ready = bool(wait_for(lambda: c.d.node("menu-bar-clock"), 30)) and (not with_window or c.maximized())
         window = c.windows()[0]["id"] if ready and with_window else None
@@ -124,7 +128,7 @@ def run(place, with_window):
         if not ready:
             return
         back = [window] if window is not None and place == "bar" else []
-        for by in ("press", "keys"):
+        for by in ("press", "keys") if not late else ("press",):
             wrong = q.choose(by)
             if not judge(f"{at}.by-{by}.opens-and-has-the-keys", not wrong and q.stands(), q, {"wrong": wrong}):
                 continue
@@ -133,6 +137,8 @@ def run(place, with_window):
             judge(f"{at}.by-{by}.a-letter-and-return-answer-it", q.is_joined() and q.is_gone(), q)
             judge(f"{at}.by-{by}.the-keyboard-is-back", wait_for(lambda: c.d.focused() == back, 3), q, {"windows": c.d.focused()})
 
+        if late:
+            return
         wrong = q.choose("press")
         if judge(f"{at}.escape.opens", not wrong and q.stands(), q, {"wrong": wrong}):
             q.key(ESC)
@@ -143,7 +149,9 @@ def run(place, with_window):
             ask_ok(c.d.ctl, {"cmd": "test_click", "x": 200, "y": 500})
             judge(f"{at}.elsewhere.closes-it", q.is_gone(), q)
     finally:
-        c.stop(f"wifi-question-stays-{place}{'' if with_window else '-no-window'}")
+        c.stop(f"wifi-question-stays-{place}{'' if with_window else '-no-window'}{f'-late-{late}' if late else ''}")
+        for name in ("KIT_TEST_LATE_LEAVE", "WIFI_QUESTION_LATE"):
+            EXTRA.pop(name, None)
 
 
 def main():
@@ -153,9 +161,9 @@ def main():
         else:
             print("UNJUDGED wifi-question-stays: SKIPPED, no compositor (KIT_COMPOSITOR)", flush=True)
         return len(failures)
-    for place, with_window in (("bar", True), ("bar", False), ("column", True)):
+    for place, with_window, late in (("bar", True, None), ("bar", False, None), ("column", True, None), ("bar", True, "with"), ("bar", True, "after")):
         try:
-            run(place, with_window)
+            run(place, with_window, late)
         except Exception as e:  # noqa: BLE001: a step that got stuck is a failure of its own
             check(f"wifi-question-stays.{place}.ran-to-its-end", False, repr(e))
     return len(failures)
