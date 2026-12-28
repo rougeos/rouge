@@ -10,6 +10,14 @@ import { wifiEntries, wifiGlyph, wifiPick } from "@rouge-kit/shell-controls/wifi
 import { tiwi } from "@rouge-kit/style";
 
 //
+// Constants.
+//
+
+// Wi-Fi on and nothing joined: the empty fan, whole, at the secondary ink (design/status-items.md,
+// section 4.1). `wifiZero`'s own parts are all faint, which on the bar's black all but vanishes.
+const NOT_CONNECTED: FilledIcon = { name: "wifi-zero-bar", o: "", f: wifiZero.faint ?? "" };
+
+//
 // Props.
 //
 
@@ -17,14 +25,6 @@ interface WifiStatusProps {
   /** Previews only: the menu open. */
   readonly isMenuInitiallyOpen?: boolean;
 }
-
-//
-// Constants.
-//
-
-// Wi-Fi on and nothing joined: the empty fan, whole, at the secondary ink (design/status-items.md,
-// section 4.1). `wifiZero`'s own parts are all faint, which on the bar's black all but vanishes.
-const NOT_CONNECTED: FilledIcon = { name: "wifi-zero-bar", o: "", f: wifiZero.faint ?? "" };
 
 //
 // Style.
