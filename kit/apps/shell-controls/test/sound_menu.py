@@ -12,7 +12,7 @@ test/app/soundMenu.tsx, over the system helper and its stand-in sound server
 - `sound-menu.gone`: a device that goes while the menu is open keeps its row, which takes no press.
 - `sound-menu.keys`: the arrows reach the volume; Left and Right step it, and the menu stays.
 - `sound-menu.slider`: a press in the middle of the slider sets half, the menu stays, and the keys
-  still work after it.
+  still reach it after.
 - `sound-menu.tile`: the tile says the output in use; a press mutes, and both say so.
 - `sound-menu.tile-menu`: the tile's chevron opens the same menu.
 - `sound-menu.settings`: with Settings installed the menu ends in its row.
@@ -138,6 +138,8 @@ def menu_checks():
         halved = r.wrote("set-volume 29 0.500")
         stays = r.has(ROW + "volume")
         time.sleep(0.4)
+        # The pointer lights no control's row, so an arrow lights it again first.
+        key("Down")
         key("Left")
         after = r.wrote("set-volume 29 0.450")
         check("sound-menu.slider", halved and stays and after and r.has(MENU),
