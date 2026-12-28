@@ -1656,6 +1656,8 @@ shares no build with the renderer.
     (`xe_hw_engine.c`), 10 s for nouveau (`NOUVEAU_SCHED_JOB_TIMEOUT_MS`), 20 s at the most for i915
     (`DRM_I915_REQUEST_TIMEOUT`), read in the source of Linux 7.4. How long a chip then takes is not measured, and the
     limits of Nvidia's and Apple's drivers were not looked up.
+  - **Known limit:** a compositor that a graphics driver holds in the kernel and never lets go cannot be ended by a
+    signal, and so not by this. Only starting the machine anew helps then.
   - Asleep, the service manager's clock and ours both stand still.
   - `info` on the control socket tells of it (`alive`): the signs, and how many of them the timer woke the loop for.
 - **Keeping the screen on** (T868, D241, `src/awake.rs`):
