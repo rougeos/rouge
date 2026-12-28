@@ -55,7 +55,7 @@ PY
   cp "$here/trial.tsx" kit/apps/template/src/trial.tsx
   (cd kit/apps/template && node ../../packages/cli/node/cli.mjs build --entry src/trial.tsx --out dist/trial.mjs --css src/app.css) || exit 9
   if [ "${1:-}" = measure ]; then
-    python3 -B "$here/apps.py" --root build/toolkits/root --compositor desktop/compositor/target/release/rouge-compositor --electron "$E/app/electron" --newer "$N/app/electron" --only "$step" --sequences ${2:+--maps}; exit
+    python3 -B "$here/apps.py" --root build/toolkits/root --compositor desktop/compositor/target/release/rouge-compositor --electron "$E/app/electron" --newer "$N/app/electron" --only "$step" --sequences ${2:+--$2}; exit
   fi
   python3 -B "$here/apps.py" --root build/toolkits/root --compositor desktop/compositor/target/release/rouge-compositor --electron "$E/app/electron" ${step:+--only "$step"} ${1:+--none-only}; exit
 fi

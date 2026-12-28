@@ -12,6 +12,7 @@ ap.add_argument("--only", default="gtk3,gtk4,qt6,firefox,chromium,electron,ours,
 ap.add_argument("--none-only", action="store_true")
 ap.add_argument("--sequences", action="store_true")
 ap.add_argument("--maps", action="store_true")
+ap.add_argument("--marks", action="store_true")
 ap.add_argument("--newer")
 A = ap.parse_args()
 ROOT = os.path.abspath(A.root); LIB = os.path.join(ROOT, "usr/lib64")
@@ -375,8 +376,47 @@ def maps():
                 finally: os.rename(os.path.join(WORK, name), os.path.join(WORK, f"{name}-{n}"))
 
 
+DEAD = """grave acute circumflex tilde macron breve abovedot diaeresis hook abovering doubleacute caron aboveverticalline doublegrave
+invertedbreve abovecomma abovereversedcomma horn belowdot belowdiaeresis belowring belowcomma cedilla ogonek belowverticalline belowcircumflex
+belowbreve belowtilde belowmacron lowline stroke longsolidusoverlay iota voiced_sound semivoiced_sound currency greek""".split()
+
+
+def marks():
+    """What GTK 4 writes by itself for every dead key before letters, alone and two at a time, and what we write for it."""
+    rows = {"AE": (2, 13), "AD": (16, 27), "AC": (31, 40), "AB": (44, 50)}
+    first = {"AE": 1, "AD": 1, "AC": 2, "AB": 1}
+    places = [(code, f"<{r}{first[r] + code - a:02}>") for r, (a, b) in rows.items() for code in range(a, b + 1)]
+    assert len(places) >= len(DEAD), (len(places), len(DEAD))
+    codes = {name: code for name, (code, _) in zip(DEAD, places)}
+    folder = os.path.join(WORK, "xkb"); os.makedirs(os.path.join(folder, "symbols"))
+    keys = [f"key {place} {{ [ dead_{name} ] }};" for name, (_, place) in zip(DEAD, places)] + ["key <AB08> { [ e ] };", "key <AB09> { [ Cyrillic_hardsign ] };", "key <AB10> { [ q ] };"]
+    with open(os.path.join(folder, "symbols", "trialdead"), "w") as f:
+        f.write('default partial alphanumeric_keys\nxkb_symbols "basic" {\n include "us(basic)"\n name[Group1]="Trial";\n' + "\n".join(keys) + "\n};\n")
+    os.environ.update(XKB_CONFIG_EXTRA_PATH=folder, XKB_DEFAULT_LAYOUT="trialdead", XKB_DEFAULT_VARIANT="", XKB_DEFAULT_OPTIONS="")
+    e, hard, q = 51, 52, 53
+    rows = [((d,), l) for d in DEAD for l in ("e", "hard", "q")] + [((a, b), l) for a, b in zip(DEAD, DEAD[1:]) for l in ("e", "q")]
+    letters = {"e": e, "hard": hard, "q": q}
+    out = {}
+    for when, added in (("itself", False), ("ours", True)):
+        app = App("gtk4", added=added)
+        try:
+            if added: app.text(ask=False); time.sleep(0.3)
+            for dead, letter in rows:
+                app.key(ESCAPE); app.key(ESCAPE); app.clear()
+                for k in [codes[d] for d in dead] + [letters[letter]]: app.key(k); time.sleep(0.02)
+                out[when, dead, letter] = app.settle(0.25)["text"]
+        finally: app.stop()
+    same = 0
+    for dead, letter in rows:
+        a, b = out["itself", dead, letter], out["ours", dead, letter]
+        same += a == b
+        print(f"MARK {'same' if a == b else 'OTHER'} | {' '.join(dead)}, {letter} | itself {' '.join(f'{ord(c):04X}' for c in a) or '-'} | ours {' '.join(f'{ord(c):04X}' for c in b) or '-'}", flush=True)
+    print(f"== marks: {same} of {len(rows)} the same", flush=True)
+
+
 if A.sequences or A.maps:
     broke = 0
+    if A.marks: marks(); os.environ.update(XKB_DEFAULT_LAYOUT="us,ru", XKB_DEFAULT_VARIANT="intl,", XKB_DEFAULT_OPTIONS="compose:menu,grp:sclk_toggle"); [os.rename(os.path.join(WORK, d), os.path.join(WORK, d + "-marks")) for d in ("gtk4", "gtk4-none")]
     if A.maps: maps()
     for name in A.only.split(",") if A.sequences else ():
         try: sequences(name)

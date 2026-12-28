@@ -2,7 +2,7 @@
 import subprocess
 import sys
 
-TI, TY, ST, TK = "src/text_input.rs", "src/typing.rs", "src/state.rs", "src/toolkit.rs"
+TI, TY, ST, TK, AC = "src/text_input.rs", "src/typing.rs", "src/state.rs", "src/toolkit.rs", "src/accents.rs"
 # Name: what is replaced in which file, and a part of the line it is to turn red.
 FAULTS = {
     "before-commit": ([(TI, "        if !is_commit {\n            return;\n        }\n", "")], "a field counts from its commit"),
@@ -52,10 +52,18 @@ FAULTS = {
     "read-in-the-loop": ([(TK, "        let key = crate::clients::key_of(&data);\n        match", "        let key = crate::clients::key_of(&data);\n        std::thread::sleep(self.toolkits.slow);\n        match")], "and nobody waits for it"),
     "late-counts": ([(TK, "            && let Some(coming) = coming.take()\n        {\n", "            && let Some(mut coming) = coming.take()\n        {\n            coming.1.takes_text = true;\n")], "is let in without it"),
     # 1d, in typing.py
-    "accents-unmade": ([("src/accents.rs", "        let Some(state) = &mut self.0 else { return Made::Nothing };\n        if sym", "        return Made::Nothing;\n        #[allow(unreachable_code)]\n        let Some(state) = &mut self.0 else { return Made::Nothing };\n        if sym")], "an accent is text, after the word"),
-    "backspace-breaks": ([("src/accents.rs", "sym == Keysym::BackSpace && state", "false && state")], "takes back the dead key alone"),
+    "accents-unmade": ([("src/accents.rs", "        let Some(state) = &mut self.state else { return Made::Nothing };\n        let is_open", "        return Made::Nothing;\n        #[allow(unreachable_code)]\n        let Some(state) = &mut self.state else { return Made::Nothing };\n        let is_open")], "an accent is text, after the word"),
+    "backspace-breaks": ([("src/accents.rs", "matches!(sym, Keysym::BackSpace | Keysym::Escape)", "matches!(sym, Keysym::Escape)")], "takes back the dead key alone"),
     "sequence-goes-on": ([(TY, "        self.typing.accents.forgets();\n        self.typing_word_ends();", "        self.typing_word_ends();")], "a shortcut ends a sequence"),
     "dead-key-repeats": ([(TY, "if made != Made::Nothing {", "if matches!(made, Made::Text(_)) {")], "a dead key that is held is one"),
+    "accent-dropped": ([(AC, "if text.chars().eq([letter]) { Made::Nothing } else { Made::Text(text) }", "if text.is_empty() { Made::Text(text) } else { Made::Nothing }")], "a letter that no sequence has|and those that no sequence has"),
+    "dead-to-app": ([(AC, "if is_dead(sym) || (is_open && sym == Keysym::Multi_key) {", "if is_dead(sym) && !is_open {")], "a dead key after a dead key"),
+    "digit-with-accent": ([(AC, ".filter(|c| c.is_alphabetic()) else", ".filter(|c| !c.is_control()) else")], "a character that is no letter"),
+    "escape-goes-on": ([(AC, "matches!(sym, Keysym::BackSpace | Keysym::Escape)", "matches!(sym, Keysym::BackSpace)")], "Escape ends a sequence"),
+    "release-alone": ([(ST, "        Some(KeyFate::System(_) | KeyFate::Typed) => (true, repeating == Some(code)),", "        Some(KeyFate::Typed) => (false, repeating == Some(code)),\n        Some(KeyFate::System(_)) => (true, repeating == Some(code)),")], "Escape ends a sequence"),
+    "all-of-them": ([(AC, "BEFORE: usize = 3", "BEFORE: usize = 99")], "of six the last four"),
+    "before-stays": ([(AC, "        self.before.clear();\n", "")], "another window and the lock"),
+    "outlives-both": ([(TY, "        self.typing.accents.forgets();\n        self.typing_word_ends();", "        self.typing_word_ends();"), (TY, "            self.typing.accents.forgets();\n            self.typing.field = field;", "            self.typing.field = field;")], "another window and the lock"),
     "gtk4-not-asked": ([(TI, "self.text.asks || toolkit::leaves_accents(s)", "self.text.asks")], "a GTK 4 app has its accents from here"),
     "gtk4-password-left": ([(TY, "(field.leaves_accents || (self.typing.is_on && !field.kind.is_secret))", "(!field.kind.is_secret && (field.leaves_accents || self.typing.is_on))")], "in its password's field too"),
     "gtk4-password-asks": ([(TY, "!self.typing.is_behind && !is_secret", "!self.typing.is_behind && (!is_secret || true)")], "in its password's field too"),
