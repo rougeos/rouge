@@ -89,6 +89,9 @@ def step(hc, renderer, target, work):
         ok, got = hears(lambda: (hc.press(c.ctl, hc.ENTER), d.says({"menu": "open"}), hc.wait_for(lambda: has("menu"), 2), hc.press(c.ctl, hc.ENTER)),
                         key("return"), key("return"), MENU_CLOSED, CLOSED)
         say(ok and not has("bar") and len(asked()) == n, f"Return on something in the menu ends both: {got}")
+        ok, got = hears(lambda: d.says({"menu": "open"}))
+        say(ok and hc.wait_for(lambda: has("menu"), 2), f"and that Return is a press, for what it was on: {got}")
+        d.says({"menu": "closed"})
         c.type(right[3:4])
         ok, got = hears(press(TAB, hc.ENTER, hc.KEYS[right[4]]), key("tab"), key("return"), CLOSED)
         d.says({"menu": "open"})

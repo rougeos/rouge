@@ -79,7 +79,8 @@ from there on of the same keys as in a menu, until `{"bar":"closed"}`:
   after it is the password's too.
 - Escape goes back to the field, and empties nothing. So does a press of the pointer, a sleep, another person's session, and
   the cover in the program's place.
-- Return in the bar counts as a press on the program, for one word (below), wherever the pointer is.
+- Return in the bar, or on something in a menu, counts as a press on the program, for one word (below), wherever
+  the pointer is.
 - A menu that was opened from the bar: Escape goes back to the bar, and Return on something in it closes both.
 
 After a key for the volume, the screen's light or the keyboard's, one line says how that stands, for the
