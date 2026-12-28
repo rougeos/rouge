@@ -5,7 +5,7 @@ status: in-progress
 owner: t2219-lock-works
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T20:24Z
+updated: 2026-12-28T20:58Z
 parent: T1276
 ---
 
@@ -109,3 +109,6 @@ It needs the lock program first.
 - 2026-12-28T20:02Z Pieces 2 and 3: both outside readings received, judged; one round.
   - They go into the 67th joint branch, with heads at 09:00Z. The merge with main is made (482078805e). The piece that joins a network stands on kit/t2219-network and waits for it.
 - 2026-12-28T20:24Z The one round of repairs is built on kit/t2219-bar (b86d255a9); it compiles, 580 unit tests and clippy are green, its steps and faults run now. The network's piece has the round merged in (kit/t2219-network), with its texts, plain tests and documents; its first compile runs.
+- 2026-12-28T20:50Z The round: 16 faults of the compositor's part put back, 14 seen by their named lines so far, two checks repaired and running again. One more fault found by the new check and repaired: a menu that was open as the screen was left stood in the first picture afterwards (bed1ee672). The wakes of the lock's program after its start are a task of their own now (T2471). The network's piece: compositor and Kit lines green, 9 faults of 10 seen.
+- 2026-12-28T20:56Z Pieces 2 and 3 are ready for the 67th: kit/t2219-bar, da618e856. Compositor 1206/0 on arm64 and 586/0 on x86_64, lock with sign-in and between 75/0 on both. 16 of 16 faults of the compositor's part seen.
+- 2026-12-28T20:58Z The bar and what it starts (kit/t2219-bar da618e856): the changed parts are read by the coordinator and right. Joined for the 66th build of the desktop. The network's piece follows with the 67th.

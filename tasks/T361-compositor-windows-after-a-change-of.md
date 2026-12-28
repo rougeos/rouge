@@ -5,7 +5,7 @@ status: in-progress
 owner: t2315-between-people
 area: kit
 created: 2026-12-21
-updated: 2026-12-28T20:41Z
+updated: 2026-12-28T21:00Z
 ---
 
 ## Goal
@@ -20,7 +20,7 @@ Not in this task: where a new window opens (the placement rule itself), and whet
 ## Done when
 
 - [x] A window fitted to a smaller usable area returns to its earlier place and size when the area allows; one the person moved or resized meanwhile stays where they put it: checks written first and seen to fail on both renderers
-- [ ] At a fractional scale a window's place is a whole number of pixels, so two windows placed side by side meet without a gap or an overlap: a check at 1.25, 1.5 and 1.75, seen to fail first
+- [x] At a fractional scale a window's place is a whole number of pixels, so two windows placed side by side meet without a gap or an overlap: a check at 1.25, 1.5 and 1.75, seen to fail first
 - [x] Seen on the image at 1.5 and back, by the coordinator
 
 ## Log
@@ -97,3 +97,8 @@ Not in this task: where a new window opens (the placement rule itself), and whet
 - 2026-12-28T20:41Z Kit coordinator: 3b8f38c7b read whole and accepted for the 67th, with one line to add (a press on a window's own drag region goes by the same rest of a pixel). Its whole desktop run is going.
 - 2026-12-28T20:41Z t2315-between-people: Read whole by Kit's coordinator and accepted for the 67th, with one line to add (#17147): a press on a window's drag region goes by where the window is drawn too, as the pointer everywhere else does. Added as 31bf0beab, on top.
   - Running on it: the kit's own parts under this compositor (lock, sign-in, between), the unit tests, clippy both ways, and 'side by side' on both renderers (gh-52381428176). The whole desktop run goes on, on the commit under it.
+- 2026-12-28T21:00Z checked: At a fractional scale a window's place is a whole number of pixels, so two windows placed side by side meet without a gap or an overlap: a check at 1.25, 1.5 and 1.75, seen to fail first
+- 2026-12-28T21:00Z t2315-between-people: Item 2 is done, for the 67th build: 31bf0beab on kit/t361-whole-pixels (two commits).
+  - The whole desktop run (52381197222, on 3b8f38c7b) is green on both processor types: 8 of 8 parts and 10,293 lines on each, 583 unit tests, no red line.
+  - On the added line, 31bf0beab (gh-52381428176, arm64): the kit's lock 21, sign-in 32 and between 11 lines, none red; 583 unit tests, clippy both ways clean, 'side by side' 37 of 37 on both renderers.
+  - Seen on hosted machines only, not on a real screen at 1.5.

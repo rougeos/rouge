@@ -5,7 +5,7 @@ status: in-progress
 owner: t2060-lists
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T20:24Z
+updated: 2026-12-28T20:52Z
 ---
 
 ## Goal
@@ -25,3 +25,7 @@ Seen while the clipboard of popovers was repaired (T2429), and not explained. It
 
 - 2026-12-28T20:23Z started
 - 2026-12-28T20:24Z Measuring: a key at a time into a field of a window, of a surface and of a popover, with the client's Wayland trace, the compositor's frame count and two pictures after each (gh-52378424735).
+- 2026-12-28T20:52Z Found, with a trace.
+  - A person sees it: the program commits frame after frame with the old text. It is no artifact of the headless pictures, and no fault of the renderer's popups.
+  - The kit's: a field is drawn from its editor as it was when the window's view last ran. A key in a popup changes the editor, but nothing made that view run again, so the popup kept its old picture (an app's own change drew it, one key late).
+  - Repair on kit/t2465-popup-typing (popups.rs), with a check of its own that reads the picture (part popup-typing). Runs with and without the repair are going.

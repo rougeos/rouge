@@ -5,7 +5,7 @@ status: in-progress
 owner: t2200-system-menu
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T20:35Z
+updated: 2026-12-28T21:00Z
 blocked: Waits for the trial on the image with the 64th build (tonight), and for the owner's look at the menu.
 preview: canvas kit/t2200-menu: System menu and the end of a session
 ---
@@ -210,3 +210,13 @@ Lean: 1
 - 2026-12-28T20:35Z Second run of G43 (52378178353, a7fcad1aa) on the 64th's image, by the keys and by the pointer alike:
   - The menu opens, a screen reader finds the six rows and is told of each in turn by its name, Escape closes it, and Settings opens with the keyboard. Escape gives the keyboard back to the window.
   - Lock Screen is not known: my program read the lock's answer in the wrong place, so it stopped there. The question and Sign Out were not reached. Repaired, third run started.
+- 2026-12-28T20:49Z Third run of G43 (52380424776, cbf6d57e2) on the 64th's image, alike by the keys and by the pointer:
+  - Lock Screen locks and the password opens it. With work under way Restart, Shut Down and Sign Out get their dots, and Sign Out asks. The question went, and the session, its window and the work were still there. With no work Sign Out signs out with no question and the folder is closed, in 2.1 s and 4.2 s.
+  - By the keys the question was ended with Escape and not with Cancel: my program presses Cancel only once it is told that Cancel has the focus.
+  - Two lines red, twice each. A screen reader was not told that Cancel has the focus: that is T2430, on main with the 65th, which this image does not have. And the question's dialog gave an empty name: not understood yet, the next run reads it object by object.
+  - Restart was not tried, as it needs every line before it green. That comes on an image with the 65th (base run 52378108775, still building).
+- 2026-12-28T21:00Z On the test computer, run by os-coordinator on the image with the 64th (c5537844b, 64 s, nothing left behind): every line holds by the keys and by the pointer, but for the two that the 65th brings.
+  - Those are that the mark says it opens something (T2427), and that a screen reader is told Cancel has the focus (T2430).
+  - Restart from the menu, pressed there by os-coordinator: the computer was back after 41 s.
+  - The empty name is explained: the question is a dialog with its name, inside a second dialog with no name. The renderer calls any plain modal box a dialog, and our Dialog's dimmed ground is one. So a screen reader meets a dialog without a name first, in every dialog of ours on Linux.
+  - Left for item 3: Sleep and Shut Down, which nobody may choose on the test computer. G43 now chooses them in a virtual machine.

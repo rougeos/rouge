@@ -5,7 +5,7 @@ status: in-progress
 owner: t2390-dock-windows
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T20:32Z
+updated: 2026-12-28T20:59Z
 parent: T780
 ---
 
@@ -40,3 +40,6 @@ The way from the window to its place in the dock (T1941) needs the same.
 - 2026-12-28T20:32Z The compositor's step passes whole on pixman and on gles, 33 checks (gh-52378703758): also on the locked screen, after the dock starts again, for 64 windows of 66, and for what breaks the protocol.
   - 64 pictures hold 393 KB at scale 1, one takes 13 to 40 µs to make on pixman and 0.2 to 0.8 ms on a graphics driver in software, and all 64 make a pass 58 to 80 µs longer.
   - The running dock (gh-52378188838) builds, and shows the frame and the app's icon, but no picture yet: the place had no size, as its style did not reach it. Repaired, and running again with four faults (gh job after this entry).
+- 2026-12-28T20:59Z The running dock shows the picture where it belongs, and it goes with its window (gh-52379943010, aarch64). Two things came out of its picture.
+  - A light square stood round the app's icon while the bar grows: the bar paints its own background then, and the whole square of the icon's file was in front of the picture. Now what is in front has round corners of its own, close round the icon and its shadow. That is one number more for each place in the protocol.
+  - Two of my checks looked at the wrong pixel: the pressed one lay under the pointer's tip, and the last of the corner's was past the picture. So the press check was red for a wrong reason, and one fault was missed. Both corrected, and running again with five faults.

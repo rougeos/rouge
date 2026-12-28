@@ -5,7 +5,7 @@ status: in-progress
 owner: t2411-drag-stop
 area: kit
 created: 2026-12-26
-updated: 2026-12-28T20:32Z
+updated: 2026-12-28T20:59Z
 parent: T217
 ---
 
@@ -19,8 +19,8 @@ What was read in the library for it is in specs/35, section 3. It belongs beside
 
 ## Done when
 
-- [ ] A start on a virtual card whose screen is already lit in the right mode sets no mode, and its first frame is the early start's picture
-- [ ] No empty frame is shown at a start, seen in the pictures of a check
+- [x] A start on a virtual card whose screen is already lit in the right mode sets no mode, and its first frame is the early start's picture
+- [x] No empty frame is shown at a start, seen in the pictures of a check
 - [ ] The base's coordinator is told, and has seen it in a boot
 
 ## Log
@@ -58,3 +58,15 @@ What was read in the library for it is in specs/35, section 3. It belongs beside
   - Each fault turned rows of its own part red: an empty first commit, the picture one pixel off, connectors reset at the start, `READY=1` or `STATUS=shown` too early, a setup that never ends, a start that waits for the file, and the rest.
   - The whole desktop check runs on the branch's head on both processors (52377389373).
   - Still open: a start seen on a real computer, with an image that has this in it.
+- 2026-12-28T20:47Z checked: A start on a virtual card whose screen is already lit in the right mode sets no mode, and its first frame is the early start's picture
+- 2026-12-28T20:47Z checked: No empty frame is shown at a start, seen in the pictures of a check
+- 2026-12-28T20:47Z Ready to land: `kit/t1631-early` at c9e89d1937, four commits on the main of the 65th.
+  - The whole desktop run is green on both processors (52377389373, 24 of 24 jobs, read by its lines). One job ran a second time, as its first download had hung.
+  - Items 1 and 2 hold on a virtual card, on arm64, with both renderers. The one empty frame that is left is the second try, after a card has refused the picture.
+  - Item 3 is open: the base's coordinator knows, and looks at it in a boot once an image has this in it.
+- 2026-12-28T20:48Z Joined for the 66th build of the desktop (c9e89d1937): its whole desktop run is green on both processors (52377389373), and the 15 faults are red (52374482200).
+- 2026-12-28T20:59Z On `kit/joint-66`. The times of two starts of the test PC, with an image that does not have this yet:
+  - From the compositor's start to its first finished frame: 0.59 s and 0.56 s. From the kernel's first line: 4.5 s, both times.
+  - `READY=1` came within 2 ms of that frame, so waiting for it should cost nothing there.
+  - That image keeps the kernel's text on the screen, so it cannot show that the picture stays. Item 3 needs one that starts as the product images do.
+  - Whether a real card sets a mode at the first commit is said in the journal of the first image that has this in it.

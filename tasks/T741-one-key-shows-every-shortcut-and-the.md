@@ -5,7 +5,7 @@ status: in-progress
 owner: t741-commands
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T20:40Z
+updated: 2026-12-28T20:57Z
 blocked: waiting for the owner's answer
 waiting: the owner
 preview: canvas kit/t741-round-2: Launcher: an app's commands
@@ -329,3 +329,8 @@ Lean: 1
   - An app that makes a menu for each window can send two equal menus too, and there an item acts on its own window, also if that is behind: "Close This" closed the window behind.
   - Nothing that the app sends tells the two kinds apart. An app with one window keeps its menu.
   - What would lift it: a word from the app which window a menu belongs to.
+- 2026-12-28T20:49Z A correction to the entry on Electron apps with several windows: they keep their menus in their windows only as long as our desktop does not take the registrar's name, as now
+  - Once it does, Qt 5 and Electron apps take the menu out of their windows. With one window it is then in the bar and the launcher; with several it would be nowhere. So this is to be weighed before the name is taken, and it is on the proposal's list of open points.
+- 2026-12-28T20:57Z The whole run of the landing branch was red with two lines, both of checks: a count of readings with no room for one more, and the disks' check on real mounts, which took a box without what had been installed in it
+  - Repaired in cfa93e990c, with a third case that was red on a slow x86_64 machine. The whole run with x86_64 runs again on it.
+  - The launcher's commands: their part passed three times on both processors. The compositor's part of the list of shortcuts passes on both renderers.

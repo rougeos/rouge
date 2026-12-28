@@ -5,7 +5,7 @@ status: in-progress
 owner: t1922-typing-build
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T20:29Z
+updated: 2026-12-28T20:47Z
 parent: T193
 ---
 
@@ -296,3 +296,8 @@ Lean: 1
   - The third, the signs of life at rest on x86_64 (T2425), is being repeated on this head and on the 65th.
   - The second whole run, 52379081477, is under way.
   - For the 67th: the list of words was read by the coordinator and accepted. A word is drawn on one line now, and has a width that it doesn't pass (52375592462). What Settings writes is done, all of its 12 faults seen (52370806807, 52373402465, 52373501021).
+- 2026-12-28T20:47Z Joined for the 66th build of the desktop (c6228d813a): its whole desktop run is green on both processors, 11,395 and 10,380 lines, none failed.
+- 2026-12-28T20:47Z kit/t1922-land66 at c6228d813 is handed in for the 66th: the whole desktop run 52379081477 passed on both processors
+  - 11,395 points on arm64 and 10,380 on x86_64, 0 failed. UNJUDGED 2, the portal's own two.
+  - The line on the signs of life at rest is repaired by the coordinator; my repeats of it were stopped before they said anything.
+  - For the 67th, kit/t1922-settings at f3c1ab90d has pinyin, the list of words and what Settings writes. Its whole runs are under way: 52382322917 (desktop) and 52382327383 (kit).

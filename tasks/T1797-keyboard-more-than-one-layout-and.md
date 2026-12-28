@@ -5,7 +5,7 @@ status: in-progress
 owner: t2395-grid-frame
 area: kit
 created: 2026-12-26
-updated: 2026-12-28T20:14Z
+updated: 2026-12-28T20:49Z
 ---
 
 ## Goal
@@ -46,3 +46,9 @@ With such a layout alone, a shortcut that names a Latin letter finds none. Contr
   - Twelve neighboring parts pass, 589 lines, none unjudged, and every package's tests, 3,428 of 3,435 with 7 skipped (gh-52370930172).
   - The new part had 4 red lines of 40, by the look of it the check's own mistakes: two pressed Control-Shift-K in a field, and two expected AltGr to type a ruble sign in Russian, where it types nothing. Of the faults, four lines did not turn red as named: one Hebrew line, as Shift types Latin capitals there, and the three about AltGr, for the same Control-Shift-K.
   - The check uses Control-J now. It runs again with its five faults (gh-52376716186), and what was missing of the measurement (gh-52376727366).
+- 2026-12-28T20:48Z The new part passes, 40 lines, none unjudged, and five faults in the renderer's rule turn red every line named for them (gh-52376716186). With Control chosen, German and French are the same as before too (gh-52376727366).
+  - Six lines have not been red yet: what is typed, and Control-A that types nothing in a password, each on three layouts. Two more faults run for them (gh-52382525514). A seventh, AltGr with Control in Russian, could not fail, as AltGr is a plain Alt there, and is taken out.
+  - The patch is with the coordinator to read.
+- 2026-12-28T20:48Z Kit coordinator: the renderer's patch and the desktop's half read and accepted for the 67th build. Left: the last two faults of the check, and one job on x86_64.
+- 2026-12-28T20:49Z The coordinator read the renderer patch, the compositor's half and the documents, and took them for the 67th. The renderer's commit is be26711e, on the pin 6dc0e9b9, for t1118-zoom to put in the next pin; it is not pushed.
+  - Running: the last two faults (gh-52382525514) and a job on x86_64 (gh-52382715861).

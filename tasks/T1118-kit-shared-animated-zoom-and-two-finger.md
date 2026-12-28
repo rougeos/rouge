@@ -5,7 +5,7 @@ status: in-progress
 owner: t1118-zoom
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T20:34Z
+updated: 2026-12-28T20:57Z
 parent: T643
 preview: canvas kit/t1118-zoom-view: Zoom view: a large picture; Zoom view: a page; Zoom view: a small picture
 ---
@@ -291,3 +291,6 @@ Give apps a shared Kit primitive using T1025 and T134. Keep zoom about the gestu
   - The first two built and were green on kit/joint-66: the backend's 140 tests, menus and assistive 68 lines (gh-52378346991, arm64).
   - All three are tried in gh-52380096989 and gh-52380106881.
   - T2431's rule for a surface that is off the screen as its second ends is known by reading alone; its line comes with the 67th.
+- 2026-12-28T20:57Z The three patches of the 66th's pin together, on arm64: green in questions (44), description (12), several-surfaces (25), shell-menus (30), menus (50), assistive (18) and the backend's 139 tests (gh-52380096989), folders (20) and the dock's line for a screen reader (gh-52380106881), paste-surfaces (28) and wifi-question (13) (gh-52380181461).
+  - notices and launcher judged nothing: my job built no system helper. They run again in gh-52384130263.
+  - The dock's line on its scale is red, as it is without the patch; it is T2450's own to settle.

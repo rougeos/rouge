@@ -5,7 +5,7 @@ status: in-progress
 owner: t061-frost
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T20:43Z
+updated: 2026-12-28T20:57Z
 parent: T780
 ---
 
@@ -49,3 +49,6 @@ It is a change to our renderer, so it goes with a later move of its pin. It wait
   - Two findings about the dock that hides (T780), told to the coordinator, neither repaired:
   - After a change of the screen's scale while the dock is away it took up to 2 s to come at the edge (2.05 s once, 0.5 s once). Probable cause: its program draws once a second meanwhile. Not proved.
   - As the dock comes, the item that passes the resting pointer shows its name for about a quarter of a second. Open: no pointer until it is in its place, or the strip under the dock belongs to the item above it (my lean).
+- 2026-12-28T20:57Z The scale's line on c8b4eb8a42 is green on right code on both processors: the dock's part 55 passed on arm64 (gh-52381747862) and 55 on x86_64 (gh-52381757406). The pictures it compares were kept and looked at: the dock is drawn sharp at scale 2 (gh-52381765627).
+  - The fault that went with it was not seen, and rightly: it told the program scale 1 as the dock left, and the compositor tells a surface its scale again with each of its commits, so that fault mends itself at once.
+  - A fault that lasts is on the renderer's side: it takes a surface that left the screen for one at scale 1. Its run: gh-52384044978.

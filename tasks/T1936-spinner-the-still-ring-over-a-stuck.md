@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T20:32Z
+updated: 2026-12-28T20:46Z
 parent: T1609
 ---
 
@@ -19,8 +19,8 @@ Found while the standard spinner was made (T1609).
 
 ## Done when
 
-- [ ] With Reduce Motion on, the ring over a window that does not answer fades in and out in its place, and does not turn
-- [ ] A check sees the fade, and sees no turning
+- [x] With Reduce Motion on, the ring over a window that does not answer fades in and out in its place, and does not turn
+- [x] A check sees the fade, and sees no turning
 
 ## Log
 
@@ -42,3 +42,8 @@ Found while the standard spinner was made (T1609).
   - In x86_64's part 5 one line of T2425 is off by one: at rest 8 signs of life in 2 s, 6 of them by a timer, where the check allows one by anything else. On arm64 the same line is green with 7 and 6.
   - Both jobs are started again.
 - 2026-12-28T20:32Z The whole run is green in every part of the compositor on arm64 (52376095181). Joined for the 66th build of the desktop; two jobs that were red for other reasons run again.
+- 2026-12-28T20:46Z checked: With Reduce Motion on, the ring over a window that does not answer fades in and out in its place, and does not turn
+- 2026-12-28T20:46Z checked: A check sees the fade, and sees no turning
+- 2026-12-28T20:46Z t2315-between-people: The whole desktop run of 0b68bcec5 (52376095181) is green on both processor types: 8 of 8 parts and 10,233 lines on each, 580 unit tests, no red line.
+  - The two jobs started again are green too. The line of T2425 on x86_64 reads 7 signs of life, 7 of them by a timer, this time.
+  - Nothing is left here; it is on the branch of the 66th build.

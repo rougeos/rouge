@@ -5,7 +5,7 @@ status: in-progress
 owner: t2330-app-icon
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T20:34Z
+updated: 2026-12-28T20:56Z
 ---
 
 ## Goal
@@ -20,9 +20,9 @@ People see the first as icons that come in one after the other. That may be only
 
 ## Done when
 
-- [ ] It is known why some icons of the dock's prototype were not in the entry's first frame, and whether the same can happen in the dock, the launcher or an app
-- [ ] Icons that the desktop has at hand are in the first frame of what shows them, or the reason is written where one cannot be
-- [ ] The entry "Six apps in every place" opens within the canvas's limit on a hosted machine of normal speed, or has a limit of its own with its measurement
+- [x] It is known why some icons of the dock's prototype were not in the entry's first frame, and whether the same can happen in the dock, the launcher or an app
+- [x] Icons that the desktop has at hand are in the first frame of what shows them, or the reason is written where one cannot be
+- [x] The entry "Six apps in every place" opens within the canvas's limit on a hosted machine of normal speed, or has a limit of its own with its measurement
 
 ## Log
 
@@ -38,3 +38,13 @@ People see the first as icons that come in one after the other. That may be only
 - 2026-12-28T20:34Z Run gh-52378003669 (x86_64): types ok, 3517 tests 3510 pass 0 fail 7 skipped; the kept-icon test seen red with its line taken back.
   - First frame of the dock's entries: before, 1 of 6 runs bad (the same missing icons, 323 ms in); after, 0 of 6. 'Six apps in every place' took 6.77 frames (limit 6).
   - Cause 2: the question's six cards now have an entry of their own, nothing removed (34e076a6c3). gh-52380238603 measures both entries, 20 first-frame runs each way, and pictures of the dock entry before and after.
+- 2026-12-28T20:45Z Run gh-52380238603: the split entries open in 5.37 and 5.47 frames (every place) and 3.0 (the question), limit 6. First frame over 20 runs each way: 0 bad after, 0 bad before (so the failure is rare: 1 of 26 runs of the old code here).
+  - Pictures of the dock's prototype before and after: the same, but for Settings' icon, which is the older lighter silver after. canvas/approvedIconPixels.ts was not written again after T2310 changed the drawing (so canvas entries on main show the old one too).
+  - A test now compares the drawings' sums (b6aa90fc83, seen red); gh-52381987469 writes the pixels again.
+- 2026-12-28T20:47Z resvg 0.50 in a hosted job (gh-52381987469): 56 pictures, only Settings' four sizes changed. Committed with the pixels test now green. Branch kit/t2462-icons-first over kit/joint-66; ready to take.
+- 2026-12-28T20:56Z checked: It is known why some icons of the dock's prototype were not in the entry's first frame, and whether the same can happen in the dock, the launcher or an app
+- 2026-12-28T20:56Z checked: Icons that the desktop has at hand are in the first frame of what shows them, or the reason is written where one cannot be
+- 2026-12-28T20:56Z checked: The entry "Six apps in every place" opens within the canvas's limit on a hosted machine of normal speed, or has a limit of its own with its measurement
+- 2026-12-28T20:56Z Done when, all three. Head ab4f2cbdd8 (kit/t2462-icons-first), gh-52382415982: types ok, 3518 tests 3511 pass 0 fail 7 skipped.
+- 2026-12-28T20:56Z Read by the coordinator and joined for the 66th build of the desktop (ab4f2cbdd8).
+- 2026-12-28T20:56Z Coordinator (#17168): ab4f2cbdd8 read whole and on kit/joint-66; folder stand-ins and the Curves 6.17 left as they are.

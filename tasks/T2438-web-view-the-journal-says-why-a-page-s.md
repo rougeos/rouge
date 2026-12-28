@@ -5,7 +5,7 @@ status: in-progress
 owner: t2418-web-door
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T19:10Z
+updated: 2026-12-28T20:50Z
 parent: T2435
 ---
 
@@ -51,3 +51,5 @@ Asked for by the base system's coordinator on 2026-12-28, beside T2435.
 - 2026-12-28T18:52Z Next, a trial on the image, 40 starts each: as is, and with a page drawn without shared textures where the computer draws in software.
 - 2026-12-28T18:54Z A page is drawn without shared textures where the computer draws in software: commit 4929649496 (engine only, for the image's proof) sent to OS. Cost of it measuring: gh-52362850857, gh-52362867057.
 - 2026-12-28T19:10Z A page is drawn without shared textures: 4929649496 builds and costs nothing measurable on a hosted runner (both processors), where pictures already came as memory either way; the image run decides.
+- 2026-12-28T20:50Z Waiting on OS's image run of 4929649496 (a page drawn without shared textures against as it is today); nothing to do on this side until its answer. The journal lines (9ad3242e3) are accepted and ready to land.
+- 2026-12-28T20:50Z Joined for the 66th build of the desktop: the journal's lines on why a page's process ended. Nobody works on it until that build is on main; what the journal then says decides the next step.

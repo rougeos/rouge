@@ -5,7 +5,7 @@ status: in-progress
 owner: t160-cursors
 area: kit
 created: 2026-12-18
-updated: 2026-12-28T20:33Z
+updated: 2026-12-28T21:00Z
 parent: T101
 ---
 
@@ -44,3 +44,5 @@ The owner, 2026-12-18: the set is "good enough for a v1. We'll tweak again after
 - 2026-12-28T20:33Z assigned: t160-cursors
 - 2026-12-28T20:33Z started
 - 2026-12-28T20:33Z Read the rules and the 17. Starting the 8 drawings in branch kit/t160-cursors.
+- 2026-12-28T20:45Z Head 991f57eb3f: 6 new drawings (move shared by all-scroll and all-resize, vertical-text generated), theme rendered, checks seen red with move taken out. Sheet: build/t160/all-25-2x.png in the worktree. Desktop run going.
+- 2026-12-28T21:00Z Desktop run 52381701960 red on parts 6 and 7 (both arches), 6 lines each, all move/all-scroll: the check's box table lacked move's 28 pt box. Fixed; second run started.

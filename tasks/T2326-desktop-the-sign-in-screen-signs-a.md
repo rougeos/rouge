@@ -5,7 +5,7 @@ status: in-progress
 owner: t2315-between-people
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T19:13Z
+updated: 2026-12-28T20:58Z
 blocked: The trial needs an image where the sign-in screen's unit starts without --no-shell-folders and the test image shows our sign-in screen. That is the base's part of the nineteenth joint image (specs/os-plan.md), with the check G20.
 parent: T1276
 priority: high
@@ -108,3 +108,4 @@ This is step 8 of the [lock page](desktop/compositor/docs/proposals/lock-and-sig
 - 2026-12-28T14:25Z blocked: The trial needs an image where the sign-in screen's unit starts without --no-shell-folders and the test image shows our sign-in screen. That is the base's part of the nineteenth joint image (specs/os-plan.md), with the check G20.
 - 2026-12-28T19:13Z checked: On an image: the computer starts to it, a person signs in, signs out and signs in again
 - 2026-12-28T19:13Z On main with the twentieth joint branch (c679471ad, run 52346729081): the test image starts to our own sign-in screen, and G20 signs two people in with the machine's keyboard, a wrong password first. Left: the look with the people in it (T2398).
+- 2026-12-28T20:58Z On the test PC: one person and two, chosen by the arrow keys, signed in with real keys; the desktop is there 1.8 s after Return. A fault found on the way: T2472.
