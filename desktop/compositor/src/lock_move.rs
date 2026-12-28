@@ -6,7 +6,7 @@
 //!   move by a timer of the same length.
 //! - **The desktop** (`Look`) goes from its own size to `SIZE` of it about its middle, and blurs, as the lock
 //!   comes over it; and the same backward. It is the desktop itself: each pass draws its windows as they are
-//!   then into one picture, which is what is sized and blurred (render.rs, `moved_gles`). That picture is let
+//!   then into one picture, which is what is sized and blurred (render.rs, `moving_gles`). That picture is let
 //!   go with the first pass that has nothing but the lock.
 //! - **Turned round** on the way (the right password while it locks, an order while it opens) it goes on
 //!   from its place, at its speed, by the standard spring (spring.rs).
@@ -224,6 +224,7 @@ mod tests {
         assert_eq!(Look::at(0.0), Look { size: 1.0, blur: 0.0 });
         assert_eq!(Look::at(1.0), Look { size: 0.94, blur: 8.0 });
     }
+
     #[test]
     fn it_is_placed_by_less_than_a_pixel() {
         let (picture, screen) = (Size::from((1280, 800)), Size::from((1280, 800)));
