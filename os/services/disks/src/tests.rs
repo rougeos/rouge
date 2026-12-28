@@ -3801,6 +3801,19 @@ fn a_view_that_cannot_be_made() {
     });
 }
 
+/// Nor does it say anything of the disk, if it surely opened nothing.
+#[test]
+fn a_refused_view_leaves_the_eject_as_it_was() {
+    trial(|| async {
+        let t = Trial::together(&["HOLIDAY"], &[ANN]).await;
+        t.change(|w| (w.refuses, w.people.at_screen) = (true, Some(BOB))).await;
+        assert_eq!(t.open(BOB, HOLIDAY).await, Reply::NotOpened);
+        t.change(|w| (w.refuses, w.people.at_screen) = (false, Some(ANN))).await;
+        assert!(is_done(&t.eject(ANN, "boot-41").await));
+        assert_eq!(t.taking_out(ANN).0, Safety::Safe);
+    });
+}
+
 #[test]
 fn an_eject_closes_everybodys_and_each_of_them_reads_it_once() {
     trial(|| async {
@@ -4086,6 +4099,23 @@ fn a_second_persons_opening_begins_no_new_account() {
             opened(t.open(BOB, volume).await);
             assert!(has_failed(&t.eject(BOB, "boot-41").await), "{volume}");
         }
+    });
+}
+
+/// One thing at a time goes on with a disk: what ends one could be taken for the other's end.
+#[test]
+fn an_opening_waits_for_the_closing_after_a_sign_out() {
+    trial(|| async {
+        let t = Trial::together(&["HOLIDAY", "MORE"], &[ANN, BOB]).await;
+        t.fake.world.borrow_mut().writing.insert("sda1".into(), Duration::from_secs(5));
+        t.signs_out(ANN).await;
+        sleep(Duration::from_millis(100)).await;
+        let open = t.open_later(BOB, "boot-41-p2").await;
+        sleep(Duration::from_secs(3)).await;
+        assert_eq!(t.asked(), ["close sda1"]);
+        opened(open.await.unwrap());
+        assert_eq!((t.asked(), t.others(BOB)), (names(&["open sda2"]), vec![]));
+        assert!(is_done(&t.eject(BOB, "boot-41").await));
     });
 }
 
