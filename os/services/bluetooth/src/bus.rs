@@ -102,6 +102,11 @@ impl Bus {
         // Connected here: the library would start a thread for it.
         let stream = tokio::net::UnixStream::connect(SOCKET).await.map_err(|e| format!("the bus: {e}"))?;
         let bus = zbus::connection::Builder::unix_stream(stream).build().await.map_err(|_| "the bus does not take the service")?;
+        Bus::on(bus, tell).await
+    }
+
+    /// The same on a connection that is there: the tests' own.
+    pub async fn on(bus: Connection, tell: UnboundedSender<Heard>) -> Result<Bus, String> {
         let mut stream = MessageStream::from(&bus);
         let me = Bus { bus };
         let ask = |e: Fault| format!("the bus: {}", e.name());

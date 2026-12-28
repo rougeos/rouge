@@ -10,8 +10,9 @@
 # adapter, whether it is on, and a number. Names and devices come from Watch,
 # to a caller who may have them.
 #
-# What a call changes, Watch has before the call's reply: show what Watch says,
-# never what a reply said.
+# The service knows what a call changed before it replies. Watch says it within
+# half a second of that, on its own connection: show what Watch says, never
+# what a reply said.
 #
 # Who may call: the person at the screen, outside a sandbox; the setup of a new
 # computer, for keyboards and pointers only; and root. The kernel says who

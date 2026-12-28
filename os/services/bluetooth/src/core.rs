@@ -100,7 +100,7 @@ pub struct Core {
 
 pub async fn run(bus: Bus, hub: Arc<Hub>, folder: &Path, state_dir: PathBuf, sys: PathBuf, mut heard: UnboundedReceiver<Heard>, mut orders: UnboundedReceiver<Order>) -> Result<(), String> {
     let file = StateFile::new(folder).map_err(|e| format!("the state file: {e}"))?;
-    let is_off_kept = rouge_peer::state::load(&state_dir, OFF, 4).map_err(|e| format!("what was kept: {e}"))?.is_some_and(|v| v == b"yes");
+    let is_off_kept = was_off(rouge_peer::state::load(&state_dir, OFF, 4));
     let (done, mut done_rx) = unbounded_channel();
     let mut core = Core {
         bus,
@@ -150,6 +150,21 @@ pub async fn run(bus: Bus, hub: Arc<Hub>, folder: &Path, state_dir: PathBuf, sys
             _ = tick.tick() => core.look().await,
         }
         core.publish()?;
+    }
+}
+
+/// What was kept. A file that cannot be read, or that says neither word, is
+/// taken for "switched off": a radio does not come on because a file was
+/// damaged.
+fn was_off(kept: std::io::Result<Option<Vec<u8>>>) -> bool {
+    match kept {
+        Ok(None) => false,
+        Ok(Some(word)) if word == b"no" => false,
+        Ok(Some(word)) if word == b"yes" => true,
+        _ => {
+            log!("rouge-bluetooth: what was kept cannot be read: Bluetooth stays off");
+            true
+        }
     }
 }
 
@@ -748,3 +763,6 @@ impl Core {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests;
