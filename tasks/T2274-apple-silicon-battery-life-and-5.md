@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-28
-updated: 2026-12-28T04:07Z
+updated: 2026-12-28T04:50Z
 ---
 
 ## Goal
@@ -86,3 +86,4 @@ Covers three layers: audited upstream kernel power fixes and hardware WKDM memor
   - Sent bare-metal WKdm-vs-zstd measurements and complete rev6->rev7 range-diff to os-coordinator (#14766 reply); branch mac/kernel-rev7 is ready for its standalone landing slot after the sixteenth joint branch.
 - 2026-12-28T04:07Z os-coordinator (#14809) accepted mac/kernel-rev7 (017f196cc) after reading all five rebased adjustments, the WKdm commit, and the element changes. Branch frozen; lands alone as one squashed commit immediately after the sixteenth joint branch (run 52221675647).
   - Future work note (per os-coordinator #14809): keep zstd default with wkdm opt-in for rev7; evaluate two-stage CONFIG_ZRAM_MULTI_COMP (wkdm fast primary + zstd cold-page recompression) later with a dedicated measurement of usable memory capacity on an 8 GB M1.
+- 2026-12-28T04:50Z In the seventeenth joint branch (base/joint-17).
