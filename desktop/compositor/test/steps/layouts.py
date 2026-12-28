@@ -122,7 +122,8 @@ def step(hc, renderer, target, work):
             lower = types("aq")
             say((upper, lower) == ("QA", "qa"), f"Caps Lock stays as it was over a switch: {upper}, {lower}")
 
-            # The lock.
+            # The lock. (Its picture is made while the screen is open.)
+            resting = d.answers()["layout"]
             hc.press(c.ctl, hc.KEYS["q"], hc.KEYS["a"], held=(hc.CONTROL, hc.SUPER))
             until(lambda t: t["stage"] == "locked", "the lock")
             says, its = d.told()["layout"], has(other, US)
@@ -133,7 +134,7 @@ def step(hc, renderer, target, work):
             hc.press(c.ctl, hc.ENTER)
             opened = hc.wait_for(lambda: d.answers()["stage"] == "open", 5, 0.02)
             asked = [t.decode() for t in c.accounts.asked]
-            say(says == US["name"] and its and opened and asked == [right], f"a locked screen has the account's own from its first state on, and nothing is chosen in the bar behind it: {says}, {its}, opened {opened}, asked for the right one {asked == [right]}")
+            say(resting == says == US["name"] and its and opened and asked == [right], f"a locked screen has the account's own from its first state on, the one at rest before it too, and nothing is chosen in the bar behind it: {resting}, {says}, {its}, opened {opened}, asked for the right one {asked == [right]}")
             hc.wait_for(lambda: c.win("kfocus") == "kfocus main", 5)
             typed = types("aq")
             say(typed == "qa" and becomes(1, US, FRENCH, SWISS), f"after the way in the one before it is on again: {typed}, {told()}")
