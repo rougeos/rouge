@@ -932,7 +932,7 @@ export const TablePictures = entry("Table: pictures in rows", () => (
 export const TableAbsentRows = entry("Table: rows whose item is not there now", () => (
   <Preview>
     <Stack3>
-      <PictureNote>Two states: an app that is there, and one that is not there now, whose row is paler. Videos and Player are being installed; Browser, Music and Radio were removed and their data kept. A paler row is selected and reached with the keyboard as any other, so that an app being installed can be moved to the Trash. A selected row has its full contrast, whether its app is there or not; the Status column says which it is. How far an installation is stands there in words, and the switch lets both go on: the words are read at 5.3 to 1 on a paler row in light and 6.8 in dark, and on a selected one at 9.1 and 5.9 with the focus, 14.4 and 9.6 without it. An app that is done takes the full contrast of one that is there. The apps' icons are drawn as they are (isPictureIcon), without the corner and the line of a photo.</PictureNote>
+      <PictureNote>Two states: an app that is there, and one that is not there now, whose row is paler. Videos and Player are being installed; Browser, Music and Radio were removed and their data kept. A paler row is selected and reached with the keyboard as any other, so that an app being installed can be moved to the Trash. It stays paler when it is selected, with the focus and without it; the Status column says why. How far an installation is stands there in words, and the switch lets both go on. An app that is done takes the full contrast of one that is there. The apps' icons are drawn as they are (isPictureIcon), without the corner and the line of a photo.</PictureNote>
       <AbsentCases />
     </Stack3>
   </Preview>

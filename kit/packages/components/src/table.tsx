@@ -57,7 +57,9 @@
 // text; on the tint the primary ink, as the text; on a gray fill (the fill look, the accent
 // without the focus, any look in an inactive window) it keeps its own tone, as a gray selection
 // changes no ink (test/row-icon-ink.mjs holds the three). The icon of a disabled row, and of an absent
-// one at rest, is dimmed with its text, whatever its tone (T1150, T772); a picture there fades.
+// one, is dimmed with its text, whatever its tone (T1150, T772); a picture there fades. An absent row
+// stays the paler one when it is selected (owner, 2026-12-28, T772: "We need to keep the lighter rows
+// lighter even when focused.").
 //
 // Every cell's text is in the primary ink (owner, 2026-12-22, T484, T523: "Let's have the table
 // content text be white, not grey (change base component)."), which ends the lighter columns the
@@ -195,7 +197,7 @@ export interface TableEdit {
 const CELLS = ["c0", "c1", "c2", "c3", "c4", "c5", "c6", "c7"] as const;
 // An icon's ink: its tone at rest and on the neutral selection, the accent's ink over its tone on
 // a selection in the accent, primary over it on the tint (its tone again in an inactive window). A
-// dimmed row's is its text's (`row`): a disabled one, and an absent one at rest.
+// dimmed row's is its text's (`row`): a disabled one, and an absent one.
 const GLYPH_INKS = [
   "row",
   "secondary", "primary", "accent",
@@ -203,7 +205,10 @@ const GLYPH_INKS = [
   "tint-secondary", "tint-primary", "tint-accent",
 ] as const;
 type GlyphInk = (typeof GLYPH_INKS)[number];
-const SELS = ["rest", "absent", "off", "f1", "ft", "fm", "fb", "a1", "at", "am", "ab", "t1", "tt", "tm", "tb"] as const;
+// The ink of a row's cells: the row's own, or an absent row's, by what it lies on.
+const CELL_INKS = ["row", "absent", "absent-accent"] as const;
+type CellInk = (typeof CELL_INKS)[number];
+const SELS = ["rest", "off", "f1", "ft", "fm", "fb", "a1", "at", "am", "ab", "t1", "tt", "tm", "tb"] as const;
 type Sel = (typeof SELS)[number];
 
 // A row's record, as the template's row reads it. Its icon is `null` when it has none: a record's
@@ -218,6 +223,7 @@ interface Rec {
   /** The first column's icon, and its ink: its tone, or the selection's. */
   g0: IconData | null;
   gi: GlyphInk;
+  ink: CellInk;
   /** Its picture, which takes the icon's place. */
   p0: DecodedImage | null;
   /** The row opens nothing (`isOpenable`). Left out of a row that opens, which is most of them. */
@@ -232,6 +238,7 @@ interface RowValues {
   readonly sel: Sel;
   readonly band: Rec["band"];
   readonly gi: GlyphInk;
+  readonly ink: CellInk;
   readonly hasNoPicture: boolean;
   readonly isDimmed: boolean;
   readonly isDisabled: boolean;
@@ -282,8 +289,8 @@ export interface TableProps<T> {
   readonly isDisabled?: (row: T) => boolean;
   /** Rows whose item is not there now, though the row is and answers as any other (an app that was
    *  removed and whose data was kept, a disk that is not plugged in): it is selected, opened and
-   *  reached with the keyboard. At rest its text and icon are secondary and its picture faded;
-   *  selected, it looks as the others do. Say what it is in words too, in one of its cells: a paler
+   *  reached with the keyboard. Its text and icon are paler and its picture faded, at rest and
+   *  selected. Say what it is in words too, in one of its cells: a paler
    *  row tells a screen reader nothing. A row that cannot be used is `isDisabled`, and paler still. */
   readonly isAbsent?: (row: T) => boolean;
   readonly selectionMode?: SelectionMode;
@@ -646,7 +653,6 @@ const Line = tiwi.view`
   ${{
     sel: {
       rest: "",
-      absent: "text-secondary",
       off: "text-tertiary",
       f1: `
         rounded-md
@@ -741,6 +747,17 @@ const Cell = tiwi.view`
   h-full
   min-w-0
   px-2
+
+  ${{
+    ink: {
+      row: "",
+      absent: "text-secondary",
+      "absent-accent": `
+        text-accent-ink/70
+        inactive:text-secondary
+      `,
+    },
+  }}
 `;
 
 // A 16 pt icon in a 22 pt column before the first cell's text, as the list's and the sidebar's.
@@ -955,12 +972,13 @@ export function Table<T>(props: TableProps<T>) {
     const out = rows.map((row, i) => {
       const key = order[i]!;
       const isOn = s.state.selected.has(key);
-      const sel: Sel = disabled.has(key) ? "off" : !isOn ? (absent.has(key) ? "absent" : "rest") : (`${family}${{ one: "1", top: "t", mid: "m", bot: "b" }[runPosition(order, s.state.selected, i)]}` as Sel);
+      const sel: Sel = disabled.has(key) ? "off" : !isOn ? "rest" : (`${family}${{ one: "1", top: "t", mid: "m", bot: "b" }[runPosition(order, s.state.selected, i)]}` as Sel);
       const band = isAlternating && i % 2 === 1 ? "odd" : "even";
       // The cursor's row draws the ring, unless its selection already shows the focus.
       const isCursor = s.state.cursor === key && !(isOn && selectionShowsFocus(look));
       const cannotOpen = shut.has(key) || undefined;
-      const sig = `${sel}${band}${isCursor ? "c" : ""}${cannotOpen ? "n" : ""}`;
+      const ink: CellInk = sel === "off" || !absent.has(key) ? "row" : isOn && family === "a" ? "absent-accent" : "absent";
+      const sig = `${sel}${band}${isCursor ? "c" : ""}${cannotOpen ? "n" : ""}${ink}`;
       const picture = pictures?.[i] ?? null;
       const old = cache.current.get(key);
       if (old && old.row === row && old.sig === sig && old.rec.p0 === picture) {
@@ -969,7 +987,7 @@ export function Table<T>(props: TableProps<T>) {
       }
       const c = cols.map((col) => col.value(row));
       const made: Rec = {
-        key, isSelected: isOn, sel, isCursor, band, g0: iconOf ? iconOf(row as never) : null, gi: sel === "off" || sel === "absent" ? "row" : glyphInk(toneOf ? toneOf(row as never) : "secondary", isOn ? rowInk(family) : "none"),
+        key, isSelected: isOn, sel, isCursor, band, g0: iconOf ? iconOf(row as never) : null, ink, gi: sel === "off" || ink !== "row" ? "row" : glyphInk(toneOf ? toneOf(row as never) : "secondary", isOn ? rowInk(family) : "none"),
         p0: picture, cannotOpen,
         c0: c[0] ?? "", c1: c[1] ?? "", c2: c[2] ?? "", c3: c[3] ?? "", c4: c[4] ?? "", c5: c[5] ?? "", c6: c[6] ?? "", c7: c[7] ?? "",
       };
@@ -1114,7 +1132,7 @@ export function Table<T>(props: TableProps<T>) {
                 const T = c.isNumeric ? CellNumber : c.cut === "middle" ? CellTextWithEnds : CellText;
                 const icon = <Glyph glyph={r.g0!} filled={isIconFilled} stroke={1.75} />;
                 return (
-                  <Cell key={c.id} role="gridcell" testID={built.current!.has(c.id) ? `${testID}-${r.key}-${c.id}` : undefined} style={widthStyle(c)} bind={widthBind(c, 0)}>
+                  <Cell key={c.id} role="gridcell" testID={built.current!.has(c.id) ? `${testID}-${r.key}-${c.id}` : undefined} $ink={isAbsent && v.ink} style={widthStyle(c)} bind={widthBind(c, 0)}>
                     {i === 0 && iconOf ? (
                       <CellIcon role="none" $ink={v.gi}>
                         {pictureOf ? when(v.hasNoPicture, icon) : icon}
@@ -1134,7 +1152,7 @@ export function Table<T>(props: TableProps<T>) {
   const edited = editing ? records[editIndex] : undefined;
   const editedRow = editing && edited ? {
     key: editing.row,
-    content: drawRow({ record: edited, sel: edited.sel, band: edited.band, gi: edited.gi, hasNoPicture: edited.p0 === null, isDimmed: edited.gi === "row", isDisabled: edited.sel === "off" }, {
+    content: drawRow({ record: edited, sel: edited.sel, band: edited.band, gi: edited.gi, ink: edited.ink, hasNoPicture: edited.p0 === null, isDimmed: edited.gi === "row", isDisabled: edited.sel === "off" }, {
       column: editing.column,
       content: (
         <CellField
@@ -1276,7 +1294,7 @@ export function Table<T>(props: TableProps<T>) {
               testID={`${testID}-list`}
               reactRow={editedRow}
               row={(r) => drawRow({
-                record: r as unknown as Rec, sel: r.sel.is(...SELS), band: r.band.is("even", "odd"), gi: r.gi.is(...GLYPH_INKS), hasNoPicture: r.p0.not(), isDimmed: r.gi.eq("row"), isDisabled: r.sel.eq("off"),
+                record: r as unknown as Rec, sel: r.sel.is(...SELS), band: r.band.is("even", "odd"), gi: r.gi.is(...GLYPH_INKS), ink: r.ink.is(...CELL_INKS), hasNoPicture: r.p0.not(), isDimmed: r.gi.eq("row"), isDisabled: r.sel.eq("off"),
               })}
             />
           </CutNames>
