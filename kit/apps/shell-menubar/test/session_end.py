@@ -1,6 +1,7 @@
 """A one-off walk through the ends in the real bar (T2200): the desktop's program under our
-compositor, a stand-in for the leave service at its fixed path (it needs a machine where /run can be
-written), and a window of a program that is asked to close and does not."""
+compositor, a stand-in for the leave service, and a window of a program that is asked to close and
+does not. The service's path is fixed and under /run, so the bar it walks through is one built with
+`leaveService.ts` naming LEAVE_SOCKET's path instead."""
 import json, os, signal, socket, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -64,9 +65,9 @@ def main():
     rt, home, folder = (os.path.join(work, d) for d in ("run", "home", "shell.d"))
     for d in (rt, home, folder):
         os.mkdir(d, 0o700)
-    os.makedirs("/run/rouge-leave", exist_ok=True)
+    at = os.environ["LEAVE_SOCKET"]
     listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    listener.bind("/run/rouge-leave/socket")
+    listener.bind(at)
     listener.listen(8)
     threading.Thread(target=serve, args=(listener,), daemon=True).start()
     inspect = inspect_path(os.path.join(RUN, "inspect-session-end.sock"))
@@ -159,7 +160,7 @@ def main():
             comp.wait(10)
         except subprocess.TimeoutExpired:
             comp.kill()
-        os.unlink("/run/rouge-leave/socket")
+        os.unlink(at)
     print(f"\n{len(failures)} failures" + (f": {', '.join(failures)}" if failures else ""))
     sys.exit(len(failures))
 
