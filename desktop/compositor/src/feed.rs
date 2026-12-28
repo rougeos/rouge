@@ -754,7 +754,7 @@ impl Comp {
     pub fn feed_attach(&mut self, i: usize, generation: u64, stream: UnixStream) {
         self.feed_detach(i);
         let p = &self.shell[i];
-        let (keys, awake, launcher, restores, may_lock, area, apps, ends) = (p.keys, p.awake, p.launcher.is_some(), p.restores, p.may_lock, p.area.is_some(), p.apps, p.ends);
+        let (keys, awake, launcher, restores, may_lock, area, apps, ends) = (p.keys, p.awake, p.launcher.is_some(), p.restores, p.may_lock, p.area.is_some(), p.apps, p.may_end);
         if apps {
             self.launches_look();
         }

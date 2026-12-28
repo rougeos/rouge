@@ -25,6 +25,7 @@ use std::{collections::HashSet, sync::atomic::Ordering};
 use smithay::{
     desktop::Window,
     reexports::wayland_server::{Resource, backend::ClientId},
+    utils::IsAlive,
 };
 
 use crate::{

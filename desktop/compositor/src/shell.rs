@@ -233,7 +233,7 @@ pub struct ShellProc {
     /// (`menu` in its piece file): menu_key.rs, T2200.
     pub menu: Option<String>,
     /// It may order an end's closing on its feed (`ends = yes`): closing.rs.
-    pub ends: bool,
+    pub may_end: bool,
     /// It draws the locked screen (`lock = yes` in its piece file, which one
     /// piece has): lock_program.rs, T2218.
     pub lock: bool,
@@ -250,7 +250,7 @@ impl ShellProc {
 
     /// A piece from a folder: a program and its arguments, run with no shell.
     pub fn piece(name: String, d: crate::pieces::Decl) -> Self {
-        Self { launcher: d.launcher, area: d.area, menu: d.menu, ends: d.ends, apps: d.apps, restores: d.restores, may_lock: d.may_lock, lock: d.lock, shows: d.shows && !d.lock, ..Self::with(name, Launch::Argv(d.argv), d.reserves, d.feed, d.keys, d.awake) }
+        Self { launcher: d.launcher, area: d.area, menu: d.menu, may_end: d.ends, apps: d.apps, restores: d.restores, may_lock: d.may_lock, lock: d.lock, shows: d.shows && !d.lock, ..Self::with(name, Launch::Argv(d.argv), d.reserves, d.feed, d.keys, d.awake) }
     }
 
     /// Its process runs now (not between two starts, not stopped).
@@ -291,7 +291,7 @@ impl ShellProc {
             launcher: None,
             area: None,
             menu: None,
-            ends: false,
+            may_end: false,
             lock: false,
             drew: None,
         }
@@ -324,7 +324,7 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
     let feed = match state.shell[i].feed {
         true => {
             let p = &state.shell[i];
-            let (ours, theirs) = crate::feed::pair(p.awake || p.apps || p.restores || p.may_lock || p.ends || p.launcher.is_some() || p.area.is_some())?;
+            let (ours, theirs) = crate::feed::pair(p.awake || p.apps || p.restores || p.may_lock || p.may_end || p.launcher.is_some() || p.area.is_some())?;
             Some((ours, above_stdio(theirs)?))
         }
         false => None,
