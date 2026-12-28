@@ -35,6 +35,18 @@ const Page = tiwi(Column)`
   bg-surface-1
 `;
 
+// Lower than what stands above the key in it: the key is in the tree and none of it is seen.
+const Clip = tiwi(Column)`
+  h-4
+  shrink-0
+  overflow-hidden
+`;
+
+const Above = tiwi.view`
+  h-8
+  shrink-0
+`;
+
 const Readout = tiwi.text`
   text-xs
 `;
@@ -50,7 +62,8 @@ const Out: FC<OutProps> = props => {
 
 const App: FC = () => {
   const [offer, setOffer] = useState<RecoveryKeyOffer<AccountChange>>();
-  const [place, setPlace] = useState<"nowhere" | "page" | "window">("nowhere");
+  const [place, setPlace] = useState<"nowhere" | "page" | "window" | "clipped">("nowhere");
+  const [isTwice, setIsTwice] = useState(false);
   const [ends, setEnds] = useState<readonly string[]>([]);
   const [isLapsed, setIsLapsed] = useState(false);
   const [number, setNumber] = useState<number>();
@@ -71,7 +84,7 @@ const App: FC = () => {
     void end.lapsed.then(() => setIsLapsed(true));
     said({ kind: end.kind });
   };
-  const show = (where: "page" | "window") => setPlace(before => (before === where ? "nowhere" : where));
+  const show = (where: "page" | "window" | "clipped") => setPlace(before => (before === where ? "nowhere" : where));
   const look = () => setIsDrawn(number !== undefined && (loadHost().recoveryKeyDrawn?.(number) ?? false));
   const reload = () => (globalThis as any).__kitWindow.mounted.reloading()();
   const shown = offer && <RecoveryKeyText of={offer.recoveryKey} testID="key" />;
@@ -84,6 +97,8 @@ const App: FC = () => {
           <Row>
             <Button testID="do-ask" onPress={ask}>Ask</Button>
             <Button testID="do-page" onPress={() => show("page")}>Page</Button>
+            <Button testID="do-clipped" onPress={() => show("clipped")}>Clipped</Button>
+            <Button testID="do-twice" onPress={() => setIsTwice(before => !before)}>Twice</Button>
             <Button testID="do-window" onPress={() => show("window")}>Window</Button>
             <Button testID="do-confirm" onPress={() => offer?.confirm().then(said)}>Confirm</Button>
             <Button testID="do-leave" onPress={() => offer?.leave()}>Leave</Button>
@@ -92,6 +107,13 @@ const App: FC = () => {
             <Button testID="do-look" onPress={look}>Look</Button>
           </Row>
           {place === "page" ? shown : undefined}
+          {isTwice && offer ? <RecoveryKeyText of={offer.recoveryKey} testID="twice" /> : undefined}
+          {place === "clipped" ? (
+            <Clip>
+              <Above />
+              {shown}
+            </Clip>
+          ) : undefined}
           <Out id="ends" value={`${ends.length}`} />
           <Out id="end" value={ends.at(-1) ?? "none"} />
           <Out id="lapsed" value={isLapsed ? "yes" : "no"} />

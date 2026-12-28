@@ -468,7 +468,6 @@ pub(crate) fn app_for(slot: Slot) -> App<Host> {
             first_rows::encoded(slot, f);
         }
         if f.outcome() == rune::FrameOutcome::Drawn {
-            kit_core::recovery_keys::frame_drawn(slot);
             #[cfg(feature = "overlay-surfaces")]
             popups::frame_drawn(slot, f);
         }

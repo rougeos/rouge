@@ -1122,7 +1122,8 @@ account too; `remove`, `setAdministrator`, `add` and `resetPassword` are an admi
 forgotten.
 
 `newRecoveryKey`, `add` and `protect` answer with a `RecoveryKeyOffer`, which counts from `confirm`. Its
-`recoveryKey` is not a text: the app never has the key. `<RecoveryKeyText of={offer.recoveryKey} />` of
+`recoveryKey` is not a text: the app never has the key. Once it is wiped the offer is over, and `confirm` ends
+as `lapsed`. `<RecoveryKeyText of={offer.recoveryKey} />` of
 `@rouge-kit/components` draws it. Until it has been on screen, `confirm` ends as `notShown`. It is wiped by
 `confirm`, by `leave`, when the offer lapses, when the part that draws it leaves the tree (a window that closes
 takes it along) and when the app's code is loaded anew. A screen reader is told it, a picture of the screen has

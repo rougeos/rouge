@@ -272,6 +272,8 @@ function exchange<P extends object, R>(
     let isUntaken = false;
     let isOver = false;
     let clearPasswords: (() => void) | undefined;
+    /** Wipes the recovery key that came and has no owner yet: the call's end as done hands it on. */
+    let dropKey: (() => void) | undefined;
     const emptyFields = (clear: (() => void) | undefined) => {
       try {
         clear?.();
@@ -288,10 +290,12 @@ function exchange<P extends object, R>(
       signal?.removeEventListener("abort", stop);
       if (!isKept) socket?.destroy();
       settle();
+      dropKey?.();
     };
     const finish = (result: ServiceResult<R>) => {
       const isKept = !isOver && keep !== undefined && result.kind === "done" && socket !== undefined;
       if (isKept) keep(socket!);
+      if (result.kind === "done" && !isOver) dropKey = undefined;
       end(() => {
         resolve(result);
         if (result.kind !== "done") return;
@@ -375,7 +379,10 @@ function exchange<P extends object, R>(
     const connectWithPasswords = async (calls: PasswordCalls) => {
       // From here on it may go out: whoever stops waiting now does not know.
       isSent = true;
-      const { connection, reason, errno, clear, answer } = await calls.send(name, parameters, signal);
+      const { connection, reason, errno, clear, drop, answer } = await calls.send(name, parameters, signal);
+      // Nobody waits any more: what came has no owner.
+      if (isOver) drop();
+      else dropKey = drop;
       if (connection === undefined) {
         const code = errno ? process.getBuiltinModule("node:util").getSystemErrorName(-errno) : undefined;
         return finish({ kind: "notSent", reason: reason && reason !== "noConnection" ? reason : notSentReason(code) });

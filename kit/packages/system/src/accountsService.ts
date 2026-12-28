@@ -243,10 +243,11 @@ export function accountsServiceOver(
   const removeOwn = method("RemoveOwn", nothing, passwords);
   const remove = method("Remove", nothing, passwords);
   const setAdministrator = method("SetAdministrator", revisionOf, passwords);
-  // The native part puts its number for the key in the key's place; a stand-in's answer has the key.
+  // The native part puts its number for the key in the key's place. The key itself is taken from a stand-in
+  // alone, which has no native part to send its call.
   const keyOf = (answer: unknown) => {
     const key = fieldsOf(answer).recovery_key;
-    return { recoveryKey: new RecoveryKey(typeof key === "string" ? key : countOf(key)) };
+    return { recoveryKey: new RecoveryKey(passwords === undefined ? textOf(key) : countOf(key)) };
   };
   const add = method("Add", keyOf, passwords);
   const newRecoveryKey = method("NewRecoveryKey", keyOf, passwords);
@@ -276,17 +277,23 @@ export function accountsServiceOver(
       return end.kind === "done" ? { kind: "refused", reason: "lapsed" } : end;
     }
     const key = result.value.recoveryKey;
-    // Its offer ends with its connection, however that is: given up, or ended by the service.
-    const forget = () => key.forget();
-    options?.signal?.addEventListener("abort", forget);
-    if (options?.signal?.aborted) forget();
-    void held.lapsed.then(forget);
+    const signal = options?.signal;
     let confirmed: Promise<({ readonly kind: "done" } & R) | AccountNotDone> | undefined;
+    // The offer is its key: given up, ended by the service or no longer on screen, the key is wiped, and
+    // with the key the offer ends.
+    const forget = () => key.forget();
+    const unsubscribe = key.subscribe(() => {
+      unsubscribe();
+      signal?.removeEventListener("abort", forget);
+      if (!confirmed) held.close();
+    });
+    signal?.addEventListener("abort", forget);
+    if (signal?.aborted) forget();
+    void held.lapsed.then(forget);
     const confirm = async () => {
       const second = await held.send(confirmation);
       const end = second.kind === "notSent" ? { kind: "refused", reason: "lapsed" } as const : asEnd(second);
       key.forget();
-      options?.signal?.removeEventListener("abort", forget);
       await afterCall();
       return end;
     };
@@ -294,15 +301,14 @@ export function accountsServiceOver(
       kind: "key",
       recoveryKey: key,
       confirm: () => {
-        if (!confirmed && !key.isShown && !key.isForgotten) return Promise.resolve({ kind: "refused", reason: "notShown" });
-        return (confirmed ??= confirm());
+        if (confirmed) return confirmed;
+        if (key.isForgotten) return Promise.resolve({ kind: "refused", reason: "lapsed" });
+        if (!key.isShown) return Promise.resolve({ kind: "refused", reason: "notShown" });
+        return (confirmed = confirm());
       },
       // Once the key is kept, the answer is waited for.
       leave: () => {
-        if (confirmed) return;
-        held.close();
-        forget();
-        options?.signal?.removeEventListener("abort", forget);
+        if (!confirmed) forget();
       },
       lapsed: held.lapsed,
     };

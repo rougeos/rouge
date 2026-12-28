@@ -4,6 +4,8 @@ test/app/recoveryKey.tsx against a stand-in for the accounts service.
 
 - `held`: before anything shows it the key is in the program's memory once, the framework's own copy, and
   never as a JavaScript string; `confirm` is refused `notShown` and nothing is sent;
+- `clipped`: in the tree with none of it seen, it is not drawn, and `confirm` sends nothing;
+- `twice`: with two parts for one key, one that leaves takes nothing;
 - `shown`: the part draws it; what a program that looks at the window is told has neither the key nor its
   letters, one by one; `confirm` then goes out on the same connection;
 - `wiped`: by `confirm`, `leave`, the signal, the service ending the offer, the part leaving the tree, its
@@ -158,6 +160,50 @@ def shown(a, service):
     check("recovery-key.wiped.by-confirm", ok and node(a, "key").get("label") != "recovery key, shown", (out(a, "forgotten"), node(a, "key")))
 
 
+def clipped(a, service):
+    ask(a, service)
+    a.inspect.act("do-clipped")
+    a.inspect.idle(10)
+    was = drawn(a)
+    end = ended(a, "do-confirm")
+    check("recovery-key.clipped.is-not-drawn-and-confirm-sends-nothing",
+          was == "no" and end == {"kind": "refused", "reason": "notShown"} and service.messages[-1] == "Protect", (was, end, service.messages[-2:]))
+    a.inspect.act("do-clipped")
+    a.inspect.idle(10)
+
+
+def twice(a, service):
+    ask(a, service)
+    a.inspect.act("do-page")
+    a.inspect.act("do-twice")
+    a.inspect.idle(10)
+    a.inspect.act("do-page")
+    a.inspect.idle(10)
+    kept = drawn(a), out(a, "forgotten")
+    before = service.closed
+    a.inspect.act("do-twice")
+    a.inspect.idle(10)
+    gone = drawn(a)
+    check("recovery-key.twice.the-last-part-to-leave-wipes-it", kept == ("yes", "no") and gone == "no", (kept, gone))
+    ok = wait_for(lambda: service.closed == before + 1)
+    end = ended(a, "do-confirm")
+    check("recovery-key.twice.and-the-offer-is-over", ok and end == {"kind": "refused", "reason": "lapsed"} and service.messages[-1] == "Protect", (end, service.messages[-2:]))
+
+
+def reloaded_while_waiting(a, service):
+    service.is_held = True
+    click(a, "current")
+    key("ctrl+a", "BackSpace")
+    typed("hgtrnbvcfdsz")
+    before, closed, ends = len(service.messages), service.closed, out(a, "ends")
+    a.inspect.act("do-ask")
+    assert wait_for(lambda: len(service.messages) == before + 1), "no call"
+    a.inspect.act("do-reload")
+    gone = wait_for(lambda: service.closed == closed + 1)
+    check("recovery-key.wiped.a-read-that-waits-is-cut-as-the-code-is-loaded-anew", gone, (gone, ends, out(a, "ends")))
+    service.is_held = False
+
+
 def never_drawn(a, service):
     for how, act in (("leave", lambda: a.inspect.act("do-leave")), ("the-signal", lambda: a.inspect.act("do-stop")), ("the-service-ending-it", service.end)):
         word = ask(a, service)
@@ -226,7 +272,7 @@ def main():
             a.wait_first_frame(30)
             a.wait_sockets()
             a.inspect.idle(5)
-            for part in (held, shown, never_drawn, once_drawn, refused, given_up):
+            for part in (held, shown, clipped, twice, never_drawn, once_drawn, refused, given_up, reloaded_while_waiting):
                 part(a, service)
         except Exception as e:  # noqa: BLE001: a step that got stuck is a failure of its own
             check("recovery-key.ran-to-its-end", False, repr(e))

@@ -376,6 +376,9 @@ export interface NativeHost {
   cancelPasswordCall?(wait: number): void;
   /** Whether a frame has been drawn with recovery key `key` (absent from older modules). */
   recoveryKeyDrawn?(key: number): boolean;
+  /** A number for a call that is about to be made with `callWithPasswords` (absent from older modules,
+   *  which cannot make one that keeps a recovery key from the app). */
+  passwordCallWait?(): number;
   /** Wipes recovery key `key`, or with none all of them (absent from older modules). */
   forgetRecoveryKey?(key?: number): void;
   /** Dev setting (T343): the English word list stands in for the dictionary where the platform's checker

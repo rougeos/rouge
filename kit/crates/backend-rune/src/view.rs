@@ -279,7 +279,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             let t = match p.recovery_key {
                 Some(key) => {
                     st.select = None;
-                    kit_core::recovery_keys::build(key, h.slot).map_or_else(String::new, |k| k.as_str().to_owned())
+                    kit_core::recovery_keys::text(key).map_or_else(String::new, |k| k.as_str().to_owned())
                 }
                 None => p.text.clone().unwrap_or_default(),
             };
@@ -292,7 +292,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             }
             if p.recovery_key.is_some() {
                 // A screen reader says it letter by letter, in its groups.
-                e = e.label(kit_core::recovery_keys::spelled(&t).to_string());
+                e = e.label(kit_core::recovery_keys::spelled(&t).to_string()).description(kit_core::recovery_keys::MARK.to_owned());
             }
             paint::apply_text(e, &st, &inh2, dark)
         }
@@ -1002,6 +1002,25 @@ fn reports_scroll(e: El, id: NodeId, p: &kit_core::props::Props) -> El {
             emit(Event::Scroll { id, x: pos.offset[0], y: pos.offset[1] })
         }
     })
+}
+
+/// After a frame was drawn: the recovery keys that it has some of inside what clips them count as read
+/// from here on (kit_core::recovery_keys). Asked of the frame's own elements, so one out of sight by
+/// scrolling, of no size or faded away does not.
+pub(crate) fn keys_drawn(rt: &rune::Runtime<Host>) {
+    if !kit_core::recovery_keys::any_undrawn() {
+        return;
+    }
+    let tree = rt.state.tree();
+    for e in rt.elements() {
+        if e.exiting || e.opacity * e.layer_opacity <= 0.0 || e.visible[2] < 1.0 || e.visible[3] < 1.0 {
+            continue;
+        }
+        let id = e.key.as_deref().and_then(|key| tree.find_key_in(rt.state.root, key));
+        if let Some(key) = id.and_then(|id| tree.nodes.get(&id)).and_then(|n| n.props.recovery_key) {
+            kit_core::recovery_keys::drawn(key);
+        }
+    }
 }
 
 /// Adds node `c` to `parent`: in place, or as an overlay in the window's overlay layer.

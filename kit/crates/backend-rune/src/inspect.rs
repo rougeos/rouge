@@ -275,8 +275,14 @@ fn with_password_names(mut tree: InspectNode, slot: Option<Slot>) -> Result<Insp
 }
 
 /// `tree` without the recovery keys that are drawn (kit_core::recovery_keys): a screen reader is told them,
-/// a program that looks at the window is not.
+/// a program that looks at the window is not. The element that draws one says so itself, so the answer is
+/// the same while it still shows a key that has just been wiped. A held key's text anywhere else is left
+/// out too.
 fn without_keys(mut tree: InspectNode) -> InspectNode {
+    if tree.description.as_deref() == Some(kit_core::recovery_keys::MARK) {
+        (tree.label, tree.description, tree.value) = (Some("recovery key, shown".into()), None, None);
+        tree.children.clear();
+    }
     for said in [&mut tree.label, &mut tree.description, &mut tree.value] {
         if said.as_deref().is_some_and(kit_core::recovery_keys::is_in) {
             *said = Some("recovery key, shown".into());

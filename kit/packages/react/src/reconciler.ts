@@ -20,7 +20,7 @@ import { PictureScale, setDisplayScale } from "./displayScale.ts";
 import { setMotionReduced } from "./motionReduced.ts";
 import { setFocusedField, type FieldEdit } from "./focusedField.ts";
 import { hearPassword, leavePasswordField, setPasswordField, wirePassword, type Password, type PasswordField } from "./password.ts";
-import type { RecoveryKey } from "./recoveryKey.ts";
+import { forgetRecoveryKeys, type RecoveryKey } from "./recoveryKey.ts";
 import { elementOf, surfaceOf, type Surface } from "./surfaces.ts";
 import { cancelRelease, releaseSoon } from "./release.ts";
 import type { TNodeWire } from "./template.ts";
@@ -38,6 +38,8 @@ export class HostNode {
   /** Last text and edit number the native field reported. */
   nativeValue: string | undefined;
   seq = 0;
+  /** Lets go of the recovery key that it shows (recoveryKey.ts). */
+  releaseKey?: () => void;
   /** React has said that it is gone (`detachDeletedInstance`). */
   isGone = false;
   /** The password it asks for, the first it was given, and what that one's handle has it do (password.ts). */
@@ -1732,6 +1734,13 @@ function forget(n: Instance) {
   if (nodes.size === 0) armRelease();
 }
 
+/** `node` shows the recovery key of `props`, in place of the one it had. */
+function holdKey(node: HostNode, props: Props) {
+  const release = node.releaseKey;
+  node.releaseKey = (props.recoveryKey as RecoveryKey | undefined)?.hold();
+  release?.();
+}
+
 /** What React's reconciler asks of a renderer. A function it calls and this does not have ends the
  *  app at that commit (T733): test/host-config.test.mjs holds this to the installed version's list. */
 export const hostConfig: any = {
@@ -1755,8 +1764,8 @@ export const hostConfig: any = {
     if (child instanceof HostNode) child.parent = parent;
     parent.firstChildren.push(child);
   },
-  finalizeInitialChildren: () => false,
-  commitMount: () => {},
+  finalizeInitialChildren: (_node: Instance, type: string, props: Props) => type === "text" && props.recoveryKey !== undefined,
+  commitMount: (node: HostNode, _type: string, props: Props) => holdKey(node, props),
   shouldSetTextContent: (type: string, props: Props) => type === "text" && isTextContent(props.children),
   getRootHostContext: () => ({}),
   getChildHostContext: (ctx: object) => ctx,
@@ -1824,8 +1833,8 @@ export const hostConfig: any = {
     forget(node);
     if (node.type === "image") releaseBytes(bytesOf(node.props));
     if (node.passwordField) leavePasswordField(node.passwordField);
-    // What showed a recovery key has left the tree: the key is wiped.
-    if (node.type === "text") (node.props.recoveryKey as RecoveryKey | undefined)?.forget();
+    // What showed a recovery key has left the tree.
+    node.releaseKey?.();
     // As a rule its batch has gone, and an app whose last window has closed sends no other (T811).
     if (!flushQueued) dropBytes();
   },
@@ -1834,8 +1843,9 @@ export const hostConfig: any = {
     node.text = text;
     ops.push(["t", node.id, text]);
   },
-  commitUpdate(node: HostNode, type: string, _prev: Props, next: Props) {
+  commitUpdate(node: HostNode, type: string, prev: Props, next: Props) {
     if (type === "image") holdBytes(bytesOf(next));
+    if (type === "text" && prev.recoveryKey !== next.recoveryKey) holdKey(node, next);
     const wire = withAskedSize(node, toWire(type, next, true));
     const patch = diffWire(node.wire, wire);
     node.wire = wire;
@@ -1991,7 +2001,7 @@ export function render(element: ReactNode) {
       reloading() {
         this.hasRetried = false;
         // A recovery key asked for by the code that is going is wiped.
-        loadHost().forgetRecoveryKey?.();
+        forgetRecoveryKeys();
         return () => {
           if (this.down !== "no") retry(this);
         };

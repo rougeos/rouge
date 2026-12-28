@@ -2,7 +2,10 @@
 // the native part reads it from the service's answer, keeps it and draws it (kit_core's recovery_keys), and
 // the app has this handle. `RecoveryKeyText` shows it. A stand-in for a test or a canvas has no native part:
 // its handle carries its own made-up key, which the same component draws.
-import { loadHost } from "./platform.ts";
+import { loadHost, type NativeHost } from "./platform.ts";
+
+/** Every key that is not wiped yet, for when the app's code is loaded anew. */
+const live = new Set<RecoveryKey>();
 
 export class RecoveryKey {
   /** The native part's number for it. Undefined: a stand-in's. */
@@ -10,12 +13,15 @@ export class RecoveryKey {
   #text: string;
   #isDrawn = false;
   #isForgotten = false;
+  /** How many elements on screen have it. */
+  #shownBy = 0;
   readonly #listeners = new Set<() => void>();
 
   /** `key`: the native part's number, or a stand-in's own text. */
   constructor(key: number | string) {
     this.#number = typeof key === "number" ? key : undefined;
     this.#text = typeof key === "string" ? key : "";
+    live.add(this);
   }
 
   /** Whether it has been drawn: until then nobody can have read it. */
@@ -28,11 +34,12 @@ export class RecoveryKey {
     return this.#isForgotten;
   }
 
-  /** Wipes it: what drew it draws nothing from here on. */
+  /** Wipes it: what drew it draws nothing from here on, and its offer is over. */
   forget(): void {
     if (this.#isForgotten) return;
     this.#isForgotten = true;
     this.#text = "";
+    live.delete(this);
     if (this.#number !== undefined) loadHost().forgetRecoveryKey?.(this.#number);
     for (const listener of this.#listeners) listener();
   }
@@ -42,6 +49,19 @@ export class RecoveryKey {
     return () => void this.#listeners.delete(listener);
   };
 
+  /** For the reconciler: an element with it is on screen, until the function given back is called. With the
+   *  last one gone it is wiped, after this turn's work: an element that takes another's place keeps it. */
+  hold(): () => void {
+    this.#shownBy++;
+    return () => {
+      if (--this.#shownBy === 0) {
+        queueMicrotask(() => {
+          if (this.#shownBy === 0) this.forget();
+        });
+      }
+    };
+  }
+
   /** What the element that draws it sends. For the reconciler and for a stand-in's test, which has no
    *  window: a stand-in's key counts as drawn from here on. */
   wire(): { readonly recovery_key?: number; readonly text?: string } {
@@ -50,4 +70,11 @@ export class RecoveryKey {
     this.#isDrawn = true;
     return { text: this.#text };
   }
+}
+
+/** Before the app's code is loaded anew: every key is wiped, which ends its offer, and every read of one
+ *  is cut. */
+export function forgetRecoveryKeys(): void {
+  for (const key of live) key.forget();
+  (globalThis as { __kitHost?: NativeHost }).__kitHost?.forgetRecoveryKey?.();
 }

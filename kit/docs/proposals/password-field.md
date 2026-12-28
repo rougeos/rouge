@@ -119,8 +119,9 @@ neither be wiped nor counted: it stays in the program's memory until that memory
 
 - **Of the calls that make a key** (`NewRecoveryKey`, `Add`, `Protect`) the native part reads the answer to its
   end, puts a number in the key's place and gives the app that. An answer that it cannot read so is not handed on.
-- **`Confirm` only once a frame with the key was drawn.** **No Copy button,** as in the setup (T1817). **The
+- **`Confirm` only once a frame with the key was drawn,** with some of it inside what clips it. **No Copy button,** as in the setup (T1817). **The
   connection stays open until `Confirm`,** or until the page is left.
+- **The offer is its key:** a key that is wiped closes the connection.
 - **Wiped** by the offer's end (`Confirm`, leaving, a lapse, the signal), by the part that draws it leaving the
   tree and by the app's code being loaded anew.
 - **What it cannot do:** a screen reader is told the key, letter by letter, over the accessibility bus, where
