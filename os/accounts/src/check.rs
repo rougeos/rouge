@@ -47,6 +47,9 @@ const PER_ACCOUNT: usize = 4;
 /// Threads that serve connections at once, on the whole computer. A thread
 /// outlives its connection's place while its check is still under way.
 const THREADS: usize = 32;
+/// How many of them one session has beyond the connections it holds at once,
+/// so that one that connects and closes again and again cannot use up all.
+const LEFT_BEHIND: usize = 3;
 /// The longest a request takes to arrive, from its first byte.
 const ARRIVE: Duration = Duration::from_secs(10);
 /// The longest request line, its end included.
@@ -90,7 +93,14 @@ pub fn caller(peer: &dyn Peer, account: &dyn Fn(u32) -> Option<String>) -> Optio
 /// The connections held, at most one a session, and the threads that serve
 /// them.
 #[derive(Default)]
-pub struct Held(Mutex<(Vec<(u64, String, u32, UnixStream)>, usize)>);
+pub struct Held(Mutex<HeldNow>);
+
+#[derive(Default)]
+struct HeldNow {
+    connections: Vec<(u64, String, u32, UnixStream)>,
+    /// The threads that live, by the session of the connection each serves.
+    threads: Vec<(u64, String)>,
+}
 
 /// A held connection and its thread, until it is dropped.
 pub struct Place {
@@ -99,7 +109,7 @@ pub struct Place {
 }
 
 impl Held {
-    fn all(&self) -> MutexGuard<'_, (Vec<(u64, String, u32, UnixStream)>, usize)> {
+    fn all(&self) -> MutexGuard<'_, HeldNow> {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
 
@@ -107,10 +117,11 @@ impl Held {
     pub fn take(self: &Arc<Self>, session: &Session, stream: &UnixStream, most: usize) -> Option<Place> {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let mut all = self.all();
-        let (connections, threads) = &mut *all;
+        let HeldNow { connections, threads } = &mut *all;
         // One whose other end is closed holds no place, seen or not yet.
         connections.retain(|(.., s)| !crate::turns::hung_up(s.as_raw_fd()));
-        if *threads >= THREADS
+        if threads.len() >= THREADS
+            || threads.iter().filter(|(_, id)| *id == session.id).count() >= most + LEFT_BEHIND
             || connections.iter().filter(|(_, id, ..)| *id == session.id).count() >= most
             || connections.iter().filter(|(_, _, u, _)| *u == session.uid).count() >= PER_ACCOUNT
         {
@@ -118,7 +129,7 @@ impl Held {
         }
         let number = NEXT.fetch_add(1, Ordering::Relaxed);
         connections.push((number, session.id.clone(), session.uid, stream.try_clone().ok()?));
-        *threads += 1;
+        threads.push((number, session.id.clone()));
         Some(Place { held: self.clone(), number })
     }
 }
@@ -126,8 +137,8 @@ impl Held {
 impl Drop for Place {
     fn drop(&mut self) {
         let mut all = self.held.all();
-        all.0.retain(|(n, ..)| *n != self.number);
-        all.1 -= 1;
+        all.connections.retain(|(n, ..)| *n != self.number);
+        all.threads.retain(|(n, _)| *n != self.number);
     }
 }
 
@@ -288,8 +299,9 @@ fn requests(s: &mut UnixStream, leader: RawFd, block: &mut Block, arrive: Durati
     if !out.say(&format!(r#"{{"answer":"ready","people":1{others}}}"#)) {
         return;
     }
-    // Words of a change are taken only from one that has said `people`.
-    let mut is_people = false;
+    // Words of a change are taken only from one that has said `people`, which
+    // is the first thing said on a connection.
+    let (mut is_people, mut is_first) = (false, true);
     loop {
         let (request, end) = match read_line(s, leader, arrive) {
             Ok(l) => l,
@@ -299,16 +311,22 @@ fn requests(s: &mut UnixStream, leader: RawFd, block: &mut Block, arrive: Durati
             }
             Err(None) => return,
         };
+        // A line may have come from a process that was handed the connection.
+        if ended(leader) {
+            return;
+        }
+        let first = std::mem::replace(&mut is_first, false);
         let length = match request {
             Request::Check(length) => length,
-            Request::People(version) => {
+            Request::People(version) if first => {
                 is_people = true;
                 // What both know: ours is the first.
                 sessions.spoke(session, name, version.min(1), out);
                 continue;
             }
             Request::Change(user) if is_people => {
-                let Some(from) = sessions.of(session) else { return };
+                // Not for one whose place another connection has taken.
+                let Some(from) = sessions.own(session, out) else { return };
                 sessions.change(from, user.as_deref());
                 continue;
             }
@@ -316,14 +334,14 @@ fn requests(s: &mut UnixStream, leader: RawFd, block: &mut Block, arrive: Durati
                 sessions.heard(session, change, word);
                 continue;
             }
-            Request::Change(_) | Request::Said(..) => {
+            Request::People(_) | Request::Change(_) | Request::Said(..) => {
                 say(&Answer::Unavailable("request"));
                 return;
             }
         };
         let (raw, form) = block.parts();
         let mut answering = None;
-        let answer = read_by(s, &mut raw[..length], end).map(|()| {
+        let answer = read_by(s, &mut raw[..length], end).filter(|()| !ended(leader)).map(|()| {
             // A stop of the service waits for this answer (own.rs, `Requests`),
             // from when its bytes are here: not for a caller that sends none.
             answering = Some(crate::own::under_way());
@@ -547,7 +565,7 @@ mod tests {
         drop(first);
         assert!(held.take(&session("1", 1000), &c, 1).is_none());
         drop((again, others));
-        let (connections, threads) = { let all = held.all(); (all.0.len(), all.1) };
+        let (connections, threads) = { let all = held.all(); (all.connections.len(), all.threads.len()) };
         assert_eq!((connections, threads), (0, 0), "every place given back");
     }
 
@@ -852,13 +870,90 @@ mod tests {
             let ((s, sessions), _seen, t) = served_by(ARRIVE);
             (&s).write_all(format!("{{\"op\":\"people\",\"version\":{said},\"shown\":false}}\n").as_bytes()).unwrap();
             let end = Instant::now() + Duration::from_secs(5);
-            while sessions.of("1").is_none() && Instant::now() < end {
+            while sessions.connected("1").is_none() && Instant::now() < end {
                 std::thread::sleep(Duration::from_millis(10));
             }
-            assert_eq!(sessions.of("1").map(|s| s.version), Some(kept));
+            assert_eq!(sessions.connected("1").map(|s| s.version), Some(kept));
             s.shutdown(std::net::Shutdown::Write).unwrap();
             t.join().unwrap();
         }
+    }
+
+    #[test]
+    fn a_session_that_connects_and_closes_again_and_again_has_few_threads() {
+        let held = Arc::new(Held::default());
+        let taken: Vec<_> = (0..1 + LEFT_BEHIND)
+            .map(|_| {
+                let (a, _) = UnixStream::pair().unwrap();
+                held.take(&session("1", 1000), &a, 1).expect("a closed one holds no connection")
+            })
+            .collect();
+        let (a, _far) = UnixStream::pair().unwrap();
+        assert!(held.take(&session("1", 1000), &a, 1).is_none());
+        assert!(held.take(&session("2", 1001), &a, 1).is_some(), "another session");
+        drop(taken);
+        assert!(held.take(&session("1", 1000), &a, 1).is_some(), "once a thread has ended");
+    }
+
+    #[test]
+    fn people_is_said_once_and_first() {
+        let people = b"{\"op\":\"people\",\"version\":1,\"shown\":false}\n";
+        let check = b"{\"op\":\"check\",\"length\":5}\nright";
+        for before in [&people[..], &check[..]] {
+            let (mut s, _seen, t) = served(ARRIVE);
+            s.write_all(before).unwrap();
+            s.write_all(people).unwrap();
+            let mut said = String::new();
+            s.read_to_string(&mut said).unwrap();
+            assert!(said.ends_with("{\"answer\":\"unavailable\",\"reason\":\"request\"}\n"), "{said}");
+            t.join().unwrap();
+        }
+    }
+
+    #[test]
+    fn nothing_is_done_for_a_leader_that_has_ended_in_the_middle_of_a_request() {
+        for cut in [3, b"{\"op\":\"check\",\"length\":5}\nri".len()] {
+            let whole = b"{\"op\":\"check\",\"length\":5}\nright";
+            let mut child = std::process::Command::new("sleep").arg("60").spawn().unwrap();
+            let leader = pidfd(child.id());
+            let (near, far) = UnixStream::pair().unwrap();
+            let t = std::thread::spawn(move || {
+                let mut block = Block::new().unwrap();
+                serve(far, leader.as_raw_fd(), &mut block, ARRIVE, &Arc::default(), ("1", "ann"), &|_, _| {
+                    panic!("checked for a leader that has ended")
+                });
+            });
+            told_ready(&near);
+            (&near).write_all(&whole[..cut]).unwrap();
+            std::thread::sleep(Duration::from_millis(200));
+            child.kill().unwrap();
+            child.wait().unwrap();
+            let _ = (&near).write_all(&whole[cut..]);
+            t.join().unwrap();
+        }
+    }
+
+    #[test]
+    fn a_word_that_was_begun_before_its_leader_ended_is_not_heard() {
+        let sessions = Arc::new(Sessions::default());
+        let (n, answers) = sessions.begin(["1", "2"]).unwrap();
+        let mut child = std::process::Command::new("sleep").arg("60").spawn().unwrap();
+        let (leader, theirs) = (pidfd(child.id()), sessions.clone());
+        let (near, far) = UnixStream::pair().unwrap();
+        let t = std::thread::spawn(move || {
+            let mut block = Block::new().unwrap();
+            serve(far, leader.as_raw_fd(), &mut block, ARRIVE, &theirs, ("1", "ann"), &|_, _| unreachable!());
+        });
+        told_ready(&near);
+        let word = format!("{{\"op\":\"drawn\",\"change\":{n}}}\n");
+        (&near).write_all(format!("{{\"op\":\"people\",\"version\":1,\"shown\":true}}\n{word}{{").as_bytes()).unwrap();
+        assert_eq!(answers.next(Instant::now() + ARRIVE), Some(("1".into(), Word::Drawn)));
+        std::thread::sleep(Duration::from_millis(200));
+        child.kill().unwrap();
+        child.wait().unwrap();
+        let _ = (&near).write_all(word[1..].as_bytes());
+        t.join().unwrap();
+        assert_eq!(answers.next(Instant::now()), None);
     }
 
     #[test]
