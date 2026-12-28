@@ -64,6 +64,10 @@ depends:
 # The questions about it, and the starts that wait for them (the same task):
 # TEST/dev image only until the desktop draws them (os/files/product-absent).
 - services/permissions/permissions.bst
+# The microphone stays shut until the person said yes to an app (task T2299),
+# with those two: TEST/dev image only until the sound server's next version
+# (os/files/product-absent).
+- rouge/microphone.bst
 # The computer's networks for the person at the screen (task T898), with what
 # the base gives it (rouge/network-rights.bst): TEST/dev image only until both
 # outside readings are done (os/files/product-absent).

@@ -12,6 +12,7 @@ It lists every change the base system carries on someone else's source, and says
 - Reporting to an outside project is the owner's call each time: nobody files an issue, a pull request or a comment in another project without it. When the owner says yes for a row, the row gets the date and the link.
 - A row that its project has fixed is dropped from the tree at the next move of that pin, and moved to "Dropped" below with the release that fixed it.
 - Each time a pinned version moves, the rows of that project are read again: a patch may no longer apply, or no longer be needed.
+- When freedesktop-sdk brings PipeWire 1.6.12 or newer, the microphone's rule may go into the product images (T2299; `rouge/microphone.bst` in `os/files/product-absent`). `os/tools/product-absent image` refuses it before.
 
 ## To offer upstream
 

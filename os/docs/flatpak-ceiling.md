@@ -305,8 +305,12 @@ socket is never given.
   KVM, Bluetooth, raw USB, smart cards, `--devel` and other runtimes.
   The sound permission gives the sandbox the sound server's socket and no
   device files (patch 0010; ALSA programs go through the server by the
-  runtime's default), and through it an app plays and records; the server
-  loads no module for a program (`os/files/sound/`; T1740, G24).
+  runtime's default), and through it an app plays; the server
+  loads no module for a program (`os/files/sound/`; T1740, G24). It records
+  from the microphone only after the person's yes to that app: a rule beside
+  the sound server ([os/files/microphone](../files/microphone/README.md);
+  T2299, G34), in the TEST/dev image so far. The app gets a socket of its own
+  for it, `pulse/apps`, where the image has one (patch 0010 too).
 - **The two style files** (D235, T761, T1188), on the owner's word:
   `filesystem xdg-config/gtk-4.0/gtk.css:ro` and
   `filesystem xdg-config/gtk-3.0/gtk.css:ro`, in the ceiling and in the
@@ -423,7 +427,7 @@ adds what the person allowed. `rouge-permissions`
 ([os/services/permissions](../services/permissions/README.md)) puts the
 question, and the start waits for it.
 
-**The two words, and what an app declares for them:**
+**The two words of the first dialog, and what an app declares for them:**
 
 | Word | The app's package has | A yes gives |
 | --- | --- | --- |
@@ -432,6 +436,10 @@ question, and the start waits for it.
 
 Only the package counts, never an override or the command line. A yes to
 something that the app does not declare gives nothing.
+
+A third word, `microphone`, is kept with them and is no part of a start yet:
+Flatpak does not send it. The person is asked about it alone, once the app
+wants to record.
 
 **Without an `ask` line** Flatpak asks neither service, and an app starts as
 if the patch were not there. A grant file with an `ask` line is refused, like
