@@ -770,7 +770,9 @@ measured with 200 stuck windows of one client on pixman: 0.4 to 0.6 ms a frame (
 frame-time bound. One phase a frame at most, so up to 120 a second at 120 Hz and fewer at a lower
 rate, the turn's speed the same. Smithay's elements cannot turn a picture by an arbitrary angle (only quarter turns), so
 the turning is in the sheet. With reduced motion (the desktop's program
-says it, T1731; the README) it holds the first phase. When the painter has no sheet (absent,
+says it, T1731; the README) it holds the first phase, and has one fade of 180 ms as it comes and one as it
+goes, in its place (T1936; `Ring`): the frames of a fade are asked for by the same timer, and none between
+the two. The layer still comes and goes at once. When the painter has no sheet (absent,
 late, or a painter that does not know the kind and answers `failed`), a still ring drawn in code
 takes its place, as the cursor's arrow does: nothing turns without the painter. The darkening never
 waits on the painter. A window that shows by itself that its app does not answer gets neither (above,
@@ -802,7 +804,8 @@ button but the press that pinged it, and the three keys typed meanwhile; when it
 layer and the spinner are gone within a second. A server-framed window: its content darkened, its
 bar not, and the bar still moves it. A rounded window: its corners darkened as the rest. Maximized:
 a drag in it takes it out; fullscreen: nothing moves. With no painter, a still ring; with reduced
-motion, one phase held. Then the outside reading's points: a client holding a popup grab that
+motion, one phase held, no frame while it is there, and at half its strength in the middle of each fade
+(T1936). Then the outside reading's points: a client holding a popup grab that
 stops answering has its popup dismissed and its window moved by a drag, and is refused a grab
 while stuck (S1); a move request with a serial of nothing sends no ping (S2); a window on a second
 `xdg_wm_base` of the connection is stuck with the first (S3); two hundred stuck windows of one

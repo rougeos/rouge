@@ -2632,13 +2632,13 @@ pub fn window_framed<R>(
         }
         Some(m)
     };
-    let memory = |r: &mut R, out: &mut Vec<OutElem<R>>, slices: &[crate::frames::Slice]| {
+    let memory = |r: &mut R, out: &mut Vec<OutElem<R>>, slices: &[crate::frames::Slice], strength: Option<f32>| {
         for (buf, src, at) in slices {
             let geo = placed(*at);
             if geo.is_empty() {
                 continue;
             }
-            match MemoryRenderBufferRenderElement::from_buffer(r, geo.loc.to_f64(), buf, None, Some(*src), Some(at.size), Kind::Unspecified) {
+            match MemoryRenderBufferRenderElement::from_buffer(r, geo.loc.to_f64(), buf, strength, Some(*src), Some(at.size), Kind::Unspecified) {
                 Ok(e) => out.push(OutElems::Snapped(Snapped { inner: e, geo, id: None })),
                 Err(e) => tracing::warn!("frame: {e:?}"),
             }
@@ -2696,9 +2696,9 @@ pub fn window_framed<R>(
     };
     around(r, out, &f.rim, "rim");
     let before = out.len();
-    memory(r, out, &f.bar);
-    if let Some(s) = &f.spinner {
-        memory(r, out, std::slice::from_ref(s));
+    memory(r, out, &f.bar, None);
+    if let Some((s, strength)) = &f.spinner {
+        memory(r, out, std::slice::from_ref(s), Some(*strength));
     }
     tag_for(s.cost, &out[before..], "title bar");
     let ground = ground(out);
