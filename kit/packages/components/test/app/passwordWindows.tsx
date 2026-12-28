@@ -32,13 +32,13 @@ const App: FC = () => {
 
   return (
     <>
-      <Window id="main" title="Main">
+      <Window id="main" title="Main" onClose={() => undefined}>
         <Page>
           <Button testID="do-reveal" onPress={() => setIsRevealed(before => !before)}>Reveal</Button>
           <Readout testID="out-revealed" role="status" aria-label={`out-revealed=${said}`}>{said}</Readout>
         </Page>
       </Window>
-      <Window id="other" title="Other">
+      <Window id="other" title="Other" onClose={() => undefined}>
         <Page>
           <PasswordInput testID="field" label="Password" password={password} isRevealed={isRevealed} shouldAutoFocus />
         </Page>
