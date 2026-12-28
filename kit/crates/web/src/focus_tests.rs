@@ -20,12 +20,17 @@ fn held(address: &str, x: i32, y: i32) -> Held {
     Held { address: address.into(), corner: [x, y] }
 }
 
+/// With the keyboard in the frame that said the last thing, as it is with honest pages.
+fn caret(f: &Focus) -> Option<Caret> {
+    f.caret(SIZE, f.holder.as_ref().map_or("", |h| &h.frame))
+}
+
 fn place(f: &Focus) -> Option<[f32; 4]> {
-    f.caret(SIZE).map(|c| c.place)
+    caret(f).map(|c| c.place)
 }
 
 fn is_secret(f: &Focus) -> Option<bool> {
-    f.caret(SIZE).map(|c| c.is_secret)
+    caret(f).map(|c| c.is_secret)
 }
 
 /// Asks, and gives the answer at once.
@@ -37,16 +42,16 @@ fn answers(f: &mut Focus, element: Option<Element>) {
 #[test]
 fn a_field_has_its_list_at_its_lower_left_corner() {
     let mut f = Focus::default();
-    assert_eq!((f.caret(SIZE), f.ask()), (None, None));
+    assert_eq!((caret(&f), f.ask()), (None, None));
     assert_eq!(f.takes("a", field()), None);
-    assert_eq!(f.caret(SIZE), Some(Caret { place: [20.0, 40.0, 1.0, 0.0], is_secret: false }));
+    assert_eq!(caret(&f), Some(Caret { place: [20.0, 40.0, 1.0, 0.0], is_secret: false }));
     // As an answer says after the page was scrolled; and one that is not in the view.
     answers(&mut f, Some(Element { corner: [40, 20], ..field() }));
     assert_eq!(place(&f), Some([20.0, 10.0, 1.0, 0.0]));
     answers(&mut f, Some(Element { corner: [i32::MIN, i32::MAX], ..field() }));
     assert_eq!(place(&f), Some(CORNER));
     f.takes("a", Element { takes_text: false, ..field() });
-    assert_eq!(f.caret(SIZE), None, "a button");
+    assert_eq!(caret(&f), None, "a button");
 }
 
 #[test]
@@ -58,10 +63,22 @@ fn only_the_frame_that_has_the_focus_gives_it_up() {
     f.leaves("a");
     assert_eq!(is_secret(&f), Some(true));
     f.leaves("b");
-    assert_eq!((f.caret(SIZE), f.ask()), (None, None));
+    assert_eq!((caret(&f), f.ask()), (None, None));
     f.takes("a", field());
     f.ends();
-    assert_eq!(f.caret(SIZE), None);
+    assert_eq!(caret(&f), None);
+}
+
+#[test]
+fn a_frame_without_the_keyboard_has_no_field() {
+    let mut f = Focus::default();
+    f.takes("a", password());
+    // It says so, and the browser does not.
+    f.takes("b", field());
+    assert_eq!(f.caret(SIZE, "a"), None);
+    assert_eq!(f.caret(SIZE, ""), None, "none has it");
+    // The browser hears of a move from another process, maybe later.
+    assert_eq!(f.caret(SIZE, "b").map(|c| c.is_secret), Some(false));
 }
 
 #[test]
@@ -73,7 +90,7 @@ fn a_passwords_field_stays_one_until_the_focus_moves() {
         assert_eq!(is_secret(&f), Some(secret));
     }
     answers(&mut f, None);
-    assert_eq!(f.caret(SIZE), None, "one that is not known");
+    assert_eq!(caret(&f), None, "one that is not known");
     answers(&mut f, Some(field()));
     assert_eq!(is_secret(&f), Some(true));
     f.takes("a", password());
@@ -90,7 +107,7 @@ fn a_box_that_becomes_a_field_takes_text() {
     answers(&mut f, Some(field()));
     assert_eq!(is_secret(&f), Some(false));
     answers(&mut f, Some(Element { takes_text: false, ..field() }));
-    assert_eq!(f.caret(SIZE), None);
+    assert_eq!(caret(&f), None);
 }
 
 #[test]

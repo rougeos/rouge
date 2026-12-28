@@ -8,6 +8,8 @@
 //!   kind, or a box into a field, and nothing says so by itself. An answer is never waited for.
 //! - **A password's field stays one** until the focus moves, whatever becomes of it.
 //! - **What is not known takes no text** from an input method.
+//! - **The browser says which frame has the keyboard**, and only that one's element counts. Another frame that says
+//!   it took the focus can turn the input method off, and never on.
 //!
 //! An element's place is as its process counts it: from the corner of the outermost frame of the same process. Where
 //! that is not the page itself, the documents above are asked for that frame's own place. A field whose place is not
@@ -163,9 +165,10 @@ impl Focus {
         }
     }
 
-    /// What the app is told, in a view of this size.
-    pub fn caret(&self, size: SurfaceSize) -> Option<Caret> {
-        let holder = self.holder.as_ref().filter(|h| h.element.takes_text)?;
+    /// What the app is told, in a view of this size. `focused`: the frame that has the keyboard, as the browser
+    /// knows it.
+    pub fn caret(&self, size: SurfaceSize, focused: &str) -> Option<Caret> {
+        let holder = self.holder.as_ref().filter(|h| h.element.takes_text && h.frame == focused)?;
         let [x, y] = match holder.origin {
             Origin::Known([x, y]) => [x.saturating_add(holder.element.corner[0]), y.saturating_add(holder.element.corner[1])].map(|pixels| pixels as f32 / size.scale),
             _ => [0.0, size.height],

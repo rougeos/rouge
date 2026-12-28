@@ -105,10 +105,11 @@ impl CefView {
     /// Something is known of where text goes, or may have changed: the app is told, and a page's process asked.
     fn update_focus(&self, browser: &Browser, change: impl FnOnce(&mut Focus) -> Option<Ask>) {
         let size = *self.size.lock().unwrap();
+        let focused = browser.focused_frame().map(|f| string(&f.identifier())).unwrap_or_default();
         let (ask, news) = {
             let mut focus = self.focus.lock().unwrap();
             let ask = change(&mut focus.0);
-            let caret = focus.0.caret(size);
+            let caret = focus.0.caret(size, &focused);
             (ask, (std::mem::replace(&mut focus.1, caret) != caret).then_some(caret))
         };
         if let Some(caret) = news {
@@ -528,11 +529,12 @@ impl CefView {
                 // Chromium counts as a script does.
                 let at = |characters: usize| text.chars().take(characters).map(|c| c.len_utf16() as u32).sum();
                 let line = |p: &ks::Part| CompositionUnderline { range: Range { from: at(p.from), to: at(p.to) }, thick: p.is_chosen as i32, ..Default::default() };
+                // Without a line it paints the text yellow.
+                let whole = [ks::Part { from: 0, to: usize::MAX, is_chosen: false }];
+                let parts = if parts.is_empty() { &whole[..] } else { &parts };
                 let lines: Vec<_> = parts.iter().map(line).collect();
                 let sel = Range { from: at(cursor), to: at(cursor) };
-                // Without parts it draws a line of its own under the whole.
-                let lines = Some(&*lines).filter(|l| !l.is_empty());
-                self.with_host(|h| h.ime_set_composition(Some(&CefString::from(text.as_str())), lines, Some(&AT_THE_CARET), Some(&sel)));
+                self.with_host(|h| h.ime_set_composition(Some(&CefString::from(text.as_str())), Some(&lines), Some(&AT_THE_CARET), Some(&sel)));
             }
             Input::Focus { on } => self.with_host(|h| h.set_focus(on as i32)),
         }

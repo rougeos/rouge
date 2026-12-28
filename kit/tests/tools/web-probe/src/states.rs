@@ -72,7 +72,7 @@ fn answer(mut stream: TcpStream, port: u16, asked: &(Mutex<HashMap<String, u32>>
         "{PLACED}<input id=text style='top:20px'><input id=password type=password style='top:60px'><input id=read readonly style='top:270px'><div id=box tabindex=0 style='top:100px'></div>
         <iframe id=frame src=http://localhost:{port}/outer style='top:140px;width:300px;height:120px'></iframe>"
     );
-    let outer = format!("{PLACED}<iframe src=http://127.0.0.1:{port}/inner style='top:30px;width:200px;height:80px'></iframe>");
+    let outer = format!("{PLACED}<input style='top:2px'><iframe src=http://127.0.0.1:{port}/inner style='top:30px;width:200px;height:80px'></iframe>");
     let inner = format!("{PLACED}<input style='top:10px'>");
     let body: &str = match &*path {
         "/fields" => &fields,
@@ -291,8 +291,11 @@ fn where_text_goes(p: &Probe, v: usize, site: &Site) {
     check("states.a-field-in-frames-of-other-sites-has-its-place", is_inner && is_word, (seen, caret(p)));
     p.inject(v, compose(""));
     is(p, corner(60.0, 204.0, false), LIMIT);
+    // In the frame of the other site itself: its process goes with it, and says nothing more. The one of the frame
+    // in it is the page's own, which does.
+    let is_outer = press(p, 70.0, 154.0, corner(40.0, 166.0, false));
     p.views[v].1.script("frame.remove()");
-    check("states.a-frame-that-is-gone-has-no-field", is(p, None, LIMIT), caret(p));
+    check("states.a-frame-that-is-gone-has-no-field", is_outer && is(p, None, LIMIT), (is_outer, caret(p)));
 
     let is_text = press(p, 30.0, 70.0, corner(20.0, 84.0, true));
     p.views[v].1.go(&format!("{}/editor", site.address));

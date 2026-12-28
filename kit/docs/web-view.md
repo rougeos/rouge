@@ -96,9 +96,10 @@ is chosen (`Input::Compose`), and the text that is written (`Input::Commit`).
 - A password's field has no input method. On Linux the desktop is told that it is one; on macOS there is no method
   while such a field has the focus, and a dead key there waits for T1979. A field that was a password's once stays one
   until the focus moves, and one whose kind is not known has no method.
-- What a page says of its field is asked at each letter and whenever the selection changes (`crates/web/src/focus.rs`),
-  and it only ever makes this stricter. A page that turns a field into a password's with no input at all is seen at
-  the next letter, which has then gone to the method. A page that does not answer costs no key.
+- Only the frame that the browser itself knows to have the keyboard counts. What it says of its field is asked at each
+  letter and whenever the selection changes (`crates/web/src/focus.rs`), and only ever makes this stricter. A page
+  that turns a field into a password's with no input at all is seen at the next letter, which has then gone to the
+  method. A page that does not answer costs no key.
 
 **Whose the pixels are.** A producer that lends a frame for longer than the call gives a `Lent`
 with it (`present(layer, frame, lent)`). It is dropped when nothing reads the pixels any more: after
