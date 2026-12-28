@@ -4,6 +4,8 @@
 
 ## First review
 
+- **Preview support (T2375).** Let the same window show a hosted page or start a local project for FlatPort. Branding owns the launcher change. Kit owns the Tasks button and landing.
+
 - **Home (T1645).** The owner rejected the pitch, writing and design of the second homepage on December 28. Start from `main`. Show three ways into a single OS feature tour side by side. Open on the desktop, follow an agent looking for the original photo for a book cover, or let families, designers and developers pick a story. Each tour lets the reader restore an earlier poster in Rewind.
 - **Cosmos (T1663).** The owner asked for different styles side by side. Compare the openings at the same size, with a way to open each at full size. Back and Forward are already in the preview app (T2350).
 - **Feature icons (T2374).** With Kit and Apps, try one SVG per approved feature in a Settings example and in the tour. Reuse the T224 tile, material and small-size checks. Keep this study separate from the outstanding name and localization choices (T1675).
