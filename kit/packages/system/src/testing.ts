@@ -510,6 +510,8 @@ export async function startFakeAccounts(
   const file = join(folder, "accounts-list", "1000.json");
   let now = list;
   let added = 0;
+  /** What waits for `Confirm`, by the connection that asked for the key (`FakeCall.left`). */
+  const waiting = new Map<Promise<void>, () => Promise<object | string>>();
   const setList: FakeAccounts["setList"] = async (next) => {
     now = next;
     if (next === undefined) return rm(file, { force: true });
@@ -525,13 +527,29 @@ export async function startFakeAccounts(
     const rows = now.accounts as readonly AccountRow[];
     const put = (accounts: readonly AccountRow[]) => setList({ ...(now as object), accounts });
     const given = call.parameters;
+    // As the service: the key first, and nothing until `Confirm` on the same connection.
+    const offer = (confirmed: () => Promise<object | string>) => {
+      waiting.set(call.left, confirmed);
+      void call.left.then(() => waiting.delete(call.left));
+      return answer({ recovery_key: "cbdefghi-jklnrtuv-cbdefghi-jklnrtuv-cbdefghi-jklnrtuv-cbdefghi-jklnrtuv" });
+    };
+    if (call.method === "Confirm") {
+      const confirmed = waiting.get(call.left);
+      waiting.delete(call.left);
+      const end = confirmed ? await confirmed() : "changed";
+      return typeof end === "string" ? refuse(end) : answer(end);
+    }
     if (call.method === "Add") {
-      const id = `00000000-0000-4000-8000-${String(++added).padStart(12, "0")}`;
-      await put([...rows, {
-        account: id, revision: 1, own: false, name: given.name, display_name: given.display_name,
-        administrator: given.administrator, signed_in: false, may: [],
-      }]);
-      return answer({ account: id });
+      return offer(async () => {
+        // The list as it is now: something may have come in between.
+        const rows = (now as { readonly accounts: readonly AccountRow[] }).accounts;
+        const id = `00000000-0000-4000-8000-${String(++added).padStart(12, "0")}`;
+        await put([...rows, {
+          account: id, revision: 1, own: false, name: given.name, display_name: given.display_name,
+          administrator: given.administrator, signed_in: false, may: [],
+        }]);
+        return { account: id, revision: 1 };
+      });
     }
     const row = rows.find((one) => (given.account === undefined ? one.own === true : one.account === given.account));
     if (call.method === "SetAppDataChanges") {
@@ -548,6 +566,16 @@ export async function startFakeAccounts(
       return answer({ revision });
     }
     if (row === undefined || row.revision !== given.revision) return refuse("changed");
+    if (call.method === "NewRecoveryKey") {
+      return offer(async () => {
+        const rows = (now as { readonly accounts: readonly AccountRow[] }).accounts;
+        const own = rows.find((one) => one.own === true);
+        if (own === undefined || own.revision !== given.revision) return "changed";
+        const revision = (own.revision as number) + 1;
+        await put(rows.map((one) => (one === own ? { ...own, revision } : one)));
+        return { account: own.account as string, revision };
+      });
+    }
     if (call.method === "RemoveOwn") return answer({});
     if (call.method === "Remove") {
       await put(rows.filter((one) => one !== row));
