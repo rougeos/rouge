@@ -140,7 +140,7 @@ prints and saves as nothing, and only `<RecoveryKeyText of={key}>` opens it.
    Each field runs out after **five minutes,** and **no button shows the password** at first; a
    "Show Password" switch came with the Wi-Fi question (`isRevealed`, T1897): the letters are drawn and all else
    holds. A shared or captured screen shows them, and the text shaping library's working memory is not promised to
-   be wiped.
+   be wiped (in the check's run no copy of the letters was left once the field had closed).
 3. **A crash while something is typed:** the soft core limit is zero while a field holds a text. On our image
    systemd-coredump then gets the dump and stores nothing ([sealing](../../../os/docs/sealing.md), 5.5). Not tried in an
    app, and not certain elsewhere.
