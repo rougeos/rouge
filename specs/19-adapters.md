@@ -6,6 +6,8 @@
 
 [D503](../decisions/D503-offline-protocol-adapters.md) settles delivery of the shared adapters. They ship as signed Flatpaks with an offline baseline in the image. They use the same platform and framework extension as packaged apps ([D402](../decisions/D402-first-party-apps-shared-framework-own-platform.md), T245).
 
+[D260](../decisions/D260-online-accounts-belong-to-the-system.md) settles who holds what (T1868). Online accounts belong to the system, which gives an adapter only what it needs when it runs. A service for the signed-in person keeps contacts and calendars. Mail, notes, photos and messages stay in their own app's library. [What an adapter gets for one operation](adapter-access.md) is a proposal (T2081).
+
 The rest is a **proposal** for Q209. T405 covers the design. No adapter service has been built.
 
 ## One package, several accounts
@@ -32,7 +34,9 @@ Keep credentials, grants, cursors, pending work and error state separate for eve
 2. **Select.** A controller watches the authorized sources for its domain, including status and supported operations. Mail might call `watchSources("mail")` and then `openMail(sourceId)`. A manually configured mailbox can use the same path.
 3. **Resolve.** The service verifies the caller and its grant for the account, source and operation. It supplies a scoped connection to a compatible adapter. Mail can receive changes through one adapter and submit outgoing mail through another. Two accounts can share the same IMAP implementation. Another can use JMAP or a provider-specific API. These are examples, with no vendor mapping assumed.
 4. **Operate.** The app calls a versioned interface for the domain. A mail session might offer `changes(cursor)`, `fetch(itemId)`, `apply(operationId, edit)` and `submit(operationId, message)`. Transfer only authorized data. The app never needs the account credential, a worker path or another app's database.
-5. **Disconnect.** Check grants again when dispatching work. Scope replies to the current binding and operation. Revocation invalidates the affected sessions immediately. Replacing a worker requires a new version check. Preserve pending work, confirm source continuity before resuming and reject late replies. A missing adapter pauses only the affected operations.
+5. **Disconnect.** Check grants before dispatch and again before delivering a reply or error. Revocation invalidates the affected sessions immediately. Replacing a worker requires a new version check. Preserve pending work, confirm source continuity before resuming and reject late replies. A missing adapter pauses only the affected operations.
+
+For each attempt, give the worker just the required fields and a fresh channel bound to that source, action and target. The system authenticates a restricted exchange. The worker gets no password, reusable credential, general network connection or access to another account or app's data. End access on return, error, deadline, cancellation, crash, replacement, revocation or sign-out. [The proposal](adapter-access.md) compares a fresh process with one kept warm for a single caller and source (Q544).
 
 For [cross-platform clients](17-first-party-apps.md), keep these types independent of the transport. A host on another platform could supply the same operations without depending on a Rouge session.
 
@@ -54,7 +58,10 @@ Share discovery, authorization, status, version negotiation and disconnect handl
 | Notes | Independent library. Save edits locally, synchronize revisions and resolve conflicts. |
 | Photos | Independent library. Preserve originals and synchronize non-destructive edits separately. |
 | Files | Cloud drive. List a folder, open an object, move it or upload a new revision. |
+| [Video player](17-first-party-apps.md#video-player) | Proposed in T1685. Choose a Plex or Jellyfin library, browse movies and shows, and find an episode by season. Where to connect the server and whether to use a shared adapter are open. |
 | Music | If chosen, search a catalog, manage playlists and start playback where allowed. The product choice remains open (Q207). |
+
+For the Video player, try two servers with a library called Movies and a film with the same title and item number. Let the person distinguish the servers before choosing. If they switch accounts while the first library loads, a late reply must leave the new account’s list alone. Test that case again after disconnecting and reconnecting (T1685).
 
 In [Files](16-files-app.md), a cached folder listing, downloaded bytes and an unsynced local edit have different lifetimes. A cloud item may have no local path. Protect dirty copies from eviction and preserve conflicting versions on reconnect. Mounts, opening a file in another app, offline pinning and backup policy remain open.
 
@@ -64,7 +71,7 @@ Suppose the user marks message 42 as read in Work. Personal also contains a mess
 
 1. Mail commits the Work flag and a durable pending operation together in its private SQLite database. The operation records its source, message key, desired value, sequence, operation ID and base revision. On rollback neither change survives.
 2. [Live queries](10-reactive-data.md) refresh the combined inbox, Work inbox and unread count together before the next render (D70). Personal stays unchanged. The click waits for no network request or worker response.
-3. When allowed, Mail asks the OS service to start or reuse a worker and sends the pending operation to the adapter through its scoped connection. The adapter returns a batch of changes and acknowledgements. Mail applies the batch and advances its cursor in one transaction. An older reply cannot undo a later local edit. Reconcile uncertain sends before retrying to avoid sending twice.
+3. When allowed, Mail asks the OS service to apply the edit. The adapter gets the Work message key, flag and relevant revision. Each retry gets its own channel, even when the durable operation ID stays the same. Mail applies accepted changes, acknowledgements and any cursor advancement in one transaction. An older reply cannot undo a later local edit. Reconcile uncertain sends before retrying to avoid sending twice.
 4. With no window open, a session supervisor could activate a Mail worker for opted-in background work. The worker takes exclusive ownership of Mail's writer while the UI is away and hands it back on reopening. The user can see and stop it. Installation alone starts no workers. If background work is disabled, pending edits wait for the next open. Stop workers before sign-out closes the user's folder.
 5. If Work is removed, revoke its access, stop its work and let the user retain unsent drafts. Keep Personal running. Neither reinstallation nor a matching display name can transfer Work's pending edits to another account.
 
@@ -74,6 +81,6 @@ The alternative of giving adapters direct database access would require cross-pr
 
 Keep the service that checks grants in the image. Check the selected adapter and its runtime against the signed deployment (T245). Test a new user offline, a newer per-user adapter, an image upgrade past that adapter and rollback (T288). Check the interface version before giving a worker an operation. The protocol list and the service interface are open.
 
-OS work includes a restricted connection under the [service rules](../os/docs/service.md), the [permission ceiling](../os/docs/flatpak-ceiling.md) and Q179. Background scheduling, battery and metered network limits remain open. T398 covers how the provider contributes a page to Settings independently of this choice.
+OS work includes a restricted connection under the [service rules](../os/docs/service.md), the [permission ceiling](../os/docs/flatpak-ceiling.md) and [D451](../decisions/D451-the-list-of-what-a-sandboxed-app-may-reach.md). Background scheduling, battery and metered network limits remain open. T398 covers how the provider contributes a page to Settings independently of this choice.
 
 First test two synthetic accounts from one provider with overlapping item IDs and one source from a second provider. Exercise the offline click, switch writers, update the adapter, revoke one account during a request and reconnect. Verify both the first frame and the persisted result after restart. Repeat with a local and a synchronized photo library to check that the shared interface has no dependency on mail.

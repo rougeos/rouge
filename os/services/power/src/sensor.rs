@@ -286,14 +286,14 @@ async fn run_one_owner_lifecycle<T: SensorTransport>(
         match claimed {
             Ok(Ok(())) => {}
             Ok(Err(e)) => {
-                eprintln!("rouge-power: ambient light ClaimLight failed ({e})");
+                log!("rouge-power: ambient light ClaimLight failed ({e})");
                 if tx.send(SensorEvent::NoData).await.is_err() {
                     return OwnerOutcome::Done;
                 }
                 return OwnerOutcome::WaitForReappear;
             }
             Err(_) => {
-                eprintln!("rouge-power: ambient light ClaimLight timed out after 3s");
+                log!("rouge-power: ambient light ClaimLight timed out after 3s");
                 // C1: release any late claim before returning to waiting.
                 let _ = tokio::time::timeout(RELEASE_TIMEOUT, transport.release_light()).await;
                 if tx.send(SensorEvent::NoData).await.is_err() {
@@ -361,7 +361,7 @@ async fn run_one_owner_lifecycle<T: SensorTransport>(
                 _ = timeout_fut, if no_data_deadline.is_some() => {
                     no_data_deadline = None;
                     if !seen_nonzero_reading {
-                        eprintln!(
+                        log!(
                             "rouge-power: ambient light sensor returned no valid reading within 3s; falling back to manual while continuing to listen"
                         );
                         if tx.send(SensorEvent::NoData).await.is_err() {
@@ -423,6 +423,7 @@ async fn run_one_owner_lifecycle<T: SensorTransport>(
 /// Real `zbus` transport for `net.hadess.SensorProxy`.
 pub struct ZbusSensorTransport {
     conn: Connection,
+    _listen_conn: Connection,
     owner: Option<OwnedUniqueName>,
     signals: futures_lite::stream::Or<MessageStream, MessageStream>,
 }
@@ -433,12 +434,24 @@ impl ZbusSensorTransport {
             .await
             .map_err(|_| "system bus connect timed out".to_string())?
             .map_err(|e| format!("system bus connect: {e}"))?;
-        Self::connect_with_conn(conn).await
+        let listen_conn = tokio::time::timeout(CLAIM_TIMEOUT, Connection::system())
+            .await
+            .map_err(|_| "system bus listen connect timed out".to_string())?
+            .map_err(|e| format!("system bus listen connect: {e}"))?;
+        Self::connect_with_conns(conn, listen_conn).await
     }
 
     /// Connect over an already-established D-Bus `Connection` (also used for
     /// live private-bus sender-verification and restart-recovery tests).
     pub async fn connect_with_conn(conn: Connection) -> Result<Self, String> {
+        Self::connect_with_conns(conn.clone(), conn).await
+    }
+
+    /// Connect with method calls on `conn` and signal streams on `listen_conn`.
+    pub async fn connect_with_conns(
+        conn: Connection,
+        listen_conn: Connection,
+    ) -> Result<Self, String> {
         // Subscribe to NameOwnerChanged BEFORE querying GetNameOwner so owner
         // transitions cannot race with startup.
         let owner_rule = MatchRule::builder()
@@ -466,14 +479,14 @@ impl ZbusSensorTransport {
 
         let owner_stream = tokio::time::timeout(
             CLAIM_TIMEOUT,
-            MessageStream::for_match_rule(owner_rule, &conn, Some(8)),
+            MessageStream::for_match_rule(owner_rule, &listen_conn, Some(8)),
         )
         .await
         .map_err(|_| "subscribe sensor owner timed out".to_string())?
         .map_err(|e| format!("subscribe sensor owner: {e}"))?;
         let props_stream = tokio::time::timeout(
             CLAIM_TIMEOUT,
-            MessageStream::for_match_rule(props_rule, &conn, Some(32)),
+            MessageStream::for_match_rule(props_rule, &listen_conn, Some(32)),
         )
         .await
         .map_err(|_| "subscribe sensor props timed out".to_string())?
@@ -483,6 +496,7 @@ impl ZbusSensorTransport {
 
         Ok(Self {
             conn,
+            _listen_conn: listen_conn,
             owner,
             signals: owner_stream.or(props_stream),
         })
@@ -599,7 +613,11 @@ impl SensorTransport for ZbusSensorTransport {
     }
 
     async fn next_signal(&mut self) -> Option<ProxySignal> {
-        while let Some(msg) = self.signals.next().await {
+        loop {
+            let msg = tokio::select! {
+                () = self.conn.closed() => return None,
+                msg = self.signals.next() => msg?,
+            };
             let Ok(msg) = msg else { return None };
             let header = msg.header();
             let member = header.member().map(|m| m.as_str());
@@ -653,7 +671,6 @@ impl SensorTransport for ZbusSensorTransport {
                 }
             }
         }
-        None
     }
 }
 

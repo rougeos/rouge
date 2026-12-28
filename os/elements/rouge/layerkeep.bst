@@ -3,6 +3,7 @@
 # image back layer by layer (spec 29). A build tool: used by the image
 # elements and by os/tools/seal-image (through rouge/seal-tools.bst); never
 # part of the image. Every crate is pinned by its checksum in Cargo.lock.
+# License texts: none. A tool of the sealing step (rouge/seal-tools.bst), in no image.
 kind: manual
 
 build-depends:

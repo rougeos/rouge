@@ -15,16 +15,18 @@ module from a branch's run").
         of a run that meets all of these, else it is left as it was.
           1. a run of base.yml in this repository, started by a push or by
              hand;
-          2. its commit is a head that main merged: a second parent of a
-             merge on the first-parent line of the commit checked out here,
-             so its workflow and tools were read and merged;
+          2. main holds its commit (an ancestor of the commit checked out
+             here), and what ran there (base.yml, os/tools, os/plugins) and
+             the module's key inputs are the same there and here: what ran
+             is what main builds now (task T2107);
           3. the artifact and its module.json name KEY, and the tar has the
              SHA-256 written there;
-          4. the image job of ARCH, in the attempt that made it, succeeded.
+          4. the image job of ARCH with our kernel, in the attempt that made
+             it, succeeded.
         Prints one line, kit_module=..., which says where the module is from
         or why it is compiled. It never fails: whatever goes wrong, the
         module is compiled as before. Needs GH_TOKEN and GITHUB_REPOSITORY,
-        and history enough to see main's merges.
+        and main's history.
     os/tools/kit-module self-test
 """
 import hashlib
@@ -39,10 +41,17 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 WORKFLOW = ".github/workflows/base.yml"
 EVENTS = ("push", "workflow_dispatch")
-# Runs of one name that are looked at, newest first.
-HANDFUL = 5
-# Merges of main's first-parent line whose heads count.
-MERGES = 100
+# Runs of one name that are looked at, newest first: one call to the API for
+# each that is refused. A dozen branches can upload one key before the joint
+# branch that lands is reached (task T2107: the ninth of its name).
+HANDFUL = 20
+# What a run's commit must share with the one main builds: what ran on the
+# runner outside BuildStream's sandboxes (the image job uses no action of
+# ours), and what names the module (os/tools/ci-keys, KIT_KEY; its
+# freedesktop-sdk hash reads the last three, project.conf compared whole here).
+RAN = (WORKFLOW, "os/tools", "os/plugins")
+KEY_PATHS = ("os/elements/kit/node-host.bst", "os/files/kit", "os/plugins/cargo-vendor.py", "os/include/aliases.yml",
+             "os/project.conf", "os/elements/freedesktop-sdk.bst", "os/elements/plugins")
 # BuildStream's states of an element that is not in the cache: only from one
 # of these does a build that succeeds mean that it was compiled here.
 NOT_CACHED = ("buildable", "waiting", "fetch needed", "no reference")
@@ -74,10 +83,44 @@ def fetch(name, dest, run):
         raise No(f"the artifact of run {run} could not be fetched")
 
 
-def merged_heads(tree="."):
-    out = subprocess.run(["git", "-C", tree, "log", "--first-parent", "--merges", f"--max-count={MERGES}", "--format=%P", "HEAD"],
-                         capture_output=True, text=True, check=True, timeout=60).stdout
-    return {line.split()[1] for line in out.splitlines()}
+def git(tree, *args):
+    return subprocess.run(["git", "-C", tree, *args], capture_output=True, text=True, timeout=120)
+
+
+def listed(tree, commit, paths):
+    """{path: mode, kind and id} at commit, of every one of paths. A lookup
+    that fails, or a path that is not there, is No: never "the same"."""
+    p = git(tree, "ls-tree", commit, "--", *paths)
+    if p.returncode:
+        raise No(f"is of {commit[:9]}, whose files could not be listed (condition 2)")
+    found = {line.split("\t", 1)[1]: line.split("\t", 1)[0] for line in p.stdout.splitlines()}
+    if gone := [path for path in paths if path not in found]:
+        raise No(f"is of {commit[:9]}: no {', '.join(gone)} there (condition 2)")
+    return found
+
+
+def differs(tree, a, b):
+    """What of RAN and the module's key inputs is not the same at a and b."""
+    # A key input inside a folder of RAN is left to that folder: asked for
+    # both, git lists only the file.
+    keys = [path for path in KEY_PATHS if not path.startswith(tuple(f"{folder}/" for folder in RAN))]
+    paths = (*RAN, *keys)
+    one, two = listed(tree, a, paths), listed(tree, b, paths)
+    changed = [path for path in RAN if one[path] != two[path]]
+    if any(one[path] != two[path] for path in keys):
+        changed.append("what the module's key is made of")
+    return changed
+
+
+def reviewed_in(tree=".", rev="HEAD"):
+    """reviewed(sha): returns, or No when what a run of sha ran is not what
+    rev, the commit main builds, holds (condition 2)."""
+    def reviewed(sha):
+        if git(tree, "merge-base", "--is-ancestor", sha, rev).returncode:
+            raise No(f"is of {sha[:9]}, which main does not hold (condition 2)")
+        if changed := differs(tree, sha, rev):
+            raise No(f"is of {sha[:9]}, which main holds, but not with the same {', '.join(changed)} as main builds now (condition 2)")
+    return reviewed
 
 
 def pack(entry, out, key, was, attempt):
@@ -94,17 +137,19 @@ def pack(entry, out, key, was, attempt):
     return f"kit_module_packed=yes: {os.path.getsize(tar)} bytes"
 
 
-def checked(run, arch, key, entry, repo, heads, api, fetch, work):
+def checked(run, arch, key, entry, repo, reviewed, api, fetch, work):
     """Puts run's module in entry, or raises No with the condition that failed."""
     r = api(f"repos/{repo}/actions/runs/{run}")
-    if (r["repository"]["full_name"], r["head_repository"]["full_name"]) != (repo, repo):
+    if ((r.get("repository") or {}).get("full_name"), (r.get("head_repository") or {}).get("full_name")) != (repo, repo):
         raise No(f"run {run} is not this repository's (condition 1)")
     if r["event"] not in EVENTS:
         raise No(f"run {run} was started by {r['event']} (condition 1)")
     if r["path"].split("@")[0] != WORKFLOW:
         raise No(f"run {run} is not of {WORKFLOW} (condition 1)")
-    if r["head_sha"] not in heads:
-        raise No(f"run {run} is of {r['head_sha'][:9]}, which is not a head that main merged (condition 2)")
+    try:
+        reviewed(r["head_sha"])
+    except No as e:
+        raise No(f"run {run} {e}")
     fetch(f"module-{key}", work, run)
     with open(os.path.join(work, "module.json")) as f:
         made = json.load(f)
@@ -115,7 +160,7 @@ def checked(run, arch, key, entry, repo, heads, api, fetch, work):
         raise No(f"the file of run {run} does not have the checksum written with it (condition 3)")
     attempt = int(made["attempt"])
     jobs = api(f"repos/{repo}/actions/runs/{run}/attempts/{attempt}/jobs?per_page=100")["jobs"]
-    ends = [j["conclusion"] for j in jobs if j["name"].startswith(f"image ({arch}, ")]
+    ends = [j["conclusion"] for j in jobs if j["name"] == f"image ({arch}, kernel rouge)"]
     if ends != ["success"]:
         raise No(f"the image job of run {run}, attempt {attempt}, did not succeed (condition 4)")
     new = os.path.join(work, "entry")
@@ -128,7 +173,7 @@ def checked(run, arch, key, entry, repo, heads, api, fetch, work):
     return f"kit_module=taken from run {run}, attempt {attempt}, commit {r['head_sha'][:9]}"
 
 
-def take(arch, key, entry, repo, heads, api=api, fetch=fetch):
+def take(arch, key, entry, repo, reviewed, api=api, fetch=fetch):
     try:
         found = api(f"repos/{repo}/actions/artifacts?name=module-{key}&per_page=100")["artifacts"]
         runs = []
@@ -141,9 +186,13 @@ def take(arch, key, entry, repo, heads, api=api, fetch=fetch):
         for run in runs[:HANDFUL]:
             with tempfile.TemporaryDirectory(dir=".") as work:
                 try:
-                    return checked(run, arch, key, entry, repo, heads(), api, fetch, work)
-                except No as e:
-                    why.append(str(e))
+                    return checked(run, arch, key, entry, repo, reviewed, api, fetch, work)
+                except Exception as e:  # any fault of one run: the next
+                    why.append(str(e) if isinstance(e, No) else f"run {run}: {type(e).__name__}: {e}")
+        # The runs that came near first: of a commit that main holds.
+        why.sort(key=lambda w: "does not hold" in w)
+        if len(why) > 3:
+            why = why[:3] + [f"and {len(why) - 3} more"]
         return f"kit_module=compiled here: {'; '.join(why)}"
     except Exception as e:  # never red: the module is compiled
         return f"kit_module=compiled here: {e if isinstance(e, No) else f'{type(e).__name__}: {e}'}"
@@ -171,7 +220,8 @@ def self_test():
         return " ".join(os.listdir(os.path.join(folder, "buildstream", "artifacts", "refs", "rouge")))
 
     def case(what, want, taken=False, runs=(1,), event="push", path=WORKFLOW, origin=repo, sha=head, made_key=key,
-             spoil=False, job="success", job_name="image (x86_64, kernel rouge)", expired=False, broken=None, only=None):
+             spoil=False, job="success", job_name="image (x86_64, kernel rouge)", expired=False, broken=None, only=None,
+             reviewed=None, holder=None):
         nonlocal failed
         with tempfile.TemporaryDirectory() as tmp:
             here = os.getcwd()
@@ -193,7 +243,8 @@ def self_test():
                         return {"jobs": [{"name": job_name, "conclusion": job},
                                          {"name": "image products (x86_64, kernel rouge)", "conclusion": "success"}]}
                     return {"event": "pull_request" if bad else event, "path": path, "head_sha": sha,
-                            "repository": {"full_name": repo}, "head_repository": {"full_name": origin}}
+                            "repository": {"full_name": repo},
+                            "head_repository": None if holder is not None and run not in holder else {"full_name": origin}}
 
                 def fake_fetch(name, dest, run):
                     pack("made", dest, made_key, "buildable", 1)
@@ -201,7 +252,11 @@ def self_test():
                         with open(os.path.join(dest, "module.tar"), "ab") as f:
                             f.write(b"x")
 
-                got = take(arch, key, "entry", repo, lambda: {head}, fake_api, fake_fetch)
+                def fake_reviewed(commit):
+                    if commit != head:
+                        raise No("is of a commit that main does not hold (condition 2)")
+
+                got = take(arch, key, "entry", repo, reviewed or fake_reviewed, fake_api, fake_fetch)
                 expect(what, got, want)
                 if holds("entry") != ("new" if taken else "old"):
                     failed += 1
@@ -215,7 +270,7 @@ def self_test():
     case("1: another repository", "condition 1", origin="them/repo")
     case("1: a pull request", "condition 1", event="pull_request")
     case("1: another workflow", "condition 1", path=".github/workflows/other.yml")
-    case("2: a commit main did not merge", "condition 2", sha="b" * 40)
+    case("2: a commit main does not hold", "condition 2", sha="b" * 40)
     case("3: another key", "condition 3", made_key="own-x86_64-kit-2")
     case("3: a changed file", "condition 3", spoil=True)
     case("4: the job failed", "condition 4", job="failure")
@@ -225,7 +280,9 @@ def self_test():
     for where in ("artifacts?", "runs/1", "/jobs"):
         case(f"the API fails at {where}", "compiled here: GitHub's API failed", broken=where)
     case("the newest that meets everything", "taken from run 2", taken=True, runs=(1, 2, 3), only={1, 2})
-    asked = case("a handful at most", "compiled here", runs=range(1, 9), only=set())
+    case("a run with a fault of its own is passed over", "taken from run 1", taken=True, runs=(1, 2), holder={1})
+    case("4: our kernel's job only", "condition 4", job_name="image (x86_64, kernel fdsdk)")
+    asked = case("a handful at most", "compiled here", runs=range(1, HANDFUL + 5), only=set())
     expect("runs looked at", str(len(asked) - 1), str(HANDFUL))
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -237,25 +294,91 @@ def self_test():
         expect("a compiled one is", pack(os.path.join(tmp, "entry"), out, key, "buildable", 1), "packed=yes")
 
     with tempfile.TemporaryDirectory() as tmp:
-        def git(*a):
+        def run(*a):
             return subprocess.run(["git", "-C", tmp, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false",
                                    *a], capture_output=True, text=True, check=True).stdout.strip()
 
-        def commit(what):
-            git("commit", "-q", "--allow-empty", "-m", what)
-            return git("rev-parse", "HEAD")
+        files = {"workflow": WORKFLOW, "tool": "os/tools/own-cache", "plugin": "os/plugins/cargo-vendor.py",
+                 "module": "os/files/kit/main.rs", "element": "os/elements/kit/node-host.bst",
+                 "aliases": "os/include/aliases.yml", "conf": "os/project.conf", "sdk": "os/elements/freedesktop-sdk.bst",
+                 "plugins": "os/elements/plugins/a.bst", "other": "os/elements/other.bst",
+                 "elsewhere": ".github/workflows/kit.yml"}
 
-        git("init", "-q", "-b", "main")
-        start = commit("start")
-        git("checkout", "-q", "-b", "work")
-        middle, tip = commit("one"), commit("two")
-        git("checkout", "-q", "main")
-        own = commit("on main")
-        git("merge", "-q", "--no-ff", "work", "-m", "merge")
-        heads = merged_heads(tmp)
-        expect("2: the head main merged", str(tip in heads), "True")
-        expect("2: a commit inside the branch", str(middle in heads), "False")
-        expect("2: main's own commits", str(bool(heads & {start, own, git("rev-parse", "HEAD")})), "False")
+        def commit(what, **changed):
+            for name, text in changed.items():
+                path = os.path.join(tmp, files[name])
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "w") as f:
+                    f.write(text)
+            run("add", "-A")
+            run("commit", "-q", "--allow-empty", "-m", what)
+            return run("rev-parse", "HEAD")
+
+        def merge(branch, *earlier, **last):
+            """A branch with one commit for each of earlier, then last, merged:
+            (its commits)."""
+            run("checkout", "-q", "-b", branch)
+            made = [commit(branch, **changed) for changed in (*earlier, last)]
+            run("checkout", "-q", "main")
+            run("merge", "-q", "--no-ff", branch, "-m", branch)
+            return made
+
+        run("init", "-q", "-b", "main")
+        commit("start", **{name: "1" for name in files})
+        early, tip = merge("same", {"module": "2"}, other="2")
+        now = reviewed_in(tmp)
+        case("2: an earlier commit with the same tools and key", "taken from run 1", taken=True, sha=early, reviewed=now)
+        case("2: the head itself", "taken from run 1", taken=True, sha=tip, reviewed=now)
+        commit("other workflows and elements move", elsewhere="2", other="3")
+        case("2: what the image job does not use may move", "taken from run 1", taken=True, sha=early, reviewed=now)
+        base = run("rev-parse", "HEAD")
+        for what, name, want in (("another workflow file", "workflow", f"not with the same {WORKFLOW} as"),
+                                 ("another tool", "tool", "not with the same os/tools as"),
+                                 ("another plugin", "plugin", "os/plugins"),
+                                 ("another key", "module", "what the module's key is made of"),
+                                 ("another project.conf", "conf", "what the module's key is made of")):
+            commit(what, **{name: "moved"})
+            case(f"2: {what} since that commit", want, sha=early, reviewed=now)
+            run("reset", "-q", "--hard", base)
+        run("checkout", "-q", "-b", "left")
+        left = commit("never merged", other="4")
+        run("checkout", "-q", "main")
+        case("2: a commit that is no ancestor", "which main does not hold", sha=left, reviewed=now)
+        case("2: a commit that is not here", "which main does not hold", sha="c" * 40, reviewed=now)
+        # A tool taken back after the landing: the run's commit no longer counts.
+        commit("the tool taken back", tool="0")
+        case("2: a landing whose tools were taken back", "os/tools", sha=early, reviewed=now)
+        run("reset", "-q", "--hard", base)
+
+        # A lookup that fails never reads as "the same".
+        real = git
+        def broken(tree, *args):
+            p = real(tree, *args)
+            if args[0] == "ls-tree":
+                p.returncode, p.stdout = 128, ""
+            return p
+        globals()["git"] = broken
+        try:
+            case("2: a lookup that fails", "could not be listed", sha=early, reviewed=now)
+        finally:
+            globals()["git"] = real
+        run("rm", "-q", "-r", "os/plugins")
+        run("commit", "-q", "-m", "no plugins")
+        case("2: a path that is missing", "no os/plugins", sha=run("rev-parse", "HEAD"), reviewed=now)
+        run("reset", "-q", "--hard", base)
+        case("1: a fork's run of an ancestor", "condition 1", origin="them/repo", sha=early, reviewed=now)
+        case("1: a pull request's run of an ancestor", "condition 1", event="pull_request", sha=early, reviewed=now)
+        case("3: an ancestor's module of another key", "condition 3", sha=early, made_key="own-x86_64-kit-2", reviewed=now)
+        case("3: an ancestor's changed file", "condition 3", sha=early, spoil=True, reviewed=now)
+        case("4: an ancestor's failed job", "condition 4", sha=early, job="failure", reviewed=now)
+
+    # The key's inputs here are those of os/tools/ci-keys.
+    with open(os.path.join(HERE, "ci-keys")) as f:
+        lines = f.read().splitlines()
+    named = [word for line in lines if line.startswith(('echo "KIT_KEY=', "f=$(hash_with_conf"))
+             for word in line.replace(";", " ").replace(")", " ").split() if word.startswith("os/")]
+    expect("the key's inputs are ci-keys'", " ".join(sorted(named)),
+           " ".join(sorted(p for p in KEY_PATHS if p != "os/project.conf")))
 
     print("self-test: " + (f"{failed} FAILED" if failed else "all passed"))
     return 1 if failed else 0
@@ -269,7 +392,7 @@ def main():
         print(pack(*args[1:], os.environ.get("GITHUB_RUN_ATTEMPT", "1")))
         return 0
     if len(args) == 4 and args[0] == "take":
-        print(take(*args[1:], os.environ.get("GITHUB_REPOSITORY", ""), merged_heads))
+        print(take(*args[1:], os.environ.get("GITHUB_REPOSITORY", ""), reviewed_in()))
         return 0
     print(__doc__, file=sys.stderr)
     return 2

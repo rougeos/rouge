@@ -14,6 +14,8 @@ DirectoryMode=0700
 # Flatpak makes it when the first app starts; the service sees it only if it
 # is there before the service.
 ExecStartPre=/usr/bin/mkdir -p %t/.flatpak
+# The same for the parts of Flatpak's folder that the service may only read.
+ExecStartPre=/usr/bin/mkdir -p %h/config/flatpak/app %h/config/flatpak/exports %h/config/flatpak/overrides
 # One service for all connections; it threads them itself.
 Accept=no
 

@@ -305,8 +305,18 @@ running; if not, exiting after painting is the next step.
 Shadows and corners as above, in `src/frames.rs`, on both renderers by the same way: the body cut
 to three rectangles (Smithay's crop element) and the corners copied from the client's shared-memory
 buffer through the mask. A dmabuf window (only offered on a real GPU) keeps square corners until
-the GLES shader path, which is measured with it on the lab's GPU. Each window has its own copies of
-the slices it draws, so that no two elements of a frame share a buffer.
+the GLES shader path, which is measured with it on the lab's GPU.
+
+**A shadow's picture is shared** (T629): one for each radius, state (active or not), appearance and scale,
+and for each new answer of the painter. To make one takes 0.5 to 0.9 ms at scale 2 (timed on the arm64
+build machine), and until then a click on another window made two.
+
+- The eight used last are kept, for all screens together: both states, in light and dark, at two scales. A
+  ninth takes the place of the one used longest ago, which is made again when a window next wants it. It
+  is never drawn wrong for that: a window keeps the picture it draws until it wants another.
+- An active one takes up to 1.0 MB at scale 2, an inactive one 0.4 MB, and as much again as textures. Each
+  window had its own before.
+- The damage tracker follows an element by its id, so each window has ids of its own for the parts.
 
 Since T377 (2026-12-21), on GLES the corners are cut in a shader instead (`src/render.rs`,
 `Rounded`; README, "Shadows and rounded corners"): every window's surfaces, whatever the buffer,
@@ -353,9 +363,13 @@ the check's `server_frames` step proves it on both renderers).
     is the window's: the surfaces and the shadow.
   - It is cut by the whole frame's rounded outline. It is the same with the keyboard and without.
   - At rest it is one kept picture: nothing is blurred until something behind the bar changes.
-- **Pieces.** Buttons 14 points at 8, 28 and 48 points from the left, the title centered between 72 points from each end
-  (its piece asked at that width, so a resize asks for a new one; at most the kind's bound of 2048
-  pixels). Each window keeps its own copy of each piece it draws. **No title text without the
+  - A window that opens or closes takes its bar and its line along (T1116): both are parts of its
+    moving picture, the bar with the color it was last drawn with (`fill.rs`, `Cache::as_drawn`).
+- **Pieces.** Buttons 14
+  points at 8, 28 and 48 points from the left, and the title centered in the window while it fits
+  between 72 points from each end, else moved toward the end, and cut only 12 points before it (its
+  piece is that room, from 72 to 12 before the end, asked at that width, so a resize asks for a new
+  one; at most the kind's bound of 2048 pixels, the title still centered then). Each window keeps its own copy of each piece it draws. **No title text without the
   painter**: the title has no fallback and the compositor draws no text, which is accepted until
   the real painter exists.
 - **Hit-testing** is the compositor's: windows front to back; in a window, its popups, its buttons,
@@ -751,8 +765,8 @@ N solid rectangles for the layers (at most three each), N draws of the one cell,
 measured with 200 stuck windows of one client on pixman: 0.4 to 0.6 ms a frame (mean), within the
 frame-time bound. One phase a frame at most, so up to 120 a second at 120 Hz and fewer at a lower
 rate, the turn's speed the same. Smithay's elements cannot turn a picture by an arbitrary angle (only quarter turns), so
-the turning is in the sheet. With reduced motion (`ROUGE_REDUCED_MOTION=1`, until the desktop's
-settings reach the compositor) it holds the first phase. When the painter has no sheet (absent,
+the turning is in the sheet. With reduced motion (the desktop's program
+says it, T1731; the README) it holds the first phase. When the painter has no sheet (absent,
 late, or a painter that does not know the kind and answers `failed`), a still ring drawn in code
 takes its place, as the cursor's arrow does: nothing turns without the painter. The darkening never
 waits on the painter. A window that shows by itself that its app does not answer gets neither (above,

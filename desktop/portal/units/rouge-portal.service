@@ -12,6 +12,9 @@ Type=dbus
 BusName=org.freedesktop.impl.portal.desktop.rouge
 ExecStart=/usr/libexec/rouge-portal/rouge-portal
 Slice=session.slice
+# As our other services have it: a program that stands still is ended and started again. The calls under
+# way get an error, the next ones are answered.
+WatchdogSec=30
 # It ends with an error when the bus goes, and a caller's flood may end it (MemoryMax). The bus
 # starts it again at the next call; this starts it sooner, for the signals.
 Restart=on-failure
@@ -23,6 +26,9 @@ RestartMaxDelaySec=5
 UMask=0077
 NoNewPrivileges=yes
 ProtectSystem=strict
+# Said outright, as every service of the system does (os/tools/service-check). It writes nothing
+# there; the bus's socket can still be connected to.
+ReadOnlyPaths=/run
 # It reads ~/config/desktop and writes nothing, so it has no StateDirectory=.
 ProtectHome=read-only
 # No PrivateTmp=: a person may choose a file in /tmp or save one there, and in a private one the
@@ -48,8 +54,9 @@ LimitCORE=0
 MemoryMax=128M
 # Without this line the limit ends nothing: what is over it goes to swap (seen).
 MemorySwapMax=0
-# 2 threads at rest, and at most 4 that look at a disk and 4 that read an app's entry.
-TasksMax=16
+# 2 threads at rest, and at most 4 that look at a disk and 4 that read an app's entry. Each of the
+# last may ask Flatpak, a program of some 4 threads and 10 MB, for 10 ms (measured).
+TasksMax=32
 
 [Install]
 WantedBy=graphical-session.target

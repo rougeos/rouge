@@ -26,7 +26,7 @@ import { containsPattern } from "../files/format.ts";
 import { LONG, REPLIES } from "./fixture.ts";
 import { listTime, threadRecords, type ThreadMessage, type ThreadRecord } from "./format.ts";
 import { strings } from "./strings.ts";
-import { Frost } from "../frost.ts";
+import { Frost } from "@rouge-kit/lock-look";
 
 //
 // Types.
@@ -116,7 +116,7 @@ const Rest = tiwi.view`
 
 const Stamp = tiwi.text`
   self-center
-  text-tertiary
+  text-secondary
   pt-2
   pb-1
 `;
@@ -253,7 +253,7 @@ const Empty = tiwi.view`
 `;
 
 const EmptyText = tiwi.text`
-  text-tertiary
+  text-secondary
 `;
 
 // Unified: the content runs to the window's top. The window frame keeps its bar (the window's
@@ -304,7 +304,7 @@ const HeaderTitle = tiwi.text`
   text-primary
   truncate
   min-w-0
-  inactive:text-tertiary
+  inactive:text-secondary
 `;
 
 //

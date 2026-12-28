@@ -1,0 +1,147 @@
+---
+id: T1922
+title: Desktop: typing Chinese and Korean out of the box
+status: in-progress
+owner: t1922-typing-build
+area: kit
+created: 2026-12-27
+updated: 2026-12-28T08:38Z
+blocked: waiting for the owner's answer
+waiting: the owner
+parent: T193
+---
+
+## Goal
+
+A person types Chinese and Korean on a new computer without installing anything.
+
+The owner, 2026-12-27, in the chat, on the languages of the first release: "I'd like to have Chinese and Korean out of the box too."
+
+These languages are typed by composing: several keys make a syllable, or a list of words to choose from. That takes an engine for each language, our compositor between the engine and the apps, and a place in the menu bar and in Settings to switch.
+
+- The way to the apps is the text-input protocol (T332). The same protocol is what the emoji question in T332 is about, with its effect on accents in GTK 4 apps, so the owner's answer there and this belong together.
+- The engine is code of others with a license of its own: what ships is the owner's choice.
+- An engine sees everything a person types: it runs apart, without the network, and both outside readers read our side.
+- The base system's part (the packages, the fonts in the image, a person's own language) is agreed with its coordinator.
+
+## Choice
+
+Typing Chinese and Korean is being built as you decided, in our look. Two small things are left for you.
+
+(1) Which list of Chinese words do we ship? You type the sounds, and the list decides which characters are offered first.
+
+- The one that comes with fcitx5 (my pick). In our trial its first offer was right for 38 of 40 sentences. Debian and Fedora ship it as free software. What speaks against it: its maker does not say where all the words come from, and an older open list is in it whole, whose license asks that anything made from it is shared on the same terms.
+- The one from Android's older Chinese keyboard. Its license is plain. It was right for 31 of the same 40, and newer words are missing, WeChat's name among them.
+
+Whichever you take stays a package of its own, so we can swap it later.
+
+(2) Many Korean keyboards have a key that is made for switching between Korean and Latin letters. You chose Control-Space alone.
+
+- That key switches too, on keyboards that have it (my pick). It does nothing else, and nobody without the key sees a difference.
+- It does nothing, and Control-Space is the only way.
+
+1. Both as you picked
+2. fcitx5's list, but the Korean key does nothing
+3. Android's list, and the Korean key switches too
+4. Explain more
+
+Lean: 1
+
+## Done when
+
+- [x] A page compares the engines that could ship for Chinese and for Korean: what each types well, its license, its size, what it needs from the system, and where a word list comes from
+- [x] The owner has chosen the engines and how a person switches between typing methods
+- [ ] Chinese and Korean are typed in our own apps, in the launcher and in GTK, Qt, Chromium and Electron apps, with the list of candidates beside the text
+- [ ] What is typed stays on the computer and is in no log line, and no typing method runs in a password field
+
+## Log
+
+- 2026-12-27T03:09Z started
+- 2026-12-27T03:09Z t1922-typing: started on branch kit/t1922-typing; reading the repository first.
+- 2026-12-27T03:11Z Read the repository: no input code in the compositor yet; the renderer already composes through text-input-v3; freedesktop-sdk at our pin has only client libraries (libibus, fcitx5-gtk) and no engine. Plan sent to kit-coordinator; now researching engines from public pages.
+- 2026-12-27T03:16Z The page is written: kit/docs/proposals/typing-chinese-and-korean.md, on kit/t1922-typing at b45476471, not landed. Research and reading only; no job run, no engine downloaded.
+  - Open: memory use of the engines was not measured; where libime's word list comes from has to be settled before it ships (a third party calls it derived from a commercial one).
+- 2026-12-27T03:19Z asked: Typing Chinese and Korean needs a program that turns keys into syllables or offers words to choose from. We looked at what exists. Nothing has been tried yet. Three choices, with my pick for each: (1) What do we ship to do the typing? My pick: fcitx5, an existing open program, with its Korean and Chinese engines, under our own look and our own page in Settings. It is the soonest and types best. What it costs: its license is LGPL, not MIT. It stays a separate program, and we have to offer its source and our changes to it. It is a lot of other people's code that sees what you type, so it gets no network access, and it is never used in a field marked as a password, nor on the lock and sign-in screens. The other ways: a small service of our own around the same kind of libraries, which is all ours in behavior but takes much longer and still uses LGPL libraries. Or IBus, the other known program, whose engines are GPL. (2) Which Chinese can be typed in the first release? My pick: Simplified and Traditional. Traditional is one more engine and some tables. The other way: Simplified first, Traditional later. This is only about typing. Which translations we ship is the question in T1923. (3) How do you switch between Korean or Chinese and Latin letters? My pick: as on a Mac. Once you have added Chinese or Korean, a tap on Caps Lock switches, and so does Control-Space, and the Korean key on keyboards that have one. A tap on Caps Lock then no longer locks capitals. Nothing changes for people who type only Latin letters. The other way: Control-Space only, and Caps Lock stays as it is. Apps that use Control-Space lose it. Open before we ship: one maker of a competing word list says the Chinese word list of fcitx5 comes from a commercial product. We settle where it comes from first. The whole comparison is in kit/docs/proposals/typing-chinese-and-korean.md. Shall we go this way? (1: Yes to all three; 2: Yes, except the ones I name; 3: Explain more)
+- 2026-12-27T03:19Z checked: A page compares the engines that could ship for Chinese and for Korean: what each types well, its license, its size, what it needs from the system, and where a word list comes from
+- 2026-12-27T03:19Z The page is on main (kit/docs/proposals/typing-chinese-and-korean.md). Its three choices are with the owner. Its idea for T332: the way into other makers' text fields is offered only to a person who has added Chinese or Korean, so that accents in GTK 4 apps stay as they are for everyone else. Not tried.
+- 2026-12-28T03:06Z priority: high
+- 2026-12-28T05:18Z answered: option 2 (Yes, except the ones I name); Ok to use that existing program IF we can restyle its UI to match our DE. I've never heard of "tap on capslock", are you sure that's a thing? Let's do CTRL+Space and have an indicator in the menu bar when there's more than one input method.
+- 2026-12-28T05:22Z Decided: D263, on main. fcitx5, if all it shows can be drawn in our look; Simplified and Traditional; Control-Space alone; an item in the menu bar with more than one method.
+  - Caps Lock as a switch is a real setting on a Mac, by Apple's own guide, and is not taken.
+  - By its source, fcitx5 hands its word list, the unfinished text and its status menu to another program that draws them, and takes the choice back. Not tried yet: that trial comes first.
+  - Nothing on our desktop uses Control-Space today.
+- 2026-12-28T05:22Z checked: The owner has chosen the engines and how a person switches between typing methods
+- 2026-12-28T05:22Z assigned: t1922-typing-build
+- 2026-12-28T05:22Z started
+- 2026-12-28T05:22Z priority: cleared
+- 2026-12-28T05:28Z Piece 1, step A begun on kit/t1922-trial (throwaway, never lands).
+  - Read first: fcitx5 5.1.25, its Korean, pinyin and chewing engines, at their newest releases.
+  - By the source, it shows things in seven ways: its own word list and menu, a tray item, notifications, a question at pinyin's first use, a list drawn inside an app that asks for it, its settings programs, and entries in an app grid.
+  - The first hosted job types with a stand-in for its panel and counts each of them, with its own interface on and off.
+- 2026-12-28T05:30Z Step C, where the Chinese word list and its statistics come from (public sources only, nobody written to).
+  - Statistics (lm_sc.arpa): until June 2022 the open-gram project's file; since then the maintainer's own, "a new set of data instead of open-gram" (release note, 2022-07-03). What text it was counted from is stated nowhere found.
+  - The question was put to the project in public (libime issue 140, 2026-09-08) and closed the next day by a file that names a license (LGPL-2.1-or-later) and an author, and no source.
+  - Word list (dict_sc.txt): the same file claims LGPL-2.1-or-later. Compared here: all 57,399 words of two or more characters in open-gram's list of 2013 are in today's list of 198,096.
+  - Debian records open-gram's data as CC BY-SA 3.0, with MDBG (CC-CEDICT) among its authors. The two licenses do not say the same thing.
+- 2026-12-28T05:35Z Step A is complete: everything fcitx5 shows can be off or drawn by us; nothing was found that is neither.
+  - Read in the source, then tried with Fedora 44's unchanged packages (fcitx5 5.1.25) in two hosted jobs: gh-52231799852 (40 checks) and gh-52232240110 (10 checks, a real app under a headless compositor), all as expected.
+  - Drawn by us: the word list, its help lines, the menu of methods and settings, the method's name at a switch.
+  - Off: its own window, the tray item, all notifications, the question at pinyin's first use, the lists of its side modules, the settings programs, a list drawn inside an app.
+  - With those off it made no surface, no notification and no tray item. With them on the same counts were 2, 6 and 1.
+  - Not possible without an add-on of our own: a list of several columns, forgetting or pinning a word from its row, pinyin's tabs.
+  - Step B waits for kit-coordinator's answer.
+- 2026-12-28T05:35Z The owner's condition holds: everything fcitx5 shows can be drawn by us or is not shipped (gh-52231799852, gh-52232240110; I read the lines of both). The design page begins now, for a first version without an add-on of our own in fcitx5.
+  - Two questions for the owner come with that page: whether we ship the Chinese word list, whose license is stated but not its source, and the Korean keyboard's own key.
+- 2026-12-28T05:41Z kit-coordinator accepted step A and asked for step B, the design page: the first version without an add-on of our own, and a line of their own between fcitx5 and the desktop.
+  - Two trials beside the writing, on kit/t1922-trial (never lands): gh-52233457884 (one private socket and no bus; the program stopped or killed in the middle of a word; learned words; another word list) and gh-52233465823 (the order of finished text and the key after it, in GTK 3, GTK 4 and Qt 6).
+- 2026-12-28T05:52Z Step B: the draft of the design page is written on kit/t1922-piece1 (not pushed yet). Trials for it: fcitx5 on one private line with no bus and no display, run 52233457884, 20 points, all as expected; its shortcuts and help lines on and off, run 52234058923, 7 points, all as expected; its limits, run 52234264034, did not run (the hosted machine allows no such limits). The order of finished text and the next key in GTK 3, GTK 4 and Qt 6 runs again (52234550195): the first try broke for the trial's own reasons.
+- 2026-12-28T05:57Z Step B: the design page stands, for kit-coordinator to read: desktop/compositor/docs/proposals/input-methods.md on kit/t1922-piece1, 9b223d9e4, pushed. Nothing is built.
+  - The order of finished text and the next key, run 52234550195, 504 tries in GTK 3, GTK 4 and Qt 6: with the space handed on as a key 3 of 72 were wrong, as text 0 of 72.
+  - Not run: fcitx5 in its limits (run 52234264034; the hosted machine allows none). Not tried: anything in our own compositor.
+- 2026-12-28T05:59Z I read the design page whole and accept it: the desktop asks fcitx5 about one key at a time on a line of their own, with no Wayland interface for typing methods in our compositor. Seven points go into the page before the owner gets its two questions (the word list, the Korean key).
+  - A claim about where the word list comes from is taken out of D263 and the first page: the page cited for it does not hold it.
+- 2026-12-28T06:03Z kit-coordinator read the page and accepted the private line, the times, the space as text and the list in the desktop's program, with seven points to settle; six are worked in, the size waits for one job (52236194887).
+  - A correction: today's word list has 293,115 words, not 198,096. My first count left out the rows without a weight. That the older open list is in it whole holds, now for all 84,053 of its words.
+- 2026-12-28T06:04Z The design page with all seven points settled: kit/t1922-piece1, 13a665427, pushed. Size, by run 52236194887: 98 MB as Fedora packs it, about 70 MB without what nobody would miss. Next: a short plan for piece 1, before any code.
+- 2026-12-28T06:05Z Piece 1's plan (text input in the compositor with a small engine of ours for the checks) is with kit-coordinator: four steps that land one by one. No code before the answer.
+- 2026-12-28T06:11Z The design page is accepted with the seven points in it (13a665427). Piece 1 begins: the text input between the compositor and the apps first, which the emoji picker (T876) uses too.
+- 2026-12-28T06:13Z asked: Typing Chinese and Korean is being built as you decided, in our look. Two small things are left for you. (1) Which list of Chinese words do we ship? You type the sounds, and the list decides which characters are offered first. - The one that comes with fcitx5 (my pick). In our trial its first offer was right for 38 of 40 sentences. Debian and Fedora ship it as free software. What speaks against it: its maker does not say where all the words come from, and an older open list is in it whole, whose license asks that anything made from it is shared on the same terms. - The one from Android's older Chinese keyboard. Its license is plain. It was right for 31 of the same 40, and newer words are missing, WeChat's name among them. Whichever you take stays a package of its own, so we can swap it later. (2) Many Korean keyboards have a key that is made for switching between Korean and Latin letters. You chose Control-Space alone. - That key switches too, on keyboards that have it (my pick). It does nothing else, and nobody without the key sees a difference. - It does nothing, and Control-Space is the only way. (1: Both as you picked; 2: fcitx5's list, but the Korean key does nothing; 3: Android's list, and the Korean key switches too; 4: Explain more)
+- 2026-12-28T06:20Z The design page is accepted by the coordinator; piece 1 begins with 1a.
+  - Drafted on kit/t1922-piece1: src/text_input.rs, an app's text fields and the one way to put text in them, offered to the check's clients alone, with unit tests and a step of its own (test/steps/text_input.py). First build and check: hosted run gh-52238621444.
+  - Agreed with T2208's agent: the desktop's own keys first, theirs and Control-Space, then the typing method's; a choice of app finishes the word before it takes the keyboard.
+- 2026-12-28T06:29Z 1a builds and does what it should: hosted run gh-52238621444. Unit tests 510 passed, 7 of them new; clippy clean with and without the check's hooks; plain-check 14 passed, so the program for people holds nothing of it.
+  - Of the new step's 28 lines on each renderer, one was red: my expectation was wrong, not the compositor (an app that closes a window is told that text input leaves it, and I had left that out). Corrected.
+  - Running now: nine faults put back one by one (gh-52239738250), and the throwaway trial of finished and unfinished text in GTK 3, GTK 4, Qt 6 and our own field (gh-52239745812), and in Firefox, Chromium and Electron (gh-52239753527).
+- 2026-12-28T06:45Z Piece 1a, the first round read. The step: 29 lines clean; 8 of 9 faults seen red.
+  - The ninth (the look at the end of each turn of the loop) was not seen: the compositor already says by hand when the keyboard goes to nobody, so that look did nothing. It is taken out, and the text input follows the keyboard in one place.
+  - Real apps with text put in: GTK 4 12 of 12, Electron 12 of 12, GTK 3, Qt 6 and ours 11 of 12.
+  - Firefox and Chromium show and finish the text, and say where their caret is only with the first unfinished letter. My script took that for a fault and stopped; it is corrected.
+  - Running again: the step, the two faults of the keyboard's moves, and Firefox, Chromium and ours.
+- 2026-12-28T07:04Z Piece 1a stands on both renderers (29 lines each, 0 red), with the keyboard's moves told in one place each.
+  - Real apps with text from our compositor: Firefox 12 of 13, Chromium 13 of 13, ours 13 of 13, Electron 12 of 12, GTK 4 12 of 12, GTK 3 and Qt 6 11 of 12.
+  - What is wrong there is one thing: a Return with the next letter sent in the same instant. Qt 6 and GTK 3 write that letter first, Firefox loses the Return. None at 5 and 40 ms.
+  - Piece 1b (src/typing.rs, step typing) is written; its first run was green on both renderers but for two notes of clippy, since corrected. Running: the clean checks again, and 22 faults in three jobs.
+- 2026-12-28T07:21Z Piece 1b stands: kit/t1922-piece1, head 3f9ea348e, sent to the coordinator for both outside readers.
+  - Step typing 24 lines and text_input 29 on each renderer, 0 red; 510 unit tests; clippy clean; plain-check 14 of 14 (run 52244655705). 22 of 22 faults seen (52244662525, 52244669362, 52244676247).
+  - Running: the whole desktop workflow on that head, and the first jobs of 1c (text input by the app's toolkit, known as it connects).
+- 2026-12-28T07:30Z Pieces 1c and 1d are written, on kit/t1922-piece1c and kit/t1922-piece1d, each on top of the one before.
+  - 1c's first four jobs did not compile and checked nothing; it compiles now and its checks run.
+  - 1d: accents and Compose are put together by the compositor for GTK 4, and in every app while a method is on. GTK 4 makes no accents in a password's field either once it is offered text input, so its password fields go the same way; no method is asked there.
+  - Running: 1c's four jobs, 1d's six, and the whole desktop workflow on 1b's head.
+- 2026-12-28T07:47Z 1b passed the whole desktop workflow (run 52247025882: 8 of 8 parts on arm64 and on x86_64).
+  - 1c is checked: 511 unit tests, clippy, its steps on both renderers, 6 of 6 faults seen (52247769940, 52247779478).
+  - 1d is checked the same way: 512 unit tests, 8 of 8 faults seen (52248391799, 52248402019).
+  - In real apps (52248420234, 52248429415), accents among letters are right in GTK 3, GTK 4, Qt 6, Firefox, Chromium, Electron and our own, 40 and 5 ms apart: with a method on, with one added and off, and with none. So they are in their password fields.
+  - Without 1d, GTK 4 loses every accent once it is offered text input, 24 of 24 tries, and in a password's field too (52248439459).
+  - Not good: with a method on, Firefox lost a Return once in 8 tries at 40 ms, a person's pace. It was sent in order; it is the fault of section 6, seen slower than before.
+  - Running: the three pieces again after a round of changes.
+- 2026-12-28T08:05Z Pieces 1b to 1d: a round of changes compiles, and its first clean runs were red in two unit tests and two lines of the step.
+  - Three of the four were the checks' own numbers. The fourth was real: a word begun just after unlocking was ended as the lock's picture went away.
+  - That is changed, has a line of its own, and the clean runs are started again (1b 721094364).
+- 2026-12-28T08:09Z Main (4646f0429) is merged into pieces 1b, 1c and 1d. The desktop's keys come in the order asked for: the switcher, then the menu's key, then typing.
+  - The clean runs are started again on the merged heads (1b aa4ec0648); the two before them were stopped, and count for nothing.
+- 2026-12-28T08:10Z Correction to the entry before: the menu's key (T2200) is not on main yet, so only the switcher is in, ahead of typing. The menu's key goes between the two when it lands.
+- 2026-12-28T08:38Z Pieces 1b and 1d on main (aa4ec0648, 467eb26a5): clean runs green on both renderers, 512 and 514 unit tests, clippy both ways, plain-check 14 of 14 (52254029360, 52254039035).
+  - Faults put back: 45 of 47 seen (52254939993, 52254950433, 52254960297, 52254971734, 52254981843). The two that were not: one was written too weakly by me, and one line of the check did not assert what it said. Both are changed (1b 6ff2c1a5b, 1d f9b43da98) and run again now.
+  - The whole workflow on aa4ec0648 (52254930102): the compositor's 16 parts passed. The portal's job is red in one line of its own check of the file dialogs; the branch changes nothing there.
+  - Running: the clean runs, those faults, the real apps, and the whole workflow on both new heads.

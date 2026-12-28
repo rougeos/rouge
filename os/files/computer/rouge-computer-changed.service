@@ -1,0 +1,33 @@
+# Between the watch and the program: rouge-computer.path starts this when the
+# computer's answers changed, and its end starts the program. A path unit does
+# not watch while what it started runs, and does not ask later what it missed:
+# if that were the program, a change that comes while it ends would be lost.
+# The end of each service that writes the answers starts it too
+# (50-rouge-computer-*.conf).
+[Unit]
+Description=The computer's language, keyboard, time zone or name changed
+# Never beside the program: a start would be merged into the run under way,
+# whose last look may be over.
+After=rouge-computer.service
+# systemd puts the watch back before it starts this, so what came unseen is in
+# the folder when the program looks.
+OnSuccess=rouge-computer.service
+# As the program's own.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+# "-": the program follows whatever became of it.
+ExecStart=-/usr/bin/true
+# systemd would warn at each start that several units can start this.
+LogLevelMax=err
+# It needs nothing.
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadOnlyPaths=/run
+ProtectHome=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+SystemCallFilter=~@aio
+SystemCallErrorNumber=EPERM

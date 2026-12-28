@@ -5,9 +5,8 @@ status: in-progress
 owner: spacing agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T00:36Z
-waiting: the owner
-preview: canvas kit/t454-spacing: Spacing: the recipes; Spacing review: buttons and fields; Spacing review: choices; Spacing review: menus and lists; Spacing review: tables; Spacing review: panels and dialogs; Spacing review: toolbars; Spacing review: feedback
+updated: 2026-12-28T08:51Z
+preview: canvas kit/t454-spacing: Spacing review: buttons and fields; Spacing review: menu; Spacing review: a select and its list; Spacing review: Files' list; Spacing review: toolbars; Spacing review: panels and dialogs; Spacing review: lists; Spacing review: choices; Spacing review: feedback; Spacing: the recipes
 ---
 
 ## Goal
@@ -99,6 +98,29 @@ Lean: 1
   - Two questions. (1) A dialog's edge: 16 on every side, or 20 as macOS? My pick is 16, the tighter one. Both are drawn in "panels and dialogs". (2) A menu's icon to its label: keep the 9 you settled, or 6 as in every other row? My pick is to keep 9. Both are in "menus and lists".
   - Most controls stay the same size or get tighter. Three grow: a list by 2 pt, a dialog with a short form by 10, a code view with a note by 4. A table's rows with pictures (T642) are left out, because they have their own round. Nothing in the library has changed yet; that starts after your yes.
 - 2026-12-24T00:36Z agent, state: The review is ready to look at. Waiting for your answer.
+- 2026-12-27T01:17Z owner: - Buttons and fields: The move from 9 to 8 works. The move from 7 to 4 I'm not so sure. Could we see the same with 6? Also, what does macOS do with textareas, so they have the same y padding that inputs have?
+  - Segmented control: Okay for 8.
+  - Sidebar and tablerow: Yes.
+  - Menu: Let's try 8 maybe? Also, it would be cool if a menu item on top of a select would match its shape 100%. Check what the differences are.
+  - Tables: That can work, but let's see it with the actual folders and images used in Files.
+  - Panels and dialogs: yes for most changes. Let's go for 20pt for dialogs for now. After some use I'll decide if 16pt is better.
+  - Let's bring the "tablerow with pictures" example too, so that we can really see everything. The other task is harder to judge in isolation.
+- 2026-12-27T01:18Z agent, state: Read. Next: the text area at 6 with what macOS does, the menu at 8, a select against its menu item, and the table with Files' real folders and pictures.
+- 2026-12-27T01:29Z agent, iteration 6: Your remarks are drawn. What you agreed to now says Agreed; the rest is for you to look at, in this order.
+  - **Text area:** 6 pt is beside 4 and today's 7. I would take 6: a paragraph has more room, and three lines come out exactly as tall as a field and a select under it.
+  - macOS: yes, a field with several lines has the same space above and below as a one-line one, 4 pt. The bare text view that apps put in a window has none; each app adds its own.
+  - **Menu:** 8 pt from the icon to its label. I read your 8 as that space; tell me if you meant another.
+  - **A select under its list:** at the regular size the row is 2 pt wider on each side and a little rounder than the select. At small it is 4 pt wider and much rounder. At large it already fits.
+  - Proposed: the row takes the select's own sides and corner, so the shape is the same at every size. The orange line is the select.
+  - Height and the label's place were already the same. The gray differs very slightly, because the list has another background.
+  - **Files' list:** Files' own icons, columns and sample pictures, today and proposed.
+  - **Dialogs:** 20 pt on every side, for now.
+  - Questions:
+  - 1. Text area: 6 or 4?
+  - 2. Menu: does 8 after the icon stay? And should the rows' sides go from 10 to 8 as well, so that a menu's row and a select's are the same? I would do both; it is the third drawing.
+  - 3. The select's row and Files' list: good as drawn?
+  - 4. You did not mention the toolbars page: 8 pt between the items instead of 10. Is that a yes?
+- 2026-12-28T08:51Z owner: Go for proposed option (6pt).
 
 ## Done when
 
@@ -190,3 +212,25 @@ Lean: 1
   - 17 entries rendered again, 0 failed, and the pictures read. The eight copies still match the library pixel by pixel.
   - Waiting for the owner: a dialog's edge (16 or 20), a menu's icon to its label (9 or 6), and the recipes as a whole.
   - After the yes, in this order (the coordinator, #8809): the names in the theme and the check that refuses other numbers, then the controls family by family, each with its pictures before and after.
+- 2026-12-26T10:03Z A place the recipes do not have: a grid of tiles (large icons over their names). Found while reviewing the dock's folder for T780.
+  - It has two users so far, Files' large icons (T777) and the folder that opens from the dock (T780), and neither look is settled with the owner.
+  - A row goes into the table once one of them is. Nothing changes in what the owner is looking at now.
+- 2026-12-27T01:18Z The owner answered in the thread, 2026-12-27T01:17Z, in their words:
+  - Buttons and fields: "The move from 9 to 8 works. The move from 7 to 4 I'm not so sure. Could we see the same with 6? Also, what does macOS do with textareas, so they have the same y padding that inputs have?"
+  - Segmented control: "Okay for 8."
+  - Sidebar and tablerow: "Yes."
+  - Menu: "Let's try 8 maybe? Also, it would be cool if a menu item on top of a select would match its shape 100%. Check what the differences are."
+  - Tables: "That can work, but let's see it with the actual folders and images used in Files."
+  - Panels and dialogs: "yes for most changes. Let's go for 20pt for dialogs for now. After some use I'll decide if 16pt is better."
+  - "Let's bring the "tablerow with pictures" example too, so that we can really see everything. The other task is harder to judge in isolation."
+  - Settled by it: a field's text at 8, the segmented control at 8, the rows of sidebar and list, a dialog's edge at 20 for now, and most of the panels' changes.
+  - Next iteration: the text area at 6 beside 4, what macOS does, the menu at 8, a select against the menu item over it, the table with Files' folders and pictures (T642's).
+- 2026-12-27T01:29Z preview: canvas kit/t454-spacing: Spacing review: buttons and fields; Spacing review: menu; Spacing review: a select and its list; Spacing review: Files' list; Spacing review: toolbars; Spacing review: panels and dialogs; Spacing review: lists; Spacing review: choices; Spacing review: feedback; Spacing: the recipes
+- 2026-12-27T01:29Z The owner's remarks are drawn, 90527ff3a on kit/t454-spacing, with main merged (0807b25d5).
+  - Text area: 7 today, 6 (proposed) and 4, side by side. AppKit, asked through its public calls on macOS 27.2 with no window: a field of one line has its text 4 pt from the top, the same field with three lines 4 pt from the top and the bottom. A bare text view has 0.
+  - Menu: 8 from the icon to its label, and beside it 8 at the rows' sides too, as a question.
+  - A select under its list, at three sizes. The row is 4 pt wider a side at small and 2 at regular, and its corner is 10 at every size where the select's are 7, 9 and 10. Large already fits. Proposed: the row takes the select's sides and corner.
+  - Files' list: Files' own icons, columns and sample pictures (T775, T1133), today and proposed.
+  - Dialog at 20. What the owner agreed to says Agreed.
+  - Checked: types, structure check, 25 entries drawn at scales 1 and 2 in light and dark. Field, text area, segments, sidebar, list, table, toolbar, code view and Files' list are the library's to the pixel. The open select is too at scale 2 (within 2 of 255); at scale 1 its labels fall on other pixels.
+  - Not checked: the preview's own window, the switch pressed, Linux. Toolbars had no answer from the owner and still say Proposed.

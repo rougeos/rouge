@@ -45,7 +45,7 @@ import {
   type WindowChromePreview, type WindowLayout,
 } from "./window-context.ts";
 import { WindowControl } from "./windowControl.tsx";
-import { WindowTitle } from "./windowTitle.tsx";
+import { WindowTitleRow } from "./windowTitleRow.tsx";
 import { t, type Text } from "@rouge-kit/intl";
 
 //
@@ -55,6 +55,10 @@ import { t, type Text } from "@rouge-kit/intl";
 /** Where a bar starts its content when no controls are at its start (the app's own window, whose
  *  title bar is the platform's or which is in full screen): the bar's gap. */
 const APP_BAR_START = 12;
+
+/** What the drawn controls take more of the bar than its other end keeps free (WindowTitleRow's
+ *  `balance`): the lights' 52 and the bar's gap. */
+const TITLE_BALANCE = 64;
 
 //
 // Props.
@@ -114,7 +118,11 @@ export interface WindowFrameProps {
 // Style.
 //
 
-// The shadow is on an outer box: the frame clips its content, and a clipped box clips its shadow.
+// The shadow is on an outer box: the frame clips its content, and a clipped box lost its shadow until
+// T1047.
+// A window's material (WindowChromeContext) is on that box too, not on the frame: a shadow is kept
+// out from under the box that casts it only by that box's own fill, and seen through the frame's
+// it darkened the material (T490).
 // The window's edge is two lines (T622): a dark one just outside, in the shadow tokens, and a
 // light one just inside, the frame's. An app's own window has the inside one from the framework
 // where our compositor frames it (crates/backend-rune/src/shape.rs), and none where the platform
@@ -235,20 +243,6 @@ const ToolbarArea = tiwi.view`
   h-full
 `;
 
-// Centred on the window while it fits: the spacer on the side away from the controls starts as
-// wide as they are (52 + the bar gap), and gives that room up first (shrink-100) when the title is
-// long, so a long title runs to the window's edge before it is cut.
-const Spacer = tiwi.view`
-  flex-1
-  min-w-0
-`;
-
-const ControlsBalance = tiwi.view`
-  w-[52px]
-  shrink-100
-  min-w-0
-`;
-
 const Body = tiwi.view`
   flex-1
   min-h-0
@@ -308,7 +302,7 @@ export const WindowFrame: FC<WindowFrameProps> = props => {
       isWindowMaterial={isAppWindow && layout === "unified" && !material && !chromePreview}
       $edge={!isAppWindow}
       $layout={material ? "unified-material" : layout === "unified" && chromePreview === "surface-3" ? "unified-surface-3" : layout}
-      style={material}
+      style={isAppWindow ? material : undefined}
     >
       {/* The unified layout's bar and sidebar are on the window's material (material-context.ts);
           its content card is not (windowContent.tsx). */}
@@ -322,13 +316,7 @@ export const WindowFrame: FC<WindowFrameProps> = props => {
               <ToolbarArea>{toolbar}</ToolbarArea>
             </ToolbarSizeContext.Provider>
           ) : (
-            <>
-              <Spacer />
-              {at === "end" ? <ControlsBalance /> : undefined}
-              <WindowTitle title={title} isInactive={!isAppWindow && !isActive} />
-              {at === "start" ? <ControlsBalance /> : undefined}
-              <Spacer />
-            </>
+            <WindowTitleRow title={title} balance={TITLE_BALANCE} controls={at} isInactive={!isAppWindow && !isActive} isForWindowControls={isAppWindow} />
           )}
           {at === "end" ? lights : undefined}
         </Bar>
@@ -345,6 +333,6 @@ export const WindowFrame: FC<WindowFrameProps> = props => {
     </Frame>
   );
   return isAppWindow ? frame : (
-    <Shadow $focus={isActive ? "active" : "inactive"} style={{ w: width, h: height }}>{frame}</Shadow>
+    <Shadow $focus={isActive ? "active" : "inactive"} style={{ ...material, w: width, h: height }}>{frame}</Shadow>
   );
 };

@@ -1,7 +1,8 @@
-// The button that opens a task's preview (preview.ts): "Open Preview" for a canvas entry, "Open
-// Page" for a web page, with one line under it saying what it opens or what it is doing (being
-// built, open, failed and why; a page's address missing on this machine). Opening, and what the
-// preview is doing, are its controller's, useTaskPreview (kit/docs/app-structure.md).
+// The button that opens a task's preview (preview.ts): "Open Preview" for a canvas entry or the
+// website of a branch, "Open Page" for a web page, with one line under it saying what it opens or
+// what it is doing (being built, open, failed and why; a page's address missing on this machine).
+// Opening, and what the preview is doing, are its controller's, useTaskPreview
+// (kit/docs/app-structure.md).
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { Button, Row } from "@rouge-kit/components";
@@ -67,6 +68,11 @@ export const PreviewButton: FC<PreviewButtonProps> = props => {
     switch (status.state) {
       case "building": {
         const left = Math.ceil((status.since + status.estimate - now.getTime() / 1000) / 60);
+        if (target.kind === "web") {
+          return left >= 1
+            ? t`Building the website, about ${plural(left, { one: "# minute", other: "# minutes" })} left`
+            : t`Building the website, a little longer than expected`;
+        }
         return left >= 1
           ? t`Building the branch's native module, about ${plural(left, { one: "# minute", other: "# minutes" })} left`
           : t`Building the branch's native module, a little longer than expected`;
@@ -82,7 +88,9 @@ export const PreviewButton: FC<PreviewButtonProps> = props => {
       case "missing":
         return target.kind === "page" ? t`The address of “${target.name}” is not on this machine` : "";
       default: {
-        if (target.kind !== "canvas") return "";
+        if (target.kind === "page") return "";
+        if (target.kind === "web" && target.route === "/") return t`Opens the website from ${target.branch}, in a window of its own`;
+        if (target.kind === "web") return t`Opens ${target.route} of the website from ${target.branch}, in a window of its own`;
         const entries = target.entries.join(", ");
         return t`Opens ${entries} from ${target.branch}, in a window of its own`;
       }

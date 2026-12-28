@@ -179,21 +179,23 @@ fn figure(of: &Map<String, Json>, name: &str) -> Option<Json> {
 
 /// A watch on the file's folder, or, with no folder, on the nearest parent that is there, for the
 /// name that is awaited in it.
-struct Watch {
+pub(crate) struct Watch {
     inotify: OwnedFd,
     name: OsString,
 }
 
 impl Watch {
-    fn new(file: &Path) -> Result<Watch, Errno> {
+    pub(crate) fn new(file: &Path) -> Result<Watch, Errno> {
         let inotify = inotify::init(CreateFlags::CLOEXEC | CreateFlags::NONBLOCK)?;
         // Again where a folder came while its parent was being watched.
         'again: for _ in 0..8 {
             let mut child = file;
             while let (Some(parent), Some(name)) = (child.parent(), child.file_name()) {
                 let gone = WatchFlags::ONLYDIR | WatchFlags::DELETE_SELF | WatchFlags::MOVE_SELF | WatchFlags::CREATE | WatchFlags::MOVED_TO;
-                // In the file's folder, also the file's going and a change of its mode or owner.
-                let mask = if child == file { gone | WatchFlags::DELETE | WatchFlags::MOVED_FROM | WatchFlags::ATTRIB | WatchFlags::CLOSE_WRITE } else { gone };
+                // The awaited name's going too: a file where a folder should be can be taken away.
+                // In the file's folder, also a change of the file's mode or owner.
+                let gone = gone | WatchFlags::DELETE | WatchFlags::MOVED_FROM;
+                let mask = if child == file { gone | WatchFlags::ATTRIB | WatchFlags::CLOSE_WRITE } else { gone };
                 match inotify::add_watch(&inotify, parent, mask) {
                     Ok(_) if child != file && child.is_dir() => continue 'again,
                     Ok(_) => return Ok(Watch { inotify, name: name.to_owned() }),
@@ -207,7 +209,7 @@ impl Watch {
     }
 
     /// Sleeps until something happens to the awaited name or the watched folder, or the timer ends.
-    fn wait(&self, timer: &OwnedFd) -> Result<(), Errno> {
+    pub(crate) fn wait(&self, timer: &OwnedFd) -> Result<(), Errno> {
         loop {
             let mut ready = [PollFd::new(&self.inotify, PollFlags::IN), PollFd::from_borrowed_fd(timer.as_fd(), PollFlags::IN)];
             match poll(&mut ready, None) {

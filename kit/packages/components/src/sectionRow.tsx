@@ -161,7 +161,7 @@ const Value = tiwi.text`
 
 const Chevron = tiwi.view`
   shrink-0
-  text-tertiary
+  text-secondary
 
   ${{
     disabled: "opacity-disabled",

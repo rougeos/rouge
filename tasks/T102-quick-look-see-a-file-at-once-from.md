@@ -5,8 +5,10 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-17
-updated: 2026-12-24T02:53Z
-blocked: The owner's answer on Quick Look's motion, asked in T650 (iteration 7). The panel itself is on main; the motion and its three checks in a real window come after the answer. Also waiting: T908 on main, to measure the arrow steps again
+updated: 2026-12-28T06:21Z
+blocked: Waits for the owner: Quick Look's window (T650) and the PDF round, iteration 1 of this task's thread. After them one look is kept, its checks are written and the arrow steps measured.
+waiting: the owner
+preview: canvas kit/t102-pages-round: Picture to the Edges: Over a List; Picture in a Panel: Over a List; Picture to the Edges: PDF with Thumbnails
 ---
 
 ## Goal
@@ -24,6 +26,17 @@ Open points are Q163:
 - and how it is drawn so that it appears instantly.
 
 Created by the OS coordinator from the owner's message; the kit coordinator owns it.
+
+## Thread
+
+- 2026-12-27T03:53Z agent, iteration 1: Quick Look now shows every page of a PDF, one under the other. The title bar says which page you are on.
+  - Press "Garden plan.pdf" in the list, then scroll over the pages. Up and Down still go to the next file. "Contract.pdf" shows a PDF that needs a password. The pages are drawn samples: page 5 is slow and page 7 is damaged on purpose.
+  - Three questions, my pick first:
+  - 1. How wide should a page be? I would keep it as it is, 520 points, as wide as a picture.
+  - 2. Thumbnails of the pages beside them? I would leave them out: the panel is for a quick look, and they make it wider. The third entry is a drawing of it with them. It only shows the look.
+  - 3. Should Page Up and Page Down turn a page? I would say yes, with the arrows still going to the next file. This is not in the preview yet: today those two keys scroll the list.
+  - One limit: every page gets the room of the first one. A wide page among tall ones has a gray gap above and below it, as page 4 has. If that bothers you, it can be fixed.
+  - your turn: your answer to the three, and whether the gap bothers you
 
 ## Done when
 
@@ -317,3 +330,63 @@ Created by the OS coordinator from the owner's message; the kit coordinator owns
   - Not filmed: the step to a file with no picture. Not checked: the real overlay in a window, live keys, a GPU. Those follow the owner's word.
 - 2026-12-24T02:53Z From the apps' coordinator (T1189): while the next picture is still loading, the one on the screen is the earlier one, so Open must open that one.
   - Quick Look tells its caller which item is shown (its id, also when it goes), and Open hands that id over. Built only if Open stays after the design round on T650.
+- 2026-12-26T13:40Z Read the apps' iteration 9 of the T650 round against dbf300322 (standard 38 pt bar, no resize between pictures).
+  - From reading, not run: the panel would still move between pictures, on the curve of its entrance box, which it follows. A film of both forms is running (gh-51955748828, arm64).
+  - Also from reading: the size label's 64 pt minimum is too small for a camera picture's size beside a long name.
+  - T908 is on main, so the arrow steps can be measured again once the look is settled.
+- 2026-12-26T13:45Z The film (gh-51955748828, arm64) confirms that iteration 9 of T650 still moves the panel between pictures: 17 frames, about 0.27 s, from a wide to a tall one.
+  - Without the motion classes on the two outer boxes as well, every filmed step lands in one frame in both looks. Closing is unchanged; opening rests about 50 ms later (0.25 s instead of 0.2 s).
+  - Filmed with the earlier title bars. Not reached: the step to a file with no picture, a GPU, x86_64, a real overlay in a window.
+  - Sent to the coordinators of the apps and of Kit, who have the fix to take.
+- 2026-12-26T13:49Z blocked: The owner's answer on Quick Look's look and motion, asked in T650 (iteration 10). After it: one look is kept, the checks are written, and the arrow steps are measured again (T908 is on main).
+- 2026-12-26T13:49Z Iteration 10 of T650 takes both corrections: no curve on the two outer boxes, and the size label keeps its own width so that a long name is cut instead.
+  - Read against the patch, not run with the 38 pt title bar.
+- 2026-12-27T02:57Z Plan for all pages of a PDF, after the owner's choice in T1062. Sent to the coordinators of Kit and of the apps; no code yet.
+  - Page 1 first, then a scrolling column of pages, each read when it comes near. The caller's interface stays; the panel keeps the file open while it is shown.
+  - At most 5 pages are kept, about 43 MB on a 2x display.
+  - Left and Right stay with the files. Proposed: Page Up and Page Down turn pages, which needs lists to hand them on.
+  - Limit: a screen reader hears the page's number, not its text, since the helper gives pixels alone.
+  - To settle: whether page thumbnails are in the first version, and the page's width, in a design round of its own.
+  - Not known yet: the time for a late page of a long document, and whether the wheel scrolls inside this panel.
+- 2026-12-27T02:58Z The plan is accepted by Kit's coordinator. Started: the reading of a PDF's pages with its tests, on kit/t102-pdf-pages, from main. The memory limit is in bytes, not in pages.
+  - Then the column of pages in the canvas, for the owner. Page Up and Page Down in the lists only after the owner has seen it.
+  - No thumbnails in the first version; the design round shows one drawing with them. An eject wins over the open file.
+- 2026-12-27T03:06Z The reading of a PDF's pages is done with its tests: kit/t102-pdf-pages, 865172727. One page at a time, near what is in view, within 48 MiB; the file is opened once and closed with the panel.
+  - The column of pages is drawn over the round's tenth iteration, for the design round: kit/t102-pages-round, 3497c1964. Plain tests: 45 pass, 1 skipped.
+  - Running: stills and a real wheel over the panel (gh-52048345517), and the time of a late page of a long document with Poppler's own commands (gh-52048367798). Neither has answered yet.
+- 2026-12-27T03:11Z Measured what a late page of a long PDF costs, with the two Poppler commands that the picture helper runs for a page (gh-52048600339, arm64, medians of 15, files in memory, pages of text; without the helper's own start and sandbox).
+  - 12 pages: 27 ms, first or last. 500 pages: 28 to 34 ms.
+  - 3,000 pages: the first 31 to 42 ms, the last 55 to 87 ms.
+  - Not measured: a large scan. The helper's source says that each command reads the file to its end, so a file of hundreds of megabytes may cost much more for every page.
+  - First stills of the column (gh-52048345517) showed the pages lying on one another; mended in 2e4809d6e with a test. New stills, and the wheel over the panel, are running (gh-52048895988).
+- 2026-12-27T03:19Z The PDF column in a running panel (hosted job gh-52049249791, arm64): the wheel scrolls it over a list, the title bar names the page in view, Escape dismisses it.
+  - One fault found: Down showed the next PDF at the place where the last one was left. The core keeps a scroll area's place by its testID, so a new column took over the old one's place.
+  - Mended in 159be56b1, with a second case: a PDF come back to named the page it was left at. A new job (gh-52049765727) checks both in the running panel.
+  - Also on the branch: a still with page thumbnails beside the column, for the design round. Not looked at yet.
+- 2026-12-27T03:22Z The PDF column works in a running panel (hosted job gh-52049765727, arm64, drawn pages): passed at 159be56b1.
+  - The wheel, the page named in the title bar, Down and Up to another file and back at page 1, and Escape. Every file opened is closed.
+  - The stills were looked at, light and dark, with the drawing of page thumbnails beside the column.
+  - Ready for the design round: the Kit coordinator decides when. Open for the owner there: the page's width, thumbnails, Page Up and Page Down.
+  - Not seen yet: the real helper in the panel, x86_64, a GPU.
+- 2026-12-27T03:24Z Asked by the Apps coordinator: measure large scans with the real helper, on a hosted machine (time, peak memory, canceled reads). A first job looks whether the container allows the helper's sandbox.
+- 2026-12-27T03:37Z Large scans through the real helper and the panel's reader, on hosted machines (gh-52050543640 arm64, gh-52051097293 x86_64). Generated color scans, 1.25 MB a page, already in memory.
+  - WITHOUT the helper's sandbox: the hosted container refuses it. The decoder's own limits were on.
+  - arm64, first and last page: 100 MB 201 and 207 ms; 500 MB 590 and 705 ms.
+  - x86_64: 100 MB 441 and 443 ms; 500 MB 1.60 and 1.71 s; 537 MB, just under the file limit, 1.68 and 1.81 s.
+  - Peak memory of a decoder: 145 MB at 100 MB, 542 MB at 537 MB. Nothing failed.
+  - A canceled read answers the panel within 4 ms. What it leaves running can only be judged with the sandbox, on our image.
+  - Two more jobs compare giving Poppler the file as a stream, as now, and by name.
+  - Also on the branch (d2fef57af): a PDF that is damaged or too large is called a PDF and not a picture.
+- 2026-12-27T03:40Z Why large scans are slow: the helper gives Poppler the file as a stream, and each of its two commands then reads all of it (gh-52051625038 x86_64, gh-52051632281 arm64).
+  - The two commands alone, 500 MB, last page: as a stream 712 ms on arm64 and 1,493 ms on x86_64, with 529 MB of memory. By name 100 and 84 ms, with 29 MB.
+  - Recommended to the Kit coordinator: a task for OS, which judges whether the file may have a name in the sandbox. Not tried in a sandbox.
+  - It does not hold up the design round. Canceled reads in the real sandbox are to be looked at with T1016, on the image.
+- 2026-12-27T03:48Z The sizes of all pages of a PDF in one pdfinfo call (gh-52052487310 x86_64, gh-52052494543 arm64): 500 pages cost 3 to 5 ms more than one page, 3,000 pages 28 to 37 ms more. The Kit coordinator has the numbers, to ask OS for it with T1942.
+  - Merged main into the round's branch (7147c37fe) for the new text colors and the canvas. Fresh stills are being made; then the iteration goes in the thread.
+- 2026-12-27T03:53Z preview: canvas kit/t102-pages-round: Picture to the Edges: Over a List; Picture in a Panel: Over a List; Picture to the Edges: PDF with Thumbnails
+- 2026-12-27T03:53Z The PDF round is with the owner: iteration 1 in this task's thread, at 7147c37fe.
+  - Asked: the pages' width, thumbnails, Page Up and Page Down, and whether the gap round a page of another shape bothers.
+  - Checked before: all 20 entries draw, and the wheel, the arrows and Escape pass in a running panel (gh-52052760680, arm64). Not tried: scrolling inside the canvas's own window.
+- 2026-12-27T21:40Z blocked: Waits for the owner: Quick Look's window (T650) and the PDF round, iteration 1 of this task's thread. After them one look is kept, its checks are written and the arrow steps measured.
+- 2026-12-28T06:21Z Files T659 needs the shared panel in a chooser. Today QuickLook requires onOpen and QuickLookContent always shows Open. Can Kit make the callback optional and omit that action when absent?
+  - Space should still preview the selected picture. Escape dismisses the panel. Only the dialog’s own confirmation may return anything to the caller. A preview must never launch a viewer or grant access.

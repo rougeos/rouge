@@ -5,6 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { statSync } from "node:fs";
 import { chmod, mkdtemp, rm } from "node:fs/promises";
 import { createConnection } from "node:net";
 import { tmpdir } from "node:os";
@@ -65,6 +66,76 @@ test("the service's error, by its whole name and with its parameters, at once or
   assert.deepEqual(await followService(it.at(get), {}, { onProgress: () => {} }), failed);
 });
 
+// A service in a process of its own, which refuses a caller as ours do: it reads nothing of the call,
+// says `said` (or nothing) and closes. With `takes`, it reads the whole call first and says nothing.
+async function earlyService(t, said, takes = false) {
+  const folder = await mkdtemp(join(tmpdir(), "kit-"));
+  const path = join(folder, "s");
+  const code = `
+    const net = require("node:net");
+    net.createServer((s) => {
+      s.on("error", () => {});
+      s.on("close", () => require("node:fs").appendFileSync(process.argv[1] + ".closed", "x"));
+      if (${takes}) return s.on("data", (d) => { if (d.includes(0)) s.destroy(); });
+      s.pause();
+      s.end(${JSON.stringify(said)}, () => s.destroy());
+    }).listen(process.argv[1], () => console.log("up"));`;
+  const child = spawn(process.execPath, ["-e", code, path], { stdio: ["ignore", "pipe", "inherit"] });
+  t.after(async () => {
+    child.kill();
+    await rm(folder, { recursive: true, force: true });
+  });
+  await once(child.stdout, "data");
+  let calls = 0;
+  const method = { ...get, service: { ...service, socket: { path } } };
+  /** One call. With `isLate`, this process is held until the service has closed, so that the write of
+   *  the call fails; without, either may be first. */
+  const ask = (isLate, parameters = {}, options = {}) => {
+    calls++;
+    const result = callService({ ...method, ...options }, parameters);
+    const giveUp = performance.now() + 5000;
+    while (isLate && (statSync(`${path}.closed`, { throwIfNoEntry: false })?.size ?? 0) < calls) {
+      assert.ok(performance.now() < giveUp, "the service did not close");
+    }
+    return result;
+  };
+  return ask;
+}
+
+const REFUSAL = message({ error: "org.example.Things.NotAllowed", parameters: {} });
+const REFUSED = { kind: "failed", error: "org.example.Things.NotAllowed", parameters: {} };
+const UNTAKEN = { kind: "notSent", reason: "noConnection" };
+
+test("a service that refuses before it reads is heard, 400 times", async (t) => {
+  const ask = await earlyService(t, REFUSAL);
+  const ends = new Map();
+  for (let i = 0; i < 400; i++) {
+    const end = JSON.stringify(await ask(i % 2 === 0, i % 4 === 0 ? { long: "x".repeat(4000) } : {}));
+    ends.set(end, (ends.get(end) ?? 0) + 1);
+  }
+  assert.deepEqual([...ends], [[JSON.stringify(REFUSED), 400]]);
+});
+
+test("closed before the call was taken, with no whole answer, is not sent", async (t) => {
+  for (const said of ["", REFUSAL.slice(0, 20), "no answer\0", "x".repeat(2000)]) {
+    const ask = await earlyService(t, said);
+    for (let i = 0; i < 20; i++) assert.deepEqual(await ask(true, {}, { maxBytes: 1000 }), UNTAKEN, said.slice(0, 20));
+  }
+});
+
+test("a call that was taken whole, and closed with no answer, is unknown", async (t) => {
+  const ask = await earlyService(t, "", true);
+  for (let i = 0; i < 20; i++) assert.deepEqual(await ask(false), { kind: "unknown", reason: "closed" });
+});
+
+test("where the socket cannot be read after the failed write, it is not sent, and nothing is thrown", async (t) => {
+  const ask = await earlyService(t, REFUSAL);
+  t.mock.method(process.getBuiltinModule("node:fs"), "readSync", () => {
+    throw new Error("not to be read");
+  });
+  for (let i = 0; i < 20; i++) assert.deepEqual(await ask(true), UNTAKEN);
+});
+
 test("closed with no end is unknown, and is not asked again", async (t) => {
   let how;
   const it = await fake(t, (call) => how(call));
@@ -77,8 +148,21 @@ test("closed with no end is unknown, and is not asked again", async (t) => {
 test("what is not an answer is unreadable", async (t) => {
   let bytes;
   const it = await fake(t, (call) => call.write(bytes));
+  const unreadable = { kind: "unknown", reason: "unreadable" };
   for (bytes of ["{\0", "[]\0", "4\0", message({ parameters: {} }), message({ parameters: { n: "4" } }), message({ parameters: { n: 4 }, continues: true })]) {
-    assert.deepEqual(await callService(it.at(get), {}), { kind: "unknown", reason: "unreadable" }, bytes);
+    assert.deepEqual(await callService(it.at(get), {}), unreadable, bytes);
+  }
+  // Its own fields are of other kinds than an answer's, though the method would read what it has.
+  const any = { ...it.at(get), read: () => "read" };
+  const parameters = { n: 4 };
+  for (const wrong of [{ error: 7, parameters }, { error: null, parameters }, { error: { a: 1 } }, { parameters: [] }, { parameters: "n" }, { error: "a.B", parameters: 7 }, { continues: 0, parameters }]) {
+    bytes = message(wrong);
+    assert.deepEqual(await callService(any, {}), unreadable, bytes);
+    assert.deepEqual(await followService(any, {}, { onProgress: assert.fail }), unreadable, bytes);
+  }
+  for (const right of [{}, { parameters: null }, { parameters, continues: false }]) {
+    bytes = message(right);
+    assert.deepEqual(await callService(any, {}), { kind: "done", value: "read" }, bytes);
   }
 });
 
@@ -198,4 +282,9 @@ test("a full queue: tried again until there is room, and busy when there is none
   assert.equal(await enter(), "EAGAIN", "still full after the call's first try");
   child.stdin.write("1");
   assert.deepEqual(await call, { kind: "done", value: 1 }, "it is read, and the call that was busy never went out");
+});
+
+test("a wait of Infinity is no limit, and not a timer that fires at once", async (t) => {
+  const it = await fake(t, (call) => setTimeout(() => call.answer({ n: 4 }), 100));
+  assert.deepEqual(await callService({ ...it.at(get), timeoutMs: Infinity }, {}), { kind: "done", value: 4 });
 });

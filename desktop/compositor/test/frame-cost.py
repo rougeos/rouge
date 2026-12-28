@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""What a frame is made of, in six scenes of opaque windows, two with our material and one with two screens (T1567; docs/proposals/frame-cost.md).
+"""What a frame is made of, in six scenes of opaque windows, two with our material, one with the desktop's
+edge that moves and one with two screens (T1567; docs/proposals/frame-cost.md).
 
 Each scene is made with probe windows, which move by themselves, and read through the control
 socket's `frame_cost`: first the pixels, then our own time by steps, never both at once.
@@ -9,8 +10,8 @@ card's time.
 
     python3 -I test/frame-cost.py [--only SCENE,...] [--json FILE] [--elements]
         on a headless compositor of its own, at 2560x1600 and 5120x2880 at 2 (`scroll` also at
-        1.5, both ways), with a bar and a dock. After `cargo build --profile checked --bins
-        --examples`. The times of a runner with no graphics card say nothing of a card.
+        1.5, both ways), with a bar and a dock. After `cargo build --profile checked --features
+        test-hooks --bins --examples`. The times of a runner with no graphics card say nothing of a card.
 
     python3 -I test/frame-cost.py --read SECONDS [--only SCENE,...] [--json FILE] [--elements]
         against the running session ($XDG_RUNTIME_DIR, $WAYLAND_DISPLAY), whose compositor has
@@ -36,9 +37,11 @@ _spec.loader.exec_module(hc)
 
 CTRL, LOGO = 29, 125
 RADIUS = 18
-SCENES = ("rest", "drag", "scroll", "video", "full-window", "full-video", "material-scroll", "material-drag", "two-screens")
+SCENES = ("rest", "drag", "scroll", "video", "full-window", "full-video", "material-scroll", "material-drag", "edge", "two-screens")
 # A material window's frame round its opaque middle, in points: left, top, right, bottom.
 FRAME = (200, 52, 12, 12)
+# The surface beside the desktop's edge, and how far in that goes (edge.rs, T1731).
+COLUMN, END = "org.rouge.Shell.column", 392
 # Forever, as far as a reading goes.
 FRAMES = 1_000_000
 
@@ -132,10 +135,12 @@ def make(scene, name, points):
         scene.window(*large, "2e5a88")
         scene.window(pw // 2, ph // 2, "88502e")
         return scene.window(pw // 2, ph // 2, "f2f2f2")[1]
-    elif name == "scroll":
+    elif name in ("scroll", "edge"):
+        # (The edge moves over the same windows, which are still then.)
         scene.window(pw // 2, ph // 2, "2e5a88")
         p, _ = scene.window(*large, "f2f2f2")
-        animate(p, 8192)
+        if name == "scroll":
+            animate(p, 8192)
     elif name == "material-scroll":
         scene.window(*large, "2e5a88")
         p, _, middle = scene.material_window(*large)
@@ -179,14 +184,26 @@ def drag(ctl, window, seconds):
         hc.ask(ctl, {"cmd": "test_key", "code": code, "state": "release"})
 
 
+def move_edge(shell, seconds):
+    """The desktop's end edge in and back again and again, each a whole movement (headless)."""
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        for line in ({"area": "in", "end": END}, {"area": "back"}):
+            wrote = shell("feed-write " + (json.dumps(line) + "\n").encode().hex())
+            if wrote != "wrote":
+                raise RuntimeError(f"{line}: {wrote}")
+            time.sleep(0.7)
+
+
 def blurs(ctl):
     """Whether materials are blurred, and how many blurs have been made so far."""
     r = hc.ask(ctl, {"cmd": "material"})
     return r["drawn"], r["stats"]["blurs"]
 
 
-def read(ctl, window, seconds, headless, output=None):
-    """The pixels, then the times, over `seconds` in all; of the screen `output`, where given."""
+def read(ctl, seconds, act=time.sleep, output=None):
+    """The pixels, then the times, over `seconds` in all, while `act` goes on for as long as it is told; of
+    the screen `output`, where given."""
     out = {}
     on = {"output": output} if output else {}
     try:
@@ -195,10 +212,7 @@ def read(ctl, window, seconds, headless, output=None):
             if not r.get("ok"):
                 raise RuntimeError(f"frame_cost: {r}")
             before = blurs(ctl)[1]
-            if window and headless:
-                drag(ctl, window, seconds / 2)
-            else:
-                time.sleep(seconds / 2)
+            act(seconds / 2)
             drawn, after = blurs(ctl)
             r = hc.ask(ctl, {"cmd": "frame_cost"}, timeout=30)
             out[mode] = r["cost"]
@@ -219,7 +233,7 @@ def show(title, got, elements):
         mp = lambda v: f"{v / n / 1e6:.3f}"
         s = p["sum"]
         print(f"  {name}, {p['frames']} frames, Mpx a frame: changed {mp(s['changed'])}, written {mp(s['written'])}, "
-              f"twice {mp(s['written'] - s['once'])}, blended {mp(s['blended'])}, corners {mp(s['corners'])}")
+              f"twice {mp(s['written'] - s['once'])}, blended {mp(s['blended'])}, corners {mp(s['corners'])}; most written in one {p['most'] / 1e6:.3f}")
         kinds = sorted(p["by_kind"].items(), key=lambda kv: -kv[1]["written"])
         print("    written/covered: " + ", ".join(f"{k} {mp(v['written'])}/{mp(v['covered'])}" for k, v in kinds))
         under = ", ".join(f"{k} {mp(v)}" for k, v in sorted(p["under"].items(), key=lambda kv: -kv[1]) if v)
@@ -261,14 +275,16 @@ def headless(target, names, seconds, elements):
                 rt = os.path.join(work, f"{i}-{name}")
                 os.mkdir(rt, 0o700)
                 hc.SIZE = size
-                args = ("--no-shell-folders", "--scale", str(scale), *(("--scale-way", way) if way else ()))
                 # The bar and the dock are a shell piece's: only those have layers.
-                path = os.path.join(rt, "shell.sock")
+                folder, path = os.path.join(rt, "shell.d"), os.path.join(rt, "shell.sock")
+                os.mkdir(folder, 0o700)
                 listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
                 listener.bind(path)
                 listener.listen(4)
                 probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
-                args = (*args, "--shell", f"{probe} --connect {path}")
+                with open(os.path.join(folder, "desk.shell"), "w") as f:
+                    f.write(f"command = {probe} --connect {path}\nfeed = yes\narea = {COLUMN}\n")
+                args = ("--scale", str(scale), *(("--scale-way", way) if way else ()), "--shell-folders", folder)
                 comp, ctl, cenv, log = hc.start("gles", target, rt, "wayland-cost", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}, args, plain=False)
                 scene = Scene(target, cenv, ctl)
                 title = f"{name}, {size[0]}x{size[1]} at {scale}" + (f", {way}" if way else "")
@@ -276,15 +292,17 @@ def headless(target, names, seconds, elements):
                     points = (int(size[0] / scale), int(size[1] / scale))
                     shell = hc.ShellProbe(listener)
                     for line in ("layer bar top 0 28 cc222222 anchor=tlr exclusive=28 keyboard=none",
-                                 f"layer dock top {points[0] // 2} 64 cc333333 anchor=b margin=8 keyboard=none"):
+                                 f"layer dock top {points[0] // 2} 64 cc333333 anchor=b margin=8 keyboard=none",
+                                 *((f"layer {COLUMN} top {END} 0 01444444 anchor=tbr keyboard=exclusive",) if name == "edge" else ())):
                         answer = shell(line)
                         if not answer.startswith("configured"):
                             raise RuntimeError(f"{line}: {answer}")
                     window = make(scene, name, points)
+                    act = (lambda s: drag(ctl, window, s)) if window else (lambda s: move_edge(shell, s)) if name == "edge" else time.sleep
                     time.sleep(1.0)
                     for output in ("HEADLESS-1", "HEADLESS-2") if name == "two-screens" else (None,):
                         of = f"{title}, {output} of two" if output else title
-                        out[of] = read(ctl, window, seconds, True, output)
+                        out[of] = read(ctl, seconds, act, output)
                         show(of, out[of], elements)
                 finally:
                     scene.close()
@@ -304,8 +322,8 @@ def running(target, names, seconds, elements):
     print(f"The materials' kept pictures and a drag are as in the session: nothing here sets how a material is blurred, "
           f"and no input is sent.\nThe compositor's commit: {commit}", flush=True)
     out = {}
-    # (A second screen is added in a headless compositor alone.)
-    for name in [n for n in names if n != "two-screens"]:
+    # (A second screen is added in a headless compositor alone, and the edge is the session's own program's.)
+    for name in [n for n in names if n not in ("two-screens", "edge")]:
         scene = Scene(target, dict(os.environ), ctl)
         title = f"{name}, {info['size'][0]}x{info['size'][1]} at {info['scale']}, running"
         try:
@@ -314,7 +332,7 @@ def running(target, names, seconds, elements):
             if window:
                 at = {k: window[k] for k in ("x", "y", "width", "height")}
                 print(f"DRAG NOW, for {seconds} s: the frontmost window, {json.dumps(at)}", flush=True)
-            out[title] = read(ctl, window, seconds, False)
+            out[title] = read(ctl, seconds)
             show(title, out[title], elements)
         finally:
             scene.close()

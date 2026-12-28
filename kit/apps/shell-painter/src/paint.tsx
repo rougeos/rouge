@@ -54,6 +54,6 @@ export function paint(request: PieceRequest): ReactElement | PieceAnswer {
         hotspot: { x: drawing.hotspot.x * unit, y: drawing.hotspot.y * unit },
       };
     }
-    case "spinner": return <SpinnerPiece side={request.width} phases={request.phases ?? 116} columns={request.columns ?? 11} />;
+    case "spinner": return <SpinnerPiece side={request.width} phases={request.phases ?? 116} columns={request.columns ?? 11} isOverWindow={request.isOverWindow ?? false} />;
   }
 }

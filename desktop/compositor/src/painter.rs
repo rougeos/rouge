@@ -171,7 +171,8 @@ fn state_ok(kind: u32, state: u32) -> bool {
         SHADOW => (1..=RADIUS_MAX).contains(&(state >> 1)),
         RIM => (1..=RADIUS_MAX).contains(&state),
         CURSOR => state < 256,
-        SPINNER => state == 0,
+        // 0 the pointer's, 1 the one over a stuck window.
+        SPINNER => state <= 1,
         _ => false,
     }
 }
@@ -1240,7 +1241,8 @@ mod tests {
         assert!(Key::new(SPINNER, 0, 1023, 1023, 120, l, "").is_none(), "over the bound");
         assert!(Key::new(SPINNER, 0, 1001, 1012, 120, l, "").is_none(), "not square");
         assert!(Key::new(SPINNER, 0, 100, 100, 120, l, "").is_none(), "not a multiple of 11");
-        assert!(Key::new(SPINNER, 1, 11, 11, 120, l, "").is_none(), "state 1");
+        assert!(Key::new(SPINNER, 1, 11, 11, 120, l, "").is_some(), "over a window");
+        assert!(Key::new(SPINNER, 2, 11, 11, 120, l, "").is_none(), "state 2");
         assert!(Key::new(SPINNER, 0, 11, 11, 120, l, "x").is_none(), "text");
         assert_eq!(Key::new(SPINNER, 0, 1012, 1012, 120, l, "").unwrap().bytes(), SPINNER_MAX);
     }

@@ -5,15 +5,25 @@ only the layer that holds the changed file is rewritten; every other layer
 keeps its bytes, so its digest is unchanged.
 
     make-variant.py SRC_LAYOUT DST_LAYOUT [--append PATH TEXT]...
-                    [--add PATH MODE FILE]... [--label KEY=VALUE]...
+                    [--empty PATH]... [--mkdir PATH MODE]... [--add PATH MODE FILE]...
+                    [--put PATH MODE FILE]...
+                    [--label KEY=VALUE]...
 
 --append  appends TEXT to an existing regular file, in the topmost layer that
           holds it (its size changes; owner, mode and time stay).
+--put     as --add, but a file that is there already is replaced, in the
+          layer that holds it (its time stays).
+--empty   leaves an existing regular file with nothing in it (owner, mode and
+          time stay).
 --add     adds a new regular file (MODE in octal), in the top layer, with
           its time taken from the file's parent directory, and the entries of
           the directories above it copied into that layer if it lacks them.
           Missing parent directories are not created: they must exist in the
-          image.
+          image, or be made with --mkdir.
+--mkdir   adds a directory (MODE in octal) where the image has none, in the
+          top layer, owned by root, with its time taken from its parent
+          directory, which must exist in the image or be made by an earlier
+          --mkdir.
 --label   adds a label to the image config. With no file changes, every
           layer keeps its bytes and only the config and manifest differ: an
           image with the same files, and so the same composefs digest, as
@@ -55,7 +65,10 @@ def main():
     ap.add_argument("src")
     ap.add_argument("dst")
     ap.add_argument("--append", nargs=2, action="append", default=[], metavar=("PATH", "TEXT"))
+    ap.add_argument("--empty", action="append", default=[], metavar="PATH")
+    ap.add_argument("--mkdir", nargs=2, action="append", default=[], metavar=("PATH", "MODE"))
     ap.add_argument("--add", nargs=3, action="append", default=[], metavar=("PATH", "MODE", "FILE"))
+    ap.add_argument("--put", nargs=3, action="append", default=[], metavar=("PATH", "MODE", "FILE"))
     ap.add_argument("--label", action="append", default=[], metavar="KEY=VALUE")
     a = ap.parse_args()
 
@@ -79,7 +92,7 @@ def main():
 
     # Which layer holds each path (the topmost one wins).
     where, dirs = {}, {}
-    for i, l in enumerate(layers if a.append or a.add else []):
+    for i, l in enumerate(layers if a.append or a.empty or a.add or a.put or a.mkdir else []):
         with tarfile.open(blob(a.src, l["digest"]), "r:") as t:
             for m in t:
                 where[norm(m.name)] = i
@@ -91,7 +104,25 @@ def main():
         if p not in where:
             raise SystemExit(f"{path}: not in the image")
         edits.setdefault(where[p], {})[p] = ("append", text.encode())
+    for path in a.empty:
+        p = norm(path)
+        if p not in where:
+            raise SystemExit(f"{path}: not in the image")
+        edits.setdefault(where[p], {})[p] = ("empty",)
     top = len(layers) - 1
+    for path, mode in a.mkdir:
+        p = norm(path)
+        if p in dirs:
+            continue  # there already: left as it is
+        if p in where:
+            raise SystemExit(f"{path}: already in the image")
+        if os.path.dirname(p) not in dirs:
+            raise SystemExit(f"{path}: parent directory missing")
+        ti = tarfile.TarInfo(p)
+        ti.type, ti.mode, ti.uid, ti.gid = tarfile.DIRTYPE, int(mode, 8), 0, 0
+        ti.mtime = int(dirs[os.path.dirname(p)].mtime)
+        dirs[p] = ti
+        edits.setdefault(top, {})[p] = ("mkdir",)
     for path, mode, src in a.add:
         p = norm(path)
         if p in where:
@@ -99,6 +130,16 @@ def main():
         if os.path.dirname(p) not in dirs:
             raise SystemExit(f"{path}: parent directory missing")
         edits.setdefault(top, {})[p] = ("add", int(mode, 8), open(src, "rb").read())
+
+    for path, mode, src in a.put:
+        p = norm(path)
+        data = open(src, "rb").read()
+        if p in where:
+            edits.setdefault(where[p], {})[p] = ("replace", data)
+        elif os.path.dirname(p) not in dirs:
+            raise SystemExit(f"{path}: parent directory missing")
+        else:
+            edits.setdefault(top, {})[p] = ("add", int(mode, 8), data)
 
     for i, changes in sorted(edits.items()):
         src = blob(a.src, layers[i]["digest"])
@@ -110,8 +151,11 @@ def main():
             for m in tin:
                 p = norm(m.name)
                 present.add(p)
-                if m.isreg() and p in changes and changes[p][0] == "append":
-                    data = tin.extractfile(m).read() + changes[p][1]
+                if m.isreg() and p in changes and changes[p][0] in ("append", "empty", "replace"):
+                    kind = changes[p][0]
+                    data = b"" if kind == "empty" else changes[p][1]
+                    if kind == "append":
+                        data = tin.extractfile(m).read() + data
                     m.size = len(data)
                     m.pax_headers = {k: v for k, v in m.pax_headers.items() if not k.startswith("freedesktopsdk.")}
                     tout.addfile(m, io.BytesIO(data))
@@ -121,20 +165,23 @@ def main():
                 else:
                     tout.addfile(m)
             for p, ch in sorted(changes.items()):
-                if ch[0] != "add":
+                if ch[0] not in ("add", "mkdir"):
                     continue
-                parent = dirs[os.path.dirname(p)]
                 # Every directory above it, as the image has it, if this
                 # layer does not hold it: otherwise container storage makes
                 # the directory with the current time when it unpacks the
                 # layer, and the mounted root differs from what bootc
                 # imports (updates run in base run 49507858291).
                 parts = p.split("/")
-                for k in range(1, len(parts)):
+                for k in range(1, len(parts) + (ch[0] == "mkdir")):
                     d = "/".join(parts[:k])
                     if d not in present:
                         tout.addfile(dirs[d])
                         present.add(d)
+                if ch[0] == "mkdir":
+                    done.add(p)
+                    continue
+                parent = dirs[os.path.dirname(p)]
                 ti = tarfile.TarInfo(p)
                 ti.mode, ti.uid, ti.gid, ti.mtime = ch[1], 0, 0, int(parent.mtime)
                 ti.size = len(ch[2])

@@ -103,8 +103,8 @@ impl Tone {
 /// The window's material and its opaque form, in light and in dark: the design's
 /// `--color-material` and `--color-chrome` (kit/design/theme.css), which our own windows are filled
 /// with. A plain test holds them equal (kit/packages/components/test/window-outline.test.mjs).
-const MATERIAL: Tone = Tone { rgb: [255, 255, 255], a: 204 };
-const MATERIAL_DARK: Tone = Tone { rgb: [30, 30, 30], a: 194 };
+const MATERIAL: Tone = Tone { rgb: [242, 242, 242], a: 214 };
+const MATERIAL_DARK: Tone = Tone { rgb: [27, 27, 27], a: 217 };
 const CHROME: Tone = Tone { rgb: [229, 229, 229], a: 255 };
 const CHROME_DARK: Tone = Tone { rgb: [24, 24, 24], a: 255 };
 
@@ -435,6 +435,18 @@ impl<T> Cache<T> {
         let bars = || elems.iter().filter_map(|e| if let OutElems::Fill(f) = e { Some(f) } else { None }).filter(|f| f.unblurred.is_some());
         self.unblurred = bars().filter(|f| !has(&f.key)).map(|f| f.key.clone()).collect();
         bars().any(|f| f.is_unblurred != self.unblurred.contains(&f.key))
+    }
+
+    /// For a picture of what a frame drew (leaving.rs), `elems` being its parts, with no material but
+    /// those that had their blur in it: a bar that had none is as it was then.
+    pub fn as_drawn<R>(elems: &[OutElem<R>]) -> Cache<T>
+    where
+        R: Renderer<TextureId = T> + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+        T: Clone + Texture + Send + 'static,
+    {
+        let mut cache = Cache::default();
+        cache.settle(elems, |k| elems.iter().any(|e| matches!(e, OutElems::Material(m) if m.key() == k)));
+        cache
     }
 
     /// Whether another frame is wanted since last asked.

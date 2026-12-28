@@ -123,7 +123,9 @@ fn a_spring_beside_a_transition() {
     for c in ["transition spring-smooth", "spring-smooth transition", "transition-all spring-smooth", "spring-smooth dark:transition", "transition-none spring-smooth"] {
         assert_eq!(style(c), json!({"motion": smooth}), "{c}");
     }
-    assert_eq!(style("transition motion-move")["motion"], json!({"d": 0.4, "b": 0.0}));
+    assert_eq!(style("transition motion-move")["motion"], json!({"d": 0.4, "b": 0.0, "travel": true}));
+    assert_eq!(style("motion-move-out")["motion"], json!({"d": 0.3, "b": 0.0, "travel": true}));
+    assert_eq!(style("motion-resize")["motion"], json!({"d": 0.3, "b": 0.0}));
     assert_eq!(style("spring-smooth transition-none")["motion"], json!({"d": 0.0, "b": 0.0}));
     assert_eq!(style("transition dark:spring-smooth")["dark"]["motion"], smooth);
     // A time or a curve beside a spring would do nothing: it is refused, by name.
@@ -158,5 +160,17 @@ fn borders_and_corners_take_start_and_end() {
         let mut want = [0.0; 4];
         want[at] = 4.0;
         assert_eq!(style(&format!("rounded-{name}-[4px]"))["corners"], json!(want), "{name}");
+    }
+}
+
+/// T1596: the standard entrance and exit, without a blur and with one. No spring among them: the
+/// times are the core's own (crates/core/tests/motion.rs).
+#[test]
+fn the_standard_entrance_and_exit() {
+    assert_eq!(style("enter-standard exit-standard"), json!({"enter": "scale", "exit": "scale"}));
+    assert_eq!(style("enter-standard-blur exit-standard-blur"), json!({"enter": "scale", "exit": "scale", "blur_fade": "auto"}));
+    assert_eq!(style("exit-standard-blur"), json!({"exit": "scale", "blur_fade": "auto"}));
+    for wrong in ["enter-standard-95", "exit-standard-blur-8"] {
+        assert_eq!(resolved(wrong).1.len(), 1, "{wrong}");
     }
 }

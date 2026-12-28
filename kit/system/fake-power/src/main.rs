@@ -6,7 +6,10 @@
 //!
 //! Its standard input takes one line of JSON a change, the properties by their D-Bus names:
 //! `{"display":{"Percentage":58},"battery":{"ChargeCycles":-1}}`, or `{"battery":null}` to take the
-//! battery away; `{"display":{"IsPresent":null}}` makes the service not say whether there is one. `quit`, or the end of the input, ends it: the service goes from the bus.
+//! battery away; `{"display":{"IsPresent":null}}` makes the service not say whether there is one.
+//! `{"others":N}`: before each answer to `EnumerateDevices` another connection sends whoever asked N
+//! signals of the same form; `{"unanswered":N}`: so many of its calls get their answer only after 5 s.
+//! `quit`, or the end of the input, ends it: the service goes from the bus.
 //! It prints `fake-power: ready` once it holds the name, and `fake-power: set` after each change.
 use std::collections::HashMap;
 use std::io::{BufRead, Write};
@@ -34,6 +37,7 @@ struct State {
     time_to_full: i64,
     capacity: f64,
     charge_cycles: i32,
+    warning_level: u32,
 }
 
 impl State {
@@ -49,6 +53,7 @@ impl State {
             "TimeToFull" => self.time_to_full = n as i64,
             "Capacity" => self.capacity = n,
             "ChargeCycles" => self.charge_cycles = n as i32,
+            "WarningLevel" => self.warning_level = n as u32,
             _ => eprintln!("fake-power: no property {key}"),
         }
     }
@@ -63,6 +68,7 @@ impl State {
             ("TimeToFull", Value::I64(self.time_to_full)),
             ("Capacity", Value::F64(self.capacity)),
             ("ChargeCycles", Value::I32(self.charge_cycles)),
+            ("WarningLevel", Value::U32(self.warning_level)),
         ]);
         if let Some(is_present) = self.is_present {
             all.insert("IsPresent", Value::Bool(is_present));
@@ -112,13 +118,32 @@ impl Device {
     fn charge_cycles(&self) -> i32 {
         self.0.lock().unwrap().charge_cycles
     }
+    #[zbus(property)]
+    fn warning_level(&self) -> u32 {
+        self.0.lock().unwrap().warning_level
+    }
 }
 
-struct Root(Arc<Mutex<bool>>);
+/// `has_battery`, `others` and `unanswered`, and the connection of the others.
+struct Root(Arc<Mutex<bool>>, Arc<Mutex<(u64, u64)>>, zbus::Connection);
 
 #[interface(name = "org.freedesktop.UPower")]
 impl Root {
-    fn enumerate_devices(&self) -> Vec<OwnedObjectPath> {
+    async fn enumerate_devices(&self, #[zbus(header)] header: zbus::message::Header<'_>) -> Vec<OwnedObjectPath> {
+        let (others, is_unanswered) = {
+            let mut its = self.1.lock().unwrap();
+            let is_unanswered = its.1 > 0;
+            its.1 = its.1.saturating_sub(1);
+            (its.0, is_unanswered)
+        };
+        for _ in 0..others {
+            let to = header.sender().map(|sender| BusName::from(sender.to_owned()));
+            let sent = self.2.emit_signal(to, DISPLAY, "org.freedesktop.DBus.Properties", "PropertiesChanged", &(DEVICE,)).await;
+            sent.expect("a signal of another's");
+        }
+        if is_unanswered {
+            tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+        }
         if *self.0.lock().unwrap() {
             vec![OwnedObjectPath::try_from(BATTERY).unwrap()]
         } else {
@@ -130,13 +155,14 @@ impl Root {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let display = Arc::new(Mutex::new(State {
         kind: 2, power_supply: true, is_present: Some(true), percentage: 57.0, state: 2,
-        time_to_empty: 5400, time_to_full: 0, capacity: 0.0, charge_cycles: 0,
+        time_to_empty: 5400, time_to_full: 0, capacity: 0.0, charge_cycles: 0, warning_level: 1,
     }));
     let battery = Arc::new(Mutex::new(State {
         kind: 2, power_supply: true, is_present: Some(true), percentage: 57.0, state: 2,
-        time_to_empty: 5400, time_to_full: 0, capacity: 91.0, charge_cycles: 212,
+        time_to_empty: 5400, time_to_full: 0, capacity: 91.0, charge_cycles: 212, warning_level: 1,
     }));
     let has_battery = Arc::new(Mutex::new(true));
+    let how = Arc::new(Mutex::new((0, 0)));
 
     // Lines from the input, on a thread that sleeps in its read.
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<String>();
@@ -152,9 +178,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     runtime.block_on(async move {
+        let other = zbus::Connection::session().await?;
         let conn = zbus::connection::Builder::session()?
             .name(SERVICE)?
-            .serve_at(ROOT, Root(has_battery.clone()))?
+            .serve_at(ROOT, Root(has_battery.clone(), how.clone(), other))?
             .serve_at(DISPLAY, Device(display.clone()))?
             .serve_at(BATTERY, Device(battery.clone()))?
             .build()
@@ -168,6 +195,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 eprintln!("fake-power: not JSON: {line}");
                 continue;
             };
+            for (key, is_first) in [("others", true), ("unanswered", false)] {
+                if let Some(n) = change.get(key).and_then(serde_json::Value::as_u64) {
+                    let mut how = how.lock().unwrap();
+                    *(if is_first { &mut how.0 } else { &mut how.1 }) = n;
+                }
+            }
             for (key, path, state) in [("display", DISPLAY, &display), ("battery", BATTERY, &battery)] {
                 match change.get(key) {
                     Some(serde_json::Value::Null) if key == "battery" => {

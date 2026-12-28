@@ -3,9 +3,7 @@
 # made known to the system through systemd's user database interface, and
 # its command-line client and PAM helper, in one Rust binary (os/accounts).
 # systemd-homed is in the image (freedesktop-sdk's systemd) but never starts.
-#
-# The earlier front end over systemd-homed (spec 23, D114) is
-# rouge/accounts-homed.bst, chosen with the project option accounts=homed.
+# License texts for: test/accounts-test-hook.bst
 kind: manual
 
 (@):
@@ -23,6 +21,7 @@ depends:
 
 variables:
   unitdir: '%{indep-libdir}/systemd/system'
+  licensedir: '%{datadir}/licenses/rouge-accounts'
 
 config:
   build-commands:
@@ -63,20 +62,35 @@ config:
     done < own/rouge-session-env.conf > manager-env.conf
     [ "${names}" = " XDG_STATE_HOME XDG_CACHE_HOME" ]
     install -Dm644 manager-env.conf "%{install-root}%{indep-libdir}/rouge/manager-env.conf"
-  # Tells the mount generator (os/files/bootc/rouge-data-mounts) to keep the
-  # images off /home and mount /home in memory (spec 26 section 2).
-  - install -Dm644 /dev/null "%{install-root}%{indep-libdir}/rouge/accounts-own"
   - |
     for u in systemd-homed systemd-homed-activate systemd-homed-firstboot; do
       install -Dm644 own/50-rouge-no-homed.conf "%{install-root}%{unitdir}/${u}.service.d/50-rouge-no-homed.conf"
+    done
+  # License texts (T1730): ours, and every vendored crate's, as
+  # services/apps/apps.bst has them.
+  - install -Dm644 LICENSE "%{install-root}%{licensedir}/LICENSE"
+  - |
+    for d in ../.vendored-crates/*/; do
+      c=$(basename "$d")
+      texts=0
+      for f in "$d"*; do
+        [ -f "$f" ] || continue
+        b=$(basename "$f")
+        case "$(printf '%s' "$b" | tr '[:upper:]' '[:lower:]')" in
+          license*|licence*|copying*) texts=$((texts + 1)) ;;
+          notice*) ;;
+          *) continue ;;
+        esac
+        install -Dm644 "$f" "%{install-root}%{licensedir}/crates/$c/$b"
+      done
+      [ "$texts" -gt 0 ] || { echo "no licence text in the crate $c (a NOTICE alone is not one)" >&2; exit 1; }
     done
 
 # homed's PAM module out of the common PAM stack (spec 24 section 12, spec 26
 # section 9). freedesktop-sdk's system-auth and password-auth (its
 # components/linux-pam.bst, left unchanged) call pam_systemd_home first for
 # every PAM login, which would reach homed directly. Run on the composed root
-# when an image is made (fdsdk's prepare-image.sh runs the initial scripts),
-# so only images with this service get it; accounts=homed keeps the module.
+# when an image is made (fdsdk's prepare-image.sh runs the initial scripts).
 # homed's units are not enabled either: rouge/presets.bst names none of them.
 public:
   initial-script:

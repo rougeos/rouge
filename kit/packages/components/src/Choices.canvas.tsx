@@ -123,6 +123,6 @@ export const Marks = entry("Marks on the accent (compare)", () => (
         <Square $ink={ink}><Icon icon={icons.plus} size={14} stroke={1.75} /></Square>
       </MarkRow>
     ))}
-    <Text $tone="tertiary">Automatic is a rule, not a color: with the default yellow it draws as dark ink.</Text>
+    <Text $tone="secondary">Automatic is a rule, not a color: with the default yellow it draws as dark ink.</Text>
   </Stage></Preview>
 ), { group: "Foundations/Color", size: "content" });

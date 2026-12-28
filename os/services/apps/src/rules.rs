@@ -1,5 +1,6 @@
 //! rouge-apps-rules: the one question the service cannot answer from inside
-//! its sandbox, what an app gets on this computer.
+//! its sandbox, what an app gets on this computer. With it comes what the app
+//! declares, from the same reading of its metadata.
 //!
 //! The library takes the image's rules and an app's grants only from files
 //! that are root's. A unit of a person's own that is shut in (ProtectSystem=,
@@ -11,7 +12,7 @@
 //! stranger's, and the person's files are not for who reads it. Both ends
 //! are this program.
 
-use crate::flatpak::permissions_here;
+use crate::flatpak::{permissions_here, words_declared, KeyFile};
 use crate::landlock::{shut_in, Access};
 use crate::permissions::{self, METADATA_MAX};
 use crate::wire::{is_app_id, Or, Permissions, ANSWER_MAX};
@@ -35,31 +36,46 @@ const QUESTION_MAX: usize = 6 * METADATA_MAX + 1024;
 struct Question {
     id: String,
     metadata: String,
+    /// The words that the person said yes to. The metadata says which of them
+    /// the app asks for: another one gives nothing.
+    allowed: Vec<String>,
 }
 
-/// What an app of this id gets here, with this metadata.
-pub fn ask(socket: &Path, id: &str, metadata: Vec<u8>) -> Or<Permissions> {
+#[derive(Serialize, Deserialize)]
+struct Answer {
+    /// None: the metadata cannot be read.
+    declares: Option<Vec<String>>,
+    gets: Result<Permissions, String>,
+}
+
+/// What an app of this id gets here, with this metadata, when the person said
+/// yes to these words.
+pub fn ask(socket: &Path, id: &str, metadata: Vec<u8>, allowed: Vec<String>) -> Or<Permissions> {
+    ask_both(socket, id, metadata, allowed).1
+}
+
+/// And which of the words that a person is asked about the app declares:
+/// whatever the person said, and whatever this computer's rules are.
+pub fn ask_both(socket: &Path, id: &str, metadata: Vec<u8>, allowed: Vec<String>) -> (Or<Vec<String>>, Or<Permissions>) {
+    const NOT_READ: Or<Vec<String>> = Err("not-readable");
     if metadata.len() > METADATA_MAX {
-        return Err("too-many");
+        return (NOT_READ, Err("too-many"));
     }
-    let metadata = String::from_utf8(metadata).map_err(|_| "not-readable")?;
-    let said = || -> Result<Result<Permissions, String>, String> {
+    let Ok(metadata) = String::from_utf8(metadata) else { return (NOT_READ, Err("not-readable")) };
+    let said = || -> Result<Answer, String> {
         let mut s = UnixStream::connect(socket).map_err(|e| e.to_string())?;
-        let question = serde_json::to_vec(&Question { id: id.into(), metadata }).map_err(|e| e.to_string())?;
+        let question = serde_json::to_vec(&Question { id: id.into(), metadata, allowed }).map_err(|e| e.to_string())?;
         write_message(&mut s, &question, TIME).map_err(|e| e.to_string())?;
         let answer = read_message(&mut s, ANSWER_MAX, WORK_TIME).map_err(|e| format!("no answer ({e:?})"))?;
         serde_json::from_slice(&answer).map_err(|e| e.to_string())
     };
-    let word = match said() {
-        Ok(Ok(permissions)) => return Ok(permissions),
-        Ok(Err(word)) => word,
-        Err(e) => {
-            eprintln!("rouge-apps: rouge-apps-rules did not say what {id} gets: {e}");
-            String::new()
-        }
-    };
+    let Answer { declares, gets } = said().unwrap_or_else(|e| {
+        rouge_peer::log!("rouge-apps: rouge-apps-rules did not say what {id} gets: {e}");
+        Answer { declares: None, gets: Err(String::new()) }
+    });
     // This computer's fault, unless it says that it is the app's.
-    Err(["too-many", "not-readable"].into_iter().find(|w| *w == word).unwrap_or("rules-not-readable"))
+    let gets = gets.map_err(|word| ["too-many", "not-readable"].into_iter().find(|w| *w == word).unwrap_or("rules-not-readable"));
+    (declares.ok_or("not-readable"), gets)
 }
 
 /// With the account's own overrides, all that the library reads for this: the
@@ -103,17 +119,18 @@ fn no_override_is_closed(folders: &[&Path], id: &str) -> Result<(), String> {
 
 pub fn answer(s: &mut UnixStream, every: &Path, overrides: &[&Path]) -> Result<(), String> {
     let question = read_message(s, QUESTION_MAX, TIME).map_err(|e| format!("no question ({e:?})"))?;
-    let Question { id, metadata } = serde_json::from_slice(&question).map_err(|_| "not a question")?;
+    let Question { id, metadata, allowed } = serde_json::from_slice(&question).map_err(|_| "not a question")?;
     if !is_app_id(&id) {
         return Err("not an app's id".into());
     }
     let every = std::fs::read(every).map_err(|e| format!("{}: {e}", every.display()));
     let said = no_override_is_closed(overrides, &id).and(every).map_err(|e| {
-        eprintln!("rouge-apps: this computer's rules for apps cannot be read: {e}");
+        rouge_peer::log!("rouge-apps: this computer's rules for apps cannot be read: {e}");
         "rules-not-readable"
     });
-    let said = said.and_then(|every| permissions::of(metadata.as_bytes(), &every, &|asked| permissions_here(&id, asked)));
-    let said = serde_json::to_vec(&said).map_err(|e| e.to_string())?;
+    let gets = said.and_then(|every| permissions::of(metadata.as_bytes(), &every, &|asked| permissions_here(&id, asked, &allowed)));
+    let declares = KeyFile::read(metadata.as_bytes()).and_then(|m| words_declared(&m)).ok();
+    let said = serde_json::to_vec(&Answer { declares, gets: gets.map_err(Into::into) }).map_err(|e| e.to_string())?;
     write_message(s, &said, TIME).map_err(|e| e.to_string())
 }
 

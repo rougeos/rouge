@@ -25,6 +25,10 @@ Lines of JSON on its standard output, one a message.
   `{"source":"power.battery","state":"value","value":{…}}`, or `"state":"noService"` (no service
   to ask: none running, or no system bus at all, as in a sandbox, or one that does not answer), or
   `"state":"unknown"` (it could not read it for another reason, said on its standard error).
+- **What `unavailable` proves, in every family: nothing was sent.** A write that may have happened ends
+  `unknown`, and so does every write under way when a helper that was running goes (the package says that one).
+  Sound and player say `unavailable` for no output, no player, no tool or no service; appearance for a file it
+  could not read, lock or make a folder for; units for no bus.
 - Its standard input is how it is ended: closed, the helper ends. A write comes as a line there,
   `{"write":"sound.output","id":7,"value":{"volume":0.4}}`, and its answer as a line out:
   `{"source":"sound.output","write":7,"result":"done"}`. The result is `done`, `refused` (with
@@ -48,9 +52,77 @@ apart at most, and the apps' folders, read again every five minutes. Between two
 sleep in a read: for power the runtime's on the bus and the input's; for sound the monitor's reader,
 the input's and the main loop's on its channel; for the player and the units the runtime's (which holds its
 loop) and the input's; for the apps one a folder on its watches, the one that writes their names, and the
-input's; for storage the one on its watch and timer, which the service's renewal wakes every 20 s, and the input's. The checks below count their wakeups.
+input's; for storage the one on its watch and timer, which the service's renewal wakes every 10 s, and the input's. The checks below count their wakeups.
 
 ## The families
+
+### `keyboard`
+
+One source, `keyboard.settings`: which key is for shortcuts, `~/config/desktop/keyboard.json`,
+`{"shortcutKey": "command"}` or `"control"`. Not set is Command. The portal service tells apps and the
+compositor reads the file. The value, the writes and what becomes of a file that cannot be taken are as
+in `appearance` below.
+
+### `screen`
+
+One source, `screen.settings`: how long with no input until the screen locks and goes dark,
+`~/config/desktop/screen.json`, `{"lockAfter": 600}` (30 to 86400 seconds) or `"never"`. Not set, and
+anything else, is ten minutes. The compositor reads the file. The value, the writes and what becomes of
+a file that cannot be taken are as in `appearance` below.
+
+### `network`
+
+One source, `network.settings`: whether the desktop looks for a sign-in page after it joins a network,
+`~/config/desktop/network.json`, `{"isSignInCheckOn": true}` or `false`. It is the person's choice,
+not what the network service says. The writes are as in `appearance` below, and so is what a write does
+with a file that cannot be taken. What is read is not:
+
+- **No file, or no such key:** `{"state":"value","value":{}}`, nothing chosen, which readers take as on.
+- **A file that is there and cannot be taken or read, a value that is not true or false, or a file
+  where a folder of its path should be:** `{"state":"unknown"}`, also after a choice that was known.
+  Nobody is to take that for on. The next file that can be taken is a value again.
+- **A write** over a broken file puts it aside, and the person's new choice holds. A file that cannot
+  be read is left, and the write is `unavailable`.
+
+### `appearance`
+
+One source, `appearance.settings`: what the person has set in `~/config/desktop/appearance.json` (Dark Mode,
+the accent, contrast, motion). The file, its keys and what each says are in the
+[portal service's README](../../desktop/portal/README.md#where-the-setting-lives). That service reads it
+and tells every app; this family is how it is written (the desktop's program and Settings).
+
+- **The value** has the keys that are set to something understood: `colorScheme`, `accentColor`,
+  `contrast`, `isMotionReduced`. An absent one is the default. With no file it is `{}`. A file that
+  cannot be taken changes nothing: what was last understood stays, and at the start that is `{}`.
+- **A write** changes one key: `{"colorScheme":"dark"}`, or `{"colorScheme":null}` for the default.
+  Anything else is `invalid`. One that changes nothing writes nothing, so no app is told.
+- **Writers take turns** by an exclusive lock (`flock`) on the folder, and the file is read again under
+  it. A writer of another kind takes the same lock. A write waits 2 s for it at most, then is
+  `unavailable`. The wait is in this family's own process, on the thread that reads its input: no
+  other family waits.
+- **The file is replaced whole:** a new one, on the disk before it is renamed over the old. Keys that
+  are not known are kept. On a full disk, or past the 16 KB that the portal service reads, the write is
+  `refused` and the old file is as it was.
+- **A file that cannot be taken** (not a JSON object, over 16 KB, a link, a pipe) is put aside by the
+  next write as `appearance.json.broken` (one name, the last one wins), and the new file holds the one
+  key. A link is never followed, and one line in the log says it. A file that cannot be read at all, or
+  a folder in its place, is left, and the write is `unavailable`.
+- The helper makes `~/config/desktop` if `~/config` is there.
+- **An app in a sandbox has no helper.** The Framework that Flatpak apps use leaves `kit-system` out
+  (`os/elements/delivery/framework.bst`), and such an app cannot reach the person's `~/config`: the
+  source is `noService`. It learns the appearance from the settings portal, as every app does.
+
+### `notices`
+
+One source, `notices.session`: what the account service says to the session at its start, from
+`/run/rouge/notices/<uid>.json` (T1621; the uid is the helper's own). It is read once: the service
+writes it before the session starts, so there is nothing to watch, and who has read it stops watching,
+which ends the helper.
+
+The value: `lastChangesLost` (true where the file says `last_changes_lost: true`: the computer stopped
+without shutting down, and the last changes may be missing) and `stamp`, the file's time of last
+change, another at the next sign-in. `noService` with no file, or one that is a link, not a regular
+file, not root's, over 4 KiB or not a JSON object. A field not known is passed over.
 
 ### `storage`
 
@@ -67,7 +139,7 @@ takes no writes and works out nothing: the figures, the view and the accounts' k
   it is gone. A timer on that clock waits for the moment, so a computer that slept says so as it
   wakes. A `taken` later than now is not understood.
 - **Lines.** `serial` and `taken` are not in them, and a line is written only when it says something
-  else than the last one. The service's renewal every 20 s renews the age and says nothing.
+  else than the last one. The service's renewal every 10 s renews the age and says nothing.
 - **Watching.** The file is opened by its name each time, as it is replaced by a rename. Its folder
   is watched; with no folder, the nearest parent that is there. So the account must be able to
   read the folder. Where no watch can be had the helper ends (`unknown`, started again as above).
@@ -76,20 +148,23 @@ takes no writes and works out nothing: the figures, the view and the accounts' k
 
 One source, `power.battery`, read from the power service (UPower) on the system bus: its display
 device, which sums up the machine, and the first battery that powers the machine, for what only a
-battery says. The helper subscribes to every signal under the service's objects and to its name's
-changes of owner, and reads the whole state again after each one; so the service going is a
-`noService` line, and its coming back (a restart, a reconnect) is read again.
+battery says. The helper subscribes to its name's changes of owner and to every signal under the
+service's objects from the connection that has the name, and reads the whole state again after that;
+so the service going is a `noService` line, and its coming back (a restart, a reconnect) is read
+again. What is said while it reads is taken as it comes, and means one more read, however much it was.
 
 A connection or a subscription that fails, or has no answer in 3 seconds, is tried again by the
-helper itself, after 1 second and then twice as long each time, to 60. Meanwhile the source is
-`noService` (no bus, or a silent one) or `unknown` (the bus refused the subscription), said once.
-In a sandbox with no system bus that is a try a minute in the end; once subscribed no clock runs.
+helper itself, after 1 second and then twice as long each time, to 60; so is a read with no answer in
+that time. Meanwhile the source is `noService` (no bus, or a silent one) or `unknown` (the bus refused
+the subscription, or the service does not answer), said once. In a sandbox with no system bus that is
+a try a minute in the end; once the state is read no clock runs.
 
 The value: `isPresent` (false on a machine with no battery: the service runs, and says so, which
 is not the same as no service; where the service does not say, the source is `unknown`, never "no
 battery"), `percentage` (0 to 100), `state` (`charging`, `discharging`, `empty`, `full`,
 `notCharging`), `timeToEmpty` and `timeToFull` (seconds), `health` (the battery's capacity now
-against its design, 0 to 100) and `chargeCycles`. Each is `null` where the service does not know it: the service says "not known" with 0 for a time, with -1 (and on
+against its design, 0 to 100), `chargeCycles` and `warning` (UPower's `WarningLevel`: `none`, `low`,
+`critical` or `action`, by the service's own settings). Each is `null` where the service does not know it: the service says "not known" with 0 for a time, with -1 (and on
 some machines 0) for the cycles, and with 0 for the health. A null is never sent as 0.
 
 ### `sound`
@@ -119,11 +194,35 @@ vector and never through a shell, and links no library of theirs:
   came, and one is replaced by a later write of its own kind (volume, mute) only. A refusal is
   the tool's first line that is not the server's own log line. A tool that has not ended after
   2 seconds is ended and reaped, whether or not it has closed its output, its write answered
-  `unavailable` ("the session manager's tool did not answer in 2 s"), and the next write goes on;
+  `unknown` ("the session manager's tool did not answer in 2 s"), and the next write goes on;
   against a server that answers it takes 4 to 6 ms (20 runs, PipeWire 1.6.12 on aarch64).
 
 With no session manager (no `default` metadata) the value is `noService`: the server answers, but
 nothing says which output is the default.
+
+#### `sound.levels.N`
+
+What the default output plays as `N` numbers (1 to 8), for a visualizer
+(`helper/src/levels.rs`; why, and what it costs:
+[docs/proposals/live-visualizer.md](../docs/proposals/live-visualizer.md)). No sound is kept or
+passed on. It is served only while watched: `{"watch":["sound.levels.5"]}`.
+
+- The value: `{"bands":[…]}`, low to high, each 0 to 1 with two decimals. The bands are equally
+  many octaves wide, from 40 Hz to 12 kHz. At most 25 lines a second, and none where nothing
+  changed. A first line of zeros comes at once.
+- **The tool.** `pw-record` reads the output's monitor, `node.passive`, so that it never keeps an
+  output running: with nothing playing it writes nothing, and nothing wakes. 200 ms with no data
+  is told as zeros, once. It runs while something is watched, and follows the default output by
+  itself. It asks for a long cycle (`--latency 1s`), so that the server's stays what the players
+  ask for.
+- **The numbers.** A window of 2048 samples at 48 kHz (Hann), one transform of our own. A band's
+  loudness is its power in dB below a full-scale sine, with 3 dB an octave added above 1 kHz.
+  One reference for all bands follows the loudest, falling 2 dB a second, not below -40 dB; 30 dB
+  under it is 0, and so is anything below -70 dB. A level rises at once and falls at most 2.5 a
+  second.
+- When the tool ends it is started again after 1 second, doubled to 60; an output that appears
+  starts it at once. A tool that writes far faster than sound is ended. Not installed, the value is
+  `noService`.
 
 ### `player`
 
@@ -218,7 +317,7 @@ nothing has to be put together from what a player said and what it answered.
   shown changes or is not known any more. While the value is `unknown` a write is `unavailable`. One call at a time; a waiting play or pause is replaced by a later one, skips
   count, up to eight waiting. A press the player says it cannot do (its `Can` property) is refused
   at once in the helper's words, as the interface says such a call does nothing; an error of the
-  player's is refused in its words; a player that has not answered in 2 seconds is `unavailable`
+  player's is refused in its words; a player that has not answered in 2 seconds is `unknown`
   ("the player did not answer in 2 s"), and the next write goes on.
 - **A place in the track.** `{"action":"seek","player":N,"track":M,"seconds":S}` is the interface's
   `SetPosition`. `canSeek` is true where the player's `CanSeek` is and its track has a length and an
@@ -281,10 +380,12 @@ looks the focused window's id up in it. The design and the coordinator's rulings
 [docs/proposals/app-names.md](../docs/proposals/app-names.md) and, for the icons,
 [docs/proposals/app-icons.md](../docs/proposals/app-icons.md).
 
-Its value is `{"apps":[<row>, …],"iconFolders":["<folder>", …]}`, a row for each id:
+Its value is `{"apps":[<row>, …],"iconFolders":["<folder>", …],"isWhole":<yes or no>}`, a row for each id:
 `["<id>","<name>",<what it is>]`, and three more where it has an icon: the number of its folder in
 `iconFolders`, its file's name there, and a stamp. What an id is, added up: 1 for an app's own id, and
 not only one its windows have; 2 for an app of the image; 4 for one that a list of apps to start has.
+`isWhole` says that every folder was read since the helper started. Until then an id that is not there
+may be installed all the same.
 
 **What is read,** the first to name an id naming it:
 
@@ -408,7 +509,7 @@ change comes whole in the manager's own signals, and nothing is read again but a
   follows. So a removal in between counts for nothing: the runs, their ends and what is being ended stay as they are.
   Once it is done the list is read again, and what the list does not have, or has as over, is dropped, with nothing
   said of how it ended. A unit that the manager will not tell of stays as it was. This order is from the manager's
-  source (systemd 261) and is not recorded from an image yet.
+  source (systemd 261), and was recorded twice on an image on the test PC, on 2026-12-24.
 - **A list that fails** makes the source `unknown`. It is read again after a pause, 1 second and doubled each time to
   60, and what was being ended still is: a manager that is slow is when that is needed.
 - **512 units at most.** Those that run are read first, and one that is over gives way to one that runs.
@@ -435,7 +536,8 @@ A unit that waits to be started again runs no longer, and its next start is anot
 
 It is answered `done` once the start is over: its run ends, the list lacks it, or the manager says that it knows no
 such start (also if it was over already). `refused` has the manager's words, or that it does not answer, or that the
-app does not end. `unavailable`: the manager or the bus went.
+app does not end. `unknown`: the manager or the bus went, and it may have taken the word before. `unavailable`:
+there was no bus to ask.
 
 A write needs no list. One that comes before the first, or while the manager reloads, goes to the manager all the
 same, which says whether there is such a start; one that is no app's is refused. So is the id of all zeros: for the
@@ -443,6 +545,46 @@ manager it means the unit of whoever asks, the app's own.
 
 An app that no longer reads its pipe and does not close it holds its helper in the middle of a line, as in every
 family: what it asked for then waits too.
+
+### `session`
+
+What the desktop asks before and at the end of a session (T2200), of the login service.
+
+- `session.unfinishedWork`, served only while it is watched:
+  `{"apps":[{"app":ID,"summaries":[TEXT]}],"hasOthers":false}`, the lines of `ListInhibitors` of this
+  person, of the kind `shutdown` and the mode `block` or `block-weak` (spec 34 section 5). The app is
+  found from the line's process and its unit below the person's `app.slice`, never from the name in the
+  line. The text of a line of a program that is no app is not passed on: it only sets `hasOthers`. The
+  list is read twice, around the look at the processes, and a line that is not in both is left out. 32
+  apps at most, 4 lines of 120 characters each.
+- The login service says nothing when one of several lines goes, so the list is read every second
+  while it is watched. That is this family's one poll; unwatched it reads nothing.
+- The write `session.sleep` calls `Suspend`, with no question for a password. Where that is refused,
+  the value of `session.sleep` comes first: what holds a sleep, in the form above, another account's
+  lines counted in `hasOthers`.
+
+### `computer`
+
+Three sources, `computer.keyboard`, `computer.language` and `computer.timeZone` (T1780), each
+`{"inForce":…,"kept":{"kind":"unknown"|"unanswered"|"answered","value":…}}`; how an app uses them is in the
+[package's README](../packages/system/README.md#what-the-computer-remembers).
+
+- **In force** is from systemd's `locale1` and `timedate1` on the system bus: read at the start, at their
+  signals, when a new connection has their name, and when what is kept changes. Both end for lack of work and
+  are not started again for that: the base looks at its files after each use of them, so asking at each look
+  would start them for ever. Signals are hints: one
+  question at a time, however many come. A read that gets no answer leaves in force not known, and keeps what
+  was read before; a call to `locale1` goes only with what a read that answered said, so it is read once more
+  first, and if that fails too the write ends `unavailable`.
+- **Kept** is from the base's list, `/run/rouge-computer/answered.json`
+  ([computer-answers.md](../../os/docs/computer-answers.md)): a plain file of root's, at most 64 KB, its
+  folder watched.
+- **A write** is one call, `SetX11Keyboard`, `SetLocale` or `SetTimezone`, that lets the user be asked for a
+  password. The model, the options and the `LC_` lines that are there go with it. It is `done` when the list
+  has the value and was looked at after the call was sent (`looked` against CLOCK_MONOTONIC); 3 s after the
+  answer without that, `notKept` or `unknown`. It is left out, and `done`, only when both have the value.
+- **One call at a time.** After one with no answer (120 s), nothing more goes to that service until the list
+  shows its value or the service loses its owner; a write that has waited 30 s for that ends `unavailable`.
 
 ### What a family costs at rest
 
@@ -538,6 +680,7 @@ cargo test --release --locked               # the value's rules (helper/src/powe
 python3 tests/power.py target/release       # the family against the stand-in, on a private bus
                                             # (and an app's side: needs `npm ci` at the root)
 python3 tests/sound.py target/release       # the sound family against stand-ins of its tools
+python3 tests/levels.py target/release      # its levels, with sounds made in the check
 python3 tests/units.py target/release       # the units family against a stand-in manager
 python3 tests/apps.py target/release        # the apps family, on folders made for it
 python3 tests/storage.py target/release     # the storage family, on files written as the service writes them
@@ -553,7 +696,8 @@ share no bus, path or process name with another.
 - `fake-power/` is a stand-in for the power service, for the checks only; it is never shipped.
   `tests/power.py` starts a private bus, the stand-in and the helper, and checks each case: no
   service, a value, a change, what is not known as null, the battery device gone, no battery, a
-  battery the service does not speak of, the service going and coming back, the bus going, no bus
+  battery the service does not speak of, the service going and coming back, signals of others among
+  its own, an answer that does not come in time, a helper that stood still meanwhile, the bus going, no bus
   at all, a bus that comes, answers or takes the subscription only later, the input closed; and at
   rest no line and not one wakeup of any of the helper's threads in 10 seconds. Then an app's side
   (`tests/app.mjs`: Node with the package, after `npm ci` at the repository's root): the app
@@ -612,8 +756,12 @@ share no bus, path or process name with another.
   unchanged; values checked before any tool; a malformed and an oversized object skipped; 10 s at
   rest with no wakeup; the session manager gone and back; the server gone (no service), the
   monitor started again, the server back; the input closed ending the monitor too; no tool at all.
+- `tests/levels.py` runs `sound.levels` with a stand-in `pw-record` that writes sounds made by the
+  check: a low tone moves the low band and not the high one, a high tone the other way, silence
+  none, half as loud reads lower, quiet music reads well; the fall and the rate; data that stops;
+  no tool unwatched; a tool that ends, floods or is not installed.
 - `tests/sound-real.sh SCRATCH` is the same family against the real server, run by hand on the
-  remote build machine (the workflow's container has none): PipeWire and WirePlumber fetched into
+  remote build machine or a hosted runner (the workflow's container has none): PipeWire and WirePlumber fetched into
   SCRATCH from the container's distribution, nothing installed.
 - `tests/apps.py` runs the helper's apps family on folders made for it, laid out as on our image
   (`KIT_SYSTEM_IMAGE` stands for `/usr`). The cases: who names an id; the session's language; a

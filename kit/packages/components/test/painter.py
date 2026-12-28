@@ -259,6 +259,41 @@ def run_app(scale, work, tag, extra_env=None, judge=True):
               and all(lit(c) > 60 for c in curve) and all(near(c, ground, 2) for d in (*range(4 * scale - 1), 8 * scale) for c in diagonals(d)),
               {"the sides' first pixels": sides(0), "their second": sides(1), "the corners": curve, "outside the corners": diagonals(2 * scale), "ground": ground})
 
+        # A title in the room the compositor gives it in a window `width` wide (decorations.rs:
+        # from 72 to 12 before the end; T2024), in the dark so that its ink is light on the ground:
+        # where its ink begins and ends, in points from the room's start.
+        def inked_title(width, text, y):
+            room = width - 72 - 12
+            x0 = 20
+            show(ctl, (6, 0, room, 28, text, x0, y, True))
+
+            def ink():
+                rows = png_rows(ask(ctl, {"cmd": "picture"})["png"])
+                ground = sum(at(rows, x0 - 4, y + 14))
+                cols = [c for c in range((x0 - 3) * scale, (x0 + room + 3) * scale)
+                        if any(sum(pixel(rows, c, r)) > ground + 90 for r in range((y + 4) * scale, (y + 24) * scale))]
+                return (cols[0] / scale - x0, (cols[-1] + 1) / scale - x0) if cols else None
+            wait_for(ink, 10)
+            time.sleep(0.3)
+            return room, ink()
+
+        ask(ctl, {"cmd": "test_piece_clear"})
+        _, wide = inked_title(400, "Documents", 20)
+        t_ink = wide[1] - wide[0] if wide else 0
+        # At 160, 200, 300 and 400 wide: centered in the window where it fits so, else from the
+        # room's start; whole each time.
+        for i, width in enumerate((160, 200, 300, 400)):
+            _, got = inked_title(width, "Documents", 20 + 40 * (i + 1))
+            begins = max(0, (width - t_ink) / 2 - 72)
+            check(f"{t}.title-{width}", bool(wide and got) and abs(got[0] - begins) <= 2 and abs((got[1] - got[0]) - t_ink) <= 1 / scale,
+                  {"ink from, to": got, "expected from": begins, "wide": wide})
+        ask(ctl, {"cmd": "test_piece_clear"})
+        long_room, long = inked_title(200, "Quarterly planning notes for the design review", 20)
+        # Too long for all of it: from the start of the room to its end, where it fades out.
+        check(f"{t}.title-long-cut", bool(long) and 0 <= long[0] <= 2 and long_room - 16 <= long[1] <= long_room,
+              {"ink from, to": long, "room": long_room})
+        ask(ctl, {"cmd": "test_piece_clear"})
+
         # The window's shadows as the compositor asks them (its own size for the radius and the
         # scale), for the design's tokens: each painted, none refused (T329).
         before = len(lines("could not paint"))
@@ -382,6 +417,21 @@ def run_app(scale, work, tag, extra_env=None, judge=True):
               and accent(samples[f"phase {quarter} at 150"]) and grey(samples[f"phase {quarter} at 60"]) and grey(samples[f"phase {quarter} at 330"]),
               {"asked": sheet, "samples": samples, "cell corner": at(rows, 1, 1), "disc": at(rows, SPINNER_CELL / 2, SPINNER_CELL / 2),
                "not painted": [l.split("could not paint")[1][:150] for l in lines("could not paint")][before:]})
+
+        # The sheet over a window (state 1) is the library's spinner (T1609): the pointer's disc
+        # is gone, so a cell's center shows what is behind, and the arc is white, at a radius of 9 of 24.
+        ask(ctl, {"cmd": "test_piece_clear"})
+        behind = at(png_rows(ask(ctl, {"cmd": "picture"})["png"]), SPINNER_CELL / 2, SPINNER_CELL / 2)
+        bare = show(ctl, (8, 1, side, side, "", 0, 0, False))
+
+        def bare_arc():
+            nonlocal rows
+            rows = png_rows(ask(ctl, {"cmd": "picture"})["png"])
+            return min(at(rows, SPINNER_CELL / 2 + 12 * math.sin(math.radians(60)), SPINNER_CELL / 2 - 12 * math.cos(math.radians(60)))[:3]) > 230
+        painted = wait_for(bare_arc, 15)
+        center = at(rows, SPINNER_CELL / 2, SPINNER_CELL / 2)
+        check(f"{t}.spinner-window", bare.get("ok") and bool(painted) and near(center, behind) and min(behind[:3]) <= 230,
+              {"asked": bare, "center": center, "behind": behind})
 
         # At the bound: a sheet of 1012 pixels (92 a cell) is painted; one a cell larger (1023 pixels
         # at scale 1, 1034 at 2) is never asked (the compositor refuses to make the question).

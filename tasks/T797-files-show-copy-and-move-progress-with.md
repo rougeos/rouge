@@ -5,10 +5,11 @@ status: in-progress
 owner: Files transfers agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T13:30Z
+updated: 2026-12-28T02:43Z
+blocked: Waiting for the owner’s review of the single transfer window, sidebar and bar motion in iteration 8.
 waiting: the owner
 parent: T117
-preview: canvas kit/t1421-files-transfer-results: Apps/Files/Copy and move; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — compact; Apps/Files/Copy and move — check destinations
+preview: canvas kit/t797-single: Apps/Files/Copy and move; Apps/Files/Copy and move — sidebar; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — folder
 ---
 
 ## Goal
@@ -17,7 +18,7 @@ The owner, 2026-12-23
 
 “For the files app: copy/move dialogs. With maybe an option to either pop them out (mac style) or collapse them (Gnome style). Important: show speeds. And maybe have a window way to see a unified view vs a separate view of all copies.”
 
-Compare a compact summary, a window with all transfers and a separate window for one transfer in a single design round. Show speed while data moves. Let a person change the presentation without affecting the work.
+In iteration 7 the owner chose one window for all transfers (D550). Show the same work and speed at the foot of the Files sidebar when collapsed. Keep each row the same height when it finishes.
 
 ## Thread
 
@@ -43,10 +44,33 @@ Compare a compact summary, a window with all transfers and a separate window for
 - 2026-12-24T11:50Z agent, iteration 6: Open Copy and move — check destinations. Collapse the transfers, choose Close Browser, then Finish Active Transfers. The three warnings now stay in the window until you close it.
   - Try popping out the photo first. Closing the group leaves that photo in its own window. Rejoin brings it back. While a transfer is running its speed stays visible.
   - This example uses simulated files. Does Close clear the results you expect?
+- 2026-12-26T12:19Z owner: We're trying to do too much here. UI is wayyy too busy.
+  - 1. Let's try using the bottom of the sidebar instead of the bottom of the content when docked.
+  - 2. Indeterminate progress bars look buggy right now.
+  - 3. Can we have progress bar move continuously instead of at each update?
+  - 4. I want simpler UI, simpler window chrome. Go back to the drawing board.
+- 2026-12-26T12:19Z agent, state: seen
+- 2026-12-26T12:21Z agent, state: I’ll start over with a quieter window and one transfer, keeping its speed visible. I’ll move the docked version into the sidebar and work with Kit on smooth progress and the indeterminate bar.
+- 2026-12-26T12:45Z agent, iteration 7: I started over with a single copy in a smaller window. Close or minimize it to keep the speed and progress at the foot of the sidebar. Click there to bring it back. The small × beside the bar stops just that copy.
+  - Try Together to pop one transfer into a separate window. The stacked layers button puts it back. These are simulated transfers.
+  - Does this feel simpler? Kit is still revising the motion and the bar for jobs of unknown size.
+- 2026-12-27T03:41Z owner: Ok, that's better. Some feedback:
+  - We need to tighten the spacing in a the standalone dialog. The stop icon is small and not aligned with anything.
+  - Close the dialog should collapse it in the window. When there's no window, closing is disabled.
+  - The Popout icon doesn't look good. Either we need a different icon, or it needs to be regular size or something.
+  - When a transfer completes, it should take the same space as when in progress, so that it doesn't change the window size.
+  - Remove the ability to split/collapse individual transfers. New transfers start in the same window. It's a singleton window (or collapsed if it was already collapsed).
+  - The indeterminate progress bar is still glitchy. It freezes in the middle.
+  - Can we have the normal progress bar advance continuously? Like maybe we interpolate or something.
+- 2026-12-27T03:42Z agent, state: I’ll tighten the layout, align Stop and give all transfers one shared window. Close will tuck it into the sidebar when a Files window is open. I’ll keep completed rows the same height and update both bars to the current Kit control.
+- 2026-12-27T03:53Z agent, iteration 8: Reopen Open Preview for the new version. Close tucks all transfers into the sidebar. In Sidebar, a second copy joins after four seconds. Use the larger arrow to bring both back together.
+  - The window is shorter. Stop lines up with the bar, and finishing a copy keeps its row in place. In Last browser closed, Close is disabled and the moving bar runs while the total is unknown. In Folder, try Stop on Sound checks and Show in Files.
+  - These are simulated transfers. How do the spacing and the two progress animations feel?
 
 ## Done when
 
-- [ ] Show multiple generated transfers, including a copy and a move, changing progress and speed. Try collapse, show all, pop out and rejoin. Keep counts and progress consistent.
+- [ ] Show a copy and a move in one window. Collapse and restore the group, add a transfer while collapsed and keep the same row height on completion.
+  - Keep counts and measured speeds consistent. Disable Close while the group has no browser to return to.
 - [x] Show preparing, a stalled transfer, completion and a conflict. Avoid invented speed for a same-volume rename. Bring design choices to the owner in this task.
 - [ ] Connect the accepted design to real work and verify both architectures and the installed app. Track the transfer lifetime decision separately.
 
@@ -117,3 +141,61 @@ Compare a compact summary, a window with all transfers and a separate window for
   - The four short arm64 copies in T1447 gave no measured interval. Keep their speeds absent instead of showing zero. This checks the numbers independently of how the window displays them.
 - 2026-12-24T13:12Z T1461 found that two close updates after a stall can hide newly written bytes. Delaying only the window clock did not lose speed. T1462 corrects the underlying rate for every view.
 - 2026-12-24T13:30Z T1471 exercised two concurrent real copies in the arm64 test account with the virtual disk capped at 10 MiB/s. The copies averaged 9.787 MiB/s together, but 176 timer ticks showed zero and 49 had no rate. The queue agreed with the seven reports. Kit T1474 tracks the long reporting gap. No visible window or physical device was tested.
+- 2026-12-24T13:42Z T1478 reproduced 19.575 seconds between a Stop request and cancellation on a slow Home copy. Both originals and the other copy survived. T1480 covers this wait and distinguishes stopping a copy from skipping a conflict.
+- 2026-12-26T12:21Z Owner, 26 December 2026
+  - “We're trying to do too much here. UI is wayyy too busy.”
+  - “Let's try using the bottom of the sidebar instead of the bottom of the content when docked.”
+  - “Indeterminate progress bars look buggy right now.”
+  - “Can we have progress bar move continuously instead of at each update?”
+  - “I want simpler UI, simpler window chrome. Go back to the drawing board.”
+- 2026-12-26T12:29Z started: Starting a separate preview with one compact copy window. The collapsed transfer goes at the foot of the Files sidebar. I’ll use Kit for progress and preserve the current sample.
+- 2026-12-26T12:32Z Prepared a separate worktree from a2361de83. The previous transfer preview stays registered. The new sample uses the current Files meter and Kit’s local T804 progress control.
+  - On current main a move is a rename. It will have a status without a rate. Two generated copies can show the combined speed and the same readings in separate windows.
+- 2026-12-26T12:38Z The opening sample shows one copy in a plain Kit frame, with the filename, destination, bar, Stop and two readings. The close and minimize controls dock the operation.
+  - The first sidebar drawing clipped the byte total. It now shows 41% and 123.5 MB/s below the bar. The group reads 164.5 MB/s. Popping out the archive leaves 123.5 MB/s in the group and 41 MB/s in its own window.
+  - The separate window now fits below the group. Scoped types and light and dark 1× drawings passed. The updated shared motion is still with Kit.
+- 2026-12-26T12:40Z The Copy and move sample now has a small Stop beside each copying bar. A request says Stopping while the simulated copy is pending. Stopped follows its cancellation result. The other copy retains its own measured rate.
+  - The group can dock while a separate window stays visible. The whole sidebar item brings all transfers together. Timing and input still need a live review after design.
+- 2026-12-26T12:41Z Signed 5aae394c4 on the local kit/t797-quiet preview branch. Copy and move, sidebar, together and separate use the current Files canvas. The previous preview remains registered.
+  - The Files type check passed. The four entries and eight private states drew in light and dark at both scales. All file counts and cancellation responses are generated.
+  - Kit T804 still owns the new motion. These drawings use 3e651e15a. No input or motion checks, live file changes, workflow or push.
+- 2026-12-26T12:45Z preview: canvas kit/t797-quiet: Apps/Files/Copy and move; Apps/Files/Copy and move — sidebar; Apps/Files/Copy and move — together; Apps/Files/Copy and move — separate
+- 2026-12-26T12:45Z Reviewed the single copy, collapsed sidebar, group and split samples at 5aae394c4 with the T804 draft. The sidebar now fits both percentage and speed. The one-file window has no toolbar and separates Stop from docking. Sample data only. Kit’s revision to the motion is pending.
+- 2026-12-26T12:50Z blocked: Waiting on the owner’s review of the single transfer, sidebar and separate windows in iteration 7.
+- 2026-12-26T13:25Z Kit T804 now offers b5c8315ee with even movement between known shares and continuous segments on unknown totals. The existing local design uses the earlier control. Keep measured speed independent of animation. The linear loop and progress role still follow.
+- 2026-12-26T15:28Z Kit T804 landed in 4d1679ffb. The final control keeps a constant speed on unknown totals and exposes the progress bar role to assistive technology. The current comparison uses an earlier sample. Adopt the shared control on the next change.
+- 2026-12-26T23:10Z T1831 repeated the two saved runs through the current Files queue and its SQLite progress records. All 798 readings matched. Separating and regrouping copies added no timer, job or database write. The first combined speeds appeared after about 2.1 seconds on the timer. One copy can report a speed before the combined rate is known.
+  - The replay changed which jobs each view observed. The actual windows and motion still need the design review and a live check.
+- 2026-12-27T02:59Z T1297 settles the original after a verified move between disks. The engine still refuses such moves. T1931 asks whether a drop can request one.
+- 2026-12-27T03:13Z T1170 resolves the folder case. Keep the transfer in place from Stopping to Stopped, with the completed count and Show in Files for the verified destination. No second dialog and no automatic cleanup. Other transfers keep their own speeds.
+- 2026-12-27T03:42Z started: Revising the grouped transfer preview after the owner’s feedback on iteration 7.
+- 2026-12-27T03:42Z The owner on 2026-12-27 UTC
+  - “Ok, that's better. Some feedback:
+  - We need to tighten the spacing in a the standalone dialog. The stop icon is small and not aligned with anything.
+  - Close the dialog should collapse it in the window. When there's no window, closing is disabled.
+  - The Popout icon doesn't look good. Either we need a different icon, or it needs to be regular size or something.
+  - When a transfer completes, it should take the same space as when in progress, so that it doesn't change the window size.
+  - Remove the ability to split/collapse individual transfers. New transfers start in the same window. It's a singleton window (or collapsed if it was already collapsed).
+  - The indeterminate progress bar is still glitchy. It freezes in the middle.
+  - Can we have the normal progress bar advance continuously? Like maybe we interpolate or something.”
+- 2026-12-27T03:44Z Preparing the next design in a separate folder so the open comparison stays intact. The preview will keep one placement for the entire queue and size rows independently of their progress.
+- 2026-12-27T03:46Z reworded the goal; it was:
+  - The owner, 2026-12-23
+  - “For the files app: copy/move dialogs. With maybe an option to either pop them out (mac style) or collapse them (Gnome style). Important: show speeds. And maybe have a window way to see a unified view vs a separate view of all copies.”
+  - Compare a compact summary, a window with all transfers and a separate window for one transfer in a single design round. Show speed while data moves. Let a person change the presentation without affecting the work.
+- 2026-12-27T03:46Z reworded item 1 of 'Done when'; it was: Show multiple generated transfers, including a copy and a move, changing progress and speed. Try collapse, show all, pop out and rejoin. Keep counts and progress consistent.
+- 2026-12-27T03:46Z D550 records the shared window and sidebar. The new preview starts from main at 5b6dd63f8. It uses the shared progress bar that landed in T804. The previous sample used an earlier draft.
+  - Kept the open preview intact and prepared a second worktree with the matching native module.
+- 2026-12-27T03:46Z unblocked: The owner settled how transfers share one window. Preparing iteration 8.
+- 2026-12-27T03:46Z The draft now gives the whole queue one window or one sidebar item. Close and Minimize use the same action and have no handler when no Files browser is open.
+  - Each row reserves 24 pt for the bar and regular Stop control and 16 pt below. Its height stays the same after success or Stop.
+- 2026-12-27T03:47Z The first rendering will reuse the verified native module. Further draws wait for normal memory pressure. The previous preview remains open for anyone already in it.
+- 2026-12-27T03:48Z Four draft entries are ready for review. The sidebar adds an archive after four seconds and stays collapsed. Last browser closed keeps all three transfers together. The folder sample lets one file finish during Stop.
+  - Show in Files uses the generated folder and count. Destination identity is simulated. The one-second reports use Files’ meter, with Kit handling progress between reports.
+- 2026-12-27T03:53Z Reviewed the four local examples at 552d88e6e. Files types passed. The drawings cover light and dark, 1× and 2×, with thirteen additional generated states at 1×.
+  - The single window dropped from 102 to 90 pt and stays 90 pt during finalization, stop and completion. Stop is 24 pt and centered on the track. The two-row window stayed 182 pt, and the three-row window stayed 254 pt with Close and Minimize disabled after the browser closed.
+  - The sidebar shrank 14 pt on completion in the first draft. Fixed it and rechecked the same 71.5 pt height for addition, copying, completion and stop.
+- 2026-12-27T03:53Z In a private offscreen replay with the sample clock running, 26 frames over five seconds showed the unknown-size segment continuing through the middle. After the first one-second report the measured fill grew from 151 to 240 px with movement in every 200 ms sample. No live input, native window checks or workflow.
+- 2026-12-27T03:53Z preview: canvas kit/t797-single: Apps/Files/Copy and move; Apps/Files/Copy and move — sidebar; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — folder
+- 2026-12-27T03:53Z blocked: Waiting for the owner’s review of the single transfer window, sidebar and bar motion in iteration 8.
+- 2026-12-28T02:43Z Keep the related transfer work in this review and one implementation. T1410 and T1416 show a completed move or copy whose destination needs checking. T1421 keeps results until explicit close. T1480 shows a single copy stopping. T1481 distinguishes an explicit Skip from Stop. Keep the active preview unchanged until the design is agreed. Verify these together on the real queue and in native windows before landing.

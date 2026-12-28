@@ -6,7 +6,7 @@ date: 2026-12-15
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D262]
 refines: []
 specs:
   - specs/00-vision.md
@@ -16,7 +16,7 @@ specs:
 
 Rouge is localized across many languages.
 
-**Status:** decided on 2026-12-15 by the owner, as a goal on the roadmap. The languages and the scope are not chosen ([Q153](../specs/open-questions.md)).
+**Status:** decided on 2026-12-15 by the owner, as a goal on the roadmap. The languages of the first release were chosen on 2026-12-27 ([D262](D262-the-languages-of-the-first-release.md)); the rest of the scope is open ([Q153](../specs/open-questions.md)).
 
 ## The decision, in the owner's words
 

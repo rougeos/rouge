@@ -7,18 +7,20 @@ over it go to the page. This is the first proof of D69 (specs/13-app-framework.m
 the frames come from the Chromium Embedded Framework's off-screen mode for now, a stand-in for
 our own embedding of Chromium, which will hand over the same kind of shared texture.
 
-Status: a prototype. It works on macOS (Apple Silicon); Linux is not wired yet (below).
+Status: a prototype. It works on macOS (Apple Silicon) and on Linux, with a page at one pixel a point there.
+The engine is a program of its own ([below](#the-engine-in-a-program-of-its-own)).
 
 ## Layers
 
 ```
-React            <WebView src=…>  (packages/react/src/webView.tsx)
+React            <WebView src=…>  (packages/web/src/webView.tsx)
                    └─ <surface source=NAME>  an element of ours, plus calls to the engine
-node-host        webOpen / webNavigate / webCommand / webClose  (crates/node-host/src/web.rs,
-                   feature `web`; the one line that chooses the engine)
+node-host        webOpen / webHear / webNavigate / webCommand / webClose  (crates/node-host/src/web.rs,
+                   feature `web`; chooses the engine)
 core             Kind::Surface, prop `source`  (protocol: "surface")
-                 kit_core::surface: SurfaceHost (what a producer may do to a surface) and
-                   SurfaceClient (what the surface reports back: size and input)
+                 kit_core::surface: SurfaceHost (a surface to be had), SurfaceHold (what the
+                   producer that has it may do to it) and SurfaceClient (what the surface
+                   reports back: size and input)
 kit-web          WebEngine, WebView, WebEvent: the engine interface, naming no engine
 backend-rune     the surface element on Rune's NativeSurface (crates/backend-rune/src/surface.rs)
 kit-web-cef      the engine over the Embedded Framework (crates/web-cef): the only crate that
@@ -33,8 +35,9 @@ present to one.
 ### The surface element
 
 `<surface source="NAME">` draws the latest frame presented to the surface named NAME. The
-producer gets the surface from the backend (`Backend::surface(name)`) and calls
-`present(layer, frame)` with a frame it lends for the call:
+producer gets the surface from the backend (`Backend::surface(name)`), attaches itself, and is
+given a hold on it (`SurfaceHold`). On that it calls `present(layer, frame)` with a frame it lends
+for the call:
 
 - `FrameHandle::IoSurface` (macOS), `FrameHandle::Dmabuf` planes (Linux), or `Bgra` bytes
   (the software path);
@@ -42,7 +45,22 @@ producer gets the surface from the backend (`Backend::surface(name)`) and calls
 
 Two layers: `Main`, the page, and `Popup`, which the engine draws for a `<select>` list or a
 date picker; the popup is placed where the engine says (`popup(rect)`) and drawn as a child of
-the surface element, so it is clipped and transformed with the page.
+the surface element, so it is transformed with the page. It is cut off at the element's own edges,
+whatever is around the element.
+
+**A surface is one producer's at a time.** Another one that attaches ends the hold before it, and so
+does the producer itself, with `SurfaceHold::end`, or with `stop` where another hold of the same producer is
+to follow: its client is then still told of the size and the focus. From the moment that call returns nothing
+of the old one arrives: no picture, popup, cursor or caret, and no move of the focus. What it had there goes,
+but for the last picture, which stays until `clear`. A producer that is done leaves with `SurfaceHost::leave`,
+whether it has a hold or not: the surface lets go of its client, unless it has another by then.
+
+**A web page has a hold of its own.** So a list that one page left open, or a message that comes late of it,
+is never over the next page of the same view. A reload keeps the last picture until the page has drawn. For
+another address it goes at once, as it would stand under that one's name.
+
+What the backend keeps for a producer, such as its buffers on the graphics card, goes with the hold. A producer
+whose pictures cannot be shown costs one line of the log a hold, not one a picture.
 
 **Resize policy.** One texel per device pixel, anchored at the top left, never stretched. While
 the element's size and the frame's size disagree (the engine is one to three frames behind a
@@ -52,33 +70,262 @@ Stretching would make the text jump in size on every step of a resize, which is 
 thin margin that lasts a few frames.
 
 **Device scale.** The element reports its size in points and the scale of its display; the
-engine renders `points × scale` pixels. A surface that takes another's place in a box that keeps
-its size (an element given another `source`, or a new element with the `testID` of the one it
-replaces, as tabs are) is told that size too, once, by the layout that first shows it.
+engine renders `points × scale` pixels, and at least one to the point. A surface that takes another's
+place in a box that keeps its size (an element given another `source`, or a new element with the `testID`
+of the one it replaces, as tabs are) is told that size too, once, by the layout that first shows it. On Linux
+the engine takes our scale only with one of its features off (`web-cef/src/lib.rs`); `web-probe scales` is
+the check that tells if a later engine drops that name.
 
 **Input.** The element takes pointer (move, leave, buttons with click counts, the secondary
 button), wheel (precise trackpad deltas with their phases, or line deltas), keys (with the text
 they type) and focus, and hands them to the producer through `SurfaceClient::input` on the
 drawing thread. Our scrolling physics are not applied: wheel deltas go to the page, which
 scrolls itself. Tab is the page's while it has focus; when the page gives focus up
-(`focus_next`), focus moves to our next or previous element. The page's cursor is shown over the
-element. The caret rectangle for input methods is placed where the page says.
+(`focus_next`), focus moves to our next or previous element, unless it is somewhere else by then. The page's
+cursor is shown over the element. The caret rectangle for input methods is placed where the page says, within the element.
+
+**Whose the pixels are.** A producer that lends a frame for longer than the call gives a `Lent`
+with it (`present(layer, frame, lent)`). It is dropped when nothing reads the pixels any more: after
+a newer frame took its place and the graphics card is done with it, or at once for a frame that is
+copied or cannot be shown. Without one the pixels are the producer's again when the call returns,
+as with the Embedded Framework today, and what the renderer reads later may have changed.
+
+## The engine in a program of its own
+
+What `<WebView>` uses.
+
+| | |
+| --- | --- |
+| `crates/web/src/line.rs` | the messages and their limits |
+| `crates/web/src/line/socket.rs`, `ports.rs` | what carries them on Linux, and on macOS |
+| `crates/web/src/program.rs` | how the engine's program is started and ended, on both |
+| `crates/web/src/engine.rs` | the framework's side: `Engine`, one an app, and `View` |
+| `crates/web/src/serve.rs` | the engine's side, as far as it is the same for every engine |
+| `crates/web-cef/src/program.rs` | `kit-web-engine`, the program over the Embedded Framework |
+| `crates/web/src/bin/kit-web-stand-in.rs` | an engine without a browser, for the checks (`crates/web/tests/engine.rs`) |
+
+On two real machines a page moves as evenly as with the engine in the app's process, or more so, and a key
+press costs a little more, far less than the time of one picture. Why a key does and a pointer's move does
+not is not known.
+
+### The line
+
+The framework and the engine's program talk with messages of ours that name no engine. A message and its
+files travel together. On Linux they go over one socket without a name, made for that one engine.
+
+**On macOS they go from port to port**, and a picture is a right to a surface of the system's instead of a file.
+A program that is started there can only be given what any other program gets that the app starts at that
+moment. So it is given a door: a port for one greeting. The kernel says who greets, and only the program that we
+started is let in (`a_stranger_is_not_let_in`). Its greeting brings a right to one answer, and the answer brings
+both ports. The app makes them, so but for that one answer it never sends to a port that the engine names
+(`a_greeting_brings_one_right_to_one_answer`). In that moment the door goes, with what waits at it, and nothing
+that came there counts as the engine's (`what_waits_at_a_door_that_is_gone_is_not_the_engines`). So nobody else
+has a way to either side. What the app had registered for the programs it starts is back after the start
+(`what_was_registered_before_is_there_after_a_start`).
+
+Strangers may leave the program no room at the door. So a door is given up after 16 messages of theirs, or one
+that is longer than any of ours (`a_door_with_too_many_strangers_is_given_up`), and when the program ended outside
+after some had come. It is started once more by itself then
+(`a_program_that_found_no_room_is_started_once_more`), and a second time is a start that failed.
+
+**The app takes the engine's messages as hostile**, because the engine runs the web's code. The engine's
+side uses the same code with the same limits, but it trusts its app in one thing: where its files are, as
+the app that started it says so.
+
+**What breaks a rule ends the line, and with it the engine, never the app.** What an app itself asks for
+is not held against the engine. An address that is too long is not opened, and the page says that it did not
+load. A script that is too long is refused to the caller. A text that is typed or pasted goes in parts, up to
+1 MiB of it, and a composition is cut.
+
+All pages are in one engine, so **no page may get to a limit that ends the line**. The engine's side stops
+each page by itself before that (`Served::say` in `serve.rs`, the same for every engine). An engine that is
+in order never meets the app's limits, in whatever order things come
+(`no_order_ends_an_engine_that_keeps_the_rules`); they are for one that a page has taken over.
+
+A text is as long as it is written on the line: a quote takes two bytes, and a control character six. A
+download's name is counted in its own bytes, as a folder does.
+
+| What | The app ends the line at | What the engine's side does before | Check (`crates/web`) |
+| --- | --- | --- | --- |
+| A message | more than 64 KiB or 4 files, or another number of files than it says | nothing longer comes about: its texts are cut (below) | `a_hostile_message_ends_the_line_and_leaves_nothing_open` |
+| A file | anything but memory and a graphics card's buffer; on macOS anything but a surface, as large as the message says and laid out as pictures are, and not much longer than its rows | it sends no other | `a_file_that_is_no_pictures_ends_the_line`, `what_no_message_of_ours_has_ends_the_line`, `a_surface_is_what_it_says`, `a_surface_of_another_shape_is_refused` |
+| An address | 32 KiB | one that is longer is told as whose it is: `https://a.example/`, `blob:https://a.example/`, or `data:` | `an_address_is_told_whole_or_as_whose_it_is` |
+| A title, a name, a reason | 1 KiB | cut, between two letters | `a_page_at_its_limits_takes_no_other_along` |
+| Who asks | 1 KiB | the question is refused: a part of an origin is somebody else's | `what_does_not_fit_is_made_to_or_left_out` |
+| A download's name | one that is no name in a folder: with `/` or a control character, empty, `.`, `..`, or more than 255 bytes; and one with a character that cannot be seen or turns the direction of writing, as those make an ending look like another | `/` and control characters become `_`, what cannot be seen is left out, and of a long name the ending stays when it is 63 bytes or less | the same two |
+| Questions of a page without an answer | 17 | the ninth is refused unasked | `a_page_at_its_limits_takes_no_other_along` |
+| Pages on offer that a page opened | 17 | the ninth is not opened | the same |
+| Pages at once | 1,025; an app opens 512 | with 512 no page opens another | `there_is_an_end_to_pages_and_offers`; the engine's 512 has none |
+| Events of a page that the app has not heard | 65, or 8 MiB of all pages together | after 32, or 4 MiB of all pages, only the newest visit and the newest failure wait; questions, offers and downloads are refused | `a_page_at_its_limits_takes_no_other_along` |
+| Messages that wait for an engine that does not read | 4,097 or 8 MiB | | `the_message_after_the_most_that_wait_ends_the_line` |
+| Messages that wait for an app that does not read | (its engine ends the line) 32,769 or 64 MiB | that is room for the newest state of 512 pages and as much again; how a page is now (state, cursor, caret, list) waits once a page, whatever is said between | `an_engine_has_room_for_how_all_its_pages_are` |
+| What a person does while a page holds the engine's thread | (its engine ends the line) 4,097 messages, whatever their length | what is more than 2,048 messages ahead is lost, but for what lets go of a key or button | `a_page_at_its_limits_takes_no_other_along` |
+| A picture | 16,384 pixels a side, 48 Mi pixels in all, or 64 more a side than its view | it has the size that the app gave. Both sides ask one rule for it (`within` in `line/picture.rs`): at least a pixel to the point, and fewer only for a view that would need more than that | `what_no_engine_may_do_ends_it_and_not_the_app`, `a_size_is_one_that_a_picture_can_have` |
+| The page's own list | 4,096 pixels a side | a larger one is not shown | `a_page_lends_no_more_than_is_taken` |
+| Pictures of one layer that the app holds | a fourth | none is made until one is back; then the page as it is now | `a_picture_is_the_apps_until_it_gives_it_back` |
+
+- **After a page's address was too long, a reload in a new engine opens only whose it was.**
+- **A page has an address once it has shown a document.** Until then the engine says that there is none,
+  and the app shows the one that it asked for.
+- **Nothing is taken that was not asked for** (`line/ledger.rs`): a page that nobody opened, an
+  answer to no question, a number used before, a word after a page's `closed`.
+- **A question, an offer and a download have numbers of the framework's own.** Only the view that a
+  question was put to can answer it, and the question goes with its page. So a late yes never answers what
+  another page, or the next engine, asks.
+- **A file is judged before it is touched** (`line/picture.rs`), by what the kernel alone knows of it. A
+  question to the file itself, closing it included, goes to its file system, and one of the engine's own may
+  never answer. So a file is asked for its name first, which the kernel keeps, and for more only when that is a
+  graphics card's buffer's. One of another kind is closed on a thread that nobody waits for, and so is the app's
+  end of the line, with what waits in it unread.
+- **On macOS a message keeps what came with it until all of that is known to be surfaces** (`line/ports.rs`). Else
+  it goes back whole, on such a thread too, and the line ends at once. So nothing in the app closes a thing
+  that it does not know while it holds a lock, whatever ends the line (`what_is_no_surface_holds_nobody_up`,
+  `what_waits_at_the_door_holds_nobody_up`).
+- **A surface brings what its maker attached to it.** Nothing of ours reads that; the renderer reads what says
+  how colors are meant. Three of these the app sets itself when it takes a picture in: the YCbCr matrix, the
+  transfer function and the color primaries. Whoever made the surface can change them after, and a picture with
+  a value that the renderer does not know is not drawn. Two are not set, and are read for a picture in HDR only:
+  the light levels of its content, and of the display that it was made on. One of another form is left out. So an
+  engine can get its own colors wrong, and nothing else. The renderer can also be given all five, and then it
+  reads none from the surface. Our message has no field for them yet, as every picture is plain sRGB; one in
+  another color space would bring it.
+- **A picture's file is as long as its rows need, where the rows are plain.** How a graphics card lays them
+  otherwise only its driver knows: that is judged when the renderer imports the picture, which it refuses for
+  a file shorter than the driver asks for. Memory is read, never mapped: a file that the engine cuts short
+  then gives too few bytes, where a mapping would end the app with a signal. That is one more copy, without
+  a graphics card only.
+- **Unknown messages and fields are ignored**, so either side may be the newer one. A new value of a
+  known field goes only to a side that said in its hello that it takes it.
+- **No text from a page is in an error or a log line.**
+
+### Its start and its end
+
+- **One engine an app**, whatever number of windows it has. The first page starts it. It ends 10 s after
+  the last page of all windows closed; asked to end, it has 3 s, and then it is killed with all that it
+  started.
+- **The app never waits for the engine**, at quit neither. Its drawing thread takes one lock that other
+  threads take too, and nobody waits, starts a program or calls an app's code while they hold it. What does
+  wait has a thread of its own: one reads the line and hands pictures to the graphics card, one starts and ends
+  the program, and one more removes a folder.
+- **An engine whose app is gone ends by itself.** A thread that does nothing else reads the line, and ends
+  the program within 3 s of the line's end, also while a page holds the engine's own thread, or within 6 s when
+  its folder cannot be removed by then.
+- **When it is gone, its pages stop**: each keeps its last picture, address and title, and comes back when
+  it is reloaded or another address is opened in it. Nothing starts it again by itself, so an engine that dies
+  at each start is tried once a press. The next one starts when the one before has ended, as both use the same
+  folder, or 3 s after that one was killed.
+- **What broken engines leave has an end.** What one sent that is no picture is closed out of the way, and may
+  take its time. While four such closings have been held up for a second or more, in the whole app, no other
+  engine is started: its page stays stopped, as after any start that fails, and a press starts one again only
+  once what is held up has been closed (`line/closing.rs`, `no_engine_is_started_while_too_much_is_held_up`).
+- **When it does not answer for 5 s its pages say so**; a start may take 30 s, until the engine says that it has
+  started (`an_engine_that_starts_slowly_has_the_time_to`). The question goes along with input, a command or a
+  load, so an app that is left alone has no timer. What a person does over the page meanwhile is not done
+  later. The page and its window close at once all the same. Reload is the way out: it ends that engine,
+  with every page in it, and opens this page in a new one.
+- **It gets nothing else of the app's**: its end of the line (on Linux as standard input), a process group of its own,
+  the variables listed in `PASSED_ON` (`engine.rs`), and no other descriptor. Its own errors go nowhere,
+  as they may hold addresses; `KIT_WEB_ENGINE_ERRORS=1` lets them through for a trial. On macOS nobody who looks
+  after the app's own faults is told of the engine's (`the_engine_gets_nothing_else_of_the_apps`). The system still
+  writes its report of an engine that crashed, in `/Library/Logs/DiagnosticReports` and not in the person's own
+  folder. The way to the system's services (the bootstrap port) and the permissions that a person gave are the
+  app's there today, and the walls' task changes that.
+- **All pages are in one engine**, so a page that ends the engine takes the others along. They come back
+  one by one, each by its own reload or a new address.
+
+The app is told where the program is by `KIT_WEB_ENGINE` until it has a package (T1662). The program finds
+its library and resources beside itself.
+
+### Where the engine keeps its files
+
+In `web` in the app's own cache folder (`~/apps/<id>/cache`), which only the person can open. It is not
+used when it is a link or somebody else's. Two apps never share a folder.
+
+Where an app has no folders, as in a checkout, each start of the engine makes a new one in the system's
+folder for files of the moment, and it goes with the engine. The engine removes it at its end. When that was
+killed the app does, on a thread that nobody waits for. Neither follows a link, or goes deeper than 64 folders:
+what is below stays. When both are killed, or the app is and its engine hangs, files may be left there too;
+nothing of ours removes them later. `KIT_WEB_DATA` names another place. The variables that say where are read
+once, when the app opens its first page.
+
+Nothing of a page lasts yet: cookies and storage are in memory, and gone when the engine ends.
+
+### What a hostile page or app can still do
+
+**A page, by what every page may do:**
+
+- Use the processor, the memory and the graphics card, as in any browser. Nothing here limits the engine's
+  memory.
+- Hold the engine's thread, or end the engine by a fault in it. The other pages of the app are then not
+  answering, or stopped, until they are reloaded.
+- Draw anything inside its own place, also something that looks like a notice or a dialog of ours. It draws
+  nothing outside it: a list of the page's own is cut off at the view's edges, and the caret stays within them.
+- Choose its title, and the names it gives. They are plain text of a bounded length, with no other promise:
+  an app shows them as text and makes no path or command of them.
+
+**A page that took over the engine's process, besides:**
+
+- Be every page of that app: see what is typed into them, draw them, and tell any address for them. What an
+  address bar shows is the engine's word, and so is who asks a question.
+- Do what the engine may do, and today that is what the app may do: both are in the app's one sandbox. The
+  line holds what comes over it; walls around the engine are a task of their own
+  ([proposals/web-view-engine.md](proposals/web-view-engine.md#3-the-sandbox)). A process group is
+  no wall: what holds the engine and all that it starts is the walls' task.
+- Keep the app as busy as the limits above allow, or end the line. The app goes on.
+
+**An app** sees all that a person does in the pages it shows, runs scripts in them, and can read the
+engine's files, which are its own. Nothing here guards a page from the app that shows it. So signing in with
+somebody else's account belongs in the person's browser. Another app's pages are out of its reach, as each
+app has an engine and a folder of its own.
+
+What today's engine does not do yet, so nobody builds on it: a window that a page opens is the next page of the
+same view (the messages carry an offer that the app answers), for a person's press and an `http` or `https`
+address only, and neither visits, downloads nor questions are told.
 
 ## In React
 
-`<WebView>` (`packages/react/src/webView.tsx`) takes these props and no others:
+`<WebView>` (`@rouge-kit/web`, `packages/web/src/webView.tsx`) takes these props and no others:
 
 | Prop | What it is |
 | --- | --- |
-| `src` | The first address. Changing it navigates. |
+| `src` | The first address, not the present one (below). Changing it navigates. |
 | `isTransparent` | The page's own background shows through where it is transparent. |
-| `label` | The accessible name. Default "Web page". |
-| `className`, `style` | Its look. By default it fills its parent (`w-full h-full`): put it in a box of the size wanted. |
+| `label` | The accessible name. Default "Web page", in the person's language. |
+| `className`, `style` | The look of the box around the page. By default it fills its parent (`w-full h-full`): put it in a box of the size wanted. |
 | `testID` | |
 | `ref` | A `WebViewHandle`: `navigate`, `back`, `forward`, `reload`, `stop`, `eval`. |
 | `onStateChange` | The address, title, whether it is loading, and whether it can go back or forward (`WebViewState`). |
 | `onFirstFrame` | The milliseconds to the page's first frame. |
 | `onLoadError` | An address that failed to load, and why. |
+
+**`src` is the first address, not the present one.** A page goes on by itself: by a link, a redirect, a
+script. Show the address that the view reports, and never give it back as `src`: each step of the page would
+then be a visit of the app's too, and one that is told late takes the page back. The app's own visits are calls:
+
+```tsx
+const page = useRef<WebViewHandle>(null);
+const [address, setAddress] = useState(HOME);
+
+<Address>{address}</Address>
+<Button onPress={() => page.current?.navigate(HELP)}>Help</Button>
+<WebView ref={page} src={HOME} onStateChange={(state) => setAddress(state.url)} />
+```
+
+A new `src` is a visit also when it is the address that the view reported last. Leaving that one out would
+hide a real case: the address changes only when the next page answers. An app that shows B, asks for C and
+goes back to B before C came would be left with C, as the view still reported B. And it would not make the
+loop above right, only rarer. The same `src` again is no change, so it is no visit: ask with `navigate` or
+`reload`.
+
+**A page that stopped, or does not answer, is shown under a notice** (`webViewNotice.tsx`): "This page
+stopped." or "This page is not answering.", and a Reload button, over the last picture. Its look is a
+proposal. The rest of the window goes on, and the keyboard is the app's again, so Tab goes from the page to
+Reload. The notice of a page that answers again goes by itself.
+
+What the page says is asked for by JavaScript when it gets to it (`webHear`), so an app that is busy is not
+sent more than the limits above.
+
+The part `web-view` checks all of this with real input (`packages/web/test/web_view.py`).
 
 ## Threads and processes
 
@@ -112,11 +359,48 @@ target/release/web-probe show         # the browser-like scene; `measure` runs t
 The React demo (`apps/web-demo`) needs the native module built with `--features web`.
 Building the Embedded Framework's wrapper library needs CMake and Ninja.
 
-On macOS, the process that hosts the engine must not be signed with the hardened runtime by
-another team: under the official Node binary (signed that way) Chromium aborts in a background
-thread about a second after start, with no message; under a copy of the same binary signed ad
-hoc it runs. A shipped app is its own signed bundle, so this concerns development only, but the
-launcher must account for it (and the reason should be found).
+On Linux, under our compositor with no screen: `python3 -I tests/tools/web-probe/run-linux.py check`
+(its first lines say how; `scales` in place of `check` looks at the pictures and the input at every screen
+scale). The distribution's `Release` and `Resources` folders must be laid into one, which `CEF_PATH` and
+`KIT_CEF_DIR` then both name.
+
+### Running it on macOS
+
+The demo with the engine in its own program, from `kit/`, after `npm ci` and with the Node we ship first on `PATH`
+(`tests/ci/node-mac DIR` fetches it in a workflow's job):
+
+```sh
+crates/web-cef/fetch.sh               # the pinned distribution, checked, into build/cef
+export CEF_PATH=…/cef_binary_…        # printed by fetch.sh; read when building
+cargo build --release --locked -p kit-web-cef --bin kit-web-engine
+cp target/release/kit-web-engine "$CEF_PATH/Release/"     # it finds the engine's framework beside itself
+KIT_ADDON_FEATURES=web crates/node-host/build-addon.sh    # the native module, with web views
+cd apps/web-demo && npm run build
+export KIT_WEB_ENGINE=$CEF_PATH/Release/kit-web-engine    # how the app finds the engine's program
+WEB_DEMO_URL=http://127.0.0.1:8000/first.html WEB_DEMO_SIDE=http://127.0.0.1:8000/beside.html npm start
+```
+
+`WEB_DEMO_URL` and `WEB_DEMO_SIDE` are the two pages' first addresses. Without them the demo opens public ones.
+`KIT_WEB_ENGINE_ERRORS=1` lets the engine's own errors through.
+
+As a hosted job these commands are one script, given to `tests/tools/remote start --hosted --rust --macos`
+([remote.md](remote.md)). It takes about 10 minutes, nearly all of it for the two builds.
+
+A check drives the demo in two ways, and `packages/components/test/mac_input.py` has both:
+
+- **The demo's own controls**, through the inspect socket: `act` on `back`, `forward` or `reload`. The tree has the
+  address as the value of `address`, the title as a text, and an arrow that has nowhere to go as `disabled`.
+- **The page**, by a click or a key posted through the system at a point of the element `page`. The tree does not
+  go into a page, so a check knows where its own page has its link.
+
+An address and a title come before the page's first picture, by some seconds at the engine's first start on a
+machine. A check that takes a picture waits for the picture: the demo writes "first frame … ms" beside the title.
+`snapshot` has the pages in it, and so has a picture of the window (`packages/components/test/macpicture.swift`).
+
+A process that hosts the engine itself, as an app did before the engine had its own program, must not be signed
+with the hardened runtime by another team: under the official Node binary (signed that way) Chromium aborts in a
+background thread about a second after start, with no message; under a copy of the same binary signed ad hoc it
+runs. An app whose engine is a program of its own runs under the official binary as it is.
 
 ## Linux: what a test on real hardware must check
 
@@ -132,17 +416,16 @@ launcher must account for it (and the reason should be found).
 
 ## What is missing
 
-- **Linux.** The surface accepts dmabuf frames in its interface, but the backend does not import
-  them yet (Rune's `NativeSurface` takes dmabuf planes with one GPU copy; wiring it is small).
-  Not tested: no Linux machine with a GPU was available.
+- **Linux on a graphics card.** Frames reach the window as the card's own buffers, without a copy. A frame may
+  tear, and at 120 pictures a second our window does not draw every one (`docs/proposals/web-view-frames.md`).
+- **A view of more than 16,384 points a side** (Linux): the engine does not paint fewer pixels than points, as
+  it is told to: such a view gets no new picture.
 - **Windows.** Not started (shared D3D11 textures; Rune's surface has them).
 - **Focus leaving the page.** Tab cycles inside the page: the Embedded Framework's off-screen
   mode did not ask us to take focus back in our tests.
 - **Accessibility.** The page's accessibility tree is not delivered to ours.
 - **Drag and drop, context menus, file choosers, dialogs (`alert`), permissions, downloads,
-  new windows** (opened in the same view for now).
+  new windows** (one that a person's press opens is the same view's next page for now).
 - **Input methods.** Composition and commit are forwarded; not tested with a real input method.
 - **Frame pacing.** The engine draws at the rate we set (60 by default), not in step with our
   display; external begin frames would tie the two.
-- **Shutdown.** The engine must be shut down before the process exits (`webShutdown`); the React
-  launcher does not do it yet.

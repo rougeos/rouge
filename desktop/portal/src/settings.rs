@@ -5,9 +5,12 @@
 //! It answers everyone the same and holds nothing private. No method changes anything.
 use std::collections::HashMap;
 use std::fmt;
+use std::future::{Future, poll_fn};
+use std::pin::pin;
+use std::task::Poll;
 
 use serde::de::{Deserialize, Deserializer, Error as _, SeqAccess, Visitor};
-use tokio::sync::watch;
+use tokio::sync::{Notify, watch};
 use zbus::object_server::SignalEmitter;
 use zbus::zvariant::{self, Signature};
 use zbus::interface;
@@ -66,17 +69,18 @@ impl Settings {
 }
 
 /// Signals each value that changes. The first time, every value: this program may have been started
-/// again, and missed a change meanwhile. It returns only when no change would be told any more, and
-/// says why.
-pub async fn announce(emitter: &SignalEmitter<'_>, file: watch::Receiver<Option<Appearance>>, show: watch::Sender<Appearance>) -> String {
+/// again, and missed a change meanwhile. And every value at each `again`: a front end that has just
+/// come heard nothing of what changed while there was none, and the apps hear through it. It returns
+/// only when no change would be told any more, and says why.
+pub async fn announce(emitter: &SignalEmitter<'_>, file: watch::Receiver<Option<Appearance>>, show: watch::Sender<Appearance>, again: &Notify) -> String {
     let signal = async |setting: Setting| Settings::setting_changed(emitter, setting.namespace, setting.key, setting.value.into()).await;
-    announce_by(signal, file, show).await
+    announce_by(signal, file, show, again).await
 }
 
 /// A state is shown to readers as its signals begin, and the next one waits for them. So an app that
 /// reads is told of every later change to what it read, even when the file changes there and back
 /// while the signals are held up.
-async fn announce_by(signal: impl AsyncFn(Setting) -> zbus::Result<()>, mut file: watch::Receiver<Option<Appearance>>, show: watch::Sender<Appearance>) -> String {
+async fn announce_by(signal: impl AsyncFn(Setting) -> zbus::Result<()>, mut file: watch::Receiver<Option<Appearance>>, show: watch::Sender<Appearance>, again: &Notify) -> String {
     let mut sent: Vec<Setting> = Vec::new();
     loop {
         let next = file.borrow_and_update().unwrap_or_default();
@@ -88,8 +92,15 @@ async fn announce_by(signal: impl AsyncFn(Setting) -> zbus::Result<()>, mut file
             }
         }
         sent = now;
-        if file.changed().await.is_err() {
-            return UNREAD.into();
+        let (mut changed, mut came) = (pin!(file.changed()), pin!(again.notified()));
+        let next = poll_fn(|context| match changed.as_mut().poll(context) {
+            Poll::Ready(changed) => Poll::Ready(changed.map(|()| false).ok()),
+            Poll::Pending => came.as_mut().poll(context).map(|()| Some(true)),
+        });
+        match next.await {
+            None => return UNREAD.into(),
+            Some(true) => sent.clear(),
+            Some(false) => {}
         }
     }
 }
@@ -203,6 +214,7 @@ mod tests {
             },
             file,
             show,
+            &Notify::new(),
         ));
         assert_eq!(*told.borrow(), dark.settings().map(|setting| setting.key).collect::<Vec<_>>());
         assert_eq!(ended, UNREAD);
@@ -225,9 +237,33 @@ mod tests {
             },
             file,
             show,
+            &Notify::new(),
         ));
         assert_eq!(told.borrow().len(), all + 1);
         assert_eq!(told.borrow().last(), Some(&("color-scheme", Scheme::Light)));
+    }
+
+    #[test]
+    fn a_front_end_that_comes_is_told_every_value() {
+        let (write, file) = watch::channel(Some(Appearance::default()));
+        let (show, _shown) = watch::channel(Appearance::default());
+        let (write, told, again) = (RefCell::new(Some(write)), RefCell::new(Vec::new()), Notify::new());
+        let all = Appearance::default().settings().count();
+        run(announce_by(
+            async |setting| {
+                told.borrow_mut().push(setting.key);
+                match told.borrow().len() {
+                    count if count == all => again.notify_one(),
+                    count if count == 2 * all => drop(write.take()),
+                    _ => {}
+                }
+                Ok(())
+            },
+            file,
+            show,
+            &again,
+        ));
+        assert_eq!(told.borrow().len(), 2 * all);
     }
 
     #[test]
@@ -236,7 +272,7 @@ mod tests {
         let (write, file) = watch::channel(None);
         drop(write);
         let (show, _shown) = watch::channel(Appearance::default());
-        let ended = run(announce_by(async |_| Err(zbus::Error::Failure("no bus".into())), file, show));
+        let ended = run(announce_by(async |_| Err(zbus::Error::Failure("no bus".into())), file, show, &Notify::new()));
         assert_eq!(ended, "changes can no longer be signaled: no bus");
     }
 
@@ -245,7 +281,7 @@ mod tests {
         sent.deserialize().map(|(wanted, _)| wanted)
     }
 
-    fn asked(names: &[&str]) -> [bool; 3] {
+    fn asked(names: &[&str]) -> [bool; 4] {
         let wanted = wanted(names).expect("a list within the limits");
         NAMESPACES.map(|namespace| wanted.has(namespace))
     }
@@ -253,16 +289,21 @@ mod tests {
     #[test]
     fn which_namespaces_a_list_asks_for() {
         // The last is GTK 4's own question.
-        for all in [&[][..], &[""], &["org.other", ""], &["*"], &["org.*"], &NAMESPACES, &["org.gnome.*", "org.freedesktop.appearance"]] {
-            assert_eq!(asked(all), [true; 3], "{all:?}");
+        for all in [&[][..], &[""], &["org.other", ""], &["*"], &["org.*", "com.*"], &NAMESPACES] {
+            assert_eq!(asked(all), [true; 4], "{all:?}");
         }
         for first in [&["org.freedesktop.appearance"][..], &["org.freedesktop.*"], &["org.freedesktop.app*"], &["x", "org.freedesktop.appearance", "y"]] {
-            assert_eq!(asked(first), [true, false, false], "{first:?}");
+            assert_eq!(asked(first), [true, false, false, false], "{first:?}");
         }
-        assert_eq!(asked(&["org.gnome.desktop.*"]), [false, true, true]);
-        assert_eq!(asked(&["org.gnome.desktop.wm.*"]), [false, false, true]);
+        // Ours is not under anyone's `org.`.
+        assert_eq!(asked(&["org.gnome.*", "org.freedesktop.appearance"]), [true, true, true, false]);
+        for ours in [&["com.rougeos.desktop.keyboard"][..], &["com.rougeos.*"]] {
+            assert_eq!(asked(ours), [false, false, false, true], "{ours:?}");
+        }
+        assert_eq!(asked(&["org.gnome.desktop.*"]), [false, true, true, false]);
+        assert_eq!(asked(&["org.gnome.desktop.wm.*"]), [false, false, true, false]);
         for none in ["org.freedesktop", "org.freedesktop.appearanc", "org.freedesktop.appearance.", "org.freedesktop.appearance.*", "org.free.*", "*.appearance", ".*", " "] {
-            assert_eq!(asked(&[none]), [false; 3], "{none}");
+            assert_eq!(asked(&[none]), [false; 4], "{none}");
         }
     }
 

@@ -161,13 +161,13 @@ const From = tiwi.text`
 
 const Preview = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
   truncate
 `;
 
 const When = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
 `;
 
 const Dot = tiwi.view`
@@ -220,7 +220,7 @@ const Title = tiwi.text`
 
   ${{
     done: {
-      yes: "text-tertiary",
+      yes: "text-secondary",
       no: "text-primary",
     },
   }}
@@ -254,7 +254,7 @@ const DeleteGlyph = tiwi.icon`
 // the glyph and its fill to the field.
 const KindIcon: FC<KindIconProps> = props => {
   const { kind } = props;
-  return kind === "folder" ? <Icon icon={folder} isFilled className="text-accent" /> : <Icon icon={file} className="text-tertiary" />;
+  return kind === "folder" ? <Icon icon={folder} isFilled className="text-accent" /> : <Icon icon={file} className="text-secondary" />;
 };
 
 const TaskList: FC = () => {

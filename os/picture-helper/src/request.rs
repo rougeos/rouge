@@ -45,8 +45,8 @@ impl Request {
                 _ => None,
             };
             match name.as_str() {
-                "--fit" | "--fill" | "--facts" if ask.is_some() => {
-                    return Err("only one of --fit, --fill and --facts".into());
+                "--fit" | "--fill" | "--facts" | "--sizes" if ask.is_some() => {
+                    return Err("only one of --fit, --fill, --facts and --sizes".into());
                 }
                 "--fit" | "--fill" => {
                     let v = value()?;
@@ -58,6 +58,7 @@ impl Request {
                     ask = size.map(|s| s(w, h));
                 }
                 "--facts" => ask = Some(Ask::Facts),
+                "--sizes" => ask = Some(Ask::Sizes),
                 "--page" => r.page = number(name, value()?, i32::MAX as u32)?,
                 "--kinds" => {
                     let of = |n: &str| Kind::from_name(n).ok_or(format!("--kinds: {n:?} is no kind"));
@@ -70,7 +71,10 @@ impl Request {
                 _ => return Err(format!("unknown argument {name:?}")),
             }
         }
-        r.ask = ask.ok_or("one of --fit, --fill and --facts is needed")?;
+        r.ask = ask.ok_or("one of --fit, --fill, --facts and --sizes is needed")?;
+        if r.ask == Ask::Sizes && seen.iter().any(|name| *name == "--page") {
+            return Err("--sizes is for all pages: no --page".into());
+        }
         Ok(r)
     }
 }
@@ -97,6 +101,7 @@ mod tests {
         assert_eq!(r.kinds, Some(vec![Kind::Jpeg, Kind::Pdf]));
         assert!(r.background && !r.in_flatpak);
         assert_eq!(parse("--facts").unwrap().ask, Ask::Facts);
+        assert_eq!(parse("--sizes --background").unwrap().ask, Ask::Sizes);
         assert!(parse("--fit 8192x8192").is_ok());
     }
 
@@ -105,7 +110,7 @@ mod tests {
         for line in [
             "", "--fit", "--fit 10", "--fit 0x5", "--fit 8193x5", "--fit +5x5", "--fit 5x5x5", "--fill 8192x8192",
             "--fit 5x5 --facts", "--facts --facts", "--facts --page 0", "--facts --page 1 --page 2", "--facts --kinds heic",
-            "--facts --kinds", "--facts --max-seconds 1.5", "--facts --verbose", "picture.jpg",
+            "--facts --kinds", "--sizes --facts", "--fit 5x5 --sizes", "--sizes --page 1", "--page 2 --sizes", "--facts --max-seconds 1.5", "--facts --verbose", "picture.jpg",
         ] {
             assert!(parse(line).is_err(), "{line}");
         }

@@ -6,7 +6,7 @@ date: 2026-12-21
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D417, D449]
 refines: [D189]
 specs:
   - specs/25-hardware-lab.md

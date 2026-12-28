@@ -1,6 +1,7 @@
 # Two of the sleep rules (D166, spec 22 section 12.6): what may wake the
 # computer, and a record of each sleep. See files/sleep. And, on x86_64, what
 # one maker's computers need around a sleep (files/hardware/<maker>).
+# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:
@@ -29,6 +30,9 @@ config:
   - install -d "%{install-root}%{unitdir}/sleep.target.wants" "%{install-root}%{unitdir}/multi-user.target.wants"
   - ln -s ../rouge-sleep-record.service "%{install-root}%{unitdir}/sleep.target.wants/rouge-sleep-record.service"
   - ln -s ../rouge-sleep-lost.service "%{install-root}%{unitdir}/multi-user.target.wants/rouge-sleep-lost.service"
+  # /run/rouge/sleep, which the desktop watches: there from the start, never
+  # removed. The record and the idle guard write in it.
+  - install -Dm644 rouge-sleep.conf "%{install-root}%{indep-libdir}/tmpfiles.d/rouge-sleep.conf"
   # Its folder's size limit in the machine area (files/machine-area).
   - install -Dm644 sleep-area.conf "%{install-root}%{indep-libdir}/rouge/area.d/sleep.conf"
   - install -Dm644 81-rouge-wake.rules "%{install-root}%{indep-libdir}/udev/rules.d/81-rouge-wake.rules"

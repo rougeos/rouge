@@ -5,7 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-24T06:13Z
+updated: 2026-12-27T15:11Z
 ---
 
 ## Goal
@@ -81,3 +81,5 @@ Enables VA-API hardware video decode and encode on the Apple Video Decoder (H.26
 - 2026-12-24T03:25Z Stage 1 (avd-fw open-source Cortex-M3 video decoder firmware built from MIT source with build-only arm-none-eabi-gcc.bst cached in VARIANT_TOOLS_KEY) merged on main at ebc2a0dcc (run 51490883944 green). Cleaned up branch, worktree, and branch caches. Next bare-metal M1 boot will verify apple-avd auto-probe with sealed /usr/lib/firmware/apple/avd-fw-v2-t0.bin.
 - 2026-12-24T06:13Z Verified cold-boot on bare-metal M1 from main 1291708fd (run 51519473138):
   - apple-avd auto-probed cleanly from sealed /usr/lib/firmware/apple/avd-fw-v2-t0.bin (0 NVMe extraction) exposing /dev/video16 and /dev/media0.
+- 2026-12-26T15:57Z Stage 2 readiness work in progress: the decoder's driver is made ready for apps.
+- 2026-12-27T15:11Z Noted Asahi Linux 7.4 progress report on MSR (Media Scaler & Rotator, drivers/media/platform/apple/scaler/apple-scaler-drv.c, already live on M1 as apple-scaler): wiring apple-scaler into VA-API Video Processing Pipeline (VPP) as a follow-up stage after T2078 Stage 1 (basic AVD decode) can offload NV12/P010 -> RGB, scaling, and BT.601/BT.709 -> BT.2020/PQ conversion from the GPU when direct scanout is unavailable (cursor/HUD/overlapping windows). Keep apple-scaler separate from the AVD Flatpak udev rule until separately audited.

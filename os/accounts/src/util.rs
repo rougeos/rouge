@@ -2,14 +2,12 @@
 
 use std::fs::OpenOptions;
 use std::io::{Read, Write};
-use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 pub const RUN_DIR: &str = "/run/rouge/accounts";
 /// The service's socket, root-only.
 pub const SOCKET: &str = "/run/rouge/accounts/socket";
-const ASK_DIR: &str = "/run/systemd/ask-password";
 
 pub struct Out {
     pub code: i32,
@@ -27,52 +25,11 @@ impl Out {
 /// inherited), and kill it after `timeout`. Its time counts under its name
 /// (`slow::timed`), so that is one written in the code.
 pub fn run(prog: &'static str, args: &[&str], env: &[(&str, &str)], timeout: Duration) -> Result<Out, String> {
-    run_opts(prog, args, env, timeout, false)
+    crate::slow::timed(prog, || run_now(prog, args, env, timeout))
 }
 
-/// As `run`; with `no_prompt`, the program runs in a mount namespace of its
-/// own, without /home, where the password agents' directory is a read-only,
-/// empty tmpfs, so a request to ask for a password fails at once instead of
-/// waiting for an answer that never comes (homectl asks there after an authentication
-/// error, whatever --no-ask-password says).
-pub fn run_opts(prog: &'static str, args: &[&str], env: &[(&str, &str)], timeout: Duration, no_prompt: bool) -> Result<Out, String> {
-    crate::slow::timed(prog, || run_now(prog, args, env, timeout, no_prompt))
-}
-
-fn run_now(prog: &str, args: &[&str], env: &[(&str, &str)], timeout: Duration, no_prompt: bool) -> Result<Out, String> {
+fn run_now(prog: &str, args: &[&str], env: &[(&str, &str)], timeout: Duration) -> Result<Out, String> {
     let mut cmd = Command::new(program(prog)?);
-    if no_prompt {
-        let _ = std::fs::create_dir_all(ASK_DIR);
-        // SAFETY: only async-signal-safe system calls between fork and exec.
-        unsafe {
-            cmd.pre_exec(|| {
-                if libc::unshare(libc::CLONE_NEWNS) != 0 {
-                    return Err(std::io::Error::last_os_error());
-                }
-                let root = b"/\0";
-                if libc::mount(std::ptr::null(), root.as_ptr().cast(), std::ptr::null(),
-                               libc::MS_REC | libc::MS_PRIVATE, std::ptr::null()) != 0 {
-                    return Err(std::io::Error::last_os_error());
-                }
-                // The new namespace starts with a copy of every mount,
-                // the users' folders included; a copy held here would keep
-                // a folder's file system busy while homed closes it.
-                let home = b"/home\0";
-                if libc::umount2(home.as_ptr().cast(), libc::MNT_DETACH) != 0 {
-                    return Err(std::io::Error::last_os_error());
-                }
-                let src = b"rouge-no-prompt\0";
-                let dir = b"/run/systemd/ask-password\0";
-                let fs = b"tmpfs\0";
-                if libc::mount(src.as_ptr().cast(), dir.as_ptr().cast(), fs.as_ptr().cast(),
-                               libc::MS_RDONLY | libc::MS_NOSUID | libc::MS_NODEV | libc::MS_NOEXEC,
-                               std::ptr::null()) != 0 {
-                    return Err(std::io::Error::last_os_error());
-                }
-                Ok(())
-            });
-        }
-    }
     cmd.args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -132,28 +89,36 @@ pub fn now_ns() -> u128 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0)
 }
 
+/// The most a log takes before it begins anew. It is in memory, and a person's
+/// programs can make the service write to it (ask.rs).
+const LOG_MAX: u64 = 16 << 20;
+
 /// Append one line to a log under RUN_DIR and flush it.
 pub fn log_line(file: &str, line: &str) {
     let path = format!("{RUN_DIR}/{file}");
     crate::slow::timed("writing the log", || {
-        if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(path) {
+        if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(&path) {
             write_line(&mut f, line);
             let _ = f.sync_data();
         }
+        begin_anew(&path, LOG_MAX);
     })
+}
+
+/// A log of `most` bytes or more is set aside as `<path>.old`, in the place of
+/// the one set aside before it.
+fn begin_anew(path: &str, most: u64) {
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    if std::fs::metadata(path).is_ok_and(|m| m.len() >= most) {
+        let _ = std::fs::rename(path, format!("{path}.old"));
+    }
 }
 
 /// `line` and its end in one write, so that two written at once by different
 /// threads never share a line. What cannot be written is lost, and no more.
 pub fn write_line(to: &mut impl Write, line: &str) {
     let _ = to.write_all(format!("{line}\n").as_bytes());
-}
-
-/// Record that the root of `user`'s folder is being opened or closed for
-/// writing. The timestamp is CLOCK_REALTIME in nanoseconds.
-#[cfg(feature = "homed")]
-pub fn window(user: &str, what: &str, op: &str) {
-    log_line("windows.log", &format!("{} {what} {user} {op}", now_ns()));
 }
 
 pub fn valid_name(name: &str) -> bool {
@@ -237,5 +202,20 @@ mod tests {
         let _ = std::fs::remove_file(path);
         assert_eq!(text.lines().count(), 1600);
         assert!(text.lines().all(|l| l == entry));
+    }
+
+    #[test]
+    fn a_log_that_is_full_begins_anew_beside_the_one_before() {
+        let path = std::env::temp_dir().join(format!("rouge-accounts-full-{}", std::process::id())).to_str().unwrap().to_string();
+        let old = format!("{path}.old");
+        for text in ["12345678", "abcdefgh"] {
+            std::fs::write(&path, &text[1..]).unwrap();
+            begin_anew(&path, 8);
+            assert!(std::fs::exists(&path).unwrap(), "not full");
+            std::fs::write(&path, text).unwrap();
+            begin_anew(&path, 8);
+            assert_eq!((std::fs::exists(&path).unwrap(), std::fs::read_to_string(&old).unwrap().as_str()), (false, text));
+        }
+        std::fs::remove_file(old).unwrap();
     }
 }

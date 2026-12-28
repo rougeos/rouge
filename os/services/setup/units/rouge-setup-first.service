@@ -1,0 +1,67 @@
+# The first start's setup of a new computer (task T1757; os/docs/setup.md), on
+# terminal 1 in the sign-in screen's place. Started by the screen rules
+# (rouge-screen), never at boot by itself. It comes on where the sign-in screen
+# does: whoever makes that screen the default makes the setup come with it.
+[Unit]
+Description=First setup of a new computer
+Wants=rouge-setup-suggestions.service
+After=rouge-setup-suggestions.service systemd-user-sessions.service rouge-accounts.service systemd-logind.service getty@tty1.service
+After=rouge-greeter.service
+# Never beside the text login or the sign-in screen on the terminal.
+Conflicts=getty@tty1.service rouge-greeter.service
+# Its progress is kept in the machine area: no area, no setup.
+Requires=rouge-machine-area.service
+After=rouge-machine-area.service
+AssertPathIsMountPoint=/var/lib/rouge/area
+# The sign-in screen's limits, and its way out to the text login.
+StartLimitIntervalSec=300
+StartLimitBurst=8
+OnFailure=rouge-screen@-failed.service
+
+[Service]
+User=rouge-setup
+PAMName=rouge-setup
+TTYPath=/dev/tty1
+StandardInput=null
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=rouge-setup
+# What the setup has been told so far, for after a restart. No password, no key
+# and no network secret goes there. Emptied once there is an account.
+StateDirectory=rouge/area/services/rouge-setup
+StateDirectoryMode=0700
+RuntimeDirectory=rouge-setup
+RuntimeDirectoryMode=0700
+Environment=XDG_SESSION_TYPE=wayland XDG_SESSION_CLASS=greeter XDG_SESSION_DESKTOP=rouge XDG_CURRENT_DESKTOP=Rouge XDG_SEAT=seat0 XDG_VTNR=1
+Environment=XCURSOR_THEME=rouge XCURSOR_SIZE=24
+# Tells the program that it runs on the installed computer and not on the stick.
+Environment=ROUGE_SETUP=computer
+# The progress folder is the program's alone, under a name of its own:
+# STATE_DIRECTORY is where the compositor would keep its record of the windows,
+# which here stays in memory, under HOME.
+UnsetEnvironment=STATE_DIRECTORY
+Environment=ROUGE_SETUP_PROGRESS=/var/lib/rouge/area/services/rouge-setup
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+RestrictSUIDSGID=yes
+# The person's password and recovery key pass through its memory: no dump.
+LimitCORE=0
+SystemCallFilter=~@aio
+SystemCallErrorNumber=EPERM
+
+Type=notify
+NotifyAccess=main
+# Not on a computer that has an account, whatever started this.
+ExecCondition=+/usr/libexec/rouge/setup-state is-new
+# HOME is given here: PAM sets the user record's (/) over Environment=, and
+# nothing can be written there.
+ExecStart=/usr/bin/env HOME=/run/rouge-setup /usr/libexec/rouge-compositor --start open --no-shell-folders --cursor-theme /usr/share/icons/rouge --shell /usr/libexec/rouge-setup/program
+# What is left goes in a unit of its own, which nobody waits for.
+ExecStopPost=-+/usr/bin/systemctl start --no-block rouge-setup-over.service
+Restart=always
+RestartSec=200ms
+RestartSteps=5
+RestartMaxDelaySec=10
+TimeoutStartSec=20
+TimeoutStartFailureMode=kill
+TimeoutStopSec=5

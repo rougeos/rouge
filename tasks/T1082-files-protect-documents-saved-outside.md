@@ -5,9 +5,8 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T02:17Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-27T08:57Z
+blocked: Waiting on the owner’s choice in OS T1910 and an image check in T1071. D545 remains the starting point until the owner answers.
 parent: T659
 ---
 
@@ -23,26 +22,44 @@ Decide what people should be able to recover in Files. Keep the current permissi
 
 ## Choice
 
-Should each app keep a private Home on disk so you can recover documents it saves there?
+Some apps lose documents without a word. What should happen instead?
 
-On the arm64 test image, gedit, KWrite and LibreOffice reported a successful save and lost the file on normal exit. An app using its own dialog can skip the system dialog entirely.
+You asked what "keep a private home" means. That was unclear, so here it is again from the start.
 
-I recommend keeping a private Home. All three documents survived in the trial. All six apps started. Refusing writes made the three apps report errors and prevented GIMP from starting.
+What goes wrong today, seen on our test image:
 
-Excluding documents, GIMP saved 313 KB of settings and the other five apps left only empty folders. This was a short trial. The space used can grow over time.
+- You write a text in gedit (a text editor) and press Save. It shows a folder called "Home", you save there, and it says the file is saved.
+- That "Home" is not yours. An app in a sandbox is not allowed into your real one, so it gets an empty stand-in, and that stand-in is only in memory.
+- You close the app. The stand-in goes away, and your document with it. KWrite and LibreOffice do the same.
 
-Removing just the app would leave those files available. Before deleting app data, Files would warn that it can include documents and let you inspect and copy them out.
+Apps that use our own Save window are not touched by this: that window saves into your real folders. This is about apps that bring a Save window of their own.
 
-Neither option gives an app more access to your own Home.
+The first way: the stand-in is written to the disk.
 
-1. Keep a private Home and let me retrieve its files in Files
-2. Refuse writes even if some apps cannot start
+- It is one more folder in the app's own folder, beside its data, cache and tmp, for example apps/gedit/home. That is all a "private home" is.
+- The document is still there the next time you open the app. You also find it in Files, in that app's folder.
+- If you delete the app with its data, Files first says that there may be documents in it.
+- In the trial all three apps kept their documents. GIMP also kept its settings, which it loses at every close today.
+
+The second way: the app may not write there at all.
+
+- It then says "Could not save the file" and keeps your text open, so you can pick another folder, such as Documents.
+- GIMP no longer starts that way, and probably some other apps too.
+
+In both, the app still sees nothing of your real files.
+
+1. Write it to the disk, in a folder of the app's own, so the document is still there
+2. Do not let the app save there: it shows an error and you pick another folder
 
 Lean: 1
 
+## Answer
+
+- 2026-12-27T02:05Z option 2: Do not let the app save there: it shows an error and you pick another folder; Let's start with the more strict approach, and we'll then do more research to evaluate how many apps actually break and whether we need to relax it to the per-app home approach. Other apps that might benefit of the per-app home are all the apps that try to write to "~/.myapp" type folders. These I would rather they write within their own per-app home than in the real user's home anyway. Can you do some research on the impact of this? That might sway me to do per-app home from the start.
+
 ## Done when
 
-- [ ] Record the owner’s preference in Q529 and coordinate with OS T1071. Account for app removal in T771, retained documents and storage in Settings.
+- [x] Record the owner’s preference in Q529 and coordinate with OS T1071. Account for app removal in T771, retained documents and storage in Settings.
 - [ ] Verify the chosen behavior against the image before claiming that these apps save reliably. Cover normal exit, relaunch and a portal-aware control.
 
 ## Log
@@ -61,3 +78,21 @@ Lean: 1
   - The trial needed a launch workaround for LibreOffice. It did not test x86_64 or the current main image. Asked OS for any existing storage measurement.
 - 2026-12-24T02:17Z reworded: Should each app keep a private Home on disk so you can recover documents it saves there? On the arm64 test image, gedit, KWrite and LibreOffice reported a successful save and lost the file on normal exit. An app using its own dialog can skip the system dialog entirely. I recommend keeping a private Home. All three documents survived in the trial. All six apps started. Refusing writes made the three apps report errors and prevented GIMP from starting. Excluding documents, GIMP saved 313 KB of settings and the other five apps left only empty folders. This was a short trial. The space used can grow over time. Removing just the app would leave those files available. Before deleting app data, Files would warn that it can include documents and let you inspect and copy them out. Neither option gives an app more access to your own Home. (1: Keep a private Home and let me retrieve its files in Files; 2: Refuse writes even if some apps cannot start)
 - 2026-12-24T02:17Z OS supplied the file sizes from the same trial. GIMP retained 312,979 bytes on first launch. Five apps had no file payload beyond the test documents. Empty directory allocation and growth over time were not measured. Updated the existing question with the estimate.
+- 2026-12-26T10:29Z answered: What does "keep a private home" even mean?
+- 2026-12-26T10:29Z asked: Some apps lose documents without a word. What should happen instead? You asked what "keep a private home" means. That was unclear, so here it is again from the start. What goes wrong today, seen on our test image: - You write a text in gedit (a text editor) and press Save. It shows a folder called "Home", you save there, and it says the file is saved. - That "Home" is not yours. An app in a sandbox is not allowed into your real one, so it gets an empty stand-in, and that stand-in is only in memory. - You close the app. The stand-in goes away, and your document with it. KWrite and LibreOffice do the same. Apps that use our own Save window are not touched by this: that window saves into your real folders. This is about apps that bring a Save window of their own. The first way: the stand-in is written to the disk. - It is one more folder in the app's own folder, beside its data, cache and tmp, for example apps/gedit/home. That is all a "private home" is. - The document is still there the next time you open the app. You also find it in Files, in that app's folder. - If you delete the app with its data, Files first says that there may be documents in it. - In the trial all three apps kept their documents. GIMP also kept its settings, which it loses at every close today. The second way: the app may not write there at all. - It then says "Could not save the file" and keeps your text open, so you can pick another folder, such as Documents. - GIMP no longer starts that way, and probably some other apps too. In both, the app still sees nothing of your real files. (1: Write it to the disk, in a folder of the app's own, so the document is still there; 2: Do not let the app save there: it shows an error and you pick another folder)
+- 2026-12-26T10:29Z The OS coordinator asked the question again in plain words, because the owner asked what it meant and the Apps coordinator is away until this afternoon. The choices are the same two, with the same recommendation.
+- 2026-12-27T02:05Z answered: option 2 (Do not let the app save there: it shows an error and you pick another folder); Let's start with the more strict approach, and we'll then do more research to evaluate how many apps actually break and whether we need to relax it to the per-app home approach. Other apps that might benefit of the per-app home are all the apps that try to write to "~/.myapp" type folders. These I would rather they write within their own per-app home than in the real user's home anyway. Can you do some research on the impact of this? That might sway me to do per-app home from the start.
+- 2026-12-27T02:06Z The owner chose option 2 as the starting point and requested evidence on breakage, including apps that write hidden settings folders under Home. OS and Flatpak have the request. I will distinguish an app’s declared paths from observed failures and keep real Home access unchanged.
+- 2026-12-27T02:09Z D545 records refusal as the starting point. Q529 remains under study. OS T1910 compares the three approaches on hosted x86_64. T1909 checks declarations on both platforms. I sent the Apps consequences to OS for one joint report.
+  - Existing app data still survives app-only removal. If a persistent Home is chosen, allow inspection and copying even after removal. Warn before erasing documents and count this storage once under the app, including retained data.
+- 2026-12-27T02:09Z checked: Record the owner’s preference in Q529 and coordinate with OS T1071. Account for app removal in T771, retained documents and storage in Settings.
+- 2026-12-27T02:11Z T1909 found 82 apps asking to write directly under Home to a hidden name beyond .config, .cache, .local and .var, with neither broad writes nor persistence. All four problem cases from T1071 fall outside that subset. OS T1910 is running the broader comparison and owns the joint report.
+- 2026-12-27T02:11Z blocked: Waiting on OS T1910 for comparative trials and T1071 for an image check of the selected behavior. The launcher has not changed.
+- 2026-12-27T02:11Z OS T1910 will compare 150 popular free apps with a separate sample of about 15 from the 82. I supplied the exact list. A failure in that targeted sample should not be counted toward the rate among popular apps.
+- 2026-12-27T05:19Z In OS T1910, naming the person’s Downloads folder had the same effect under all three Home arrangements. Firefox, Chromium and Zen saved there. Brave, LibreWolf and ungoogled-chromium proposed it in Save. Waterfox asked what to do first, so its destination is unknown.
+  - That result concerns the folder mapping alone. The installed image still needs the download and close check in T1958. Keep the other Home trials separate.
+- 2026-12-27T05:22Z I checked the T1910 table. Of 141 comparable popular apps, five stopped with a read-only Home and all five opened with their own Home. One other app asked for a different folder. The 15 targeted apps are a separate sample. These trials cover opening apps, with limited interaction.
+  - OS asked the owner in T1910. If private Homes are chosen, keep documents accessible after app-only removal and include them in the warning for removal with data.
+- 2026-12-27T05:22Z blocked: Waiting on the owner’s choice in OS T1910 and an image check in T1071. D545 remains the starting point until the owner answers.
+- 2026-12-27T08:57Z I checked the tenth OS merge, cea48e6ac. The launcher now tells apps with access to the person’s full user folder where Downloads is. In T1958 a file saved there survived. A browser on the test computer still needs to repeat that save and close.
+  - T1138 lets LibreOffice use the extra name it needs to start. The headless test passed on Linux. Verify a window on the published image. Neither change settles how to handle writes in temporary Home.

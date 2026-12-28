@@ -10,6 +10,12 @@ export interface OpenOptions {
   /** The press to open with, taken earlier with `takePress`. Without it, the one the app is answering
    *  at this call. */
   readonly press?: Press;
+  /** No press of the person's goes with it, whatever they pressed last: what opens comes up behind
+   *  what they are doing. For what the desktop opens by itself. */
+  readonly isWithoutPress?: boolean;
+  /** Of `startApp`, by one that sees that the app runs: an app reached on the bus is asked once more,
+   *  and one that only its command line reaches is not started a second time (`activated`). */
+  readonly isAlreadyRunning?: boolean;
 }
 
 /** One request to the native module, for `count` answers. `send` gives none where the module does not
@@ -32,6 +38,18 @@ export async function ask(
       throw new Error("the native module is older than @rouge-kit/apps; build it again");
     }
     request.press(press);
+  }
+  if (options?.isWithoutPress) {
+    if (!request?.withoutPress) {
+      throw new Error("the native module is older than @rouge-kit/apps; build it again");
+    }
+    request.withoutPress();
+  }
+  if (options?.isAlreadyRunning) {
+    if (!request?.runsAlready) {
+      throw new Error("the native module is older than @rouge-kit/apps; build it again");
+    }
+    request.runsAlready();
   }
   const asked = request && send(host, request);
   if (!asked) {

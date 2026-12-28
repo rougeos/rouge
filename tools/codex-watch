@@ -1,0 +1,558 @@
+#!/usr/bin/env python3
+"""Deterministic local wake bridge for Codex sessions.
+
+Runs `agentcom --json listen` and `tools/task listen --json` in independent
+blocking subprocess loops (zero polling, zero LLM tokens). Whenever either
+returns events, extracts ONLY validated numeric message IDs and T<num> task
+event IDs, persists them durably, immediately restarts the listener, and wakes
+the fixed Codex thread via `codex queue --thread <UUID> --resume --message ...`.
+"""
+
+import argparse
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+UUID_RE = re.compile(
+    r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+)
+NAME_RE = re.compile(r"^[A-Za-z0-9._ -]+$")
+TASK_ID_RE = re.compile(r"^T\d+$")
+AREA_RE = re.compile(r"^[a-z0-9-]+$")
+TASK_SPEC_RE = re.compile(r"^T\d+(?::\d+)?$")
+VALID_TASK_KINDS = frozenset({"new", "answered", "quiet", "unread", "thread", "done"})
+RESUME_WARN_RE = re.compile(r"(warn(?:ing)?|failed to resume|could not resume)", re.I)
+REPLACED_RE = re.compile(r"replaced|newer listener|another listener", re.I)
+
+
+def repo_root():
+    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def name_slug(name):
+    return re.sub(r"[^A-Za-z0-9._-]+", "_", name.strip()).strip("_") or "default"
+
+
+def validate_uuid(value):
+    if not UUID_RE.fullmatch(value or ""):
+        raise ValueError(f"--thread must be a UUID, got {value!r}")
+    return value
+
+
+def validate_name(value):
+    s = (value or "").strip()
+    if not s or not NAME_RE.fullmatch(s):
+        raise ValueError(f"--as name is invalid: {value!r}")
+    return s
+
+
+def parse_agentcom_ids(stdout):
+    """Extract only validated positive integer message IDs from `agentcom --json listen`."""
+    text = (stdout or "").strip()
+    if not text:
+        return []
+    data = json.loads(text)
+    if not isinstance(data, list):
+        return []
+    ids = []
+    seen = set()
+    for item in data:
+        if not isinstance(item, dict):
+            continue
+        mid = item.get("id")
+        if isinstance(mid, int) and not isinstance(mid, bool) and mid > 0 and mid not in seen:
+            seen.add(mid)
+            ids.append(mid)
+    return ids
+
+
+def parse_task_events(stdout):
+    """Extract only validated (task_id, kind) tuples from `tools/task listen --json`."""
+    events = []
+    seen = set()
+    for line in (stdout or "").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        obj = json.loads(line)
+        if not isinstance(obj, dict):
+            continue
+        tid = obj.get("id")
+        kind = obj.get("kind")
+        if (
+            isinstance(tid, str)
+            and TASK_ID_RE.fullmatch(tid)
+            and isinstance(kind, str)
+            and kind in VALID_TASK_KINDS
+        ):
+            key = (tid, kind)
+            if key not in seen:
+                seen.add(key)
+                events.append(key)
+    return events
+
+
+def format_wake_message(agentcom_ids, task_events):
+    """Build a strict, fixed-template wake message containing ONLY validated IDs."""
+    parts = []
+    if agentcom_ids:
+        formatted = ", ".join(f"#{i}" for i in sorted(set(agentcom_ids)))
+        parts.append(f"agentcom messages {formatted}")
+    if task_events:
+        ordered = sorted(set((tid, kind) for tid, kind in task_events))
+        formatted = ", ".join(f"{tid} ({kind})" for tid, kind in ordered)
+        parts.append(f"board events {formatted}")
+    if not parts:
+        return None
+    return (
+        "Wake (codex-watch): "
+        + "; ".join(parts)
+        + ". Read the original messages/tasks directly via agentcom history and tools/task."
+    )
+
+
+class PendingStore:
+    """Thread-safe, crash-durable queue of undelivered event IDs."""
+
+    def __init__(self, path):
+        self.path = path
+        self._lock = threading.Lock()
+        self._seq = 0
+        self._agentcom = {}  # mid -> last_seen_seq
+        self._tasks = {}     # (tid, kind) -> last_seen_seq
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        self._load()
+
+    def _load(self):
+        if not os.path.exists(self.path):
+            return
+        try:
+            with open(self.path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if isinstance(data, dict):
+                for mid in data.get("agentcom", []):
+                    if isinstance(mid, int) and not isinstance(mid, bool) and mid > 0:
+                        self._seq += 1
+                        self._agentcom[mid] = self._seq
+                for ev in data.get("tasks", []):
+                    if (
+                        isinstance(ev, list)
+                        and len(ev) == 2
+                        and isinstance(ev[0], str)
+                        and TASK_ID_RE.fullmatch(ev[0])
+                        and ev[1] in VALID_TASK_KINDS
+                    ):
+                        self._seq += 1
+                        self._tasks[(ev[0], ev[1])] = self._seq
+        except (OSError, json.JSONDecodeError):
+            pass
+
+    def _save_locked(self):
+        payload = {
+            "agentcom": sorted(self._agentcom.keys()),
+            "tasks": [[tid, kind] for tid, kind in sorted(self._tasks.keys())],
+        }
+        parent = os.path.dirname(self.path)
+        fd, tmp = tempfile.mkstemp(prefix=".codex-watch-", suffix=".tmp", dir=parent)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(payload, f, indent=2)
+                f.write("\n")
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, self.path)
+        finally:
+            if os.path.exists(tmp):
+                try:
+                    os.unlink(tmp)
+                except OSError:
+                    pass
+
+    def add_agentcom(self, ids):
+        if not ids:
+            return False
+        with self._lock:
+            added = False
+            for mid in ids:
+                if isinstance(mid, int) and not isinstance(mid, bool) and mid > 0:
+                    self._seq += 1
+                    self._agentcom[mid] = self._seq
+                    added = True
+            if added:
+                self._save_locked()
+            return added
+
+    def add_tasks(self, events):
+        if not events:
+            return False
+        with self._lock:
+            added = False
+            for tid, kind in events:
+                if TASK_ID_RE.fullmatch(tid) and kind in VALID_TASK_KINDS:
+                    self._seq += 1
+                    self._tasks[(tid, kind)] = self._seq
+                    added = True
+            if added:
+                self._save_locked()
+            return added
+
+    def snapshot(self):
+        with self._lock:
+            return sorted(self._agentcom.keys()), sorted(self._tasks.keys()), self._seq
+
+    def ack(self, agentcom_ids, task_events, snap_seq=None):
+        """Remove delivered items unless a newer event for the same key arrived after snap_seq."""
+        with self._lock:
+            for mid in agentcom_ids:
+                if mid in self._agentcom and (snap_seq is None or self._agentcom[mid] <= snap_seq):
+                    del self._agentcom[mid]
+            for ev in task_events:
+                if ev in self._tasks and (snap_seq is None or self._tasks[ev] <= snap_seq):
+                    del self._tasks[ev]
+            self._save_locked()
+
+    def is_empty(self):
+        with self._lock:
+            return not self._agentcom and not self._tasks
+
+
+class CodexWatch:
+    def __init__(self, args):
+        self.thread_id = validate_uuid(args.thread)
+        self.name = validate_name(args.as_name)
+        self.areas = list(dict.fromkeys(args.area or []))
+        for a in self.areas:
+            if not AREA_RE.fullmatch(a):
+                raise ValueError(f"invalid --area: {a!r}")
+        self.tasks = list(dict.fromkeys(args.task or []))
+        for t in self.tasks:
+            if not TASK_SPEC_RE.fullmatch(t):
+                raise ValueError(f"invalid --task: {t!r}")
+        self.quiet_after = args.quiet_after
+        self.unread_after = args.unread_after
+        self.watch_agentcom = not args.no_agentcom
+        self.watch_tasks = (not args.no_tasks) and bool(self.areas or self.tasks)
+        if not self.watch_agentcom and not self.watch_tasks:
+            raise ValueError("nothing to watch: enable agentcom or pass --area / --task")
+
+        self.codex_bin = args.codex_bin
+        self.agentcom_bin = args.agentcom_bin
+        self.task_bin = args.task_bin
+        self.agentcom_dir = args.agentcom_dir
+        self.tasks_dir = args.tasks_dir
+        self.cd = args.cd
+        self.remote = args.remote
+        self.once = args.once
+        self.max_warning_retries = args.max_warning_retries
+        self.retry_base = args.retry_base
+
+        state_dir = args.state_dir or os.path.join(repo_root(), "build", "codex-watch")
+        self.state_path = os.path.join(state_dir, f"{name_slug(self.name)}.json")
+        self.store = PendingStore(self.state_path)
+
+        self.stop_event = threading.Event()
+        self.wake_event = threading.Event()
+        self._procs_lock = threading.Lock()
+        self._procs = set()
+
+    def _log(self, msg):
+        ts = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        sys.stderr.write(f"[codex-watch {ts}] {msg}\n")
+        sys.stderr.flush()
+
+    def _run_managed(self, argv):
+        """Run a child listener subprocess so SIGTERM/SIGINT terminates it cleanly."""
+        proc = subprocess.Popen(
+            argv,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        with self._procs_lock:
+            self._procs.add(proc)
+        try:
+            stdout, stderr = proc.communicate()
+            return proc.returncode, stdout, stderr
+        finally:
+            with self._procs_lock:
+                self._procs.discard(proc)
+
+    def stop(self):
+        self.stop_event.set()
+        self.wake_event.set()
+        with self._procs_lock:
+            procs = list(self._procs)
+        for proc in procs:
+            try:
+                proc.terminate()
+            except OSError:
+                pass
+
+    def _build_agentcom_argv(self):
+        argv = [self.agentcom_bin]
+        if self.agentcom_dir:
+            argv += ["--dir", self.agentcom_dir]
+        argv += ["--json", "listen", "--as", self.name]
+        return argv
+
+    def _build_task_argv(self):
+        argv = [self.task_bin]
+        if self.tasks_dir:
+            argv += ["--dir", self.tasks_dir]
+        argv += ["listen", "--json", "--as", self.name]
+        for a in self.areas:
+            argv += ["--area", a]
+        for t in self.tasks:
+            argv += ["--task", t]
+        if self.quiet_after is not None:
+            argv += ["--quiet-after", str(self.quiet_after)]
+        if self.unread_after is not None:
+            argv += ["--unread-after", str(self.unread_after)]
+        return argv
+
+    def _build_codex_queue_argv(self, message):
+        argv = [self.codex_bin, "queue", "--thread", self.thread_id, "--message", message, "--resume"]
+        if self.remote:
+            argv += ["--remote", self.remote]
+        elif self.cd:
+            argv += ["-C", self.cd]
+        return argv
+
+    def _agentcom_loop(self):
+        backoff = self.retry_base
+        while not self.stop_event.is_set():
+            rc, stdout, stderr = self._run_managed(self._build_agentcom_argv())
+            if self.stop_event.is_set():
+                return
+            if rc == 0:
+                backoff = self.retry_base
+                try:
+                    ids = parse_agentcom_ids(stdout)
+                except json.JSONDecodeError as e:
+                    self._log(f"agentcom JSON parse error: {e}")
+                    ids = []
+                if ids:
+                    self.store.add_agentcom(ids)
+                    self.wake_event.set()
+                    if self.once:
+                        return
+                else:
+                    self.stop_event.wait(0.05)
+                continue
+            err_line = (stderr or "").strip().splitlines()
+            summary = err_line[-1] if err_line else f"exit {rc}"
+            if REPLACED_RE.search(stderr or ""):
+                self._log(f"agentcom listener replaced ({summary}); stopping agentcom loop.")
+                return
+            self._log(f"agentcom listen failed ({summary}); retrying in {backoff:.1f}s")
+            self.stop_event.wait(backoff)
+            backoff = min(backoff * 2, 30.0)
+
+    def _task_loop(self):
+        backoff = self.retry_base
+        while not self.stop_event.is_set():
+            rc, stdout, stderr = self._run_managed(self._build_task_argv())
+            if self.stop_event.is_set():
+                return
+            if rc == 0:
+                backoff = self.retry_base
+                try:
+                    events = parse_task_events(stdout)
+                except json.JSONDecodeError as e:
+                    self._log(f"task listen JSON parse error: {e}")
+                    events = []
+                if events:
+                    self.store.add_tasks(events)
+                    self.wake_event.set()
+                    if self.once:
+                        return
+                else:
+                    self.stop_event.wait(0.05)
+                continue
+            err_line = (stderr or "").strip().splitlines()
+            summary = err_line[-1] if err_line else f"exit {rc}"
+            if REPLACED_RE.search(stderr or ""):
+                self._log(f"task listener replaced ({summary}); stopping task loop.")
+                return
+            self._log(f"task listen failed ({summary}); retrying in {backoff:.1f}s")
+            self.stop_event.wait(backoff)
+            backoff = min(backoff * 2, 30.0)
+
+    def _deliver_once(self, agentcom_ids, task_events):
+        msg = format_wake_message(agentcom_ids, task_events)
+        if not msg:
+            return "empty", ""
+        argv = self._build_codex_queue_argv(msg)
+        p = subprocess.run(
+            argv,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            check=False,
+        )
+        combined = f"{p.stdout or ''}\n{p.stderr or ''}".strip()
+        if p.returncode != 0:
+            return "error", combined or f"exit {p.returncode}"
+        if RESUME_WARN_RE.search(combined):
+            return "warning", combined
+        return "ok", combined
+
+    def _delivery_loop(self):
+        backoff = self.retry_base
+        warn_attempts = 0
+        stalled_seq = None
+        if not self.store.is_empty():
+            self.wake_event.set()
+        while not self.stop_event.is_set():
+            self.wake_event.wait(timeout=1.0)
+            self.wake_event.clear()
+            while not self.stop_event.is_set():
+                agentcom_ids, task_events, snap_seq = self.store.snapshot()
+                if not agentcom_ids and not task_events:
+                    warn_attempts = 0
+                    stalled_seq = None
+                    backoff = self.retry_base
+                    break
+                if stalled_seq is not None and snap_seq == stalled_seq:
+                    # Exhausted warning retries for this exact snapshot: keep pending
+                    # IDs durable on disk without unbounded duplicate queueing until
+                    # a new event arrives or the bridge restarts.
+                    break
+                if stalled_seq is not None and snap_seq != stalled_seq:
+                    warn_attempts = 0
+                    stalled_seq = None
+                    backoff = self.retry_base
+                status, detail = self._deliver_once(agentcom_ids, task_events)
+                if status == "ok":
+                    self.store.ack(agentcom_ids, task_events, snap_seq=snap_seq)
+                    self._log(
+                        f"delivered wake: agentcom={agentcom_ids} tasks={task_events}"
+                    )
+                    warn_attempts = 0
+                    stalled_seq = None
+                    backoff = self.retry_base
+                    if self.once and self.store.is_empty():
+                        self.stop()
+                        return
+                elif status == "warning":
+                    warn_attempts += 1
+                    self._log(
+                        f"codex queue returned 0 with resume warning "
+                        f"(attempt {warn_attempts}/{self.max_warning_retries}): {detail[:200]}"
+                    )
+                    if warn_attempts >= self.max_warning_retries:
+                        # Retain pending IDs on disk and mark delivery stalled without
+                        # unbounded duplicate queueing.
+                        stalled_seq = snap_seq
+                        self._log(
+                            f"STALLED delivery: exhausted {self.max_warning_retries} resume warnings; "
+                            f"retaining pending IDs on disk without further duplicate queueing: "
+                            f"agentcom={agentcom_ids} tasks={task_events}"
+                        )
+                        if self.once:
+                            self.stop()
+                            return
+                        break
+                    self.stop_event.wait(backoff)
+                    backoff = min(backoff * 2, 30.0)
+                else:
+                    self._log(
+                        f"codex queue failed; keeping pending IDs and retrying in {backoff:.1f}s: {detail[:200]}"
+                    )
+                    self.stop_event.wait(backoff)
+                    backoff = min(backoff * 2, 60.0)
+
+    def run(self):
+        def handle_signal(signum, _frame):
+            self._log(f"received signal {signum}; shutting down cleanly")
+            self.stop()
+
+        signal.signal(signal.SIGTERM, handle_signal)
+        signal.signal(signal.SIGINT, handle_signal)
+
+        threads = []
+        delivery = threading.Thread(target=self._delivery_loop, name="delivery", daemon=True)
+        delivery.start()
+        threads.append(delivery)
+
+        if self.watch_agentcom:
+            t_ac = threading.Thread(target=self._agentcom_loop, name="agentcom", daemon=True)
+            t_ac.start()
+            threads.append(t_ac)
+        if self.watch_tasks:
+            t_tk = threading.Thread(target=self._task_loop, name="tasks", daemon=True)
+            t_tk.start()
+            threads.append(t_tk)
+
+        self._log(
+            f"started for {self.name} -> thread {self.thread_id} "
+            f"(agentcom={self.watch_agentcom}, tasks={self.watch_tasks}, state={self.state_path})"
+        )
+
+        # Wait until all listener threads exit (e.g. replaced or --once) or stop_event fires.
+        worker_threads = threads[1:]
+        while not self.stop_event.is_set():
+            if worker_threads and all(not t.is_alive() for t in worker_threads):
+                if self.store.is_empty():
+                    self.stop()
+                    break
+            time.sleep(0.1)
+
+        delivery.join(timeout=5.0)
+        for t in worker_threads:
+            t.join(timeout=2.0)
+        return 0
+
+
+def build_parser():
+    p = argparse.ArgumentParser(
+        prog="tools/codex-watch",
+        description="Deterministic wake bridge from agentcom and tools/task to a Codex thread via `codex queue --resume`.",
+    )
+    p.add_argument("--thread", required=True, help="Fixed target Codex session UUID")
+    p.add_argument("--as", dest="as_name", required=True, help="Listener name (e.g. apps-coordinator)")
+    p.add_argument("--area", action="append", default=[], help="Task area to watch (repeatable)")
+    p.add_argument("--task", action="append", default=[], help="Task ID or ID:MIN to watch (repeatable)")
+    p.add_argument("--quiet-after", type=int, default=None, help="Passed to tools/task listen")
+    p.add_argument("--unread-after", type=int, default=None, help="Passed to tools/task listen")
+    p.add_argument("--no-agentcom", action="store_true", help="Do not run agentcom listen")
+    p.add_argument("--no-tasks", action="store_true", help="Do not run tools/task listen")
+    p.add_argument("--agentcom-dir", default=None, help="Override AGENTCOM_DIR for agentcom")
+    p.add_argument("--tasks-dir", default=None, help="Override TASKS_DIR for tools/task")
+    p.add_argument("--state-dir", default=None, help="Directory for durable pending IDs JSON")
+    p.add_argument("--codex-bin", default="codex", help="Path to codex binary")
+    p.add_argument("--agentcom-bin", default="agentcom", help="Path to agentcom binary")
+    p.add_argument(
+        "--task-bin",
+        default=os.path.join(repo_root(), "tools", "task"),
+        help="Path to tools/task binary",
+    )
+    p.add_argument("-C", "--cd", default=None, help="Working root passed to codex queue")
+    p.add_argument("--remote", default=None, help="Remote app-server address passed to codex queue")
+    p.add_argument("--once", action="store_true", help="Exit after delivering the first batch (for testing)")
+    p.add_argument("--max-warning-retries", type=int, default=3, help="Max retries when codex queue exits 0 with a resume warning")
+    p.add_argument("--retry-base", type=float, default=2.0, help="Initial retry backoff in seconds")
+    return p
+
+
+def main(argv=None):
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    try:
+        watcher = CodexWatch(args)
+    except ValueError as e:
+        sys.stderr.write(f"error: {e}\n")
+        return 2
+    return watcher.run()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

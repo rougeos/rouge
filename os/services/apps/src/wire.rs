@@ -51,6 +51,7 @@ pub enum Call {
     List,
     Look { id: String, source: String },
     Access { id: String },
+    About { id: String },
     Refresh { source: String, more: bool },
     Change(Ask),
     Cancel { job: String },
@@ -59,6 +60,10 @@ pub enum Call {
     SetUpdates { on: bool },
     /// The service's own, for `UpdateAll`: no caller can send it.
     Newer,
+    /// The service's own: the ids of all that is installed.
+    Installed,
+    /// The service's own: the languages to fetch besides the session's.
+    Speak { before: Vec<String>, now: Vec<String> },
 }
 
 impl Call {
@@ -207,6 +212,7 @@ fn call(method: &str, frame: &Frame) -> Result<Call, BadCall> {
         "List" => object::<Nothing>(parameters).map(|_| Call::List),
         "Look" => object::<AppOfSource>(parameters).and_then(|p| Ok(Call::Look { id: id(p.id)?, source: source(p.source)? })),
         "Access" => object::<OneApp>(parameters).and_then(|p| Ok(Call::Access { id: id(p.id)? })),
+        "About" => object::<OneApp>(parameters).and_then(|p| Ok(Call::About { id: id(p.id)? })),
         "Refresh" => object::<OneSource>(parameters).and_then(|p| Ok(Call::Refresh { source: source(p.source)?, more: frame.more == Some(true) })),
         "Install" => object::<OneBuild>(parameters).and_then(|p| {
             let commit = if is_commit(&p.commit) { Ok(p.commit) } else { Err(BadCall::Malformed) };
@@ -334,11 +340,25 @@ impl Serialize for App {
     }
 }
 
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct Catalogue {
     pub path: String,
     /// Seconds since 1970.
     pub asked: u64,
+    pub mark: Or<String>,
+    /// The mark of the source that supplied it.
+    pub source_mark: Or<String>,
+}
+
+impl Serialize for Catalogue {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut m = s.serialize_map(None)?;
+        m.serialize_entry("path", &self.path)?;
+        m.serialize_entry("asked", &self.asked)?;
+        or_missing!(m, "mark" => self.mark, "source_mark" => self.source_mark);
+        m.end()
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -350,6 +370,7 @@ pub struct SourceState {
     /// Its default one.
     pub branch: Or<String>,
     pub catalogue: Or<Catalogue>,
+    pub mark: Or<String>,
 }
 
 impl Serialize for SourceState {
@@ -360,7 +381,7 @@ impl Serialize for SourceState {
         m.serialize_entry("title", &self.title)?;
         m.serialize_entry("ours", &self.ours)?;
         m.serialize_entry("state", if self.is_on { "on" } else { "off" })?;
-        or_missing!(m, "branch" => self.branch, "catalogue" => self.catalogue);
+        or_missing!(m, "branch" => self.branch, "catalogue" => self.catalogue, "mark" => self.mark);
         m.end()
     }
 }
@@ -372,6 +393,8 @@ pub struct ListAnswer {
     pub image_apps: &'static str,
     pub shared_disk: Or<u64>,
     pub sources: Vec<SourceState>,
+    pub open_mark: Or<String>,
+    pub sources_mark: Or<String>,
 }
 
 impl Serialize for ListAnswer {
@@ -382,6 +405,7 @@ impl Serialize for ListAnswer {
         m.serialize_entry("image_apps", &self.image_apps)?;
         or_missing!(m, "shared_disk" => self.shared_disk);
         m.serialize_entry("sources", &self.sources)?;
+        or_missing!(m, "open_mark" => self.open_mark, "sources_mark" => self.sources_mark);
         m.end()
     }
 }
@@ -504,6 +528,10 @@ pub struct AccessAnswer {
     pub branch: String,
     pub commit: String,
     pub access: Or<Permissions>,
+    /// The person was not asked about this install yet.
+    pub first_start: Or<bool>,
+    /// The words that the app declares.
+    pub asks: Or<Vec<String>>,
 }
 
 impl Serialize for AccessAnswer {
@@ -515,7 +543,50 @@ impl Serialize for AccessAnswer {
         m.serialize_entry("source", &self.source)?;
         m.serialize_entry("branch", &self.branch)?;
         m.serialize_entry("commit", &self.commit)?;
-        or_missing!(m, "access" => self.access);
+        or_missing!(m, "access" => self.access, "first_start" => self.first_start, "asks" => self.asks);
+        m.end()
+    }
+}
+
+/// Whether it is known who publishes an app.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Maker {
+    Ours,
+    Confirmed,
+    NotConfirmed,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct AboutAnswer {
+    pub id: String,
+    pub name: Or<String>,
+    /// The name is the catalogue's, not the app's own.
+    pub is_listed: bool,
+    pub source: String,
+    /// The source's, if the image has it.
+    pub title: Or<String>,
+    pub maker: Maker,
+    pub publisher: Option<String>,
+    pub running: bool,
+}
+
+impl Serialize for AboutAnswer {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut m = s.serialize_map(None)?;
+        m.serialize_entry("id", &self.id)?;
+        or_missing!(m, "name" => self.name);
+        if self.name.is_ok() {
+            m.serialize_entry("name_from", if self.is_listed { "source" } else { "app" })?;
+        }
+        m.serialize_entry("source", &self.source)?;
+        or_missing!(m, "title" => self.title);
+        m.serialize_entry("maker", &self.maker)?;
+        if let Some(publisher) = &self.publisher {
+            m.serialize_entry("publisher", publisher)?;
+        }
+        m.serialize_entry("running", &self.running)?;
         m.end()
     }
 }
@@ -647,6 +718,8 @@ pub struct WatchAnswer {
     /// The newest first.
     pub jobs: Vec<Job>,
     pub updates: Setting,
+    pub open_mark: Or<String>,
+    pub sources_mark: Or<String>,
 }
 
 impl Serialize for WatchAnswer {
@@ -654,7 +727,7 @@ impl Serialize for WatchAnswer {
         use serde::ser::SerializeMap;
         let mut m = s.serialize_map(None)?;
         m.serialize_entry("jobs", &self.jobs)?;
-        or_missing!(m, "updates" => self.updates.0);
+        or_missing!(m, "updates" => self.updates.0, "open_mark" => self.open_mark, "sources_mark" => self.sources_mark);
         m.end()
     }
 }
@@ -675,11 +748,11 @@ pub fn answer<T: Serialize>(parameters: &T, continues: bool) -> Result<Vec<u8>, 
     match serde_json::to_vec(&Answer { parameters, continues }) {
         Ok(b) if b.len() <= ANSWER_MAX => Ok(b),
         Ok(b) => {
-            eprintln!("rouge-apps: an answer of {} bytes is over the bound", b.len());
+            rouge_peer::log!("rouge-apps: an answer of {} bytes is over the bound", b.len());
             Err(Reason::Failed)
         }
         Err(e) => {
-            eprintln!("rouge-apps: an answer could not be written: {e}");
+            rouge_peer::log!("rouge-apps: an answer could not be written: {e}");
             Err(Reason::Failed)
         }
     }
@@ -787,7 +860,7 @@ mod tests {
 
     #[test]
     fn a_method_it_does_not_have() {
-        for method in ["Newer", "Erase", "list", ""] {
+        for method in ["Newer", "Installed", "Speak", "Erase", "list", ""] {
             assert_eq!(p(&format!(r#"{{"method":"com.rougeos.Apps.{method}"}}"#)), Err(BadCall::NoSuchMethod), "{method}");
         }
     }
@@ -844,15 +917,15 @@ mod tests {
             open: vec![Open { commit: Ok("b".into()), version: Err("not-known"), date: Ok(7), count: 2 }],
             restart: Ok(true),
         };
-        let source = SourceState { name: "flathub".into(), title: "Flathub".into(), ours: false, is_on: true, branch: Err("not-given"), catalogue: Err("never-fetched") };
+        let source = SourceState { name: "flathub".into(), title: "Flathub".into(), ours: false, is_on: true, branch: Err("not-given"), catalogue: Err("never-fetched"), mark: Ok("0c".into()) };
         assert_eq!(
-            text(answer(&ListAnswer { apps: vec![app], image_apps: "known", shared_disk: Ok(7), sources: vec![source] }, false).unwrap()),
+            text(answer(&ListAnswer { apps: vec![app], image_apps: "known", shared_disk: Ok(7), sources: vec![source], open_mark: Ok("0a".into()), sources_mark: Ok("0b".into()) }, false).unwrap()),
             concat!(
                 r#"{"parameters":{"apps":[{"id":"org.example.Editor","name":"Editor","version_missing":"not-given","source":"flathub","commit":"c","#,
                 r#""disk":5,"place":"account","in_image":false,"running":true,"update_missing":"never-asked","date":9,"installation":"1f-2","installed":8,"#,
                 r#""others":[{"branch":"beta","source":"flathub","installation":"1f-3"}],"open":[{"commit":"b","version_missing":"not-known","date":7,"count":2}],"#,
                 r#""restart":true}],"image_apps":"known","shared_disk":7,"#,
-                r#""sources":[{"name":"flathub","title":"Flathub","ours":false,"state":"on","branch_missing":"not-given","catalogue_missing":"never-fetched"}]}}"#
+                r#""sources":[{"name":"flathub","title":"Flathub","ours":false,"state":"on","branch_missing":"not-given","catalogue_missing":"never-fetched","mark":"0c"}],"open_mark":"0a","sources_mark":"0b"}}"#
             )
         );
         let look = LookAnswer {
@@ -880,6 +953,11 @@ mod tests {
         let what = |name: &str| Permission { kind: PermissionKind::Device, name: name.into(), level: None, only_if: vec![] };
         let folder = Permission { kind: PermissionKind::Folder, level: Some("read".into()), only_if: vec!["has-wayland".into()], ..what("~/x") };
         let gets = vec![Given { what: folder, from: From::Image, asked: false }];
+        let about = AboutAnswer { id: "a".into(), name: Ok("A".into()), is_listed: false, source: "s".into(), title: Err("unknown-source"), maker: Maker::NotConfirmed, publisher: None, running: false };
+        assert_eq!(
+            text(answer(&about, false).unwrap()),
+            r#"{"parameters":{"id":"a","name":"A","name_from":"app","source":"s","title_missing":"unknown-source","maker":"not_confirmed","running":false}}"#
+        );
         let access = AccessAnswer {
             id: "a".into(),
             place: Place::Image,
@@ -887,12 +965,14 @@ mod tests {
             branch: "stable".into(),
             commit: "c".into(),
             access: Ok(Permissions { gets, refused: vec![Refused { what: what("all"), part: vec![what("dri")] }] }),
+            first_start: Err("answers-not-readable"),
+            asks: Ok(vec![]),
         };
         assert_eq!(
             text(answer(&access, false).unwrap()),
             concat!(
                 r#"{"parameters":{"id":"a","place":"image","source":"s","branch":"stable","commit":"c","access":{"gets":[{"what":{"kind":"folder","name":"~/x","level":"read","#,
-                r#""only_if":["has-wayland"]},"from":"image","asked":false}],"refused":[{"what":{"kind":"device","name":"all"},"part":[{"kind":"device","name":"dri"}]}]}}}"#
+                r#""only_if":["has-wayland"]},"from":"image","asked":false}],"refused":[{"what":{"kind":"device","name":"all"},"part":[{"kind":"device","name":"dri"}]}]},"first_start_missing":"answers-not-readable","asks":[]}}"#
             )
         );
         assert_eq!(text(answer(&Step::Asking, true).unwrap()), r#"{"parameters":{"step":"asking"},"continues":true}"#);
@@ -903,11 +983,11 @@ mod tests {
         let shared = Job { kind: JobKind::UpdateAll, id: Err("many"), source: None, by: By::Itself, ..job(JobStep::Done { changed: true, restart: false }) };
         let jobs = vec![job(JobStep::Downloading { percent: 41 }), job(JobStep::Failed { error: Reason::NoFramework, too_old: Some(TooOld::App) }), shared];
         assert_eq!(
-            text(answer(&WatchAnswer { jobs, updates: Setting(Ok(Updates::On)) }, true).unwrap()),
+            text(answer(&WatchAnswer { jobs, updates: Setting(Ok(Updates::On)), open_mark: Err("not-known"), sources_mark: Err("not-known") }, true).unwrap()),
             concat!(
                 r#"{"parameters":{"jobs":[{"job":"17","kind":"install","id":"a.b.C","source":"s","by":"person","step":"downloading","percent":41},"#,
                 r#"{"job":"17","kind":"install","id":"a.b.C","source":"s","by":"person","step":"failed","error":"NoFramework","too_old":"app"},"#,
-                r#"{"job":"17","kind":"update_all","id_missing":"many","by":"itself","step":"done","changed":true,"restart":false}],"updates":"on"},"continues":true}"#
+                r#"{"job":"17","kind":"update_all","id_missing":"many","by":"itself","step":"done","changed":true,"restart":false}],"updates":"on","open_mark_missing":"not-known","sources_mark_missing":"not-known"},"continues":true}"#
             )
         );
         assert_eq!(text(answer(&Setting(Err("not-readable")), false).unwrap()), r#"{"parameters":{"updates_missing":"not-readable"}}"#);
@@ -1027,18 +1107,20 @@ mod tests {
             job(Err("many"), None, JobStep::Failed { error: Reason::NoFramework, too_old: Some(TooOld::Framework) }),
         ];
         let setting = |is_given: bool| Setting(if is_given { Ok(Updates::On) } else { Err("not-readable") });
-        let watch = |is_given: bool| WatchAnswer { jobs: vec![], updates: setting(is_given) };
-        let catalogue = || Catalogue { path: "/p".into(), asked: 1 };
+        let mark = |is_given: bool| if is_given { Ok("0a".to_string()) } else { Err("not-known") };
+        let watch = |is_given: bool| WatchAnswer { jobs: vec![], updates: setting(is_given), open_mark: mark(is_given), sources_mark: mark(is_given) };
+        let catalogue = |is_given: bool| Catalogue { path: "/p".into(), asked: 1, mark: mark(is_given), source_mark: mark(is_given) };
         let source = |is_given: bool| SourceState {
             name: "s".into(),
             title: "S".into(),
             ours: true,
             is_on: true,
             branch: if is_given { Ok("stable".into()) } else { Err("not-given") },
-            catalogue: if is_given { Ok(catalogue()) } else { Err("never-fetched") },
+            catalogue: if is_given { Ok(catalogue(true)) } else { Err("never-fetched") },
+            mark: mark(is_given),
         };
         let brought = |partial: bool| Brought { id: "b".into(), branch: "1".into(), download: 1, disk: 1, partial };
-        let list = |is_given: bool| ListAnswer { apps: vec![], image_apps: "known", shared_disk: if is_given { Ok(1) } else { Err("not-measured") }, sources: vec![] };
+        let list = |is_given: bool| ListAnswer { apps: vec![], image_apps: "known", shared_disk: if is_given { Ok(1) } else { Err("not-measured") }, sources: vec![], open_mark: mark(is_given), sources_mark: mark(is_given) };
         let permission = |is_full: bool| Permission {
             kind: PermissionKind::Folder,
             name: "~/x".into(),
@@ -1069,13 +1151,25 @@ mod tests {
             branch: "stable".into(),
             commit: "c".into(),
             access: if is_given { Ok(permissions()) } else { Err("not-readable") },
+            first_start: if is_given { Ok(true) } else { Err("answers-not-readable") },
+            asks: if is_given { Ok(vec!["files".into()]) } else { Err("not-readable") },
+        };
+        let about = |is_given: bool| AboutAnswer {
+            id: "a".into(),
+            name: if is_given { Ok("A".into()) } else { Err("not-given") },
+            is_listed: is_given,
+            source: "s".into(),
+            title: if is_given { Ok("S".into()) } else { Err("unknown-source") },
+            maker: Maker::Confirmed,
+            publisher: is_given.then(|| "a.b".into()),
+            running: true,
         };
         let steps = [Step::Waiting, Step::Asking, Step::Fetching { percent: 1 }, Step::Done { changed: true }];
 
         let mut code: BTreeMap<String, BTreeMap<String, bool>> = BTreeMap::new();
         code.insert("Place".into(), BTreeMap::new());
         code.insert("App".into(), seen(&[json(&app(true)), json(&app(false))]));
-        code.insert("Catalogue".into(), seen(&[json(&catalogue())]));
+        code.insert("Catalogue".into(), seen(&[json(&catalogue(true)), json(&catalogue(false))]));
         code.insert("Source".into(), seen(&[json(&source(true)), json(&source(false))]));
         code.insert("Brought".into(), seen(&[json(&brought(true)), json(&brought(false))]));
         code.insert("Permission".into(), seen(&[json(&permission(true)), json(&permission(false))]));
@@ -1085,6 +1179,7 @@ mod tests {
         code.insert("List>".into(), seen(&[json(&list(true)), json(&list(false))]));
         code.insert("Look>".into(), seen(&[json(&look(true)), json(&look(false))]));
         code.insert("Access>".into(), seen(&[json(&access(true)), json(&access(false))]));
+        code.insert("About>".into(), seen(&[json(&about(true)), json(&about(false))]));
         code.insert("Refresh>".into(), seen(&steps.map(|s| json(&s))));
         code.insert("Other".into(), seen(&[json(&other(true)), json(&other(false))]));
         code.insert("Open".into(), seen(&[json(&open(true)), json(&open(false))]));
@@ -1097,10 +1192,11 @@ mod tests {
             code.insert(method.into(), seen(&[json(&Started { job: "1".into() })]));
         }
         code.insert("Cancel>".into(), seen(&[json(&Empty {})]));
-        let calls: [(&str, &[&str]); 12] = [
+        let calls: [(&str, &[&str]); 13] = [
             ("List", &[]),
             ("Look", &["id", "source"]),
             ("Access", &["id"]),
+            ("About", &["id"]),
             ("Refresh", &["source"]),
             ("Install", &["id", "source", "commit"]),
             ("Update", &["id", "installations?"]),
@@ -1133,6 +1229,7 @@ mod tests {
                 Call::List => "List",
                 Call::Look { .. } => "Look",
                 Call::Access { .. } => "Access",
+                Call::About { .. } => "About",
                 Call::Refresh { .. } => "Refresh",
                 Call::Change(Ask::Install { .. }) => "Install",
                 Call::Change(Ask::Update { .. }) => "Update",
@@ -1142,7 +1239,7 @@ mod tests {
                 Call::Watch { .. } => "Watch",
                 Call::Settings => "Settings",
                 Call::SetUpdates { .. } => "SetUpdates",
-                Call::Change(Ask::Shared) | Call::Newer => "not a caller's",
+                Call::Change(Ask::Shared) | Call::Newer | Call::Installed | Call::Speak { .. } => "not a caller's",
             };
             assert_eq!(name, call);
             for (leave, can_be_left) in parameters {

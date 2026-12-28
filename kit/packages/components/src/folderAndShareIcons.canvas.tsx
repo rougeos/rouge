@@ -96,7 +96,7 @@ const Title = tiwi.text`
 const Note = tiwi.text`
   w-[760px]
   text-xs
-  text-tertiary
+  text-secondary
   whitespace-normal
 `;
 

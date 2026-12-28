@@ -1,0 +1,327 @@
+commit 918b033e02b6bf156fc851e37b7e8370774f4768
+Date:   Sat Dec 26 15:17:09 2026 -0800
+
+    keys: let a program make the logo key its Command key
+    
+    A desktop other than macOS may have a Command key. set_command_is_logo, called before any window or
+    runtime is made, makes the logo key the primary modifier and Control a key of its own, as on macOS:
+    Mods::cmd follows the logo key, KeyPlatform::current is Mac (no longer const), and shortcuts and
+    keycaps are read and written as a Mac's.
+    
+    keys::mac_keys answers every place that asks this about keys; places about the system stay on the
+    target. Such a system has no Option characters, so off macOS Alt with a key types nothing; AltGr is
+    another modifier and types as before.
+
+diff --git a/changelog/unreleased/command-is-logo.md b/changelog/unreleased/command-is-logo.md
+new file mode 100644
+index 000000000..3eac7b20c
+--- /dev/null
++++ b/changelog/unreleased/command-is-logo.md
+@@ -0,0 +1 @@
++- **A program can make the logo key its Command key.** `rune_core::keys::set_command_is_logo`, called before the first window or runtime, is for a desktop that is not macOS and has a Command key: `Mods::cmd` follows the logo key, Control is a key of its own, `KeyPlatform::current` is `Mac` (and no longer a `const fn`), and shortcuts and keycaps are read and written as a Mac's. Such a system has no Option characters, so Alt with a key types nothing there; AltGr types as before.
+diff --git a/crates/rune-core/src/keys.rs b/crates/rune-core/src/keys.rs
+index 6d9d5e1c8..4b200a46e 100644
+--- a/crates/rune-core/src/keys.rs
++++ b/crates/rune-core/src/keys.rs
+@@ -13,6 +13,28 @@ pub const SUPER: u8 = 16;
+ #[doc(hidden)]
+ pub const HYPER: u8 = 32;
+ 
++static COMMAND_IS_LOGO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
++
++/// Makes the logo key this program's Command key, as on macOS: `Mods::cmd` follows it, Control is
++/// a key of its own, and [`KeyPlatform::current`] is `Mac`. For a desktop that is not macOS and
++/// has Command. Call it before the first window or runtime is made; it cannot be taken back.
++pub fn set_command_is_logo() {
++    COMMAND_IS_LOGO.store(true, std::sync::atomic::Ordering::Relaxed);
++}
++
++/// Whether [`set_command_is_logo`] was called.
++#[doc(hidden)]
++pub fn command_is_logo() -> bool {
++    COMMAND_IS_LOGO.load(std::sync::atomic::Ordering::Relaxed)
++}
++
++/// Whether this program's keys are a Mac's: Command is the logo key and Control is a key of its
++/// own. So on macOS and iOS, and after [`set_command_is_logo`].
++#[doc(hidden)]
++pub fn mac_keys() -> bool {
++    cfg!(any(target_os = "macos", target_os = "ios")) || command_is_logo()
++}
++
+ /// The platform whose keyboard conventions a chord resolves and draws with.
+ #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+ pub enum KeyPlatform {
+@@ -28,8 +50,8 @@ pub enum KeyPlatform {
+ impl KeyPlatform {
+     /// The platform this build runs on.
+     #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+-    pub const fn current() -> Self {
+-        if cfg!(any(target_os = "macos", target_os = "ios")) { return Self::Mac; }
++    pub fn current() -> Self {
++        if mac_keys() { return Self::Mac; }
+         if cfg!(target_os = "windows") { return Self::Windows; }
+         Self::Linux
+     }
+@@ -276,7 +298,7 @@ pub fn held(m: Mods, platform: KeyPlatform) -> u8 {
+     let bare = m.cmd && !m.ctrl && !m.logo;
+     let (ctrl, logo) = if bare || cfg!(all(target_arch = "wasm32", target_os = "unknown")) {
+         (m.ctrl, m.logo)
+-    } else if cfg!(any(target_os = "macos", target_os = "ios")) {
++    } else if mac_keys() {
+         (m.ctrl, m.logo || m.cmd)
+     } else {
+         (m.ctrl || m.cmd, m.logo)
+@@ -486,7 +508,8 @@ impl KeyEvent {
+     /// Text typed with Cmd (macOS), Ctrl, or (off macOS) Alt alone held, such as an unclaimed
+     /// Shift-Cmd-Space or Alt+D. It never inserts, matching browsers, AppKit and GTK, but still
+     /// reaches key handlers. Ctrl+Alt is AltGr on Windows and Linux, so text typed with both
+-    /// still inserts there; Option alone types on macOS.
++    /// still inserts there; Option alone types on macOS, and not where Command is the logo key of
++    /// another system ([`set_command_is_logo`]).
+     #[doc(hidden)]
+     pub fn is_command_chord(&self) -> bool {
+         self.is_command_chord_on(KeyPlatform::current())
+@@ -499,7 +522,14 @@ impl KeyEvent {
+         }
+         let h = held(self.mods, platform);
+         // Off macOS a character with the logo key is the desktop's or the app's, never text.
+-        if platform.mac() { h & (PRIMARY | CTRL) != 0 } else { h & SUPER != 0 || (h & PRIMARY != 0) ^ (h & ALT != 0) }
++        if platform.mac() {
++            // macOS's layouts give Option characters of its own. Where Command is the logo key of
++            // another system there are none: Alt with a key is no text. AltGr is not Alt.
++            let alt_is_bare = command_is_logo() && !cfg!(any(target_os = "macos", target_os = "ios"));
++            h & (PRIMARY | CTRL) != 0 || (alt_is_bare && h & ALT != 0)
++        } else {
++            h & SUPER != 0 || (h & PRIMARY != 0) ^ (h & ALT != 0)
++        }
+     }
+ 
+     /// The standard edit command this is (paste, copy, cut, select all, undo, redo, format):
+diff --git a/crates/rune-el/src/input/key_table.rs b/crates/rune-el/src/input/key_table.rs
+index 6e91caf71..f98eec058 100644
+--- a/crates/rune-el/src/input/key_table.rs
++++ b/crates/rune-el/src/input/key_table.rs
+@@ -151,10 +151,10 @@ impl NamedKeySpec {
+ 
+ /// Builds `Mods` from raw platform modifier keys: `cmd` follows Super on macOS, Ctrl on
+ /// Windows/Linux, and either Super or Ctrl on `wasm32`.
+-#[doc(hidden)] pub const fn mods_from_keys(shift: bool, ctrl: bool, alt: bool, logo: bool) -> Mods {
++#[doc(hidden)] pub fn mods_from_keys(shift: bool, ctrl: bool, alt: bool, logo: bool) -> Mods {
+     let cmd = if cfg!(target_arch = "wasm32") {
+         logo || ctrl
+-    } else if cfg!(any(target_os = "macos", target_os = "ios")) {
++    } else if rune_core::keys::mac_keys() {
+         logo
+     } else {
+         ctrl
+@@ -179,8 +179,8 @@ impl NamedKeySpec {
+ ///   (or `Key::Command`) will not see `cmd` set and `ctrl: true` will not match `mod+...` on
+ ///   macOS/iOS. Use `ctrl: true` only for bindings that explicitly require physical Control.
+ #[cfg(any(feature = "tooling", feature = "devtools", all(debug_assertions, feature = "json"), any(test, feature = "test-helpers")))]
+-#[doc(hidden)] pub const fn mods_from_script(shift: bool, ctrl: bool, alt: bool, logo: bool, cmd: bool) -> Mods {
+-    let mac = cfg!(any(target_os = "macos", target_os = "ios"));
++#[doc(hidden)] pub fn mods_from_script(shift: bool, ctrl: bool, alt: bool, logo: bool, cmd: bool) -> Mods {
++    let mac = rune_core::keys::mac_keys();
+     Mods { shift, cmd, alt, ctrl: ctrl || (cmd && !mac), logo: logo || (cmd && mac) }
+ }
+ 
+@@ -211,7 +211,7 @@ impl NamedKeySpec {
+ }
+ 
+ fn held_mod_specs(m: Mods) -> impl Iterator<Item = &'static ModSpec> {
+-    let mac = cfg!(any(target_os = "macos", target_os = "ios"));
++    let mac = rune_core::keys::mac_keys();
+     [
+         (m.ctrl || (!mac && m.cmd), ChordMod::Ctrl),
+         (m.alt, ChordMod::Alt),
+@@ -246,7 +246,7 @@ fn key_word(word: &str) -> String {
+ 
+ /// Keycaps for held modifiers (`rune::modifier_keycaps`): glyphs on macOS, localized words elsewhere.
+ #[doc(hidden)] pub fn modifier_keycaps(m: Mods) -> Vec<String> {
+-    let mac = cfg!(any(target_os = "macos", target_os = "ios"));
++    let mac = rune_core::keys::mac_keys();
+     held_mod_specs(m).map(|s| if mac { s.glyph.to_owned() } else { key_word(s.word) }).collect()
+ }
+ 
+@@ -434,7 +434,7 @@ fn named_by_alias(alias: &str) -> Option<&'static NamedKeySpec> {
+     if name == "space" { return Some(key_word("Space")); }
+     if let Some(n) = parse_function_key(name, 'f') { return Some(key_word(&format!("F{n}"))); }
+     let spec = named_by_alias(name)?;
+-    Some(key_word(if cfg!(any(target_os = "macos", target_os = "ios")) { spec.mac_label } else { spec.shortcut_pc_label }))
++    Some(key_word(if rune_core::keys::mac_keys() { spec.mac_label } else { spec.shortcut_pc_label }))
+ }
+ 
+ /// Compact cap glyph for a named `Key` in the `--keys` overlay.
+diff --git a/crates/rune-el/src/shortcuts/keys.rs b/crates/rune-el/src/shortcuts/keys.rs
+index 750c25f63..139452fa7 100644
+--- a/crates/rune-el/src/shortcuts/keys.rs
++++ b/crates/rune-el/src/shortcuts/keys.rs
+@@ -29,10 +29,11 @@ impl Shortcut {
+     pub fn from_physical_key(key: PhysicalKeyCode, mods: crate::Mods) -> Result<Self, ShortcutError> {
+         name(key).ok_or_else(|| ShortcutError::InvalidAccelerator(format!("{key:?}")))?;
+         let mut bits = 0;
+-        if mods.ctrl || (!cfg!(any(target_os = "macos", target_os = "ios")) && mods.cmd) { bits |= CTRL; }
++        let mac = rune_core::keys::mac_keys();
++        if mods.ctrl || (!mac && mods.cmd) { bits |= CTRL; }
+         if mods.alt { bits |= ALT; }
+         if mods.shift { bits |= SHIFT; }
+-        if mods.logo || (cfg!(any(target_os = "macos", target_os = "ios")) && mods.cmd) { bits |= SUPER; }
++        if mods.logo || (mac && mods.cmd) { bits |= SUPER; }
+         Ok(Self { key, mods: bits })
+     }
+ 
+@@ -58,13 +59,13 @@ impl Shortcut {
+     #[cold]
+     #[inline(never)]
+     fn needs_modifier(&self) -> ShortcutError {
+-        let names = if cfg!(any(target_os = "macos", target_os = "ios")) { "⌘, ⌃ or ⌥" } else { "Ctrl, Alt or Super" };
++        let names = if rune_core::keys::mac_keys() { "⌘, ⌃ or ⌥" } else { "Ctrl, Alt or Super" };
+         ShortcutError::InvalidAccelerator(format!("{self} needs {names}"))
+     }
+ 
+     pub fn modifiers(&self) -> crate::Mods {
+         crate::Mods { ctrl: self.mods & CTRL != 0, alt: self.mods & ALT != 0, shift: self.mods & SHIFT != 0,
+-            logo: self.mods & SUPER != 0, cmd: self.mods & if cfg!(any(target_os = "macos", target_os = "ios")) { SUPER } else { CTRL } != 0 }
++            logo: self.mods & SUPER != 0, cmd: self.mods & if rune_core::keys::mac_keys() { SUPER } else { CTRL } != 0 }
+     }
+ 
+     #[doc(hidden)] pub fn key_name(&self) -> &'static str { name(self.key).expect("validated physical shortcut key") }
+@@ -74,7 +75,7 @@ impl Shortcut {
+     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+     #[doc(hidden)] pub fn matches_key(&self, ev: &crate::KeyEvent) -> bool {
+         let (want, m) = (self.modifiers(), ev.mods);
+-        let logo = cfg!(any(target_os = "macos", target_os = "ios")) || want.logo == m.logo;
++        let logo = rune_core::keys::mac_keys() || want.logo == m.logo;
+         if want.shift != m.shift || want.alt != m.alt || want.cmd != m.cmd || want.ctrl != m.ctrl || !logo { return false; }
+         let name = self.key_name();
+         match &ev.key {
+@@ -114,7 +115,7 @@ impl Shortcut {
+     /// (`"Ctrl+Shift+S"`).
+     pub fn menu_display(&self) -> String {
+         self.menu_keycaps()
+-            .join(if cfg!(any(target_os = "macos", target_os = "ios")) { "" } else { "+" })
++            .join(if rune_core::keys::mac_keys() { "" } else { "+" })
+     }
+ 
+     /// Converts this shortcut to a [`Chord`](crate::Chord) for in-window key matching.
+diff --git a/crates/rune-headless/src/lib.rs b/crates/rune-headless/src/lib.rs
+index cfbca273b..86f2b8524 100644
+--- a/crates/rune-headless/src/lib.rs
++++ b/crates/rune-headless/src/lib.rs
+@@ -670,7 +670,7 @@ pub fn nonblank(s: impl Into<String>) -> Option<String> {
+ pub fn format_shortcut(s: &str) -> String {
+     let s = s.trim();
+     if let Ok(sc) = s.parse::<rune::Shortcut>() {
+-        sc.menu_keycaps().join(if cfg!(target_os = "macos") { "" } else { "+" })
++        sc.menu_keycaps().join(if rune::mac_keys() { "" } else { "+" })
+     } else {
+         s.to_owned()
+     }
+diff --git a/crates/rune-headless/src/shortcut.rs b/crates/rune-headless/src/shortcut.rs
+index d602930a8..b6057bd05 100644
+--- a/crates/rune-headless/src/shortcut.rs
++++ b/crates/rune-headless/src/shortcut.rs
+@@ -358,7 +358,7 @@ pub fn shortcut_error_message(error: &ShortcutError, shortcut: Option<&Shortcut>
+             "The shortcut couldn't be cleared.".into()
+         };
+     };
+-    let apple = cfg!(any(target_os = "macos", target_os = "ios"));
++    let apple = rune::mac_keys();
+     let chord = shortcut.keycaps().join(if apple { "" } else { "+" });
+     match error {
+         ShortcutError::InvalidAccelerator(_) if shortcut.require_modifier().is_err() => {
+diff --git a/crates/rune-kit-core/src/overlays/menu/access_key.rs b/crates/rune-kit-core/src/overlays/menu/access_key.rs
+index fa4e4670d..b6fbc9105 100644
+--- a/crates/rune-kit-core/src/overlays/menu/access_key.rs
++++ b/crates/rune-kit-core/src/overlays/menu/access_key.rs
+@@ -76,8 +76,8 @@ pub(super) struct MnemonicTarget {
+ 
+ /// Platform default for [`super::Menubar`] Alt / F10 / `Alt+<key>` activation: on for Windows,
+ /// Linux, and web; off for macOS, iOS, and Android.
+-pub(super) const fn default_alt_activation() -> bool {
+-    !cfg!(any(target_os = "macos", target_os = "ios", target_os = "android"))
++pub(super) fn default_alt_activation() -> bool {
++    !(rune_core::keys::mac_keys() || cfg!(target_os = "android"))
+ }
+ 
+ /// Normalizes an explicit menu access key, rejecting control characters, whitespace, and `&`.
+diff --git a/crates/rune-kit-core/src/overlays/popup_menu.rs b/crates/rune-kit-core/src/overlays/popup_menu.rs
+index 874baa711..5357dd879 100644
+--- a/crates/rune-kit-core/src/overlays/popup_menu.rs
++++ b/crates/rune-kit-core/src/overlays/popup_menu.rs
+@@ -51,7 +51,7 @@ fn map_entries<S: 'static>(
+                     row = row.checked(true);
+                 }
+                 if let Some(shortcut) = item.key_equivalent_shortcut() {
+-                    row = row.shortcut(shortcut.menu_keycaps().join(if cfg!(target_os = "macos") { "" } else { "+" }));
++                    row = row.shortcut(shortcut.menu_keycaps().join(if rune_core::keys::mac_keys() { "" } else { "+" }));
+                 }
+                 if let Some(badge) = item.badge_text() {
+                     row = row.badge(badge);
+diff --git a/crates/rune-kit-core/src/shell/pane.rs b/crates/rune-kit-core/src/shell/pane.rs
+index 17655d362..26f35f81f 100644
+--- a/crates/rune-kit-core/src/shell/pane.rs
++++ b/crates/rune-kit-core/src/shell/pane.rs
+@@ -588,8 +588,8 @@ impl Default for SidebarPeek {
+ /// and toggle the sidebar's [`PaneState`] when it matches.
+ pub fn is_sidebar_toggle(ev: &KeyEvent) -> bool {
+     let m = ev.mods;
+-    let shift_b = ev.is_command('b') && m.shift && !m.alt && !(cfg!(target_os = "macos") && m.ctrl);
+-    let ctrl_s = cfg!(target_os = "macos") && ev.is_command('s') && m.ctrl && !m.shift && !m.alt;
++    let shift_b = ev.is_command('b') && m.shift && !m.alt && !(rune_core::keys::mac_keys() && m.ctrl);
++    let ctrl_s = rune_core::keys::mac_keys() && ev.is_command('s') && m.ctrl && !m.shift && !m.alt;
+     shift_b || ctrl_s
+ }
+ 
+diff --git a/crates/rune-kit-core/src/shell/split.rs b/crates/rune-kit-core/src/shell/split.rs
+index 99a2899bd..0d88a4b49 100644
+--- a/crates/rune-kit-core/src/shell/split.rs
++++ b/crates/rune-kit-core/src/shell/split.rs
+@@ -61,7 +61,9 @@ pub struct SidebarToggle {
+     hide_label: Option<&'static str>,
+ }
+ 
+-const DEFAULT_TOGGLE_SHORTCUT: &str = if cfg!(target_os = "macos") { "⇧⌘B" } else { "Ctrl+Shift+B" };
++fn default_toggle_shortcut() -> &'static str {
++    if rune_core::keys::mac_keys() { "⇧⌘B" } else { "Ctrl+Shift+B" }
++}
+ const DEFAULT_SHOW_SIDEBAR: &str = "Show sidebar";
+ const DEFAULT_HIDE_SIDEBAR: &str = "Hide sidebar";
+ const DEFAULT_FRAME_INSET: f32 = 8.0;
+@@ -77,7 +79,7 @@ impl SidebarToggle {
+             gap: 8.0,
+             in_header: false,
+             unread: false,
+-            shortcut: Some(DEFAULT_TOGGLE_SHORTCUT),
++            shortcut: Some(default_toggle_shortcut()),
+             show_label: None,
+             hide_label: None,
+         }
+diff --git a/crates/rune-runtime/src/runtime/input/modifier_keys.rs b/crates/rune-runtime/src/runtime/input/modifier_keys.rs
+index e3f8d55b9..17007f62d 100644
+--- a/crates/rune-runtime/src/runtime/input/modifier_keys.rs
++++ b/crates/rune-runtime/src/runtime/input/modifier_keys.rs
+@@ -161,7 +161,7 @@ fn active(mods: Mods, m: Modifier) -> bool {
+ /// `mods` with `m`'s modifier set to `on`, including `cmd` (Command on macOS, Ctrl elsewhere).
+ fn with(mut mods: Mods, m: Modifier, on: bool) -> Mods {
+     use Modifier::*;
+-    let mac = cfg!(any(target_os = "macos", target_os = "ios"));
++    let mac = rune_core::keys::mac_keys();
+     match m {
+         ShiftLeft | ShiftRight => mods.shift = on,
+         ControlLeft | ControlRight => {
+diff --git a/crates/rune/src/lib.rs b/crates/rune/src/lib.rs
+index 1481c3470..5467867ef 100644
+--- a/crates/rune/src/lib.rs
++++ b/crates/rune/src/lib.rs
+@@ -574,6 +574,9 @@ pub use input::canvas_input::{
+     GesturePhase, MagnifyEvent, PointerButton, RotateEvent, TouchEvent, WheelEvent,
+ };
+ #[cfg(feature = "full-runtime")]
++#[doc(hidden)]
++pub use rune_core::keys::mac_keys;
++#[cfg(feature = "full-runtime")]
+ pub use input::chord::{Chord, ChordError, ChordKey, ChordMod, KeyPlatform, Keybind};
+ #[cfg(feature = "full-runtime")]
+ pub use input::key_table::{dom_code, dom_key, key_from_dom, physical_key_from_dom};

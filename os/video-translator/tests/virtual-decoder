@@ -1,0 +1,169 @@
+#!/bin/bash
+# Plays generated films through the translator and the kernel's virtual decoder (visl), which
+# decodes nothing but traces every control it gets. Each film must play whole and without an
+# error, and the controls must mean what GStreamer's own elements for stateless decoders send for
+# the same film (tests/compare-traces). Then mpv plays one.
+#
+# It shows the way through and the parameters. Whether a picture is right, only a decoder can show.
+#
+# For a machine that is thrown away afterwards (tests/on-visl).
+# Usage: tests/virtual-decoder FORMAT FOLDER_FOR_RESULTS (FORMAT: a file in tests/formats).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+format=$1
+out=$2
+. "tests/formats/$format"
+mkdir -p "$out"
+pictures=50
+features="by-picture by-slice few-places silent record offset-as-read"
+. tests/on-visl
+tests/needs "$drivers/translator_drv_video.so" 2.33
+tests/loads "$drivers/translator_drv_video.so"
+
+film() { # NAME SIZE ENCODER ARGUMENTS...
+    local name=$1 size=$2
+    shift 2
+    ffmpeg -v error -y -f lavfi -i "testsrc2=size=$size:rate=25" -frames:v $pictures -c:v "$@" \
+        "$out/$name.$suffix"
+}
+
+echo "== films"
+films
+
+echo "== what the driver offers"
+timeout -k 5 20 vainfo --display drm --device "$card" >"$out/vainfo.log" 2>&1 || true
+grep 'version\|VAProfile\|video-translator: [^rp]' "$out/vainfo.log" || true
+judge "$offered is offered" grep -q "$offered .*VAEntrypointVLD" "$out/vainfo.log"
+[ -z "$refused" ] || judge "$refused is not" eval '! grep -q "$refused .*VAEntrypointVLD" "$out/vainfo.log"'
+
+hardware=(-hwaccel vaapi -hwaccel_device "$card")
+kept=(-hwaccel_output_format vaapi)
+for path in "$out"/*."$suffix"; do
+    name=$(basename "$path" ".$suffix")
+    [ "$name" != "$beyond" ] || continue
+    echo "== $name"
+    open=open_$name
+    export OPEN_FIELD=${!open:-}
+    judge "FFmpeg plays it, picture by picture" played "$name-ours" \
+        env LIBVA_DRIVERS_PATH="$drivers/by-picture" \
+        ffmpeg -v verbose "${hardware[@]}" "${kept[@]}" -i "$path" -f null -
+    said "$name-ours" 'frames decoded\|video-translator: [^rp]'
+    judge "all of it, without an error" \
+        grep -q "$pictures frames decoded; 0 decode errors" "$out/$name-ours.log"
+    judge "GStreamer plays it" played "$name-theirs" \
+        gst-launch-1.0 --no-fault -q filesrc location="$path" ! "$parser" ! "$element" ! fakesink
+    said "$name-theirs" 'error'
+    judge "the controls mean the same, for each picture's first slice" \
+        tests/compare-traces "$format" "$out/$name-ours.trace" "$out/$name-theirs.trace" first
+    # Again and again: the film's end, with slices still on their way, once stopped the kernel.
+    for round in 1 2 3 4; do
+        judge "FFmpeg plays it slice by slice" played "$name-slices-$round" \
+            env LIBVA_DRIVERS_PATH="$drivers/by-slice" \
+            ffmpeg -v verbose "${hardware[@]}" "${kept[@]}" -i "$path" -f null -
+        judge "all of it, without an error" \
+            grep -q "$pictures frames decoded; 0 decode errors" "$out/$name-slices-$round.log"
+        judge "the controls mean the same, for all slices" \
+            tests/compare-traces "$format" "$out/$name-slices-$round.trace" "$out/$name-theirs.trace"
+    done
+    if [ -n "$OPEN_FIELD" ]; then
+        judge "FFmpeg plays it, with $OPEN_FIELD read as GStreamer does" played "$name-other" \
+            env LIBVA_DRIVERS_PATH="$drivers/offset-as-read" \
+            ffmpeg -v verbose "${hardware[@]}" "${kept[@]}" -i "$path" -f null -
+        judge "then nothing differs" env OPEN_FIELD= \
+            tests/compare-traces "$format" "$out/$name-other.trace" "$out/$name-theirs.trace" first
+    fi
+done
+if [ -n "$beyond" ]; then
+    echo "== $beyond: refused at the opening, so the processor plays it"
+    judge "FFmpeg plays it" played "$beyond" \
+        ffmpeg -v verbose "${hardware[@]}" -i "$out/$beyond.$suffix" -f null -
+    said "$beyond" 'frames decoded\|hwaccel\|video-translator: [^rp]'
+    judge "all of it, without an error" \
+        grep -q "$pictures frames decoded; 0 decode errors" "$out/$beyond.log"
+    judge "nothing by the decoder" test "$(given "$beyond")" = 0
+fi
+
+echo "== a slow decoder, and as few places for pictures as can do"
+# Several pictures are always under way, and what they read must stay in its place until they are done.
+slowly() { # MILLISECONDS for each picture
+    sudo modprobe -r visl
+    sudo modprobe visl visl_transtime_ms="$1"
+    sudo udevadm settle
+    sudo chmod a+rw /dev/video* /dev/media*
+}
+slowly 30
+for path in "$out"/*."$suffix"; do
+    name=$(basename "$path" ".$suffix")
+    [ "$name" != "$beyond" ] || continue
+    judge "FFmpeg plays $name" played "$name-few" env LIBVA_DRIVERS_PATH="$drivers/few-places" \
+        ffmpeg -v verbose "${hardware[@]}" "${kept[@]}" -i "$path" -f null -
+    judge "all of it, without an error" \
+        grep -q "$pictures frames decoded; 0 decode errors" "$out/$name-few.log"
+done
+slowly 0
+
+echo "== a decoder that stops answering, and whose closing never ends"
+# Two films in one player. The first one's decoder is silent from its tenth picture on.
+SECONDS=0
+played silent env LIBVA_DRIVERS_PATH="$drivers/silent" ffmpeg -v verbose \
+    "${hardware[@]}" "${kept[@]}" -i "$out/plain.$suffix" "${hardware[@]}" "${kept[@]}" -i "$out/simple.$suffix" \
+    -map 0 -f null - -map 1 -f null - || true
+took=$SECONDS
+said silent 'frames decoded\|video-translator: [^rp]'
+judge "it is noticed" grep -q 'left to itself' "$out/silent.log"
+judge "the player ends by itself, after $took seconds" test $took -lt 20
+# FFmpeg's last lines tell the films apart: "Input stream #1:0 (video): ... 50 frames decoded; ...".
+judge "the other film is whole" \
+    grep -q "Input stream #1:0.* $pictures frames decoded; 0 decode errors" "$out/silent.log"
+
+echo "== mpv"
+judge "mpv plays it" played mpv mpv --no-config --hwdec=vaapi-copy --vaapi-device="$card" --vo=null --ao=null \
+    --untimed "$out/plain.$suffix"
+said mpv 'hardware\|error\|fail\|video-translator: [^rp]'
+judge "all of it by the decoder" test "$(given mpv)" = $pictures
+
+echo "== a recording"
+mkdir -p "$out/recordings"
+judge "FFmpeg plays a film that is written down" played recorded env LIBVA_DRIVERS_PATH="$drivers/record" \
+    VIDEO_TRANSLATOR_RECORD="$out/recordings" \
+    ffmpeg -v verbose "${hardware[@]}" "${kept[@]}" -i "$out/tools.$suffix" -f null -
+judge "it is translated again without a decoder" \
+    env RECORDINGS="$out/recordings" cargo test --locked --test replay -- --ignored --nocapture
+
+echo "== the folder for a real decoder"
+# The virtual one draws a pattern of its own, so the folder's script must find every picture wrong.
+tests/pack "$drivers/translator_drv_video.so" "$out/pack" visl "$format" >/dev/null
+# A camera stands beside the decoder here: the kernel's virtual one. The script must open the
+# decoder's two files and no other, though it could.
+wanted=$(for it in /dev/video* /dev/media*; do echo "$it"; done)
+sudo modprobe vivid
+sudo udevadm settle
+sudo chmod a+rw /dev/video* /dev/media*
+echo "with the camera: $(echo /dev/video* /dev/media*)"
+judge "a camera is there" test "$(echo /dev/video* | wc -w)" -gt 1
+opened() { grep -o '"/dev/\(video\|media\|v4l\)[^"]*"' "$1" | tr -d '"' | sort -u; }
+# KILL=1: this machine may stop, so the player is killed here too.
+KILL=1 strace -f -qq -e trace=open,openat,openat2 -o "$out/pack.opened" "$out/pack/run" >"$out/pack.log" 2>&1 || true
+grep '^==\|PASSED\|FAILED\|NOT TAKEN\|VERDICT' "$out/pack.log"
+grep 'dev/video\|dev/media\|taken' "$out/pack.log" | sort | uniq -c
+judge "the decoder is described" grep -q 'taken: /dev/video0 and /dev/media0' "$out/pack.log"
+judge "of the video files, the decoder's two are opened and no other" \
+    test "$(opened "$out/pack.opened")" = "$(sort -u <<<"$wanted")"
+judge "it names no computer and no path" eval '! grep -rqF -e "$(uname -n)" -e "$out" "$out"/pack/results/*.log "$out/pack/results/results.txt"'
+judge "wrong pictures are found" grep -q 'FAILED: 50 of 50 pictures differ, the first is number 0' "$out/pack.log"
+judge "a film that is not for this decoder is told apart" grep -q 'NOT TAKEN' "$out/pack.log"
+judge "the player was killed in the middle, and is gone" \
+    eval 'grep -q "ended in the middle: the player is killed" "$out/pack.log" && ! grep -q "VERDICT: stopped" "$out/pack.log"'
+judge "nothing passed" eval '! grep -q PASSED "$out/pack.log"'
+echo unknown >"$out/pack/decoder"
+strace -f -qq -e trace=open,openat,openat2 -o "$out/none.opened" "$out/pack/run" >"$out/none.log" 2>&1 || true
+grep VERDICT "$out/none.log"
+judge "without the decoder it says so" grep -q 'VERDICT: not tried.*Nothing was opened' "$out/none.log"
+judge "and opens none" test -z "$(opened "$out/none.opened")"
+sudo modprobe -r vivid
+
+sudo dmesg >"$out/kernel.log"
+judge "the kernel says nothing of a fault" eval '! grep -A40 -m1 "$faults" "$out/kernel.log"'
+sudo chown -R "$(id -u)" "$out"
+echo "$failed failed"
+exit $((failed > 0))

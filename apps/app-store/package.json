@@ -8,6 +8,7 @@
     "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
+    "@rouge-kit/live-query": "*",
     "@rouge-kit/react": "*",
     "@rouge-kit/system": "*"
   },

@@ -2,12 +2,11 @@
 id: T866
 title: Files — Distinguish similar names and offer a way out of a failed folder
 status: in-progress
-owner: Files recovery design agent
+owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T19:49Z
-blocked: Waiting for the owner’s review of the recovery actions and long names in iteration 2. T862 covers the faint count and Favorites label.
-waiting: the owner
+updated: 2026-12-27T05:42Z
+blocked: Kit T951 supplies the shared empty state. Check its empty and failed listing variants in Files before installed verification.
 parent: T854
 preview: canvas kit/t866-files-recovery-labels: Apps/Files/Similar Names; Apps/Files/Folder Access; Apps/Files/Empty Folder; Apps/Files/No Matches
 ---
@@ -26,10 +25,12 @@ Start with a fresh offscreen design. Keep the approved spacing and selection beh
 - 2026-12-23T19:49Z agent, iteration 2: Similar Names shows three documents in a narrow window. The middle of each name shortens so you can still see the revision and extension.
   - Folder Access, Empty Folder and No Matches now keep the Name and Kind headings above the message and actions. The samples use generated files.
   - Can you tell the three documents apart and find the action you need when a folder fails to open?
+- 2026-12-26T10:05Z owner: Yes that's all good. But let's standardize these empty screen placeholders. Another task has been tracking this. And to be clear: the "quiet" look that I liked for the others, might not work as well here, so let's make sure to update the other task with some of these examples. We can then make this a standard component that all apps can use.
+- 2026-12-26T12:02Z agent, state: The existing design is approved. I’ve sent Kit the empty folder and failed listing examples for T951 so the shared component can handle both.
 
 ## Done when
 
-- [ ] Keep distinct endings and full accessible names in the working List, with Large Icons and Columns covered by T775. Preserve the original bytes for operations.
+- [x] Keep distinct endings and full accessible names in the working List, with Large Icons and Columns covered by T775. Preserve the original bytes for operations.
 - [x] Separate a loading folder, no matches, an empty folder and a failed read. Give the person a useful recovery action and only state a reason when known.
 - [ ] After the design round, check both appearances at the minimum size, navigation and retry against a real directory on an installed build.
 
@@ -86,3 +87,9 @@ Start with a fresh offscreen design. Keep the approved spacing and selection beh
 - 2026-12-23T19:49Z Reviewed the four drawings in the new focused preview and verified the signed Files diff, the native module match and the current canvas. The registered design is now 455423e99. No application update or installed check.
   - The first Open Preview uses the usual project dependency setup and may need to fetch the verified native module in the shared cache. The owner’s window has not been opened.
 - 2026-12-23T19:49Z blocked: Waiting for the owner’s review of the recovery actions and long names in iteration 2. T862 covers the faint count and Favorites label.
+- 2026-12-26T14:19Z started: The owner approved the recovery actions and asked to standardize the empty and error states.
+- 2026-12-26T14:19Z blocked: Kit T951 supplies the shared empty state. Check its empty and failed listing variants in Files before installed verification.
+- 2026-12-27T02:41Z Kit reports that T951 will supply the shared quiet style for empty panes, and T1609 the ring spinner. Use the shared controls once available. Title capitalization and how long to wait before showing a loading state remain open in T951.
+- 2026-12-27T03:07Z T1932 takes the approved middle cut into the working Name column independently of the T951 recovery and empty states. The owner confirmed the distinction between a fade and keeping both ends of file names in T1626.
+- 2026-12-27T05:42Z T1932 landed in 1fd1c7954. The three revision and extension pairs are distinct at minimum size in both appearances. The complete accessible names and selection keys survived. Both Linux targets passed the new check. Recovery states still depend on T951.
+- 2026-12-27T05:42Z checked: Keep distinct endings and full accessible names in the working List, with Large Icons and Columns covered by T775. Preserve the original bytes for operations.

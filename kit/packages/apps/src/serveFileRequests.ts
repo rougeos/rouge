@@ -1,7 +1,7 @@
 import { loadHost, log, type NativeHost, type NativeShown } from "@rouge-kit/react/platform";
 import type { EntryIdentity } from "@rouge-kit/fs";
 import { pathBytes, toFilePath, type FilePath } from "./filePath.ts";
-import type { FileAnswer, FileRequest, FileRequestServer, Picked, PickedItem, PinnedChoice, PinResult } from "./fileRequests.ts";
+import type { FileAccess, FileAnswer, FileRequest, FileRequestServer, Picked, PickedItem, PinnedChoice, PinResult } from "./fileRequests.ts";
 import type { FileFilter } from "./matchFilters.ts";
 
 /** The items of one answer. */
@@ -81,17 +81,18 @@ function fileRequestHost(): FileRequestHost {
   return host as FileRequestHost;
 }
 
-type Settled = [outcome: "chosen" | "canceled" | "failed", attempt?: number, filter?: number];
+type Settled = [outcome: "chosen" | "canceled" | "failed", attempt?: number, filter?: number, access?: string];
 
 /** An answer as the native module takes it. What it cannot take is found here, where it is the dialog's failure. */
 function settledWith(answer: FileAnswer, request: FileRequest, choices: WeakMap<PinnedChoice, number>): Settled {
   if (answer.kind === "canceled") return ["canceled"];
   if (answer.kind !== "chosen") throw new TypeError("choose: the answer is neither a choice nor canceled");
-  const { choice, filter } = answer;
+  const { choice, filter, access } = answer;
   const filters = request.kind === "saveSeveral" ? [] : request.filters;
   const isKnown = typeof filter === "number" && filters[filter] !== undefined;
   if (filter !== undefined && !isKnown) log("[apps] a file dialog's answer: the filter in use is not one of the request's: it was left out");
-  return ["chosen", choices.get(choice) ?? 0, isKnown ? filter : undefined];
+  // What it means for this request is the native module's to say, as is any fault in it.
+  return ["chosen", choices.get(choice) ?? 0, isKnown ? filter : undefined, typeof access === "string" ? access : undefined];
 }
 
 /** Says which requests the app has. Where its code cannot, the native module says what it knows of them. */
@@ -108,7 +109,7 @@ function list(host: FileRequestHost, server: FileRequestServer, number: number, 
 async function pin(
   host: FileRequestHost,
   request: FileRequest,
-  { folder, folderIdentity, items }: Picked,
+  { folder, folderIdentity, folderHeld, items }: Picked,
   choices: WeakMap<PinnedChoice, number>,
 ): Promise<PinResult> {
   if (items.length < 1 || items.length > most(request) || (request.kind === "saveSeveral" && items.length !== request.names.length)) {
@@ -122,7 +123,11 @@ async function pin(
     areFolders: request.kind === "open" && request.picks === "folders",
     mayBeNew: request.kind !== "open",
   };
-  const { kind, items: which = [], attempt } = await host.pinChoice(request.id, picked);
+  // Read before any `await`, as the descriptors elsewhere: the native module takes each as the call is made.
+  const held = [folderHeld, ...items.map(item => item.held)];
+  const holds = held.map(one => one?.hold);
+  const places = held.map(one => one?.index ?? 0);
+  const { kind, items: which = [], attempt } = await host.pinChoice(request.id, picked, holds, places);
   switch (kind) {
     case "pinned": {
       const choice = Object.freeze({}) as PinnedChoice;
@@ -181,6 +186,7 @@ interface NativeFileRequest {
   readonly folder: readonly number[] | null;
   readonly picksFolders: boolean;
   readonly allowsSeveral: boolean;
+  readonly access: FileAccess | null;
   readonly filters: readonly FileFilter[];
   readonly filter: number | null;
   readonly name: string | null;
@@ -203,7 +209,15 @@ function readRequest(asked: NativeFileRequest): FileRequest {
   };
   switch (asked.kind) {
     case "open":
-      return { ...any, kind: "open", picks: asked.picksFolders ? "folders" : "files", allowsSeveral: asked.allowsSeveral, filters, filter };
+      return {
+        ...any,
+        kind: "open",
+        picks: asked.picksFolders ? "folders" : "files",
+        allowsSeveral: asked.allowsSeveral,
+        filters,
+        filter,
+        access: asked.access ?? undefined,
+      };
     case "save":
       return { ...any, kind: "save", name: asked.name ?? undefined, file: path(asked.file), filters, filter };
     case "saveSeveral":

@@ -107,7 +107,7 @@ const Empty = tiwi(Row)`
 
 const EmptyText = tiwi.text`
   text-sm
-  text-tertiary
+  text-secondary
 `;
 
 //

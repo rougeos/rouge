@@ -116,6 +116,7 @@ fn decode(serial: u32, kind: u32, state: u32, scale120: u32, appearance: u32, wi
         title: None,
         cursor: None,
         frame: None,
+        is_over_window: None,
         phases: None,
         columns: None,
     };
@@ -145,9 +146,10 @@ fn decode(serial: u32, kind: u32, state: u32, scale120: u32, appearance: u32, wi
             r.frame = Some(state);
             r.cursor = Some(text);
         }
-        // One state; a square sheet of whole cells.
+        // The pointer's (0) or the one over a window (1); a square sheet of whole cells.
         Piece::Spinner => {
-            if state != 0 || width != height || !width.is_multiple_of(SPINNER_COLUMNS) {
+            r.is_over_window = Some(state == 1);
+            if state > 1 || width != height || !width.is_multiple_of(SPINNER_COLUMNS) {
                 return None;
             }
             r.phases = Some(SPINNER_PHASES);
@@ -412,7 +414,8 @@ mod tests {
         assert!(decode(10, 3, 12, 120, 0, 10, 10, String::new()).is_none(), "a fourth button");
         let r = decode(11, 8, 0, 240, 0, 704, 704, String::new()).unwrap();
         assert_eq!((r.piece, r.phases, r.columns, r.width), (Piece::Spinner, Some(116), Some(11), 352.0));
-        assert!(decode(12, 8, 1, 240, 0, 704, 704, String::new()).is_none(), "a spinner's unknown state");
+        assert_eq!((r.is_over_window, decode(15, 8, 1, 240, 0, 704, 704, String::new()).unwrap().is_over_window), (Some(false), Some(true)));
+        assert!(decode(12, 8, 2, 240, 0, 704, 704, String::new()).is_none(), "a spinner's unknown state");
         assert!(decode(13, 8, 0, 240, 0, 704, 693, String::new()).is_none(), "a spinner's sheet not square");
         assert!(decode(14, 8, 0, 240, 0, 700, 700, String::new()).is_none(), "a spinner's sheet not of whole cells");
     }

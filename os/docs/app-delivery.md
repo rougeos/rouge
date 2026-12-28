@@ -11,13 +11,14 @@ In short:
 
 ## What a build makes
 
-Four elements in `os/elements/delivery/`. No image depends on them, and `os/files/product-absent` makes the build fail if a product image ever did.
+Five elements in `os/elements/delivery/`. No image depends on them, and `os/files/product-absent` makes the build fail if a product image ever did.
 
 | Element | What it holds |
 | --- | --- |
 | `framework.bst` | the extension `com.rougeos.Platform.Kit`: Node, libcares, the native module, its fonts and word lists, the framework's launcher, the picture helper with its decoders, their licences, and a small start script |
-| `test-app.bst` | a TEST app, `com.rougeos.TestSample`: what the framework's `create` command makes from its template |
+| `test-app.bst` | a TEST app, `com.rougeos.TestSample`: what the framework's `create` command makes from its template, with the catalog reader as its helper (T2068) |
 | `files-trial.bst` | Files of the same commit under a trial's id, `org.example.FilesTrial`, as `kit-react package --id` makes it for anyone. For test DL5 only |
+| `app-store-catalog-reader.bst` | Software's catalog reader, the one compiled program its app's package carries (T2068): [below](#an-apps-own-compiled-program) |
 | `repo.bst` | the framework and the TEST app in one repository, `/repo`, and the trial in another, `/tests`, so that it is never in what is published. **Not signed**: signing is never part of a build |
 
 The framework's files are the image's own, copied from the same artifacts and compared after the copy. libcares is there because Node links it and the stock Platform does not have it. Every other library Node, the module and the picture helper link must be in the list `os/files/delivery/platform-libraries`, or be linked by one that is: a new one stops the build, since an app would not start.
@@ -171,6 +172,16 @@ Seen on arm64 on 2026-12-25, with the image and app repository of base run 51810
 - Files' trial shows the person's folder, and the framework's call reads a picture there from the trial's sandbox with the permissions it has. **Files draws no thumbnail in its own window yet**, so that was not seen.
 
 Seen on x86_64 the same day, on the test PC with its Nvidia card (image and app repository of the same run, Platform 26.08 at Flathub's commit `55c0997eecae`, 724.5 MB installed): all 32 checks of the second command pass, the machine was left as it was, and a picture of the screen shows Files' trial with the person's folder. With the Platform come `GL.default` (twice 470 MB as listed) and Flathub's Nvidia driver (1.0 GB). **The account's Flatpak folder then takes 2.4 GB for its first app**, and each account has its own.
+
+## An app's own compiled program
+
+An app's package may carry one program of its own, its helper ([the framework's page](../../kit/docs/app-helper.md)). The base system builds it; `kit-react package` copies it. Software's is the catalog reader (`app-store-catalog-reader.bst`): built from its own `Cargo.lock`, without network, natively on each architecture.
+
+The element's artifact holds `/catalog-reader`, for `--helper`, and `/licenses/`, for `--helper-licenses`. The app's element takes it with `config: location:`.
+
+The build refuses a program the stock Platform could not start (`os/files/delivery/check-helper`): one that links a library outside `platform-libraries`, or needs a glibc newer than the Platform's (`platform-glibc` in `os/include/delivery.yml`). It does not see a library the program would load by name while it runs.
+
+The image job of a base run builds the element by name, since no image depends on it.
 
 ## What a real app's element changes
 

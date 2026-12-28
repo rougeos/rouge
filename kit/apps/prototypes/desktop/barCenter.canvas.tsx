@@ -16,7 +16,6 @@ import { DESKTOP_BAR } from "./desktop.canvas.tsx";
 import { barFrame } from "./screen-corners.ts";
 import { ScreenMask } from "./screenMask.tsx";
 import { BarCenter } from "./barCenter.tsx";
-import { NowPlayingTextChangeContext } from "./nowPlayingTitle.tsx";
 import { useBarCenter, type BarCenterHolds } from "./useBarCenter.ts";
 import { NOW_PLAYING_TRACKS, type NowPlayingState, type NowPlayingTrack } from "./nowPlaying.ts";
 import type { NowPlayingHold } from "./nowPlayingGrowth.tsx";
@@ -190,7 +189,7 @@ const NoteColumn = tiwi(Column)`
 const Note = tiwi.text`
   w-[600px]
   text-xs
-  text-tertiary
+  text-secondary
   whitespace-normal
 `;
 
@@ -227,7 +226,7 @@ const StillsLayout = tiwi(Column)`
 const StillsNote = tiwi.text`
   w-[1840px]
   text-xs
-  text-tertiary
+  text-secondary
   whitespace-normal
 `;
 
@@ -246,7 +245,7 @@ const StillBox = tiwi(Column)`
 
 const CellCaption = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
   whitespace-normal
 `;
 
@@ -468,11 +467,8 @@ const Live: FC = () => {
           <SegmentedControl label="Motion" options={MOTIONS} value={k.motion} size="small" testID="center-motion" onChange={v => setKnobs({ motion: v })} />
           <SegmentedControl label="Notch" options={OUTLINES} value={k.outline} size="small" testID="center-outline" onChange={v => setKnobs({ outline: v })} />
         </Controls>
-        {/* The title and the artist each cross-fade on their own (the owner, 2026-12-22T15:22Z). */}
-        <NowPlayingTextChangeContext.Provider value="separate">
-          <Screen caption="The black bar, 1440 pt" screenWidth={BAR_W} notchWidth={undefined} playback={k.playback} track={track} elapsed={Math.min(elapsed, track.length)} report={report} whilePanel={k.whilePanel} isReduced={k.motion === "reduced"} isPanelHeld={k.panel === "held"} hasOutline={k.outline === "on"} testID="center-bar" onPrevious={() => step(-1)} onPlayPause={playPause} onNext={() => step(1)} />
-          <Screen caption="A 14-inch laptop's screen with its notch, 1512 pt" screenWidth={NOTCH_SCREEN_W} notchWidth={NOTCH_W} playback={k.playback} track={track} elapsed={Math.min(elapsed, track.length)} report={report} whilePanel={k.whilePanel} isReduced={k.motion === "reduced"} isPanelHeld={k.panel === "held"} hasOutline={k.outline === "on"} testID="center-notch" onPrevious={() => step(-1)} onPlayPause={playPause} onNext={() => step(1)} />
-        </NowPlayingTextChangeContext.Provider>
+        <Screen caption="The black bar, 1440 pt" screenWidth={BAR_W} notchWidth={undefined} playback={k.playback} track={track} elapsed={Math.min(elapsed, track.length)} report={report} whilePanel={k.whilePanel} isReduced={k.motion === "reduced"} isPanelHeld={k.panel === "held"} hasOutline={k.outline === "on"} testID="center-bar" onPrevious={() => step(-1)} onPlayPause={playPause} onNext={() => step(1)} />
+        <Screen caption="A 14-inch laptop's screen with its notch, 1512 pt" screenWidth={NOTCH_SCREEN_W} notchWidth={NOTCH_W} playback={k.playback} track={track} elapsed={Math.min(elapsed, track.length)} report={report} whilePanel={k.whilePanel} isReduced={k.motion === "reduced"} isPanelHeld={k.panel === "held"} hasOutline={k.outline === "on"} testID="center-notch" onPrevious={() => step(-1)} onPlayPause={playPause} onNext={() => step(1)} />
       </Main>
       <Notes role="none">
         {NOTES.map(column => (

@@ -1,0 +1,219 @@
+{
+  "language": "zh-Hans",
+  "messages": {
+    "6V3Ea3Zk": {
+      "source": "Copied",
+      "where": [
+        "src/codeView.tsx:216"
+      ],
+      "state": "draft",
+      "translation": "已拷贝"
+    },
+    "he3ygxgv": {
+      "source": "Copy",
+      "where": [
+        "src/codeView.tsx:216"
+      ],
+      "state": "draft",
+      "translation": "拷贝"
+    },
+    "zga9sToA": {
+      "source": "OK",
+      "where": [
+        "src/dialog.tsx:228"
+      ],
+      "state": "draft",
+      "translation": "好"
+    },
+    "dEgA5A3C": {
+      "source": "Cancel",
+      "where": [
+        "src/dialog.tsx:228"
+      ],
+      "state": "draft",
+      "translation": "取消"
+    },
+    "CSzi3mag": {
+      "source": "No Items",
+      "where": [
+        "src/list.tsx:603",
+        "src/table.tsx:825"
+      ],
+      "state": "draft",
+      "translation": "无项目"
+    },
+    "fVQqads3": {
+      "source": "Quick Look",
+      "where": [
+        "src/quickLook.tsx:104"
+      ],
+      "state": "draft",
+      "unsure": "A name of a feature, taken from no desktop in particular.",
+      "translation": "快速查看"
+    },
+    "GDVE5ZWp": {
+      "source": "Close Quick Look",
+      "where": [
+        "src/quickLookContent.tsx:140"
+      ],
+      "state": "draft",
+      "unsure": "A name of a feature, taken from no desktop in particular.",
+      "translation": "关闭快速查看"
+    },
+    "AD7DrIOh": {
+      "source": "{$width} × {$height}",
+      "where": [
+        "src/quickLookContent.tsx:142"
+      ],
+      "state": "draft",
+      "translation": "{$width} × {$height}"
+    },
+    "Pwqkdw1v": {
+      "source": "Loading…",
+      "where": [
+        "src/quickLookContent.tsx:143"
+      ],
+      "state": "draft",
+      "translation": "正在载入…"
+    },
+    "DHhJ7smD": {
+      "source": "Previous",
+      "where": [
+        "src/quickLookContent.tsx:145"
+      ],
+      "state": "draft",
+      "unsure": "One text for the previous or next track and for the previous or next item in Quick Look.",
+      "translation": "上一个"
+    },
+    "hXzOVomn": {
+      "source": "Next",
+      "where": [
+        "src/quickLookContent.tsx:146"
+      ],
+      "state": "draft",
+      "unsure": "One text for the previous or next track and for the previous or next item in Quick Look.",
+      "translation": "下一个"
+    },
+    "1TNIigcr": {
+      "source": "Open",
+      "where": [
+        "src/quickLookContent.tsx:147",
+        "src/table.tsx:1151"
+      ],
+      "state": "draft",
+      "translation": "打开"
+    },
+    "2zUkLuvG": {
+      "source": {
+        "match": [
+          "failure"
+        ],
+        "unsupported": "There is no preview for this file.",
+        "corrupt": "This picture is damaged.",
+        "tooLarge": "This picture is too large to preview.",
+        "other": "This file can’t be read."
+      },
+      "where": [
+        "src/quickLookContent.tsx:153"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "failure"
+        ],
+        "unsupported": "此文件无法预览。",
+        "corrupt": "此图片已损坏。",
+        "tooLarge": "此图片太大，无法预览。",
+        "other": "无法读取此文件。"
+      }
+    },
+    "A1taO8QU": {
+      "source": "Search",
+      "where": [
+        "src/searchField.tsx:38"
+      ],
+      "state": "draft",
+      "translation": "搜索"
+    },
+    "wP70B1Vi": {
+      "source": "{$detail}, {$value}",
+      "where": [
+        "src/sectionRow.tsx:205"
+      ],
+      "state": "draft",
+      "translation": "{$detail}，{$value}"
+    },
+    "9KhsGCcg": {
+      "source": "Collapse {$name}",
+      "where": [
+        "src/sidebar.tsx:471"
+      ],
+      "state": "draft",
+      "translation": "收起“{$name}”"
+    },
+    "D8kJDDim": {
+      "source": "Expand {$name}",
+      "where": [
+        "src/sidebar.tsx:471"
+      ],
+      "state": "draft",
+      "translation": "展开“{$name}”"
+    },
+    "yQE2r9rW": {
+      "source": "Loading",
+      "where": [
+        "src/spinner.tsx:82"
+      ],
+      "state": "draft",
+      "translation": "正在载入"
+    },
+    "1T0hk7Db": {
+      "source": "{$title} Width",
+      "where": [
+        "src/table.tsx:1266"
+      ],
+      "state": "draft",
+      "translation": "“{$title}”宽度"
+    },
+    "xCJdfgN0": {
+      "source": "Clear",
+      "where": [
+        "src/textInput.tsx:230"
+      ],
+      "state": "draft",
+      "translation": "清除"
+    },
+    "yz7wBucq": {
+      "source": "Close",
+      "where": [
+        "src/windowFrame.tsx:258"
+      ],
+      "state": "draft",
+      "translation": "关闭"
+    },
+    "3TSz9SDS": {
+      "source": "Minimize",
+      "where": [
+        "src/windowFrame.tsx:258"
+      ],
+      "state": "draft",
+      "translation": "最小化"
+    },
+    "ACjxWW89": {
+      "source": "Zoom",
+      "where": [
+        "src/windowFrame.tsx:259"
+      ],
+      "state": "draft",
+      "translation": "缩放"
+    },
+    "KDlKdHhz": {
+      "source": "Window Controls",
+      "where": [
+        "src/windowFrame.tsx:259"
+      ],
+      "state": "draft",
+      "translation": "窗口控制按钮"
+    }
+  }
+}

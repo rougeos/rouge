@@ -7,6 +7,7 @@
 #
 # Pinned to the same GCC 16.2.0 / GMP 6.3.0 / MPFR 4.2.2 / MPC 1.4.1 versions
 # as freedesktop-sdk 26.08 plus GNU binutils 2.45 (official GNU release tarballs).
+# License texts: none. A compiler that only builds; it enters no image.
 kind: manual
 
 build-depends:
