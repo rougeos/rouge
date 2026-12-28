@@ -38,6 +38,7 @@ mod disk;
 mod dock;
 mod display_props;
 mod drag;
+mod early;
 mod edge;
 mod ending;
 mod engine;
@@ -387,6 +388,17 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     })
     .map_err(|e| format!("signals: {e}"))?;
 
+    // Read once: whose screen this is. A session of class greeter is no person's: it is the sign-in
+    // screen, or, as that never opens, the setup of a new computer (`--start open`), which runs the
+    // one program that `--shell` names and is an open session in all else.
+    let is_nobodys = std::env::var_os("XDG_SESSION_CLASS").is_some_and(|c| c == "greeter");
+    let is_setup = is_nobodys && args.start == Some(lock::Start::Open);
+    let is_greeter = is_nobodys && !is_setup;
+    // The early start's picture, by a thread of its own while the card is opened (early.rs). After the
+    // signals: they are kept from every thread that starts from here on.
+    let picture = test_hooks::var_os(Hook::EarlyPicture).map(PathBuf::from).or_else(|| (!args.headless).then(|| early::FILE.into()));
+    let picture = picture.filter(|_| is_nobodys).map(early::read);
+
     // The screen first (its mode is the output's), or a headless output.
     let (backend_open, mode, name, panel, screen, session) = if args.headless {
         // A headless screen of another rate (the blur's trial).
@@ -435,8 +447,9 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     // What the monitor says of itself is told to apps with several screens (`udev::SCREENS`).
     let named = if backend_open.as_ref().is_some_and(udev::UdevOpen::is_every_screen) { screen.clone() } else { Default::default() };
     let output = backend::new_output(name, panel, mode, start_scale, (default, why.clone()), &named);
+    let early = picture.and_then(|p| p.picture(mode.size));
     let backend = match backend_open {
-        Some(open) => Backend::Udev(open.start(&output, &handle)?),
+        Some(open) => Backend::Udev(open.start(&output, &handle, early.as_ref())?),
         None => Backend::Headless(Headless::new(args.renderer, mode.size, &output)?),
     };
 
@@ -458,12 +471,6 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
             }
         }
     }
-    // Read once: whose screen this is. A session of class greeter is no person's: it is the sign-in
-    // screen, or, as that never opens, the setup of a new computer (`--start open`), which runs the
-    // one program that `--shell` names and is an open session in all else.
-    let is_nobodys = std::env::var_os("XDG_SESSION_CLASS").is_some_and(|c| c == "greeter");
-    let is_setup = is_nobodys && args.start == Some(lock::Start::Open);
-    let is_greeter = is_nobodys && !is_setup;
     let socket_name = if is_greeter {
         // The sign-in screen serves the program that draws it, which has a connection from its
         // start, and nobody else. So there is no socket: this is a name for toolkits that look for one.
@@ -495,6 +502,8 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     let mut state = Comp::new(dh, handle, event_loop.get_signal(), socket_name.clone(), output, backend, control_path.clone(), start)?;
     layout::begins(&mut state);
     state.speed.is_taken = is_speed_taken;
+    // (Behind another session no commit has shown it.)
+    state.early = early.filter(|_| state.is_in_front());
     state.peers = clients::Peers::new(descriptors);
     // The shrink way's bound: the renderer's own limit too. The way asked
     // goes through the same check as set_scale; what is kept is what is in
@@ -748,6 +757,10 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
 
     // The shell's processes, each on a connection of its own.
     shell::start_all(&mut state);
+    let draws = test_hooks::parsed(Hook::SetupDrawsMs).map(std::time::Duration::from_millis);
+    if is_setup && (is_session || draws.is_some()) {
+        state.setup_starts(start, draws.unwrap_or(early::SETUP_DRAWS));
+    }
 
     // Which windows of the last session come back, before anything is drawn.
     state.restore_begins();
@@ -765,6 +778,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
                 state.drag_follow();
                 state.drag_recheck();
                 state.lock_program_turn();
+                state.early_turn();
                 state.between_turn();
                 state.switcher_row_turn();
                 state.menu_takes_pointer_back();

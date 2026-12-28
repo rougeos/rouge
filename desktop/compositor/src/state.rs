@@ -469,6 +469,9 @@ pub struct Comp {
     /// The session's READY=1 while it waits for the shell's processes
     /// (shell.rs, `wait_ready`; T351).
     pub ready_wait: Option<crate::shell::ReadyWait>,
+    /// The early start's picture, until there is something finished to show (early.rs).
+    pub early: Option<crate::early::Early>,
+    pub setup: crate::early::Setup,
     /// A failure found inside the loop that ends the compositor (READY=1
     /// could not be sent): `run` returns it once the loop has stopped.
     pub failure: Option<String>,
@@ -730,6 +733,8 @@ impl Comp {
             focus_return: None,
             shell: Vec::new(),
             ready_wait: None,
+            early: None,
+            setup: Default::default(),
             failure: None,
             painter,
             shape_global,
