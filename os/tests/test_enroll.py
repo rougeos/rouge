@@ -179,6 +179,15 @@ class Loses(Made):
             del self.kept["PK"]
 
 
+class Forgets(Made):
+    """An append to dbx replaces what was there."""
+
+    def write(self, name, attributes, payload):
+        if name == "dbx":
+            self.kept.pop("dbx", None)
+        super().write(name, attributes, payload)
+
+
 class Cut(BaseException):
     pass
 
@@ -367,10 +376,12 @@ def main(d):
     entry = os.path.join(esp, "loader", "entries", "a.conf")
     for what, text in (("an entry that names another file", "linux /EFI/other/vmlinuz\n"),
                        ("an entry with an initrd of its own", "efi /EFI/Linux/bootc/bootc_composefs-1.efi\ninitrd /i\n"),
-                       ("an entry that fetches", "uki-url http://x/y.efi\n")):
+                       ("an entry that fetches", "uki-url http://x/y.efi\n"),
+                       ("an entry with a key nobody knows", "later-key /EFI/other/x\n"),
+                       ("a key with nothing after it", "efi\n")):
         put(entry, text.encode())
         refused(what, "entry")
-    put(entry, b"title ours\nefi /efi/linux/bootc/bootc_composefs-1.efi\noptions a b\n")
+    put(entry, b"# ours\ntitle ours\nversion 1\nsort-key bootc-x-0\nuki /efi/linux/bootc/bootc_composefs-1.efi\noptions a b\n")
     status, said = run(Made())
     check("an entry that names a checked program", (status, said.get("state")), (0, "ours_off"))
     os.remove(entry)
@@ -420,6 +431,11 @@ def main(d):
           (0, ["db", "KEK", "dbx", "PK"], ("dbx", True), 2))
     status, said = run(fw)
     check("and are not added again", (status, said["wrote"]), (0, []))
+    fw = Forgets()
+    fw.kept["dbx"] = S.made_list(bytes([1]) * 32)
+    status, said = run(fw)
+    check("a firmware that loses what dbx held: no platform key",
+          (status, said.get("why"), names(fw), said["setup_mode"]), (2, "read_back", ["db", "KEK", "dbx"], True))
     os.remove(os.path.join(notices, "20270101-old.auth"))
 
     fw = Made()

@@ -542,6 +542,12 @@ def unwanted(esp):
     return out
 
 
+# The keys of an entry that have nothing loaded. What any other key names must
+# be a checked program, so that a key a later boot loader learns is refused and
+# not overlooked.
+LOADS_NOTHING = ("title", "version", "machine-id", "sort-key", "options", "architecture")
+
+
 def named_by_entries(esp):
     """(entry, the file it has loaded) for each of the boot loader's entries."""
     out = []
@@ -550,10 +556,9 @@ def named_by_entries(esp):
             continue
         data = rouge_signer.read(path, 1 << 16)
         for line in (data or b"").decode("utf-8", errors="replace").splitlines():
-            words = line.split(None, 1)
-            if len(words) == 2 and words[0] in ("linux", "efi", "uki", "initrd", "devicetree", "devicetree-overlay",
-                                                "uki-url"):
-                out += [(path, value) for value in words[1].split()]
+            words = line.split()
+            if words and not words[0].startswith("#") and words[0] not in LOADS_NOTHING:
+                out += [(path, value) for value in words[1:] or [words[0]]]
     return out
 
 
@@ -627,6 +632,8 @@ def judge_programs(crypto, keys, esps, likes, withdrawn, refused):
                 raise Refused("entry", f"{entry} has {value} loaded, which is no program that was checked")
         for path in found:
             data = rouge_signer.read(path, PROGRAM_MAX)
+            if data is None:
+                raise Refused("unsigned", f"{path} went away while it was being checked")
             if hashlib.sha256(data).digest() not in likes:
                 raise Refused("not_ours", f"{path} is not a file of the system that writes the keys")
             try:
@@ -701,6 +708,9 @@ def write(firmware, crypto, keys, notices, esps, likes, lock=lock_memory, now=No
         for name, certificates in wanted.items():
             if not same(firmware.read(name), certificates):
                 raise Failed("read_back", f"{name} does not read back as written")
+        # What dbx refused before is refused still, however it is grouped now.
+        if not all(was <= now_ for was, now_ in zip(refusals(held), refusals(firmware.read("dbx") or b""))):
+            raise Failed("read_back", "dbx no longer holds all it held")
         if not lists_dbx():
             raise Failed("read_back", "dbx does not list every notice")
         platform = crypto.der(crypto.c.i2d_X509, cert)
