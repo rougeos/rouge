@@ -8,8 +8,8 @@ program falls back to its library's built-in picture: a 10 by 16 pixel two-colou
 on a 2x display.
 
 - `rouge/index.theme` and `rouge/cursors/`: the theme as the image installs it, under
-  `/usr/share/icons/rouge`. Each of our 17 cursors is a file named after it (its CSS name). The
-  older X11 names and the CSS names that have no drawing of their own yet are links to the file
+  `/usr/share/icons/rouge`. Each of our 23 cursors is a file named after it (its CSS name). The
+  older X11 names and the CSS names that have no drawing of their own are links to the file
   of the cursor that stands for them (the same table as `desktop/compositor/docs/cursors.md`).
 - Sizes 24, 36, 48 and 72 pixels: a 24-point cursor at 1x, 1.5x, 2x and 3x. A drawing's picture
   is its box in points times the size over 24 (28x40 points for `progress`, so 84x120 pixels at

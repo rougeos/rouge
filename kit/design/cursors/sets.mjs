@@ -178,6 +178,8 @@ export const SETS = [
     id: "ours", group: "ours", short: "Ours", name: "Ours (draft)", version: "draft",
     maker: "drawn for this review", licence: "MIT", format: "scalable", local: "ours/generated", drawn: "ours/drawn",
     accent: "theme", accentDemos: ["#2f7cf6", "#e5484d"],
+    // Kinds that show another kind's drawing on our desktop.
+    near: { "all-scroll": "move", "all-resize": "move" },
     // A very subtle shadow under every kind: 1 pt down, a 1.5 pt blur, black at 22%. It is a
     // parameter of the set, not part of any drawing (see withShadow in fetch.mjs).
     shadow: { dy: 1, blur: 1.5, alpha: 0.22 },

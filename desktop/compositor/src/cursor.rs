@@ -35,7 +35,7 @@ pub struct Spin {
 }
 
 /// Our set's cursors and their boxes (the SVGs' own width and height).
-pub(crate) const SET: [(&str, (u32, u32)); 17] = [
+pub(crate) const SET: [(&str, (u32, u32)); 23] = [
     ("default", (24, 24)),
     ("context-menu", (28, 40)),
     ("help", (28, 40)),
@@ -53,10 +53,16 @@ pub(crate) const SET: [(&str, (u32, u32)); 17] = [
     ("ns-resize", (24, 24)),
     ("nesw-resize", (24, 24)),
     ("nwse-resize", (24, 24)),
+    ("cell", (24, 24)),
+    ("vertical-text", (24, 24)),
+    ("move", (24, 24)),
+    ("zoom-in", (24, 24)),
+    ("zoom-out", (24, 24)),
+    ("dnd-ask", (28, 40)),
 ];
 
-/// Our cursor for a shape's CSS name: its own, a near one, or the arrow
-/// (the gaps of the set: docs/cursors.md).
+/// Our cursor for a shape's CSS name: its own or a near one (the table in
+/// docs/cursors.md), and the arrow for a name we do not know.
 pub fn ours(css: &str) -> &'static str {
     match css {
         "e-resize" | "w-resize" | "col-resize" => "ew-resize",
@@ -64,6 +70,7 @@ pub fn ours(css: &str) -> &'static str {
         "ne-resize" | "sw-resize" => "nesw-resize",
         "nw-resize" | "se-resize" => "nwse-resize",
         "no-drop" => "not-allowed",
+        "all-scroll" | "all-resize" => "move",
         other => SET.iter().find(|(n, _)| *n == other).map_or("default", |(n, _)| n),
     }
 }
@@ -344,16 +351,22 @@ mod tests {
 
     #[test]
     fn names_and_edges() {
-        // Ours by their own names, the near names, and the arrow for a gap.
+        // Ours by their own names, the near names, and the arrow for a name we do not know.
         for n in SET.iter().map(|(n, _)| *n) {
             assert_eq!(ours(n), n);
         }
-        let near = [("e-resize", "ew-resize"), ("col-resize", "ew-resize"), ("n-resize", "ns-resize"), ("row-resize", "ns-resize"), ("ne-resize", "nesw-resize"), ("sw-resize", "nesw-resize"), ("nw-resize", "nwse-resize"), ("se-resize", "nwse-resize"), ("no-drop", "not-allowed")];
+        let near = [("e-resize", "ew-resize"), ("col-resize", "ew-resize"), ("n-resize", "ns-resize"), ("row-resize", "ns-resize"), ("ne-resize", "nesw-resize"), ("sw-resize", "nesw-resize"), ("nw-resize", "nwse-resize"), ("se-resize", "nwse-resize"), ("no-drop", "not-allowed"), ("all-scroll", "move"), ("all-resize", "move")];
         for (css, want) in near {
             assert_eq!(ours(css), want, "{css}");
         }
-        for gap in ["move", "all-scroll", "cell", "vertical-text", "zoom-in", "zoom-out", "dnd-ask", "all-resize", "", "constructor"] {
-            assert_eq!(ours(gap), "default", "{gap}");
+        // Every shape a client can name (cursor-shape version 2: the CSS
+        // names and its own two) has a cursor of its own or a near one.
+        let shapes = ["context-menu", "help", "pointer", "progress", "wait", "cell", "crosshair", "text", "vertical-text", "alias", "copy", "move", "no-drop", "not-allowed", "grab", "grabbing", "e-resize", "n-resize", "ne-resize", "nw-resize", "s-resize", "se-resize", "sw-resize", "w-resize", "ew-resize", "ns-resize", "nesw-resize", "nwse-resize", "col-resize", "row-resize", "all-scroll", "zoom-in", "zoom-out", "dnd-ask", "all-resize"];
+        for css in shapes {
+            assert_ne!(ours(css), "default", "{css}");
+        }
+        for unknown in ["", "constructor"] {
+            assert_eq!(ours(unknown), "default", "{unknown}");
         }
         // xdg_toplevel's edges: top 1, bottom 2, left 4, right 8.
         assert_eq!([1, 2, 4, 8].map(for_edges), ["ns-resize", "ns-resize", "ew-resize", "ew-resize"]);

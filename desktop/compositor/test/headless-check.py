@@ -16188,7 +16188,7 @@ def cursors(renderer, target, work):
     """T312 (D83): the compositor draws our cursors, asked of the painter by
     name at the output's scale and placed by their hot spot: the arrow over
     nothing, a standard shape a client names (and the near names that share
-    one of ours, and a name with none, which shows the arrow), the edge of a
+    one of ours), the edge of a
     resize grab and the arrow of a move, the spinner cursors turning; and
     with no painter, still a pointer (the built-in arrow). Against the test
     painter's stand-ins: a box in the name's color, its hot spot a quarter of
@@ -16253,7 +16253,8 @@ def cursors(renderer, target, work):
             w = window(ctl)
             mx, my = w["x"] + 150, w["y"] + 100
             move(mx, my)
-            for asked, ours in (("text", "text"), ("pointer", "pointer"), ("e-resize", "ew-resize"), ("col-resize", "ew-resize"), ("zoom-in", "default")):
+            for asked, ours in (("text", "text"), ("pointer", "pointer"), ("e-resize", "ew-resize"), ("col-resize", "ew-resize"), ("zoom-in", "zoom-in"),
+                                ("zoom-out", "zoom-out"), ("cell", "cell"), ("vertical-text", "vertical-text"), ("move", "move"), ("all-scroll", "move")):
                 r = pr(f"cursor-shape {asked}")
                 ok = r == "ok" and wait_for(lambda: shows(ours, mx, my)[0], 3)
                 check(ok, f"{at}: a client asks for {asked}: ours, {ours}: {shows(ours, mx, my, False)[1]}")

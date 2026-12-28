@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="24" height="24" viewBox="0 0 24 24" data-hot="12 12">
+  <defs>
+    <path id="head" d="M2.693 11.583L6.942 8.546C7.387 8.224 7.907 8.773 7.671 9.246L6.545 11.46Q6.27 12 6.545 12.54L7.671 14.754C7.907 15.227 7.387 15.776 6.942 15.454L2.693 12.417Q2.107 12 2.693 11.583Z"/>
+    <g id="four">
+      <use xlink:href="#head"/>
+      <use xlink:href="#head" transform="rotate(90 12 12)"/>
+      <use xlink:href="#head" transform="rotate(180 12 12)"/>
+      <use xlink:href="#head" transform="rotate(270 12 12)"/>
+    </g>
+  </defs>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <use xlink:href="#four" fill="#fff" stroke="#fff" stroke-width="2"/>
+    <use xlink:href="#four" fill="#000"/>
+  </g>
+</svg>
