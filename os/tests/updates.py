@@ -522,8 +522,10 @@ def control(machine, ctl, stop):
 
 # What each image that does not boot says on its console: the F tests judge
 # the way back only when it was really tried.
+# The initrd's systemd writes no status line (T2452): an initrd that fails says
+# the line of our hook.
 FAILS_WITH = {"hang": "update test: this image hangs on purpose",
-              "noroot": "Failed to mount Root Partition"}
+              "noroot": "This computer could not finish starting"}
 
 
 def console_text(path):
@@ -594,7 +596,7 @@ def t_fail(tag):
                  "typed_lines": m.typed, "typed_before_power_cycle": m.typed_before_cycle}
         ev.append(f"lines typed on the console through LAB_TYPE: {m.typed} on image A (the dev image takes the key "
                   f"itself), {m.typed_before_cycle} at the machine hung on the new image, before the power cycle")
-        tried = FAILS_WITH[tag] in console_text(m.log)
+        tried = FAILS_WITH[tag] in without_kernel(console_text(m.log))
         ev.append(f"the new image's own line on the console ({FAILS_WITH[tag]!r}): {'there' if tried else 'NOT THERE'}")
         ok = (tried and r.returncode == 1 and "UPDATE FAILED" in r.stdout and b == a and m.typed == 0)
         m.vm.poweroff()
@@ -4073,9 +4075,12 @@ def t_trial_failed(tid="G4", where="B"):
 
 def t_trial_no_screen():
     """G6: a good version whose sign-in screen never comes (made to fail by
-    this test's drop-in, for one start) is counted and restarted after two
-    minutes, with no text login; the next start shows the screen, is good, and
-    the counter and what was written down are gone."""
+    this test's drop-in, for one start) says after 25 s that it is still
+    starting (T2452), and is counted and restarted after two minutes, with no
+    text login; the next start shows the screen with no word, is good, and
+    the counter and what was written down are gone. In a last start the first
+    attempt fails and the second comes late: the word, then the screen, and
+    nothing of the word on terminal 1."""
     tid = "G6"
     ev, ok = [], True
     m = Machine(tid, overlay(tid))
@@ -4105,6 +4110,8 @@ def t_trial_no_screen():
         began = time.time()
         v.login(300)
         v.send("\n(until [ -e /run/rouge-text-login ]; do sleep 1; done; echo TEXT-LOGIN''-SHOWN >/dev/console) &\n")
+        word = "(until grep -q 'still starting' /dev/vcs1; do sleep 1; done; echo WORD''-SHOWN >/dev/console) &"
+        v.send(f"\n{word}\n")
         q, _ = v.wait([r"could not finish starting"], 260)
         after = time.time() - began
         end = time.time() + 60
@@ -4114,6 +4121,8 @@ def t_trial_no_screen():
         ev.append(f"without a screen: said {'so' if q else 'nothing'} {after:.0f} s after the kernel's first line; "
                   f"restarted: {restarted}; text login shown: {'TEXT-LOGIN-SHOWN' in text}")
         ok &= bool(p and q) and restarted and 118 <= after < 240 and "TEXT-LOGIN-SHOWN" not in text
+        ev.append(f"the word of a slow start: {'shown' if 'WORD-SHOWN' in text else 'not shown'}")
+        ok &= "WORD-SHOWN" in text
         m.stop()
         m.extra_args = screen
         v = m.start()
@@ -4124,19 +4133,40 @@ def t_trial_no_screen():
                     "'^RougeStart'", r"inactive\s+0$", 200)
         noted = v.run("journalctl -b -o cat --no-pager -u rouge-boot-clear.service")[1]
         _, state = v.run("systemctl is-active rouge-greeter.service; ls /sys/firmware/efi/efivars/ | grep -c '^RougeStart'")
+        # A usual start: no word, past the 25 s too.
+        _, usual = v.run("until [ $(cut -d. -f1 /proc/uptime) -ge 30 ]; do sleep 1; done; "
+                         "ls /run/rouge-screen.word 2>/dev/null; grep -c 'still starting' /dev/vcs1")
+        ev.append(f"a usual start's word mark and lines with the word: {usual.split()}")
+        ok &= usual.split() == ["0"]
         good, names = uncounted(v)
         ev.append(f"the start after it was counted as {entry}; noted: {noted.strip()}; the greeter and our variables: "
                   f"{state.split()}; entries {names}")
         ok &= "+1-2" in entry and re.search(r"RougeStartFailed = C \S+ rouge-greeter\.service", noted) is not None
         ok &= state.split() == ["active", "0"] and good
         v.poweroff()
+        m.stop()
+        m.extra_args = screen + credential(
+            "systemd.unit-dropin.rouge-greeter.service~70-rouge-test",
+            "[Service]\nExecStartPre=\nExecStartPre=/bin/sh -c 'test -e /tmp/g6 && exec sleep 12; touch /tmp/g6; "
+            "exec sleep 600'\n")
+        v = m.start()
+        v.login(300)
+        v.send(f"\n{word}\n")
+        q, _ = v.wait([r"WORD-SHOWN"], 120)
+        _, late = v.run("until journalctl -b -o cat --no-pager | grep -q 'rouge-greeter.service is in front'; do "
+                        "sleep 1; done; journalctl -b -o cat --no-pager | grep -o 'is in front.*'; "
+                        "grep -c 'still starting' /dev/vcs1", timeout=200)
+        ev.append(f"first attempt failed, second late: the word {'shown' if q else 'not shown'}; then: {late.split()}")
+        ok &= bool(q) and late.split()[-1:] == ["0"]
+        v.poweroff()
     except Exception as e:  # noqa: BLE001
         ok = False
         ev.append(f"harness error: {e!r}")
     finally:
         m.stop()
-    record(tid, "A start with no sign-in screen is counted and restarted after two minutes; a good one clears it",
-           "With the greeter made to fail: the restart comes not before 120 s and within 240 s, with no text login; the "
+    record(tid, "A slow start says so; one with no sign-in screen is counted and restarted; a good one clears it",
+           "With the greeter made to fail: the restart comes not before 120 s and within 240 s, with no text login; a "
+           "word is on terminal 1 meanwhile, none in a usual start, and none is left behind a screen that came late; the "
            "next start is counted as +1-2 (the failed one left +2-1), shows the greeter and is good; what was written "
            "down (C, the version, the greeter's unit) is noted and removed, and no entry keeps a counter",
            "pass" if ok else "fail", "\n".join(ev))

@@ -51,7 +51,7 @@ The code is the letter and the version's number. `A`: nothing was written down, 
 
 One program counts in both places, `90rouge-boot-failed/rouge-boot-failed.sh`, installed for the running system as `/usr/libexec/rouge/count-failed`. It mounts the EFI partition the loader started from and, for an entry without a counter, renames it to `NAME+2-1.conf`: one try of three used. An entry the loader already counts is left as it is. It writes `RougeStartFailed` (the letter, the version, the first failed unit). An entry with a counter is counted where the loader says it did (`LoaderBootCountPath`) and a try was left: it moves the counter of one without tries too (`+0-4`). It mounts the partition only where one alone has its id: with a copy of the disk attached, which has the same ids, nothing is renamed on either. What is certainly no entry of bootc's, such as the installer's stick, only restarts. If no entry can be counted, `RougeStartRetries` counts, also for a version without tries that the loader starts all the same because a default names it: the third restart asks the loader for this screen once, and after that, or where no variable can be written or read, the computer turns off after 5 minutes and does not restart. The screen, once shown, leaves the count at 2.
 
-`emergency.service` and `rescue.service` run `/usr/libexec/rouge/boot-failed` in place of a shell, in every image: it counts (`B`) and restarts, and only where the count says so; else it turns the computer off. Nobody is waited for: emergency mode stops every session. A failure after the start had finished costs a try too, which the next good start gives back.
+`emergency.service` and `rescue.service` run `/usr/libexec/rouge/boot-failed` in place of a shell, in every image: it counts (`B`) and restarts, and only where the count says so; else it turns the computer off. Nobody is waited for: emergency mode stops every session. A failure after the start had finished costs a try too, which the next good start gives back. What a failed start does never waits for what it says: the lines for the console are written by a shell that nobody waits for; in the initramfs the units that run the hook have no terminal, and PID 1 writes no status line (`ShowStatus=no`), so what failed is read in the journal.
 
 A limit: a version that was good and now stops before any of these, such as a kernel panic at once, restarts without being counted.
 
@@ -68,6 +68,12 @@ Until a screen has been in front, `rouge-update boot check` does not call the st
 The one switch is `keeps_text_login` in `rouge-screen`: the TEST image ships `keeps-text-login` (`test/session.bst`), so that a start without a screen ends at the text login and nothing is counted. The credential `rouge.test.cannot-start` turns that off for a test.
 
 The journal says when the first screen was in front: `rouge-screen: NAME is in front N s after the start`.
+
+## The word of a slow start
+
+25 s after the kernel's first line (`rouge-screen-word.timer`), a start that still owes a screen says "This computer is still starting. It can take a few minutes." (T2452; the words are in one line of `rouge-screen`). `rouge-screen --word` writes it on terminal 1 with the kernel's console, which ends the start-up picture, and loads the 16 by 32 letters that the image has. It takes no lock, switches no terminal and counts nothing. It is seen while no attempt holds the graphics card: before the first one, between two of them, and during one that has not yet committed a picture to the screen. From an attempt's first commit until it gives the card back, the start-up picture (or black) stands in front of it, and `rouge-screen` draws the word again when the attempt has ended. Once a screen or a person has been seen it is cleared. A setup says it is ready before its first frame, so one that never drew counts as seen.
+
+So that no line of systemd's ends the picture or lands on the word, an image with a sign-in screen and no text login has `ShowStatus=no` (`60-rouge-no-status.conf`); the TEST image keeps its lines.
 
 ## After a failed start
 
