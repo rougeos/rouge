@@ -35,7 +35,8 @@
     "summary",
     "switcherSurface",
     "takesSystemKeys",
-    "titleBar"
+    "titleBar",
+    "usesAppsService"
   ],
   "environment": [
     "KIT_ADDON",

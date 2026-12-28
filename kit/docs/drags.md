@@ -178,6 +178,10 @@ With the translucent window, the rest is the frame's own cost: about 42 ms to en
   its place along the header is the column's width, its handle is the separator's grab zone, and it
   drives the value every cell of the column binds its width to. The separator is not dragged itself,
   since the column that grows moves it already.
+- **The split view's dividers** (`packages/components/src/splitView.tsx`). As the table's: a mark that
+  draws nothing drives the width of the pane it changes. For a pane after the one that takes the rest
+  the value goes down as the mark goes right, so its width is bound with `o: [0, -1]`. A pane that can
+  be hidden has a stop at a width of 0, measured by the pointer.
 
 ## What the inspect interface shows
 

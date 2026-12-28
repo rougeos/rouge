@@ -29,7 +29,7 @@
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { native, TemplateList, when, type DecodedImage } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { useLayoutEffect, useMemo, useRef, type FC } from "react";
+import { useContext, useLayoutEffect, useMemo, useRef, type FC } from "react";
 import { CutTextTooltip } from "./cutTextTooltip.tsx";
 import { isDrawnIcon, type DrawnIcon } from "./drawn-icons.ts";
 import { DrawnIconPicture } from "./drawnIconPicture.tsx";
@@ -41,6 +41,7 @@ import { useOnMaterial } from "./material-context.ts";
 import { ROW_INKS, rowInk, selectionFamily, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
 import type { SelectionMode } from "./selection.ts";
 import { useSidebarEnds } from "./sidebar-ends.ts";
+import { PaneMarginContext } from "./window-context.ts";
 import { useDrawnIcons } from "./useDrawnIcons.ts";
 import { t, type Text } from "@rouge-kit/intl";
 
@@ -226,7 +227,18 @@ const Body = tiwi.view`
   flex-col
   grow
   min-h-0
-  w-full
+
+  ${{
+    // In a split view the rows end where the pane's divider begins; the list goes on over it to the
+    // pane's end, where its scroll bar is (as in sidebar.tsx).
+    width: {
+      box: "w-full",
+      pane: `
+        -me-2.5
+        w-auto
+      `,
+    },
+  }}
 `;
 
 const EmptyLayout = tiwi.view`
@@ -261,6 +273,7 @@ const Scroller = tiwi(TemplateList<Rec>)`
   ${{
     bounce: "bounce-always-y",
     fade: "scroll-fade",
+    reaching: "pe-2.5",
   }}
 `;
 
@@ -271,9 +284,16 @@ const RowFrame = tiwi.view`
 const Outer = tiwi.view`
   flex
   flex-row
-  px-2.5
+  ps-2.5
   w-full
   h-full
+
+  ${{
+    end: {
+      own: "pe-2.5",
+      pane: "pe-0",
+    },
+  }}
 `;
 
 const Band = tiwi.view`
@@ -730,6 +750,7 @@ export const List: FC<ListProps> = props => {
   }, [items, order, s.state.selected, s.state.cursor, family, look, isAlternating, drawnOf]);
 
   const ends = useSidebarEnds();
+  const hasPaneMargin = useContext(PaneMarginContext) && isInSidebar;
   const titleText = { size: m.text, lh: m.line };
   // 12 pt text sits high in its line: lowered as the small controls' labels are (scale.ts `lower`).
   const lower = isTwoLine ? undefined : labelStyle(m);
@@ -769,7 +790,7 @@ export const List: FC<ListProps> = props => {
       onFocus={() => s.setFocused(true)}
       onBlur={() => s.setFocused(false)}
     >
-      <Body ref={s.bodyRef} measure role="none">
+      <Body ref={s.bodyRef} $width={hasPaneMargin ? "pane" : "box"} measure role="none">
         {items.length === 0 ? (
           <EmptyLayout role="none"><Empty $material={isOnMaterial} testID={`${testID}-empty`}>{emptyText}</Empty></EmptyLayout>
         ) : (
@@ -784,11 +805,12 @@ export const List: FC<ListProps> = props => {
               initialScroll={shown !== undefined ? { row: shown } : undefined}
               $bounce={shouldBounce}
               $fade={isInSidebar}
+              $reaching={hasPaneMargin}
               style={isInSidebar ? ends : undefined}
               testID={`${testID}-list`}
               row={(r) => (
                 <RowFrame role="none" style={{ h: rowHeight }}>
-                  <Outer role="none">
+                  <Outer role="none" $end={hasPaneMargin ? "pane" : "own"}>
                     <Band role="none" $band={r.band.is("even", "odd")}>
                       <Line
                         $plain={isPlain}

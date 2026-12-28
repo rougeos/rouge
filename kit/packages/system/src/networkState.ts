@@ -125,7 +125,7 @@ export function readNetworkState(text: string): NetworkState {
   const cable = textOf(o.cable);
   return {
     internet: Object.hasOwn(INTERNET, internet) ? INTERNET[internet] : "unknown",
-    signInPage: optional(o.sign_in_page, textOf),
+    signInPage: optional(o.sign_in_open, textOf),
     isKept: truthOf(o.kept),
     isMetered: optional(o.metered, truthOf),
     savedRevision: countOf(o.saved),
