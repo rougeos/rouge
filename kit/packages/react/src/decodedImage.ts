@@ -32,7 +32,7 @@ export function decodedImage(pixels: DecodedPixels): DecodedImageResult {
   return { kind: "decoded", image: new DecodedImage(pixels.width, pixels.height, held) };
 }
 
-/** A picture made by `decodedImage`. It is known by the object: a table sends a row again when it is
+/** A picture made by `decodedImage`, or by `drawOwnSvg` (ownSvg.ts). It is known by the object: a table sends a row again when it is
  *  given another one, so a changed picture is a new object. */
 export class DecodedImage {
   readonly width: number;
@@ -40,7 +40,7 @@ export class DecodedImage {
   readonly #held: HeldPixels;
   #hasWarned = false;
 
-  /** For `decodedImage` alone. */
+  /** For those two alone. */
   constructor(width: number, height: number, held: HeldPixels) {
     this.width = width;
     this.height = height;

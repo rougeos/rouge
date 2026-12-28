@@ -78,6 +78,7 @@ const EVERY = (service) => ({
   Remove: () => service.remove({ password, id: BEN.account, revision: 3, isSignedIn: false }),
   SetAdministrator: () => service.setAdministrator({ password, id: BEN.account, revision: 3, isAdministrator: true }),
   Add: () => service.add({ password, signInName: "cat", displayName: "Cat", firstPassword: other, isAdministrator: false }),
+  NewRecoveryKey: () => service.newRecoveryKey({ revision: 7, password }),
 });
 
 test("each call names the parameters of the base's interface", { skip: !existsSync(INTERFACE) }, async (t) => {
@@ -89,7 +90,10 @@ test("each call names the parameters of the base's interface", { skip: !existsSy
   });
   for (const [name, call] of Object.entries(EVERY(fake.service))) {
     await fake.setList(ADMINISTRATOR);
-    assert.equal((await call()).kind, "done", name);
+    // These two answer with a key to keep: what they did is after `confirm`.
+    const end = await call();
+    assert.equal(end.kind, name === "Add" || name === "NewRecoveryKey" ? "key" : "done", name);
+    end.leave?.();
     const given = sent.at(-1);
     assert.equal(given.method, name);
     const fields = methods[name].parameters.fields;
@@ -249,7 +253,9 @@ test("when a call ends, the list shows what it did", async (t) => {
   assert.equal(page.value().own.keyboard, undefined);
   assert.deepEqual(await fake.service.setAdministrator({ password, id: BEN.account, revision: 3, isAdministrator: true }), { kind: "done", revision: 4 });
   assert.equal(page.value().others[0].isAdministrator, true);
-  const added = await fake.service.add({ password, signInName: "cat", displayName: "Cat", firstPassword: other, isAdministrator: false });
+  const offer = await fake.service.add({ password, signInName: "cat", displayName: "Cat", firstPassword: other, isAdministrator: false });
+  assert.equal(page.value().others.some((one) => one.signInName === "cat"), false, "no account before the key is kept");
+  const added = await offer.confirm();
   assert.equal(page.value().others.at(-1).id, added.id);
   assert.deepEqual(await fake.service.remove({ password, id: BEN.account, revision: 4, isSignedIn: false }), { kind: "done" });
   assert.equal(page.value().others.some((one) => one.id === BEN.account), false);
@@ -375,4 +381,79 @@ test("an end that never comes is waited for, with no limit of ours", async (t) =
   await fake.stop();
   await call.done;
   assert.deepEqual(call.end, { kind: "notKnown" });
+});
+
+const ADD = { password, signInName: "cat", displayName: "Cat", firstPassword: other, isAdministrator: false };
+const lapses = (offer) => Promise.race([offer.lapsed.then(() => true), new Promise((r) => setTimeout(() => r(false), 200))]);
+
+test("a recovery key is given once, and counts from confirm on the same connection", async (t) => {
+  const fake = await start(t);
+  const page = await show(t, fake);
+  const offer = await fake.service.add(ADD);
+  assert.equal(offer.kind, "key");
+  assert.match(offer.recoveryKey, /^([b-z]{8}-){7}[b-z]{8}$/);
+  const [first, second] = [offer.confirm(), offer.confirm()];
+  const added = await first;
+  assert.deepEqual([added.kind, await second === added], ["done", true]);
+  assert.deepEqual(fake.calls, ["Add", "Confirm"], "sent once");
+  assert.equal(page.value().others.at(-1).signInName, "cat");
+  assert.equal(await lapses(offer), false, "a confirmed offer does not lapse");
+
+  const mine = await fake.service.newRecoveryKey({ revision: 7, password });
+  assert.equal(page.value().own.revision, 7);
+  assert.deepEqual(await mine.confirm(), { kind: "done", revision: 8 });
+  assert.equal(page.value().own.revision, 8);
+});
+
+test("a key that is given up, by leave or by the signal, changes nothing", async (t) => {
+  for (const how of ["leave", "signal", "signal before"]) {
+    let ends = 0;
+    const fake = await start(t, ADMINISTRATOR, (call, serve) => {
+      void call.left.then(() => ends++);
+      void serve();
+    });
+    const stop = new AbortController();
+    const offer = await fake.service.add(ADD, { signal: stop.signal });
+    if (how === "leave") offer.leave();
+    else stop.abort();
+    await until(() => ends === 1, `the connection closed, ${how}`);
+    assert.deepEqual(await offer.confirm(), { kind: "refused", reason: "lapsed" }, how);
+    assert.deepEqual(fake.calls, ["Add"], how);
+    assert.equal(await lapses(offer), false, how);
+  }
+});
+
+test("an offer that the service ends is told as lapsed, and nothing is sent after", async (t) => {
+  let theirs;
+  const fake = await start(t, ADMINISTRATOR, (call, serve) => {
+    theirs = call;
+    void serve();
+  });
+  const offer = await fake.service.add(ADD);
+  theirs.close();
+  assert.equal(await lapses(offer), true);
+  assert.deepEqual(await offer.confirm(), { kind: "refused", reason: "lapsed" });
+  assert.deepEqual(fake.calls, ["Add"]);
+});
+
+test("the end of confirm is the service's own word, and a lost reply is not known", async (t) => {
+  for (const [name, answer, expected] of [
+    ["changed", (call) => call.fail("Refused", { reason: "changed" }), { kind: "refused", reason: "changed" }],
+    ["not allowed", (call) => call.fail("Refused", { reason: "not_allowed" }), { kind: "refused", reason: "notAllowed" }],
+    ["busy", (call) => call.fail("Refused", { reason: "busy" }), { kind: "refused", reason: "busy" }],
+    ["not known", (call) => call.fail("NotKnown"), { kind: "notKnown" }],
+    ["a lost reply", (call) => call.close(), { kind: "notKnown" }],
+  ]) {
+    const fake = await start(t, ADMINISTRATOR, (call, serve) => (call.method === "Confirm" ? answer(call) : void serve()));
+    const offer = await fake.service.add(ADD);
+    assert.deepEqual(await offer.confirm(), expected, name);
+    assert.deepEqual(fake.calls, ["Add", "Confirm"], name);
+  }
+});
+
+test("a key that is not given ends as any call does", async (t) => {
+  const fake = await start(t, ADMINISTRATOR, (call) => call.fail("Refused", { reason: "busy" }));
+  assert.deepEqual(await fake.service.add(ADD), { kind: "refused", reason: "busy" });
+  const lost = await start(t, ADMINISTRATOR, (call) => call.answer({ account: "a" }));
+  assert.deepEqual(await lost.service.newRecoveryKey({ revision: 7, password }), { kind: "notKnown" }, "no key in the answer");
 });

@@ -105,6 +105,10 @@ pub struct Decl {
     /// session it is to start, and says there what the person wants of them
     /// (restore.rs; T426). Needs `feed = yes`.
     pub restores: bool,
+    /// `app_menus = yes`: the piece is told on its feed where the menus of the
+    /// window in front are, and whose window it is, and says there that the
+    /// person chose an item (app_menus.rs; T741). Needs `feed = yes`.
+    pub app_menus: bool,
     /// `may_lock = yes`: the piece may ask on its feed for the screen to be
     /// locked, and is told there whether it can be (feed.rs; T1516). Needs
     /// `feed = yes`.
@@ -156,8 +160,8 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
     if text.chars().all(|c| is_blank(c) || c == '\n') {
         return Ok(None);
     }
-    let (mut command, mut order, mut reserves, mut shows, mut feed, mut keys, mut awake, mut apps, mut restores, mut may_lock, mut launcher, mut switcher, mut area, mut questions, mut menu, mut lock, mut ends, mut zones, mut dock) =
-        (None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None);
+    let (mut command, mut order, mut reserves, mut shows, mut feed, mut keys, mut awake, mut apps, mut restores, mut app_menus, mut may_lock, mut launcher, mut switcher, mut area, mut questions, mut menu, mut lock, mut ends, mut zones, mut dock) =
+        (None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None);
     for (n, line) in text.split('\n').enumerate() {
         let line = line.trim_matches(is_blank);
         if line.is_empty() || line.starts_with('#') {
@@ -178,6 +182,7 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
             "awake" => &mut awake,
             "apps" => &mut apps,
             "restores" => &mut restores,
+            "app_menus" => &mut app_menus,
             "may_lock" => &mut may_lock,
             "launcher" => &mut launcher,
             "switcher" => &mut switcher,
@@ -265,6 +270,14 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
     if restores && !feed {
         return Err("`restores = yes` comes on the feed, so it needs `feed = yes`".into());
     }
+    let app_menus = match app_menus.as_deref() {
+        None | Some("no") => false,
+        Some("yes") => true,
+        Some(a) => return Err(format!("`app_menus` must be `yes` or `no`, not `{a}`")),
+    };
+    if app_menus && !feed {
+        return Err("`app_menus = yes` comes on the feed, so it needs `feed = yes`".into());
+    }
     let may_lock = match may_lock.as_deref() {
         None | Some("no") => false,
         Some("yes") => true,
@@ -350,7 +363,7 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
             return Err("`menu`, `launcher`, `switcher` and `area` are different surfaces, so they need different names".into());
         }
     }
-    Ok(Some(Decl { order, argv, reserves, zones, shows, feed, keys, awake, apps, restores, may_lock, launcher, switcher, dock, area, questions, menu, lock, ends }))
+    Ok(Some(Decl { order, argv, reserves, zones, shows, feed, keys, awake, apps, restores, app_menus, may_lock, launcher, switcher, dock, area, questions, menu, lock, ends }))
 }
 
 /// The program, resolved and checked; the resolved path is what runs.
@@ -554,6 +567,9 @@ pub fn read(folders: &[PathBuf], strict: bool) -> Vec<ShellProc> {
     for name in one_with(|d| &mut d.restores, &mut list) {
         tracing::warn!("shell piece `{name}`: `restores = yes` refused, an earlier piece has it; it starts without");
     }
+    for name in one_with(|d| &mut d.app_menus, &mut list) {
+        tracing::warn!("shell piece `{name}`: `app_menus = yes` refused, an earlier piece has it; it starts without");
+    }
     for name in one_with(|d| &mut d.may_lock, &mut list) {
         tracing::warn!("shell piece `{name}`: `may_lock = yes` refused, an earlier piece has it; it starts without");
     }
@@ -617,7 +633,7 @@ mod tests {
     }
 
     fn decl(order: u32, argv: &[&str]) -> Option<Decl> {
-        Some(Decl { order, argv: argv.iter().map(|a| a.to_string()).collect(), reserves: false, zones: Vec::new(), shows: true, feed: false, keys: false, awake: false, apps: false, restores: false, may_lock: false, launcher: None, switcher: None, dock: None, area: None, questions: None, menu: None, lock: false, ends: false })
+        Some(Decl { order, argv: argv.iter().map(|a| a.to_string()).collect(), reserves: false, zones: Vec::new(), shows: true, feed: false, keys: false, awake: false, apps: false, restores: false, app_menus: false, may_lock: false, launcher: None, switcher: None, dock: None, area: None, questions: None, menu: None, lock: false, ends: false })
     }
 
     #[test]
@@ -671,6 +687,19 @@ mod tests {
         }
         assert_eq!(parse_text("command = /a\napps = yes\n").unwrap_err(), "`apps = yes` comes on the feed, so it needs `feed = yes`");
         assert_eq!(parse_text("command = /a\nfeed = yes\napps = yes\napps = yes\n").unwrap_err(), "line 4: `apps` given twice");
+    }
+
+    #[test]
+    fn app_menus_is_yes_or_no_and_needs_the_feed() {
+        let d = parse_text("command = /a\nfeed = yes\napp_menus = yes\n").unwrap().unwrap();
+        assert!(d.app_menus && d.feed && !d.apps && d.menu.is_none());
+        assert!(!parse_text("command = /a\nfeed = yes\napp_menus = no\n").unwrap().unwrap().app_menus);
+        assert!(!parse_text("command = /a\nfeed = yes\n").unwrap().unwrap().app_menus);
+        for bad in ["Yes", "true", ""] {
+            assert!(parse_text(&format!("command = /a\nfeed = yes\napp_menus = {bad}\n")).is_err(), "{bad}");
+        }
+        assert_eq!(parse_text("command = /a\napp_menus = yes\n").unwrap_err(), "`app_menus = yes` comes on the feed, so it needs `feed = yes`");
+        assert_eq!(parse_text("command = /a\nfeed = yes\napp_menus = yes\napp_menus = yes\n").unwrap_err(), "line 4: `app_menus` given twice");
     }
 
     #[test]
@@ -762,7 +791,7 @@ mod tests {
 
     #[test]
     fn only_the_first_piece_that_asks_has_the_keys() {
-        let keyed = |order| Decl { order, argv: vec!["/a".into()], reserves: false, zones: Vec::new(), shows: true, feed: true, keys: true, awake: order != 10, apps: order != 20, restores: order != 10, may_lock: order > 20, launcher: (order > 20).then(|| "a.b".into()), switcher: None, dock: (order != 10).then(|| "a.d".into()), area: (order != 10).then(|| "a.c".into()), questions: None, menu: None, lock: order > 10, ends: false };
+        let keyed = |order| Decl { order, argv: vec!["/a".into()], reserves: false, zones: Vec::new(), shows: true, feed: true, keys: true, awake: order != 10, apps: order != 20, restores: order != 10, app_menus: order != 20, may_lock: order > 20, launcher: (order > 20).then(|| "a.b".into()), switcher: None, dock: (order != 10).then(|| "a.d".into()), area: (order != 10).then(|| "a.c".into()), questions: None, menu: None, lock: order > 10, ends: false };
         let mut list = vec![(10, "bar".to_string(), keyed(10)), (20, "plain".to_string(), Decl { keys: false, ..keyed(20) }), (30, "late".to_string(), keyed(30)), (40, "later".to_string(), keyed(40))];
         assert_eq!(one_with(|d| &mut d.keys, &mut list), ["late", "later"]);
         assert_eq!(list.iter().map(|(_, _, d)| d.keys).collect::<Vec<_>>(), [true, false, false, false]);
@@ -775,6 +804,9 @@ mod tests {
         // T426: and the last session's.
         assert_eq!(one_with(|d| &mut d.restores, &mut list), ["late", "later"]);
         assert_eq!(list.iter().map(|(_, _, d)| d.restores).collect::<Vec<_>>(), [false, true, false, false]);
+        // T741: and the apps' menus.
+        assert_eq!(one_with(|d| &mut d.app_menus, &mut list), ["late", "later"]);
+        assert_eq!(list.iter().map(|(_, _, d)| d.app_menus).collect::<Vec<_>>(), [true, false, false, false]);
         // T1516: and who may lock.
         assert_eq!(one_with(|d| &mut d.may_lock, &mut list), ["later"]);
         assert_eq!(list.iter().map(|(_, _, d)| d.may_lock).collect::<Vec<_>>(), [false, false, true, false]);

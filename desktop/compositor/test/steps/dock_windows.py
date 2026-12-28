@@ -5,9 +5,9 @@ import socket
 import subprocess
 import time
 
-SECONDS = (16, 17)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (26, 26)  # pixman and gles on a hosted runner, as the check prints them
 
-DOCK = "org.rouge.Shell.dock"
+DOCK, ROW = "org.rouge.Shell.dock", "org.rouge.Shell.switcher"
 MAIL, NOTES = "org.example.Mail", "org.example.Notes"
 # In every title that a window here has: what no line of the log may hold.
 PRIVATE = "Quarterly"
@@ -22,7 +22,7 @@ def step(hc, renderer, target, work):
     os.makedirs(folder, 0o700)
     probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
     listeners = {}
-    for name, keys in (("dock", f"order = 10\nfeed = yes\ndock = {DOCK}\n"),
+    for name, keys in (("dock", f"order = 10\nfeed = yes\ndock = {DOCK}\nswitcher = {ROW}\n"),
                        ("bar", "order = 20\nfeed = yes\napps = yes\n"),
                        ("late", f"order = 30\nfeed = yes\ndock = {DOCK}\n")):
         path = os.path.join(rt, name + ".sock")
@@ -203,16 +203,26 @@ def step(hc, renderer, target, work):
         time.sleep(0.4)
         say(got == (None, m), f"while a question of the system's has the keyboard nothing comes forward: {got}, {m} is on top")
 
-        # In the middle of a choice by Command-Tab.
+        # In the middle of a choice by Command-Tab: the program that draws the dock draws the row of apps too,
+        # and a press on that is one on it. (Beside the row a press ends the choice.)
         ask(cmd="test_key", code=META, state="press")
         ask(cmd="test_key", code=TAB)
-        press_dock()
+        pieces["dock"](f"layer {ROW} overlay 300 100 cc8800 keyboard=none")
+        time.sleep(0.1)
+        n = [l["switcher"]["n"] for l in lines("dock") if l.get("switcher")][-1]
+        pieces["dock"]("feed-write " + (json.dumps({"switcher": "drawn", "n": n}) + "\n").encode().hex())
+        is_seen = bool(hc.wait_for(lambda: ask(cmd="switcher")["switcher"]["shown"], 3))
+        before = pieces["dock"]("pointer").split()[3]
+        click(hc.SIZE[0] // 2, hc.SIZE[1] // 2)
+        is_pressed = pieces["dock"]("pointer").split()[3] != before
         bring(k)
         got = focused(), [w["id"] for w in windows()][-1]
         ask(cmd="test_key", code=ESCAPE)
         ask(cmd="test_key", code=META, state="release")
+        pieces["dock"](f"layer-destroy {ROW}")
         time.sleep(0.3)
-        say((got, focused()) == ((None, m), m), f"nor while Command-Tab is held, and the choice ends as it would have: {got}, then {focused()}, {m} is meant")
+        say(is_seen and is_pressed and (got, focused()) == ((None, m), m),
+            f"nor while Command-Tab is held, with a press on its row: {got}, then {focused()}, {m} is meant; seen {is_seen}, pressed {is_pressed}")
 
         # On another desktop.
         one = next(w["desktop"] for w in windows() if w["id"] == p)
