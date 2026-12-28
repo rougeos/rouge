@@ -58,7 +58,9 @@ fn own_curve(n: &kit_core::tree::Node) -> Option<Curve> {
 /// (`presses`, 0 for a key and for assistive technology), and whether it came too early (signals.rs).
 pub(crate) fn press_mods(h: &Host, tx: &Tx, presses: u32) -> PressMods {
     let m = tx.mods();
-    PressMods { shift: m.shift, cmd: m.cmd, alt: m.alt, count: presses, early: crate::signals::early(h, tx, presses) }
+    // A shell surface is no window that a press brings forward.
+    let activating = crate::signals::is_activating(tx) && !crate::shell::active();
+    PressMods { shift: m.shift, cmd: m.cmd, alt: m.alt, count: presses, early: crate::signals::early(h, tx, presses), activating }
 }
 
 /// The environment a node resolves in and the curve its size and place follow, as `build` works
@@ -906,6 +908,12 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     }
     if let Some((outer, _)) = boxed {
         e = reports_scroll(multiline_box(e, &n.key, &outer, forced_ring, &plan, p.matched.is_some(), dark), id, p)
+    }
+    // The press that brings a window forward moves no caret, drops no selection and destroys
+    // nothing (D213); the renderer keeps it from all of those, on this element and inside it.
+    let is_text = matches!(n.kind, Kind::Text | Kind::Raw) && st.select == Some(true);
+    if (n.kind == Kind::Input || is_text || p.is_destructive) && !crate::shell::active() {
+        e = e.waits_on_activating_press(true)
     }
     e
 }
