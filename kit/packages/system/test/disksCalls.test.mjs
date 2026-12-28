@@ -221,7 +221,7 @@ test("letting go: at closing, a new signal after `busy`, the same opening opened
 });
 
 test("letting go: a closing that was never seen", { skip }, async (t) => {
-  const { disks, write, stateOf } = await plain(t, () => {});
+  const { disks, write, stateOf } = await plain(t, (call) => call.close());
   write(stateOf("state-ejected-busy", (state) => (state.ejected = [])));
   const opened = await openOne(t, disks, `${ID}-p2`);
   const before = opened.untilClosing();
