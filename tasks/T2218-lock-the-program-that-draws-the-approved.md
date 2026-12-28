@@ -5,7 +5,7 @@ status: in-progress
 owner: t2218-lock-program
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T04:59Z
+updated: 2026-12-28T06:14Z
 parent: T1276
 ---
 
@@ -127,3 +127,20 @@ The shared pieces of the lock screen's look come from the setup's draft (T1945).
 - 2026-12-28T04:59Z On main's fiftieth build the program is one signed commit, 1db16fc5e on kit/t2218-lock-program-2.
   - One conflict, a list of exports, both sides kept. Types pass, and the plain Node tests of the program, the command line tool and the languages.
   - gh-52228094152 runs the unit tests, the texts, the interface and the parts lock, shell-feed and several-windows.
+- 2026-12-28T05:16Z gh-52228094152 on 1db16fc5e: types, 2,870 unit tests, texts and the interface pass; the parts 163 PASS and 1 FAIL (lock.draws-nothing-when-left-alone: 0 frames, 65 wakes in 4 s, limit 32).
+  - The core's list was one field short since main was merged (304, it is 305): written by its command, 64e3173a0.
+  - The wakes: this tree and the accepted one are run ten times each in turn, by thread, just after a minute's turn and clear of one.
+- 2026-12-28T05:33Z The second rehearsal of the look is as wanted in 8 of 8 (gh-52230378716). The one check that was red counts how often the program wakes while nothing happens; the readings by thread are running.
+- 2026-12-28T05:41Z The red line is explained: the language engine's own workers now and then have one burst of about 50 wakes after they were busy, and then rest (20 readings by thread, gh-52230355186 and gh-52230366695: all pass). The program before the join does it too. The check is made to wait for the rest it means; its limit stays.
+- 2026-12-28T05:43Z The 65 wakes are the language engine's own threads, not main's join and not a timer of ours: 20 readings by thread, ten on each tree, all pass, with one such burst on each (22 and 66 wakes).
+  - The check counts a window over the limit again, twice at most; the limit stays 32, and the line names the threads.
+  - One signed commit with it and the core's list: 8681f91ff on kit/t2218-lock-program-3. Being run: the part lock five times on both types, a timer and a returning burst put in (red wanted), and one burst put in (green on the second count wanted).
+- 2026-12-28T05:57Z On x86_64 the part lock was red five times of five at lock.a-dot-for-each-letter ([0, 9, 36]): a fault of the check, not of the program.
+  - The picture is of the last frame, and a fast machine draws several states before the next one. The check now reads a picture only once the compositor says that no frame is due, in this step and four others of the same shape.
+  - cb6032e22 on kit/t2218-lock-program-3; run five times on both types, with one dot too few as the fault.
+- 2026-12-28T06:10Z 718c839b7 on kit/t2218-lock-program-4: one signed commit on the fiftieth build, for the next one.
+  - The part lock passes five times of five on both types (at cb6032e22, which differs by one comment). One dot too few, a timer and a returning burst are red.
+  - A correction to the entry on the wakes: WorkerThread is where the program's own code runs, not the engine's. The burst is mostly the engine's helpers and comes once; what starts it is being traced.
+- 2026-12-28T06:14Z The trace (gh-52235963545, four rounds) caught no burst, so what starts one is not shown.
+  - In all four a small collection of the language engine ran just after the minute's turn, and one delayed task of the engine woke about 8 s later. In the reading with 66 wakes the same task woke at the same moment, just before the burst.
+  - That fits the engine's own work and says nothing against it. The check does not depend on it: it counts every thread, and what comes back is red.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2054-engine-program
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T04:35Z
+updated: 2026-12-28T06:30Z
 ---
 
 ## Goal
@@ -161,3 +161,9 @@ Nothing of Chromium is compiled here. If pictures or keys arrive clearly later t
 - 2026-12-28T04:35Z The new cases of the macOS line are red on the branch as it was and green with the change.
   - Linux: the tests, the lints and 10 of 10 faults (gh-52217103514). Mac: the tests, three rounds of them, and 16 of 16 new faults (gh-52216687952).
   - The 44 older faults run once more, as their code changed (gh-52224522392). The commit comes after that.
+- 2026-12-28T05:18Z Committed locally: 71e41e816 (the points of the readings), and main with the fiftieth merged (847b25659). Not pushed yet.
+  - gh-52224522392 ended at the 45 minutes a job may take: the tests green, 22 of the 44 older faults seen, none missed. The other 22 run now (gh-52230402379). The whole run follows.
+- 2026-12-28T06:12Z gh-52230402379 judged none of the 22 faults it was for: the script's own helper waited for a child that the first fault leaves stopped, until the 45 minutes were over. The clean build was green in it (38 and 19 tests, three rounds).
+  - The helper is repaired and tried by itself; the 22 run again on the branch as pushed, 847b25659.
+- 2026-12-28T06:30Z The other 22 older faults are seen, none missed (gh-52237459623). With gh-52224522392 that is 44 of 44, and 16 of 16 new ones (gh-52216687952).
+  - The whole run of both systems is started on 847b25659.
