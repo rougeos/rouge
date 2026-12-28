@@ -2259,6 +2259,12 @@ pub struct Have {
 /// space plus `keep`, nor grows past its capacity. Grows never sum to more
 /// than `avail` plus the shrinks.
 ///
+/// The band holds back small moves to and fro. It does not keep room from a
+/// folder that runs out (T2479): what the moves above leave of `avail`,
+/// however little, goes to the folders with less free than the band, or than
+/// `keep`, in equal parts. Nobody shrinks for that, and what is given so is
+/// taken back by the ordinary rule alone, never for less than the band.
+///
 /// Weights: give each folder a weight `w`, and its share is
 /// `pool * w / sum(w)` instead of `pool / n` (nothing else changes).
 pub fn plan(avail: i64, have: &[Have], band: u64, keep: u64) -> Vec<i64> {
@@ -2287,6 +2293,12 @@ pub fn plan(avail: i64, have: &[Have], band: u64, keep: u64) -> Vec<i64> {
         let g = (*x).min(budget.max(0)) & !(PIECE as i64 - 1);
         *x = if (g as u64) < band { 0 } else { g };
         budget -= *x;
+    }
+    let low: Vec<usize> = (0..have.len()).filter(|&i| d[i] == 0 && have[i].free < band.max(keep) && have[i].max > have[i].size).collect();
+    for (k, &i) in low.iter().enumerate() {
+        let part = budget.max(0) as u64 / (low.len() - k) as u64;
+        d[i] = round_down(part.min(have[i].max - have[i].size)) as i64;
+        budget -= d[i];
     }
     d
 }
@@ -4550,6 +4562,41 @@ mod tests {
         assert_eq!(plan(-(G as i64), &[h(4 * G, 3 * G)], 64 * M, 256 * M), vec![-(G as i64)]);
         // It cannot give what it does not have free (keeps 256 MiB).
         assert_eq!(plan(-(4 * G as i64), &[h(4 * G, G)], 64 * M, 256 * M), vec![-(768 * M as i64)]);
+    }
+
+    // Task T2479: the band keeps nothing from a folder that runs out.
+    #[test]
+    fn a_folder_that_runs_out_gets_what_is_left_under_the_band() {
+        let (free, keep) = (900 * M as i64, 256 * M);
+        // A disk of 500 GB: its band is 1 GiB.
+        let given = |have: &[Have]| plan(free, have, G, keep);
+        assert_eq!(given(&[h(100 * G, 0)]), vec![free]);
+        assert_eq!(given(&[h(100 * G, G - M)]), vec![free]);
+        assert_eq!(given(&[h(100 * G, G)]), vec![0]);
+        // However little, in whole pieces; nothing from the reserve.
+        assert_eq!(plan(3 * M as i64 + 7, &[h(100 * G, 0)], G, keep), vec![3 * M as i64]);
+        assert_eq!(plan(-5, &[h(100 * G, 0)], G, keep), vec![0]);
+        // It is not taken back for what the band leaves alone.
+        assert_eq!(plan(-(900 * M as i64), &[h(100 * G, 900 * M)], G, keep), vec![0]);
+        // Beside a folder with enough: all of it. Nobody shrinks for it.
+        assert_eq!(given(&[h(100 * G, 0), h(100 * G, 3 * G / 2)]), vec![free, 0]);
+        // Two that run out: half each, or what the image of one can take.
+        assert_eq!(given(&[h(100 * G, 0), h(100 * G, 200 * M)]), vec![free / 2; 2]);
+        let small = Have { size: 10 * G, free: 0, max: 10 * G + 100 * M };
+        assert_eq!(given(&[small, h(100 * G, 0)]), vec![100 * M as i64, 800 * M as i64]);
+        assert_eq!(given(&[Have { max: 10 * G, ..small }, h(100 * G, 0)]), vec![0, free]);
+        // One that was never measured takes no part of it.
+        assert_eq!(given(&[NO_HAVE, h(100 * G, 0)]), vec![0, free]);
+        // On a small disk, whose band is 64 MiB: under `min_free`.
+        assert_eq!(plan(32 * M as i64, &[h(2 * G, 255 * M)], 64 * M, keep), vec![32 * M as i64]);
+        // The ordinary moves come first and stay as they were.
+        let d = plan(0, &[h(30 * G, 20 * G), h(2 * G, 0)], G, keep);
+        assert_eq!(d, vec![-(10 * G as i64), 10 * G as i64]);
+        // A floor held for an update is not touched.
+        let p = 500 * G;
+        let held = Floor::with(p, 6 * G);
+        assert_eq!(pass_plan(&held, 5 * G as i64, &[h(100 * G, 0)], band(p)).0, vec![0]);
+        assert_eq!(pass_plan(&held, 6 * G as i64 + free, &[h(100 * G, 0)], band(p)).0, vec![free]);
     }
 
     #[test]
@@ -7252,6 +7299,58 @@ mod root {
         if by > 0 {
             assert!(sh(&format!("mkdir -p {i}/.fill && fallocate -l {by} {i}/.fill/n && sync")));
         }
+    }
+
+    // Task T2479: a folder filled to its end, with room above the reserve that
+    // is under the band (1 GiB on this 200 GiB partition). The next pass gives
+    // it all of that, and its person can write again.
+    #[test]
+    #[ignore = "root, private mount namespace, dm-crypt and btrfs"]
+    fn a_full_folder_gets_the_room_that_is_under_the_band() {
+        let base = setup("t2479-band", "200G");
+        let _torn = Torn(base.clone());
+        let vk = create("ba", 3 << 30);
+        // Its largest size raised (the image's length, sparse), so that it may
+        // grow; the partition filled before its share could be all of it.
+        let i = folder::IMAGES;
+        assert!(sh(&format!("truncate -s 20G {i}/ba.home")));
+        let (p, free) = partition().unwrap();
+        assert_eq!(band(p), 1 << 30);
+        assert!(sh(&format!("mkdir -p {i}/.fill && fallocate -l {} {i}/.fill/n && fallocate -l 900M {i}/.fill/later && sync",
+                            free - reserve(p) - (4 << 30))));
+        sign_in("ba", &vk).unwrap();
+        rebalance();
+        let home = format!("{}/user", folder::home_of("ba"));
+        assert!(sh(&format!("i=0; while fallocate -l 64M {home}/f$i 2>/dev/null; do i=$((i+1)); done; \
+                             while fallocate -l 1M {home}/m$i 2>/dev/null; do i=$((i+1)); done; sync -f {home}")));
+        let above = |what: &str| {
+            sh(&format!("btrfs filesystem sync {i}"));
+            let above = partition().unwrap().1 as i64 - reserve(p) as i64;
+            rouge_peer::log!("{what}: {} MiB free in the folder, {} MiB above the reserve", statfs_free("ba") >> 20, above >> 20);
+            above
+        };
+        let before = above("full");
+        assert!(sh(&format!("rm {i}/.fill/later; sync")));
+        let t = Instant::now();
+        while above("room made") < before + 850 * M as i64 && t.elapsed() < Duration::from_secs(60) {
+            std::thread::sleep(Duration::from_secs(2));
+        }
+        let room = above("before the pass");
+        assert!((1..band(p) as i64).contains(&room) && statfs_free("ba") < 32 * M, "the case is not set up");
+        let (n, e) = write_until_full(&format!("{home}/refused"), 64 * M);
+        assert!(n < 64 * M && e == Some(libc::ENOSPC), "{n} bytes were taken, {e:?}");
+        let size = dev_info(&opened("ba").dir).unwrap().0;
+        let done = rebalance();
+        let left = above("after the pass");
+        let grew = dev_info(&opened("ba").dir).unwrap().0 - size;
+        assert!(grew as i64 >= room - 64 * M as i64, "{} of {} MiB given: {done:?}", grew >> 20, room >> 20);
+        assert!(left >= -(64 * M as i64), "{} MiB of the reserve taken", -left >> 20);
+        let (n, e) = write_until_full(&format!("{home}/taken"), 512 * M);
+        assert!(n == 512 * M && e.is_none(), "{n} bytes were taken, {e:?}");
+        rule_holds("ba");
+        // Another pass has nothing to do.
+        assert_eq!(rebalance(), Vec::<String>::new());
+        sign_out("ba");
     }
 
     /// H1: a room request never waits for a folder's lock under the space
