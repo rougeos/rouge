@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-28T09:17Z
+updated: 2026-12-28T09:18Z
 ---
 
 ## Goal
@@ -51,7 +51,7 @@ Lean: 1
 
 ## Done when
 
-- [ ] The owner has said that this source is in the image, whether it is on for everyone from the start, and who holds its keys
+- [x] The owner has said that this source is in the image, whether it is on for everyone from the start, and who holds its keys
 - [ ] Its keys have a file of their own in the image, named for that source alone; a test shows that they cannot sign an app of ours, and that ours are not needed for theirs
 - [ ] It cannot offer an app under our own ids, and it is settled what a person gets when Flathub has the same app
 - [ ] A key of it can be changed and withdrawn with an OS update, and the check for keys near their end covers it
@@ -76,3 +76,7 @@ Lean: 1
   - The work can start with a made-up source and throwaway keys. The real keys go in once it is settled whether a third, offline one belongs to them.
 - 2026-12-28T09:16Z priority: cleared
 - 2026-12-28T09:17Z started
+- 2026-12-28T09:18Z checked: The owner has said that this source is in the image, whether it is on for everyone from the start, and who holds its keys
+- 2026-12-28T09:18Z The set of keys is settled: the two that sign the catalogue today, and no third one (the owner, as given by the lead coordinator). Their file was checked against the fingerprints.
+  - The piece is being built now, tried with a made-up source and throwaway keys first.
+  - The part that counts most is that a system update can replace both keys at once, also in accounts that exist already.

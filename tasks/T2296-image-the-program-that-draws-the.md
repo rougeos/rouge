@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T09:12Z
+updated: 2026-12-28T09:20Z
 parent: T2218
 ---
 
@@ -64,3 +64,4 @@ The element has not been built yet.
 - 2026-12-28T09:12Z Red proof: G7 by hand with lock.shell hidden in the guest (run 52260489731, image of 52248824955) failed on exactly the four checks that need the program; the other 50 passed. With the piece there all 54 passed.
 - 2026-12-28T09:12Z checked: Seen red once with `lock.shell` taken away
 - 2026-12-28T09:12Z checked: On the test image the locked screen is drawn by the program; with the program ended the cover is seen, and the program again once it is back
+- 2026-12-28T09:20Z G27 red proof (run 52262800873, image of 52248824955, the fifty-second): 'locked: the mark: False no' is the one failed check; every other one passed, the new phase's three others included.
