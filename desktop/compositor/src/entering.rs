@@ -14,7 +14,8 @@
 //!   shows nothing of it. The clock is the time's alone, so a slow frame skips part of the way.
 //! - **At once**: a full-screen window, one under a full-screen window, one that comes while the
 //!   screen is locked, and what is past the bounds: `WINDOWS_MAX`, together of two outputs' pixels,
-//!   on pixman of `MOVING_MAX` with those leaving.
+//!   on pixman of `MOVING_MAX` with those leaving, where a large one has its picture at half its size
+//!   (leaving.rs).
 //! - **While a screen's desktops move** (row.rs), none of its windows enters or leaves: a desktop is
 //!   one picture then. Those on their way as the row begins are at their end at once
 //!   (`windows_stand`), and one that opens or closes during it does so with the next frame.
@@ -48,7 +49,7 @@ use smithay::{
 
 use crate::blur::{MaterialDraw, draw_onto, merge};
 use crate::card_times::Step;
-use crate::leaving::{CLEAR, ENDED, LeavingElement, Look, MOVING_MAX, PIXMAN_ORDER, Rect, SIZE, Start, pixels, placed, reach};
+use crate::leaving::{CLEAR, ENDED, LeavingElement, Look, MOVING_MAX, PIXMAN_ORDER, Rect, SIZE, Start, even, halved, pixels, placed, reach};
 use crate::render::{OutElem, OutElems, RoundDraw, SceneInput};
 use crate::screens::ScreenId;
 use crate::state::{Comp, win_id};
@@ -84,6 +85,8 @@ struct Enter {
     middle: (f64, f64),
     /// What it counts for in the bounds.
     pixels: u64,
+    /// Its picture is at half its size (leaving.rs, `halved`).
+    is_halved: bool,
 }
 
 /// Where a pass has the parts of a window that enters: from one of its elements up to another.
@@ -133,6 +136,11 @@ impl Entering {
         self.windows.iter().map(|e| e.pixels).sum()
     }
 
+    /// Whether the picture of one is at half its size.
+    pub fn has_halved(&self) -> bool {
+        self.windows.iter().any(|e| e.is_halved)
+    }
+
     /// The screen is locked (lock.rs): each is where it goes when it is seen again.
     pub fn forget(&mut self) {
         self.windows.clear();
@@ -160,7 +168,7 @@ impl Entering {
     pub fn report(&self) -> serde_json::Value {
         serde_json::json!({
             "stats": self.stats,
-            "windows": self.windows.iter().map(|e| serde_json::json!({ "id": e.id, "strength": e.look.strength, "size": e.look.size })).collect::<Vec<_>>(),
+            "windows": self.windows.iter().map(|e| serde_json::json!({ "id": e.id, "strength": e.look.strength, "size": e.look.size, "halved": e.is_halved })).collect::<Vec<_>>(),
         })
     }
 }
@@ -174,9 +182,9 @@ impl Comp {
         let id = win_id(w);
         self.entering.windows.retain(|e| e.id != id);
         match self.may_enter(w) {
-            Ok(pixels) => {
+            Ok((pixels, is_halved)) => {
                 let (look, speed) = look(Duration::ZERO, self.reduced_motion);
-                self.entering.windows.push(Enter { id, since: None, look, speed, middle: Default::default(), pixels });
+                self.entering.windows.push(Enter { id, since: None, look, speed, middle: Default::default(), pixels, is_halved });
                 self.entering.stats.entered += 1;
             }
             Err(why) => {
@@ -187,8 +195,8 @@ impl Comp {
         }
     }
 
-    /// The pixels it counts for, or why it comes at once.
-    fn may_enter(&self, w: &Window) -> Result<u64, &'static str> {
+    /// The pixels it counts for, and whether its picture is at half its size; or why it comes at once.
+    fn may_enter(&self, w: &Window) -> Result<(u64, bool), &'static str> {
         if self.lock.is_shut() {
             return Err("the screen is locked");
         }
@@ -218,10 +226,12 @@ impl Comp {
         } else {
             (self.entering.pixels(), 2 * out)
         };
-        if moving.saturating_add(own) > most {
+        let is_halved = own > MOVING_MAX && self.backend.is_pixman() && !self.entering.has_halved() && !self.leaving.has_halved();
+        let holds = if is_halved { own / 4 } else { own };
+        if moving.saturating_add(holds) > most {
             return Err("those on their way are as large as may be");
         }
-        Ok(own)
+        Ok((holds, is_halved))
     }
 
     /// The desktops of `screen` move (row.rs): each of its windows on the way in is there, and none is
@@ -306,7 +316,7 @@ fn gather<R>(
     scale: f64,
     out: Size<i32, Physical>,
     kept: &mut Pictures<R::TextureId>,
-    draw: impl Fn(&mut R, &[OutElem<R>], Rect) -> Result<(R::TextureId, RenderElementStates), String>,
+    draw: impl Fn(&mut R, &[OutElem<R>], Rect, bool) -> Result<(R::TextureId, RenderElementStates), String>,
 ) -> Option<RenderElementStates>
 where
     R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
@@ -327,6 +337,7 @@ where
         let own = &elems[span.from..span.to];
         // (Each on its own: a surface may be placed as far as its client likes.)
         let region = own.iter().filter_map(|e| e.geometry(Scale::from(scale)).intersection(within)).reduce(merge);
+        let region = region.map(|r| if e.is_halved { even(r) } else { r });
         let Some(region) = region.filter(|r| !r.is_empty() && r.size.w <= s.max_side && r.size.h <= s.max_side) else { continue };
         let parts: Vec<_> = own
             .iter()
@@ -340,7 +351,7 @@ where
         let (is_same, mut p) = match was {
             Some(p) if p.size == region.size && p.parts == parts => (true, p),
             was => {
-                let (tex, shown) = match draw(r, own, region) {
+                let (tex, shown) = match draw(r, own, region, e.is_halved) {
                     Ok(drawn) => drawn,
                     Err(why) => {
                         tracing::warn!("a window comes at once: no picture of it: {why}");
@@ -367,7 +378,7 @@ where
 /// `gather` with OpenGL ES, once the pass's materials have their blurs and its filter is set.
 pub fn gather_gles(r: &mut GlesRenderer, elems: &mut Vec<OutElem<GlesRenderer>>, s: &SceneInput<'_>, scale: f64, out: Size<i32, Physical>, kept: &mut Pictures<GlesTexture>) -> Option<RenderElementStates> {
     let times = crate::card_times::of(r);
-    gather(r, elems, s, scale, out, kept, |r, own, region| {
+    gather(r, elems, s, scale, out, kept, |r, own, region, _| {
         if let Some(t) = &times {
             t.begin_on(r, Step::Window);
         }
@@ -392,7 +403,22 @@ fn window_gles(r: &mut GlesRenderer, own: &[OutElem<GlesRenderer>], region: Rect
 
 /// `gather` with pixman, a large picture at its size of the moment (leaving.rs, `prepass_pixman`).
 pub fn gather_pixman(r: &mut PixmanRenderer, elems: &mut Vec<OutElem<PixmanRenderer>>, s: &SceneInput<'_>, scale: f64, out: Size<i32, Physical>, kept: &mut Pictures<PixmanTexture>) -> Option<RenderElementStates> {
-    let states = gather(r, elems, s, scale, out, kept, |r, own, region| {
+    let states = gather(r, elems, s, scale, out, kept, |r, own, region, is_halved| {
+        if is_halved {
+            let mut all = RenderElementStates::default();
+            let tex = halved(r, region, |r, image, band| {
+                let mut target = r.bind(image).map_err(|e| format!("{e:?}"))?;
+                for (id, st) in draw_onto::<PixmanRenderer>(r, &mut target, own, band, scale, CLEAR)?.states {
+                    // (Shown is what a band of it is, though another band has none of it.)
+                    let was = all.states.entry(id).or_insert(st);
+                    if was.visible_area == 0 {
+                        *was = st;
+                    }
+                }
+                Ok(())
+            })?;
+            return Ok((tex, all));
+        }
         let mut image = Offscreen::<pixman::Image<'static, 'static>>::create_buffer(r, PIXMAN_ORDER, (region.size.w, region.size.h).into()).map_err(|e| format!("{e:?}"))?;
         let states = {
             let mut target = r.bind(&mut image).map_err(|e| format!("{e:?}"))?;
