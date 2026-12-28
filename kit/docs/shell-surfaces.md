@@ -373,6 +373,11 @@ The compositor can move the desktop's end edge in and show one surface of one pi
 Control Center (T1731, T1732; desktop/compositor/README.md). The piece declares `areaSurface`, the
 surface's `name`; its piece file then says `area = <the app's id>.<name>`.
 
+Control-Escape opens the system menu (T2200). The piece declares `menuSurface`, the `name` of the surface
+that has it, and its piece file says `menu = <the app's id>.<name>`. At the key the compositor gives that
+surface the keyboard and then the key; where no popup of it has taken the keyboard within 250 ms, the
+keyboard goes back (desktop/compositor/src/menu_key.rs).
+
 - The surface is mounted and drawn from the program's start, on the end edge, as wide as the column.
   The compositor keeps it off the screen until the edge is in. It draws no background: the black
   behind it is the compositor's.

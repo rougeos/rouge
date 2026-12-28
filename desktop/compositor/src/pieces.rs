@@ -117,6 +117,10 @@ pub struct Decl {
     /// is the namespace of the layer surface of its that shows them (questions.rs; T1734). Needs
     /// `feed = yes`.
     pub questions: Option<String>,
+    /// `menu = com.example.Shell.menu-bar`: the namespace of the layer surface
+    /// of its that is given the keyboard at the menu's key, to open its menu
+    /// with (menu_key.rs; T2200).
+    pub menu: Option<String>,
     /// `lock = yes`: the piece draws the locked screen, on a line of its own
     /// (lock_program.rs; T2218). It has nothing else to do with the desktop: no
     /// feed, no space of it, and nothing that says so.
@@ -137,8 +141,8 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
     if text.chars().all(|c| is_blank(c) || c == '\n') {
         return Ok(None);
     }
-    let (mut command, mut order, mut reserves, mut shows, mut feed, mut keys, mut awake, mut apps, mut restores, mut may_lock, mut launcher, mut area, mut questions, mut lock) =
-        (None, None, None, None, None, None, None, None, None, None, None, None, None, None);
+    let (mut command, mut order, mut reserves, mut shows, mut feed, mut keys, mut awake, mut apps, mut restores, mut may_lock, mut launcher, mut area, mut questions, mut menu, mut lock) =
+        (None, None, None, None, None, None, None, None, None, None, None, None, None, None, None);
     for (n, line) in text.split('\n').enumerate() {
         let line = line.trim_matches(is_blank);
         if line.is_empty() || line.starts_with('#') {
@@ -162,6 +166,7 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
             "launcher" => &mut launcher,
             "area" => &mut area,
             "questions" => &mut questions,
+            "menu" => &mut menu,
             "lock" => &mut lock,
             _ => return Err(format!("line {}: unknown key `{key}`", n + 1)),
         };
@@ -266,7 +271,7 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
         if !feed || !shows {
             return Err("`questions` names a surface of the piece's and is told on the feed, so it needs `feed = yes` and not `shows = no`".into());
         }
-        if Some(q) == launcher.as_ref() || Some(q) == area.as_ref() {
+        if Some(q) == launcher.as_ref() || Some(q) == area.as_ref() || Some(q) == menu.as_ref() {
             return Err("`questions` is a surface of its own, so it needs its own name".into());
         }
     }
@@ -279,7 +284,16 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
     if lock && (feed || reserves || !shows) {
         return Err("`lock = yes` draws the locked screen and is told of nothing else, so it cannot be with `feed`, `reserves` or `shows = no`".into());
     }
-    Ok(Some(Decl { order, argv, reserves, shows, feed, keys, awake, apps, restores, may_lock, launcher, area, questions, lock }))
+    if let Some(m) = &menu {
+        check_namespace("menu", m)?;
+        if !shows {
+            return Err("`menu` names a surface of the piece's, so it cannot be `shows = no`".into());
+        }
+        if menu == launcher || menu == area {
+            return Err("`menu`, `launcher` and `area` are different surfaces, so they need different names".into());
+        }
+    }
+    Ok(Some(Decl { order, argv, reserves, shows, feed, keys, awake, apps, restores, may_lock, launcher, area, menu, questions, lock }))
 }
 
 /// The program, resolved and checked; the resolved path is what runs.
@@ -489,6 +503,9 @@ pub fn read(folders: &[PathBuf], strict: bool) -> Vec<ShellProc> {
     for name in one_with(|d| &mut d.launcher, &mut list) {
         tracing::warn!("shell piece `{name}`: `launcher` refused, an earlier piece has it; it starts without");
     }
+    for name in one_with(|d| &mut d.menu, &mut list) {
+        tracing::warn!("shell piece `{name}`: `menu` refused, an earlier piece has it; it starts without");
+    }
     for name in one_with(|d| &mut d.area, &mut list) {
         tracing::warn!("shell piece `{name}`: `area` refused, an earlier piece has it; it starts without");
     }
@@ -534,7 +551,7 @@ mod tests {
     }
 
     fn decl(order: u32, argv: &[&str]) -> Option<Decl> {
-        Some(Decl { order, argv: argv.iter().map(|a| a.to_string()).collect(), reserves: false, shows: true, feed: false, keys: false, awake: false, apps: false, restores: false, may_lock: false, launcher: None, area: None, questions: None, lock: false })
+        Some(Decl { order, argv: argv.iter().map(|a| a.to_string()).collect(), reserves: false, shows: true, feed: false, keys: false, awake: false, apps: false, restores: false, may_lock: false, launcher: None, area: None, questions: None, menu: None, lock: false })
     }
 
     #[test]
@@ -661,7 +678,7 @@ mod tests {
 
     #[test]
     fn only_the_first_piece_that_asks_has_the_keys() {
-        let keyed = |order| Decl { order, argv: vec!["/a".into()], reserves: false, shows: true, feed: true, keys: true, awake: order != 10, apps: order != 20, restores: order != 10, may_lock: order > 20, launcher: (order > 20).then(|| "a.b".into()), area: (order != 10).then(|| "a.c".into()), questions: None, lock: order > 10 };
+        let keyed = |order| Decl { order, argv: vec!["/a".into()], reserves: false, shows: true, feed: true, keys: true, awake: order != 10, apps: order != 20, restores: order != 10, may_lock: order > 20, launcher: (order > 20).then(|| "a.b".into()), area: (order != 10).then(|| "a.c".into()), questions: None, menu: None, lock: order > 10 };
         let mut list = vec![(10, "bar".to_string(), keyed(10)), (20, "plain".to_string(), Decl { keys: false, ..keyed(20) }), (30, "late".to_string(), keyed(30)), (40, "later".to_string(), keyed(40))];
         assert_eq!(one_with(|d| &mut d.keys, &mut list), ["late", "later"]);
         assert_eq!(list.iter().map(|(_, _, d)| d.keys).collect::<Vec<_>>(), [true, false, false, false]);

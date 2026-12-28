@@ -377,6 +377,8 @@ pub struct Comp {
     pub key_fates: std::collections::HashMap<smithay::input::keyboard::Keycode, KeyFate>,
     /// The launcher's panel, kept off the screen until its key (launcher.rs).
     pub launcher: crate::launcher::Launcher,
+    /// The system menu's key (menu_key.rs).
+    pub menu_key: crate::menu_key::MenuKey,
     /// The program that draws the locked screen, over the cover (lock_program.rs).
     pub lock_program: crate::lock_program::LockProgram,
     /// The end edge of the desktop's area, and what lies beside it (edge.rs).
@@ -659,6 +661,7 @@ impl Comp {
             activation,
             key_fates: Default::default(),
             launcher: Default::default(),
+            menu_key: Default::default(),
             lock_program: Default::default(),
             edge: Default::default(),
             opening: Default::default(),
@@ -985,6 +988,7 @@ impl Comp {
             && self.window_for_surface(&f).is_none()
             && !self.layer_takes_keyboard(&f)
             && self.popups.find_popup(&f).is_none()
+            && !self.menu_key_waits_on(&f)
         {
             let had = self.focus_return.take();
             if !self.give_back(had.as_ref()) {
@@ -1776,6 +1780,11 @@ impl Comp {
         if !pressed {
             self.activation.presses.went_up(number, std::time::Instant::now());
             self.switcher_up(number);
+        }
+        // Before the key is routed: the bar is given the keyboard, and the key then goes to it
+        // as any key, with a serial it can open its menu with.
+        if pressed && self.is_menu_key(code) {
+            self.menu_key_pressed();
         }
         let kb = self.seat.get_keyboard().unwrap();
         let focus = kb.current_focus();

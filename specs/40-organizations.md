@@ -159,7 +159,7 @@ Decided by the owner on 2026-12-28, each as recommended here (D458).
 4. **Can an organization get into a person's encrypted folder?** Recommendation: for work accounts only, with a recovery key the organization holds, and the screen says so. Never for personal accounts.
 5. **May an organization's computer contact it before anyone signs in?** This changes [D113](../decisions/D113-before-sign-in.md). Recommendation: yes, only on enrolled computers, for a short fixed list.
 
-**Open since then:** folders that are synced with a cloud service, which the owner imagines for some organizations. Files synced to a service of the organization can be read there, so the page of 4.3 has to say so when it is on. And whether such a computer has room for a personal account, as a rule the organization sets.
+**Open since then:** folders that are synced with a cloud service, which the owner imagines for some organizations. Files synced to a service of the organization can be read there, so the page of 4.3 has to say so when it is on. And whether such a computer has room for a personal account, as a rule the organization sets. And which sources of apps it knows: the owner says it might be Rouge's own alone, or that and FlatPort ([D459](../decisions/D459-three-sources-of-apps-in-one-order.md)).
 
 ## 8. Limits of the research
 

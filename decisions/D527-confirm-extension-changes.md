@@ -1,12 +1,12 @@
 ---
 id: D527
 title: Confirm a filename extension change in Files
-status: decided
+status: refined
 date: 2026-12-24
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D560]
 refines: []
 specs:
   - specs/16-files-app.md
@@ -36,7 +36,7 @@ An intentional extension change takes one more action. Files needs the full orig
 
 ## Related decisions
 
-This supersedes no earlier decision.
+This supersedes no earlier decision. [D560](D560-files-rename-visible-name.md) settles which name appears when editing starts and what happens when someone adds a second extension.
 
 ## Specification
 

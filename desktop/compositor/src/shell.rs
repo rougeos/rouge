@@ -232,6 +232,9 @@ pub struct ShellProc {
     /// The namespace of the layer surface of its that shows the system's
     /// questions (questions.rs).
     pub questions: Option<String>,
+    /// The namespace of the layer surface of its that has the system menu
+    /// (`menu` in its piece file): menu_key.rs, T2200.
+    pub menu: Option<String>,
     /// It draws the locked screen (`lock = yes` in its piece file, which one
     /// piece has): lock_program.rs, T2218.
     pub lock: bool,
@@ -248,7 +251,7 @@ impl ShellProc {
 
     /// A piece from a folder: a program and its arguments, run with no shell.
     pub fn piece(name: String, d: crate::pieces::Decl) -> Self {
-        Self { launcher: d.launcher, area: d.area, questions: d.questions, apps: d.apps, restores: d.restores, may_lock: d.may_lock, lock: d.lock, shows: d.shows && !d.lock, ..Self::with(name, Launch::Argv(d.argv), d.reserves, d.feed, d.keys, d.awake) }
+        Self { launcher: d.launcher, area: d.area, questions: d.questions, menu: d.menu, apps: d.apps, restores: d.restores, may_lock: d.may_lock, lock: d.lock, shows: d.shows && !d.lock, ..Self::with(name, Launch::Argv(d.argv), d.reserves, d.feed, d.keys, d.awake) }
     }
 
     /// Its process runs now (not between two starts, not stopped).
@@ -289,6 +292,7 @@ impl ShellProc {
             launcher: None,
             area: None,
             questions: None,
+            menu: None,
             lock: false,
             drew: None,
         }

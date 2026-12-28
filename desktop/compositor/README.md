@@ -746,6 +746,13 @@ shares no build with the renderer.
     - `questions` (optional, needs `feed = yes`): the namespace of the layer surface of the piece's that
       shows the system's questions, on its feed (`src/questions.rs`, T1734); written as `launcher`, and a
       name of its own. One piece has it, as with the launcher.
+    - `menu` (optional): the namespace of the layer surface of the piece's that is the menu bar,
+      written as `launcher` and not the same name. Control-Escape gives that surface the keyboard,
+      then the key, so that the bar opens its menu with a popup of its own (`src/menu_key.rs`). If no
+      menu takes the keyboard within 250 ms, the window that had it has it again and a menu asked for
+      later is refused. Not while the screen is locked, while a surface holds the keyboard for itself
+      or a grab is open, while a button is held, or over a full screen window. One piece has it, as
+      with the launcher.
     - Anything else (an unknown key, a key twice, a missing `command`, an `order` out of range, a
       program as above that does not pass, a file that cannot be read, a symbolic link, a pipe or
       anything that is not a regular file, a file over 4 KiB, a `.shell` name that is not UTF-8
