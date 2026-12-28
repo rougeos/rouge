@@ -3970,8 +3970,9 @@ def credential(name, content):
 
 def stick_guest(tid):
     """os/tests/stick-guest.py, as the credential that a TEST stick runs."""
-    with open(os.path.join(HERE, "stick-guest.py"), "rb") as f:
-        return credential("rouge.test", f.read().replace(b'ID = "I9"', f'ID = "{tid}"'.encode(), 1))
+    with open(os.path.join(HERE, "stick-guest.py"), "rb") as f, open(os.path.join(HERE, "windows_drive.py"), "rb") as w:
+        script = f.read().replace(b"from windows_drive import windows_drive\n", w.read(), 1)
+    return credential("rouge.test", script.replace(b'ID = "I9"', f'ID = "{tid}"'.encode(), 1))
 
 
 def stick_says(V, tid, m, seconds):
@@ -4144,6 +4145,9 @@ def t_stick():
                          "root is refused", "another user is refused", "a changed disk is not installed",
                          "first run", "joins again", "one at a time", "reached the copy", "killed: failed",
                          "killed: nothing left", "killed: unfinished disk", "a new plan is taken", "installed",
+                         "windows' protection is on: nothing starts", "windows' protection is paused: it is said",
+                         "a windows disk that comes after the plan: nothing starts",
+                         "no word of windows once its disk was erased",
                          "the plan says the swap", "the installed disk starts", "swap made, empty and off",
                          "switched off", "closed: a mount fails",
                          "closed: no list"]})
@@ -4251,7 +4255,9 @@ def t_stick():
     record("I9", "The installer's stick",
            "The TEST image's disk with the stick's boot image, under Secure Boot, with no network: only what may run is "
            "active and listens; an md set stays unassembled and the stick is not offered; callers other than the screens' "
-           "user are refused; a changed disk is not installed; a watcher joins again, a second start is Busy, a killed "
+           "user are refused; a changed disk is not installed; a made-up drive that Windows encrypted, on another disk "
+           "with its protection on, stops the service and the command with the target unchanged, the service too when that "
+           "disk came after the plan, and a paused one is told to the end; a watcher joins again, a second start is Busy, a killed "
            "service leaves an unfinished disk that a new plan installs; that disk starts with Secure Boot on as an "
            "ordinary system; with a mount that fails, and with the list of what may run empty, the stick says it cannot "
            "start and switches off",

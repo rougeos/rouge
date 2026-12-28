@@ -26,7 +26,25 @@ A disk image written straight onto a disk (`dd`) is not a supported install: its
 
 A PC's firmware trusts its maker's and Microsoft's keys; our TEST image is signed by neither, so with Secure Boot on the firmware refuses the stick, usually without a message. To start it, Secure Boot must be off.
 
-Before you change a firmware setting, know how to get your current systems back: a system that uses BitLocker or another disk encryption tied to Secure Boot may ask for its recovery key afterwards; have it. Note the settings you change, so that you can set them back.
+Before you change a firmware setting, know how to get your current systems back. Note the settings you change, so that you can set them back.
+
+### If Windows is on this computer, on any disk: do this first
+
+Windows encrypts its drives by itself on many new PCs, often without a word. It then opens them only on a computer that starts as before. Changing Secure Boot, its keys or the security chip changes that, and Windows asks for a recovery key of 48 digits. **Nobody can open the drive without that key, Microsoft included.**
+
+Do this in Windows, before you change anything in the firmware. Our stick starts only after that change, so it can warn you, but no longer prevent it.
+
+1. **Look what is encrypted.** Open a terminal as administrator (right click on the Start button) and type `manage-bde -status`. "Fully Decrypted" on every drive: nothing to do, go on with section 4.
+2. **Have the recovery key of each encrypted drive,** on paper or on another device: [account.microsoft.com/devices/recoverykey](https://account.microsoft.com/devices/recoverykey), or `manage-bde -protectors -get C:`. The key of a school's or a company's computer is with them, not on that page: ask them. A drive that has none gets one with `manage-bde -protectors -add -recoverypassword C:`. Do not go on without it.
+3. **Pause the protection** of each one: `manage-bde -protectors -disable C:` (then the same with `D:` and so on).
+4. **Restart into the firmware, not into Windows:** `shutdown /r /fw /t 0`. The pause of the Windows drive ends the next time that Windows starts. Do not use "Shut down" for this: it may only hibernate Windows.
+5. **When all is done, start Windows once,** also if you gave up on the way. Our system starts by itself now, and its start menu does not list Windows on another disk. So choose Windows in the computer's own start menu: a key right after switching on, often F12, F11, F9 or Esc. Until then the drive's key lies open on it, and anyone who has the computer can read it. `manage-bde -status` should then say "Protection On" for every drive; `manage-bde -protectors -enable D:` switches it on where it does not.
+
+The security chip: never clear it while you still need a drive that Windows encrypted.
+
+If you erase the disk that Windows is on, this is about the other disks: a drive with your files there may be encrypted too, and it may open by itself only with that Windows.
+
+These steps are from Microsoft's documentation. We have not tried them on a PC with Windows yet.
 
 You could instead add our TEST certificate to the firmware's list, but then the machine trusts anything that key signs, and that key is a CI secret, not a release key. Do not.
 
@@ -85,7 +103,8 @@ What `rouge-install` checks, before anything is written:
 - Nothing holds the disk or its partitions: it asks the kernel by opening each exclusively, and also refuses a mounted file system (in any mount namespace it can see), swap, device mapper, a loop device, a device of a mounted btrfs.
 - No partition is a member of a storage set (LVM, RAID, LUKS, any `*_member` type, a btrfs of several devices). Signatures that contradict each other, as a cut installation can leave them, do not refuse the disk: they are listed, checked for storage sets like the others, and erased. A disk that cannot be read at all is refused. If udev or the partition listing cannot describe the disk, it is refused: nobody is asked to confirm a disk that could not be described.
 - The disk is at least 24 GiB (plus the swap asked for).
-- The security chip does what the installed machine will ask of it: the machine area's own keeper gets a key from it, twice and the same, with a label of this check's own (the key is thrown away). On a hardware variant that brings a keeper of its own ([hardware-variant.md](hardware-variant.md)), that keeper is asked first, by the rule every start goes by, and the chip only where it says that it is not on this computer. Not asked where there is none and `--without-chip` was given. A chip that another system set up so that it cannot is refused: clear it in the firmware's settings, once you have the recovery key of every system you keep on this computer, since clearing it can lock them out of their files.
+- The security chip does what the installed machine will ask of it: the machine area's own keeper gets a key from it, twice and the same, with a label of this check's own (the key is thrown away). On a hardware variant that brings a keeper of its own ([hardware-variant.md](hardware-variant.md)), that keeper is asked first, by the rule every start goes by, and the chip only where it says that it is not on this computer. Not asked where there is none and `--without-chip` was given. A chip that another system set up so that it cannot is refused: clear it in the firmware's settings, once you have the recovery key of every system you keep on this computer, since clearing it can lock them out of their files. While a drive that Windows encrypted is in the computer, on whichever disk, the command does not advise that.
+- No drive that Windows encrypted, on a disk that stays, has its protection on (below, "Windows on another disk").
 - Every program the run needs is there (each is then called by its absolute path).
 - The image: as above.
 
@@ -94,6 +113,30 @@ It then shows the disk's model, size, serial, WWN, persistent names and partitio
 After the answer it describes the disk again, whole, and stops if anything differs from what it showed. From then on the disk is followed by its kernel sequence number, a number the kernel never gives another disk while the system runs: every write goes through that number, and if the disk is unplugged or replaced, it stops. It lays the disk out as ours (a 1 GiB ESP, one btrfs partition that fills the disk, and the swap partition when asked for). The new table is the first thing written, with the root partition named `rouge-incomplete` and typed as plain Linux data, which no system takes for its root; then what is left of a file system on the disk itself is wiped, and a disk that takes a discard is told, partition by partition, that the old contents are no longer needed; what it does with them then is its own (where a discard does not end and cannot be stopped, the installation fails and says so). It copies the image onto it, checks that the copy has the digest shown (for `--from-self`, the composefs digest of the stick's own system, checked after the install) and installs it with the stick's own bootc, which reads the image as data. bootc runs as process 1 of a PID namespace of its own, so that the copies it makes of the layers (as large as the largest layer) go to the target disk like the rest and not into the computer's memory. It checks the new partition table again at the end, and gives the root partition its real type and the name `root` in one last write, after everything before it is on the disk: the file systems are asked for write errors and the ESP's files are read back from the disk first. Ctrl-C, and the other signals that stop a program, are held from the first write until the last one (that write, after every mount is gone), then acted on. So if your SSH connection drops during the install, it goes on to the end: each step and the last line (`Installed on ...`, or `FAILED` with what the disk holds) are also written to the stick's journal, where you read them after connecting again with `journalctl -t rouge-install` (the journal of the stick lasts until it is restarted). In an aarch64 VM on a Mac this took 148 s from the stick's own image onto a 24 GiB USB disk.
 
 Once the image is installed, it gives the new partition's metadata its room, with the program that the installed machine also runs at each start ([os/metadata-room](../metadata-room/README.md)), and says one line about it. That takes a few seconds, up to some minutes on a large or slow disk, so that the first start does not wait for it. A disk that has not the room for it is not installed, and the installation says so; where the program fails in another way, a start tries again.
+
+### Windows on another disk (task T2185)
+
+The command and the installer's service look for drives that Windows encrypted (BitLocker) on every disk of the computer. They read the drive's own header, without a key, and mount nothing. What they find on a disk that stays:
+
+| The drive | What happens |
+| --- | --- |
+| its protection is on | stops, and says what to do in Windows first (section 3) |
+| on, and it has no recovery key | the same, that nobody could open the drive, and how to make a key first |
+| its header is damaged, or the disk cannot be read | the same: it cannot tell |
+| its protection is paused, or was never switched on | goes on; the last line of every ending is to start Windows once, when nothing was installed too |
+| opened by a password that a person types | goes on: our change does not touch that. It stops where a way to open the drive that we do not know is listed beside the password |
+
+- **A drive that belongs to another computer,** in a USB case say, stops it too: unplug it and begin again. For this computer's own Windows that is no way out. It meets the changed settings when its disk is back.
+- **Every drive counts.** With C: paused and D: beside it still on, the installation stops for D:, and the last line still says to start Windows once, for C:.
+- **A person can go on all the same,** with the recovery key at hand or when nothing on that drive is needed. The command asks for a `yes` for each disk, by its name.
+- **The disks are looked at again right before the first write.** If one came since the question, or changed, so that there would be more to ask, the installation stops with nothing written: begin again. A disk that was taken away stops nothing.
+- **On the disk that is erased** a Windows drive stops nothing: the question about that disk says what is on it.
+- **The start-up keys are not changed by the installer.** The person changes them in the firmware before the stick starts, so for that drive the stick's word comes late. Section 3 is the real protection.
+- **Not found,** so have the recovery keys at hand whatever the installer says:
+  - a drive whose header is gone: its very first sector, or the table that says where it begins
+  - drives inside a RAID or a storage pool of Windows', and disks that the firmware hides from us (Intel's RAID mode)
+  - drives that encrypt themselves, with Windows holding the key: they look like ordinary ones
+- The header is read as Windows 7 and later write it; older ones count as "cannot tell".
 
 ### Into partitions made for it (task T1876)
 
@@ -140,7 +183,7 @@ A root or start-up partition that the table marks "no automatic mount" (bit 63) 
 
 | Type | Why |
 | --- | --- |
-| a second EFI system partition | the updater writes to the first one the disk lists, which may not be the one given |
+| a second EFI system partition | at the installation, `bootc` writes to the first one the disk lists, which may not be the one given (an update takes the one the computer started from) |
 | another root partition of this architecture | the start takes the one whose name sorts last as a version, which may be the other |
 | an extended boot partition (XBOOTLDR) | the updater would put our boot files there, and systemd would mount it at `/boot` |
 | a standard Linux swap partition | systemd would swap to it, over what a hibernated system keeps there |
@@ -219,11 +262,22 @@ What the image's generators make on a stick (they run at the same time as ours, 
 
 `rouge-install` typed by hand does not read the stick first.
 
+**Windows on another disk** (T2185, section 6). What the screens get:
+
+- `Plan` names in `windows` each disk that stays and holds a drive with its protection on, with one of the codes `windows_active`, `windows_no_key` and `windows_unknown`. The screens stop there and say what to do in Windows first.
+- Each of these notes carries `disk`, the `Disk.id` of its disk as a string. The screens find the row by it alone: two disks can have the same model and size, or neither a model nor a serial. A disk that was taken out and put back since the list was made has a new number. The screens then ask `Probe` for a new list, and the plan stays good.
+- `Start` of such a plan is `WindowsNotConfirmed` and touches nothing, unless it carries `windows_confirmed: true`: the person's word, given once, on a screen that names the disk. The plan stays good.
+- `Start` looks at every disk again, and so does the run, right before its first write. When there would be more to ask by then, `Start` is `DiskChanged`, and the run fails with the same code, `disk_changed`, and `disk_untouched: true`. The person chooses again.
+- `start_windows` stands in the answers of `Probe`, `Plan` and `Watch`. When it is true, the last words of the ending are "start Windows once, and look that the protection is on for every drive", whether the system was installed, the installation failed, the computer was refused or the person turned back. It is false once the only paused drive was erased.
+- A chip that does not work is `chip_of_windows` instead of `chip_unusable` when a drive that Windows encrypted is in the computer. The screens never say then that the chip can be cleared.
+
+The words we propose for the confirmation: "I have the recovery key for the Windows drive on *disk*, or I no longer need what is on it." Without a recovery key: "I no longer need what is on *disk*."
+
 **The smallest disk** the screens ask for is in `/usr/lib/rouge/installer/smallest-disk`, in bytes, as such a disk is sold. One up to 5 % smaller is taken, since built-in flash is often a little smaller than its name. The engine's own 24 GiB hold whatever the file says, and without the file no disk is offered. The TEST image's file says 24 GiB; the product's will say 64 GB.
 
-**The screens without a stick.** `python3 os/tests/installer-standin.py /tmp/installer.sock` answers the same interface on that socket, on Linux or macOS, without root, with made-up disks and touching none. A second word says how the run ends (`installed`, `failed_early`, `failed_late`, `room_short`, `discard_stuck`, `disk_changed`, `stopped`), or that the stick is damaged: found early (`stick_early`), while a `Start` waits (`stick_waiting`), or only after the erase (`stick_late`). With `--slow-stick` every run waits for the stick. `--help` says more. A run takes 20 s (`--seconds`).
+**The screens without a stick.** `python3 os/tests/installer-standin.py /tmp/installer.sock` answers the same interface on that socket, on Linux or macOS, without root, with made-up disks and touching none. A second word says how the run ends (`installed`, `failed_early`, `failed_late`, `room_short`, `discard_stuck`, `disk_changed`, `disk_came`, `stopped`), or that the stick is damaged: found early (`stick_early`), while a `Start` waits (`stick_waiting`), or only after the erase (`stick_late`). With `--slow-stick` every run waits for the stick. With `--windows STATE` one of the disks holds a drive that Windows encrypted (`active`, `no_key`, `unknown` or `paused`). With `--unnamed both` there are two more disks of one size, without a model or a serial, and of both it cannot be read whether Windows encrypted a drive there; with `--unnamed second`, of the second alone. `--help` says more. A run takes 20 s (`--seconds`).
 
-Updates test I9 (`os/tests/updates.py --stick`, workflow `updates`, part IS) starts such a stick under Secure Boot with no network. The stick has no shell: on a TEST image only, `rouge-installer-test.service` runs the script given as the system credential `rouge.test` (`os/tests/stick-guest.py`). It checks that only what may run is active and listening; that an md set stays unassembled and the stick is not offered; that callers other than the screens' user are refused; that a disk changed after it was chosen is not installed; that a watcher joins again and a second start is Busy; that a killed service leaves an unfinished disk which a new plan installs; that the installed disk starts with Secure Boot on as an ordinary system; and that the stick says it cannot start and switches off when a mount fails, or when the list of what may run is empty.
+Updates test I9 (`os/tests/updates.py --stick`, workflow `updates`, part IS) starts such a stick under Secure Boot with no network. The stick has no shell: on a TEST image only, `rouge-installer-test.service` runs the script given as the system credential `rouge.test` (`os/tests/stick-guest.py`). It checks that only what may run is active and listening; that an md set stays unassembled and the stick is not offered; that callers other than the screens' user are refused; that a disk changed after it was chosen is not installed; that a made-up Windows drive with its protection on, on another disk, stops the service and the command with the target unchanged, the service too when that disk came after the plan, and that a paused one is told to the end; that a watcher joins again and a second start is Busy; that a killed service leaves an unfinished disk which a new plan installs; that the installed disk starts with Secure Boot on as an ordinary system; and that the stick says it cannot start and switches off when a mount fails, or when the list of what may run is empty.
 
 ## 7. Update
 
@@ -411,7 +465,8 @@ qemu-system-aarch64 -accel hvf -machine virt -cpu host -smp 4 -m 4096 \
 - No account `dev`, and the machine area fails: the area was made with the machine's TPM, and the TPM is now off in the firmware or was cleared. Switch it back on. (A machine that never had a TPM does not fail this way: see section 2.)
 - `rouge-install` says the image cannot be read: no network, or the name does not exist; nothing was written. `--from-self` needs no network.
 - `rouge-install` says there is no security chip: switch the TPM on in the firmware's settings. On a machine that has none, the TEST/dev image takes `--without-chip` (section 2).
-- `rouge-install` says the security chip does not work for this system: clear it in the firmware's settings (another system may have set it up; have that system's recovery key first if you keep it), then start again.
+- `rouge-install` says the security chip does not work for this system: clear it in the firmware's settings (another system may have set it up; have that system's recovery key first if you keep it), then start again. If it says that Windows may have set it up, a drive that Windows encrypted is in the computer: do not clear the chip while you need that drive.
+- `rouge-install` stops for a drive that Windows encrypted: pause its protection in Windows first (section 3), then start from the stick again.
 - `rouge-install` says a disk or a partition cannot be read: check its connection, or take another disk.
 - `rouge-install` calls a partition a member of a storage set (LVM, RAID, or a LUKS encrypted volume, even a closed one): it does not erase such a disk. If you mean to erase it, check the disk's serial, clear that partition by hand with `wipefs --all` on it, and start again.
 - `rouge-update` cannot reach the update: no network, or the name the machine follows was removed; `rouge-update --to` another.
@@ -430,7 +485,7 @@ Keeping the downloads: a Release file must be under 2 GiB, the job that makes th
 
 What the tests show, and no more.
 
-The unit tests (`os/tests/rouge-install-unit.py`, in the lint jobs) give the command's decisions facts and check the verdicts: the kind of device, from sysfs trees shaped as the kernel makes them (a SATA disk, NVMe with and without native multipath, virtio, eMMC: erased; device mapper, RAID, loop, zram, nbd, optical, eMMC boot areas, a disk name with no device or made of another disk, a name of no known kind, a partition: refused); sectors of 512 and 4096 bytes; each refusal of the list above, swap and storage-set signatures included; the description taken again, fact by fact; the image's digest from a manifest or an index, and the copied image's digest, architecture and bootc label; the key files' limits and the keys' contents; the new partition table, the root ending at the disk's last whole MiB, with and without swap after it; a cut installation told by the partition's name; the security chip's verdicts, with stand-in programs.
+The unit tests (`os/tests/rouge-install-unit.py`, in the lint jobs) give the command's decisions facts and check the verdicts: the kind of device, from sysfs trees shaped as the kernel makes them (a SATA disk, NVMe with and without native multipath, virtio, eMMC: erased; device mapper, RAID, loop, zram, nbd, optical, eMMC boot areas, a disk name with no device or made of another disk, a name of no known kind, a partition: refused); sectors of 512 and 4096 bytes; each refusal of the list above, swap and storage-set signatures included; the description taken again, fact by fact; the image's digest from a manifest or an index, and the copied image's digest, architecture and bootc label; the key files' limits and the keys' contents; the new partition table, the root ending at the disk's last whole MiB, with and without swap after it; a cut installation told by the partition's name; the security chip's verdicts, with stand-in programs; the drives that Windows encrypted, made up (`os/tests/windows_drive.py`): on, on without a recovery key, paused, never switched on, opened by a password, each of the header's three copies damaged, and headers that lie about places and lengths. cryptsetup reads the same from the made-up drives, and our reading agrees with it on its 18 test volumes, which Windows made (compared by hand, T2185). None of those hangs on a security chip.
 
 Updates tests I1 to I3 (`os/tests/updates.py --install`, workflow `updates`, x86_64 under KVM, OVMF and swtpm), with images served from a registry on the test machine, not from GHCR. The TEST image is the installer; three blank NVMe disks, filled at both ends with known data.
 
