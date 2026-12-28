@@ -1,7 +1,7 @@
 // What an app's menu in the dock offers, by how the app is (T780).
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appMenu, appStateText, folderList, folderMenu, ITEM_VALUE } from "../src/dockMenus.ts";
+import { appMenu, appStateText, dockMenu, folderList, folderMenu, ITEM_VALUE } from "../src/dockMenus.ts";
 
 const values = (condition, isKept = true, windows = []) => appMenu({ name: "Notes", isKept, windows }, condition).flatMap(e => ("value" in e ? [e.value] : []));
 
@@ -30,6 +30,10 @@ test("one that runs offers its windows in place of Open, the one in front checke
 test("nothing is said of one that does not run", () => {
   assert.equal(appStateText("Notes", "closed"), undefined);
   assert.notEqual(appStateText("Notes", "running"), undefined);
+});
+
+test("the dock's own menu says whether it hides", () => {
+  assert.deepEqual([true, false].map(isHiding => dockMenu(isHiding).map(({ value, isChecked }) => [value, isChecked])), [[["hide", true]], [["hide", false]]]);
 });
 
 test("a folder's menu says how it opens", () => {

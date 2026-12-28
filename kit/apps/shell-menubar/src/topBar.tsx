@@ -1,7 +1,7 @@
 // The menu bar's band (T430), as the Desktop prototype's black bar draws it (T133;
 // apps/prototypes/desktop/desktop.tsx, `TopBar` with the `black` look): 28 pt of black, the
-// system menu's mark and the focused app's name at the start, Bluetooth, Wi-Fi, sound, the battery and the clock at the
-// end, in the dark appearance's primary ink (white at 90%). Its first and last ink stand 16 pt
+// system menu's mark and the focused app's name at the start, how the person types (for one who has several ways),
+// Bluetooth, Wi-Fi, sound, the battery and the clock at the end, in the dark appearance's primary ink (white at 90%). Its first and last ink stand 16 pt
 // from the screen's edges: the band's 8 pt of padding and each end item's own 8. Before the status, a
 // dot for each desktop while there are several (T629).
 //
@@ -29,6 +29,7 @@ import { FocusedAppName } from "./focusedAppName.tsx";
 import { SessionWaitingItem } from "./sessionWaitingItem.tsx";
 import { SoundStatus } from "./soundStatus.tsx";
 import { SystemMenu } from "./systemMenu.tsx";
+import { TypingStatus } from "./typingStatus.tsx";
 import { WifiStatus } from "./wifiStatus.tsx";
 
 //
@@ -118,6 +119,7 @@ export const TopBar: FC<TopBarProps> = props => {
         <End role="group" aria-label={t`Status`}>
           {status}
           <AppStatusItems />
+          <TypingStatus />
           <BluetoothStatus />
           <WifiStatus />
           <SoundStatus />

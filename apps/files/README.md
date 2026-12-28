@@ -16,10 +16,12 @@ serves as Command.
 
 In Home, use **New Folder** (Command+Shift+N or Ctrl+Shift+N) to create
 a folder in the current location. Select a single item and press Return
-to rename it in the list. Return accepts the name and Escape cancels.
+to rename it in place in Large Icons, List or Columns. Return accepts
+the name and Escape cancels.
 Neither action replaces an existing item.
 
-The field starts with the name shown in the list. If `Lake.jpg` appears
+The field starts with the name you see. Large Icons and Columns show
+the full name and select the part before the extension. If `Lake.jpg` appears
 as `Lake`, entering `Shore` keeps the original extension. Entering
 `Shore.png` offers `Shore.png` and `Shore.png.jpg`. When `Map.jpg` and
 `Map.pdf` share a folder, both extensions stay visible even if a search

@@ -1,9 +1,15 @@
 # Settings
 
-Open Settings from the launcher to check power and sound. The app uses the
-current session’s services. A computer without a battery can still have
-sleep settings. When a service has no reading, Settings must not invent
-one or offer a write it cannot carry out.
+Open Settings from the launcher to check power and sound or change your
+password. The app uses the current session’s services. A computer without
+a battery can still have sleep settings. When a service has no reading,
+Settings must not invent one or offer a write it cannot carry out.
+
+The Password page follows the signed-in account’s allowed actions. Kit
+keeps the current password, the new one and its repetition in
+[native fields](../../kit/docs/proposals/password-field.md). The window
+remembers which page was open and its size. Reopening the page always
+starts with empty fields.
 
 ## Offline build
 
@@ -48,5 +54,7 @@ Closing the last window should end the app. It has no sign-in job.
 
 Run `npm test` in this folder for the controller tests. The Kit behaviour
 part `settings` opens the production bundle on Linux in a temporary home,
-switches between Power and Sound and records the pictures and accessibility
-trees under `build/ci-logs/settings`. It leaves the system settings alone.
+checks the three pages and records pictures and accessibility trees under
+`build/ci-logs/settings`. A separate test entry opens the same window with
+a disposable account list and a stand-in service. It checks the password
+form without changing a real account.

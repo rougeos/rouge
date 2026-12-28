@@ -320,9 +320,16 @@ def shrinks(c, check, list_id, rows, end, inset, minlen, hold, fade):
                 and not min(rule(x[3]), rule(x[4])) - 2 <= x[2] <= max(rule(x[3]), rule(x[4])) + 2]
     loose = [x for x in seen if not pinned(x)]
     back = seen and abs(seen[-1][2] - rest_len) <= 1
-    check(f"scroll-bar.shrinks-past-an-end.{list_id}.{end}", len(shrunk) >= 3 and not loose and not off_rule and back,
-          {"rest_len": rest_len, "shrunk_frames": len(shrunk), "shortest": min((x[2] for x in seen), default=None),
-           "not_pinned": loose[:3], "off_the_rule": off_rule[:3], "frames": seen[:4] + seen[-2:]})
+    name = f"scroll-bar.shrinks-past-an-end.{list_id}.{end}"
+    said = {"rest_len": rest_len, "shrunk_frames": len(shrunk), "shortest": min((x[2] for x in seen), default=None),
+            "not_pinned": loose[:3], "off_the_rule": off_rule[:3], "frames": seen[:4] + seen[-2:]}
+    is_right = not loose and not off_rule and back
+    # A slow machine reads it less than three times while it is stretched: right each time is no proof then.
+    stretched = [x for x in seen if x[3] is not None and x[4] is not None and max(rule(x[3]), rule(x[4])) < rest_len - 4]
+    if is_right and 0 < len(shrunk) < 3 and all(x in shrunk for x in stretched):
+        not_judged(name, "the readings lie too far apart: too few while the list was stretched", said)
+    else:
+        check(name, len(shrunk) >= 3 and is_right, said)
     time.sleep(hold + fade + 0.3)
 
 

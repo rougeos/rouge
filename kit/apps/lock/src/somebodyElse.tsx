@@ -7,6 +7,13 @@ import { t } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 
 //
+// Constants.
+//
+
+/** Its `testID`, by which the bar's keys come to it (useBarKeys.ts). */
+export const SOMEBODY_ELSE = "lock-somebody-else";
+
+//
 // Props.
 //
 
@@ -47,11 +54,11 @@ const Place = tiwi.view``;
 export const SomebodyElse: FC<SomebodyElseProps> = props => {
   const { isDisabled, onPress } = props;
 
-  // No key reaches it here: the compositor has the keyboard.
+  // It never has the keyboard, which is the compositor's: the bar's keys come to it.
   return (
     <Place takesPointer role="none">
       <Tooltip label={t`Sign In as Someone Else`} side="bottom">
-        <Ring label={t`Sign In as Someone Else`} isDisabled={isDisabled} isFocusable={false} testID="lock-somebody-else" $disabled={isDisabled} onPress={onPress}>
+        <Ring label={t`Sign In as Someone Else`} isDisabled={isDisabled} isFocusable={false} testID={SOMEBODY_ELSE} $disabled={isDisabled} onPress={onPress}>
           <Icon icon={usersRound} size={16} stroke={2} />
         </Ring>
       </Tooltip>

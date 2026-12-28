@@ -1,12 +1,12 @@
 diff --git a/changelog/unreleased/2026-12-28-linux-surface-says-what-is-live-as-it-comes.md b/changelog/unreleased/2026-12-28-linux-surface-says-what-is-live-as-it-comes.md
 new file mode 100644
-index 0000000..4b89ae1
+index 00000000..1c345fb3
 --- /dev/null
 +++ b/changelog/unreleased/2026-12-28-linux-surface-says-what-is-live-as-it-comes.md
 @@ -0,0 +1 @@
-+- **Accessibility on Linux: a layer surface announces the live regions it comes with**, once it has stood for a second. Only those added to it later were announced, so the first message of a surface shown for that message was never heard. One that goes sooner says nothing, and neither does one that takes another's place on another display. A window's and a popup's are not announced as it opens, and nothing is when a client is started later.
++- **Accessibility on Linux: a layer surface announces the live regions it comes with**, once it has stood for a second. Only those added to it later were announced, so the first message of a surface shown for that message was never heard. One that goes sooner says nothing, and neither does one that takes another's place on another display. A window's and a popup's are not announced as it opens, and nothing is when a client is started later. One that is off the screen by then does not announce what it came with, then or later.
 diff --git a/crates/rune-a11y/src/linux/adapter.rs b/crates/rune-a11y/src/linux/adapter.rs
-index 921b38c..42b1d22 100644
+index b938940d..7576eb4e 100644
 --- a/crates/rune-a11y/src/linux/adapter.rs
 +++ b/crates/rune-a11y/src/linux/adapter.rs
 @@ -4,7 +4,9 @@ use core::fmt::{self, Debug, Formatter};
@@ -62,7 +62,7 @@ index 921b38c..42b1d22 100644
      ) -> (Self, Vec<Message>) {
          let mut adapter = Self::from_shared(
              id,
-@@ -265,13 +273,43 @@ impl TreeAdapter {
+@@ -265,13 +273,47 @@ impl TreeAdapter {
              root_window_bounds,
              action_handler,
          );
@@ -97,6 +97,10 @@ index 921b38c..42b1d22 100644
 +            }
 +        }
 +        self.holds_live = false;
++        // Nobody sees the surface: it does not say then, or later, what it came with.
++        if self.is_off_screen() {
++            return;
++        }
 +        let mut said = Vec::new();
 +        collect(self.context.read_tree().root(), &mut said);
 +        for (id, event) in said {
@@ -107,7 +111,7 @@ index 921b38c..42b1d22 100644
      fn register_tree(&self) {
          fn add_children(node: NodeRef<'_>, to_add: &mut Vec<(NodeId, InterfaceSet)>) {
              for child in node.filtered_children(&filter) {
-@@ -319,6 +357,9 @@ impl TreeAdapter {
+@@ -319,6 +361,9 @@ impl TreeAdapter {
          self.sink.unregister_interfaces(self, id, old_interfaces);
      }
      pub(crate) fn emit_object_event(&self, target: NodeId, event: ObjectEvent) {
@@ -117,8 +121,8 @@ index 921b38c..42b1d22 100644
          self.sink.emit_event(
              self,
              Event::Object {
-@@ -502,6 +543,9 @@ pub(crate) enum AdapterState {
-         is_window_focused: bool,
+@@ -520,6 +565,9 @@ pub(crate) enum AdapterState {
+         is_off_screen: bool,
          root_window_bounds: WindowBounds,
          action_handler: Arc<dyn ActionDispatch>,
 +        /// When the first tree's live regions are announced: of a surface that came while a client
@@ -127,7 +131,7 @@ index 921b38c..42b1d22 100644
      },
      Active(TreeAdapter),
  }
-@@ -577,10 +621,15 @@ pub struct Adapter {
+@@ -595,10 +643,15 @@ pub struct Adapter {
  }
  
  impl Adapter {
@@ -143,7 +147,7 @@ index 921b38c..42b1d22 100644
      ) -> Self {
          let id = next_adapter_id();
          let messages = get_or_init_messages();
-@@ -599,6 +648,7 @@ impl Adapter {
+@@ -618,6 +671,7 @@ impl Adapter {
              activation_handler: Box::new(activation_handler),
              deactivation_handler: Box::new(deactivation_handler),
              state,
@@ -151,15 +155,15 @@ index 921b38c..42b1d22 100644
          }));
          adapter
      }
-@@ -638,6 +688,7 @@ impl Adapter {
-                 is_window_focused,
+@@ -658,6 +712,7 @@ impl Adapter {
+                 is_off_screen,
                  root_window_bounds,
                  action_handler,
 +                says_at,
              } => {
                  let update = update_factory();
                  if update.tree.is_none() {
-@@ -651,6 +702,7 @@ impl Adapter {
+@@ -673,6 +728,7 @@ impl Adapter {
                      shared,
                      *root_window_bounds,
                      Arc::clone(action_handler),
@@ -167,15 +171,15 @@ index 921b38c..42b1d22 100644
                  );
                  *state = AdapterState::Active(active);
                  queued
-@@ -678,6 +730,7 @@ impl Adapter {
-                 is_window_focused,
+@@ -701,6 +757,7 @@ impl Adapter {
+                 is_off_screen,
                  root_window_bounds,
                  action_handler,
 +                says_at,
              } => {
                  {
                      let mut tree = shared.write();
-@@ -691,6 +744,7 @@ impl Adapter {
+@@ -715,6 +772,7 @@ impl Adapter {
                      shared.clone(),
                      *root_window_bounds,
                      Arc::clone(action_handler),
@@ -183,8 +187,8 @@ index 921b38c..42b1d22 100644
                  );
                  *state = AdapterState::Active(active);
                  queued
-@@ -774,6 +828,7 @@ impl Adapter {
-             is_window_focused: false,
+@@ -814,6 +872,7 @@ impl Adapter {
+             is_off_screen: false,
              root_window_bounds: WindowBounds::default(),
              action_handler: Arc::new(ActionHandlerMutex::new(action_handler)),
 +            says_at: None,
@@ -192,7 +196,7 @@ index 921b38c..42b1d22 100644
          (Self { messages, id, state }, rx)
      }
 diff --git a/crates/rune-a11y/src/linux/adapter_tests.rs b/crates/rune-a11y/src/linux/adapter_tests.rs
-index d681361..f099d2b 100644
+index d681361f..f099d2b1 100644
 --- a/crates/rune-a11y/src/linux/adapter_tests.rs
 +++ b/crates/rune-a11y/src/linux/adapter_tests.rs
 @@ -10,7 +10,7 @@ use rune_dbus::{
@@ -261,7 +265,7 @@ index d681361..f099d2b 100644
      let mut node = Node::new(role);
      node.set_bounds(Rect::new(0.0, y0, 100.0, y1));
 diff --git a/crates/rune-a11y/src/linux/context.rs b/crates/rune-a11y/src/linux/context.rs
-index b4f0986..09f0a66 100644
+index b679cd2c..e6e48a5e 100644
 --- a/crates/rune-a11y/src/linux/context.rs
 +++ b/crates/rune-a11y/src/linux/context.rs
 @@ -5,6 +5,7 @@ use core::fmt::{self, Debug, Formatter};
@@ -297,7 +301,7 @@ index b4f0986..09f0a66 100644
      let mut state = entry.state.lock().unwrap();
      if let AdapterState::Inactive {
          is_window_focused,
-@@ -229,7 +237,7 @@ fn activate_adapter(entry: &mut AdapterEntry) {
+@@ -230,7 +238,7 @@ fn activate_adapter(entry: &mut AdapterEntry) {
      {
          *state = match entry.activation_handler.request_initial_tree() {
              Some(initial_state) => {
@@ -306,10 +310,10 @@ index b4f0986..09f0a66 100644
                      entry.id,
                      get_or_init_app_context(),
                      EventSink::Channel(get_or_init_messages()),
-@@ -238,18 +246,24 @@ fn activate_adapter(entry: &mut AdapterEntry) {
-                     *root_window_bounds,
+@@ -240,6 +248,10 @@ fn activate_adapter(entry: &mut AdapterEntry) {
                      Arc::clone(action_handler),
                  );
+                 active.context.write_tree().set_host_off_screen(*is_off_screen);
 +                if says_at.is_some() {
 +                    active.hold_live();
 +                    entry.says_at = says_at;
@@ -317,7 +321,8 @@ index b4f0986..09f0a66 100644
                  AdapterState::Active(active)
              }
              None => AdapterState::Pending {
-                 is_window_focused: *is_window_focused,
+@@ -247,12 +259,14 @@ fn activate_adapter(entry: &mut AdapterEntry) {
+                 is_off_screen: *is_off_screen,
                  root_window_bounds: *root_window_bounds,
                  action_handler: Arc::clone(action_handler),
 +                says_at,
@@ -331,15 +336,15 @@ index b4f0986..09f0a66 100644
      let mut state = entry.state.lock().unwrap();
      match &*state {
          AdapterState::Inactive { .. } => (),
-@@ -257,6 +271,7 @@ fn deactivate_adapter(entry: &mut AdapterEntry) {
-             is_window_focused,
+@@ -261,6 +275,7 @@ fn deactivate_adapter(entry: &mut AdapterEntry) {
+             is_off_screen,
              root_window_bounds,
              action_handler,
 +            ..
          } => {
              *state = AdapterState::Inactive {
                  is_window_focused: *is_window_focused,
-@@ -292,13 +307,27 @@ fn sync_adapters(adapters: &mut [AdapterEntry], atspi_bus: &Option<Bus>) {
+@@ -298,13 +313,27 @@ fn sync_adapters(adapters: &mut [AdapterEntry], atspi_bus: &Option<Bus>) {
      let active = atspi_bus.is_some();
      for entry in adapters {
          if active {
@@ -368,7 +373,7 @@ index b4f0986..09f0a66 100644
  fn read_is_enabled(session_bus: &Connection) -> Option<bool> {
      session_bus
          .get_property::<bool>(
-@@ -371,6 +400,8 @@ fn run_event_loop(session_bus: Connection, rx: WakeReceiver<Message>) -> rune_db
+@@ -377,6 +406,8 @@ fn run_event_loop(session_bus: Connection, rx: WakeReceiver<Message>) -> rune_db
              }
          }
  
@@ -377,7 +382,7 @@ index b4f0986..09f0a66 100644
          // 3. Sleep in `poll(2)` across `[rx, session_bus, optional atspi_bus]` with 0% idle CPU.
          let (session_ready, atspi_ready) = {
              let mut sources = [
-@@ -378,7 +409,7 @@ fn run_event_loop(session_bus: Connection, rx: WakeReceiver<Message>) -> rune_db
+@@ -384,7 +415,7 @@ fn run_event_loop(session_bus: Connection, rx: WakeReceiver<Message>) -> rune_db
                  PollSource::optional_read(status_open.then(|| session_bus.as_fd())),
                  PollSource::optional_read(atspi_bus.as_ref().map(|b| b.conn().as_fd())),
              ];
@@ -386,7 +391,7 @@ index b4f0986..09f0a66 100644
              (sources[1].is_readable(), sources[2].is_readable())
          };
  
-@@ -408,6 +439,7 @@ fn process_adapter_message(
+@@ -414,6 +445,7 @@ fn process_adapter_message(
              activation_handler,
              deactivation_handler,
              state,
@@ -394,7 +399,7 @@ index b4f0986..09f0a66 100644
          } => {
              let index = adapters
                  .binary_search_by(|entry| entry.id.cmp(&id))
-@@ -419,10 +451,16 @@ fn process_adapter_message(
+@@ -425,10 +457,16 @@ fn process_adapter_message(
                      activation_handler,
                      deactivation_handler,
                      state,
@@ -413,10 +418,10 @@ index b4f0986..09f0a66 100644
          }
          Message::RemoveAdapter { id } => {
 diff --git a/crates/rune-host/src/a11y_host/adapter.rs b/crates/rune-host/src/a11y_host/adapter.rs
-index 27fca72..40c6a63 100644
+index f94d5325..77c973e0 100644
 --- a/crates/rune-host/src/a11y_host/adapter.rs
 +++ b/crates/rune-host/src/a11y_host/adapter.rs
-@@ -74,7 +74,7 @@ impl Adapter {
+@@ -77,7 +77,7 @@ impl Adapter {
                  inner,
              });
          #[cfg(target_os = "linux")]
@@ -425,7 +430,7 @@ index 27fca72..40c6a63 100644
      }
  
      /// An adapter for the view of a popup's panel, waking its host with `wake`.
-@@ -106,15 +106,26 @@ impl Adapter {
+@@ -109,15 +109,26 @@ impl Adapter {
      #[doc(hidden)] pub fn windowless_gated(wake: crate::Waker, env_disabled: bool) -> Option<Self> {
          if env_disabled { return None; }
          #[cfg(target_os = "linux")]
@@ -455,7 +460,7 @@ index 27fca72..40c6a63 100644
          Some(Adapter {
              worker: A11yWorkerHandle::new(),
              link,
-@@ -442,6 +453,7 @@ impl Adapter {
+@@ -457,6 +468,7 @@ impl Adapter {
      #[inline(always)] #[doc(hidden)] pub fn for_popup(_view: &rune_objc::Retained<rune_objc::app_kit::NSView>, _wake: crate::Waker) -> Option<Self> { None }
      #[inline(always)] #[doc(hidden)] pub fn windowless(_wake: crate::Waker) -> Option<Self> { None }
      #[inline(always)] #[doc(hidden)] pub fn windowless_gated(_wake: crate::Waker, _env_disabled: bool) -> Option<Self> { None }
@@ -464,10 +469,10 @@ index 27fca72..40c6a63 100644
      #[inline(always)] #[doc(hidden)] pub fn bounds(&mut self, _outer: [f64; 4], _inner: [f64; 4]) { match *self {} }
      #[inline(always)] #[doc(hidden)] pub fn service_core(&mut self, _rt: &mut crate::runtime::RuntimeCore, _name: &str) -> bool { match *self {} }
 diff --git a/crates/rune-host/src/a11y_host/unix.rs b/crates/rune-host/src/a11y_host/unix.rs
-index 252d96d..1cb20a3 100644
+index c98f7db4..6aac2097 100644
 --- a/crates/rune-host/src/a11y_host/unix.rs
 +++ b/crates/rune-host/src/a11y_host/unix.rs
-@@ -151,7 +151,7 @@ impl WorkerTarget for UnixWorkerTarget {
+@@ -161,7 +161,7 @@ impl WorkerTarget for UnixWorkerTarget {
  }
  
  impl Adapter {
@@ -476,7 +481,7 @@ index 252d96d..1cb20a3 100644
          #[cfg(feature = "dbus")]
          status::watch(&activation.0);
          Adapter {
-@@ -159,6 +159,7 @@ impl Adapter {
+@@ -169,6 +169,7 @@ impl Adapter {
                  activation,
                  actions,
                  deactivation,
@@ -485,7 +490,7 @@ index 252d96d..1cb20a3 100644
          }
      }
 diff --git a/crates/rune-host/src/overlay.rs b/crates/rune-host/src/overlay.rs
-index 25146ff..eccdc90 100644
+index 25146ff1..eccdc902 100644
 --- a/crates/rune-host/src/overlay.rs
 +++ b/crates/rune-host/src/overlay.rs
 @@ -513,6 +513,10 @@ impl Backing {
@@ -500,7 +505,7 @@ index 25146ff..eccdc90 100644
      #[doc(hidden)] pub frame_wake: Option<Waker>,
      /// Windows: asks the loop for the frame whose swap chain has room (`WakeEvent::FrameSlot`).
 diff --git a/crates/rune-host/src/overlay/file_dialog.rs b/crates/rune-host/src/overlay/file_dialog.rs
-index fddb202..7d262f0 100644
+index fddb2023..7d262f02 100644
 --- a/crates/rune-host/src/overlay/file_dialog.rs
 +++ b/crates/rune-host/src/overlay/file_dialog.rs
 @@ -184,6 +184,8 @@ impl OverlayCore {
@@ -513,7 +518,7 @@ index fddb202..7d262f0 100644
          app.file_dialog_cancel(&mut self.file_dialog);
      }
 diff --git a/crates/rune-host/src/overlay/init.rs b/crates/rune-host/src/overlay/init.rs
-index d8a774f..fb52a83 100644
+index d8a774fb..fb52a83b 100644
 --- a/crates/rune-host/src/overlay/init.rs
 +++ b/crates/rune-host/src/overlay/init.rs
 @@ -130,6 +130,8 @@ impl OverlayCore {
@@ -526,7 +531,7 @@ index d8a774f..fb52a83 100644
              slot_wake: None,
              meter,
 diff --git a/crates/rune-host/src/overlay/surface/attach.rs b/crates/rune-host/src/overlay/surface/attach.rs
-index 3e4da16..5e292f6 100644
+index 3e4da16a..5e292f65 100644
 --- a/crates/rune-host/src/overlay/surface/attach.rs
 +++ b/crates/rune-host/src/overlay/surface/attach.rs
 @@ -18,6 +18,14 @@ impl OverlayCore {
