@@ -5,7 +5,7 @@ status: in-progress
 owner: t1954-translator
 area: os
 created: 2026-12-27
-updated: 2026-12-28T13:48Z
+updated: 2026-12-28T14:20Z
 parent: T1668
 ---
 
@@ -109,3 +109,5 @@ Lean: 1
   - It is for the trial of the translation layer, small programs and without Steam. The virtual machine is not decided.
 - 2026-12-28T13:48Z First result, on a real x86_64 processor: 32-bit programs, static and dynamic, start and run under the filter that refuses every 32-bit request, with nothing new allowed.
   - Threads, signals, a starter that starts a 64-bit program and waits for it and its children, Debian's 32-bit bash and Python all work. Next: speed of one request, more tests, Wine.
+- 2026-12-28T14:20Z The kernel's own 32-bit side switched off for the whole machine: the small 32-bit programs still run through the translator, and the system starts them by itself.
+  - Of Python's own 32-bit tests, two of 344 for starting programs still fail, because a 64-bit shell cannot find a 32-bit program where nothing is registered. Next: Wine, and Mesa's 32-bit libraries.

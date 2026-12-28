@@ -5,7 +5,7 @@ status: in-progress
 owner: t104-shares
 area: os
 created: 2026-12-17
-updated: 2026-12-28T14:11Z
+updated: 2026-12-28T14:34Z
 ---
 
 ## Goal
@@ -78,3 +78,7 @@ The work, in the coordinator's reading:
 - 2026-12-28T13:41Z The runs begin, in our own image: small series of breaks with three settings side by side.
 - 2026-12-28T14:11Z The runs are done, in our own image: with the usual settings 10 of 13 breaks left the share stuck, with a setting of the client that is there today none of 29. Everything was on the server in all cases.
   - Two points stay open: what that setting costs in speed (the Mac was too busy to measure it), and the time to fall asleep. The page has a proposal for the second.
+- 2026-12-28T14:27Z A server that hangs instead of being away, in our own image: with the setting planned for stage 1, none of 30 runs left the share stuck, with hangs of up to a minute. With the usual settings 3 of 3 did. Everything was on the server in all cases.
+  - The page is ready for its first reader. What the setting costs in speed is still to be measured.
+- 2026-12-28T14:34Z The page is corrected after its first reader: what is promised and what is only the aim, what comes with which stage, how long falling asleep takes in each case. The details of the service and the passwords are in an appendix.
+  - The four questions now have a text of their own that can be read without the page.

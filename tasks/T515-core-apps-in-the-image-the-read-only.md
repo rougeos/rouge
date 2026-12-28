@@ -5,7 +5,7 @@ status: in-progress
 owner: our-apps agent
 area: os
 created: 2026-12-22
-updated: 2026-12-28T13:56Z
+updated: 2026-12-28T14:18Z
 ---
 
 ## Goal
@@ -56,3 +56,4 @@ It waits for a first app of ours that exists as a Flatpak, and for where apps ar
 - 2026-12-28T11:19Z blocked: Waits for the seventeenth joint branch, which has its first stage (T527). Then the second stage starts.
 - 2026-12-28T13:56Z unblocked
 - 2026-12-28T13:56Z Its first stage (T527) is on main with the seventeenth joint branch. The second stage, the image's own installation, can start.
+- 2026-12-28T14:18Z started

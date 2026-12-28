@@ -5,7 +5,8 @@ status: in-progress
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T13:28Z
+updated: 2026-12-28T14:09Z
+waiting: the owner
 preview: canvas kit/t614-notch-title: Desktop: a new song's title under the notch, three speeds
 ---
 
@@ -63,6 +64,11 @@ Lean: 1
 - 2026-12-28T09:58Z owner: The animation isn't really correct. Just like with the now playing card, the content should come down as it blurs.
   - And the content inside the pill should also come down with it.
 - 2026-12-28T12:56Z agent, state: working on it: the title and what is in the pill come down with the black as the blur clears, like the now playing card
+- 2026-12-28T13:54Z agent, iteration 3: The title now comes down out of the notch with the black, its blur clearing on the way, and the artwork and the level come down with it.
+  - all of it goes back up the same way, as the now playing card does
+  - the slider still holds any frame, and the three speeds are kept
+  - at the fastest speed (0.15 s), a faint trace of the old artwork shows for a moment beside the black, around 0.03 s
+  - your turn: does the title come down the way you meant?
 
 ## Done when
 
@@ -129,3 +135,22 @@ Lean: 1
 - 2026-12-28T13:28Z The cause of the title's wide start is being tested, not only read (gh-52304858447)
   - asked by the coordinator: if it holds, it is a fault of the framework and gets its own task
   - the smallest example moves a box with `instantly`, alone and next to an ordinary change; the title of the commit before is run with the level's timers on and stopped
+- 2026-12-28T13:36Z Corrected: the cause of the title's wide start is not known, and the repair is not proven yet
+  - the reading in the entry of 13:25Z (another change in the same frame) did not hold up: in the smallest example the box never moved, 0 of 12 (gh-52304858447); that example did not show that both changes were in one frame
+  - the commit before the repair also had the right width in 2 of 2 runs there, and a wrong one in gh-52303023197: the fault comes and goes
+  - so the green runs of 43374bf73 (numbers gh-52304369072, real frames gh-52304403427, film gh-52304437021) do not prove the width by themselves
+  - running now: 20 songs on each of the three commits, quiet and on a busy machine, and an example that is sure to share a frame
+- 2026-12-28T13:53Z The title's start width is repaired at 43374bf73, by count (gh-52306327509)
+  - 20 songs at three speeds, on a quiet and on a busy machine: a wrong width in 0 of 120, against 22 of 120 on the commit before and 120 of 120 on the first
+  - the sheets of 43374bf73 were looked at both ways, in light and dark, and real against held; they go to the coordinator for a yes before the iteration
+  - the framework's part: a move sent with `instantly` travelled in 20 of 20 runs among ordinary changes, and in 0 of 20 alone (gh-52306290425); one more run separates the same frame from a later one before a task is written
+- 2026-12-28T13:54Z Iteration 3 posted, on the branch at 43374bf73, after the coordinator's yes to the sheets of frames
+  - not seen: the artwork's flip (the runner's painter does not draw it), the preview's window on the Mac, dragging the slider by hand
+  - main has a newer change to the canvas's scroll bars that this branch lacks; it does not touch this entry
+  - after the owner's word: the faint spurs beside the black in the first frames, which are older than this change
+- 2026-12-28T14:02Z The framework's part is still open: gh-52309210896 did not tell the two causes apart
+  - one ordinary change 4 or 40 ms from the `instantly` move never made it travel (0 of 80), but the example's count of batches was read mid-motion and says nothing, so it is not known whether any pair shared a frame
+  - running again with the two batches sent back to back, and the count read from its target
+- 2026-12-28T14:09Z The framework's fault is shown and is T2394 (gh-52310635924)
+  - an `instantly` move travels when an ordinary batch is sent back to back with it (20 of 20 before it, 11 of 20 after it), and never alone or 40 ms apart
+  - the title's comment names it, at 823d1ab1b; only the comment changed since iteration 3

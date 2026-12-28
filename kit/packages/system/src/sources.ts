@@ -4,6 +4,8 @@
 // a general binding to the bus.
 import type { WriteResult } from "./family.ts";
 import { automaticBrightness, displayBrightness } from "./powerService.ts";
+import { observeCopies, ownPlaces, type AppCopies, type StartedRun } from "./appCopies.ts";
+import { current as valueNow, watch } from "./family.ts";
 import { observeRunningApps, type RunningApp } from "./runningApps.ts";
 import { observeStandardFolders, type StandardFolders } from "./standardFolders.ts";
 
@@ -390,6 +392,44 @@ const artwork: HelperSource<MediaArtwork> = { family: "player", name: "player.ar
 /** The player family: the media player shown, and its song's picture. */
 export const player = { current, artwork } as const;
 
+/** An icon that an app asks to have in the bar, so that a person sees that it runs. */
+export interface StatusIcon {
+  /** Never given to another icon while the helper runs. */
+  readonly id: number;
+  /** The app's id, found from its sandbox and never from what it says: name the icon by it. */
+  readonly appId: string;
+  /** What the app says of the icon, on one line, bounded and with no control characters. Any words, another
+   *  app's name included: to be shown beside the app's own, never in its place. */
+  readonly title: string | undefined;
+  /** `passive`: the app has nothing to show now. `attention`: it asks to be looked at. */
+  readonly state: "active" | "attention" | "passive";
+  /** The app's picture for it; undefined where it sends none that can be drawn. */
+  readonly picture: MediaArtworkPixels | undefined;
+}
+
+const ICON_STATES: readonly StatusIcon["state"][] = ["active", "attention", "passive"];
+
+function readStatusIcons(json: unknown): readonly StatusIcon[] {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  const rows = (Array.isArray(o.icons) ? o.icons : []) as readonly (Record<string, unknown> | null)[];
+  return rows.flatMap((row): StatusIcon[] => {
+    const id = numberOf(row?.id);
+    const state = ICON_STATES.find((s) => s === row?.state);
+    if (id === undefined || typeof row?.app !== "string" || state === undefined) {
+      return [];
+    }
+    const picture = (row.picture ?? {}) as Record<string, unknown>;
+    return [{ id, appId: row.app, title: typeof row.title === "string" ? row.title : undefined, state, picture: readMediaArtworkPixels(picture.side, picture.pixels) }];
+  });
+}
+
+const items: HelperSource<readonly StatusIcon[]> = { family: "statusIcons", name: "statusIcons.items", read: readStatusIcons, isAbsentWithoutHelper: true };
+
+/** The statusIcons family: the icons of the apps that ask for one, the oldest first. For the desktop's
+ *  bar alone: while it is watched, this session tells its apps that there is a place for them.
+ *  `unknown` while another program has that name. */
+export const statusIcons = { items } as const;
+
 const standard: OwnSource<StandardFolders> = { family: "folders", name: "folders.standard", observe: observeStandardFolders };
 
 /** The folders family: the person's Documents, Downloads and Projects. */
@@ -469,7 +509,13 @@ function readAppRuns(json: unknown): AppRuns {
   const rows = (v: unknown) => (Array.isArray(v) ? v : []) as readonly (Record<string, unknown> | null)[];
   const runs = rows(o.runs).flatMap((row): AppRun[] => {
     const state = RUN_STATES.find((s) => s === row?.state);
-    return typeof row?.id === "string" && typeof row.start === "string" && state !== undefined ? [{ id: row.id, start: row.start, state }] : [];
+    if (typeof row?.id !== "string" || typeof row.start !== "string" || state === undefined) return [];
+    // What `apps.copies` reads beside it.
+    const { unit, since, pid } = row;
+    return [{
+      id: row.id, start: row.start, state,
+      ...(typeof unit === "string" && { unit }), ...(typeof since === "number" && { since }), ...(typeof pid === "number" && { pid }),
+    }];
   });
   const ends = rows(o.ends).flatMap((row): AppEnd[] =>
     typeof row?.id === "string" && typeof row.start === "string" && typeof row.status === "number"
@@ -481,10 +527,24 @@ function readAppRuns(json: unknown): AppRuns {
 /** Written to, it ends the start named (`forceQuit`). */
 const runs: WritableSource<AppRuns, string> = { family: "units", name: "apps.runs", read: readAppRuns, write: (start) => ({ end: start }) };
 
+const copies: OwnSource<AppCopies> = {
+  family: "copies", name: "apps.copies",
+  observe: (onValue, onNoService) => observeCopies((onRuns) => {
+    const tell = () => {
+      const read = valueNow(runs);
+      if (read.kind === "noService") onNoService();
+      onRuns(read.kind === "value" ? read.value.runs : undefined);
+    };
+    const stop = watch(runs, tell);
+    tell();
+    return stop;
+  }, ownPlaces(), onValue, onNoService),
+};
+
 /** The names and the icons of the apps installed, and how each start of an app goes and ended, by
  *  helpers; and the apps that run in the person's session, with what each uses, read in the app's
  *  own process. */
-export const apps = { names, running, runs } as const;
+export const apps = { names, running, runs, copies } as const;
 
 /** Why a storage figure is not all there: the account or folder was busy, or it was not read. */
 export type StorageReason = "busy" | "not-read" | "not-known";

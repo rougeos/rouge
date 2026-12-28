@@ -2,7 +2,7 @@
 // never 0, and no battery is a value of its own. Run with Node's type stripping.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { apps, folders, mediaPositionAt, notices, player, power, sound } from "../src/index.ts";
+import { apps, folders, mediaPositionAt, notices, player, power, sound, statusIcons } from "../src/index.ts";
 
 test("a battery, read as the helper writes it", () => {
   assert.deepEqual(
@@ -51,6 +51,19 @@ test("how each start of an app goes and ended, read as the helper writes it, and
     { runs: [], ends: [] });
   assert.deepEqual(apps.runs.read(null, 0), { runs: [], ends: [] });
   assert.deepEqual(apps.runs.write("a1"), { end: "a1" });
+});
+
+test("the status icons of apps, read as the helper writes them", () => {
+  const read = (json) => statusIcons.items.read(json, 0);
+  const icon = { id: 4, app: "org.example.Chat", title: "3 new", state: "attention", picture: { side: 1, pixels: "AQID/w==" } };
+  assert.deepEqual(read({ icons: [icon, { ...icon, id: 5, title: null, state: "passive", picture: null }] }), [
+    { id: 4, appId: "org.example.Chat", title: "3 new", state: "attention", picture: { width: 1, height: 1, rgba: Buffer.from([1, 2, 3, 255]) } },
+    { id: 5, appId: "org.example.Chat", title: undefined, state: "passive", picture: undefined },
+  ]);
+  // One with no app, no number or no state is none; one with pixels that are not its size has no picture.
+  assert.deepEqual(read({ icons: [null, 7, { ...icon, app: null }, { ...icon, id: "4" }, { ...icon, state: "sideways" }] }), []);
+  assert.equal(read({ icons: [{ ...icon, picture: { side: 2, pixels: "AQID/w==" } }] })[0].picture, undefined);
+  assert.deepEqual([read({}), read(null)], [[], []]);
 });
 
 test("a position advanced at its rate, from when its line came, within the track", () => {

@@ -669,6 +669,9 @@ shares no build with the renderer.
   (`XDG_SESSION_CLASS`, read once at the start) the lock asks the account service for the list of people and for a
   sign-in, on `/run/rouge/greet`, and never for a check. Nothing there opens the screen: the service starts the
   person's session behind it, brings that forward, and ends this one.
+  - **The setup of a new computer** (`os/services/setup`) runs in a session of this class too, which is nobody's. It
+    is told from this screen by `--start open`, as the sign-in screen never opens: it has the program that `--shell`
+    names and a socket, asks nobody who can sign in, and is not locked, as nothing could open it (T2432).
   - **Who is chosen** is known to the compositor alone: whoever signed in last, or else the first of the list. Left and
     Right choose the one before or after, while nothing is typed, and Escape the one it began with. Where the chosen
     person leaves the list, what was typed goes and nobody is chosen until the next arrow.
@@ -1098,9 +1101,9 @@ shares no build with the renderer.
     drag on the bar moves the window; a press in the band along its rounded outline (the bar's
     top 3 points included) resizes from that edge or corner (below, "Where a window resizes"); a
     double press on the bar (within 0.5 s) zooms it, or back; a button acts on a release inside it, and a release elsewhere does
-    nothing. Close asks the app to close; minimize waits for the dock (D202): it is drawn
-    disabled (its inactive piece, on an active window too) and takes no press; zoom maximizes and
-    back. The pointer over a frame is the
+    nothing. Close asks the app to close; minimize sends the window to the dock (below, "Minimizing"), and
+    while there is none it is drawn disabled (its inactive piece, on an active window too) and takes
+    no press; zoom maximizes and back. The pointer over a frame is the
     compositor's, so no window under it gets enter or motion.
   - *Hidden and shown again.* A client may hide its window with a commit of no buffer and keep it. What it asked
     for last, through either protocol and also while it was hidden, stands as the window is shown again.
@@ -1116,6 +1119,20 @@ shares no build with the renderer.
     outline, and the content's bottom corners as for a rounded window (`src/frames.rs`). A maximized
     window's frame is square and has neither shadow nor line. Until those two come they are made in
     code.
+- **Minimizing** (T780, T2390, `src/minimize.rs`): a window goes to the dock with its dialogs, and is out of
+  sight as on another desktop: its app is told so (`suspended`), and it keeps its place, size and desktop.
+  - *Who does it:* the window's button, Command-M, and the app itself (`set_minimized`). Not a window that
+    fills the screen, nor one whose app said that it may not be (its shape). As with any press on a frame, that
+    on the button brings the window forward first; after it the next window has the keyboard.
+  - *Only while the dock is there:* the piece with the `dock` has its feed and its surface is on the screen. Else
+    the button is drawn disabled, nothing is minimized, and apps are told (`wm_capabilities`).
+  - *Back:* by the dock, by Command-Tab for an app that has no other window (the one used last), and by an
+    activation with a good token, from a press made since: what an app still had to answer as its window was
+    minimized, as with a dialog, stays with that window and asks for attention. The window is on top of its desktop, which comes into sight, and has the
+    keyboard. An activation without one marks it as asking for attention.
+  - *No window is lost:* when the dock goes, they wait 5 s for its next start; then all come back to their
+    desktops, behind what is there, and the keyboard stays. As a session ends, those that are asked to close come
+    back for their question, and are minimized again if the end is called off.
 - **A window's shape** (task T120, stage 4, the compositor's half; `rouge_window_shape_v1` in
   [protocols/rouge-window-shape-v1.xml](protocols/rouge-window-shape-v1.xml), all of its handling
   in `src/shape.rs`). Offered to every client, it describes only the client's own window: its
@@ -1787,7 +1804,7 @@ shares no build with the renderer.
   | --- | --- |
   | `{"cmd":"info"}` | pid, Wayland socket, backend and renderer, output (name, size, refresh, scale), whether dmabuf is offered, `grabs` (whether the pointer and the keyboard are grabbed) |
   | `{"cmd":"windows"}` | each window: id, title, app id, mapped, x, y, width, height, focused, `factor` and `own` (an app drawn smaller, above: its factor, 1 for any other, and its size in its own points), `untouched` (nobody has moved or resized it since it was placed: a change of scale places it again), `attention` (it asked to come forward with a token that opens nothing), `toolkit` (which one its client uses, or `unknown`), `dialog` (`parent`, the window it is a dialog of; `modal`; `held_by`, the dialog that holds it: ids or null) |
-  | `{"cmd":"picture"}` | a header line `{"ok":true,"width":W,"height":H,"bytes":N}`, then the output as a PNG of N bytes; the client writes it where it wants |
+  | `{"cmd":"picture"}` | a header line `{"ok":true,"width":W,"height":H,"bytes":N,"launcher_frames":F}`, then the output as a PNG of N bytes; the client writes it where it wants. Headless it is the last frame drawn, which right after a request may still be the one before it. `launcher_frames` counts the frames drawn with the open launcher in them: at 0 it is not in this picture, at 1 this is its first (T2396) |
   | `{"cmd":"display_properties"}` | Read only (T537; `src/display_props.rs`): `connectors`, each with its `name` (as `Interface-N`), `id`, `state`, `size_mm`, `properties` (each `name`, `kind`: boolean, range, signed range, enum, bitmask, blob or an object's kind; its `value`; the `range` of a range, the `choices` of an enum; a blob by its `size` only; `mutable` and `atomic`), `edid` (decoded below; null without one) and `crtc` (the CRTC driving it, null when none: `id`, `ours` when the compositor drives it, its `properties`, and its `primary_plane` with `id`, `ours` and `properties`); and `active` (whether the session holds the screen now). No probe is forced and nothing is set. `edid`: `size`, `version`, `checksum_ok`, `input` (`digital`; from EDID 1.4 `bits_per_color` and `interface`), `srgb_default`, `chromaticity` (`red`, `green`, `blue`, `white` as CIE 1931 x and y, to 1/1024), and `extensions`: a CTA-861 one with its `blocks` (`colorimetry`: the wide colour spaces it takes, among BT2020RGB, BT2020YCC, DCI-P3, opRGB and the YCC ones; `hdr static metadata`: its `eotf` list, SDR, PQ or HLG, and `max_luminance_cd_m2`, `max_frame_average_cd_m2`, `min_luminance_cd_m2` when stated; `hdmi vendor`: `deep_color_bits_per_pixel`), any other by its `tag` only (DisplayID is not decoded); `error` for what a short or broken blob does not hold. Headless, and while the thread for several screens is at work (the card is not read then): `connectors` empty and `why` |
   | `{"cmd":"scale"}` | `outputs`: for each output its name, `scale`, `scale_120`, `way` (`exact` or `shrink`), `drawn_at` (the scale composed at and told to clients), `whole` (what whole-number clients are told), `way_note` (why the way in force is not the one asked, when it is not), `size` in pixels, `logical` size in points, `usable` (the area windows are placed in, the reserving pieces left out: x, y, width, height in points), `pointer` (where it is, in points), `steps` (each 25% step from 1 to 3 and the scale offered for it on this screen), the `default` and `why`, `physical_mm` and `internal` |
   | `{"cmd":"set_scale","scale":1.5,"way":"shrink","nudge":true}` | the output's scale changed now: a number from 0.25 to 8 (kept in 120ths), or `"default"`; `way` (optional) `exact` or `shrink`, and alone it switches the way at the same scale; `nudge` (optional) moves the scale to the nearest the screen divides by (an output with no size is refused); `output` may name the output (there is one). Answers `scale` and the output as `scale` does; anything else is refused with `ok: false` and changes nothing |
@@ -1913,7 +1930,8 @@ What a client can and cannot do today:
   its feed, and to no app: which windows are open, on every desktop, and what each is called, is private.
   - The state line has `"windows":[{"window":12,"id":"org.example.Mail","title":"Inbox","front":true}]`, the
     one used last first and 64 at most. `id` is the app as in "How each app is", and `program` stands in its
-    place for what is none. A window's number is ours and is never used again. A dialog is not listed.
+    place for what is none. `"minimized":true` is there for one that is minimized. A window's number is ours and
+    is never used again. A dialog is not listed.
   - A title is a claim and private. It is cleaned as the feed's others and cut at 128 characters, and no line of
     the log and no answer of the control socket's `feed` has one.
   - The list is made at once as another window is in front. For anything else (a title, a dialog, a window that
@@ -1921,9 +1939,9 @@ What a client can and cannot do today:
     `windows_made` in the control socket's `feed` counts it. While the screen is locked it is not made,
     and no line has it.
   - The piece may write one word, `{"bring":12}`: that window comes forward with the keyboard, and its desktop
-    with it. It needs a press of the person's on the piece, and each is good for one. It does nothing where
-    the key that switches windows would not (the screen is locked, a question of the system's has the
-    keyboard, or Command-Tab is held), nor for a number that no window has.
+    with it, and is minimized no more. It needs a press of the person's on the piece, and each is good for
+    one. It does nothing where the key that switches windows would not (the screen is locked, a question of the
+    system's has the keyboard, or Command-Tab is held), nor for a number that no window has.
   - The feed goes to the process that the compositor started, as a descriptor. Another that runs the same command
     has none, and is an ordinary client. The limit is the one named at the focused window's feed, below.
 - **A touchpad's hold** (T449, pointer-gestures, offered to every client): a client that asks for
@@ -2345,7 +2363,8 @@ What a client can and cannot do today:
 - A popup's grab (the keyboard and pointer for a menu) needs recent input: the serial of a key or
   button event that this client was sent, among the last 16 and since the keyboard last came to
   it (a client's serials are forgotten when the keyboard focus moves to another client), and the
-  client must have the keyboard or the pointer at that moment. The popup's root must be shown,
+  client must have the keyboard or the pointer at that moment (one exception, for a bar: "What follows
+  it", below). The popup's root must be shown,
   and neither the keyboard nor the pointer grabbed by anything else (a nested menu of the client
   holding the grab is allowed). A refused grab dismisses the popup. When a grabbing popup goes
   (its app closed it, Escape in a menu, or the app went), the keyboard goes in the same turn to
@@ -2371,9 +2390,24 @@ What a client can and cannot do today:
   While it is open the active window stays active, and the shell's feed says nothing new. However
   the menu ends (its app closes it, a press outside, a change of scale, the surface or its process
   gone), the keyboard goes back in that turn to the window that had it, also under a dialog of its own,
-  never to the bar (`keyboard_after_menu`). If no window was active as it opened, none becomes so. The press that
-  opened one title's menu opens the next title's too, though the keyboard was the window's between
-  the two: a bar's presses are kept over that, which only the shell's clients can use.
+  never to the bar (`keyboard_after_menu`). If no window was active as it opened, none becomes so. What may
+  come after it is the next point.
+  - **What follows it** (T879, T2389; `follows_menu`, the step `menu_followed`). With its menu closed a
+    bar has neither the keyboard nor a serial that opens anything. Two things may come after a menu that
+    its app closed all the same, each a popup of the same layer surface: the menu of the next title, and
+    a question about what was chosen, as a Wi-Fi network asks for its password. The menu leaves what they
+    need (`menu_left`), apart from all other input, for 1 s, and only while the press or the key that was
+    the person's last one then still is, and has given nothing else.
+    - One popup asks for it, and with that it is gone and the press is spent, given or refused.
+    - Only while the pointer is on the bar itself does the press stay, so that the menus of one title
+      after another open for it, however long each is open: that is one menu left open by another name.
+      It ends with any press or key that goes elsewhere. With the pointer off the bar there is one popup
+      more, and that is the last.
+    - Refused: under the lock, while an app opens, past a surface that holds the keyboard, once anything
+      else has got the keyboard, after a menu that a press outside closed. A window's menu leaves
+      nothing, nor does that of a bar that takes the keyboard itself.
+    - Why no app can take the keyboard this way: only the shell has layer surfaces, the surface itself
+      is what is compared, and the last press is the compositor's own record, not what a client names.
 - The keyboard goes to the focused window only, and the pointer to the surface under it. A click
   focuses the window the hit surface belongs to. A client learns of another's content only through
   what the data device carries: what is copied, when the person pastes (below), and what is dragged
@@ -2707,7 +2741,7 @@ it (`mod_drag`), and docs/window-frames.md describes it as interim.
 
 The wallpaper's change as a motion, a picture for each screen or for light and dark; panels; animations; the shape protocol (a window's own radius); several outputs; hot-plug;
 Xwayland; the lock's program; screen capture protocols; input injection; the pointer path of T106;
-the reserved action of T107; minimize; a server frame's hover look; the start-up picture as the first
+the reserved action of T107; a minimized window's picture in the dock, and its way there (T1941); a server frame's hover look; the start-up picture as the first
 frame; a configuration file for the shell's processes; the rule for a new window without an
 activation token (designed in `docs/activation.md`, T511); per-client quotas; a BuildStream element.
 

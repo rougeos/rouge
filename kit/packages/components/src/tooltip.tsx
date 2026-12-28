@@ -32,8 +32,6 @@ export interface TooltipProps {
   /** At once, with no rest of the pointer: the name of an icon with no text by it, which nothing else
    *  says (the dock's). */
   readonly isImmediate?: boolean;
-  /** Not shown, whatever the pointer does: what it would name has opened something. */
-  readonly isSilent?: boolean;
   /** Previews only: shown. */
   readonly isInitiallyOpen?: boolean;
   readonly testID?: string;
@@ -56,7 +54,7 @@ const Anchor = tiwi.view`
 /** A short label shown after the pointer rests on its children. It closes when the pointer
  *  leaves or presses. The wrapper listens for the pointer, so a disabled control gets one too. */
 export const Tooltip: FC<TooltipProps> = props => {
-  const { label, shortcut, side = "top", isImmediate, isSilent, isInitiallyOpen, testID, children } = props;
+  const { label, shortcut, side = "top", isImmediate, isInitiallyOpen, testID, children } = props;
   const [isOpen, setIsOpen] = useState(!!isInitiallyOpen);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const id = useId();
@@ -87,7 +85,7 @@ export const Tooltip: FC<TooltipProps> = props => {
   return (
     <Anchor onHoverChange={hover} testID={key}>
       {children}
-      {isOpen && !isSilent ? (
+      {isOpen ? (
         <TooltipPanel label={label} shortcut={shortcut} place={{ anchor: key, side, align: "center" }} testID={`${key}-tip`} />
       ) : undefined}
     </Anchor>

@@ -10,6 +10,7 @@ for com.rougeos.Permissions:
 - a start the person did not press for leaves the keyboard where it was;
 - Return answers only where nothing is warned of; Escape closes and keeps nothing;
 - nothing is shown, and the service is told nothing, while the screen is locked;
+- the time a press began is said only of a device's press, and one without it does nothing;
 - one thing asked alone takes no keyboard, and Don't Allow is a no that is sent;
 - the card goes when the service takes the question back, also while an answer is under way;
 - a Shown that is refused leaves the card to the next word of the watch; an answer with no reply says
@@ -27,6 +28,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 for folder in (("tests", "lib"), ("packages", "components", "test"), ("apps", "shell-launcher", "test")):
     sys.path.insert(0, os.path.join(KIT, *folder))
+from atspi import Client  # noqa: E402
 from checks import check, failures  # noqa: E402
 from painter import COMPOSITOR, ask, wait_for  # noqa: E402
 from shell import window  # noqa: E402
@@ -400,6 +402,48 @@ def switched_on():
         q.stop("questions")
 
 
+def assistive(is_on):
+    subprocess.run([os.path.join(KIT, "tests", "lib", "session.sh"), "assistive", "on" if is_on else "off"], check=is_on, capture_output=True, timeout=10)
+
+
+def no_device():
+    """Presses over the accessibility bus, which have no time, and then a key's."""
+    assistive(True)
+    q = Questions("rouge-flatpak-ceiling 1\nask files\nask notifications\n")
+    try:
+        up = bool(wait_for(lambda: q.d.node("menu-bar-clock"), 30)) and bool(wait_for(lambda: q.service.watcher, 10))
+        reader = Client(q.d.pid())
+        q.service.ask(question("1", q.token(), publisher=None, risks=["unknown-source"]))
+        came, shown = q.comes(), q.shown("1")
+        time.sleep(0.8)
+        # A press on the title and Return: with something to warn of, neither is an answer.
+        x, y, w, h = q.d.node("question-card")["bounds"]
+        q.click(round(x + w / 2), round(y + 32))
+        q.d.key(ENTER)
+        time.sleep(0.3)
+        was, said = q.states("question-notifications-switch"), {}
+        for name, role in (("Send you notifications", 62), ("Open", 43), ("Don\u2019t Open", 43)):
+            at = reader.find(name, role)
+            said[name] = at and reader.call(at["path"], "org.a11y.atspi.Action.DoAction", "0")
+            time.sleep(1.2)
+        now = q.states("question-notifications-switch")
+        ends = [c[:2] for c in q.service.calls if c[0] in ("Answer", "Close")]
+        check("questions.a-press-with-no-time-does-nothing",
+              up and came and shown and set(said.values()) == {"(true,)"} and bool(was) and was == now and not ends and q.surface() is not None,
+              {"came": came, "shown": shown, "said": said, "switch": [was, now], "ends": ends, "stands": q.surface() is not None})
+        for _ in range(6):
+            if "focused" in q.states("question-answer"):
+                break
+            q.d.key(TAB)
+            time.sleep(0.1)
+        q.d.key(SPACE)
+        answered = bool(wait_for(lambda: len(q.service.of("Answer", "1")) == 1, 5))
+        check("questions.then-a-key-answers", answered, {"ends": [c[:2] for c in q.service.calls if c[0] in ("Answer", "Close")], "focused": q.focused()})
+    finally:
+        q.stop("questions-no-device")
+        assistive(False)
+
+
 def long_texts():
     """A screen of 360 x 480, and texts far longer than any that would be written."""
     screen, launcher.SCREEN = launcher.SCREEN, (360, 480)
@@ -433,6 +477,7 @@ def main():
     else:
         switched_off()
         switched_on()
+        no_device()
         long_texts()
     print(f"{len(failures)} failures", flush=True)
     return len(failures)
