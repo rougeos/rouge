@@ -38,6 +38,7 @@ test("the player shown, read as the helper writes it, and a press on it", () => 
     assert.deepEqual([p.length, p.position], [undefined, undefined], JSON.stringify({ length, position }));
   }
   assert.deepEqual(player.current.write({ action: "next", player: 3 }), { action: "next", player: 3 });
+  assert.deepEqual(player.current.write({ action: "pauseAll" }), { action: "pauseAll" });
   assert.deepEqual(player.current.write({ action: "seek", player: 3, track: 8, seconds: 90.5 }), { action: "seek", player: 3, track: 8, seconds: 90.5 });
 });
 

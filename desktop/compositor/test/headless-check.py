@@ -23903,6 +23903,18 @@ def system_keys(renderer, target, work):
         check(window_keys(o) == before + 2, f"{renderer}: Caps Lock reaches the window as any key: {before} then {window_keys(o)} (T555 keys)")
         check(len(lines_of(strip)) == strip_before, f"{renderer}: a piece with the feed only is told nothing of Caps Lock (T555 keys)")
 
+        # Another session in front, for the piece that has the media keys: what plays is to be paused.
+        told_to(ctl, {"cmd": "test_lock", "event": "away"})
+        behind = bool(wait_for(lambda: json.loads(lines_of(bar)[-1]).get("behind") is True, 5))
+        told_to(ctl, {"cmd": "test_lock", "event": "front"})
+        front = bool(wait_for(lambda: "behind" not in json.loads(lines_of(bar)[-1]), 5))
+        told_to(ctl, {"cmd": "lock"})
+        locked = bool(wait_for(lambda: json.loads(lines_of(bar)[-1]).get("levels") is True, 5)) and "behind" not in json.loads(lines_of(bar)[-1])
+        told_to(ctl, {"cmd": "unlock"})
+        others = any('"behind"' in l for l in (*lines_of(strip), *lines_of(late)))
+        check(behind and front and locked and not others,
+              f"{renderer}: the piece with the keys is told while another session is in front: {behind}, {front}; not at the lock alone: {locked}; no other piece is: {others} (T2489)")
+
         # The outside readings (T555), each a check that fails without its fix.
         SHIFT = 42
         # 4. A modifier does not change who gets a system key: Shift+Play is

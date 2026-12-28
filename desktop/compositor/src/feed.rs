@@ -119,6 +119,9 @@
 //!   without `keys = system` has neither. The names, and that `repeat`
 //!   comes on every key line, are the version's: a reader ignores a line
 //!   with keys it does not know.
+//! - **Another session in front** (T2489): the state line of that piece carries
+//!   `"behind":true` meanwhile, so that it can pause what plays (D265). It is not
+//!   there while the session is in front, locked or not.
 //! - **What a key made of a level** (T2219): while the screen is locked that
 //!   state line carries `"levels":true`, and the piece says, by the rules below,
 //!   what its own pill would show: `{"level":"volume","at":4375,"muted":false}`,
@@ -1685,6 +1688,9 @@ impl Comp {
         }
         if keys && self.lock.is_shut() {
             v["levels"] = true.into();
+        }
+        if keys && self.is_behind() {
+            v["behind"] = true.into();
         }
         if awake {
             v["awake"] = self.awake.list();

@@ -333,6 +333,8 @@ const typingListeners = new Set<(typing: TypingState | undefined) => void>();
 let typing: TypingState | undefined;
 const lockedListeners = new Set<(isLocked: boolean) => void>();
 let locked: boolean | undefined;
+const behindListeners = new Set<(isBehind: boolean) => void>();
+let behind: boolean | undefined;
 const canLockListeners = new Set<(canLock: boolean) => void>();
 let canLock: boolean | undefined;
 let areLevelsWanted = false;
@@ -454,6 +456,14 @@ function publishLocked(isLocked: boolean): void {
   }
   locked = isLocked;
   lockedListeners.forEach((listener) => listener(isLocked));
+}
+
+function publishBehind(isBehind: boolean): void {
+  if (isBehind === behind) {
+    return;
+  }
+  behind = isBehind;
+  behindListeners.forEach((listener) => listener(isBehind));
 }
 
 function publishArea(next: DesktopArea | undefined): void {
@@ -684,6 +694,7 @@ function openFeed(): void {
     // not seen.
     if ("focus" in message) {
       publishLocked(message.locked === true);
+      publishBehind(message.behind === true);
       publishCanLock(message.canLock === true);
       areLevelsWanted = message.levels === true;
       publishEnding(endingOf(message.canEnd, message.ending));
@@ -1048,6 +1059,14 @@ export function watchLocked(listener: (isLocked: boolean) => void): { readonly n
   openFeed();
   lockedListeners.add(listener);
   return { now: shellFeed() === undefined ? false : locked, stop: () => lockedListeners.delete(listener) };
+}
+
+/** Whether another person's session is in front of this one (undefined: not said yet), and each change
+ *  of it; returns the way to stop. Only the program with the system keys is told. */
+export function watchBehind(listener: (isBehind: boolean) => void): { readonly now: boolean | undefined; readonly stop: () => void } {
+  openFeed();
+  behindListeners.add(listener);
+  return { now: shellFeed() === undefined ? false : behind, stop: () => behindListeners.delete(listener) };
 }
 
 /** Whether an order to lock is taken now: a password can be checked, and this program is the one

@@ -2219,6 +2219,9 @@ What a client can and cannot do today:
   - The state line of such a piece also says `"capsLock"`, true while Caps Lock is on, as the
     keyboard holds it after each key. Caps Lock itself reaches the focused client as any key. A
     piece without `keys = system` has no `capsLock` and no key lines.
+  - While another session is in front the state line of such a piece says `"behind":true` (T2489), so
+    that the one that has the media keys pauses what plays (D265). It is not there otherwise: behind
+    the person's own lock the music goes on.
   - A piece hands the feed's descriptor to nothing it starts: kit's launcher closes it before the
     piece's code runs. A piece not built on the toolkit must do the same.
 - **The launcher's panel** (T972, `src/launcher.rs`; why it is so is in

@@ -24,6 +24,8 @@ track never with the last one's position, a stream with no length, lengths, posi
 that lie, a position left out, and a seek of a player not shown.
 A place in the track (T837): done and read back, said by the player or not, past the end, on a song
 or a player that is not the one shown, waiting, not a place, one it cannot do, refused, not answered.
+The pause of all (T2489): each that plays, once, whichever is shown, one that is paused or cannot pause not,
+a play that waits taken back, one that does not answer holding up no other, and before the players are known.
 The app behind a player (T825, D408): a sandboxed app, an app in its own unit, and nobody for a
 program that takes another app's name on the bus and in what it says of itself, for a unit that is
 not the image's and for a sandbox whose facts name another app; and nobody, by the shipped program,
@@ -1113,6 +1115,67 @@ try:
     code, took = close(helper)
     report(code == 0 and took < 1.0, "ends-with-its-input", f"exit {code} in {took:.2f} s")
     beta.quit(); delta.quit()
+
+    # Every player that plays is paused, on a bus of their own.
+    path = os.path.join(state, "all-bus")
+    alone = subprocess.run(["dbus-daemon", "--session", "--fork", "--print-address=1", "--print-pid=1", f"--address=unix:path={path}"],
+                           capture_output=True, text=True, check=True)
+    its = {"DBUS_SESSION_BUS_ADDRESS": f"unix:path={path}"}
+    names = {n: Fake(f"all{n}", bus=path, status=s, title=n, **more) for n, s, more in (
+        ("one", "Playing", {}), ("two", "Playing", {}), ("rest", "Paused", {}), ("live", "Playing", {"canPause": False}), ("still", "Playing", {}))}
+    helper, out = start_helper(its)
+    shown, _ = until_value(out, lambda v: v["state"] == "playing")
+    out.drain()
+    for p in names.values():
+        p.called()
+    names["still"].stop()
+    a, took = write(helper, out, 60, "pauseAll", None)
+    names["still"].go_on()
+    out.drain(0.5)
+    calls = {n: p.called() for n, p in names.items()}
+    report(calls == {"one": ["Pause"], "two": ["Pause"], "rest": [], "live": [], "still": ["Pause"]}, "pause-all-each-that-plays-once", json.dumps(calls))
+    report(a and a["result"] == "unknown" and a.get("detail") == "1 of 3 players did not say that they paused" and 1.9 <= took < 4,
+           "pause-all-says-who-did-not-answer", f"{json.dumps(a)} after {took} s")
+    a, took = write(helper, out, 61, "pauseAll", None)
+    calls = {n: p.called() for n, p in names.items()}
+    report(a and a["result"] == "done" and not any(calls.values()), "pause-all-of-none", f"{json.dumps(a)}, {json.dumps(calls)}")
+
+    # A slow one holds up neither the others nor what is pressed on another; and a play that waits is taken back.
+    names["live"].quit(); names["still"].quit()
+    names["one"].tell({"status": "Playing"})
+    names["two"].tell({"status": "Playing"})
+    v, _ = until_value(out, lambda v: v["title"] == "two" and v["state"] == "playing")
+    out.drain()
+    names["two"].stop()
+    send(helper, {"write": SOURCE, "id": 62, "value": {"action": "next", "player": v["player"]}})
+    time.sleep(0.2)
+    send(helper, {"write": SOURCE, "id": 63, "value": {"action": "play", "player": v["player"]}})
+    t = time.monotonic()
+    send(helper, {"write": SOURCE, "id": 64, "value": {"action": "pauseAll"}})
+    first = names["one"].out.next(1.5)
+    took = time.monotonic() - t
+    names["two"].go_on()
+    answers, end = {}, time.monotonic() + 6
+    while len(answers) < 3 and (line := out.json(max(0.0, end - time.monotonic()))) is not None:
+        if "write" in line:
+            answers[line["write"]] = line["result"]
+    calls = names["two"].called(0.5)
+    report(first == "fake-player: called Pause" and took < 1, "pause-all-behind-no-slow-one", f"{first} after {took:.2f} s")
+    report(answers.get(63) == "superseded" and answers.get(64) == "done" and calls == ["Next", "Pause"], "pause-all-takes-back-a-waiting-play", f"{answers}, {calls}")
+
+    # Asked before the players are known: they are read, and then paused.
+    for n in ("one", "two"):
+        names[n].tell({"status": "Playing"})
+        names[n].called()
+    close(helper)
+    helper, out = start_helper(its)
+    a, _ = write(helper, out, 65, "pauseAll", None)
+    calls = {n: names[n].called() for n in ("one", "two", "rest")}
+    report(a and a["result"] == "done" and calls == {"one": ["Pause"], "two": ["Pause"], "rest": []}, "pause-all-before-they-are-known", f"{json.dumps(a)}, {json.dumps(calls)}")
+    close(helper)
+    for n in ("one", "two", "rest"):
+        names[n].quit()
+    os.kill(int(alone.stdout.split()[1]), signal.SIGTERM)
 
     # The first connection or the subscription fails, and the bus is right later: said meanwhile, a
     # write and a watch answered, and the bus found by itself.

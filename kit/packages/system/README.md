@@ -1408,6 +1408,10 @@ then: a pause pressed as the shown player changes pauses nobody. A play replaces
 (or play); skips count, up to eight waiting. A press the player says it cannot do is refused at
 once, in the helper's words.
 
+`{ action: "pauseAll" }` is no press, and names no player: every player that plays is paused, whichever
+is shown, as when somebody else's desktop comes to the front (T2489). Each is asked once and side by
+side, so one that does not answer holds up no other. It is `done` once all have answered, 2 s at most.
+
 ```ts
 // src/useNowPlaying.ts
 import { controller } from "@rouge-kit/react";
