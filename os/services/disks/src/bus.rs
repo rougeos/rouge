@@ -157,7 +157,8 @@ pub fn disks(objects: &Objects, of: &Device, mounts: &[Mounted]) -> Vec<Disk> {
         }
 
         let is_known = |part: &String| all(PARTITION).any(|(_, o, _)| o.get(BLOCK).and_then(device).as_ref() == Some(part));
-        let is_whole = of.partitions(&name).iter().all(is_known);
+        let is_looked_at = text(block, "HintName") == seq.to_string(); // 75-rouge-disks.rules
+        let is_whole = is_looked_at && of.partitions(&name).iter().all(is_known);
         let kind = kind(&name, drive_of, of.is_removable(&name));
         // A disk is switched off only if no other one would go with it, such as
         // another card in the same reader.
@@ -434,7 +435,10 @@ mod tests {
             self.object(&format!("block_devices/{name}"), PARTITION, vec![("Table", at(&format!("{PLACE}block_devices/{of}"))), ("Number", value(place))]);
         }
 
-        fn seq(&self, name: &str, minor: u32, seq: u64, is_external: bool) {
+        /// The kernel's number of it, and udisks has looked at it since.
+        fn seq(&mut self, name: &str, minor: u32, seq: u64, is_external: bool) {
+            let path = OwnedObjectPath::try_from(format!("{PLACE}block_devices/{name}")).unwrap();
+            self.objects.get_mut(&path).unwrap().get_mut(BLOCK).unwrap().insert("HintName".into(), value(seq.to_string()));
             let folder = self.device.sys.join("class/block").join(name);
             fs::create_dir_all(&folder).unwrap();
             fs::write(folder.join("diskseq"), seq.to_string()).unwrap();
@@ -539,6 +543,23 @@ mod tests {
         list.block("sda2", 2, "a", "filesystem", "exfat");
         list.part("sda2", "sda", 2);
         assert_eq!(is(&list), [(true, vec![2])]);
+    }
+
+    /// The kernel has a new number for a disc at once, and udisks still tells what
+    /// was there before it.
+    #[test]
+    fn a_disc_that_was_not_looked_at_yet() {
+        let mut list = List::new("disc");
+        list.drive("a", "DVD", "", &["optical_cd"]);
+        list.block("sr0", 0, "a", "", "");
+        list.seq("sr0", 0, 41, true);
+        let is = |list: &List| list.read(&[]).iter().map(|d| (d.seq, d.is_whole, d.volumes[0].content)).collect::<Vec<_>>();
+        assert_eq!(is(&list), [(41, true, Content::Unreadable)]);
+        fs::write(list.device.sys.join("class/block/sr0/diskseq"), "42\n").unwrap();
+        assert_eq!(is(&list), [(42, false, Content::Unreadable)]);
+        list.block("sr0", 0, "a", "filesystem", "iso9660");
+        list.seq("sr0", 0, 42, true);
+        assert_eq!(is(&list), [(42, true, Content::Files)]);
     }
 
     #[test]

@@ -1001,6 +1001,20 @@ fn a_disk_whose_partitions_are_still_to_come() {
         said(&t, 44, VolumeState::NotReadable);
     });
     trial(|| async {
+        // A disc in a drive that stays: it is there before what is on it is. Till then
+        // its drive tells what it told last: nothing, or what was on the one before.
+        let disc = |seq, label: &str| base::Disk { switch: None, tray: Some("sr0".into()), kind: Kind::Optical, ..stick(seq, "sr0", &[label]) };
+        let named = |t: &Trial| t.file(ANN).disks.iter().map(|d| (d.attachment.clone(), d.volumes[0].name.clone())).collect::<Vec<_>>();
+        let t = Trial::new(vec![]);
+        for (seq, before, after) in [(41, early(&disc(41, "")), disc(41, "FILM")), (42, base::Disk { is_whole: false, ..disc(42, "FILM") }, disc(42, "MUSIC"))] {
+            t.change(|w| w.disks = vec![before]).await;
+            assert_eq!(named(&t), [], "{seq}");
+            t.change(|w| w.disks = vec![after.clone()]).await;
+            assert_eq!(named(&t), [(format!("boot-{seq}"), after.volumes[0].name.clone())]);
+            assert_eq!(t.states(ANN), [VolumeState::Closed]);
+        }
+    });
+    trial(|| async {
         // In use, it is shown as it is: found open by a new process, and later.
         let t = Trial::new(vec![disk.clone()]);
         opened(t.open(ANN, "boot-41-p1").await);

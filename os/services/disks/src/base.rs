@@ -53,8 +53,9 @@ pub struct Disk {
     /// Part of something of the computer's own, such as a RAID, or opened by
     /// somebody who is no person.
     pub is_machines: bool,
-    /// Every partition that the kernel has found on it is known. That comes a
-    /// moment after the disk; until then it looks like one with nothing to read.
+    /// What is on it is known: it was looked at since it was put in, and every
+    /// partition that the kernel has found is there. That comes a moment after the
+    /// disk; until then it looks like one with nothing to read, or like the last one.
     pub is_whole: bool,
     /// In the order of their places. Never empty.
     pub volumes: Vec<Volume>,

@@ -19,6 +19,13 @@ ENV{ROUGE_EXTERNAL}!="1", GOTO="rouge_disks_end"
 # that it can be taken out.
 GROUP="rouge-disks", MODE="0640"
 
+# A drive or a reader stays when what is in it is changed, and udisks tells
+# what the last event said that it has read. With this it tells of which disk
+# that is: the number that the disk had at that event. (udisks hands on no
+# property that it does not know; this one is a name to show, which nobody
+# here does.)
+ENV{UDISKS_NAME}="$env{DISKSEQ}"
+
 # After a sleep in which the port had no power, the kernel would take a disk
 # with the same maker, model and serial number for the one that was there. Off:
 # it is a new disk then. The switch is at the USB device, which is not always

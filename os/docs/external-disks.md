@@ -61,7 +61,7 @@ One file goes through the document portal, as from anywhere else. An app gets no
 
 ## What a person sees change
 
-- **A disk is in the file once what is on it is known.** That takes a moment after it was put in, five seconds at the most. So `not_readable` can be said as soon as it is there.
+- **A disk is in the file once what is on it is known.** That takes a moment after it was put in, five seconds at the most. The same holds for a card and a disc. So `not_readable` can be said as soon as it is there: no screen has to wait first, to see whether it stays so. Only what takes longer than the five seconds to be read is told as `not_readable` first, and as what it is when that is known.
 - **An eject has no limit in time.** Everything is written out first, which can take minutes on a slow stick. `closing.written` goes up meanwhile. How much is left is not known, so there is no percentage.
 - **A write is never cut off.** An eject during a copy ends `busy`. Volumes that nobody held are closed then. The others stay open, with the same `opening` and folder as before.
 - **`done` with `power: on`** is just as good: the reader or drive stays on, and the card or disk can be taken out.
