@@ -9,6 +9,7 @@ for com.rougeos.Permissions:
 - a start the person did not press for leaves the keyboard where it was;
 - Return answers only where nothing is warned of; Escape closes and keeps nothing;
 - nothing is shown, and the service is told nothing, while the screen is locked;
+- one thing asked alone takes no keyboard, and Don't Allow is a no that is sent;
 - the card goes when the service takes the question back.
 
 The desktop is the launcher's check's (apps/shell-launcher/test/launcher.py).
@@ -244,6 +245,19 @@ def switched_on():
         ask_ok(q.d.ctl, {"cmd": "unlock"})
         came, shown = q.comes(), q.shown("5")
         check("questions.not-over-the-lock", unseen and came and shown, {"unseen_while_locked": unseen, "came": came, "shown": shown})
+
+        # One thing the app wants now: it takes no keyboard, also at a press's token, and Don't Allow is a no.
+        q.service.ask(None)
+        q.goes()
+        had = q.focused()
+        q.service.ask(question("6", kind="alone", permissions=[{"word": "microphone", "on": False}]))
+        came, shown = q.comes(), q.shown("6")
+        time.sleep(0.8)
+        kept = q.focused() == had
+        q.press("question-close")
+        answers = bool(wait_for(lambda: q.service.of("Answer", "6"), 5))
+        check("questions.one-thing-alone", came and shown and bool(had) and kept and answers and q.service.of("Answer", "6")[0][0]["answers"] == [{"word": "microphone", "yes": False}],
+              {"came": came, "had": had, "kept": kept, "calls": [c[:2] for c in q.service.calls[-3:]]})
     finally:
         if failures:
             print(q.d.text()[-3000:], flush=True)

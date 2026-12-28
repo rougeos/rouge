@@ -14,7 +14,7 @@ import { useQuestion } from "./useQuestion.ts";
 //
 
 export const Questions: FC = () => {
-  const { view, drawn, change, answer, close } = useQuestion();
+  const { view, drawn, change, answer, refuse, close } = useQuestion();
   const drawing = view?.drawing;
   useEffect(() => {
     if (drawing !== undefined) {
@@ -28,7 +28,7 @@ export const Questions: FC = () => {
 
   return view ? (
     <ShellSurface name="question" level="aboveAll" keyboard={view.isAsked ? "whileShown" : "onPress"} pointer="regions" testID="question-surface">
-      <QuestionCard key={view.question.number} view={view} onChange={change} onAnswer={answer} onClose={close} />
+      <QuestionCard key={view.question.number} view={view} onChange={change} onAnswer={answer} onRefuse={refuse} onClose={close} />
     </ShellSurface>
   ) : null;
 };

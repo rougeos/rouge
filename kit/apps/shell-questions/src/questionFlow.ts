@@ -2,7 +2,8 @@
 // and what is said to the two that have to know, the service that keeps the answer
 // (com.rougeos.Permissions) and the compositor, which alone knows whether the person asked for it.
 //
-// - Only a question of a kind that is drawn here, and only once the compositor says it may be seen
+// - Only a question of a known kind (`alone`, one thing the app wants now, never takes the keyboard by
+//   itself, as nobody asked for it by opening the app), and only once the compositor says it may be seen
 //   and has it as the one that is up.
 // - The service is told Shown once the card is drawn, and nothing is answered before it says done.
 // - A press counts half a second after the card is drawn. The half second starts again when what the
@@ -18,7 +19,8 @@ import type { QuestionFeed, QuestionLine } from "@rouge-kit/shell-feed";
 
 export interface QuestionView {
   readonly question: PermissionQuestion;
-  /** The person's own press started the app: the card takes the keyboard as it shows. */
+  /** The person's own press started the app, and this is its start's question: the card takes the
+   *  keyboard as it shows. */
   readonly isAsked: boolean;
   /** Return says yes: only for a confirmed maker, nothing to warn of, and a start the person made. */
   readonly isDefault: boolean;
@@ -37,7 +39,9 @@ export interface QuestionFlow {
   readonly change: (word: string, isAllowed: boolean) => void;
   /** Open, or Done: what the switches say. */
   readonly answer: () => void;
-  /** Don't Open, Not Now, Escape: nothing is kept. */
+  /** The other button: Don't Allow for an `alone` question, else as `close`. */
+  readonly refuse: () => void;
+  /** Escape: nothing is kept, but for an `alone` question, where the service keeps a no. */
   readonly close: () => void;
 }
 
@@ -103,7 +107,7 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
   };
 
   const publish = () => {
-    const isAsked = feed?.isAsked === true;
+    const isAsked = feed?.isAsked === true && question?.kind !== "alone";
     view = isSeen()
       ? {
           question: question!,
@@ -146,7 +150,7 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
   };
 
   const take = (next: PermissionQuestion | undefined) => {
-    const kept = next && (next.kind === "first" || next.kind === "update") && !over.has(next.number) ? next : undefined;
+    const kept = next && next.kind !== "not-known" && !over.has(next.number) ? next : undefined;
     if (question && kept?.number !== question.number) {
       sayDown();
       clear();
@@ -209,16 +213,17 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
     }
   };
 
-  const send = (isYes: boolean) => {
+  const send = (isYes: boolean, isKept: boolean) => {
     if (!isArmed()) {
       return;
     }
     const { number, permissions } = question!;
     isBusy = true;
     isFailed = false;
-    const sent = isYes
-      ? service.answer(number, permissions.filter((p) => DRAWN_WORDS.includes(p.word)).map((p) => ({ word: p.word, isYes: allowed.has(p.word) })))
-      : service.close(number);
+    const words = permissions.filter((p) => DRAWN_WORDS.includes(p.word));
+    const sent = !isKept
+      ? service.close(number)
+      : service.answer(number, words.map((p) => ({ word: p.word, isYes: isYes && (question!.kind === "alone" || allowed.has(p.word)) })));
     publish();
     void sent.then((end) => ended(number, isYes, end));
   };
@@ -272,8 +277,10 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
         publish();
       }
     },
-    answer: () => send(true),
-    close: () => send(false),
+    answer: () => send(true, true),
+    // Don't Allow is a no that is kept; Don't Open and Not Now keep nothing.
+    refuse: () => send(false, question?.kind === "alone"),
+    close: () => send(false, false),
   };
 }
 

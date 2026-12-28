@@ -226,13 +226,29 @@ test("Return answers only a confirmed maker with nothing to warn of, at the pers
   }
 });
 
-test("a kind that has no card here is left alone: nothing is said and nothing is told", () => {
-  for (const kind of ["alone", "not-known"]) {
+test("a kind that is not known is left alone: nothing is said and nothing is told", () => {
+  const d = desktop();
+  d.asks(question({ kind: "not-known" }));
+  assert.equal(d.flow.view(), undefined);
+  assert.deepEqual([d.said, d.calls], [[], []]);
+});
+
+test("one thing asked alone takes no keyboard by itself, and both buttons keep the person's word", async () => {
+  const alone = { kind: "alone", token: undefined, permissions: [{ word: "microphone", isOn: false }] };
+  for (const [press, sent] of [["answer", "microphone=true"], ["refuse", "microphone=false"]]) {
     const d = desktop();
-    d.asks(question({ kind }));
-    assert.equal(d.flow.view(), undefined);
-    assert.deepEqual([d.said, d.calls], [[], []]);
+    await d.ready(alone);
+    assert.deepEqual([d.flow.view().isAsked, d.flow.view().isDefault], [false, false]);
+    d.flow[press]();
+    assert.deepEqual(of(d, "answer"), [["answer", "1", sent]]);
   }
+});
+
+test("the other button of a first start keeps nothing", async () => {
+  const d = desktop();
+  await d.ready();
+  d.flow.refuse();
+  assert.deepEqual(of(d, "close"), [["close", "1"]]);
 });
 
 test("a feed that comes back is told again what is up", () => {

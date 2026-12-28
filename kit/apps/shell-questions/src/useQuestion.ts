@@ -16,6 +16,7 @@ export interface QuestionController {
   readonly drawn: (drawing: number) => void;
   readonly change: (word: string, isAllowed: boolean) => void;
   readonly answer: () => void;
+  readonly refuse: () => void;
   readonly close: () => void;
 }
 
@@ -26,7 +27,7 @@ export interface QuestionController {
 /** The image's ceiling; a check names a file of its own. */
 const CEILING = process.env.ROUGE_PERMISSIONS_CEILING ?? "/usr/share/rouge/flatpak/ceiling";
 
-const NOTHING: QuestionFlow = { view: () => undefined, subscribe: () => () => {}, drawn: () => {}, change: () => {}, answer: () => {}, close: () => {} };
+const NOTHING: QuestionFlow = { view: () => undefined, subscribe: () => () => {}, drawn: () => {}, change: () => {}, answer: () => {}, refuse: () => {}, close: () => {} };
 
 //
 // The flow, one for the process.
@@ -62,8 +63,8 @@ function ceiling(): string | undefined {
 //
 
 export const useQuestion = controller(function useQuestion(): QuestionController {
-  const { view: now, subscribe, drawn, change, answer, close } = theFlow();
+  const { view: now, subscribe, drawn, change, answer, refuse, close } = theFlow();
   const view = useSyncExternalStore(subscribe, now);
 
-  return { view, drawn, change, answer, close };
+  return { view, drawn, change, answer, refuse, close };
 });

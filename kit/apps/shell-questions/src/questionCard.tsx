@@ -20,6 +20,7 @@ interface QuestionCardProps {
   readonly view: QuestionView;
   readonly onChange: (word: string, isAllowed: boolean) => void;
   readonly onAnswer: () => void;
+  readonly onRefuse: () => void;
   readonly onClose: () => void;
 }
 
@@ -88,6 +89,14 @@ const Fact = tiwi.text`
   whitespace-normal
 `;
 
+const Said = tiwi.text`
+  shrink-0
+  mx-5
+  text-xs
+  text-secondary
+  whitespace-normal
+`;
+
 // The switches scroll when the screen is too low; what is above and below them stays in sight.
 const Middle = tiwi.scroll`
   flex
@@ -133,7 +142,7 @@ const Stop = tiwi.view`
 //
 
 export const QuestionCard: FC<QuestionCardProps> = props => {
-  const { view, onChange, onAnswer, onClose } = props;
+  const { view, onChange, onAnswer, onRefuse, onClose } = props;
   const { question, isAsked, isDefault, allowed, isFailed } = view;
   const { id, name, nameFrom, source, maker, publisher, risks, kind, permissions } = question;
   const installed = useSystemValue(apps.names);
@@ -145,7 +154,11 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
     }
   }, [isAsked]);
   const isUpdate = kind === "update";
-  const title = isUpdate ? t`This App Asks for More` : t`Open This App?`;
+  // One thing the app wants now: two buttons and no switch.
+  const isAlone = kind === "alone";
+  const word = permissions[0]?.word;
+  const reason = permissions[0]?.reason;
+  const title = isAlone ? (word === "microphone" ? t`Allow the Microphone?` : t`Allow This?`) : isUpdate ? t`This App Asks for More` : t`Open This App?`;
 
   return (
     <Panel role="dialog" aria-label={title} testID="question" takesPointer keys={["Escape"]} onKeyDown={onClose}>
@@ -170,18 +183,19 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
               : <Tr>Open this app only if you trust it.</Tr>}
           </RiskWarning>
         ) : undefined}
-        {permissions.length ? (
+        {isAlone && reason !== undefined ? <Said><Tr>The app says: “{reason}”</Tr></Said> : undefined}
+        {!isAlone && permissions.length ? (
           <Middle testID="question-middle">
             <AskedList permissions={permissions} allowed={allowed} onChange={onChange} />
           </Middle>
         ) : undefined}
         <Actions role="none">
           {isFailed ? <Failed role="alert"><Tr>Not saved. Try again.</Tr></Failed> : undefined}
-          <Button size="large" testID="question-close" onPress={onClose}>{isUpdate ? t`Not Now` : t`Don’t Open`}</Button>
+          <Button size="large" testID="question-close" onPress={onRefuse}>{isAlone ? t`Don’t Allow` : isUpdate ? t`Not Now` : t`Don’t Open`}</Button>
           {/* With something to warn of neither button is the default, and neither is louder. */}
           <Last ref={last} role="none">
             <Button size="large" variant={isDefault ? "primary" : "base"} isDefault={isDefault} testID="question-answer" onPress={onAnswer}>
-              {isUpdate ? t`Done` : t`Open`}
+              {isAlone ? t`Allow` : isUpdate ? t`Done` : t`Open`}
             </Button>
           </Last>
         </Actions>
