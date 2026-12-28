@@ -366,7 +366,7 @@ launch. To read only: nothing is written to it.
 | --- | --- |
 | `id` | the app's id, as in `apps.names` |
 | `start` | the manager's own id of the launch, which no other ever has; it stays for the copy's life |
-| `starts` | the ids of all the units' starts that are this launch, `start` among them |
+| `starts` | the ids of the units' starts that are this launch and are not over; `start` is one of them until the desktop's unit ends |
 | `isLaunchUnsure` | set where it cannot be told whether this is a launch of its own or part of another |
 | `startedAt` | when the manager began it, milliseconds since 1970 |
 | `name` | the app's name as the desktop saw it when this copy started |

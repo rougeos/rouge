@@ -14,9 +14,10 @@ import { ownSlice, observeUnitUse, type UnitUse } from "./runningApps.ts";
 export interface AppCopy {
   /** The app's id, by the name of its unit: to be shown, never trusted. */
   readonly id: string;
-  /** The service manager's own id of the launch, which no other ever has. It stays for the copy's life. */
+  /** The service manager's own id of the launch, which no other ever has. It stays for the copy's life,
+   *  also when the desktop's unit of it has ended first: it is then in `starts` no more. */
   readonly start: string;
-  /** The ids of all its units' starts, `start` among them. */
+  /** The ids of its units' starts that are not over. */
   readonly starts: readonly string[];
   /** It cannot be told whether this is a launch of its own or part of another of the same app. Where any
    *  copy of an app has it, show the app's total and count no copies. */
@@ -62,10 +63,15 @@ const isScope = (unit: string) => unit.startsWith("app-flatpak-") && unit.endsWi
 const sum = (values: readonly (number | undefined)[]) =>
   values.length === 0 || values.some((value) => value === undefined) ? undefined : (values as readonly number[]).reduce((a, b) => a + b, 0);
 
-/** The copies of `runs`. `use`: by unit, only what was read of the start that the unit has now. */
+/** The launch that a scope was once seen to be part of. It stays so: at an end the desktop's unit has
+ *  no main process any more, and may be gone while what it started runs on. */
+export type Joined = Map<string, { readonly start: string; readonly startedAt: number | undefined }>;
+
+/** The copies of `runs`. `use`: by unit, only what was read of the start that the unit has now.
+ *  `joined`: by a scope's start, kept from one call to the next and added to. */
 export function joinCopies(
   runs: readonly StartedRun[], use: ReadonlyMap<string, UnitUse>, seen: (start: string) => SeenStart | undefined,
-  isEntryStill: (id: string, entry: SeenStart["entry"]) => boolean | undefined,
+  isEntryStill: (id: string, entry: SeenStart["entry"]) => boolean | undefined, joined: Joined,
 ): readonly AppCopy[] {
   const useOf = (run: StartedRun) => (run.unit === undefined ? undefined : use.get(run.unit));
   const services = runs.filter((run) => !isScope(run.unit ?? ""));
@@ -73,16 +79,22 @@ export function joinCopies(
   const loose: StartedRun[] = [];
   for (const scope of runs.filter((run) => isScope(run.unit ?? ""))) {
     const chain = useOf(scope)?.chain ?? [];
-    const launch = services.find((run) => run.id === scope.id && run.pid !== undefined && chain.includes(run.pid));
-    if (launch) scopesOf.set(launch, [...(scopesOf.get(launch) ?? []), scope]);
-    else loose.push(scope);
+    const was = joined.get(scope.start);
+    const launch = services.find((run) => run.id === scope.id
+      && (was ? run.start === was.start : run.pid !== undefined && chain.includes(run.pid)));
+    if (launch) {
+      joined.set(scope.start, { start: launch.start, startedAt: launch.since });
+      scopesOf.set(launch, [...(scopesOf.get(launch) ?? []), scope]);
+    } else {
+      loose.push(scope);
+    }
   }
   // A scope that was not read yet cannot be told apart from a part of another of the app's runs: it is
   // left out until it is, about a second, so that a new launch is one row from the first.
   const told = loose.filter((scope) => useOf(scope) !== undefined || !runs.some((run) => run !== scope && run.id === scope.id));
   // An app has a part whose launch cannot be told: a scope the portal made, or one beside a launch
   // whose own unit is empty, so that what it started is somewhere.
-  const unsure = new Set(told.filter((scope) => {
+  const unsure = new Set(told.filter((scope) => !joined.has(scope.start)).filter((scope) => {
     const read = useOf(scope);
     return read !== undefined
       && (read.isFromPortal || services.some((run) => run.id === scope.id && !scopesOf.has(run) && useOf(run)?.isEmpty === true));
@@ -95,12 +107,14 @@ export function joinCopies(
     const kept = members.map((member) => seen(member.start)).find((one) => one !== undefined);
     const flatpak = members.map((member) => useOf(member)?.isInstalled).find((one) => one !== undefined);
     const isSandboxed = members.some((member) => isScope(member.unit ?? ""));
+    // What is left of a launch keeps the launch's id and time.
+    const was = joined.get(run.start);
     return {
       id: run.id,
-      start: run.start,
+      start: was?.start ?? run.start,
       starts: members.map((member) => member.start),
       ...(unsure.has(run.id) && { isLaunchUnsure: true as const }),
-      startedAt: run.since,
+      startedAt: was ? was.startedAt : run.since,
       name: kept?.name,
       isInstalled: isSandboxed ? flatpak : isEntryStill(run.id, kept?.entry),
       cpu: sum(counted.map((read) => read?.cpu)),
@@ -131,12 +145,13 @@ export function observeCopies(
   /** For each unit: the start it has, how many readings have come since that start was told, and the
    *  last of them that is surely of it. */
   const lives = new Map<string, { start: string; readings: number; use: UnitUse | undefined }>();
+  const joined: Joined = new Map();
   const tell = () => {
     if (runs === undefined || !hasRead) return;
     const use = new Map<string, UnitUse>();
     for (const [unit, life] of lives) if (life.use) use.set(unit, life.use);
     const kept = readSeen(places.seenFile);
-    onValue({ copies: joinCopies(runs, use, (start) => kept.get(start), (id, entry) => isEntryStill(places.dataFolders, id, entry)) });
+    onValue({ copies: joinCopies(runs, use, (start) => kept.get(start), (id, entry) => isEntryStill(places.dataFolders, id, entry), joined) });
   };
   const stopRuns = watchRuns((next) => {
     runs = next;

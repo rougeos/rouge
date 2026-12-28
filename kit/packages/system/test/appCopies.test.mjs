@@ -127,16 +127,15 @@ test("a sandbox's two units are one copy only where the processes prove it", asy
   it.group(SCOPE, { memory: 200, pids: [10, 20] });
   it.process(10, 1);
   it.process(20, 10);
-  const runs = [run("org.a.Maps", "a", SERVICE, { pid: 10 }), run("org.a.Maps", "s", SCOPE, { since: 1100 })];
-  it.runs(runs);
+  it.runs([run("org.a.Maps", "a", SERVICE, { pid: 10 }), run("org.a.Maps", "s", SCOPE, { since: 1100 })]);
   it.watch();
   const one = await it.until((all) => all.length === 1 && all[0].memory === 200, "one copy");
   assert.deepEqual([one[0].start, one[0].starts, one[0].startedAt, one[0].isLaunchUnsure], ["a", ["a", "s"], 1000, undefined]);
 
-  // The same names and times, and no process between them.
-  it.runs([run("org.a.Maps", "a", SERVICE, { pid: 99 }), runs[1]]);
+  // The same names and times, and no process between them, in a launch never seen whole.
+  it.runs([run("org.a.Maps", "b", SERVICE, { pid: 99 }), run("org.a.Maps", "t", SCOPE, { since: 1100 })]);
   const two = await it.until((all) => all.length === 2 && all.every((c) => c.isLaunchUnsure), "two, unsure");
-  assert.deepEqual(two.map((c) => c.starts).sort(), [["a"], ["s"]]);
+  assert.deepEqual(two.map((c) => c.starts).sort(), [["b"], ["t"]]);
 });
 
 test("a new sandbox's scope is not a row of its own while it is not read", async (t) => {
@@ -151,6 +150,25 @@ test("a new sandbox's scope is not a row of its own while it is not read", async
   it.runs([run("org.a.Maps", "a", SERVICE, { pid: 10 }), run("org.a.Maps", "s", SCOPE)]);
   await it.until((all) => all[0].starts.length === 2, "one copy of two units");
   assert.deepEqual(it.told.slice(from).filter((all) => all.length !== 1 || all[0].isLaunchUnsure), []);
+});
+
+test("a launch once seen whole stays one copy of one id as it ends", async (t) => {
+  const it = computer(t);
+  it.group(SERVICE, { pids: [] });
+  it.group(SCOPE, { pids: [10, 20] });
+  it.process(10, 1);
+  it.process(20, 10);
+  const scope = run("org.a.Maps", "s", SCOPE, { since: 1100 });
+  it.runs([run("org.a.Maps", "a", SERVICE, { pid: 10 }), scope]);
+  it.watch();
+  await it.until((all) => all.length === 1 && all[0].starts.length === 2, "one copy");
+  const from = it.told.length;
+  // The manager says no main process any more, and then the unit is gone.
+  it.runs([run("org.a.Maps", "a", SERVICE), scope]);
+  it.runs([scope]);
+  assert.deepEqual(it.told.slice(from).map((all) => all.map((c) => [c.start, c.starts, c.startedAt, c.isLaunchUnsure])), [
+    [["a", ["a", "s"], 1000, undefined]], [["a", ["s"], 1000, undefined]],
+  ]);
 });
 
 test("what the portal started cannot be told, and two launches from a terminal can", async (t) => {
