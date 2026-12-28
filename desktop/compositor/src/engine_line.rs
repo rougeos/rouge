@@ -300,7 +300,7 @@ impl Line {
             self.calls(&field, CONTEXT, "SetCapability", &capable, false)?;
         }
         let key = question.key;
-        let state = u32::from(key.is_shifted) * SHIFT | u32::from(key.is_caps) * CAPS;
+        let state = (u32::from(key.is_shifted) * SHIFT) | (u32::from(key.is_caps) * CAPS);
         let asked = (key.sym.raw(), key.code.raw(), state, false, key.time.millis());
         let call = self.calls(&field, CONTEXT, "ProcessKeyEventBatch", &asked, true)?;
         let is_over = question.is_over;
