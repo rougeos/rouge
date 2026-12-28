@@ -2,11 +2,14 @@
 // one to try, then a selected item, the icons' sizes and widths. Every picture is painted in code.
 import { useCallback, useMemo, useState, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
+import { command, CommandWindow, defineShortcuts, useCommandHandler, useCommandRegistry } from "@rouge-kit/commands";
 import { decodedImage, type DecodedImage } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { appWindow, file, fileImage, fileMusic, fileSpreadsheet, fileText, folder, folderLock, folderOpen, searchX, type Icon as IconData } from "@rouge-kit/icons";
 import { Column } from "./column.tsx";
+import type { ItemEdit } from "./cellField.tsx";
 import { IconGrid, type IconGridSize } from "./iconGrid.tsx";
+import { List } from "./list.tsx";
 import { Preview, type ForcedState } from "./preview.tsx";
 import { Row } from "./row.tsx";
 import { SegmentedControl } from "./segmentedControl.tsx";
@@ -77,6 +80,20 @@ const MANY: readonly FileItem[] = Array.from({ length: 12_000 }, (_, i) => {
   return round === 0 ? f : { ...f, id: `${f.id}-${round}`, name: `${round} ${f.name}` };
 });
 
+const Rename = command("file.rename", { title: "Rename" });
+const KEYMAP = defineShortcuts([Rename], { "file.rename": "Enter" });
+
+const NOTHING = () => {};
+
+/** An edit held still. */
+const stillEdit = (item: string, text: string, error?: string): ItemEdit =>
+  ({ item, label: "Name", text, initialSelection: stem(text), error, onCommit: NOTHING, onCancel: NOTHING });
+/** The name without its ending. */
+function stem(name: string) {
+  const dot = name.lastIndexOf(".");
+  return { start: 0, end: dot > 0 ? dot : name.length };
+}
+
 const SIZES = [{ value: "48", label: "48" }, { value: "64", label: "64" }, { value: "96", label: "96" }] as const;
 const COUNTS = [{ value: "few", label: "18" }, { value: "many", label: "12,000" }] as const;
 
@@ -90,9 +107,21 @@ interface FileGridProps {
   readonly defaultSelected?: readonly string[];
   readonly forceState?: readonly ForcedState[];
   readonly testID: string;
+  readonly edit?: ItemEdit;
+  readonly selected?: readonly string[];
   readonly onSelectionChange?: (keys: string[]) => void;
   readonly onOpen?: (keys: string[]) => void;
   readonly onItemsInView?: (keys: readonly string[]) => void;
+}
+
+interface RenameKeyProps {
+  readonly isEnabled: boolean;
+  readonly onRename: () => void;
+}
+
+interface EditStillProps {
+  readonly caption: string;
+  readonly edit: ItemEdit;
 }
 
 //
@@ -191,7 +220,7 @@ const toneOf = (f: FileItem) => f.tone;
 const isArriving = (f: FileItem) => !!f.isArriving;
 
 const FileGrid: FC<FileGridProps> = props => {
-  const { items = FILES, iconSize, defaultSelected, forceState, testID, onSelectionChange, onOpen, onItemsInView } = props;
+  const { items = FILES, iconSize, defaultSelected, selected, edit, forceState, testID, onSelectionChange, onOpen, onItemsInView } = props;
   const pictures = usePictures();
   const picture = useCallback((f: FileItem) => (f.scene ? pictures.get(f.scene) : undefined), [pictures]);
 
@@ -208,6 +237,8 @@ const FileGrid: FC<FileGridProps> = props => {
       isDisabled={isArriving}
       iconSize={iconSize}
       defaultSelected={defaultSelected}
+      selected={selected}
+      edit={edit}
       forceState={forceState}
       testID={testID}
       onSelectionChange={onSelectionChange}
@@ -242,6 +273,69 @@ const Trial: FC = () => {
       />
       <Foot role="none"><Caption testID="ig-foot">{`${selection.length} selected, ${inView} in view or beside it, last opened: ${opened ?? "none"}`}</Caption></Foot>
     </Screen>
+  );
+};
+
+const RenameKey: FC<RenameKeyProps> = props => {
+  const { isEnabled, onRename } = props;
+  useCommandHandler(Rename, onRename, { isEnabled });
+  return null;
+};
+
+const EditTrial: FC = () => {
+  const registry = useCommandRegistry(KEYMAP);
+  const [items, setItems] = useState(FILES);
+  const [selected, setSelected] = useState<readonly string[]>(["lighthouse"]);
+  const [editing, setEditing] = useState<string | undefined>(undefined);
+  const [problem, setProblem] = useState<string | undefined>(undefined);
+  const item = items.find(({ id }) => id === editing);
+
+  const end = () => {
+    setEditing(undefined);
+    setProblem(undefined);
+  };
+  const edit: ItemEdit | undefined = item && {
+    item: item.id,
+    label: "Name",
+    text: item.name,
+    initialSelection: stem(item.name),
+    error: problem,
+    onChange: () => setProblem(undefined),
+    onCommit: name => {
+      const isTaken = items.some(other => other.id !== item.id && other.name.toLowerCase() === name.toLowerCase());
+      if (name.trim() === "" || isTaken) {
+        setProblem(isTaken ? "Name already in use." : "A name cannot be empty.");
+        return;
+      }
+      setItems(items.map(other => (other.id === item.id ? { ...item, name } : other)));
+      end();
+    },
+    onCancel: end,
+  };
+
+  return (
+    <CommandWindow registry={registry}>
+      <RenameKey isEnabled={selected.length === 1 && !edit} onRename={() => setEditing(selected[0])} />
+      <Labeled role="group">
+        <Caption>Select One and Press Return</Caption>
+        <Pane role="none" style={{ w: 560, h: 430 }}>
+          <FileGrid items={items} selected={selected} edit={edit} testID="ige" onSelectionChange={setSelected} />
+        </Pane>
+      </Labeled>
+    </CommandWindow>
+  );
+};
+
+const EditStill: FC<EditStillProps> = props => {
+  const { caption, edit } = props;
+
+  return (
+    <Labeled role="group">
+      <Caption>{caption}</Caption>
+      <Pane role="none" style={{ w: 300, h: 180 }}>
+        <FileGrid items={[FILES.find(({ id }) => id === edit.item)!, FILES[9]!]} selected={[edit.item]} edit={edit} forceState={["focus"]} testID={`ige-${caption}`} />
+      </Pane>
+    </Labeled>
   );
 };
 
@@ -317,3 +411,23 @@ export const GridEmpty = entry("Icon grid: empty, no matches, failed", () => (
     </EmptyBox>
   </Empties>
 ), { group: "Components/Icon Grid", size: [1112, 308], padding: 24 });
+
+export const Editing = entry("Icon grid: a name being edited", () => (
+  <Cases role="none">
+    <EditTrial />
+    <Preview>
+      <Cases role="none" className="w-[616px]">
+        <EditStill caption="Open" edit={stillEdit("lighthouse", "Lighthouse.png")} />
+        <EditStill caption="Refused" edit={stillEdit("lighthouse", "Harbor at Dusk.jpg", "Name already in use.")} />
+        <EditStill caption="A Long Name" edit={stillEdit("panorama", "Valley Panorama, Stitched.tiff")} />
+        <Labeled role="group">
+          <Caption>A List Row</Caption>
+          <Pane role="none" style={{ w: 300, h: 180 }}>
+            <List label="Files" testID="ige-rows" selected={["b"]} forceState={["focus"]} edit={stillEdit("b", "Garden plan.pdf")}
+              items={[{ id: "a", title: "Book list.txt", icon: fileText }, { id: "b", title: "Garden plan.pdf", icon: fileText }, { id: "c", title: "Packing.txt", icon: fileText }]} />
+          </Pane>
+        </Labeled>
+      </Cases>
+    </Preview>
+  </Cases>
+), { group: "Components/Icon Grid", size: "content", padding: 24, moving: ["ige", "ige-Open", "ige-Refused", "ige-A Long Name"] });
