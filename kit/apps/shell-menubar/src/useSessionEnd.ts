@@ -5,7 +5,7 @@
 import { useSyncExternalStore } from "react";
 import { controller } from "@rouge-kit/react";
 import { apps as installedApps, current, LEAVE_COVER_MS, loginSession, prepareLeave, useSystemValue, watch, type AppIconFile } from "@rouge-kit/system";
-import { orderEnd, watchEndRefused, watchEnding, watchLocked } from "@rouge-kit/shell-feed";
+import { orderEnd, sayLeaves, watchEndRefused, watchEnding, watchLeave, watchLocked } from "@rouge-kit/shell-feed";
 import { createSessionEnd, type SessionEnd, type SessionEndStore } from "./sessionEnd.ts";
 import { sleepComputer } from "./sleepComputer.ts";
 
@@ -79,6 +79,8 @@ export function sessionEnd(): SessionEndStore {
     watchEnding: (listener) => watchEnding(listener).stop,
     watchRefused: watchEndRefused,
     watchLocked: (listener) => watchLocked(listener).stop,
+    watchLeave,
+    sayLeaves,
     sleep: sleepComputer,
     coverMs: LEAVE_COVER_MS,
   });

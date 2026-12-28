@@ -217,6 +217,14 @@ export interface ToldProgram {
   readonly answers: boolean;
 }
 
+/** What the person started at the locked screen, for this program to do; `back`: it is taken back, as they
+ *  came in or went. */
+export type LeaveOrder = "sleep" | "restart" | "shutDown" | "back";
+
+/** Why such an order came to nothing: an app has work under way or a window did not close; others are
+ *  signed in; anything else. No name goes with it, as anybody can read the locked screen. */
+export type LeaveRefusal = "work" | "people" | "failed";
+
 /** A window of the person's, on any desktop. */
 export interface ToldWindow {
   /** The compositor's number for it, never given to another. */
@@ -245,6 +253,8 @@ const FEED_VERSION = 1;
 
 /** The keys the desktop acts on; a key line naming another is skipped. */
 const SYSTEM_KEYS: ReadonlySet<string> = new Set<SystemKey>(["volumeUp", "volumeDown", "mute", "brightnessUp", "brightnessDown", "keyboardLightUp", "keyboardLightDown", "play", "next", "previous"]);
+
+const LEAVE_ORDERS = ["sleep", "restart", "shutDown", "back"] as const satisfies readonly LeaveOrder[];
 
 /** More characters than this without a line end are no line of the feed: they are dropped, and that is
  *  said. Counted as a string here has them, where one of the longest titles is twice its characters. The
@@ -283,6 +293,7 @@ let question: QuestionFeed | undefined;
 let focus: FocusedApp | undefined;
 const endingListeners = new Set<(ending: Ending) => void>();
 const endRefusedListeners = new Set<() => void>();
+const leaveListeners = new Set<(order: LeaveOrder) => void>();
 let ending: Ending = { canEnd: false, left: undefined };
 let capsLock: boolean | undefined;
 let launcher: LauncherState | undefined;
@@ -607,6 +618,10 @@ function openFeed(): void {
     if (message.end === "refused") {
       endRefusedListeners.forEach((listener) => listener());
     }
+    const order = LEAVE_ORDERS.find((o) => o === message.leave);
+    if (order !== undefined) {
+      leaveListeners.forEach((listener) => listener(order));
+    }
     if ("switcher" in message) {
       publishSwitcher(switcherOf(message.switcher));
     }
@@ -807,6 +822,18 @@ export function sayOfOffer(word: "open" | "dismiss"): void {
   } catch (e) {
     log(`[shell-feed] the compositor could not be told of the offer: ${(e as Error).message}`);
   }
+}
+
+/** Each thing that the person starts at the locked screen (T2219); returns the way to stop. */
+export function watchLeave(listener: (order: LeaveOrder) => void): () => void {
+  openFeed();
+  leaveListeners.add(listener);
+  return () => leaveListeners.delete(listener);
+}
+
+/** Says why the last of them came to nothing. Only after one: a compositor that knows none is told nothing. */
+export function sayLeaves(why: LeaveRefusal): void {
+  sayBack("the locked screen could not be told why the computer stays on", { leaves: why });
 }
 
 /** Says of an app that was to be started that it runs, or that it could not be or has ended. */

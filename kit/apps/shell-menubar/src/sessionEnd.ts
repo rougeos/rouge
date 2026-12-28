@@ -3,8 +3,11 @@
 // asks the windows to close, and the call is sent. One for the process, outside the tree, since the
 // dialog, the bar's item and the cover all show it. What it stands on is given to it, so that a test
 // can stand in for each.
+//
+// The locked screen starts one too (T2219), where the person was asked already and nothing of the session is
+// shown: what would be a question here ends it there, and is said to the compositor in one word.
 import type { LeaveEnd, LeaveHolder, PreparedLeave, SessionWork, SleepResult } from "@rouge-kit/system";
-import type { Ending } from "@rouge-kit/shell-feed";
+import type { Ending, LeaveOrder, LeaveRefusal } from "@rouge-kit/shell-feed";
 
 //
 // Types.
@@ -37,6 +40,8 @@ export interface SessionEndSystem {
   readonly watchEnding: (listener: (ending: Ending) => void) => () => void;
   readonly watchRefused: (listener: () => void) => () => void;
   readonly watchLocked: (listener: (isLocked: boolean) => void) => () => void;
+  readonly watchLeave: (listener: (order: LeaveOrder) => void) => () => void;
+  readonly sayLeaves: (why: LeaveRefusal) => void;
   readonly sleep: () => Promise<SleepResult>;
   /** How long the cover stays after "begun", and how long an unanswered call is waited for. */
   readonly coverMs: Readonly<Record<SessionEnd, number>>;
@@ -60,6 +65,8 @@ export interface SessionEndStore {
 const SAY_WAITING_MS = 1000;
 /** A list of work that cannot be read holds nobody longer than this. */
 const WORK_WAIT_MS = 3000;
+/** At the locked screen nobody can answer an app: a window still there after this long has something to ask. */
+const LOCKED_WAIT_MS = 5000;
 
 //
 // The store.
@@ -83,6 +90,8 @@ export function createSessionEnd(system: SessionEndSystem): SessionEndStore {
   let timers: ReturnType<typeof setTimeout>[] = [];
   /** The work under way as last read. */
   let isWorkUnderWay = false;
+  /** The end was started at the locked screen. */
+  let isAtLock = false;
 
   const stopWatching = () => {
     stops.forEach((stop) => stop());
@@ -104,7 +113,12 @@ export function createSessionEnd(system: SessionEndSystem): SessionEndStore {
     prepared?.close();
     end = prepared = undefined;
     isSent = isOrdered = isWorkUnderWay = false;
-    set(next);
+    const { question } = next;
+    if (isAtLock && question) {
+      system.sayLeaves(question.kind === "unfinished" ? "work" : question.kind === "signedIn" ? "people" : "failed");
+    }
+    set(isAtLock ? {} : next);
+    isAtLock = false;
   };
 
   const failed = (what: SessionEnd, hasClosed: boolean) => reset({ question: { kind: "failed", end: what, hasClosed } });
@@ -169,6 +183,13 @@ export function createSessionEnd(system: SessionEndSystem): SessionEndStore {
         }
         isSeen = true;
         if (left.length === 0) return send();
+        if (isAtLock) {
+          if (!isSayingSoon) {
+            isSayingSoon = true;
+            later(LOCKED_WAIT_MS, () => reset({ question: { kind: "unfinished", end: what, work: { apps: [], hasOthers: true } } }));
+          }
+          return;
+        }
         first = left[0]?.id;
         if (isSaying) {
           set({ waiting: { end: what, app: first } });
@@ -220,7 +241,9 @@ export function createSessionEnd(system: SessionEndSystem): SessionEndStore {
         if (isBusy) set({ waiting: { end: what, app: work.apps[0]?.app } });
         else closeWindows();
       } else if (isBusy) {
-        set({ question: { kind: "unfinished", end: what, work } });
+        const question = { kind: "unfinished", end: what, work } as const;
+        if (isAtLock) reset({ question });
+        else set({ question });
       } else if (!state.question) {
         // (A question that is up stays: its Wait finds nothing left, with a press of its own.)
         closeWindows();
@@ -232,11 +255,12 @@ export function createSessionEnd(system: SessionEndSystem): SessionEndStore {
     stops.push(system.watchWork(see));
   };
 
-  const choose = (what: SessionEnd) => {
+  const choose = (what: SessionEnd, isLocked = false) => {
     // An end that is under way is not begun again.
     if (end) return;
     set({});
     end = what;
+    isAtLock = isLocked;
     const mine = ++run;
     void system.prepare(what).then((answer) => {
       if (mine !== run) {
@@ -265,7 +289,20 @@ export function createSessionEnd(system: SessionEndSystem): SessionEndStore {
   };
 
   system.watchLocked((isLocked) => {
-    if (isLocked && (end || state.question)) cancel();
+    if (isLocked && !isAtLock && (end || state.question)) cancel();
+  });
+  system.watchLeave((order) => {
+    if (order === "back") {
+      // (A call that was sent goes on, and what becomes of it is asked about on the desktop.)
+      if (isSent) isAtLock = false;
+      else if (isAtLock) cancel();
+    } else if (order !== "sleep") {
+      choose(order, true);
+    } else {
+      void system.sleep().then((result) => {
+        if (result.kind !== "done") system.sayLeaves("failed");
+      });
+    }
   });
 
   return {
@@ -274,7 +311,7 @@ export function createSessionEnd(system: SessionEndSystem): SessionEndStore {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    choose,
+    choose: (what) => choose(what),
     sleep,
     cancel,
     confirm: () => {

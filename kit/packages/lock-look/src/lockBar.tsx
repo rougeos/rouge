@@ -6,7 +6,7 @@ import { Row } from "@rouge-kit/components";
 import type { Text } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import { Frost } from "./frost.ts";
-import { LockBarItems, type LockBarItem } from "./lockBarItems.tsx";
+import { LockBarItems, type LockBarItem, type LockBarKeys } from "./lockBarItems.tsx";
 
 //
 // Props.
@@ -18,6 +18,7 @@ interface LockBarProps {
   /** Distance from the screen's edges (`barInset`). */
   readonly inset: number;
   readonly items: readonly LockBarItem[];
+  readonly keys?: LockBarKeys;
   /** Beside the bar: the other people's pictures. */
   readonly children?: ReactNode;
 }
@@ -54,7 +55,7 @@ const Bar = tiwi(Row)`
 //
 
 export const LockBar: FC<LockBarProps> = props => {
-  const { label, testID, inset, items, children } = props;
+  const { label, testID, inset, items, keys, children } = props;
   const isFrosted = useContext(Frost);
 
   // `abs`: start, top, end, bottom.
@@ -62,7 +63,7 @@ export const LockBar: FC<LockBarProps> = props => {
     <Corner role="none" style={{ abs: [null, inset, inset, null] }}>
       {children}
       <Bar $frosted={isFrosted} role="toolbar" aria-label={label} testID={testID}>
-        <LockBarItems items={items} />
+        <LockBarItems items={items} keys={keys} />
       </Bar>
     </Corner>
   );

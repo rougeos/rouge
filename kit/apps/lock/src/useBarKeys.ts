@@ -1,0 +1,93 @@
+// The bar's keys (T2219). The compositor has the keyboard and says which key was pressed once Tab has gone from
+// the field to the bar: Tab and the arrows go from stop to stop, Return presses one, and past the last the
+// keys are the field's again. A menu that is open has them all.
+import { useEffect, useRef, useState } from "react";
+import type { LockBarKeys } from "@rouge-kit/lock-look";
+import { controller, type KeyDownEvent } from "@rouge-kit/react";
+import { leaveBar, sayMenu, watchKeys, type LockKey } from "./lockLine.ts";
+
+//
+// Types.
+//
+
+/** An item that the keys come to, by its `testID`; one with no `onPress` opens its menu. */
+export interface BarStop {
+  readonly id: string;
+  readonly onPress?: () => void;
+}
+
+//
+// Constants.
+//
+
+const MENU_KEYS: Partial<Record<LockKey, string>> = { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight", tab: "Tab", backtab: "Tab", return: "Enter" };
+
+//
+// Controller.
+//
+
+/** `stops`: in the order Tab takes them. `isAsking`: a question on the screen has the keys. */
+export const useBarKeys = controller(function useBarKeys(stops: readonly BarStop[], isAsking: boolean): LockBarKeys {
+  const [stop, setStop] = useState<string>();
+  const [request, setRequest] = useState<LockBarKeys["request"]>();
+  const menuKeys = useRef<((e: KeyDownEvent) => void) | null>(null);
+  // The menu that is open, and whether Return has chosen in it, so that it closes by itself.
+  const open = useRef<{ readonly id: string; hasChosen: boolean }>(undefined);
+  const latest = useRef({ stops, stop, isAsking });
+  latest.current = { stops, stop, isAsking };
+
+  useEffect(() => {
+    const goTo = (id: string | undefined) => {
+      latest.current.stop = id;
+      setStop(id);
+    };
+    const toggle = (id: string) => setRequest(was => ({ stop: id, number: (was?.number ?? 0) + 1 }));
+    return watchKeys(key => {
+      const { stops: all, stop: at, isAsking: isElsewhere } = latest.current;
+      const menu = open.current;
+      if (key === "barClosed") {
+        return goTo(undefined);
+      }
+      if (key === "menuClosed") {
+        if (menu && !menu.hasChosen) {
+          toggle(menu.id);
+        }
+        return;
+      }
+      if (isElsewhere) {
+        return;
+      }
+      if (menu) {
+        menu.hasChosen ||= key === "return";
+        menuKeys.current?.({ key: MENU_KEYS[key]!, shift: key === "backtab", cmd: false, alt: false, ctrl: false, repeat: false, target: undefined! });
+        return;
+      }
+      const is = all.findIndex(s => s.id === at);
+      if (key === "return") {
+        const pressed = all[is];
+        if (pressed?.onPress) {
+          pressed.onPress();
+        } else if (pressed) {
+          toggle(pressed.id);
+        }
+        return;
+      }
+      if (key === "up" || key === "down") {
+        return;
+      }
+      const isBack = key === "backtab" || key === "left";
+      const next = is >= 0 ? all[is + (isBack ? -1 : 1)] : isBack ? all.at(-1) : all[0];
+      goTo(next?.id);
+      if (next === undefined) {
+        leaveBar();
+      }
+    });
+  }, []);
+
+  const onOpenChange = (id: string, isOpen: boolean) => {
+    open.current = isOpen ? { id, hasChosen: false } : undefined;
+    sayMenu(isOpen);
+  };
+
+  return { stop, request, menuKeys, onOpenChange };
+});

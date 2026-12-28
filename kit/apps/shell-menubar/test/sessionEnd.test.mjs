@@ -46,6 +46,8 @@ function make(t, { answer, leave, work = none, canEnd = true } = {}) {
     watchEnding: watch("ending"),
     watchRefused: watch("refused"),
     watchLocked: watch("locked"),
+    watchLeave: watch("leave"),
+    sayLeaves: (why) => log.push(`says ${why}`),
     sleep: async () => ({ kind: "refused", apps: [{ app: "com.example.Player", summaries: [] }], hasOthers: false }),
     coverMs: { restart: 35_000, shutDown: 35_000, signOut: 45_000 },
   });
@@ -195,4 +197,64 @@ test("a refused sleep names the app, and someone else signed in is named", async
   store.choose("restart");
   await turn();
   assert.deepEqual(store.state().question, { kind: "signedIn", end: "restart", people: ["marie"], more: 0 });
+});
+
+test("at the locked screen it goes with no question, and nothing is said when all goes well (T2219)", async (t) => {
+  const { store, log, on } = make(t);
+  on.locked(true);
+  on.leave("restart");
+  await turn();
+  assert.deepEqual(log, ["prepare restart", "begins"]);
+  // The word that the screen is locked, again, takes nothing back.
+  on.locked(true);
+  on.ending(left("com.example.Draw"));
+  t.mock.timers.tick(4999);
+  on.ending(left());
+  assert.deepEqual(log.slice(2), ["leave"]);
+  assert.deepEqual(store.state(), {});
+});
+
+test("at the locked screen a window that stays has something to ask: the order is taken back, and that is said (T2219)", async (t) => {
+  const { store, log, on } = make(t);
+  on.leave("shutDown");
+  await turn();
+  on.ending(left("com.example.Draw", "com.example.Write"));
+  t.mock.timers.tick(3000);
+  on.ending(left("com.example.Draw"));
+  assert.equal(store.state().waiting, undefined);
+  t.mock.timers.tick(2000);
+  assert.deepEqual(log.slice(2), ["back", "close", "says work"]);
+  assert.deepEqual(store.state(), {});
+});
+
+test("at the locked screen what would be a question is one word, and no window is closed (T2219)", async (t) => {
+  const word = async (t, order, how) => {
+    const { store, log, on } = make(t, how);
+    on.leave(order);
+    await turn();
+    assert.deepEqual(store.state(), {});
+    assert.ok(!log.includes("begins"));
+    t.mock.timers.reset();
+    return log.filter((l) => l.startsWith("says"));
+  };
+  assert.deepEqual(await word(t, "restart", { work: copying }), ["says work"]);
+  assert.deepEqual(await word(t, "restart", { answer: { kind: "administratorNeeded", people: ["Ann"], more: 2 } }), ["says people"]);
+  assert.deepEqual(await word(t, "restart", { answer: { kind: "held", holders: [{ who: "Updates", why: "Installing" }] } }), ["says failed"]);
+  assert.deepEqual(await word(t, "sleep", {}), ["says failed"]);
+});
+
+test("the person comes in: it is taken back, and one that was sent asks on the desktop again (T2219)", async (t) => {
+  const { store, log, on } = make(t);
+  on.leave("restart");
+  await turn();
+  on.leave("back");
+  assert.deepEqual(log.slice(2), ["back", "close"]);
+  on.leave("restart");
+  await turn();
+  on.ending(left());
+  on.leave("back");
+  on.answer({ kind: "failed", reason: "unknown" });
+  await turn();
+  assert.equal(store.state().question.kind, "failed");
+  assert.ok(!log.some((l) => l.startsWith("says")));
 });

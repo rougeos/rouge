@@ -5,6 +5,7 @@ import { isMenuItem, MENU_SIZE, type MenuEntry } from "./menu-entry.ts";
 import { useAnchorKey, useHold } from "./menu-hold.ts";
 import { MenuList } from "./menuList.tsx";
 import { PressableContext } from "./usePressable.ts";
+import type { KeyDownEvent } from "@rouge-kit/react";
 import type { Text } from "@rouge-kit/intl";
 
 //
@@ -25,6 +26,11 @@ export interface MenuProps {
   /** For a key that leads to the menu: each new number above 0 opens it with its first item
    *  highlighted, or closes it when it is open. */
   readonly openRequest?: number;
+  /** For a surface that never has the keyboard (the locked screen): where the open menu puts its key
+   *  handler. The keys come from there alone. */
+  readonly keysTo?: { current: ((e: KeyDownEvent) => void) | null };
+  /** On such a surface: the keys are on the trigger. */
+  readonly hasKeys?: boolean;
   readonly testID?: string;
   /** The trigger: a pressable control (a Button, an IconButton, or a control that calls
    *  usePressable), which takes the press that opens the menu, its open state and its key from
@@ -52,7 +58,7 @@ const TriggerBox = tiwi.view`
 
 /** A button that opens a menu of actions below it. */
 export const Menu: FC<MenuProps> = props => {
-  const { label, entries, align = "start", isInitiallyOpen, defaultSubmenu, openRequest, testID, trigger, onAction, onOpenChange } = props;
+  const { label, entries, align = "start", isInitiallyOpen, defaultSubmenu, openRequest, keysTo, hasKeys, testID, trigger, onAction, onOpenChange } = props;
   const [isOpen, setIsOpen] = useState(!!isInitiallyOpen || !!defaultSubmenu);
   // The item chosen as the menu opens: the first that can be, when it was no pointer that opened it.
   const [initial, setInitial] = useState<string>();
@@ -84,7 +90,7 @@ export const Menu: FC<MenuProps> = props => {
   return (
     <>
       <TriggerBox ref={box} measure role="none">
-        <PressableContext.Provider value={{ isOpen, popup: "menu", testID: key, onPress, onTrack: hold.onTrack }}>
+        <PressableContext.Provider value={{ isOpen, popup: "menu", testID: key, hasKeys, onPress, onTrack: hold.onTrack }}>
           {trigger}
         </PressableContext.Provider>
       </TriggerBox>
@@ -97,6 +103,8 @@ export const Menu: FC<MenuProps> = props => {
           size={MENU_SIZE}
           initial={initial}
           openSubmenu={defaultSubmenu}
+          keysTo={keysTo}
+          hasKeys={!!keysTo}
           drive={hold.drive}
           testID={`${key}-menu`}
           onPick={(v) => { setIsOpen(false); onAction(v); }}

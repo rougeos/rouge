@@ -69,6 +69,9 @@ export interface PressableInjection {
   readonly popup?: "menu" | "listbox" | "dialog";
   /** The control's key, which the parent places its popup by. */
   readonly testID?: string;
+  /** The keys act on the control, though its surface never has the keyboard (the locked screen): it has
+   *  the ring, and a screen reader follows it. */
+  readonly hasKeys?: boolean;
   /** The parent can not be used now: the control takes no input. */
   readonly isDisabled?: boolean;
   /** Runs after the control's own. */
@@ -94,6 +97,7 @@ export interface PressableHost {
   readonly onFocus: (() => void) | undefined;
   readonly onBlur: (() => void) | undefined;
   readonly forceState: ("press" | "focus")[] | undefined;
+  readonly readerFocus: boolean | undefined;
   readonly testID: string | undefined;
   readonly pressHold: number | undefined;
 }
@@ -164,7 +168,8 @@ export function usePressable(p: PressableInput): PressableHost {
     onTrack: isDisabled ? undefined : onTrack,
     onFocus: returnFocus && (() => { hasFocus.current = true; }),
     onBlur: returnFocus && (() => { hasFocus.current = false; }),
-    forceState: forced.forceState,
+    forceState: forced.forceState ?? (given?.hasKeys ? ["focus"] : undefined),
+    readerFocus: given?.hasKeys,
     testID: given?.testID ?? p.testID,
     pressHold: p.hasPressHold ? PRESS_HOLD_S : undefined,
   };
