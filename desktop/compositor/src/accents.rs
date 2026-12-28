@@ -8,7 +8,7 @@
 //! What the system has no sequence for is what GTK 4 makes by itself: a letter keeps the accents of the
 //! dead keys before it, as characters of their own.
 
-use smithay::input::keyboard::{Keysym, keysyms::*, xkb::compose};
+use smithay::input::keyboard::{Keysym, keysyms, xkb::compose};
 
 /// So many dead keys stay before the one that a sequence is at. The oldest goes first.
 const BEFORE: usize = 3;
@@ -57,10 +57,9 @@ impl Accents {
                 Made::Part
             }
             compose::Status::Composed => {
-                let mut text = state.utf8().unwrap_or_default();
-                if text.starts_with(char::is_alphabetic) {
-                    text.extend(marks(&self.before));
-                }
+                let text = state.utf8().unwrap_or_default();
+                let dead = self.dead();
+                let text = self.with_accents(&dead, sym).unwrap_or(text);
                 self.forgets();
                 Made::Text(text)
             }
@@ -70,12 +69,8 @@ impl Accents {
 
     /// The system has no sequence that goes on with this key.
     fn has_none(&mut self, sym: Keysym) -> Made {
-        let mut dead = std::mem::take(&mut self.before);
-        dead.append(&mut self.keys);
-        let is_open = !dead.is_empty();
-        if !dead.iter().all(|k| is_dead(*k)) {
-            dead.clear();
-        }
+        let is_open = !(self.keys.is_empty() && self.before.is_empty());
+        let mut dead = self.dead();
         self.forgets();
         let Some(state) = &mut self.state else { return Made::Nothing };
         // It begins one. An app that got it as a key would begin its own, and show that in the word's place.
@@ -93,20 +88,40 @@ impl Accents {
             self.before = dead;
             return Made::Part;
         }
-        let Some(letter) = sym.key_char().filter(|c| c.is_alphabetic()) else { return Made::Nothing };
-        // With the last of them it may be one character.
-        let mut text = letter.to_string();
-        if let Some(last) = dead.last() {
-            state.feed(*last);
-            state.feed(sym);
-            if let Some(one) = state.utf8().filter(|_| state.status() == compose::Status::Composed) {
-                text = one;
-                dead.pop();
+        let text = self.with_accents(&dead, sym);
+        self.forgets();
+        text.map_or(Made::Nothing, Made::Text)
+    }
+
+    /// The keys so far, if all of them are dead keys.
+    fn dead(&self) -> Vec<Keysym> {
+        let keys = [&self.before[..], &self.keys[..]].concat();
+        if keys.iter().all(|k| is_dead(*k)) { keys } else { Vec::new() }
+    }
+
+    /// A letter with the accents of these dead keys: as one character with as many of the last of them as
+    /// the system has, pressed in this order or the other way round, and with the rest as characters of
+    /// their own. None if there is nothing to go on it, or it is no letter.
+    fn with_accents(&mut self, dead: &[Keysym], sym: Keysym) -> Option<String> {
+        let letter = sym.key_char().filter(|c| c.is_alphabetic())?;
+        let state = self.state.as_mut()?;
+        for rest in 0..dead.len() {
+            let (rest, last) = dead.split_at(rest);
+            let turned: Vec<Keysym> = last.iter().rev().copied().collect();
+            for keys in [last, &turned[..]] {
+                state.reset();
+                let is_one = keys.iter().all(|key| {
+                    state.feed(*key);
+                    state.status() == compose::Status::Composing
+                });
+                state.feed(sym);
+                if is_one && state.status() == compose::Status::Composed {
+                    return Some(state.utf8()? + &marks(rest));
+                }
             }
-            state.reset();
         }
-        text.extend(marks(&dead));
-        if text.chars().eq([letter]) { Made::Nothing } else { Made::Text(text) }
+        let accents = marks(dead);
+        (!accents.is_empty()).then(|| format!("{letter}{accents}"))
     }
 
     pub fn forgets(&mut self) {
@@ -120,57 +135,57 @@ impl Accents {
 
 /// (Between the two rows are keys that turn sticky and slow keys on and off.)
 fn is_dead(key: Keysym) -> bool {
-    matches!(key.raw(), KEY_dead_grave..=KEY_dead_currency | KEY_dead_a..=KEY_dead_longsolidusoverlay)
+    matches!(key.raw(), keysyms::KEY_dead_grave..=keysyms::KEY_dead_currency | keysyms::KEY_dead_a..=keysyms::KEY_dead_longsolidusoverlay)
 }
 
 /// The accents of dead keys as characters that go on the letter before them, the last pressed first.
-fn marks(dead: &[Keysym]) -> impl Iterator<Item = char> {
-    dead.iter().rev().filter_map(|key| {
-        Some(match key.raw() {
-            KEY_dead_grave => '\u{300}',
-            KEY_dead_acute => '\u{301}',
-            KEY_dead_circumflex => '\u{302}',
-            KEY_dead_tilde => '\u{303}',
-            KEY_dead_macron => '\u{304}',
-            KEY_dead_breve => '\u{306}',
-            KEY_dead_abovedot => '\u{307}',
-            KEY_dead_diaeresis => '\u{308}',
-            KEY_dead_hook => '\u{309}',
-            KEY_dead_abovering => '\u{30a}',
-            KEY_dead_doubleacute => '\u{30b}',
-            KEY_dead_caron => '\u{30c}',
-            KEY_dead_aboveverticalline => '\u{30d}',
-            KEY_dead_doublegrave => '\u{30f}',
-            KEY_dead_invertedbreve => '\u{311}',
-            KEY_dead_abovecomma => '\u{313}',
-            KEY_dead_abovereversedcomma => '\u{314}',
-            KEY_dead_horn => '\u{31b}',
-            KEY_dead_belowdot => '\u{323}',
-            KEY_dead_belowdiaeresis => '\u{324}',
-            KEY_dead_belowring => '\u{325}',
-            KEY_dead_belowcomma => '\u{326}',
-            KEY_dead_cedilla => '\u{327}',
-            KEY_dead_ogonek => '\u{328}',
-            KEY_dead_belowverticalline => '\u{329}',
-            KEY_dead_belowcircumflex => '\u{32d}',
-            KEY_dead_belowbreve => '\u{32e}',
-            KEY_dead_belowtilde => '\u{330}',
-            KEY_dead_belowmacron => '\u{331}',
-            KEY_dead_lowline => '\u{332}',
-            KEY_dead_stroke => '\u{335}',
-            KEY_dead_longsolidusoverlay => '\u{338}',
-            KEY_dead_iota => '\u{345}',
-            KEY_dead_voiced_sound => '\u{3099}',
-            KEY_dead_semivoiced_sound => '\u{309a}',
+fn marks(dead: &[Keysym]) -> String {
+    let mark = |key: &Keysym| {
+        Some(match *key {
+            Keysym::dead_grave => '\u{300}',
+            Keysym::dead_acute => '\u{301}',
+            Keysym::dead_circumflex => '\u{302}',
+            Keysym::dead_tilde => '\u{303}',
+            Keysym::dead_macron => '\u{304}',
+            Keysym::dead_breve => '\u{306}',
+            Keysym::dead_abovedot => '\u{307}',
+            Keysym::dead_diaeresis => '\u{308}',
+            Keysym::dead_hook => '\u{309}',
+            Keysym::dead_abovering => '\u{30a}',
+            Keysym::dead_doubleacute => '\u{30b}',
+            Keysym::dead_caron => '\u{30c}',
+            Keysym::dead_doublegrave => '\u{30f}',
+            Keysym::dead_invertedbreve => '\u{311}',
+            Keysym::dead_abovecomma => '\u{313}',
+            Keysym::dead_abovereversedcomma => '\u{314}',
+            Keysym::dead_horn => '\u{31b}',
+            Keysym::dead_belowdot => '\u{323}',
+            Keysym::dead_belowdiaeresis => '\u{324}',
+            Keysym::dead_belowring => '\u{325}',
+            Keysym::dead_belowcomma => '\u{326}',
+            Keysym::dead_cedilla => '\u{327}',
+            Keysym::dead_ogonek => '\u{328}',
+            Keysym::dead_belowcircumflex => '\u{32d}',
+            Keysym::dead_belowbreve => '\u{32e}',
+            Keysym::dead_belowtilde => '\u{330}',
+            Keysym::dead_belowmacron => '\u{331}',
+            Keysym::dead_stroke => '\u{335}',
+            Keysym::dead_iota => '\u{345}',
+            Keysym::dead_voiced_sound => '\u{3099}',
+            Keysym::dead_semivoiced_sound => '\u{309a}',
             _ => return None,
         })
-    })
+    };
+    dead.iter().rev().filter_map(mark).collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use smithay::input::keyboard::xkb::{self, compose::Table};
+    use smithay::input::keyboard::{
+        keysyms::*,
+        xkb::{self, compose::Table},
+    };
 
     fn accents(sequences: &str) -> Accents {
         let context = xkb::Context::new(xkb::CONTEXT_NO_DEFAULT_INCLUDES);
@@ -212,7 +227,7 @@ mod tests {
 
     #[test]
     fn a_letter_keeps_the_accents_that_the_system_has_no_sequence_for() {
-        let mut accents = accents("<dead_acute> <e> : \"é\"\n<dead_acute> <space> : \"'\"\n<dead_grave> <e> : \"è\"\n<dead_diaeresis> <dead_acute> <i> : \"ΐ\"\n<Multi_key> <o> <o> : \"two\"\n");
+        let mut accents = accents("<dead_acute> <e> : \"é\"\n<dead_acute> <space> : \"'\"\n<dead_grave> <e> : \"è\"\n<dead_diaeresis> <dead_acute> <i> : \"ΐ\"\n<dead_acute> <dead_diaeresis> <u> : \"ǘ\"\n<Multi_key> <o> <o> : \"two\"\n");
         let mut made = |syms: &[u32]| match press(&mut accents, syms) {
             Made::Text(text) => text,
             other => format!("{other:?}"),
@@ -226,6 +241,10 @@ mod tests {
         assert_eq!(made(&[ACUTE, GRAVE, ACUTE, KEY_e]), "é\u{300}\u{301}");
         assert_eq!(made(&[ACUTE, GRAVE, KEY_t]), "t\u{300}\u{301}");
         assert_eq!(made(&[KEY_dead_diaeresis, ACUTE, KEY_e]), "é\u{308}");
+        // In the order that the system has, in the other, and after one more.
+        assert_eq!(made(&[ACUTE, KEY_dead_diaeresis, KEY_u]), "ǘ");
+        assert_eq!(made(&[KEY_dead_diaeresis, ACUTE, KEY_u]), "ǘ");
+        assert_eq!(made(&[GRAVE, KEY_dead_diaeresis, ACUTE, KEY_i]), "ΐ\u{300}");
         assert_eq!(made(&[ACUTE, GRAVE, KEY_1]), "Nothing");
         assert_eq!(made(&[GRAVE, ACUTE, KEY_space]), "'");
         // Of six the oldest two go.

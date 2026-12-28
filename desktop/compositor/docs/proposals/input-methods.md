@@ -147,7 +147,7 @@ An app is offered text input **only if the person has added a method of fcitx5's
 - **A password in a GTK 4 app** goes the same way, letters and accents. GTK 4 makes no accents there either [M], so a password with one could not be typed. No method is ever asked about it.
 - **In every app while a method is on,** the compositor makes them too: a letter that is sent as text never meets the dead key before it.
 - A dead key that waits for its letter is not shown. Some apps show it themselves today.
-- **A letter that the system has no sequence for** (an acute on a t) keeps its accent as a character of its own, which is what GTK 4 writes by itself [M]. Several dead keys go on one letter, four at most: a fifth drops the oldest. A digit or a sign comes alone.
+- **A letter that the system has no sequence for** (an acute on a t) keeps its accent as a character of its own, which is what GTK 4 writes by itself [M]. Several dead keys go on one letter, as one character where the system has it in either order (a circumflex and a tilde on an e, for Vietnamese), four at most: a fifth drops the oldest. A digit or a sign comes alone.
   - While a method is on this holds in every app, so Qt 6 and our own field write the accent then, and with it off drop it as they do today.
 - **Escape in a sequence** ends it and goes no further, as in GTK 3, GTK 4, Chromium and our own field today [M].
 - **A sequence that has begun is the keyboard's, not the method's.** It goes on when the method is late, ends or is switched. A shortcut, a click, another window and the lock end it.
