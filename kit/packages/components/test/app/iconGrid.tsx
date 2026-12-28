@@ -44,7 +44,7 @@ const files = (n: number): readonly Item[] => Array.from({ length: n }, (_, i) =
 }));
 const SETS: Record<Count, readonly Item[]> = { few: files(6), base: files(38), many: files(10_000), narrow: files(6), edit: files(38) };
 /** Open from the grid's first frame, on an item the keyboard is not at. */
-const EDIT: ItemEdit = { item: "n00014", label: "Name", text: "Item 14", onCommit: () => {}, onCancel: () => {} };
+const EDIT: ItemEdit = { item: "n00020", label: "Name", text: "Item 20", onCommit: () => {}, onCancel: () => {} };
 
 const keyOf = (f: Item) => f.id;
 const nameOf = (f: Item) => f.name;
