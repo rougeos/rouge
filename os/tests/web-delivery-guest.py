@@ -124,12 +124,32 @@ def inside():
     return out or None
 
 
+# /app/bin/start is `kit-run /app/lib/app`. The line it writes first shows where
+# the app's standard error goes, which the engine inherits.
+KEPT = """p=/app/lib/kit/bin/kit-run; s=$(<$p); t=${s/ KIT_WEB_ENGINE_ERRORS / }
+if [ "$t" = "$s" ]; then echo "DL7: kit-run does not name the variable" >&2; else echo "DL7: the engine's errors are kept" >&2; fi
+BASH_ARGV0=$p; eval "$t" """
+
+
+def kept():
+    """Whether what the engine writes arrives: its standard error beside the
+    app's own, and the line that the start wrote there."""
+    mains = pids("^/app/lib/web-engine/kit-web-engine$")
+    where = [f"{what} {p}: {sh(f'readlink /proc/{p}/fd/2')[1]}" for what, ps in
+             (("the app", pids("kit-react.mjs start --app /app/lib/app")), ("the engine", mains)) for p in ps[:2]]
+    line = sh("journalctl -b -o short-monotonic --no-pager _TRANSPORT=stdout | grep 'DL7: ' | tail -2")[1]
+    note("where standard error goes", "\n".join(where + [line]))
+
+
 def start(u):
     """The app, opened as a launcher does, and what it has said of its page."""
     u("find ~/apps ~/.var -name web.json -delete 2>/dev/null; true")
-    # The engine's own errors go to the app's journal, where they are read when
-    # a page stops (T2435); they are thrown away otherwise.
-    u.background(UNIT, f"exec flatpak run --user --env=KIT_WEB_ENGINE_ERRORS=1 {APP}")
+    # What the engine writes before it ends is wanted (T2435). The app's own start
+    # script unsets the variable that keeps it, so it is run here with that one
+    # name taken out of its list, and the rest as it stands.
+    u.direct("systemd-run", "--user", "--quiet", "--collect", "--expand-environment=no", f"--unit={UNIT}", "--",
+             "flatpak", "run", "--user", "--env=KIT_WEB_ENGINE_ERRORS=1", "--command=bash", APP, "-c", KEPT,
+             "kit-run", "/app/lib/app")
     said = {}
     for _ in range(90):
         _, out = u(f"find ~/apps/{APP} ~/.var/app/{APP} -name web.json -exec cat {{}} + 2>/dev/null")
@@ -142,6 +162,7 @@ def start(u):
         time.sleep(1)
     note("what the app says of its page", said)
     note("its journal", u.direct("journalctl", "--user", "-u", UNIT, "-o", "cat", "--no-pager", "-n", "30")[1])
+    kept()
     if "firstFrameMs" not in said:
         diagnose(u)
     return said
@@ -293,7 +314,7 @@ def what_ended(u, seen):
     long("the journal and the kernel's log just before the first dump",
          sh("journalctl -b -o short-monotonic --no-pager | grep -v '^ ' | grep -m1 -B30 -A3 -E 'dumped core|systemd-coredump|fatal signal' | cut -c1-240")[1])
     long("what the app and the engine wrote",
-         sh("journalctl -b -o short-monotonic --no-pager _COMM=node + _COMM=kit-web-engine + _COMM=bash 2>&1 | grep -v '^ ' | tail -30 | cut -c1-240; "
+         sh("journalctl -b -o short-monotonic --no-pager _TRANSPORT=stdout 2>&1 | grep -v -e '^ ' -e ' systemd' | tail -30 | cut -c1-300; "
             "journalctl -b -o short-monotonic --no-pager | grep -E ' kit: |FATAL|panicked|double free|corrupted|Check failed' | tail -15 | cut -c1-240")[1])
     note("the app's unit", u.direct("journalctl", "--user", "-u", UNIT, "-o", "short-monotonic", "--no-pager", "-n", "60")[1])
     note("processes of the app's and the engine's now", sh("ps -eo pid,ppid,stat,etimes,args | grep -E '/app/|flatpak|bwrap|type=' | grep -v grep | cut -c1-200")[1])
