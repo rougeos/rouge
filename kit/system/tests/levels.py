@@ -152,7 +152,10 @@ try:
     fall = out.bands(1.0)
     values = [b[2] for _, b in fall]
     took = next((at - t for at, b in fall if b[2] == 0), None)
-    report(len(values) >= 6 and values == sorted(values, reverse=True) and took and 0.3 <= took <= 0.7,
+    # Over 0.4 s of sound: a tenth with each of the 25 lines a second (the next check counts those). By the
+    # clock it can only be too long: a tool that stood still for a moment sends what it owes in one go.
+    steps = [round(a - b, 2) for a, b in zip([1.0, *values], values)]
+    report(len(values) >= 6 and values == sorted(values, reverse=True) and max(steps) <= 0.11 and took and took <= 0.7,
            "falls-over-0.4-s", f"{values}, at nothing after {took and round(took, 2)} s")
 
     mode("wobble")

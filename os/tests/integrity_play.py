@@ -987,6 +987,103 @@ print(s.makefile().readline().strip())
 """
 
 
+# `lock.py PHASE [PID]`, as the signed-in user: the locked screen on the
+# compositor's control socket (T2296). The program that draws it
+# (kit/apps/lock) is told the state and says what it has drawn; `shown` is on
+# how many screens it is seen, 0 where the compositor's plain cover is. PHASE
+# `up` waits for it, open and drawn; `lock` locks; `ended` kills it (process
+# PID) and follows it until the next one is seen; `unlock` opens, which the
+# TEST image's session, started open, lets the tool do. Prints one JSON line:
+# whether what the phase waits for came, and the answers it saw.
+G7_LOCK = """import json, os, signal, socket, sys, time
+def ask(cmd):
+    rt = os.environ["XDG_RUNTIME_DIR"]
+    name = sorted(n for n in os.listdir(rt) if n.startswith("wayland-") and n.endswith(".control"))[0]
+    s = socket.socket(socket.AF_UNIX)
+    s.settimeout(10)
+    s.connect(os.path.join(rt, name))
+    s.sendall(json.dumps({"cmd": cmd}).encode() + bytes([10]))
+    r = json.loads(s.makefile().readline())
+    s.close()
+    if r.get("ok") is not True:
+        raise RuntimeError(f"{cmd}: {r}")
+    return r
+def state():
+    r = ask("lock_state")
+    p = r["program"]
+    return {"stage": r["lock"]["stage"], **{k: p[k] for k in ("runs", "shown", "told", "drawn", "late", "aside")}}
+seen = []
+def until(want, seconds, every=0.2):
+    start = time.monotonic()
+    while True:
+        now = state()
+        if not seen or seen[-1][1] != now:
+            seen.append((round(time.monotonic() - start, 2), now))
+        if want(now):
+            return True
+        if time.monotonic() - start > seconds:
+            return False
+        time.sleep(every)
+def has_drawn(x):
+    return x["runs"] and x["drawn"] is not None and x["drawn"] == x["told"] and x["drawn"] >= 1
+ok, error = False, ""
+try:
+    phase = sys.argv[1]
+    if phase == "up":
+        ok = until(lambda x: x["stage"] == "open" and has_drawn(x) and x["shown"] == 0, 30)
+    elif phase == "lock":
+        ask("lock")
+        ok = until(lambda x: x["stage"] == "locked" and x["runs"] and x["shown"] == 1, 30)
+    elif phase == "ended":
+        os.kill(int(sys.argv[2]), signal.SIGKILL)
+        # Asked often: the cover is seen only until the next one has drawn.
+        cover = until(lambda x: x["stage"] != "locked" or x["shown"] == 0, 30, 0.02)
+        again = until(lambda x: x["stage"] != "locked" or x["runs"] and x["shown"] == 1, 60, 0.05)
+        ok = cover and again and all(x["stage"] == "locked" for _, x in seen)
+    elif phase == "unlock":
+        ask("unlock")
+        ok = until(lambda x: x["stage"] == "open" and x["shown"] == 0, 30)
+except Exception as e:  # noqa: BLE001
+    error = f"{type(e).__name__}: {e}"
+print(json.dumps({"ok": ok, "error": error, "seen": seen[-12:]}))
+"""
+
+
+def g7_lock(v, mgr, piece, journal, picture, checks, ev):
+    """T2296, in the signed-in user's session: the program that draws the
+    locked screen. `piece` reads a piece of the shell, `journal` is the
+    command that prints the user's journal, `picture` takes the screen's."""
+    with tempfile.NamedTemporaryFile("w", suffix=".py", delete=False) as t:
+        t.write(G7_LOCK)
+    push_file(v, t.name, "/run/g7/lock.py")
+    os.unlink(t.name)
+    v.run("chmod 644 /run/g7/lock.py", check=True)
+
+    def phase(*args):
+        _, out = v.run(f"{mgr} python3 -I /run/g7/lock.py {' '.join(args)} 2>&1 | tail -1", timeout=150)
+        ev.append(f"--- the lock, {args[0]}: {out.strip()[-3000:]}")
+        try:
+            return json.loads(out.strip().splitlines()[-1])["ok"] is True
+        except (ValueError, IndexError, KeyError, TypeError):
+            return False
+
+    before = piece("lock")
+    checks["the locked screen's program, a piece of the shell"] = (
+        bool(before.get("pid")) and before.get("parent_is_ours") == "yes")
+    checks["it runs and has drawn, and is not seen while the screen is open"] = phase("up")
+    try:
+        checks["locked, the screen is drawn by the program"] = phase("lock")
+        picture()
+        ended = bool(before.get("pid")) and phase("ended", before["pid"])
+        after = piece("lock")
+        checks["with the program ended the screen stays locked under the cover, then the program draws it again"] = (
+            ended and after.get("pid") not in (None, "", before.get("pid")) and after.get("parent_is_ours") == "yes")
+    finally:
+        checks["unlocked, the screen is open again"] = phase("unlock")
+    _, said = v.run(f"{journal} | grep -a -E 'locked screen|shell process .lock.' | cut -c1-300 | tail -12", timeout=60)
+    ev.append(f"--- the locked screen's program {before}, then {after}; ours' journal on it\n{said}")
+
+
 def g7_scale_and_back(windows, scale, checks, ev):
     """T361, on the windows that are up: at 1.5 one that no longer fits is
     fitted, and back at the screen's own scale each is where and as large as it
@@ -1127,7 +1224,10 @@ def t_play():
             "signs in again and the session is started (rouge-dev-apps.service masked): within 90 s, with nothing pressed, that app "
             "has one window again and Files one, in front of it and with the keyboard (T1806); then the logo key with W closes "
             "Files' window (T1796). A sandboxed app is given our emoji font for emoji, at its version; Files on a folder and a GTK window each stand with a line with an emoji and one without, pictured in G7-emoji.png (Files) and, once Files' window is closed, in G7-emoji-gtk.png (the tests' app ended too), to be looked at (T131). Recorded: the time from that key to the panel's first frame; pictures G7-launcher.png, G7-launcher-typed.png, G7-launcher-quagga.png, G7-launcher-zebra.png, G7-play.png, G7-fitted.png, G7-spelling.png, G7-japanese.png, G7-before-tall.png, G7-cursor-*.png, G7-opened.png and G7-return.png, the journal's 'could not paint' lines, and "
-            "ours' lines on the session's pause and return")
+            "ours' lines on the session's pause and return. The locked screen's program (kit/apps/lock, T2296) is a piece "
+            "of the shell, ours' child; on the control socket it runs and has drawn, and is seen on no screen while the "
+            "screen is open; after `lock` it is seen on the one screen (G7-locked.png); ended, the screen stays locked "
+            "under the cover until the next one is seen; after `unlock` the screen is open")
     # G8, recorded from the same machine and session (task T519, D225,
     # os/docs/apps.md): Files, the first app of ours in the image.
     title8 = "Files, an app of the image: its generated files, its start at sign-in with no window, and launches that reach it"
@@ -1936,7 +2036,7 @@ def t_play():
                   f"whose zone came, and whether it is along the top: {zoned}\n{zones}")
         ev.append(f"--- the menu bar: {bar}; its bottom at row {bar_bottom} (the first row at x {bar_x} that is not "
                   f"black); the first windows' tops {tops}, bottoms {bottoms}")
-        _, piece = v.run("cat /usr/share/rouge/shell.d/dev-strip.shell 2>&1 | cut -c1-300", timeout=30)
+        _, strip_file = v.run("cat /usr/share/rouge/shell.d/dev-strip.shell 2>&1 | cut -c1-300", timeout=30)
         _, ready = v.run(f"journalctl -b _UID={uid} --no-pager -o cat | grep -a -E "
                          "'session: (READY=1|shell process .* is in)' | cut -c1-300 | head -6", timeout=60)
         # The strip's start, in the journal's monotonic seconds beside ours'
@@ -1946,7 +2046,7 @@ def t_play():
                                "grep -a -E 'dev-strip|kit: shell trace|\"event\":\"first-frame\"|usable area|READY=1' "
                                "| cut -c1-260 | head -40", timeout=60)
         ev.append(f"--- the first windows' bottoms {bottoms}; the strip's top line {strip_top} of {ph}; "
-                  f"{'above the strip' if above else 'behind the strip'}\n--- the strip's piece file\n{piece}"
+                  f"{'above the strip' if above else 'behind the strip'}\n--- the strip's piece file\n{strip_file}"
                   f"\n--- ours' journal on READY and the usable area\n{ready}"
                   f"\n--- the strip's start (started with KIT_SHELL_TRACE=1 from /etc/rouge/shell.d), every first-frame "
                   f"line of the session's apps beside it:\n{strip_lines}")
@@ -2392,6 +2492,11 @@ def t_play():
         ev.append(f"--- cursors (the changed box from the hot spot, and its shape): {seen}; "
                   f"{len(spots)} edge spots; 'could not paint' lines {refused.strip()}\n--- windows then: "
                   f"{[(w.get('app_id'), (w.get('frame') or w).get('x'), (w.get('frame') or w).get('y'), (w.get('frame') or w).get('width'), (w.get('frame') or w).get('height')) for w in ws]}")
+
+        # The locked screen's program (T2296), over the windows that are up,
+        # which the lock leaves as they are.
+        g7_lock(v, mgr, piece, f"journalctl -b _UID={uid} --no-pager -o cat",
+                lambda: screendump(qsock, "G7-locked"), checks, ev)
 
         # G8: launches that reach the running Files (D225; app-lifetime.md,
         # sections 4 and 8). Files has had no window since sign-in: still

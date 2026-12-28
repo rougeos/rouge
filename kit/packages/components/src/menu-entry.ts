@@ -4,7 +4,10 @@ import type { Icon as IconData } from "@rouge-kit/icons";
 import type { ControlSize } from "./scale.ts";
 import type { Text } from "@rouge-kit/intl";
 
-/** One line of a menu: an item, a separator or a group's label. An item with `submenu` opens it. */
+/** One line of a menu: an item, a separator or a group's label. An item with `submenu` opens it.
+ *  An item with `isSwitchedOn` is a switch: its label heads what stands below it, a press turns it
+ *  and the menu stays open. It has no icon, shortcut, check or submenu. The system's own menu
+ *  (macOS) cannot draw one: there it is an item with a check, and a press closes the menu. */
 export type MenuEntry =
   | {
     readonly value: string;
@@ -13,6 +16,7 @@ export type MenuEntry =
     readonly shortcut?: string;
     readonly isDisabled?: boolean;
     readonly isChecked?: boolean;
+    readonly isSwitchedOn?: boolean;
     readonly isDestructive?: boolean;
     readonly submenu?: MenuEntry[];
   }

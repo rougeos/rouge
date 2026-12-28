@@ -33,7 +33,8 @@
         "src/accessibilityTile.tsx:36",
         "src/darkModeTile.tsx:32",
         "src/doNotDisturbTile.tsx:30",
-        "src/keepAwakeTile.tsx:56"
+        "src/keepAwakeTile.tsx:56",
+        "src/wifiTile.tsx:38"
       ],
       "state": "draft",
       "translation": "关"
@@ -145,7 +146,7 @@
     "1dPuqti2": {
       "source": "Controls and Notifications",
       "where": [
-        "src/controlColumn.tsx:92"
+        "src/controlColumn.tsx:93"
       ],
       "state": "draft",
       "translation": "控制与通知"
@@ -153,7 +154,7 @@
     "JmlKErRc": {
       "source": "Quick Controls",
       "where": [
-        "src/controlColumn.tsx:93"
+        "src/controlColumn.tsx:94"
       ],
       "state": "draft",
       "translation": "快捷控制"
@@ -239,7 +240,7 @@
     "r9_VLNpQ": {
       "source": "{$label}, {$status}",
       "where": [
-        "src/quickTile.tsx:229"
+        "src/quickTile.tsx:235"
       ],
       "state": "draft",
       "translation": "{$label}，{$status}"
@@ -251,6 +252,128 @@
       ],
       "state": "draft",
       "translation": "音量"
+    },
+    "NtLnGEYq": {
+      "source": "Network Status Not Available",
+      "where": [
+        "src/wifiMenu.ts:29"
+      ],
+      "state": "draft",
+      "translation": "无法获取网络状态"
+    },
+    "cs4OtVPt": {
+      "source": "Turned Off by a Switch",
+      "where": [
+        "src/wifiMenu.ts:33"
+      ],
+      "state": "draft",
+      "translation": "已由开关关闭"
+    },
+    "ZaDIp0z1": {
+      "source": "Couldn’t Join {$name}",
+      "where": [
+        "src/wifiMenu.ts:36"
+      ],
+      "state": "draft",
+      "translation": "无法加入 {$name}"
+    },
+    "DuOzhpvQ": {
+      "source": "Couldn’t Turn Wi-Fi On",
+      "where": [
+        "src/wifiMenu.ts:38"
+      ],
+      "state": "draft",
+      "translation": "无法开启 Wi-Fi"
+    },
+    "8uMQpwAh": {
+      "source": "Couldn’t Turn Wi-Fi Off",
+      "where": [
+        "src/wifiMenu.ts:38"
+      ],
+      "state": "draft",
+      "translation": "无法关闭 Wi-Fi"
+    },
+    "1PjTeR8p": {
+      "source": "No Internet Connection",
+      "where": [
+        "src/wifiMenu.ts:41"
+      ],
+      "state": "draft",
+      "translation": "无互联网连接"
+    },
+    "9kh4cNLY": {
+      "source": "Sign In Required",
+      "where": [
+        "src/wifiMenu.ts:41",
+        "src/wifiTile.tsx:42"
+      ],
+      "state": "draft",
+      "translation": "需要登录"
+    },
+    "Z1Sf1UJI": {
+      "source": "Wi-Fi",
+      "where": [
+        "src/wifiMenu.ts:44",
+        "src/wifiTile.tsx:47"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi"
+    },
+    "wFXhCE7J": {
+      "source": "Not Available",
+      "where": [
+        "src/wifiTile.tsx:36"
+      ],
+      "state": "draft",
+      "translation": "不可用"
+    },
+    "LbA4S7T-": {
+      "source": "Off by a Switch",
+      "where": [
+        "src/wifiTile.tsx:37"
+      ],
+      "state": "draft",
+      "translation": "已由开关关闭"
+    },
+    "Pf3Hup2m": {
+      "source": "Turning On…",
+      "where": [
+        "src/wifiTile.tsx:38"
+      ],
+      "state": "draft",
+      "translation": "正在开启…"
+    },
+    "JrFTcrSk": {
+      "source": "Connecting…",
+      "where": [
+        "src/wifiTile.tsx:39"
+      ],
+      "state": "draft",
+      "translation": "正在连接…"
+    },
+    "KnidLU7G": {
+      "source": "Not Connected",
+      "where": [
+        "src/wifiTile.tsx:40"
+      ],
+      "state": "draft",
+      "translation": "未连接"
+    },
+    "sjGern1m": {
+      "source": "No Internet",
+      "where": [
+        "src/wifiTile.tsx:41"
+      ],
+      "state": "draft",
+      "translation": "无互联网"
+    },
+    "OG6ZtAL2": {
+      "source": "Wi-Fi Options",
+      "where": [
+        "src/wifiTile.tsx:52"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi 选项"
     }
   }
 }

@@ -8,7 +8,8 @@ import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readd
 import { dirname, join, relative } from "node:path";
 import { build } from "esbuild";
 import { APPS, createApp, KIT, TEMPLATE } from "../node/create.mjs";
-import { DECLARED_FIELDS, readDeclaration } from "../node/declaration.mjs";
+import { DECLARED_FIELDS, readDeclaration, reasonId } from "../node/declaration.mjs";
+import { extract } from "../node/catalogs.mjs";
 import { checkPackage, licensesOf, packageApp, programProblem, readFramework } from "../node/package.mjs";
 
 mkdirSync(join(KIT, "tests", "run"), { recursive: true });
@@ -159,7 +160,21 @@ test("a declaration that cannot be packaged is refused, and nothing is written",
     [(p) => { p.kit.colour = "red"; }, /kit\.colour is not a field of the declaration/],
     [(p) => { p.kit.opensReadonly = true; }, /kit\.opensReadonly is not a field of the declaration/],
     [(p) => { p.kit.opensReadOnly = "true"; }, /kit\.opensReadOnly must be true or false/],
-    [(p) => { p.kit.permissions = ["network"]; }, /no permission can be declared yet/],
+    [(p) => { p.kit.permissions = ["network"]; }, /kit\.permissions must be an object/],
+    [(p) => { p.kit.permissions = { network: { reason: "To sync" } }; }, /kit\.permissions\.network: no permission has this name; the names are microphone, camera, files, notifications, location/],
+    [(p) => { p.kit.permissions = { microphone: "To record" }; }, /kit\.permissions\.microphone must be \{ "reason"/],
+    [(p) => { p.kit.permissions = { microphone: {} }; }, /kit\.permissions\.microphone must be \{ "reason"/],
+    [(p) => { p.kit.permissions = { camera: { reason: "To film", isAlways: true } }; }, /kit\.permissions\.camera has a field other than reason: isAlways/],
+    ...[
+      ["  ", /it is empty/],
+      ["To record\nName=x", /it holds a line break or another control character/],
+      ["To record\u2028", /it holds a line break/],
+      ["To record\ttoo", /control character/],
+      ["To \u202Erecord", /overrides the direction/],
+      ["To \u2067record", /overrides the direction/],
+      ["a".repeat(121), /it is 121 characters, over 120/],
+    ].map(([reason, why]) => [(p) => { p.kit.permissions = { microphone: { reason } }; }, why]),
+    [(p) => { Object.assign(p.kit, { languages: ["en", "ja"], permissions: { files: { reason: "To open them" } } }); }, /kit\.languages: ja has no name in the package's metadata yet/],
     [(p) => { p.kit = { id: p.kit.id, name: "Sample", hasWindow: false }; }, /a piece of the desktop/],
     [(p) => { Object.assign(p.kit, { id: "com.rougeos.Settings", links: ["rouge-settings"] }); }, /kit\.links: a link reaches an app that ships in the image/],
     [(p) => { delete p.kit.name; }, /kit\.name is missing/],
@@ -494,4 +509,86 @@ test("the check lets the engine's empty folder through, and refuses one with any
 test("a framework.json without a web engine refuses an app with a web view, and half of one refuses every app", async () => {
   await assert.rejects(packaged(app(usesWeb)), /names no web engine/);
   await assert.rejects(packaged(SAMPLE, "x86_64", frameworkFile({ ...SAID, web_engine: "com.example.Platform.Web" })), /"web_engine_branch" is missing/);
+});
+
+/** An app that ships in `languages` and gives these reasons, its catalogs filled by `say`. */
+const recorder = (languages, permissions, say) => {
+  const dir = app((pkg) => Object.assign(pkg.kit, { languages, permissions }));
+  for (const language of languages.filter((l) => l !== "en")) {
+    extract(dir, [language]);
+    const file = join(dir, "locales", `${language}.json`);
+    const catalog = JSON.parse(readFileSync(file, "utf8"));
+    for (const [id, entry] of Object.entries(catalog.messages)) {
+      const word = Object.keys(permissions).find((w) => reasonId(w) === id);
+      // Every other text of the template is given its English: a declared language lacks none.
+      Object.assign(entry, { state: "draft", translation: word ? say(word, language) : entry.source });
+    }
+    writeFileSync(file, JSON.stringify(catalog));
+  }
+  return dir;
+};
+/** A group of a key file, as written: each key with its value's escapes undone. */
+const group = (text, name) => Object.fromEntries(text.split(`[${name}]\n`)[1].split("\n\n")[0].split("\n").map((line) => {
+  const at = line.indexOf("=");
+  return [line.slice(0, at), line.slice(at + 1).replace(/\\(s|\\)/g, (_, c) => (c === "s" ? " " : "\\"))];
+}));
+
+test("a permission's reason is in the package's metadata, in every language the app ships (D450, T2304)", async () => {
+  // The eight that the framework has its own words in.
+  const languages = ["en", "de", "es", "fr", "it", "ko", "pt-BR", "zh-Hans"];
+  const permissions = { location: { reason: "To show where {you} are" }, microphone: { reason: " To record a \\ voice; a=b" }, camera: { reason: "a".repeat(120) } };
+  const said = (word, language) => (word === "microphone" && language === "de" ? " Für Sprachnachrichten: \\\\ und \\{so\\}" : word === "camera" && language === "ko" ? "가".repeat(120) : word === "camera" && language === "de" ? "😀".repeat(120) : `${word} in ${language}`);
+  const dir = recorder(languages, permissions, said);
+  const out = await packaged(dir);
+  const metadata = read(out, "metadata");
+  const keys = ["", "[de]", "[es]", "[fr]", "[it]", "[ko]", "[pt_BR]", "[zh_CN]"];
+  // The words in one order whatever the declaration's, English first, then the languages by key.
+  assert.deepEqual(Object.keys(group(metadata, "X-Rouge-Permissions")), ["microphone", "camera", "location"].flatMap((w) => keys.map((k) => w + k)));
+  const values = group(metadata, "X-Rouge-Permissions");
+  assert.equal(values.microphone, " To record a \\ voice; a=b");
+  assert.equal(values["microphone[de]"], " Für Sprachnachrichten: \\ und {so}");
+  assert.equal(values["microphone[pt_BR]"], "microphone in pt-BR");
+  assert.equal(values["microphone[zh_CN]"], "microphone in zh-Hans");
+  assert.equal(values.camera, "a".repeat(120));
+  assert.equal(values["camera[de]"], "😀".repeat(120));
+  assert.equal(values["camera[ko]"], "가".repeat(120));
+  assert.equal(values.location, "To show where {you} are");
+  // As the key file holds them: a space at the start as \s, a backslash twice.
+  assert.match(metadata, /^microphone=\\sTo record a \\\\ voice; a=b$/m);
+  assert.match(metadata, /^microphone\[de\]=\\sFür Sprachnachrichten: \\\\ und \{so\}$/m);
+  // Nothing of Flatpak's own is added: a reason grants nothing (D184).
+  assert.match(metadata, /\[Context\]\nsockets=wayland;\ndevices=dri;\n\n/);
+  assert.match(metadata, /\n\n\[X-Rouge-Permissions\]\n[^[]*(\[[a-z]+(_[A-Z]+)?\]=.*\n[^[]*)*\n\[Rouge Framework\]\n/);
+
+  // The check reads the section back against the declaration and the catalogs carried.
+  const check = () => checkPackage({ dir, out, framework: SAID, arch: "x86_64" });
+  check();
+  writeFileSync(join(out, "metadata"), metadata.replace("microphone[fr]=", "microphone[fr]=x"));
+  assert.throws(check, /metadata is not what the declaration gives/);
+  writeFileSync(join(out, "metadata"), metadata);
+  rmSync(join(out, "files/lib/app/dist/app.locales/it.json"));
+  assert.throws(check, /the reason for camera is missing in it/);
+});
+
+test("a reason that a shipped language lacks, or says too long or in two lines, stops the packaging", async () => {
+  const permissions = { microphone: { reason: "To record voice messages" } };
+  for (const [translation, why] of [
+    ["", /de {2}missing {2}kit\.permissions\.microphone\.reason/],
+    ["a".repeat(121), /de {2}reason {2}kit\.permissions\.microphone\.reason .*it is 121 characters, over 120/],
+    ["Zum\nAufnehmen", /de {2}reason .*line break/],
+    ["Zum \u202EAufnehmen", /de {2}reason .*direction/],
+    ["Zum {|x|} Aufnehmen", /de {2}reason .*text alone/],
+  ]) {
+    const dir = recorder(["de"], permissions, () => translation);
+    const out = fresh("out");
+    await assert.rejects(packageApp({ dir, out, framework: FRAMEWORK, arch: "x86_64" }), why, JSON.stringify(translation));
+    assert.equal(existsSync(out), false);
+  }
+  // A changed English leaves the translation as stale, under the same id.
+  const dir = recorder(["de"], permissions, () => "Zum Aufnehmen");
+  const file = join(dir, "package.json");
+  writeFileSync(file, readFileSync(file, "utf8").replace("To record voice messages", "To call your friends"));
+  await assert.rejects(packaged(dir), /de {2}stale {2}kit\.permissions\.microphone\.reason/);
+  // Without permissions, no group.
+  assert.equal(read(PACKAGE, "metadata").includes("X-Rouge"), false);
 });

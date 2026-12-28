@@ -5,8 +5,19 @@ Files (`com.rougeos.Files`) ships directly in the OS image with Kit
 The [development play set](../../os/elements/kit/play.bst) uses the
 [Files element](../../os/elements/apps/files.bst) on the development
 and test images. Select **Files** on the development strip to browse
-Home (`~/user`). This read-only version opens folders and filters the
-current listing by name. It cannot open documents or modify files.
+Home (`~/user`). Open folders, filter the listing by name, create a
+folder or rename a file or folder.
+
+In Home on Linux, use **New Folder** (Ctrl-Shift-N) to create a folder
+in the current location. Select a single file or folder and press Return
+to rename it in the list. Return accepts the name and Escape cancels.
+Neither action replaces an existing item.
+
+The field starts with the name shown in the list. If `Lake.jpg` appears
+as `Lake`, entering `Shore` keeps the original extension. Entering
+`Shore.png` offers `Shore.png` and `Shore.png.jpg`. When `Map.jpg` and
+`Map.pdf` share a folder, both extensions stay visible even if a search
+hides one of the files. Rename selects just `Map`.
 
 ## Offline build
 
@@ -217,9 +228,21 @@ unchanged can go undetected. The listing check alone cannot pin a file
 or reserve a destination.
 
 The [request adapter](src/fileRequests.ts) passes the exact folder and
-entry bytes and their identities to Kit’s `pinChoice`. Connect each
-dialog’s `presented` callback to its own visible window and call the
-adapter’s `confirm` directly from the user action. Kit checks whether
-that action can confirm the choice. Only the winning pinned choice goes
-back to Kit. The shipped browser does not yet present these dialogs or
-serve desktop requests.
+entry bytes and their identities to Kit’s `pinChoice`. When given a
+request server and an identity reader, [startFiles](src/startFiles.tsx)
+registers before the first render. Each [chooser](src/fileDialog.tsx)
+has its own non-restoring window. Simple Save and Browse share that
+window. Its first visible frame signals `presented`. Kit checks the
+input that confirms a choice. Cancel stays available immediately. Only
+the winning pinned choice goes back to Kit.
+
+The injected server supports single and multiple file Open, single Save
+and filters. Folder requests, multiple Save and explicit access choices
+are refused. The Linux entry point leaves registration off until Files
+can display the caller’s access choice and return the person’s answer.
+Without that support Kit can omit the prompt and use the requested
+default.
+
+From the repository root, run `node --test apps/files/test/fileDialog.test.mjs`
+to exercise the windows and their input handlers with a recording host,
+real directories and injected identity and pin results.

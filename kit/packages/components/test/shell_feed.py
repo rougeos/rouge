@@ -10,6 +10,8 @@ reads the feed (`readsShellFeed` in its declaration) and as one that does not.
 - the piece holds its display connection close-on-exec, and the feed too when it reads it;
 - the piece that reads the feed gets its number from the framework and reads the lines written
   to the other end; the piece that does not gets no number, and no longer holds the feed;
+- the piece that draws the locked screen (`drawsLock`) holds its line (ROUGE_SHELL_LOCK) close-on-exec,
+  and its children have neither that nor its variable; a piece that does not declare it gets none;
 - a piece that draws nothing (the painter's kind, test/app/painterProbe.tsx): its children, as
   its script starts and after it asked to serve as the painter, have neither variable nor
   descriptor; it connects from the descriptor the launcher kept, and holds it no more after;
@@ -52,10 +54,10 @@ def is_cloexec(pid, fd):
         return None
 
 
-def start(tag, kit, bundle, last, feed_end=None, extra_env=None):
+def start(tag, kit, bundle, last, feed_end=None, extra_env=None, line="ROUGE_SHELL_FEED"):
     """Starts `bundle` as a piece declared by `kit`, handed a display connection and a feed (or
-    `feed_end`, a descriptor to hand as the feed instead), both inheritable, as the compositor
-    hands them; waits for the probe's line `last` (or the process's end). Returns what it saw."""
+    `feed_end`, a descriptor to hand as the feed instead; or the locked screen's line, by the
+    variable `line`), both inheritable, as the compositor hands them; waits for the probe's line `last` (or the process's end). Returns what it saw."""
     folder = tempfile.mkdtemp(prefix=f"shell-feed-{tag}-")
     with open(os.path.join(folder, "package.json"), "w") as f:
         json.dump({"name": "feed-probe", "private": True, "type": "module", "kit": kit}, f)
@@ -66,7 +68,7 @@ def start(tag, kit, bundle, last, feed_end=None, extra_env=None):
     for fd in (display.fileno(), feed):
         fcntl.fcntl(fd, fcntl.F_SETFD, 0)  # inheritable, as the compositor hands them
     handed = {"display": target("self", display.fileno()), "feed": target("self", feed)}
-    env = dict(os.environ, WAYLAND_SOCKET=str(display.fileno()), ROUGE_SHELL_FEED=str(feed), **(extra_env or {}))
+    env = dict(os.environ, WAYLAND_SOCKET=str(display.fileno()), **{line: str(feed)}, **(extra_env or {}))
     for k in ("WAYLAND_DISPLAY", "KIT_SHELL", "KIT_INSPECT"):
         env.pop(k, None)
     ours.sendall((json.dumps({"feed": 1}) + "\n" + json.dumps({"focus": FOCUS}) + "\n").encode())
@@ -104,7 +106,7 @@ def child_checks(tag, seen, whens):
         check(f"shell-feed.{tag}.child-{when}-holds-no-descriptor", fds != [] and held == [], {"handed": handed, "child": fds})
         variables = [l for l in said if l.startswith("env ")]
         check(f"shell-feed.{tag}.child-{when}-has-no-variable",
-              variables == ["env WAYLAND_SOCKET=unset", "env ROUGE_SHELL_FEED=unset"], variables)
+              variables == [f"env {k}=unset" for k in ("WAYLAND_SOCKET", "ROUGE_SHELL_FEED", "ROUGE_SHELL_LOCK")], variables)
 
 
 def run(tag, reads_feed):
@@ -130,6 +132,19 @@ def run(tag, reads_feed):
               {"want": want, "got": got})
     else:
         check(f"shell-feed.{tag}.app-gets-no-feed", got == ["number none"], got)
+
+
+def run_lock(tag, draws_lock):
+    """The locked screen's line, to the piece that declares it and to one that does not."""
+    kit = {"id": "com.rougeos.FeedProbe", "name": "Feed probe", "hasWindow": False, **({"drawsLock": True} if draws_lock else {})}
+    seen = start(tag, kit, BUNDLE, "feed-probe shown: end", line="ROUGE_SHELL_LOCK")
+    child_checks(tag, seen, ("start", "shown"))
+    got = [l.split(": ", 1)[1] for l in seen["probe"] if l.startswith("feed-probe lock: ")]
+    if draws_lock:
+        check(f"shell-feed.{tag}.piece-holds-its-line-close-on-exec", len(got) == 1 and got[0].endswith(", close-on-exec true"), got)
+    else:
+        # (The number may be another's by now.)
+        check(f"shell-feed.{tag}.piece-gets-no-line", got == [] and seen["now"]["feed"] != seen["handed"]["feed"], {"got": got, "handed": seen["handed"]["feed"], "now": seen["now"]["feed"]})
 
 
 def run_painter():
@@ -186,6 +201,8 @@ def run_stale_module():
 
 run("reads", True)
 run("unread", False)
+run_lock("lock", True)
+run_lock("no-lock", False)
 run_painter()
 run_not_a_socket()
 run_stale_module()
