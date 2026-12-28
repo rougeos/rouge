@@ -37,6 +37,9 @@ LimitNOFILE=16384
 # Beside everything of every person's: it weighs as much as all of one's.
 Slice=rougenet.slice
 NoNewPrivileges=yes
+# One more group of calls is refused (os/docs/service.md, task T1228).
+SystemCallFilter=~@aio
+SystemCallErrorNumber=EPERM
 ProtectSystem=strict
 ReadOnlyPaths=/run
 PrivateTmp=yes
