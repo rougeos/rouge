@@ -1,11 +1,11 @@
 ---
 id: T1925
 title: Progress ring: the spinner's ring fills as work goes on
-status: in-progress
+status: done
 owner: t1925-progress-ring
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T06:30Z
+updated: 2026-12-28T07:14Z
 parent: T1609
 ---
 
@@ -70,3 +70,8 @@ It starts when T1609's spinner is on main.
   - macOS: Rust tests pass except the then-stale interface list; canvas pictures light and dark.
   - macOS clippy fails on unused code in files I did not change (held.rs, then popups.rs, launches.rs, shape.rs and others); none in mine.
   - Not run: the full kit workflow, a screen reader.
+- 2026-12-28T07:14Z done
+
+## Result
+
+On main: 651375f88. The spinner's ring fills from 0 to 1, moves evenly between values, and goes from not knowing to knowing in one movement. It says its value to a screen reader. Software's updates page (T508) is its first use.
