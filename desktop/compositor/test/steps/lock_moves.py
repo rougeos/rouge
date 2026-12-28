@@ -302,6 +302,11 @@ def step(hc, renderer, target, work):
         say(ok and took <= REDUCED_S + 0.4, f"and in {REDUCED_S} s: {took:.2f}")
 
     # With the program that draws the locked screen: as much of the desktop is seen, whatever becomes of it.
+    with hc.lock_draws(renderer, target, rt, "wayland-lock-moves-reduced-drawn", "right", {"ROUGE_REDUCED_MOTION": "1"}) as (c, born):
+        d = born()
+        t = wait_for(lambda: "stage" in (t := d.answers()) and t, 5)
+        say(t and t["moves"] is False, f"nor is the program to move with it: {t}")
+
     with hc.lock_draws(renderer, target, rt, "wayland-lock-moves-drawn", "right") as (c, born):
         told_to(c.ctl, {"cmd": "test_motion", "x": 1, "y": H - 1})
         w = hc.window(c.ctl)
