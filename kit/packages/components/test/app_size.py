@@ -31,7 +31,7 @@ COMPACT, ERROR, BROWSE = (440, 175), (440, 197), (680, 480)
 KIT_SECTION = {"id": "com.rougeos.test.AppSize", "runsWithoutWindow": True, "size": [500, 400], "titleBar": "hidden"}
 # A form's color, as the three bytes of a pixel of a committed buffer (blue, green, red).
 COLORS = {(32, 32, 192): "compact", (64, 128, 32): "error", (192, 64, 32): "browse"}
-CTRL, LOGO, RIGHT = 29, 125, 0x111
+CTRL, LOGO = 29, 125
 SET_MAXIMIZED, UNSET_MAXIMIZED = 9, 10
 SETTLE_S = 0.5
 
@@ -66,7 +66,10 @@ if not IS_MAC:
             kinds = c["kinds"]
             kind = kinds.get(id)
             word = lambda at: struct.unpack_from("=i", args, at)[0]
-            if (kind, op) == ("display", 1):
+            # An object that goes: its number may be another's next.
+            if (kind, op) in (("pool", 1), ("buffer", 0), ("surface", 0)):
+                del kinds[id]
+            elif (kind, op) == ("display", 1):
                 kinds[word(0)] = "registry"
             elif (kind, op) == ("registry", 0):
                 kinds[word(len(args) - 4)] = args[8:8 + word(4) - 1].decode()
@@ -230,13 +233,11 @@ def dialog(folder, session):
 
         # A person's resize of one form: theirs while the value is the same, and no other form's.
         def resize(by):
+            # Held by the modifiers just inside its bottom right corner.
             x, y, fw, fh = frame()
             keys("press")
-            at = (x + fw - 20, y + fh - 20)
-            ctl(cmd="test_button", x=at[0], y=at[1], state="press", button=RIGHT)
-            ctl(cmd="test_motion", x=at[0] + by[0] // 2, y=at[1] + by[1] // 2)
-            ctl(cmd="test_motion", x=at[0] + by[0], y=at[1] + by[1])
-            ctl(cmd="test_button", x=at[0] + by[0], y=at[1] + by[1], state="release", button=RIGHT)
+            at = (x + fw - 3, y + fh - 3)
+            ctl(cmd="test_drag", x=at[0], y=at[1], to_x=at[0] + by[0], to_y=at[1] + by[1])
             keys("release")
 
         check("app-size.untold", w.told() == [], {"told": w.told()})
