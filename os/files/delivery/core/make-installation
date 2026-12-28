@@ -1,0 +1,53 @@
+#!/bin/bash
+# Writes the image's app installation with Flatpak itself, offline (task T515,
+# os/elements/delivery/core.bst): make-installation OUT REPO ARCH REF...
+# REPO is a repository with a summary, which holds every REF. Run as root, with
+# nothing of the host's: the settings it gives Flatpak are its own.
+set -euo pipefail
+out=$1 repo=$2 arch=$3
+shift 3
+work=$(mktemp -d "$PWD/installation.XXXXXX")
+mkdir -p "$work/config/installations.d" "$work/no-triggers" "$work/home" "$out"
+printf '[Installation "build"]\nPath=%s\n' "$out" > "$work/config/installations.d/build.conf"
+# No triggers: each runs in a sandbox, which cannot start in the build's.
+fp() {
+  env HOME="$work/home" FLATPAK_CONFIG_DIR="$work/config" FLATPAK_SYSTEM_DIR="$work/none" \
+    FLATPAK_USER_DIR="$work/none-user" FLATPAK_TRIGGERSDIR="$work/no-triggers" \
+    flatpak --installation=build "$@"
+}
+fp remote-add --no-gpg-verify image "file://$repo"
+# All languages: a person picks theirs long after this build.
+fp config --set languages '*'
+for ref; do
+  fp install -y --noninteractive --no-related --no-deps image "$ref"
+done
+# The source is switched off: a plain `flatpak update` would fail on it. Its
+# address, this build's own folder, goes too.
+fp remote-modify --disable --url=file:///nonexistent image
+fp config --unset languages
+# What Flatpak's triggers would have written.
+if [ -d "$out/exports/share/applications" ]; then
+  update-desktop-database "$out/exports/share/applications"
+fi
+if [ -d "$out/exports/share/icons/hicolor" ]; then
+  gtk-update-icon-cache --force --ignore-theme-index "$out/exports/share/icons/hicolor"
+fi
+# The repository's second copy of every file goes: an artifact keeps no hard
+# links, and apps start from the deployed files (T288, build trial of T515).
+# (By the shell's own patterns: the build's sandbox has no find.)
+# One command a folder: the Platform's files, some 16,000, are too long a list for
+# one.
+shopt -s nullglob dotglob
+for d in "$out"/repo/objects/*/; do rm -f "$d"*.file; done
+for d in "$out"/repo/tmp/* "$out"/.removed/*; do rm -rf "$d"; done
+shopt -u nullglob dotglob
+# With no system helper a person's Flatpak treats the repository as its own,
+# and writes this line when it is missing: on a read-only disk, every command
+# on the installation would fail.
+# (In the shell alone: the build's sandbox has no grep.)
+config=$(cat "$out/repo/config")
+case "$config" in
+  *$'\n'min-free-space*) ;;
+  *) echo "the repository's config sets no min-free-space"; echo "$config"; exit 1 ;;
+esac
+rm -rf "$work"

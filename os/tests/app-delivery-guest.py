@@ -52,6 +52,7 @@ GRANTS = "/var/lib/rouge/flatpak/grants"
 KEYS = "/usr/share/ostree/trusted.gpg.d"
 SOURCES = "/usr/share/rouge/flatpak/sources"
 RESERVED = "/usr/share/rouge/flatpak/reserved-ids"
+IMAGE_INSTALLATION = "/etc/flatpak/installations.d/rouge.conf"
 UNIT = "rouge-flatpak-remotes.service"
 SCRIPT = "/usr/libexec/rouge/flatpak-remotes"
 SPAWN = "/run/apprepo/platform/usr/bin/flatpak-spawn"  # the stock Platform's (repo.bst)
@@ -325,6 +326,11 @@ def setup(repo, tool, option=None):
     # (T527, F17): a list with another name stands in for the image's.
     sh(f"printf 'rouge-reserved-ids 1\\norg.rouge.DlNobody\\n' > {WORK}/reserved-ids && chmod 644 {WORK}/reserved-ids && "
        f"mount --bind {WORK}/reserved-ids {RESERVED}", check=True)
+    # The image carries the sample app and the stock Platform in an installation
+    # of its own (T515). These tests install theirs from a source, with a
+    # stand-in for the Platform: Flatpak is not told of the image's here.
+    if os.path.exists(IMAGE_INSTALLATION):
+        sh(f"mount --bind /dev/null {IMAGE_INSTALLATION}", check=True)
     sh(f"cp -a {repo} {WORK}/built", check=True)
     _, refs = sh(f"ostree --repo={WORK}/built refs", check=True)
     framework = next(r for r in refs.splitlines() if r.startswith("runtime/"))
