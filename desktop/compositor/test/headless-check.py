@@ -26042,16 +26042,24 @@ class Accounts:
     the list, and a change of them is said. `tries` has each sign-in: whose, with
     what, and how it ended (`GONE`: given up, so taken back). `starts` and `brings`
     are the seconds of its two later steps; once the session is brought forward the
-    try goes on, whoever has gone. `repeats`: a step that it says again and again."""
+    try goes on, whoever has gone. `repeats`: a step that it says again and again.
+
+    With `knows` it has the words of a change between people too
+    (docs/proposals/between-people-line.md), of that version, and says so; with `others`
+    that it can bring another person forward. `words` has what the compositor said of
+    them, each with its connection; `say` says one, on the connection that said `people`
+    last. `greets` is said right after each `people`."""
 
     ARRIVE, TURN = 10, 10  # check.rs, turns.rs
     READY = b'{"answer":"ready"}\n'
+    WORDS = ("people", "change", "drawn", "will_open", "locked", "setting_up", "shown", "no")
     GONE = "given up"
 
     def __init__(self, path, right, people=None):
         self.path, self.right, self.people = path, right, people
         self.last, self.tries, self.starts, self.brings, self.repeats = None, [], 0.0, 0.0, None
         self.most, self.longest = (1, 64) if people is None else (4, 256)
+        self.knows, self.others, self.words, self.speaker, self.greets = 0, False, [], None, None
         self.admits, self.takes, self.says, self.first = True, 0.0, "its answer", self.READY
         self.ready, self.turn = threading.Event(), threading.Lock()
         self.ready.set()
@@ -26095,6 +26103,8 @@ class Accounts:
                 if self.has_gone(s):
                     raise ConnectionError
             first, self.first = self.first, self.READY
+            if self.knows and first == self.READY:
+                first = json.dumps({"answer": "ready", "people": self.knows, **({"others": True} if self.others else {})}).encode() + b"\n"
             s.sendall(first)
             while self.request(s):
                 pass
@@ -26127,6 +26137,13 @@ class Accounts:
             asks = json.loads(line)
             if self.people is not None and asks["op"] == "list":
                 return self.lists(s)
+            if self.knows and asks["op"] in self.WORDS:
+                self.words.append((s, asks))
+                if asks["op"] == "people":
+                    self.speaker = s
+                    if self.greets:
+                        self.say(**self.greets)
+                return True
             n = asks["length"] if asks["op"] == ("check" if self.people is None else "signin") else 0
         except (ValueError, KeyError, TypeError):
             n = 0
@@ -26158,6 +26175,10 @@ class Accounts:
             return bool(s.recv(1))
         s.sendall(says)
         return bool(says)
+
+    def say(self, **word):
+        """As it says each line: whole, in one write."""
+        self.speaker.sendall(json.dumps(word).encode() + b"\n")
 
     def lists(self, s):
         said = None
@@ -28091,6 +28112,16 @@ def lock_sleep(renderer, target, work):
         ok, took = stage_is(ctl, "opening", 3), time.monotonic() - t0
         say(early == "locked" and ok and 0.85 <= took <= 1.6 and "no line for the next sleep" in logged(),
             f"with the line refused it opens all the same after {took:.2f} s, and says so: {early}")
+        # An order that comes while it waits takes the right password back.
+        bus.sleeps(True)
+        let_go()
+        bus.sleeps(False)
+        time.sleep(0.2)
+        ask(ctl, {"cmd": "unlock"})
+        early = lock_state(ctl)["stage"]
+        ask(ctl, {"cmd": "lock"})
+        time.sleep(1.5)
+        say(early == "locked" and lock_state(ctl)["stage"] == "locked", f"the order to lock, while it waits: it stays locked: {early}, {lock_state(ctl)['stage']}")
         n = len(bus.sleep_lines)
         bus.refuses_sleep = False
         say(wait_for(lambda: len(bus.sleep_lines) > n, 8), "and goes on asking for a line")

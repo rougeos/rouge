@@ -2956,9 +2956,9 @@ impl FrameLog {
 
 impl Comp {
     /// Where the pointer is drawn, if it is on the output. Nowhere while the
-    /// screen is locked: the cover has nothing to point at.
+    /// screen is locked and the cover has nothing to point at.
     pub fn scene_pointer(&self, screen: ScreenId) -> Option<Point<f64, Logical>> {
-        if self.lock.is_shut() && !self.lock_program_has_pointer(screen) {
+        if self.lock.is_shut() && !self.lock_program_has_pointer(screen) && !self.between_has_pointer() {
             return None;
         }
         let pointer = self.seat.get_pointer().unwrap().current_location();
@@ -3557,6 +3557,16 @@ impl Comp {
         if let Some(at) = next {
             self.arm_overdue(screen, at);
         }
+    }
+
+    /// The lock's program draws the picture that comes to the front next (between.rs): behind another
+    /// session there is no pass that would answer it.
+    pub fn answer_lock_ready(&mut self) {
+        let time = self.start.elapsed();
+        for (output, l) in self.lock_program.surfaces() {
+            l.send_frame(output, time, None, |_, _| Some(output.clone()));
+        }
+        let _ = self.dh.flush_clients();
     }
 
     /// The windows of the desktops out of sight are in no screen's pass: the callbacks they wait for go
