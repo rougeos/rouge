@@ -249,9 +249,18 @@ def step(hc, renderer, target, work):
         more = sum(some.values()) - sum(none.values())
         say(0 < len(none) and more < 2000, f"{MOST} of them make a pass {more:.0f} µs longer: {none}, then {some}")
 
+        # Nothing of them moves by itself.
+        time.sleep(0.5)
+        drawn = lambda: ask(cmd="frames")["frames"]["drawn"]  # noqa: E731
+        before = drawn()
+        time.sleep(1)
+        after = drawn()
+        say(after == before, f"with all of them there and nothing changing, no frame is drawn: {after - before} in a second")
+
         # What breaks the rules ends the piece that does.
         ends = {}
-        for what, does in (("an array that is not whole places", [f"pictures {BAR} places 1 2 3"]), ("more than there may be", [f"pictures {BAR} places " + " ".join(["0", "1", "0", "0", "9", "9", "0", "0", "0", "0", "0"] * (MOST + 1))]),
+        set_places = lambda v: [" ".join(["pictures", BAR, "places", *map(str, v)])]  # noqa: E731
+        for what, does in (("an array that is not whole places", set_places(place(1, 0, 0, 9, 9)[:-1])), ("more than there may be", set_places(place(1, 0, 0, 9, 9) * (MOST + 1))),
                            ("a second object", [f"pictures {BAR} places", f"pictures {BAR} second"]), ("a surface that is gone", [f"pictures {BAR} places", f"pictures {BAR} gone"])):
             ends[what] = [pieces["bar"](line) for line in does][-1]
             pieces["bar"].close()

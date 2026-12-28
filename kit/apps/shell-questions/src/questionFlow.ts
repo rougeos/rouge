@@ -30,6 +30,9 @@ export interface QuestionView {
   /** The person's own press started the app, and this is its start's question: the card takes the
    *  keyboard as it shows. */
   readonly isAsked: boolean;
+  /** It came by itself, with no keyboard, so a screen reader is told that a question waits. One that
+   *  loses the keyboard while it stands was read as it came. */
+  readonly isSaid: boolean;
   /** Return says yes: only for a confirmed maker, nothing to warn of, and a start the person made. */
   readonly isDefault: boolean;
   readonly allowed: ReadonlySet<string>;
@@ -124,6 +127,8 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
   let presses = 0;
   /** Lines of an end that could not be written yet. */
   let owed: QuestionLine[] = [];
+  /** Whether the question had the keyboard as it came to be seen. */
+  let cameAsked: boolean | undefined;
   let view: QuestionView | undefined;
   let feed: QuestionFeed | undefined;
 
@@ -138,10 +143,12 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
 
   const publish = () => {
     const isAsked = feed?.isAsked === true && question?.kind !== "alone";
+    cameAsked = isSeen() ? (cameAsked ?? isAsked) : undefined;
     view = isSeen()
       ? {
           question: question!,
           isAsked,
+          isSaid: !cameAsked,
           isDefault: isAsked && question!.maker !== "not_confirmed" && question!.risks.length === 0,
           allowed,
           isFailed,
@@ -170,6 +177,7 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
     startAgain();
     showing += 1;
     question = undefined;
+    cameAsked = undefined;
     shown = "no";
     isHidden = false;
     isUpSaid = false;

@@ -97,16 +97,23 @@ const PERSON_UNREAD: &str = "the person's keyboard layout cannot be read: the co
 const PERSON_UNUSED: &str = "the person's keyboard layout cannot be used: the computer's holds";
 const NOT_TAKEN: &str = "a keymap is not taken: the keyboard's layout stays";
 
+/// A keymap, and the code of its layout ("us").
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Keymap {
+    code: String,
+    text: String,
+}
+
 /// The keymaps of the sources, and which one the seat has.
 #[derive(Default)]
 pub struct Layouts {
-    seats: String,
-    computer: Option<String>,
-    person: Option<String>,
+    seats: Keymap,
+    computer: Option<Keymap>,
+    person: Option<Keymap>,
     /// What was last found in the person's file.
     found: Option<Result<Chosen, ()>>,
     /// The seat's now, and what the keyboard's data calls its layout ("English (US)").
-    has: String,
+    has: Keymap,
     pub name: String,
     said: Vec<&'static str>,
     /// The check's: while this file is there, the seat takes no keymap.
@@ -121,7 +128,12 @@ impl Layouts {
         }
     }
 
-    fn holds(&self) -> &String {
+    /// The code of the seat's now.
+    pub fn code(&self) -> &str {
+        &self.has.code
+    }
+
+    fn holds(&self) -> &Keymap {
         self.person.as_ref().or(self.computer.as_ref()).unwrap_or(&self.seats)
     }
 }
@@ -189,11 +201,18 @@ pub(crate) fn watch(inotify: &OwnedFd, folder: &Path, above: &mut Vec<libc::c_in
     }
 }
 
+/// Notes the keymap that the seat was made with.
+pub fn begins(state: &mut Comp) {
+    let text = state.seat.get_keyboard().unwrap().with_xkb_state(state, |xkb| xkb.xkb().lock().unwrap().keymap_as_string());
+    // (What the library made it of; with none, it is American.)
+    let code = std::env::var("XKB_DEFAULT_LAYOUT").ok().and_then(|l| first_of(&l).map(str::to_owned)).filter(|l| !l.is_empty());
+    state.layouts.seats = Keymap { code: code.unwrap_or_else(|| "us".into()), text };
+    state.layouts.has = state.layouts.seats.clone();
+    name(state);
+}
+
 /// `folder`: instead of the base system's (the check's).
 pub fn start(state: &mut Comp, folder: Option<OsString>) -> Result<(), String> {
-    let keyboard = state.seat.get_keyboard().unwrap();
-    state.layouts.seats = keyboard.with_xkb_state(state, |xkb| xkb.xkb().lock().unwrap().keymap_as_string());
-    state.layouts.has = state.layouts.seats.clone();
     state.layouts.refuse = test_hooks::var_os(Hook::KeyboardRefuse).filter(|_| state.test_input).map(PathBuf::from);
     if let Err(e) = person_start(state, folder.map_or_else(|| FOLDER.into(), PathBuf::from)) {
         tracing::warn!("the folder of the person's keyboard layout is not watched: {e}");
@@ -203,7 +222,7 @@ pub fn start(state: &mut Comp, folder: Option<OsString>) -> Result<(), String> {
 }
 
 /// Notes the name of the layout that is typed with: at the start, and at each other keymap.
-pub fn name(state: &mut Comp) {
+fn name(state: &mut Comp) {
     state.layouts.name = state.seat.get_keyboard().unwrap().with_xkb_state(state, |xkb| {
         let xkb = xkb.xkb().lock().unwrap();
         xkb.layout_name(xkb.active_layout()).to_owned()
@@ -351,7 +370,7 @@ async fn in_time<T>(work: impl Future<Output = T>) -> zbus::Result<T> {
     tokio::time::timeout(LIMIT, work).await.map_err(|e| io::Error::from(e).into())
 }
 
-async fn follow(tell: &Sender<Option<String>>) -> zbus::Result<()> {
+async fn follow(tell: &Sender<Option<Keymap>>) -> zbus::Result<()> {
     let (bus, mut heard) = in_time(async {
         let bus = Connection::system().await?;
         // Both heard before the first question, so that no change is missed.
@@ -411,7 +430,7 @@ fn first_of(list: &str) -> Option<&str> {
 }
 
 /// The keymap of those names, or the line that says why there is none.
-fn keymap_of(layouts: &str, variants: &str) -> Result<String, &'static str> {
+fn keymap_of(layouts: &str, variants: &str) -> Result<Keymap, &'static str> {
     let (Some(layout), Some(variant)) = (first_of(layouts), first_of(variants)) else { return Err(UNUSABLE) };
     if layout.is_empty() {
         return Err(EMPTY);
@@ -422,7 +441,7 @@ fn keymap_of(layouts: &str, variants: &str) -> Result<String, &'static str> {
     context.include_path_append(Path::new(XKB));
     // "": the model and the rules of the environment, or the library's; no options of ours.
     let keymap = xkb::Keymap::new_from_names(&context, "", "", layout, variant, None, xkb::KEYMAP_COMPILE_NO_FLAGS);
-    keymap.map(|k| k.get_as_string(xkb::KEYMAP_FORMAT_TEXT_V1)).ok_or(UNKNOWN)
+    keymap.map(|k| Keymap { code: layout.into(), text: k.get_as_string(xkb::KEYMAP_FORMAT_TEXT_V1) }).ok_or(UNKNOWN)
 }
 
 /// The American layout's three rows of letters, each from its first key's code.
@@ -484,7 +503,7 @@ impl Comp {
         // The library makes a new state, and what was locked (Caps Lock, Num Lock) is not in it.
         let SerializedMods { locked, .. } = keyboard.modifier_state().serialized;
         // (The check's: the library is given what it cannot take.)
-        let given = if self.layouts.refuse.as_ref().is_some_and(|file| file.exists()) { String::new() } else { keymap.clone() };
+        let given = if self.layouts.refuse.as_ref().is_some_and(|file| file.exists()) { String::new() } else { keymap.text.clone() };
         if keyboard.set_keymap_from_string(self, given).is_err() {
             self.layouts.once(NOT_TAKEN);
             return;
@@ -550,7 +569,8 @@ mod tests {
         let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
         let mut wrong = Vec::new();
         for (layout, variant) in &names {
-            let text = keymap_of(layout, variant).unwrap_or_else(|e| panic!("{layout}({variant}): {e}"));
+            let Keymap { code, text } = keymap_of(layout, variant).unwrap_or_else(|e| panic!("{layout}({variant}): {e}"));
+            assert_eq!(code, *layout);
             let keymap = xkb::Keymap::new_from_string(&context, text, xkb::KEYMAP_FORMAT_TEXT_V1, xkb::KEYMAP_COMPILE_NO_FLAGS).unwrap();
             let codes = keymap.min_keycode().raw()..=keymap.max_keycode().raw();
             let locks: Vec<_> = codes.filter(|&c| crate::lock::is_key(|| latin_letter(&keymap, 0, c.into()), &held)).collect();

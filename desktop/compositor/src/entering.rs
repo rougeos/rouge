@@ -110,7 +110,7 @@ pub struct Entering {
     /// Where the pass has what is on its way to the dock or from it.
     front: Cell<Option<usize>>,
     /// The check's: each is drawn as it is this long after its first frame, and stays so.
-    held: Option<Duration>,
+    pub(crate) held: Option<Duration>,
     stats: Stats,
 }
 

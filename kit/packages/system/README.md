@@ -345,8 +345,11 @@ export const useBusyApps = controller(function useBusyApps(): BusyAppsController
 
 ### `statusIcons.items`
 
-For the desktop's bar alone (T2301): the icons that apps ask to have there, a list of `StatusIcon`, the oldest
-first. While it is watched, the session's apps are told that there is a place for them.
+For the desktop's bar alone (T2301): the icons that apps ask to have there, `icons`, the oldest first. While
+it is watched, the session's apps are told that there is a place for them.
+
+`isWhole` is false for the first ten seconds or so after the desktop has come back: an app that is not here
+then may still have an icon. Nothing may be decided by an icon's absence before it is true. Each `StatusIcon`:
 
 | Field | |
 | --- | --- |
@@ -371,6 +374,7 @@ says of an app that it quit unexpectedly or could not open.
 | `id` | the app's id, as in `apps.names` |
 | `start` | the manager's own id of this start, which no other ever has |
 | `state` (in `runs`) | `starting`, `running` or `ending` |
+| `isSandboxed` (in `runs`) | it is Flatpak's sandbox that runs, by its unit's name |
 | `how` (in `ends`) | `fault`: it crashed, or was ended for the memory it held. `exited`: it went by itself |
 | `status` (in `ends`) | what it exited with, or the number of the fault's signal |
 
@@ -483,13 +487,13 @@ process, and one watch serves every window.
 
 | Field | |
 | --- | --- |
-| `own` | the reader's account with `id`, `revision`, `signInName`, `displayName`, `isAdministrator`, `isSignedIn`, `hasAppDataChanges`, `maySwitchAppDataChanges`, `may`, and `language`, `moreLanguages`, `formats`, `keyboard`, `hasAdvancedProtection`, `events`, `eventCounts`, `resetWaitsFor` |
+| `own` | the reader's account with `id`, `revision`, `signInName`, `displayName`, `isAdministrator`, `isSignedIn`, `hasAppDataChanges`, `maySwitchAppDataChanges`, `may`, and `language`, `moreLanguages`, `formats`, `keyboard`, `hasAdvancedProtection`, `hasDevMode`, `events`, `eventCounts`, `resetWaitsFor` |
 | `others` | everybody else, by sign-in name, with the fields through `may`, and `needsSignIn` |
 | `isComplete` | false: somebody may be missing, and the screen says so |
 | `canAdd` | whether the reader may add an account |
 
 `may` lists what the reader may do with that account: `change`, `setPassword`, `newRecoveryKey`,
-`remove`, `setAdministrator`, `setAppDataChanges`, `setAdvancedProtection`, `resetPassword`. Offer what is in
+`remove`, `setAdministrator`, `setAppDataChanges`, `setAdvancedProtection`, `setDevMode`, `resetPassword`. Offer what is in
 it and nothing else. A missing `resetPassword` says nothing about that person's advanced protection.
 
 `events`, `eventCounts` and `hasAdvancedProtection` are the reader's own: shown nowhere but on that person's
@@ -1171,6 +1175,12 @@ as `lapsed`. `<RecoveryKeyText of={offer.recoveryKey} />` of
 `confirm`, by `leave`, when the offer lapses, when the part that draws it leaves the tree (a window that closes
 takes it along) and when the app's code is loaded anew. A screen reader is told it, a picture of the screen has
 it, and copies may stay in the renderer's memory until it is used again.
+
+`turnOnDevMode` and `turnOffDevMode` are of one's own account, an administrator's. On takes the password or the
+recovery key; off takes none, and any revision. Offer the switch where `may` has `setDevMode`, and show what
+`hasDevMode` says. Undefined: the account has no dev mode (an older system, or no administrator), so there is no
+switch, and it is not on. **A list that is `unknown` is not "off"**: then begin nothing that needs dev mode and
+end nothing that has it.
 
 For the app data switch, send the account and revision the person saw and the desired value.
 

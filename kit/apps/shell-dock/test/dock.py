@@ -61,6 +61,8 @@ RIGHT = 0x111
 PRIVATE = "Quarterly"
 # How far the surface goes over what the dock keeps, less the 8 points over a window's edge.
 OVER = 36 - 8
+# AT-SPI's states, by number.
+SHOWING, VISIBLE = 25, 30
 STARTED = "5" * 32
 
 # Between the compositor and the program: carries the feed both ways until the file is there, then drops it.
@@ -679,6 +681,7 @@ def hides():
         client, token, answer, node = None, None, None, None
         try:
             client = Client(d.pid())
+            is_told_away(d, client, x)
             node = next((n for n in client.walk() if n["name"] == "Mail" and "Action" in n["ifaces"]), None)
             answer = node and client.call(node["path"], "org.a11y.atspi.Action.DoAction", "0")
             token = d.token(MAIL)
@@ -696,6 +699,66 @@ def hides():
             d.stop("hides-again")
         assistive(False)
         manager.stop()
+
+
+def is_told_away(d, client, x):
+    """What a screen reader is told as the dock comes and goes (T2450), and that nothing else of it changes."""
+    labels = {"Mail", "Notes", "Files", "Settings"}
+    at = lambda down: d.over(x, SCREEN[1] - 1 if down else 200)  # noqa: E731
+    gone = lambda: bool(wait_for(lambda: not d.is_seen(), 3, 0.05))  # noqa: E731
+    all = [n for n in client.walk() if VISIBLE in n["states"]]
+    items = {n["path"]: n["name"] for n in all if n["name"] in labels and "Action" in n["ifaces"]}
+    others = [n for n in all if n["path"] not in items and SHOWING in n["states"]]
+    showing = lambda: sorted(items[p] for p in items if SHOWING in client.node(p)["states"])  # noqa: E731
+    away = showing()
+    with client.events() as heard:
+        at(True)
+        out = bool(wait_for(lambda: d.is_seen() and showing() == sorted(items.values()), 5, 0.05))
+        at(False)
+        went = gone() and bool(wait_for(lambda: showing() == [], 3, 0.05))
+    told = {name: [int(m[1]) for line in heard.lines if line.startswith(path + ":") and (m := re.search(r"StateChanged \('showing', (\d)", line))] for path, name in items.items()}
+    kept = sum(SHOWING in client.node(n["path"])["states"] for n in others)
+    check("dock.a-screen-reader-is-told-that-it-is-away", set(items.values()) == labels and away == [] and out and went and set(map(tuple, told.values())) == {(1, 0)} and len(others) == kept > 0,
+          {"items": sorted(items.values()), "showing_while_away": away, "all_showing_as_it_comes": out, "none_after": went, "told": told, "showing_elsewhere": [len(others), kept]})
+
+    # Brought by a pointer under it, at a scale that came while it was away, once more, and at one that comes
+    # while it is out: the same picture. It is taken as it has been the same for 3.5 s: while the dock is away
+    # its program draws once a second, and takes two of these to lie as the new scale has it.
+    picture = lambda: ask(d.ctl, {"cmd": "picture", "rect": [0, SCREEN[1] - 160, SCREEN[0], 160]})["png"]  # noqa: E731
+
+    def still():
+        seen, since = picture(), time.monotonic()
+        while time.monotonic() - since < 3.5:
+            time.sleep(0.1)
+            now = picture()
+            if now != seen:
+                seen, since = now, time.monotonic()
+            assert time.monotonic() < end, "the dock's picture does not come to rest"
+        return seen
+
+    # (A scale that is set tells it to every surface, also where it is the one there was.)
+    sets = lambda scale: ask(d.ctl, {"cmd": "set_scale", "scale": scale})  # noqa: E731
+
+    def drawn(scale):
+        d.over(x / scale, SCREEN[1] / scale - 1)
+        wait_for(lambda: picture() != without, 3, 0.05)
+        return still()
+    end = time.monotonic() + 90
+    sets(2)
+    without = still()
+    first = drawn(2)
+    d.over(x / 2, 100)
+    is_away = wait_for(lambda: picture() == without, 5, 0.05)
+    again = drawn(2)
+    sets(1)
+    one = drawn(1)
+    sets(2)
+    out = drawn(2)
+    sets(1)
+    at(False)
+    went = gone()
+    check("dock.away-its-scale-is-the-screen-s", bool(is_away) and first == again == out and without != out != one and went,
+          {"away_between": bool(is_away), "at_the_scale_that_came_while_away": first == out, "once_more": again == out, "it_is_in_the_picture": without not in (first, out), "another_at_scale_1": one != out, "gone_after": went})
 
 
 class Unasked(Window):

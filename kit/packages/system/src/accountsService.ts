@@ -144,6 +144,16 @@ export interface AccountsService {
     account: { readonly revision: number; readonly password: Password },
     options?: CallOptions,
   ) => Promise<AccountChange>;
+  /** Turns dev mode on for one's own account, an administrator's (`notAllowed` for anybody else). `password`
+   *  is the password, or the recovery key. `busy`: try again. `done` says that it is written, not that
+   *  anything has started. */
+  readonly turnOnDevMode: (
+    account: { readonly revision: number; readonly password: Password },
+    options?: CallOptions,
+  ) => Promise<AccountChange>;
+  /** Turns dev mode off again, at any revision and with no password. It goes off by itself when the account
+   *  stops being an administrator's. */
+  readonly turnOffDevMode: (account: { readonly revision: number }, options?: CallOptions) => Promise<AccountChange>;
   /** An administrator gives another person, who forgot theirs, a new password. `password` is the
    *  administrator's own; their recovery key does not do (`wrong`). The person's files, recovery key and
    *  open session stay, and they are asked to choose another. */
@@ -254,6 +264,9 @@ export function accountsServiceOver(
   const protect = method("Protect", keyOf, passwords);
   const unprotect = method("Unprotect", revisionOf, passwords);
   const resetPassword = method("ResetPassword", revisionOf, passwords);
+  const devModeOn = method("SetDevMode", revisionOf, passwords);
+  // Off takes no password, and so goes over the socket like any other call.
+  const devModeOff = method("SetDevMode", revisionOf);
   const confirmAddition = method("Confirm", (answer) => ({ id: textOf(fieldsOf(answer).account) }));
   const confirmKey = method("Confirm", revisionOf);
 
@@ -348,6 +361,8 @@ export function accountsServiceOver(
     newRecoveryKey: ({ revision, password }, options) => offer(newRecoveryKey, { revision, password }, confirmKey, options),
     protect: ({ revision, password }, options) => offer(protect, { revision, password }, confirmKey, options),
     unprotect: ({ revision, password }, options) => ask(unprotect, { revision, password }, options),
+    turnOnDevMode: ({ revision, password }, options) => ask(devModeOn, { revision, dev_mode: true, password }, options),
+    turnOffDevMode: ({ revision }, options) => ask(devModeOff, { revision, dev_mode: false }, options),
     resetPassword: ({ password, id, revision, newPassword }, options) =>
       ask(resetPassword, { password, account: id, revision, new_password: newPassword }, options),
     add: ({ password, signInName, displayName, firstPassword, isAdministrator }, options) => offer(add, {

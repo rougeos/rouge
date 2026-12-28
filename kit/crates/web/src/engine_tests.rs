@@ -12,7 +12,7 @@ use kit_core::surface::{Cursor, Lent, Part};
 
 use super::*;
 use crate::line::closing::let_go;
-use crate::line::message::Want;
+use crate::line::message::{Cause, Ended, Want};
 use crate::line::{Way, pair};
 use crate::line::message::tests::{Chance, alone};
 use crate::serve::{Served, UNHEARD as SAID};
@@ -254,7 +254,7 @@ fn each_page_has_a_hold_of_its_own() {
     assert_eq!(surface.said(), ["4 attach", "4 clear"], "another one");
     // Its own process is gone, and the engine keeps the page.
     let page = page_of(&both, &view).unwrap();
-    let state = ToApp::State { page, life: Life::Crashed, address: None, title: String::new(), loading: false, can_back: false, can_forward: false };
+    let state = ToApp::State { page, life: Life::Crashed, address: None, title: String::new(), loading: false, can_back: false, can_forward: false, ended: None };
     both.app.0.take(2, state, vec![], &mut Room::default()).unwrap();
     assert_eq!(surface.said(), ["4 no popup", "4 no cursor", "4 no caret"]);
     view.reload();
@@ -492,7 +492,7 @@ fn an_address_never_outlives_its_page() {
     both.engine_reads();
     let page = page_of(&both, &view).unwrap();
     let says = |address: Option<&str>| {
-        let state = ToApp::State { page, life: Life::Live, address: address.map(String::from), title: String::new(), loading: false, can_back: false, can_forward: false };
+        let state = ToApp::State { page, life: Life::Live, address: address.map(String::from), title: String::new(), loading: false, can_back: false, can_forward: false, ended: None };
         both.app.0.take(1, state, vec![], &mut Room::default())
     };
     let shown = || view.state().unwrap().address;
@@ -864,4 +864,37 @@ fn a_view_has_the_newest_size_of_its_surface() {
     let both = Both::new();
     let view = both.app.open(Arc::new(Grows(Mutex::default())), ViewOptions::default(), Arc::new(|| {}));
     assert_eq!(both.app.0.lock().views[&view.id].size.width, 20.0);
+}
+
+#[test]
+fn a_pages_end_is_written_once_for_each_stop_that_the_app_sees() {
+    let mut both = Both::new();
+    let view = both.open();
+    both.engine_reads();
+    let page = page_of(&both, &view).unwrap();
+    let says = |life, ended| {
+        let state = ToApp::State { page, life, address: None, title: String::new(), loading: false, can_back: false, can_forward: false, ended };
+        let mut after = After::default();
+        let mut s = both.app.0.lock();
+        let number = s.runs;
+        s.take(&both.app.0, number, state, &mut after).unwrap();
+        after.error
+    };
+    let killed = Some(Ended { cause: Cause::Killed, code: 9 });
+    assert_eq!(says(Life::Crashed, killed).as_deref(), Some("a web page's process ended: killed, code 9"));
+    assert_eq!(says(Life::Crashed, killed), None, "the same stop");
+    assert_eq!(says(Life::Live, killed), None);
+    assert_eq!(says(Life::Crashed, None), None, "an engine from before");
+}
+
+#[test]
+fn an_engine_fills_no_journal() {
+    let (mut journal, start) = (Journal::default(), Instant::now());
+    let mut says = |after| journal.line(Ended { cause: Cause::Crashed, code: 11 }, start + Duration::from_secs(after));
+    for n in 0..ENDED_LINES {
+        assert_eq!(says(0).as_deref(), Some("a web page's process ended: crashed, code 11"), "{n}");
+    }
+    assert!(says(1).unwrap().starts_with("more web pages' processes ended"));
+    assert_eq!((says(2), says(59)), (None, None));
+    assert!(says(60).unwrap().ends_with("crashed, code 11"), "a new minute");
 }
