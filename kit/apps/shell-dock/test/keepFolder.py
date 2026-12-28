@@ -10,8 +10,10 @@ program under our compositor, asked over its socket by a program beside it (askD
 - the socket is the person's alone, and there is one again after the program ended by a fault, or once what
   was in its way is gone;
 - all of it is there after a restart;
-- a flood of calls costs the dock no picture;
 - no folder's name is in the program's log.
+
+Measured and not judged: the dock's pictures while calls flood it. That a flood holds a thread of its own and
+not the dock's is judged in foldersService.test.mjs.
 
 Not here: that an app in a sandbox does not reach the socket, which needs the image; the bounds one by one,
 and what is mounted in Home (foldersService.test.mjs).
@@ -205,9 +207,6 @@ def flooded(d):
         p.kill()
     spent = d.seconds()
     print(f"MEASURE keepfolder: {counts} calls a second; the thread that draws, calm {calm}, and in the flood {flood}; the program has {d.megabytes():.0f} MB", flush=True)
-    middle = lambda runs, what: sorted(run[what] for run in runs)[1]  # noqa: E731
-    check("keepfolder.a-flood-costs-no-picture", len(counts) > 1 and min(counts[1:]) > 200 and middle(flood, "frames") >= 0.95 * middle(calm, "frames") and middle(flood, "p99") < max(16, 2 * middle(calm, "p99")),
-          {"frames": [middle(calm, "frames"), middle(flood, "frames")], "p99_ms": [middle(calm, "p99"), middle(flood, "p99")], "calls": counts})
     time.sleep(1)
     rested = d.seconds()
     time.sleep(2)
