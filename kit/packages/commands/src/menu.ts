@@ -44,6 +44,12 @@ export type ResolvedMenuItem =
   | { readonly kind: "submenu"; readonly value: string; readonly title: Text; readonly items: readonly ResolvedMenuItem[] }
   | { readonly kind: "separator" };
 
+/** An item of a menu bar as its window publishes it: with its number (CommandRegistry.runMenuItem). */
+export type PublishedMenuItem = { readonly number: number } & (
+  | Exclude<ResolvedMenuItem, { readonly kind: "submenu" }>
+  | { readonly kind: "submenu"; readonly value: string; readonly title: Text; readonly items: readonly PublishedMenuItem[] }
+);
+
 //
 // Constants.
 //
@@ -71,6 +77,11 @@ export function submenu(title: Text, items: readonly MenuItem[]): MenuItem {
 }
 
 export const separator: MenuItem = { kind: "separator" };
+
+/** Every item of a tree, each before what is in it. */
+export function inOrder(items: readonly MenuItem[]): readonly MenuItem[] {
+  return items.flatMap(it => (it.kind === "submenu" ? [it, ...inOrder(it.items)] : [it]));
+}
 
 /** The platform's item for a role, standing in where nothing handles its command. */
 export function role(r: MenuRole): MenuItem {

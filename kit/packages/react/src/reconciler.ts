@@ -1090,6 +1090,23 @@ export function addNavigateListener(hear: (to: NavigateTo) => void, surface?: Su
   };
 }
 
+interface MenuItemListener {
+  readonly hear: (number: number) => void;
+  readonly surface: Surface | undefined;
+}
+const menuItemListeners = new Set<MenuItemListener>();
+
+/** Listen to the items of the menu bar that are run from outside the app, each by the number that it
+ *  was published with; returns the function that stops listening. `surface`: as `addKeyListener`'s, the
+ *  one whose menus they are. `CommandWindow` hears them (@rouge-kit/commands). */
+export function addMenuItemListener(hear: (number: number) => void, surface?: Surface): () => void {
+  const listener = { hear, surface };
+  menuItemListeners.add(listener);
+  return () => {
+    menuItemListeners.delete(listener);
+  };
+}
+
 /** What a window tells of itself. */
 export interface WindowSignal {
   /** Its first frame with content is on the screen, or it has the keyboard, or has it no more. */
@@ -1322,7 +1339,7 @@ function handle(m: any, traced = false) {
   // that must not reach it (scrolling) to none.
   // A field's edit carries its text's length, so a measurement can tell which key it was (T293).
   if (tracing && traced) log(JSON.stringify({ event: "trace-in", t: m.t, id: m.id, at: wall(), ...(m.t === "input" ? { n: String(m.v ?? "").length } : {}) }));
-  if (m.t === "key" || m.t === "navigate") {
+  if (m.t === "key" || m.t === "navigate" || m.t === "menuitem") {
     // Of a window that the app has taken away, and that is still on the screen for the next one's first
     // frame: no one's.
     if (m.root !== undefined && !surfaceOf(m.root)) return;
@@ -1333,9 +1350,12 @@ function handle(m: any, traced = false) {
       if (m.t === "key") {
         const e: KeyPress = { key: m.key, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, ctrl: !!m.ctrl, repeat: !!m.repeat };
         hearKey(e, surfaceOf(m.root));
-      } else {
+      } else if (m.t === "navigate") {
         const surface = surfaceOf(m.root);
         for (const l of [...navigateListeners]) if (isFor(l.surface, surface)) l.hear(m.to);
+      } else {
+        const surface = surfaceOf(m.root);
+        for (const l of [...menuItemListeners]) if (isFor(l.surface, surface)) l.hear(m.number);
       }
       if (timingInputs()) tracer().event = { t: m.t, at, handlerEnd: wall() };
     } catch (e) {

@@ -432,8 +432,17 @@ nothing and reports a `missing-input` error, which the inspect report lists.
 The registry publishes a document to the core in the same batch as the commit that changed it
 (`native.publishCommands`, the `cm` operation). It holds the menus as drawn, with each item's
 state. That document is what the shell's menu bar will read (D80), and what a window without a
-global bar draws in the window. The shell runs an item by its value; the request for that
-is the next step of D80 and is not built (the desktop prototype calls the registry directly).
+global bar draws in the window.
+
+**Each menu, submenu, separator and item has a number** in that document. It keeps it while its window is
+there, whatever its title, its state or the language, and no number is given twice while the app runs. So a
+press on a menu read long ago runs the same item or nothing.
+
+The core runs an item by its number, with the `menuitem` event ([protocol.md](protocol.md)). `CommandWindow`
+hears it and the registry runs the item as its key would (`runMenuItem`): from outside any scope, and nothing
+where it is disabled, behind a dialog or gone. What the desktop's bar will send it by is not built yet
+([the plan](proposals/app-commands-on-the-desktop.md)); the inspect interface's `menuitem` request sends it now, and
+the desktop prototype calls the registry directly.
 
 ## What the inspect interface reports
 
@@ -448,7 +457,7 @@ windows that of the one named with `"surface"`, or else of the one used last:
     { "id": "file.newFolder", "title": "New Folder", "shortcuts": ["Shift+Mod+N"],
       "isEnabled": true, "isClaimed": true, "handlers": 1, "hasConflict": false }
   ],
-  "menus": [ { "title": "File", "items": [ … resolved items … ] } ],
+  "menus": [ { "number": 1, "title": "File", "items": [ { "number": 2, … a resolved item … } ] } ],
   "errors": [ { "kind": "conflict", "id": "edit.copy", "message": "…" } ]
 }
 ```
