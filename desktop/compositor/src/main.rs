@@ -93,6 +93,7 @@ mod shortcut_key;
 mod socket_file;
 mod state;
 mod swipe;
+mod text_input;
 mod test_hooks;
 mod toolkit;
 mod touchpad;
@@ -684,6 +685,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
                 state.restore_turn();
                 state.sessions_follow();
                 state.behind_look();
+                state.text_follow();
                 let _ = state.dh.flush_clients();
             })
             .map_err(|e| e.to_string())
