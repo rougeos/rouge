@@ -14,6 +14,7 @@ partitions for write.
 | Bluetooth (`hci_bcm4377`) | `brcm/brcmbt<chip><step>-apple,<board>[-<vendor>].{bin,ptb}` | `0644` |
 | Touch ID (`apple-sep`) | `apple/mesacal-<board>.bin` (or `apple/mesa_calibration.bin`), optional `apple/msrk-<board>.bin` | `0600` |
 | Camera ISP tuning (`apple-isp`) | `apple/isp_<id>_<rev>XX.dat` (staged by `rouge-apple-fwextract-isp.service`) | `0644` |
+| Ambient light sensor calibration | `apple/aop-als-cal.bin` (machine-area staged via `--stage-als-cal` after `rouge-machine-area.service`) | `0644` |
 | Apple Video Decoder (`apple-avd`) | Excluded from runtime allowlist; uses open-source firmware in sealed `/usr/lib/firmware/apple/` | sealed |
 
 ## Trust Boundary
@@ -62,7 +63,7 @@ choosing under an allowed name; the hashes catch accidents, not an attacker.
 4. **Run-level resource budgets**: A single shared `RunBudget` bounds total
    B-tree node visits (`8192`), total media bytes read (`64 MiB`), total
    inflated payload bytes (`32 MiB`, checked before decompression), total
-   staged files (`64`), and block cache memory (`16 MiB`) across the entire
+   staged files (`64`), and block cache memory (`4 MiB`) across the entire
    run. Only the single newest snapshot (highest XID) is inspected per volume,
    and B-tree cycle/depth bounds are enforced on every tree walk.
 5. **Strict allowlist, ASCII-only names, and anti-shadowing**: Input filenames
@@ -71,7 +72,13 @@ choosing under an allowed name; the hashes catch accidents, not an attacker.
    must match a compiled allowlist regex and must not exist (raw, `.zst`,
    `.xz`, or symlink) in any of the kernel's four sealed firmware search
    directories under `/usr/lib/firmware` (`<dir>`, `<dir>/updates`,
-   `<dir>/<release>`, `<dir>/updates/<release>`).
+   `<dir>/<release>`, `<dir>/updates/<release>`). `apple/aop-als-cal.bin` is
+   deliberately excluded from `ALLOWED_RELPATH_PATTERNS` so untrusted NVMe APFS
+   extraction can never stage it; it can only be staged by `--stage-als-cal`
+   from the per-service machine area
+   (`/var/lib/rouge/area/services/rouge-apple-fwextract/aop-als-cal.bin`) after
+   `rouge-machine-area.service`, bounded to 1–65536 bytes, rejecting symlink
+   parents/leaves, non-regular files, and sealed-firmware shadows.
 6. **Fail-closed locked atomic publish**: Non-dry-run staging acquires an
    exclusive non-blocking `flock` on `/run/rouge-apple-firmware/.fwextract.lock`,
    validates the manifest path, removes stale temporary dot-entries, and wipes
@@ -100,29 +107,38 @@ choosing under an allowed name; the hashes catch accidents, not an attacker.
   read-only `0440` group access strictly to internal `nvme-apple` GPT Apple
   ISC/APFS partitions (never whole disks, external drives, or Rouge's own
   partitions while their GPT partition type is untouched) and writes only under
-  `/run/rouge-apple-firmware`. `rouge-apple-wireless-load.service` holds only
-  `CAP_SYS_MODULE` to invoke `/usr/bin/modprobe` for `brcmfmac` and
-  `hci_bcm4377`, with no device access and no disk parsing.
+  `/run/rouge-apple-firmware`. In `--stage-als-cal` mode (run after
+  `rouge-machine-area.service`), it performs no block-device access or APFS
+  parsing; it reads only its own machine-area file
+  (`/var/lib/rouge/area/services/rouge-apple-fwextract/aop-als-cal.bin`) and
+  stages `apple/aop-als-cal.bin` (`0644`) with its own manifest
+  (`/run/rouge-apple-firmware/manifest-als.json`) under `.fwextract.lock`
+  without disturbing other subsystems' staged files.
+  `rouge-apple-wireless-load.service` holds only `CAP_SYS_MODULE` to invoke
+  `/usr/bin/modprobe` for `brcmfmac` and `hci_bcm4377`, with no device access
+  and no disk parsing.
 - **What it reads that an attacker with disk access controls**: Internal NVMe
   APFS container metadata, B-trees, compressed streams, and DER/IMG4 records
-  (all treated as untrusted input).
+  (all treated as untrusted input); in `--stage-als-cal` mode, only the
+  per-service machine-area file `aop-als-cal.bin` (bounded to 64 KiB, regular
+  file only, `O_NOFOLLOW` on parent and leaf).
 - **What it does when it cannot tell**: Fails closed with a non-zero exit code
   and a single-line error on stderr, cleans up any temporary staging directory,
   wipes any stale `/run/rouge-apple-firmware/firmware` and `manifest.json`, and
   prevents `rouge-apple-wireless-load.service` from loading wireless drivers.
-- **Known resource-bound worst cases (tracked in `T473`)**:
-  - Linear internal B-tree node separator unpacking (`_iter_fext_extents` and
-    `iter_obj_records`) can execute high Python iteration counts on adversarial
-    64 KiB high-fanout nodes within the node-visit budget, potentially hitting
-    `TimeoutStartSec=30s`.
-  - Peak memory under adversarial caching and resource-fork decompression within
-    `RunBudget` can exceed the unit's `MemoryMax=128M` limit and trigger OOM
-    (`SIGKILL`).
-  - Both are accepted non-blocking DoS worst cases for boot extraction: because
+  In `--stage-als-cal` mode, an absent source file cleans any stale
+  `manifest-als.json` and exits `0` (`skipped`) so boots before one-time
+  capture succeed; any validation or write error cleans up temporary files and
+  any stale `manifest-als.json` and exits non-zero without touching other
+  subsystems' firmware files.
+- **Resource bounds (`T473`, resolved)**:
+  - Internal B-tree node lookups (`_iter_fext_extents` and `iter_obj_records`)
+    binary-search separator keys in `O(log N)` per node, and the shared block
+    cache is capped at `4 MiB` so worst-case high-fanout and resource-fork
+    inputs stay well inside `TimeoutStartSec=30s` and `MemoryMax=128M`. Because
     pre-existing output and `manifest.json` are cleared under `.fwextract.lock`
-    before parsing begins, timeout or OOM leaves nothing published and prevents
-    `rouge-apple-wireless-load.service` from running. Binary-searching internal
-    nodes and sharing/trimming peak memory are tracked in `T473`.
+    before parsing begins, any timeout or OOM still fails closed with nothing
+    published.
 
 ## Boot Integration
 
@@ -171,4 +187,7 @@ python3 -IB rouge-apple-fwextract.py --dry-run
 
 # Stage fresh into /run/rouge-apple-firmware/firmware
 python3 -IB rouge-apple-fwextract.py --output-dir /run/rouge-apple-firmware/firmware
+
+# Stage per-machine ALS calibration from machine area (clean skip if absent)
+python3 -IB rouge-apple-fwextract.py --stage-als-cal
 ```

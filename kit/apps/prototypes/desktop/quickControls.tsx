@@ -30,8 +30,8 @@ import {
   headphones, keyboard, leaf, monitor, moon, mouse, plane, speaker, sunDim, sunset, volume2, wifi as wifiIcon, wifiHigh, wifiLow,
 } from "@rouge-kit/icons";
 import { Column, Icon, Menu, Pressable, Row, type MenuEntry } from "@rouge-kit/components";
-import { LevelBar } from "./levelBar.tsx";
-import { QuickTile, type QuickTileState } from "./quickTile.tsx";
+import { LevelBar } from "@rouge-kit/shell-controls/levelBar";
+import { QuickTile, type QuickTileState } from "@rouge-kit/shell-controls/quickTile";
 import { strings } from "./strings.ts";
 
 //

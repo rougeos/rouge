@@ -12,19 +12,24 @@ import { t } from "@rouge-kit/intl";
 export type PreviewTarget =
   /** The focused canvas: these entries, run from the branch's worktree on this machine. */
   | { readonly kind: "canvas"; readonly branch: string; readonly entries: readonly string[] }
-  /** A web page, opened in the default browser; its address is kept off the task file. */
+  /** The website at this route, run from the branch's worktree on this machine. */
+  | { readonly kind: "web"; readonly branch: string; readonly route: string }
+  /** A web page, opened in the preview window as a website is, or in the default browser
+   *  (opensInBrowser); its address, or the project on this machine that serves it, is kept off
+   *  the task file. */
   | { readonly kind: "page"; readonly name: string };
 
-/** What a preview is doing on this machine. A canvas preview: closed, its native module being
- *  built (with the time it started and how long it should take), starting, open, or failed and
- *  why. A page: ready to open (its host), or its address missing here. */
+/** What a preview is doing on this machine: closed, being built (with the time it started and
+ *  how long it should take), starting, open, or failed and why. A closed page is `ready`, with
+ *  its host (none when a project on this machine serves it), and one with no target here is
+ *  `missing`. */
 export type PreviewStatus =
   | { readonly state: "closed" }
   | { readonly state: "building"; readonly since: number; readonly estimate: number }
   | { readonly state: "starting"; readonly since: number }
   | { readonly state: "open" }
   | { readonly state: "failed"; readonly reason: string }
-  | { readonly state: "ready"; readonly host: string }
+  | { readonly state: "ready"; readonly host: string | undefined }
   | { readonly state: "missing" };
 
 /** What the app's root gives the preview's controller: the status of a task's preview, and the
@@ -35,7 +40,10 @@ export interface Previewer {
 }
 
 const CANVAS = /^canvas ([A-Za-z0-9][A-Za-z0-9._/-]*): (\S.*)$/;
+const WEB = /^web ([A-Za-z0-9][A-Za-z0-9._/-]*): (\/[A-Za-z0-9._~/-]*)$/;
 const PAGE = /^page (\S.*)$/;
+
+const isBranchName = (branch: string): boolean => !(branch.includes("..") || branch.includes("//") || /(\.lock|\/|\.)$/.test(branch));
 
 /** The task's `preview` field as a target, by tools/task's rules; none when it is absent or does
  *  not follow them (validate reports it). */
@@ -44,10 +52,16 @@ export function parsePreview(value: string | null | undefined): PreviewTarget | 
   if (c) {
     const branch = c[1]!;
     const entries = c[2]!.split(";").map((e) => e.trim());
-    if (branch.includes("..") || branch.includes("//") || /(\.lock|\/|\.)$/.test(branch) || entries.some((e) => !e)) {
+    if (!isBranchName(branch) || entries.some((e) => !e)) {
       return undefined;
     }
     return { kind: "canvas", branch, entries };
+  }
+  const w = WEB.exec(value ?? "");
+  if (w) {
+    const branch = w[1]!;
+    const route = w[2]!;
+    return isBranchName(branch) && !route.includes("..") && !route.includes("//") ? { kind: "web", branch, route } : undefined;
   }
   const p = PAGE.exec(value ?? "");
   return p ? { kind: "page", name: p[1]!.trim() } : undefined;
@@ -65,6 +79,10 @@ export function checkedPage(url: unknown): URL | undefined {
     return undefined;
   }
 }
+
+/** A private page on claude.ai opens only for who is signed in there, which the default browser
+ *  is and the preview window, with a profile of its own for each task, is not. */
+const opensInBrowser = (url: URL): boolean => url.hostname === "claude.ai";
 
 function readJson(path: string): Record<string, unknown> | undefined {
   try {
@@ -112,54 +130,78 @@ function isRunning(pid: unknown, since: unknown): boolean {
 }
 
 /** The previews of the checkout at `root` (the main checkout: the folder that holds tasks/ and
- *  build/). A canvas preview is kit/apps/canvas/dev/preview-mac --task ID, which writes its state to
- *  build/preview/<ID>/status.json; a page is `open` with its address from
- *  build/preview/targets.json. */
+ *  build/). A canvas preview is kit/apps/canvas/dev/preview-mac --task ID, a web one and a page
+ *  web/dev/preview-mac --task ID; each writes its state to build/preview/<ID>/status.json. A
+ *  page's target is its entry in build/preview/targets.json: a `devServer` (a project on this
+ *  machine, which the script runs) or else a `url`. */
 export function previewerFor(root: string): Previewer {
-  const pageUrl = (tid: string): URL | undefined => {
+  // None when this machine has nothing to open for the page. What a `devServer` holds is the
+  // script's to check: it says what is wrong with it as the preview's failure.
+  const pageTarget = (tid: string): { readonly host: string | undefined; readonly browserUrl: string | undefined } | undefined => {
     const all = readJson(join(root, "build", "preview", "targets.json"));
-    const target = all?.[tid];
-    return checkedPage(target && typeof target === "object" ? (target as Record<string, unknown>).url : undefined);
+    const entry = all?.[tid];
+    if (!entry || typeof entry !== "object") {
+      return undefined;
+    }
+    const { url, devServer } = entry as Record<string, unknown>;
+    if (devServer !== undefined) {
+      return { host: undefined, browserUrl: undefined };
+    }
+    const checked = checkedPage(url);
+    return checked && { host: checked.hostname, browserUrl: opensInBrowser(checked) ? checked.href : undefined };
+  };
+  // The state the script wrote for this branch ("@page" for a page); closed when it wrote none,
+  // or when the process it names is gone.
+  const statusOf = (tid: string, branch: string): PreviewStatus => {
+    const s = readJson(join(root, "build", "preview", tid, "status.json"));
+    if (!s || s.branch !== branch) {
+      return { state: "closed" };
+    }
+    const since = typeof s.since === "number" ? s.since : 0;
+    switch (s.state) {
+      case "failed":
+        return { state: "failed", reason: typeof s.reason === "string" ? s.reason : "" };
+      case "building":
+        return isRunning(s.pid, s.since) ? { state: "building", since, estimate: typeof s.estimate === "number" ? s.estimate : 0 } : { state: "closed" };
+      case "starting":
+        return isRunning(s.pid, s.since) ? { state: "starting", since } : { state: "closed" };
+      case "open":
+        return isRunning(s.pid, s.since) ? { state: "open" } : { state: "closed" };
+      default:
+        return { state: "closed" };
+    }
   };
   return {
     status: (tid, target) => {
-      if (target.kind === "page") {
-        const url = pageUrl(tid);
-        return url ? { state: "ready", host: url.hostname } : { state: "missing" };
+      if (target.kind !== "page") {
+        return statusOf(tid, target.branch);
       }
-      const s = readJson(join(root, "build", "preview", tid, "status.json"));
-      if (!s || s.branch !== target.branch) {
-        return { state: "closed" };
+      const page = pageTarget(tid);
+      if (!page) {
+        return { state: "missing" };
       }
-      const since = typeof s.since === "number" ? s.since : 0;
-      switch (s.state) {
-        case "failed":
-          return { state: "failed", reason: typeof s.reason === "string" ? s.reason : "" };
-        case "building":
-          return isRunning(s.pid, s.since) ? { state: "building", since, estimate: typeof s.estimate === "number" ? s.estimate : 0 } : { state: "closed" };
-        case "starting":
-          return isRunning(s.pid, s.since) ? { state: "starting", since } : { state: "closed" };
-        case "open":
-          return isRunning(s.pid, s.since) ? { state: "open" } : { state: "closed" };
-        default:
-          return { state: "closed" };
-      }
+      // The browser's page has no window of ours, so no state.
+      const status: PreviewStatus = page.browserUrl === undefined ? statusOf(tid, "@page") : { state: "closed" };
+      return status.state === "closed" ? { state: "ready", host: page.host } : status;
     },
     open: (tid, target) => new Promise((done, fail) => {
       if (!/^T\d+$/.test(tid)) {
         return fail(new Error(t.string`not a task id: ${tid}`));
       }
       if (target.kind === "page") {
-        const url = pageUrl(tid);
-        if (!url) {
+        const page = pageTarget(tid);
+        if (!page) {
           return fail(new Error(t.string`the page's address is not on this machine`));
         }
-        execFile("open", [url.href], { timeout: 20_000 }, (err) => (err ? fail(new Error(err.message)) : done()));
-        return;
+        if (page.browserUrl !== undefined) {
+          execFile("open", [page.browserUrl], { timeout: 20_000 }, (err) => (err ? fail(new Error(err.message)) : done()));
+          return;
+        }
       }
-      // The script runs on its own: it builds what the branch needs, opens the window or brings
+      // The script runs on its own: it builds what the preview needs, opens the window or brings
       // it forward, and writes its state where `status` reads it. The window outlives a press.
-      const child = spawn(join(root, "kit", "apps", "canvas", "dev", "preview-mac"), ["--task", tid],
+      const program = target.kind === "canvas" ? join(root, "kit", "apps", "canvas", "dev", "preview-mac") : join(root, "web", "dev", "preview-mac");
+      const child = spawn(program, ["--task", tid],
         { cwd: root, detached: true, stdio: "ignore" });
       child.once("error", (e) => fail(e));
       child.once("spawn", () => {

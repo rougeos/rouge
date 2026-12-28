@@ -1,0 +1,316 @@
+#!/usr/bin/env python3
+"""A web view whose engine is a program of its own (docs/web-view.md), with the stand-in engine
+(crates/web/src/bin/kit-web-stand-in.rs) in test/app/webView.tsx. The stand-in's title is its pid and the
+number of steps it took, and its page is black.
+
+- `loads`, `draws`, `input`, `tab`: a page is shown, hears the pointer and the keys, and hands the
+  keyboard on;
+- `killed`: the page says that it stopped, nothing else in the window changed, Tab reaches Reload, and
+  Reload brings the page back in a new engine;
+- `silent`: an engine that is held is said to not answer after 5 s, the app goes on meanwhile, and the
+  notice goes when the engine does;
+- `flood`: a page that changes its cursor and its title 20,000 times does not hold the app up;
+- `two`: two views have one engine, both say when it is gone, and each comes back by its own Reload;
+- `closed`: a view is closed at once, also while its engine does not answer;
+- `list`: a page that ends with its list open, by itself or with its engine, takes the list along;
+- `gone`: no engine is left when the app quits or is killed;
+- `folder`: two apps have two folders, each in the app's own cache; an app without folders has one for
+  this run, which goes with it, whatever the app writes into its variables later;
+- `none`: without an engine a page has stopped, and the app is there.
+
+    python3 packages/web/test/web_view.py   # Linux, after building test/app/webView.tsx
+
+Exit status: the number of failures."""
+import json, os, shutil, signal, stat, sys, tempfile, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
+from checks import check, failures  # noqa: E402
+from driving import click, key, typed, wait_for  # noqa: E402
+from kitapp import App, find, screenshot  # noqa: E402
+from png import read  # noqa: E402
+from reading import focused, out, walk  # noqa: E402
+
+BUNDLE = os.path.join(HERE, "app", "dist", "webView.mjs")
+ENGINE = os.environ.get("KIT_WEB_ENGINE") or os.path.join(KIT, "target", "release", "kit-web-stand-in")
+OUT = tempfile.mkdtemp(prefix="web-view-", dir=os.path.join(KIT, "tests", "run") if os.path.isdir(os.path.join(KIT, "tests", "run")) else None)
+STOPPED = "This page stopped."
+SILENT = "This page is not answering."
+
+
+def start(n=0, cwd=None, **env):
+    # The painter as shipped: the checks' own, on the processor alone, draws no surface, and the window ends.
+    a = App(bundle=BUNDLE, size="760x520", n=n, painter="shipped", cwd=cwd, env=dict({"KIT_WEB_ENGINE": ENGINE, "KIT_WEB_DATA": None}, **env))
+    a.wait_first_frame()
+    a.wait_sockets()
+    return a
+
+
+def within(seconds, pred):
+    """`pred()` once it holds, and how long that took; its last value when the time is over."""
+    begun = time.time()
+    while not (v := pred()) and time.time() - begun < seconds:
+        time.sleep(0.02)
+    return v, round(time.time() - begun, 2)
+
+
+def title(a, name="title"):
+    """The engine's pid and its steps, or None while there are none."""
+    said = (out(a, name) or "").split(" ")
+    return (int(said[0]), int(said[1])) if len(said) == 2 and all(w.isdigit() for w in said) else None
+
+
+def loaded(a, name="title", but=None):
+    """The title of a page that is there, of another engine than `but`."""
+    is_new = lambda: (t := title(a, name)) and t[0] != but and t
+    return within(10, is_new)[0]
+
+
+def notice(a, id="page"):
+    n = find(a.tree(), f"{id}-notice")
+    return " ".join(x["label"] for x in walk(n) if x.get("label") in (STOPPED, SILENT)) if n else None
+
+
+def is_there(pid):
+    try:
+        with open(f"/proc/{pid}/stat") as f:
+            return f.read().rsplit(")", 1)[1].split()[0] != "Z"
+    except (FileNotFoundError, ProcessLookupError):
+        return False
+
+
+def is_gone_within(pid, seconds=5):
+    return within(seconds, lambda: not is_there(pid))
+
+
+def own(a):
+    """What the app has beside the page."""
+    return out(a, "count"), out(a, "field")
+
+
+def counts(a):
+    """How long the app takes to do what a press asks, in seconds."""
+    before = int(out(a, "count"))
+    a.inspect.act("count")
+    is_done, took = within(10, lambda: int(out(a, "count")) == before + 1)
+    return took if is_done else None
+
+
+def middle(a, id="page"):
+    a.inspect.idle(5)
+    path = os.path.join(OUT, "window.png")
+    screenshot(a, path)
+    x, y, w, h = find(a.tree(), id)["bounds"]
+    return tuple(read(path)[2][round(y + h / 2)][round(x + w / 2)][:3])
+
+
+def is_page(color):
+    # Black, with the steps as its blue.
+    return color[0] == color[1] == 0 and color[2] < 32
+
+
+def is_list(color):
+    return tuple(color) == (0, 0, 200)
+
+
+def shows(a):
+    pid = loaded(a)
+    check("web.loads", bool(pid) and pid[1] == 0 and (out(a, "address"), out(a, "loading")) == ("stand-in:", "no") and notice(a) is None,
+          (pid, out(a, "address"), out(a, "loading"), notice(a)))
+    color = middle(a)
+    check("web.draws", is_page(color), color)
+    click(a, "page")
+    pressed = wait_for(lambda: (t := title(a)) and t[1] == 1)
+    typed("x")
+    check("web.input", pressed and wait_for(lambda: title(a)[1] == 2) and focused(a) == ["page"], (title(a), focused(a)))
+    key("Tab")
+    check("web.tab", wait_for(lambda: focused(a) == ["after"]), focused(a))
+
+
+def killed(a):
+    click(a, "field")
+    typed("abc")
+    counts(a)
+    click(a, "page")
+    pid = title(a)[0]
+    before = own(a), out(a, "address"), out(a, "title")
+    os.kill(pid, signal.SIGKILL)
+    said = within(5, lambda: notice(a) == STOPPED)
+    after = own(a), out(a, "address"), out(a, "title")
+    check("web.killed.says-so", said[0], (notice(a), said[1]))
+    check("web.killed.nothing-else-changed", before == after and before[0] == ("1", "abc") and counts(a) is not None, (before, after))
+    key("Tab")
+    reached = focused(a)
+    check("web.killed.tab-reaches-reload", reached == ["page-notice-reload"], reached)
+    key("space")
+    new = loaded(a, but=pid)
+    check("web.killed.reload", bool(new) and wait_for(lambda: notice(a) is None) and is_page(middle(a)), (pid, new, notice(a)))
+    # A new page counts from the start.
+    click(a, "page")
+    check("web.killed.input-again", new and wait_for(lambda: (t := title(a)) and t[1] == new[1] + 1), title(a))
+
+
+def silent(a):
+    pid = title(a)[0]
+    os.kill(pid, signal.SIGSTOP)
+    try:
+        click(a, "page")
+        begun = time.time()
+        times = [counts(a) for _ in range(5)]
+        check("web.silent.the-app-goes-on", all(t is not None and t < 1 for t in times), times)
+        said = within(10, lambda: notice(a) == SILENT)
+        took = round(time.time() - begun, 2)
+        check("web.silent.says-so", said[0] and 4 < took < 8, (notice(a), took))
+        times = [counts(a) for _ in range(5)]
+        check("web.silent.the-app-still-goes-on", all(t is not None and t < 1 for t in times), times)
+    finally:
+        os.kill(pid, signal.SIGCONT)
+    back = within(5, lambda: notice(a) is None)
+    check("web.silent.comes-back-by-itself", back[0] and title(a)[0] == pid, (back, title(a), pid))
+
+
+def flood(a):
+    calm = [counts(a) for _ in range(10)]
+    a.inspect.act("flood")
+    times, ended = [], False
+    begun = time.time()
+    # Ten presses at least: the page may have said all of it before the second.
+    while (len(times) < 10 or not ended) and time.time() - begun < 30:
+        times.append(counts(a))
+        ended = (out(a, "title") or "").endswith(" 19999")
+    ok = ended and None not in times and max(times) < 1
+    check("web.flood", ok, {"calm": max(calm), "flood": times[:20], "slowest": max(99 if t is None else t for t in times), "ended": ended, "s": round(time.time() - begun, 2)})
+
+
+def two(a):
+    a.inspect.act("other")
+    second = loaded(a, "other")
+    first = title(a)
+    check("web.two.one-engine", bool(second) and second[0] == first[0], (first, second))
+    os.kill(first[0], signal.SIGKILL)
+    both = within(5, lambda: notice(a) == notice(a, "second") == STOPPED)
+    check("web.two.both-say-so", both[0], (notice(a), notice(a, "second")))
+    a.inspect.act("page-notice-reload")
+    new = loaded(a, but=first[0])
+    check("web.two.each-by-its-own", bool(new) and wait_for(lambda: notice(a) is None) and notice(a, "second") == STOPPED, (new, notice(a), notice(a, "second")))
+    a.inspect.act("second-notice-reload")
+    again = loaded(a, "other", but=first[0])
+    check("web.two.in-one-again", bool(again) and again[0] == new[0], (new, again))
+
+
+def closed(a):
+    pid = title(a)[0]
+    os.kill(pid, signal.SIGSTOP)
+    try:
+        a.inspect.act("other")
+        is_away, took = within(5, lambda: find(a.tree(), "second") is None)
+        check("web.closed.at-once", is_away and took < 1 and find(a.tree(), "page") is not None, took)
+    finally:
+        os.kill(pid, signal.SIGCONT)
+
+
+def lists():
+    a = start(5, WEB_START="stand-in:lists,crashes")
+    for how in ("crashed", "killed"):
+        pid = loaded(a)[0]
+        click(a, "page")
+        check(f"web.list.{how}.is-shown", wait_for(lambda: is_list(middle(a))), middle(a))
+        os.kill(pid, signal.SIGKILL) if how == "killed" else key("x")
+        stopped = within(5, lambda: notice(a) == STOPPED)
+        a.inspect.act("page-notice-reload")
+        new = loaded(a, but=pid) if how == "killed" else within(10, lambda: notice(a) is None and out(a, "loading") == "no")[0]
+        check(f"web.list.{how}", stopped[0] and bool(new) and wait_for(lambda: notice(a) is None) and is_page(middle(a)), (stopped, new, notice(a), middle(a)))
+    a.stop()
+
+
+def gone(a, how):
+    pid = loaded(a)[0]
+    begun = time.time()
+    if how == "quits":
+        a.inspect.act("quit")
+        is_away = within(5, lambda: a.p.poll() is not None)
+    else:
+        os.kill(pid, signal.SIGSTOP) if how == "quits-while-silent" else None
+        a.p.kill() if how == "killed" else a.inspect.act("quit")
+        is_away = within(5, lambda: a.p.poll() is not None)
+        os.kill(pid, signal.SIGCONT) if how == "quits-while-silent" and is_there(pid) else None
+    check(f"web.gone.{how}.the-app", is_away[0], is_away)
+    left = is_gone_within(pid)
+    check(f"web.gone.{how}", left[0], (left, round(time.time() - begun, 2)))
+    a.stop()
+
+
+def folder():
+    root = os.path.join(OUT, "apps")
+
+    def its(id, n):
+        """The folder of an app's engine, as the engine says it; the app is left running."""
+        # Its JavaScript on the thread where the variables that it writes are the program's own; a worker has a copy.
+        own, env = None, {"KIT_THREAD": "interface"}
+        if id:
+            own = os.path.join(root, id)
+            env = {"XDG_DATA_HOME": os.path.join(own, "data"), "XDG_CACHE_HOME": os.path.join(own, "cache")}
+            for path in env.values():
+                os.makedirs(path)
+            # Which app it is, is said by the package that it is started in.
+            with open(os.path.join(own, "package.json"), "w") as f:
+                json.dump({"kit": {"id": id}}, f)
+        a = start(n, own, WEB_START="stand-in:folder", **env)
+        within(10, lambda: "/" in (out(a, "title") or ""))
+        pid, _, path = (out(a, "title") or "0 ").partition(" ")
+        return a, int(pid), path
+
+    mode = lambda path: stat.S_IMODE(os.stat(path).st_mode) if os.path.isdir(path) else None
+    apps = [its("org.example.Notes", 1), its("org.example.Photos", 2), its(None, 3)]
+    paths = [path for _, _, path in apps]
+    want = [os.path.join(root, id, "cache", "web") for id in ("org.example.Notes", "org.example.Photos")]
+    check("web.folder.two-apps-two-folders", paths[:2] == want and [mode(p) for p in paths] == [0o700] * 3, (paths, [mode(p) for p in paths]))
+    check("web.folder.none-of-its-own", paths[2] not in want and os.path.basename(paths[2]).startswith("kit-web-"), paths[2])
+    # The next engine of the last one, after it wrote another place into its variables.
+    a, pid, first = apps[2]
+    a.inspect.act("variable")
+    os.kill(pid, signal.SIGKILL)
+    within(5, lambda: notice(a) == STOPPED)
+    a.inspect.act("page-notice-reload")
+    is_new = lambda: (t := (out(a, "title") or "").partition(" "))[0].isdigit() and int(t[0]) != pid and "/" in t[2] and t
+    again = within(10, is_new)[0] or ("0", "", "")
+    apps[2], paths[2] = (a, int(again[0]), again[2]), again[2]
+    check("web.folder.is-where-it-was-at-first", os.path.basename(again[2]).startswith("kit-web-") and again[2] != first, (first, again[2]))
+    for a, _, _ in apps:
+        a.stop()
+    ended = [is_gone_within(pid)[0] for _, pid, _ in apps]
+    there = [os.path.isdir(p) for p in paths]
+    check("web.folder.one-of-this-run-goes-with-it", all(ended) and there == [True, True, False], (ended, there))
+
+
+def none():
+    a = start(4, KIT_WEB_ENGINE=os.path.join(OUT, "no-engine"))
+    said = within(10, lambda: notice(a) == STOPPED)
+    check("web.none", said[0] and counts(a) is not None, (notice(a), said[1]))
+    a.stop()
+
+
+def main():
+    if not os.access(ENGINE, os.X_OK):
+        check("web.engine", False, f"no stand-in engine at {ENGINE}: cargo build --release -p kit-web --bin kit-web-stand-in")
+        return
+    a = start()
+    shows(a)
+    killed(a)
+    silent(a)
+    two(a)
+    closed(a)
+    lists()
+    flood(a)
+    gone(a, "quits")
+    for how in ("killed", "quits-while-silent"):
+        gone(start(), how)
+    folder()
+    none()
+    shutil.rmtree(OUT)
+
+
+main()
+print(f"web view: {len(failures)} failed", flush=True)
+sys.exit(len(failures))

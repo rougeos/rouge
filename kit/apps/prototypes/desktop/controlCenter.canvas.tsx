@@ -8,7 +8,7 @@ import { tiwi } from "@rouge-kit/style";
 import { wifi } from "@rouge-kit/icons";
 import { Column, Preview, Row, type MenuEntry } from "@rouge-kit/components";
 import { QuickControls, type QuickDetailKind } from "./quickControls.tsx";
-import { QuickTile, type QuickTileState } from "./quickTile.tsx";
+import { QuickTile, type QuickTileState } from "@rouge-kit/shell-controls/quickTile";
 
 //
 // Constants.
@@ -74,7 +74,7 @@ const Notes = tiwi(Column)`
 const Note = tiwi.text`
   w-[392px]
   text-xs
-  text-tertiary
+  text-secondary
   whitespace-normal
 `;
 

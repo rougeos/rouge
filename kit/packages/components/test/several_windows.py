@@ -10,6 +10,8 @@ Two windows, `a` the app's first and `b` opened after it:
   it was. `.minimum`: each has its own smallest size.
 - `.keys`: a key goes to the window that has the keyboard, and no other hears it. `.field`: so does
   what is typed into a field. `.press`: a press is of the window under the pointer.
+- `.held-order`: a key pressed in `b` while the answer to a press there is not drawn in it waits for that,
+  though a later change is drawn in `a`.
 - `.commands`: each has the commands it published, and a request that names none is answered with those of
   the window used last.
 - `.menu`: a menu opens in its own window, is of that one to the display server and to the inspect
@@ -18,6 +20,10 @@ Two windows, `a` the app's first and `b` opened after it:
   its own window's.
 - `.resized` (ours): a drag of `b`'s corner is told of `b`, with its size. `.moved`: a drag of its title
   bar moves it and not `a`. `.shape`: each has a radius, and a part that moves it, of its own.
+- `.shown-in` (sway, `presentedIn`): two windows changed in one commit, one wholly under the other: the one
+  on top answers, and the other only once it is seen, whichever of them the tree has first.
+  `.shown-in.unchanged`: with nothing changed it is answered all the same. `.shown-in.closed`: a covered one
+  that closes has not shown it. `.shown-in.given-up`: nor one whose caller gave up, and it draws as before.
 - `.close`: the person's close of `b` is told of `b`, once; `a` stays. `.again`: `b` opened again is a
   new window, at its first size, with its content as new.
 
@@ -93,7 +99,7 @@ What is typed and dragged in one of two windows, with fields and a knob of the s
 
 `several.sway.cost`: what a second and a third window take, in private memory and in time from the
 command to their first frame, and what is kept of a first window that closed. `.sway.come-and-go`: what
-each of 120 windows leaves that opened in the place of the one before, by what the allocator has in use.
+each of 320 windows leaves that opened in the place of the one before, by what the allocator has in use.
 
 Our compositor's half prints UNJUDGED without its binary, except where the run must have one
 (painter.py). Linux, in the shard's sway session:
@@ -101,7 +107,7 @@ Our compositor's half prints UNJUDGED without its binary, except where the run m
     python3 packages/components/test/several_windows.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import json, os, re, signal, subprocess, sys, tempfile, time
+import json, os, re, signal, statistics, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -412,6 +418,42 @@ def input_goes_to_its_window(s, at):
     judge(f"{at}.press", [e["id"] for e in s.events("press")] == ["b"] and labels == ["pressed 0", "pressed 1"], {"labels": labels}, s)
 
 
+def held_order(work, side):
+    """What a person does in `b` waits for `b`'s own changes, also when a later one is drawn in `a`
+    already. `b` is kept from taking what the answer to its press changed (KIT_TEST_HOLD_SHARES, the
+    checks' build), `a` is changed after it, and `z` is pressed in `b`."""
+    held = os.path.join(work, f"{side.name}-held")
+    s = Several(work, side, "held-order", env={"KIT_TEST_HOLD_SHARES": held})
+    at = f"several.{side.name}"
+    try:
+        s.set("a", "b")
+        s.rest("a", "b")
+        if side.name == "ours":
+            side.apart(s)
+            s.rest("a", "b")
+        s.focus("b")
+        open(held, "w").close()
+        s.click("b", "press-b")
+        is_answered = wait_for(lambda: s.events("press") and s.a.inspect.call("busy")["unanswered_events"] == 0, 5, 0.02)
+        s.cmd("tick", id="a")
+        side.key("z")
+        time.sleep(QUIET_S)
+        early = [[e["id"], e["key"]] for e in s.events("key")]
+        # `a` goes on drawing meanwhile: each tick answers once it is on the screen.
+        is_drawing = "ms" in s.cmd("tick", id="a")
+        os.remove(held)
+        s.cmd("tick", id="a")
+        wait_for(lambda: s.events("key"), 3, 0.02)
+        s.rest("a", "b")
+        late = [[e["id"], e["key"]] for e in s.events("key")]
+        judge(f"{at}.held-order", is_answered and is_drawing and early == [] and late == [["b", "z"]],
+              {"answered": bool(is_answered), "drawing": is_drawing, "heard_while_held": early, "heard_after": late}, s)
+    finally:
+        if os.path.exists(held):
+            os.remove(held)
+        s.stop()
+
+
 def menu(s, at):
     s.focus("b")
     s.click("b", "menu")
@@ -460,6 +502,63 @@ def each_draws_its_own(s, at):
     s.cmd("title", id="b", to="Window b")
     back = s.opened("a", "b")
     judge(f"{at}.title", renamed and back, {"windows": sorted(s.windows())}, s)
+
+
+def shown_in(s, at):
+    """`presentedIn`: each window answers for itself. A window that another covers whole is given no frames by
+    sway, so which of two answers first is chosen here, and is not a matter of luck."""
+    s.set("a", "b", "c")
+    s.rest("a", "b", "c")
+    told = lambda n: [[e["id"], e["isShown"]] for e in s.events("presented-in")[n:]]
+    seen = {}
+
+    def under_b(id):
+        w = s.window("b")
+        s.side.on(s.window(id), "move", "position", str(w["x"] + 20), str(w["y"] + 20))
+        s.focus("b")
+        # What it still had to show from before.
+        time.sleep(QUIET_S)
+
+    def apart(id):
+        s.side.on(s.window(id), "move", "position", *map(str, s.side.PLACES[f"Window {id}"]))
+
+    # `a` is before `b` in the tree, and `c` after it.
+    for id in "ac":
+        under_b(id)
+        n = len(told(0))
+        s.cmd("shown", ids=[id, "b"])
+        wait_for(lambda: told(n), 3, 0.02)
+        time.sleep(QUIET_S)
+        covered = told(n)
+        apart(id)
+        wait_for(lambda: len(told(n)) > 1, 3, 0.02)
+        seen[id] = {"covered": covered, "seen": told(n)[1:], "line": s.said(id, f"line-{id}")}
+    judge(f"{at}.shown-in", all(v["covered"] == [["b", True]] and v["seen"] == [[id, True]] for id, v in seen.items()), seen, s)
+
+    s.rest("a", "b", "c")
+    n = len(told(0))
+    s.cmd("shown", ids=["a", "b"], of="none")
+    wait_for(lambda: len(told(n)) > 1, 3, 0.02)
+    judge(f"{at}.shown-in.unchanged", sorted(told(n)) == [["a", True], ["b", True]], {"told": told(n)}, s)
+
+    under_b("a")
+    n = len(told(0))
+    s.cmd("shown", ids=["a"], after=300)
+    wait_for(lambda: told(n), 3, 0.02)
+    given_up = told(n)
+    apart("a")
+    s.rest("a")
+    judge(f"{at}.shown-in.given-up", given_up == [["a", False]] and told(n) == given_up and s.said("a", "line-a") == "a at 2",
+          {"told": told(n), "line": s.said("a", "line-a")}, s)
+
+    under_b("c")
+    n = len(told(0))
+    s.cmd("shown", ids=["c"])
+    time.sleep(QUIET_S)
+    waits = told(n) == []
+    s.set("a", "b")
+    wait_for(lambda: told(n), 3, 0.02)
+    judge(f"{at}.shown-in.closed", waits and told(n) == [["c", False]], {"waits": waits, "told": told(n)}, s)
 
 
 def by_the_mouse(s, at):
@@ -589,6 +688,16 @@ def sign_out(work, side):
         code = s.ended()
         reasons = [e["reason"] for e in s.events("closing")]
         judge(f"several.{side.name}.own-first.sign-out", both and code == 0 and reasons == ["ended"], {"status": code, "closing": reasons}, s)
+    finally:
+        s.stop()
+
+
+def shown(work, side):
+    s = Several(work, side, "shown")
+    try:
+        shown_in(s, f"several.{side.name}")
+    except (InspectError, OSError, RuntimeError, TypeError, KeyError) as e:
+        judge(f"several.{side.name}.shown-in.ran", False, {"error": f"{type(e).__name__}: {e}"[:600]}, s)
     finally:
         s.stop()
 
@@ -1141,16 +1250,17 @@ def plain(work, side):
 
 
 def come_and_go(s):
-    """190 windows, each in the place of the one before: nothing is kept of them. By what the allocator has in
+    """390 windows, each in the place of the one before: nothing is kept of them. By what the allocator has in
     use, as what the process holds moves by whole pools. The first reading is at the 70th, as 3 to 5 MB fill
-    once until then and no more after; the second 120 later, as one alone is up to 0.4 MB off."""
-    after = []
-    for n in range(1, 191):
+    once until then and no more after. One reading alone is up to 1.8 MB off on x86_64, so it is the slope of
+    the line through nine of them: -6 to 5 KB a window in 36 runs where nothing was kept (T1752)."""
+    at, after = range(70, 391, 40), []
+    for n in range(1, at[-1] + 1):
         s.set("b", f"x{n % 2}")
-        if n in (70, 190):
+        if n in at:
             s.rest("b")
             after.append(s.a.inspect.call("memory", trim=True)["malloc"]["in_use"])
-    a_window_kb = round((after[1] - after[0]) / 120 / 1024, 1)
+    a_window_kb = round(statistics.linear_regression(at, after).slope / 1024, 1)
     judge("several.sway.come-and-go", a_window_kb < 10, {"a_window_leaves_kb": a_window_kb, "in_use": after}, s)
 
 
@@ -1184,6 +1294,7 @@ def cost(work, side):
 
 def run(work, side):
     series(work, side)
+    held_order(work, side)
     sign_out(work, side)
     signals(work, side)
     handover(work, side)
@@ -1199,6 +1310,7 @@ def main():
     os.makedirs(os.path.join(KIT, "build"), exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="sw-", dir=os.path.join(KIT, "build")) as work:
         run(work, Sway())
+        shown(work, Sway())
         cost(work, Sway())
         if os.access(COMPOSITOR, os.X_OK):
             side = Ours(work)

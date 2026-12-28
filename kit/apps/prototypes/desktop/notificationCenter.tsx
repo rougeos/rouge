@@ -228,13 +228,11 @@ const Items = tiwi(Column)`
     `,
     motion: {
       leaves: `
-        exit-scale
-        blur-fade
+        exit-standard-blur
       `,
       both: `
-        enter-scale
-        exit-scale
-        blur-fade
+        enter-standard-blur
+        exit-standard-blur
       `,
     },
   }}
@@ -246,13 +244,11 @@ const Group = tiwi(Column)`
   ${{
     motion: {
       leaves: `
-        exit-scale
-        blur-fade
+        exit-standard-blur
       `,
       both: `
-        enter-scale
-        exit-scale
-        blur-fade
+        enter-standard-blur
+        exit-standard-blur
       `,
     },
   }}
@@ -264,8 +260,7 @@ const Group = tiwi(Column)`
 // the group against 12 pt between groups, and under it the button that shows the rest.
 const GroupMore = tiwi(Row)`
   justify-end
-  exit-scale
-  blur-fade
+  exit-standard-blur
 `;
 
 const GroupHeader = tiwi(Row)`
@@ -292,13 +287,11 @@ const Empty = tiwi(Column)`
   ${{
     motion: {
       leaves: `
-        exit-scale
-        blur-fade
+        exit-standard-blur
       `,
       both: `
-        enter-scale
-        exit-scale
-        blur-fade
+        enter-standard-blur
+        exit-standard-blur
       `,
     },
   }}
@@ -306,7 +299,7 @@ const Empty = tiwi(Column)`
 
 const EmptyText = tiwi.text`
   text-sm
-  text-tertiary
+  text-secondary
 `;
 
 const Footer = tiwi(Row)`
@@ -429,7 +422,7 @@ const DayText = tiwi.text`
   ${{
     look: {
       weekday: `
-        text-tertiary
+        text-secondary
       `,
       day: `
         text-primary

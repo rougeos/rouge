@@ -1,0 +1,27 @@
+Subject: The sound permission gives the sound server's socket only
+
+With the pulseaudio permission an app gets what it needs to play and to
+record from the sound server: its socket. The sound devices under /dev are
+no longer added to the sandbox. A program that speaks ALSA reaches the sound
+server through the plugin that its runtime sets as ALSA's default device.
+The device permissions are unchanged.
+
+Against Flatpak 1.18.6, after 0009.
+
+diff --git a/common/flatpak-run-pulseaudio.c b/common/flatpak-run-pulseaudio.c
+index e5af1087..c6d27361 100644
+--- a/common/flatpak-run-pulseaudio.c
++++ b/common/flatpak-run-pulseaudio.c
+@@ -327,12 +327,4 @@ flatpak_run_add_pulseaudio_args (FlatpakBwrap         *bwrap,
+     }
+   else
+     g_info ("Could not find pulseaudio socket");
+-
+-  /* Also allow ALSA access. This was added in 1.8, and is not ideally named. However,
+-   * since the practical permission of ALSA and PulseAudio are essentially the same, and
+-   * since we don't want to add more permissions for something we plan to replace with
+-   * portals/pipewire going forward we reinterpret pulseaudio to also mean ALSA.
+-   */
+-  if (!remote && g_file_test ("/dev/snd", G_FILE_TEST_IS_DIR))
+-    flatpak_bwrap_add_args (bwrap, "--dev-bind", "/dev/snd", "/dev/snd", NULL);
+ }

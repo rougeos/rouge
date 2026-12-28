@@ -1,23 +1,26 @@
 # The compositor's checks (desktop/compositor/; T236): build, clippy with warnings as errors, and
 # the headless check with both renderers (pixman, and OpenGL ES on Mesa's llvmpipe), and the cursor
-# theme's check against its sources (desktop/cursor-theme/; T106). Four arm64 jobs side by side on
-# standard hosted runners (T365), each running one part of the check's steps: the check itself
-# shares its (renderer, step) pairs out by their measured times (`--shard K/N`, K the job's place
-# in the matrix and N the matrix's size, so that every step runs in exactly one job whatever the
-# matrix holds). Each job builds for itself (about a minute, no slower than fetching a shared
-# build); the unit tests, clippy and the theme's check run in the first, whose part is the
-# shortest. The same four run on x86_64 on `main`, beside them, and on a branch only when a run
-# started by hand asks for them (T990: `kit/tests/tools/ci desktop`), so that no branch waits for
-# them. It saves nothing to the Actions cache. On a branch, a first job
-# (`plan`, a few seconds) ends the run when the branch changes nothing here against main (T375).
+# theme's check against its sources (desktop/cursor-theme/; T106). On standard hosted runners,
+# arm64 and x86_64 alike (T2128): a `build` job compiles the programs once and hands them on as an
+# artifact; eight `compositor` jobs side by side take them and each runs one part of the check's
+# steps. The check itself shares its (renderer, step) pairs out by their measured times
+# (`--shard K/N`, K the job's place in the matrix and N the matrix's size, so that every step runs
+# in exactly one job whatever the matrix holds). The unit tests, clippy and the theme's check are a
+# job of their own (`unit`), which no other waits for. arm64 runs on every run; x86_64 runs on
+# `main`, beside it, and on a branch only when a run started by hand asks for it (T990:
+# `kit/tests/tools/ci desktop`), so that no branch waits for it. Nothing is saved to the Actions
+# cache. On a branch, a first job (`plan`, a few seconds) ends the run when the branch changes
+# nothing here against main (T375).
 #
-# A fifth job beside them, `touchpad` (T478), checks the touchpad library's own workspace
+# A job beside them, `touchpad` (T478), checks the touchpad library's own workspace
 # (desktop/touchpad/: unit tests, clippy) and replays its synthetic trace into the headless
-# compositor (the check's step `touchpad_replay`, run by name), so the four parts keep their time.
+# compositor (the check's step `touchpad_replay`, run by name), so the parts keep their time.
 # It needs the compositor and the probe too, so it builds both; it saves nothing to the cache
-# either. A branch that changes only desktop/touchpad/ (but its glide/) runs it alone.
+# either. A branch that changes only desktop/touchpad/ (but its glide/) runs it alone. It has time to
+# spare beside the parts, so it also runs the check of two X11 apps on two X servers (T1784,
+# desktop/compositor/test/x11/run.sh), which builds the bridge at the base's own pin.
 #
-# A sixth, `portal` (T340), builds and checks the portal backend (desktop/portal/: unit tests,
+# Another, `portal` (T340), builds and checks the portal backend (desktop/portal/: unit tests,
 # clippy, and its checks on private buses with the distribution's own xdg-desktop-portal). It needs
 # nothing of the compositor's, and a branch that changes only desktop/portal/ runs it alone.
 #
@@ -48,7 +51,7 @@ on:
   workflow_dispatch:
     inputs:
       x86_64:
-        description: Run the compositor's four parts on x86_64 too (main always does, after a landing)
+        description: Run the compositor's checks on x86_64 too (main always does, after a landing)
         type: boolean
         default: false
 
@@ -115,6 +118,8 @@ jobs:
               3) [ -n "$portal" ] || portal="the branch changes $f" ;;
               4) why="the branch changes $f"; portal=$why ;;
             esac
+            # The portal job also holds the desktop's crates to the list of notices (T1595).
+            [ "$f" != desktop/compositor/Cargo.lock ] || portal="the branch changes $f"
           done < <(tail -n +2 <<<"$files")
         fi
         # The portal job shares nothing with the others: it runs for its own folder, for this
@@ -171,6 +176,20 @@ jobs:
         rustup show active-toolchain || rustup toolchain install
         rustc --version
         cargo clippy --version
+    # The program as it is for people, without the features: first, and put aside before the
+    # build below takes its place.
+    - name: The program for people holds nothing of the checks (T1995)
+      run: |
+        cargo build --locked --profile checked --bin rouge-compositor
+        mkdir -p target/plain && cp target/checked/rouge-compositor target/plain/
+        mkdir -p ../../build
+        python3 -I test/plain-check.py --target target/plain 2>&1 | tee ../../build/plain-check.log
+        rc=${PIPESTATUS[0]}
+        tail -1 ../../build/plain-check.log >> "$GITHUB_STEP_SUMMARY"
+        exit "$rc"
+    # (No unit tests of it: they are the same code, and the job `unit` runs them.)
+    - name: Clippy, for people
+      run: cargo clippy --locked --release --all-targets -- -D warnings
     - name: Build, with the check's orders
       run: cargo build --locked --profile checked --features scanout-check --bins --examples
     - name: Clippy, with the check's orders
@@ -198,39 +217,71 @@ jobs:
         tail -1 ../../build/scanout-check.log >> "$GITHUB_STEP_SUMMARY"
         if grep -q '^UNJUDGED' ../../build/scanout-check.log; then echo "::warning::scanout: UNJUDGED"; fi
         exit "$rc"
+    # The lights of Caps Lock and Num Lock (T1795): keyboards made in software, on the same card.
+    # The console's keyboard is switched off, or the kernel would light them itself.
+    - name: The keyboards' lights
+      if: ${{ !cancelled() }}
+      run: |
+        sudo modprobe uinput && sudo chmod a+rw /dev/uinput || echo "::warning::no uinput: the lights are UNJUDGED"
+        sudo python3 -I -c 'import fcntl, os; fcntl.ioctl(os.open("/dev/tty0", os.O_WRONLY), 0x4B45, 4)' || true
+        mkdir -p ../../build
+        python3 -I test/lights-check.py --target target/checked 2>&1 | tee ../../build/lights-check.log
+        rc=${PIPESTATUS[0]}
+        tail -1 ../../build/lights-check.log >> "$GITHUB_STEP_SUMMARY"
+        if grep -q '^UNJUDGED' ../../build/lights-check.log; then echo "::warning::lights: UNJUDGED"; fi
+        exit "$rc"
+    # Several screens (T985), on virtual cards of its own with two and three connectors, made by
+    # configfs beside the module's one. Where none can be made it says UNJUDGED, not PASS.
+    - name: Several screens on virtual cards
+      if: ${{ !cancelled() }}
+      run: |
+        mountpoint -q /sys/kernel/config || sudo mount -t configfs none /sys/kernel/config || true
+        mkdir -p ../../build
+        python3 -I test/screens-check.py --target target/checked 2>&1 | tee ../../build/screens-check.log
+        rc=${PIPESTATUS[0]}
+        tail -1 ../../build/screens-check.log >> "$GITHUB_STEP_SUMMARY"
+        if grep -q '^UNJUDGED' ../../build/screens-check.log; then echo "::warning::screens: UNJUDGED"; fi
+        exit "$rc"
+    # The word that a frame is on the screen (T1934), which the sign-in waits for, asked of the
+    # program for people, which starts here as a session starts it: two sessions
+    # on the card, each in a login session of logind's on a virtual terminal, which is why as root.
+    # The job's last step: logind's sessions take over the record the step above wrote for seatd's.
+    - name: The word that a frame is on the screen
+      if: ${{ !cancelled() }}
+      run: |
+        mkdir -p ../../build
+        sudo python3 -I test/shown-check.py --target target/plain 2>&1 | tee ../../build/shown-check.log
+        rc=${PIPESTATUS[0]}
+        tail -1 ../../build/shown-check.log >> "$GITHUB_STEP_SUMMARY"
+        if grep -q '^UNJUDGED' ../../build/shown-check.log; then echo "::warning::shown: UNJUDGED"; fi
+        exit "$rc"
 
-  compositor-arm64:
-    name: compositor (arm64, part ${{ matrix.part }})
+  # The programs the parts run, built once for a processor type (T2128).
+  build-arm64:
+    name: build (arm64)
     needs: plan
     if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || needs.plan.outputs.run == 'true') }}
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 45
+    timeout-minutes: 20
     env:
       ARCH: arm64
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [1, 2, 3, 4]
     defaults:
       run:
         working-directory: desktop/compositor
-    steps: &compositor-steps
+    steps: &build-steps
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      timeout-minutes: 5
       with:
         persist-credentials: false
-    - name: The cursor theme matches its sources
-      if: strategy.job-index == 0
-      # Renders nothing: the sources' hashes and the committed files against the manifest
-      # (desktop/cursor-theme/theme.mjs). First, as it takes a second.
-      working-directory: .
-      run: node desktop/cursor-theme/theme.mjs --check
     - name: Install the development packages
+      timeout-minutes: 10
       run: |
         "$GITHUB_WORKSPACE/os/tools/ci-apt-install" --no-install-recommends \
           pkg-config libseat-dev libinput-dev libudev-dev libdrm-dev libgbm-dev \
           libxkbcommon-dev libpixman-1-dev libwayland-dev \
           libegl1 libgles2 libegl-mesa0 libgl1-mesa-dri
     - name: Install the toolchain (rust-toolchain.toml)
+      timeout-minutes: 10
       run: |
         if ! command -v rustup >/dev/null; then
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
@@ -241,15 +292,134 @@ jobs:
         rustc --version
         cargo clippy --version
     - name: Build
+      timeout-minutes: 15
       # The release profile with overflow checks on (Cargo.toml's [profile.checked]).
-      run: cargo build --locked --profile checked --bins --examples
+      run: cargo build --locked --profile checked --features test-hooks --bins --examples
+    - name: Hand the programs on
+      timeout-minutes: 5
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: desktop-bin-${{ env.ARCH }}
+        path: |
+          desktop/compositor/target/checked/rouge-compositor
+          desktop/compositor/target/checked/examples/fence-probe
+          desktop/compositor/target/checked/examples/probe-client
+          desktop/compositor/target/checked/examples/test-client
+          desktop/compositor/target/checked/examples/test-painter
+        if-no-files-found: error
+        retention-days: 3
+
+  build-x86_64:
+    name: build (x86_64)
+    needs: plan
+    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || inputs.x86_64) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      ARCH: x86_64
+    defaults:
+      run:
+        working-directory: desktop/compositor
+    steps: *build-steps
+
+  # What needs the code and not the programs: beside the build, and no part waits for it.
+  unit-arm64:
+    name: unit tests and clippy (arm64)
+    needs: plan
+    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || needs.plan.outputs.run == 'true') }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: desktop/compositor
+    steps: &unit-steps
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      timeout-minutes: 5
+      with:
+        persist-credentials: false
+    - name: The cursor theme matches its sources
+      # Renders nothing: the sources' hashes and the committed files against the manifest
+      # (desktop/cursor-theme/theme.mjs). First, as it takes a second.
+      timeout-minutes: 5
+      working-directory: .
+      run: node desktop/cursor-theme/theme.mjs --check
+    - name: Install the development packages
+      timeout-minutes: 10
+      run: |
+        "$GITHUB_WORKSPACE/os/tools/ci-apt-install" --no-install-recommends \
+          pkg-config libseat-dev libinput-dev libudev-dev libdrm-dev libgbm-dev \
+          libxkbcommon-dev libpixman-1-dev libwayland-dev \
+          libegl1 libgles2 libegl-mesa0 libgl1-mesa-dri
+    - name: Install the toolchain (rust-toolchain.toml)
+      timeout-minutes: 10
+      run: |
+        if ! command -v rustup >/dev/null; then
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.cargo/bin:$PATH"
+        fi
+        rustup show active-toolchain || rustup toolchain install
+        rustc --version
+        cargo clippy --version
     - name: Unit tests
-      if: strategy.job-index == 0
-      run: cargo test --locked --profile checked --bins
+      timeout-minutes: 15
+      run: cargo test --locked --profile checked --features test-hooks --bins
     - name: Clippy
-      if: strategy.job-index == 0
-      run: cargo clippy --locked --release --all-targets -- -D warnings
+      timeout-minutes: 15
+      run: cargo clippy --locked --release --all-targets --features test-hooks -- -D warnings
+
+  unit-x86_64:
+    name: unit tests and clippy (x86_64)
+    needs: plan
+    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || inputs.x86_64) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: desktop/compositor
+    steps: *unit-steps
+
+  compositor-arm64:
+    name: compositor (arm64, part ${{ matrix.part }})
+    needs: [plan, build-arm64]
+    if: ${{ !cancelled() && needs.build-arm64.result == 'success' }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      # To fetch the programs this run's build job handed on.
+      actions: read
+    env:
+      ARCH: arm64
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
+    defaults:
+      run:
+        working-directory: desktop/compositor
+    steps: &compositor-steps
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      timeout-minutes: 5
+      with:
+        persist-credentials: false
+    # What the programs load, and what the check reads (keyboard layouts come with libxkbcommon0):
+    # nothing is compiled here.
+    - name: Install the libraries
+      timeout-minutes: 10
+      run: |
+        "$GITHUB_WORKSPACE/os/tools/ci-apt-install" --no-install-recommends \
+          libseat1 libinput10 libudev1 libdrm2 libgbm1 libxkbcommon0 xkb-data libpixman-1-0 \
+          libwayland-server0 libwayland-client0 libegl1 libgles2 libegl-mesa0 libgl1-mesa-dri
+    - name: Get the programs
+      timeout-minutes: 10
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        "$GITHUB_WORKSPACE/os/tools/ci-get-artifact" "desktop-bin-$ARCH" target/checked
+        chmod +x target/checked/rouge-compositor target/checked/examples/*
     - name: A fence that a program can hold (the kernel's vgem)
+      timeout-minutes: 5
       # For the step held_pictures (T1573): pictures that are finished when the check says so. Its
       # card node alone is opened to the check; the render node stays root's, so that no other step's
       # OpenGL ES takes it for a card.
@@ -271,6 +441,7 @@ jobs:
         ls -l /dev/dri
         [ -r "$node" ] && [ -w "$node" ] || { echo "::error::$node is not open to the check"; exit 1; }
     - name: Headless check, part ${{ matrix.part }} (pixman, and OpenGL ES on llvmpipe)
+      timeout-minutes: 40
       env:
         PART: ${{ matrix.part }}
         INDEX: ${{ strategy.job-index }}
@@ -283,6 +454,7 @@ jobs:
         exit "${PIPESTATUS[0]}"
     - name: Keep the check's log
       if: always()
+      timeout-minutes: 5
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: desktop-headless-check-${{ env.ARCH }}-part${{ matrix.part }}
@@ -292,19 +464,23 @@ jobs:
         retention-days: 14
         if-no-files-found: ignore
 
-  # The same four parts on x86_64 (T990): on main, and by hand.
+  # The same eight parts on x86_64 (T990): on main, and by hand.
   compositor-x86_64:
     name: compositor (x86_64, part ${{ matrix.part }})
-    needs: plan
-    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || inputs.x86_64) }}
+    needs: [plan, build-x86_64]
+    if: ${{ !cancelled() && needs.build-x86_64.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    permissions:
+      contents: read
+      # To fetch the programs this run's build job handed on.
+      actions: read
     env:
       ARCH: x86_64
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4]
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
     defaults:
       run:
         working-directory: desktop/compositor
@@ -324,11 +500,11 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
-    - name: Install a bus, GLib's Python module, FUSE, a sandbox and the portal's front end
+    - name: Install a bus, GLib's Python module, FUSE, a sandbox, the portal's front end, and GTK 3 with a screen for it
       run: |
         "$GITHUB_WORKSPACE/os/tools/ci-apt-update"
-        sudo apt-get install -y -q --no-install-recommends dbus-daemon python3-gi gir1.2-glib-2.0 fuse3 bubblewrap xdg-desktop-portal
-        dpkg-query -W xdg-desktop-portal dbus-daemon
+        sudo apt-get install -y -q --no-install-recommends dbus-daemon python3-gi gir1.2-glib-2.0 fuse3 bubblewrap xdg-desktop-portal gir1.2-gtk-3.0 xvfb xauth
+        dpkg-query -W xdg-desktop-portal dbus-daemon libgtk-3-0t64
     - name: Install the toolchain (rust-toolchain.toml)
       run: |
         if ! command -v rustup >/dev/null; then
@@ -341,6 +517,9 @@ jobs:
         cargo clippy --version
     - name: Build
       run: cargo build --locked --profile checked
+    # kit/docs/notices.md; about 10 s, what it takes to fetch the compositor's crates.
+    - name: The desktop's crates against the list of notices
+      run: python3 -I ../../kit/tests/ci/notices.py --under desktop
     - name: Unit tests
       run: cargo test --locked --profile checked
     - name: Clippy
@@ -361,6 +540,19 @@ jobs:
         sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
         python3 -I test/awake.py --program target/checked/rouge-portal 2>&1 | tee ../../build/portal-awake.log
         exit "${PIPESTATUS[0]}"
+    # 1 min 50 s, a minute of it for a limit that is a count a minute. The program lets in no caller of
+    # this machine's, which is checked, so it is built once more without that.
+    - name: The check of the notifications of apps, with stand-ins on every side (T1832)
+      run: |
+        cp target/checked/rouge-portal-notices ../../build/as-shipped
+        cargo build --locked --profile checked --features any-caller --bin rouge-portal-notices
+        python3 -I test/notices.py --program target/checked/rouge-portal-notices --as-shipped ../../build/as-shipped 2>&1 | tee ../../build/portal-notices.log
+        exit "${PIPESTATUS[0]}"
+    # A few seconds: a real GTK 3, given the style file as our program writes it.
+    - name: The check of GTK 3's drop-down lists with our larger text (T1844)
+      run: |
+        python3 -I test/lists.py --program target/checked/rouge-gtk-style 2>&1 | tee ../../build/portal-lists.log
+        exit "${PIPESTATUS[0]}"
     - name: Keep the checks' logs
       if: always()
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -371,7 +563,7 @@ jobs:
         if-no-files-found: ignore
 
   # The touchpad library's workspace and its replay into the compositor (T478; desktop/touchpad/
-  # README.md). Beside the four parts, not in them.
+  # README.md). Beside the parts, not in them.
   touchpad-arm64:
     name: touchpad (arm64)
     needs: plan
@@ -410,7 +602,7 @@ jobs:
       run: cargo clippy --locked --release --all-targets -- -D warnings
     - name: Build the compositor and its probe
       working-directory: desktop/compositor
-      run: cargo build --locked --profile checked --bins --examples
+      run: cargo build --locked --profile checked --features test-hooks --bins --examples
     - name: A trace replayed twice, the same events (pixman, and OpenGL ES on llvmpipe)
       working-directory: desktop/compositor
       run: |
@@ -418,11 +610,31 @@ jobs:
         python3 -I test/headless-check.py --renderer all --only touchpad_replay --target target/checked \
           --touchpad-target ../touchpad/target/checked 2>&1 | tee ../../build/touchpad-replay.log
         exit "${PIPESTATUS[0]}"
-    - name: Keep the check's log
+    # Two X11 apps, each on an X server of its own (T346, T1784). What is not ours and cannot be had
+    # (a package, the bridge's source) leaves the check UNJUDGED and the job green.
+    - name: An X server, and what its bridge is built with
+      if: ${{ !cancelled() }}
+      run: |
+        "$GITHUB_WORKSPACE/os/tools/ci-apt-install" --no-install-recommends \
+          xwayland x11-xkb-utils libxcb1-dev libxcb-cursor-dev libclang-dev \
+          || echo "::warning::the X server's packages could not be installed"
+    - name: Two X11 apps on two X servers are apart
+      if: ${{ !cancelled() }}
+      working-directory: desktop/compositor
+      run: |
+        mkdir -p ../../build
+        bash test/x11/run.sh target/checked/rouge-compositor 2>&1 | tee ../../build/x11-check.log
+        rc=${PIPESTATUS[0]}
+        tail -1 ../../build/x11-check.log >> "$GITHUB_STEP_SUMMARY"
+        if grep -q '^UNJUDGED' ../../build/x11-check.log; then echo "::warning::two X11 apps: UNJUDGED"; fi
+        exit "$rc"
+    - name: Keep the checks' logs
       if: always()
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: desktop-touchpad-replay-arm64
-        path: build/touchpad-replay.log
+        path: |
+          build/touchpad-replay.log
+          build/x11-check.log
         retention-days: 14
         if-no-files-found: ignore

@@ -5,8 +5,8 @@ status: in-progress
 owner: T807's agent
 area: os
 created: 2026-12-23
-updated: 2026-12-24T03:56Z
-blocked: the owner's answer in T1082: whether the documents that an app saves in its own Home are kept, in a folder of their own
+updated: 2026-12-28T05:49Z
+blocked: T2297, which builds the owner's choice (D448): every app has a Home of its own on the disk, so what an app saves there stays. This closes with it.
 parent: T277
 ---
 
@@ -69,3 +69,7 @@ Check on the image with the actual permission rules. Files cannot catch a Save t
   - GIMP 312,979 bytes after its first start, all of it its settings. gedit, Text Editor, KWrite, LibreOffice and VSCodium 0 bytes: only empty folders.
   - These are the files' sizes added up, after a short start with nothing done in the app. How the folder grows with use was not measured.
 - 2026-12-24T03:56Z blocked: the owner's answer in T1082: whether the documents that an app saves in its own Home are kept, in a folder of their own
+- 2026-12-27T02:08Z The owner chose to refuse for now, and asked for numbers first (T1082). They are measured in T1910. Nothing is built in the image until the owner has seen them.
+- 2026-12-27T05:22Z blocked: The owner's answer in T1910: a Home of its own for every app, or refusing. What was measured is there.
+- 2026-12-28T05:49Z blocked: T2297, which builds the owner's choice (D448): every app has a Home of its own on the disk, so what an app saves there stays. This closes with it.
+- 2026-12-28T05:49Z Answered in T1910: a Home of its own for every app. Apps know it, and what the Store and Files say about it is in T771 and T802.

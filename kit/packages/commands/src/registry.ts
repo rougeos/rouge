@@ -163,7 +163,6 @@ export class CommandScopeNode {
 export class CommandRegistry {
   readonly keymap: Keymap;
   readonly menus: readonly MenuBarMenu[];
-  readonly platform: Platform;
   readonly root: CommandScopeNode;
   private readonly onError: (e: CommandErrorRecord) => void;
   private readonly handlers = new Map<string, Set<Handler>>();
@@ -180,11 +179,15 @@ export class CommandRegistry {
   private field: FocusedField | undefined;
   /** Bumped on every change, for subscribers that compare snapshots (useSyncExternalStore). */
   version = 0;
+  private readonly fixedPlatform: Platform | undefined;
+  /** The platform that the listeners were last told of. */
+  private shown: Platform;
 
   constructor(options: RegistryOptions) {
     this.keymap = options.keymap;
     this.menus = options.menus ?? [];
-    this.platform = options.platform ?? currentPlatform();
+    this.fixedPlatform = options.platform;
+    this.shown = this.platform;
     this.root = new CommandScopeNode(undefined, "window");
     this.onError = options.onError ?? ((e) => console.error(`kit: commands: ${e.message}`));
   }
@@ -195,6 +198,19 @@ export class CommandRegistry {
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+
+  /** Whose keys and notation, as of now: the person may change their key while the app runs. */
+  get platform(): Platform {
+    return this.fixedPlatform ?? currentPlatform();
+  }
+
+  /** Tells the listeners, when the platform is another than they were last told of. */
+  followPlatform() {
+    if (this.platform !== this.shown) {
+      this.shown = this.platform;
+      this.changed();
+    }
   }
 
   private changed() {

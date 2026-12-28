@@ -2,14 +2,17 @@
 //! A job goes on when its caller leaves. What is written down is enough to
 //! say after a crash which jobs were cut, and to go on with a second half.
 
+use crate::hold::{self, Clocks, Rule};
 use crate::bus::{self, Errand};
 use crate::halves::{is_of, Halves, Part, Task, Word};
+use crate::languages;
+use crate::open;
 use crate::sources;
 use crate::wire::{Ask, By, Call, Job, JobKind, JobStep, Or, Reason, Setting, Updates, WatchAnswer};
 use crate::worker::{Said, Worker};
 use rouge_peer::state;
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::net::Shutdown;
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
@@ -22,6 +25,8 @@ const WAITING_MAX: usize = 20;
 const JOBS: &str = "jobs";
 const UPDATES: &str = "updates";
 const ROUND: &str = "round";
+const HELD: &str = "held";
+const LANGUAGES: &str = "languages";
 const FILE_MAX: usize = 4 << 20;
 /// Between two rounds of the service's own updates.
 const DAY: Duration = Duration::from_secs(24 * 3600);
@@ -29,6 +34,12 @@ const DAY: Duration = Duration::from_secs(24 * 3600);
 /// the first time: that is at the sign-in, which has other things to do.
 const LOOK: Duration = Duration::from_secs(600);
 const FIRST_LOOK: Duration = Duration::from_secs(120);
+/// How often it looks while an update waits for its app to be closed.
+const HELD_LOOK: Duration = Duration::from_secs(60);
+/// How often a hold's end and the charger are looked at.
+const HOLD_LOOK: Duration = Duration::from_secs(30);
+/// The name that what apps share is held under; no app has it.
+const SHARED: &str = "";
 
 /// How long an ended job stays in the list.
 pub const KEPT: Duration = Duration::from_secs(600);
@@ -110,6 +121,14 @@ struct SavedJob {
     by: By,
 }
 
+/// The languages that the person's account had when they were last seen to, and
+/// those of them that Flatpak fetches because of it.
+#[derive(Default, Serialize, Deserialize)]
+struct Spoken {
+    chosen: Vec<String>,
+    ours: Vec<String>,
+}
+
 struct Board {
     /// In the order they were made, the newest last.
     entries: Vec<Entry>,
@@ -122,6 +141,14 @@ struct Board {
     /// could not be written down.
     round: Option<u64>,
     given: u64,
+    /// The updates of the service's own that wait, by the app's id or
+    /// `SHARED`: what each must not find in use.
+    held: Held,
+    /// What each of the service's own updates uses, to hold one again.
+    uses: Held,
+    /// When a sleep or the network's absence last cut a round or an update of
+    /// the service's own.
+    cut: Option<Instant>,
 }
 
 impl Board {
@@ -174,6 +201,8 @@ fn now() -> u64 {
 
 pub struct Jobs {
     board: Mutex<Board>,
+    /// Held while a round is made, or made due.
+    rounds: Mutex<()>,
     changed: Condvar,
     worker: Arc<Worker>,
     halves: Halves,
@@ -185,7 +214,23 @@ pub struct Jobs {
     start: String,
     /// How long an ended job stays in the list.
     pub kept: Duration,
+    /// The ids of what is in use now.
+    pub in_use: InUse,
+    /// Whether the computer's sleep is to wait for an update.
+    rule: Mutex<Rule>,
+    /// When the login service was last asked whether somebody is there.
+    looked: Mutex<Option<Instant>>,
+    /// The kernel's list of the computer's power supplies.
+    pub supplies: PathBuf,
+    /// Where rouge-network says how the computer's networks are.
+    pub network: PathBuf,
+    /// How long until a round or an update that was cut is tried again.
+    pub pause: Duration,
 }
+
+type Held = BTreeMap<String, Vec<String>>;
+
+pub type InUse = Box<dyn Fn() -> Or<BTreeSet<String>> + Send + Sync>;
 
 impl Jobs {
     pub fn new(worker: Arc<Worker>, halves: Halves, bus: PathBuf, state: PathBuf) -> Jobs {
@@ -208,8 +253,14 @@ impl Jobs {
         let is_unclean = saved.is_unclean || !saved.jobs.is_empty();
         let entries = saved.jobs.into_iter().map(cut).collect();
         let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
+        let held = match load(HELD) {
+            Ok(None) => BTreeMap::new(),
+            Ok(Some(b)) => serde_json::from_slice(&b).unwrap_or_else(|e| say_unread(HELD, &e)),
+            Err(e) => say_unread(HELD, &e),
+        };
         Jobs {
-            board: Mutex::new(Board { entries, updates, pulled: saved.pulled, is_unclean, pull: None, round: None, given: 0 }),
+            board: Mutex::new(Board { entries, updates, pulled: saved.pulled, is_unclean, pull: None, round: None, given: 0, held, uses: Held::new(), cut: None }),
+            rounds: Mutex::new(()),
             changed: Condvar::new(),
             worker,
             halves,
@@ -217,14 +268,34 @@ impl Jobs {
             state,
             start: format!("{since:x}"),
             kept: KEPT,
+            in_use: Box::new(open::in_use),
+            rule: Mutex::new(Rule::new(Clocks::now())),
+            looked: Mutex::new(None),
+            supplies: "/sys/class/power_supply".into(),
+            network: "/run/rouge/network/state.json".into(),
+            pause: LOOK,
         }
     }
 
-    /// The thread that runs the jobs, and the one that makes the service's own.
-    pub fn begin(self: &Arc<Self>) -> std::io::Result<()> {
+    /// The thread that runs the jobs, and those that make the service's own.
+    pub fn begin(self: &Arc<Self>, uid: u32) -> std::io::Result<()> {
+        self.run()?;
+        let jobs = self.clone();
+        std::thread::Builder::new().name("languages".into()).spawn(move || {
+            std::thread::sleep(FIRST_LOOK);
+            let e = languages::follow(languages::ACCOUNTS.as_ref(), &format!("{uid}.json"), &|chosen| jobs.fetch_languages(chosen, now()));
+            rouge_peer::log!("rouge-apps: a new language's files come with the daily updates only, the account is not watched: {e}");
+        })?;
+        Ok(())
+    }
+
+    /// The same without the account.
+    pub fn run(self: &Arc<Self>) -> std::io::Result<()> {
         let (runner, clock) = (self.clone(), self.clone());
         std::thread::Builder::new().name("jobs".into()).spawn(move || runner.run_all())?;
         std::thread::Builder::new().name("clock".into()).spawn(move || clock.make_rounds())?;
+        let holder = self.clone();
+        std::thread::Builder::new().name("hold".into()).spawn(move || holder.keep_awake())?;
         Ok(())
     }
 
@@ -239,7 +310,14 @@ impl Jobs {
         let saved = Saved { jobs: jobs.collect(), pulled: board.pulled.clone(), is_unclean: board.is_unclean };
         let result = serde_json::to_vec(&saved).map_err(|e| e.to_string()).and_then(|b| state::save(&self.state, JOBS, &b, FILE_MAX).map_err(|e| e.to_string()));
         if let Err(e) = result {
-            eprintln!("rouge-apps: the jobs are not written down: {e}");
+            rouge_peer::log!("rouge-apps: the jobs are not written down: {e}");
+        }
+    }
+
+    fn save_held(&self, board: &Board) {
+        let result = serde_json::to_vec(&board.held).map_err(|e| e.to_string()).and_then(|b| state::save(&self.state, HELD, &b, FILE_MAX).map_err(|e| e.to_string()));
+        if let Err(e) = result {
+            rouge_peer::log!("rouge-apps: the updates that wait are not written down: {e}");
         }
     }
 
@@ -254,7 +332,11 @@ impl Jobs {
     /// The job that does this already; or why there can be none now. One of
     /// the service's own is the person's from the moment they ask for it too.
     fn there(board: &mut Board, ask: &Ask, by: By) -> Result<Option<String>, Reason> {
-        let same = board.entries.iter().find(|e| e.is_active() && e.ask == *ask && !e.is_cancelled).map(|e| e.job.clone());
+        // One of the service's own that has made its parts and left some out
+        // is not all that the person asks for.
+        let leaves_out = by == By::Person && !board.held.is_empty();
+        let is_short = |e: &Entry| leaves_out && e.ask == Ask::All && e.by == By::Itself && matches!(e.step, JobStep::Downloading { .. });
+        let same = board.entries.iter().find(|e| e.is_active() && e.ask == *ask && !e.is_cancelled && !is_short(e)).map(|e| e.job.clone());
         if let Some(same) = same {
             if by == By::Person {
                 let of_it = |e: &&mut Entry| e.job == same || e.parent.as_ref() == Some(&same);
@@ -382,7 +464,8 @@ impl Jobs {
         // What an `UpdateAll` ends with is said by its parts.
         let active: HashSet<String> = board.entries.iter().filter(|e| e.is_active()).map(|e| e.job.clone()).collect();
         board.entries.retain(|e| e.ended.is_none_or(|t| t.elapsed() < self.kept) || e.parent.as_ref().is_some_and(|p| active.contains(p)));
-        WatchAnswer { jobs: board.entries.iter().rev().map(Entry::row).collect(), updates: Setting(board.updates) }
+        // The mark is not the jobs' to say: the caller of a Watch fills it in.
+        WatchAnswer { jobs: board.entries.iter().rev().map(Entry::row).collect(), updates: Setting(board.updates), open_mark: Err("not-known"), sources_mark: Err("not-known") }
     }
 
     /// Waits for a change, or as long as `time`.
@@ -420,7 +503,7 @@ impl Jobs {
         let setting = Setting(board.updates);
         self.tell(board);
         saved.map(|()| setting).map_err(|e| {
-            eprintln!("rouge-apps: the setting is not saved: {e}");
+            rouge_peer::log!("rouge-apps: the setting is not saved: {e}");
             let is_full = matches!(&e, state::SaveError::NotSaved(e) if e.kind() == std::io::ErrorKind::StorageFull);
             if is_full { Reason::NoRoom } else { Reason::Failed }
         })
@@ -450,18 +533,26 @@ impl Jobs {
 
     fn run_all(&self) {
         self.after_a_cut();
+        self.keep_answers();
         loop {
             let Some((job, ask)) = self.next() else {
                 self.clean(false);
                 continue;
             };
+            let began = Clocks::now();
             let end = match &ask {
                 Ask::All => self.update_all(&job),
                 Ask::Remove { id, installations } => Some(self.remove(id, installations)),
                 _ => Some(self.change(&job, &ask)),
             };
             if let Some(end) = end {
+                // Failed for want of a network, or because the computer slept.
+                let is_cut = match end {
+                    JobStep::Failed { error, .. } => error == Reason::Offline || Clocks::now().slept_since(began),
+                    _ => false,
+                };
                 let mut board = self.lock();
+                let is_own = board.entry(&job).is_some_and(|e| e.by == By::Itself && !e.is_cancelled && !e.gives_way);
                 let parent = board.entry(&job).filter(|e| e.is_active()).and_then(|entry| {
                     let is_cut_short = matches!(end, JobStep::Failed { .. }) && entry.is_pulling();
                     match end {
@@ -474,6 +565,22 @@ impl Jobs {
                     }
                     entry.parent.clone()
                 });
+                let key = match &ask {
+                    Ask::Update { id, .. } => Some(id.as_str()),
+                    Ask::Shared => Some(SHARED),
+                    _ => None,
+                };
+                if matches!(end, JobStep::Done { .. }) && key.is_some_and(|key| board.held.remove(key).is_some()) {
+                    self.save_held(&board);
+                }
+                // One of the service's own that was cut waits again, and runs
+                // once it is free and the pause is over.
+                if let Some(key) = key.filter(|_| is_cut && is_own) {
+                    let uses = board.uses.get(key).cloned().unwrap_or_else(|| vec![key.into()]);
+                    board.held.insert(key.into(), uses);
+                    board.cut = Some(Instant::now());
+                    self.save_held(&board);
+                }
                 if let Some(parent) = parent {
                     self.end_of_part(&mut board, &parent);
                 }
@@ -522,7 +629,76 @@ impl Jobs {
     }
 
     fn errand(&self, errand: &Errand) -> Option<bool> {
-        bus::ask(&self.bus, errand).inspect_err(|e| eprintln!("rouge-apps: {e}")).ok().flatten()
+        let said = bus::ask(&self.bus, errand).inspect_err(|e| rouge_peer::log!("rouge-apps: {e}")).ok().flatten();
+        if matches!(errand, Errand::IsIdle) {
+            self.rule.lock().unwrap_or_else(PoisonError::into_inner).said(Clocks::now(), said);
+            *self.looked.lock().unwrap_or_else(PoisonError::into_inner) = Some(Instant::now());
+        }
+        said
+    }
+
+    /// Whether the connection is paid for by what goes over it, in the words of
+    /// os/services/network/com.rougeos.Network.varlink. Not known is no: else a
+    /// network service that is not there would end all updates without a word.
+    fn is_metered(&self) -> bool {
+        #[derive(Deserialize)]
+        struct State {
+            version: u64,
+            metered: Option<bool>,
+        }
+        let state = std::fs::read(&self.network).ok().and_then(|b| serde_json::from_slice::<State>(&b).ok());
+        state.is_some_and(|s| s.version == 1 && s.metered == Some(true))
+    }
+
+    /// Holds off the idle sleep while an update of the service's own runs, as
+    /// the rule says (src/hold.rs): for as long as the connection is open.
+    fn keep_awake(&self) {
+        let socket = self.bus.with_file_name("hold");
+        let is_busy = |board: &Board| board.entries.iter().any(|e| e.is_active() && e.by == By::Itself);
+        let mut held: Option<UnixStream> = None;
+        loop {
+            let busy = is_busy(&self.lock());
+            // What cannot be told is no hold.
+            let is_plugged = matches!(hold::on_battery(&self.supplies), Ok(false));
+            let wanted = self.rule.lock().unwrap_or_else(PoisonError::into_inner).holds(Clocks::now(), busy, is_plugged);
+            if !wanted {
+                held = None;
+            } else if held.is_none() {
+                held = UnixStream::connect(&socket).inspect_err(|e| rouge_peer::log!("rouge-apps: sleep does not wait, {}: {e}", socket.display())).ok();
+            }
+            // Until a job of the service's own begins, without a limit: a sleep
+            // meanwhile is noted late, which only makes the rule stricter.
+            // While one runs, for the hold's end and the charger too.
+            if busy {
+                drop(self.changed.wait_timeout_while(self.lock(), HOLD_LOOK, |board| is_busy(board)));
+            } else {
+                drop(self.changed.wait_while(self.lock(), |board| !is_busy(board)));
+            }
+        }
+    }
+
+    /// As if the login service had said, well after the start, that somebody
+    /// is there. Gives the socket that holds are asked for at.
+    #[cfg(test)]
+    pub fn see_somebody(&self) -> PathBuf {
+        let mut now = Clocks::now();
+        (now.awake, now.total) = (now.awake + 60_000_000, now.total + 60_000_000);
+        self.rule.lock().unwrap_or_else(PoisonError::into_inner).said(now, Some(false));
+        self.bus.with_file_name("hold")
+    }
+
+    /// Whether what was cut is left alone for now.
+    fn is_paused(&self) -> bool {
+        self.lock().cut.is_some_and(|cut| cut.elapsed() < self.pause)
+    }
+
+    /// An app can go without this service, by the `flatpak` command. What the
+    /// person answered to one that is not there any more goes at the start.
+    fn keep_answers(&self) {
+        match self.worker.answer(&Call::Installed, &|_| {}) {
+            Said::Installed(ids) => drop(self.errand(&Errand::Keep(ids))),
+            said => rouge_peer::log!("rouge-apps: no answers are forgotten, what is installed is not known: {said:?}"),
+        }
     }
 
     /// The person's answers to an app go with it, once no copy of it is left:
@@ -588,7 +764,7 @@ impl Jobs {
             Word::Pulled(parts) if is_of(ask, &parts, &sources) => self.install(job, Pulled { ask: ask.clone(), parts, when: now() }),
             Word::Failed(error, too_old) => JobStep::Failed { error, too_old },
             word => {
-                eprintln!("rouge-apps: the first half of {ask:?} gave something else: {word:?}");
+                rouge_peer::log!("rouge-apps: the first half of {ask:?} gave something else: {word:?}");
                 failed(Reason::Failed)
             }
         }
@@ -604,8 +780,16 @@ impl Jobs {
         }
         let parts = pulled.parts.clone();
         board.pulled = Some(pulled);
+        let ask = board.pulled.as_ref().map(|p| p.ask.clone());
         self.save(&board);
         self.tell(board);
+        // An install is only made of an app that is not there. An answer that
+        // came after its removal, or to another source's app of this name, is
+        // not for this one. Before the app is in place, so that it can have no
+        // answer of its own yet.
+        if let Some(Ask::Install { id, .. }) = ask {
+            self.errand(&Errand::Forget(id));
+        }
         match self.halves.ask(&Task::Place(parts), &|_| {}, &|_| {}) {
             Word::Placed { changed, restart } => {
                 self.errand(&Errand::Reload);
@@ -632,18 +816,31 @@ impl Jobs {
     /// Asks the sources, and makes a job for each app that has something
     /// newer, and one for what they share.
     fn update_all(&self, job: &str) -> End {
-        let (apps, is_shared) = match self.worker.answer(&Call::Newer, &|_| {}) {
-            Said::Newer { apps, is_shared } => (apps, is_shared),
+        let (apps, shared) = match self.worker.answer(&Call::Newer, &|_| {}) {
+            Said::Newer { apps, shared } => (apps, shared),
             Said::Failed(reason) => return Some(failed(reason)),
             _ => return Some(failed(Reason::Failed)),
         };
+        // Looked at without the lock: it can take a while.
+        let mut news: BTreeMap<String, Vec<String>> = apps.iter().map(|(id, _)| (id.clone(), vec![id.clone()])).collect();
+        if !shared.is_empty() {
+            news.insert(SHARED.into(), shared.clone());
+        }
+        let busy = self.busy(&news);
         let mut board = self.lock();
         let by = board.entry(job).filter(|e| !e.is_cancelled).map(|e| e.by);
         let Some(by) = by else { return Some(JobStep::Cancelled) };
-        let mut asks: Vec<(Ask, Option<String>)> = apps.into_iter().map(|(id, source)| (Ask::Update { id, installations: None }, Some(source))).collect();
+        let is_own = by == By::Itself;
+        if is_own {
+            board.uses.extend(news.clone());
+            board.held = news.into_iter().filter(|(key, _)| busy.contains(key)).collect();
+            self.save_held(&board);
+        }
+        let is_free = |key: &str| !is_own || !busy.contains(key);
+        let mut asks: Vec<(Ask, Option<String>)> = apps.into_iter().filter(|(id, _)| is_free(id)).map(|(id, source)| (Ask::Update { id, installations: None }, Some(source))).collect();
         // One that somebody asked for already is not asked for again.
         asks.retain(|(ask, _)| !board.entries.iter().any(|e| e.is_active() && e.ask.id() == ask.id()));
-        if is_shared {
+        if !shared.is_empty() && is_free(SHARED) {
             asks.push((Ask::Shared, None));
         }
         if asks.is_empty() {
@@ -658,6 +855,66 @@ impl Jobs {
         self.save(&board);
         self.tell(board);
         None
+    }
+
+    /// Which of these have to wait: something of theirs is in use and the
+    /// person is at the computer. There is no end to that wait but these two:
+    /// an app that is never closed, on a computer that never says that nobody
+    /// uses it, is updated when the person asks (D540).
+    fn busy(&self, news: &Held) -> BTreeSet<String> {
+        if news.is_empty() {
+            return BTreeSet::new();
+        }
+        let in_use = (self.in_use)();
+        // What cannot be told to be free is in use.
+        let is_taken = |uses: &[String]| in_use.as_ref().map_or(true, |all| uses.iter().any(|u| all.contains(u)));
+        let busy: BTreeSet<String> = news.iter().filter(|(_, uses)| is_taken(uses)).map(|(key, _)| key.clone()).collect();
+        // Asked only when it matters.
+        if !busy.is_empty() && self.errand(&Errand::IsIdle) == Some(true) {
+            return BTreeSet::new();
+        }
+        busy
+    }
+
+    /// Makes the jobs of the updates that waited and need no longer to. True
+    /// while some still do.
+    pub fn release(&self) -> bool {
+        let held = self.lock().held.clone();
+        if held.is_empty() {
+            return false;
+        }
+        if self.setting().0 != Ok(Updates::On) || self.is_paused() {
+            return true;
+        }
+        let busy = self.busy(&held);
+        if busy.len() == held.len() || self.is_metered() {
+            return true;
+        }
+        for (key, uses) in held.iter().filter(|(key, _)| !busy.contains(*key)) {
+            // Taken off the list first: a job that is cut at once puts it back.
+            // Not while updates are off.
+            {
+                let mut board = self.lock();
+                board.uses.insert(key.clone(), uses.clone());
+                if board.updates == Ok(Updates::On) {
+                    board.held.remove(key);
+                    self.save_held(&board);
+                }
+            }
+            if key == SHARED {
+                let mut board = self.lock();
+                if board.updates == Ok(Updates::On) && !board.entries.iter().any(|e| e.is_active() && e.ask == Ask::Shared) {
+                    self.add(&mut board, Ask::Shared, None, By::Itself, None);
+                    self.save(&board);
+                }
+                self.tell(board);
+            } else if let Err(why) = self.ask(Ask::Update { id: key.clone(), installations: None }, By::Itself) {
+                rouge_peer::log!("rouge-apps: the update of {key} that waited is not made: {why:?}");
+            }
+            // Asked once, whatever came of it but a cut: the next round says
+            // what still has something newer.
+        }
+        !self.lock().held.is_empty()
     }
 
     /// A part of an `UpdateAll` ended: it is as far as its parts are, and ends
@@ -691,15 +948,58 @@ impl Jobs {
     fn make_rounds(&self) {
         std::thread::sleep(FIRST_LOOK);
         loop {
+            // Whether somebody is there is asked now and then, held or not:
+            // sleep waits only for one who has been (src/hold.rs).
+            if self.looked.lock().unwrap_or_else(PoisonError::into_inner).is_none_or(|at| at.elapsed() >= LOOK) {
+                self.errand(&Errand::IsIdle);
+            }
             self.make_round(now());
-            std::thread::sleep(LOOK);
+            std::thread::sleep(if self.release() { HELD_LOOK } else { LOOK });
+        }
+    }
+
+    /// The person's account has these languages; none: the computer's holds. If
+    /// they are others than the last time, Flatpak is to fetch them. With one
+    /// that was not there a round is due at once: it fetches what the installed
+    /// apps lack, by its own rules. Where those say no it stays due, over a
+    /// restart too.
+    pub fn fetch_languages(&self, chosen: Vec<String>, now: u64) {
+        // One that cannot be read is written anew.
+        let spoken: Spoken = state::load(&self.state, LANGUAGES, FILE_MAX).ok().flatten().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        if spoken.chosen == chosen {
+            return;
+        }
+        let is_new = chosen.iter().any(|l| !spoken.chosen.contains(l));
+        let ours = match self.worker.answer(&Call::Speak { before: spoken.ours, now: chosen.clone() }, &|_| {}) {
+            Said::Speaks(ours) => ours,
+            said => return rouge_peer::log!("rouge-apps: the languages {chosen:?} are not fetched: {said:?}"),
+        };
+        {
+            let _rounds = self.rounds.lock().unwrap_or_else(PoisonError::into_inner);
+            // One that the person asked for may have asked the sources before.
+            let is_asking = |board: &mut Board| board.entries.iter().any(|e| e.is_active() && e.ask == Ask::All);
+            let mut board = self.changed.wait_while(self.lock(), is_asking).unwrap_or_else(PoisonError::into_inner);
+            // Written down last: a service that dies before begins again.
+            let save = |name: &str, what: Vec<u8>| state::save(&self.state, name, &what, FILE_MAX);
+            let noted = serde_json::to_vec(&Spoken { chosen, ours }).unwrap_or_default();
+            let due = if is_new { save(ROUND, b"0".into()) } else { Ok(()) };
+            if let Err(e) = due.and_then(|()| save(LANGUAGES, noted)) {
+                return rouge_peer::log!("rouge-apps: the languages are not written down: {e}");
+            }
+            if is_new {
+                board.round = None;
+            }
+        }
+        if is_new {
+            self.make_round(now);
         }
     }
 
     /// Whether a round was begun.
     pub fn make_round(&self, now: u64) -> bool {
+        let _rounds = self.rounds.lock().unwrap_or_else(PoisonError::into_inner);
         // One that cannot be read may be the person's no.
-        if self.setting().0 != Ok(Updates::On) {
+        if self.setting().0 != Ok(Updates::On) || self.is_paused() {
             return false;
         }
         let written: Option<u64> = state::load(&self.state, ROUND, 64).ok().flatten().and_then(|b| serde_json::from_slice(&b).ok());
@@ -708,9 +1008,7 @@ impl Jobs {
         if last.is_some_and(|last| now - last < DAY.as_secs()) {
             return false;
         }
-        // Not known is no: else a network manager that does not say would end
-        // all updates without a word.
-        if self.errand(&Errand::IsMetered) == Some(true) {
+        if self.is_metered() {
             return false;
         }
         let Ok(job) = self.ask(Ask::All, By::Itself) else { return false };
@@ -725,11 +1023,13 @@ impl Jobs {
         };
         // Without a network it was no round: the next look tries again. So
         // does the next day after one that somebody cancelled.
-        if !matches!(end, JobStep::Failed { error: Reason::Offline, .. }) {
+        if matches!(end, JobStep::Failed { error: Reason::Offline, .. }) {
+            board.cut = Some(Instant::now());
+        } else {
             board.round = Some(now);
             drop(board);
             if let Err(e) = state::save(&self.state, ROUND, now.to_string().as_bytes(), 64) {
-                eprintln!("rouge-apps: the round is not written down: {e}");
+                rouge_peer::log!("rouge-apps: the round is not written down: {e}");
             }
         }
         true
@@ -737,6 +1037,6 @@ impl Jobs {
 }
 
 fn say_unread<T: Default>(name: &str, e: &dyn std::fmt::Display) -> T {
-    eprintln!("rouge-apps: the file {name} of the service's own cannot be read: {e}");
+    rouge_peer::log!("rouge-apps: the file {name} of the service's own cannot be read: {e}");
     T::default()
 }

@@ -41,6 +41,12 @@ tiwi! {
     // A part of what the base draws, in a variant (T700, T679, T614).
     Bar = view "bg-linear-to-r from-violet-500 via-sky-500 to-pink-500" { at: { from: "from-10%", via: "dark:via-45%", to: "to-90%" } }
 
+    // The standard entrance and exit by name (T1596): there from the start it only leaves, later it does both.
+    Notice = view "p-3 rounded-xl" {
+        motion: { leaves: "exit-standard-blur", both: "enter-standard-blur exit-standard-blur" },
+        plain: "enter-standard exit-standard",
+    }
+
     Marked = view "focus:ring-2 ring-sky-500 transition" { wrong: "ring-red-500 dark:ring-red-300 spring-bouncy" }
 }
 
@@ -73,6 +79,9 @@ fn cases() -> Vec<(String, Style)> {
         ("bar_from", Bar::new().at(BarAt::From).style()),
         ("bar_via", Bar::new().at(BarAt::Via).style()),
         ("bar_to", Bar::new().at(BarAt::To).style()),
+        ("notice_leaves", Notice::new().motion(NoticeMotion::Leaves).style()),
+        ("notice_both", Notice::new().motion(NoticeMotion::Both).style()),
+        ("notice_plain", Notice::new().plain(true).style()),
         ("marked", Marked::new().style()),
         ("marked_wrong", Marked::new().wrong(true).style()),
     ];

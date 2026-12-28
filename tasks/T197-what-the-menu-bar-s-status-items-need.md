@@ -5,9 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-26T09:08Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-27T01:46Z
 ---
 
 ## Goal
@@ -42,6 +40,10 @@ I recommend NetworkManager now, hidden behind our own service. The desktop, Sett
 2. Write our own now: the network menu comes later, and work networks later still
 
 Lean: 1
+
+## Answer
+
+- 2026-12-27T01:41Z option 1: NetworkManager now, hidden behind our own service, so that we can replace it later (Recommended); Let's do networkmanager to unblock, but let's start another track to do our own. We'll want to support things like cloud syncing, auto hotspot connect, more seamless hotel wifi connect, auto enterprise provisioning, and having full control will pay off down the road. Are we allowed to look at the networkmanagaer code to crack the harder situations?
 
 ## Done when
 
@@ -90,3 +92,8 @@ Lean: 1
   - iwd is less of a choice than it was: SteamOS had it by default and moved new installs to wpa_supplicant in October, for "compatibility with various networks" as Valve writes. Both use NetworkManager above it.
   - A service of ours for the passwords is needed with NetworkManager too.
 - 2026-12-26T09:08Z asked: Which network software do we ship? Asked again, with your question answered. Do we get a lot from NetworkManager? Less than I told you. VPNs were my main reason, and yours will be sandboxed apps that use an interface of ours. Network software has three parts: - Joining a Wi-Fi network. A standard program does this, and it is already in our image. I would not write that again: Chrome OS uses the same one. - Getting an address. Also in the image already. - Managing: which network to join, saved networks, work and school networks, a phone's hotspot, noticing a hotel's sign-in page. This is NetworkManager, or our own. Google wrote its own for Chrome OS. So "our own" means the third part, and it is realistic. We need a small service for the passwords anyway, and it would grow. Home networks are the easy half. The hard half is the odd networks that we cannot test here, and NetworkManager has years of experience with those. NetworkManager costs about 4 MB of download and 1 MB of memory. It works in our tests, on a branch. I recommend NetworkManager now, hidden behind our own service. The desktop, Settings and the first setup talk only to ours. If we later want to do the managing ourselves, we take NetworkManager out and nothing above it changes. (1: NetworkManager now, hidden behind our own service, so that we can replace it later (Recommended); 2: Write our own now: the network menu comes later, and work networks later still)
+- 2026-12-27T01:41Z answered: option 1 (NetworkManager now, hidden behind our own service, so that we can replace it later (Recommended)); Let's do networkmanager to unblock, but let's start another track to do our own. We'll want to support things like cloud syncing, auto hotspot connect, more seamless hotel wifi connect, auto enterprise provisioning, and having full control will pay off down the road. Are we allowed to look at the networkmanagaer code to crack the harder situations?
+- 2026-12-27T01:46Z The answer is recorded as D411: NetworkManager now, hidden behind a service of ours, and a manager of our own on a second track (T1901).
+  - May its code be read? Yes: its license limits copying, not reading. Our repository is MIT, so nothing of it may be copied, translated or rebuilt under other names.
+  - So one reader writes down which difficult networks exist and what works in them. Whoever writes ours does not read the code.
+  - Next: the branch with NetworkManager comes up to main and gets its full run (T897). The service and its interface are designed (T898); the desktop and the apps have sent what they need.

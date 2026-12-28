@@ -3,6 +3,7 @@
 # against rouge/nodejs.bst's installed headers with the image's compiler
 # (N-API 8, no npm, no network), the script that uses what the desktop's
 # apps use (check.mjs), and the program that runs it.
+# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:

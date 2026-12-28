@@ -50,7 +50,7 @@ config:
   # for its own updates.
   - install -d "%{install-root}%{userunitdir}/default.target.wants"
   - |
-    for u in rouge-apps.service rouge-apps.socket rouge-apps-rules.socket rouge-apps-pull.socket rouge-apps-place.socket rouge-apps-bus.socket; do
+    for u in rouge-apps.service rouge-apps.socket rouge-apps-rules.socket rouge-apps-pull.socket rouge-apps-place.socket rouge-apps-bus.socket rouge-apps-hold.socket; do
       ln -s "../$u" "%{install-root}%{userunitdir}/default.target.wants/$u"
     done
   # The licence of every crate in the binaries: ours and each vendored one.

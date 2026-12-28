@@ -5,7 +5,7 @@
 import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { Button, ContextMenu, Menu, MenuBar, Select, Tooltip, usePressable, type MenuEntry } from "../../src/index.ts";
+import { Button, ContextMenu, Dialog, Menu, MenuBar, Select, Tooltip, usePressable, type MenuEntry } from "../../src/index.ts";
 
 //
 // Constants.
@@ -59,6 +59,13 @@ const TRI: MenuEntry[] = [
   { value: "hide", label: "Hide" },
 ];
 const MANY = Array.from({ length: 9 }, (_, i) => ({ value: `v${i}`, label: `Option ${i + 1}` }));
+
+// A menu in a dialog, for the keyboard (T1756). Its first item cannot be chosen.
+const ASKED: MenuEntry[] = [
+  { value: "off", label: "Unavailable", isDisabled: true },
+  { value: "first", label: "First Choice" },
+  { value: "second", label: "Second Choice" },
+];
 
 //
 // Props.
@@ -175,6 +182,13 @@ const App: FC = () => {
   const [top, setTop] = useState("v8");
   const [bottom, setBottom] = useState("v0");
   const [tri, setTri] = useState("");
+  const [isAsking, setIsAsking] = useState(false);
+  const [asked, setAsked] = useState("");
+  const [answer, setAnswer] = useState("");
+  const answered = (v: string) => {
+    setAnswer(v);
+    setIsAsking(false);
+  };
   return (
     <Page>
       <BarRow testID="bar" role="group" aria-label="Menu Bar">
@@ -188,6 +202,7 @@ const App: FC = () => {
           <Select testID="sel" label="Size" options={SIZES} value={sel} onChange={setSel} width={110} />
           <Select testID="sm" label="Size, small" options={SIZES} value={sm} onChange={setSm} size="small" width={110} />
           <Tooltip label="New Folder" shortcut="Mod+Shift+N" testID="tip"><Button testID="tip-btn">Hover</Button></Tooltip>
+          <Button testID="ask" onPress={() => setIsAsking(true)}>Ask</Button>
         </Controls>
         <Edges>
           <Menu testID="tri" label="Arrange" entries={TRI} onAction={setTri} trigger={<Button>Arrange</Button>} />
@@ -205,10 +220,18 @@ const App: FC = () => {
           <Out id="out-top" v={top} />
           <Out id="out-bottom" v={bottom} />
           <Out id="out-tri" v={tri} />
+          <Out id="out-answer" v={answer} />
         </Readouts>
         <Spacer />
         <Select testID="bottom" label="Bottom" options={MANY} value={bottom} onChange={setBottom} width={120} />
       </Body>
+      {isAsking ? (
+        <Dialog title="Options" testID="ask-dlg" onConfirm={() => answered("confirm")} onCancel={() => answered("cancel")}>
+          <Menu testID="asked" label="More" entries={ASKED} onAction={setAsked} trigger={<Button>More</Button>} />
+          {/* In the dialog: what is outside a modal is not read. */}
+          <Out id="out-asked" v={asked} />
+        </Dialog>
+      ) : undefined}
     </Page>
   );
 };

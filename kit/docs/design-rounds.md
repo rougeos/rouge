@@ -72,9 +72,15 @@ by hand the same way (`--close` closes it).
 A round on a web page (a published page of icons, say) names the page instead:
 `tools/task preview T240 --page "App icons: the first set" --url https://…`. The task file holds the
 name only; the address stays in `build/preview/targets.json` of the main checkout, which is not
-tracked, since the repository is public. The button reads **Open Page** and opens it in the
-browser. For a page, an iteration is "the page is updated: look again"; the coordinator republishes
-the page, agents do not.
+tracked, since the repository is public. The button reads **Open Page**. A page on claude.ai opens in the
+default browser, where the owner is signed in; any other opens in the window a website's preview
+has, with the thread at its right. For a published page, an iteration is "the page
+is updated: look again"; the coordinator republishes the page, agents do not.
+
+A page can also be a project on this machine, outside this repository: its entry in that file has
+`"devServer": {"cwd": "<its absolute folder>", "route": "/"}`, written by hand (`--page` writes only
+an address, and replaces the entry). The preview runs the project's Vite, which has to be installed
+already, and ends it when the window closes.
 
 A branch made before T295 landed has no focused canvas: merge `main` into it first.
 
@@ -104,7 +110,9 @@ neither: there, `touch kit/apps/canvas/src/focusCanvas.tsx` brings a blank page 
 **Where a branch's build goes.** A worktree's native module is reused without a build when its
 Rust inputs are those of a module already built (`dev/addon-inputs` stamps each module with the
 files Cargo read for it, its features and its settings), on this machine or by main's own workflow
-(`dev/addon-prebuilt`; [ci.md](ci.md#the-module-main-keeps)). When it has to build, `build-mac` says
+(`dev/addon-prebuilt`; [ci.md](ci.md#the-module-main-keeps)). A branch that changes Rust has its
+module built on a hosted Mac instead: after the push, `kit/tests/tools/ci module --branch kit/NAME`
+(about four minutes), then Open Preview fetches it. When it has to build, `build-mac` says
 how long the last builds of the kind took and which worktrees it waits for (`dev/addon-queue`), and the worktree gets a target folder of its own,
 `build/kit-mac/target-<worktree>`, cloned from the main checkout's `target-main` on its first build
 (an APFS clone: about 6 s, and no disk space until a file changes); the first build there compiles
@@ -154,7 +162,8 @@ public: nothing private goes in the thread, from either side.
 A scene drawn in Rust (the lock screen's gold, the liquid pill) does not reload: a change to its
 code is a native build of the branch, one to several minutes. Until live values exist
 ([proposals/live-scene-values.md](proposals/live-scene-values.md)), the agent posts the state "needs
-a rebuild, about N minutes", builds (`kit/apps/canvas/dev/build-mac` in its worktree), and posts the
+a rebuild, about N minutes", pushes and runs `kit/tests/tools/ci module --branch kit/NAME` (then
+`kit/apps/canvas/dev/build-mac` in its worktree takes the module; without the run it compiles here), and posts the
 iteration saying "close the preview and open it again": a window that is open keeps the module it
 started with. The agent does not close or open the window itself.
 

@@ -1,12 +1,11 @@
 ---
 id: T274
 title: Scheduler tuning: the compositor and our interface first, and a game mode
-status: in-progress
+status: done
 owner: t274-smooth
 area: os
 created: 2026-12-21
-updated: 2026-12-26T10:17Z
-blocked: The laptop is read again with an image from main (run 51930303631, being built). The clock on PCs waits for the owner's answer to T1186.
+updated: 2026-12-28T11:19Z
 ---
 
 ## Goal
@@ -23,7 +22,7 @@ Today the image only weights the session's own services ten to one over apps for
 
 - [x] Measured on the lab desktop, under a processor-bound load, memory pressure and heavy disk writes: the compositor's missed frames, the delay from input to picture, and the time for the launcher to open
 - [x] A proposal from those measurements: which levers (weights, a low-latency or real-time class for the compositor's frame thread, the kernel scheduler's settings or a loadable policy, I/O and memory protection) and what each costs
-- [ ] What a game mode is, with the desktop's coordinator (Q212), put to the owner
+- [x] What a game mode is, with the desktop's coordinator (Q212), put to the owner
 
 ## Log
 
@@ -100,3 +99,16 @@ Today the image only weights the session's own services ten to one over apps for
 - 2026-12-26T08:13Z blocked: T1588's landing (the same behaviour on ARM; its builds run now), then the laptop read again with an image from main. The clock on PCs waits for the owner's answer in T1186. What a game mode is (Q212) comes later.
 - 2026-12-26T10:17Z unblocked
 - 2026-12-26T10:17Z blocked: The laptop is read again with an image from main (run 51930303631, being built). The clock on PCs waits for the owner's answer to T1186.
+- 2026-12-26T20:41Z blocked: Left: the clock on PCs, read on the test PC with our own power modes (T1620, on main), and the game mode (T1668, with the owner).
+- 2026-12-27T04:53Z checked: What a game mode is, with the desktop's coordinator (Q212), put to the owner
+- 2026-12-27T04:53Z unblocked
+- 2026-12-27T04:53Z blocked: Left: the clock on PCs, read on the test PC with our own power modes (T1620, on main). The game mode is decided in outline (D441) and goes on as T1955.
+- 2026-12-28T11:19Z unblocked
+- 2026-12-28T11:19Z done
+
+## Result
+
+The picture stays steady when the computer is busy.
+The compositor's drawing thread runs at once when it wakes, through two ordinary settings (D419), and on ARM through a third (T1588). On the test PC no frame is missed under any of the loads tried.
+The processor's clock leans to speed in the balanced mode; read on the test PC on 26 December (T1620).
+The game mode goes on by itself (D441, T1955).

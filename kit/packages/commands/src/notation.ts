@@ -1,16 +1,17 @@
 // The shortcut notation, the one in the framework: a shortcut written portably ("Mod+Shift+K",
 // "Mod+K Mod+S" for two strokes), read by `parseStroke` (the shortcut table, the Shortcut
 // component, menus) and written in the platform's own notation by `formatShortcut` (⇧⌘K on
-// macOS, Ctrl+Shift+K elsewhere). Mod is Command on macOS and Ctrl elsewhere. It moved here from
+// macOS and on our desktop, Ctrl+Shift+K elsewhere). Mod is Command there and Ctrl elsewhere. It moved here from
 // the component library (T094), which imports it, so that the table and the hints read one text.
 import { t, type Msg, type Text } from "@rouge-kit/intl";
+import { isCommandLogo } from "@rouge-kit/react/platform";
 
 //
 // Types.
 //
 
-/** Whose conventions: macOS's, or everyone else's (Windows, Linux outside our desktop, and our
- *  desktop for now: docs/commands.md, "Platforms"). */
+/** Whose conventions: macOS's, which our desktop follows (D63), or everyone else's (Windows and
+ *  Linux outside our desktop). */
 export type Platform = "mac" | "other";
 
 /** Mod is the platform's shortcut modifier: Command on macOS, Control elsewhere. Ctrl is Control
@@ -77,9 +78,9 @@ const K = KEY_WORDS;
 const MAC: Record<string, Text> = { Ctrl: "⌃", Alt: "⌥", Shift: "⇧", Mod: "⌘", Meta: "⌘", Enter: "↩", Escape: "⎋", Backspace: "⌫", Delete: "⌦", Tab: "⇥", Up: "↑", Down: "↓", Left: "←", Right: "→", Space: K.Space! };
 const OTHER: Record<string, Text> = { Ctrl: K.Ctrl!, Mod: K.Ctrl!, Alt: K.Alt!, Shift: K.Shift!, Meta: K.Super!, Escape: K.Esc!, Space: K.Space!, Enter: K.Enter!, Backspace: K.Backspace!, Delete: K.Delete!, Tab: K.Tab!, Up: "↑", Down: "↓", Left: "←", Right: "→" };
 
-/** The platform the app runs on. */
+/** The platform whose keys the app takes. */
 export function currentPlatform(): Platform {
-  return (globalThis as any).process?.platform === "darwin" ? "mac" : "other";
+  return (globalThis as any).process?.platform === "darwin" || isCommandLogo() ? "mac" : "other";
 }
 
 /** One stroke from its text ("Mod+Shift+N", "Alt+Up", "Mod++" for the plus key). Throws on a

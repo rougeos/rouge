@@ -1,34 +1,14 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
-import { join } from "node:path";
-import { after, test } from "node:test";
-import { pathToFileURL } from "node:url";
-import { build } from "esbuild";
+import { test } from "node:test";
 import { createElement } from "react";
 import { act, create } from "react-test-renderer";
+import { bundleControllers } from "./bundleControllers.mjs";
 
-const app = join(import.meta.dirname, "..");
-const scratch = join(app, "../../build");
-await mkdir(scratch, { recursive: true });
-const folder = await mkdtemp(join(scratch, "store-jobs-"));
-after(() => rm(folder, { recursive: true, force: true }));
-const bundle = join(folder, "controller.mjs");
-await build({
-  stdin: {
-    contents: `
-      export { appsService } from "@rouge-kit/system";
-      export { storeJobs, useStoreJobs } from "./src/useStoreJobs.ts";
-    `,
-    resolveDir: app,
-  },
-  outfile: bundle,
-  platform: "node",
-  format: "esm",
-  bundle: true,
-  external: ["react", "react/*", "react-reconciler", "react-reconciler/*", "bun:*"],
-  banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
-});
-const { appsService, storeJobs, useStoreJobs } = await import(pathToFileURL(bundle).href);
+const { controllers } = await bundleControllers("jobs", `
+  export { appsService } from "@rouge-kit/system";
+  export { storeJobs, useStoreJobs } from "./src/useStoreJobs.ts";
+`);
+const { appsService, storeJobs, useStoreJobs } = controllers;
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const first = { id: "org.example.Sketch", source: "sample" };
@@ -48,7 +28,7 @@ function session(t) {
     const { promise, resolve } = Promise.withResolvers();
     calls.push({
       signal,
-      send: jobs => act(() => onProgress(method.read({ jobs, updates: "on" }))),
+      send: (jobs, mark = "one") => act(() => onProgress(method.read({ jobs, updates: "on", open_mark: mark }))),
       end: result => act(async () => resolve(result)),
     });
     return promise;
@@ -80,11 +60,14 @@ test("two pages share one Watch, including a preempted download and a missed Wai
   assert.equal(s.view().snapshot.kind, "unknown");
   assert.equal(s.view().page, undefined);
   await stream.send([]);
-  assert.deepEqual(s.view().snapshot, { kind: "value", value: { jobs: [], updates: { kind: "value", value: "on" } } });
+  assert.deepEqual(s.view().snapshot, { kind: "value", value: { jobs: [], updates: { kind: "value", value: "on" }, openMark: { kind: "value", value: "one" }, sourcesMark: { kind: "missing", reason: "not-known" } } });
   assert.deepEqual(s.view().page, []);
   const renders = s.readers[0].length;
   await stream.send([]);
   assert.equal(s.readers[0].length, renders);
+  // An app that ended or started changes the mark alone, and is heard.
+  await stream.send([], "two");
+  assert.deepEqual(s.view().snapshot.value.openMark, { kind: "value", value: "two" });
   await stream.send([{ ...automatic, step: "downloading", percent: 82 }]);
   assert.equal(s.view().page[0].percent, 82);
   await stream.send([{ ...manual, step: "downloading", percent: 51 }, { ...automatic, step: "waiting" }]);

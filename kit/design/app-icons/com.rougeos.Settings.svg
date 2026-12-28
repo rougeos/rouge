@@ -2,13 +2,13 @@
   <!-- Settings: a gear. -->
   <defs>
     <linearGradient id="settings-base" gradientUnits="userSpaceOnUse" x1="512" y1="96" x2="512" y2="928">
-      <stop offset="0" stop-color="#CCD2D8"/>
-      <stop offset="0.42" stop-color="#B3B9C1"/>
-      <stop offset="1" stop-color="#9399A1"/>
+      <stop offset="0" stop-color="#A7AFB7"/>
+      <stop offset="0.42" stop-color="#8E96A0"/>
+      <stop offset="1" stop-color="#6E757F"/>
     </linearGradient>
     <radialGradient id="settings-glow" gradientUnits="userSpaceOnUse" cx="512" cy="452" r="380">
-      <stop offset="0" stop-color="#E0E5EA" stop-opacity="0.35"/>
-      <stop offset="1" stop-color="#E0E5EA" stop-opacity="0"/>
+      <stop offset="0" stop-color="#B6BBC2" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#B6BBC2" stop-opacity="0"/>
     </radialGradient>
     <linearGradient id="settings-rim" gradientUnits="userSpaceOnUse" x1="512" y1="96" x2="512" y2="512">
       <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.35"/>

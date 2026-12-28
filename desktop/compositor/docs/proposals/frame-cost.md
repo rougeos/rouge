@@ -48,6 +48,19 @@ drawn (a pixel drawn twice counts twice). The buffers are two frames old.
 | Our material round an opaque middle: the content changed | 1.604, 1.620 | 6.941, 6.944 |
 | Our material round an opaque middle: the window dragged | 1.189, 1.797 | 3.995, 5.157 |
 
+The desktop's end edge (T1731, `src/edge.rs`), moved in by 392 points and back, over the same windows as
+the scrolled list, which are still then. A frame draws what lies between two places of the edge, in one
+pass, and no window draws anything:
+
+| Scene | 2560x1600 at 2: changed, written, the most in one frame | 5120x2880 at 2 |
+| --- | --- | --- |
+| The edge going in and back | 0.073, 0.150, 0.745 | 0.134, 0.269, 1.271 |
+| A list scrolled, for comparison | 2.304, 2.368, 2.368 | 8.294, 8.312, 8.312 |
+
+The most is where the edge is fastest, with the desktop, the black and the column each written there. A
+frame that comes late draws more at once, since the edge has gone further: in one reading of three at
+2560x1600 the most was 1.315.
+
 ## The material: whose pixels are whose
 
 The last two scenes have a window of the test program's with our material all round an opaque
@@ -218,12 +231,17 @@ time was inside the graphics library, on whichever call of ours came next, and n
 comes where a pass hands its work to the card, after a set number of such hand-overs, whatever else
 the pass does: more draws or more settings change nothing.
 
-One of the hand-overs was ours. The blur told the card at each step of its filter that the old
+Some of the hand-overs were ours. The blur told the card at each step of its filter that the old
 pixels of the step's picture did not matter, and that call is handed over on its own. A clear of the
 whole picture says the same to a card that draws in tiles, and is not. The filter clears now, and
-the pictures are the same to the byte. The long pass comes less often, but it has not gone: each
-window drawn still adds hand-overs of the library's own, so on a busy desktop it comes more often
-than over a single window.
+the pictures are the same to the byte.
+
+The rest were the library's painter's: fences and waits round every picture drawn or written, about
+two for each draw, shadow slices the largest share. They grew with every window and every blur.
+The renderer is made without them now (T1729; the rule and the counts are in the
+[README](../../README.md#drawing-without-the-librarys-fences)), and what is left is one hand-over a
+pass and one for each blur's picture made again. What a driver hands over by itself is not in any
+of these counts.
 
 The software painter pays a little for the clear, since it has to write the pixels. Only our own
 checks use it: a session with no card draws with the processor's painter, which this does not touch.
@@ -264,3 +282,79 @@ check is the `materials` step's lines marked `(sizes)`.
 
 A set cut down from one larger one was not taken: the filter would read other pixels at a region's
 edge, and the pictures would differ.
+
+## Several blurred windows share their steps (T1590)
+
+A blur's time is many small steps, each with a picture of its own to write. The card changes what it
+writes to at every step of every window. Where several blurs are made in one pass, they can change it
+once a step for all of them: what each reads is drawn into its own part of one larger picture, and
+the filter's steps run over every part before the next picture is bound.
+
+The rule, on the card's painter only:
+
+- A blur waits for the others unless it reads the box of one that waits. Then those are written
+  first and it begins the next group, so a window over another still sees it blurred.
+- A group of one is drawn as a blur was before.
+- Each tap is held within its own part by the shader. The pictures are the same to the byte as with
+  each blur on its own.
+- The shared picture counts in the same limit as the sets of working pictures, two screens' worth of
+  bytes a screen: 118 MB at 5120x2880, and 33 MB beside it for a screen of 2560x1600, so 151 MB at
+  the most for the two. A group that does not fit is drawn each on its own.
+- Its sides are whole numbers of 256 pixels. It is kept while the parts fit, so a window being
+  resized makes none at each size, and is made smaller once it has had over twice the room for half a
+  second.
+- With no blur for half a second it is given back. A still desktop holds no more than it did: one set
+  of working pictures at the most.
+- If it cannot be made or drawn, each blur is drawn on its own in the same pass, the log says so
+  once, the control socket's `material` says `sharing_off`, and there is no sharing until the
+  working pictures are next freed.
+
+The other way tried, a border of what lies beyond round each part with nothing to hold a tap, was
+not taken: at the screen's edges its picture differed, and it was not the faster one.
+
+The check is the `material_shared` step. `test/blur-trial.py --sizes --alone` reads the same scenes
+with every blur on its own.
+
+## A 5K screen with windows drawn on the card (T1803)
+
+The speed trial (`test/pack`, T1753) was read on two real machines. Its windows draw on the card, as
+apps do, and redraw all of themselves in every picture: the hard case. The figures are not given
+here.
+
+One machine stays well within a picture's time in every scene. The other does at 2560x1600, or
+nearly, and not at 5120x2880 once three windows lie over each other, or a blur is among them.
+
+**Where the time goes on that one**, as far as these readings can say:
+
+- Little of it is the compositor's own processor time. Most is the card working on our picture.
+- The card's time goes roughly with the number of pixels.
+- Each further window adds to it. The trial's windows do not say what of them is opaque, so each is
+  blended over all that lies under it, seen or not.
+- A blur adds to it, and adds more the more windows lie under it: what is behind the blurred strip
+  is drawn a second time, into the blur's own picture, before the filter runs.
+- Waiting for the apps' own drawing on the same card is a small part at the middle. This is rough: it
+  is the time to the card's fence less the other two, which come from separate runs. The card's timer
+  may also count time in which the card worked on an app.
+
+**Real windows are not the trial's.** The compositor already leaves out what a window covers, in the
+picture and in the blur's, where the window says that it is opaque. Our framework's windows say so
+(`kit/patches/rune/host-opaque-region.patch`, `kit/crates/backend-rune/src/material.rs`); the
+trial's do not. No reading of our own windows has been taken at this size, so what the desktop
+really costs there is not known.
+
+**What to do, in the order of what it is likely to save.** Every saving but the first's direction is
+a guess until the reading below.
+
+| | Cut | Saves | Risk | How it would be checked |
+| --- | --- | --- | --- | --- |
+| 0 | Not a cut: the trial's windows made as ours are (opaque content, glass at the side) | nothing; it says how much of the miss is the trial's own making, most likely much of what the covered windows cost | none | the same scenes, both kinds, by turns |
+| 1 | What is behind a blur drawn at half size at once, in place of at full size and then halved | a guess: the largest step's writes and one reading of them, for each blur | the pictures are not the same to the byte; thin lines behind glass could shimmer as they move | each step's time with the card's timer before and after; still and moving pictures side by side |
+| 2 | A compressed layout for our own pictures, where only the plain one is shared (row 3 above) | a guess: memory traffic of every picture | a layout that the screen shows wrong | what `frame_cost` says is shared, on the machine |
+| 3 | The material's ring drawn once, the blur's picture and the window's pixels together (row 6 above) | little: the material's own pixels | a drawing program of our own | pixels counted, pictures compared |
+
+Drawing less because little changed is no cut here: the hard case changes every pixel of its windows
+in every picture, and a desktop at rest draws nothing already.
+
+**The reading needed next**, one pack for the slower machine: the scenes at 5120x2880 with windows
+as ours are and as the trial's are now, and for the blurred ones each step's time (`card_times`,
+`steps`). Only that says whether cut 1 is worth its change of look.

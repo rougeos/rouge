@@ -1,12 +1,13 @@
 # @rouge-kit/fs
 
-What Node's own calls cannot do safely with a person's files. Eight today: renaming an item without
+What Node's own calls cannot do safely with a person's files. Eleven today: renaming an item without
 ever replacing another ([D505](../../../decisions/D505-rename-without-overwriting.md)), moving or
-copying one to another folder in the same way, making a folder and having it open, moving an item to
-the Trash and back, opening one only if it is a regular file, knowing later whether an item is still
-the same one, and telling which links lead to a folder inside the person's home. Everything else an app
-does with files is `node:fs`. It runs in the app, with the app's own permissions; there is no service
-behind it.
+copying one to another folder in the same way, making a folder and having it open, opening a folder
+below an open one without leaving it, moving an item to the Trash and back, opening one only if it
+is a regular file, knowing later whether an item is still the same one, holding items through an
+action and letting go of a volume's, and telling which links lead to a folder inside the person's
+home. Everything else an app does with files is `node:fs`. It runs in the app, with the app's own
+permissions; there is no service behind it.
 
 ## `renameWithoutReplacing(directory, from, to)`
 
@@ -46,7 +47,7 @@ export const useRename = controller(function useRename(folder: string): RenameCo
   A `Uint8Array` is passed byte for byte, for a Linux name that is not text.
 - **It does not block.** The system's call runs on Node's thread pool, as `node:fs/promises` does.
 
-The promise gives one of these. Only `renamed` changed anything:
+The promise gives one of these. Only `renamed` changed anything (and a `failed` with `leftAs`, below):
 
 | `kind` | |
 | --- | --- |
@@ -54,9 +55,15 @@ The promise gives one of these. Only `renamed` changed anything:
 | `exists` | An item has the new name: a file, a folder (an empty one too) or a link. Both are as they were. The same name twice gives this too, and so does a second hard link of the same file. |
 | `missing` | No entry has the present name. |
 | `unsupported` | This file system cannot promise a rename that does not replace: an SMB or an NFS share, for example. Nothing was changed. |
-| `invalidName` | `name` (`from` or `to`) is not one entry's name: it is empty, `.` or `..`, holds a `/` or a NUL, or is a string with half of a surrogate pair. Refused before any call. |
+| `invalidName` | `name` (`from` or `to`) is not one entry's name: it is empty, `.` or `..`, holds a `/` or a NUL, or is a string with half of a surrogate pair. Refused before any call. With `reason: "fileSystem"` it is a name, and [this disk does not take it](#names-that-a-fat-or-exfat-disk-does-not-take). |
 | `failed` | Any other reason, as the system's `code`: `EACCES`, `EROFS`, `ENAMETOOLONG` and so on. |
 
+- **A change of case on a FAT or exFAT disk** (`photo.jpg` to `Photo.jpg`) is done, though the disk
+  takes the two for one name. It takes two renames, through `<old name>.renaming` (or `.renaming2`
+  and on, if that exists). A disk pulled out between them leaves the item under that name, where it
+  shows. If the second rename fails, the old name is put back; if that fails too, the answer is
+  `failed` with `leftAs`, the name the item has now: tell the person. A held item stays the same
+  through it.
 - **On `unsupported`, tell the person.** A check followed by `node:fs`'s `rename` is what this call
   exists to avoid: it can replace a file created in between.
 - **It rejects only for a mistake in the code**: an argument of another type, or a native module
@@ -114,7 +121,8 @@ Only `moved` changed anything:
 ## `copyWithoutReplacing(from, to, { item, signal, onProgress })`
 
 Copies one regular file to another open folder, only if its name is free there, with a count to show
-and a way to stop.
+and a way to stop. `from` is an entry of an open directory, or [a file that is already
+open](#copying-a-file-that-is-already-open).
 
 ```ts
 const stop = new AbortController();
@@ -130,7 +138,7 @@ const result = await copyWithoutReplacing(
   destination. The source is only read.
 - **If the app ends in the middle**, nothing is left over on btrfs, ext4 or XFS: the unfinished file
   has no name, and the system gives its room back. On FAT, exFAT and macOS it is a hidden file,
-  `.copy-….part`, and stays.
+  `.copy-….part`, and stays. So it does on a stick that is pulled out.
 - **If another program removes or replaces that hidden file** while the copy runs, the answer is
   `failed` with `ENOENT` and the `side` `to`: nothing is given the copy's name, and what has the hidden
   name then is left alone. It is looked at right before the end, in another call than the one that
@@ -174,20 +182,53 @@ name already is `copied`, and a cancel can take a moment, in `finalizing` and on
 | --- | --- |
 | `copied` | Done, with `completedBytes` and `isShared`. |
 | `exists` | The destination has an item of that name. `sizes` has the `incoming` and the `existing` one, in bytes; it is missing if that item is not a regular file, or came while the file was copied. |
-| `missing` | The source has no entry of that name. |
-| `notRegular` | The entry is a folder, a link (which is not followed), a pipe or a device. |
-| `otherItem` | The file of that name is not `item`, or nothing proves that it is. |
+| `missing` | The source has no entry of that name. An open file is never `missing`. |
+| `notRegular` | The entry is a folder, a link (which is not followed), a pipe or a device; or the open file is not a regular file. |
+| `otherItem` | The file of that name, or the open file, is not `item`, or nothing proves that it is. |
 | `sourceChanged` | The file changed while it was read. A new call reads it again. |
 | `canceled` | |
 | `noSpace` | The destination's volume is full, or the person's share of it. |
 | `unsupported`, `invalidName` | As for the rename. `unsupported` comes before any data is copied. |
-| `failed` | Any other reason, as the system's `code`, with the `side` it is about: `from` or `to`. A file too large for a FAT volume is `EFBIG`. `ENOENT` with `to` is a destination folder that was removed, or its hidden file (above): try again only after the folder is opened anew. |
+| `failed` | Any other reason, as the system's `code`, with the `side` it is about: `from` or `to`. A file of 4 GiB or more for a FAT volume is `EFBIG` with `to`, said before anything is written. (`EFBIG` with `to` means a file larger than the destination can hold, whatever the destination.) `ENOENT` with `to` is a destination folder that was removed, or its hidden file (above): try again only after the folder is opened anew. |
 
 - `exists` is first looked for before anything is copied, and decided at the end.
 - A change of the source is known by its size and its modification time. A program that sets the time
   back is not noticed.
 - To move a file to another volume, do not delete the source on `copied` alone: the name may not have
   reached the disk yet. That is not part of this package today.
+
+### Copying a file that is already open
+
+For a copy that must be of exactly the file that the app has looked at, or asked about: **open it
+first, then ask, then copy what is open**. Give the open file as `from`:
+
+```ts
+const opened = await openRegularFile(work, "Film.mov");
+if (opened.kind !== "opened") {
+  return opened.kind;
+}
+const { file } = opened;
+try {
+  // Asked after the open: the answer is about a time at which the file was already held.
+  if (!(await isStillAllowed())) {
+    return "notAllowed";
+  }
+  // No name is looked up from here on.
+  return await copyWithoutReplacing(file, { directory: archive, name: "Film.mov" }, { signal });
+} finally {
+  await file.close();
+}
+```
+
+- **What is open is what is copied, whole**, whatever has the name by then: the file may have been
+  renamed, replaced by another or removed. `item` is compared on the open file.
+- **Once the copy has begun, only `signal` ends it early.** Nothing done to the name or the folder
+  does. A change of the file's content still makes it `sourceChanged`.
+- **The file is read from its beginning**, and its reading position is neither used nor moved. The
+  app may go on reading from it, and may copy it twice at once.
+- **It may be closed as soon as the call returns its promise.**
+- `from` is any `OpenFile`, a `FileHandle` too. One that is not a regular file is `notRegular`. One
+  that is not open for reading, or is closed, is `failed` with `EBADF` and the `side` `from`.
 
 ## `createFolder(directory, name, { mode })`
 
@@ -219,9 +260,9 @@ try {
 | `created` | Made, and `folder` is open. |
 | `exists` | An item has the name: a file, a folder (an empty one too) or a link, whatever it leads to. |
 | `unproven` | **The folder was made and may still be there**, but it is not shown to be the one that has the name. `reason` is `otherItem` (another item has it by now, or none) or `failed` (it could not be opened, for the system's `code`). |
-| `unsupported` | Nothing proves an item here (as [`identifyEntries`](#identifyentriesdirectory-names) says): a share, a FAT or exFAT stick. On macOS, always. |
+| `unsupported` | Nothing can be held here (as [`holdEntries`](#holdentriesdirectory-names--signal-) says): a share, for example. On macOS, always. A FAT or exFAT stick takes a folder. |
 | `noSpace` | The volume is full, or the person's share of it. |
-| `invalidName` | As for the rename. |
+| `invalidName` | As for the rename, `reason` included. |
 | `failed` | Any other reason, as the system's `code`. `ENOENT` is a `directory` that was removed. |
 
 - **Only `created` and `unproven` changed anything.** After `unproven`, tell the person that a folder can
@@ -444,10 +485,164 @@ Each answer, the directory's and each entry's, in the order of the names:
 - **In a memory file system, such as `/dev/shm`, it ends with the mount**: nothing there lasts
   through a restart, and no identity from before it is met again.
 
+On a stick that has no identity, [`holdEntries`](#holdentriesdirectory-names--signal-) proves an item
+for as long as the app holds it.
+
 **Which file systems prove an item** is a list, not a guess: btrfs (a person's home), ext4, XFS and
 the memory file system on Linux, APFS on macOS. For what is on any other the answer is `unavailable`, whatever that one says: a
 FAT or exFAT stick makes its numbers up at each mount, a network share's are the server's, and a
 document shared through a portal is in a file system that is a program and may use a number again.
+
+## `openFolder(directory, path, { signal })`
+
+An app that has proven once which folder or disk it opened starts everything else from that open
+folder: its full path can lead to another disk that has come to the same place meanwhile. This opens a
+folder below an open one, by its path inside: never one outside it or on another mount, whatever is
+renamed or replaced while it is looked up.
+
+An external disk, from the folder that was proven to be its own:
+
+```ts
+const opened = await openFolder(disk, "Photos/2026");
+if (opened.kind === "opened") {
+  const { folder } = opened;
+  try {
+    // The listing, without naming the disk's path again.
+    const listed = await folder.use((path) => readdir(path, { withFileTypes: true }));
+    // Every call of this package takes the folder as it is.
+    await copyWithoutReplacing({ directory: folder, name: "a.jpg" }, { directory: album, name: "a.jpg" });
+  } finally {
+    await folder.close();
+  }
+}
+```
+
+The answers: `opened` with `folder`, `missing`, `notFolder`, `outside`, `invalidName` (empty, absolute,
+or no path) and `failed` with the system's `code`. `path` is relative, with `/` between names; `.` is
+the directory itself, open once more. It may be a `Uint8Array`, for names that are not text.
+
+- **A link is followed when it stays inside**, and is `outside` when it leads out; so is every
+  absolute link, wherever it points. The app knows a link from its own listing.
+- **Another mount is `outside`**: a disk or a share mounted below. A btrfs subvolume is not a mount and
+  opens.
+- **Where the system cannot promise this**, a kernel or a sandbox without `openat2`, the answer is
+  `failed` (`ENOSYS`, `EPERM`), never a weaker open. Inside a Flatpak this is not checked yet.
+- **On macOS** it works too, but follows no link at all (`outside`), and `use` answers `unsupported`.
+
+### `folder.use(task)` and `folder.close()`
+
+The folder has a path for Node's own calls (`readdir`, `lstat`, `watch`) only inside `use`, so that
+the library knows of each use: after a close the descriptor's number can be another folder's.
+
+- **`use(async (path, signal) => …)`** gives `used` with the `value`, `retired` after `close`, or
+  `unsupported` where the system has no such path. Never keep `path` after the task has ended.
+- **`close()`** ends new uses at once (`fd` reads -1, so every call answers `EBADF`), aborts the
+  `signal` of the running ones, and closes when the last has ended. Never await it inside a `use` of
+  the same folder. The signal is for a long task of the app's own, such as a listing. When a volume is
+  being closed, a running copy or move is left alone, as [`releaseHeld`](#releasehelddirectory) says.
+- **A watch** counts only while it is started: `folder.use((path) => watch(path, changed))`. An open
+  watch holds nothing and does not keep the disk busy; close it with the folder.
+
+The folder that `createFolder` gives is the same kind.
+
+## `holdEntries(directory, names, { signal })`
+
+For an action on items that the person chose, where nothing lasting proves them: a FAT or an exFAT
+stick makes its numbers up at each mount. **An item that is held keeps its number**, so while the app
+holds it, what has that number is that item. Hold at the choice, act, release.
+
+```ts
+const hold = await holdEntries(stick, ["a.jpg", "b.jpg"]);
+try {
+  for (const [i, entry] of hold.entries.entries()) {
+    if (entry.kind === "held") {
+      await moveWithoutReplacing(
+        { directory: stick, name: names[i]! }, { directory: album, name: names[i]! }, { item: entry.item },
+      );
+    }
+  }
+} finally {
+  await hold.release();
+}
+```
+
+- **It works where `identifyEntries` does too** (btrfs, ext4, XFS, the memory file system), so an app
+  needs one path. Elsewhere the answer is `unavailable`: a network share, a FUSE file system, a
+  document shared through a portal, and, until a check shows otherwise, NTFS, UDF and ISO 9660.
+- **It is not an identity.** It cannot be saved, compared with another, or sent to another thread, and
+  says nothing after a release. To remember an item for later, use `identifyEntries` where it answers.
+- **`item`** of `moveWithoutReplacing`, `copyWithoutReplacing`, `moveToTrash` and `putBack` takes a
+  `HeldItem` as it takes an identity, compared in the same place. A released one is `otherItem`
+  there: the app knows that it let go.
+- **`held.isAt(directory, name)`** says what has the name now: `same`, `other`, `missing`,
+  `released`, or `failed` with the system's `code`. Without a name it says whether the open
+  `directory` is the held one, so hold the folder too (`hold.directory`). Never tell a person that an
+  item changed on `released`.
+- **It stays through** an edit in place, a rename and a move on the volume. It does not through
+  delete and make again, a replace, or the volume being mounted again (`other`).
+- **`signal`** releases the hold when it is aborted, and `releaseHeld` releases it with its volume. One
+  that is collected lets go too, at no time that an app can count on: release it.
+
+Each answer, the directory's and each entry's: `held` with `item`, `missing`, `invalidName`,
+`unavailable` with a `reason` as `identifyEntries` has it, or `failed` with a `code`.
+
+**How many.** Each held item is one open file of the process, and holds take half of the process's
+limit at most. An item past that is `failed` with `EMFILE`, so that the app can still open its files.
+Hold what an action is about, never a whole listing, and do a long action in parts of 1,000: hold a
+part, act, release it. Holding 1,000 items took about 20 ms, of which the app's thread stood still
+for 4, and 10,000 about 100 ms, still for 7 (a hosted arm64 runner).
+
+## `releaseHeld(directory)`
+
+**What is held keeps the volume busy**: it cannot be ejected. For a volume that
+`@rouge-kit/system/disks` opened, do not use this: give `holdEntries` the signal of
+`opened.untilClosing()`, so that a late call cannot let go of what was chosen since. Otherwise, when
+the system says that a volume is closing:
+
+1. Make no new holds and begin no new call there.
+2. Let go at once of what no running call uses: `release()` those holds, close watchers and the files and
+   directories the app has open there.
+3. **Leave a running copy or move alone.** The system finds the volume busy and says so. To stop it is
+   the person's own choice, made at that transfer (its `signal`).
+4. When the last call there has answered, `await releaseHeld(stickDirectory)`, then close
+   `stickDirectory`. With nothing running that is at once.
+
+```ts
+const onClosing = async (stick: FileHandle) => {
+  watcher.close();
+  await Promise.allSettled(running); // every call of this package under way there
+  await releaseHeld(stick);
+  await stick.close();
+};
+```
+
+**Never `releaseHeld` under a running call that was given an `item`**: the call looks at the item once
+more before its last step, and a released one is `otherItem`, as if somebody had changed the file.
+
+It releases every hold that this process made on the volume of `directory`, from any thread, also one
+that `holdEntries` was still making. It works where the mount was detached or the disk is gone. An
+open directory keeps a volume busy as a held item does, and those are the app's to close.
+
+## Names that a FAT or exFAT disk does not take
+
+`rename`, `move`, `copy`, `createFolder` and `putBack` answer `invalidName` with `reason:
+"fileSystem"` before they change or write anything, for a new name with one of `* ? < > | " : \`
+or a control character, with a dot at the end (on FAT, a space at the end too), which the disk
+would silently drop, or that is not text where the disk is mounted to take only text. So an app can
+say that this disk does not take the name.
+
+**What else differs on a stick:**
+
+- **A link cannot be made** (`EPERM`), and names that differ only in case are one name (`exists`).
+- **There is no Trash** until somebody makes its folders: `moveToTrash` answers `noTrash` for a
+  folder on the stick, and the Trash of the person's home answers `otherVolume`.
+- **A file of 4 GB or more does not go on FAT**: a copy answers `failed` with `EFBIG` for side `to`
+  before it writes anything.
+- **A disk pulled out during a copy** gives `failed` with `EIO` for side `to`. A held item of it can
+  still answer `same`, and the copy's temporary file (`.copy-….part`) can stay on the disk. Release the
+  disk's holds then too.
+- **A read-only disk** answers `failed` with `EROFS`.
+- **Times are coarse**: a time kept on FAT can be 2 seconds off, so compare sizes, not times.
 
 ## `linkedFolders(directory, names, { within, signal })`
 
@@ -502,6 +697,13 @@ Where links lead:
   opened (`O_PATH`), and a link's text is walked in its place, through at most 40 links, as the kernel
   does. It needs `/proc`: without it every answer is `unknown`.
 - **macOS**: every answer is `unknown`.
+
+The hold:
+
+- **Linux**: a descriptor that only leads to the item (`O_PATH | O_NOFOLLOW`). Compared are the mount
+  (from `/proc/self/fdinfo`), the device and the number.
+- **macOS**: on APFS a held item is its identity, which holds no volume busy. Elsewhere
+  `unavailable`: a FAT or exFAT stick on a Mac has nothing to offer here.
 
 The identity:
 
@@ -568,6 +770,9 @@ The operations are in `kit_core::fs`, with the same results:
   `Result<TrashRecord, RecordError>`.
 - `identify_entries` (`crates/core/src/fs/identity.rs`): `Identities`, the directory's
   `Result<Identity, IdentityError>` and one for each name.
+- `hold_entries` and `release_held` (`crates/core/src/fs/held.rs`): `Holds` of `Held`, each with
+  `is_at` and `release`. A `Ticket`, taken where the call is asked for, is what a release waits for.
+  The operations take `Option<Item>`: `Item::Identity` or `Item::Held`.
 - `linked_folders` (`crates/core/src/fs/links.rs`): a `LinkTarget` for each name. It takes the folders
   for its own, since a thread left to a disk that does not answer keeps them.
 

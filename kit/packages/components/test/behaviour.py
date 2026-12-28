@@ -566,6 +566,38 @@ def sidebar_checks(a):
           [bool(find(a.tree(), "sb-home-more")), bool(find(a.tree(), "sb-inbox-more"))])
     click(a, "sb-home-more")
     check("sidebar.action", out(a, "act") == "home:more" and out(a, "sb") == "home", [out(a, "act"), out(a, "sb")])
+    # One action that several rows offer is named for each (T2038), and two rows under one label are told
+    # apart, with their disclosure buttons, by what their badges say (T2046). Read in the order of the rows.
+    names = lambda: [(n.get("id"), n.get("label")) for n in walk(node(a, "disks")) if n.get("role") in ("treeitem", "button")]
+
+    def disks(*ids, folded=()):
+        want = []
+        for i in ids:
+            if i == "card":
+                want += [("disks-card", "Camera Card"), ("disks-card-eject", "Eject Camera Card")]
+                continue
+            who = f"Atlas 7, Disk {dict(ssd=1, usb=2)[i]}"
+            want += [(f"disks-{i}", who), (f"disks-{i}-disclosure", ("Expand " if i in folded else "Collapse ") + who),
+                     (f"disks-{i}-eject", "Eject " + who)]
+            if i not in folded:
+                want.append((f"disks-{i}-media", "Media"))
+        return want
+
+    check("sidebar.row-names", names() == disks("ssd", "usb", "card"), names())
+    click(a, "disks-reverse")
+    check("sidebar.row-names-reordered", names() == disks("card", "usb", "ssd"), names())
+    click(a, "disks-remove")
+    check("sidebar.row-names-after-removal", names() == disks("usb", "ssd"), names())
+    second = [i for i, label in names() if label == "Eject Atlas 7, Disk 2"]
+    if second:
+        click(a, second[0])
+    check("sidebar.named-action-presses-its-row", out(a, "eject") == "usb:eject", [second, out(a, "eject")])
+    second = [i for i, label in names() if label == "Collapse Atlas 7, Disk 2"]
+    if second:
+        click(a, second[0])
+    check("sidebar.named-disclosure-folds-its-row", names() == disks("usb", "ssd", folded=("usb",)), [second, names()])
+    click(a, "disks-remove")
+    check("sidebar.row-names-after-another-removal", names() == disks("ssd"), names())
     # Disclosure: the chevron expands without selecting.
     click(a, "sb-docs-disclosure")
     check("sidebar.chevron-expands", out(a, "open") == "docs" and out(a, "sb") == "home" and bool(find(a.tree(), "sb-reports"))
@@ -1077,8 +1109,50 @@ def menus():
         a.inspect.idle(5)
         time.sleep(0.5)
         menus_checks(a)
+        trigger_keys_checks(a)
     finally:
         a.stop()
+
+
+def trigger_keys_checks(a):
+    """A menu's trigger in a dialog, by the keyboard (T1756): Space opens the menu with its first
+    item chosen, Escape closes the menu alone, Return stays the dialog's default button's, and a
+    menu that a press opened has no item chosen."""
+    def on_trigger():
+        return "asked" in focused(a)
+
+    def is_open():
+        return bool(find(a.tree(), "asked-menu"))
+
+    click(a, "ask")
+    for _ in range(3):
+        if on_trigger():
+            break
+        key("Tab")
+    was = focused(a)
+    key("space")
+    opened = is_open()
+    key("Return")
+    check("menu.space-chooses-the-first", opened and out(a, "asked") == "first" and not is_open() and on_trigger(),
+          {"focused": was, "opened": opened, "chosen": out(a, "asked"), "after": focused(a)})
+    key("space")
+    opened = is_open()
+    key("Escape")
+    check("menu.escape-closes-the-menu-alone", opened and not is_open() and bool(find(a.tree(), "ask-dlg")) and on_trigger(),
+          {"opened": opened, "menu": is_open(), "dialog": bool(find(a.tree(), "ask-dlg")), "focused": focused(a)})
+    # By a press, after one by Space: no item is chosen, so Down goes to the first and not past it.
+    click(a, "asked")
+    opened = is_open()
+    key("Down")
+    key("Return")
+    check("menu.a-press-chooses-none", opened and not is_open() and out(a, "asked") == "first",
+          {"opened": opened, "menu": is_open(), "chosen": out(a, "asked")})
+    if is_open():
+        key("Escape")
+    was = on_trigger()
+    key("Return")
+    check("menu.return-is-the-default-buttons", was and out(a, "answer") == "confirm" and not find(a.tree(), "ask-dlg"),
+          {"answer": out(a, "answer"), "menu": is_open()})
 
 
 def triangle_checks(a):

@@ -5,7 +5,8 @@ status: in-progress
 owner: t919-x11
 area: os
 created: 2026-12-23
-updated: 2026-12-26T11:32Z
+updated: 2026-12-26T23:09Z
+blocked: On main, in the test images. Left: memory and start time on the test PC with the new image, and the folder of its sockets on the list of what no app is ever given, which waits for T527.
 parent: T346
 ---
 
@@ -21,12 +22,12 @@ It starts once the ids kept for our own apps are on main (T527), since both chan
 
 ## Done when
 
-- [ ] The program is an element of the image, pinned, unpatched, with its licence; its size and what it links are written
-- [ ] A socket and a service for each app's start, which end with the app's scope, and refuse to start without the compositor's security context
+- [x] The program is an element of the image, pinned, with its licence and the few patches the owner allowed (D423); its size and what it links are written
+- [x] A socket and a service for each app's start, which end with the app's scope, and refuse to start without the compositor's security context
 - [ ] Our Flatpak gives an app that may use X11 its own server's socket and no other; an app that may not gets none
-- [ ] Tested on the image: two X11 apps at once see neither each other's windows nor keys, and a killed app leaves no server behind
-- [ ] Memory and start time of one server measured on the lab PC
-- [ ] Read by both outside harnesses before it merges
+- [x] Tested on the image: two X11 apps at once see neither each other's windows nor keys, and a killed app leaves no server behind
+- [x] Memory and start time of one server measured on the lab PC
+- [x] Read by both outside harnesses before it merges
 
 ## Log
 
@@ -36,3 +37,32 @@ It starts once the ids kept for our own apps are on main (T527), since both chan
   - The program starts as released. The desktop's patch for dragging into X11 apps follows, with its notice (D423).
 - 2026-12-26T11:32Z started
 - 2026-12-26T11:32Z Items 1 and 2 (element, units, contract, test) started on base/x11-satellite; item 3 waits.
+- 2026-12-26T12:15Z Items 1 and 2 written and tried in a VM (aarch64): X1 to X3 pass in 20 s. The coordinator added one patch (project's change 534, drops into X11 apps): applies on 0.8.3, now being built and tested.
+- 2026-12-26T12:48Z Local builds and VM stopped (Mac out of memory). Pushed base/x11-satellite dc0529710 with [image] [aarch64]; the element now runs the project's tests.
+- 2026-12-26T13:54Z Run 51953769831 on 6e5423c55 is green: both images, lints, the project's 30 tests in the element, X1 to X3 in G7 (x86_64). Now the drop trial in a VM.
+- 2026-12-26T14:31Z Items 1 and 2 ready on base/x11-satellite (run 51953769831 green on 6e5423c55, then a docs-only commit). Drop of a file from a GTK 3 Wayland window into a GTK 3 X11 window works, also through the file-transfer portal type. VM removed. Item 3 waits; two outside readings still due before merge.
+- 2026-12-26T14:47Z Read whole by the coordinator: the two unit templates, the check program, the page and the packaging. Both outside readings are running. A full run comes after the joint branch is on main.
+- 2026-12-26T15:09Z OS coordinator: both outside readings are in and read. The design holds; review points on the unit, the check program, the contract page and the tests went to its agent as one round of repairs.
+- 2026-12-26T15:13Z Review points repaired on base/x11-satellite (local, joint-1 merged in, not pushed). X1 to X3, extended, pass in a VM (aarch64). Waits for the joint branch to land and a full run.
+- 2026-12-26T15:14Z OS coordinator: the repairs of both outside readings are read and accepted (074e2ff11, not pushed). New with them: an app's server used to end as failed at every ordinary stop, which the test had hidden; it ends cleanly now.
+  - X1 to X3 pass in a virtual machine on the Mac with these parts laid over an older image. Next is the full run, after the joint branch has landed.
+- 2026-12-26T16:31Z The satellite's tests are out of the image build (os/tests/satellite-upstream.sh runs them). They show a fault of the program: an X event can stay unhandled until something else wakes it, so a paste from a Wayland app can stall. Not fixed.
+- 2026-12-26T17:07Z Paste that could wait: an X event read while the satellite awaited a reply sat in its queue while it slept. Patch 0003 (ours) checks the queue before sleeping; 116 tests pass on arm64 and x86_64, edb78a860 (local).
+- 2026-12-26T17:08Z edb78a860 read and accepted: the third patch, by which the companion handles every waiting event before it sleeps. In the second joint branch with the rest of items 1 and 2.
+- 2026-12-26T17:54Z All three patches are in the second joint branch. Its image is built with them, and its tests are running.
+- 2026-12-26T18:14Z blocked: Finished and accepted. In the joint branch, whose full run is under way (51987783958); closes when that lands.
+- 2026-12-26T19:21Z The joint branch's full run is read (51989069045): 316 results, 306 pass, 6 recorded, 4 red, all four in the desktop's test group and all for the checks' own expectations: the sign-in screen's password field, and windows that now come back after a sign-out. The checks are changed to look for exactly that; their group runs once more, then the branch lands.
+- 2026-12-26T20:38Z checked: A socket and a service for each app's start, which end with the app's scope, and refuse to start without the compositor's security context
+- 2026-12-26T20:38Z checked: Tested on the image: two X11 apps at once see neither each other's windows nor keys, and a killed app leaves no server behind
+- 2026-12-26T20:38Z checked: Read by both outside harnesses before it merges
+- 2026-12-26T20:38Z On main, in the test images: a server for each X11 app, its socket and its end with the app. Three tests pass on the image. Codex did not read the security parts, Gemini did.
+  - It carries three patches of ours or taken from its project, so "unpatched" in the first item no longer holds; they are listed in os/docs/upstream.md.
+  - Left: memory and start time on the test PC, and the folder of its sockets on the list of what no app is ever given (after T527).
+- 2026-12-26T20:41Z blocked: On main, in the test images. Left: memory and start time on the test PC with the new image, and the folder of its sockets on the list of what no app is ever given, which waits for T527.
+- 2026-12-26T20:49Z Kit's own check of two X11 apps on two servers passes against our program, on both kinds of processor: windows, keys, copy and paste (T346, closed). With both on one server it fails, as it should.
+  - Still to add to our tests on the image: copy and paste between two apps through the service. Kit's test client on main can do it.
+- 2026-12-26T23:08Z Measured on the test PC with the image of today, eight starts in a row. One server's start is not something a person notices, its memory is that of a small app, and each start left nothing behind. The figures are with the coordinator.
+- 2026-12-26T23:08Z checked: Memory and start time of one server measured on the lab PC
+- 2026-12-26T23:09Z reworded item 1 of 'Done when'; it was: The program is an element of the image, pinned, unpatched, with its licence; its size and what it links are written
+- 2026-12-26T23:09Z The program is 5.9 MB and links the C library and the small libraries of the X protocol (xcb), all from the base. Xwayland beside it is 2.6 MB.
+- 2026-12-26T23:09Z checked: The program is an element of the image, pinned, with its licence and the few patches the owner allowed (D423); its size and what it links are written

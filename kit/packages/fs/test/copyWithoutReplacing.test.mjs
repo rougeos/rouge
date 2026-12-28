@@ -4,14 +4,15 @@
 // at once: what is said of a count holds where one was given.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, renameSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { closeSync, constants, mkdirSync, openSync, readSync, renameSync, statSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { open, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { copyWithoutReplacing, identifyEntries } from "../src/index.ts";
+import { copyWithoutReplacing, identifyEntries, openRegularFile } from "../src/index.ts";
 import { folder, hex, provingPlace } from "./folder.mjs";
 import { needsNative } from "./native.mjs";
 
 const { reason, skip } = needsNative("copyWithoutReplacing");
+const open_ = needsNative("copyOpenFileWithoutReplacing");
 
 const MIB = 1 << 20;
 const content = (size) => Buffer.alloc(size, Buffer.from(Array.from({ length: 251 }, (_, i) => i)));
@@ -150,11 +151,114 @@ test("the directories may be closed at once, and closed ones are refused by side
   assert.deepEqual(await copyWithoutReplacing({ directory: work.handle, name: "a" }, gone), { kind: "failed", code: "EBADF", side: "to" });
 });
 
+/** As `folders`, with `a` in Work opened as an app opens it, and a copy of that open file. */
+async function opened(t, bytes, place) {
+  const made = await folders(t, place);
+  writeFileSync(join(made.work.path, "a"), bytes);
+  const answer = await openRegularFile(made.work.handle, "a");
+  assert.equal(answer.kind, "opened");
+  const { file } = answer;
+  t.after(() => file.close());
+  const copyOpen = (to, options) => copyWithoutReplacing(file, { directory: made.archive.handle, name: to }, options);
+  return { ...made, file, copyOpen };
+}
+
+test("what is open is copied, whatever has its name by then", { skip: open_.skip }, async (t) => {
+  assert.equal(open_.reason, undefined);
+  const bytes = content(3 * MIB + 5);
+  for (const change of ["replaced", "removed"]) {
+    const { work, archive, copyOpen } = await opened(t, bytes);
+    if (change === "replaced") {
+      work.write("new", "saved since");
+      renameSync(join(work.path, "new"), join(work.path, "a"));
+    } else {
+      unlinkSync(join(work.path, "a"));
+    }
+    const result = await copyOpen("b");
+    t.diagnostic(`name ${change}: ${JSON.stringify(result)}`);
+    assert.deepEqual(result, { kind: "copied", completedBytes: result.isShared ? 0 : bytes.length, isShared: result.isShared });
+    assert.ok(bytes.equals(await readFile(join(archive.path, "b"))), change);
+    assert.deepEqual(archive.names(), hex("b"));
+  }
+});
+
+test("the caller reads on from its open file, before the copy and during it", { skip: open_.skip }, async (t) => {
+  const bytes = content(16 * MIB);
+  const { archive, file, copyOpen } = await opened(t, bytes);
+  const read = () => {
+    const part = Buffer.alloc(100);
+    readSync(file.fd, part);
+    return part;
+  };
+  assert.ok(read().equals(bytes.subarray(0, 100)));
+  const going = Promise.all([copyOpen("b"), copyOpen("c")]);
+  assert.ok(read().equals(bytes.subarray(100, 200)));
+  assert.ok((await going).every((r) => r.kind === "copied"));
+  assert.ok(read().equals(bytes.subarray(200, 300)));
+  for (const name of ["b", "c"]) {
+    assert.ok(bytes.equals(await readFile(join(archive.path, name))), name);
+  }
+});
+
+test("the open file may be closed at once", { skip: open_.skip }, async (t) => {
+  const { work, archive } = await folders(t);
+  const bytes = content(3 * MIB);
+  writeFileSync(join(work.path, "a"), bytes);
+  work.write("other", "other");
+  // The next file opened takes the number: this test's, or one of the copy's own, which another
+  // thread opens. The copy is right either way; there are turns until the test's was first.
+  let isTaken = false;
+  for (let turn = 0; turn < 50 && !isTaken; turn++) {
+    const name = `b${turn}`;
+    const fd = openSync(join(work.path, "a"));
+    const going = copyWithoutReplacing({ fd, close: async () => {} }, { directory: archive.handle, name });
+    closeSync(fd);
+    const next = openSync(join(work.path, "other"));
+    isTaken = next === fd;
+    if (isTaken) t.diagnostic(`the number was taken in turn ${turn + 1}`);
+    try {
+      assert.equal((await going).kind, "copied");
+      assert.ok(bytes.equals(await readFile(join(archive.path, name))));
+    } finally { closeSync(next); }
+  }
+  assert.ok(isTaken, "in no turn did the test's own file take the number");
+});
+
+test("an open file is refused as an entry is", { skip: open_.skip }, async (t) => {
+  const place = await provingPlace();
+  const { work, archive, file, copyOpen } = await opened(t, content(64 * MIB), place);
+  const to = (name) => ({ directory: archive.handle, name });
+  archive.write("taken", "old");
+  assert.deepEqual(await copyOpen("taken"), { kind: "exists", sizes: { incoming: 64 * MIB, existing: 3 } });
+  work.write("other", "other");
+  const { entries: [own, other] } = await identifyEntries(work.handle, ["a", "other"]);
+  assert.deepEqual(await copyOpen("b", { item: other.identity }), { kind: "otherItem" });
+  assert.deepEqual(await copyOpen("b", { signal: AbortSignal.abort() }), { kind: "canceled" });
+  const stop = new AbortController();
+  const going = copyOpen("during", { signal: stop.signal });
+  stop.abort();
+  const during = await going;
+  t.diagnostic(`canceled at once: ${during.kind}`);
+  assert.ok(during.kind === "canceled" || during.isShared, JSON.stringify(during));
+  assert.equal((await copyOpen("own", { item: own.identity })).kind, "copied");
+
+  const unreadable = { kind: "failed", code: "EBADF", side: "from" };
+  assert.deepEqual(await copyWithoutReplacing(work.handle, to("taken")), { kind: "notRegular" });
+  const writeOnly = await open(join(work.path, "other"), constants.O_WRONLY);
+  t.after(() => writeOnly.close());
+  assert.deepEqual(await copyWithoutReplacing(writeOnly, to("taken")), unreadable);
+  assert.deepEqual(await copyWithoutReplacing({ fd: -1, close: async () => {} }, to("taken")), unreadable);
+  await file.close();
+  assert.deepEqual(await copyOpen("taken"), unreadable);
+  assert.deepEqual(archive.names(), during.kind === "copied" ? hex("during", "own", "taken") : hex("own", "taken"));
+});
+
 // These need no native module: they are refused before it is asked.
 test("a mistake in the code rejects", async (t) => {
   const d = await folder(t);
   const entry = { directory: d.handle, name: "a" };
   await assert.rejects(copyWithoutReplacing({ directory: d.path, name: "a" }, entry), TypeError);
+  await assert.rejects(copyWithoutReplacing({ fd: NaN, close: async () => {} }, entry), TypeError);
   await assert.rejects(copyWithoutReplacing(entry, { directory: NaN, name: "a" }), TypeError);
   await assert.rejects(copyWithoutReplacing(entry, { directory: d.handle, name: 1 }), TypeError);
   await assert.rejects(copyWithoutReplacing(entry, { directory: d.handle, name: "b" }, { item: "text" }), TypeError);

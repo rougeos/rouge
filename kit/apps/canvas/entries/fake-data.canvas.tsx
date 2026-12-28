@@ -60,7 +60,7 @@ const NoteTitle = tiwi.text`
 
 const Faint = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
 `;
 
 const Plain = tiwi.text`

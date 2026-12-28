@@ -6,6 +6,9 @@
 //                                      the first frame that shows it is on screen, with `ms` from the line;
 //                                      with "blank":["b"], those have nothing in them, and it answers at once
 //   {"cmd":"tick","id":"b"}            changes the text of that window; answers once it is on screen
+//   {"cmd":"shown","ids":["a","b"]}    changes the text of these windows in one commit, and asks `presentedIn`
+//                                      of each; with "of":"none", changes nothing; with "after", gives up
+//                                      after so many milliseconds. The answers are written as they come
 //   {"cmd":"title","id":"b","to":"T"}  gives it another title
 //   {"cmd":"fixed","id":"b","to":true}  that window may not be closed by the person; false: it may again
 //   {"cmd":"blank","id":"c"}           renders one more, with nothing in it
@@ -29,7 +32,7 @@
 //
 // What happens to it is written to SEVERAL_OUT, a JSON line each: a window closed by the person or
 // resized by them, a key that no element used and which window heard it, a press, a menu's choice, a
-// launch, a quit asked, `closing`, what each window tells of itself (`signal`, and `on-shown` as an app
+// launch, a quit asked, `closing`, the answer of `presentedIn` (`presented-in`), what each window tells of itself (`signal`, and `on-shown` as an app
 // hears it), and in a question `confirm`, with the answer of `mayConfirm()`, and `cancel`.
 //
 // SEVERAL_IDS are the windows of a visible start (none by default: the first `set` opens the first).
@@ -43,7 +46,7 @@ import { Worker } from "node:worker_threads";
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type FC } from "react";
 import { Button, Draggable, Menu, TextInput, WindowFrame } from "@rouge-kit/components";
 import {
-  addKeyListener, addWindowSignalListener, axis, bringForward, isWindowlessStart, mayConfirm, native, notifyOnNextCommit, onClosing, onLaunch, quit, render, setUnfinishedWork, SurfaceContext, Window, within, type HostNode, type WindowSize,
+  addKeyListener, addWindowSignalListener, axis, bringForward, isWindowlessStart, mayConfirm, native, notifyOnNextCommit, onClosing, onLaunch, presentedIn, quit, render, setUnfinishedWork, SurfaceContext, Window, within, type HostNode, type WindowSize,
 } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
@@ -272,6 +275,11 @@ if (SOCK) {
       } else if (cmd === "tick") {
         onceShown();
         fromSocket.tick[id]!();
+      } else if (cmd === "shown") {
+        if (of !== "none") for (const one of ids) fromSocket.tick[one]!();
+        const signal = after === undefined ? undefined : AbortSignal.timeout(after);
+        for (const one of ids) void presentedIn(one, { signal }).then(({ isShown }) => note({ event: "presented-in", id: one, isShown }));
+        answer({});
       } else if (cmd === "blank") {
         // Its first frame waits for its content: nothing to wait for here.
         blank.add(id);

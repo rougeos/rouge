@@ -5,9 +5,8 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-26T12:05Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-28T04:08Z
+blocked: On main; it only writes down. Next: what it writes on the test PC over real use, then a question to the owner before anything is refused.
 ---
 
 ## Goal
@@ -36,13 +35,17 @@ Whichever you choose, the first version only writes down what it would have stop
 
 Lean: 1
 
+## Answer
+
+- 2026-12-27T02:58Z option 1: The rule we wrote, with that one file under both licenses (Recommended)
+
 ## Done when
 
-- [ ] Measured on our image, as a signed-in person:
+- [x] Measured on our image, as a signed-in person:
   - every place a file can be written and then executed (the person's folder, /tmp, /run, /dev/shm, the runtime folder),
   - and every way to run code without executing a new file (the image's shells and interpreters on a script, a library preloaded, and the four planted configurations T255 found: a D-Bus activation file, a PipeWire configuration, a unit drop-in, a per-user Flatpak override)
-- [ ] Read and tried: what the kernel offers to allow execution only from the verified image (an execution policy bound to fs-verity or dm-verity, mounts without the right to execute), whether our kernel is built for it, and what each breaks (developers, containers, Flatpak, the dev image)
-- [ ] A proposal with options put to the owner: what 'authorized' means (in the signed image; signed by us; signed by anyone we list), how a developer still builds and runs code (in a container), and what is closed first
+- [x] Read and tried: what the kernel offers to allow execution only from the verified image (an execution policy bound to fs-verity or dm-verity, mounts without the right to execute), whether our kernel is built for it, and what each breaks (developers, containers, Flatpak, the dev image)
+- [x] A proposal with options put to the owner: what 'authorized' means (in the signed image; signed by us; signed by anyone we list), how a developer still builds and runs code (in a container), and what is closed first
 
 ## Log
 
@@ -104,3 +107,38 @@ Lean: 1
   - Landlock does not stop it and Flatpak and environments do not start inside it.
   - The test VM's disk is deleted; the branch is as it was, nothing pushed.
 - 2026-12-26T12:05Z asked: How should we keep downloaded programs from running? You asked for other ways than a patch to the kernel. My question was badly put: none of these ways patches the kernel. We have now tried your two ideas and one more. - Your first idea, folders that nothing can be started from: it works. Its price is that it also holds for apps: an app can no longer start a program it fetched itself. Steam works that way, and we expect the same of other game launchers and some editor add-ons. We have not tried those apps. - Your second idea, nobody may mark a file as a program: it does not stop a downloaded program, and it breaks installing apps and building software. - The rule we wrote: it works, and apps and dev environments go on as today. The unchanged kernel loads it at each start, as it loads the rules of a firewall. About 220 lines of ours then run inside the kernel. Linux takes such rules only if they are also under the GPL, so that one file would carry our license and the GPL. Whichever you choose, the first version only writes down what it would have stopped. I come back to you before anything is refused. (1: The rule we wrote, with that one file under both licenses (Recommended); 2: Folders that nothing can be started from, and apps may only run what was installed with them; 3: Try Steam and a few others with such folders first, then ask me again)
+- 2026-12-27T02:58Z answered: option 1 (The rule we wrote, with that one file under both licenses (Recommended))
+- 2026-12-27T02:59Z checked: Measured on our image, as a signed-in person:
+- 2026-12-27T02:59Z checked: Read and tried: what the kernel offers to allow execution only from the verified image (an execution policy bound to fs-verity or dm-verity, mounts without the right to execute), whether our kernel is built for it, and what each breaks (developers, containers, Flatpak, the dev image)
+- 2026-12-27T02:59Z checked: A proposal with options put to the owner: what 'authorized' means (in the signed image; signed by us; signed by anyone we list), how a developer still builds and runs code (in a container), and what is closed first
+- 2026-12-27T02:59Z The owner's choice is recorded as D438: the rule we wrote, its one file under the MIT license and the GPL.
+  - Next: the branch is brought up to date with the eighth joint branch, the file says both licenses, and it goes through a full run in the state that only writes down.
+  - Refusing for real comes back to the owner first, after readings on real computers.
+- 2026-12-27T03:00Z Merging the eighth joint branch into base/system-programs, then the two licenses, the units' filter and one image run.
+- 2026-12-27T03:03Z base/system-programs has the eighth joint branch merged, the two licenses (MIT or GPL-2.0 for the one file), the units' filters and a desktop session with apps in SP1. Pushed once; run 52048071483 (image and accounts).
+- 2026-12-27T04:40Z Run 52048071483 on base/system-programs: success (image, image products, every accounts part; 31 results of short-7 all pass, SP1 to SP6 among them).
+  - Log only, through a sign-in and a desktop session with five apps: 0 lines.
+  - The loader took 222 ms (99 ms of processor) and ended 2.5 s before sign-in was allowed, so it delayed nothing at that start.
+  - Lines elsewhere in the run: 8, all on programs the tests put there themselves (a stand-in for btrfs in part GB, copies of cp and mv in part SV). No file of ours.
+  - Limit: only SP1 reads a whole boot. The other parts keep the journal from the test's shell on, and the update and integrity suites did not run.
+- 2026-12-27T04:42Z Read by the coordinator in the raw results of run 52048071483: 194 results, none red.
+  - Only writing down: nothing was written from the start of the computer through a sign-in and a desktop with our apps open.
+  - Set to refuse, in the test: every way tried to run a program from outside the system was stopped, and a Flatpak app and a container worked as before.
+  - It is in the ninth joint branch, whose full run also covers updates and the rest of the tests. After that it only writes down on the test PC too, over days of real use.
+- 2026-12-27T05:17Z In the ninth joint branch, pushed; full run 52061671260 is under way.
+- 2026-12-27T06:26Z unchecked: Measured on our image, as a signed-in person:
+- 2026-12-27T06:26Z One repair before it lands: in the ninth joint branch's full run, the check that compares a unit's locks with its process found the journal's writer without three of the locks it asks for.
+  - Most likely it starts before the places it is locked out of are mounted. It has no need to start that early.
+  - Its agent proves the cause and moves the start. The joint branch then runs in full again, with the pieces of the tenth that are ready.
+- 2026-12-27T06:26Z checked: Measured on our image, as a signed-in person:
+- 2026-12-27T06:54Z The journal's writer starts once the places it is locked out of are there (after multi-user.target). Committed on base/system-programs, not pushed. In a VM on the joint run's image, with the change given at start: the locks check has no difference, SP1, SP5 and SP6 pass, and a line made while the writer was stopped is written when it starts.
+- 2026-12-27T07:02Z In the tenth joint branch (1b3937a52), whose full run 52072405472 has begun. It lands on main when that run is read and green.
+- 2026-12-27T07:02Z The journal's writer now starts at the end of the start, once the places it is locked out of are there. Tried in a VM before and after: the three differences are gone.
+- 2026-12-27T08:42Z The full run of the tenth joint branch has ended with SP1 to SP6 green. It lands as soon as five installer parts, cancelled by mistake, have run again.
+- 2026-12-27T08:42Z blocked: Lands on main with the tenth joint branch, which waits for run 52081250835. Then it only writes down on the test PC, over real use, before anything is refused.
+- 2026-12-27T08:56Z blocked: On main; it only writes down. Next: what it writes on the test PC over real use, then a question to the owner before anything is refused.
+- 2026-12-27T13:02Z First reading on a real computer: the test PC with its Nvidia card, image 1.20261227.6703, half an hour of use with the desktop, Files, Chromium and LibreOffice.
+  - The rule wrote nine lines, all of one kind: the Nvidia graphics driver makes a piece of code in memory and loads it, in the compositor and in our own apps.
+  - Nothing else: no program of the system was written down by mistake, and the apps in their sandbox do not appear.
+  - So refusing would stop the desktop on an Nvidia card. The driver's case needs an answer before the rule refuses anything, beside the readings on the other computers.
+- 2026-12-28T04:08Z Second reading on the test PC, image 1.20261228.7514: 75 lines in 35 minutes, with many apps started and ended for other trials. All of the same kind as before: the Nvidia driver's code made in memory, in the desktop and in our own apps. No program of the system and no app from the store was written down.

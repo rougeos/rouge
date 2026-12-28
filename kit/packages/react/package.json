@@ -10,7 +10,9 @@
     "./jsx-runtime": "./src/jsx-runtime.ts",
     "./jsx-dev-runtime": "./src/jsx-dev-runtime.ts",
     "./platform": "./src/platform.ts",
-    "./addon": "./node/addon.mjs"
+    "./password-call": "./src/passwordCall.ts",
+    "./addon": "./node/addon.mjs",
+    "./runs-record": "./node/runs.mjs"
   },
   "scripts": {
     "test": "node --test test/*.test.mjs"

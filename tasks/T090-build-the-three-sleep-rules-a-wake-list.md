@@ -5,9 +5,8 @@ status: in-progress
 owner: t090-sleep
 area: os
 created: 2026-12-17
-updated: 2026-12-26T09:47Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-27T16:15Z
+blocked: All three rules are on main, and the test PC went to sleep by itself with them. Left: a computer with a battery, and the charger pulled during the wait; both on the laptop, with its manual checks at the end.
 ---
 
 ## Goal
@@ -37,6 +36,20 @@ I recommend the first. Two minutes after a stray wake is enough to look at the s
 3. Sooner: 5 minutes on battery, 15 plugged in, 1 after a stray wake
 
 Lean: 1
+
+## Answer
+
+- 2026-12-26T12:40Z option 1: After 10 minutes on battery and 30 minutes plugged in. After a wake that nobody follows: 2 minutes, always; Explain the "after a wake" case. I don't understand. Also, yes we'll need settings to change this, like disabling sleep on power adapter for example.
+
+## Thread
+
+- 2026-12-26T12:41Z agent: What "after a wake" means, with an example.
+  - Your laptop sleeps on the desk with its lid open. The cat walks over the keyboard, or a USB device sends a stray signal, and the computer wakes up. Nobody is there.
+  - Without a rule of its own it would now wait the full 10 or 30 minutes before it sleeps again, each time this happens. With it, it looks for a key or the mouse for 2 minutes, and if there is none it goes back to sleep.
+  - As soon as you touch anything, the normal times count: 10 minutes on battery, 30 plugged in.
+  - We saw this on the test PC: a USB device woke it 14 minutes into a sleep, and it then stayed on.
+  - Settings: noted as decided (D430). The times can be changed for battery and for plugged in, each with "Never".
+- 2026-12-26T12:51Z agent: A correction to my last message: you named "never" for the power adapter only. So that is what is decided. On battery Settings offers times, and "Never" there only if you want it too.
 
 ## Done when
 
@@ -99,3 +112,42 @@ Lean: 1
 - 2026-12-26T09:47Z The Mac's own rule for what may wake the laptop is merged into main. Its Bluetooth part no longer has the right; the lid, the power button and the keyboard keep theirs.
   - The variant's run 51920460212 is green: the file is in the Mac's image and in no other.
   - Which Bluetooth devices may wake a computer is T1585. The list on the laptop is read with the next image from main.
+- 2026-12-26T12:40Z answered: option 1 (After 10 minutes on battery and 30 minutes plugged in. After a wake that nobody follows: 2 minutes, always); Explain the "after a wake" case. I don't understand. Also, yes we'll need settings to change this, like disabling sleep on power adapter for example.
+- 2026-12-26T12:41Z The owner's times are recorded as D430: 10 minutes on battery, 30 plugged in, 2 minutes after a wake that nobody follows. Settings can change the times and switch sleep off while plugged in.
+  - What "after a wake" means is explained in the thread, as asked.
+  - The desktop's half is T1552; the system's half follows it.
+- 2026-12-26T13:44Z The desktop has the form of the file it reads (T1552): one number, which the OS changes with the charger and with the setting. If the file is missing, the computer stays awake.
+  - Next here: the guard that writes it and that keeps the computer awake for text consoles and remote sign-ins, and the login service's settings. It is built when the desktop's half is near.
+- 2026-12-26T14:26Z The laptop's image from main (ac609ba48) was read by the Mac's coordinator: the list of what may wake it is complete and nothing else holds the right.
+  - Rule 1 is thereby read on both machines. What is left of it is the remote keyboard that woke the test PC, on an image with the newest rule.
+  - Rule 2: the form of the file between the desktop and the base is settled with the desktop's coordinator. The desktop builds its half first (T1552).
+- 2026-12-26T16:06Z blocked: Rules 1 and 3 are on main. Rule 2 (sleep after a time without input, D430) is decided and its file is agreed with Kit; Kit builds its half in T1552, and ours follows when that is near. Open with the owner: whether "never" may also be chosen on battery.
+- 2026-12-26T17:22Z Idle sleep, the system's half: building on base/idle-sleep.
+- 2026-12-26T17:27Z Idle sleep: guard, units, settings and the record's why= written; building and trying them. The times call: coordinator chose Varlink on the guard's own socket, built after.
+- 2026-12-26T18:02Z Idle sleep, system half: committed on base/idle-sleep (signed, not pushed). The guest half of G23 passes in an aarch64 VM with the suspend and the desktop stood in for. Next: the times call (Varlink).
+- 2026-12-26T18:11Z Idle sleep and the times call (com.rougeos.Sleep) are on base/idle-sleep, signed, not pushed. G23 passes its guest half in an aarch64 VM (suspend and desktop stood in for), the call included. Untried: element and image build, x86, a charger change, the desktop's own hint, real hardware. The interface file waits for the coordinator's reading.
+- 2026-12-26T18:12Z The system's half is built, read by me and accepted (base/idle-sleep). In a machine all 23 checks pass: who keeps the computer awake, when it sleeps, what the record says, who may read and set the times.
+  - Next: both outside readers, since the service is reachable by every program; then the joint branch after the one now running.
+  - The desktop's half is in its thirtieth build, in the run that is under way.
+- 2026-12-26T18:27Z Both outside readings are in. One change of design from them: our guard orders the sleep itself, logind does not any more; so without the guard nothing sleeps, and no stand-in is needed. The desktop's half does not change.
+- 2026-12-26T18:41Z review points repaired on base/idle-sleep (signed, not pushed). The guard now orders the sleep itself. G23's guest half passes in an aarch64 VM, suspend and desktop stood in for. Untried: element and image build, x86, G23 through integrity.py, a charger change, the desktop's own hint, real hardware.
+- 2026-12-26T18:43Z The changed guard is read by me. Three corrections before the second reading:
+  - the two minutes after a wake that nobody follows count with "never" too, as the owner said;
+  - the end of a long job never puts the computer to sleep at once, the two minutes begin there;
+  - lab and test machines get one switch that covers both.
+  - The interface for the times is with Apps and Kit.
+- 2026-12-26T18:56Z Three corrections committed on base/idle-sleep (signed, not pushed): two minutes after an unfollowed wake also with never; TEST images off by the login service's own wait; the wait counts from when everything allows. G23's guest half passes in the VM.
+- 2026-12-26T19:02Z The coordinator has read 3009500f0 and accepts it: two minutes always after a wake that nobody follows, also where the time is never; test images are turned off in one place; one moment from which the two minutes count. A second reading of the changed service is running.
+- 2026-12-26T19:10Z The second reading of the changed service is in, from both outside readers. Its points go back in one last round; then the coordinator reads the difference and it joins a joint branch.
+- 2026-12-26T19:24Z review points repaired on base/idle-sleep (signed, not pushed). G23's guest half passes in the VM in under four minutes, suspend and desktop stood in for.
+- 2026-12-26T19:25Z The last round is read and accepted by the coordinator (03de2965c, local). The review points are repaired.
+  - What is new for a person: an app that asks for no sleep counts from the moment it asks, also when that is over within a second. Somebody at a console or a remote sign-in ends "nobody since the wake". A sleep that failed is not taken for a wake.
+  - The machine test has 37 checks, all pass in 236 s on arm64. It joins the next joint branch, whose run is the first on x86_64.
+- 2026-12-26T19:26Z Kit has held the final form against the desktop's code: at each real wake the desktop says anew whether somebody is there, which is what the guard needs. Where its line to the login service is down at that moment, the computer stays awake longer, never shorter.
+- 2026-12-26T19:34Z Built in the image for the first time now, with the permission service (T1733), on base/joint-5: image, account tests, G23.
+- 2026-12-26T20:41Z blocked: Rules 1 and 3 are on main. Rule 2, sleep after a time without input (D430), is built, read and accepted; it lands with the fifth joint branch.
+- 2026-12-26T21:26Z First run on the x86_64 image: the sleep itself, the wait after a wake, the inhibitors and a killed guard all pass. The checks that ask as an administrator failed because the test asked as an account that machine does not have; the test brings its own now. The full run of the fifth joint branch judges it.
+- 2026-12-26T22:29Z Rule 2 is on main (D430): the computer goes to sleep when nobody uses it, 10 minutes on battery, 30 plugged in, 2 after a wake that nobody follows. A VM checks it in every build. Not tried yet: a real sleep by itself on a laptop, and taking the charger out and putting it back.
+- 2026-12-27T00:26Z Tried on the test PC, a real computer, with the image of `main` (10bfb5ad3) and short waits set for the trial: it went to sleep by itself with a person signed in and nobody there, and again after a wake that nobody followed. The desktop was whole after both, and the usual waits are back.
+  - Still to be tried: a computer with a battery, and the charger pulled during the wait.
+- 2026-12-27T16:15Z blocked: All three rules are on main, and the test PC went to sleep by itself with them. Left: a computer with a battery, and the charger pulled during the wait; both on the laptop, with its manual checks at the end.

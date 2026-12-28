@@ -44,7 +44,7 @@ use smithay::{
         wayland_server::{
             Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource,
             backend::{ClientData, ClientId, DisconnectReason},
-            protocol::{wl_buffer::WlBuffer, wl_data_device, wl_data_source::WlDataSource, wl_output::WlOutput, wl_seat::WlSeat, wl_subcompositor, wl_surface::WlSurface},
+            protocol::{wl_buffer::WlBuffer, wl_data_device, wl_data_device_manager, wl_data_source::WlDataSource, wl_output::WlOutput, wl_seat::WlSeat, wl_subcompositor, wl_surface::WlSurface},
         },
     },
     utils::{Clock, Logical, Monotonic, Point, Rectangle, Serial, Size},
@@ -60,8 +60,8 @@ use smithay::{
         output::{OutputHandler, OutputManagerState},
         presentation::PresentationState,
         selection::{
-            SelectionHandler,
-            data_device::{DataDeviceHandler, DataDeviceState, WaylandDndGrabHandler, set_data_device_focus},
+            SelectionHandler, SelectionTarget,
+            data_device::{DataDeviceHandler, DataDeviceState, WaylandDndGrabHandler},
         },
         shell::{
             wlr_layer::{
@@ -82,9 +82,10 @@ use smithay::{
 use smithay::utils::IsAlive;
 
 use crate::{
-    activation::Stroke,
+    activation::{InFront, Stroke},
     backend::Backend,
     grabs::{self, MoveGrab, ResizeGrab},
+    password::Did,
     screens::{ScreenId, ScreenState, Screens},
 };
 
@@ -93,8 +94,13 @@ pub struct WinData {
     pub id: u64,
     /// Placed and shown (its first commit with content has arrived).
     pub mapped: bool,
+    /// Its client wants a server frame (decorations.rs, `frame_wanted`).
+    pub wants_frame: bool,
     /// It never has been, since then (apps.rs, `now`).
     pub waiting: Option<std::time::Duration>,
+    /// When it last got the keyboard, by the switcher's count (switcher.rs); 0: never, and below 0:
+    /// it has since gone behind the others of its app.
+    pub used: i64,
     /// Its step in the cascade from the centre, while it is shown there.
     pub step: Option<i32>,
     /// The output it was on when that screen went, by name, and its place from that screen's
@@ -131,6 +137,9 @@ pub struct WinData {
     /// T361): kept until the person moves or resizes it or its client takes
     /// a size of its own.
     pub home: Option<crate::scale::Home>,
+    /// The person's press that a token shown for it before it was itself shown was made for
+    /// (desktops.rs).
+    pub opened_by: Option<u64>,
     /// It asks for attention: its app wanted it forward and the person did
     /// not ask for it (activation.rs). Until it has the keyboard, or is no
     /// longer shown.
@@ -222,11 +231,22 @@ pub struct Comp {
     pub contexts: crate::sandbox::Contexts,
     /// Who is told that nobody is using the machine (idle.rs).
     pub idle: crate::idle::Idle,
+    pub away: crate::away::Away,
+    pub layouts: crate::layout::Layouts,
+    pub shortcut_key: crate::shortcut_key::ShortcutKey,
+    /// What the screen does when nobody uses the machine (unused.rs).
+    pub unused: crate::unused::Unused,
+    /// Screens that left while dark (held_screens.rs).
+    pub held_screens: crate::held_screens::HeldScreens,
+    /// Who started us, as a unit (session.rs).
+    pub manager: crate::session::Manager,
     /// What keeps the screen on, and which apps the person stopped (awake.rs).
     pub awake: crate::awake::Awake,
     /// How each app is, for the shell's piece that shows it (apps.rs).
     pub apps: crate::apps::Apps,
 
+    /// The windows of the desktops in sight, each with its place. Whoever goes through them asks
+    /// `windows` or `windows_in_sight` (screens.rs), and not the list itself.
     pub space: crate::placed::PlacedWindows,
     pub popups: PopupManager,
     /// What is kept once for each screen (screens.rs).
@@ -252,6 +272,8 @@ pub struct Comp {
     pub data_device_state: DataDeviceState,
     /// How much of each copy's list of types is kept (copied.rs).
     pub copied: crate::copied::Lists,
+    /// What is copied, and who is offered it (pasted.rs).
+    pub clipboard: crate::pasted::Clipboard,
     /// The layer surfaces that asked for a size since their last commit: each
     /// is owed a configure, also when the size it may have is the same.
     size_asked: HashSet<ObjectId>,
@@ -304,6 +326,10 @@ pub struct Comp {
     /// The window a move or resize grab of ours is on (grabs.rs): ended
     /// when that window changes mode, unmaps or goes.
     pub grab_window: Option<Window>,
+    /// It is held at a side of the screen (carried.rs).
+    pub dwell: Option<crate::carried::Dwell>,
+    /// A row moved under a drag.
+    pub drag_passed: bool,
     /// The last grab a client was given (a popup grab, a move or resize
     /// it asked for, a drag and drop it started): whose, and the serial it
     /// was installed with. Ended at the moment its client is marked not
@@ -325,6 +351,10 @@ pub struct Comp {
     /// (`activate_for`) or with a popup it shows while the button is down
     /// (`popup_answers`), and never if it starts a drag with it.
     pub activating: Option<Activating>,
+    pub desktop_changes: crate::desktops::Changes,
+    /// The wake-up for the callbacks that windows out of sight wait for, and when (render.rs,
+    /// `answer_away`).
+    pub away_timer: Option<(RegistrationToken, std::time::Duration)>,
     /// The last button press sent to a client: what a drag from inside an open menu
     /// names (`drag_asked`).
     pub last_press: Option<LastPress>,
@@ -347,10 +377,22 @@ pub struct Comp {
     pub key_fates: std::collections::HashMap<smithay::input::keyboard::Keycode, KeyFate>,
     /// The launcher's panel, kept off the screen until its key (launcher.rs).
     pub launcher: crate::launcher::Launcher,
+    /// The system menu's key (menu_key.rs).
+    pub menu_key: crate::menu_key::MenuKey,
+    /// The program that draws the locked screen, over the cover (lock_program.rs).
+    pub lock_program: crate::lock_program::LockProgram,
+    /// The end edge of the desktop's area, and what lies beside it (edge.rs).
+    pub edge: crate::edge::Edge,
     /// An app that opens, while nobody has the keyboard (opening.rs).
     pub opening: crate::opening::Opening,
+    /// The core's speed asked for the thread that draws (speed.rs).
+    pub speed: crate::speed::Speed,
     /// The held system key that repeats, and its timer.
     pub key_repeat: Option<KeyRepeat>,
+    /// The key that switches apps and windows (switcher.rs).
+    pub switcher: crate::switcher::Switcher,
+    /// The row of apps that goes with it (switcher_row.rs).
+    pub switcher_row: crate::switcher_row::SwitcherRow,
     /// The longest a held system key repeats (`key_repeat_start`).
     pub repeat_limit: std::time::Duration,
     /// The control socket's open connections, and whether a picture is
@@ -375,6 +417,8 @@ pub struct Comp {
     /// `set_grips` `"show"`); the tints are each screen's (screens.rs).
     pub grips_show: bool,
     pub scroll_speed: crate::scroll::Speed,
+    /// The fingers on a row of desktops.
+    pub swipe: Option<crate::swipe::Swipe>,
     /// What the protocol's steps left out of the last scroll sent (scroll.rs).
     pub scroll_rest: crate::scroll::Rest,
     /// The glide after a flick for apps of other toolkits, and whose it is
@@ -417,18 +461,31 @@ pub struct Comp {
     pub foreign: crate::foreign::Foreign,
     /// The windows' names, and where each was (sessions.rs).
     pub sessions: crate::sessions::Sessions,
+    /// The last session's windows, as they come back (T426).
+    pub restore: crate::restore::Restore,
+    /// Who tells that the session ends (ending.rs).
+    pub callers: crate::ending::Callers,
+    _waiting: smithay::reexports::wayland_server::backend::GlobalId,
     /// rouge_material_v1's global (material.rs), and whether materials are
     /// drawn.
     pub material_global: crate::material::MaterialGlobal,
     /// The wallpaper's color, which the materials' fills are tinted by (fill.rs, `set_tint`).
     pub tint: crate::fill::Tint,
-    /// The popups that have gone and are still seen (leaving.rs).
+    /// The popups and the windows that have gone and are still seen (leaving.rs).
     pub leaving: crate::leaving::Leaving,
+    /// The windows on their way in (entering.rs).
+    pub entering: crate::entering::Entering,
+    /// The popups finished and still drawn (finished.rs).
+    pub finished: Option<crate::finished::Finished>,
     /// Whether the screen is locked, and its cover (lock.rs). Open until
     /// main.rs sets the start that was asked.
     pub lock: crate::lock::Lock,
+    /// What is typed at it, and the service that checks that (T1516).
+    pub password: crate::password::Password,
+    pub check: crate::check::Checks,
     /// Each framed window's shadow and corners for the next frame (frames.rs).
     pub frame_draws: crate::frames::Draws,
+    pub shadows: crate::frames::Shadows,
     /// The passes that are due are to be drawn (render.rs, `draw_due`).
     pub due_queued: bool,
     /// The wallpaper (wallpaper.rs): none until main.rs sets the one asked.
@@ -436,9 +493,9 @@ pub struct Comp {
     /// The focused window, for the shell's pieces (feed.rs).
     pub feed: crate::feed::Feed,
     /// Reduced motion: a stuck window's spinner holds one phase (frames.rs),
-    /// and a popup fades in place (leaving.rs).
-    /// From `ROUGE_REDUCED_MOTION=1` until the desktop's settings reach the
-    /// compositor.
+    /// what comes and goes fades in place (entering.rs, leaving.rs), and the desktop's edge is where it
+    /// goes at once (edge.rs). What the desktop's program last said on its feed;
+    /// before that, `ROUGE_REDUCED_MOTION=1`.
     pub reduced_motion: bool,
     /// The spinner shared by every stuck window, and whether a timer is
     /// set to draw its next phase (frames.rs).
@@ -492,6 +549,7 @@ impl Comp {
         let dialog_state = smithay::wayland::shell::xdg::dialog::XdgDialogState::new::<Self>(&dh);
         let foreign = crate::foreign::Foreign::new(&dh);
         let sessions = crate::sessions::Sessions::new(&dh);
+        let waiting = crate::waiting::global(&dh);
         let material_global = crate::material::MaterialGlobal::new(&dh, true);
         let leaving = crate::leaving::Leaving::new(&dh);
         let activation = crate::activation::Activation::new(&dh, &handle)?;
@@ -533,6 +591,12 @@ impl Comp {
             peers: crate::clients::Peers::new(0),
             contexts,
             idle,
+            away: crate::away::Away::new(),
+            layouts: Default::default(),
+            shortcut_key: Default::default(),
+            unused: crate::unused::Unused::new(),
+            held_screens: Default::default(),
+            manager: Default::default(),
             awake,
             apps: Default::default(),
             space,
@@ -556,6 +620,7 @@ impl Comp {
             seat_state,
             data_device_state,
             copied: Default::default(),
+            clipboard: Default::default(),
             size_asked: Default::default(),
             fractional_scale_state,
             viewporter_state,
@@ -581,11 +646,15 @@ impl Comp {
             behind: Default::default(),
             pointer_moved: false,
             grab_window: None,
+            dwell: None,
+            drag_passed: false,
             client_grab: None,
             held_press: None,
             kept_presses: Vec::new(),
             menu_presses: Vec::new(),
             activating: None,
+            desktop_changes: Default::default(),
+            away_timer: None,
             last_press: None,
             recent_input: VecDeque::new(),
             key_presses: HashMap::new(),
@@ -593,8 +662,14 @@ impl Comp {
             activation,
             key_fates: Default::default(),
             launcher: Default::default(),
+            menu_key: Default::default(),
+            lock_program: Default::default(),
+            edge: Default::default(),
             opening: Default::default(),
+            speed: Default::default(),
             key_repeat: None,
+            switcher: Default::default(),
+            switcher_row: Default::default(),
             repeat_limit: REPEAT_LIMIT,
             control_conns: 0,
             control_picture_busy: false,
@@ -605,6 +680,7 @@ impl Comp {
             align: crate::align::Align::DEFAULT,
             grips_show: false,
             scroll_speed: Default::default(),
+            swipe: None,
             scroll_rest: Default::default(),
             glides: Default::default(),
             glide_of: Default::default(),
@@ -621,11 +697,19 @@ impl Comp {
             dialog_state,
             foreign,
             sessions,
+            restore: Default::default(),
+            callers: Default::default(),
+            _waiting: waiting,
             material_global,
             tint: Default::default(),
             leaving,
+            entering: Default::default(),
+            finished: None,
             lock: crate::lock::Lock::new(crate::lock::Start::Open, None),
+            password: Default::default(),
+            check: Default::default(),
             frame_draws: Default::default(),
+            shadows: Default::default(),
             due_queued: false,
             wallpaper: crate::wallpaper::Wallpaper::new(crate::wallpaper::Source::None),
             feed: Default::default(),
@@ -740,22 +824,32 @@ impl Comp {
     }
 
     /// The topmost mapped layer surface (overlay, then top) that asks for
-    /// the keyboard exclusively.
+    /// the keyboard exclusively; after them all the one beside the desktop's
+    /// area, while its edge is in (edge.rs).
     pub fn exclusive_layer(&self) -> Option<WlSurface> {
+        self.exclusive_over_edge().or_else(|| self.edge.shown().map(|l| l.wl_surface().clone()))
+    }
+
+    /// The same without that one, which makes way for any other.
+    pub fn exclusive_over_edge(&self) -> Option<WlSurface> {
         [Layer::Overlay, Layer::Top].into_iter().find_map(|layer| {
             self.screens.ids().find_map(|screen| {
                 layer_map_for_output(&self.screens[screen].output)
                     .layers_on(layer)
                     .rev()
-                    .find(|l| l.cached_state().keyboard_interactivity == KeyboardInteractivity::Exclusive)
+                    .find(|l| l.cached_state().keyboard_interactivity == KeyboardInteractivity::Exclusive && !self.edge.is_it(l.wl_surface()))
                     .map(|l| l.wl_surface().clone())
             })
         })
     }
 
     /// Whether a surface is a mapped layer surface that takes the keyboard
-    /// (on demand or exclusively).
+    /// (on demand or exclusively). The one beside the desktop's area does not
+    /// while its edge is away.
     pub fn layer_takes_keyboard(&self, surface: &WlSurface) -> bool {
+        if self.edge.is_it(surface) && self.edge.shown().is_none() {
+            return false;
+        }
         let map = layer_map_for_output(&self.screens[self.surface_screen(surface)].output);
         map.layer_for_surface(surface, WindowSurfaceType::TOPLEVEL).is_some_and(|l| l.can_receive_keyboard_focus())
     }
@@ -771,10 +865,10 @@ impl Comp {
     }
 
     /// Whether no window gets the keyboard now: a layer surface holds it
-    /// exclusively, or the screen is locked. The window that would have it waits
+    /// exclusively, the screen is locked, or an app is being chosen. The window that would have it waits
     /// (`focus_return`).
     pub fn keyboard_is_kept(&self) -> bool {
-        self.lock.is_shut() || self.exclusive_layer().is_some()
+        self.lock.is_shut() || self.exclusive_layer().is_some() || self.switching().is_some()
     }
 
     /// Give the keyboard to a layer surface, remembering who had it, so that it
@@ -782,6 +876,7 @@ impl Comp {
     /// While the screen is locked it is not remembered: one that holds the
     /// keyboard exclusively has it as the lock opens.
     pub fn focus_layer(&mut self, surface: &WlSurface) {
+        self.switcher_cancel();
         let kb = self.seat.get_keyboard().unwrap();
         if !self.lock.is_shut() && kb.current_focus().as_ref() != Some(surface) {
             self.focus_return = self.keyboard_had();
@@ -808,9 +903,9 @@ impl Comp {
     }
 
     /// The window that the keyboard is given back to: the one that had it, if it
-    /// is on the screen, else the next one. None if nobody had it.
+    /// is in sight, else the next one. None if nobody had it.
     pub fn window_back(&self, had: Option<&WlSurface>) -> Option<Window> {
-        self.window_for_surface(had?).filter(|w| self.space.element_location(w).is_some()).or_else(|| self.next_window())
+        self.window_for_surface(had?).filter(|w| self.space.is_in_sight(w)).or_else(|| self.next_window())
     }
 
     /// **The one way to give the keyboard back:** to the window that `had` it,
@@ -843,13 +938,15 @@ impl Comp {
     /// home (scale.rs, `refit_to_usable`). A change of scale places its
     /// windows itself and passes false.
     pub fn layers_changed_with(&mut self, refit: bool) {
+        self.edge_look();
         for screen in self.screens.ids() {
             self.note_layer_zones(screen);
             let u = self.usable_rect(screen);
             let before = self.screens[screen].usable_logged.replace(u);
             if before != Some(u) {
                 tracing::info!("the usable area is now {},{} {}x{} (the layer surfaces' exclusive zones)", u.loc.x, u.loc.y, u.size.w, u.size.h);
-                self.sessions_room_changed();
+                // (The places are kept with it.)
+                self.sessions.changed();
             }
             // Maximized windows fill what is left.
             self.mode_refit();
@@ -871,8 +968,9 @@ impl Comp {
         if self.lock.is_shut() {
             // Nobody has it, and who does next is seen as the lock opens.
         } else if let Some(l) = self.exclusive_layer() {
-            // The launcher keeps it, also in a menu of its own.
-            if focus.as_ref().is_none_or(|f| !self.launcher_holds(f)) {
+            // The launcher keeps it, also in a menu of its own; what lies beside
+            // the desktop's area, also in one of the bar's.
+            if focus.as_ref().is_none_or(|f| !self.launcher_holds(f) && !self.edge_leaves(f)) {
                 // A menu's grab would keep the keyboard from it: the menu goes
                 // first, as at the take-out (T441).
                 if kb.with_grab(|_, g| g.is::<smithay::desktop::PopupKeyboardGrab<Comp>>()).unwrap_or(false)
@@ -889,6 +987,7 @@ impl Comp {
             && self.window_for_surface(&f).is_none()
             && !self.layer_takes_keyboard(&f)
             && self.popups.find_popup(&f).is_none()
+            && !self.menu_key_waits_on(&f)
         {
             let had = self.focus_return.take();
             if !self.give_back(had.as_ref()) {
@@ -900,41 +999,65 @@ impl Comp {
     }
 
     pub fn window_for_surface(&self, surface: &WlSurface) -> Option<Window> {
-        self.space
-            .elements()
+        self.windows()
             .chain(self.unmapped.iter())
             .find(|w| w.toplevel().is_some_and(|t| t.wl_surface() == surface))
             .cloned()
     }
 
     /// The surface under a point, front to back: overlay and top layers,
-    /// windows, bottom and background layers. None while the screen is locked:
-    /// the cover is over them all.
+    /// windows, bottom and background layers. While the screen is locked, what
+    /// the program that draws it has there, or none: the cover is over them all.
+    /// The pointer is over it then, and has its press there (`button_input`);
+    /// what a press does to windows, menus, the launcher and the edge is not
+    /// reached (`button_does`), nor is a scroll or a gesture (scroll.rs).
     pub fn surface_under(&self, pos: Point<f64, Logical>) -> Option<(WlSurface, Point<f64, Logical>)> {
         if self.lock.is_shut() {
-            return None;
+            return self.lock_program_under(pos);
         }
         let screen = self.screen_at(pos);
         // (A layer map's places are from its own screen's corner.)
         let corner = self.output_rect(screen).loc;
         // The layer map is locked for each look only: what is under a
         // window asks for it too (the usable area), and it is not reentrant.
-        let layer_hit = |layer: Layer| {
+        // (As the map's own `layer_under`, but among those asked for.)
+        let layer_hit_among = |layer: Layer, is_asked: &dyn Fn(&LayerSurface) -> bool| {
             let map = layer_map_for_output(&self.screens[screen].output);
             let on_screen = pos - corner.to_f64();
-            let l = map.layer_under(layer, on_screen)?;
-            let geo = map.layer_geometry(l)?;
+            let (l, geo) = map.layers_on(layer).rev().filter(|l| is_asked(l)).find_map(|l| {
+                let geo = map.layer_geometry(l)?;
+                let mut all = l.bbox_with_popups();
+                all.loc += geo.loc - l.bbox().loc;
+                all.to_f64().contains(on_screen).then_some((l, geo))
+            })?;
             l.surface_under(on_screen - geo.loc.to_f64(), WindowSurfaceType::ALL)
                 .map(|(s, p)| (s, (p + geo.loc + corner).to_f64()))
         };
+        // What lies beside the desktop's area has its own place, below.
+        let layer_hit = |layer: Layer| layer_hit_among(layer, &|l| !self.edge.is_it(l.wl_surface()));
         // The overlay layer is above everything; the top layer is above
         // windows unless the front window is fullscreen (mode.rs).
         if let Some(hit) = layer_hit(Layer::Overlay) {
             return Some(hit);
         }
         let front_full = self.mode_front_fullscreen(screen);
-        if !front_full && let Some(hit) = layer_hit(Layer::Top) {
+        // Beside the desktop's area nothing of it is reached (edge.rs); the bar's
+        // menus are over both.
+        if !front_full && let Some(strip) = self.edge_strip().filter(|_| screen == self.main_screen()) {
+            if let Some(hit) = layer_hit_among(Layer::Top, &|l| crate::corners::reserves_top(&l.cached_state())) {
+                return Some(hit);
+            }
+            if let Some(beside) = self.edge_under(strip, pos) {
+                return beside;
+            }
+        }
+        let is_moving = self.screens[screen].row.is_moving();
+        if (!front_full || is_moving) && let Some(hit) = layer_hit(Layer::Top) {
             return Some(hit);
+        }
+        // Nothing of a desktop that moves is where it is seen (row.rs).
+        if is_moving {
+            return None;
         }
         // A server frame is no client's: nothing under it gets the pointer.
         match self.window_hit(pos) {
@@ -966,10 +1089,14 @@ impl Comp {
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
         self.activation.settled(window.toplevel().unwrap().wl_surface());
         let window = &self.front_of(window);
+        // One out of sight never has it: who gives it does not always know.
+        if self.space.away(window).is_some() {
+            return self.ask_attention(window, crate::activation::Refusal::OutOfSight);
+        }
         if comes_forward {
             self.raise_group(window);
         } else {
-            for w in self.space.elements() {
+            for w in self.windows() {
                 w.set_activated(w == window);
             }
         }
@@ -983,7 +1110,7 @@ impl Comp {
         }
         self.focus_return = None;
         self.give_keyboard(Some(surface), serial);
-        for w in self.space.elements() {
+        for w in self.windows() {
             crate::mode::configure(w.toplevel().unwrap(), true);
         }
         self.schedule_redraw();
@@ -1066,8 +1193,7 @@ impl Comp {
             None
         } else {
             let taken: Vec<i32> = self
-                .space
-                .elements()
+                .windows_in_sight()
                 .filter(|w| *w != window)
                 .filter_map(|w| w.user_data().get::<RefCell<WinData>>().and_then(|d| d.borrow().step))
                 .collect();
@@ -1182,11 +1308,21 @@ impl Comp {
     /// new popup only once its last is gone, with none open from it.
     ///
     /// One that does not pass ends its client: true, and it is left with no
-    /// parent and in no tree.
+    /// parent and in no tree. The program that draws the locked screen has
+    /// none, whatever it is of (lock_program.rs): true, and that one is told
+    /// to go.
     fn popup_refused(&mut self, popup: &PopupSurface, new: bool) -> bool {
         let surface = popup.wl_surface();
+        let is_locks = surface.client().is_some_and(|c| crate::shell::draws_lock(&c));
         let why = match popup_parents(surface) {
             Err(why) => why,
+            Ok(()) if is_locks => {
+                // (One of a layer surface comes here twice.)
+                if new {
+                    popup.send_popup_done();
+                }
+                return true;
+            }
             Ok(()) if !new || with_states(surface, |s| s.data_map.insert_if_missing_threadsafe(|| HadPopup)) => return false,
             // A surface whose popups come and go (a menu hidden and shown).
             Ok(()) => {
@@ -1265,8 +1401,16 @@ struct HadPopup;
 
 /// The surface a popup opened from; None: it has none yet (a layer surface's,
 /// until it is given), or its popup is gone.
-fn popup_parent(surface: &WlSurface) -> Option<WlSurface> {
+pub(crate) fn popup_parent(surface: &WlSurface) -> Option<WlSurface> {
     with_states(surface, |s| s.data_map.get::<XdgPopupSurfaceData>().and_then(|d| d.lock().unwrap().parent.clone()))
+}
+
+/// Whether a popup is in the tree of its window or layer surface. That tree alone is looked into:
+/// the popup manager's own search copies every client's.
+fn in_its_tree(popup: &WlSurface) -> bool {
+    std::iter::successors(Some(popup.clone()), popup_parent)
+        .last()
+        .is_some_and(|root| PopupManager::popups_for_surface(&root).any(|(p, _)| p.wl_surface() == popup))
 }
 
 /// The walk of a popup's parents up to a window or a layer surface, or why
@@ -1303,7 +1447,7 @@ impl Comp {
     fn popup_grab_allowed(&self, surface: &PopupSurface, seat: &WlSeat, serial: Serial) -> Result<(), &'static str> {
         let seat = Seat::<Self>::from_resource(seat).ok_or("unknown seat")?;
         let root = find_popup_root_surface(&PopupKind::Xdg(surface.clone())).map_err(|_| "no root")?;
-        let mapped = self.space.elements().any(|w| w.toplevel().is_some_and(|t| t.wl_surface() == &root))
+        let mapped = self.windows_in_sight().any(|w| w.toplevel().is_some_and(|t| t.wl_surface() == &root))
             || layer_map_for_output(&self.screens[self.surface_screen(&root)].output).layer_for_surface(&root, WindowSurfaceType::TOPLEVEL).is_some();
         if !mapped {
             return Err("its window is not mapped");
@@ -1337,6 +1481,11 @@ impl Comp {
             return Err("the pointer is grabbed");
         }
         Ok(())
+    }
+
+    /// Whether a popup that has a parent is in no tree: dismissed, or never tracked.
+    fn popup_is_gone(&self, popup: &PopupSurface) -> bool {
+        popup.get_parent_surface().is_some() && !in_its_tree(popup.wl_surface())
     }
 
     /// The press a popup grab's `serial` stands for: itself, or for the
@@ -1383,7 +1532,7 @@ impl Comp {
             window.map_or("none (not mapped, or a layer surface's)".to_string(), |w| format!(
                 "{} mapped {} mode {:?}",
                 win_id(&w),
-                self.space.elements().any(|e| e == &w),
+                self.windows_in_sight().any(|e| e == &w),
                 crate::mode::mode_of(&w)
             )),
         )
@@ -1489,7 +1638,7 @@ impl Comp {
             tracing::info!("{} answers again", self.client_named(&id));
             self.feed_apps();
             // Its windows' dark layers go now, shown or not (S4).
-            for w in self.space.elements().chain(self.unmapped.iter()).filter(|w| client_id(w).as_ref() == Some(&id)) {
+            for w in self.windows().chain(self.unmapped.iter()).filter(|w| client_id(w).as_ref() == Some(&id)) {
                 if let Some(d) = w.user_data().get::<RefCell<WinData>>() {
                     d.borrow_mut().frame.stuck_ended();
                 }
@@ -1497,7 +1646,7 @@ impl Comp {
             self.pointer_recheck = true;
             self.schedule_redraw();
             // Its modal dialogs hold their windows again.
-            let its: Vec<Window> = self.space.elements().filter(|w| crate::dialogs::is_modal(w) && client_id(w).as_ref() == Some(&id)).cloned().collect();
+            let its: Vec<Window> = self.windows().filter(|w| crate::dialogs::is_modal(w) && client_id(w).as_ref() == Some(&id)).cloned().collect();
             for w in its {
                 self.holds_now(&w);
             }
@@ -1513,7 +1662,7 @@ impl Comp {
     /// focus is looked at again (through `pointer_recheck`, never from
     /// inside a grab) and its windows are drawn stuck.
     fn stuck_started(&mut self, id: &ClientId) {
-        let windows: Vec<Window> = self.space.elements().chain(self.unmapped.iter()).filter(|w| client_id(w).as_ref() == Some(id)).cloned().collect();
+        let windows: Vec<Window> = self.windows().chain(self.unmapped.iter()).filter(|w| client_id(w).as_ref() == Some(id)).cloned().collect();
         self.release_input(&windows, Some(id));
         self.pointer_recheck = true;
         self.schedule_redraw();
@@ -1534,14 +1683,14 @@ impl Comp {
         // A move or a resize has the pointer now: it finds what is under it.
         self.held_press = None;
         if let Some(c) = surface.client() {
-            self.client_grab = Some(ClientGrab { client: c.id(), serial, popup_root: None, popup: None, had: None, drag: None });
+            self.client_grab = Some(ClientGrab { client: c.id(), serial, popup_root: None, popup: None, had: None, drag: None, given: Vec::new() });
         }
     }
 
     /// A client by the ids of its windows, for the log; of one with none, by
     /// its process or its app.
     fn client_named(&self, id: &ClientId) -> String {
-        let ids: Vec<u64> = self.space.elements().filter(|w| client_id(w).as_ref() == Some(id)).map(win_id).collect();
+        let ids: Vec<u64> = self.windows().filter(|w| client_id(w).as_ref() == Some(id)).map(win_id).collect();
         if !ids.is_empty() {
             return format!("windows {ids:?}: their client");
         }
@@ -1612,11 +1761,11 @@ impl Comp {
     /// answered with the VT to switch to (0 for a kept release), and, while
     /// a piece of the shell says `keys = system`, the system keys (volume,
     /// the lights, the media keys: feed.rs), which are kept and sent on that
-    /// piece's feed (answered 0). So is the launcher's key, while a piece has
+    /// piece's feed (answered 0). So are the desktops' keys (desktops.rs), and the launcher's, while a piece has
     /// the launcher (launcher.rs). Caps Lock goes to the client as any key;
     /// its state after the key goes on the feed. While the screen is locked
     /// (lock.rs) the VT keys and the system keys do as ever, and every other
-    /// key is kept.
+    /// key is kept: it types the password. The key that locks is kept too.
     pub fn key_input(
         &mut self,
         code: smithay::input::keyboard::Keycode,
@@ -1625,8 +1774,20 @@ impl Comp {
     ) -> Option<i32> {
         use smithay::input::keyboard::{FilterResult, keysyms};
         let pressed = state == smithay::backend::input::KeyState::Pressed;
+        // The kernel's number of the key.
+        let number = code.raw().saturating_sub(8);
+        if !pressed {
+            self.activation.presses.went_up(number, std::time::Instant::now());
+            self.switcher_up(number);
+        }
+        // Before the key is routed: the bar is given the keyboard, and the key then goes to it
+        // as any key, with a serial it can open its menu with.
+        if pressed && self.is_menu_key(code) {
+            self.menu_key_pressed();
+        }
         let kb = self.seat.get_keyboard().unwrap();
         let focus = kb.current_focus();
+        let keyed = focus.as_ref().and_then(|f| f.client()).map(|c| c.id());
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
         // For a token (activation.rs): whether the key is a modifier, which
         // alone is no press of the person's. None for a key the seat absorbs
@@ -1635,6 +1796,9 @@ impl Comp {
         // And whether it may be typing (`Presses::pressed`).
         let mut stroke = Stroke::Command;
         let mut is_launcher = false;
+        let mut desktop = None;
+        // What the key that switches apps asks (switcher.rs).
+        let mut switch = None;
         // An app opens, and nobody has the keyboard, or still the launcher it
         // was started from (opening.rs): this key is dropped, and whether it
         // was Escape.
@@ -1644,6 +1808,9 @@ impl Comp {
         // progress (drag.rs) and is nobody else's.
         let mut ends_drag = false;
         let is_locked = self.lock.is_shut();
+        // The key that locks; and what a key did to the password.
+        let mut is_lock = false;
+        let mut typed = Did::Nothing;
         let kept = kb.input::<i32, _>(self, code, state, serial, time, |data, held, keysym| {
             let code = keysym.raw_code();
             modifier = Some(keysym.raw_syms().first().is_some_and(|s| s.is_modifier_key()));
@@ -1657,17 +1824,37 @@ impl Comp {
             // symbol: no modifier changes it (Shift+Play is XF86AudioPause on
             // the standard layouts, and still the bar's).
             let first = keysym.raw_syms().first().map(|s| s.raw());
-            let fate = if (keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12).contains(&sym) {
+            // A press on a dark screen only lights it (unused.rs), and runs no command. At the
+            // lock it is the password's first letter too.
+            let fate = if data.unused.only_lights && !is_locked {
+                KeyFate::Dropped
+            } else if (keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12).contains(&sym) {
                 KeyFate::Vt
             } else if !is_locked && crate::launcher::is_key(first, held) && data.launcher_key_kept() {
                 is_launcher = true;
                 KeyFate::Launcher
+            } else if let Some(way) = crate::desktops::way_of_key(first, held).filter(|_| !is_locked) {
+                desktop = Some(way);
+                KeyFate::Dropped
             } else if let Some(key) = first.and_then(crate::feed::SystemKey::from_sym)
                 && data.system_keys_kept()
             {
                 KeyFate::System(key)
             } else if is_locked {
+                let one = [keysym.modified_sym()];
+                let xkb = keysym.xkb().lock().unwrap();
+                // Several at once, on some layouts. Read in place: a copy of them
+                // would stay behind in memory.
+                // SAFETY: the state is not kept.
+                let all = unsafe { xkb.state() }.key_get_syms(code);
+                typed = data.lock_key(if all.len() > 1 { all } else { &one }, held);
                 KeyFate::Locked
+            } else if crate::lock::is_key(|| crate::layout::letter_of(&keysym), held) {
+                is_lock = true;
+                KeyFate::Locked
+            } else if let Some(act) = crate::switcher::act_of(number, first, held, data.shortcut_key, data.switching()) {
+                switch = Some(act);
+                KeyFate::Dropped
             } else if data.drag.is_some() && sym == keysyms::KEY_Escape && !(held.ctrl || held.alt || held.logo) {
                 ends_drag = true;
                 KeyFate::Dropped
@@ -1695,7 +1882,14 @@ impl Comp {
                     FilterResult::Intercept(0)
                 }
                 KeyFate::Launcher | KeyFate::Dropped | KeyFate::Locked => FilterResult::Intercept(0),
-                KeyFate::Forwarded => FilterResult::Forward,
+                KeyFate::Forwarded => {
+                    if modifier == Some(false)
+                        && let Some(c) = &keyed
+                    {
+                        data.copy_again(c);
+                    }
+                    FilterResult::Forward
+                }
             }
         });
         // A key that went to the focused client, and only such a key, pings
@@ -1724,11 +1918,15 @@ impl Comp {
         // nor is a key dropped while an app opens: it went nowhere. Nor is
         // any key under the lock, also one that goes to another terminal.
         // A modifier or a release names the press before it.
-        let to = focus.as_ref().and_then(|f| f.client()).filter(|_| kept.is_none() && modifier.is_some()).map(|c| c.id());
-        if pressed && modifier == Some(false) && !is_locked && (kept != Some(0) || is_launcher) {
-            self.activation.presses.pressed(std::time::Instant::now(), crate::launched::step_now(), stroke);
+        let to = keyed.filter(|_| kept.is_none() && modifier.is_some());
+        // The first press of a choice of app or window is the person's, as the launcher's key is.
+        let is_switch = self.switching().is_none() && matches!(switch, Some(crate::switcher::Act::Tab(..) | crate::switcher::Act::Window(..)));
+        if pressed && modifier == Some(false) && !is_locked && (kept != Some(0) || is_launcher || is_switch) {
+            let now = std::time::Instant::now();
+            self.activation.presses.pressed(now, crate::launched::step_now(), stroke);
             if let Some(c) = to {
-                self.activation.presses.sent(c, serial.into());
+                self.activation.presses.sent(c.clone(), serial.into());
+                self.activation.presses.went_down(c, number, now);
             }
             if !is_launcher {
                 self.opening_over("another press");
@@ -1752,9 +1950,24 @@ impl Comp {
         if ends_drag {
             self.drag_escape();
         }
-        // Last: it may move the keyboard, which the next key then follows.
+        self.lock_typed(typed);
+        // Last: they may move the keyboard, which the next key then follows.
         if is_launcher {
+            self.switcher_cancel();
             self.launcher_key(time);
+        }
+        if let Some(act) = switch {
+            self.switcher_act(act, number);
+        }
+        let held = kb.modifier_state();
+        self.switcher_modifiers(&held);
+        if let Some(way) = desktop {
+            self.switcher_cancel();
+            self.step_desktop(self.pointer_screen(), way);
+        }
+        if is_lock {
+            // (Refused, it says so in the log.)
+            let _ = self.lock_order("the key");
         }
         kept
     }
@@ -1840,15 +2053,30 @@ impl Comp {
     /// (launcher.rs), and for all that its release does.
     pub fn button_input(&mut self, button: u32, state: smithay::backend::input::ButtonState, time: smithay::backend::input::InputTime) {
         let is_down = state == smithay::backend::input::ButtonState::Pressed;
-        // Locked: known to be held, and nobody's. The release of one pressed
-        // before is nobody's either (lock.rs), and one pressed now is let go
-        // after the lock without a word to anybody.
+        if !is_down {
+            self.activation.presses.went_up(button, std::time::Instant::now());
+        }
+        // A press on a dark screen only lights it (unused.rs).
+        let only_lights = is_down && self.unused.only_lights;
+        if only_lights && !self.lock.is_shut() {
+            self.button_is_down(button);
+            return self.press_kept(button);
+        }
+        // Locked: known to be held, and nobody's but the locked screen's
+        // (lock_program.rs). The release of one pressed before is nobody's either
+        // (lock.rs), and one pressed now is let go after the lock without a word
+        // to anybody.
         if self.lock.is_shut() {
+            let is_its = self.buttons_down.contains(&button) && !self.kept_presses.contains(&button);
             self.buttons_down.retain(|b| *b != button);
             self.kept_presses.retain(|b| *b != button);
             if is_down {
                 self.button_is_down(button);
-                self.press_kept(button);
+                if only_lights || !self.lock_program_press(button, time) {
+                    self.press_kept(button);
+                }
+            } else if is_its {
+                self.lock_program_release(button, time);
             }
             return;
         }
@@ -1905,6 +2133,8 @@ impl Comp {
         let others_held = self.buttons_down.iter().any(|b| *b != button);
         if state == smithay::backend::input::ButtonState::Pressed {
             self.glide_end();
+            // (Before anything is looked for under it.)
+            self.rows_rest();
             self.button_is_down(button);
             // A new press decides its own release (`press_kept`).
             self.kept_presses.retain(|b| *b != button);
@@ -1928,9 +2158,23 @@ impl Comp {
             self.kept_presses.remove(i);
             return;
         }
+        // While an app is chosen a press ends the choice, and goes on as any press (one held
+        // from before goes on too, with what it drags); but for one on the row of apps, which is
+        // its own, and one beside it, which does nothing else (switcher_row.rs).
+        if state == smithay::backend::input::ButtonState::Pressed && self.switching().is_some() && self.switcher_row_press(pos) {
+            self.press_kept(button);
+            return;
+        }
         // A press outside the open launcher closes it and does nothing else
         // (launcher.rs).
         if state == smithay::backend::input::ButtonState::Pressed && self.launcher_press_outside(pos) {
+            self.press_kept(button);
+            return;
+        }
+        // With the desktop's edge in, a press on the desktop gives it back and
+        // does nothing else, and one beside it that is on nothing does nothing
+        // (edge.rs).
+        if state == smithay::backend::input::ButtonState::Pressed && self.edge_press(pos) {
             self.press_kept(button);
             return;
         }
@@ -2059,6 +2303,9 @@ impl Comp {
         let target = pointer.current_focus().map(|f| f.0);
         if pressed {
             self.note_input(serial, target.as_ref());
+            if let Some(c) = target.as_ref().and_then(|t| t.client()) {
+                self.copy_again(&c.id());
+            }
             if target.as_ref().is_some_and(|s| self.in_popup(s)) && self.menu_presses.len() < 32 {
                 self.menu_presses.push(button);
             }
@@ -2077,6 +2324,7 @@ impl Comp {
         if pressed {
             if let Some(c) = pointer.current_focus().and_then(|t| t.client()) {
                 self.activation.presses.sent(c.id(), serial.into());
+                self.activation.presses.went_down(c.id(), button, std::time::Instant::now());
             }
         } else if let Some(c) = target.as_ref().and_then(|t| t.client()) {
             self.activation.presses.followed(&c.id(), serial.into());
@@ -2121,7 +2369,12 @@ impl Comp {
     /// The keyboard to nobody, and every window shown inactive.
     pub fn windows_inactive(&mut self) {
         self.keyboard_to_nobody();
-        let windows: Vec<Window> = self.space.elements().cloned().collect();
+        self.none_active();
+    }
+
+    /// Every window shown inactive, whoever has the keyboard.
+    pub fn none_active(&mut self) {
+        let windows: Vec<Window> = self.windows().cloned().collect();
         for w in &windows {
             w.set_activated(false);
             if let Some(tl) = w.toplevel() {
@@ -2320,8 +2573,8 @@ impl Comp {
         let was = self.screen_at(pointer.current_location());
         self.pointer_motion(&pointer, pos, under, time);
         // The pointer is drawn by us: it moved, so the screen it left and the one it is on
-        // changed. It is not drawn over the cover (render.rs).
-        if !self.lock.is_shut() {
+        // changed. It is not drawn over the cover (render.rs), but over what a program draws there.
+        if !self.lock.is_shut() || self.lock_program.is_seen() {
             self.schedule_redraw_on(was.bit() | self.screen_at(pos).bit());
         }
     }
@@ -2343,7 +2596,8 @@ impl Comp {
 
 /// Where a key's press went (T555): forwarded to the focused client, kept as
 /// a VT switch, as a system key for the shell or as the launcher's, dropped while an app
-/// opens (opening.rs), or while the screen is locked (lock.rs). Written at every press of the code, over what was there, and taken at its release, so that a
+/// opens (opening.rs), or the lock's: the key that locks, and any while it is
+/// locked (lock.rs). Written at every press of the code, over what was there, and taken at its release, so that a
 /// press and its release go the same way whatever changed between them (the
 /// shell piece's state, a keyboard unplugged, a release that never came).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -2455,6 +2709,9 @@ pub struct ClientGrab {
     /// For a popup grab, its toplevel: the keyboard goes back there when
     /// the grab is ended.
     pub popup_root: Option<WlSurface>,
+    /// For a popup grab, the popups of this chain it was given to, the first first: what a
+    /// finish of the menu takes, and what is under it (finished.rs).
+    pub given: Vec<PopupSurface>,
     /// For a popup grab, the grab itself: what it holds once one of its
     /// popups is gone (`popup_gone`).
     pub popup: Option<smithay::desktop::PopupGrab<Comp>>,
@@ -2520,6 +2777,19 @@ pub fn client_id(w: &Window) -> Option<ClientId> {
     w.toplevel()?.wl_surface().client().map(|c| c.id())
 }
 
+/// Of windows from back to front, the one that gets the keyboard next (`Comp::next_window`).
+pub fn next_of<'a>(windows: impl DoubleEndedIterator<Item = &'a Window>) -> Option<&'a Window> {
+    let is_asked = |w: &Window| w.user_data().get::<RefCell<WinData>>().is_none_or(|d| !d.borrow().unasked);
+    let mut top = None;
+    for w in windows.rev() {
+        if is_asked(w) {
+            return Some(w);
+        }
+        top.get_or_insert(w);
+    }
+    top
+}
+
 pub fn win_id(w: &Window) -> u64 {
     w.user_data().get::<RefCell<WinData>>().map(|d| d.borrow().id).unwrap_or(0)
 }
@@ -2554,6 +2824,8 @@ pub struct ClientState {
     pub shell: Option<usize>,
     /// Which start of it (`ShellProc::generation`).
     pub shell_run: u64,
+    /// It is the piece that draws the locked screen (lock_program.rs).
+    pub draws_lock: bool,
     /// The number of its socket, which is the library's and open for as long
     /// as the client is there (behind.rs, `watch_for_room`).
     pub socket: Option<std::os::fd::RawFd>,
@@ -2592,8 +2864,14 @@ pub struct ClientState {
     /// Requests answered with a descriptor since its socket was last found
     /// to have room (clients.rs, `after_answer`).
     pub unread: std::sync::atomic::AtomicU32,
+    /// Its data devices: each is sent an offer of its own (pasted.rs).
+    pub data_devices: std::sync::atomic::AtomicU32,
+    /// When the log last said that it was not given what is copied (pasted.rs).
+    pub copy_told: std::sync::Mutex<Option<std::time::Instant>>,
     /// A window of its has been shown (activation.rs, `open_unasked`).
     pub has_shown: AtomicBool,
+    /// It has named a window of its (sessions.rs).
+    pub has_named: AtomicBool,
     /// The toolkits whose text was raised when it connected, and how much
     /// smaller than it draws itself the client is shown (app_scale.rs).
     pub raised: crate::app_scale::Raised,
@@ -2642,6 +2920,8 @@ impl CompositorHandler for Comp {
             at = parent;
         }
         if above <= SURFACE_PARENTS_MAX && !is_deeper(surface, SURFACE_PARENTS_MAX - above) {
+            // In a finished popup's tree with no commit (finished.rs).
+            self.finished_commit(parent);
             return;
         }
         // Its error is the subcompositor's, which the library does not hand us.
@@ -2665,6 +2945,7 @@ impl CompositorHandler for Comp {
         let shown_before = if self.screens.is_one() { 0 } else { self.screens_showing(&tree_root(surface)) };
         let screen = self.surface_screen(surface);
         crate::damage::bound(surface, &mut self.screens[screen].redrawn);
+        let had_buffer = has_buffer(surface);
         smithay::backend::renderer::utils::on_commit_buffer_handler::<Self>(surface);
         self.cursor_commit(surface);
         self.drag_commit(surface);
@@ -2680,6 +2961,8 @@ impl CompositorHandler for Comp {
         {
             window.on_commit();
             if root == *surface {
+                // Whether this commit may draw a size that was asked of it.
+                let was_asked = window.user_data().get::<RefCell<WinData>>().is_some_and(|d| d.borrow().asked().is_some());
                 if let Some(d) = window.user_data().get::<RefCell<WinData>>()
                     && !window.toplevel().is_some_and(crate::mode::is_ack_waiting)
                 {
@@ -2690,10 +2973,12 @@ impl CompositorHandler for Comp {
                     self.map_if_ready(&window);
                     self.mode_commit(&window);
                     size_left(&window);
+                    self.dialog_sized(&window, was_asked);
                     self.session_commit(&window, true);
                 } else {
                     self.session_commit(&window, false);
                     unmapped = self.unmap_window(&window);
+                    crate::decorations::asked_still(&window);
                 }
             } else {
                 // A desynchronized subsurface's own commit changes what the
@@ -2705,11 +2990,14 @@ impl CompositorHandler for Comp {
             }
         }
         self.popups.commit(surface);
+        self.finished_commit(surface);
         self.popup_answers(surface);
+        self.edge_commit(surface);
         // After an unmap the client commits again to ask for its initial
         // configure; it is not sent with the unmap.
-        if !unmapped && !self.launcher_commit(surface) {
-            ensure_initial_configure(self, surface);
+        let hides = had_buffer && !has_buffer(surface);
+        if !unmapped && !self.lock_program_commit(surface, &root, hides) && !self.launcher_commit(surface) && !self.switcher_row_commit(surface) {
+            ensure_initial_configure(self, surface, hides);
         }
         grabs::resize_commit(self, surface);
         self.pointer_recheck = true;
@@ -2719,6 +3007,8 @@ impl CompositorHandler for Comp {
         let shown = self.screens_showing(&root);
         if shown != 0 {
             self.schedule_redraw_on(shown | shown_before);
+        } else if let Some(w) = self.window_of(surface).filter(|w| self.space.away(w).is_some()) {
+            self.answer_away(Some(&w));
         }
     }
 
@@ -2728,6 +3018,9 @@ impl CompositorHandler for Comp {
         self.feed_gone(surface);
         self.keeper_gone(surface);
         self.launcher_gone(|l| l.wl_surface() == surface);
+        self.switcher_row_gone(|l| l.wl_surface() == surface);
+        self.lock_program_lost(|l| l.wl_surface() == surface);
+        self.edge_gone(surface);
         // A subsurface, a popup or a drag's picture going takes its pixels with it.
         let is_drag_icon = self.drag.as_ref().is_some_and(|d| d.icon.as_ref() == Some(surface));
         if is_drag_icon || get_parent(surface).is_some() || self.popups.find_popup(surface).is_some() {
@@ -2759,6 +3052,11 @@ impl Comp {
             return;
         }
         self.unmapped.remove(idx);
+        if let Some(t) = window.toplevel() {
+            self.leaving.is_back(t.wl_surface());
+        }
+        // It may be one of the last session's (restore.rs).
+        let back = self.restore_comes(window);
         // Maximized or fullscreen before it mapped: where its mode puts it.
         // A new window is never held back (T299): one too big for the area
         // is shown at once at its top left and asked, once, for the fitted
@@ -2775,10 +3073,19 @@ impl Comp {
             (d.mapped, d.waiting) = (true, None);
         }
         // Judged before it is shown, by who has the keyboard now.
-        let in_front = self.opens_in_front(window);
+        let in_front = match &back {
+            Some(entry) => self.restore_takes_keyboard(window, entry).then_some(InFront::Free),
+            None => self.opens_in_front(window),
+        };
         let client = window.toplevel().and_then(|t| t.wl_surface().client());
         let is_first = client.and_then(|c| Some(!c.get_data::<ClientState>()?.has_shown.swap(true, Ordering::Relaxed))).unwrap_or(false);
         self.space.map_element(window.clone(), loc, false);
+        // A dialog of a window out of sight is with it, and takes nothing.
+        self.go_along(window);
+        if back.is_none() && let Some(press) = self.opened_by(window, is_first) {
+            self.open_where_asked(window, press);
+        }
+        let in_front = in_front.filter(|_| self.space.is_in_sight(window));
         let screen = self.window_screen(window);
         if self.screens[screen].frames.first_window_ms.is_none() {
             self.screens[screen].frames.first_window_ms = Some(self.ms_since_start());
@@ -2788,7 +3095,7 @@ impl Comp {
         let grabbed = self.seat.get_keyboard().is_some_and(|k| k.is_grabbed())
             || self.seat.get_pointer().is_some_and(|p| p.is_grabbed());
         match in_front {
-            None => self.open_unasked(window, is_first),
+            None => self.open_unasked(window, is_first, back.is_some()),
             Some(how) => self.takes_keyboard(window, how),
         }
         // It may have kept the keyboard while unmapped: no focus_changed.
@@ -2819,6 +3126,7 @@ impl Comp {
         } else {
             self.refresh_pointer_focus();
         }
+        self.window_enters(window);
         self.schedule_redraw();
     }
 
@@ -2830,6 +3138,7 @@ impl Comp {
             return false;
         }
         // First, with its home and before it leaves the list of those shown.
+        self.restore_window_goes(window);
         self.session_window_leaves(window);
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
             // What it kept for the stuck look goes with its picture (S4);
@@ -2841,6 +3150,9 @@ impl Comp {
             d.session.is_returned = false;
         }
         self.space.unmap_elem(window);
+        // (Where it comes again is another matter.)
+        crate::desktops::tell(window, true);
+        self.tidy_desktops();
         if let Some(t) = window.toplevel() {
             self.feed_gone(t.wl_surface());
         }
@@ -2883,7 +3195,7 @@ impl Comp {
         {
             self.release_input(std::slice::from_ref(gone), Some(&c.id()));
         }
-        match self.belongs_to(gone).filter(|_| self.exclusive_layer().is_none()) {
+        match self.belongs_to(gone).filter(|w| self.exclusive_layer().is_none() && self.space.is_in_sight(w)) {
             Some(window) => self.focus_window(&window),
             None => self.keyboard_to_top(),
         }
@@ -2893,7 +3205,7 @@ impl Comp {
     /// or subsurface of it, or on a surface that is dead, if that is not
     /// another window's: a program that ends goes window by window, and the
     /// keyboard goes on from the one that had it.
-    fn keyboard_on(&self, gone: &Window) -> bool {
+    pub(crate) fn keyboard_on(&self, gone: &Window) -> bool {
         let Some(tl) = gone.toplevel() else { return false };
         let Some(f) = self.seat.get_keyboard().and_then(|k| k.current_focus()) else { return false };
         if !f.alive() {
@@ -2916,8 +3228,7 @@ impl Comp {
     /// other. Such a one may lie right under a dialog, and would take the
     /// keyboard from the app the person is in as the dialog closes.
     pub fn next_window(&self) -> Option<Window> {
-        let is_asked = |w: &&Window| w.user_data().get::<RefCell<WinData>>().is_none_or(|d| !d.borrow().unasked);
-        self.space.elements().rfind(is_asked).or_else(|| self.space.elements().next_back()).cloned()
+        next_of(self.windows_in_sight()).cloned()
     }
 
     /// The keyboard to where it goes when what had it went: an exclusive
@@ -2952,7 +3263,7 @@ impl Comp {
 
     /// Whether the window on top is the active one: else none is.
     pub fn top_is_active(&self) -> bool {
-        let top = self.space.elements().last().and_then(|w| w.toplevel());
+        let top = self.windows_in_sight().last().and_then(|w| w.toplevel());
         top.is_some_and(|t| t.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Activated)))
     }
 
@@ -3050,7 +3361,7 @@ impl Comp {
             // A drag from inside the menu goes on: it is the client's grab now.
             self.client_grab = self.client_grab.take().and_then(|g| {
                 let serial = g.drag.filter(|s| pointer.has_grab(*s))?;
-                Some(ClientGrab { client: g.client, serial, popup_root: None, popup: None, had: None, drag: None })
+                Some(ClientGrab { client: g.client, serial, popup_root: None, popup: None, had: None, drag: None, given: Vec::new() })
             });
         }
     }
@@ -3059,7 +3370,7 @@ impl Comp {
     /// nothing or on a surface of another client than the grab's: the whole
     /// chain dismissed and both grabs ended here; true if so, and the press
     /// is then the caller's to keep from every client (T583).
-    fn menu_press_outside(&mut self, pos: Point<f64, Logical>) -> bool {
+    pub(crate) fn menu_press_outside(&mut self, pos: Point<f64, Logical>) -> bool {
         use smithay::desktop::PopupPointerGrab;
         let Some((client, serial, grab)) = self.client_grab.as_ref().and_then(|g| Some((g.client.clone(), g.serial, g.popup.clone()?))) else {
             return false;
@@ -3088,9 +3399,19 @@ impl Comp {
     /// The same, with who gets the keyboard if the menus had it (else
     /// `keyboard_after_menu` says who).
     pub(crate) fn end_menus_to(&mut self, serial: Serial, mut grab: smithay::desktop::PopupGrab<Self>, to: Option<&WlSurface>) {
-        use smithay::desktop::{PopupKeyboardGrab, PopupPointerGrab, PopupUngrabStrategy};
+        use smithay::desktop::PopupUngrabStrategy;
         let (root, had) = self.client_grab.take().map_or((None, None), |g| (g.popup_root, g.had));
         let _ = grab.ungrab(PopupUngrabStrategy::All);
+        self.menu_grabs_end(serial, root, had, to);
+    }
+
+    /// The keyboard's and the pointer's part of the end of a popup grab of
+    /// ours, `serial`'s: whatever of the two it still holds is given back, the
+    /// keyboard first (`end_menus`), to `to` or else to who
+    /// `keyboard_after_menu` says for the chain's `root` and who `had` it.
+    /// Also for a finished chain, which keeps the grab's list (finished.rs).
+    pub(crate) fn menu_grabs_end(&mut self, serial: Serial, root: Option<WlSurface>, had: Option<WlSurface>, to: Option<&WlSurface>) {
+        use smithay::desktop::{PopupKeyboardGrab, PopupPointerGrab};
         let keyboard = self.seat.get_keyboard().unwrap();
         if keyboard.with_grab(|s, g| s == serial && g.is::<PopupKeyboardGrab<Comp>>()).unwrap_or(false) {
             keyboard.unset_grab(self);
@@ -3145,6 +3466,8 @@ impl Comp {
     /// open goes with it. Nobody would see it, and it would keep the keyboard
     /// (T879).
     pub fn end_menus_of(&mut self, layer: &WlSurface) {
+        // A finished one is off `client_grab` (finished.rs).
+        self.finished_goes();
         let menu = self.client_grab.as_ref().filter(|g| g.popup_root.as_ref() == Some(layer)).and_then(|g| Some((g.serial, g.popup.clone()?)));
         if let Some((serial, grab)) = menu {
             self.end_menus(serial, grab);
@@ -3159,6 +3482,13 @@ impl Comp {
         let under = self.surface_under(pos);
         self.glide_over(under.as_ref().map(|u| &u.0));
         self.pointer_motion(&pointer, pos, under, smithay::backend::input::InputTime::now());
+    }
+
+    /// The pointer is over nothing, where it stands.
+    pub(crate) fn pointer_to_nobody(&mut self) {
+        let pointer = self.seat.get_pointer().unwrap();
+        self.glide_over(None);
+        self.pointer_motion(&pointer, pointer.current_location(), None, smithay::backend::input::InputTime::now());
     }
 
     /// The pointer's motion to `pos`, where `under` is, for every focus the
@@ -3197,7 +3527,7 @@ impl Comp {
         {
             root = r;
         }
-        self.space.elements().find(|w| w.toplevel().is_some_and(|t| t.wl_surface() == &root)).cloned()
+        self.windows().find(|w| w.toplevel().is_some_and(|t| t.wl_surface() == &root)).cloned()
     }
 
     /// The layer surface a surface belongs to (itself or a subsurface).
@@ -3212,15 +3542,25 @@ impl Comp {
     /// The screens that show the tree of `root`, a bit each (`ScreenId::bit`); none for what
     /// is not seen. The cursor and a drag's picture are drawn where the pointer is alone.
     fn screens_showing(&self, root: &WlSurface) -> u8 {
-        if let Some(window) = self.space.elements().find(|w| w.toplevel().is_some_and(|t| t.wl_surface() == root)) {
+        if let Some(window) = self.windows_in_sight().find(|w| w.toplevel().is_some_and(|t| t.wl_surface() == root)) {
             // With one screen there is nothing to tell apart.
             if self.screens.is_one() {
                 return self.main_screen().bit();
             }
             return self.window_screens(window);
         }
+        // On a desktop out of sight: where a row that moves shows that one (row.rs).
+        if let Some(desktop) = self.window_for_surface(root).and_then(|w| self.space.away(&w)) {
+            return self.screens.ids().filter(|s| self.cards(*s).iter().any(|c| c.away == Some(desktop))).fold(0, |on, s| on | s.bit());
+        }
         let screen = self.surface_screen(root);
-        if layer_map_for_output(&self.screens[screen].output).layer_for_surface(root, WindowSurfaceType::TOPLEVEL).is_some() {
+        // (The locked screen's also where the cover is seen instead: it is told
+        // with the passes that it may go on drawing.)
+        if self.lock_program.output_of(root).is_some() {
+            return if self.lock_program.is_hidden(self.lock.stage()) { 0 } else { screen.bit() };
+        }
+        if layer_map_for_output(&self.screens[screen].output).layer_for_surface(root, WindowSurfaceType::TOPLEVEL).is_some()
+        {
             return screen.bit();
         }
         if matches!(&self.cursor_status, CursorImageStatus::Surface(s) if s == root) || self.drag_icon() == Some(root) {
@@ -3237,14 +3577,16 @@ impl Comp {
     }
 }
 
-pub fn ensure_initial_configure(state: &mut Comp, surface: &WlSurface) {
+/// `hides`: this commit took the surface's picture away. A layer surface begins anew with that: it
+/// asks for nothing any more, and its next commit is the one to answer.
+pub fn ensure_initial_configure(state: &mut Comp, surface: &WlSurface, hides: bool) {
     if let Some(window) = state.window_for_surface(surface) {
         let toplevel = window.toplevel().unwrap();
         let sent = with_states(surface, |states| {
             states.data_map.get::<XdgToplevelSurfaceData>().unwrap().lock().unwrap().initial_configure_sent
         });
-        // (With its client's toolkit known, toolkit.rs.)
-        if !sent && state.toolkit_first(surface) {
+        // (With its client's toolkit known, toolkit.rs, and its session's answer.)
+        if !sent && state.toolkit_first(surface) && !state.session_holds(&window) {
             state.session_returns(&window);
             let bounds = crate::app_scale::ask_within(toplevel, state.room_told(toplevel));
             toplevel.with_pending_state(|s| s.bounds = Some(bounds));
@@ -3270,14 +3612,14 @@ pub fn ensure_initial_configure(state: &mut Comp, surface: &WlSurface) {
         let answers = state.take_size_asked(l.layer_surface());
         let before = l.layer_surface().with_pending_state(|s| s.size);
         map.arrange();
-        if !sent || (answers && l.layer_surface().with_pending_state(|s| s.size) == before) {
+        if !hides && (!sent || (answers && l.layer_surface().with_pending_state(|s| s.size) == before)) {
             l.layer_surface().send_configure();
         }
         let zone = map.layer_for_surface(surface, WindowSurfaceType::TOPLEVEL).map(|l| l.cached_state().exclusive_zone);
         drop(map);
         state.layers_changed();
         if let Some(i) = surface.client().and_then(|c| crate::shell::running(state, &c)) {
-            crate::shell::layer_committed(state, i, !sent, has_buffer(surface), zone);
+            crate::shell::layer_committed(state, i, !sent && !hides, has_buffer(surface), zone);
         }
     }
 }
@@ -3305,7 +3647,7 @@ impl DmabufHandler for Comp {
             // app does not say: our renderer has just taken it on ours.
             // Not for a picture that would not look as ours: unknown, it is never shown as is.
             #[cfg(feature = "scanout-check")]
-            let tell = !crate::scanout_check::is_set("UNTOLD");
+            let tell = !crate::scanout_check::is_set(crate::test_hooks::Hook::ScanoutUntold);
             #[cfg(not(feature = "scanout-check"))]
             let tell = true;
             if self.scanout.is_on && tell {
@@ -3378,6 +3720,13 @@ impl XdgShellHandler for Comp {
     }
 
     fn new_toplevel(&mut self, surface: ToplevelSurface) {
+        if let Some(c) = surface.wl_surface().client().filter(crate::shell::draws_lock) {
+            // (What an earlier start of it left behind is not this one's.)
+            if crate::shell::running(self, &c).is_some() {
+                self.lock_program_opens_window();
+            }
+            return;
+        }
         // Its client's factor at the scale drawn at now: the scale may have
         // changed while it had no window (app_scale.rs).
         if let Some(d) = surface.wl_surface().client().as_ref().and_then(|c| c.get_data::<ClientState>()) {
@@ -3392,13 +3741,15 @@ impl XdgShellHandler for Comp {
             s.decoration_mode = Some(DecorationMode::ClientSide);
         });
         // Asked for through KDE's protocol before the surface had its role.
-        if crate::decorations::kde_wants_server(surface.wl_surface()) {
+        let wants_frame = crate::decorations::kde_wants_server(surface.wl_surface());
+        if wants_frame {
             surface.with_pending_state(|s| s.decoration_mode = Some(DecorationMode::ServerSide));
         }
+        crate::leaving::watch(surface.wl_surface());
         let window = Window::new_wayland_window(surface);
         let id = self.next_window_id;
         self.next_window_id += 1;
-        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, waiting: Some(crate::apps::now()), step: None, was_on: None, radius: None, frame: Default::default(), passes: Default::default(), fit: None, drawing: None, taken: None, placed_size: None, touched: false, home: None, attention: false, unasked: false, modal: false, over: None, dialogs: Vec::new(), belonged: None, session: Default::default() }));
+        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, wants_frame, waiting: Some(crate::apps::now()), step: None, was_on: None, radius: None, frame: Default::default(), passes: Default::default(), fit: None, drawing: None, taken: None, placed_size: None, touched: false, home: None, opened_by: None, attention: false, unasked: false, modal: false, over: None, dialogs: Vec::new(), belonged: None, session: Default::default(), used: 0 }));
         self.unmapped.push(window);
     }
 
@@ -3409,6 +3760,10 @@ impl XdgShellHandler for Comp {
     }
 
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
+        // First, while it is as it was shown.
+        if let Some(w) = self.window_for_surface(surface.wl_surface()) {
+            self.window_leaves(&w);
+        }
         self.feed_gone(surface.wl_surface());
         // Its shape goes with the role (a new toplevel on the surface starts
         // without one), and so do a configure held back for it and a
@@ -3427,8 +3782,10 @@ impl XdgShellHandler for Comp {
         let window = self.window_for_surface(surface.wl_surface());
         self.unmapped.retain(|w| w.toplevel().is_some_and(|t| t != &surface));
         let Some(window) = window else { return };
+        self.restore_window_goes(&window);
         self.session_window_gone(&window);
         self.space.unmap_elem(&window);
+        self.tidy_desktops();
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
             d.borrow_mut().mapped = false;
         }
@@ -3446,6 +3803,7 @@ impl XdgShellHandler for Comp {
         // First, while its parent is known and its surfaces are as shown.
         self.popup_leaves(&surface);
         self.popup_gone();
+        self.finished_destroyed();
         // What was under it may be under the pointer now.
         self.pointer_recheck = true;
         self.schedule_redraw();
@@ -3456,6 +3814,12 @@ impl XdgShellHandler for Comp {
             return;
         }
         self.unconstrain_popup(&surface);
+        // Nothing opens from a finished popup (finished.rs), or from one that is in no tree: it was
+        // told to go.
+        if surface.get_parent_surface().is_some_and(|p| get_role(&p) == Some(XDG_POPUP_ROLE) && (self.is_finished(&p) || !in_its_tree(&p))) {
+            surface.send_popup_done();
+            return;
+        }
         let stuck = surface.wl_surface().client().is_some_and(|c| self.client_stuck(&c.id()));
         // One with no parent is a layer surface's: tracked once it has it (its
         // handler's `new_popup`). Tracked here too, it would be in the tree
@@ -3474,6 +3838,11 @@ impl XdgShellHandler for Comp {
     }
 
     fn reposition_request(&mut self, surface: PopupSurface, positioner: PositionerState, token: u32) {
+        // A finished popup takes no new place: it is told the one it has (finished.rs).
+        if self.is_finished(surface.wl_surface()) {
+            crate::mode::popup_reposition(&surface, token);
+            return;
+        }
         surface.with_pending_state(|state| {
             state.geometry = positioner.get_geometry();
             state.positioner = positioner;
@@ -3490,6 +3859,12 @@ impl XdgShellHandler for Comp {
         // Every check before any focus or grab is set; a refused grab
         // dismisses the popup (xdg_popup.grab: popup_done).
         use smithay::desktop::{PopupKeyboardGrab, PopupPointerGrab};
+        // A popup with a parent that is in no tree was told to go, as it was made or with its
+        // menus: a grab it asked for before it read that is none. The popup manager would give it
+        // one all the same: with no grab left it does not look for the parent.
+        if self.popup_is_gone(&surface) {
+            return;
+        }
         let allowed = self.popup_grab_allowed(&surface, &seat, serial);
         if tracing::enabled!(target: "rouge_compositor::popup_grab", tracing::Level::DEBUG) {
             let verdict = allowed.map_or_else(|why| format!("refused ({why})"), |()| "granted".to_string());
@@ -3506,6 +3881,16 @@ impl XdgShellHandler for Comp {
         let kind = PopupKind::Xdg(surface.clone());
         let Ok(root) = find_popup_root_surface(&kind) else { return };
         let had = self.keyboard_had();
+        // A finished popup is still in the seat's list, and this one would be refused (finished.rs).
+        self.finished_goes();
+        // Which takes this one along, if it was made before the finish and grabs after it.
+        if self.popup_is_gone(&surface) {
+            return;
+        }
+        // The popups this chain's grab has been given to, this one among them if it is.
+        let chain = self.client_grab.as_ref().filter(|g| g.popup_root.as_ref() == Some(&root) && g.popup.as_ref().is_some_and(|p| !p.has_ended()));
+        let mut given = chain.map(|g| g.given.clone()).unwrap_or_default();
+        given.retain(|p| p.alive());
         let grab = match self.popups.grab_popup(root.clone(), kind, &seat, serial) {
             Ok(g) => g,
             Err(e) => {
@@ -3556,7 +3941,8 @@ impl XdgShellHandler for Comp {
                 let on = start.filter(|(under, _)| under.0.client().is_some_and(|o| o.id() == c.id()));
                 self.held_press = on.filter(|_| !buttons.is_empty()).map(|(under, at)| HeldPress { client: c.id(), buttons, on: (under.0, at) });
             }
-            self.client_grab = Some(ClientGrab { client: c.id(), serial, popup_root: Some(root), popup: Some(grab), had, drag: None });
+            given.push(surface.clone());
+            self.client_grab = Some(ClientGrab { client: c.id(), serial, popup_root: Some(root), popup: Some(grab), had, drag: None, given });
         }
     }
 
@@ -3644,7 +4030,7 @@ impl WlrLayerShellHandler for Comp {
 
     fn new_layer_surface(&mut self, surface: WlrLayerSurface, wl_output: Option<WlOutput>, _layer: Layer, namespace: String) {
         let layer = LayerSurface::new(surface, namespace);
-        if self.launcher_made(&layer) {
+        if self.lock_program_made(&layer, wl_output.as_ref()) || self.launcher_made(&layer) || self.switcher_row_made(&layer) || self.edge_made(&layer) {
             return;
         }
         let output = match &wl_output {
@@ -3670,8 +4056,8 @@ impl WlrLayerShellHandler for Comp {
         if self.popup_refused(&popup, false) {
             return;
         }
-        // Nobody would see it (launcher.rs).
-        if self.launcher.is_kept(&parent) {
+        // Nobody would see it (launcher.rs, edge.rs).
+        if self.launcher.is_kept(&parent) || self.edge.is_kept(&parent) || self.switcher_row.kept().is_some_and(|l| l.layer_surface() == &parent) {
             popup.send_popup_done();
             return;
         }
@@ -3681,7 +4067,12 @@ impl WlrLayerShellHandler for Comp {
     }
 
     fn layer_destroyed(&mut self, surface: WlrLayerSurface) {
+        if self.lock_program_lost(|l| *l.layer_surface() == surface) {
+            return;
+        }
         self.launcher_gone(|l| *l.layer_surface() == surface);
+        self.switcher_row_gone(|l| *l.layer_surface() == surface);
+        self.edge_gone(surface.wl_surface());
         self.end_menus_of(surface.wl_surface());
         let screen = self.surface_screen(surface.wl_surface());
         let mut map = layer_map_for_output(&self.screens[screen].output);
@@ -3699,10 +4090,12 @@ impl XdgDecorationHandler for Comp {
     // Client-side unless a client asks for server side (decorations.rs):
     // our apps draw their own chrome.
     fn new_decoration(&mut self, toplevel: ToplevelSurface) {
+        self.frame_wanted(toplevel.wl_surface(), false);
         toplevel.with_pending_state(|state| state.decoration_mode = Some(DecorationMode::ClientSide));
     }
 
     fn request_mode(&mut self, toplevel: ToplevelSurface, mode: DecorationMode) {
+        self.frame_wanted(toplevel.wl_surface(), mode == DecorationMode::ServerSide);
         if mode == DecorationMode::ServerSide {
             // Smithay sends the decoration's configure only when the mode
             // changes: a second request for server side gets the
@@ -3737,6 +4130,7 @@ impl XdgDecorationHandler for Comp {
 
     fn decoration_destroyed(&mut self, toplevel: ToplevelSurface) {
         // Its frame goes with it (the protocol: the client draws its own).
+        self.frame_wanted(toplevel.wl_surface(), false);
         toplevel.with_pending_state(|state| state.decoration_mode = Some(DecorationMode::ClientSide));
         self.decoration_changed(&toplevel);
         if toplevel.is_initial_configure_sent() {
@@ -3770,6 +4164,15 @@ impl SeatHandler for Comp {
         &mut self.seat_state
     }
 
+    /// Caps Lock or Num Lock changed: every keyboard's lights say so (T1795).
+    fn led_state_changed(&mut self, _seat: &Seat<Self>, leds: smithay::input::keyboard::LedState) {
+        if let Backend::Udev(u) = &mut self.backend {
+            for keyboard in &mut u.keyboards {
+                keyboard.led_update(leds.into());
+            }
+        }
+    }
+
     fn cursor_image(&mut self, _seat: &Seat<Self>, image: CursorImageStatus) {
         // A surface that becomes the cursor is told the scale now: it may
         // have been made at another (scale.rs).
@@ -3787,25 +4190,28 @@ impl SeatHandler for Comp {
         }
     }
 
-    fn focus_changed(&mut self, seat: &Seat<Self>, focused: Option<&WlSurface>) {
+    fn focus_changed(&mut self, _seat: &Seat<Self>, focused: Option<&WlSurface>) {
         let client = focused.and_then(|s| self.dh.get_client(s.id()).ok());
         // The keyboard left the other clients: their input serials no longer
         // give a popup grab.
         let id = client.as_ref().map(|c| c.id());
         self.recent_input.retain(|(_, c)| Some(c) == id.as_ref());
-        set_data_device_focus(&self.dh, seat, client);
+        self.copy_follows(client);
         if let Some(f) = focused {
             crate::behind::keep_more(&self.dh, f);
+            self.switcher_used(f);
         }
         // A window with the keyboard has the attention it asked for.
         if let Some(w) = focused.and_then(|f| self.window_of(f))
             && let Some(d) = w.user_data().get::<RefCell<WinData>>()
         {
             let mut d = d.borrow_mut();
-            (d.attention, d.unasked) = (false, false);
+            (d.attention, d.unasked, d.session.rank) = (false, false, None);
         }
         self.feed_attention();
         self.feed_focus(focused);
+        // (Which one had it is written too: restore.rs.)
+        self.sessions.changed();
     }
 }
 
@@ -3814,7 +4220,11 @@ impl TabletSeatHandler for Comp {
 }
 
 impl SelectionHandler for Comp {
-    type SelectionUserData = ();
+    type SelectionUserData = crate::pasted::Offered;
+
+    fn send_selection(&mut self, _: SelectionTarget, mime_type: String, fd: std::os::fd::OwnedFd, _: Seat<Self>, offered: &crate::pasted::Offered) {
+        self.asked_for_copy(offered, mime_type, fd);
+    }
 }
 
 impl DataDeviceHandler for Comp {
@@ -3874,7 +4284,7 @@ impl WaylandDndGrabHandler for Comp {
                 }
                 // A drag from inside a menu leaves that menu's grab the one noted.
                 if !self.client_grab.as_ref().is_some_and(|g| g.drag == Some(serial)) {
-                    self.client_grab = Some(ClientGrab { client, serial, popup_root: None, popup: None, had: None, drag: None });
+                    self.client_grab = Some(ClientGrab { client, serial, popup_root: None, popup: None, had: None, drag: None, given: Vec::new() });
                 }
             }
             GrabType::Touch => source.cancel(),
@@ -3902,12 +4312,21 @@ where
         {
             return;
         }
+        // The library is given a copy of ours in its place (pasted.rs).
+        if let Some(wl_data_device::Request::SetSelection { source, .. }) = (&request as &dyn std::any::Any).downcast_ref() {
+            state.copies(client, source.clone());
+            return;
+        }
         // (Smithay keeps the size asked for, not that it was asked again.)
         if let Some(zwlr_layer_surface_v1::Request::SetSize { .. }) = (&request as &dyn std::any::Any).downcast_ref() {
             state.size_asked.insert(resource.id());
         }
         let answered = crate::clients::is_answered_with_a_descriptor(&request);
+        let makes_device = matches!((&request as &dyn std::any::Any).downcast_ref(), Some(wl_data_device_manager::Request::GetDataDevice { .. }));
         data.request(state, client, resource, request, dh, init);
+        if makes_device {
+            state.data_device_made(client);
+        }
         if answered {
             crate::clients::after_answer(state, client);
         }
@@ -3919,6 +4338,10 @@ where
     fn destroyed(state: &mut Self, client: ClientId, resource: &I, data: &U) {
         if crate::copied::counted(I::interface().name) {
             state.copied.gone(&resource.id());
+            state.copy_gone(&resource.id());
+        }
+        if I::interface().name == "wl_data_device" {
+            state.data_device_gone(&client);
         }
         state.size_asked.remove(&resource.id());
         data.destroyed(state, client, resource);

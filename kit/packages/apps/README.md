@@ -159,6 +159,19 @@ const one = await appsForKind("application/pdf");
 - **`name`** is the system's name for the kind in the session's language ("PDF document"), and `extensions` are the
   endings of such files. The web and mail have no name, and a kind may have none: show its endings then, or
   `fileKind`.
+- **`nameLanguage`** says which language that `name` is in, as a BCP 47 tag. It need not be the interface's, and one
+  list can hold two: a kind without a translation has its untranslated name. Compare and search each name by the
+  rules of its own language ("İzmir" matches "izmir" by Turkish rules only), and what the app translated itself by
+  the interface's. **It is missing where the system's file does not say,** as for the untranslated name (English by
+  habit): the app then compares that name in the interface's language.
+
+  ```ts
+  const locale = row.nameLanguage ?? languageTag(language);
+  const matches = row.name?.toLocaleLowerCase(locale).includes(query.toLocaleLowerCase(locale));
+  ```
+
+  The session's language does not change while a program runs, so there is nothing to follow: a new call gives the
+  same languages. The names of apps say no language.
 - **`fileKind`** is the system's own name for the kind. Asked with another one (`image/x-png`), the answer has that
   one (`image/png`), as Files does.
 - **`unknownKind`** is a kind that no file here can have. One that no app opens is another thing: it is answered
@@ -235,13 +248,13 @@ A sandboxed app does not draw its own Open and Save dialogs: it asks the desktop
 
 ```ts
 const stop = serveFileRequests({
-  serves: ["openFiles", "openSeveralFiles", "save", "filters"],
+  serves: ["openFiles", "openSeveralFiles", "openFolders", "save", "filters", "access"],
   choose: async (request, turn) => {
     const picked = await dialogs.open(request, turn.signal);
     if (!picked) return { kind: "canceled" };
     const result = await turn.pinChoice(picked);
     // …say what `changed`, and let the person go on
-    return { kind: "chosen", choice: result.choice, filter: picked.filter };
+    return { kind: "chosen", choice: result.choice, filter: picked.filter, access: picked.access };
   },
   active: () => dialogs.all.map(({ id, isShown }) => ({ id, isWaitingForPerson: isShown })),
 });
@@ -256,6 +269,13 @@ const stop = serveFileRequests({
 - **What another app wrote is shown as text and nothing more.** `app.name` alone is safe as a name: it is that of
   the installed app. `title` and `acceptLabel` are the app's own words, `parent` is for the dialog's window alone, and
   `folder` and `file` may not exist.
+- **`request.access`: the person chooses whether the app may save, or only read.** The choice begins with what it says,
+  each time. Return what the person left it at as `access`; if you leave it out, the app can only read. Without
+  `request.access` there is no choice: show none, and say nothing of reading only. Name `access` in `serves` only once you
+  draw it: until then the app gets what the choice begins with.
+- **Folders:** `request.picks` is `folders`. The folder that is shown is the item with the name `""` and the folder's own
+  identity. An app gets a folder with all that is in it, so not every one can be given: `pinChoice` answers `notAllowed`
+  for Home as a whole, a hidden folder in it, and what is neither in Home nor on a disk that was put in.
 - **Confirm with `pinChoice`.** Pass the folder and each item as `identifyEntries` of `@rouge-kit/fs` saw them when
   the person chose. It looks at them once more and holds them. Only what it `pinned` can be sent.
 
@@ -263,22 +283,74 @@ const stop = serveFileRequests({
 | --- | --- | --- |
 | `pinned` | `choice` | Everything is as it was shown. Return it as `chosen`, or let it go with `releaseChoice`. |
 | `changed` | `items` | These are now other files, are gone, or took a name that was free. Show them again, and ask again before anything is replaced. |
-| `notAllowed` | `items` | No app can be given these: a link, a pipe, a device, or a folder where files are chosen. |
+| `notAllowed` | `items` | No app can be given these: a link, a pipe, a device, a folder where files are chosen, or a folder as above. |
 | `folderUnavailable` | | The folder is gone, is another one, or could not be opened. |
 | `noAnswer` | | The disk stood still for 5 seconds, or it took 30 in all. The person can try again or choose another place. |
 | `superseded` | | Another `pinChoice` or `releaseChoice` came after it, or the request ended. It comes at once. |
 
 - **Many files on a slow disk can take up to 30 seconds.** Show that the dialog is at work, and keep Cancel
   working: call `releaseChoice`, and `pinChoice` answers `superseded`.
-- **On a USB stick or a network folder nothing may prove which file is which.** The choice then goes on: only a file
-  that is gone, or one that took a free name, is `changed` there. A row that `identifyEntries` could not prove on
-  another disk is `changed` if it can be proved now: ask again, and let the person look.
+- **Hold what the person selects, where you can** (`holdEntries` of [@rouge-kit/fs](../fs)): pass the hold of the
+  folder as `folderHeld` and of each item as `held`, beside the identities. A held item must then still be what has its
+  name, also on a FAT or an exFAT stick, where no identity says so: another file under the name is `changed`, for Open
+  and for Save over a file. Keep the holds until `pinChoice` has answered, and release them when the dialog closes: what
+  is held keeps its volume from being ejected. A hold let go of by then (`releaseHeld` at an eject) answers
+  `folderUnavailable`. **The dialog never refuses Replace on FAT or exFAT for lack of a hold:** an item without one
+  (`holdEntries` said `unavailable` or `failed`, or a new name) is compared by its identity alone, as below.
+- **On a USB stick or a network folder nothing may prove which file is which.** The choice then goes on: of what is
+  not held, only a file that is gone, or one that took a free name, is `changed` there. A row that `identifyEntries`
+  could not prove on another disk is `changed` if it can be proved now: ask again, and let the person look.
 - **`active` says which requests you have,** when the desktop asks. One that is not in it for 15 seconds is ended.
   If it throws, the log says so, and your requests stand as you last said.
   `isWaitingForPerson` is true from the dialog's first picture until it closes, `pinChoice` included. The person has
   no time limit. What you do before and after has one: about 10 seconds from the close to the answer.
 - **When Files quits,** a request that `choose` was called for has failed. One that it was not called for goes to the
   next Files.
+
+## Show in Files
+
+An app that measured an item (a large file, in Settings' Storage) asks Files to show it, selected, and hears
+whether it did ([the design](../../docs/proposals/show-in-files.md)). Opening its folder (`openFile`) says only
+that the launch was handed over.
+
+```ts
+const result = await showInFiles({ folder, name, was: { folder: folderIdentity, item: itemIdentity } });
+```
+
+- `folder` is the path from Home ("" for Home itself) and `name` the entry's name, as exact bytes where they are
+  not text. Never make them from what is shown.
+- `was` is what `identifyEntries` ([@rouge-kit/fs](../fs)) said of both, each `identified`. Take them before and
+  after reading the size. Without both, do not offer the action.
+- Call it in the press's handler. Disable the button until it answers.
+
+| `kind` | `reason` | What to say |
+| --- | --- | --- |
+| `shown` | | Nothing: Files shows it |
+| `changed` | | The file is no longer there |
+| `refused` | `notInHome`, `notAllowed`, `notSupported` | Files cannot show it |
+| `refused` | `busy` | Nothing: the first request goes on |
+| `unconfirmed` | `noProof`, `noAnswer` | Not known. Never ask again by itself |
+
+**Files' side** is `serveShowRequests`, called once before the first render; no other app is ever asked.
+`turn.comeForward()` raises a window only with that request's own press, while the request lives, and returns
+`false` once nobody waits: move nothing then.
+
+```ts
+serveShowRequests(async (request, turn) => {
+  // Compare folder and item with request.was, by identifyEntries. Nothing of a window has changed yet.
+  // Differ: return { kind: "changed" }, or { kind: "unconfirmed", reason: "noProof" }.
+  turn.comeForward(windowId); // then the one visit, with the row selected and in view
+  const { isShown } = await presentedIn(windowId, { signal: turn.signal });
+  if (!isShown) throw new Error("the window went before it showed the item");
+  return { kind: "shown" };
+});
+```
+
+It has 5 seconds. After them, or once the app quits, `turn.signal` is aborted and `comeForward` does nothing.
+`comeForward` brings the `<Window>` of that `id`, or with none the one used last, or else the next that opens.
+`presentedIn` (`@rouge-kit/react`) is answered by that window alone, not by another that changed too.
+Say `shown` only if the frame shows the folder and the item that were compared: if the person has gone elsewhere
+meanwhile, throw, which answers `noAnswer`. Kit logs a failure's name and code only; log no path yourself.
 
 ## What a request came to
 

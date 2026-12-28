@@ -314,7 +314,7 @@ fn try_quarantine_unreadable_state(dir: &Path, reason: &str) -> Result<(), Strin
             dst.display()
         ));
     }
-    eprintln!(
+    log!(
         "rouge-power: moved unreadable {STATE_FILE} to {STATE_UNREADABLE_FILE} ({reason}); starting with defaults"
     );
     Ok(())
@@ -359,7 +359,7 @@ impl StateStore {
                     io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem
                 ) =>
             {
-                eprintln!(
+                log!(
                     "rouge-power: cannot access state dir {} ({e}); running in memory without saving",
                     dir.display()
                 );
@@ -383,7 +383,7 @@ impl StateStore {
                     Err(reason) => match try_quarantine_unreadable_state(&dir, &reason) {
                         Ok(()) => (default_state, None, !dir_writable),
                         Err(rename_err) => {
-                            eprintln!(
+                            log!(
                                 "rouge-power: {rename_err}; leaving {STATE_FILE} untouched and running in memory without saving"
                             );
                             (default_state, None, true)
@@ -394,7 +394,7 @@ impl StateStore {
                     match try_quarantine_unreadable_state(&dir, &e.to_string()) {
                         Ok(()) => (default_state, None, !dir_writable),
                         Err(rename_err) => {
-                            eprintln!(
+                            log!(
                                 "rouge-power: {rename_err}; leaving {STATE_FILE} untouched and running in memory without saving"
                             );
                             (default_state, None, true)
@@ -402,7 +402,7 @@ impl StateStore {
                     }
                 }
                 Err(e) => {
-                    eprintln!(
+                    log!(
                         "rouge-power: cannot read {STATE_FILE} ({e}); leaving it untouched and running in memory without saving"
                     );
                     (default_state, None, true)
@@ -410,7 +410,7 @@ impl StateStore {
             };
 
         if !dir_writable && !read_only_memory_mode {
-            eprintln!(
+            log!(
                 "rouge-power: state dir {} is read-only; running in memory without saving",
                 dir.display()
             );
@@ -696,7 +696,7 @@ impl StateSaver {
         let bytes = match format_state(&target) {
             Ok(b) => b,
             Err(e) => {
-                eprintln!("rouge-power: failed to serialize state.json: {e}");
+                log!("rouge-power: failed to serialize state.json: {e}");
                 self.answer_waiters_up_to(seq, Err(()));
                 return;
             }
@@ -719,7 +719,7 @@ impl StateSaver {
         self.in_flight = false;
         let Some(done) = raw else {
             let msg = "saver thread exited unexpectedly".to_string();
-            eprintln!("rouge-power: {msg}; exiting cleanly to restart from disk");
+            log!("rouge-power: {msg}; exiting cleanly to restart from disk");
             self.broken = Some(msg);
             self.due = None;
             return SaveFinish::Unsure(self.fail_all_waiters_with_ack());
@@ -741,7 +741,7 @@ impl StateSaver {
                 SaveFinish::Ok
             }
             Err(SaveError::NotSaved(e)) => {
-                eprintln!("rouge-power: failed to save state.json: {e}");
+                log!("rouge-power: failed to save state.json: {e}");
                 self.answer_waiters_up_to(done.saved_seq, Err(()));
                 // Keep any newer waiting edits scheduled (never drop newer debounce or waiters).
                 if self.desired_seq > done.saved_seq {
@@ -756,7 +756,7 @@ impl StateSaver {
             }
             Err(SaveError::Unsure(e)) => {
                 let msg = e.to_string();
-                eprintln!(
+                log!(
                     "rouge-power: unsure state.json save ({msg}); exiting cleanly to restart from disk"
                 );
                 self.broken = Some(msg);

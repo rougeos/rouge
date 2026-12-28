@@ -1,6 +1,6 @@
 // What passes between the app that shows other apps' Open and Save dialogs and the framework
 // (serveFileRequests.ts; README.md, "Dialogs for other apps").
-import type { EntryIdentity, Identity } from "@rouge-kit/fs";
+import type { EntryIdentity, HeldItem, Identity } from "@rouge-kit/fs";
 import type { WindowParent } from "@rouge-kit/react";
 import type { FilePath } from "./filePath.ts";
 import type { FileFilter } from "./matchFilters.ts";
@@ -26,7 +26,13 @@ export interface ActiveRequest {
 export type Served =
   | "openFiles" | "openSeveralFiles" | "openFolders" | "openSeveralFolders" | "save" | "saveSeveral"
   /** Requests that have filters, of whatever kind. */
-  | "filters";
+  | "filters"
+  /** The choice between reading only and saving (`OpenRequest.access`). Without it no request is refused: `choose`
+   *  is not told of the choice, and the app that asked gets what the choice begins with. */
+  | "access";
+
+/** What the app that asked may do with what it is given: read it and save into it, or read it only. */
+export type FileAccess = "save" | "read";
 
 /** What belongs to one request, from the call of `choose` until it settles. */
 export interface RequestTurn {
@@ -67,6 +73,9 @@ export interface OpenRequest extends AnyRequest {
   readonly filters: readonly FileFilter[];
   /** The filter to begin with: its index in `filters`. None: the app named none of them. */
   readonly filter: number | undefined;
+  /** The person has the choice between the two, and it begins with this one. None: there is no choice. Then show
+   *  none, and say nothing of reading only. */
+  readonly access: FileAccess | undefined;
 }
 
 export interface SaveRequest extends AnyRequest {
@@ -91,6 +100,8 @@ export type FileAnswer =
     readonly choice: PinnedChoice;
     /** The filter in use: its index in the request's. */
     readonly filter: number | undefined;
+    /** What the person left the choice at, where the request has `access`. Left out there, the app can only read. */
+    readonly access?: FileAccess;
   }
   | { readonly kind: "canceled" };
 
@@ -98,6 +109,8 @@ export interface Picked {
   readonly folder: FilePath;
   /** What `identifyEntries` said of the folder when it was shown. */
   readonly folderIdentity: Identity;
+  /** The folder as the dialog holds it (`holdEntries`): see `PickedItem.held`. */
+  readonly folderHeld?: HeldItem;
   /** One, unless the request allows several. For several names to save, one for each, in their order. */
   readonly items: readonly PickedItem[];
 }
@@ -107,6 +120,10 @@ export interface PickedItem {
   readonly name: FilePath;
   /** What `identifyEntries` said of it when the person selected it: `missing` for a new name. */
   readonly identity: EntryIdentity;
+  /** The item as the dialog holds it, from when the person selected it (`holdEntries`): then it must also be what
+   *  has the name now, on a FAT or an exFAT disk too. Let go of by then, the folder counts as gone. Left out, only
+   *  `identity` is compared. */
+  readonly held?: HeldItem;
 }
 
 export type PinResult =
@@ -118,7 +135,8 @@ export type PinResult =
   | { readonly kind: "noAnswer" }
   /** The folder is gone, is another one, or could not be opened. */
   | { readonly kind: "folderUnavailable" }
-  /** Items that no app can be given: a link, a pipe, a device. Their indexes. */
+  /** Items that no app can be given: a link, a pipe, a device; where folders are chosen, Home as a whole, a hidden
+   *  folder in it, and what is neither in Home nor on a disk that was put in. Their indexes. */
   | { readonly kind: "notAllowed"; readonly items: readonly number[] }
   /** Another `pinChoice` or `releaseChoice` came after this one, or the signal was aborted. Nothing is held. It
    *  comes at once, whatever the disk does. */

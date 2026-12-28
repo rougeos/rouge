@@ -127,7 +127,7 @@ const Notes = tiwi(Column)`
 const Note = tiwi.text`
   w-[392px]
   text-xs
-  text-tertiary
+  text-secondary
   whitespace-normal
 `;
 
@@ -293,7 +293,7 @@ const LateCaption = tiwi.text`
 const LateNote = tiwi.text`
   w-[1880px]
   text-xs
-  text-tertiary
+  text-secondary
   whitespace-normal
 `;
 

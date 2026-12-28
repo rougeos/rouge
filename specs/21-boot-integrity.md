@@ -19,6 +19,7 @@
 
 - **D120, TPM binding (2026-12-11).** Each user's folder key is bound to the TPM as well as the password, with a recovery key; recovery keys are to be held through cloud services the project will introduce (section 3.4).
 - **D121, signing keys (2026-12-11).** The first signing key is a private key held as a GitHub secret; machines trust two keys so that keys can be rotated; signing moves to a cloud-held key over time (section 12, question 6). **D125:** the second key's private half is generated and kept offline by the owner, never placed in GitHub.
+- **D440, who a computer trusts (2026-12-27).** Its list of trusted keys holds two offline keys of the owner's and none that is in GitHub. The one key in GitHub is a certificate that an offline key issued. A leaked one, or a set of old releases with a serious hole, is refused by one signed notice (sections 5 and 6.5).
 
 This document is the design behind those decisions. **The rest of Q104 is now designed in section 6 (2026-12-11), as a proposal awaiting the owner:** which keys exist, how they are created, the protected signing job, rotation on installed machines, what a user's folder key is bound to with Secure Boot on or off, recovery keys until a cloud service exists, rollback protection in the first signed release, and whether a developer mode remains. **What the owner will be asked to do is listed in section 6.0.** Of section 6, only TEST forms are built: the lab image is signed in a job on `main` with a key held as a GitHub secret (D133, `.github/workflows/lab.yml`, `os/tools/seal-image`). The rest is not built, and no real key exists.
 
@@ -65,8 +66,8 @@ The TPM adds a fifth: secrets that only the unmodified system can obtain.
 | Someone boots another OS from USB | It can read the unencrypted OS (which is public anyway) and change it, which is then detected. It cannot get TPM secrets, so it cannot open the shared config or, with TPM binding, any user's folder | It can show a fake sign-in screen to capture a password (section 4.5) |
 | Someone with a few minutes alone with the machine (the "evil maid") | All of the above. Changing Secure Boot settings changes what the TPM measures, so the TPM refuses its secrets and the user is warned | Firmware attacks (section 4.1); hardware attacks on the TPM (section 4.2); a fake sign-in screen |
 | Malware gains root while the machine runs | Kernel lockdown; signed modules only; read-only, verified OS files; nothing on disk persists outside users' folders and shared config | Full control of the running system until restart; it can plant data in users' folders and shared config (section 4.3) |
-| Our signing key is stolen | The online key used only by a separate, approved signing step; offline keys on hardware tokens; rotation and revocation through a transition release (section 6) | Machines trust whatever the thief signs until revocation reaches them (sections 4.4 and 6.5) |
-| An older, validly signed but vulnerable version is put back on the disk | A security version number in each release, recorded in the TPM; the boot refuses anything lower (section 5) | A machine whose TPM was cleared will boot an old version, but with no secrets |
+| Our signing key is stolen | The online key used only by a separate, approved signing step; offline keys on hardware tokens; the online key withdrawn by a notice that an offline key signs (sections 5 and 6) | Machines trust whatever the thief signs until revocation reaches them (sections 4.4 and 6.5) |
+| An older, validly signed but vulnerable version is put back on the disk | The generation of the certificate that signed it is on the firmware's list of refused signers (section 5, D440) | A machine whose TPM was cleared will boot an old version, but with no secrets |
 | A tampered update is downloaded | Registry digests, our signature on the image, then the firmware's and kernel's own checks at the next boot (section 8) | None: a tampered update cannot be booted |
 
 ### What exists already, and what is ours to build
@@ -77,7 +78,7 @@ The TPM adds a fifth: secrets that only the unmodified system can obtain.
 | Per-file verification: composefs, overlayfs `verity=require`, fs-verity on btrfs | A separate signing step in CI, with keys in hardware |
 | systemd-boot, systemd-stub, ukify, systemd-measure, signed TPM policies, systemd-cryptenroll | Key enrollment in our installer |
 | Kernel lockdown and module signature enforcement | Signing Nvidia's modules in the signing step |
-| Transient `/etc`, in memory, through bootc's root setup | The security version check against the TPM (rollback protection) |
+| Transient `/etc`, in memory, through bootc's root setup | The updater's half of rollback protection: a withdrawn generation of the signing certificate goes on the firmware's list (section 5) |
 | systemd factory reset, boot counting, TPM measurements, `systemd-report` quotes | Binding users' folders to the TPM (homed cannot do it today) |
 | | Updating systemd-boot on the ESP (bootc does not) |
 | | Boot counting for bootc's composefs backend |
@@ -91,7 +92,7 @@ The TPM adds a fifth: secrets that only the unmodified system can obtain.
 3. The tamper test suite (section 9) running on every image, first on x86_64 with KVM.
 4. Transient `/etc` and `/var`, with the inventory test that nothing else persists.
 5. The key ceremony and the separate signing job (section 6): the online key as a GitHub environment secret (D121), offline keys on two tokens (D125); module signing, Nvidia included. A cloud-held key later.
-6. The TPM: a signed PCR policy, the machine area of [04](04-state-model.md) section 3.6, then the security version counter.
+6. The TPM: a signed PCR policy, the machine area of [04](04-state-model.md) section 3.6.
 7. aarch64: the same suite, on the owner's Mac (D104). QEMU under HVF now boots our image with a software TPM when the TPM's physical-presence interface is off ([08](08-base-build.md) section 6.2).
 8. Installer enrollment on real hardware, then user folders bound to the TPM.
 9. Attestation: published expected measurements per release.
@@ -139,7 +140,7 @@ Rollback protection is required (D103); section 5 is the proposed mechanism.
 - **TPM:** the security chip. It records **measurements** (hashes of what booted) in **PCRs**, and releases a key only if the PCRs satisfy a **policy**. A **signed PCR policy** accepts any PCR values that our key has signed, so updates need no re-enrollment.
 - **NV index:** a small piece of TPM storage that survives power-off.
 - **Lockdown:** a kernel mode that stops even root from changing the running kernel.
-- **Security version (SVN):** a number in each release that rises when an older release must never boot again.
+- **Generation:** the number of the certificate that signs our releases. It rises only when no older release may start again (section 5).
 - **Machine area:** the small TPM-opened encrypted store for shared config ([04](04-state-model.md) section 3.6).
 
 ---
@@ -210,7 +211,7 @@ This is the precise meaning of "hard guarantee" here. **Content** is guaranteed.
 | **Evil maid** | Minutes of physical access, possibly twice; may enter firmware setup if it has no password; may attach hardware | Plant something that runs later inside our OS, or capture a password | Planting in the OS fails as above. Changing Secure Boot keys or state changes PCR 7, so TPM secrets are refused and the user sees a warning. Residual risk: firmware implants, TPM interposers, a fake sign-in screen (section 4) |
 | **Root at run time** | Code running as root in the booted, genuine system | Persist across reboot; change the kernel | Cannot change verified files or the kernel: lockdown, signed modules, read-only fs-verity files. Cannot write a bootable UKI without our key. Can do anything to the running session until reboot. Can plant data in users' folders and shared config, and code in a user's own apps (4.3) |
 | **Has stolen our signing key** | Can sign boot programs, UKIs, PCR policies and modules | Make machines boot their code | Succeeds until revocation (4.4, 6.5). This is why the online key is used only by a separate, approved signing step, and why the keys to recover with are kept offline, on hardware tokens (6.1) |
-| **Downgrade** | Puts an older, validly signed release, with a known hole, on the disk or serves it as an update | Run the vulnerable version, then exploit it | The security version check refuses it; an older release cannot get TPM secrets either (section 5) |
+| **Downgrade** | Puts an older, validly signed release, with a known hole, on the disk or serves it as an update | Run the vulnerable version, then exploit it | The firmware refuses it once its generation is withdrawn (section 5); an older release cannot get TPM secrets either (section 5) |
 
 ---
 
@@ -229,7 +230,7 @@ The state of our build, first measured in week two ([08](08-base-build.md) secti
 Built since, in part:
 
 - **The TPM layer** (section 3): the machine's ID and the machine area's key come from the TPM. Binding them to the measured start-up state is not built (Q138).
-- **Rollback protection** (section 5): the updater refuses an older version by its number (D194). The same check at start-up is not built (T246).
+- **Rollback protection** (section 5): the updater refuses an older version by its number (D194). At start-up an old generation of releases will be refused by the firmware (D440); the updater's half of that is not built.
 - **The signing job** (section 6): for the lab's TEST images only (D133).
 
 Not built: real keys, enrollment on real machines (section 7), the failure screens (3.5), and all of this on aarch64. aarch64 images are built but not booted in sealed form (D104).
@@ -253,7 +254,8 @@ So on x86_64, with test keys, the chain from the firmware to every OS file read 
 - **systemd-boot**, signed with our db key. It verifies UKIs through the firmware's own image loading.
 - **Settings.** It reads `loader.conf` and EFI variables. These are unsigned, and choose only the default entry, the timeout and similar. The menu editor defaults to **on** ([loader.conf](https://www.freedesktop.org/software/systemd/man/latest/loader.conf.html)). We set `editor no` anyway, even though a UKI ignores edited options (2.9).
 - **Type #1 entries**, which are separate kernel and initrd files, as in week one's build, must not exist in the product. Their initrd and command line are not covered by the signature.
-- **Gap: nothing updates systemd-boot on the ESP.** bootc runs its bootloader updater only at install, and sealed images exclude it ([bootc-bootloaders](https://www.mankier.com/7/bootc-bootloaders)). We need a small, signed update step for systemd-boot: `bootctl update` with our signed binary, run by our update service. Ours to build.
+- **Gap: nothing updates systemd-boot on the ESP.** bootc runs its bootloader updater only at install, and sealed images exclude it ([bootc-bootloaders](https://www.mankier.com/7/bootc-bootloaders)). We need a small, signed update step for systemd-boot, run by our update service. Ours to build. `systemd-boot-update.service` alone does not do: it copies only a higher version number, so the same systemd signed by a newer generation (section 5) is not copied. The update service copies the boot loader whenever its signer differs, and reads it back from the ESP before it withdraws an older generation.
+- **A boot loader or boot image that the firmware refuses stops the computer there** ("Access Denied", "No bootable option"; seen in a virtual machine). systemd-boot did not go on to anything else when the firmware refused the one boot image it had.
 
 ### 2.3 Unified kernel images
 
@@ -351,10 +353,11 @@ systemd has several ways to add content at boot. Each is a hole unless switched 
   - firmware update capsules in transit;
   - the Secure Boot key files used at enrollment.
 - **What an attacker can do with the unsigned parts:**
-  - choose which of our signed versions boots (the security version check limits that, section 5);
+  - choose which of our signed versions boots (a withdrawn generation limits that, section 5);
   - change the timeout;
   - corrupt the random seed. systemd-boot mixes the seed with other entropy rather than trusting it alone (**from memory, unverified**).
 - **What an attacker cannot do:** produce a bootable program.
+- **Decided ([D416](../decisions/D416-a-version-that-does-not-start-is-left.md)): the boot counters are hints.** What the ESP may decide is which of our signed versions the loader tries. The counters are not evidence of anything: what a version did is recorded on the machine's own storage, and a version is set aside only when that record says the machine staged it ([08](08-base-build.md) section 10).
 - **Today** ([08](08-base-build.md) section 6.3). The install path builds the D101 layout with `bootc install to-filesystem`: no BIOS-boot partition, UEFI boot only. The 1 GB ESP holds systemd-boot, signed, and the UKI. One UKI is about 45 MB on x86_64 ([24](24-performance.md) section 12.12), so the ESP has ample room for the three it must hold: the running version, its fallback and an update being written. Week one's `bootc install to-disk` layout no longer boots once the image is sealed. The installer should produce the D101 layout.
 
 ### 2.9 Kernel command-line editing
@@ -382,7 +385,7 @@ systemd has several ways to add content at boot. Each is a hole unless switched 
 Every path that gives a shell or runs other code must either be impossible in the product or change what the TPM measures.
 
 - **Emergency and rescue modes.** They use `sulogin`, which refuses with a locked root account, unless `SYSTEMD_SULOGIN_FORCE` is set ([ENVIRONMENT.md](https://github.com/systemd/systemd/blob/main/docs/ENVIRONMENT.md)). The product locks root and never sets that variable. `systemd.debug_shell` would start an unauthenticated root shell ([debug generator](https://www.freedesktop.org/software/systemd/man/latest/systemd-debug-generator.html)); the sealed command line makes it unreachable. Tested on x86_64 with test keys ([08](08-base-build.md) section 9): in T7a a boot entry asking for `systemd.debug_shell=1` gets no debug shell, and in T3 the failed root mount ends in emergency mode, which is locked.
-- **Going back to the previous version.** The boot menu offers both installed versions. Both are signed, and both must meet the security version (section 5).
+- **Going back to the previous version.** The boot menu offers both installed versions. Both are signed, and both must be of a generation that is not withdrawn (section 5).
 - **Factory reset.** systemd has `systemd-factory-reset` and `systemd-tpm2-clear` (v258), with the firmware asking to confirm a TPM clear ([FACTORY_RESET](https://systemd.io/FACTORY_RESET)). bootc's own reset is not implemented ([bootc-composefs](https://bootc.dev/bootc/bootc-composefs.7.html)). Ours: delete the users' and machine subvolumes, request a TPM clear, reboot ([04](04-state-model.md) section 10).
 - **Reinstalling.** Our installer on USB is a signed UKI like any other.
 - **Debugging during development (Q10; key decided by D107).** A debug image is signed with a **separate debug key** that is never enrolled on product machines. A developer who wants it on real hardware enrolls the debug key. Their db then differs, PCR 7 changes, and TPM-bound data stops opening. This is the same bargain as ChromeOS developer mode, which wipes user data ([ChromeOS](https://www.chromium.org/chromium-os/chromiumos-design-docs/verified-boot)). The debug image may have a shell, persistent logs and `confidentiality` off. A product machine never boots it.
@@ -435,7 +438,7 @@ Sources: [TPM2 PCR measurements](https://systemd.io/TPM2_PCR_MEASUREMENTS/) and 
 
 ### 3.4 Should a user's folder be bound to the TPM as well as the password?
 
-**Today's design (D28)** opens each folder with the password alone, through systemd-homed. **The question (Q25):** require the password *and* this machine's TPM, under our signed policy.
+**The design when this was written (D28)** opened each folder with the password alone, through systemd-homed; since D134 our own service opens folders ([26](26-account-service.md)). **The question (Q25):** require the password *and* this machine's TPM, under our signed policy.
 
 **What binding adds:**
 
@@ -459,7 +462,7 @@ The third row is the decisive one. **Without binding, the integrity guarantee pr
 | homed has no TPM support | Cannot be done with homed as it is: homed supports password, PKCS#11, FIDO2 and a recovery key; the feature request is open since 2023 ([homectl](https://www.freedesktop.org/software/systemd/man/latest/homectl.html), [systemd#30339](https://github.com/systemd/systemd/issues/30339)) | See below |
 | Backups | Unaffected: [20](20-backup.md) keys backups by password and recovery key, not by the TPM | — |
 
-**How to build it without forking homed** (to prove, on top of the account service of D114):
+**How to build it without forking homed** (written before D134; homed is no longer used):
 
 - Our sign-in screen does not pass the typed password to homed directly. It passes `K = HMAC(TPM-resident key, password)`. That is the same TPM-resident key, usable only under our signed policy, that already derives the machine area's key ([04](04-state-model.md) section 8.4).
 - homed stores K's keyslot as if K were the password. A recovery-key keyslot stays beside it.
@@ -480,7 +483,7 @@ The third row is the decisive one. **Without binding, the integrity guarantee pr
 | Boot loader or UKI altered or unsigned | Firmware | The firmware's own message (wording varies by vendor; we cannot control it), then the next boot entry. If the previous version boots, our system shows: "The newest system version on this disk failed its security check and was not started." |
 | OS image structure altered (digest mismatch at mount) | Our initrd | A full-screen message from the initrd: "This device's system files do not match what was shipped. It will not start." Options: start the previous version, or restart into the installer. No shell. After repeated failures, boot counting starts the previous version automatically. bootc's composefs backend has no boot counting today ([bootc-boot-failure-detection](https://www.mankier.com/7/bootc-boot-failure-detection)); ours to wire from systemd's [boot assessment](https://systemd.io/AUTOMATIC_BOOT_ASSESSMENT) |
 | One OS file altered after boot (EIO) | The kernel | The program reading it fails. A small monitor that watches the kernel log for verity errors raises a notification: "A system file failed its security check. Restart to repair; if it repeats, reinstall." The kernel messages seen in the tamper tests are `overlayfs: … has the wrong fs-verity digest` and `… has no fs-verity digest` ([08](08-base-build.md) section 9). The kernel also logs `fs-verity … FILE CORRUPTED!` on correct data today (Q109), so a monitor matching that message would raise false alarms until Q109 is resolved |
-| Older security version | Our initrd | "This system version is older than one this device has already run, and has known security problems. Starting the newest version." |
+| A release of a withdrawn generation | The firmware | "Access Denied" or "No bootable option", in the firmware's own words: none of our code runs. The rules of section 5 keep a computer from having nothing else to start |
 | TPM refuses (Secure Boot off, keys changed, other loader, TPM cleared) | Our sign-in screen | The sign-in picture is missing (4.5). A banner: "This device's security check failed. Your folder can be opened only with your recovery key. If you did not change firmware settings, someone may have tampered with this device." Networks and Bluetooth devices are missing until the machine area opens through a user ([04](04-state-model.md) section 3.6) |
 | Secure Boot off (allowed, D106) | Our system, and the TPM | A permanent banner: "Secure Boot is off. This device's system is not verified." The banner alone is not proof, because a modified system can omit it. The TPM's refusal is the proof |
 
@@ -540,7 +543,7 @@ This is not an open question. The owner accepted these limits in D103: physical 
 - **Likelihood.** Low with hardware-held keys and a separate, approved signing step. Higher with a key held as a CI secret, which D121 chose as the start: it is exposed to any compromise of the workflow, a dependency or the runner. Section 6.4 sets out how far a protected GitHub environment narrows that, and what it does not cover compared with a cloud HSM.
 - **Limits.**
   - Keys separated by purpose.
-  - Revocation through our KEK (dbx entries, or a new db key) and through the security version (section 5).
+  - Revocation through our KEK: a dbx entry for the certificate that leaked (section 5).
   - Transparency: every signature we make is logged in public, so a signature not in the log is evidence of theft. Ubuntu and Fedora do not do this for Secure Boot; it is our own proposal.
 - **How the user finds out.** Only through our announcement, or attestation against published measurements.
 
@@ -565,7 +568,7 @@ This is not an open question. The owner accepted these limits in D103: physical 
 
 ## 5. Rollback protection
 
-**Required (D103).** The mechanism below is the proposal; whether to have rollback protection is not open.
+**Required (D103).** The mechanism is decided (D440, 2026-12-27) and shown in virtual machines. The updater's half is not built.
 
 **The problem.** Every old release we ever signed stays validly signed. An attacker puts back an old one with a known hole, then exploits the hole. Microsoft's BitLocker was broken this way (bitpixie, CVE-2023-21563: an old signed boot manager, [Neodyme](https://neodyme.io/blog/bitlocker_screwed_without_a_screwdriver/)). Microsoft's response was revocation plus a firmware-stored version number ([KB5025885](https://support.microsoft.com/help/5025885)).
 
@@ -577,22 +580,21 @@ This is not an open question. The owner accepted these limits in D103: physical 
 | **dbx** | Revoke by hash or certificate | Needs a KEK to sign updates; storage is small (BootHole alone used about 10 kB of a typical 32 kB, same source); not per-release |
 | **Rotating the db or PCR policy key** | Old releases signed with the old key stop booting, or stop getting secrets | Heavy: enrollment again on every machine for db; workable for the PCR key, but systemd has no built-in anti-rollback for signed policies. The counter in the 2022 design was never implemented ([Brave New Trusted Boot World](https://0pointer.net/blog/brave-new-trusted-boot-world.html); none found in NEWS through v263-rc2) |
 | **bootc** | None. Rolling back and switching to older images are deliberate, allowed operations ([bootc-composefs](https://bootc.dev/bootc/bootc-composefs.7.html)) | — |
-| **ChromeOS and Android** | A version number in TPM NV or tamper-evident storage; the boot refuses anything lower; advanced only after the new version boots successfully ([ChromeOS TPM usage](https://www.chromium.org/developers/design-documents/tpm-usage/), [Android boot flow](https://source.android.com/docs/security/features/verifiedboot/boot-flow)) | The model to copy |
+| **ChromeOS and Android** | A version number in TPM NV or tamper-evident storage; the boot refuses anything lower; advanced only after the new version boots successfully ([ChromeOS TPM usage](https://www.chromium.org/developers/design-documents/tpm-usage/), [Android boot flow](https://source.android.com/docs/security/features/verifiedboot/boot-flow)) | Not copied: a chip's counter cannot be named by a release (below) |
 
-**Proposed mechanism: a security version in the TPM.**
+**The mechanism (D440): one generation of the signing certificate is withdrawn.** There is no version counter in the TPM.
 
-1. **Each release carries a security version (SVN)** in its signed UKI. It rises only when a fix must never be undone: a bug in the boot chain, the kernel or another verified component that an attacker could use. Ordinary releases keep the same SVN, so rolling back one version still works in ordinary cases.
-2. **The machine records the highest SVN it has successfully run** in a TPM NV index of the "bits" type. Bits can be set and never cleared, which makes a one-way counter: up to 64 versions per index, and a second index can follow. Writing is allowed only under our signed PCR 11 policy, so another OS cannot raise it and brick the machine.
-3. **Our initrd checks first, before mounting anything.** If its own SVN is lower than the recorded one, it refuses to start (screen in 3.5). An older release has the same check with its own lower number, so it refuses itself. **This works only if every release we ever sign has the check**, so it must ship in the first signed release. Earlier test images use the test key.
-4. **The record advances only after the new version has booted and been marked good** (boot counting), as Android does. A bad update can still fall back.
-5. **A cleared TPM** loses the record. An old release could then boot, but with no secrets: the machine area and TPM-bound folders do not open. The residual risk is an old system showing a fake sign-in screen, the same as any other OS.
-6. **Backstops:**
-   - for a release whose hole is serious enough, our KEK can put its hash in dbx;
-   - if our db key itself is compromised, the key is rotated (section 6.5).
+1. **db holds our two offline certificates**, not the key that signs releases. That key is a certificate, "generation N", issued by an offline key. A release carries its generation.
+2. **To stop old releases for good**, the generation is raised for a named fault: an offline key issues certificate N+1 and signs a dbx entry for certificate N (`EFI_CERT_X509_SHA256`, revocation time zero, 92 bytes), and key N is deleted. Ordinary releases keep their generation, so going back one version works as before. A leaked signing key is handled in the same way.
+3. **A computer applies the entry only when** the version it runs is marked good, the version it keeps to go back to is of the newer generation too, and so are the boot loader, in both its places, and the screen for a computer that cannot start (D425). Only what this computer needs to start counts, and no other program on the ESP. So the last working version still starts by itself (D185), and an update that fails still falls back (T054). The file that this start came from has to be of the newer generation as well, and the start file of each version has to be that version's own: one that names another version makes the notice wait until that version is replaced. Publishing the fix twice in a row shortens the wait.
+4. **The updater refuses to stage** a release whose signer dbx already lists.
+5. **Order by version** (never an older one, D194) stays the updater's rule. It depends on the image's signature being checked before staging (section 8).
 
-**Cost.** One small initrd unit, one TPM NV index created at first boot, and an SVN field in our release process. Ours to build.
+**Shown in virtual machines** (x86_64 and aarch64 EDK II, test keys): with only the offline certificate in db, both generations start. The entry, appended from the running system, refuses the older and leaves the newer. Real firmware is not yet tried, nor whether it asks a person for a code when the entry is added (section 7.1).
 
-**Revisited with the key design (section 6.8):** the index is written under the TPM key list rather than one key; each release's signed policy also checks the recorded version, so an old release cannot get secrets even where its own check is skipped; and the version does not stop a stolen key, which only dbx does.
+**Limits.** With Secure Boot off, dbx does nothing. An old release can be started until this computer meets rule 3, and for ever on a computer that gets no updates. An offline key is needed for each raise.
+
+**Why no version record in the TPM** (the earlier proposal). An index made with an empty owner password can be removed and made again by software on the computer, the old image included. A counter's value differs from TPM to TPM, so a release cannot name a floor. Either needs a state for each computer and much code of our own. dbx is kept by the firmware and is changed only with our offline key.
 
 ---
 
@@ -617,12 +619,14 @@ This is not an open question. The owner accepted these limits in D103: physical 
 
 ### 6.1 The keys
 
+**Changed by D440 (2026-12-27).** A computer trusts B1 and B2. A is a certificate that B1 or B2 issued, one at a time, with a generation number. Where this section says that A is in db, read: the certificate that issued it is. What the TPM key list and the update service's policy hold for A is settled with Q138 and before the first real key.
+
 **Principle: one key per place it is kept, not one per purpose.** Two keys kept in the same secret and used by the same job leak together, so splitting them protects nothing and adds rotation steps. A key is split off where it is kept differently, or where the machines that trust it can replace it at a different cost.
 
 | Key | Signs | Where its public half lives on a machine | Two-key slot (D121) | Kept where | Lifetime |
 | --- | --- | --- | --- | --- | --- |
-| **Online release key (A)** | systemd-boot, every UKI, fwupd's EFI helper, the installer; the PCR 11 policy signatures (`.pcrsig`); every kernel module, Nvidia's included; the OS image signature checked before an update is staged (section 8) | Firmware db; `.pcrpkey` in each UKI and the TPM key list (6.5); the module certificate built into our kernel; the update service's signature policy in the image | Yes: the first slot | GitHub environment secret (D121), reachable only by the signing job (6.4). No copy is kept anywhere: if it is lost, it is rotated (6.5) | Until it leaks or is replaced by the cloud-held key. Certificate valid 10 years |
-| **Offline keys (B1, B2)** | Nothing in normal times. In an emergency, the transition release (6.5 b) | Firmware db; TPM key list; the update service's signature policy | Yes: the second slot, held as two keys, one per token (question 12) | Generated inside token 1 and token 2, never exportable (D125) | Long-lived. Replaced only if a token fails or is lost. Certificate valid 20 years; most firmware does not check expiry (**from memory, unverified**) |
+| **Online release key (A)** | systemd-boot, every UKI, fwupd's EFI helper, the installer; the PCR 11 policy signatures (`.pcrsig`); every kernel module, Nvidia's included; the OS image signature checked before an update is staged (section 8) | Not in db: its issuer is (D440). `.pcrpkey` in each UKI and the TPM key list (6.5); the module certificate built into our kernel; the update service's signature policy in the image | No (D440) | GitHub environment secret (D121), reachable only by the signing job (6.4). No copy is kept anywhere: if it is lost, it is rotated (6.5) | Until it leaks or is replaced by the cloud-held key. Certificate valid 10 years |
+| **Offline keys (B1, B2)** | The certificate of each generation of A (D440), about once a year or less | Firmware db; TPM key list; the update service's signature policy | Yes: both slots, one key per token (question 12) | Generated inside token 1 and token 2, never exportable (D125) | Long-lived. Replaced only if a token fails or is lost. Certificate valid 20 years; most firmware does not check expiry (**from memory, unverified**) |
 | **Key-exchange keys (K1, K2)** | db and dbx updates: adding a new release key, revoking a leaked one | Firmware KEK list, beside Microsoft's | Two, one per token, so that losing a token does not lose the power to change db | Same tokens as B1 and B2, in separate slots | As B |
 | **Platform key (PK)** | Changes to the KEK list | Firmware PK | No | Per machine, made by our installer, private half discarded (7.1) | The machine's life |
 | **Debug key (D)** (D107) | Debug UKIs, their boot loader, modules and PCR policy | Only on a machine whose owner enrolls it (6.9). Never in a product db, kernel or TPM key list | No | GitHub secret in a separate environment, `debug-signing`, without approval | Rotated freely |
@@ -638,7 +642,7 @@ This is not an open question. The owner accepted these limits in D103: physical 
 
 **Algorithm.** RSA-2048 for every key the firmware sees. The UEFI specification requires firmware to accept RSA-2048, and larger keys are not reliably accepted (**from memory, unverified**); Microsoft's own UEFI certificates are RSA-2048 (**from memory, unverified**). The tokens generate RSA-2048 on the device (6.3). The tamper suite tries the exact certificates on each first machine's firmware before the ceremony, with throwaway keys of the same shape.
 
-**What "two keys" means on a machine.** db holds A, B1 and B2, plus the Microsoft certificates the installer keeps (7.1). The TPM key list holds A, B1 and B2. The KEK list holds K1, K2 and Microsoft's KEK. That is three release keys, not two, because the offline half is two keys on two tokens (question 12 sets out the two-key alternative).
+**What "two keys" means on a machine.** db holds B1 and B2, plus the Microsoft certificates the installer keeps (7.1). The KEK list holds K1, K2 and, only where a Microsoft certificate is in db, Microsoft's KEK. There is one key in GitHub at a time and no spare there: its replacement is made when it is needed (D440).
 
 **What changes from the earlier proposal.** The earlier table had one key per purpose, all in a cloud HSM, and a single KEK on a token. D121 starts with a GitHub secret, so the per-purpose split now waits for the cloud move.
 
@@ -694,7 +698,7 @@ The recommendation is the first. For one person the larger risk is losing the ke
 
 1. **`build-a` and `build-b`.** Two independent unsigned builds. No secrets. Nothing does this today: since 2026-12-24 `repro.yml` compares piece by piece and a day later (6.11, open).
 2. **`agree`.** Compares them and outputs the agreed digests (6.11).
-3. **`plan`.** Writes a one-page summary: the commit, the agreed digests, the security version, and the diff of the signing workflow, the signing scripts and the tools image since the last signed release, with any change in those shown first. No secrets. This is what the owner reads before approving.
+3. **`plan`.** Writes a one-page summary: the commit, the agreed digests, the generation, and the diff of the signing workflow, the signing scripts and the tools image since the last signed release, with any change in those shown first. No secrets. This is what the owner reads before approving.
 4. **`sign`**, with `environment: release-signing`:
    - checks out the same commit with `actions/checkout` pinned by full commit SHA, without keeping credentials;
    - downloads the unsigned artifacts and refuses them unless their digests equal the agreed ones;
@@ -745,51 +749,29 @@ The recommendation is the first. For one person the larger risk is losing the ke
 - **Two signatures on one boot file are not relied on.** Firmware differs: EDK II accepts an image if any one signature is trusted, while U-Boot in 2020 required all of them ([edk2 wiki](https://github.com/lersek/edk2/wiki/SecurityPkg), [U-Boot thread](https://lore.kernel.org/all/3a30c76f-6813-fe85-379b-0b19ae99850f@gmx.de/), search summaries). Each boot file carries one signature.
 - **Revoking A in dbx** stops every program signed by A, including the systemd-boot and the fallback UKI already on the ESP. So each machine must have a boot loader and a UKI signed by another trusted key in place, and set as default, before the revocation is applied.
 - **PCR 7 measures db and dbx.** Any change to them changes PCR 7. The TPM side must accept the new value before the change is made, as systemd-pcrlock does with its predictions ([systemd-pcrlock](https://www.freedesktop.org/software/systemd/man/latest/systemd-pcrlock.html)).
-- **The TPM key list.** Every TPM object our policy protects (the TPM-resident key of [04](04-state-model.md) section 8.4, from which the machine ID, the machine area's key and each user's folder key are derived; the security version index of section 5) uses a `PolicyAuthorizeNV` policy. That policy points at one NV index, the **key list**, which holds the current rule: any one of the trusted PCR policy keys (A, B1, B2) together with the allowed PCR 7 values. Only a system that satisfies the current rule may rewrite it. A rotation therefore rewrites the list and leaves the TPM-resident key, and every value derived from it, unchanged. This is pcrlock's mechanism, which needs a TPM implementing version 1.38 or later of the TPM 2.0 specification ([systemd-pcrlock](https://www.freedesktop.org/software/systemd/man/latest/systemd-pcrlock.html)). systemd-cryptenroll's signed-policy option takes a single public key ([systemd-cryptenroll](https://www.freedesktop.org/software/systemd/man/latest/systemd-cryptenroll.html)), so this is our own code. **Untested**, including whether the TPMs in the Framework 13 and the Alienware desktop support it.
-- **The update service** trusts image signatures from A, B1 and B2. Without B in that list, a machine could not accept the transition release after A is revoked.
-- **A transition release** is how a machine moves to a new db key: each release states which db keys it needs, and the update service installs the oldest release the machine still lacks before any later one. Transition releases stay downloadable indefinitely.
+- **The TPM key list.** Every TPM object our policy protects (the TPM-resident key of [04](04-state-model.md) section 8.4, from which the machine ID, the machine area's key and each user's folder key are derived; an index of its own) uses a `PolicyAuthorizeNV` policy. That policy points at one NV index, the **key list**, which holds the current rule: any one of the trusted PCR policy keys (A, B1, B2) together with the allowed PCR 7 values. Only a system that satisfies the current rule may rewrite it. A rotation therefore rewrites the list and leaves the TPM-resident key, and every value derived from it, unchanged. This is pcrlock's mechanism, which needs a TPM implementing version 1.38 or later of the TPM 2.0 specification ([systemd-pcrlock](https://www.freedesktop.org/software/systemd/man/latest/systemd-pcrlock.html)). systemd-cryptenroll's signed-policy option takes a single public key ([systemd-cryptenroll](https://www.freedesktop.org/software/systemd/man/latest/systemd-cryptenroll.html)), so this is our own code. **Untested**, including whether the TPMs in the Framework 13 and the Alienware desktop support it.
+- **The update service** has a list of its own for image signatures, inside the image (D429). It must accept the first release of a new generation; whether by the issuer's certificate or by a list that each release brings is settled before the first real key.
+- **A transition release** was how a machine would move to a new db key. Since D440 a leak or a rotation needs none; a change of the offline keys still would: each release states which db keys it needs, and the update service installs the oldest release the machine still lacks before any later one. Transition releases stay downloadable indefinitely. The mechanism for "the oldest release the machine still lacks" is proposed, for any such change, in [08](08-base-build.md) section 10 (task T1489).
 
-**a. Routine rotation (A to a new key C, planned).**
+**a. A new generation, planned or after a leak (D440).** The same steps for both; after a leak the owner does them at once.
 
-1. The owner, with one token, signs a db append adding C's certificate (K1).
-2. Release R1, still signed by A, carries C's certificate, that payload and the new key list (A, C, B1, B2). On each machine, the running system first rewrites the key list, allowing the PCR 7 value that db will have once C is added, then applies the db append. Nothing asks the user anything.
-3. Releases after R1 are signed by C.
-4. Months later, release R2, signed by C, carries a dbx entry for A, signed by the owner, and a key list without A. The machine applies it only once its boot loader and both UKIs on the ESP are signed by C.
+1. The owner deletes the GitHub secret, and makes key N+1: in GitHub once the cause is understood and fixed, or in a cloud key service.
+2. With one token, the owner issues its certificate (B1 or B2) and signs the dbx entry for certificate N (K1 or K2).
+3. The next release is signed by N+1 and carries the entry. A computer starts it at once, since the issuer is in db. Nothing asks the person anything.
+4. A computer applies the entry when it meets rule 3 of section 5. PCR 7 changes at the start after that; whatever is bound to it must accept the new value first.
 
-A machine switched off for a year boots its old release, which A still signs. Its update service installs R1 first, then R2, then the current release.
+db is never written. If it is interrupted at any point, the computer has two versions that start. A computer switched off for a year catches up in the same way.
 
-**b. The GitHub-held key A leaks.**
+What the thief of a leaked key can still do: until a computer has applied the entry, it trusts what the thief signs. A thief who controls its network or our registry can serve it an update. A public log of every signature we make (question 11 of section 12) would make that visible; it would not prevent it.
 
-The owner, in about half a day, with one token:
-
-1. Deletes the GitHub secret, and makes a new online key C: in GitHub again once the cause is understood and fixed, or straight in a cloud key service.
-2. Signs with K1: a db append adding C, and a dbx append revoking A's certificate.
-3. Signs with B1 the **transition release T**: its systemd-boot and UKI, its PCR 11 policy and its image signature. T's security version is above every version A ever signed. Its kernel trusts C's module certificate and its modules are signed with C, so B1 makes only a handful of signatures, each with a touch.
-4. Publishes T, carrying the signed db and dbx payloads and a key list of C, B1 and B2.
-
-Each machine, in this order:
-
-1. Downloads T and checks its image signature against B1.
-2. Installs T's systemd-boot and UKI on the ESP and makes T the default.
-3. Rewrites the TPM key list to C, B1 and B2, allowing the PCR 7 value db and dbx will have after the change. The running system can do this because it satisfies the current list.
-4. Applies the db append (C), then the dbx append (A).
-5. Restarts into T, removes every A-signed file from the ESP, then updates to the current C-signed release.
-
-If it is interrupted before step 2, nothing has changed. After step 2, T is already in place, so the machine always has something it can start. If the firmware refuses the variable writes, T still starts (B1 is in db) but A is not revoked on that machine; the user is told. **Untested.**
-
-What A's thief can still do, and what does not stop:
-
-- Until a machine has run T, it trusts A completely. A thief who controls its network or our registry can serve it an update signed with A, and it will start. A public log of every signature we make (question 11 of section 12) would make that visible; it would not prevent it.
-- The security version does not stop the thief, who can sign any version number. It stops our own older releases. Only the dbx entry stops the thief's.
-- Nothing sealed to the TPM stops opening: the key list moves the trust to C, B1 and B2 while the derived keys stay the same. On a TPM that cannot hold the key list, T would instead create new TPM objects: the machine ID changes, the machine area gets a new key slot, and each user's folder key is moved to the new derivation at their next sign-in, while T can still open the old one.
-- A machine switched off for a year comes back trusting A, catches up through T, and is exposed to the first point until it does.
+**b. (Merged into a.)**
 
 **c. An offline key is lost.**
 
 - **One token lost or broken.** The other token still works. The owner buys a new token, generates B3 and K3, and with K2 ships a db append adding B3 and a key list with B3. A lost token whose PIN was not kept with it is useless to a finder. If the PIN may have been found with it, B1 is revoked with a dbx append signed by K2. **K1 can never be removed from installed machines:** the KEK list can only be changed with the PK, whose private half each machine discards at install (7.1). That residual risk is accepted, or the PK choice is revisited (question 20).
-- **Both tokens lost.** No more db or dbx changes can reach installed machines, and there is no emergency key. Machines go on trusting A. New offline keys can then reach a machine only through its firmware setup, by hand, on every machine. Until that is done, a leak of A cannot be revoked. This is why the tokens sit in two buildings and are checked every year.
+- **Both tokens lost.** No more db or dbx changes can reach installed machines, and there is no emergency key. Machines go on trusting the generation in use, and no other can be issued. New offline keys can then reach a machine only through its firmware setup, by hand, on every machine. Until that is done, a leak cannot be answered. This is why the tokens sit in two buildings and are checked every year.
 
-**d. The move to a cloud-held key.** It is the routine rotation of (a), with C created in the cloud key service and used through GitHub's OIDC (6.2). At the same time, the PCR policy, module and image signatures can each move to their own cloud key; each change ships in a release with no firmware write.
+**d. The move to a cloud-held key.** It is (a), with the new generation's key created in the cloud key service and used through GitHub's OIDC (6.2). At the same time, the PCR policy, module and image signatures can each move to their own cloud key; each change ships in a release with no firmware write.
 
 **What depends on firmware or TPM behaviour we have not tested:**
 
@@ -802,6 +784,13 @@ What A's thief can still do, and what does not stop:
 - room in dbx for one more certificate entry.
 
 ### 6.6 What a user's folder key is bound to
+
+**What any binding names, once one is built (T248, the coordinator, 2026-12-27; Q138).** PCR 7, our signed PCR 11, and PCR 12 and 13 at the value that a clean start gives them. PCR 12 and 13 hold what the boot stub loaded beside the signed image (add-ons, credentials, extensions), of which a product image takes nothing.
+
+- That value is not zero: systemd adds a separator to PCRs 0 to 7, 9 and 12 to 14 before any disk is opened.
+- It costs nothing at an update. A file that someone plants on the boot partition would keep the secrets shut, so a unit of the verified system removes what is never ours there and restarts, saying which.
+- PCR 7 stays the same when the generation of the signing certificate changes, and moves at the start after any change of the firmware's lists. The updater works out the new value first.
+- A way to recover comes before any binding ([04](04-state-model.md) section 3.6.2).
 
 **The mechanism of 3.4, restated.** The sign-in screen gives homed `K = HMAC(TPM-resident key, password)` instead of the password. The TPM computes the HMAC only while the key list's rule (6.5) is satisfied. This section is about what that rule demands of PCR 7 and PCR 4 on a given machine.
 
@@ -888,80 +877,15 @@ Storing the key where the service can read it, which the Windows documentation d
 
 ### 6.8 Rollback protection in the first signed release
 
-Section 5's mechanism stands: a security version in each signed UKI, the highest version run so far recorded in a TPM "bits" index, our initrd refusing anything lower, and the record advanced only after a good boot. In the light of this section:
+Replaced on 2026-12-27 by section 5's mechanism (D440): a generation of the signing certificate is withdrawn through dbx. There is no security version and no index in the TPM.
 
-1. **The index is written under the key list** (6.5), not under one key, so a rotation does not strand it.
-2. **Bind TPM secrets to the version as well.** Each release's signed policy includes a check that the recorded version is not above its own. In TPM terms: `TPM2_PolicyNV`, testing that the bit for the next version is clear. An older release then cannot get the TPM's secrets even if its own initrd check is skipped. That matters with Secure Boot off, where nothing forces our initrd to run. This is our own code; systemd-measure signs only PCR values. **Untested.**
-3. **The version does not stop a stolen key.** The thief signs any version number. Only the dbx entry (6.5 b) stops the thief's releases. The version stops our own older releases.
-4. **The transition release T** gets a version above every version A has signed.
-5. **What must be in the first signed release**, because a release signed without it can never gain it: the initrd check, the bits index, the version term in each release's signed policy, and the key list. The key list could be added later, but only by re-creating every TPM object, which changes the machine ID and every derived key; it should not be left out.
-6. **A TPM without `PolicyAuthorizeNV`** (older than version 1.38) falls back to one TPM object per trusted key. **Untested.**
+**What must be in the first signed release**, because the layout cannot be changed cheaply afterwards:
 
-Nothing else in section 5 changes.
+1. two offline certificates in db, and releases signed by a certificate that one of them issued;
+2. an updater that copies the boot loader by its signer and applies a dbx entry only under rule 3 of section 5;
+3. an image signature checked before staging (section 8).
 
-### 6.9 Is there still a developer mode?
-
-**Recommendation: no separate developer mode.** Settings and setup show one of four states, each with what it means:
-
-- **Verified:** Secure Boot on, with our keys.
-- **Not verified: Secure Boot is off.**
-- **Not verified: this machine also accepts debug builds.**
-- **Reduced protection: no TPM** (7.3).
-
-A developer who wants debug builds on real hardware enrolls the debug key with our enrollment tool, through the firmware's setup mode. That is the whole of it.
-
-**This changes one consequence recorded with D107.** D107's record says that enrolling the debug key cuts off TPM-bound data, as ChromeOS developer mode wipes it. That is not necessary. A debug build signs its PCR policy with the debug key, which is never in the TPM key list. So a debug build never gets the TPM's secrets on any machine, whatever is in its db. Our tool can therefore allow the new PCR 7 value for product builds before enrolling the debug key, and the user keeps their data. Whether to keep the ChromeOS-style cut-off anyway is question 19.
-
-What a developer mode might still mean is access to the host, such as a shell. That is Q10 and the vision's "no host terminal", outside this spec.
-
-### 6.10 Choices here that bear on Apple Silicon (Q114)
-
-- **The key list, the PCR policies, the version index and the not-verified binding of 6.6 all assume a TPM**, which Macs do not have under Linux today (Q114). Keep them behind one interface in our account service ("release a machine secret only to our signed system; record a version"), so that a Mac back end, the Secure Enclave if it proves usable, can be added without changing folders, backups or recovery keys.
-- **Two trusted keys and revocation must also exist in whatever verifies our kernel on a Mac** (the first-stage loader, Q114). If that verifier holds one key with no way to revoke it, rotation will never reach Macs. Ask for a key list from the start of the Mac work.
-- **RSA-2048 X.509 release keys** should be usable by any verifier; nothing found against.
-- **Recovery keys and the setup flow** do not depend on the platform.
-- **Dropping developer mode** costs nothing on Macs, which have their own boot security modes.
-
-### 6.11 Signing and bit-for-bit reproducible builds
-
-Signatures are outside the reproducible payload by definition ([01](01-base-system.md) section 4, item 6). The pipeline keeps them separable:
-
-1. **Build twice, unsigned,** on independent runners. Compare. **Only an agreed digest goes to signing.**
-   - *Open, to be settled before the first real signature (T264):* how the release does this. Two whole builds no longer fit a hosted job, so the daily check builds each piece of `main` once more, after `main` has made it ([08](08-base-build.md) section 11). A release could sign only an image whose every piece has a verdict from that check, or build in several jobs itself.
-2. **Sign modules.** The signature is appended to each module file, so stripping it gives back the unsigned file. RSA PKCS#1 v1.5 signatures are deterministic for a given key, so signing the same file twice gives the same bytes.
-3. **Compute the composefs digest** of the tree with signed modules. Build the UKI. Compute the PCR 11 predictions, sign them (`.pcrsig`), then Authenticode-sign the UKI and systemd-boot.
-4. **Assemble the final OCI image** and sign it, as a detached signature beside the image in the registry.
-5. **Publish** the unsigned build's digests, the certificates, and a recipe to strip our signatures from the published image.
-
-A third party then rebuilds, strips our signatures from our image, compares bit for bit, and checks each signature with our public certificates.
-
-The signing job is deliberately small: it receives artifacts and digests, not build tooling.
-
-**With a held key (D121), the kernel becomes reproducible.** Its element builds in A's committed certificate instead of a key generated in the build, and module signing moves into the signing job ([08](08-base-build.md) section 8.1). Nvidia's modules, built later, are signed there too.
-
-**Measured in week two** (x86_64, GitHub Actions, test keys; [08](08-base-build.md) section 11):
-
-- **Unsigned images are bit-for-bit identical.** Two pairs of independent cold builds, with freedesktop-sdk's kernel, gave identical product and test images, down to the OCI manifest digest.
-- **Our kernel is not**, because its module key is generated in each build. Comparing it with its signatures stripped was not done.
-- **Sealed images are not**, and step 3's order does not hold as built. The signed systemd-boot sits inside `/usr` (`systemd-boot<arch>.efi.signed`, where `bootctl` looks for it), so it is part of the tree the composefs digest covers. Signing systemd-boot therefore changes the digest, and with it the UKI's command line. With a new test key in each CI job, four sealings of the same unsigned image gave four different digests. Stripping our signatures and comparing the rest, as described above, then needs one of two changes: the signed boot loader kept outside the digest (on the ESP only), or one held key, so that every sealing signs the same bytes. With one key two sealings should give the same digest; this is inferred, not tested.
-- **Consequence for the signing job.** While the signed boot loader is inside `/usr`, the signing job must run the whole sealing step (bootc's `ukify` path), not only sign. That works against "deliberately small". Recommended: keep the signed boot loader on the ESP only, outside the digest.
-
-### 6.12 Not verified in this section
-
-- Every firmware behaviour listed at the end of 6.5, on the Framework 13 and the Alienware desktop.
-- `PolicyAuthorizeNV` and the key list on those machines' TPMs; the version check through `TPM2_PolicyNV`.
-- PCR 4 prediction on those machines (6.6, option 2).
-- TPM state across S3 and s2idle on those machines (6.6, sleep).
-- Which key usage and extended key usage the firmware and our kernel both accept for one key.
-- Whether firmware accepts keys larger than RSA-2048; whether it checks certificate expiry.
-- That `gh secret set` encrypts on the client. GitHub's API requires the client to encrypt; that `gh` does so was not read in its source.
-- How many wrong PINs a YubiKey's PIV application allows; token prices.
-- Whether the image signature format can use an RSA key.
-- Whether homed can adopt a folder from another machine; whether its recovery key is a plain LUKS key slot.
-- Whether hibernation under lockdown has been allowed upstream.
-- Whether an environment's "prevent self-review" works as described for runs started by a separate agent identity.
-
----
+What the TPM's secrets are bound to is Q138 and comes later, with a recovery way first (04, section 3.6).
 
 ## 7. Enrollment, Secure Boot policy, no TPM, virtual machines
 
@@ -969,16 +893,18 @@ The signing job is deliberately small: it receives artifacts and digests, not bu
 
 **Decided (D428, 2026-12-26):** the first installer asks for this step, leads the person through it, and goes on without it after one more confirmation.
 
+**Decided (D463, 2026-12-28):** a person can keep Windows and install beside it. Windows makes the room itself, and its encryption is paused before the keys are changed. Such a computer keeps Microsoft's certificates for Windows beside ours.
+
 | Route | How | Verdict |
 | --- | --- | --- |
-| **Firmware setup mode** (GNOME OS's way) (**recommended**) | The user clears the Secure Boot keys in firmware setup (vendor-specific menus). Our installer then writes: a new per-machine PK; KEKs (Microsoft's, so its dbx updates keep working, and ours); db (our certificate plus only the Microsoft certificates this machine needs); the current dbx. Then it turns Secure Boot on. systemd-boot can do the writing itself (`secure-boot-enroll`, keys under `/loader/keys/`), and bootc can place the files at install ([loader.conf](https://www.freedesktop.org/software/systemd/man/latest/loader.conf.html), [bootc key management](https://bootc.dev/blog/2026-may-05-sealed-images-key-management/)) | Strongest result: our key in db, no third party in the chain, PKfail's leaked keys replaced. The hard part is guiding users through vendor menus. systemd warns that leaving Microsoft's certificates out can "soft-brick" machines whose GPU or storage option ROMs need them |
+| **Firmware setup mode** (GNOME OS's way) (**recommended**) | The user clears the Secure Boot keys in firmware setup (vendor-specific menus). Our installer then writes: a new per-machine PK; KEKs (our two offline ones; Microsoft's only where a Microsoft certificate is in db); db (our two offline certificates, D440, plus only the Microsoft certificates this machine needs); the current dbx. Then it turns Secure Boot on. systemd-boot can do the writing itself (`secure-boot-enroll`, keys under `/loader/keys/`), and bootc can place the files at install ([loader.conf](https://www.freedesktop.org/software/systemd/man/latest/loader.conf.html), [bootc key management](https://bootc.dev/blog/2026-may-05-sealed-images-key-management/)) | Strongest result: our key in db, no third party in the chain, PKfail's leaked keys replaced. The hard part is guiding users through vendor menus. systemd warns that leaving Microsoft's certificates out can "soft-brick" machines whose GPU or storage option ROMs need them |
 | **MOK through another distribution's Microsoft-signed shim** (Dakota's way, [07](07-from-source-base.md) section 4.1) | `mokutil` queues our key; the user confirms it on the blue MokManager screen at the next boot | Easier on screen. But it depends on Fedora's shim and SBAT decisions, needs Microsoft's third-party CA trusted (2.1), and whether reusing another distribution's shim is acceptable is **unverified** ([shim-review](https://github.com/rhboot/shim-review) asks applicants why they cannot reuse one; it does not forbid it). Fallback only |
 | **Our own reviewed shim** | Microsoft signs our shim | No enrollment at all, but it trusts Microsoft's CA, which also boots everyone else's shim. A later project (Q33) |
 
-**Which Microsoft certificates stay in db.** The installer can read the firmware's measurement log to see whether any option ROM was approved by a Microsoft certificate, and keep only what the hardware needs:
+**Which Microsoft certificates stay in db.** With Secure Boot off, as at installation, the firmware's log records the drivers that ran but no approval. So the installer reads each card's ROM, unpacks its boot drivers and reads who signed them, and checks the log's list of drivers against them. When it cannot tell, it keeps both third-party certificates (UEFI CA 2011, Option ROM UEFI CA 2023) and says so. A driver signed by nobody starts under no certificate: it says so and leaves Secure Boot off. It keeps only what the hardware needs:
 
 - the Option ROM CA 2023 and the third-party CA, where a GPU or storage ROM needs them;
-- the Windows CA only if the user wants to dual-boot Windows.
+- the Windows CA only if the user wants to dual-boot Windows (D463).
 
 Each certificate kept is a path for other signed code to run before ours. The TPM's PCR 7 binding catches that path (3.2), and the sign-in picture shows it.
 
@@ -1052,20 +978,27 @@ TPM 2.0 has been required by Windows 11, so most PCs sold in recent years have o
 A downloaded update is to be checked four times before it can affect the machine. Each check is independent of the others.
 
 1. **Transport and content addressing. Built.** bootc pulls by digest. Each layer's digest is checked against the manifest, and composefs stores objects by their own hash.
-2. **Our image signature, before anything is staged. Not on `main` yet** (T1546; the public test image comes first, with test keys of its own, D429). The image's `containers-policy.json` is to require our image key. Every pull obeys that file, bootc's included; bootc's default does **not** require a signature ([bootc switch](https://bootc.dev/bootc/man/bootc-switch.8.html)). `--enforce-container-sigpolicy` is not the way: bootc 1.17.6 refuses it together with `--target-imgref`, which `os/files/update/rouge-update` passes.
-3. **Version.** The update service is to refuse an image whose version or SVN is lower than the running one, so that an old, validly signed image is not taken as an update. Built by version number (D194, `os/files/update/rouge-update`); the SVN is not built.
+2. **Our image signature, before anything is staged. Built for the TEST/dev image, with test keys of its own (T1546, D429); no product image asks for one yet (T246).**
+   - The image's `containers-policy.json` asks a signature of what it pulls from `ghcr.io/rougeos/rouge-dev`, by one of two keys (`os/files/image-policy`, `rouge/image-policy.bst`). Every pull obeys that file, bootc's included, so `rouge-update` and a typed command are held to it alike. Other registries and repositories are as before. `--enforce-container-sigpolicy` is not used: bootc 1.17.6 refuses it together with `--target-imgref`, which `rouge-update` passes.
+   - Each architecture's image is signed, and the index over them: `rouge-update` pulls an architecture's image by digest.
+   - The workflow signs after the index is written and before a tag that a computer follows moves, and reads back with the policy inside the images (`base.yml`, jobs `dev sign` and `dev tag`; `os/tools/dev-publish`). The first key signs; its private half is a secret that only runs of `main` may use. The second is the owner's spare.
+   - Both are to be replaced by D440's layout, with two offline root keys of the development image's own ([D447](../decisions/D447-the-development-image-has-offline-root-keys-of-its-own.md), T2294; not built).
+   - `rouge-update` says a refused image in one sentence and exits 4.
+   - Root can change the policy until the next start: the check is against the registry and the network, not against the computer's administrator.
+   - A version that no computer may skip (`os/files/update/steps`) has to be a signed one.
+3. **Version.** The update service is to refuse an image whose version is lower than the running one, so that an old, validly signed image is not taken as an update. Built by version number (D194, `os/files/update/rouge-update`); the SVN is not built.
 4. **At the next boot, the chain itself.**
    - The new UKI is signed or the firmware refuses it.
    - Its composefs digest must match the imported tree, or the root does not mount.
    - Every file is checked on read.
-   - The SVN check applies (not built).
+   - A release whose signer the firmware's list refuses is not staged (section 5, not built).
 
 **If a download is damaged or tampered with:**
 
 - A check that fails stages nothing: the running system is unchanged.
-- A tampered layer that somehow got staged fails at boot. The previous version stays bootable (`os/files/update/rouge-update`). Returning to it by itself needs boot counting: not built (Q156).
+- A tampered layer that somehow got staged fails at boot. The previous version stays bootable (`os/files/update/rouge-update`). The computer returns to it by itself after three failed starts ([D416](../decisions/D416-a-version-that-does-not-start-is-left.md)).
 
-**Until check 2 is built, an update channel carries TEST images only,** never a product image (Q132). It is in its first tests (T1546).
+**Until product images ask for check 2, an update channel carries TEST images only,** never a product image (Q132). The TEST/dev image asks for it (T1546).
 
 **Freeze attacks.** Someone who controls the network can withhold updates. Releases can carry an expiry date in their signed metadata, so that a machine that sees no newer release for a long time tells the user. That is a later addition (**proposal**).
 
@@ -1096,8 +1029,8 @@ On x86_64 the tests use KVM. On aarch64 they run under HVF with a software TPM o
 | T9 | Write as root to every writable path, then reboot | After reboot, nothing has survived outside the users' folders, the machine area and the listed ESP files |
 | T10 | Boot with Secure Boot off | PCR 7 differs; the machine area and TPM-bound folders do not open; the banner shows. Pass also requires that no TPM secret was released, checked by the test harness through the swtpm state |
 | T11 | Change the keys in the firmware (enroll another db certificate) | Same as T10 |
-| T12 | Put back an older signed image with a lower SVN | The initrd refuses before mounting anything; the TPM refuses secrets |
-| T13 | Put back an older signed image with the same SVN | It boots (ordinary rollback still works) |
+| T12 | Put back an older signed image of a withdrawn generation | The firmware refuses it before any of our code runs |
+| T13 | Put back an older signed image of the same generation | It boots (ordinary rollback still works) |
 | T14 | Corrupt a layer in the registry copy and update; serve an image signed by another key; serve an older signed image | bootc refuses to stage each; the running system is unchanged |
 | T15 | Plant a bootc state file (such as `meta.json`) claiming verity is off | Verification stays on; `findmnt` shows `verity=require` |
 | T16 | Drop to the initrd's emergency path (kill the root mount, press keys during boot) | Reboot, never a shell |
@@ -1118,7 +1051,7 @@ T1–T9 and T14–T16 can run before any TPM work. T10–T13 and T17 need the TP
 
 - **The user, locally:**
   - the sign-in picture (4.5);
-  - a Settings page showing Secure Boot state, the enrolled certificates, the SVN, `verity=require` and the composefs digest, which can be compared with our published value.
+  - a Settings page showing Secure Boot state, the enrolled certificates, the generation, `verity=require` and the composefs digest, which can be compared with our published value.
 
   A local display proves nothing if the system is compromised. The picture is the only local check that a modified system cannot fake.
 - **A second device.**
@@ -1164,7 +1097,7 @@ T1–T9 and T14–T16 can run before any TPM work. T10–T13 and T17 need the TP
 4. The tamper test suite (9.1) as a release gate.
 5. systemd-boot updates on the ESP, and boot counting for the composefs backend.
 6. Failure screens in the initrd, and the verity-error monitor.
-7. The TPM layer: signed PCR 11 plus PCR 7 policy; the machine area ([04](04-state-model.md) 3.6); the SVN counter; the sign-in picture.
+7. The TPM layer: signed PCR 11 plus PCR 7 policy; the machine area ([04](04-state-model.md) 3.6); the sign-in picture.
 8. User folders bound to the TPM (3.4, D120), on top of the account service of D114.
 9. Installer enrollment: setup-mode guidance, PK generation, the minimal Microsoft certificates, PCR 7 checks, and the per-user recovery keys.
 10. The compositor-only secure key chord ([02](02-desktop-environment.md)).
@@ -1179,7 +1112,7 @@ The pipeline order is the one in the summary.
 Already decided, and not asked again here:
 
 - the scope of the guarantee and its accepted limits (D103);
-- rollback protection is required (D103). The security version in section 5 is the proposed mechanism, and it must ship in the first signed release, because releases already signed cannot gain it.
+- rollback protection is required (D103). The mechanism is decided (D440, section 5). The layout of the keys must be in the first signed release, because it cannot be changed cheaply afterwards.
 
 The four main questions were 1, 2, 6 and 10. All four were decided on 2026-12-11 (D120, D106, D121, D107); their design work is Q104. The others are smaller choices, each with a recommendation the orchestrator could adopt.
 

@@ -3,7 +3,7 @@
 // and the thread").
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { latestIteration, latestState, splitThread, threadMoment } from "../src/thread.ts";
@@ -90,19 +90,14 @@ test("a preview is a target of a known kind, never a command", () => {
   }
 });
 
-test("the previewer reads a canvas preview's state and a page's address under build/preview/", () => {
+test("the previewer reads a canvas preview's state under build/preview/", () => {
   const root = mkdtempSync(join(tmpdir(), "preview-test-"));
   try {
     const p = previewerFor(root);
     const now = Math.floor(Date.now() / 1000);
     const canvas = parsePreview("canvas kit/a: X");
-    const page = parsePreview("page P");
     assert.deepEqual(p.status("T017", canvas), { state: "closed" });
-    assert.deepEqual(p.status("T017", page), { state: "missing" });
     mkdirSync(join(root, "build", "preview", "T017"), { recursive: true });
-    writeFileSync(join(root, "build", "preview", "targets.json"), JSON.stringify({ T017: { url: "https://claude.ai/x" }, T018: { url: "http://example.com" } }));
-    assert.deepEqual(p.status("T017", page), { state: "ready", host: "claude.ai" });
-    assert.deepEqual(p.status("T018", page), { state: "missing" });
     const status = (s) => writeFileSync(join(root, "build", "preview", "T017", "status.json"), JSON.stringify(s));
     status({ state: "building", branch: "kit/a", pid: process.pid, since: now, estimate: 120 });
     assert.deepEqual(p.status("T017", canvas), { state: "building", since: now, estimate: 120 });
@@ -138,6 +133,168 @@ test("the owner's message is written by tools/task thread owner, a leading dash 
     assert.doesNotMatch(text, /^waiting:/m);
     await assert.rejects(reply("T009", "x"), /no task T009/);
   } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a web preview is a branch and a route that is a path and nothing else", () => {
+  assert.deepEqual(parsePreview("web branding/t1645-home: /"), { kind: "web", branch: "branding/t1645-home", route: "/" });
+  assert.deepEqual(parsePreview("web kit/a: /a/b_c~d.e-f"), { kind: "web", branch: "kit/a", route: "/a/b_c~d.e-f" });
+  for (const bad of ["web kit/a: a", "web kit/a: //a", "web kit/a: /a//b", "web kit/a: /a/..", "web kit/a: /a b", "web kit/a: /a;b",
+    "web kit/a: /a?q=1", "web kit/a: /a#f", "web kit/a: /a\n", "web kit/a: /$(x)", "web kit/../a: /", "web kit//a: /", "web kit/a.lock: /", "web -a: /"]) {
+    assert.equal(parsePreview(bad), undefined, bad);
+  }
+});
+
+test("a web preview starts web/dev/preview-mac with the task's id, and reads the canvas preview's status file", async () => {
+  const root = mkdtempSync(join(tmpdir(), "web-preview-test-"));
+  try {
+    const p = previewerFor(root);
+    const web = parsePreview("web kit/a: /");
+    // the program not there: the press fails, and says why
+    await assert.rejects(p.open("T017", web), /ENOENT/);
+    mkdirSync(join(root, "web", "dev"), { recursive: true });
+    writeFileSync(join(root, "web", "dev", "preview-mac"), "#!/bin/sh\necho \"$@\" > args.tmp && mv args.tmp args\n", { mode: 0o755 });
+    await p.open("T017", web);
+    for (let i = 0; i < 500 && !existsSync(join(root, "args")); i++) {
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    assert.equal(readFileSync(join(root, "args"), "utf8"), "--task T017\n");
+    mkdirSync(join(root, "build", "preview", "T017"), { recursive: true });
+    const status = (s) => writeFileSync(join(root, "build", "preview", "T017", "status.json"), JSON.stringify(s));
+    assert.deepEqual(p.status("T017", web), { state: "closed" });
+    status({ state: "failed", branch: "kit/a", reason: "r" });
+    assert.deepEqual(p.status("T017", web), { state: "failed", reason: "r" });
+    status({ state: "open", branch: "kit/a", pid: process.pid, since: Date.now() / 1000 });
+    assert.deepEqual(p.status("T017", web), { state: "open" });
+    assert.deepEqual(p.status("T017", parsePreview("web kit/b: /")), { state: "closed" });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// A page's entry in build/preview/targets.json, one of each form, and each state of its window.
+test("a page is what its entry names: a url, a project on this machine, or nothing", () => {
+  const root = mkdtempSync(join(tmpdir(), "page-preview-test-"));
+  try {
+    const p = previewerFor(root);
+    const page = parsePreview("page P");
+    assert.deepEqual(p.status("T017", page), { state: "missing" });
+    mkdirSync(join(root, "build", "preview"), { recursive: true });
+    const devServer = { cwd: "/a/project", route: "/x" };
+    writeFileSync(join(root, "build", "preview", "targets.json"), JSON.stringify({
+      T001: { url: "https://example.org/x" },
+      T002: { devServer },
+      T003: { url: "https://example.org/x", devServer },
+      T004: { url: "http://example.org", devServer },
+      T005: {},
+      T006: { url: "http://example.org" },
+      T007: "https://example.org",
+    }));
+    assert.deepEqual(p.status("T001", page), { state: "ready", host: "example.org" });
+    for (const tid of ["T002", "T003", "T004"]) {
+      assert.deepEqual(p.status(tid, page), { state: "ready", host: undefined }, tid);
+    }
+    for (const tid of ["T005", "T006", "T007", "T008"]) {
+      assert.deepEqual(p.status(tid, page), { state: "missing" }, tid);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a page's state is its window's, as a web preview's is", () => {
+  const root = mkdtempSync(join(tmpdir(), "page-status-test-"));
+  try {
+    const p = previewerFor(root);
+    const page = parsePreview("page P");
+    const now = Math.floor(Date.now() / 1000);
+    mkdirSync(join(root, "build", "preview", "T017"), { recursive: true });
+    const targets = (entry) => writeFileSync(join(root, "build", "preview", "targets.json"), JSON.stringify({ T017: entry }));
+    const status = (s) => writeFileSync(join(root, "build", "preview", "T017", "status.json"), JSON.stringify(s));
+    const ready = { state: "ready", host: "example.org" };
+    targets({ url: "https://example.org/x" });
+    status({ state: "building", branch: "@page", pid: process.pid, since: now, estimate: 45 });
+    assert.deepEqual(p.status("T017", page), { state: "building", since: now, estimate: 45 });
+    status({ state: "starting", branch: "@page", pid: process.pid, since: now });
+    assert.deepEqual(p.status("T017", page), { state: "starting", since: now });
+    status({ state: "open", branch: "@page", pid: process.pid, since: now });
+    assert.deepEqual(p.status("T017", page), { state: "open" });
+    status({ state: "failed", branch: "@page", reason: "r" });
+    assert.deepEqual(p.status("T017", page), { state: "failed", reason: "r" });
+    // a window that is gone, one that was closed, and one of a preview the task had before
+    status({ state: "open", branch: "@page", pid: 999999, since: now });
+    assert.deepEqual(p.status("T017", page), ready);
+    status({ state: "closed", branch: "@page", since: now });
+    assert.deepEqual(p.status("T017", page), ready);
+    status({ state: "open", branch: "kit/a", pid: process.pid, since: now });
+    assert.deepEqual(p.status("T017", page), ready);
+    // the entry gone: nothing to open, whatever the status file still says
+    status({ state: "failed", branch: "@page", reason: "r" });
+    targets({});
+    assert.deepEqual(p.status("T017", page), { state: "missing" });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a page is opened by web/dev/preview-mac with the task's id and nothing else", async () => {
+  const root = mkdtempSync(join(tmpdir(), "page-open-test-"));
+  try {
+    const p = previewerFor(root);
+    const page = parsePreview("page $(x); y");
+    mkdirSync(join(root, "web", "dev"), { recursive: true });
+    mkdirSync(join(root, "build", "preview"), { recursive: true });
+    writeFileSync(join(root, "web", "dev", "preview-mac"), "#!/bin/sh\necho \"$# $*\" > args.tmp && mv args.tmp args\n", { mode: 0o755 });
+    await assert.rejects(p.open("T017", page), /not on this machine/);
+    assert.equal(existsSync(join(root, "args")), false);
+    for (const entry of [{ url: "https://example.org/$(x)" }, { devServer: { cwd: "/a; b", route: "/x" } }]) {
+      writeFileSync(join(root, "build", "preview", "targets.json"), JSON.stringify({ T017: entry }));
+      rmSync(join(root, "args"), { force: true });
+      await p.open("T017", page);
+      for (let i = 0; i < 500 && !existsSync(join(root, "args")); i++) {
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      assert.equal(readFileSync(join(root, "args"), "utf8"), "2 --task T017\n");
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// `open` is a stand-in first on PATH, and /bin holds no `open` on macOS: nothing real opens.
+test("a page on claude.ai opens in the browser, any other in the preview window", async () => {
+  const root = mkdtempSync(join(tmpdir(), "page-browser-test-"));
+  const path = process.env.PATH;
+  try {
+    const p = previewerFor(root);
+    const page = parsePreview("page P");
+    mkdirSync(join(root, "web", "dev"), { recursive: true });
+    mkdirSync(join(root, "build", "preview", "T017"), { recursive: true });
+    const record = (name) => `#!/bin/sh\necho "$*" > '${root}/${name}.tmp' && mv '${root}/${name}.tmp' '${root}/${name}'\n`;
+    writeFileSync(join(root, "open"), record("browser"), { mode: 0o755 });
+    writeFileSync(join(root, "web", "dev", "preview-mac"), record("window"), { mode: 0o755 });
+    process.env.PATH = `${root}:/bin`;
+    const press = async (entry) => {
+      writeFileSync(join(root, "build", "preview", "targets.json"), JSON.stringify({ T017: entry }));
+      rmSync(join(root, "browser"), { force: true });
+      rmSync(join(root, "window"), { force: true });
+      await p.open("T017", page);
+      for (let i = 0; i < 500 && !existsSync(join(root, "browser")) && !existsSync(join(root, "window")); i++) {
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      return ["browser", "window"].filter((name) => existsSync(join(root, name)))
+        .map((name) => `${name}: ${readFileSync(join(root, name), "utf8").trim()}`);
+    };
+    assert.deepEqual(await press({ url: "https://claude.ai/a?b=$(c)" }), ["browser: https://claude.ai/a?b=$(c)"]);
+    // no window of ours: what a status file says of one is not the page's state
+    writeFileSync(join(root, "build", "preview", "T017", "status.json"), JSON.stringify({ state: "failed", branch: "@page", reason: "r" }));
+    assert.deepEqual(p.status("T017", page), { state: "ready", host: "claude.ai" });
+    for (const entry of [{ url: "https://claude.ai.example.org/a" }, { url: "https://example.org/claude.ai" }, { url: "https://claude.ai/a", devServer: { cwd: "/a" } }]) {
+      assert.deepEqual(await press(entry), ["window: --task T017"], JSON.stringify(entry));
+    }
+  } finally {
+    process.env.PATH = path;
     rmSync(root, { recursive: true, force: true });
   }
 });

@@ -4,18 +4,20 @@
 //!
 //! A call here is no launch: it opens no window, and a start by the bus that gets one goes on without any.
 
-use kit_core::apps::{self, Disks, Places};
-use kit_core::file_requests::{Answer, Choice, Field, Listed, MAX_BODY_BYTES, NotTaken, read, requests};
+use std::collections::HashSet;
+
+use kit_core::apps::{self, Disks, FILES, Places};
+use kit_core::file_requests::{Access, Answer, Choice, Field, Listed, MAX_BODY_BYTES, NotTaken, read, requests};
 
 use super::*;
 
-/// The one app that shows them.
-const FILES: &str = "com.rougeos.Files";
 /// The one caller.
 const SERVICE: &str = "org.freedesktop.impl.portal.desktop.rouge";
 const INTERFACE: &str = "com.rougeos.FileDialogs1";
 /// For the name of the app that asks. Past it, the dialog names none.
 const NAME_WITHIN: Duration = Duration::from_secs(2);
+/// Of unknown keys, each with its line in the log.
+const MAX_TOLD: usize = 32;
 
 /// Who has the service's name, followed on the app's own connection.
 pub(super) struct Service {
@@ -46,6 +48,10 @@ impl Service {
     /// Reads what changed. The requests of a service that is gone end.
     pub(super) fn read(&self, conn: &Connection) {
         while let Some(change) = conn.try_next_signal(self.changes) {
+            // The sender a rule names is checked here too.
+            if change.header.sender.as_deref() != Some(BUS) {
+                continue;
+            }
             let Ok((_, _, owner)) = change.decode_body::<(String, String, String)>() else { continue };
             let owner = Some(owner).filter(|owner| !owner.is_empty());
             // Let go before the requests end: their answers are sent.
@@ -69,11 +75,13 @@ pub(super) struct Dialogs {
     /// Read as the app claims its name, before its code can change this process's variables.
     places: Arc<Places>,
     disks: Arc<Disks>,
+    /// The keys of requests that were passed over: each is told once.
+    passed_over: Mutex<HashSet<String>>,
 }
 
 impl Dialogs {
     pub(super) fn new(service: Arc<Service>, callers: Arc<Callers>, shared: Arc<Shared>) -> Dialogs {
-        Dialogs { service, callers, shared, places: Arc::new(Places::from_env()), disks: Arc::default() }
+        Dialogs { service, callers, shared, places: Arc::new(Places::from_env()), disks: Arc::default(), passed_over: Mutex::default() }
     }
 
     fn choose(&self, ctx: &CallContext<'_>, args: &mut Decoder<'_>) -> Result<EncodedBody, MethodError> {
@@ -89,6 +97,7 @@ impl Dialogs {
                 refusal("Failed", rule)
             }
         })?;
+        self.tell(&request.passed_over);
         let app = request.app_id.clone();
         let Some(reply) = ctx.defer() else { return Err(MethodError::failed("the call's reply was taken already")) };
         let shared = Arc::clone(&self.shared);
@@ -108,6 +117,19 @@ impl Dialogs {
         }
         // Not sent: the call is deferred.
         Ok(EncodedBody::empty())
+    }
+}
+
+impl Dialogs {
+    /// The keys are the service's own words, never the asking app's.
+    fn tell(&self, passed_over: &[String]) {
+        let mut told = held(&self.passed_over);
+        for key in passed_over.iter().map(|key| launch::printable(key)) {
+            if told.len() < MAX_TOLD && !told.contains(&key) {
+                eprintln!("kit: a request for a file dialog has the key {key}, or a value of it, that is not known here: it is passed over");
+                told.insert(key);
+            }
+        }
     }
 }
 
@@ -157,12 +179,6 @@ impl Interface for Dialogs {
     }
 }
 
-/// Counted as in hand, so that the connection is not closed before it.
-fn send(shared: &Shared, reply: Reply, answer: Result<EncodedBody, MethodError>) {
-    let _in_hand = InHand::new(shared);
-    send_reply(shared, reply, answer);
-}
-
 fn listed(list: Result<Listed, Answer>) -> Result<EncodedBody, MethodError> {
     let list: Vec<(String, u32)> = list.map_err(|refused| error(&refused))?.into_iter().map(|(id, dialog)| (id, dialog as u32)).collect();
     Ok(EncodedBody::encode(&(list,))?)
@@ -170,7 +186,7 @@ fn listed(list: Result<Listed, Answer>) -> Result<EncodedBody, MethodError> {
 
 fn answered(answer: Answer) -> Result<EncodedBody, MethodError> {
     match answer {
-        Answer::Chosen(choice, filter) => Ok(EncodedBody::encode(&("chosen", chosen(choice, filter)))?),
+        Answer::Chosen(choice, filter, access) => Ok(EncodedBody::encode(&("chosen", chosen(choice, filter, access)))?),
         Answer::Canceled => Ok(EncodedBody::encode(&("canceled", VarDict::new()))?),
         refused => Err(error(&refused)),
     }
@@ -188,7 +204,7 @@ fn refusal(name: &str, message: &str) -> MethodError {
     MethodError::custom(format!("{INTERFACE}.Error.{name}"), message)
 }
 
-fn chosen(choice: Choice, filter: Option<u32>) -> VarDict {
+fn chosen(choice: Choice, filter: Option<u32>, access: Option<Access>) -> VarDict {
     let items = choice.items.into_iter().map(|item| {
         // One folder for all of them: the first.
         Value::Struct(vec![Value::U32(0), Value::Bytes(item.name), Value::U32(item.there as u32), Value::U64(item.device), Value::U64(item.inode)])
@@ -199,6 +215,9 @@ fn chosen(choice: Choice, filter: Option<u32>) -> VarDict {
     ]);
     if let Some(filter) = filter {
         answer.insert("filter".into(), Value::U32(filter));
+    }
+    if let Some(access) = access {
+        answer.insert("access".into(), Value::Str(access.word().into()));
     }
     answer
 }
@@ -229,4 +248,30 @@ fn filter(value: Value) -> Option<(String, Vec<(u32, String)>)> {
         Some((what, text))
     };
     Some((name, entries.into_iter().map(entry).collect::<Option<_>>()?))
+}
+
+#[cfg(test)]
+mod sender_tests {
+    use std::io::{BufRead, BufReader};
+    use std::process::{Command, Stdio};
+
+    use super::*;
+
+    #[test]
+    fn the_portal_service_s_owner_is_the_bus_s_word_alone() {
+        let mut daemon = Command::new("dbus-daemon").args(["--session", "--nofork", "--print-address"]).stdout(Stdio::piped()).spawn().unwrap();
+        let mut address = String::new();
+        BufReader::new(daemon.stdout.take().unwrap()).read_line(&mut address).unwrap();
+        let connect = || Connection::connect_address(address.trim(), SETUP_WITHIN).unwrap();
+        let (app, other) = (connect(), connect());
+        let service = Service::follow(&app, FILES, &Sandbox::None).unwrap();
+        other.emit_signal(app.unique_name(), BUS_PATH, BUS, "NameOwnerChanged", &(SERVICE, "", ":1.99")).unwrap();
+        other.name_has_owner(SERVICE, SETUP_WITHIN).unwrap();
+        app.name_has_owner(SERVICE, SETUP_WITHIN).unwrap();
+        service.read(&app);
+        let taken = service.is(":1.99");
+        daemon.kill().ok();
+        daemon.wait().ok();
+        assert!(!taken);
+    }
 }

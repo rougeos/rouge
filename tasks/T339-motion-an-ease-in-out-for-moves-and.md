@@ -2,10 +2,10 @@
 id: T339
 title: Motion: an ease-in-out for moves and sizes (the resolver turns every curve into a spring)
 status: queued
-owner: unassigned
+owner: kit-coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T04:58Z
+updated: 2026-12-28T02:39Z
 ---
 
 ## Goal
@@ -25,3 +25,4 @@ The round uses a curve with a hair of overshoot as a stand-in, so that the owner
 ## Log
 
 - 2026-12-22T04:58Z assigned: unassigned
+- 2026-12-28T02:39Z assigned: kit-coordinator

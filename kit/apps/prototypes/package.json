@@ -9,12 +9,15 @@
     "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
-    "@rouge-kit/commands": "*",
     "@rouge-kit/canvas": "*",
+    "@rouge-kit/commands": "*",
     "@rouge-kit/components": "*",
     "@rouge-kit/icons": "*",
     "@rouge-kit/live-query": "*",
+    "@rouge-kit/lock-look": "*",
     "@rouge-kit/react": "*",
+    "@rouge-kit/shell-controls": "*",
+    "@rouge-kit/shell-notices": "*",
     "@rouge-kit/style": "*"
   }
 }

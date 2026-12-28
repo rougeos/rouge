@@ -5,8 +5,25 @@ Files (`com.rougeos.Files`) ships directly in the OS image with Kit
 The [development play set](../../os/elements/kit/play.bst) uses the
 [Files element](../../os/elements/apps/files.bst) on the development
 and test images. Select **Files** on the development strip to browse
-Home (`~/user`). This read-only version opens folders and filters the
-current listing by name. It cannot open documents or modify files.
+Home (`~/user`). Open folders, filter the listing by name, create a
+folder or rename a file or folder.
+
+Use **New Window** (Command+N, or Ctrl+N if Control is your shortcut key)
+to open the current folder again. The new window starts with nothing
+selected, an empty search field and no history. The original window
+keeps its selection, search and history. On a PC keyboard the logo key
+serves as Command.
+
+In Home, use **New Folder** (Command+Shift+N or Ctrl+Shift+N) to create
+a folder in the current location. Select a single item and press Return
+to rename it in the list. Return accepts the name and Escape cancels.
+Neither action replaces an existing item.
+
+The field starts with the name shown in the list. If `Lake.jpg` appears
+as `Lake`, entering `Shore` keeps the original extension. Entering
+`Shore.png` offers `Shore.png` and `Shore.png.jpg`. When `Map.jpg` and
+`Map.pdf` share a folder, both extensions stay visible even if a search
+hides one of the files. Rename selects just `Map`.
 
 ## Offline build
 
@@ -23,17 +40,23 @@ From that root, with `DESTDIR` set to the staging root, run this offline.
   cd apps/files
   node ../../kit/packages/cli/node/cli.mjs build --entry src/main.tsx --out dist/app.mjs --css src/app.css
   app=${DESTDIR:?}/usr/lib/rouge/apps/files
-  install -Dm644 package.json "$app/package.json"
-  install -Dm644 dist/app.mjs "$app/dist/app.mjs"
+  install -d "$app/dist/app.locales"
+  install -m 644 package.json "$app/package.json"
+  install -m 644 dist/app.mjs "$app/dist/app.mjs"
+  install -m 644 dist/app.locales/*.json "$app/dist/app.locales/"
   node -p 'require("./package.json").kit.id' > "$app/app-id"
 )
 ```
 
-The launcher reads `app-id` to provision this app’s own folders. These
-three files are the complete app directory. Files adds no external
-npm or Cargo packages. The bundle uses the workspace’s React, React
-Reconciler and Scheduler. Kit supplies their licenses, the shared fonts
-and the runtime. Keep [the Lucide and Feather notices](../../kit/packages/icons/LICENSE-lucide)
+The launcher reads `app-id` to provision this app’s own folders. Keep
+`app.locales` beside `app.mjs` so Kit can find the combined Files and Kit
+catalogs. Set `KIT_LANG=de` or `KIT_LANG=ko` to try the German or Korean
+draft. Files uses English by default.
+
+Files adds no external npm or Cargo packages. The bundle uses the
+workspace’s React, React Reconciler and Scheduler. Kit supplies their
+licenses, the shared fonts and the runtime. Keep
+[the Lucide and Feather notices](../../kit/packages/icons/LICENSE-lucide)
 for bundled Kit icons at `/usr/share/licenses/rouge-kit/lucide/LICENSE`
 even when the play set is absent. Files is MIT-licensed and carries no
 other data files.
@@ -51,10 +74,26 @@ The desktop entry, user unit and manual start all read those defaults.
 
 - Read and watch directory listings under `$HOME/user`, including hidden
   entries. Linux uses inotify and `/proc/self/fd` to enumerate opened
-  directories without following links. Files does not read file contents.
+  directories without following links. For image thumbnails, Files opens
+  regular files from the listing and passes their handles to the
+  [picture helper](../../os/docs/picture-helper.md) through Kit.
+  JPEG, PNG, AVIF and SVG use the 16 point icon slot in List. The rows
+  appear before decoding. Two background slots serve all listings.
+  If the helper cannot read an image, the file icon stays in place.
+  With a private folder from `appFolders().cache`, Files can reuse
+  thumbnails in `thumbnails.sqlite`. One file per account grows on demand
+  up to 100,000,000 bytes including indexes. The least recently used
+  pictures go first. All requested pixel sizes share the limit.
+  Only Home reuses entries across openings. Each other root needs a fresh
+  folder cache on every opening. Before displaying a hit Files rechecks
+  the open file and the current directory entry. If the cache folder is
+  unavailable, Files keeps thumbnails in memory alone.
 - The launcher must provide a private data folder (0700) for this app ID.
-  Files reads and writes `windows.sqlite` and its WAL and shared-memory
-  sidecars in Kit’s `appFolders().data`. The installed database stays in
+  Files opens `windows.sqlite` through Kit’s `LiveDb` in `appFolders().data`.
+  Kit manages the write-ahead log and its index. Keep all access to
+  `windows.sqlite` on that interface. Opening and closing the file
+  separately, even for a checksum, can release SQLite’s process locks.
+  The installed database stays in
   `$HOME/apps/com.rougeos.Files/data`. Trial and development IDs each
   need their own folder. Files stops at startup if it has none.
   From a checkout, use `kit-react dev` for automatic provisioning under
@@ -66,26 +105,50 @@ The desktop entry, user unit and manual start all read those defaults.
   without a window opens Home.
 - Files declares `inode/directory`. For example, ask it to show a folder
   with `/usr/bin/kit-react start --app /usr/lib/rouge/apps/files --open "$HOME/user/Work"`.
-  It opens one readable folder in Home, reusing the window if visible.
+  It opens one readable folder in Home. When several windows are open,
+  the request stays with the one focused when it arrived, even if focus
+  moves while Files reads the folder. Closing that window cancels the request.
   A request for the current folder preserves the selection.
   With `opensWithin` set to `home`, Kit refuses a folder outside Home or
   a link that leads outside before raising or opening a window. The caller
   gets `com.rougeos.Launch.NotInHome` without a path. Kit also refuses
   regular files before delivery. Files still checks the location and
   readability itself and declines multiple paths, links and `..` steps.
-- Closing a browser retires its key and leaves the folder cache running.
+- Closing a browser retires its key. The other windows, shared folder
+  cache and transfers continue running.
   Quitting or ending the session keeps the saved rows for open browsers.
 
 ## Restoring a window
 
-The window store keeps a row per window key in `windows.sqlite`. The
-browser saves the folder, sort direction, exact selected keys and the
-size at the end of a resize. Only a launch with a saved key restores that
-window. Ordinary activation with no window starts fresh. Files can identify
-the window on its first frame, but the desktop still has to return the
-key on a later launch (T423, T426).
+Every new browser gets a fresh `window_key` in `windows.sqlite`. The
+row holds the folder, sort direction, exact selected keys, view, sidebar
+state and window size. A new browser copies the last focused browser’s
+view and preferred sidebar width. The first defaults are List and 200
+points. Restoring a saved browser instead keeps its own choices. Opening
+a row in the background does not count as focus.
 
-A saved name can only become a highlight after checking the identity of
+The store supports all three view names. Each browser currently draws List.
+
+When a window closes explicitly, Files records its desktop placement ID
+and deletes its row in one transaction. The first new window may reuse
+that ID if no open or saved window holds it. The desktop can then place
+the new window where the old one was. Activation still opens Home and
+an Open request still shows the requested folder. Callbacks from the old
+window have only its retired key.
+
+Files supplies the placement ID on the first frame. After a restart the
+desktop offers IDs from front to back. Files matches them to saved keys,
+skips unknown, repeated and already open placements, and creates the
+matching windows together. Each folder loads independently. A late offer
+can add windows without replacing a folder someone just opened
+(T426, T1684, T1709).
+
+During a visit, a refresh or a trip Back or Forward keeps a highlight
+when the exact name and kind still match. A save that replaces a regular
+file with another can keep the highlight. Actions must check the item
+again before using it.
+
+After a restart, restoring a highlight requires checking the identity of
 its parent and the entry in that folder. An unavailable folder retains its
 saved state. An unavailable entry or a replacement stays unselected.
 Linux startup uses Kit’s `identifyEntries` to capture and compare opaque
@@ -94,20 +157,45 @@ or the app quits before capture finishes, the folder and sort order can
 still return without a highlight.
 
 The [window store](src/windowState.ts) upgrades older databases to
-version 4 in one transaction.
+version 7 in one transaction.
 
 | Version | What happens to an existing window |
 | --- | --- |
 | 2 | Its keys survive. Until Files has evidence of the original selection, no saved name is highlighted. |
 | 3 | The sidebar starts visible with a saved width of 200 points. |
 | 4 | The window uses the manifest size until a resize is saved for its key. |
+| 5 | The transfer queue gains a separate table for requests, claims, progress and results. Existing windows keep their state. |
+| 6 | Existing rows continue to use their window key as the placement ID. A new row may inherit the last closed placement. |
+| 7 | Existing rows keep their sidebar widths and start in List. Focus identifies the browser whose choices a new window inherits. Closing it retains just those choices. |
 
 An already open v1 connection can still update a row. A trigger clears
 an old selection proof or pending capture if the folder or ordered keys
 change, even if the old values later return. Sorting alone preserves it.
 A positional v1 insert fails after upgrade. New inserts name their columns.
-The store refuses a newer schema on open and checks for version 4 inside
-each write transaction.
+The store refuses a newer schema on open. Window and transfer writes
+[check the schema version](src/writeFilesDb.ts) under the write lock
+before changing any rows.
+
+## Show in Files
+
+Kit’s [Show in Files request](../../kit/docs/proposals/show-in-files.md)
+carries the exact names and the identities measured for both the folder
+and the entry. Files checks them against the current listing before
+changing the browser. If either item changed, the request leaves the
+current search and selection alone.
+
+A match clears the filter and reveals the selected row. Files answers
+`shown` only after Kit reports a frame for that window and Files
+confirms the same visit and listing. Back returns to the previous
+search. The installed Settings action needs its own check (T802).
+
+## Transfer status
+
+The transfer queue shares the window database. A reader sees progress
+and results only after the write commits. A request left by another
+session can still be in progress. Files retains both locations but
+does not start the work again, report a live speed or offer controls
+for that request. The transfer window design is separate (T797).
 
 ## Session activation
 
@@ -151,9 +239,21 @@ unchanged can go undetected. The listing check alone cannot pin a file
 or reserve a destination.
 
 The [request adapter](src/fileRequests.ts) passes the exact folder and
-entry bytes and their identities to Kit’s `pinChoice`. Connect each
-dialog’s `presented` callback to its own visible window and call the
-adapter’s `confirm` directly from the user action. Kit checks whether
-that action can confirm the choice. Only the winning pinned choice goes
-back to Kit. The shipped browser does not yet present these dialogs or
-serve desktop requests.
+entry bytes and their identities to Kit’s `pinChoice`. When given a
+request server and an identity reader, [startFiles](src/startFiles.tsx)
+registers before the first render. Each [chooser](src/fileDialog.tsx)
+has its own non-restoring window. Simple Save and Browse share that
+window. Its first visible frame signals `presented`. Kit checks the
+input that confirms a choice. Cancel stays available immediately. Only
+the winning pinned choice goes back to Kit.
+
+The injected server supports single and multiple file Open, single Save
+and filters. Folder requests, multiple Save and explicit access choices
+are refused. The Linux entry point leaves registration off until Files
+can display the caller’s access choice and return the person’s answer.
+Without that support Kit can omit the prompt and use the requested
+default.
+
+From the repository root, run `node --test apps/files/test/fileDialog.test.mjs`
+to exercise the windows and their input handlers with a recording host,
+real directories and injected identity and pin results.

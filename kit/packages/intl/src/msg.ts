@@ -4,7 +4,8 @@
 // the text with the elements around their words.
 import { cloneElement, type ReactElement, type ReactNode } from "react";
 import { formatMessage, parseMessage, type FormattedPart, type Message } from "./messageFormat.ts";
-import { currentLanguage, ENGLISH, PSEUDO_CLOSE, PSEUDO_OPEN, pseudoMessage, pseudoPadding } from "./language.ts";
+import { translationOf } from "./catalog.ts";
+import { currentChoice, ENGLISH, PSEUDO_CLOSE, PSEUDO_OPEN, pseudoMessage, pseudoPadding } from "./language.ts";
 
 //
 // Constants.
@@ -44,8 +45,10 @@ export class Msg {
       m = parseMessage(this.message);
       parsed.set(this.message, m);
     }
-    if (currentLanguage() !== "pseudo-long") {
-      return formatMessage(m, this.values, ENGLISH);
+    const { language, rules, catalog } = currentChoice();
+    if (language !== "pseudo-long") {
+      const translation = catalog && this.id !== undefined ? translationOf(catalog, this.id, m, this.message) : undefined;
+      return translation ? formatMessage(translation, this.values, rules) : formatMessage(m, this.values, ENGLISH);
     }
     let p = pseudo.get(this.message);
     if (!p) {

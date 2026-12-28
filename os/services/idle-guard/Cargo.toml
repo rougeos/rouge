@@ -1,0 +1,32 @@
+[package]
+name = "rouge-idle-guard"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "When an idle computer may sleep: the sleep's order, the compositor's file and the times (os/services/idle-guard)"
+publish = false
+
+# A workspace and lock file of its own.
+[workspace]
+
+[[bin]]
+name = "rouge-idle-guard"
+path = "src/main.rs"
+
+[dependencies]
+futures-lite = "2"
+libc = "0.2"
+rouge-peer = { path = "../../peer" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", default-features = false, features = ["macros", "net", "rt", "signal", "sync", "time"] }
+# Always tokio, never default async-io (avoids 2 wakeups/s timer thread).
+zbus = { version = "5", default-features = false, features = ["tokio"] }
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+debug = false
+panic = "abort"

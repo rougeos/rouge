@@ -6,6 +6,7 @@
 # With the restart 10 s after a panic (kargs.d/70-rouge-panic.toml), what
 # the product does after a kernel stop (D157). In the product image and so
 # in the TEST image; listed by rouge/system.bst.
+# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:

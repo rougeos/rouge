@@ -1,0 +1,22 @@
+// What the user rouge-setup, the setup screens, may do beyond nothing (task
+// T1757). It is given here, by the base, so that the service cannot widen it.
+//
+// Keep the person's language, keyboard, time zone and computer name, through
+// systemd's own services, from the session on the screen. Everything else is
+// refused, whatever a later rule says.
+//
+// Only while the computer has no account: nothing runs as rouge-setup after
+// that. The first start's setup is started only on a new computer and is
+// stopped, its session with it, when the account is there; the stick's screens
+// start only on the installer's stick.
+//
+// set-keyboard is also the console's keymap: polkit has one action for both.
+// set-static-hostname is also the pretty name, and systemd's policy gives the
+// running name and the machine's information with it.
+polkit.addRule(function(action, subject) {
+    if (subject.user != "rouge-setup") return polkit.Result.NOT_HANDLED;
+    if (subject.local && subject.active &&
+        /^org\.freedesktop\.(locale1\.set-(locale|keyboard)|timedate1\.set-timezone|hostname1\.set-static-hostname)$/.test(action.id))
+        return polkit.Result.YES;
+    return polkit.Result.NO;
+});

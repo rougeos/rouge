@@ -1,0 +1,283 @@
+{
+  "language": "it",
+  "messages": {
+    "-6Au6Kbx": {
+      "source": {
+        "match": [
+          "seconds"
+        ],
+        "one": "Too many attempts. Try again in {$seconds} second.",
+        "other": "Too many attempts. Try again in {$seconds} seconds."
+      },
+      "where": [
+        "src/lockPassword.tsx:20"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "seconds"
+        ],
+        "one": "Troppi tentativi. Riprova tra {$seconds} secondo.",
+        "many": "Troppi tentativi. Riprova tra {$seconds} secondi.",
+        "other": "Troppi tentativi. Riprova tra {$seconds} secondi."
+      }
+    },
+    "9QNotOW2": {
+      "source": {
+        "match": [
+          "minutes"
+        ],
+        "one": "Too many attempts. Try again in {$minutes} minute.",
+        "other": "Too many attempts. Try again in {$minutes} minutes."
+      },
+      "where": [
+        "src/lockPassword.tsx:26"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "minutes"
+        ],
+        "one": "Troppi tentativi. Riprova tra {$minutes} minuto.",
+        "many": "Troppi tentativi. Riprova tra {$minutes} minuti.",
+        "other": "Troppi tentativi. Riprova tra {$minutes} minuti."
+      }
+    },
+    "ErvOwUyd": {
+      "source": {
+        "match": [
+          "hours"
+        ],
+        "one": "Too many attempts. Try again in {$hours} hour.",
+        "other": "Too many attempts. Try again in {$hours} hours."
+      },
+      "where": [
+        "src/lockPassword.tsx:29"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "hours"
+        ],
+        "one": "Troppi tentativi. Riprova tra {$hours} ora.",
+        "many": "Troppi tentativi. Riprova tra {$hours} ore.",
+        "other": "Troppi tentativi. Riprova tra {$hours} ore."
+      }
+    },
+    "vSLm1qpQ": {
+      "source": {
+        "match": [
+          "hours",
+          "minutes"
+        ],
+        "one one": "Too many attempts. Try again in {$hours} hour {$minutes} minute.",
+        "one other": "Too many attempts. Try again in {$hours} hour {$minutes} minutes.",
+        "other one": "Too many attempts. Try again in {$hours} hours {$minutes} minute.",
+        "other other": "Too many attempts. Try again in {$hours} hours {$minutes} minutes."
+      },
+      "where": [
+        "src/lockPassword.tsx:30"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "hours",
+          "minutes"
+        ],
+        "one one": "Troppi tentativi. Riprova tra {$hours} ora e {$minutes} minuto.",
+        "one many": "Troppi tentativi. Riprova tra {$hours} ora e {$minutes} minuti.",
+        "one other": "Troppi tentativi. Riprova tra {$hours} ora e {$minutes} minuti.",
+        "many one": "Troppi tentativi. Riprova tra {$hours} ore e {$minutes} minuto.",
+        "many many": "Troppi tentativi. Riprova tra {$hours} ore e {$minutes} minuti.",
+        "many other": "Troppi tentativi. Riprova tra {$hours} ore e {$minutes} minuti.",
+        "other one": "Troppi tentativi. Riprova tra {$hours} ore e {$minutes} minuto.",
+        "other many": "Troppi tentativi. Riprova tra {$hours} ore e {$minutes} minuti.",
+        "other other": "Troppi tentativi. Riprova tra {$hours} ore e {$minutes} minuti."
+      }
+    },
+    "J-8Selsv": {
+      "source": "Still checking. This takes longer than usual.",
+      "where": [
+        "src/lockPassword.tsx:67"
+      ],
+      "state": "draft",
+      "translation": "Verifica ancora in corso, più lunga del solito."
+    },
+    "RLe7VkF6": {
+      "source": "Checking…",
+      "where": [
+        "src/lockPassword.tsx:67"
+      ],
+      "state": "draft",
+      "translation": "Verifica in corso…"
+    },
+    "ZT0hPz5Y": {
+      "source": "The password cannot be checked now.",
+      "where": [
+        "src/lockPassword.tsx:68"
+      ],
+      "state": "draft",
+      "translation": "Ora non è possibile verificare la password."
+    },
+    "WuBkjp8i": {
+      "source": "Caps Lock is on",
+      "where": [
+        "src/lockPassword.tsx:69"
+      ],
+      "state": "draft",
+      "translation": "Blocco maiuscole è attivo"
+    },
+    "cJRvVHHV": {
+      "source": "Incorrect password. Try again.",
+      "where": [
+        "src/lockPassword.tsx:71"
+      ],
+      "state": "draft",
+      "translation": "Password errata. Riprova."
+    },
+    "ja7jOIL2": {
+      "source": "Still checking. Try again in a moment.",
+      "where": [
+        "src/lockPassword.tsx:72"
+      ],
+      "state": "draft",
+      "translation": "Verifica ancora in corso. Riprova tra poco."
+    },
+    "q2v4sGiH": {
+      "source": "Signed in",
+      "where": [
+        "src/lockPassword.tsx:82"
+      ],
+      "state": "draft",
+      "translation": "Accesso effettuato"
+    },
+    "NKoWUdA0": {
+      "source": "Password for {$name}",
+      "where": [
+        "src/lockPassword.tsx:84"
+      ],
+      "state": "draft",
+      "translation": "Password di {$name}"
+    },
+    "8ZsakTZc": {
+      "source": "Password",
+      "where": [
+        "src/lockPassword.tsx:85"
+      ],
+      "state": "draft",
+      "translation": "Password"
+    },
+    "n1ekoWaL": {
+      "source": "Sign In",
+      "where": [
+        "src/lockPassword.tsx:86"
+      ],
+      "state": "draft",
+      "translation": "Accedi"
+    },
+    "TVjQaWt2": {
+      "source": "Lock Screen",
+      "where": [
+        "src/lockScreen.tsx:59"
+      ],
+      "state": "draft",
+      "translation": "Schermata di blocco"
+    },
+    "YQsxQBYC": {
+      "source": "{$time}, {$date}",
+      "where": [
+        "src/lockScreen.tsx:65"
+      ],
+      "state": "draft",
+      "translation": "{$time}, {$date}"
+    },
+    "7rM91dac": {
+      "source": "Battery {$level}%, charging",
+      "where": [
+        "src/lockStatus.tsx:17"
+      ],
+      "state": "draft",
+      "translation": "Batteria {$level}%, in carica"
+    },
+    "3p1k0obZ": {
+      "source": "Battery {$level}%",
+      "where": [
+        "src/lockStatus.tsx:18"
+      ],
+      "state": "draft",
+      "translation": "Batteria {$level}%"
+    },
+    "P9EkMFNh": {
+      "source": "Battery {$level}%, on power",
+      "where": [
+        "src/lockStatus.tsx:19"
+      ],
+      "state": "draft",
+      "translation": "Batteria {$level}%, collegata"
+    },
+    "h98u9N0x": {
+      "source": "{$level}%",
+      "where": [
+        "src/lockStatus.tsx:21"
+      ],
+      "state": "draft",
+      "translation": "{$level}%"
+    },
+    "xrb3FG7l": {
+      "source": "Ethernet: Connected",
+      "where": [
+        "src/lockStatus.tsx:25"
+      ],
+      "state": "draft",
+      "translation": "Ethernet: connesso"
+    },
+    "eTvNmg3k": {
+      "source": "Wi-Fi: Connected",
+      "where": [
+        "src/lockStatus.tsx:26"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi: connesso"
+    },
+    "eGHsyvTn": {
+      "source": "Wi-Fi: Off",
+      "where": [
+        "src/lockStatus.tsx:27"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi: disattivato"
+    },
+    "kzelo34L": {
+      "source": "Wi-Fi: Not Connected",
+      "where": [
+        "src/lockStatus.tsx:28"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi: non connesso"
+    },
+    "DmwYzpAN": {
+      "source": "Keyboard Layout: {$layout}",
+      "where": [
+        "src/lockStatus.tsx:55"
+      ],
+      "state": "draft",
+      "translation": "Layout di tastiera: {$layout}"
+    },
+    "D-NlUCFN": {
+      "source": "System",
+      "where": [
+        "src/lockStatus.tsx:58"
+      ],
+      "state": "draft",
+      "translation": "Sistema"
+    },
+    "hgZ03s3V": {
+      "source": "{$weekday}, {$day}",
+      "where": [
+        "src/lockTimeAt.ts:27"
+      ],
+      "state": "draft",
+      "translation": "{$weekday} {$day}"
+    }
+  }
+}

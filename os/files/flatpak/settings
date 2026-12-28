@@ -1,0 +1,24 @@
+# What an app gets written in its settings at its first install (D446), for
+# rouge-apps (os/services/apps/src/settings.rs). One line each:
+#   <app id> <card: any | nvidia> <file under config/> <unless that file is there, or -> <line>
+# Only a file that is not there is written. An app's update can drop a setting
+# without a word, so each line is looked at when its app moves.
+
+# Video is decoded on the graphics card where that is safe.
+io.mpv.Mpv any mpv/mpv.conf - hwdec=auto-safe
+
+# The store's browsers, on Nvidia cards: video on the card, AV1 left to the
+# processor. An AV1 film beside one of another format can end the browser's
+# graphics process on these cards; with AV1 left to the processor it did not
+# happen in any try. The AV1 line and the comment above it can go once a newer
+# browser and driver play them together. A line that begins with # after the
+# four fields is written into the person's file too.
+org.chromium.Chromium nvidia chromium-flags.conf - features+=VaapiOnNvidiaGPUs
+org.chromium.Chromium nvidia chromium-flags.conf - # AV1 stays on the processor: beside other films it can end the browser's graphics process on Nvidia cards.
+org.chromium.Chromium nvidia chromium-flags.conf - --disable_accelerated_av1_decode
+com.google.Chrome nvidia chrome-flags.conf - features+=VaapiOnNvidiaGPUs
+com.google.Chrome nvidia chrome-flags.conf - # AV1 stays on the processor: beside other films it can end the browser's graphics process on Nvidia cards.
+com.google.Chrome nvidia chrome-flags.conf - --disable_accelerated_av1_decode
+com.brave.Browser nvidia brave-flags.conf chrome-flags.conf features+=VaapiOnNvidiaGPUs
+com.brave.Browser nvidia brave-flags.conf chrome-flags.conf # AV1 stays on the processor: beside other films it can end the browser's graphics process on Nvidia cards.
+com.brave.Browser nvidia brave-flags.conf chrome-flags.conf --disable_accelerated_av1_decode

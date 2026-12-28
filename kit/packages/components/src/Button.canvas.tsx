@@ -151,7 +151,7 @@ const SetRows = tiwi.view`
 
 const JNote = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
   whitespace-normal
   w-[1100px]
 `;

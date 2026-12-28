@@ -1,11 +1,11 @@
 ---
 id: T1186
 title: Support /sys/class/platform-profile in power-profiles-daemon for Apple Silicon (apple-clpc)
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-26T11:51Z
+updated: 2026-12-26T21:42Z
 ---
 
 ## Goal
@@ -44,9 +44,9 @@ Lean: 1
 
 ## Done when
 
-- [ ] rouge/power-modes.bst includes upstream /sys/class/platform-profile class support (post-0.30 main commit or vendored patch)
-- [ ] power-profiles-daemon.service ConditionPathExistsGlob and ReadWritePaths cover /sys/class/platform-profile without widening /sys access unnecessarily
-- [ ] G15 tests /sys/class/platform-profile and bare-metal M1 exposes power-saver and balanced via org.freedesktop.UPower.PowerProfiles
+- [x] rouge/power-modes.bst includes upstream /sys/class/platform-profile class support (post-0.30 main commit or vendored patch)
+- [x] power-profiles-daemon.service ConditionPathExistsGlob and ReadWritePaths cover /sys/class/platform-profile without widening /sys access unnecessarily
+- [x] G15 tests /sys/class/platform-profile and bare-metal M1 exposes power-saver and balanced via org.freedesktop.UPower.PowerProfiles
 
 ## Log
 
@@ -93,3 +93,15 @@ Lean: 1
   - It keeps the public name and interface, so that what other programs ask goes on working.
   - Clean room: written from the kernel's public documentation, the interface's public description and our own measurements, by somebody who has not read that program.
   - Until it is ready, the program of today stays in the image.
+- 2026-12-26T13:31Z blocked: Waits for T1620, our own service for the power modes, which replaces the program this task was about. It closes when that one is in the image and works on the laptop.
+- 2026-12-26T20:41Z blocked: T1620, our own service for the power modes, is on main. This closes with the look on the laptop.
+- 2026-12-26T21:42Z checked: rouge/power-modes.bst includes upstream /sys/class/platform-profile class support (post-0.30 main commit or vendored patch)
+- 2026-12-26T21:42Z checked: power-profiles-daemon.service ConditionPathExistsGlob and ReadWritePaths cover /sys/class/platform-profile without widening /sys access unnecessarily
+- 2026-12-26T21:42Z checked: G15 tests /sys/class/platform-profile and bare-metal M1 exposes power-saver and balanced via org.freedesktop.UPower.PowerProfiles
+- 2026-12-26T21:42Z done
+
+## Result
+
+The service in question is our own now (T1620, D431), and it speaks to this kind of file from the start: no patch to the older program was needed.
+
+On an M1 laptop with main's image it offers power saver and balanced, and each choice arrives and goes back. A test on made-up files holds it (G15).

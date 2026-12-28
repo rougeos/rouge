@@ -68,8 +68,11 @@ const BUTTON_SIDE: i32 = 14;
 const BUTTON_X: i32 = 8;
 const BUTTON_STEP: i32 = 20;
 const BUTTON_Y: i32 = (BAR - BUTTON_SIDE) / 2;
-/// The title is centered between this much of the bar on each side.
+/// Where the title's room starts (after the buttons) and how much it keeps
+/// free at the bar's end. The painter centers the title in the bar within it,
+/// and gives the end side up first when it does not fit so (titlePiece.tsx).
 const TITLE_INSET: i32 = 72;
+const TITLE_END: i32 = 12;
 /// The most a title piece may be, in pixels (its kind's bound).
 const TITLE_MAX_PX: f64 = 2048.0;
 /// Two presses on a bar within this time are a double press, unless the pointer
@@ -255,16 +258,35 @@ impl smithay::wayland::shell::kde::decoration::KdeDecorationHandler for Comp {
     }
 }
 
+/// After a commit that hid a window: the library has put its role back to its start, with the mode
+/// that its client was given. The client's own word stands until it says another.
+pub fn asked_still(w: &Window) {
+    if w.user_data().get::<RefCell<WinData>>().is_some_and(|d| d.borrow().wants_frame)
+        && let Some(tl) = w.toplevel()
+    {
+        tl.with_pending_state(|s| s.decoration_mode = Some(Mode::ServerSide));
+    }
+}
+
 type KdeDecoration = smithay::reexports::wayland_protocols_misc::server_decoration::server::org_kde_kwin_server_decoration::OrgKdeKwinServerDecoration;
 type KdeMode = smithay::reexports::wayland_protocols_misc::server_decoration::server::org_kde_kwin_server_decoration::Mode;
 
 impl Comp {
+    /// Its client says whether it wants a server frame, through either protocol: what it said last
+    /// counts.
+    pub fn frame_wanted(&self, surface: &WlSurface, is_wanted: bool) {
+        if let Some(d) = self.window_for_surface(surface).as_ref().and_then(|w| w.user_data().get::<RefCell<WinData>>()) {
+            d.borrow_mut().wants_frame = is_wanted;
+        }
+    }
+
     fn kde_set(&mut self, surface: &WlSurface, server: bool) {
         with_states(surface, |s| {
             s.data_map.insert_if_missing(|| KdeWish(std::cell::Cell::new(false)));
             s.data_map.get::<KdeWish>().unwrap().0.set(server);
         });
         let Some(tl) = self.window_for_surface(surface).and_then(|w| w.toplevel().cloned()) else { return };
+        self.frame_wanted(surface, server);
         let mode = if server { Mode::ServerSide } else { Mode::ClientSide };
         if tl.with_pending_state(|s| s.decoration_mode) == Some(mode) {
             return;
@@ -366,14 +388,20 @@ impl Comp {
     /// A window that a modal dialog holds (dialogs.rs) is hit as one whose app
     /// does not answer: its content and popups are no client's, and its frame
     /// comes before them. Its drag region stays the compositor's, as a bar is.
+    ///
+    /// No window is hit beside the desktop's area (edge.rs), nor while the
+    /// screen's desktops move (row.rs).
     pub fn window_hit(&self, pos: Point<f64, Logical>) -> WinHit {
+        if self.edge_strip().is_some_and(|s| s.contains(pos)) || self.screens[self.screen_at(pos)].row.is_moving() {
+            return WinHit::Nothing;
+        }
         self.window_hit_among(pos, |w, loc, g| self.is_near(w, loc, g, pos))
     }
 
     /// The same, asking only the windows `is_asked` lets through (given its
     /// place and its geometry's origin).
     fn window_hit_among(&self, pos: Point<f64, Logical>, is_asked: impl Fn(&Window, Point<i32, Logical>, Point<i32, Logical>) -> bool) -> WinHit {
-        for w in self.space.elements().rev() {
+        for w in self.windows_in_sight().rev() {
             let Some(loc) = self.space.element_location(w) else { continue };
             // Where the client's surface is: the true geometry origin, in
             // f64 (the clamp in shape::geometry is for our own sums only).
@@ -551,7 +579,7 @@ impl Comp {
         let Some(held) = self.bar_held.filter(|h| h.button == button) else { return false };
         self.bar_held = None;
         self.schedule_redraw();
-        let Some(w) = self.space.elements().find(|w| win_id(w) == held.window).cloned() else { return true };
+        let Some(w) = self.windows_in_sight().find(|w| win_id(w) == held.window).cloned() else { return true };
         if self.frame_part(&w, pos) != Some(Part::Button(held.part)) {
             return true;
         }
@@ -568,6 +596,7 @@ impl Comp {
             }
             CLOSE => {
                 self.ping_window(&w);
+                self.closed_by_person(&w);
                 tl.send_close();
             }
             ZOOM => self.mode_zoom(&w),
@@ -670,9 +699,11 @@ impl Comp {
             pieces.push((3 + i as usize, BUTTON, i * 4 + look, (BUTTON_SIDE, BUTTON_SIDE), r, String::new()));
         }
         let title = if deco { Self::title_of(tl) } else { String::new() };
-        let tw = ((bar.size.w - 2 * TITLE_INSET) as f64).min(TITLE_MAX_PX / scale).floor() as i32;
+        let tw = ((bar.size.w - TITLE_INSET - TITLE_END) as f64).min(TITLE_MAX_PX / scale).floor() as i32;
         if !title.is_empty() && tw >= 1 {
-            let r = Rectangle::new((bar.loc.x + (bar.size.w - tw) / 2, bar.loc.y).into(), (tw, BAR).into());
+            // (A bar too wide for the piece keeps the title centered all the same.)
+            let x = (bar.size.w - tw + TITLE_INSET - TITLE_END) / 2;
+            let r = Rectangle::new((bar.loc.x + x, bar.loc.y).into(), (tw, BAR).into());
             pieces.push((6, TITLE, state, (tw, BAR), r, title));
         }
 

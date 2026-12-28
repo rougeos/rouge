@@ -5,7 +5,7 @@ status: done
 owner: Files startup agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T12:24Z
+updated: 2026-12-25T10:44Z
 parent: T117
 ---
 
@@ -35,6 +35,9 @@ Use the existing recordings, the sources at the tested revision and a small loca
 - 2026-12-24T12:22Z checked: Report the earliest available evidence for correct rows, the missing observation and a minimal way to collect it. Keep the existing design, thresholds and image unchanged.
 - 2026-12-24T12:24Z Replayed the records and verified all four archived checksums. All 48 earlier controlled opens had correct list keys at first presentation. The installed trace has no corresponding observation. T1441 asks Kit for a way to join painted rows to a presented frame.
 - 2026-12-24T12:24Z done
+- 2026-12-25T10:44Z For Files' first frame: what this task asked for is on main in d177985c8 (T1441). An app of ours started with `KIT_FIRST_ROWS=FILE` writes which rows each of its first frames showed and when the frame reached the screen.
+  - How to read it: kit/docs/backend.md, "Which frame first showed the rows".
+  - The lines hold the rows' names, so it is for generated folders only.
 
 ## Result
 

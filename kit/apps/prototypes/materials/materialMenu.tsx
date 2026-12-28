@@ -1,6 +1,6 @@
 // The Materials entry's popup menu (T061): a menu open over a picture, drawn as the Menu
 // component draws its popup (menuList.tsx: the material, radius 12, a hairline, shadow-menu,
-// 24 pt rows inset 4 pt, the shortcut in tertiary).
+// 24 pt rows inset 4 pt, the shortcut in secondary).
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { t, Tr, type Text } from "@rouge-kit/intl";
@@ -57,7 +57,7 @@ const GroupLabel = tiwi.text`
   h-6
   ps-3.5
   text-[13px]
-  text-tertiary
+  text-secondary
 `;
 
 const Line = tiwi(Row)`
@@ -89,7 +89,7 @@ const Shortcut = tiwi.text`
   ms-8
   shrink-0
   text-[13px]
-  text-tertiary
+  text-secondary
 `;
 
 const Separator = tiwi.view`

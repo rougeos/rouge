@@ -2,9 +2,9 @@
 
 use std::sync::Arc;
 
-use kit_core::props::Spelling;
+use kit_core::props::{Password, Spelling};
 use kit_core::protocol::{FieldEdit, Kind, Op, decode_batch};
-use kit_core::tree::{Effect, Place, Tree};
+use kit_core::tree::{Effect, PasswordTold, Place, Tree};
 use serde_json::{Map, Value, json};
 
 fn props(v: Value) -> Map<String, Value> {
@@ -173,6 +173,53 @@ fn input_configuration_changes_are_reported() {
     assert!(t.take_effects().is_empty());
     t.apply(Op::Patch { id: 1, changes: props(json!({"multiline": true})), classes: None }).unwrap();
     assert_eq!(t.take_effects(), vec![Effect::InputConfigured(1)]);
+}
+
+// A password field (`password`, D248): secure and of one line whatever else it says, its text never in
+// the tree, and what the interface knows of it told once.
+#[test]
+fn a_password_is_never_in_the_tree() {
+    let mut t = Tree::default();
+    apply(&mut t, r#"[["c",1,"input",{"password":{"key":7},"multiline":true}],["c",2,"input",{"password":{"key":8,"repeats":7}}],["c",3,"input",{}],["c",4,"input",{}]]"#);
+    assert!(t.nodes[&1].props.secure && t.inputs[&1].secure && !t.inputs[&1].multiline);
+    assert_eq!((t.repeated_by(2), t.repeated_by(1), t.repeated_by(3)), (Some(1), None, None));
+    t.take_effects();
+    // No value goes in, and none is told.
+    assert_eq!(t.apply(Op::Value { id: 1, value: "a".into(), ack: 0 }), Ok(false));
+    assert_eq!(t.apply(Op::ClearPassword { id: 1 }), Ok(true));
+    assert_eq!(t.apply(Op::ClearPassword { id: 3 }), Ok(false));
+    assert_eq!(t.take_effects(), vec![Effect::ClearPassword(1)]);
+    let typed = PasswordTold { empty: false, same: false };
+    assert!(t.password_is(1, typed) && !t.password_is(1, typed) && !t.password_is(3, typed));
+    // It keeps its first password, with what was typed: neither another one's from here on nor ordinary.
+    for changes in [json!({"password": {"key": 9, "repeats": 8}}), json!({"password": null, "secure": null, "multiline": true})] {
+        t.apply(Op::Patch { id: 1, changes: props(changes), classes: None }).unwrap();
+        assert_eq!((t.take_effects(), t.take_warnings().len()), (vec![], 1));
+        assert!(t.nodes[&1].props.secure && t.inputs[&1].secure && !t.inputs[&1].multiline);
+        assert_eq!((t.inputs[&1].password, t.inputs[&1].told), (Some(Password { key: 7, repeats: None }), typed));
+    }
+    t.apply(Op::Patch { id: 1, changes: props(json!({"placeholder": "p"})), classes: None }).unwrap();
+    assert!(t.take_effects().is_empty() && t.take_warnings().is_empty());
+    // An ordinary one that is given one later has it from then on, and nothing of what was in it.
+    t.input_edited(3, "a");
+    t.apply(Op::Patch { id: 3, changes: props(json!({"password": {"key": 7}})), classes: None }).unwrap();
+    assert_eq!((t.take_effects(), t.inputs[&3].value.as_str()), (vec![Effect::ClearPassword(3), Effect::InputConfigured(3)], ""));
+    let alike = |t: &Tree, id: u32| {
+        let mut all: Vec<_> = t.alike(id).iter().map(|f| (f.id, f.key)).collect();
+        all.sort();
+        all
+    };
+    // Two with the same password are the app's mistake: the newer one is repeated, and both have to be alike.
+    assert_eq!(t.repeated_by(2), Some(3));
+    assert_eq!([1, 2, 3, 4, 9].map(|id| alike(&t, id)), [vec![(1, 7), (2, 8), (3, 7)], vec![(1, 7), (2, 8), (3, 7)], vec![(1, 7), (2, 8), (3, 7)], vec![], vec![]]);
+    // Two that repeat one: whichever is asked about, it is about all three, and about those left when that one has gone.
+    let mut t = Tree::default();
+    let asked = r#"[["c",1,"input",{"password":{"key":7}}],["c",2,"input",{"password":{"key":8,"repeats":7}}],["c",3,"input",{"password":{"key":9,"repeats":7}}],["c",4,"input",{"password":{"key":10}}]]"#;
+    apply(&mut t, asked);
+    let three = vec![(1, 7), (2, 8), (3, 9)];
+    assert_eq!([1, 2, 3, 4].map(|id| alike(&t, id)), [three.clone(), three.clone(), three, vec![(4, 10)]]);
+    apply(&mut t, r#"[["a",0,1,0],["d",0,1]]"#);
+    assert_eq!([1, 2, 3].map(|id| alike(&t, id)), [vec![], vec![(2, 8), (3, 9)], vec![(2, 8), (3, 9)]]);
 }
 
 // What a field does with spelling (`spelling`: absent is off, `check`, `correct`), and a secure
@@ -584,7 +631,7 @@ fn a_batch_says_which_roots_it_changed_and_where_its_effects_go() {
     assert_eq!(t.take_touched(), vec![3]);
     // What goes is told where it was, and made and gone in one batch is not told of but for what
     // is answered.
-    apply(&mut t, r#"[["d",0,1],["c",6,"input",{}],["d",0,6],["ff",6,9],["fp",6,10]]"#);
+    apply(&mut t, r#"[["d",0,1],["c",6,"input",{}],["d",0,6],["ff",6,9],["fp",6,10],["pi",6,11]]"#);
     assert_eq!(t.take_touched(), vec![1]);
     assert_eq!(
         t.take_effects_by_root(),
@@ -595,6 +642,7 @@ fn a_batch_says_which_roots_it_changed_and_where_its_effects_go() {
             (Place::Program, Effect::Deleted(vec![6])),
             (Place::Program, Effect::FocusFirst(6, 9)),
             (Place::Program, Effect::FocusPlace(6, 10)),
+            (Place::Program, Effect::PresentedIn(6, 11)),
         ]
     );
     // At the top in no root: the first root's.

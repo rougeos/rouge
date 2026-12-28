@@ -8,8 +8,9 @@ import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readd
 import { dirname, join, relative } from "node:path";
 import { build } from "esbuild";
 import { APPS, createApp, KIT, TEMPLATE } from "../node/create.mjs";
-import { DECLARED_FIELDS, readDeclaration } from "../node/declaration.mjs";
-import { checkPackage, licensesOf, packageApp, readFramework } from "../node/package.mjs";
+import { DECLARED_FIELDS, readDeclaration, reasonId } from "../node/declaration.mjs";
+import { extract } from "../node/catalogs.mjs";
+import { checkPackage, licensesOf, packageApp, programProblem, readFramework } from "../node/package.mjs";
 
 mkdirSync(join(KIT, "tests", "run"), { recursive: true });
 const ROOT = mkdtempSync(join(KIT, "tests", "run", "package-"));
@@ -136,14 +137,17 @@ test("a viewer's entry says that it only shows files, under its own id and a tri
 test("texts are escaped as each file writes them, and an app's translations are carried", async () => {
   const dir = app((pkg) => { pkg.kit.name = "Cut & <Paste>"; pkg.kit.summary = "A \\ and an &"; pkg.kit.description = "1 < 2 & 3."; });
   mkdirSync(join(dir, "locales"));
-  writeFileSync(join(dir, "locales", "pt-BR.json"), '{ "aaaaaaaa": "Olá" }');
+  writeFileSync(join(dir, "locales", "pt-BR.json"), '{ "language": "pt-BR", "messages": {} }');
   const out = await packaged(dir);
   assert.match(read(out, "export/share/applications/com.rougeos.Sample.desktop"), /^Name=Cut & <Paste>\nComment=A \\\\ and an &$/m);
   const info = read(out, "export/share/metainfo/com.rougeos.Sample.metainfo.xml");
   assert.match(info, /<name>Cut &amp; &lt;Paste&gt;<\/name>/);
   assert.match(info, /<summary>A \\ and an &amp;<\/summary>/);
   assert.match(info, /<p>1 &lt; 2 &amp; 3\.<\/p>/);
-  assert.equal(read(out, "files/lib/app/locales/pt-BR.json"), '{ "aaaaaaaa": "Olá" }');
+  const compiled = JSON.parse(read(out, "files/lib/app/dist/app.locales/pt-BR.json"));
+  assert.equal(compiled.language, "pt-BR");
+  assert.equal(compiled.isDeclared, false);
+  assert.equal(existsSync(join(out, "files/lib/app/locales")), false, "the source files stay out");
 });
 
 test("a declaration that cannot be packaged is refused, and nothing is written", async () => {
@@ -156,7 +160,21 @@ test("a declaration that cannot be packaged is refused, and nothing is written",
     [(p) => { p.kit.colour = "red"; }, /kit\.colour is not a field of the declaration/],
     [(p) => { p.kit.opensReadonly = true; }, /kit\.opensReadonly is not a field of the declaration/],
     [(p) => { p.kit.opensReadOnly = "true"; }, /kit\.opensReadOnly must be true or false/],
-    [(p) => { p.kit.permissions = ["network"]; }, /no permission can be declared yet/],
+    [(p) => { p.kit.permissions = ["network"]; }, /kit\.permissions must be an object/],
+    [(p) => { p.kit.permissions = { network: { reason: "To sync" } }; }, /kit\.permissions\.network: no permission has this name; the names are microphone, camera, files, notifications, location/],
+    [(p) => { p.kit.permissions = { microphone: "To record" }; }, /kit\.permissions\.microphone must be \{ "reason"/],
+    [(p) => { p.kit.permissions = { microphone: {} }; }, /kit\.permissions\.microphone must be \{ "reason"/],
+    [(p) => { p.kit.permissions = { camera: { reason: "To film", isAlways: true } }; }, /kit\.permissions\.camera has a field other than reason: isAlways/],
+    ...[
+      ["  ", /it is empty/],
+      ["To record\nName=x", /it holds a line break or another control character/],
+      ["To record\u2028", /it holds a line break/],
+      ["To record\ttoo", /control character/],
+      ["To \u202Erecord", /overrides the direction/],
+      ["To \u2067record", /overrides the direction/],
+      ["a".repeat(121), /it is 121 characters, over 120/],
+    ].map(([reason, why]) => [(p) => { p.kit.permissions = { microphone: { reason } }; }, why]),
+    [(p) => { Object.assign(p.kit, { languages: ["en", "ja"], permissions: { files: { reason: "To open them" } } }); }, /kit\.languages: ja has no name in the package's metadata yet/],
     [(p) => { p.kit = { id: p.kit.id, name: "Sample", hasWindow: false }; }, /a piece of the desktop/],
     [(p) => { Object.assign(p.kit, { id: "com.rougeos.Settings", links: ["rouge-settings"] }); }, /kit\.links: a link reaches an app that ships in the image/],
     [(p) => { delete p.kit.name; }, /kit\.name is missing/],
@@ -176,9 +194,9 @@ test("a declaration that cannot be packaged is refused, and nothing is written",
     ...['width="128" height="64"', 'viewBox="0 0 128 64"', 'width="64" height="64" viewBox="0 0 128 64"', 'width="64"', ""].map((size) =>
       [() => {}, /icon\.svg is not square/, (dir) => writeFileSync(join(dir, "icon.svg"), `<svg xmlns="http://www.w3.org/2000/svg" ${size}></svg>`)]),
     [() => {}, /outside the app's folder/, (dir) => { rmSync(join(dir, "icon.svg")); symlinkSync(join(TEMPLATE, "icon.svg"), join(dir, "icon.svg")); }],
-    [() => {}, /locales\/french\.txt: its name/, locale("french.txt", "{}")],
-    [() => {}, /locales\/fr\.json: it is not JSON/, locale("fr.json", "{")],
-    [() => {}, /locales\/fr\.json: it holds no messages/, locale("fr.json", "{}")],
+    [() => {}, /french\.txt: it is not <language>\.json/, locale("french.txt", "{}")],
+    [() => {}, /fr\.json: it is not JSON/, locale("fr.json", "{")],
+    [() => {}, /fr\.json: it has no "messages"/, locale("fr.json", "{}")],
   ];
   for (const [change, why, touch] of refused) {
     const dir = app(change);
@@ -237,6 +255,131 @@ test("a trial build under an id of ours, or one that is no id, is refused, and n
   // Only the namespace itself is ours, not every id that begins with the same letters.
   const out = fresh("out");
   assert.equal(await packageApp({ dir: SAMPLE, out, framework: FRAMEWORK, arch: "x86_64", id: "com.rougeostrial.Sample" }), "com.rougeostrial.Sample");
+});
+
+/** The head of a program as a linker writes it: enough for what is read of one. */
+const program = ({ machine = 62, loader = "/lib64/ld-linux-x86-64.so.2", segment = 3 } = {}) => {
+  const named = Buffer.from(`${loader}\0`, "latin1");
+  const bytes = Buffer.alloc(64 + 2 * 56);
+  bytes.set([0x7f, 0x45, 0x4c, 0x46, 2, 1, 1]);
+  bytes.writeUInt16LE(3, 16);
+  bytes.writeUInt16LE(machine, 18);
+  bytes.writeBigUInt64LE(64n, 32);
+  bytes.writeUInt16LE(56, 54);
+  bytes.writeUInt16LE(2, 56);
+  bytes.writeUInt32LE(6, 64); // the table itself comes first, as in a real one
+  bytes.writeUInt32LE(segment, 64 + 56);
+  bytes.writeBigUInt64LE(BigInt(bytes.length), 64 + 56 + 8);
+  bytes.writeBigUInt64LE(BigInt(named.length), 64 + 56 + 32);
+  return Buffer.concat([bytes, named]);
+};
+const PROGRAMS = { x86_64: program(), aarch64: program({ machine: 183, loader: "/lib/ld-linux-aarch64.so.1" }) };
+const HELPER = "files/lib/app/bin/catalog-reader";
+const HELPER_LICENSES = "files/share/licenses/com.rougeos.Sample/catalog-reader";
+const withHelper = (change = () => {}) => app((p) => { p.kit.helper = { name: "catalog-reader", purpose: "Reads the catalog of apps" }; change(p); });
+/** The program and its licenses, as the base system's element hands them over. */
+const handed = (bytes = PROGRAMS.x86_64) => {
+  const dir = fresh("handed");
+  mkdirSync(join(dir, "licenses/crates/some-crate-1.0.0"), { recursive: true });
+  writeFileSync(join(dir, "licenses/LICENSE"), "ours");
+  writeFileSync(join(dir, "licenses/crates/some-crate-1.0.0/LICENSE-MIT"), "theirs");
+  writeFileSync(join(dir, "reader"), bytes);
+  return { helper: join(dir, "reader"), helperLicenses: join(dir, "licenses") };
+};
+
+test("a declared helper is carried as it is, with its licenses, and nothing else of the package changes", async () => {
+  const dir = withHelper();
+  for (const arch of ["x86_64", "aarch64"]) {
+    const out = fresh("out");
+    const given = handed(PROGRAMS[arch]);
+    // Whatever modes it comes with, setuid too: ours are written.
+    chmodSync(given.helper, 0o4711);
+    await packageApp({ dir, out, framework: FRAMEWORK, arch, ...given });
+    const [a, b] = [contents(await packaged(SAMPLE, arch)), contents(out)];
+    assert.equal(b[HELPER], `755 ${PROGRAMS[arch].toString("base64")}`);
+    assert.equal(b[`${HELPER_LICENSES}/crates/some-crate-1.0.0/LICENSE-MIT`], `644 ${Buffer.from("theirs").toString("base64")}`);
+    const more = ["files/lib/app/bin", HELPER, HELPER_LICENSES, ...["LICENSE", "crates", "crates/some-crate-1.0.0", "crates/some-crate-1.0.0/LICENSE-MIT"].map((p) => `${HELPER_LICENSES}/${p}`)];
+    assert.deepEqual(Object.keys(b).filter((path) => !(path in a)).sort(), more.sort());
+    assert.deepEqual(Object.keys(a).filter((path) => a[path] !== b[path]), ["files/lib/app/package.json"]);
+  }
+});
+
+test("the command takes the helper, and a trial build carries it too", () => {
+  const dir = withHelper();
+  const given = handed();
+  const run = (...args) => spawnSync(process.execPath, [join(KIT, "packages/cli/node/cli.mjs"), "package", "--framework", FRAMEWORK, "--arch", "x86_64", ...args], { cwd: dir, encoding: "utf8" });
+  const out = fresh("out");
+  const ran = run("--out", out, "--id", "org.example.SampleTrial", "--helper", given.helper, "--helper-licenses", given.helperLicenses);
+  assert.equal(ran.status, 0, ran.stderr);
+  assert.ok(existsSync(join(out, HELPER)));
+  assert.equal(read(out, "files/share/licenses/org.example.SampleTrial/catalog-reader/LICENSE"), "ours");
+  assert.match(run("--out", fresh("out"), "--helper-licenses", given.helperLicenses, "--helper").stderr, /--helper FILE is missing/);
+});
+
+test("a helper that is not the declared one, or no program for the architecture, is refused, and nothing is written", async () => {
+  const licenses = handed().helperLicenses;
+  const empty = fresh("empty");
+  mkdirSync(join(empty, "crates"), { recursive: true });
+  const linked = fresh("linked");
+  mkdirSync(linked);
+  symlinkSync("/etc/passwd", join(linked, "LICENSE"));
+  const link = fresh("link");
+  symlinkSync(handed().helper, link);
+  const cases = [
+    [SAMPLE, handed(), /the app declares no helper/],
+    [SAMPLE, { helper: "" }, /the app declares no helper/],
+    [withHelper(), {}, /--helper FILE is missing: the program catalog-reader/],
+    [withHelper(), { helper: handed().helper }, /--helper-licenses DIR is missing/],
+    [withHelper(), { helper: join(ROOT, "none"), helperLicenses: licenses }, /ENOENT/],
+    [withHelper(), { helper: licenses, helperLicenses: licenses }, /is not a plain file/],
+    [withHelper(), { helper: link, helperLicenses: licenses }, /is not a plain file/],
+    [withHelper(), { ...handed(), helperLicenses: empty }, /catalog-reader\/ holds no license of the helper/],
+    [withHelper(), { ...handed(), helperLicenses: linked }, /LICENSE is not a plain file/],
+    [withHelper(), handed(PROGRAMS.aarch64), /bin\/catalog-reader: it is built for aarch64, not x86_64/],
+    [withHelper(), handed(Buffer.from("#!/bin/sh\n".padEnd(100, "#"))), /bin\/catalog-reader: it is not a compiled program/],
+    [withHelper((p) => { p.kit.helper.name = "react"; }), handed(), /kit\.helper\.name react is the name of a package in the bundle/],
+  ];
+  for (const [dir, given, why] of cases) {
+    const out = fresh("out");
+    await assert.rejects(packageApp({ dir, out, framework: FRAMEWORK, arch: "x86_64", ...given }), why);
+    assert.ok(!existsSync(out), `${why}: ${out} was left behind`);
+  }
+});
+
+test("a program is told from what is none, for both architectures", () => {
+  for (const [arch, other] of [["x86_64", "aarch64"], ["aarch64", "x86_64"]]) {
+    const [own, machine] = [PROGRAMS[arch], PROGRAMS[arch].readUInt16LE(18)];
+    assert.equal(programProblem(own, arch), undefined);
+    assert.match(programProblem(PROGRAMS[other], arch), new RegExp(`built for ${other}, not ${arch}`));
+    assert.match(programProblem(program({ machine: 243 }), arch), /another processor \(243\)/);
+    assert.match(programProblem(program({ machine, segment: 1 }), arch), /a library, or a program linked/);
+    assert.match(programProblem(program({ machine, loader: "/lib/ld-musl.so.1" }), arch), /the loader "\/lib\/ld-musl\.so\.1"/);
+    assert.match(programProblem(own.subarray(0, 100), arch), /cut short/);
+    for (const none of [Buffer.alloc(0), own.subarray(0, 63), Buffer.from([0xcf, 0xfa, 0xed, 0xfe, ...Buffer.alloc(80)])]) assert.match(programProblem(none, arch), /not a compiled program for Linux/);
+    const small = Buffer.from(own);
+    small[4] = 1;
+    assert.match(programProblem(small, arch), /64 bits/);
+  }
+});
+
+test("the check refuses a second program and a helper changed after it was written", async () => {
+  const dir = withHelper();
+  const made = fresh("out");
+  await packageApp({ dir, out: made, framework: FRAMEWORK, arch: "x86_64", ...handed() });
+  const check = (out) => checkPackage({ dir, out, framework: SAID, arch: "x86_64" });
+  check(made);
+  for (const [spoil, why] of [
+    [(out) => cpSync(join(out, HELPER), join(out, "files/lib/app/bin/other")), /bin\/other is a file outside the layout/],
+    [(out) => chmodSync(join(out, HELPER), 0o4755), /catalog-reader has the mode 4755, not 755/],
+    [(out) => chmodSync(join(out, HELPER), 0o644), /catalog-reader has the mode 644, not 755/],
+    [(out) => rmSync(join(out, HELPER)), /catalog-reader is missing/],
+    [(out) => writeFileSync(join(out, HELPER), PROGRAMS.aarch64), /built for aarch64/],
+  ]) {
+    const out = fresh("spoiled");
+    cpSync(made, out, { recursive: true });
+    spoil(out);
+    assert.throws(() => check(out), why);
+  }
 });
 
 test("the command's own arguments are refused, each with its reason", async () => {
@@ -323,4 +466,129 @@ test("the image's launcher, bundled into one file, still starts without the buil
   const r = spawnSync(process.execPath, [outfile, "nothing"], { encoding: "utf8" });
   assert.equal(r.status, 2, r.stderr);
   assert.match(r.stderr, /^usage: kit-react/);
+});
+
+const WITH_ENGINE = { ...SAID, web_engine: "com.example.Platform.Web", web_engine_branch: "1-26.08", web_engine_directory: "lib/web-engine" };
+const usesWeb = (pkg) => { pkg.dependencies["@rouge-kit/web"] = "*"; };
+
+test("an app that depends on the web view names the web engine too, and no other app does", async () => {
+  const framework = frameworkFile(WITH_ENGINE);
+  const out = await packaged(app(usesWeb), "x86_64", framework);
+  assert.ok(read(out, "metadata").includes(`autodelete=false
+
+[Extension com.example.Platform.Web]
+directory=lib/web-engine
+version=1-26.08
+no-autodownload=false
+autodelete=false
+
+[Rouge Framework]
+`), read(out, "metadata"));
+  assert.deepEqual(readdirSync(join(out, "files/lib/web-engine")), []);
+  const plain = await packaged(SAMPLE, "x86_64", framework);
+  assert.doesNotMatch(read(plain, "metadata"), /Platform\.Web/);
+  assert.ok(!existsSync(join(plain, "files/lib/web-engine")));
+});
+
+test("an app without a web view is packaged byte for byte as before, whether the framework names an engine or not", async () => {
+  assert.deepEqual(contents(await packaged(SAMPLE, "x86_64", frameworkFile(WITH_ENGINE))), contents(PACKAGE));
+});
+
+test("the check lets the engine's empty folder through, and refuses one with anything in it", async () => {
+  const framework = frameworkFile(WITH_ENGINE);
+  const dir = app(usesWeb);
+  const out = await packaged(dir, "x86_64", framework);
+  const check = () => checkPackage({ dir, out, framework: readFramework(framework), arch: "x86_64" });
+  assert.doesNotThrow(check);
+  writeFileSync(join(out, "files/lib/web-engine/engine"), "x", { mode: 0o644 });
+  assert.throws(check, /files\/lib\/web-engine\/engine is a file outside the layout/);
+  rmSync(join(out, "files/lib/web-engine"), { recursive: true });
+  assert.throws(check, /files\/lib\/web-engine is missing/);
+});
+
+test("a framework.json without a web engine refuses an app with a web view, and half of one refuses every app", async () => {
+  await assert.rejects(packaged(app(usesWeb)), /names no web engine/);
+  await assert.rejects(packaged(SAMPLE, "x86_64", frameworkFile({ ...SAID, web_engine: "com.example.Platform.Web" })), /"web_engine_branch" is missing/);
+});
+
+/** An app that ships in `languages` and gives these reasons, its catalogs filled by `say`. */
+const recorder = (languages, permissions, say) => {
+  const dir = app((pkg) => Object.assign(pkg.kit, { languages, permissions }));
+  for (const language of languages.filter((l) => l !== "en")) {
+    extract(dir, [language]);
+    const file = join(dir, "locales", `${language}.json`);
+    const catalog = JSON.parse(readFileSync(file, "utf8"));
+    for (const [id, entry] of Object.entries(catalog.messages)) {
+      const word = Object.keys(permissions).find((w) => reasonId(w) === id);
+      // Every other text of the template is given its English: a declared language lacks none.
+      Object.assign(entry, { state: "draft", translation: word ? say(word, language) : entry.source });
+    }
+    writeFileSync(file, JSON.stringify(catalog));
+  }
+  return dir;
+};
+/** A group of a key file, as written: each key with its value's escapes undone. */
+const group = (text, name) => Object.fromEntries(text.split(`[${name}]\n`)[1].split("\n\n")[0].split("\n").map((line) => {
+  const at = line.indexOf("=");
+  return [line.slice(0, at), line.slice(at + 1).replace(/\\(s|\\)/g, (_, c) => (c === "s" ? " " : "\\"))];
+}));
+
+test("a permission's reason is in the package's metadata, in every language the app ships (D450, T2304)", async () => {
+  // The eight that the framework has its own words in.
+  const languages = ["en", "de", "es", "fr", "it", "ko", "pt-BR", "zh-Hans"];
+  const permissions = { location: { reason: "To show where {you} are" }, microphone: { reason: " To record a \\ voice; a=b" }, camera: { reason: "a".repeat(120) } };
+  const said = (word, language) => (word === "microphone" && language === "de" ? " Für Sprachnachrichten: \\\\ und \\{so\\}" : word === "camera" && language === "ko" ? "가".repeat(120) : word === "camera" && language === "de" ? "😀".repeat(120) : `${word} in ${language}`);
+  const dir = recorder(languages, permissions, said);
+  const out = await packaged(dir);
+  const metadata = read(out, "metadata");
+  const keys = ["", "[de]", "[es]", "[fr]", "[it]", "[ko]", "[pt_BR]", "[zh_CN]"];
+  // The words in one order whatever the declaration's, English first, then the languages by key.
+  assert.deepEqual(Object.keys(group(metadata, "X-Rouge-Permissions")), ["microphone", "camera", "location"].flatMap((w) => keys.map((k) => w + k)));
+  const values = group(metadata, "X-Rouge-Permissions");
+  assert.equal(values.microphone, " To record a \\ voice; a=b");
+  assert.equal(values["microphone[de]"], " Für Sprachnachrichten: \\ und {so}");
+  assert.equal(values["microphone[pt_BR]"], "microphone in pt-BR");
+  assert.equal(values["microphone[zh_CN]"], "microphone in zh-Hans");
+  assert.equal(values.camera, "a".repeat(120));
+  assert.equal(values["camera[de]"], "😀".repeat(120));
+  assert.equal(values["camera[ko]"], "가".repeat(120));
+  assert.equal(values.location, "To show where {you} are");
+  // As the key file holds them: a space at the start as \s, a backslash twice.
+  assert.match(metadata, /^microphone=\\sTo record a \\\\ voice; a=b$/m);
+  assert.match(metadata, /^microphone\[de\]=\\sFür Sprachnachrichten: \\\\ und \{so\}$/m);
+  // Nothing of Flatpak's own is added: a reason grants nothing (D184).
+  assert.match(metadata, /\[Context\]\nsockets=wayland;\ndevices=dri;\n\n/);
+  assert.match(metadata, /\n\n\[X-Rouge-Permissions\]\n[^[]*(\[[a-z]+(_[A-Z]+)?\]=.*\n[^[]*)*\n\[Rouge Framework\]\n/);
+
+  // The check reads the section back against the declaration and the catalogs carried.
+  const check = () => checkPackage({ dir, out, framework: SAID, arch: "x86_64" });
+  check();
+  writeFileSync(join(out, "metadata"), metadata.replace("microphone[fr]=", "microphone[fr]=x"));
+  assert.throws(check, /metadata is not what the declaration gives/);
+  writeFileSync(join(out, "metadata"), metadata);
+  rmSync(join(out, "files/lib/app/dist/app.locales/it.json"));
+  assert.throws(check, /the reason for camera is missing in it/);
+});
+
+test("a reason that a shipped language lacks, or says too long or in two lines, stops the packaging", async () => {
+  const permissions = { microphone: { reason: "To record voice messages" } };
+  for (const [translation, why] of [
+    ["", /de {2}missing {2}kit\.permissions\.microphone\.reason/],
+    ["a".repeat(121), /de {2}reason {2}kit\.permissions\.microphone\.reason .*it is 121 characters, over 120/],
+    ["Zum\nAufnehmen", /de {2}reason .*line break/],
+    ["Zum \u202EAufnehmen", /de {2}reason .*direction/],
+    ["Zum {|x|} Aufnehmen", /de {2}reason .*text alone/],
+  ]) {
+    const dir = recorder(["de"], permissions, () => translation);
+    const out = fresh("out");
+    await assert.rejects(packageApp({ dir, out, framework: FRAMEWORK, arch: "x86_64" }), why, JSON.stringify(translation));
+    assert.equal(existsSync(out), false);
+  }
+  // A changed English leaves the translation as stale, under the same id.
+  const dir = recorder(["de"], permissions, () => "Zum Aufnehmen");
+  const file = join(dir, "package.json");
+  writeFileSync(file, readFileSync(file, "utf8").replace("To record voice messages", "To call your friends"));
+  await assert.rejects(packaged(dir), /de {2}stale {2}kit\.permissions\.microphone\.reason/);
+  // Without permissions, no group.
+  assert.equal(read(PACKAGE, "metadata").includes("X-Rouge"), false);
 });

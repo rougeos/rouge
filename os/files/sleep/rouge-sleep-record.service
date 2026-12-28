@@ -4,7 +4,7 @@
 [Unit]
 Description=Record this sleep
 DefaultDependencies=no
-After=local-fs.target rouge-machine-area.service rouge-sleep-lost.service
+After=local-fs.target systemd-tmpfiles-setup.service rouge-machine-area.service rouge-sleep-lost.service
 Before=sleep.target
 StopWhenUnneeded=yes
 StartLimitIntervalSec=0
@@ -26,13 +26,18 @@ TimeoutStopSec=5
 # device, no network (os/docs/service.md). /proc stays whole (no ProcSubset).
 StateDirectory=rouge/area/services/sleep
 StateDirectoryMode=0700
-RuntimeDirectory=rouge/sleep
-RuntimeDirectoryPreserve=yes
+# /run/rouge/sleep is tmpfiles' (rouge-sleep.conf): made at the start, never
+# removed, as the desktop watches it.
+ReadOnlyPaths=/run
+# -: a folder that is missing must not cost the record.
+ReadWritePaths=-/run/rouge/sleep
 UMask=0077
 CapabilityBoundingSet=
 AmbientCapabilities=
 NoNewPrivileges=yes
 ProtectSystem=strict
+# The run folder is read-only but for what the unit names.
+ReadOnlyPaths=/run
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes

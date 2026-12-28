@@ -1,26 +1,12 @@
-// One notification, as a banner over the screen or as a row of the notification center (T203).
-// A tile with the app's icon, its name and the time, the title, the body cut to a few lines, a
-// picture when it has one, and its actions as buttons. The card's text is one pressable area
-// that opens the notice in its app; the close control and the actions sit beside it, never
-// inside it, so that each is a button of its own for assistive technology and the keyboard.
-//
-// A banner is announced when it appears: a polite status named by its app and its title; a
-// critical one (the desktop's own: battery, disk full) an assertive alert. It never takes the
-// focus: the keyboard reaches it by the desktop's key (notificationCenter.tsx says which), and
-// its parts are reached by Tab from there.
-//
-// Hover, allowed for notifications by the owner (T203, a refinement of D62), is used twice here,
-// each also reachable without a pointer: (1) the controls (the close control and the notice's
-// own actions) show only while the pointer is over the card or the keyboard is in it
-// (`controls: "hover"`, the owner's choice of 2026-12-21: "All controls show only on hover, but
-// without dropdown like the macos notifications (too much clicks)"), so every action is one press
-// once shown, never behind a menu; (2) the card tells its owner when the pointer is over it
-// (`onPointerOver`), so that a banner stays while it is being read or reached for.
-import { useEffect, useRef, useState, type FC, type RefObject } from "react";
+// One notification of the prototype, as a banner over the screen or as a row of the notification
+// center (T203): the card is the desktop's own (@rouge-kit/shell-notices/noticeCard, T1781), so that
+// the canvas shows what the desktop shows. Here are the made-up apps' tiles, the picture and the
+// reply field.
+import { useState, type FC, type RefObject } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { native, type HostNode, type KeyDownEvent } from "@rouge-kit/react";
-import { x } from "@rouge-kit/icons";
-import { Button, Column, Icon, IconButton, Pressable, Row, TextInput } from "@rouge-kit/components";
+import type { HostNode } from "@rouge-kit/react";
+import { Button, Icon, Row, TextInput } from "@rouge-kit/components";
+import { NoticeCard, type NoticeCardControls, type NoticeCardMotion, type NoticeCardPlace } from "@rouge-kit/shell-notices/noticeCard";
 import { CRITICAL_ICON, SOURCES, type Notice } from "./notifications.ts";
 import { strings } from "./strings.ts";
 import { Poster } from "../materials/poster.tsx";
@@ -29,24 +15,9 @@ import { Poster } from "../materials/poster.tsx";
 // Types.
 //
 
-/** Where the card is drawn: floating over the screen, a row of a center's list on its material,
- *  or a notice in its own box on the black column (T225; the owner, 2026-12-21: "The
- *  notifications themselves should have their background and box around, not directly the black
- *  background. It's the sections that I didn't want to have their own box."). A banner and a
- *  notice of the column are laid out exactly alike, only their material differs (the owner: "The
- *  goal is that the notification layout is 100% the same in notification center and when showed
- *  standalone. Which is why we won't allow resizing this panel."). */
-export type NotificationCardPlace = "banner" | "center" | "column";
-
-/** When the controls (the close control and the actions) show: always, under the text; or only
- *  under the pointer and while the keyboard is in the card, laid over the card's end (`hover`);
- *  or laid over as under the pointer, for a still picture (`shown`). */
-export type NotificationCardControls = "always" | "hover" | "shown";
-
-/** How a notice comes and goes, on the standard's Appear (kit/docs/motion.md): leaving only (it was
- *  there with its list, which comes in as a whole), or both ways. It blurs as it fades (the owner,
- *  2026-12-26: "let's add the blur to the notices and banners too"). */
-export type NotificationCardMotion = "leaves" | "both";
+export type NotificationCardPlace = NoticeCardPlace;
+export type NotificationCardControls = NoticeCardControls;
+export type NotificationCardMotion = NoticeCardMotion;
 
 //
 // Constants.
@@ -55,17 +26,6 @@ export type NotificationCardMotion = "leaves" | "both";
 const S = strings.notifications;
 
 const PICTURE = 48;
-
-/** The edge fade under the actions (pt): its length (it was 24; the owner, 2026-12-23: "Can we have a
- *  softer blur for the notification hover state."), and the band of the text it applies to (its
- *  last two lines of 17 pt and the 2 pt between the title and the body). The header's, under the
- *  close control, is in its style: 48 pt long, clear for the last 24 pt (the control's 20 and a
- *  4 pt gap). */
-const FADE = 72;
-const LAST_LINES = 36;
-
-/** The actions' width before they are measured: about 7 pt a letter and a button's padding. */
-const guessWidth = (labels: readonly string[]) => labels.reduce((w, l) => w + l.length * 7 + 18, 0) + (labels.length - 1) * 6;
 
 //
 // Props.
@@ -97,70 +57,6 @@ interface NotificationCardProps {
 // Style.
 //
 
-const Card = tiwi(Column)`
-  relative
-  gap-2
-  p-3
-  rounded-2xl
-  corner-continuous
-  text-primary
-
-  ${{
-    place: {
-      banner: `
-        w-[360px]
-        bg-material
-        backdrop-material
-        border-hairline
-        border-line-1
-        shadow-menu
-      `,
-      center: `
-        w-full
-        bg-fill-1
-        border-hairline
-        border-line-0
-      `,
-      column: `
-        w-[360px]
-        bg-surface-2
-      `,
-    },
-    critical: `
-      border-danger
-    `,
-    motion: {
-      leaves: `
-        exit-scale
-        blur-fade
-      `,
-      both: `
-        enter-scale
-        exit-scale
-        blur-fade
-      `,
-    },
-  }}
-`;
-
-// A Row that presses: Row's own classes, then its own. With the controls always there, room is
-// kept at its end for the close control; under the pointer, they lie over its end instead.
-const Main = tiwi(Pressable)`
-  flex
-  flex-row
-  min-w-0
-  items-start
-  gap-3
-  rounded-lg
-  corner-continuous
-
-  ${{
-    reserved: `
-      pe-6
-    `,
-  }}
-`;
-
 const Tile = tiwi.view`
   flex
   items-center
@@ -184,112 +80,6 @@ const Tile = tiwi.view`
   }}
 `;
 
-// Three sizes, and room between them (the owner, 2026-12-22: "The various texts need more space in
-// between them. Is it just one font size?"): the app's name and the time small (11 pt) above,
-// then 4 pt, the title (13 pt, semibold), 2 pt, the body (13 pt), lines of 17 pt.
-const Texts = tiwi(Column)`
-  grow
-  shrink
-  min-w-0
-  gap-1
-`;
-
-// The title and the body: under the actions, its last two lines fade (the owner: "Maybe fade two
-// lines like macOS does?").
-const Lines = tiwi(Column)`
-  gap-0.5
-`;
-
-const Header = tiwi(Row)`
-  items-center
-  gap-1.5
-
-  ${{
-    faded: `
-      edge-fade-e-12
-      edge-fade-inset-e-6
-    `,
-  }}
-`;
-
-const AppName = tiwi.text`
-  grow
-  shrink
-  min-w-0
-  text-[11px]
-  leading-[14px]
-  font-medium
-  text-secondary
-  truncate
-`;
-
-// Under the controls, the time and the unread mark give way to the close control whole, never
-// cut through a glyph; they keep their room, so nothing moves.
-const Time = tiwi.text`
-  shrink-0
-  text-[11px]
-  leading-[14px]
-  text-tertiary
-
-  ${{
-    covered: `
-      opacity-0
-    `,
-  }}
-`;
-
-const Title = tiwi.text`
-  text-[13px]
-  leading-[17px]
-  font-semibold
-  truncate
-
-  ${{
-    critical: `
-      text-danger
-    `,
-  }}
-`;
-
-// The body's lines: two in a banner and in the column, alike (read at a glance), four in the
-// older center's list; the whole text is in the app.
-const Body = tiwi.text`
-  text-[13px]
-  leading-[17px]
-  text-primary
-  whitespace-normal
-  truncate-fade
-
-  ${{
-    place: {
-      banner: `
-        line-clamp-2
-      `,
-      center: `
-        line-clamp-4
-      `,
-      column: `
-        line-clamp-2
-      `,
-    },
-  }}
-`;
-
-// Not yet seen (the column): a dot before the time, in the header's own line, so that the
-// layout is the banner's.
-const Unread = tiwi.view`
-  shrink-0
-  size-1.5
-  rounded-full
-  bg-accent
-
-  ${{
-    covered: `
-      opacity-0
-    `,
-  }}
-`;
-
 const Picture = tiwi.view`
   shrink-0
   overflow-hidden
@@ -297,62 +87,13 @@ const Picture = tiwi.view`
   corner-continuous
 `;
 
-const CloseSpot = tiwi.view`
-  absolute
-  top-2
-  end-2
-
-  ${{
-    tight: `
-      top-0.5
-      end-0
-    `,
-  }}
-`;
-
-// The actions, under the text and aligned with it.
-const Actions = tiwi(Row)`
-  flex-wrap
-  gap-1.5
-  ps-[42px]
-`;
-
 const Reply = tiwi(Row)`
   items-center
   gap-1.5
-  ps-[42px]
 `;
 
 const ReplyField = tiwi.view`
   grow
-`;
-
-// The controls under the pointer (the owner, 2026-12-21: "The controls on hover shouldn't change
-// the layout. Let's have them be on the right, and have them fade the last line of text to their
-// left."; then, 2026-12-22: "The button placement doesn't work. Maybe fade two lines like macOS
-// does?"; then, 2026-12-23: "Buttons on hover should be placed relative to the notifications
-// border. Right now they float randomly."): laid over the card's corners, each 10 pt from the
-// border on both sides, whatever the text: the close control in the top end corner, over the time
-// and the unread dot, which give way to it; the actions in the bottom end corner, over the text's
-// last lines, which fade out under them. Nothing under them moves.
-const OverTop = tiwi(Row)`
-  absolute
-  top-2.5
-  end-2.5
-  items-center
-`;
-
-const OverBottom = tiwi(Row)`
-  absolute
-  bottom-2.5
-  end-2.5
-  items-center
-`;
-
-// They sit on nothing of their own: the text under them is faded out.
-const Bare = tiwi(Row)`
-  items-center
-  gap-1.5
 `;
 
 //
@@ -361,109 +102,49 @@ const Bare = tiwi(Row)`
 
 export const NotificationCard: FC<NotificationCardProps> = props => {
   const { notice, place, controls, motion, isAnnounced, focusRef, testID, onOpen, onClose, onAction, onPointerOver } = props;
-  const [isOver, setIsOver] = useState(false);
-  // The focus anywhere in the card: its body, an action, the close control.
-  const [hasKeyboard, setHasKeyboard] = useState(false);
   const [isReplying, setIsReplying] = useState(false);
   const [reply, setReply] = useState("");
   const source = SOURCES[notice.source];
-  const name = S.named(source.name, notice.title);
-  const role = !isAnnounced ? "listitem" : notice.isCritical ? "alert" : "status";
-  const isOverlaid = controls !== "always";
-  const isShown = controls !== "hover" || isOver || hasKeyboard || isReplying;
-  const hasActions = isShown && isOverlaid && !isReplying && notice.actions.length > 0;
-  const isCovered = isShown && isOverlaid;
-  // The actions' width, for the body's last line to fade clear of them: guessed, then measured.
-  const actionsRef = useRef<HostNode | null>(null);
-  const [actionsWidth, setActionsWidth] = useState(() => guessWidth(notice.actions.map(a => a.label)));
-  useEffect(() => {
-    const r = hasActions && actionsRef.current ? native.rect(actionsRef.current) : null;
-    if (r && Math.abs(r[2] - actionsWidth) > 0.5) setActionsWidth(r[2]);
-  }, [hasActions]);
-  const bodyFade = hasActions
-    ? { edge_fade: true, edge_fade_e: FADE, edge_fade_inset_e: actionsWidth + 4, edge_fade_band_e: LAST_LINES, edge_fade_band_from_e: "b" }
-    : undefined;
   const act = (id: string) => (id === "reply" && notice.replyTo !== undefined ? setIsReplying(true) : onAction(id, undefined));
   const send = (text: string) => { if (text.trim()) onAction("reply", text.trim()); };
-  // From the keyboard: Delete clears a row or closes a banner; Escape also closes a banner (in
-  // the center, Escape closes the center).
-  const onMainKey = (_e: KeyDownEvent) => onClose();
 
   return (
-    <Card
-      role={role}
-      aria-label={name}
-      focusable={false}
-      testID={testID}
-      onHoverChange={(over: boolean) => { setIsOver(over); onPointerOver?.(over); }}
-      onFocusWithin={setHasKeyboard}
-      style={place === "banner" ? { transformOrigin: "top right" } : undefined}
-      $place={place}
-      $critical={!!notice.isCritical}
-      $motion={motion}
-    >
-      <Main
-        ref={focusRef}
-        label={S.open(source.name, notice.title)}
-        keys={place === "banner" ? ["Escape", "Delete", "Backspace"] : ["Delete", "Backspace"]}
-        testID={`${testID}-open`}
-        onPress={onOpen}
-        onKeyDown={onMainKey}
-        $reserved={!isOverlaid}
-      >
+    <NoticeCard
+      appName={source.name}
+      title={notice.title}
+      body={notice.body}
+      time={notice.time}
+      tile={
         <Tile role="none" $source={notice.isCritical ? "critical" : notice.source}>
           <Icon icon={notice.isCritical ? CRITICAL_ICON : source.icon} size={18} stroke={1.75} />
         </Tile>
-        <Texts role="none">
-          <Header role="none" $faded={isCovered}>
-            <AppName>{source.name}</AppName>
-            {place === "column" && notice.isUnread ? <Unread role="none" testID={`${testID}-unread`} $covered={isCovered} /> : null}
-            <Time $covered={isCovered}>{notice.time}</Time>
-          </Header>
-          <Lines role="none" style={bodyFade}>
-            <Title $critical={!!notice.isCritical}>{notice.title}</Title>
-            <Body $place={place}>{notice.body}</Body>
-          </Lines>
-        </Texts>
-        {notice.pictureSeed === undefined ? null : (
-          <Picture role="none" style={{ w: PICTURE, h: PICTURE }}>
-            <Poster w={PICTURE} h={PICTURE} seed={notice.pictureSeed} label="" />
-          </Picture>
-        )}
-      </Main>
-      {isReplying ? (
+      }
+      actions={notice.actions}
+      picture={notice.pictureSeed === undefined ? undefined : (
+        <Picture role="none" style={{ w: PICTURE, h: PICTURE }}>
+          <Poster w={PICTURE} h={PICTURE} seed={notice.pictureSeed} label="" />
+        </Picture>
+      )}
+      footer={isReplying ? (
         <Reply role="none">
           <ReplyField role="none">
             <TextInput label={S.replyTo(notice.replyTo ?? notice.title)} value={reply} size="small" shouldAutoFocus testID={`${testID}-reply-field`} onChange={setReply} onSubmit={send} onCancel={() => setIsReplying(false)} />
           </ReplyField>
           <Button size="small" variant="primary" isDisabled={!reply.trim()} testID={`${testID}-send`} onPress={() => send(reply)}>{S.send}</Button>
         </Reply>
-      ) : notice.actions.length === 0 || !isShown || isOverlaid ? null : (
-        <Actions role="none" testID={`${testID}-actions`}>
-          {notice.actions.map(a => (
-            <Button key={a.id} size="small" testID={`${testID}-action-${a.id}`} onPress={() => act(a.id)}>{a.label}</Button>
-          ))}
-        </Actions>
-      )}
-      {isShown && !isOverlaid ? (
-        <CloseSpot role="none" $tight={place === "column"}>
-          <IconButton label={place === "banner" ? S.close(notice.title) : S.clearOne(notice.title)} icon={x} size="small" isRound testID={`${testID}-close`} onPress={onClose} />
-        </CloseSpot>
-      ) : null}
-      {hasActions ? (
-        <OverBottom role="none" testID={`${testID}-actions`}>
-          <Bare ref={actionsRef} role="none" measure>
-            {notice.actions.map(a => (
-              <Button key={a.id} size="small" testID={`${testID}-action-${a.id}`} onPress={() => act(a.id)}>{a.label}</Button>
-            ))}
-          </Bare>
-        </OverBottom>
-      ) : null}
-      {isShown && isOverlaid ? (
-        <OverTop role="none">
-          <IconButton label={place === "banner" ? S.close(notice.title) : S.clearOne(notice.title)} icon={x} size="small" isRound testID={`${testID}-close`} onPress={onClose} />
-        </OverTop>
-      ) : null}
-    </Card>
+      ) : undefined}
+      place={place}
+      controls={controls}
+      motion={motion}
+      isAnnounced={isAnnounced}
+      isCritical={!!notice.isCritical}
+      isUnread={!!notice.isUnread}
+      focusRef={focusRef}
+      testID={testID}
+      onOpen={onOpen}
+      onClose={onClose}
+      onAction={act}
+      onPointerOver={onPointerOver}
+    />
   );
 };

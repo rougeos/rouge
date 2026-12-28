@@ -16,6 +16,9 @@
 //! or mute, replaced it before it ran). One write runs at a time; those that wait run in the order
 //! they came. The value the app shows after a write is the one read back from the monitor.
 //!
+//! The family also serves `sound.levels.N`, what the output plays as N numbers (levels.rs), while
+//! the app says that it watches one: `{"watch":["sound.levels.5"]}`.
+//!
 //! Nothing is polled: the monitor writes when something changes, and its reader sleeps in a read.
 //! If the monitor ends (the server went away, or it could not connect), the value is `noService`
 //! and the monitor is started again after a pause, 1 second doubled to 60.
@@ -30,6 +33,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Map, Value as Json, json};
 
 use crate::dump::{Piece, Splitter};
+use crate::levels::Levels;
 use crate::lines;
 
 const SOURCE: &str = "sound.output";
@@ -40,7 +44,7 @@ const MAX_NAME: usize = 200;
 /// The longest refusal passed on to the app.
 const MAX_DETAIL: usize = 400;
 /// How long the session manager's tool may take to set a value before it is ended and the write
-/// answered `unavailable`. It takes milliseconds against a server that answers (README.md).
+/// answered `unknown`, as it may have set it. It takes milliseconds against a server that answers (README.md).
 const TOOL_LIMIT: Duration = Duration::from_secs(2);
 const FIRST_PAUSE: Duration = Duration::from_secs(1);
 const LAST_PAUSE: Duration = Duration::from_secs(60);
@@ -76,7 +80,7 @@ impl Running {
         let status = match self.child.try_wait() {
             Ok(Some(status)) => status,
             Ok(None) => return None,
-            Err(_) => return Some(json!({ "result": "unavailable" })),
+            Err(_) => return Some(json!({ "result": "unknown" })),
         };
         Some(if status.success() {
             json!({ "result": "done" })
@@ -102,7 +106,7 @@ const LAST_RECHECK: Duration = Duration::from_millis(200);
 /// The variable stays in the helper that ships: the helper runs as the app, with the app's own
 /// privileges and environment, so whoever can set it can already run anything as that app, and no
 /// boundary is crossed by honouring it.
-fn tool(name: &str) -> PathBuf {
+pub fn tool(name: &str) -> PathBuf {
     match std::env::var_os("KIT_SYSTEM_TOOLS") {
         Some(dir) if !dir.is_empty() => PathBuf::from(dir).join(name),
         _ => PathBuf::from("/usr/bin").join(name),
@@ -124,6 +128,8 @@ pub fn run() {
     });
 
     let mut model = Model::default();
+    let mut levels = Levels::default();
+    let mut had_output = false;
     let mut last = String::new();
     let mut pause = FIRST_PAUSE;
     let mut restart_at: Option<Instant> = None;
@@ -166,7 +172,8 @@ pub fn run() {
                         w.end();
                         eprintln!("kit-system: sound: the session manager's tool did not answer in {} s; ended", TOOL_LIMIT.as_secs());
                         let detail = format!("the session manager's tool did not answer in {} s", TOOL_LIMIT.as_secs());
-                        lines::send(&answer(Some(id), json!({ "result": "unavailable", "detail": detail })));
+                        // (It may have set the value before it stopped answering.)
+                        lines::send(&answer(Some(id), json!({ "result": "unknown", "detail": detail })));
                         writing = next_write(&tx, &mut queued);
                     }
                     if restart_at.is_some_and(|at| at <= now) {
@@ -194,6 +201,11 @@ pub fn run() {
             Event::End => {
                 pause = FIRST_PAUSE;
                 send_state(&mut last, model.line());
+                let has_output = model.output_node().is_some();
+                if has_output && !had_output {
+                    levels.output_appeared();
+                }
+                had_output = has_output;
             }
             Event::MonitorEnded => {
                 if let Some(mut c) = child.lock().unwrap().take() {
@@ -201,6 +213,7 @@ pub fn run() {
                 }
                 // What the server said is no longer known; a write now has no output to go to.
                 model = Model::default();
+                had_output = false;
                 send_state(&mut last, json!({ "source": SOURCE, "state": "noService" }));
                 if is_installed {
                     eprintln!("kit-system: sound: the monitor ended; started again in {} s", pause.as_secs());
@@ -209,6 +222,10 @@ pub fn run() {
                 }
             }
             Event::Input(line) => {
+                if let Some(names) = watched(&line) {
+                    levels.watch(&names);
+                    continue;
+                }
                 let (id, request) = match parse_write(&line, &model) {
                     Ok(w) => w,
                     Err((id, result)) => {
@@ -247,6 +264,7 @@ pub fn run() {
     if let Some(w) = writing {
         w.end();
     }
+    levels.stop();
     std::process::exit(0);
 }
 
@@ -318,6 +336,14 @@ fn start_monitor(tx: &Sender<Event>, slot: &Arc<Mutex<Option<Child>>>) -> bool {
         })
         .expect("a thread for the monitor");
     true
+}
+
+/// The names of a line that says what is watched, `{"watch":[…]}`.
+fn watched(line: &[u8]) -> Option<Vec<Json>> {
+    match serde_json::from_slice::<Json>(line).ok()?.get_mut("watch")?.take() {
+        Json::Array(names) => Some(names),
+        _ => None,
+    }
 }
 
 /// The write a line asks for, as the tool's arguments; or its id and why it cannot be done.

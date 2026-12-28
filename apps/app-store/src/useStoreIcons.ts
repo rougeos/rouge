@@ -15,7 +15,7 @@ export interface StoreIconsController {
   readonly page: DecodedImage | undefined;
 }
 
-type Key = Listing | "page";
+type Key = Listing | string;
 interface Job {
   readonly listing: Listing;
   readonly offer: NonNullable<StoreInventoryController["page"]>["offered"];
@@ -34,7 +34,7 @@ function retire(job: Job) {
 export const useStoreIcons = controller(function useStoreIcons(
   store: StoreInventoryController,
   visible: readonly Listing[],
-  catalog: ReturnType<typeof prepareListings> | undefined,
+  catalog: Pick<ReturnType<typeof prepareListings>, "offeredFor"> | undefined,
   read: ReadIcon,
 ): StoreIconsController {
   const queue = useRef({ jobs: new Map<Key, Job>(), active: 0 });
@@ -43,12 +43,33 @@ export const useStoreIcons = controller(function useStoreIcons(
   const wanted = new Map<Key, Listing>();
   if (page?.artwork.length) wanted.set("page", page);
   if (!store.isStale) {
+    // If two visible rows claim a key, keep them separate by object identity.
+    const unique = new Map<string, boolean>();
+    for (const { indexKey } of visible) {
+      if (indexKey) {
+        unique.set(indexKey, !unique.has(indexKey));
+      }
+    }
     for (const row of visible) {
-      if (row.artwork.length && store.inventory?.sources.includes(row.origin)) wanted.set(row, row);
+      if (row.artwork.length && store.inventory?.sources.includes(row.origin)) {
+        wanted.set(row.indexKey && unique.get(row.indexKey) ? row.indexKey : row, row);
+      }
     }
   }
-  const matches = (job: Job, key: Key) => !job.request.signal.aborted && job.listing === wanted.get(key) && job.read === read &&
-    (key !== "page" || job.offer === store.page?.offered);
+  const matches = (job: Job, key: Key, row: Listing) => {
+    if (job.request.signal.aborted || job.read !== read) {
+      return false;
+    }
+    const old = job.listing;
+    if (key === "page") {
+      return old === row && job.offer === store.page?.offered;
+    }
+    // The index gives each view fresh press targets. Only a completed
+    // result image can follow its catalog and bundle into the next view.
+    return old === row || (job.image !== undefined && old.origin === row.origin && old.bundle === row.bundle &&
+      old.branch === row.branch && old.artwork.length === row.artwork.length &&
+      old.artwork.every((icon, i) => icon.size === row.artwork[i].size && icon.name === row.artwork[i].name));
+  };
 
   useLayoutEffect(() => {
     const work = queue.current;
@@ -63,7 +84,7 @@ export const useStoreIcons = controller(function useStoreIcons(
     const next = new Map<Key, Job>();
     for (const [key, listing] of wanted) {
       const old = work.jobs.get(key);
-      next.set(key, old && matches(old, key) ? old : {
+      next.set(key, old && matches(old, key, listing) ? old : {
         listing, read, offer: key === "page" ? store.page?.offered : undefined,
         request: new AbortController(), started: false,
       });
@@ -122,10 +143,11 @@ export const useStoreIcons = controller(function useStoreIcons(
   // A new selection must hide the old answer before effects run.
   const results = new Map<Listing, DecodedImage>();
   let image: DecodedImage | undefined;
-  for (const [key, job] of shown) {
-    if (!job.image || !matches(job, key)) continue;
+  for (const [key, row] of wanted) {
+    const job = shown.get(key);
+    if (!job?.image || !matches(job, key, row)) continue;
     if (key === "page") image = job.image;
-    else results.set(key, job.image);
+    else results.set(row, job.image);
   }
   return { results, page: image };
 });

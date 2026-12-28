@@ -5,8 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T22:07Z
-blocked: No agent is on it. Three stages are on main; the other six are tasks of their own (T1498 to T1503), and each starts between other landings.
+updated: 2026-12-28T11:36Z
+blocked: Five of the nine stages are on main. T1503 goes out with the clean-up after the sixteenth joint branch; T1499 and T1501 are queued and hold nothing up. The next weekly review is due by 2026-12-31.
 ---
 
 ## Goal
@@ -41,3 +41,4 @@ It covers os/, lab/ and the OS pages in specs/ and agents/. Apps, the desktop an
 - 2026-12-24T20:27Z On main: the first three stages, and the repair of the account service's root tests. The other six are tasks T1498 to T1503, each with what proves that it changes no behaviour, placed in the plan. Main's next run runs everything on it.
 - 2026-12-24T22:07Z assigned: os-coordinator
 - 2026-12-24T22:07Z blocked: No agent is on it. Three stages are on main; the other six are tasks of their own (T1498 to T1503), and each starts between other landings.
+- 2026-12-28T11:36Z blocked: Five of the nine stages are on main. T1503 goes out with the clean-up after the sixteenth joint branch; T1499 and T1501 are queued and hold nothing up. The next weekly review is due by 2026-12-31.

@@ -1,0 +1,941 @@
+//! The program that draws the locked screen (T2218; docs/proposals/lock-and-sign-in.md, section 4).
+//!
+//! It is the piece of the shell whose file says `lock = yes` (pieces.rs; one has it). It draws over
+//! the cover (lock.rs), which is always under it, and **the lock needs nothing of it:** the password
+//! is typed, counted, checked and wiped without it. Where it is missing, late or wrong, the cover is
+//! what is seen from the next frame on.
+//!
+//! - **Its surfaces** are layer surfaces, one an output, each of its output's size. They are kept
+//!   here and are in no output's layer map, so nothing of the desktop can come upon one: they have no
+//!   zone, no keyboard and no place among the windows. A window of its, or a menu that is a surface
+//!   of its own, is none.
+//! - **Its line** is a socket of its own (`ENV`), a JSON object a line. It is told the version,
+//!   `{"lock":1}`, and then the whole state each time that changes, with a number (`Told`). No letter
+//!   is ever in it, only how many there are, and no more than the field shows (`lock::DOTS_MAX`).
+//! - **It says** `{"drawn":N}` once its pictures of the state N are committed, on every output;
+//!   `{"submit":"now"}`, which is Return; `{"menu":"open"}` and `{"menu":"closed"}`. The second and
+//!   the third count after a press that it was sent, one for each press (`PRESS_LIFE`). It has no
+//!   word that opens the screen. Anything else that it says ends it.
+//! - **At rest** (`rests`: the screen is open, the computer goes to sleep, another session is in
+//!   front, no screen is lit or they are about to go dark) it is to draw its finished picture without the time, and nothing after
+//!   that. So the first frame of a lock is its picture, already there, and what a sleep or the dark leaves
+//!   on the screen, which is seen again before any new frame of its, never has an old time on it. Where
+//!   it did not come to rest, what it drew before is not shown after it.
+//! - **It is seen** (`LockProgram::shown`) while the cover is, as strong as that, once it has drawn a
+//!   state told since the screen was open last. Not while it is late, and not after Escape three
+//!   times in a row, until the next lock.
+//! - **It is late** when it has not drawn a state `LATE` after it was told it. After `HANGS` it is
+//!   killed and started again, but never before it has been late for the rest of that time: where we
+//!   stood still ourselves it may have waited for a frame. Nobody looks while the screen is open or
+//!   another session is in front. One that never answered since it started has `STARTS`.
+//! - **The pointer** is its alone, and drawn, while it is seen on a locked screen. No scroll and no
+//!   gesture is. As the cover takes its place, what is held on it is let go.
+//! - **A menu** of its has the arrows and Tab, said on the line (`{"key":"down"}`): it never has the
+//!   keyboard. What is typed closes the menu, and is the password's. Escape closes it too, and so
+//!   does Return, which it is told of: the next Return is the password's.
+//! - **While nobody is to see it** its frames come as a hidden window's do, once a second.
+
+use std::{
+    collections::VecDeque,
+    io::{ErrorKind, Read, Write},
+    os::unix::net::UnixStream,
+    time::{Duration, Instant},
+};
+
+use serde_json::json;
+use smithay::{
+    backend::input::{ButtonState, InputTime},
+    desktop::{LayerSurface, WindowSurfaceType},
+    input::{
+        keyboard::{Keysym, ModifiersState, keysyms},
+        pointer::{ButtonEvent, CursorImageStatus},
+    },
+    output::Output,
+    reexports::{
+        calloop::{Interest, Mode, PostAction, RegistrationToken, generic::Generic},
+        wayland_server::{
+            Resource,
+            protocol::{wl_output::WlOutput, wl_surface::WlSurface},
+        },
+    },
+    utils::{IsAlive, Logical, Point, SERIAL_COUNTER},
+    wayland::{compositor::with_states, presentation::PresentationFeedbackCachedState},
+};
+
+use crate::{
+    feed,
+    launcher::{is_configured, tell_size},
+    lock::{Sign, Stage},
+    password::Did,
+    screens::ScreenId,
+    state::{Comp, has_buffer},
+};
+
+/// The variable that names the program's end of its line.
+pub const ENV: &str = "ROUGE_SHELL_LOCK";
+const VERSION: u32 = 1;
+
+/// How long a state may go unanswered: until the cover is shown instead, and
+/// until the program is ended; and that where it has not answered yet at all.
+const LATE: Duration = Duration::from_secs(1);
+const HANGS: Duration = Duration::from_secs(5);
+const STARTS: Duration = Duration::from_secs(30);
+/// How long a sleep, or the dark, waits for the picture without the time. Then it has the cover.
+pub const SETTLES: Duration = Duration::from_millis(300);
+/// How long after a press, or its release, something may be asked for with it.
+const PRESS_LIFE: Duration = Duration::from_secs(1);
+/// Within which Escape three times shows the cover instead of the program.
+const ESCAPES: Duration = Duration::from_secs(2);
+
+/// What the program is told.
+#[derive(Debug, Clone, PartialEq)]
+struct Told {
+    stage: Stage,
+    rests: bool,
+    /// The outputs, each to have a surface: the main screen's first, which has
+    /// the time and the person.
+    screens: Vec<String>,
+    typed: usize,
+    is_caps: bool,
+    /// What the keyboard types with now, by its name in the keyboard's data.
+    layout: String,
+    check: &'static str,
+    /// When the next password can be tried, in seconds since the machine
+    /// started, its sleeps included: it needs no other line while that comes,
+    /// nor when it is past.
+    until: Option<u64>,
+}
+
+impl Told {
+    fn line(&self, n: u64) -> serde_json::Value {
+        json!({
+            "n": n, "stage": self.stage.name(), "rests": self.rests, "screens": self.screens,
+            "typed": self.typed, "caps": self.is_caps, "layout": self.layout, "check": self.check, "until": self.until,
+        })
+    }
+}
+
+/// What it says, one line each.
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Say {
+    Drawn(u64),
+    Submit(Now),
+    Menu(Menu),
+}
+
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Now {
+    Now,
+}
+
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Menu {
+    Open,
+    Closed,
+}
+
+struct Line {
+    stream: UnixStream,
+    /// Which start of the program it is of (`ShellProc::generation`).
+    generation: u64,
+    /// What it said of a line that is not whole yet.
+    heard: Vec<u8>,
+    /// The last state told, and its number: 0 before the first.
+    told: Option<Told>,
+    n: u64,
+    /// The state whose pictures it says are committed, and the one whose are
+    /// here: a commit may still wait for its picture to be finished (ready.rs).
+    said: u64,
+    drawn: u64,
+    /// The first state whose pictures may be shown (`LockProgram::is_stale`);
+    /// and the first of the rest that is told now.
+    fresh: u64,
+    rest: u64,
+    /// When it was told that.
+    told_at: Option<Instant>,
+    /// The states it is to draw and has not, the oldest first, and when it was told each. (Of a few
+    /// seconds: then it is ended.)
+    waits: VecDeque<(u64, Instant)>,
+}
+
+impl Line {
+    /// Whether what it drew last is its picture at rest, which has no time on it.
+    fn is_at_rest(&self) -> bool {
+        self.told.as_ref().is_some_and(|t| t.rests) && self.drawn >= self.rest
+    }
+
+    /// What it says that it has drawn is here.
+    fn drew(&mut self) {
+        // It starts: what it was told meanwhile counts from now.
+        if self.drawn == 0 {
+            self.waits.iter_mut().for_each(|w| w.1 = Instant::now());
+        }
+        self.drawn = self.said;
+        self.waits.retain(|(n, _)| *n > self.drawn);
+    }
+}
+
+/// How long until it is late, or is ended: its oldest state has `waited`, it was found late `late_for`
+/// ago, and it is ended after `hangs`.
+fn left(waited: Duration, late_for: Option<Duration>, hangs: Duration) -> Duration {
+    match late_for {
+        Some(late_for) if waited >= LATE => hangs.saturating_sub(waited).max(hangs.saturating_sub(LATE).saturating_sub(late_for)),
+        _ => LATE.saturating_sub(waited),
+    }
+}
+
+pub struct LockProgram {
+    line: Option<Line>,
+    surfaces: Vec<(Output, LayerSurface)>,
+    /// The screen was open since the last state told, or a rest is over that it
+    /// did not come to: what it drew before is not shown again.
+    is_stale: bool,
+    /// Since when it is known that it is late.
+    late: Option<Instant>,
+    is_aside: bool,
+    /// It did not come to rest for the sleep, or the dark, that comes: the cover is shown until that
+    /// is over, whatever it answers.
+    is_put_away: bool,
+    /// Why it is ended, at the end of this turn of the loop.
+    fault: Option<&'static str>,
+    has_menu: bool,
+    press: Option<Instant>,
+    /// The last two Escapes, with no other key since.
+    escapes: [Option<Instant>; 2],
+    clock: Option<RegistrationToken>,
+    /// The screens it was seen on at the end of the last turn, a bit for each,
+    /// and the lock's stage then.
+    seen: Option<(u8, Stage)>,
+    /// `STARTS`, shorter for the check.
+    pub starts: Duration,
+}
+
+impl Default for LockProgram {
+    fn default() -> Self {
+        Self {
+            line: None,
+            surfaces: Vec::new(),
+            is_stale: false,
+            late: None,
+            is_aside: false,
+            is_put_away: false,
+            fault: None,
+            has_menu: false,
+            press: None,
+            escapes: [None; 2],
+            clock: None,
+            seen: None,
+            starts: STARTS,
+        }
+    }
+}
+
+impl LockProgram {
+    /// Its surface on an output, if it is to be seen there at that stage.
+    pub fn shown(&self, output: &Output, stage: Stage) -> Option<&LayerSurface> {
+        let has_drawn = self.line.as_ref().is_some_and(|l| l.fresh > 0 && l.drawn >= l.fresh);
+        if stage == Stage::Open || self.late.is_some() || self.is_aside || self.is_put_away || self.is_stale || !has_drawn {
+            return None;
+        }
+        self.surfaces.iter().find(|(o, l)| o == output && l.alive() && has_buffer(l.wl_surface())).map(|(_, l)| l)
+    }
+
+    /// Whether what is seen of it on an output may stay there while nobody
+    /// draws: it is not seen there at all, or it has drawn itself at rest.
+    pub fn is_calm(&self, output: &Output, stage: Stage) -> bool {
+        self.shown(output, stage).is_none() || self.line.as_ref().is_some_and(Line::is_at_rest)
+    }
+
+    /// Whether nothing that it draws now is to be seen: it is put aside, or the screen is open and it
+    /// has had the time to draw what it was told last.
+    pub fn is_hidden(&self, stage: Stage) -> bool {
+        let is_new = |l: &Line| l.told_at.is_some_and(|at| at.elapsed() < if l.drawn == 0 { self.starts } else { LATE });
+        self.is_aside || stage == Stage::Open && !self.line.as_ref().is_some_and(is_new)
+    }
+
+    /// Whether it is on any screen.
+    pub fn is_seen(&self) -> bool {
+        self.seen.is_some_and(|(screens, _)| screens != 0)
+    }
+
+    /// Its surfaces, seen or not, with their outputs.
+    pub fn surfaces(&self) -> impl Iterator<Item = (&Output, &LayerSurface)> {
+        self.surfaces.iter().map(|(o, l)| (o, l))
+    }
+
+    /// Those on one output.
+    pub fn on<'a>(&'a self, output: &'a Output) -> impl Iterator<Item = &'a LayerSurface> {
+        self.surfaces().filter(move |(o, _)| *o == output).map(|(_, l)| l)
+    }
+
+    /// The output that a surface of its is on.
+    pub fn output_of(&self, root: &WlSurface) -> Option<&Output> {
+        self.surfaces().find(|(_, l)| l.wl_surface() == root).map(|(o, _)| o)
+    }
+
+    /// A line to it. What it does not take at once ends it: the socket has room
+    /// for some hundreds of them.
+    fn send(&mut self, line: &serde_json::Value) {
+        let Some(l) = &self.line else { return };
+        let text = format!("{line}\n");
+        if !matches!(feed::Sender(&l.stream).write(text.as_bytes()), Ok(n) if n == text.len()) {
+            self.fault = Some("does not take what it is told");
+        }
+    }
+
+    fn menu_closes(&mut self) {
+        if std::mem::take(&mut self.has_menu) {
+            self.send(&json!({"menu": "closed"}));
+        }
+    }
+
+    /// Whether what it asks for comes from a press, which is then used up.
+    fn takes_press(&mut self) -> bool {
+        self.press.take().is_some_and(|at| at.elapsed() < PRESS_LIFE)
+    }
+
+    /// A key pressed at the lock, before the password has it. Whether it is for
+    /// the program's menu.
+    pub fn key(&mut self, syms: &[Keysym], held: &ModifiersState) -> bool {
+        self.press = None;
+        let sym = if let [one] = syms { *one } else { Keysym::NoSymbol };
+        let is_plain = !(held.ctrl || held.alt || held.logo);
+        if sym.raw() == keysyms::KEY_Escape && is_plain {
+            let now = Instant::now();
+            if self.escapes[0].is_some_and(|first| now - first < ESCAPES) && self.line.is_some() {
+                self.is_aside = true;
+            }
+            self.escapes = [self.escapes[1], Some(now)];
+        } else {
+            self.escapes = [None; 2];
+        }
+        if !self.has_menu || !is_plain {
+            return false;
+        }
+        let key = match sym.raw() {
+            keysyms::KEY_Up => "up",
+            keysyms::KEY_Down => "down",
+            keysyms::KEY_Left => "left",
+            keysyms::KEY_Right => "right",
+            keysyms::KEY_Tab => "tab",
+            keysyms::KEY_ISO_Left_Tab => "backtab",
+            keysyms::KEY_Return | keysyms::KEY_KP_Enter => "return",
+            keysyms::KEY_Escape => "",
+            _ => return false,
+        };
+        if !key.is_empty() {
+            self.send(&json!({"key": key}));
+        }
+        // One Return is a menu's at most: the next is the password's, whatever it does.
+        if matches!(key, "return" | "") {
+            self.menu_closes();
+        }
+        true
+    }
+
+    /// And after it: what is typed closes the menu.
+    pub fn typed(&mut self, did: &Did) {
+        if *did != Did::Nothing {
+            self.menu_closes();
+        }
+    }
+
+    /// The control socket's, with `lock_state`.
+    pub fn report(&self) -> serde_json::Value {
+        let l = self.line.as_ref();
+        json!({
+            "runs": l.is_some(), "shown": self.seen.map_or(0, |(screens, _)| screens.count_ones()), "surfaces": self.surfaces.len(),
+            "told": l.map(|l| l.n), "drawn": l.map(|l| l.drawn), "late": self.late.is_some(), "aside": self.is_aside, "away": self.is_put_away, "menu": self.has_menu,
+        })
+    }
+}
+
+impl Comp {
+    /// The program's end of the line, at its start.
+    pub fn lock_program_attach(&mut self, generation: u64, stream: UnixStream) {
+        self.lock_program_gone();
+        let source = stream.try_clone().map_err(|e| e.to_string()).and_then(|fd| {
+            self.handle
+                .insert_source(Generic::new(fd, Interest::READ, Mode::Level), move |_, _, state: &mut Comp| {
+                    Ok(if state.lock_program_hears(generation) { PostAction::Continue } else { PostAction::Remove })
+                })
+                .map_err(|e| e.to_string())
+        });
+        if let Err(e) = source {
+            tracing::warn!("what the program that draws the locked screen says cannot be read ({e}): the cover is shown");
+            return;
+        }
+        self.lock_program.line = Some(Line { stream, generation, heard: Vec::new(), told: None, n: 0, said: 0, drawn: 0, fresh: 0, rest: 0, told_at: None, waits: VecDeque::new() });
+        self.lock_program.send(&json!({"lock": VERSION}));
+    }
+
+    /// It has ended, or its line is of no use: nothing of it is seen any more.
+    pub fn lock_program_gone(&mut self) {
+        self.lock_program_unwatch();
+        let p = &mut self.lock_program;
+        p.surfaces.clear();
+        (p.late, p.fault, p.has_menu, p.press) = (None, None, false, None);
+        if let Some(l) = p.line.take() {
+            feed::close(l.stream);
+        }
+    }
+
+    /// Reads what it said, a turn's at most. Whether it is heard further.
+    fn lock_program_hears(&mut self, generation: u64) -> bool {
+        let Some(l) = self.lock_program.line.as_mut().filter(|l| l.generation == generation) else { return false };
+        let mut chunk = [0; feed::CHUNK];
+        let said = match (&l.stream).read(&mut chunk) {
+            Ok(n) if n > 0 => feed::hear::<Say>(&mut l.heard, &chunk[..n]).map_err(|_| "says what is none of its words"),
+            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted) => return true,
+            _ => Err("closed its line"),
+        };
+        for say in said.unwrap_or_else(|why| {
+            self.lock_program.fault = Some(why);
+            Vec::new()
+        }) {
+            match say {
+                Say::Drawn(n) => match &mut self.lock_program.line {
+                    Some(l) if n <= l.n => l.said = l.said.max(n),
+                    _ => self.lock_program.fault = Some("has drawn what it was not told"),
+                },
+                Say::Submit(Now::Now) => self.lock_program_submits(),
+                Say::Menu(Menu::Closed) => self.lock_program.has_menu = false,
+                Say::Menu(Menu::Open) => {
+                    self.lock_program.has_menu = true;
+                    if !self.lock_program_may_ask() {
+                        self.lock_program.menu_closes();
+                    }
+                }
+            }
+        }
+        self.lock_program.fault.is_none()
+    }
+
+    /// Whether what it asks for counts: it comes from a press on it, and it is what the person sees.
+    fn lock_program_may_ask(&mut self) -> bool {
+        self.lock_program.takes_press() && self.lock_program.is_seen() && self.screens.ids().any(|s| self.lock_program_has_pointer(s))
+    }
+
+    /// It has a button for Return.
+    fn lock_program_submits(&mut self) {
+        if self.lock_program_may_ask() && !self.check.runs() && self.password.dots() > 0 {
+            self.lock_typed(Did::Ask);
+        }
+    }
+
+    /// At the end of each turn of the loop, when what came in it is done: its
+    /// commits before what it says of them, and all of a change in one state.
+    pub fn lock_program_turn(&mut self) {
+        let Some(i) = self.shell.iter().position(|p| p.lock) else { return };
+        self.lock_program_drew(i);
+        self.lock_program_tell();
+        self.lock_program_look();
+        if let Some(why) = self.lock_program.fault.take() {
+            tracing::warn!("shell process `{}` draws the locked screen and {why}: ended, to start again", self.shell[i].name());
+            self.lock_program_gone();
+            crate::shell::end(self, i);
+        }
+        let stage = self.lock.stage();
+        let is_on = |s: &ScreenId| self.lock_program.shown(&self.screens[*s].output, stage).is_some();
+        let seen = self.screens.ids().filter(is_on).fold(0, |on, s| on | s.bit());
+        if self.lock_program.seen.replace((seen, stage)) == Some((seen, stage)) {
+            return;
+        }
+        if self.lock.is_shut() && seen == 0 {
+            self.lock_program.menu_closes();
+            self.lock_program_leaves();
+        }
+        self.pointer_recheck = true;
+        self.schedule_redraw();
+    }
+
+    /// The states it says it has drawn count once their commits are here.
+    fn lock_program_drew(&mut self, i: usize) {
+        let is_held = self.shell[i].client.as_ref().is_some_and(|c| self.held.has(c));
+        let Some(l) = self.lock_program.line.as_mut().filter(|l| l.said != l.drawn && !is_held) else { return };
+        l.drew();
+        if l.drawn == l.n {
+            self.lock_program.late = None;
+        }
+        self.lock_program_unwatch();
+        self.schedule_redraw();
+    }
+
+    /// The state as it is now, if it is another one.
+    fn lock_program_tell(&mut self) {
+        if self.lock_program.line.is_none() {
+            return;
+        }
+        let now = self.lock_program_state();
+        // (Behind another session no frame is asked of it.)
+        let is_looked_at = now.stage != Stage::Open && self.lock.is_in_front();
+        if !is_looked_at {
+            self.lock_program_unwatch();
+        }
+        let is_stale = std::mem::take(&mut self.lock_program.is_stale);
+        let Some(l) = &mut self.lock_program.line else { return };
+        if !is_looked_at {
+            l.waits.clear();
+        }
+        if l.told.as_ref() == Some(&now) && !is_stale {
+            return;
+        }
+        l.n += 1;
+        if is_stale || l.n == 1 {
+            l.fresh = l.n;
+        }
+        if now.rests && !l.told.as_ref().is_some_and(|t| t.rests) {
+            l.rest = l.n;
+        }
+        let (line, at) = (now.line(l.n), Instant::now());
+        (l.told, l.told_at) = (Some(now), Some(at));
+        if is_looked_at {
+            l.waits.push_back((l.n, at));
+        }
+        self.lock_program.send(&line);
+    }
+
+    /// The screen with the time and the field: the main one, but not one that is away (held_screens.rs).
+    fn lock_program_main(&self) -> ScreenId {
+        self.screens.ids().find(|s| !self.is_held(*s)).unwrap_or(self.main_screen())
+    }
+
+    fn lock_program_state(&self) -> Told {
+        let (stage, main) = (self.lock.stage(), self.lock_program_main());
+        let others = self.screens.ids().filter(|s| *s != main);
+        let screens = std::iter::once(main).chain(others).map(|s| self.screens[s].output.name()).collect();
+        let layout = self.layouts.name.clone();
+        if stage == Stage::Open {
+            return Told { stage, rests: true, screens, typed: 0, is_caps: false, layout, check: "ready", until: None };
+        }
+        let (typed, sign) = self.lock.typed();
+        let check = match sign {
+            _ if self.check.runs() => "checking",
+            None => "ready",
+            Some(Sign::Wrong) => "wrong",
+            Some(Sign::Wait) => "wait",
+            Some(Sign::Cannot) => "cannot",
+        };
+        // As it opens the keys are the apps' already: it hears no more of them.
+        let last = self.lock_program.line.as_ref().and_then(|l| l.told.as_ref());
+        let (is_caps, layout) = match last {
+            _ if stage != Stage::Opening => (self.seat.get_keyboard().unwrap().modifier_state().caps_lock, layout),
+            Some(told) => (told.is_caps, told.layout.clone()),
+            None => (false, layout),
+        };
+        Told { stage, rests: self.lock.rests() || self.unused.rests(), screens, typed, is_caps, layout, check, until: self.lock.until }
+    }
+
+    fn lock_program_unwatch(&mut self) {
+        if let Some(t) = self.lock_program.clock.take() {
+            self.handle.remove(t);
+        }
+    }
+
+    /// How long the oldest state that it has not drawn has waited: asked when that is another one, and
+    /// when its clock has rung, at the end of the turn, so that what it said meanwhile is counted.
+    fn lock_program_look(&mut self) {
+        let p = &mut self.lock_program;
+        let Some(l) = p.line.as_ref().filter(|_| p.clock.is_none()) else { return };
+        let Some((_, since)) = l.waits.front() else { return };
+        let (waited, has_drawn) = (since.elapsed(), l.drawn > 0);
+        if waited >= LATE && p.late.is_none() {
+            p.late = Some(Instant::now());
+            if has_drawn {
+                tracing::warn!("the program that draws the locked screen does not answer: the cover is shown");
+            }
+        }
+        let left = left(waited, p.late.map(|at| at.elapsed()), if has_drawn { HANGS } else { p.starts });
+        if left.is_zero() {
+            p.fault = Some("does not answer");
+            return;
+        }
+        self.lock_program.clock = self.after(left, |state| state.lock_program.clock = None);
+        // With no timer nobody would see that it hangs.
+        if self.lock_program.clock.is_none() {
+            self.lock_program.late.get_or_insert_with(Instant::now);
+        }
+    }
+
+    /// The computer goes to sleep, or the screens go dark, and what is on one may
+    /// still have the time on it.
+    pub fn lock_program_settles(&mut self) {
+        if !self.lock.is_calm() {
+            tracing::warn!("the program that draws the locked screen does not come to rest: the cover is shown");
+            self.lock_program.is_put_away = true;
+        }
+    }
+
+    /// The sleep, or the dark, is over.
+    pub fn lock_program_is_back(&mut self) {
+        if !self.lock.is_sleep_near && std::mem::take(&mut self.lock_program.is_put_away) {
+            self.lock_program_rested();
+        }
+    }
+
+    /// A rest is over that may have been long. If it did not come to rest for it, what it drew before may
+    /// have an old time on it, and is not shown again. (Said before the first pass, which may come before
+    /// it is told anything.)
+    pub fn lock_program_rested(&mut self) {
+        let p = &mut self.lock_program;
+        p.is_stale |= p.line.as_ref().is_some_and(|l| !l.is_at_rest());
+    }
+
+    /// The screen is locked: the program has another chance.
+    pub fn lock_program_shuts(&mut self) {
+        self.lock_program.is_aside = false;
+    }
+
+    /// The person is let in, though the program is seen a while longer, or the cover
+    /// takes its place: a button held on it is let go for it, and its own release is
+    /// nobody's.
+    pub fn lock_program_leaves(&mut self) {
+        (self.lock_program.has_menu, self.lock_program.press) = (false, None);
+        let held: Vec<u32> = self.buttons_down.iter().copied().filter(|b| !self.kept_presses.contains(b)).collect();
+        for button in &held {
+            self.lock_program_release(*button, InputTime::now());
+        }
+        for button in held {
+            self.press_kept(button);
+        }
+        // (It may be one of the program's.)
+        self.cursor_status = CursorImageStatus::default_named();
+    }
+
+    /// It has no window: a second way onto the screen is none it needs.
+    pub fn lock_program_opens_window(&mut self) {
+        self.lock_program.fault = Some("opens a window");
+    }
+
+    /// The desktop is there again, and nothing of the lock.
+    pub fn lock_program_opened(&mut self) {
+        (self.lock_program.is_stale, self.lock_program.is_put_away) = (true, false);
+    }
+
+    // -----------------------------------------------------------------------
+    // Its surfaces
+
+    /// A layer surface was made: whether it is the program's, which is never put
+    /// among the desktop's.
+    pub fn lock_program_made(&mut self, layer: &LayerSurface, asked: Option<&WlOutput>) -> bool {
+        let Some(client) = layer.wl_surface().client().filter(crate::shell::draws_lock) else { return false };
+        let output = match asked {
+            None => Some(self.screens[self.lock_program_main()].output.clone()),
+            Some(o) => Output::from_resource(o).filter(|o| self.screens.ids().any(|s| self.screens[s].output == *o)),
+        };
+        let Some(output) = output.filter(|_| crate::shell::running(self, &client).is_some()) else {
+            layer.layer_surface().send_close();
+            return true;
+        };
+        // One an output: the newest.
+        self.lock_program_off(&output);
+        self.lock_program.surfaces.push((output, layer.clone()));
+        true
+    }
+
+    /// Its surface on an output is not wanted any more.
+    pub fn lock_program_off(&mut self, output: &Output) {
+        self.lock_program.surfaces.retain(|(o, l)| {
+            if o == output {
+                l.layer_surface().send_close();
+            }
+            o != output
+        });
+    }
+
+    /// A layer surface goes, or the surface under one. Whether it was one of the
+    /// program's.
+    pub fn lock_program_lost(&mut self, is_it: impl Fn(&LayerSurface) -> bool) -> bool {
+        let had = self.lock_program.surfaces.len();
+        self.lock_program.surfaces.retain(|(_, l)| !is_it(l));
+        self.lock_program.surfaces.len() != had
+    }
+
+    /// A surface committed, of the tree under `root`. True if it is the
+    /// program's: nothing more is to be done for it. `hides`: it took its picture
+    /// away, and is told its size at the commit after that.
+    pub fn lock_program_commit(&mut self, surface: &WlSurface, root: &WlSurface, hides: bool) -> bool {
+        let Some((output, l)) = self.lock_program.surfaces().find(|(_, l)| l.wl_surface() == root).map(|(o, l)| (o.clone(), l.clone())) else { return false };
+        output.enter(surface);
+        if self.lock_program.shown(&output, self.lock.stage()).is_none() {
+            // (It is not seen: nothing takes these at a frame.)
+            with_states(surface, |states| {
+                let mut feedback = states.cached_state.get::<PresentationFeedbackCachedState>();
+                feedback.current().callbacks.drain(..).for_each(|f| f.discarded());
+            });
+        }
+        if surface == root && !hides {
+            let answers = self.take_size_asked(l.layer_surface()) || !is_configured(surface);
+            self.lock_program_size(&output, &l, answers);
+        }
+        if self.lock_program.is_hidden(self.lock.stage())
+            && let Some(screen) = self.screens.ids().find(|s| self.screens[*s].output == output)
+        {
+            self.answer_lock_hidden(screen);
+        }
+        true
+    }
+
+    fn lock_program_size(&self, output: &Output, l: &LayerSurface, answers: bool) {
+        if let Some(screen) = self.screens.ids().find(|s| self.screens[*s].output == *output) {
+            tell_size(l, self.output_rect(screen).size, answers);
+        }
+    }
+
+    /// An output changed: its surface is told the size, once it has had its first.
+    pub fn lock_program_lay(&self) {
+        for (output, l) in self.lock_program.surfaces().filter(|(_, l)| l.alive() && is_configured(l.wl_surface())) {
+            self.lock_program_size(output, l, false);
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // The pointer
+
+    /// Whether the pointer is drawn on a locked screen, and may press there.
+    pub fn lock_program_has_pointer(&self, screen: ScreenId) -> bool {
+        self.lock.stage() == Stage::Locked && self.lock_program.shown(&self.screens[screen].output, Stage::Locked).is_some()
+    }
+
+    /// What of it is under a point, on a locked screen.
+    pub fn lock_program_under(&self, pos: Point<f64, Logical>) -> Option<(WlSurface, Point<f64, Logical>)> {
+        let screen = self.screen_at(pos);
+        if !self.lock_program_has_pointer(screen) {
+            return None;
+        }
+        let corner = self.output_rect(screen).loc;
+        let l = self.lock_program.shown(&self.screens[screen].output, Stage::Locked)?;
+        l.surface_under(pos - corner.to_f64(), WindowSurfaceType::ALL).map(|(s, at)| (s, (at + corner).to_f64()))
+    }
+
+    /// Whether the pointer's events go to it.
+    fn lock_program_is_pointed_at(&self) -> bool {
+        let focus = self.seat.get_pointer().unwrap().current_focus();
+        focus.and_then(|f| f.client()).is_some_and(|c| crate::shell::draws_lock(&c))
+    }
+
+    /// A press on a locked screen: whether it is the program's.
+    pub fn lock_program_press(&mut self, button: u32, time: InputTime) -> bool {
+        let pointer = self.seat.get_pointer().unwrap();
+        // It goes to what is under the pointer now.
+        if !pointer.is_grabbed() {
+            self.refresh_pointer_focus();
+        }
+        if !self.lock_program_has_pointer(self.pointer_screen()) || !self.lock_program_is_pointed_at() {
+            return false;
+        }
+        self.lock_program.press = Some(Instant::now());
+        self.lock_program_button(button, ButtonState::Pressed, time);
+        true
+    }
+
+    /// The release of one that was. The library has counted that one, so it hears of this also where
+    /// the program is gone: it reaches nobody then.
+    pub fn lock_program_release(&mut self, button: u32, time: InputTime) {
+        // (What a button does it does at the release.)
+        self.lock_program.press = self.lock_program.press.map(|_| Instant::now());
+        self.lock_program_button(button, ButtonState::Released, time);
+    }
+
+    fn lock_program_button(&mut self, button: u32, state: ButtonState, time: InputTime) {
+        let pointer = self.seat.get_pointer().unwrap();
+        pointer.button(self, &ButtonEvent { button, state, serial: SERIAL_COUNTER.next_serial(), time });
+        pointer.frame(self);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn heard(line: &str) -> Option<Vec<Say>> {
+        feed::hear(&mut Vec::new(), format!("{line}\n").as_bytes()).ok()
+    }
+
+    #[test]
+    fn it_has_no_word_but_these() {
+        assert_eq!(heard(r#"{"drawn":7}"#), Some(vec![Say::Drawn(7)]));
+        assert_eq!(heard(r#"{"submit":"now"}"#), Some(vec![Say::Submit(Now::Now)]));
+        assert_eq!(heard(r#"{"menu":"open"}"#), Some(vec![Say::Menu(Menu::Open)]));
+        assert_eq!(heard(r#"{"menu":"closed"}"#), Some(vec![Say::Menu(Menu::Closed)]));
+        for bad in [r#"{"drawn":-1}"#, r#"{"drawn":"7"}"#, r#"{"submit":"open"}"#, r#""submit""#, r#"{"unlock":"now"}"#, r#"{"stage":"open"}"#, r#"{"drawn":7,"unlock":"now"}"#, "{}", "", "7"] {
+            assert_eq!(heard(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_state_says_how_many_and_never_what() {
+        let told = Told { stage: Stage::Locked, rests: false, screens: vec!["eDP-1".into(), "DP-2".into()], typed: 4, is_caps: true, layout: "German".into(), check: "wrong", until: Some(90) };
+        let is = json!({"n": 3, "stage": "locked", "rests": false, "screens": ["eDP-1", "DP-2"], "typed": 4, "caps": true, "layout": "German", "check": "wrong", "until": 90});
+        assert_eq!(told.line(3), is);
+    }
+
+    fn press(p: &mut LockProgram, sym: u32) -> bool {
+        p.key(&[Keysym::new(sym)], &ModifiersState::default())
+    }
+
+    /// One with a line, whose other end is given.
+    fn program() -> (LockProgram, UnixStream) {
+        let (stream, theirs) = UnixStream::pair().unwrap();
+        let line = Line { stream, generation: 1, heard: Vec::new(), told: None, n: 0, said: 0, drawn: 0, fresh: 0, rest: 0, told_at: None, waits: VecDeque::new() };
+        (LockProgram { line: Some(line), ..Default::default() }, theirs)
+    }
+
+    fn told(theirs: &mut UnixStream) -> String {
+        theirs.set_nonblocking(true).unwrap();
+        let mut b = [0; 512];
+        theirs.read(&mut b).map(|n| String::from_utf8_lossy(&b[..n]).into_owned()).unwrap_or_default()
+    }
+
+    #[test]
+    fn a_menu_has_the_arrows_tab_and_one_return_and_nothing_else() {
+        let (mut p, mut theirs) = program();
+        let keys = [keysyms::KEY_Up, keysyms::KEY_Down, keysyms::KEY_Left, keysyms::KEY_Right, keysyms::KEY_Tab, keysyms::KEY_ISO_Left_Tab, keysyms::KEY_Return, keysyms::KEY_KP_Enter];
+        assert!(keys.iter().all(|k| !press(&mut p, *k)), "with no menu they are the password's");
+        assert_eq!(told(&mut theirs), "");
+        p.has_menu = true;
+        let (moves, returns) = keys.split_at(6);
+        assert!(moves.iter().all(|k| press(&mut p, *k)) && p.has_menu);
+        let names = ["up", "down", "left", "right", "tab", "backtab"];
+        assert_eq!(told(&mut theirs), names.map(|k| format!("{{\"key\":\"{k}\"}}\n")).concat());
+        for sym in returns {
+            p.has_menu = true;
+            assert!(press(&mut p, *sym) && !p.has_menu, "the first is the menu's, which it closes");
+            assert!(!press(&mut p, *sym), "and the next the password's");
+            assert_eq!(told(&mut theirs), "{\"key\":\"return\"}\n{\"menu\":\"closed\"}\n");
+        }
+        p.has_menu = true;
+        for other in [keysyms::KEY_a, keysyms::KEY_space, keysyms::KEY_BackSpace, keysyms::KEY_Shift_L] {
+            assert!(!press(&mut p, other), "{other}");
+        }
+        let held = ModifiersState { ctrl: true, ..Default::default() };
+        assert!(!p.key(&[Keysym::new(keysyms::KEY_Down)], &held));
+        assert!(p.has_menu);
+        assert_eq!(told(&mut theirs), "", "and it is told of none");
+        p.typed(&Did::Nothing);
+        assert!(p.has_menu);
+        p.typed(&Did::Changed);
+        assert!(!p.has_menu);
+        assert_eq!(told(&mut theirs), "{\"menu\":\"closed\"}\n");
+        p.has_menu = true;
+        assert!(press(&mut p, keysyms::KEY_Escape) && !p.has_menu, "Escape closes it, and leaves what is typed");
+        assert!(!press(&mut p, keysyms::KEY_Escape));
+    }
+
+    #[test]
+    fn escape_three_times_in_a_row_puts_it_aside() {
+        let (mut p, _theirs) = program();
+        for sym in [keysyms::KEY_Escape, keysyms::KEY_Escape, keysyms::KEY_a, keysyms::KEY_Escape, keysyms::KEY_Escape] {
+            press(&mut p, sym);
+            assert!(!p.is_aside);
+        }
+        press(&mut p, keysyms::KEY_Escape);
+        assert!(p.is_aside);
+        let (mut slow, _theirs) = program();
+        slow.escapes = [Instant::now().checked_sub(ESCAPES), Some(Instant::now())];
+        press(&mut slow, keysyms::KEY_Escape);
+        assert!(!slow.is_aside);
+    }
+
+    #[test]
+    fn a_state_waits_since_it_was_told() {
+        let (mut p, _theirs) = program();
+        let l = p.line.as_mut().unwrap();
+        let ago = |ms| Instant::now().checked_sub(Duration::from_millis(ms)).unwrap();
+        let of = |l: &Line| l.waits.iter().map(|(n, at)| (*n, at.elapsed().as_millis() / 100)).collect::<Vec<_>>();
+        l.waits = [(1, ago(3000)), (2, ago(2000)), (3, ago(500))].into();
+        l.said = 1;
+        l.drew();
+        assert_eq!(of(l), [(2, 0), (3, 0)], "its first answer: it has started");
+        l.waits = [(2, ago(900)), (3, ago(500)), (4, ago(100))].into();
+        l.said = 2;
+        l.drew();
+        assert_eq!(of(l), [(3, 5), (4, 1)], "a part answered makes the rest no younger");
+        l.said = 4;
+        l.drew();
+        assert!(l.waits.is_empty());
+    }
+
+    #[test]
+    fn it_is_never_late_and_ended_in_one_look() {
+        let ms = Duration::from_millis;
+        assert_eq!(left(ms(300), None, HANGS), ms(700));
+        // Found late in time: ended when the state is as old as that.
+        assert_eq!(left(LATE, Some(ms(0)), HANGS), ms(4000));
+        assert_eq!(left(ms(2500), Some(ms(1500)), HANGS), ms(2500));
+        assert_eq!(left(HANGS, Some(ms(4000)), HANGS), ms(0));
+        // Found late after we stood still, for however long.
+        for waited in [ms(1500), HANGS, HANGS * 20] {
+            assert_eq!(left(waited, Some(ms(0)), HANGS), ms(4000), "{waited:?}");
+            assert_eq!(left(waited, Some(ms(1000)), HANGS), ms(3000).max(HANGS.saturating_sub(waited)), "{waited:?}");
+        }
+        // Late for long, and going on answering: by the oldest that it has not drawn.
+        assert_eq!(left(ms(1200), Some(ms(60_000)), HANGS), ms(3800));
+        assert_eq!(left(ms(200), Some(ms(60_000)), HANGS), ms(800));
+        assert_eq!(left(HANGS, Some(ms(0)), STARTS), ms(29_000));
+    }
+
+    #[test]
+    fn it_is_at_rest_once_it_has_drawn_the_first_state_of_one() {
+        let (mut p, _theirs) = program();
+        let l = p.line.as_mut().unwrap();
+        assert!(!l.is_at_rest(), "told nothing");
+        let of = |rests| Told { stage: Stage::Locked, rests, screens: Vec::new(), typed: 0, is_caps: false, layout: String::new(), check: "ready", until: None };
+        (l.told, l.n, l.rest, l.drawn) = (Some(of(true)), 7, 6, 5);
+        assert!(!l.is_at_rest(), "it has drawn what was before it");
+        l.drawn = 6;
+        assert!(l.is_at_rest());
+        l.told = Some(of(false));
+        assert!(!l.is_at_rest(), "the rest is over");
+    }
+
+    #[test]
+    fn its_frames_are_a_hidden_window_s_while_nobody_is_to_see_it() {
+        let (mut p, _theirs) = program();
+        assert!(p.is_hidden(Stage::Open) && !p.is_hidden(Stage::Locking) && !p.is_hidden(Stage::Locked));
+        let told = |p: &mut LockProgram, ago: Duration, drawn| {
+            let l = p.line.as_mut().unwrap();
+            (l.told_at, l.drawn) = (Instant::now().checked_sub(ago), drawn);
+        };
+        told(&mut p, LATE, 0);
+        assert!(!p.is_hidden(Stage::Open), "it starts");
+        told(&mut p, LATE, 1);
+        assert!(p.is_hidden(Stage::Open));
+        told(&mut p, Duration::ZERO, 1);
+        assert!(!p.is_hidden(Stage::Open), "it has something to draw");
+        p.is_aside = true;
+        assert!(p.is_hidden(Stage::Open) && p.is_hidden(Stage::Locked));
+    }
+
+    #[test]
+    fn one_that_takes_nothing_is_ended() {
+        let (mut p, _theirs) = program();
+        let line = json!({"key": "down"});
+        p.send(&line);
+        assert_eq!(p.fault, None);
+        for _ in 0..1_000_000 {
+            if p.fault.is_some() {
+                return;
+            }
+            p.send(&line);
+        }
+        panic!("its socket is never full");
+    }
+
+    #[test]
+    fn a_press_is_good_once_and_not_for_long() {
+        let mut p = LockProgram::default();
+        assert!(!p.takes_press());
+        p.press = Some(Instant::now());
+        assert!(p.takes_press() && !p.takes_press());
+        p.press = Instant::now().checked_sub(PRESS_LIFE);
+        assert!(!p.takes_press());
+        // A key after it ends it.
+        p.press = Some(Instant::now());
+        press(&mut p, keysyms::KEY_a);
+        assert!(!p.takes_press());
+    }
+}

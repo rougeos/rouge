@@ -1,0 +1,120 @@
+# A person's answers to what an app may do: kept for each person, given back to
+# the desktop's programs. This file is the truth for names and types;
+# os/services/answers/README.md explains them. The service's tests hold its code
+# to this file.
+#
+# Every call is about the caller's own answers: the kernel says who calls, and
+# no call names a person. New fields, words and errors may come: ignore a field
+# or a word you do not know, and take an error you do not know for "no".
+#
+# Changes: /run/rouge/answers/<user number>.json says {"version":1,"revision":N},
+# with N the `revision` of that person. The answers come from Read alone.
+#
+# Watch the folder, which is always there. Then Read. Then compare, and again
+# whenever the watch names your own file: any number but the one you have means
+# Read again. So does a file that goes, or that you cannot read: the number is
+# not known then. A file that is still not there after a Read says nothing: wait
+# for the watch.
+#
+# The file is for that person and root alone, and is replaced whole. It is there
+# after every Read that has an answer, and it has the new number before the
+# reply of a Save or a Forget that changed something. A call that is refused
+# leaves it as it is. It goes when the service starts again, at a sign-out and
+# with the account, and none is left after a start of the computer. One that
+# cannot be written fails no call: the next one writes it.
+interface com.rougeos.Answers
+
+# yes, no, or unanswered: the person was never asked.
+type State (yes, no, unanswered)
+
+# What the person said about one thing an app may do.
+type Kept (
+  # One of the image's words. Today: notifications, files.
+  word: string,
+  state: State,
+  # The question about this word alone may still be put to the person. False once
+  # it was, whatever the answer, and false after a change in Settings.
+  may_ask: bool
+)
+
+# An install of an app, and the build of it.
+type Asked (
+  # Another one for each install, the same through updates: the number and the
+  # birth of the app's folder, in hexadecimal. Compare it, never read it.
+  installation: string,
+  # The build: 64 hexadecimal digits.
+  commit: string
+)
+
+type App (
+  # The app's id, as Flatpak has it.
+  id: string,
+  # Every word of the image's list, each once, in the list's order.
+  words: []Kept,
+  # What the dialog at a start was last about. Left out: there was none yet. An
+  # answer counts at a start only for this install.
+  asked: ?Asked
+)
+
+# Where an answer comes from:
+#   first: the dialog at an app's first start, or at an update that asks for more
+#   alone: the question about one word, when the app wants it
+#   settings: the person changed it in Settings
+type Origin (first, alone, settings)
+
+type Answer (
+  word: string,
+  yes: bool
+)
+
+# One app, or without `app` every app that has an answer, by id. An app that
+# nobody answered for is no error: its words are all `unanswered`.
+#
+# `revision` is one number for the person: higher after every Save and every
+# Forget of any app, and never lower again. A whole number from 0 to 2^53 - 1,
+# so JavaScript has it exactly.
+method Read(app: ?string) -> (apps: []App, revision: int)
+
+# Keeps the person's answers for one app, all of them or none: 1 to 16 words,
+# each once. A word that is not in the call stays as it was. The reply comes
+# when they are on the disk, and says what is kept now: show that, never what
+# was sent.
+#
+# With `asked`, for the dialog at a start alone (origin first): the install and
+# the build that it was about. The call may then have no word. If it is another
+# install than the one kept, or none is kept, all that was said before is
+# forgotten first.
+#
+# With `revision`, the call holds only if nothing has changed since the Read or
+# the Save that gave that number. With origin settings it has to be there, or
+# the call is a BadRequest: a switch that was drawn before an app was removed
+# must not answer for its next install.
+method Save(app: string, origin: Origin, answers: []Answer, revision: ?int, asked: ?Asked) -> (app: App, revision: int)
+
+# Forgets all answers for one app, for whoever installs and removes apps. An app
+# that has none is no error, and raises the revision all the same.
+method Forget(app: string) -> ()
+
+# The caller is a sandboxed app, a service, or root.
+error NotAllowed ()
+
+# The call is not written as above, or `app` is not an app's id.
+error BadRequest ()
+
+# A word that is not in the image's list. Nothing was kept.
+error UnknownWord ()
+
+# origin is alone, and may_ask is false for a word of the call: somebody was
+# quicker, or the person has decided in Settings. Nothing was kept. Read again.
+error AlreadyAsked ()
+
+# The answers have changed since `revision`. Nothing was kept. Read again, and
+# show that.
+error Changed ()
+
+# This person has answers for as many apps as can be kept. Nothing was kept.
+error Full ()
+
+# Anything else: the answers cannot be read now, or it is not known that they
+# were kept. Read again to see. The journal says why.
+error Failed ()
