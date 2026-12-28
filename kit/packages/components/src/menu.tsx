@@ -6,6 +6,7 @@ import { useAnchorKey, useHold } from "./menu-hold.ts";
 import { useMenuRowStop } from "./menu-row.ts";
 import { MenuList } from "./menuList.tsx";
 import { PressableContext } from "./usePressable.ts";
+import type { KeyDownEvent } from "@rouge-kit/react";
 import type { Text } from "@rouge-kit/intl";
 
 //
@@ -29,6 +30,14 @@ export interface MenuProps {
   /** For a key that leads to the menu: each new number above 0 opens it with its first item
    *  highlighted, or closes it when it is open. */
   readonly openRequest?: number;
+  /** For a surface that never has the keyboard (the locked screen): where the open menu puts its key
+   *  handler. The keys come from there alone. */
+  readonly keysTo?: { current: ((e: Pick<KeyDownEvent, "key">) => void) | null };
+  /** On such a surface: the keys are on the trigger. */
+  readonly hasKeys?: boolean;
+  /** The key (test id) of an element of the surface that the open menu stays inside. It is then drawn in the
+   *  surface, never in one of its own, which the locked screen's display server refuses. */
+  readonly within?: string;
   readonly testID?: string;
   /** The trigger: a pressable control (a Button, an IconButton, or a control that calls
    *  usePressable), which takes the press that opens the menu, its open state and its key from
@@ -56,7 +65,7 @@ const TriggerBox = tiwi.view`
 
 /** A button that opens a menu of actions below it. */
 export const Menu: FC<MenuProps> = props => {
-  const { label, entries, align = "start", over, isInitiallyOpen, defaultSubmenu, openRequest, testID, trigger, onAction, onOpenChange } = props;
+  const { label, entries, align = "start", over, isInitiallyOpen, defaultSubmenu, openRequest, keysTo, hasKeys, within, testID, trigger, onAction, onOpenChange } = props;
   const [isOpen, setIsOpen] = useState(!!isInitiallyOpen || !!defaultSubmenu);
   // The item chosen as the menu opens: the first that can be, when it was no pointer that opened it.
   const [initial, setInitial] = useState<string>();
@@ -96,7 +105,7 @@ export const Menu: FC<MenuProps> = props => {
   return (
     <>
       <TriggerBox ref={box} measure role="none">
-        <PressableContext.Provider value={{ isOpen, popup: "menu", testID: key, onPress, onTrack: hold.onTrack }}>
+        <PressableContext.Provider value={{ isOpen, popup: "menu", testID: key, hasKeys, onPress, onTrack: hold.onTrack }}>
           {trigger}
         </PressableContext.Provider>
       </TriggerBox>
@@ -107,11 +116,13 @@ export const Menu: FC<MenuProps> = props => {
           entries={entries}
           role="menu"
           overlay={over
-            ? { anchor: over, side: "top", align: "center", gap: 4, modal: !hold.isHeld, fit: true }
-            : { anchor: key, side: "bottom", align, gap: 2, modal: !hold.isHeld, fit: true }}
+            ? { anchor: over, side: "top", align: "center", gap: 4, modal: !hold.isHeld, fit: true, within }
+            : { anchor: key, side: "bottom", align, gap: 2, modal: !hold.isHeld, fit: true, within }}
           size={MENU_SIZE}
           initial={initial}
           openSubmenu={defaultSubmenu}
+          keysTo={keysTo}
+          hasKeys={!!keysTo}
           drive={hold.drive}
           testID={`${key}-menu`}
           onPick={(v) => { setIsOpen(false); onAction(v); }}

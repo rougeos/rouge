@@ -4,7 +4,7 @@
 // a general binding to the bus.
 import type { WriteResult } from "./family.ts";
 import { automaticBrightness, displayBrightness } from "./powerService.ts";
-import { observeCopies, ownPlaces, type AppCopies, type StartedRun } from "./appCopies.ts";
+import { isScope, observeCopies, ownPlaces, type AppCopies, type StartedRun } from "./appCopies.ts";
 import { current as valueNow, watch } from "./family.ts";
 import { observeRunningApps, type RunningApp } from "./runningApps.ts";
 import { observeStandardFolders, type StandardFolders } from "./standardFolders.ts";
@@ -407,12 +407,20 @@ export interface StatusIcon {
   readonly picture: MediaArtworkPixels | undefined;
 }
 
+export interface StatusIcons {
+  /** The oldest first. */
+  readonly icons: readonly StatusIcon[];
+  /** False for the first seconds after the desktop has come back, while an app that is not here may still
+   *  have an icon. Nothing may be decided by an icon's absence before it is true. */
+  readonly isWhole: boolean;
+}
+
 const ICON_STATES: readonly StatusIcon["state"][] = ["active", "attention", "passive"];
 
-function readStatusIcons(json: unknown): readonly StatusIcon[] {
+function readStatusIcons(json: unknown): StatusIcons {
   const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
   const rows = (Array.isArray(o.icons) ? o.icons : []) as readonly (Record<string, unknown> | null)[];
-  return rows.flatMap((row): StatusIcon[] => {
+  const icons = rows.flatMap((row): StatusIcon[] => {
     const id = numberOf(row?.id);
     const state = ICON_STATES.find((s) => s === row?.state);
     if (id === undefined || typeof row?.app !== "string" || state === undefined) {
@@ -421,11 +429,12 @@ function readStatusIcons(json: unknown): readonly StatusIcon[] {
     const picture = (row.picture ?? {}) as Record<string, unknown>;
     return [{ id, appId: row.app, title: typeof row.title === "string" ? row.title : undefined, state, picture: readMediaArtworkPixels(picture.side, picture.pixels) }];
   });
+  return { icons, isWhole: o.isWhole === true };
 }
 
-const items: HelperSource<readonly StatusIcon[]> = { family: "statusIcons", name: "statusIcons.items", read: readStatusIcons, isAbsentWithoutHelper: true };
+const items: HelperSource<StatusIcons> = { family: "statusIcons", name: "statusIcons.items", read: readStatusIcons, isAbsentWithoutHelper: true };
 
-/** The statusIcons family: the icons of the apps that ask for one, the oldest first. For the desktop's
+/** The statusIcons family: the icons of the apps that ask for one. For the desktop's
  *  bar alone: while it is watched, this session tells its apps that there is a place for them.
  *  `unknown` while another program has that name. */
 export const statusIcons = { items } as const;
@@ -449,6 +458,9 @@ export interface AppRun {
   /** The service manager's own id of this start, which no other start ever has (`forceQuit`). */
   readonly start: string;
   readonly state: "starting" | "running" | "ending";
+  /** It is Flatpak's sandbox that runs, by the name of its unit. A start from here has a unit of its own too,
+   *  which ends with it. */
+  readonly isSandboxed: boolean;
 }
 
 /** A start that ended by itself. One that somebody asked for is never told: a stop, or a signal
@@ -513,7 +525,7 @@ function readAppRuns(json: unknown): AppRuns {
     // What `apps.copies` reads beside it.
     const { unit, since, pid } = row;
     return [{
-      id: row.id, start: row.start, state,
+      id: row.id, start: row.start, state, isSandboxed: typeof unit === "string" && isScope(unit),
       ...(typeof unit === "string" && { unit }), ...(typeof since === "number" && { since }), ...(typeof pid === "number" && { pid }),
     }];
   });

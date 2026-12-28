@@ -276,6 +276,23 @@ test("behind the lock there is no card, and after it the half second runs again"
   assert.equal(of(d, "answer").length, 1);
 });
 
+test("one that came by itself is said, one that loses the keyboard is not, and each is again as it comes back", () => {
+  const d = desktop();
+  const is = () => [d.flow.view().isAsked, d.flow.view().isSaid];
+  d.asks(question());
+  assert.deepEqual(is(), [true, false]);
+  d.hears({ isAsked: false });
+  assert.deepEqual(is(), [false, false]);
+  d.hears({ mayShow: false });
+  d.hears({ mayShow: true });
+  assert.deepEqual(is(), [false, true]);
+  // The next, at the person's own press, right after it.
+  d.hears({ isAsked: true });
+  assert.deepEqual(is(), [true, true]);
+  d.asks(question({ number: "2" }));
+  assert.deepEqual(is(), [true, false]);
+});
+
 test("a question that may not be seen is not told Shown, also when a card of before is said to be drawn", () => {
   const d = desktop();
   d.hears({ mayShow: false });

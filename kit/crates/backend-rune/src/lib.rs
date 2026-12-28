@@ -55,6 +55,8 @@ mod keys;
 mod launches;
 mod live;
 mod material;
+#[cfg(target_os = "linux")]
+mod menu_address;
 mod min_size;
 mod motion;
 mod motion_reduced;

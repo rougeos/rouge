@@ -391,6 +391,10 @@ pub struct Comp {
     pub closing: Option<crate::closing::Closing>,
     /// A press taken for an end that is ordered later: whose, and on which feed.
     pub end_permit: Option<(usize, u64)>,
+    /// What was started at the locked screen (leave.rs).
+    pub leave: Option<crate::leave::Leave>,
+    /// How many times the desktop's program was told to do one of those: the last order's number.
+    pub leave_orders: u64,
     /// The program that draws the locked screen, over the cover (lock_program.rs).
     pub lock_program: crate::lock_program::LockProgram,
     /// The end edge of the desktop's area, and what lies beside it (edge.rs).
@@ -413,6 +417,8 @@ pub struct Comp {
     pub dock: crate::dock::Dock,
     /// Whether windows can be minimized now (minimize.rs).
     pub minimizing: crate::minimize::Minimizing,
+    /// The dock, while it hides (hiding.rs).
+    pub hiding: crate::hiding::Hiding,
     /// The longest a held system key repeats (`key_repeat_start`).
     pub repeat_limit: std::time::Duration,
     /// The control socket's open connections, and whether a picture is
@@ -469,6 +475,9 @@ pub struct Comp {
     /// The session's READY=1 while it waits for the shell's processes
     /// (shell.rs, `wait_ready`; T351).
     pub ready_wait: Option<crate::shell::ReadyWait>,
+    /// The early start's picture, until there is something finished to show (early.rs).
+    pub early: Option<crate::early::Early>,
+    pub setup: crate::early::Setup,
     /// A failure found inside the loop that ends the compositor (READY=1
     /// could not be sent): `run` returns it once the loop has stopped.
     pub failure: Option<String>,
@@ -696,6 +705,8 @@ impl Comp {
             launcher: Default::default(),
             closing: None,
             end_permit: None,
+            leave: None,
+            leave_orders: 0,
             menu_key: Default::default(),
             lock_program: Default::default(),
             edge: Default::default(),
@@ -709,6 +720,7 @@ impl Comp {
             word_list: Default::default(),
             dock: Default::default(),
             minimizing: Default::default(),
+            hiding: Default::default(),
             repeat_limit: REPEAT_LIMIT,
             control_conns: 0,
             control_picture_busy: false,
@@ -730,6 +742,8 @@ impl Comp {
             focus_return: None,
             shell: Vec::new(),
             ready_wait: None,
+            early: None,
+            setup: Default::default(),
             failure: None,
             painter,
             shape_global,
@@ -1017,6 +1031,7 @@ impl Comp {
     /// windows itself and passes false.
     pub fn layers_changed_with(&mut self, refit: bool) {
         self.edge_look();
+        self.hiding_look();
         for screen in self.screens.ids() {
             self.note_layer_zones(screen);
             let u = self.usable_rect(screen);
@@ -1103,7 +1118,8 @@ impl Comp {
             let map = layer_map_for_output(&self.screens[screen].output);
             let on_screen = pos - corner.to_f64();
             let (l, geo) = map.layers_on(layer).rev().filter(|l| is_asked(l)).find_map(|l| {
-                let geo = map.layer_geometry(l)?;
+                let mut geo = map.layer_geometry(l)?;
+                geo.loc.y += self.hiding.of(l.wl_surface())?.round() as i32;
                 let mut all = l.bbox_with_popups();
                 all.loc += geo.loc - l.bbox().loc;
                 all.to_f64().contains(on_screen).then_some((l, geo))
@@ -1825,7 +1841,7 @@ impl Comp {
             // Its windows' dark layers go now, shown or not (S4).
             for w in self.windows().chain(self.unmapped.iter()).filter(|w| client_id(w).as_ref() == Some(&id)) {
                 if let Some(d) = w.user_data().get::<RefCell<WinData>>() {
-                    d.borrow_mut().frame.stuck_ended();
+                    d.borrow_mut().frame.stuck_ended(self.reduced_motion);
                 }
             }
             self.pointer_recheck = true;
@@ -2497,6 +2513,7 @@ impl Comp {
             self.launcher_forget();
         } else {
             self.buttons_down.retain(|b| *b != button);
+            self.pointer_recheck |= self.hiding.hides();
         }
         if state == smithay::backend::input::ButtonState::Released && self.frame_release(button, pos) {
             return;
@@ -2604,7 +2621,7 @@ impl Comp {
                     if button == 0x110
                         && !others_held
                         && !self.in_popup(&s)
-                        && self.in_drag_region(&w, pos)
+                        && self.in_drag_region(&w, pos - self.space.rest_points(&w))
                     {
                         self.focus_window(&w);
                         self.frame_press(&w, crate::decorations::Part::Bar, button, time);
@@ -2908,6 +2925,7 @@ impl Comp {
         if !self.pointer_recheck && !self.pointer_moved {
             return;
         }
+        self.hiding_rule();
         let pointer = self.seat.get_pointer().unwrap();
         if pointer.is_grabbed() {
             return;
@@ -2929,6 +2947,7 @@ impl Comp {
         let pointer = self.seat.get_pointer().unwrap();
         let was = self.screen_at(pointer.current_location());
         self.pointer_motion(&pointer, pos, under, time);
+        self.hiding_pointer(pos);
         // The pointer is drawn by us: it moved, so the screen it left and the one it is on
         // changed. It is not drawn over the cover (render.rs), but over what a program draws there, or
         // where the cover has a sign to press.
@@ -3539,7 +3558,7 @@ impl Comp {
             // What it kept for the stuck look goes with its picture (S4);
             // its next first place is judged again.
             let mut d = d.borrow_mut();
-            d.frame.stuck_ended();
+            d.frame.stuck_ended(false);
             (d.fit, d.drawing) = (None, None);
             (d.home, d.minimized_from) = (None, None);
             d.session.is_returned = false;
@@ -3838,7 +3857,7 @@ impl Comp {
         // Its surface's origin, as `win_hit` has it: its geometry is in its
         // app's points (app_scale.rs).
         let from = window.geometry().loc.to_f64().upscale(crate::app_scale::of_window(window));
-        let at = (self.space.element_location(window).unwrap_or_default() + self.mode_offset(window)).to_f64() - from;
+        let at = (self.space.element_location(window).unwrap_or_default() + self.mode_offset(window)).to_f64() + self.space.rest_points(window) - from;
         let pointer = self.seat.get_pointer().unwrap();
         let time = smithay::backend::input::InputTime::now();
         let down = self.buttons_down.iter().copied().filter(|b| !self.kept_presses.contains(b));
@@ -4703,7 +4722,11 @@ impl WaylandDndGrabHandler for Comp {
     }
 }
 
-impl OutputHandler for Comp {}
+impl OutputHandler for Comp {
+    fn output_bound(&mut self, output: Output, bound: WlOutput) {
+        self.hiding_bound(&output, &bound);
+    }
+}
 impl smithay::wayland::pointer_constraints::PointerConstraintsHandler for Comp {}
 
 // As Smithay's `delegate_dispatch2!` writes them, with `after_request`.
