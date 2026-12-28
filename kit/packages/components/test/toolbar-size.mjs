@@ -6,7 +6,8 @@
 // In the first window (no size given) the Back button, the view control and the search field are
 // drawn 28 pt tall, the sidebar rows' height; in the second (size="regular") 24 pt. Measured on the
 // pixels: the run of rows, down the control's middle, that differ from the toolbar's
-// background. Light and dark. The exit status is the number of failed checks.
+// background. Light and dark. And, from the layout, the bar's 8 pt (T454): between the view
+// control and the search field stands the group of two actions, 8 from each. The exit status is the number of failed checks.
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { readPng, devBox, at } from "./picture.mjs";
@@ -51,6 +52,24 @@ for (const mode of ["light", "dark"]) {
         `laid out ${h} pt, drawn ${drawn} pt; wanted ${want}`);
     });
   }
+}
+const actions = [];
+(function walk(n) {
+  if (n.role === "button" && (n.label === "New Folder" || n.label === "Share")) actions.push(n);
+  for (const c of n.children ?? []) walk(c);
+})(tree);
+actions.sort((a, b) => a.bounds[1] - b.bounds[1] || a.bounds[0] - b.bounds[0]);
+if (found.View.length !== 2 || found.Search.length !== 2 || actions.length !== 4) {
+  check("toolbar-size.spacing", false, `view ${found.View.length}, search ${found.Search.length}, actions ${actions.length}; wanted 2, 2, 4`);
+} else {
+  found.View.forEach((view, i) => {
+    const [first, last] = [actions[2 * i].bounds, actions[2 * i + 1].bounds];
+    const search = found.Search[i].bounds;
+    const before = first[0] - (view.bounds[0] + view.bounds[2]);
+    const after = search[0] - (last[0] + last[2]);
+    check(`toolbar-size.spacing.${i === 0 ? "default" : "regular"}`, Math.abs(before - 8) < 0.01 && Math.abs(after - 8) < 0.01,
+      `${before} pt before the actions, ${after} pt after; wanted 8`);
+  });
 }
 // Not process.exit(): it tears the process down while the engine's own threads are still at work,
 // and now and then (4 runs in 40 here, on both architectures) the process then never ends. The
