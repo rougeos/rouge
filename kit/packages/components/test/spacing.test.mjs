@@ -50,8 +50,6 @@ const NOT_MOVED = {
   // Off the set on purpose, and staying.
   // The window controls on the corner's diagonal; a title a point lower.
   "packages/components/src/windowFrame.tsx": { "ps-[13px]": 1, "pe-[13px]": 1, "pt-px": 1 },
-  // The room Quick Look leaves above and below itself in a window (T2324).
-  "packages/components/src/quickLook.tsx": { "py-14": 1 },
   // Places on a whole screen, and not spaces between things.
   "packages/lock-look/src/lockClock.tsx": { "py-[155px]": 1, "-my-[155px]": 1, "py-[116px]": 1, "-my-[116px]": 1 },
   "apps/shell-launcher/src/launcherPanel.tsx": { "px-[72px]": 1, "py-[96px]": 1 },
