@@ -7,7 +7,7 @@ use crate::border::plain::Plain;
 use crate::border::scratch::Scratch;
 use crate::border::start::arm;
 use crate::border::thread::{Thread, WaitingSignal};
-use crate::errno::{Answer, Errno, E2BIG, EINVAL, ENOENT, ENOSYS, EPERM, ESRCH};
+use crate::errno::{Answer, Errno, E2BIG, EINVAL, ENOENT, ENOSYS, EPERM};
 use crate::journal;
 use crate::layouts::processes::{Computer32, Computer64, Limit32, Limit64, LockList32, Segment32};
 use crate::layouts::signals::SignalInfo64;
@@ -16,6 +16,7 @@ use crate::numbers as n;
 use crate::process;
 use crate::requests::files::{Path, NO_LINK_BELOW};
 use crate::requests::Args;
+use crate::segments::{Register, Segments, ANY};
 use crate::signals::{self, info_for_program, ALL};
 use crate::{ask, own};
 
@@ -27,19 +28,20 @@ const SETS_SEGMENT: u32 = 0x8_0000;
 const CHILD_ENDS: u32 = 17;
 
 pub fn fork(thread: &'static Thread, _: Args) -> Answer {
-    start(thread, CHILD_ENDS, 0, 0, None, 0)
+    start(thread, CHILD_ENDS, 0, 0, signals::segments(thread), 0)
 }
 
 pub fn fork_and_wait(thread: &'static Thread, _: Args) -> Answer {
-    start(thread, SHARES_MEMORY | PARENT_WAITS | CHILD_ENDS, 0, 0, None, 0)
+    start(thread, SHARES_MEMORY | PARENT_WAITS | CHILD_ENDS, 0, 0, signals::segments(thread), 0)
 }
 
 pub fn clone(thread: &'static Thread, [flags, stack, parent_id, segment, child_id, _]: Args) -> Answer {
-    let segment = match flags & SETS_SEGMENT {
-        0 => None,
-        _ => Some(guest::read::<Segment32>(segment)?.base),
-    };
-    start(thread, flags & !SETS_SEGMENT, stack, parent_id, segment, child_id)
+    let mut segments = signals::segments(thread);
+    if flags & SETS_SEGMENT != 0 {
+        // The C library reads %gs, where its thread's own data are, and the child's shall be.
+        segments.give(&guest::read(segment)?, Register::Gs)?;
+    }
+    start(thread, flags & !SETS_SEGMENT, stack, parent_id, segments, child_id)
 }
 
 const SET_MASK: u32 = 2;
@@ -53,16 +55,16 @@ fn start(
     flags: u32,
     stack: u32,
     parent_id: u32,
-    segment: Option<u32>,
+    segments: Segments,
     child_id: u32,
 ) -> Answer {
     // From here on no signal may come in between. One that waits already goes first.
     let mut before = 0u64;
     ask!(thread, n::RT_SIGPROCMASK, SET_MASK, &ALL, &mut before, 8u32)?;
     let answer = if flags & SHARES_MEMORY == 0 {
-        copy(thread, flags, stack, parent_id, segment, child_id)
+        copy(thread, flags, stack, parent_id, segments, child_id)
     } else {
-        share(thread, flags, stack, parent_id, segment, child_id, before)
+        share(thread, flags, stack, parent_id, segments, child_id, before)
     };
     set_mask(before);
     answer
@@ -74,7 +76,7 @@ fn copy(
     flags: u32,
     stack: u32,
     parent_id: u32,
-    segment: Option<u32>,
+    segments: Segments,
     child_id: u32,
 ) -> Answer {
     let child = {
@@ -90,8 +92,8 @@ fn copy(
         if stack != 0 {
             thread.registers.esp.set(stack);
         }
-        signals::set_gs(thread, segment.unwrap_or(thread.gs_base.get()));
-        signals::set_fs(thread, thread.fs_base.get());
+        thread.segments.set(segments);
+        signals::load_registers(thread);
     }
     Ok(child)
 }
@@ -102,7 +104,7 @@ fn share(
     flags: u32,
     stack: u32,
     parent_id: u32,
-    segment: Option<u32>,
+    segments: Segments,
     child_id: u32,
     mask: u64,
 ) -> Answer {
@@ -118,12 +120,6 @@ fn share(
     }
     child.go_back_whole.set(thread.go_back_whole.get());
     child.vectors.set(thread.vectors.get());
-    child.fs_base.set(thread.fs_base.get());
-    child.gs_base.set(segment.unwrap_or(thread.gs_base.get()));
-    let mut segments = thread.segments.get();
-    if let Some(base) = segment {
-        segments[0] = base;
-    }
     child.segments.set(segments);
     child.believed_held.set(thread.believed_held.get());
     child.waiting_signal.set(WaitingSignal { mask, ..thread.waiting_signal.get() });
@@ -391,45 +387,26 @@ pub fn computer(_: &'static Thread, [to, ..]: Args) -> Answer {
 
 // --- A thread's segments -------------------------------------------------------------------------------------------------
 
-/// The kernel's numbers for the three.
-const FIRST_SEGMENT: u32 = 12;
-
-fn segment_index(entry: u32) -> Result<usize, Errno> {
-    let index = entry.wrapping_sub(FIRST_SEGMENT) as usize;
-    if index < 3 {
-        Ok(index)
-    } else {
-        Err(EINVAL)
-    }
-}
-
 pub fn set_segment(thread: &'static Thread, [place, ..]: Args) -> Answer {
-    const ANY: u32 = u32::MAX;
     let mut segment: Segment32 = guest::read(place)?;
-    let mut segments = thread.segments.get();
-    if segment.entry == ANY {
-        let free = segments.iter().position(|&base| base == 0).ok_or(ESRCH)?;
-        segment.entry = FIRST_SEGMENT + free as u32;
-        guest::write(place, &segment)?;
+    let mut segments = signals::segments(thread);
+    let is_any = segment.entry == ANY;
+    if is_any {
+        segment.entry = segments.free()?;
     }
-    segments[segment_index(segment.entry)?] = segment.base;
+    // Wine reads %fs and changes the segment it finds there.
+    segments.give(&segment, Register::Fs)?;
+    if is_any {
+        guest::write(place, &segment.entry)?;
+    }
     thread.segments.set(segments);
+    signals::load_registers(thread);
     Ok(0)
 }
 
 pub fn segment(thread: &'static Thread, [place, ..]: Args) -> Answer {
-    let mut segment: Segment32 = guest::read(place)?;
-    segment.base = thread.segments.get()[segment_index(segment.entry)?];
-    if segment.base == 0 {
-        // Nothing there: neither to read nor to run.
-        const EMPTY: u32 = 0x28;
-        (segment.limit, segment.flags) = (0, EMPTY);
-    } else {
-        // All of memory, counted in pages, to read and write.
-        const WHOLE: u32 = 0x51;
-        (segment.limit, segment.flags) = (0xf_ffff, WHOLE);
-    }
-    guest::write(place, &segment).map(|_| 0)
+    let entry = guest::read::<Segment32>(place)?.entry;
+    guest::write(place, &thread.segments.get().told(entry)?).map(|_| 0)
 }
 
 // --- Locks, and all else that `prctl` does ----------------------------------------------------------------------------------

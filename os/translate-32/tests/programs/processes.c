@@ -2,6 +2,7 @@
 #include "show.h"
 #include <elf.h>
 #include <fcntl.h>
+#include <pthread.h>
 #include <sched.h>
 #include <signal.h>
 #include <spawn.h>
@@ -15,6 +16,7 @@
 #include <sys/times.h>
 #include <sys/utsname.h>
 #include <sys/wait.h>
+#include <ucontext.h>
 
 extern char **environ;
 static char *me;
@@ -252,6 +254,109 @@ static void limits(void)
     SHOW(getpriority(PRIO_PROCESS, 0));
 }
 
+struct segment { unsigned entry; unsigned long base, limit; unsigned flags; };
+
+static int in_fs(void)
+{
+    int number;
+    asm volatile("movl %%fs:0, %0" : "=r"(number));
+    return number;
+}
+
+/* The number in a register, given back to the kernel, means the segment there: Wine does so with %fs, and
+   the C library with %gs for each thread. Through the translator it is another number. */
+static unsigned read_fs(void)
+{
+    unsigned number;
+    asm volatile("mov %%fs, %0" : "=r"(number));
+    return number;
+}
+
+static int here[3] = { 111, 222, 333 };
+
+static void *in_thread(void *unused)
+{
+    static __thread int own = 7;
+    NUMBER("a thread has its parent's %fs", in_fs());
+    struct segment mine = { read_fs() >> 3, (long)(here + 2), 0xfff, 0x51 };
+    SHOW(syscall(SYS_set_thread_area, &mine));
+    NUMBER("and changes its own", in_fs());
+    asm volatile("mov %0, %%fs" : : "r"(read_fs()));
+    NUMBER("written back", in_fs());
+    return (void *)(long)own;
+}
+
+static void show_segment(unsigned entry)
+{
+    struct segment told = { entry };
+    SHOW(syscall(SYS_get_thread_area, &told));
+    printf("base %s limit %lx flags %x\n", !told.base ? "0" : told.base == (long)here ? "here" : "elsewhere", told.limit, told.flags);
+}
+
+static void on_signal(int number, siginfo_t *info, void *context)
+{
+    ucontext_t *from = context;
+    NUMBER("%fs in a handler", from->uc_mcontext.gregs[REG_FS] & 0xffff);
+    NUMBER("%fs works in a handler", in_fs());
+}
+
+static void segments(void)
+{
+    struct segment one = { -1, (long)here, 0xfffff, 0x51 };
+    NUMBER("%fs at first", read_fs());
+    SHOW(syscall(SYS_set_thread_area, &one));
+    NUMBER("given", one.entry);
+    show_segment(one.entry);
+    asm volatile("mov %0, %%fs" : : "r"(one.entry * 8 + 3));
+    NUMBER("read through it", in_fs());
+
+    /* As Wine does it. */
+    one.entry = read_fs() >> 3;
+    one.base = (long)(here + 1);
+    SHOW(syscall(SYS_set_thread_area, &one));
+    NUMBER("after a change, without a load", in_fs());
+    asm volatile("mov %0, %%fs" : : "r"(read_fs()));
+    NUMBER("and with one", in_fs());
+
+    pthread_t thread;
+    void *answer = 0;
+    SHOW(pthread_create(&thread, 0, in_thread, 0));
+    SHOW(pthread_join(thread, &answer));
+    NUMBER("the thread's own data", (long)answer);
+    NUMBER("the parent's is as it was", in_fs());
+    fflush(stdout);
+    pid_t child = fork();
+    if (!child) {
+        NUMBER("a child has it too", in_fs());
+        fflush(stdout);
+        _exit(0);
+    }
+    waitpid(child, 0, 0);
+    struct sigaction action = { .sa_sigaction = on_signal, .sa_flags = SA_SIGINFO }, before;
+    sigaction(SIGUSR2, &action, &before);
+    raise(SIGUSR2);
+    sigaction(SIGUSR2, &before, 0);
+    NUMBER("after the handler", in_fs());
+
+    struct segment more = { -1, 0, 0, 0x51 };
+    SHOW(syscall(SYS_set_thread_area, &more));
+    NUMBER("one without a base", more.entry);
+    more.entry = -1;
+    SHOW(syscall(SYS_set_thread_area, &more));
+    more.flags = 0x28;
+    more.entry = 14;
+    SHOW(syscall(SYS_set_thread_area, &more));
+    show_segment(14);
+    for (int i = 0; i < 4; i++) {
+        const unsigned flags[] = { 0x50, 0x55, 0x71, 0x51 };
+        struct segment wrong = { i == 3 ? 11 : 14, 0, 0xfffff, flags[i] };
+        SHOW(syscall(SYS_set_thread_area, &wrong));
+    }
+    show_segment(11);
+    asm volatile("mov %0, %%fs" : : "r"(0));
+    NUMBER("cleared", read_fs());
+}
+
 static void about_itself(void)
 {
     char name[17] = "";
@@ -276,17 +381,7 @@ static void about_itself(void)
     prctl(0x53564d41, 0, memory, 4096, "test");
     SHOW(getpgid(0) == getpgrp());
     SHOW(getsid(0) > 0 || errno == EPERM);
-    struct { unsigned entry; unsigned long base, limit; unsigned flags; } segment = { -1, (long)memory, 0xfffff, 0x51 };
-    SHOW(syscall(SYS_set_thread_area, &segment));
-    HOLDS(segment.entry == 13 || segment.entry == 14);
-    asm volatile("mov %0, %%fs" : : "r"(segment.entry * 8 + 3));
-    asm volatile("movl %%fs:0, %0" : "=r"(number));
-    NUMBER("read through it", number);
-    segment.base = 0;
-    SHOW(syscall(SYS_get_thread_area, &segment));
-    HOLDS(segment.base == (long)memory);
-    segment.entry = 5;
-    SHOW(syscall(SYS_get_thread_area, &segment));
+    segments();
     SHOW(syscall(999));
 }
 

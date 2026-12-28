@@ -27,6 +27,7 @@ use crate::layouts::signals::{
 };
 use crate::numbers as n;
 use crate::process;
+use crate::segments::{Register, Segments};
 use crate::vdso;
 use crate::{ask, own};
 
@@ -240,8 +241,7 @@ pub fn begin() {
 /// The first of a new thread, with every signal still held back: its parent put the mask it shall have
 /// into its `Thread`.
 pub fn begin_thread(thread: &'static Thread) {
-    processor::set_gs(thread.gs_base.get());
-    processor::set_fs(thread.fs_base.get());
+    load_registers(thread);
     let mask = thread.waiting_signal.get().mask;
     let _ = own!(n::RT_SIGPROCMASK, SET, &mask, 0u32, 8u32);
 }
@@ -408,35 +408,19 @@ fn give_registers(thread: &Thread, context: &mut Context64) {
 
 // --- The program's segments --------------------------------------------------------------------------------
 
-/// The numbers under which a 32-bit thread finds its three segments, as it writes them into %gs or %fs.
-const FIRST_SEGMENT: u32 = 12;
-const SEGMENTS: u32 = 3;
-
-/// Which of the three a value of %gs or %fs means.
-fn segment_index(value: u32) -> Option<usize> {
-    let index = (value >> 3).wrapping_sub(FIRST_SEGMENT);
-    (index < SEGMENTS).then_some(index as usize)
+/// Tells the processor where the two registers point.
+pub fn load_registers(thread: &Thread) {
+    let segments = thread.segments.get();
+    processor::set_gs(segments.base(Register::Gs));
+    processor::set_fs(segments.base(Register::Fs));
 }
 
-/// What a frame says of %gs or %fs: the program's own number when its base is one of the three.
-fn segment_value(thread: &Thread, base: u32) -> u32 {
-    if base == 0 {
-        return 0;
-    }
-    match thread.segments.get().iter().position(|&it| it == base) {
-        Some(i) => (FIRST_SEGMENT + i as u32) << 3 | 3,
-        None => DATA_SEGMENT as u32,
-    }
-}
-
-pub fn set_gs(thread: &Thread, base: u32) {
-    thread.gs_base.set(base);
-    processor::set_gs(base);
-}
-
-pub fn set_fs(thread: &Thread, base: u32) {
-    thread.fs_base.set(base);
-    processor::set_fs(base);
+/// What the program has in the two registers. One that it cleared by itself is empty: no one tells us.
+pub fn segments(thread: &Thread) -> Segments {
+    let mut segments = thread.segments.get();
+    segments.clear_if(Register::Gs, processor::gs() == 0);
+    segments.clear_if(Register::Fs, processor::fs() == 0);
+    segments
 }
 
 /// The program loads %gs or %fs with the number of a segment it was given. No segment stands there, so
@@ -459,14 +443,12 @@ fn load_segment(thread: &Thread, context: &mut Context64) -> bool {
             Err(_) => return false,
         },
     };
-    let Some(index) = segment_index(value & 0xffff) else {
+    let mut segments = segments(thread);
+    if !segments.load(load.into, value & 0xffff) {
         return false;
-    };
-    let base = thread.segments.get()[index];
-    match load.into_gs {
-        true => set_gs(thread, base),
-        false => set_fs(thread, base),
     }
+    thread.segments.set(segments);
+    load_registers(thread);
     context.registers.rip += load.length as u64;
     if load.is_pop {
         context.registers.rsp += 4;
@@ -483,7 +465,7 @@ enum From {
 #[derive(Debug, PartialEq, Eq)]
 struct SegmentLoad {
     from: From,
-    into_gs: bool,
+    into: Register,
     is_pop: bool,
     length: usize,
 }
@@ -503,19 +485,21 @@ fn decode_segment_load(code: &[u8; 12], registers: &[u32; 8]) -> Option<SegmentL
     };
     match byte()? {
         0x0f => {
-            let into_gs = match byte()? {
-                0xa1 => false,
-                0xa9 => true,
+            let into = match byte()? {
+                0xa1 => Register::Fs,
+                0xa9 => Register::Gs,
                 _ => return None,
             };
-            Some(SegmentLoad { from: From::Memory(registers[ESP]), into_gs, is_pop: true, length: at })
+            Some(SegmentLoad { from: From::Memory(registers[ESP]), into, is_pop: true, length: at })
         }
         0x8e => {
             let form = byte()?;
             let (mode, which, register) = (form >> 6, form >> 3 & 7, (form & 7) as usize);
-            if which != FS && which != GS {
-                return None;
-            }
+            let into = match which {
+                FS => Register::Fs,
+                GS => Register::Gs,
+                _ => return None,
+            };
             let from = if mode == 3 {
                 From::Value(registers[register])
             } else {
@@ -547,7 +531,7 @@ fn decode_segment_load(code: &[u8; 12], registers: &[u32; 8]) -> Option<SegmentL
                 };
                 From::Memory(address)
             };
-            Some(SegmentLoad { from, into_gs: which == GS, is_pop: false, length: at })
+            Some(SegmentLoad { from, into, is_pop: false, length: at })
         }
         _ => None,
     }
@@ -556,12 +540,11 @@ fn decode_segment_load(code: &[u8; 12], registers: &[u32; 8]) -> Option<SegmentL
 /// The program read %gs and wrote it back. It reads the flat segment's number there, and loading that
 /// takes the base away. The base is put back, and the instruction that failed runs again.
 fn lost_segment(thread: &Thread) -> bool {
-    let (gs, fs) = (thread.gs_base.get(), thread.fs_base.get());
-    let is_lost =
-        gs != 0 && processor::gs_base() != gs as u64 || fs != 0 && processor::fs_base() != fs as u64;
+    let segments = segments(thread);
+    let differs = |register, now: u64| segments.base(register).is_some_and(|base| base as u64 != now);
+    let is_lost = differs(Register::Gs, processor::gs_base()) || differs(Register::Fs, processor::fs_base());
     if is_lost {
-        processor::set_gs(gs);
-        processor::set_fs(fs);
+        load_registers(thread);
     }
     is_lost
 }
@@ -640,9 +623,10 @@ fn build_frame(
         r.esp.get()
     };
     let state_at = write_state(top, state)?;
+    let segments = segments(thread);
     let registers = Registers32 {
-        gs: segment_value(thread, thread.gs_base.get()),
-        fs: segment_value(thread, thread.fs_base.get()),
+        gs: segments.value(Register::Gs),
+        fs: segments.value(Register::Fs),
         es: DATA_SEGMENT as u32,
         ds: DATA_SEGMENT as u32,
         edi: r.edi.get(),
@@ -844,12 +828,11 @@ fn read_frame(thread: &Thread, has_info: bool) -> Result<(), Errno> {
     r.eip.set(from.eip);
     r.eflags.set(from.eflags & MAY_CHANGE | ALWAYS);
     thread.go_back_whole.set(1);
-    if let Some(index) = segment_index(from.gs) {
-        set_gs(thread, thread.segments.get()[index]);
-    }
-    if let Some(index) = segment_index(from.fs) {
-        set_fs(thread, thread.segments.get()[index]);
-    }
+    let mut segments = segments(thread);
+    segments.load(Register::Gs, from.gs);
+    segments.load(Register::Fs, from.fs);
+    thread.segments.set(segments);
+    load_registers(thread);
     thread.believed_held.set(mask & OPEN);
     set_mask(thread, mask);
     Ok(())
@@ -942,33 +925,42 @@ mod tests {
 
     const REGISTERS: [u32; 8] = [0x10, 0x20, 0x30, 0x40, 0x50, 0x60, 0x70, 0x80];
 
-    fn decoded(code: &[u8]) -> Option<(From, bool, bool, usize)> {
+    fn decoded(code: &[u8]) -> Option<(From, Register, bool, usize)> {
         let mut bytes = [0x90; 12];
         bytes[..code.len()].copy_from_slice(code);
-        decode_segment_load(&bytes, &REGISTERS).map(|it| (it.from, it.into_gs, it.is_pop, it.length))
+        decode_segment_load(&bytes, &REGISTERS).map(|it| (it.from, it.into, it.is_pop, it.length))
     }
 
     #[test]
     fn decodes_each_way_to_load_a_segment() {
         // mov %eax, %gs
-        assert_eq!(decoded(&[0x8e, 0xe8]), Some((From::Value(0x10), true, false, 2)));
+        assert_eq!(decoded(&[0x8e, 0xe8]), Some((From::Value(0x10), Register::Gs, false, 2)));
         // mov %bx, %fs, with the prefix for 16 bits
-        assert_eq!(decoded(&[0x66, 0x8e, 0xe3]), Some((From::Value(0x40), false, false, 3)));
+        assert_eq!(decoded(&[0x66, 0x8e, 0xe3]), Some((From::Value(0x40), Register::Fs, false, 3)));
         // mov (%ecx), %gs
-        assert_eq!(decoded(&[0x8e, 0x29]), Some((From::Memory(0x20), true, false, 2)));
+        assert_eq!(decoded(&[0x8e, 0x29]), Some((From::Memory(0x20), Register::Gs, false, 2)));
         // mov -4(%ebp), %fs
-        assert_eq!(decoded(&[0x8e, 0x65, 0xfc]), Some((From::Memory(0x5c), false, false, 3)));
+        assert_eq!(decoded(&[0x8e, 0x65, 0xfc]), Some((From::Memory(0x5c), Register::Fs, false, 3)));
         // mov 0x100(%esp), %gs
-        assert_eq!(decoded(&[0x8e, 0xac, 0x24, 0, 1, 0, 0]), Some((From::Memory(0x150), true, false, 7)));
+        assert_eq!(
+            decoded(&[0x8e, 0xac, 0x24, 0, 1, 0, 0]),
+            Some((From::Memory(0x150), Register::Gs, false, 7))
+        );
         // mov 8(%eax,%ecx,4), %gs
-        assert_eq!(decoded(&[0x8e, 0x6c, 0x88, 8]), Some((From::Memory(0x98), true, false, 4)));
+        assert_eq!(decoded(&[0x8e, 0x6c, 0x88, 8]), Some((From::Memory(0x98), Register::Gs, false, 4)));
         // mov 0x1234, %gs
-        assert_eq!(decoded(&[0x8e, 0x2d, 0x34, 0x12, 0, 0]), Some((From::Memory(0x1234), true, false, 6)));
+        assert_eq!(
+            decoded(&[0x8e, 0x2d, 0x34, 0x12, 0, 0]),
+            Some((From::Memory(0x1234), Register::Gs, false, 6))
+        );
         // mov 0x10(,%edx,2), %fs
-        assert_eq!(decoded(&[0x8e, 0x24, 0x55, 0x10, 0, 0, 0]), Some((From::Memory(0x70), false, false, 7)));
+        assert_eq!(
+            decoded(&[0x8e, 0x24, 0x55, 0x10, 0, 0, 0]),
+            Some((From::Memory(0x70), Register::Fs, false, 7))
+        );
         // pop %gs, pop %fs
-        assert_eq!(decoded(&[0x0f, 0xa9]), Some((From::Memory(0x50), true, true, 2)));
-        assert_eq!(decoded(&[0x0f, 0xa1]), Some((From::Memory(0x50), false, true, 2)));
+        assert_eq!(decoded(&[0x0f, 0xa9]), Some((From::Memory(0x50), Register::Gs, true, 2)));
+        assert_eq!(decoded(&[0x0f, 0xa1]), Some((From::Memory(0x50), Register::Fs, true, 2)));
     }
 
     #[test]
@@ -977,15 +969,6 @@ mod tests {
         assert_eq!(decoded(&[0xf4]), None, "hlt");
         assert_eq!(decoded(&[0x0f, 0xa2]), None, "cpuid");
         assert_eq!(decoded(&[0x66; 12]), None, "nothing but prefixes");
-    }
-
-    #[test]
-    fn a_segment_goes_by_its_number() {
-        assert_eq!(segment_index(0x63), Some(0));
-        assert_eq!(segment_index(0x73), Some(2));
-        assert_eq!(segment_index(0x2b), None);
-        assert_eq!(segment_index(0), None);
-        assert_eq!(segment_index(0x7b), None);
     }
 
     #[test]

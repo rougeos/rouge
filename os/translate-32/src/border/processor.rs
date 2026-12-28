@@ -9,19 +9,41 @@ use super::thread::{Thread, NO_VECTORS};
 pub const CODE_SEGMENT: u16 = 0x23;
 pub const DATA_SEGMENT: u16 = 0x2b;
 
+/// What a segment register is loaded with: the flat segment, or none.
+fn number_and_base(base: Option<u32>) -> (u32, u64) {
+    base.map_or((0, 0), |base| (DATA_SEGMENT as u32, base as u64))
+}
+
 /// A segment register loaded with a number loses its base, so the base is written after it.
-pub fn set_gs(base: u32) {
+pub fn set_gs(base: Option<u32>) {
+    let (number, base) = number_and_base(base);
     // SAFETY: neither we nor the kernel use %gs in 64-bit code of a program.
     unsafe {
-        asm!("mov {0:e}, %gs", "wrgsbase {1}", in(reg) DATA_SEGMENT as u32, in(reg) base as u64, options(att_syntax, nostack))
+        asm!("mov {0:e}, %gs", "wrgsbase {1}", in(reg) number, in(reg) base, options(att_syntax, nostack))
     };
 }
 
-pub fn set_fs(base: u32) {
+pub fn set_fs(base: Option<u32>) {
+    let (number, base) = number_and_base(base);
     // SAFETY: this program has no data of its own behind %fs.
     unsafe {
-        asm!("mov {0:e}, %fs", "wrfsbase {1}", in(reg) DATA_SEGMENT as u32, in(reg) base as u64, options(att_syntax, nostack))
+        asm!("mov {0:e}, %fs", "wrfsbase {1}", in(reg) number, in(reg) base, options(att_syntax, nostack))
     };
+}
+
+/// The number in the register, without its base.
+pub fn gs() -> u32 {
+    let number;
+    // SAFETY: reads a register.
+    unsafe { asm!("mov %gs, {:e}", out(reg) number, options(att_syntax, nostack, nomem)) };
+    number
+}
+
+pub fn fs() -> u32 {
+    let number;
+    // SAFETY: reads a register.
+    unsafe { asm!("mov %fs, {:e}", out(reg) number, options(att_syntax, nostack, nomem)) };
+    number
 }
 
 pub fn gs_base() -> u64 {
