@@ -131,6 +131,23 @@ class Bus:
                     found += self.menus(name, path.rstrip("/") + "/" + child.get("name"), depth + 1)
         return found
 
+    def items(self, name, path):
+        """Every item: its number, its place in the menus, and what is said of it."""
+        try:
+            layout = self.call(name, path, "com.canonical.dbusmenu", "GetLayout", GLib.Variant("(iias)", (0, -1, ["label", "enabled", "shortcut", "toggle-state", "type"])))
+        except GLib.Error as e:
+            return f"no answer: {e.message[:120]}"
+        out, todo = [], [([], child) for child in layout[1][2]]
+        while todo:
+            place, (number, said, children) = todo.pop(0)
+            label = said.pop("label", said.pop("type", ""))
+            out.append({"id": number, "item": " > ".join([*place, label]), **said})
+            todo = [([*place, label], child) for child in children] + todo
+        return out
+
+    def press(self, name, path, number):
+        self.call(name, path, "com.canonical.dbusmenu", "Event", GLib.Variant("(isvu)", (number, "clicked", GLib.Variant("s", ""), 0)))
+
     def titles(self, name, path):
         try:
             layout = self.call(name, path, "com.canonical.dbusmenu", "GetLayout", GLib.Variant("(iias)", (0, 1, ["label"])))
@@ -193,8 +210,45 @@ class Trial:
             if not wait_for(lambda: os.path.exists(ready), 10):
                 raise RuntimeError("the registrar did not get its name")
 
-    def run(self, label, command, env, cwd):
-        """One app. Returns the row."""
+    def registered(self, calls):
+        """What was registered by a call and is still there: whose, for which number, and its items."""
+        return [{"pid": self.bus.pid(c["sender"]), "sender": c["sender"], "window": c["args"][0], "path": c["args"][1], "items": self.bus.items(c["sender"], c["args"][1])}
+                for c in self.calls()[calls:] if c["method"] == "RegisterWindow"]
+
+    def picture(self, name):
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(10)
+            s.connect(self.ctl)
+            s.sendall(b'{"cmd": "picture"}\n')
+            line, _, png = b"".join(iter(lambda: s.recv(65536), b"")).partition(b"\n")
+        assert json.loads(line)["ok"], line
+        open(os.path.join(os.environ["KIT_JOB_FILES"], name + ".png"), "wb").write(png)
+
+    def second_round(self, label, app_pid, calls, item, out):
+        """The menus an app registered, a press of one item, and a picture of its window before that."""
+        shown = ask(self.ctl, {"cmd": "windows"})["windows"]
+        print("    windows: " + json.dumps([(w["app_id"], w["title"], w["mapped"]) for w in shown]), flush=True)
+        self.picture(re.sub(r"\W+", "-", label))
+        menus = self.registered(calls) or [{"pid": app_pid, "sender": n["service"], "window": None, "path": n["path"], "items": self.bus.items(n["service"], n["path"])} for n in self.addresses(self.lines())[-1:]]
+        for menu in menus:
+            print("MENU " + json.dumps({**menu, "items": menu["items"] if isinstance(menu["items"], str) else menu["items"][:60]}), flush=True)
+        for menu in menus:
+            found = [] if isinstance(menu["items"], str) else [i for i in menu["items"] if item in i["item"].replace("_", "")]
+            if not found:
+                print(f"    no item {item!r} to press at {menu['path']}", flush=True)
+                continue
+            self.bus.press(menu["sender"], menu["path"], found[0]["id"])
+            time.sleep(1.5)
+            after = ask(self.ctl, {"cmd": "windows"})["windows"]
+            print(f"PRESS {found[0]['item']!r} of window number {menu['window']}: windows {len(shown)} -> {len(after)}, the app said {[l.strip() for l in open(out, errors='replace') if l.startswith('RAN')]}", flush=True)
+
+    @staticmethod
+    def addresses(lines):
+        return [m.groupdict() for l in lines if (m := re.match(r'set_address pid=(?P<pid>\d+) .*service="(?P<service>[^"]*)" path="(?P<path>[^"]*)"', l))]
+
+    def run(self, label, command, env, cwd, item=None, late=False):
+        """One app. Returns the row. `item`: the second round's, pressed by the bus. `late`: the
+        registrar gets its name only once the window is there."""
         before, calls = len(self.lines()), len(self.calls())
         out = os.path.join(self.work, "app.log")
         full = dict(os.environ, XDG_RUNTIME_DIR=self.rt, WAYLAND_DISPLAY="trial", HOME=os.path.join(self.work, "home"), XDG_SESSION_TYPE="wayland", **env)
@@ -208,10 +262,13 @@ class Trial:
                 print(f"BROKEN {label}: no window; its output:\n" + open(out, errors="replace").read()[-1500:], flush=True)
                 return None
             # That nothing comes can only be waited for: an app that says it does so as its window appears.
+            if late:
+                time.sleep(2)
+                self.set_registrar(True)
             time.sleep(6)
             pids = family(app.pid)
             said = self.lines()[before:]
-            named = [m.groupdict() for l in said if (m := re.match(r'set_address pid=(?P<pid>\d+) .*service="(?P<service>[^"]*)" path="(?P<path>[^"]*)"', l))]
+            named = self.addresses(said)
             names = [n for n in self.bus.call(*BUS, "ListNames")[0] if n.startswith(":") and self.bus.pid(n) in pids]
             row = {
                 "app": label, "window": shown[0]["app_id"], "toolkit": shown[0].get("toolkit"),
@@ -224,6 +281,8 @@ class Trial:
             print("ROW " + json.dumps(row), flush=True)
             for l in said:
                 print("    compositor: " + l, flush=True)
+            if item:
+                self.second_round(label, app.pid, calls, item, out)
             return row
         finally:
             for sig in (signal.SIGTERM, signal.SIGKILL):
@@ -268,22 +327,18 @@ def main():
 
         feather, designer = "/usr/bin/featherpad", "/usr/lib64/qt5/bin/designer"
         ours, theirs = {"XDG_CURRENT_DESKTOP": "Rouge"}, {"XDG_CURRENT_DESKTOP": "KDE"}
+        two = {"TRIAL_WINDOWS": "2"}
         rows = [
-            ("Qt 6 FeatherPad, as on our desktop", True, qt(plain, 6, feather, text, **ours)),
-            ("Qt 6 FeatherPad, as on our desktop, no registrar", False, qt(plain, 6, feather, text, **ours)),
-            ("Qt 6 FeatherPad, desktop named KDE, no KDE theme", True, qt(plain, 6, feather, text, **theirs)),
-            ("Qt 6 FeatherPad, KDE theme there, as on our desktop", True, qt(kde, 6, feather, text, **ours)),
-            ("Qt 6 FeatherPad, KDE theme asked for by QT_QPA_PLATFORMTHEME", True, qt(kde, 6, feather, text, QT_QPA_PLATFORMTHEME="kde", **ours)),
-            ("Qt 6 FeatherPad, KDE theme and the desktop named KDE", True, qt(kde, 6, feather, text, **theirs)),
-            ("Qt 6 FeatherPad, KDE theme asked for, no registrar", False, qt(kde, 6, feather, text, QT_QPA_PLATFORMTHEME="kde", **ours)),
-            ("Qt 5 Designer, as on our desktop", True, qt(plain, 5, designer, **ours)),
-            ("Qt 5 Designer, KDE theme asked for", True, qt(kde, 5, designer, QT_QPA_PLATFORMTHEME="kde", **ours)),
-            ("Electron, as on our desktop", True, chromium(**ours)),
-            ("Electron, the desktop named KDE", True, chromium(KDE_SESSION_VERSION="6", **theirs)),
+            ("Electron, one window", True, chromium(**ours), {"item": "Say"}),
+            ("Electron, two windows with a menu each", True, chromium(**ours, **two), {"item": "Say"}),
+            ("Electron, the registrar comes later", False, chromium(**ours), {"late": True}),
+            ("Qt 6 FeatherPad", True, qt(plain, 6, feather, text, **ours), {"item": "About"}),
+            ("Qt 6 FeatherPad, the registrar comes later", False, qt(plain, 6, feather, text, **ours), {"late": True}),
+            ("Qt 5 Designer", True, qt(plain, 5, designer, **ours), {"item": "About Qt Designer"}),
         ]
-        for label, has_registrar, (command, env) in rows:
+        for label, has_registrar, (command, env), more in rows:
             t.set_registrar(has_registrar)
-            broken += t.run(label, command, env, work) is None
+            broken += t.run(label, command, env, work, **more) is None
     finally:
         t.set_registrar(False)
         t.comp.terminate()
