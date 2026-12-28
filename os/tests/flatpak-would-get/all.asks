@@ -2,3 +2,7 @@
 shared=network;
 sockets=wayland;pulseaudio;
 devices=dri;
+
+[Session Bus Policy]
+org.rouge.Test.Ceil.GetsAll.*=own
+org.mpris.MediaPlayer2.org.rouge.Test.Ceil.GetsAll=own

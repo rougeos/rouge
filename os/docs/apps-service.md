@@ -119,13 +119,13 @@ It reads only what is on the machine, so it also answers offline.
 | `place` | the copy that runs: `account`, or `image` for one that comes with the system |
 | `in_image` | the system carries a copy, whichever copy runs. With `place: "account"`, removing the app brings that copy back |
 | `running` | whether it is open now |
-| `update` | whether the source has something to fetch for the app, **as of the last time it was asked** (`asked` below): another build, or a language of the person's that is not here yet |
+| `update` | whether the source has something to fetch for the app, **as of the last time it was asked** (`asked` below): another build, a newer build of an extension that the app declares, or a language of the person's that is not here yet |
 | `date` | when the installed build was made, in seconds since 1970. Missing: `not-given`, or `not-known` for a copy that comes with the system |
 | `installation` | tells this install from any other: see below. Missing: `not-recorded`, for a copy that comes with the system |
 | `installed` | when it was installed. Missing: `not-recorded` |
 | `others` | the app's other branches in this account, each with its `branch`, `source` and `installation`. The entry itself is the one that starts. They all use the same data. Empty for nearly every app |
 | `open` | the builds that are open, the newest first: `commit`, `version`, `date`, and in `count` how many times. Each of the first three can be missing with `not-known`. Empty when `running` is false |
-| `restart` | one of the builds in `open` is not the installed one: "the new version is used at the next start". Missing: `not-known` |
+| `restart` | an open one does not run what a next start would: a build in `open` is not the installed one, or it started with another build of an extension that the app declares (the web engine, say): "the new version is used at the next start". Missing: `not-known` |
 
 `update_missing` is one of:
 
@@ -464,7 +464,7 @@ A call that changes something answers at once with a job, `{"job": "18c3d5e7a9b0
 | `step` | `waiting`, `preparing` (asks the source what is needed), `downloading` (with `percent`, which never goes down unless the job waited again in between), `installing`, `removing`, then `done`, `failed` or `cancelled` |
 | `waits_for` | with `preparing`, while another source is asked: its name. Only when the app needs a runtime that is not here and that the app's own source does not have. Say that the job waits for that source: one that is silent holds it for up to five minutes, and `Cancel` ends it at once |
 | `changed` | with `done`: whether anything is different now |
-| `restart` | with `done`: the app is open with the build from before |
+| `restart` | with `done`: the app is open with the build from before, its own or that of an extension it declares |
 | `error` | with `failed`: one of the [errors](#errors), by its name alone |
 
 - An ended job stays in the list for ten minutes. A part of an `UpdateAll` stays as long as that one runs.
@@ -475,7 +475,7 @@ A call that changes something answers at once with a job, `{"job": "18c3d5e7a9b0
 
 `Watch` also carries `open_mark`, beside `jobs`: a mark of what is open, of all apps of the account. `List` carries the same, of what its `apps` say. **If `Watch`'s is another one than your `List`'s, call `List` again.** Compare it and never read it: its form is not promised.
 
-- It is of the content, not a counter. So a build that was open for a moment, seen by your `List` and gone again before the service looked, is still told apart. It is the same after a restart of the service.
+- It is of the content, not a counter. So a build that was open for a moment, seen by your `List` and gone again before the service looked, is still told apart. It is the same after a restart of the service. It also tells which builds of the app's own extensions each start took, so that the same build of an app opened again after its web engine was replaced is another mark.
 - The service looks once a second, for all watchers together, and only while someone watches. So a change is heard within two seconds, and at most one a second comes of it.
 - An app that ends and is started again with the same build changes nothing that `List` says, and may change no mark. The same number of copies of another build does change it.
 - `open_mark_missing: "not-known"`: what is open cannot be told. It does not mean that nothing is. Keep what you have.

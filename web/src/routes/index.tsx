@@ -8,6 +8,7 @@ import { Eyebrow } from '../components/eyebrow'
 import { FeatureGroup, FeatureGroupItem } from '../components/featureGroup'
 import { SectionContainer } from '../components/sectionContainer'
 import { useLocale } from '../i18n'
+import { useHomeTranslations } from '../i18n/messages/home'
 
 //
 // Style.
@@ -140,16 +141,17 @@ const SectionTitle = tiwi.h2`
 //
 
 const HomePage: FC = () => {
-  const { t, localize } = useLocale()
+  const { t: shared, localize } = useLocale()
+  const t = useHomeTranslations()
 
   return (
     <>
       <SectionContainer spacing="hero">
         <HeroStack>
-          <Eyebrow hasAccentDot>{t('brand.statusLabel')}</Eyebrow>
+          <Eyebrow hasAccentDot>{shared('brand.statusLabel')}</Eyebrow>
           <HeroTitle>{BRAND.name}</HeroTitle>
-          <HeroTagline>{t('brand.tagline')}</HeroTagline>
-          <HeroDescription>{t('brand.description')}</HeroDescription>
+          <HeroTagline>{shared('brand.tagline')}</HeroTagline>
+          <HeroDescription>{shared('brand.description')}</HeroDescription>
           <Actions>
             <PrimaryActionLink to={localize('/guide')}>{t('home.cta.guide')}</PrimaryActionLink>
             <SecondaryActionLink to={localize('/rfds')}>{t('home.cta.rfds')}</SecondaryActionLink>

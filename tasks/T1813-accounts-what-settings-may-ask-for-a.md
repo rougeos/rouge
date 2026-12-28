@@ -2,10 +2,10 @@
 id: T1813
 title: Accounts: what Settings may ask for a person and for an administrator
 status: in-progress
-owner: os-coordinator
+owner: t1813-accounts
 area: os
 created: 2026-12-26
-updated: 2026-12-28T12:47Z
+updated: 2026-12-28T13:38Z
 parent: T863
 ---
 
@@ -257,3 +257,13 @@ The switch for a person's app data (D534, T1607) goes its own way: an administra
   - accounts-root is green on c4ca93127, and all 33 deliberate faults are caught.
   - Of the two tests that need a shutdown, one passed. The other was ended at its time limit on a very busy machine, and has to run again.
   - The image tests (run 52292167922) are in progress. The session ends here; what is left is in the handoff.
+- 2026-12-28T12:56Z started
+- 2026-12-28T12:56Z Work goes on after the session change: the second test that needs a shutdown runs again, alone, on a quiet machine.
+- 2026-12-28T13:03Z The second test that needs a shutdown (a_stuck_writer_does_not_hold_a_sign_out) passes on a quiet machine, in 17.9 s. So both tests that GitHub cannot run have passed; what is left of stage 4 is the image run 52292167922.
+- 2026-12-28T13:09Z assigned: t1813-accounts
+- 2026-12-28T13:24Z Stage 4's run 52292167922 is red in two rows of the test itself, AC12 (an old list of what a person may do) and AC15 (it relied on an account that AC13 removes). Everything before that point in AC15 passed on an image, as did AC1 to AC11, AC13 and AC14.
+  - Both are repaired in the test; the rest of AC15 is tried in a virtual machine of its own before the next run.
+- 2026-12-28T13:27Z Stage 4 on an image (run 52292167922): red in AC12 and AC15, both faults of the tests. The end of AC15, an account added from start to end, has not run yet.
+- 2026-12-28T13:32Z AC12 and AC15 are repaired in one commit on the work branch, not pushed: the coordinator reads it first.
+  - A virtual machine of its own is being made from the run's image, to run AC1 to AC15 before the next run. It waits for the shared build lock.
+- 2026-12-28T13:38Z The trial in a virtual machine is dropped, as the coordinator decided, and its files are removed. The repair of AC12 and AC15 is pushed and its run has started.

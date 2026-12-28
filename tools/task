@@ -1317,12 +1317,29 @@ def check_url(url):
     return url
 
 
+def check_dev_server(folder, route):
+    """A page's `devServer` entry for the project in `folder`. It asks for what the preview needs to
+    run it (web/dev/preview-app/lib.mjs, readPageTarget), so a wrong folder is told now, and not as a
+    failed preview when the owner presses the button."""
+    cwd = os.path.abspath(folder)
+    if not os.path.isdir(cwd):
+        raise TaskError(f"--dev-server {folder}: there is no such folder")
+    if not os.path.isfile(os.path.join(cwd, "package.json")):
+        raise TaskError(f"--dev-server {folder}: there is no web project in it (no package.json)")
+    vite = os.path.join(cwd, "node_modules", ".bin", "vite")
+    if not (os.path.isfile(vite) and os.access(vite, os.X_OK)):
+        raise TaskError(f"--dev-server {folder}: the project has no Vite installed (node_modules/.bin/vite); install its packages first")
+    if not is_route(route):
+        raise TaskError(f"--route {route!r} is not a route: one '/', then letters, digits and . _ ~ / - only, with no '..' or '//'")
+    return {"cwd": cwd, "route": route}
+
+
 def cmd_preview(folder, args):
     if args.print:
         # For the preview script: the task's target as JSON (a page with its address, from the
         # untracked store), or an error when it has none.
         import json
-        if args.branch or args.page or args.clear or args.entry or args.url or args.route is not None:
+        if args.branch or args.page or args.clear or args.entry or args.url or args.dev_server is not None or args.route is not None:
             raise TaskError("--print takes no other option")
         t = read_task(find_task(folder, args.id))
         value = t.get("preview")
@@ -1343,9 +1360,11 @@ def cmd_preview(folder, args):
         return 0
     kinds = sum(bool(x) for x in (args.branch, args.page, args.clear))
     if kinds != 1:
-        raise TaskError("give --branch with --entry (a canvas) or --route (the website), --page with --url (a web page), or --clear")
-    if args.route is not None and not args.branch:
-        raise TaskError("--route goes with --branch")
+        raise TaskError("give --branch with --entry (a canvas) or --route (the website), --page with --url or --dev-server (a web page), or --clear")
+    if args.dev_server is not None and not args.page:
+        raise TaskError("--dev-server goes with --page")
+    if args.route is not None and not args.branch and args.dev_server is None:
+        raise TaskError("--route goes with --branch or --dev-server")
     tid_path = find_task(folder, args.id)
     tid = os.path.basename(tid_path).split("-")[0].removesuffix(".md")
     store = preview_store(folder)
@@ -1382,7 +1401,12 @@ def cmd_preview(folder, args):
         if args.entry:
             raise TaskError("--entry goes with --branch")
         name = one_line(args.page, "--page")
-        url = check_url(args.url)
+        if args.dev_server is None:
+            entry = {"url": check_url(args.url)}
+        elif args.url:
+            raise TaskError("--url (a published page) and --dev-server (a project on this machine) do not go together")
+        else:
+            entry = {"devServer": check_dev_server(args.dev_server, "/" if args.route is None else args.route)}
         value = f"page {name}"
 
     def change(t):
@@ -1392,7 +1416,7 @@ def cmd_preview(folder, args):
         t.append_to_section("Log", [log_line(f"preview: {value}")])
     update(folder, args.id, change)
     if args.page:
-        write_store(store, lambda d: d.__setitem__(tid, {"url": url}))
+        write_store(store, lambda d: d.__setitem__(tid, entry))
     elif os.path.exists(store):
         write_store(store, lambda d: d.pop(tid, None))
     print(f"{tid} preview {value}")
@@ -2874,14 +2898,18 @@ def main(argv=None):
                        description="Sets the task's preview (specs/14-task-board.md, 'Previews'). The Tasks app shows a button that opens it. "
                                    "A canvas preview is the focused canvas: only the named entries, run from the branch's worktree on this "
                                    "machine, with hot reload and the task's thread beside them. A web preview is the website of the "
-                                   "branch at a route (web/dev/preview-mac). A page is opened in the same window, one on claude.ai in the browser; its address "
-                                   "is kept in build/preview/targets.json of the main checkout, never in the task file.")
+                                   "branch at a route (web/dev/preview-mac). A page is opened in the same window, one on claude.ai in the browser; its address, "
+                                   "or the folder of the project on this machine that serves it, is kept in build/preview/targets.json of "
+                                   "the main checkout, never in the task file.")
     s.add_argument("id")
     s.add_argument("--branch", help="the work branch whose worktree runs the canvas or the website")
     s.add_argument("--entry", action="append", metavar="TITLE", help="an entry's title, or Group/Title (repeat for several)")
-    s.add_argument("--route", help="the website's page to open, such as / or /docs (with --branch, instead of --entry)")
+    s.add_argument("--route", help="the page to open, such as / or /docs: the website's (with --branch, instead of --entry) or the "
+                                    "local project's (with --dev-server; / when left out)")
     s.add_argument("--page", metavar="NAME", help="a web page: a short name shown on the button")
     s.add_argument("--url", help="the page's https address (kept off the task file)")
+    s.add_argument("--dev-server", metavar="FOLDER",
+                   help="a web project on this machine whose Vite server the preview runs (with --page; kept off the task file)")
     s.add_argument("--clear", action="store_true", help="remove the preview")
     s.add_argument("--print", action="store_true", help="print the target as JSON (for the preview script)")
 
