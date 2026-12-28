@@ -46,6 +46,10 @@ pub enum ToEngine {
         /// The computer draws in software: a page's pictures come without shared textures.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         software: bool,
+        /// The program before this one ended by itself soon after its start: this one draws without the
+        /// graphics card.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        again: bool,
     },
     /// `rate`: the pictures a second at most, 0 for the engine's own.
     NewPage { page: u32, address: String, transparent: bool, rate: u32, size: SurfaceSize },

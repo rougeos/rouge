@@ -120,7 +120,9 @@ wrap_app! {
             // anyway and draws at 1, whatever we answer (`screen_info` in view.rs).
             let off = if cfg!(target_os = "macos") { "disable-features=MacAppCodeSignClone" } else { "disable-features=WaylandFractionalScaleV1" };
             let extra = std::env::var("KIT_WEB_FLAGS").unwrap_or_default();
-            for s in ["no-startup-window", "noerrdialogs", "use-mock-keychain", off].into_iter().chain(extra.split_whitespace()) {
+            // Set for a program that takes the place of one that ended by itself.
+            let card = SERVED.get().filter(|served| served.is_again()).map(|_| "disable-gpu");
+            for s in ["no-startup-window", "noerrdialogs", "use-mock-keychain", off].into_iter().chain(card).chain(extra.split_whitespace()) {
                 let s = s.trim_start_matches("--");
                 match s.split_once('=') {
                     Some((k, v)) => cl.append_switch_with_value(Some(&k.into()), Some(&v.into())),

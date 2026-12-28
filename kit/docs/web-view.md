@@ -48,6 +48,11 @@ texture. The app says so in its hello, as its first window has found it (it wait
 and takes a computer that has not said as one that draws in software). On a computer with a graphics
 card nothing changes.
 
+An engine that ends by itself within 30 s of its start is started once more, and the pages it had come
+back at their addresses: once for as long as the app runs, with one line in the app's journal. That one
+draws without the graphics card. What someone ended (the person, the system for its memory, a sign-out)
+and what the app ended is not started again. A page's history does not come back.
+
 Two layers: `Main`, the page, and `Popup`, which the engine draws for a `<select>` list or a
 date picker; the popup is placed where the engine says (`popup(rect)`) and drawn as a child of
 the surface element, so it is transformed with the page. It is cut off at the element's own edges,

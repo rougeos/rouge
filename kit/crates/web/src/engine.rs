@@ -70,6 +70,8 @@ const ERRORS: &str = "KIT_WEB_ENGINE_ERRORS";
 const SPARE: u32 = 64;
 /// How long the engine's start waits for the app's first window to say what draws it.
 const PAINTER: Duration = Duration::from_secs(3);
+/// An engine that ends by itself sooner than this after its start is started once more, in software.
+const SOON: Duration = Duration::from_secs(30);
 /// Most lines a minute on pages' processes that ended, before one that says there were more.
 const ENDED_LINES: u32 = 20;
 /// The longest side of a page's own list, which may be larger than its view.
@@ -172,6 +174,10 @@ struct State {
     sleeps_until: Option<Instant>,
     has_quit: bool,
     journal: Journal,
+    /// Whether an engine was started once more: once an app, and every program from then on draws in software.
+    is_again: bool,
+    /// The views that had a page in the program whose line closed by itself.
+    lost: Vec<u64>,
 }
 
 /// A program at work.
@@ -224,6 +230,8 @@ struct Slot {
     state: PageState,
     opened: Instant,
     has_picture: bool,
+    /// Its page went with an engine that is started once more: the view asks for it again when it is heard.
+    is_to_return: bool,
     heard: VecDeque<Event>,
     /// How many of those the engine counts, and how long they were on the line.
     unheard: u32,
@@ -277,6 +285,12 @@ fn drawn_in_software(painter: impl Fn() -> Painter, is_wanted: impl Fn() -> bool
         std::thread::sleep(Duration::from_millis(10));
     }
     matches!(painter(), Painter::Software | Painter::NotYet)
+}
+
+/// Whether someone ended the program: the person, the system for its memory, or a sign-out. A program that
+/// is not over yet counts too, as nothing says how it ends.
+fn is_by_force(status: Option<i32>) -> bool {
+    status.is_none_or(|status| libc::WIFSIGNALED(status) && [libc::SIGKILL, libc::SIGTERM, libc::SIGINT, libc::SIGHUP].contains(&libc::WTERMSIG(status)))
 }
 
 /// The journal's lines on pages' processes that ended. An engine says when they do, so there is a most.
@@ -431,6 +445,12 @@ impl View {
 
     /// What the page did since the last call.
     pub fn hear(&self) -> VecDeque<Event> {
+        let is_to_return = self.shared.lock().views.get_mut(&self.id).is_some_and(|slot| {
+            std::mem::take(&mut slot.is_to_return) && slot.page.is_none() && slot.state.standing == Standing::Stopped
+        });
+        if is_to_return {
+            self.reload();
+        }
         let mut s = self.shared.lock();
         let State { views, run, .. } = &mut *s;
         let Some(slot) = views.get_mut(&self.id) else { return VecDeque::new() };
@@ -484,7 +504,8 @@ impl View {
                 let Some(slot) = s.views.get(&self.id) else { return };
                 let is_elsewhere = address.is_some_and(|a| a != slot.state.address);
                 if address.is_none() && s.run.as_ref().is_some_and(|r| r.is_silent) {
-                    self.shared.stop(s, End::Closed, &mut after);
+                    // Not as closed by the program: it is ours that ends it, and the journal says nothing of it.
+                    self.shared.stop(s, End::Broken("it does not answer"), &mut after);
                 }
                 if let Some(page) = s.views.get(&self.id).and_then(|v| v.page) {
                     return self.shared.say(s, ask(page));
@@ -674,6 +695,7 @@ impl Slot {
             state,
             opened: Instant::now(),
             has_picture: false,
+            is_to_return: false,
             heard: VecDeque::new(),
             unheard: 0,
             unheard_bytes: 0,
@@ -886,7 +908,9 @@ impl Shared {
             }
         };
         let software = cfg!(target_os = "linux") && drawn_in_software(painter, is_at_work, PAINTER);
-        line.begin(ToEngine::Hello { number: NUMBER, can: vec![], folder: folder.path.clone(), is_new: folder.is_new, software });
+        let again = self.lock().is_again;
+        let software = software || again;
+        line.begin(ToEngine::Hello { number: NUMBER, can: vec![], folder: folder.path.clone(), is_new: folder.is_new, software, again });
         let how = How { program: &self.program, variables: &self.variables, shows_errors: self.shows_errors };
         // The program's end is held until the reason is told: the thread that reads takes its closing for the end.
         let Ok(program) = Program::start(&how, &line.way, &theirs, Instant::now() + START) else {
@@ -927,7 +951,32 @@ impl Shared {
         let status = program.end();
         if went {
             eprintln!("kit: {}", engine_ended(status, ran));
+            if ran < SOON && !is_by_force(status) {
+                self.open_again();
+            }
         }
+    }
+
+    /// The pages of an engine that ended soon after its start come back, in a new one that draws in software.
+    /// Once an app: what ends that one too stays ended.
+    fn open_again(&self) {
+        let mut after = After::default();
+        {
+            let s = &mut *self.lock();
+            if s.is_again || s.has_quit {
+                return;
+            }
+            s.is_again = true;
+            eprintln!("kit: the web engine is started once more, and draws without the graphics card");
+            for id in std::mem::take(&mut s.lost) {
+                if let Some(slot) = s.views.get_mut(&id).filter(|slot| slot.page.is_none()) {
+                    slot.is_to_return = true;
+                    // Said once more, so that the view is heard again.
+                    slot.tell(Event::State(slot.state.clone()), &mut after);
+                }
+            }
+        }
+        after.tell();
     }
 
     /// The engine does not answer. In one go for it and its pages: an answer that came between the two would
@@ -975,6 +1024,10 @@ impl Shared {
                     End::OtherNumber(n) => format!("the web engine speaks number {n}, and this app {NUMBER}"),
                     End::Broken(rule) => format!("the web engine was ended: {rule}"),
                 });
+                if why == End::Closed {
+                    s.lost = s.run.as_ref().map(|r| r.shown_by.values().copied().collect()).unwrap_or_default();
+                    s.lost.retain(|id| s.views.get(id).is_some_and(|slot| slot.state.standing != Standing::Stopped));
+                }
                 self.stop(s, why, after);
             }
             // Also for a program that was asked to end, and did.

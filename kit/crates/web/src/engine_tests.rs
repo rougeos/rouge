@@ -923,3 +923,16 @@ fn pages_have_shared_textures_on_a_card_and_none_in_software() {
     drawn_in_software(|| Painter::NotYet, || false, second);
     assert!(from.elapsed() < second);
 }
+
+#[test]
+fn an_engine_that_someone_ended_is_not_started_once_more() {
+    // As `waitpid` says them: a signal in the low bits, an exit code in the next.
+    let exit = |code: i32| Some(code << 8);
+    for signal in [libc::SIGKILL, libc::SIGTERM, libc::SIGINT, libc::SIGHUP] {
+        assert!(is_by_force(Some(signal)), "{signal}");
+    }
+    assert!(is_by_force(None));
+    for status in [Some(libc::SIGABRT), Some(libc::SIGTRAP), Some(libc::SIGSEGV), exit(0), exit(1)] {
+        assert!(!is_by_force(status), "{status:?}");
+    }
+}

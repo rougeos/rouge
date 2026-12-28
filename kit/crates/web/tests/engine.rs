@@ -344,6 +344,18 @@ fn an_engine_that_is_gone_stops_its_pages_and_a_reload_brings_them_back() {
             p.until("the question", |p| p.heard.iter().any(|e| matches!(e, Event::Question { .. })));
         }
         end(&p, pid);
+        if words.contains("dies") {
+            // Ended by itself soon after its start: one new engine by itself, and no second one.
+            let back = |p: &Page| p.state.standing == Standing::Live && !p.state.is_loading && p.state.title.split(' ').next().is_some_and(|w| w.parse().is_ok_and(|new: i32| new != pid));
+            p.until("back by itself", back);
+            other.until("the other too", back);
+            p.heard.clear();
+            if words.starts_with("asks") {
+                p.until("the question again", |p| p.heard.iter().any(|e| matches!(e, Event::Question { .. })));
+            }
+            end(&p, p.pid());
+        }
+        let pid = if words.contains("dies") { p.pid() } else { pid };
         p.stands(Standing::Stopped, "stopped");
         other.stands(Standing::Stopped, "and the other with it");
         let (address, pictures) = (format!("stand-in:{words}"), p.shown(|s| s.pictures));
@@ -369,6 +381,10 @@ fn an_engine_that_is_gone_stops_its_pages_and_a_reload_brings_them_back() {
     let engine = engine();
     let mut p = open(&engine, "dies");
     p.stands(Standing::Stopped, "gone while it loads");
+    // The one try that needs no reload.
+    std::thread::sleep(Duration::from_millis(500));
+    p.hear();
+    p.stands(Standing::Stopped, "and gone again");
     for _ in 0..3 {
         p.stops_again("gone again");
     }
