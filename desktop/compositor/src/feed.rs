@@ -59,6 +59,9 @@
 //!   second (dock.rs). `built` (the
 //!   control socket's `feed`) counts those sends prepared from the idle,
 //!   not the line of an attach.
+//! - **A title that changes all the time** (T2402) makes a line at once, and after that four a second
+//!   at most, the last title always among them: the window in front's and the others' each by a clock of
+//!   their own (`feed_titled`).
 //! - **A reader that does not keep up** holds nothing back: nothing is
 //!   written blocking. What the compositor keeps for a piece is at most the
 //!   rest of the line being sent (at the start, the version line) and, after
@@ -247,6 +250,7 @@ use smithay::{
 use crate::{
     apps::{self, Which},
     awake::{Say, id_of},
+    dock::LIST_EVERY,
     edge, restore,
     state::{ClientState, Comp, WinData, win_id},
 };
@@ -350,6 +354,8 @@ pub struct Feed {
     attention: Vec<String>,
     /// A change waits for the loop's idle.
     dirty: bool,
+    /// The titles that wait for their time (`feed_titled`): the window in front's, and the others'.
+    titled: [Titled; 2],
     /// The state lines built, for the control socket's `feed`.
     built: u64,
     /// When the last was built (`SPACING`).
@@ -360,6 +366,13 @@ pub struct Feed {
     keys: u64,
     /// `TAKEN_WITHIN`, or the check's (main.rs).
     pub taken_within: Option<Duration>,
+}
+
+/// When a changed title was last told, and the timer for one that changed since.
+#[derive(Default)]
+struct Titled {
+    at: Option<Instant>,
+    due: Option<RegistrationToken>,
 }
 
 struct Conn {
@@ -1367,13 +1380,37 @@ impl Comp {
     /// each. The dock has the title of every window, by its own clock (dock.rs).
     pub fn feed_changed(&mut self, surface: &WlSurface) {
         let asks = |w: Window| w.user_data().get::<RefCell<WinData>>().is_some_and(|d| d.borrow().attention);
-        let is_shown_so = self.feed.focus.as_ref() == Some(surface) || !self.feed.attention.is_empty() && self.window_for_surface(surface).is_some_and(asks);
+        let is_front = self.feed.focus.as_ref() == Some(surface);
+        let is_shown_so = is_front || !self.feed.attention.is_empty() && self.window_for_surface(surface).is_some_and(asks);
         self.dock_changed();
-        if is_shown_so {
-            self.feed_update();
-        } else if surface.client().is_some_and(|c| crate::clients::app_of(&c).is_none()) {
-            self.feed_apps();
+        let is_of_apps = !is_shown_so && surface.client().is_some_and(|c| crate::clients::app_of(&c).is_none()) && self.feed.conns.values().any(|c| c.apps);
+        if is_shown_so || is_of_apps {
+            self.feed_titled(usize::from(!is_front));
         }
+    }
+
+    /// A line for a changed title, by the dock's rule (dock.rs): at once, and after that
+    /// `LIST_EVERY` at most, however often titles change. The last one is told when its time comes.
+    /// The window in front has a clock of its own, so that no other window's title holds its back.
+    fn feed_titled(&mut self, clock: usize) {
+        if self.feed.titled[clock].due.is_some() {
+            return;
+        }
+        let now = Instant::now();
+        if let Some(next) = self.feed.titled[clock].at.map(|t| t + LIST_EVERY).filter(|t| *t > now) {
+            let timer = self.handle.insert_source(Timer::from_deadline(next), move |_, _, state| {
+                state.feed.titled[clock].due = None;
+                state.feed_titled(clock);
+                TimeoutAction::Drop
+            });
+            // (Without a timer it is told at once.)
+            if let Ok(token) = timer {
+                self.feed.titled[clock].due = Some(token);
+                return;
+            }
+        }
+        self.feed.titled[clock].at = Some(now);
+        self.feed_update();
     }
 
     /// Where the menus of this window are is another place, or none (app_menus.rs).

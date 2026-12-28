@@ -43,7 +43,7 @@ const WINDOWS_MAX: usize = 64;
 /// The longest title it is told, in characters.
 const TITLE_MAX: usize = 128;
 /// How often the list is made while the same window is in front, at most.
-const LIST_EVERY: Duration = Duration::from_millis(250);
+pub const LIST_EVERY: Duration = Duration::from_millis(250);
 
 #[derive(Default)]
 pub struct Dock {
