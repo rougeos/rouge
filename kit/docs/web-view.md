@@ -73,7 +73,9 @@ thin margin that lasts a few frames.
 **Device scale.** The element reports its size in points and the scale of its display; the
 engine renders `points × scale` pixels, and at least one to the point. A surface that takes another's
 place in a box that keeps its size (an element given another `source`, or a new element with the `testID`
-of the one it replaces, as tabs are) is told that size too, once, by the layout that first shows it.
+of the one it replaces, as tabs are) is told that size too, once, by the layout that first shows it. On Linux
+the engine takes our scale only with one of its features off (`web-cef/src/lib.rs`); `web-probe scales` is
+the check that tells if a later engine drops that name.
 
 **Input.** The element takes pointer (move, leave, buttons with click counts, the secondary
 button), wheel (precise trackpad deltas with their phases, or line deltas), keys (with the text
@@ -346,9 +348,8 @@ launcher must account for it (and the reason should be found).
 
 - **Linux on a graphics card.** Frames reach the window as the card's own buffers, without a copy. A frame may
   tear, and at 120 pictures a second our window does not draw every one (`docs/proposals/web-view-frames.md`).
-- **A device scale of 2** (Linux): the engine asks, is told 2, and paints one pixel a point, on an open view
-  or a new one. `--force-device-scale-factor=2` did not change it. Nor does it paint fewer for a view of more
-  than 16,384 points a side, as it is told to: such a view gets no new picture.
+- **A view of more than 16,384 points a side** (Linux): the engine does not paint fewer pixels than points, as
+  it is told to: such a view gets no new picture.
 - **Windows.** Not started (shared D3D11 textures; Rune's surface has them).
 - **Focus leaving the page.** Tab cycles inside the page: the Embedded Framework's off-screen
   mode did not ask us to take focus back in our tests.
