@@ -84,7 +84,7 @@ My pick is the desktop's, `~/config/desktop/keyboard.json`: the compositor alrea
 - **With Control as the shortcut key** ([D257](../../../../kit/docs/proposals/command-key.md)) it still switches. It is read before shortcuts are translated.
 - A switch in the middle of a word finishes the word as it is shown: 한, nihao, 你好 [M]. One that is pressed while a key waits for its answer comes after that key, and before the next one.
 - **The key 한/영** goes to the method used before, like one press of Control-Space. It is known by what the layout says of it, so a Korean layout that has it on the right Option key works too.
-- **A switch starts nothing.** fcitx5 runs from the time that a method is in the list, on or not ([section 10](#10-what-it-may-do-and-what-it-costs)).
+- **A switch starts nothing.** fcitx5 runs from the time that a method is in the list, on or not ([section 10](#10-what-it-may-do-and-what-it-costs)). From one of its methods to another it goes on too. The first switch to pinyin takes it 22 ms, and later ones under 1 ms [M].
 - Apps that use Control-Space themselves lose it, for who has two methods (D263).
 
 **Caps Lock stays as it is.** Korean comes out right with it on [M].
@@ -120,6 +120,7 @@ So in a game, a list or a menu no question is asked, and a key costs what it cos
 - Keys and clicks that come while a question is open wait behind it, so nothing overtakes.
 - **A key that waited is asked about only in the field it was typed in.** A field that becomes a password's, or is none any more, counts as another one: nothing typed in the one before goes on in it.
 - **fcitx5 hears of the keys that it is asked about, and of nothing else.** That a word is over, or that a field is sensitive, it is told with the next of them. So neither a key of a password nor the moment that one was pressed is on the line.
+- **A word of pinyin has 50 letters at the most.** A letter more does nothing until some of it is chosen. fcitx5 takes a sentence whole, and what the next letter costs it can grow without end: a sentence of 50 letters took 14 ms a key, the same one 0.8 s at 70 and over 5 s at 86, with more memory than it is allowed [M]. Letters that make no words (angengangeng) get there from 35 on, and that ends as any other hang does.
 - **Nothing waits long.** A key that has waited for 250 ms is not asked about any more and goes to the app as it is. So with a method that is slow at every key, the longest wait is about half a second, for the key that locks the screen too.
 - A held key that fcitx5 takes, such as Backspace in a word, is repeated by the compositor. One that goes to the app as a key is repeated by the app, as today.
 
@@ -253,9 +254,13 @@ fcitx5 never learns the place. It has no use for it here.
 
 **The pointer.** A row lights up under it, and a press picks the word. The list stays while the pointer goes to it. A press anywhere else finishes the word first and then does what it does.
 
-**The keys,** all fcitx5's own [M]: arrows move the mark, 1 to 9 pick, Space picks the marked one, and going past the last row turns the page. Escape drops the word.
+**The keys,** all fcitx5's own [M]: the up and down arrows move the mark, 1 to 9 pick, Space picks the marked one, and going past the last row turns the page, as `=` and Page Down do, and `-` and Page Up back. Return writes the letters as they are. Escape drops the word.
 
-**In step.** Each list has a number, and a press on a row carries it. A press on an old list does nothing, so a wrong word is never picked.
+- As fcitx5 is shipped the arrows turn pages. The settings we give it make them move the mark.
+- **Up at the first word of all does nothing.** fcitx5 would go to the last page, of characters that nobody knows [M].
+- **A sign with more than one form** is written at once: `[` gives 【. fcitx5 asks which of six it is to be, some with an English word beside them [M].
+
+**In step.** fcitx5 sends a list before the answer to the key that changed it, each time (520 keys) [M]. So the compositor takes the list as part of that answer, and it never belongs to another key. Each list has a number, and a press on a row carries it. A press on an old list does nothing, so a wrong word is never picked. A press on the newest is asked as the key of that row's number, which needs no other call.
 
 **When the desktop's program stalls or ends in the middle of a word, typing goes on.** It is on no key's way. fcitx5 holds the list, so Space still picks the marked row and the numbers still pick theirs.
 
@@ -298,7 +303,7 @@ As [status-items 4.6](../../../../kit/design/status-items.md) has it, and only w
 
 ## 9. When it hangs or ends in the middle of a word
 
-**The time: 250 ms without an answer.** The slowest answer measured was 9 ms, once pinyin had read its lists. Its first key after a start took 124 ms [M]. So the compositor has it read them at the switch, with a letter and Escape that nobody sees, and gives that first key 1 s.
+**The time: 250 ms without an answer.** The slowest answer measured was 9 ms, for words of a usual length. Pinyin reads its lists as it is switched to, which takes 22 ms, and its first key after that 2 ms [M]. So the first key needs no time of its own.
 
 | Then | |
 | --- | --- |
@@ -347,7 +352,7 @@ Each person has a compositor of their own, and so an fcitx5 of their own.
 
 **Each was tried from inside** (`test/engine-limits-check.py`): a program in fcitx5's place tries every one once, and sees through each wall that is taken out. fcitx5 itself gets ready in the same limits and types Korean. The workflow does that on the machine of its job with the virtual card, where one setting lets a program make such walls. It was tried on x86_64 once too. Where they can't be made, fcitx5 is not started at all.
 
-**Memory** [M]: it runs only for a person who has added a method, 10 MB. Korean adds 1 MB and zhuyin 11 MB. Pinyin adds 64 MB, and only from the first switch to it.
+**Memory** [M]: it runs only for a person who has added a method, 10 MB. Korean adds 1 MB and zhuyin 11 MB. Pinyin adds 43 MB, and only from the first switch to it: until then fcitx5 has the plain letters.
 
 **Nothing typed is written down or shown to anyone who asks.** Not a letter, a word, a row or a learned word, neither by us nor by fcitx5. That holds for each of these:
 
@@ -379,7 +384,8 @@ How it is kept so:
 Pinyin and zhuyin learn what a person picks. Korean learns nothing [S].
 
 - **Where:** one folder for both, `~/config/xdg/data/fcitx5/`, where [the state model](../../../../specs/04-state-model.md) (9.3) puts the data of other makers' parts. It is in the person's own encrypted folder and goes where that goes.
-- **When:** fcitx5 saves at its end and every 30 minutes [S], and what it had not saved was lost when it was killed [M]. So we ask it to save when the method is switched off, at the lock, and at most once a minute.
+- **When:** fcitx5 saves at its end and every 30 minutes [S], and what it had not saved was lost when it was killed [M]. So we ask it to save a minute after a word, once for all that were chosen in it. That takes it 4 ms [M].
+- **At its end:** when nobody needs it any more (the last method is taken away, or another person comes to the front), its line is closed. It saves and ends by itself within 7 ms [M]. One that has not after 1 s is killed. At sign-out it ends with the compositor, so what was learned in the last minute may be lost.
 - **Clearing them:** "Forget Learned Words…" in Settings, one button for all engines. The compositor ends fcitx5, removes the folder and starts it: everything was as new [M].
 
 ## 12. The Chinese word list
@@ -415,7 +421,8 @@ I built fcitx5's two files from it with fcitx5's own tools. It works [M]:
 | 2b | Text after a Return waits for the app, 1 s at the most, and for none after a click, Escape or a shortcut (section 6) | A trial in the real apps, with the time from a key to its text, with and without; an app that is busy, and one that never answers; each early end | small |
 | 3a | The person's list, Control-Space and the key marked 한/영; the system's question is refused as a whole (section 4) | With a choice and with none; keys that wait; a switch between two people; three ends in a minute | medium |
 | 3b | The item and its menu (built). Seen by a person: with the list of words, piece 4 | A person's day: apps, lock, a password, a game, two people | small |
-| 4 | The list of words, after its design round; pinyin | Its place at each edge, on two screens at two scales, with no caret given; an old list pressed; read aloud by the screen reader | large |
+| 4a | Pinyin, and its words in the compositor (built) | Words with their keys, at both ends of the list; a word that is too long; a switch between two methods; what it learned is saved; typed with fcitx5 itself, in its limits | medium |
+| 4b | The list of words, after its design round | Its place at each edge, on two screens at two scales, with no caret given; an old list pressed; read aloud by the screen reader | large |
 | 5 | Settings and first setup | Add, remove, switch, forget learned words | medium |
 | 6 | Zhuyin, and Traditional from pinyin | As 4, with these | small |
 
@@ -480,8 +487,14 @@ Hosted arm64 machines, Fedora 44's packages, unpacked and not installed. Throwaw
 | [52326085763](https://github.com/rougeos/rouge/actions/runs/52326085763) | What ends the wait at once: GTK 3, GTK 4, Qt 6 | Each of the five, 5 times of 5. For the other four apps it does not count: the script's click took the field away |
 | [52328890857](https://github.com/rougeos/rouge/actions/runs/52328890857) | The same: Firefox, Chromium, Electron, ours | The same, all 5 of 5. In Firefox the Return was lost in most |
 | [52349104434](https://github.com/rougeos/rouge/actions/runs/52349104434) | The desktop's own program under our compositor, with a stand-in for fcitx5: the item in the bar, and the time from a letter's key to a picture that has it, in our own app | All 6 points. 8 ms with no method, 12 with one, 19 right behind a Return |
+| [52351558881](https://github.com/rougeos/rouge/actions/runs/52351558881) | Pinyin on our own line: what it sends, and in which order | The list always comes before the answer to its key (520 keys). It does not load without `punctuation`. The last part, long words, **broke** for the script's own reasons |
+| [52352915383](https://github.com/rougeos/rouge/actions/runs/52352915383) | The same: the keys of the list, long words, the settings by name | Up at the first word goes to the last page. One sentence takes 14 ms a key at 50 letters, 0.8 s at 70, and no answer in 5 s at 86 |
+| [52353669075](https://github.com/rougeos/rouge/actions/runs/52353669075) | The same: switches between methods, signs, what it saves and its end | **Broke** for the script's own reasons; nothing of it is counted |
+| [52354110416](https://github.com/rougeos/rouge/actions/runs/52354110416) | The same again | The first switch to pinyin takes 22 ms, later ones under 2 ms. Three signs alone ask which form. It saves in 4 ms, and ends by itself 7 ms after its line is closed. The last part, three more sentences, **broke** for the script's own reasons |
+| [52354762509](https://github.com/rougeos/rouge/actions/runs/52354762509) | The same: how long a word may be, in eleven kinds | Eight stay under 15 ms a key up to 50 letters. Three that are no words grow slow from 30 to 45 |
+| [52355663932](https://github.com/rougeos/rouge/actions/runs/52355663932) | Pinyin in its limits, after Korean and from the same start, on a hosted machine that is no container, with Ubuntu's older fcitx5 | All as expected. 50 letters take 35 ms at the most, and it holds 52 MB of the 256. Without pinyin's package Korean still types |
 
-**Not tried:** apps of wxWidgets, and GIMP: they have SDL open without drawing with it, so they are taken for SDL's and get no Korean or Chinese; fcitx5 with our compositor as the base will build it (tried with Fedora's and, in its limits, Ubuntu's older one); pinyin and zhuyin from our compositor, and in its limits; any of this on a real computer; how long the desktop's program takes to draw a new list; Cangjie and other table methods; a build of fcitx5 without Wayland and X11; the figures on a slow or full computer.
+**Not tried:** apps of wxWidgets, and GIMP: they have SDL open without drawing with it, so they are taken for SDL's and get no Korean or Chinese; fcitx5 with our compositor as the base will build it (tried with Fedora's and, in its limits, Ubuntu's older one); zhuyin from our compositor, and in its limits; any of this on a real computer; how long the desktop's program takes to draw a new list; Cangjie and other table methods; a build of fcitx5 without Wayland and X11; the figures on a slow or full computer.
 
 ## 16. For the base's coordinator
 

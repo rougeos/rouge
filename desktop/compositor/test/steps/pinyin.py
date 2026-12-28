@@ -8,7 +8,7 @@ import shutil
 import signal
 import time
 
-SECONDS = (4, 4)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (3, 3)  # pixman and gles on a hosted runner, as the check prints them
 
 ESCAPE, ONE, TWO, EQUAL, I, BRACKET, CTRL, A, X, C, N, SPACE, UP, DOWN = 1, 2, 3, 13, 23, 26, 29, 30, 45, 46, 49, 57, 103, 108
 
@@ -68,7 +68,7 @@ def step(hc, renderer, target, work):
         return told()
 
     def switches(times):
-        """Control-Space, on through the list."""
+        """Control-Space, first to the one before and then on through the list."""
         key(CTRL, "press")
         for _ in range(times):
             key(SPACE)
@@ -117,8 +117,8 @@ def step(hc, renderer, target, work):
         key(CTRL, "press")
         key(X)
         key(CTRL, "release")
-        r = types()
-        say(r[0] == "ni" and words() == none, f"a shortcut finishes it as it is shown, and the list goes: {r}, {words()}")
+        r = [part for part in types() if part[0] not in "+-"]
+        say(r == ["ni"] and words() == none, f"a shortcut finishes it as it is shown, and the list goes: {r}, {words()}")
 
         r = types(BRACKET)
         rest = types(N, ONE)
@@ -130,18 +130,19 @@ def step(hc, renderer, target, work):
         one = types(ONE)
         say(r[-1] == "[" + "a" * 50 + "]" and len(r) == now == 50 and one == ["A" * 50 + "1"], f"a word has 50 letters at the most, and is chosen as any: {now} asked about, {len(r[-1]) - 2} shown, then {one[0][-3:]}")
 
-        # To the other one and back, in the middle of a word.
+        # To the other one, by way of the layout alone, and back, in the middle of a word.
         starts, before = method()["starts"], len(heard())
         types(N, I)
-        on = switches(1)
+        on = switches(2)
         r = told()
         r += types(A)
         back = switches(1)
         r += told()
-        r += types(N)
+        r = [part for part in r + types(N) if part[0] not in "+-"]
         said = [row for row in lines("heard")[before:] if row[0] in ("Reset", "SetCurrentIM")]
         say((on, back) == ("korean", "pinyin") and r == ["ni", "[A]", "A", "[n]"] and method()["starts"] == starts, f"a switch between two methods finishes the word and starts nothing: {r}, {method()['starts'] - starts} starts")
-        say([row[:2] if row[0] == "SetCurrentIM" else row[0] for row in said] == ["Reset", ["SetCurrentIM", "hangul"], "Reset", ["SetCurrentIM", "pinyin"]], f"and it hears of the word's end first: {[row[:-1] for row in said]}")
+        # (`switches` makes a new field, so the key after it is of a new word too.)
+        say([row[1] if row[0] == "SetCurrentIM" else row[0] for row in said] == ["Reset", "hangul", "Reset", "Reset", "pinyin", "Reset"], f"and it hears of the word's end first: {[row[:-1] for row in said]}")
         types(ESCAPE)
 
         # What it learned.

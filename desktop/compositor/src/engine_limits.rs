@@ -60,7 +60,7 @@ pub const SETTINGS: [(&str, &str); 5] = [
     ("/settings/fcitx5/conf/hangul.conf", "HanjaModeToggleKey=\n"),
     (
         "/settings/fcitx5/conf/pinyin.conf",
-        "PageSize=9\nEmojiEnabled=False\nSymbolsEnabled=False\nExtBEnabled=False\nFirstRun=False\n\
+        "PageSize=9\nSymbolsEnabled=False\nExtBEnabled=False\nFirstRun=False\n\
          ForgetWord=\nFilterByStroke=\nQuickPhraseKey=\nVAsQuickphrase=False\n\
          ChooseCharFromPhrase=\nChooseLastCharFromPhrase=\n\
          [PrevPage]\n0=minus\n1=Page_Up\n[NextPage]\n0=equal\n1=Page_Down\n\

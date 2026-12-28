@@ -943,15 +943,23 @@
     "h6S9YzEq": {
       "source": "Korean",
       "where": [
-        "src/typingStatus.tsx:31"
+        "src/typingStatus.tsx:33"
       ],
       "state": "draft",
       "translation": "韩语"
     },
+    "jOXOEFoJ": {
+      "source": "Pinyin",
+      "where": [
+        "src/typingStatus.tsx:35"
+      ],
+      "state": "draft",
+      "translation": "拼音"
+    },
     "1CXDzdf6": {
       "source": "{$appName} Can’t Take {$name}",
       "where": [
-        "src/typingStatus.tsx:48"
+        "src/typingStatus.tsx:55"
       ],
       "state": "draft",
       "translation": "{$appName}不支持输入{$name}"
@@ -959,7 +967,7 @@
     "S1R8oScm": {
       "source": "Keyboard, {$name}",
       "where": [
-        "src/typingStatus.tsx:49"
+        "src/typingStatus.tsx:56"
       ],
       "state": "draft",
       "translation": "键盘，{$name}"
