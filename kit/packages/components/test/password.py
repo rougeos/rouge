@@ -324,7 +324,9 @@ def revealed(a):
     a.inspect.idle(5)
     check("password.revealed.keys-heard-by-nobody", heard(a) == [], heard(a))
     reveal(a, "no")
-    check("password.revealed.dots-again", picture(a, "again", SECRET) == dots[1], "")
+    # A pair of its own: the page has changed since the first.
+    again = [picture(a, f"again{n}", word) for n, word in enumerate((PLAIN, SECRET))]
+    check("password.revealed.dots-again", again[0] == again[1], [len(d) for d in again])
 
 
 def revealed_memory(a, before_limit):
