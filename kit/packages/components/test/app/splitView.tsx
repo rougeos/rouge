@@ -80,7 +80,7 @@ const App: FC = () => {
     { id: "last", label: "Thread", share: sizes.last ?? 0.4, minWidth: 260, isCollapsible: true, isCollapsed: hidden.last, content: inside },
   ] : SET === "mail" ? [
     places,
-    { id: "main", label: "List", width: sizes.main ?? 320, minWidth: 220, maxWidth: 480, content: items },
+    { id: "main", label: "List", width: sizes.main ?? 320, minWidth: 220, maxWidth: 480, isCollapsible: true, isCollapsed: hidden.main, content: items },
     { id: "last", label: "Message", minWidth: 300, content: inside },
   ] : [
     places,

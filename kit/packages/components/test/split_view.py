@@ -9,8 +9,8 @@ read from what is drawn. A pane keeps a width or a share, and one takes what is 
   hidden, the first panel is inset from the window's edge.
 - `split.drag.*`: a drag goes point for point, changes one pane's one size and tells the app once; the
   least widths and the most hold; past half of the least width the pane is hidden; Escape, and a drag
-  that comes back, say nothing. With a busy app every frame is at the pointer, none
-  goes back and no two panels come apart.
+  that comes back, say nothing. With a busy app every frame is at the pointer, none goes back and no
+  two panels come apart.
 - `split.kept.*`: what the app was told, given back at the next start, draws the same pixels; a share
   dragged while the room holds it at its least is the width seen at the release.
 - `split.slide.*`: hidden and shown by the app or a double press, the panes slide together, one way.
@@ -20,7 +20,8 @@ read from what is drawn. A pane keeps a width or a share, and one takes what is 
   sidebar holds; while the scroll bar shows it is the bar's; the wheel scrolls there too.
 - `split.pointer-shape`: the column-resize shape over both dividers, and not beside them.
 
-Linux, in the headless session: python3 split_view.py. Exit status: the number of failures."""
+Linux, in the headless session: python3 split_view.py, with the names of the functions to run or all of
+them (two parts share them: 580, 581). Exit status: the number of failures."""
 import json, os, re, sys, tempfile, time
 from PIL import Image
 
@@ -97,6 +98,7 @@ def drag(a, pane, travel, back=0, end="up", at=None, step=6):
     """Drags the divider of `pane` by `travel` points, then `back` points of it, and lets go (`up`),
     gives up (`Escape`) or holds (None). `at`: the window's x to press, instead of its middle."""
     o, d = window_rect(a.p.pid), rect(a, f"s-divider-{pane}")
+    assert d, f"the pane {pane} is hidden, so it has no divider"
     x, y = int(o["x"] + (d[0] + d[2] / 2 if at is None else at)), int(o["y"] + d[1] + d[3] / 2)
     assert o["x"] <= x < o["x"] + o["width"] and o["y"] <= y < o["y"] + o["height"], (pane, x, y, o)
     raw("move", x, y)
@@ -236,6 +238,12 @@ def drag_checks():
         resize(a, 1300)
         drag(a, "main", 60)
         check("split.drag.own-most", near(widths(a), [230, 480, 590], 0.1) and told(a)[2:] == ["main=480"], [widths(a), told(a)])
+        # Its divider is at 710, and half of its least width at 340.
+        drag(a, "main", -360)
+        held = widths(a)
+        drag(a, "main", -120)
+        check("split.drag.the-pane-between-hides-past-half", near(held, [230, 220, 850], 0.1) and near(widths(a), [230, 0, 1070], 0.1) and told(a)[3:] == ["main=220", "main:hidden"],
+              [held, widths(a), told(a)])
     for panes, pane, travel, edge in (("files", "places", 60, 1), ("files", "last", -90, 2), ("messages", "last", -90, 2)):
         with window(panes, SPLIT_BUSY="1") as a:
             drawn = frames(a, lambda: drag(a, pane, travel, step=3))
@@ -375,7 +383,7 @@ def keys_checks():
         check("split.keys.focus-stays-elsewhere", focused(a) == ["items"], focused(a))
 
 
-def room_of_the_sidebar_checks():
+def sidebar_checks():
     """The window's x of a press, and whether the sidebar follows it 12 points; back by the keys."""
     def follows(a, x):
         before = widths(a)[0]
@@ -433,7 +441,7 @@ def room_of_the_sidebar_checks():
 
 def main():
     only = sys.argv[1:]
-    for run in (room_checks, drag_checks, kept_checks, slide_checks, keys_checks, room_of_the_sidebar_checks):
+    for run in (room_checks, drag_checks, kept_checks, slide_checks, keys_checks, sidebar_checks):
         if not only or run.__name__ in only:
             t = time.time()
             run()

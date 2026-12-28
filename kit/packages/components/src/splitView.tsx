@@ -114,8 +114,8 @@ interface PaneNodes {
 /** How much more readily each pane gives way than the one before it, in a window too narrow. */
 const GIVES_WAY = 1000;
 
-/** What a whole share is in the layout's `grow`: factors that add up to less than 1 would leave a
- *  part of the room empty where one of the two panes is held at its least width. */
+/** What a whole share is in the layout's `grow`: factors that add up to less than 1 leave a part of
+ *  the room empty, as the rest's own does while the pane with the share is hidden or dragged. */
 const WHOLE = 1000;
 
 /** On a divider: hides its pane, if it can be hidden. */
