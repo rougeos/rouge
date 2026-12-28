@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-cosmos-pair
 area: apps
 created: 2026-12-28
-updated: 2026-12-28T00:32Z
-blocked: Waiting on hosted run 52195247393. Read all seven states and check the remaining page still responds after the other view closes.
+updated: 2026-12-28T00:36Z
 parent: T503
 ---
 
@@ -18,8 +17,8 @@ Use only the two local pages and public component in a temporary hosted Linux fi
 
 ## Done when
 
-- [ ] Reach the same article with two different Back states. Check both titles, addresses, Back and Forward availability and link targeting. Record the requests.
-- [ ] Close one view. Check that the remaining view can still navigate. Report the precise scope or first failure to Kit and separate mounted views from persistent tabs and profiles.
+- [x] Reach the same article with two different Back states. Check both titles, addresses, Back and Forward availability and link targeting. Record the requests.
+- [x] Close one view. Check that the remaining view can still navigate. Report the precise scope or first failure to Kit and separate mounted views from persistent tabs and profiles.
 
 ## Log
 
@@ -30,3 +29,8 @@ Use only the two local pages and public component in a temporary hosted Linux fi
 - 2026-12-28T00:29Z Reviewed the two live views, request counts, independent state and survivor checks. Started Linux arm64 run 52195247393 at f3d466dcd0 with the matching native module from 52191132108.
 - 2026-12-28T00:29Z blocked: Waiting on hosted run 52195247393. Read all seven states and check the remaining page still responds after the other view closes.
 - 2026-12-28T00:32Z Three minutes into the hosted wait. The previous two Linux trials ran their commands in 317 and 344 seconds. The primary comparison here is two identical titles and addresses with different Back states.
+- 2026-12-28T00:36Z unblocked
+- 2026-12-28T00:36Z Hosted arm64 run 52195247393 passed at f3d466dcd0. The left page followed a link to A winter crossing. Both pages then had identical titles and addresses. Back was available only on the left. The right page stayed unchanged through Back and Forward on the left.
+  - After closing the right view the left page still went back and followed the link again. All seven readings passed. The server received two initial requests and two link clicks. History navigation and removal made none. Preparation took 50 seconds and the command took 317 seconds.
+- 2026-12-28T00:36Z checked: Reach the same article with two different Back states. Check both titles, addresses, Back and Forward availability and link targeting. Record the requests.
+- 2026-12-28T00:36Z checked: Close one view. Check that the remaining view can still navigate. Report the precise scope or first failure to Kit and separate mounted views from persistent tabs and profiles.
