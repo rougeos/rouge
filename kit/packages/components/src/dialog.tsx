@@ -82,6 +82,9 @@ export interface DialogProps {
   /** A destructive confirmation: the default button is then Cancel, as the Mac's guidelines ask. */
   readonly isDestructive?: boolean;
   readonly isWide?: boolean;
+  /** The focus starts at the last row's buttons and not at the first control between them and the
+   *  title: where Space must not press that one, for somebody who types on as the dialog comes up. */
+  readonly shouldFocusButtons?: boolean;
   /** At the left end of the buttons; on a line of its own above them when the row is too narrow. */
   readonly alternate?: DialogAlternate;
   readonly testID?: string;
@@ -229,7 +232,7 @@ const Pair = tiwi.view`
  *  container, and is not modal. */
 export const Dialog: FC<DialogProps> = props => {
   const {
-    title, description, confirmLabel = t`OK`, cancelLabel = t`Cancel`, isConfirmDisabled, isDestructive, isWide, alternate, testID,
+    title, description, confirmLabel = t`OK`, cancelLabel = t`Cancel`, isConfirmDisabled, isDestructive, isWide, shouldFocusButtons, alternate, testID,
     children, onConfirm, onCancel,
   } = props;
   const isPreview = useInPreview();
@@ -244,7 +247,7 @@ export const Dialog: FC<DialogProps> = props => {
   // Conditional children that are all absent are still an array of them.
   const hasChildren = Children.toArray(children).length > 0;
   useLayoutEffect(() => {
-    if (isSecondFirst && !hasChildren && pair.current) void native.focusFirst(pair.current);
+    if (((shouldFocusButtons && !isPreview) || (isSecondFirst && !hasChildren)) && pair.current) void native.focusFirst(pair.current);
   }, []);
   // Asked of the first frame, once it is on screen: the places are known from then on.
   useLayoutEffect(() => {

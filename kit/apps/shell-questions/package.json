@@ -20,5 +20,8 @@
     "@rouge-kit/style": "*",
     "@rouge-kit/system": "*",
     "react": "*"
+  },
+  "devDependencies": {
+    "@rouge-kit/canvas": "*"
   }
 }
