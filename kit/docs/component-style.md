@@ -73,6 +73,9 @@ export const SwitchRow: FC<SwitchRowProps> = props => {
 
 ## Style
 
+- **Spaces come from the recipes.** A padding, a margin or a gap is what [spacing.md](spacing.md)
+  says for its place (`gap-controls`, `p-panel`), never a new number; `npm test` refuses one off
+  the set.
 - **Every style is a Tiwi component.** An element's look is declared once, in the Style section,
   as `tiwi.view`, `tiwi.text`, `tiwi.scroll` and so on, or `tiwi(Base)` to extend a component,
   and is given a name that says what the element is (`Track`, `Thumb`, `Header`, `Layout` for the
