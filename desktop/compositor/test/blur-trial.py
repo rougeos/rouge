@@ -39,6 +39,12 @@ windows forwards then backwards:
 Besides the steps it prints the pictures made anew a frame: those the passes
 work in, and those a blur's result is written into.
 
+The lock's move (T2220; lock_move.rs): what a frame of it costs, with nobody at the
+machine, held at some points of the way, and as it runs. A window behind it draws in
+every refresh. With no --size: the connected screen's own at 2, and 3840x2160 at 2:
+
+    python3 -I test/blur-trial.py --headless --move [--size 3840x2160@2 ...] [--hz 120] [--seconds 5]
+
 It ends what it started, and puts back the settings it changed. It prints no
 name of a card or a driver.
 """
@@ -166,6 +172,80 @@ class Trial:
             self.ask(cmd="card_times", mode="off")
             self.ask(cmd="set_material", on=was_drawn, reblur=False, last_step=False, stops_at_two=True)
             self.close(behind, probe)
+
+
+# How much of the lock is there where the move is held: from a blur of about one pixel to the widest.
+POINTS = (0.05, 0.25, 0.5, 0.75, 0.98)
+MOVE_STEPS = ("picture", "soften", "frame")
+
+
+class Move(Trial):
+    def lock(self, what, stage):
+        self.ask(cmd=what)
+        hc.wait_for(lambda: self.ask(cmd="lock_state")["lock"]["stage"] == stage, 5) or sys.exit(f"the lock did not come to be {stage}")
+
+    def read(self, seconds, fast):
+        """The steps, and one query round the whole pass, of the frames of `seconds`."""
+        steps, frames, _ = self.measure("steps", seconds, fast)
+        return steps, self.measure("one", seconds, fast)[0], frames
+
+    def run(self, seconds, fast):
+        before = set(self.windows())
+        behind = subprocess.Popen([os.path.join(self.target, "examples", "test-client"), "640", "400", "d04020", "move trial", "animate"],
+                                  env=self.env, stdout=subprocess.DEVNULL)
+        try:
+            self.opened(before) or sys.exit("the window of the trial did not open")
+            time.sleep(1.0)
+            rows = [("open", *self.read(seconds, fast))]
+            for at in POINTS:
+                self.ask(cmd="test_lock_move", at=at)
+                self.lock("lock", "locking")
+                rows.append((f"at {at}", *self.read(seconds, fast)))
+                seen = self.ask(cmd="lock_state")["lock"]["seen"]
+                if abs(seen - at) > 1e-3:
+                    sys.exit(f"the move was not held at {at}, but at {seen}")
+                self.ask(cmd="test_lock_move", at=None)
+                self.lock("unlock", "open")
+            if not fast:
+                # As it runs, its first frames too: there and back.
+                self.ask(cmd="card_times", mode="steps")
+                f0, end, n = hc.frames(self.ctl), time.monotonic() + 2 * seconds, 0
+                while time.monotonic() < end:
+                    self.lock("lock", "locked")
+                    self.lock("unlock", "open")
+                    n += 1
+                rows.append((f"{n} there and back", self.ask(cmd="card_times")["times"], {}, hc.frames(self.ctl) - f0))
+                self.ask(cmd="card_times", mode="off")
+            return rows
+        finally:
+            self.ask(cmd="card_times", mode="off")
+            self.ask(cmd="test_lock_move", at=None)
+            self.ask(cmd="unlock")
+            behind.terminate()
+            behind.wait()
+
+
+def move_table(title, rows, hz):
+    print(f"\n== {title}; ms: med/p90/p99/max (n)", flush=True)
+    first = rows[0][1]
+    print(f"no card times: {first['why']}" if first.get("why") else "card: " + ("a software painter (its times say nothing of a card)" if first["software"] else "a graphics card"))
+    line = "{:<20}{:>8}" + "{:>34}" * (len(MOVE_STEPS) + 3)
+    print(line.format("", "frames", *MOVE_STEPS, "one (the whole pass)", "to the fence", "processor"))
+    for name, steps, one, frames in rows:
+        card = steps.get("card", {})
+        print(line.format(name, frames, *(cell(card.get(s)) for s in MOVE_STEPS), cell(one.get("card", {}).get("one")), cell(steps.get("whole")), cell(steps.get("cpu"))))
+        for key in ("skipped", "disjoint"):
+            if steps.get(key):
+                print(f"{name}: {steps[key]} frames {key}")
+    soft = [s for _, steps, *_ in rows if (s := steps.get("card", {}).get("soften"))]
+    if not soft:
+        print("NOTHING OF THE BLUR WAS READ")
+        return False
+    most = max(s["median"] for s in soft)
+    for rate in dict.fromkeys((60, hz)):
+        share = most * rate / 1000
+        print(f"the blur, at its dearest: {most:.2f} ms, {share:.0%} of a frame at {rate} Hz, {'more' if share > 1 / 3 else 'not more'} than a third")
+    return True
 
 
 def slow_table(title, rows, most):
@@ -392,19 +472,27 @@ def own_size():
 
 def headless(a):
     own = () if a.sizes else (own_size(),)
-    sizes = a.size or list(dict.fromkeys(s for s in (*own, "2560x1600@2", "5120x2880@2") if s))
+    others = ("3840x2160@2",) if a.move else ("2560x1600@2", "5120x2880@2")
+    sizes = a.size or list(dict.fromkeys(s for s in (*own, *others) if s))
+    was_read = True
     for spec in sizes:
         size, scale = spec.split("@")
         hc.SIZE = tuple(int(v) for v in size.split("x"))
         with tempfile.TemporaryDirectory(prefix="rouge-blur-trial-") as rt:
             env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_FLIPS": "1", "ROUGE_COMPOSITOR_TEST_REFRESH": str(a.hz)}
-            comp, ctl, cenv, log = hc.start(a.renderer, a.target, rt, "blur-trial", env, ("--no-shell-folders", "--scale", scale), plain=not a.sizes)
+            comp, ctl, cenv, log = hc.start(a.renderer, a.target, rt, "blur-trial", env, ("--no-shell-folders", "--scale", scale), plain=not (a.sizes or a.move))
             try:
                 if a.alone:
                     hc.ask(ctl, {"cmd": "set_material", "on": True, "alone": True})
                 if a.sizes:
                     print(f"\n== headless {size} at {scale}, paced at {a.hz} Hz, wallpaper on: by size", flush=True)
                     Sizes(ctl, cenv, a.target, True).sizes(a.seconds)
+                    continue
+                if a.move:
+                    t = Move(ctl, cenv, a.target, True)
+                    for pace in ("paced", "fast"):
+                        said = f"headless {size} at {scale}, " + (f"paced at {a.hz} Hz" if pace == "paced" else "as fast as it goes")
+                        was_read &= move_table(f"{said}: the lock's move", t.run(a.seconds, pace == "fast"), a.hz)
                     continue
                 t = Trial(ctl, cenv, a.target, True)
                 if a.slow:
@@ -414,6 +502,8 @@ def headless(a):
                     table(f"headless {size} at {scale}, {pace}" + (f" at {a.hz} Hz" if pace == "paced" else ""), t.run(a.seconds, pace == "fast"))
             finally:
                 hc.stop(comp, log)
+    if not was_read:
+        sys.exit(1)
 
 
 def session(a):
@@ -439,6 +529,7 @@ def main():
     ap.add_argument("--renderer", default="auto", choices=["auto", "gles", "pixman"], help="headless")
     ap.add_argument("--seconds", type=float, default=10.0, help="each measurement's length")
     ap.add_argument("--sizes", action="store_true", help="headless, instead: several blurred windows by the sizes of what they read")
+    ap.add_argument("--move", action="store_true", help="headless, instead: the lock's move, held at some points and as it runs")
     ap.add_argument("--alone", action="store_true", help="headless: every blur with its own steps, none shared, to read the shared way against")
     ap.add_argument("--slow", action="store_true", help="instead: the slow passes, traced by their parts, at the screen's pace")
     ap.add_argument("--records", type=int, default=30, help="with --slow: the most slow passes printed of a run")
@@ -449,6 +540,8 @@ def main():
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
     if a.sizes and not a.headless:
         ap.error("--sizes moves windows: --headless")
+    if a.move and not a.headless:
+        ap.error("--move locks the screen: --headless")
     if a.headless:
         headless(a)
     elif a.socket:

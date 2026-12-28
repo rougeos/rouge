@@ -2619,6 +2619,8 @@ fn filter(r: &mut GlesRenderer, p: &Programs, draws: &[Draw<'_>], fail: bool) ->
             gl.BindFramebuffer(ffi::FRAMEBUFFER, p.fbo);
             gl.Disable(ffi::SCISSOR_TEST);
             gl.Disable(ffi::BLEND);
+            // What is not drawn over after a clear is black (`Soft`). Nobody else's clear has a color.
+            gl.ClearColor(0.0, 0.0, 0.0, 1.0);
             gl.ActiveTexture(ffi::TEXTURE0);
             gl.BindBuffer(ffi::ARRAY_BUFFER, p.quad);
             gl.EnableVertexAttribArray(0);
@@ -2937,6 +2939,120 @@ fn alone(r: &mut GlesRenderer, behind: &[OutElem<GlesRenderer>], scale: f64, q: 
         chain.drop_of(key);
     }
     filtered
+}
+
+/// A whole picture of ours blurred, on the black that is around it, and into that past its sides: the
+/// desktop's, on the lock's move (lock_move.rs). It is half the size, and enlarged where it is shown.
+#[derive(Default)]
+pub(crate) struct Soft {
+    /// The picture's size, and how far past its sides it reaches: what the levels are made for.
+    of: (Size<i32, BufferCoords>, i32),
+    /// The filter's levels, from the first halving on. The first is the result.
+    levels: Vec<GlesTexture>,
+    /// What it was made of last: the picture as it was, and how wide the blur was.
+    made: Option<(CommitCounter, u64)>,
+    id: Option<Id>,
+    damage: DamageBag<i32, BufferCoords>,
+}
+
+/// One to be shown.
+pub(crate) struct Softened {
+    pub id: Id,
+    pub tex: GlesTexture,
+    pub damage: DamageSnapshot<i32, BufferCoords>,
+    /// How far past the picture's sides it begins, in the picture's pixels, of which a texel is two.
+    pub reach: i32,
+    /// How much of it is seen, the picture itself being seen in the rest: less than 1 where the filter
+    /// cannot blur as little as is asked for.
+    pub share: f64,
+}
+
+/// The halvings, the taps' offset and `Softened::share` of a blur of `sigma` of the picture's pixels, a
+/// standard deviation. From the filter's impulse response back at its first halving, enlarged smoothly.
+fn soft_levels(sigma: f64) -> (u32, f32, f64) {
+    /// The offsets, and how wide each number of halvings blurs with them.
+    const OFFSETS: [f64; 4] = [0.5, 0.75, 1.0, 1.25];
+    const WIDTHS: [[f64; 4]; 5] = [[0.866, 1.090, 1.225, 1.299], [2.102, 2.959, 3.582, 4.073], [4.368, 6.254, 7.627, 8.745], [8.818, 12.682, 15.476, 17.774], [17.675, 25.363, 31.062, 35.741]];
+    let least = WIDTHS[0][0];
+    if sigma < least {
+        // Variances add up.
+        return (1, OFFSETS[0] as f32, (sigma / least).powi(2));
+    }
+    // The first that is wide enough, or in the gap before it is nearer to it.
+    let n = (0..WIDTHS.len() - 1).find(|n| sigma < (WIDTHS[*n][3] + WIDTHS[n + 1][0]) / 2.0).unwrap_or(WIDTHS.len() - 1);
+    let widths = WIDTHS[n];
+    let sigma = sigma.clamp(widths[0], widths[3]);
+    let k = (0..2).find(|k| sigma <= widths[k + 1]).unwrap_or(2);
+    let part = (sigma - widths[k]) / (widths[k + 1] - widths[k]);
+    (n as u32 + 1, (OFFSETS[k] + (OFFSETS[k + 1] - OFFSETS[k]) * part) as f32, 1.0)
+}
+
+impl Soft {
+    /// `src` blurred by `sigma` of its pixels, of at most `most`, for which its pictures are made at once.
+    /// `is`: which picture `src` is, so that the same one is not blurred twice.
+    pub fn make(&mut self, r: &mut GlesRenderer, src: &GlesTexture, is: CommitCounter, sigma: f64, most: f64) -> Result<Softened, String> {
+        if !programs(r) {
+            return Err("no programs".to_string());
+        }
+        let p = r.egl_context().user_data().get::<Programs>().cloned().ok_or("no programs")?;
+        let times = card_times::of(r);
+        let halvings = soft_levels(most).0;
+        let (one, size) = (1 << halvings, src.size());
+        // (On the grid of the last level, so that each level begins on a texel.)
+        let reach = (3.0 * most / f64::from(one)).ceil() as i32 * one;
+        let is_new = self.of != (size, reach) || self.levels.is_empty();
+        if is_new {
+            *self = Soft::default();
+            let all: Size<i32, Physical> = (size.w + 2 * reach, size.h + 2 * reach).into();
+            let mut levels = Vec::new();
+            for k in 1..=halvings {
+                let s = halved(all, k);
+                levels.push(Offscreen::<GlesTexture>::create_buffer(r, Fourcc::Abgr8888, (s.w, s.h).into()).map_err(|e| format!("{e:?}"))?);
+            }
+            if let Some(t) = &times {
+                t.textures(levels.len());
+            }
+            (self.of, self.levels) = ((size, reach), levels);
+        }
+        let (n, o, share) = soft_levels(sigma);
+        let out = self.levels.first().cloned().ok_or("no levels")?;
+        let id = self.id.get_or_insert_with(Id::new).clone();
+        if self.made != Some((is, sigma.to_bits())) {
+            self.made = None;
+            r.with_context(|gl| {
+                for t in std::iter::once(src).chain(&self.levels) {
+                    // SAFETY: the context is current; the textures are ours.
+                    unsafe {
+                        gl.BindTexture(ffi::TEXTURE_2D, t.tex_id());
+                        clamp_and_smooth(gl);
+                    }
+                }
+                // SAFETY: the context is current.
+                unsafe { gl.BindTexture(ffi::TEXTURE_2D, 0) };
+            })
+            .map_err(|e| format!("{e:?}"))?;
+            let of = |t: &GlesTexture, by: f64| Rectangle::<f64, BufferCoords>::from_size((f64::from(t.size().w) * by, f64::from(t.size().h) * by).into());
+            let off = |t: &GlesTexture, o: f32| [o / t.size().w as f32, o / t.size().h as f32];
+            let draw = |src, from, dst, step, off, part| Draw { src, from, dst, step, off, times_as: CardStep::Soften, is_new, part, bounds: [0.0; 4] };
+            // The picture itself, in the middle of the black.
+            let half = halved((size.w, size.h).into(), 1);
+            let first = Rectangle::from_size((2.0 * f64::from(half.w), 2.0 * f64::from(half.h)).into());
+            let mut draws = vec![draw(src, first, &out, p.down, off(src, o), Some(Rect::new((reach / 2, reach / 2).into(), half)))];
+            let last = n as usize - 1;
+            draws.extend(self.levels[..=last].windows(2).map(|w| draw(&w[0], of(&w[1], 2.0), &w[1], p.down, off(&w[0], o), None)));
+            draws.extend(self.levels[..=last].windows(2).rev().map(|w| draw(&w[1], of(&w[0], 0.5), &w[0], p.up, off(&w[1], o / 2.0), None)));
+            if let Some(t) = &times {
+                for d in &draws {
+                    let written = d.dst.size().w as u64 * d.dst.size().h as u64;
+                    t.pixels(CardStep::Soften, written, written * if d.step.program == p.up.program { 8 } else { 5 });
+                }
+            }
+            filter(r, &p, &draws, false)?;
+            self.made = Some((is, sigma.to_bits()));
+            self.damage.add([Rectangle::from_size(out.size())]);
+        }
+        Ok(Softened { id, tex: out, damage: self.damage.snapshot(), reach, share })
+    }
 }
 
 /// Places for parts of `sizes` (each on the grid) in rows in one picture, and its size: of the

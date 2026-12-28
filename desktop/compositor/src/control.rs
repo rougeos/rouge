@@ -319,6 +319,9 @@ enum Request {
     TestTyping { added: Option<bool>, #[serde(default)] without_sequences: bool, on: Option<bool>, how: Option<crate::small_method::How> },
     /// For the check: `event` sleep, away or front.
     TestLock { event: String },
+    /// For the check: a move of the lock stands with so much of the lock there (`at`, 0 to 1), or goes on
+    /// from its start (null). `refused`: there is no memory for its picture.
+    TestLockMove { at: Option<f64>, #[serde(default)] refused: bool },
     /// Test input, refused unless the check turned it on (headless only).
     /// `slow_frame_ms`: the loop then held that long (at most 5000) after
     /// the click, in the same turn, before anything the click made is sent,
@@ -1225,6 +1228,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             | Request::TestText { .. }
             | Request::TestTyping { .. }
             | Request::TestLock { .. }
+            | Request::TestLockMove { .. }
             | Request::TestStall { .. }
             | Request::TestRadius { .. }
             | Request::TestFocus { .. }
@@ -1328,6 +1332,10 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             }
             let t = &state.typing;
             json!({"ok": true, "on": t.is_on(), "starts": t.starts, "asked": t.asked, "waiting": t.waiting(), "is_busy": t.is_busy(), "is_late": t.is_late()})
+        }
+        Request::TestLockMove { at, refused } => {
+            state.hold_lock(at, refused);
+            json!({"ok": true, "lock": state.lock.report()})
         }
         Request::TestLock { event } => {
             let event = match event.as_str() {

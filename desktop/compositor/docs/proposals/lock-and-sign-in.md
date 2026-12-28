@@ -173,7 +173,7 @@ front when it is ready. Only then do the session's programs end. [OS]
 
 | Event | Open | Locking | Locked | Opening |
 | --- | --- | --- | --- | --- |
-| The order to lock | Locking | No change | No change: a program that repeats it could else end every check | Locked at once, with the cover |
+| The order to lock | Locking | No change | No change: a program that repeats it could else end every check | Locking: the move turns round where it is (T2220). It shows nothing that the person was not let in to see a moment before |
 | Sleep is coming | Locked at once, with the cover. A session that started open stays open where the password cannot be checked | The same | The same. A running check ends, the field is emptied | The same |
 | Awake again | | | The first frame is the locked one. Sleep is held again (below) | |
 | A screen comes, or lights up | It shows the desktop | Its first frame is the cover, in the very commit that lights it | As in Locking | As in Locking |

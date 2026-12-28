@@ -27766,7 +27766,7 @@ def lock_table(renderer, target, work):
     os.mkdir(rt, 0o700)
     STAGES = ("open", "locking", "locked", "opening")
     TABLE = {
-        "the order": ({"cmd": "lock"}, ("locking", "locking", "locked", "locked")),
+        "the order": ({"cmd": "lock"}, ("locking", "locking", "locked", "locking")),
         "a sleep": ({"cmd": "test_lock", "event": "sleep"}, ("locked", "locked", "locked", "locked")),
         "another session in front": ({"cmd": "test_lock", "event": "away"}, ("locked", "locked", "locked", "locked")),
         "the screen's first frame": ({"cmd": "test_lock", "event": "front"}, ("open", "locked", "locked", "opening")),

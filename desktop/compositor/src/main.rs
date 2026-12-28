@@ -94,6 +94,7 @@ mod carried;
 mod fill;
 mod leaving;
 mod lock;
+mod lock_move;
 mod lock_program;
 mod align;
 mod material;

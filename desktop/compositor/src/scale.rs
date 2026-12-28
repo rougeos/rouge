@@ -273,6 +273,13 @@ pub struct ShrinkPlan {
     pub screen: (i32, i32),
 }
 
+impl ShrinkPlan {
+    /// One that shrinks nothing: a picture of the screen's own `px`, composed at the screen's own scale.
+    pub fn same(px: (i32, i32)) -> ShrinkPlan {
+        ShrinkPlan { at: 1, picture: px, shown: (px.0.into(), px.1.into()), screen: px }
+    }
+}
+
 /// The shrink way's plan for a screen of `px` pixels at `scale`, if it is
 /// drawn that way (a scale above 1 between whole numbers, a screen with a
 /// size) and within the bounds above and `max_side`, whatever `max_side`

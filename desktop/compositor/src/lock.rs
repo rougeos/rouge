@@ -71,17 +71,13 @@ use zbus::zvariant::OwnedFd;
 
 use crate::{
     letters,
+    lock_move::{Look, Moved, Way},
     lock_program::SETTLES,
     login::Say,
     password::Did,
     screens::{SCREENS_MAX, ScreenId},
     state::{Comp, KeyFate},
 };
-
-/// How long the cover takes to come over the desktop, and to go. (The moves of
-/// the approved look come with step 9 of the page, in the same times.)
-pub const LOCKING: Duration = Duration::from_millis(1200);
-pub const OPENING: Duration = Duration::from_millis(1000);
 
 /// The cover's color.
 pub const COLOR: [f32; 4] = [0.06, 0.06, 0.07, 1.0];
@@ -156,8 +152,8 @@ impl Stage {
         use {Event::*, Stage::*};
         match (self, event) {
             (Open, Order) => Locking,
-            // No move back: the cover is there at once.
-            (Opening, Order) => Locked,
+            // It turns round. (Nothing is seen that the person was not let in to a moment ago.)
+            (Opening, Order) => Locking,
             (Locking | Locked, Order) => self,
             (_, Sleep | Away | Unused) => Locked,
             // The screen's first frame is the cover.
@@ -288,9 +284,15 @@ pub fn since_boot() -> Duration {
 
 pub struct Lock {
     stage: Stage,
-    /// When this stage began, and how much of the cover was seen then.
+    /// When this stage began, and the move that it is.
     since: Instant,
-    from: f64,
+    way: Option<Way>,
+    /// The check's: a move stands where so much of the lock is there, and does not end.
+    stands: Option<f64>,
+    /// The check's: there is no memory for the picture of a move.
+    is_refused: bool,
+    /// The person wants less motion.
+    is_motion_reduced: bool,
     start: Start,
     permit: Option<Permit>,
     /// The account service has said that it opens as it comes to the front, once.
@@ -429,6 +431,8 @@ pub struct CoverDraw<'a> {
     pub commit: CommitCounter,
     /// More than 0; 1: nothing is seen through it.
     pub strength: f32,
+    /// `Way`'s.
+    is_dark: bool,
     padlock: Option<&'a (f64, MemoryRenderBuffer)>,
     field: Option<&'a ((f64, Field), MemoryRenderBuffer)>,
     name: Option<&'a ((f64, String), MemoryRenderBuffer)>,
@@ -439,6 +443,19 @@ impl CoverDraw<'_> {
     /// Nothing under it is to be drawn.
     pub fn is_whole(&self) -> bool {
         self.strength >= 1.0
+    }
+
+    /// How strong its plain color is. `is_under`: the program's picture is over it, as strong as the
+    /// lock is there. As much of the desktop is seen with that as without: a program that ends in the
+    /// middle of a move uncovers nothing.
+    pub fn color(&self, is_under: bool) -> f32 {
+        let s = self.strength;
+        match (self.is_whole(), self.is_dark, is_under) {
+            (true, ..) => 1.0,
+            (_, true, false) => 1.0 - (1.0 - s) * (1.0 - s),
+            (_, false, true) => 0.0,
+            _ => s,
+        }
     }
 
     /// The pictures on it, and where each is in a pass of `size`: the padlock in
@@ -468,7 +485,10 @@ impl Lock {
                 Start::Open => Stage::Open,
             },
             since: Instant::now(),
-            from: 1.0,
+            way: None,
+            stands: None,
+            is_refused: false,
+            is_motion_reduced: false,
             start,
             permit,
             is_told_open: false,
@@ -547,7 +567,13 @@ impl Lock {
 
     /// Whether the next frame differs from this one by the cover.
     pub fn moves(&self) -> bool {
-        matches!(self.stage, Stage::Locking | Stage::Opening)
+        self.way.is_some() && self.stands.is_none()
+    }
+
+    /// How the desktop looks behind a move. None: as ever.
+    pub fn moved(&self) -> Option<Moved> {
+        self.way.filter(|w| !w.is_fade())?;
+        Some(Moved { look: Look::at(f64::from(self.cover.strength)), is_refused: self.is_refused })
     }
 
     /// Whether nothing is to be drawn: the machine may be asleep, and what is
@@ -624,15 +650,16 @@ impl Lock {
             (true, true) => Stage::Open,
             (true, false) => was.after(event),
         };
-        if is != was {
-            self.from = self.strength(now);
-        }
         // The first frame of a screen has the whole cover, and then it goes.
         let starts_again = event == Event::Front && is == Stage::Opening;
-        if starts_again {
-            self.from = 1.0;
-        }
         if is != was || starts_again {
+            let is_reduced = self.is_motion_reduced;
+            self.way = match (is, self.way) {
+                (Stage::Open | Stage::Locked, _) => None,
+                // It turns round where it is.
+                (_, Some(way)) if !starts_again => Some(way.turned(now.saturating_duration_since(self.since), is_reduced)),
+                _ => Some(Way::new(is == Stage::Locking, is_reduced)),
+            };
             (self.since, self.stage) = (now, is);
         }
         if is != Stage::Locked {
@@ -644,17 +671,13 @@ impl Lock {
         (was, is)
     }
 
-    /// How much of the cover is seen, from 0 to 1.
+    /// How much of the cover is seen, from 0 to 1. By the clock alone. (A first picture that is late
+    /// for all that is made for it loses nothing that could be seen: both ways begin slowly.)
     fn strength(&self, now: Instant) -> f64 {
-        let ran = |of: Duration| {
-            let u = (now.saturating_duration_since(self.since).as_secs_f64() / of.as_secs_f64()).min(1.0);
-            u * u * (3.0 - 2.0 * u)
-        };
-        match self.stage {
-            Stage::Open => 0.0,
-            Stage::Locking => ran(LOCKING),
-            Stage::Locked => 1.0,
-            Stage::Opening => self.from * (1.0 - ran(OPENING)),
+        match (self.way, self.stage) {
+            (Some(way), _) => self.stands.unwrap_or_else(|| way.at(now.saturating_duration_since(self.since))),
+            (None, Stage::Open) => 0.0,
+            (None, _) => 1.0,
         }
     }
 
@@ -708,6 +731,7 @@ impl Lock {
             id: &c.id,
             commit: c.commit,
             strength: c.strength,
+            is_dark: self.way.is_none_or(|w| w.is_dark),
             padlock: c.padlocks.iter().find(|(at, _)| *at == scale),
             field: c.fields.iter().find(|((at, _), _)| *at == scale && self.field.place != Place::Nothing),
             name: c.names.iter().find(|((at, of), _)| *at == scale && Some(of) == self.name.as_ref()),
@@ -783,7 +807,7 @@ impl Lock {
     /// The control socket's `lock_state`.
     pub fn report(&self) -> serde_json::Value {
         serde_json::json!({
-            "stage": self.stage.name(), "shown": self.is_said(), "in_front": self.is_in_front,
+            "stage": self.stage.name(), "shown": self.is_said(), "in_front": self.is_in_front, "seen": self.cover.strength,
             "may_open": self.permit.is_some_and(|p| p.is_good(since_boot())),
         })
     }
@@ -858,6 +882,7 @@ impl Comp {
         // Before anything is taken: who has the keyboard now has it again after.
         let had = self.keyboard_had();
         let (was_shut, since) = (self.lock.is_shut(), self.lock.since);
+        self.lock.is_motion_reduced = self.reduced_motion;
         let (was, is) = self.lock.on(event, Instant::now(), since_boot());
         match event {
             Event::Away => {
@@ -1169,12 +1194,8 @@ impl Comp {
         if let Some(t) = self.lock.clock.take() {
             self.handle.remove(t);
         }
-        let of = match self.lock.stage {
-            Stage::Locking => LOCKING,
-            Stage::Opening => OPENING,
-            Stage::Open | Stage::Locked => return,
-        };
-        let timer = self.handle.insert_source(Timer::from_duration(of), |_, _, state| {
+        let Some(way) = self.lock.way.filter(|_| self.lock.stands.is_none()) else { return };
+        let timer = self.handle.insert_source(Timer::from_duration(way.length()), |_, _, state| {
             state.lock.clock = None;
             state.lock_on(Event::MoveOver, "the move is over");
             TimeoutAction::Drop
@@ -1187,6 +1208,15 @@ impl Comp {
                 self.lock_on(Event::MoveOver, "no move");
             }
         }
+    }
+
+    /// The check's: a move stands with so much of the lock there, or goes on from its start (None).
+    /// `is_refused`: no picture can be had for one.
+    pub fn hold_lock(&mut self, at: Option<f64>, is_refused: bool) {
+        (self.lock.stands, self.lock.is_refused) = (at.map(|v| v.clamp(0.0, 1.0)), is_refused);
+        self.lock.since = Instant::now();
+        self.lock_clock();
+        self.schedule_redraw();
     }
 
     /// It is locked: the keyboard, the pointer and all that a client holds of
@@ -1408,7 +1438,7 @@ mod tests {
         use {Event::*, Stage::*};
         let table = [
             // The event, then what it makes of Open, Locking, Locked and Opening.
-            (Order, [Locking, Locking, Locked, Locked]),
+            (Order, [Locking, Locking, Locked, Locking]),
             (Sleep, [Locked, Locked, Locked, Locked]),
             (Away, [Locked, Locked, Locked, Locked]),
             (Front, [Open, Locked, Locked, Opening]),
@@ -1486,21 +1516,50 @@ mod tests {
     fn the_cover_follows_its_times() {
         let mut l = at(Stage::Open, Start::Locked);
         let t0 = Instant::now();
+        let length = |l: &Lock| l.way.unwrap().length();
         l.on(Event::Order, t0, SEC);
-        assert_eq!(l.strength(t0), 0.0);
-        assert!((l.strength(t0 + LOCKING / 2) - 0.5).abs() < 1e-9);
-        assert_eq!(l.strength(t0 + LOCKING), 1.0);
-        // Opened in the middle of it: from what is seen, not from the whole.
-        l.on(Event::Right, t0 + LOCKING / 2, SEC);
-        assert!((l.strength(t0 + LOCKING / 2) - 0.5).abs() < 1e-9);
-        assert_eq!(l.strength(t0 + LOCKING / 2 + OPENING), 0.0);
-        // Locked in the middle of that: whole at once.
-        l.on(Event::Order, t0 + LOCKING / 2 + OPENING / 2, SEC);
-        assert_eq!(l.strength(t0 + LOCKING / 2 + OPENING / 2), 1.0);
+        let locking = length(&l);
+        assert_eq!((l.strength(t0), l.strength(t0 + locking)), (0.0, 1.0));
+        // Turned round in the middle of it, twice: from what is seen, not from an end.
+        let t1 = t0 + locking / 5;
+        for event in [Event::Right, Event::Order] {
+            let seen = l.strength(t1);
+            l.on(event, t1, SEC);
+            assert!(seen > 0.1 && seen < 0.9 && (l.strength(t1) - seen).abs() < 1e-9, "{event:?}: {seen}");
+        }
+        assert_eq!(l.strength(t1 + length(&l)), 1.0);
+        // What does not wait is whole at once, wherever a move is.
+        for event in [Event::Sleep, Event::Away, Event::Unused] {
+            for begins in [Event::Order, Event::Right] {
+                let mut l = at(if begins == Event::Order { Stage::Open } else { Stage::Locked }, Start::Locked);
+                l.on(begins, t0, SEC);
+                assert!(l.strength(t1) > 0.0 && l.strength(t1) < 1.0);
+                l.on(event, t1, SEC);
+                assert_eq!((l.stage(), l.strength(t1)), (Stage::Locked, 1.0), "{event:?}");
+            }
+        }
         // A screen that comes while it opens has the whole cover first.
-        l.on(Event::Right, t0 + 2 * LOCKING, SEC);
-        l.on(Event::Front, t0 + 2 * LOCKING + OPENING / 2, SEC);
-        assert_eq!(l.strength(t0 + 2 * LOCKING + OPENING / 2), 1.0);
+        let mut l = at(Stage::Locked, Start::Locked);
+        l.on(Event::Right, t0, SEC);
+        l.on(Event::Front, t1, SEC);
+        assert_eq!(l.strength(t1), 1.0);
+    }
+
+    #[test]
+    fn a_program_that_ends_uncovers_nothing() {
+        let l = at(Stage::Open, Start::Locked);
+        for (is_dark, i) in [true, false].into_iter().flat_map(|d| (1..=100).map(move |i| (d, i))) {
+            let mut l = CoverDraw { is_dark, strength: i as f32 / 100.0, ..l_cover(&l) };
+            let with = (1.0 - l.strength) * (1.0 - l.color(true));
+            assert!((with - (1.0 - l.color(false))).abs() < 1e-6, "{is_dark} {i}");
+            // Whole, it is so whatever is over it.
+            l.strength = 1.0;
+            assert_eq!((l.color(true), l.color(false)), (1.0, 1.0));
+        }
+    }
+
+    fn l_cover(l: &Lock) -> CoverDraw<'_> {
+        CoverDraw { id: &l.cover.id, commit: l.cover.commit, strength: 1.0, is_dark: true, padlock: None, field: None, name: None, others: None }
     }
 
     #[test]
@@ -1528,7 +1587,7 @@ mod tests {
 
     #[test]
     fn a_frame_of_the_desktop_on_its_way_is_no_locked_screen() {
-        for event in [Event::Order, Event::Sleep] {
+        for event in [Event::Unused, Event::Sleep] {
             let mut l = at(Stage::Open, Start::Locked);
             let t0 = Instant::now();
             l.on(Event::Sleep, t0, SEC);
@@ -1539,7 +1598,7 @@ mod tests {
             // It opens, and a frame of that is handed over. (The stage began
             // half its time ago: the cover is not whole.)
             l.on(Event::Right, t0, SEC);
-            l.since = t0.checked_sub(OPENING / 2).unwrap();
+            l.since = t0.checked_sub(l.way.unwrap().length() / 2).unwrap();
             l.prepare(1.0, true);
             l.queued(ScreenId::FIRST);
             l.on(event, Instant::now(), SEC);

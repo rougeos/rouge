@@ -72,13 +72,15 @@ pub enum Step {
     Picture,
     /// A desktop's, while the row moves (row.rs).
     Card,
+    /// The blur of the whole desktop, on the lock's move (lock_move.rs).
+    Soften,
     /// The output's own pass.
     Frame,
     /// The whole pass in one query (`Mode::One`).
     One,
 }
 
-const STEPS: [(Step, &str); 9] = [
+const STEPS: [(Step, &str); 10] = [
     (Step::Behind, "behind"),
     (Step::Halve, "halve"),
     (Step::Double, "double"),
@@ -86,6 +88,7 @@ const STEPS: [(Step, &str); 9] = [
     (Step::Window, "window"),
     (Step::Picture, "picture"),
     (Step::Card, "card"),
+    (Step::Soften, "soften"),
     (Step::Frame, "frame"),
     (Step::One, "one"),
 ];
