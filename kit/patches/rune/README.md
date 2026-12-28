@@ -3458,6 +3458,7 @@ size.
 - **What**: `proposed/clipboard-on-surfaces.patch`. Where the compositor has no data-control, each shown overlay holds the display's `wl_data_device` for the clipboard, as a window does, and lets go of it as it ends.
 - **Why**: a read reaches the data device only through the channel such a hold links, and only a winit window took one. A program of layer surfaces only, as the desktop's own, was offered what was copied and never asked for it: nothing could be pasted into the launcher or a Wi-Fi password.
 - **Bounds**: as a window's read: on a thread of the clipboard's own, and ended after 1.5 s where the source sends nothing.
-- **Tests**: behaviour `paste-surfaces`, `launcher` (`launcher.paste.*`) and `wifi-question` (`*.paste.*`), red without it.
+- **Tests**: behaviour `paste-surfaces` and `launcher` (`launcher.paste.*`), red without it.
+- **Not repaired**: a field in a popup (the Wi-Fi password question) still takes no paste and copies nothing: the popup host has no clipboard at all.
 - **Upstream**: not reported.
 - **Status**: proposed, not in the pin.
