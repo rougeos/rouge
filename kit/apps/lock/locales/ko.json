@@ -1,13 +1,24 @@
 {
   "language": "ko",
   "messages": {
-    "7QjEsVrl": {
-      "source": "Too many attempts. Try again later.",
+    "-6Au6Kbx": {
+      "source": {
+        "match": [
+          "seconds"
+        ],
+        "one": "Too many attempts. Try again in {$seconds} second.",
+        "other": "Too many attempts. Try again in {$seconds} seconds."
+      },
       "where": [
-        "src/lockPassword.tsx:19"
+        "src/lockPassword.tsx:20"
       ],
       "state": "draft",
-      "translation": "시도 횟수가 너무 많습니다. 나중에 다시 시도하세요."
+      "translation": {
+        "match": [
+          "seconds"
+        ],
+        "other": "시도 횟수가 너무 많습니다. {$seconds}초 후 다시 시도하세요."
+      }
     },
     "9QNotOW2": {
       "source": {
@@ -18,7 +29,7 @@
         "other": "Too many attempts. Try again in {$minutes} minutes."
       },
       "where": [
-        "src/lockPassword.tsx:23"
+        "src/lockPassword.tsx:26"
       ],
       "state": "draft",
       "translation": {
@@ -28,45 +39,68 @@
         "other": "시도 횟수가 너무 많습니다. {$minutes}분 후 다시 시도하세요."
       }
     },
-    "-6Au6Kbx": {
+    "ErvOwUyd": {
       "source": {
         "match": [
-          "seconds"
+          "hours"
         ],
-        "one": "Too many attempts. Try again in {$seconds} second.",
-        "other": "Too many attempts. Try again in {$seconds} seconds."
+        "one": "Too many attempts. Try again in {$hours} hour.",
+        "other": "Too many attempts. Try again in {$hours} hours."
       },
       "where": [
-        "src/lockPassword.tsx:24"
+        "src/lockPassword.tsx:29"
       ],
       "state": "draft",
       "translation": {
         "match": [
-          "seconds"
+          "hours"
         ],
-        "other": "시도 횟수가 너무 많습니다. {$seconds}초 후 다시 시도하세요."
+        "other": "시도 횟수가 너무 많습니다. {$hours}시간 후 다시 시도하세요."
       }
+    },
+    "vSLm1qpQ": {
+      "source": {
+        "match": [
+          "hours",
+          "minutes"
+        ],
+        "one one": "Too many attempts. Try again in {$hours} hour {$minutes} minute.",
+        "one other": "Too many attempts. Try again in {$hours} hour {$minutes} minutes.",
+        "other one": "Too many attempts. Try again in {$hours} hours {$minutes} minute.",
+        "other other": "Too many attempts. Try again in {$hours} hours {$minutes} minutes."
+      },
+      "where": [
+        "src/lockPassword.tsx:30"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "hours",
+          "minutes"
+        ],
+        "other other": "시도 횟수가 너무 많습니다. {$hours}시간 {$minutes}분 후 다시 시도하세요."
+      }
+    },
+    "J-8Selsv": {
+      "source": "Still checking. This takes longer than usual.",
+      "where": [
+        "src/lockPassword.tsx:67"
+      ],
+      "state": "draft",
+      "translation": "아직 확인 중입니다. 평소보다 오래 걸립니다."
     },
     "RLe7VkF6": {
       "source": "Checking…",
       "where": [
-        "src/lockPassword.tsx:58"
+        "src/lockPassword.tsx:67"
       ],
       "state": "draft",
       "translation": "확인 중…"
     },
-    "cJRvVHHV": {
-      "source": "Incorrect password. Try again.",
-      "where": [
-        "src/lockPassword.tsx:59"
-      ],
-      "state": "draft",
-      "translation": "암호가 틀렸습니다. 다시 시도하세요."
-    },
     "ZT0hPz5Y": {
       "source": "The password cannot be checked now.",
       "where": [
-        "src/lockPassword.tsx:61"
+        "src/lockPassword.tsx:68"
       ],
       "state": "draft",
       "translation": "지금은 암호를 확인할 수 없습니다."
@@ -74,15 +108,31 @@
     "WuBkjp8i": {
       "source": "Caps Lock is on",
       "where": [
-        "src/lockPassword.tsx:62"
+        "src/lockPassword.tsx:69"
       ],
       "state": "draft",
       "translation": "Caps Lock이 켜져 있음"
     },
+    "cJRvVHHV": {
+      "source": "Incorrect password. Try again.",
+      "where": [
+        "src/lockPassword.tsx:71"
+      ],
+      "state": "draft",
+      "translation": "암호가 틀렸습니다. 다시 시도하세요."
+    },
+    "ja7jOIL2": {
+      "source": "Still checking. Try again in a moment.",
+      "where": [
+        "src/lockPassword.tsx:72"
+      ],
+      "state": "draft",
+      "translation": "아직 확인 중입니다. 잠시 후 다시 시도하세요."
+    },
     "q2v4sGiH": {
       "source": "Signed in",
       "where": [
-        "src/lockPassword.tsx:69"
+        "src/lockPassword.tsx:82"
       ],
       "state": "draft",
       "translation": "로그인됨"
@@ -90,7 +140,7 @@
     "NKoWUdA0": {
       "source": "Password for {$name}",
       "where": [
-        "src/lockPassword.tsx:71"
+        "src/lockPassword.tsx:84"
       ],
       "state": "draft",
       "translation": "{$name}의 암호"
@@ -98,7 +148,7 @@
     "8ZsakTZc": {
       "source": "Password",
       "where": [
-        "src/lockPassword.tsx:72"
+        "src/lockPassword.tsx:85"
       ],
       "state": "draft",
       "translation": "암호"
@@ -106,7 +156,7 @@
     "n1ekoWaL": {
       "source": "Sign In",
       "where": [
-        "src/lockPassword.tsx:73"
+        "src/lockPassword.tsx:86"
       ],
       "state": "draft",
       "translation": "로그인"

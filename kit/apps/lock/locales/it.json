@@ -1,35 +1,6 @@
 {
   "language": "it",
   "messages": {
-    "7QjEsVrl": {
-      "source": "Too many attempts. Try again later.",
-      "where": [
-        "src/lockPassword.tsx:19"
-      ],
-      "state": "draft",
-      "translation": "Troppi tentativi. Riprova più tardi."
-    },
-    "9QNotOW2": {
-      "source": {
-        "match": [
-          "minutes"
-        ],
-        "one": "Too many attempts. Try again in {$minutes} minute.",
-        "other": "Too many attempts. Try again in {$minutes} minutes."
-      },
-      "where": [
-        "src/lockPassword.tsx:23"
-      ],
-      "state": "draft",
-      "translation": {
-        "match": [
-          "minutes"
-        ],
-        "one": "Troppi tentativi. Riprova tra {$minutes} minuto.",
-        "many": "Troppi tentativi. Riprova tra {$minutes} minuti.",
-        "other": "Troppi tentativi. Riprova tra {$minutes} minuti."
-      }
-    },
     "-6Au6Kbx": {
       "source": {
         "match": [
@@ -39,7 +10,7 @@
         "other": "Too many attempts. Try again in {$seconds} seconds."
       },
       "where": [
-        "src/lockPassword.tsx:24"
+        "src/lockPassword.tsx:20"
       ],
       "state": "draft",
       "translation": {
@@ -51,26 +22,99 @@
         "other": "Troppi tentativi. Riprova tra {$seconds} secondi."
       }
     },
+    "9QNotOW2": {
+      "source": {
+        "match": [
+          "minutes"
+        ],
+        "one": "Too many attempts. Try again in {$minutes} minute.",
+        "other": "Too many attempts. Try again in {$minutes} minutes."
+      },
+      "where": [
+        "src/lockPassword.tsx:26"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "minutes"
+        ],
+        "one": "Troppi tentativi. Riprova tra {$minutes} minuto.",
+        "many": "Troppi tentativi. Riprova tra {$minutes} minuti.",
+        "other": "Troppi tentativi. Riprova tra {$minutes} minuti."
+      }
+    },
+    "ErvOwUyd": {
+      "source": {
+        "match": [
+          "hours"
+        ],
+        "one": "Too many attempts. Try again in {$hours} hour.",
+        "other": "Too many attempts. Try again in {$hours} hours."
+      },
+      "where": [
+        "src/lockPassword.tsx:29"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "hours"
+        ],
+        "one": "Troppi tentativi. Riprova tra {$hours} ora.",
+        "many": "Troppi tentativi. Riprova tra {$hours} ore.",
+        "other": "Troppi tentativi. Riprova tra {$hours} ore."
+      }
+    },
+    "vSLm1qpQ": {
+      "source": {
+        "match": [
+          "hours",
+          "minutes"
+        ],
+        "one one": "Too many attempts. Try again in {$hours} hour {$minutes} minute.",
+        "one other": "Too many attempts. Try again in {$hours} hour {$minutes} minutes.",
+        "other one": "Too many attempts. Try again in {$hours} hours {$minutes} minute.",
+        "other other": "Too many attempts. Try again in {$hours} hours {$minutes} minutes."
+      },
+      "where": [
+        "src/lockPassword.tsx:30"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "hours",
+          "minutes"
+        ],
+        "one one": "Troppi tentativi. Riprova tra {$hours} ora e {$minutes} minuto.",
+        "one many": "Troppi tentativi. Riprova tra {$hours} ora e {$minutes} minuti.",
+        "one other": "Troppi tentativi. Riprova tra {$hours} ora e {$minutes} minuti.",
+        "many one": "Troppi tentativi. Riprova tra {$hours} ore e {$minutes} minuto.",
+        "many many": "Troppi tentativi. Riprova tra {$hours} ore e {$minutes} minuti.",
+        "many other": "Troppi tentativi. Riprova tra {$hours} ore e {$minutes} minuti.",
+        "other one": "Troppi tentativi. Riprova tra {$hours} ore e {$minutes} minuto.",
+        "other many": "Troppi tentativi. Riprova tra {$hours} ore e {$minutes} minuti.",
+        "other other": "Troppi tentativi. Riprova tra {$hours} ore e {$minutes} minuti."
+      }
+    },
+    "J-8Selsv": {
+      "source": "Still checking. This takes longer than usual.",
+      "where": [
+        "src/lockPassword.tsx:67"
+      ],
+      "state": "draft",
+      "translation": "Verifica ancora in corso, più lunga del solito."
+    },
     "RLe7VkF6": {
       "source": "Checking…",
       "where": [
-        "src/lockPassword.tsx:58"
+        "src/lockPassword.tsx:67"
       ],
       "state": "draft",
       "translation": "Verifica in corso…"
     },
-    "cJRvVHHV": {
-      "source": "Incorrect password. Try again.",
-      "where": [
-        "src/lockPassword.tsx:59"
-      ],
-      "state": "draft",
-      "translation": "Password errata. Riprova."
-    },
     "ZT0hPz5Y": {
       "source": "The password cannot be checked now.",
       "where": [
-        "src/lockPassword.tsx:61"
+        "src/lockPassword.tsx:68"
       ],
       "state": "draft",
       "translation": "Ora non è possibile verificare la password."
@@ -78,15 +122,31 @@
     "WuBkjp8i": {
       "source": "Caps Lock is on",
       "where": [
-        "src/lockPassword.tsx:62"
+        "src/lockPassword.tsx:69"
       ],
       "state": "draft",
       "translation": "Blocco maiuscole è attivo"
     },
+    "cJRvVHHV": {
+      "source": "Incorrect password. Try again.",
+      "where": [
+        "src/lockPassword.tsx:71"
+      ],
+      "state": "draft",
+      "translation": "Password errata. Riprova."
+    },
+    "ja7jOIL2": {
+      "source": "Still checking. Try again in a moment.",
+      "where": [
+        "src/lockPassword.tsx:72"
+      ],
+      "state": "draft",
+      "translation": "Verifica ancora in corso. Riprova tra poco."
+    },
     "q2v4sGiH": {
       "source": "Signed in",
       "where": [
-        "src/lockPassword.tsx:69"
+        "src/lockPassword.tsx:82"
       ],
       "state": "draft",
       "translation": "Accesso effettuato"
@@ -94,7 +154,7 @@
     "NKoWUdA0": {
       "source": "Password for {$name}",
       "where": [
-        "src/lockPassword.tsx:71"
+        "src/lockPassword.tsx:84"
       ],
       "state": "draft",
       "translation": "Password di {$name}"
@@ -102,7 +162,7 @@
     "8ZsakTZc": {
       "source": "Password",
       "where": [
-        "src/lockPassword.tsx:72"
+        "src/lockPassword.tsx:85"
       ],
       "state": "draft",
       "translation": "Password"
@@ -110,7 +170,7 @@
     "n1ekoWaL": {
       "source": "Sign In",
       "where": [
-        "src/lockPassword.tsx:73"
+        "src/lockPassword.tsx:86"
       ],
       "state": "draft",
       "translation": "Accedi"
