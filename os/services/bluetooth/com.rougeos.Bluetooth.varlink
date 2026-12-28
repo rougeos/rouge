@@ -1,0 +1,231 @@
+# The computer's Bluetooth: whether it is on, the devices that are paired with
+# the computer, and pairing a new one (T2252). This file is the truth for names
+# and types. examples.jsonl beside it has one line for each call, each way it
+# can end and each kind of state.
+#
+# Reading:  /run/rouge/bluetooth/state.json, one State, replaced whole.
+# Asking:   /run/rouge-bluetooth/socket, one call a connection.
+#
+# The file says little, because every program reads it: whether there is an
+# adapter, whether it is on, and a number. Names and devices come from Watch,
+# to a caller who may have them.
+#
+# What a call changes, Watch has before the call's reply: show what Watch says,
+# never what a reply said.
+#
+# Who may call: the person at the screen, outside a sandbox; the setup of a new
+# computer, for keyboards and pointers only; and root. The kernel says who
+# calls. While the screen is locked, a person's calls that change anything are
+# refused.
+#
+# Two points are the owner's and are open. Each has a lean, and nothing here
+# decides it:
+#   - Where pairing happens. Lean: in a small window of the desktop's, from the
+#     menu; Settings shows the same later. The calls are the same either way.
+#   - Who may forget a device that others use too. Lean: whoever is at the
+#     screen, with a sentence that says it is forgotten for everyone. A caller
+#     reads Device.may and does not work it out for itself.
+#
+# No reply's error text, no log line and no file of the service's holds a
+# device's name or address. A device's address is never given to a caller.
+#
+# New fields, words, reasons and errors may come. Pass over a field you do not
+# know. Take a reason you do not know for the plain meaning of its error, and a
+# kind you do not know for `other`.
+#
+# Limits: a call has at most 4096 bytes, a reply 256 KiB. At most 64 paired
+# devices and 32 near by are listed. A field without a value is left out, never
+# null.
+interface com.rougeos.Bluetooth
+
+
+# ---- Words used below ----
+
+# A name is given by whoever made or named the device: only to show, never to
+# find something by. At most 64 characters, valid UTF-8, never empty. Control
+# characters and line ends are spaces; characters that turn the direction of
+# writing are gone. In a sentence, put it in quotation marks and isolate its
+# direction.
+
+#   keyboard, mouse (any pointer), headphones (also a headset), speaker,
+#   gamepad, phone, computer, other
+type Kind (keyboard, mouse, headphones, speaker, gamepad, phone, computer, other)
+
+
+# ---- The file: /run/rouge/bluetooth/state.json ----
+
+# No file: not known. That is not "no Bluetooth".
+type State (
+  # 1. With another number, take the file for "not known".
+  version: int,
+  # false: this computer has no adapter now. Show no menu item.
+  has_adapter: bool,
+  # false also where there is no adapter.
+  on: bool,
+  # Goes up with each change of what Watch says. A whole number up to 2^53 - 1;
+  # none comes twice until the computer starts again.
+  changed: int
+)
+
+
+# ---- Watching ----
+
+#   on
+#   on_for_keyboard: on although it was switched off before the last start,
+#     because the computer would have had no keyboard. Say why it is on.
+#   off
+#   off_by_switch: a switch or a key holds it off, and SetPower cannot turn it
+#     on
+#   no_adapter
+type Power (on, on_for_keyboard, off, off_by_switch, no_adapter)
+
+type Link (not_connected, connecting, connected)
+
+type Device (
+  # Made by the service, 1 to 64 letters and digits. Not the address, and
+  # nothing to keep: after a restart of the service it may be another, and a
+  # call with an old one is Refused `changed`.
+  device: string,
+  # Absent: the device gives none. Show the word for its kind.
+  name: ?Name,
+  kind: Kind,
+  link: Link,
+  # true: the last Connect ended without a connection, and nothing has happened
+  # to the device since.
+  has_failed: bool,
+  # 0 to 100. Absent: the device does not say.
+  battery: ?int,
+  # true: without this device the computer would have no keyboard, or no
+  # pointer. Ask before disconnecting it, forgetting it or switching off.
+  is_last_keyboard: bool,
+  is_last_pointer: bool,
+  # What the caller may do with it: connect, disconnect, forget.
+  may: []string
+)
+
+type Name (text: string)
+
+# Called with `more`: the first reply at once, then the whole again when
+# anything changes, at most twice a second. Without `more` it is a BadRequest.
+# Every reply says at least `power`. It ends with Refused not_allowed when
+# somebody else comes to the screen.
+method Watch() -> (power: Power, devices: []Device)
+
+
+# ---- Calls ----
+
+# For the whole computer. The reply comes when it is so: within 10 seconds, or
+# Unavailable or NotKnown; wait 15.
+method SetPower(on: bool) -> ()
+
+# The reply comes when it is connected: within 30 seconds; wait 40. A caller
+# that leaves does not stop it. Connected already: no error.
+method Connect(device: string) -> ()
+
+# On a device that is not connected: no error.
+method Disconnect(device: string) -> ()
+
+# The computer forgets the device, for everybody who uses it.
+method Forget(device: string) -> ()
+
+
+# ---- Adding a device ----
+
+# A device near by that is not paired.
+type Found (
+  # Made by the service, as Device.device; only for this Add.
+  found: string,
+  # Absent: it gives none. Only keyboards and mice are listed without a name.
+  name: ?Name,
+  kind: Kind
+)
+
+# What the person has to do. Numbers are text, with their leading zeros.
+#   compare: show `number` (six digits); Cancel and Pair. Answer with `is_yes`.
+#   type_on_device: show `number` to be typed on the device, then Return; only
+#     Cancel. `typed` says how many are typed, where the device tells.
+#   type_number_here: the device shows a number; Answer with `code` (6 digits).
+#   type_code_here: an old device, whose code is in its manual; Answer with
+#     `code` (1 to 16 characters).
+# Where a device needs only a yes, there is no question: Pair was the yes.
+type QuestionKind (compare, type_on_device, type_number_here, type_code_here)
+
+type Question (
+  # Another number for each question. Answer with this one.
+  question: int,
+  kind: QuestionKind,
+  number: ?string,
+  typed: ?int
+)
+
+# Under way. No question: say "Pairing…".
+type Pairing (found: string, question: ?Question)
+
+#   paired: it is in Watch's list, and trusted, so it reconnects by itself
+#   refused_here: the person said no, or called Cancel
+#   refused_by_device
+#   out_of_reach
+#   timed_out: a question not answered in 30 seconds, or no end from the device
+#   not_known: an error that says nothing more. Watch tells whether it paired.
+type End (paired, refused_here, refused_by_device, out_of_reach, timed_out, not_known)
+
+# How the last pairing of this Add ended. `number` goes up with each end: say
+# something to the person once for each.
+type Ended (number: int, found: string, name: ?Name, end: End, device: ?string)
+
+# The one long call. Called with `more`; without, a BadRequest. While this
+# connection is open the computer searches (for 2 minutes at most, then
+# `is_searching` is false; close and call Add again to search again) and takes
+# a pairing that this caller asks for. The first reply comes at once; then the
+# whole again at each change.
+#
+# Closing the connection cancels everything: the search, the pairing under way
+# and its question. A pairing that has ended stays.
+#
+# One in the whole computer: a second caller is told Unavailable `busy`. An
+# Add with nothing under way is ended after 10 minutes (Stopped `too_long`).
+method Add() -> (session: string, is_searching: bool, found: []Found, pairing: ?Pairing, ended: ?Ended)
+
+# The next three are sent on other connections, by the same process that holds
+# the Add. Anybody else is Refused `changed`, as with an old session.
+
+# Pair this one. The reply says that it has begun; Add tells the rest. One at a
+# time: while one is under way, Unavailable `busy`.
+method Pair(session: string, found: string) -> ()
+
+# The answer to a question. `is_yes` false ends the pairing as refused_here.
+# `code` only for the two kinds that take one, and only with `is_yes` true.
+method Answer(session: string, question: int, is_yes: bool, code: ?string) -> ()
+
+# Gives up the pairing under way; the Add goes on. With none: no error.
+method Cancel(session: string) -> ()
+
+
+# ---- Every other end ----
+
+# The call was not accepted, and nothing was done.
+#   not_allowed: not the person at the screen, or in a sandbox, or a kind that
+#     the setup of a new computer may not add, or `may` does not have the word
+#   locked: the screen is locked
+#   changed: no such device, found, session or question, or not any more
+#   value: `field` cannot be like that
+error Refused (reason: string, field: ?string)
+
+# It cannot be done now, and nothing was done. It can be asked again later.
+#   no_adapter, off, held_off
+#   not_running: the part of the system that drives Bluetooth is not there
+#   busy: see Add and Pair; also too many calls or lists at once
+#   failed: it did not succeed, or no end in time, and nothing changed
+error Unavailable (reason: string)
+
+# Only of Add: it was ended, and whatever was under way was cancelled.
+#   locked, sleep, behind (somebody else came to the screen), off, no_adapter,
+#   not_running, too_long
+error Stopped (reason: string)
+
+# It is not known how it ended. The same holds for a connection that closes
+# without a reply. Watch tells. Send nothing again by itself.
+error NotKnown ()
+
+# Not a call of this interface, or not written as above. Nothing was done.
+error BadRequest ()

@@ -1,0 +1,84 @@
+# The Bluetooth service (`rouge-bluetooth`, T2252)
+
+**State: the interface file and its examples; nothing built.** [com.rougeos.Bluetooth.varlink](../services/bluetooth/com.rougeos.Bluetooth.varlink) is the truth for names, limits and ends; [examples.jsonl](../services/bluetooth/examples.jsonl) has a line for each. What the desktop needs of it is in [Kit's page](../../kit/docs/proposals/bluetooth.md). It is shaped as [rouge-network](../services/network/README.md) is.
+
+The service stands between the desktop and BlueZ. It holds the one pairing agent, registered from the computer's start, and keeps nothing of its own: pairings are BlueZ's, in the machine area (T896).
+
+**Two points are the owner's and are open:** where pairing happens (lean: a small window of the desktop's now, Settings later), and who may forget a device that others use too (lean: whoever is at the screen, with a sentence that says so). Neither is decided by the interface: the calls are the same wherever the window is, and `may` says who can forget.
+
+## Who may call
+
+The kernel says who calls; who is at the screen is the login service's word, asked at each call and again before anything is done.
+
+| Caller | May |
+| --- | --- |
+| The person at the screen, outside a sandbox (the desktop and their other programs alike, [D183](../../decisions/D183-an-apps-name-only-restricts.md)) | everything; while the screen is locked only `Watch` |
+| An administrator | at the screen: as any person there. Elsewhere: nothing, as for them. (If the owner keeps `Forget` for administrators, this row gets it.) |
+| Root | everything, at any time |
+| Before anyone has signed in: the setup of a new computer, while it has no account and is at the screen | `Watch`, `Add`, `Pair`, `Answer`, `Cancel`, `SetPower`; keyboards and pointers only |
+| Before a sign-in otherwise (the sign-in screen), somebody signed in behind or from afar, a system service | nothing |
+| A sandboxed app | nothing, ever |
+
+The state file is for everyone and has no name in it.
+
+## A pairing
+
+`Add` starts a search and lets the adapter take a pairing; `Pair` chooses one device. The agent (capability "KeyboardDisplay") answers for that device only. **A request that nobody asked for is refused**, with nothing shown and nothing queued. A device that is paired already may reconnect its services without a question. After a pairing the service marks the device trusted. The computer is never made visible to others.
+
+| BlueZ asks | The caller sees | Then |
+| --- | --- | --- |
+| compare a number (`RequestConfirmation`) | `compare`, the number | `Answer` yes or no |
+| type a number on the device (`DisplayPasskey`, `DisplayPinCode`) | `type_on_device`, the number, how many are typed | the typing is the yes; `Cancel` gives up |
+| type the device's number here (`RequestPasskey`) | `type_number_here` | `Answer` with `code` |
+| type an old device's code here (`RequestPinCode`) | `type_code_here` | `Answer` with `code` |
+| only a yes (`RequestAuthorization`) | nothing: `Pair` was the yes | the service answers yes for that device, no for any other |
+
+A question with no answer in 30 seconds is cancelled (`timed_out`). One `Add` runs in the computer at a time. `Pair`, `Answer` and `Cancel` are taken only from the process that holds the `Add`.
+
+## In the middle
+
+Each of these cancels the search and the pairing under way (BlueZ's `CancelPairing`, the open question answered as cancelled, the adapter no longer pairable). A pairing that had ended stays.
+
+| What happens | The caller hears |
+| --- | --- |
+| The caller closes its connection, or dies | nothing: it is gone |
+| The screen locks | `Stopped locked` |
+| The computer goes to sleep (the login service says so first) | `Stopped sleep`; what had not ended by then is ended after the wake |
+| Somebody else comes to the screen, or the person signs out | `Stopped behind` |
+| Bluetooth is switched off, or the adapter goes | `Stopped off`, `Stopped no_adapter` |
+| BlueZ stops or starts again | `Stopped not_running`; the service registers its agent again and reads everything anew |
+| The service starts again | the connection closes: `NotKnown`'s case. Connections of devices stay |
+
+A `Connect` goes on when its caller leaves.
+
+## What the service may do
+
+Its own user, `rouge-bluetooth`, number 861. The unit is rouge-network's ([os/docs/service.md](service.md)): no capability, `NoNewPrivileges`, the file system read-only but for `/run/rouge/bluetooth`, no home folders, no devices, no network and no Bluetooth socket (`PrivateNetwork`, `AF_UNIX` alone), the system call filter, `MemoryDenyWriteExecute`, `MemoryMax=64M` with no swap, no core file, no state folder. It reads `/sys/class/input` (which keyboards and pointers there are besides, never a device) and `/sys/class/rfkill` (held off by a switch).
+
+It asks of BlueZ, by the bus and nothing else: the list of objects and their signals; registering, making default and removing its agent; on an adapter, starting and stopping a search, its filter, removing a device, and setting `Powered` and `Pairable`; on a device, pairing, cancelling, connecting, disconnecting, and setting `Trusted`. BlueZ calls its agent. Its element adds these lines, under its user alone, beside the [bus file](../files/bluetooth/rouge-bluetooth.conf).
+
+On or off over a restart follows the answer for Wi-Fi (T898), with one exception: with no other keyboard the service switches Bluetooth on and says `on_for_keyboard`.
+
+## The bus file after it
+
+The service needs nothing from the person's part of the bus file, and the lines for the sound server stay as they are (T2246). A further narrowing is a piece of its own, put to the OS coordinator apart from this page.
+
+## Tests
+
+In the unit tests, against a BlueZ of their own, every line of `examples.jsonl` is held to the code. On the TEST image, with the virtual controllers, each with the fault that has to make it red:
+
+| Test | What | Its fault |
+| --- | --- | --- |
+| BS1 | The file and `Watch`: each state; names only in `Watch` | a name written into the file |
+| BS2 | `SetPower`, and on or off after a restart | the reply before the adapter is so |
+| BS3 | A pairing with a number to compare, yes; trusted; connected again after a restart | the agent says yes before `Answer` |
+| BS4 | No, `Cancel`, and no answer in 30 s | a pairing that stays |
+| BS5 | A number to type here and one to type on the device (the other side an agent with a keyboard only, or a display only; **not tried yet**) | the wrong question |
+| BS6 | A pairing nobody asked for, with no `Add` and during one for another device | the default answer is yes |
+| BS7 | The caller goes away, the screen locks, another person comes, sleep, in the middle of a question | the adapter left pairable |
+| BS8 | Who is refused: another account, a sandbox, the sign-in screen, the setup for a kind it may not add; the person at the screen served in the same run | the check left out |
+| BS9 | The service and BlueZ each killed and started again | the agent not registered again |
+| BS10 | A device with a marked name: no name and no address in the journal or the file | a log line with the name |
+| BS11 | `Connect`, `Disconnect`, `Forget` for everybody | a forgotten device still listed |
+
+The virtual controllers cannot show: the last keyboard or pointer (unit tests), an old device's code, a battery, sound. Those take real devices.
