@@ -25,7 +25,7 @@ import { TopBar } from "./topBar.tsx";
 import { useDoNotDisturb, useHasNewNotices } from "@rouge-kit/shell-notices";
 import { useAppName } from "./useAppName.ts";
 import { useBarCenter } from "./useBarCenter.ts";
-import { useBattery, type Battery } from "./useBattery.ts";
+import { useBattery, type BatteryCharge } from "@rouge-kit/system/battery";
 import { useCenterRules } from "./useCenterRules.ts";
 import { useClock } from "./useClock.ts";
 import { useDesktops } from "./useDesktops.ts";
@@ -59,7 +59,7 @@ type Playing = "none" | "playing" | "paused" | "noArtist" | "long" | "stream" | 
 interface State {
   readonly label: string;
   readonly app: FocusedApp | undefined;
-  readonly battery: Battery | undefined;
+  readonly battery: BatteryCharge | undefined;
 }
 
 //
