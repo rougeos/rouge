@@ -670,6 +670,7 @@ def hides():
         d.over(x, SCREEN[1] - 1)
         comes = came()
         check("dock.hides-after-a-restart", set(areas) <= {str(SCREEN[1] - 28)} and d.usable() == 0 and not seen and comes, {"areas": areas, "kept": d.usable(), "seen": seen, "comes": comes})
+        comes_at_once(d)
     finally:
         if d is not None:
             d.stop("hides-again")
@@ -736,9 +737,13 @@ def is_told_away(d, client, x):
     check("dock.away-its-scale-is-the-screen-s", bool(is_away) and first == again == out and without != out != one and went,
           {"away_between": bool(is_away), "at_the_scale_that_came_while_away": first == out, "once_more": again == out, "it_is_in_the_picture": without not in (first, out), "another_at_scale_1": one != out, "gone_after": went})
 
-    # Called at once after a scale that came while it was away, where it did not lie before (T2470).
+
+def comes_at_once(d):
+    """Called right after a scale that came while it was away, where it did not lie before (T2470)."""
+    sets = lambda scale: ask(d.ctl, {"cmd": "set_scale", "scale": scale})  # noqa: E731
     middle = lambda: ask(d.ctl, {"cmd": "picture", "rect": [560, SCREEN[1] - 60, 40, 8]})["png"]  # noqa: E731
-    time.sleep(1)
+    d.over(600, 200)
+    time.sleep(2.5)
     empty, waits = middle(), []
     for _ in range(3):
         sets(2)
