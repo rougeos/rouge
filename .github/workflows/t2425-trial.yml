@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-24.04-arm, ubuntu-24.04]
+        runner: [ubuntu-24.04-arm]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 75
     defaults:
@@ -115,35 +115,24 @@ jobs:
     - name: Build
       working-directory: desktop/compositor
       run: cargo build --locked --profile checked --features test-hooks --bins --examples
-    - name: Measure
+    - name: A fence that a program can hold (the kernel's vgem)
+      run: |
+        sudo modprobe vgem
+        node=
+        for _ in $(seq 100); do
+          for c in /sys/class/drm/card*; do
+            case "$(readlink -f "$c")" in */vgem/*) node="/dev/dri/${c##*/}" ;; esac
+          done
+          [ -n "$node" ] && [ -e "$node" ] && break
+          sleep 0.1
+        done
+        sudo udevadm settle --timeout=30
+        sudo chmod a+rw "$node"; ls -l "$node"
+    - name: Measure the step held_pictures alone
       working-directory: desktop/compositor
-      env:
-        OUT: ${{ runner.temp }}/t2425
       run: |
         set +e
-        G=/sys/fs/cgroup/t2425; mkdir -p "$OUT"
-        sudo bash -c "grep -qw cpu /sys/fs/cgroup/cgroup.subtree_control || echo +cpu > /sys/fs/cgroup/cgroup.subtree_control
-          mkdir -p $G/check $G/comp $G/apps; echo +cpu > $G/cgroup.subtree_control
-          echo 1000 > $G/comp/cpu.weight; echo 1000 > $G/check/cpu.weight; echo 100 > $G/apps/cpu.weight
-          chown -R $(id -u):$(id -g) $G; echo $$ > $G/check/cgroup.procs"
-        echo "machine: $(uname -m), $(nproc) processors, kernel $(uname -r); weights: compositor $(cat $G/comp/cpu.weight), others $(cat $G/apps/cpu.weight); this shell in $(cut -d: -f3 /proc/$$/cgroup)"
-        export ROUGE_LATE_FILE=$OUT/late.txt
-        top(){ grep -h "^$1" "$ROUGE_LATE_FILE" | sort -k2,2nr | head -"$2"; }
-        run(){ # LABEL RENDERER GROUP STEPS...
-          local label=$1 r=$2 group=$3; shift 3
-          for step in "$@"; do
-            : > "$ROUGE_LATE_FILE"; was=$(awk '/^usage_usec/{print $2}' "$G/$group/cpu.stat")
-            COMP_GROUP=$G/$group timeout 130 python3 -I test/headless-check.py --renderer "$r" --only "$step" --target target/checked > "$OUT/log" 2>&1; rc=$?
-            echo "=== $label $r $step: exit $rc, $(grep -c ^FAIL "$OUT/log") red, $(grep -c ^FIRST "$ROUGE_LATE_FILE") compositors, $(grep -c ^LATE "$ROUGE_LATE_FILE") late; group $group ran $(( ($(awk '/^usage_usec/{print $2}' "$G/$group/cpu.stat") - was) / 1000 )) ms"
-            top LATE 3; top BENCH 1
-          done
-        }
-        for r in pixman gles; do run idle $r comp speed scale_follow; done
-        for n in 8 40; do
-          hogs=(); for i in $(seq $((n * $(nproc)))); do (echo 0 > $G/apps/cgroup.procs; exec sh -c 'while :; do :; done') & hogs+=($!); done
-          sleep 2; echo "##### $n a core: $(wc -l < $G/apps/cgroup.procs) programs in the others' group"
-          for r in pixman gles; do run "session-weights-$n" $r comp speed scale_follow materials screens_go; done
-          for r in pixman gles; do run "as-equals-$n" $r apps speed scale_follow; done
-          kill "${hogs[@]}" 2>/dev/null; wait "${hogs[@]}" 2>/dev/null || true
-        done
+        export ROUGE_LATE_FILE=$RUNNER_TEMP/late.txt; : > "$ROUGE_LATE_FILE"
+        python3 -I test/headless-check.py --renderer all --only held_pictures --target target/checked 2>&1 | grep -E "^FAIL|^UNJUDGED|^---|^PASS: |Error"
+        echo "compositors: $(grep -c ^FIRST "$ROUGE_LATE_FILE")"; grep -hE "^(LATE|BENCH)" "$ROUGE_LATE_FILE" | sort -k2,2nr | head -12
         echo ended
