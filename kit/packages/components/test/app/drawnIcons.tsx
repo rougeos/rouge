@@ -108,6 +108,14 @@ interface ReferencePictureProps {
   readonly reference: Reference;
 }
 
+interface FilesProps {
+  readonly testID: string;
+}
+
+interface PlacesProps {
+  readonly testID: string;
+}
+
 interface GridProps {
   readonly size: IconGridSize;
 }
@@ -156,6 +164,15 @@ const LongPane = tiwi.view`
   h-[420px]
 `;
 
+const GridPane = tiwi.view`
+  flex
+  flex-col
+`;
+
+const OpeningPane = tiwi(GridPane)`
+  grow
+`;
+
 const Under = tiwi.view`
   relative
 
@@ -192,7 +209,8 @@ const Out: FC<OutProps> = props => {
 };
 
 const ReferencePicture: FC<ReferencePictureProps> = props => {
-  const { icon, tile, ground } = props.reference;
+  const { reference } = props;
+  const { icon, tile, ground } = reference;
   const side = tile * 1.25, back = tile + 8;
   const [bytes] = useState(() => new TextEncoder().encode(drawnIcons[icon].svg({ isSmall: tile === 16, isOnAccent: ground === "accent", accent: ACCENT })));
 
@@ -204,13 +222,17 @@ const ReferencePicture: FC<ReferencePictureProps> = props => {
   );
 };
 
-const Files: FC<{ readonly testID: string }> = props => (
-  <Pane><Table testID={props.testID} label="Files" rows={ITEMS} rowKey={keyOf} columns={COLUMNS} selected={SELECTED} className="grow" /></Pane>
-);
+const Files: FC<FilesProps> = props => {
+  const { testID } = props;
 
-const Places: FC<{ readonly testID: string }> = props => (
-  <Pane><List testID={props.testID} label="Places" items={LIST} selected={SELECTED} className="grow" /></Pane>
-);
+  return <Pane><Table testID={testID} label="Files" rows={ITEMS} rowKey={keyOf} columns={COLUMNS} selected={SELECTED} className="grow" /></Pane>;
+};
+
+const Places: FC<PlacesProps> = props => {
+  const { testID } = props;
+
+  return <Pane><List testID={testID} label="Places" items={LIST} selected={SELECTED} className="grow" /></Pane>;
+};
 
 const Grid: FC<GridProps> = props => {
   const { size } = props;
@@ -219,9 +241,9 @@ const Grid: FC<GridProps> = props => {
   const width = { 48: 465, 64: 291, 96: 597 }[size];
 
   return (
-    <view style={{ w: width, h: size + 74 }} className="flex flex-col">
+    <GridPane style={{ w: width, h: size + 74 }}>
       <IconGrid label="Files" items={TILES} itemKey={keyOf} title={nameOf} icon={iconOf} picture={pictureOf} iconSize={size} selected={SELECTED} testID={`grid-${size}`} />
-    </view>
+    </GridPane>
   );
 };
 
@@ -312,9 +334,9 @@ const Bench: FC = () => {
         <Out id="out-frames" value={frames} />
       </Line>
       {process.env["DRAWN_ICONS"] === "open" ? (
-        <view className="flex flex-col grow">
+        <OpeningPane>
           {opened ? <IconGrid key={opened} label="Files" items={FOLDER[opened]} itemKey={keyOf} title={nameOf} icon={iconOf} iconSize={96} selected={NONE} testID="grid" /> : undefined}
-        </view>
+        </OpeningPane>
       ) : (
         <Line>
           <LongPane><Table testID="di-signs" label="Signs" rows={LONG.signs} rowKey={keyOf} columns={BENCH_COLUMNS} selected={NONE} className="grow" /></LongPane>
