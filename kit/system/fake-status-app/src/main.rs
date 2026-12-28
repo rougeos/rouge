@@ -20,7 +20,7 @@
 //! - `{"titles":N,"icon":"/a"}`: N titles, a millisecond apart, each said.
 //! - `{"ask":"RegisteredStatusNotifierItems"}`: prints `told` and the watcher's answer, or `refused`; of all
 //!   its properties with `"ask":"*"`; its description with `"ask":"Introspect"`.
-//! - `{"listen":true}`: prints `heard` and the name of every signal that comes from the watcher.
+//! - `{"listen":true}`: prints `heard` and the name of every signal that is said at the watcher's path.
 //! - `{"churn":N}`: N times a new connection registers `/a` and goes; prints `churned` and how many were taken.
 //! - `{"hold":true}`: answers no read from now on. `{"sayReads":true}`: prints `read /a Title` for each.
 use std::collections::HashMap;
@@ -194,7 +194,7 @@ impl App {
             println!("{}", ask(&conn, what).await.map_or_else(|why| why, |told| format!("told {told}")));
         }
         if line["listen"] == true {
-            let rule = zbus::MatchRule::builder().msg_type(Type::Signal).sender(WATCHER)?.build();
+            let rule = zbus::MatchRule::builder().msg_type(Type::Signal).path(WATCHER_PATH)?.build();
             let mut heard = MessageStream::for_match_rule(rule, &conn, None).await?;
             tokio::spawn(async move {
                 while let Some(Ok(signal)) = heard.next().await {

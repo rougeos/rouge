@@ -93,6 +93,7 @@ class App(Lines):
         super().__init__([os.path.join(target, "kit-system-fake-status-app")], env, join)
         apps.append(self)
         self.names = [self.next().split()[1]]
+        self.heard = []
 
     def do(self, timeout=20.0, **message):
         """What it prints until the change is made."""
@@ -102,7 +103,7 @@ class App(Lines):
             assert line is not None, f"{self.id} does not answer {message}"
             if line.startswith("is "):
                 self.names.append(line.split()[1])
-            said.append(line)
+            (self.heard if line.startswith("heard ") else said).append(line)
         return said
 
     def icon(self, path="/a", **says):
@@ -242,7 +243,12 @@ try:
     report(LIST in got and "RegisterStatusNotifierItem" in got, "it-says-what-it-takes", len(got))
     got = chat.do(host="org.example.Host") + chat.do(ask="NoSuch")
     report(got == [DENIED, INVALID], "nobody-is-a-host", got)
+    # (Seen to hear first, so that what it does not hear later was not said.)
     chat.do(listen=True)
+    other.do(signal="NewTitle", icon="/StatusNotifierWatcher")
+    chat.do(ask=LIST)
+    report(chat.heard == ["heard NewTitle"], "the-stand-in-hears-what-is-said-there", chat.heard)
+    chat.heard.clear()
 
     # What it says later.
     chat.icon(Title="Chat", Status="NeedsAttention", IconPixmap=pixmap((32, 32, [255, 1, 2, 3])), AttentionIconPixmap=pixmap((32, 32, [255, 200, 0, 0])))
@@ -380,7 +386,7 @@ try:
     chat.do(register="/a")
     helper.until(shows(chat, "Chat"), 5)
     heard = chat.do(ask=LIST)
-    report(heard == [f'told ["{chat.names[0]}/a"]'], "no-signal-tells-of-the-others", heard)
+    report(heard == [f'told ["{chat.names[0]}/a"]'] and chat.heard == [], "no-signal-tells-of-the-others", (heard, chat.heard))
 
     # At rest.
     helper.quiet(3)
