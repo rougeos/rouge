@@ -162,6 +162,14 @@ def step(hc, renderer, target, work):
             say(later == words, f"{what}: and it is not sent again: {later}")
             s.close()
 
+        # It may read the copy meanwhile (D247): the click is a press in it.
+        s = scene()
+        s.click()
+        s.behind("paste")
+        words, text = s.words(), s.behind("pasted")
+        say(words == told[:3] and text == "text by front", f"an app that asks before the release is given the copy: {text}, {words}")
+        s.close()
+
         # Two quick clicks are two, by the hand's times.
         s = scene()
         t0 = now()
