@@ -48,4 +48,5 @@ below|regex-syntax|src/unicode_tables/LICENSE-UNICODE
 below|tracing-core|src/spin/LICENSE
 below|wayland-protocols|protocols/COPYING
 
+protocol|desktop/compositor/protocols/kde-appmenu.xml
 protocol|desktop/compositor/protocols/xdg-session-management-v1.xml

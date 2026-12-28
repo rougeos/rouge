@@ -4,11 +4,16 @@ rules (rouge-screen) and the account service's answers to it (greet.rs). Run
 as root, the sign-in screen on the screen. Each check is a line
 `check NAME: True|False ...`.
 
-The service answers the sign-in screen's compositor alone there, so for those
-checks this file plays that compositor (`greeter`) and a person's (`session`),
-by drop-ins: the image's compositor has no sign-in words yet. The stand-in
-session says `shown N` as the compositor itself does on a screen (T1934).
-`ask` is one request by whoever runs it.
+The service answers the sign-in screen's compositor alone there, so for the
+checks of `helper` this file plays that compositor (`greeter`) and a person's
+(`session`), by drop-ins: they make faults that the real ones do not. The
+stand-in session says `shown N` as the compositor itself does on a screen
+(T1934). `ask` is one request by whoever runs it.
+
+`people`, `wrong`, `first`, `left` and `second` are what the guest sees of
+sign-ins with the machine's keyboard (integrity_play.py presses it), all of it
+the image's own: the sign-in screen, the service and a session's compositor as
+the product starts it (T2326).
 """
 
 import base64
@@ -25,6 +30,8 @@ RUN = "/run/g20"
 USER = "g20"
 OTHER = "g20b"
 PASSWORD = "g20-trial-12345"
+# Who signs in with the keyboard, in the order of the list.
+FIRST, SECOND = "g20m", "g20t"
 
 
 def sh(cmd, timeout=120, env=None):
@@ -518,6 +525,71 @@ def helper():
     print(out("journalctl -b -u rouge-accounts -o cat --no-pager | grep -i 'greet' | tail -20"))
 
 
+# --- sign-ins with the keyboard ---------------------------------------------
+
+def said():
+    """What the sign-in screen's compositor of now, or the last one, has written."""
+    # Its processes are in the login session's scope: read by the name the unit
+    # gives its log, never by the unit. ExecMainPID stays after the end.
+    return out("journalctl -b -o cat --no-pager -t rouge-greeter _PID=$(systemctl show -P ExecMainPID rouge-greeter)")
+
+
+def told_people():
+    return wait(lambda: greeter_front() and "the accounts: 3" in said(), 30)
+
+
+def people():
+    """Two more accounts, the first of them the last who signed in, and a session as the product has it."""
+    ok = all(sh(f"rouge-accounts create {u} --size 1G", env={"NEWPASSWORD": PASSWORD})[0] == 0 for u in (FIRST, SECOND))
+    ok = ok and sh(f"rouge-accounts signin {FIRST} && rouge-accounts signout {FIRST}", env={"PASSWORD": PASSWORD})[0] == 0
+    with open("/usr/lib/systemd/system/rouge-session@.service") as f:
+        real = [x.strip() for x in f if x.startswith("ExecStart=")]
+    drop_in("rouge-session@.service", "g20-keys", f"[Service]\nExecStart=\n{real[0]}\n")
+    sh("systemctl restart rouge-greeter")
+    check("the sign-in screen's own compositor has the three people", ok and len(real) == 1 and told_people(), said()[-300:])
+
+
+def wrong():
+    got = wait(lambda: "the sign-in: Wrong" in said(), 30)
+    check("keyboard: a wrong password is told as wrong, and the sign-in screen stays",
+          got and greeter_front() and sh(f"mountpoint -q /home/{FIRST}")[0] != 0, said()[-300:])
+
+
+def came(user):
+    """`user` signed in with the keyboard."""
+    unit = f"rouge-session@{user}.service"
+    here = wait(lambda: front() == "tty8" and active(unit) and not active("rouge-greeter"), 40)
+    lines = said()
+    steps = [x for x in ("Checking", "Starting", "Showing", "Done") if f"the sign-in: {x}" in lines]
+    check(f"keyboard: {user} signs in, their session is in front and the sign-in screen gone",
+          here and steps[-1:] == ["Done"], f"front={front()} {out(f'systemctl is-active {unit}')} {steps} {lines[-300:]}")
+    command_line = out(f"tr '\\0' ' ' </proc/$(systemctl show -P MainPID {unit})/cmdline")
+    hint = f"loginctl show-session $(loginctl show-user {user} -P Display) -P LockedHint"
+    locks = f"journalctl -b -t rouge-compositor _UID=$(id -u {user}) -o cat --no-pager | grep -F 'the lock: '"
+    opened = wait(lambda: "the lock: locked to " in out(locks), 10)
+    check(f"keyboard: {user}'s session starts locked, as the product's, and opens by the permission of the sign-in",
+          "--start" not in command_line and opened and wait(lambda: out(hint) == "no", 10),
+          f"{command_line} hint={out(hint)} {out(locks + ' | tail -3')}")
+
+
+def first():
+    came(FIRST)
+
+
+def left():
+    rc = sh(f"rouge-accounts signout {FIRST}")[0]
+    check("keyboard: their sign-out brings the sign-in screen back, with the three people", rc == 0 and told_people(), state())
+
+
+def second():
+    came(SECOND)
+    count = out(f"{{ journalctl -b -o cat --no-pager; cat /run/rouge/accounts/ops.log; }} | grep -c -F -e {PASSWORD} -e wrong-one-12")
+    check("keyboard: neither password, right or wrong, is in a journal or a log of the service", count == "0", count)
+    rc = sh(f"rouge-accounts signout {SECOND}")[0]
+    undo("rouge-session@.service", "g20-keys")
+    check("keyboard: and the sign-in screen is there at the end", rc == 0 and told_people(), state())
+
+
 def ask():
     """One `list` asked of the helper: closed, answered, or cannot connect."""
     s = socket.socket(socket.AF_UNIX)
@@ -660,4 +732,5 @@ def stand_session():
 
 if __name__ == "__main__":
     {"start": start, "kills": kills, "leaving": leaving, "failing": failing, "helper": helper,
+     "people": people, "wrong": wrong, "first": first, "left": left, "second": second,
      "greeter": stand_greeter, "session": stand_session, "ask": ask, "remove": remove}[sys.argv[1]]()

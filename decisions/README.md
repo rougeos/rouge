@@ -211,6 +211,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D560](D560-files-rename-visible-name.md) | Start a rename with the name shown in Files | decided | 2026-12-28 |
 | [D561](D561-files-temporary-window.md) | Offer a temporary Files window or Retry when window storage fails | decided | 2026-12-28 |
 | [D562](D562-usb-writer-hosts.md) | Prepare a PC installer on Windows, Linux and macOS | decided | 2026-12-28 |
+| [D563](D563-files-drag-between-disks.md) | Copy by default when dragging between disks | decided | 2026-12-28 |
 
 ### Apps
 
@@ -310,6 +311,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D466](D466-choosing-and-losing-a-vpn.md) | Any app may offer a VPN, one is on at a time, and Settings has a page for it | decided | 2026-12-28 |
 | [D467](D467-finding-where-the-computer-is.md) | Finding where the computer is goes through a service of ours, offered at the first start | decided | 2026-12-28 |
 | [D468](D468-zigs-one-compiled-file.md) | Our build may start from the one compiled file in Zig's own source package | decided | 2026-12-28 |
+| [D469](D469-programs-may-take-text-from-a-typing-method.md) | A program may take text from the typing method a person has added | decided | 2026-12-28 |
 
 ### App state and integrations
 

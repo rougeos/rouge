@@ -669,6 +669,38 @@
       "state": "draft",
       "translation": "Cancelar"
     },
+    "JpSLga79": {
+      "source": "Sound, no output",
+      "where": [
+        "src/soundStatus.tsx:33"
+      ],
+      "state": "draft",
+      "translation": "Sonido, sin salida"
+    },
+    "UP0wnvqA": {
+      "source": "Sound, muted",
+      "where": [
+        "src/soundStatus.tsx:33"
+      ],
+      "state": "draft",
+      "translation": "Sonido, silenciado"
+    },
+    "fx5vX_gZ": {
+      "source": "Sound",
+      "where": [
+        "src/soundStatus.tsx:33"
+      ],
+      "state": "draft",
+      "translation": "Sonido"
+    },
+    "yeZ7ugvo": {
+      "source": "Volume {$percent}%",
+      "where": [
+        "src/soundStatus.tsx:33"
+      ],
+      "state": "draft",
+      "translation": "Volumen {$percent} %"
+    },
     "RF3zJcpf": {
       "source": "About This Computer",
       "where": [
@@ -777,7 +809,7 @@
     "K6b1KSgf": {
       "source": "Not responding. It closes without saving.",
       "where": [
-        "src/unfinishedApp.tsx:57"
+        "src/unfinishedApp.tsx:56"
       ],
       "state": "draft",
       "translation": "No responde. Se cierra sin guardar."

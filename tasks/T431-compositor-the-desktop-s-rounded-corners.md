@@ -1,11 +1,11 @@
 ---
 id: T431
 title: Compositor: the desktop's rounded corners under the bar, and the focused window for the shell's pieces
-status: in-progress
+status: done
 owner: t431-corners-on
 area: kit
 created: 2026-12-22
-updated: 2026-12-28T13:25Z
+updated: 2026-12-28T14:14Z
 ---
 
 ## Goal
@@ -151,3 +151,17 @@ And one thing a bar needs: which window has the focus (its app and its title), g
   - The new lines pass, 162 on both renderers and at every scale, six times over. Five faults put back one at a time are each caught by the line meant: square by default (the old default), "default" as off, a screen added square, the corners drawn over the lock's cover and the sign-in screen, the corners gone after the lock opens.
   - The frame drawn in full at 1: pixman 0.49 ms with them, 0.48 without; gles 3.10 to 3.16 against 3.05 to 3.09. Two moves of the pointer damage 912 pixels either way.
   - Two of kit's checks were green and tested less: they read the bare desktop's color at the screen's corner, which is black now (material, several-windows). They read it beside the corner (55a95ec17).
+- 2026-12-28T13:44Z Every read that the checks make under a corner was looked for, in all 276 steps and in the 19 framework parts that read the compositor's pictures.
+  - 8651 lines pass on both renderers (aarch64). Two fail, both held_pictures: a hosted runner has no graphics node, so it is not judged there. It passed in the workflow's run 52293380799.
+  - No further step needs a change. The framework's two repaired parts pass (178 lines).
+  - Both pictures of the whole desktop, at scale 1 and 2, looked at: the corners are round and clean, with a window in one of them.
+  - kit-coordinator takes 4ae8fcf0c into the 60th build; the whole runs are the joint's. A short x86_64 job (gh-52307064515) runs the changed steps there.
+- 2026-12-28T13:57Z The changed steps pass on x86_64 too (gh-52307064515, 4ae8fcf0c): 1365 lines, then desktop_corners twice more, 162 each.
+  - The frame drawn in full there: pixman 0.19 ms with the corners, 0.18 to 0.19 without; gles 0.92 to 0.97 against 0.93 to 0.96.
+  - Left for the joint's run: the whole desktop and kit runs, held_pictures among them. The decision record is the coordinator's; its facts are in the agent's report.
+- 2026-12-28T14:14Z done
+
+## Result
+
+On main in the 60th build (1b5a23aa6): the desktop's corners are rounded by default, 18 points with continuous curvature, as the windows' are.
+A radius of 0 turns them off. The lock screen, the sign-in screen and, for now, a window that fills the screen are drawn whole; full screen is T1639.

@@ -21,6 +21,8 @@ import { useVolume } from "./useVolume.ts";
 import { useWifi } from "./useWifi.ts";
 import { bluetoothFixture, fixtureHeadphones, NO_BLUETOOTH } from "./bluetoothFixture.ts";
 import { useBluetooth } from "./useBluetooth.ts";
+import { soundFixture } from "./soundFixture.ts";
+import { useSound } from "./useSound.ts";
 
 //
 // Types.
@@ -50,7 +52,7 @@ const BATTERY: TileBattery = { isPresent: true, percentage: 82, state: "discharg
 
 const OFF: Aids = { isContrastHigh: false, isMotionReduced: false };
 
-const app = (name: string, isStopped = false): KeepAwakeApp => ({ id: `org.example.${name}`, name, isStopped });
+const app = (name: string, isStopped = false): KeepAwakeApp => ({ id: `org.example.${name}`, name, icon: undefined, isStopped });
 
 const LAPTOP: Machine = { caption: "A laptop", isDark: true, aids: OFF, battery: BATTERY, brightness: 0.75, volume: 0.56, awake: [], network: "Home" };
 
@@ -122,6 +124,9 @@ const fakesOf = (machine: Machine): readonly Fake[] => [
   })),
   // The computers that have Wi-Fi have Bluetooth.
   fake(useBluetooth, () => (machine.network === undefined ? NO_BLUETOOTH : bluetoothFixture([fixtureHeadphones]))),
+  fake(useSound, () => soundFixture(machine.volume === undefined ? { state: "absent" } : {
+    level: machine.volume, output: { name: "Built-in Speakers", isMuted: machine.volume === 0 },
+  })),
   fake(useDarkMode, () => {
     const [isDark, setDark] = useState(machine.isDark);
     return { isDark, setDark };

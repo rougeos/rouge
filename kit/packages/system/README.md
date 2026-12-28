@@ -125,6 +125,13 @@ The default sound output (`SoundOutput`), which `useSystemWrite` also sets:
 `noService` when no sound server or session manager answers. `unknown` too when the server holds
 more outputs than the helper keeps (256) and the default is one it did not keep.
 
+### `sound.devices`
+
+The outputs and inputs there are (`SoundDevices`: `outputs` and `inputs`), each with its `id`,
+`name` and `isDefault`. `useSystemWrite` chooses one, `{ output: id }` or `{ input: id }`; the
+session manager keeps the choice, over a restart too, and returns to a device that comes back. A
+device that comes or goes shows at once. Served only while watched.
+
 ### `sound.levels`
 
 What the output plays now, as four numbers from 0 to 1, low frequencies to high (`readonly
@@ -412,7 +419,7 @@ process, and one watch serves every window.
 
 | Field | |
 | --- | --- |
-| `own` | the reader's account with `id`, `revision`, `signInName`, `displayName`, `isAdministrator`, `isSignedIn`, `hasAppDataChanges`, `maySwitchAppDataChanges`, `may`, and `language`, `moreLanguages`, `formats`, `keyboard`, `isRecoveryKeySeen` |
+| `own` | the reader's account with `id`, `revision`, `signInName`, `displayName`, `isAdministrator`, `isSignedIn`, `hasAppDataChanges`, `maySwitchAppDataChanges`, `may`, and `language`, `moreLanguages`, `formats`, `keyboard` |
 | `others` | everybody else, by sign-in name, with the fields through `may` |
 | `isComplete` | false: somebody may be missing, and the screen says so |
 | `canAdd` | whether the reader may add an account |

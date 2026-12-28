@@ -704,7 +704,7 @@ pub(crate) fn uid_of(name: &std::ffi::CStr) -> Option<u32> {
 /// the image has no user for the sign-in screen.
 pub fn start() -> io::Result<()> {
     let Some(uid) = uid_of(c"rouge-greeter") else { return Ok(()) };
-    let listener = check::listen(SOCKET, Some(uid))?;
+    let listener = check::listen(SOCKET, check::Open::User(uid))?;
     std::thread::Builder::new().name("greet".into()).spawn(move || {
         let admit = |peer: &Real| session::leads(peer, GREETER).filter(|s| s.uid == uid).map(|s| ((), s));
         check::accept(&listener, "greet", CONNECTIONS, &admit, Arc::new(move |(), stream, leader| serve(stream, leader)));

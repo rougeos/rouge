@@ -246,9 +246,10 @@ const hasControl = (n) => CONTROLS.has(n.role) || (n.children ?? []).some(hasCon
 
 /**
  * The test id prefix of a declared viewport: a view onto something taller or wider than what it
- * shows, which the overflow rule honours as it does a scroll view. Only the desktop prototypes'
- * ScreenMask declares one (an entry that shows a strip of a whole screen, T313); an ordinary box
- * that clips its content does not, so content it cuts off is still caught.
+ * shows, which the overflow rule honours as it does a scroll view. Two declare one: the desktop
+ * prototypes' ScreenMask (an entry that shows a strip of a whole screen, T313), and the library's
+ * FitCount (a ruler far past a frame of no height, T777); an ordinary box that clips its content
+ * does not, so content it cuts off is still caught.
  */
 export const VIEWPORT_PREFIX = "viewport-";
 
@@ -300,8 +301,10 @@ export function overflow(tree, tol = 0.5) {
  */
 export function rowCentring(tree) {
   const out = [];
-  (function walk(n) {
-    const kids = n.children ?? [];
+  (function walk(n, viewport) {
+    const within = isViewport(n) ? n.bounds : viewport;
+    // A label a declared viewport hides (a word clipped away whole) is not seen, so not measured.
+    const kids = (n.children ?? []).filter((k) => !hiddenByViewport(k.bounds, within));
     for (const t of kids.filter((k) => k.role === "text")) {
       for (const c of kids.filter((k) => k !== t && hasControl(k))) {
         const [tx, ty, tw, th] = t.bounds, [cx, cy, cw, ch] = c.bounds;
@@ -309,8 +312,8 @@ export function rowCentring(tree) {
         if (apart) out.push({ label: t.label, control: c.label ?? c.role, dy: round(ty + th / 2 - (cy + ch / 2)) });
       }
     }
-    for (const k of kids) walk(k);
-  })(tree);
+    for (const k of kids) walk(k, within);
+  })(tree, null);
   return out;
 }
 

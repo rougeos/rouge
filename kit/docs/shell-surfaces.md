@@ -174,8 +174,15 @@ A `Menu`, a `MenuBar` or a `ContextMenu` in a `<ShellSurface>` is written as in 
   was active stays active, and has the keyboard again once the menu closes.
 - **A press anywhere else closes it**, and does nothing more: not in a window, on the desktop, on the
   bar or on another surface of the program. A press on the open menu's own title closes it too.
+- **What was chosen may open a `Popover`** out of the same surface, which has the keyboard as the menu
+  had (T2389): the password's question of the Wi-Fi item. It is opened at the choice itself. One that
+  waits more than a second, for an answer from a service for example, or a second one for the same press,
+  is refused by the compositor and is told to close at once (desktop/compositor/README.md, "What follows
+  it").
 - **A `MenuBar` moves from title to title** while a menu is open, by the pointer over another title and
-  by Left and Right, as in a window.
+  by Left and Right, as in a window. After Left or Right with the pointer off the bar, the pointer opens
+  another title's menu only once something was pressed again: the compositor takes such a menu for what
+  was chosen (T2389).
 - **It goes with its surface**: when the surface is removed, made again or closed by the display
   server with a menu open, the menu closes first and the keyboard goes back to the window.
 - **A screen reader reads it** (T535): its items, the row the arrows are on, and it can press one. In the
@@ -280,6 +287,10 @@ most 2 seconds (T351). The surface's declared thickness puts its space in its fi
 so the wait is the piece's start, not its first frame; without `reserves = yes` the compositor
 would not wait for it at all, and the first windows could be placed before the piece is in.
 
+A piece with several such surfaces names them in its declaration, `"reservingSurfaces": ["menu-bar",
+"dock"]`. The file then says `reserves = yes` without the flag, and `zones =` with their full names,
+and the session's start waits for the space of every one, not of the first (T780).
+
 `feed = yes` is written from the declaration, not from a flag: an app that declares
 `"readsShellFeed": true` (with `hasWindow` false) gets the compositor's feed to the shell's
 pieces, below. The background and the painter do not declare it, and so never have it.
@@ -335,8 +346,32 @@ back, as the lock and the end of the feed do. An order that is not taken is answ
 
 The parts of the desktop's one program (`apps/shell`) read the feed through one package,
 `@rouge-kit/shell-feed` (`apps/shell-feed`), which opens it once for the process: `watchFocus`,
-`watchCapsLock`, `watchSystemKeys` and `watchLauncher`. A part watches there in a controller, and
-never opens the descriptor itself.
+`watchCapsLock`, `watchSystemKeys`, `watchLauncher` and `watchApps`. A part watches there in a
+controller, and never opens the descriptor itself.
+
+### How each app is
+
+The one piece that also declares `readsAppStates` (the desktop's program; `apps = yes` in its piece
+file, T662) is told of every app: how many windows it has, whether it answers, and since when it is
+opening. The lines and the words back are in desktop/compositor/README.md, "How each app is".
+
+A part reads it joined with how the starts of the apps went (`apps.runs`), by one hook of
+`@rouge-kit/shell-app-states` (`apps/shell-app-states`):
+
+```tsx
+const { states, focused, ask, dismiss, end } = useAppStates();
+```
+
+- **`states`**: a row for each app and each program by itself, with how it is: `"open"`, `"opening"`,
+  `"takingLong"`, `"notAnswering"`, `"quitUnexpectedly"` or `"couldNotOpen"`. What each means is in
+  [proposals/app-states.md](proposals/app-states.md).
+- **`focused`**: the row whose window has the keyboard.
+- **`ask(row)`** at a press on its icon or its menu, and **`ask()`** once a second while a list of the
+  apps is open: they are asked whether they answer.
+- **`dismiss(row)`** takes away the mark of one that ended.
+- **`end(row)`** is Force Quit. Work that was not saved is lost, so it is for the person's own word alone.
+- A row's `appId` is found by the unit it runs in. A `program` has none: its `claimed` name and title are
+  its own words, to be shown as text and never acted on.
 
 ## The launcher's panel
 
@@ -358,6 +393,7 @@ surface's `name`; its piece file then says `launcher = <the app's id>.<name>`.
   still gives both words.
 - Under another compositor nothing says `"closed"`, and nothing keeps the panel off the screen. So
   the app mounts it only once `now` is there, or a first event comes.
+- `openLauncher()` opens the panel for a press on a button of the program's own, the dock's (T780). The compositor takes the word once for a press, and only for one on a surface of this program.
 - `askForLauncher(opening)` asks for the panel back, to say that an app started from it did not open.
   `opening` is what `launcherOpening()` gave as the app was started. The compositor shows the panel only
   for the last app started, while nobody has the keyboard for it and nothing was typed meanwhile
@@ -383,6 +419,23 @@ surface's `name`; its piece file then says `switcher = <the app's id>.<name>`.
   committed, `chooseSwitched(n, at)` at a press on an app. A word about an older `n` is not taken.
 - A piece that is slow, gone or hung costs the picture alone: the key does the same without it.
 - The id of an app in no sandbox is what its window says of itself: show it, never trust it.
+
+## The dock's windows
+
+One piece is told of the person's windows, and brings one forward at their press (T2390; the lines are in
+desktop/compositor/README.md, "The dock's windows"). The piece declares `dockSurface`, the `name` of the
+surface that shows them; its piece file then says `dock = <the app's id>.<name>`.
+
+- `watchWindows` gives them all, on every desktop, the one used last first: `{window, app, title,
+  isInFront}`. `app` is an app's id, or a number for a program that is no app, as in "How each app is".
+  Dialogs are not in it.
+- `bringWindow(window)` for a press on this program. Each press is good for one window. Nothing comes while
+  the screen is locked.
+- **A title is private.** Show it, and write it into no log and no file. The compositor and
+  `@rouge-kit/shell-feed` do the same.
+- With the feed gone there are none, and a press on an app starts it, as before.
+
+The dock reads them by its own hook, `useDockWindows` (apps/shell-dock).
 
 ## The desktops' row
 
@@ -580,9 +633,16 @@ Declared once, in the `kit` section of the app's `package.json`:
 - **`restoresApps`**: with `readsShellFeed`, `true` for the one piece that starts the apps of the
   last session again ([restoring-apps.md](proposals/restoring-apps.md)). `kit-react shell-piece`
   writes `restores = yes`. The default is `false`.
+- **`readsAppStates`**: with `readsShellFeed`, `true` for the one piece told how each app is
+  ("How each app is", above). `kit-react shell-piece` writes `apps = yes`. The first piece in start
+  order that asks has it. The default is `false`.
 - **`launcherSurface`**: with `readsShellFeed` and an `id`, the name of the piece's surface that is
   the launcher's panel (above). `kit-react shell-piece` writes `launcher = <id>.<name>`. The first
   piece in start order that asks has it. There is none by default.
+- **`reservingSurfaces`**: with `hasWindow` false and an `id`, the names of the piece's surfaces that
+  keep space from windows (above). `kit-react shell-piece` writes `reserves = yes` and
+  `zones = <id>.<name> …`. A surface that is not always shown, or does not always reserve, is not
+  named: it would hold every session's start to its bound, 2 seconds. There are none by default.
 - **`hasSurfaces`**: with `hasWindow` false, `false` for a piece that draws nothing on screen (the
   desktop's painter, [painter.md](painter.md)): `kit-react start` runs its script with no drawing
   loop, so that the connection the shell hands it stays the script's own. The default is `true`.
@@ -616,7 +676,8 @@ Each is a present limit of what is built, not a principle:
 - `packages/components/test/session_start.py`, the behaviour part `session-start` (second shard,
   against our compositor): the development strip's first commit, with no buffer, holds its zone,
   and the usable area shrank before its first frame was presented. Then an app opens a window by
-  itself, and the strip names it until the window is gone (T511).
+  itself, and the strip names it until the window is gone (T511). Last, the desktop's program: the
+  session's start waits for the space of each surface that its declaration names (T780).
 - `packages/components/test/several_surfaces.py`, the behaviour part `several-surfaces` (second
   shard), under headless sway: a background, a bar, a dock, a panel and an overlay of one program,
   each at its place with its own pointer and keyboard; one that goes and another that comes while

@@ -4,7 +4,7 @@
     "6V3Ea3Zk": {
       "source": "Copied",
       "where": [
-        "src/codeView.tsx:216"
+        "src/codeView.tsx:215"
       ],
       "state": "draft",
       "translation": "복사됨"
@@ -12,7 +12,7 @@
     "he3ygxgv": {
       "source": "Copy",
       "where": [
-        "src/codeView.tsx:216"
+        "src/codeView.tsx:215"
       ],
       "state": "draft",
       "translation": "복사"
@@ -20,7 +20,7 @@
     "zga9sToA": {
       "source": "OK",
       "where": [
-        "src/dialog.tsx:228"
+        "src/dialog.tsx:232"
       ],
       "state": "draft",
       "translation": "확인"
@@ -28,7 +28,7 @@
     "dEgA5A3C": {
       "source": "Cancel",
       "where": [
-        "src/dialog.tsx:228"
+        "src/dialog.tsx:232"
       ],
       "state": "draft",
       "translation": "취소"
@@ -36,16 +36,35 @@
     "CSzi3mag": {
       "source": "No Items",
       "where": [
-        "src/list.tsx:603",
-        "src/table.tsx:825"
+        "src/iconGrid.tsx:382",
+        "src/list.tsx:687",
+        "src/table.tsx:971"
       ],
       "state": "draft",
       "translation": "항목 없음"
     },
+    "1TNIigcr": {
+      "source": "Open",
+      "where": [
+        "src/iconGrid.tsx:595",
+        "src/quickLookContent.tsx:150",
+        "src/table.tsx:1397"
+      ],
+      "state": "draft",
+      "translation": "열기"
+    },
+    "UxKoFfFM": {
+      "source": "Navigation",
+      "where": [
+        "src/navigationButtons.tsx:30"
+      ],
+      "state": "draft",
+      "translation": "탐색"
+    },
     "fVQqads3": {
       "source": "Quick Look",
       "where": [
-        "src/quickLook.tsx:104"
+        "src/quickLook.tsx:147"
       ],
       "state": "draft",
       "translation": "훑어보기"
@@ -53,7 +72,7 @@
     "GDVE5ZWp": {
       "source": "Close Quick Look",
       "where": [
-        "src/quickLookContent.tsx:140"
+        "src/quickLookContent.tsx:143"
       ],
       "state": "draft",
       "translation": "훑어보기 닫기"
@@ -61,7 +80,7 @@
     "AD7DrIOh": {
       "source": "{$width} × {$height}",
       "where": [
-        "src/quickLookContent.tsx:142"
+        "src/quickLookContent.tsx:145"
       ],
       "state": "draft",
       "translation": "{$width} × {$height}"
@@ -69,7 +88,7 @@
     "Pwqkdw1v": {
       "source": "Loading…",
       "where": [
-        "src/quickLookContent.tsx:143"
+        "src/quickLookContent.tsx:146"
       ],
       "state": "draft",
       "translation": "불러오는 중…"
@@ -77,7 +96,7 @@
     "DHhJ7smD": {
       "source": "Previous",
       "where": [
-        "src/quickLookContent.tsx:145"
+        "src/quickLookContent.tsx:148"
       ],
       "state": "draft",
       "translation": "이전"
@@ -85,19 +104,10 @@
     "hXzOVomn": {
       "source": "Next",
       "where": [
-        "src/quickLookContent.tsx:146"
+        "src/quickLookContent.tsx:149"
       ],
       "state": "draft",
       "translation": "다음"
-    },
-    "1TNIigcr": {
-      "source": "Open",
-      "where": [
-        "src/quickLookContent.tsx:147",
-        "src/table.tsx:1151"
-      ],
-      "state": "draft",
-      "translation": "열기"
     },
     "2zUkLuvG": {
       "source": {
@@ -110,7 +120,7 @@
         "other": "This file can’t be read."
       },
       "where": [
-        "src/quickLookContent.tsx:153"
+        "src/quickLookContent.tsx:156"
       ],
       "state": "draft",
       "translation": {
@@ -134,15 +144,24 @@
     "wP70B1Vi": {
       "source": "{$detail}, {$value}",
       "where": [
-        "src/sectionRow.tsx:205"
+        "src/sectionRow.tsx:224"
       ],
       "state": "draft",
       "translation": "{$detail}, {$value}"
     },
+    "q4VEJjOs": {
+      "source": "{$name}, {$at} of {$of}",
+      "where": [
+        "src/sidebar.tsx:646"
+      ],
+      "state": "draft",
+      "translation": "{$name}, {$of}개 중 {$at}번째"
+    },
     "9KhsGCcg": {
       "source": "Collapse {$name}",
       "where": [
-        "src/sidebar.tsx:471"
+        "src/sidebar.tsx:699",
+        "src/table.tsx:1255"
       ],
       "state": "draft",
       "translation": "{$name} 접기"
@@ -150,7 +169,8 @@
     "D8kJDDim": {
       "source": "Expand {$name}",
       "where": [
-        "src/sidebar.tsx:471"
+        "src/sidebar.tsx:699",
+        "src/table.tsx:1255"
       ],
       "state": "draft",
       "translation": "{$name} 펼치기"
@@ -158,7 +178,7 @@
     "yQE2r9rW": {
       "source": "Loading",
       "where": [
-        "src/spinner.tsx:82"
+        "src/spinner.tsx:101"
       ],
       "state": "draft",
       "translation": "불러오는 중"
@@ -166,7 +186,8 @@
     "1T0hk7Db": {
       "source": "{$title} Width",
       "where": [
-        "src/table.tsx:1266"
+        "src/splitView.tsx:352",
+        "src/table.tsx:1526"
       ],
       "state": "draft",
       "translation": "{$title} 너비"
@@ -174,7 +195,7 @@
     "xCJdfgN0": {
       "source": "Clear",
       "where": [
-        "src/textInput.tsx:230"
+        "src/textInput.tsx:246"
       ],
       "state": "draft",
       "translation": "지우기"
@@ -182,7 +203,7 @@
     "yz7wBucq": {
       "source": "Close",
       "where": [
-        "src/windowFrame.tsx:258"
+        "src/windowFrame.tsx:287"
       ],
       "state": "draft",
       "translation": "닫기"
@@ -190,7 +211,7 @@
     "3TSz9SDS": {
       "source": "Minimize",
       "where": [
-        "src/windowFrame.tsx:258"
+        "src/windowFrame.tsx:287"
       ],
       "state": "draft",
       "translation": "최소화"
@@ -198,7 +219,7 @@
     "ACjxWW89": {
       "source": "Zoom",
       "where": [
-        "src/windowFrame.tsx:259"
+        "src/windowFrame.tsx:288"
       ],
       "state": "draft",
       "translation": "확대/축소"
@@ -206,7 +227,7 @@
     "KDlKdHhz": {
       "source": "Window Controls",
       "where": [
-        "src/windowFrame.tsx:259"
+        "src/windowFrame.tsx:288"
       ],
       "state": "draft",
       "translation": "창 제어 버튼"

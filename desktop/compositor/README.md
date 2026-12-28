@@ -600,7 +600,8 @@ shares no build with the renderer.
     - It is offered fewer globals than any other piece (`OF_LOCK` in `src/globals.rs`).
   - **Several people signed in at once** (T1939, D252): designed, nothing of it built.
     [docs/proposals/several-people.md](docs/proposals/several-people.md) has the change from one to another, what a
-    desktop behind may do and costs, and the pieces in order.
+    desktop behind may do and costs, and the pieces in order;
+    [between-people-line.md](docs/proposals/between-people-line.md) what the compositor and the account service say.
 - **The password** (T1516; `src/password.rs`, `src/check.rs`, `src/accounts_line.rs`; the page's sections 5 and 6).
   What is typed under the lock opens it, once the account service has said that it is right.
   - **Typing**: a dot for each character, 13 at most. Backspace takes the last one, Escape all, Return asks. Dead keys
@@ -632,9 +633,12 @@ shares no build with the renderer.
   (`XDG_SESSION_CLASS`, read once at the start) the lock asks the account service for the list of people and for a
   sign-in, on `/run/rouge/greet`, and never for a check. Nothing there opens the screen: the service starts the
   person's session behind it, brings that forward, and ends this one.
+  - **The setup of a new computer** (`os/services/setup`) runs in a session of this class too, which is nobody's. It
+    is told from this screen by `--start open`, as the sign-in screen never opens: it has the program that `--shell`
+    names and a socket, asks nobody who can sign in, and is not locked, as nothing could open it (T2432).
   - **Who is chosen** is known to the compositor alone: whoever signed in last, or else the first of the list. Left and
-    Right choose the one before or after, while nothing is typed. Where the chosen person leaves the list, what was
-    typed goes and nobody is chosen until the next arrow.
+    Right choose the one before or after, while nothing is typed, and Escape the one it began with. Where the chosen
+    person leaves the list, what was typed goes and nobody is chosen until the next arrow.
   - **There is a field** only where somebody can sign in: somebody is chosen, and at least one person is not just being
     signed out. Else the padlock stands alone and what is typed is not kept. A service that goes later leaves the
     field, with its sign.
@@ -643,8 +647,48 @@ shares no build with the renderer.
   - **Its limits**: 45 s to the service's first step, then one for each step, which comes once: 130 s for the check and
     the folder, 100 s for the desktop's start, 63 s for its first frame. They are a little over the service's own limits
     together, so only a service that stands still comes to the end of one.
-  - **Not built yet**: the name on this plain screen, what the lock's program is told of the people, and a start with
-    no other program and no socket for one. Keys are the computer's own layout, for everyone.
+  - **The name** of the chosen person is over the field, in small letters of our own (`src/letters.rs`): a sign-in name
+    has 38 characters to choose from. `<` and `>` beside it say that Left and Right choose somebody. No name goes into
+    the log or on the control socket.
+  - **The lock's program** is told the people, who is chosen, the step of a sign-in and why the last one came to nothing,
+    and may choose somebody after a press on it (`docs/proposals/lock-line.md`).
+  - **Nobody else is served**: of the shell's pieces only the one that draws the locked screen is started, and there is no
+    Wayland socket, no name for one in the service manager's environment, and no socket for the session's end.
+  - Keys are the computer's own layout, for everyone.
+  - **The check**: a connection to `/run/rouge/accounts-check`, opened at the start and kept
+    ([spec 26](../../specs/26-account-service.md), 18.4). There is a check once the service has said
+    `{"answer":"ready"}` on it. A lost connection is opened again after 1 s, then after twice as long each time, up
+    to 5 s, and at once at a Return.
+  - **The signs** in the field: a clock while it is checked, and where the service asks for a later try; a cross
+    for a wrong one; an exclamation mark where it cannot be checked now, and after a check whose connection was lost,
+    until the next key. While it is checked only Escape is taken.
+  - **An answer counts for the check that runs, and for no other.** Escape, a sleep, another session in front, and
+    45 s without an answer end a check: its connection is closed and the next one is opened, so what the service still
+    says of it goes nowhere.
+- **From one person's screen to another's** (T2315; `src/between.rs`;
+  [between-people-line.md](docs/proposals/between-people-line.md)). The account service alone changes who is in front.
+  What it says to a compositor comes on the connection of the check, at any moment, each with a number; the sign-in
+  screen has a connection for it beside its list's. It is said only where both know it: a service of before hears nothing
+  new, and the lock is as it was.
+  - **`get_ready`**: the program that draws the locked screen draws it anew, still behind the other session, and then
+    `drawn` is said. After 1.5 s it is said all the same, and the cover comes to the front. 15 s after it, with nobody
+    brought forward, the program rests again.
+  - **`open`**, after a sign-in: the session opens as it comes to the front, once. `lock`, a sleep and the end of the
+    connection take that back.
+  - **`lock`**: it locks, and `locked` is said once nothing of the desktop is on a lit screen. A check that runs ends.
+  - In front it says that it sets up the screens, and that its first frame is there. The service goes back to the other
+    session where neither comes. What could not be said is said on the next connection, but only while it is true.
+  - **A screen that comes back without being picked has no field and takes no key** before a press on it, or Escape: the
+    rest of a password typed for somebody else never lands there. The sign-in screen waits up to 2 s to hear who was
+    picked. If that is somebody who is not in its list yet, nobody is chosen until they are. In front it takes keys only
+    once the picture with who was picked is seen.
+  - **The person asks for somebody else**, where the service says that it can bring them (`others`): by a press on the
+    program that draws the locked screen, or, where the cover is seen instead, on a sign under its field (also Tab and
+    Return). The pointer is drawn on the cover then. At the sign-in screen it is Return, for somebody who is signed in:
+    they have no field there. A check that runs ends, what was typed goes, and until the other's screen is there no key
+    counts but Escape. 1.5 s after the service has begun there is a sign to wait, and before that nothing in the field's
+    place. Escape gives the change up, and so do a sleep, 1 s without a first word, and 15 s without an end. The
+    connection ends with it, so nothing that comes late has a way in.
 - **Nobody at the screen** (T2205; `src/unused.rs`). The person's time is `lockAfter` in
   `~/config/desktop/screen.json` (30 to 86400 seconds, or `"never"`; not there, and anything else, is
   600), followed while the compositor runs.
@@ -746,6 +790,11 @@ shares no build with the renderer.
       exclusive zone: a menu bar, a dock, the development strip). The session's start waits for
       that space to count (below, "The session's side"). kit writes it with `kit-react
       shell-piece --reserves`; `--shell-reserving CMD` is the same for a command line.
+    - `zones` (optional, needs `reserves = yes`): the namespaces of the layer surfaces of the piece's
+      that keep that space, each written as `launcher` is, blanks between them:
+      `zones = com.example.Shell.menu-bar com.example.Shell.dock`. The session's start then waits for
+      the space of every one (T780); without it, for the first of the piece's that comes. kit writes it
+      from the app's declaration (`reservingSurfaces`).
     - `shows` (optional, `yes` or `no`, default `yes`): `no` says the piece makes no surface (a
       service that only listens), so the session's start does not wait for it; it is started and
       started again as any other. Not with `reserves = yes`, a `launcher` or an `area`, which are
@@ -774,6 +823,10 @@ shares no build with the renderer.
       lies beside the desktop's area when the piece has its end edge moved in, on its feed (above, "The
       desktop's end edge"); written as `launcher`, and not the same name. The piece also says there
       whether motion is reduced. One piece has it, as with the launcher.
+    - `dock` (optional, needs `feed = yes`): the namespace of the layer surface of the piece's that shows
+      the person's windows; written as `launcher`, and a name of its own. The piece is told of them on its
+      feed, titles too, and brings one forward at a press on it (below, "The dock's windows"). One piece
+      has it, as with the launcher (T2390).
     - `questions` (optional, needs `feed = yes`): the namespace of the layer surface of the piece's that
       shows the system's questions, on its feed (`src/questions.rs`, T1734); written as `launcher`, and a
       name of its own. One piece has it, as with the launcher.
@@ -1485,7 +1538,9 @@ shares no build with the renderer.
   - When a shell process is in:
     - one that reserves space (`reserves = yes`, `--shell-reserving`): when one of its layer
       surfaces holds a non-zero exclusive zone in the layout, so that the usable area has changed
-      for it. Its first commit does not count: a kit shell surface sends no zone until it has
+      for it; with `zones` in its file, when each surface named there does, so that the first windows
+      are placed clear of the menu bar and of the dock, though one program draws both and one comes
+      before the other (T780). Its first commit does not count: a kit shell surface sends no zone until it has
       laid itself out, after its first frame (measured: the first commit and the first two
       buffers carry none, the zone comes on the third commit). Binding the painter's global does
       not count for it either. In the play image's start on the Mac VM, where the strip's
@@ -1497,8 +1552,10 @@ shares no build with the renderer.
   - One that is left stopped (it asked not to be started again) is no longer waited for. One that
     keeps ending is waited for up to the bound. There, a warning names each process still waited
     for, and why (no layer
-    surface or painter's global yet; or it reserves space and has no zone yet). So a piece that
-    declares `reserves = yes` and never sets a zone holds every start to the bound. So does a
+    surface or painter's global yet; or it reserves space and has no zone yet, with the surfaces of
+    its `zones` that miss theirs). So a piece that
+    declares `reserves = yes` and never sets a zone, or not that of each surface in its `zones`, holds
+    every start to the bound. So does a
     piece that makes neither a layer surface nor binds the painter's global, unless its file
     says `shows = no`: that one is not waited for, and named in no such warning.
   - A piece that reserves space without saying so is in at its first commit, before its zone:
@@ -1611,6 +1668,16 @@ shares no build with the renderer.
     - 1,024 such requests at once from one client; one more, and an id that is no app's, count for
       nothing. An app in a sandbox is not offered this.
   - It is about the screen only. A closed lid and the person's own Sleep win, whatever an app asked.
+- **The menus of the app in front** (T741, `src/app_menus.rs`; the design is
+  `kit/docs/proposals/app-commands-on-the-desktop.md`). An app can say where on the session bus a window's menus are,
+  by KDE's `org_kde_kwin_appmenu_manager`, as Qt 6 does. Nothing shows them yet: they stay in the window.
+  - The piece whose file says `app_menus = yes` is told on its feed of the front window's address, and whose window
+    it is. The window's last address counts, given before or after it was shown.
+  - It says when the person has chosen an item. The shell's menu or the launcher's panel goes, the window has the
+    keyboard, and the press counts as one in that app: so Paste has something to paste, and what the item opens
+    comes forward. The piece is told `now` once the app has answered a ping sent after all that. An app that takes
+    longer than a second does not run it.
+  - Checks: `app_menus` and `app_menu_chosen` in `test/steps/`.
 - **How each app is** (T662, `src/apps.rs`; the design is
   [app-states.md](../../kit/docs/proposals/app-states.md)), for the piece with `apps = yes`:
   - Its state line carries `"apps":[{"id":"org.example.Mail","windows":2,"answers":true}]`: every app with a
@@ -1787,6 +1854,17 @@ What a client can and cannot do today:
     in one turn of the loop at most.
   - A unit's name is read from the kernel for the process that connected, held by a descriptor
     meanwhile (`SO_PEERPIDFD`), so a process number used again names nobody.
+- **Where an app's menus are** (T741, `src/app_menus.rs`) is told to the one piece with `app_menus = yes`, of the window
+  in front alone, and to no app.
+  - An app in a sandbox cannot give one yet: it is not offered the interface, which is the owner's to rule on
+    (D184).
+  - The address is the app's claim, and any program can name another's. The piece is told with it whose window that is:
+    the process of a program in no sandbox, or what its sandbox said. Whoever reads the menu asks the bus whether
+    that connection is this client's, first.
+  - The compositor calls nobody on the bus. It takes an address only in the form the bus has for one, 255 bytes a
+    part at most, keeps one for each surface, and writes none to its log.
+  - That piece can have an item run in the app, and with it what is copied given to the app: once for each press of
+    the person's on that piece, and only in the window that is in front.
 - **How each app is** (T662, `src/apps.rs`) is told to one piece of the shell, by its file, and to no app: which
   apps run, and what a window claims, is private.
   - That piece may write three words on its feed, under the rules above. Two have an app asked whether it
@@ -1798,6 +1876,23 @@ What a client can and cannot do today:
     it has no window, and is asked once whether it answers. Nothing is ended for it.
   - A program outside a sandbox can put itself in a unit named after any app (D183), and is then told as that
     one. What its windows claim can only take it out of its unit's app, into a program by itself.
+- **The dock's windows** (T2390, `src/dock.rs`) are told to one piece of the shell, by its file's `dock`, on
+  its feed, and to no app: which windows are open, on every desktop, and what each is called, is private.
+  - The state line has `"windows":[{"window":12,"id":"org.example.Mail","title":"Inbox","front":true}]`, the
+    one used last first and 64 at most. `id` is the app as in "How each app is", and `program` stands in its
+    place for what is none. A window's number is ours and is never used again. A dialog is not listed.
+  - A title is a claim and private. It is cleaned as the feed's others and cut at 128 characters, and no line of
+    the log and no answer of the control socket's `feed` has one.
+  - The list is made at once as another window is in front. For anything else (a title, a dialog, a window that
+    comes or goes) it is made four times a second at most, so that no app can have the dock drawn all the time;
+    `windows_made` in the control socket's `feed` counts it. While the screen is locked it is not made,
+    and no line has it.
+  - The piece may write one word, `{"bring":12}`: that window comes forward with the keyboard, and its desktop
+    with it. It needs a press of the person's on the piece, and each is good for one. It does nothing where
+    the key that switches windows would not (the screen is locked, a question of the system's has the
+    keyboard, or Command-Tab is held), nor for a number that no window has.
+  - The feed goes to the process that the compositor started, as a descriptor. Another that runs the same command
+    has none, and is an ordinary client. The limit is the one named at the focused window's feed, below.
 - **A touchpad's hold** (T449, pointer-gestures, offered to every client): a client that asks for
   a hold object learns, while the pointer's focus is one of its surfaces, that fingers rest on the
   touchpad without moving, whether one or two, and when they lift or start to move (the event
@@ -1855,7 +1950,7 @@ What a client can and cannot do today:
     windows. The control socket's `built` counts the sends prepared from the idle, not the line
     of an attach.
   - A piece cannot write to it (its side is shut for writing, but for those with `awake = yes`,
-    `apps = yes`, `restores = yes`, `may_lock = yes`, a `launcher` or an `area`) and cannot hold the compositor:
+    `apps = yes`, `restores = yes`, `app_menus = yes`, `may_lock = yes`, a `launcher` or an `area`) and cannot hold the compositor:
     nothing is written blocking, and a write never raises SIGPIPE (`send` with `MSG_NOSIGNAL`).
     The compositor's own queue for a piece is at most the rest of the line being sent (at the
     start, the version line) and the latest state not yet started; a newer one replaces it, and
@@ -2004,7 +2099,12 @@ What a client can and cannot do today:
     screen, tells of one that came and went between two lines. `{"launcher":"wanted"}`, a line of its
     own, is for a key that found none ready: an event, in order with the key lines, and under the same
     bound.
-  - The piece can say one thing back, `{"launcher":"open","opening":3}`, when an app that it started at that
+  - The piece can say `{"launcher":"open"}` for a press on a button of its own (the dock's; T780): the panel
+    opens as at the key. It counts only when the person's last press went to that piece, once for each press,
+    by the rule of the order to lock. `"launcherOnPress":true` in its state line says that the word is known.
+    While the panel is there, a press on that button is one outside the panel: it closes it, and the piece is
+    not told of it.
+  - It can also say `{"launcher":"open","opening":3}`, when an app that it started at that
     opening (`launcherOpenings`) did not open, and once it has read that the panel is closed. The panel then
     comes back to say so, with its next picture or 50 ms later, only while nobody has the keyboard for that
     app, nothing was typed and no mouse button is held (T455, below). Any other line ends its side for
@@ -2212,7 +2312,8 @@ What a client can and cannot do today:
 - A popup's grab (the keyboard and pointer for a menu) needs recent input: the serial of a key or
   button event that this client was sent, among the last 16 and since the keyboard last came to
   it (a client's serials are forgotten when the keyboard focus moves to another client), and the
-  client must have the keyboard or the pointer at that moment. The popup's root must be shown,
+  client must have the keyboard or the pointer at that moment (one exception, for a bar: "What follows
+  it", below). The popup's root must be shown,
   and neither the keyboard nor the pointer grabbed by anything else (a nested menu of the client
   holding the grab is allowed). A refused grab dismisses the popup. When a grabbing popup goes
   (its app closed it, Escape in a menu, or the app went), the keyboard goes in the same turn to
@@ -2238,9 +2339,24 @@ What a client can and cannot do today:
   While it is open the active window stays active, and the shell's feed says nothing new. However
   the menu ends (its app closes it, a press outside, a change of scale, the surface or its process
   gone), the keyboard goes back in that turn to the window that had it, also under a dialog of its own,
-  never to the bar (`keyboard_after_menu`). If no window was active as it opened, none becomes so. The press that
-  opened one title's menu opens the next title's too, though the keyboard was the window's between
-  the two: a bar's presses are kept over that, which only the shell's clients can use.
+  never to the bar (`keyboard_after_menu`). If no window was active as it opened, none becomes so. What may
+  come after it is the next point.
+  - **What follows it** (T879, T2389; `follows_menu`, the step `menu_followed`). With its menu closed a
+    bar has neither the keyboard nor a serial that opens anything. Two things may come after a menu that
+    its app closed all the same, each a popup of the same layer surface: the menu of the next title, and
+    a question about what was chosen, as a Wi-Fi network asks for its password. The menu leaves what they
+    need (`menu_left`), apart from all other input, for 1 s, and only while the press or the key that was
+    the person's last one then still is, and has given nothing else.
+    - One popup asks for it, and with that it is gone and the press is spent, given or refused.
+    - Only while the pointer is on the bar itself does the press stay, so that the menus of one title
+      after another open for it, however long each is open: that is one menu left open by another name.
+      It ends with any press or key that goes elsewhere. With the pointer off the bar there is one popup
+      more, and that is the last.
+    - Refused: under the lock, while an app opens, past a surface that holds the keyboard, once anything
+      else has got the keyboard, after a menu that a press outside closed. A window's menu leaves
+      nothing, nor does that of a bar that takes the keyboard itself.
+    - Why no app can take the keyboard this way: only the shell has layer surfaces, the surface itself
+      is what is compared, and the last press is the compositor's own record, not what a client names.
 - The keyboard goes to the focused window only, and the pointer to the surface under it. A click
   focuses the window the hit surface belongs to. A client learns of another's content only through
   what the data device carries: what is copied, when the person pastes (below), and what is dragged

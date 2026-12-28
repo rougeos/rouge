@@ -1989,7 +1989,7 @@ EVERYONE = {
     "zxdg_decoration_manager_v1", "org_kde_kwin_server_decoration_manager", "rouge_window_shape_manager_v1",
     "zwp_idle_inhibit_manager_v1", "xdg_wm_dialog_v1", "zxdg_exporter_v2", "xdg_session_manager_v1",
     "rouge_popup_exit_manager_v1"}
-NOT_APPS = {"wp_security_context_manager_v1", "zxdg_importer_v2", "rouge_awake_manager_v1", "rouge_restore_manager_v1"}
+NOT_APPS = {"org_kde_kwin_appmenu_manager", "wp_security_context_manager_v1", "zxdg_importer_v2", "rouge_awake_manager_v1", "rouge_restore_manager_v1"}
 SHELLS = {"zwlr_layer_shell_v1", "rouge_painter_manager_v1", "ext_idle_notifier_v1"}
 
 
@@ -8385,6 +8385,71 @@ def session_ready(renderer, target, work):
 
     quiet_l = listen("k-quiet.sock")
     case("ready-quiet-only", [], quiet_only, {"quiet": piece("k-quiet.sock", "shows = no\n")})
+
+    # (l) A piece whose file names the surfaces that reserve space, the desktop's one program with
+    # its bar and its dock: READY=1 waits for every one of them, whatever else of the piece reserves,
+    # and a window opened then lies between them (T780).
+    BAR, DOCK, ASIDE = 28, 88, 20
+    named = "reserves = yes\nzones = test.bar test.dock\n"
+
+    def two_zones(ready, lines, ctl, cenv, t0, name):
+        sh = pr = w = None
+        area = (ASIDE, BAR, SIZE[0] - ASIDE, SIZE[1] - BAR - DOCK)
+
+        def open_window():
+            # At READY=1, as the session's units do, whenever that is.
+            nonlocal pr, w
+            pr = Probe(target, cenv)
+            pr(f"toplevel 300 {area[3]} 3355aa")
+            w = window(ctl)
+
+        try:
+            sh = ShellProbe(both_l)
+            r = [sh(f"layer test.bar top 0 {BAR} 000000 anchor=tlr exclusive={BAR}")]
+            early = ready(0.25)
+            check(early is None, f"{renderer}: no READY=1 while one of the two surfaces that the piece's file names holds its zone ({r}): READY at {early} s (T780 l, one)")
+            if early is not None:
+                open_window()
+            r.append(sh(f"layer test.aside top {ASIDE} 0 777777 anchor=ltb exclusive={ASIDE}"))
+            early = ready(0.25) if early is None else early
+            check(early is None, f"{renderer}: nor with the zone of a surface that it does not name ({r[1:]}): READY at {early} s (T780 l, another)")
+            if early is not None and pr is None:
+                open_window()
+            r.append(sh(f"layer test.dock bottom 0 {DOCK} cc0000 anchor=blr exclusive={DOCK}"))
+            got = early if early is not None else ready(BOUND + 1)
+            said = wait_for(lambda: lines("READY=1 sent"), 2)
+            check(got is not None and said and "every shell process is in" in said[-1] and f"usable area {area[0]},{area[1]} {area[2]}x{area[3]}" in said[-1],
+                  f"{renderer}: READY=1 comes with the last one's zone, not at the bound, and its line names the room between them ({r[2:]}): at {got} s, {said} (T780 l, both)")
+            if pr is None:
+                open_window()
+            check(w is not None and w["y"] >= BAR and w["y"] + w["height"] <= SIZE[1] - DOCK,
+                  f"{renderer}: a window opened at READY lies between the two: {w and (w['y'], w['y'] + w['height'])}, room {(BAR, SIZE[1] - DOCK)} (T780 l, window)")
+        finally:
+            for s in (pr, sh):
+                if s:
+                    s.close()
+            both_l.close()
+
+    both_l = listen("l-both.sock")
+    case("ready-two-zones", [], two_zones, {"both": piece("l-both.sock", named)})
+
+    # (m) One of the two never holds its zone: READY at the bound, and the warning names that one.
+    def one_zone(ready, lines, ctl, cenv, t0, name):
+        sh = None
+        try:
+            sh = ShellProbe(both_l)
+            r = [sh(f"layer test.bar top 0 {BAR} 000000 anchor=tlr exclusive={BAR}"), sh(f"layer test.dock bottom 0 {DOCK} cc0000 anchor=blr")]
+            got = ready(BOUND + 1)
+            warned = wait_for(lambda: lines("WARN", "not waited for"), 2)
+            check(got is not None and got >= BOUND - 0.15 and warned and "no exclusive zone yet of `test.dock`)" in warned[0],
+                  f"{renderer}: with one of the two without a zone ({r}) READY=1 comes at the bound, and the warning names that surface: at {got} s, {warned} (T780 m)")
+        finally:
+            if sh:
+                sh.close()
+            both_l.close()
+
+    both_l = listen("m-both.sock")
+    case("ready-one-zone", [], one_zone, {"both": piece("m-both.sock", named)})
 
 
 def pieces(renderer, target, work):
@@ -24014,6 +24079,38 @@ def launcher(renderer, target, work):
         edges = [red(-100, -60), red(99, 59), red(-101, 0), red(100, 0), red(0, -61), red(0, 60)]
         check(edges == [True, True, False, False, False, False], f"{renderer}: it stands in the middle of the display, whatever edge and margin it asks for and whatever the bar keeps: {edges} (T972)")
 
+        # Its own button for the panel: a word on the feed, which a press on the piece gives once (T780).
+        chord()
+        word = lambda: desk("feed-write " + b'{"launcher":"open"}\n'.hex())
+        click = lambda at: ask(ctl, {"cmd": "test_click", "x": at[0], "y": at[1]})
+        comes = lambda: bool(wait_for(lambda: now()["open"], 0.4))
+        on_bar, n = (10, 10), now()["openings"]
+        word()
+        check(not comes() and now()["openings"] == n, f"{renderer}: the word with no press opens nothing: {now()} (T780 word, none)")
+        click(on_window)
+        word()
+        check(not comes() and now()["openings"] == n, f"{renderer}: nor does it for a press on a window: {now()} (T780 word, window)")
+        click(on_bar)
+        word()
+        came_up, m = comes(), count(desk)
+        key(KEY_A)
+        check(came_up and shows(RED) and count(desk) == m + 1 and o("kfocus") == "kfocus none",
+              f"{renderer}: for a press on the piece's bar it opens the panel, which has the keyboard: {now()}, {o('kfocus')} (T780 word, bar)")
+        m = count(desk, "pointer")
+        click(on_bar)
+        check(not now()["open"] and count(desk, "pointer") == m, f"{renderer}: open, a press on that bar closes it and is not the piece's: {now()} (T780 word, again)")
+        word()
+        check(not comes(), f"{renderer}: so the word after it opens nothing: {now()} (T780 word, closed)")
+        click(on_bar)
+        word()
+        came_up = comes()
+        desk(f"layer-keyboard {PANEL} none")
+        desk(f"layer-keyboard {PANEL} exclusive")
+        away = now()
+        word()
+        check(came_up and away["ready"] and not away["open"] and not comes(), f"{renderer}: one press opens it once: {away}, then {now()} (T780 word, once)")
+        chord()
+
         # It ends by itself with the panel open.
         desk("exit 1 gone with its panel open")
         check(wait_for(lambda: o("kfocus") == "kfocus main", 3) and not now()["open"], f"{renderer}: a panel whose process ends gives the keyboard back: {o('kfocus')} (T972)")
@@ -25373,6 +25470,13 @@ def opening(renderer, target, work):
         desk("popup-destroy")
         check(r == ("ok done 1", "kfocus none") and state() == ([], []), f"{renderer}: a menu for the press before does not get the keyboard meanwhile: {r}, {state()} (T455)")
         goes_back("and still no window comes", ib, LIFE + 0.5)
+        click(on_bar)
+        token(desk)
+        click(on_bar)
+        r = desk(f"popup-of bar {on_bar[0] - 10} 100 80 22aa22 grab last"), desk("kfocus")
+        desk("popup-destroy")
+        check(r == ("ok done 0", "kfocus popup") and state() == ([ib], [ib]),
+              f"{renderer}: a press on the bar meanwhile ends it, and opens the bar's menu: {r}, then {state()} (T780)")
 
         # The window that had it goes.
         click(on_bar)
@@ -25552,7 +25656,9 @@ def opening_edges(renderer, target, work):
             ("kfocus other", ("ok done 0", "kfocus popup"), "kfocus none", nobody))
         r = desk("popup-of tool 20 100 60 22aa22 grab last"), desk("kfocus")
         desk("popup-destroy")
-        is_("a second menu there, which has the keyboard and goes", (r, desk("kfocus"), state()), (("ok done 0", "kfocus popup"), "kfocus none", nobody))
+        # (T2389. A new press ends the wait for the app, so a menu asked for without one can only be for the
+        # old press, the one that started the app.)
+        is_("a second menu there for the same press is told to go, and nobody has the keyboard still", (r, desk("kfocus"), state()), (("ok done 1", "kfocus none"), "kfocus none", nobody))
         key(ESC)
         goes_back("who had it before that second menu", ib)
         desk("layer-destroy tool")
@@ -26042,16 +26148,24 @@ class Accounts:
     the list, and a change of them is said. `tries` has each sign-in: whose, with
     what, and how it ended (`GONE`: given up, so taken back). `starts` and `brings`
     are the seconds of its two later steps; once the session is brought forward the
-    try goes on, whoever has gone. `repeats`: a step that it says again and again."""
+    try goes on, whoever has gone. `repeats`: a step that it says again and again.
+
+    With `knows` it has the words of a change between people too
+    (docs/proposals/between-people-line.md), of that version, and says so; with `others`
+    that it can bring another person forward. `words` has what the compositor said of
+    them, each with its connection; `say` says one, on the connection that said `people`
+    last. `greets` is said right after each `people`."""
 
     ARRIVE, TURN = 10, 10  # check.rs, turns.rs
     READY = b'{"answer":"ready"}\n'
+    WORDS = ("people", "change", "drawn", "will_open", "locked", "setting_up", "shown", "no")
     GONE = "given up"
 
     def __init__(self, path, right, people=None):
         self.path, self.right, self.people = path, right, people
         self.last, self.tries, self.starts, self.brings, self.repeats = None, [], 0.0, 0.0, None
         self.most, self.longest = (1, 64) if people is None else (4, 256)
+        self.knows, self.others, self.words, self.speaker, self.greets = 0, False, [], None, None
         self.admits, self.takes, self.says, self.first = True, 0.0, "its answer", self.READY
         self.ready, self.turn = threading.Event(), threading.Lock()
         self.ready.set()
@@ -26095,6 +26209,8 @@ class Accounts:
                 if self.has_gone(s):
                     raise ConnectionError
             first, self.first = self.first, self.READY
+            if self.knows and first == self.READY:
+                first = json.dumps({"answer": "ready", "people": self.knows, **({"others": True} if self.others else {})}).encode() + b"\n"
             s.sendall(first)
             while self.request(s):
                 pass
@@ -26127,6 +26243,13 @@ class Accounts:
             asks = json.loads(line)
             if self.people is not None and asks["op"] == "list":
                 return self.lists(s)
+            if self.knows and asks["op"] in self.WORDS:
+                self.words.append((s, asks))
+                if asks["op"] == "people":
+                    self.speaker = s
+                    if self.greets:
+                        self.say(**self.greets)
+                return True
             n = asks["length"] if asks["op"] == ("check" if self.people is None else "signin") else 0
         except (ValueError, KeyError, TypeError):
             n = 0
@@ -26158,6 +26281,10 @@ class Accounts:
             return bool(s.recv(1))
         s.sendall(says)
         return bool(says)
+
+    def say(self, **word):
+        """As it says each line: whole, in one write."""
+        self.speaker.sendall(json.dumps(word).encode() + b"\n")
 
     def lists(self, s):
         said = None
@@ -28091,6 +28218,16 @@ def lock_sleep(renderer, target, work):
         ok, took = stage_is(ctl, "opening", 3), time.monotonic() - t0
         say(early == "locked" and ok and 0.85 <= took <= 1.6 and "no line for the next sleep" in logged(),
             f"with the line refused it opens all the same after {took:.2f} s, and says so: {early}")
+        # An order that comes while it waits takes the right password back.
+        bus.sleeps(True)
+        let_go()
+        bus.sleeps(False)
+        time.sleep(0.2)
+        ask(ctl, {"cmd": "unlock"})
+        early = lock_state(ctl)["stage"]
+        ask(ctl, {"cmd": "lock"})
+        time.sleep(1.5)
+        say(early == "locked" and lock_state(ctl)["stage"] == "locked", f"the order to lock, while it waits: it stays locked: {early}, {lock_state(ctl)['stage']}")
         n = len(bus.sleep_lines)
         bus.refuses_sleep = False
         say(wait_for(lambda: len(bus.sleep_lines) > n, 8), "and goes on asking for a line")
@@ -33005,7 +33142,7 @@ STEP_SECONDS = {
     "launcher": (17, 17), "menu_drag": (17, 17), "nobody_there": (17, 17), "behind": (17, 16),
     "corner_grips": (16, 17), "keyboard_layout": (33, 0), "machine_sleeps": (32, 0), "toolkits": (16, 16),
     "windows_return": (15, 16), "scale_after": (14, 16), "screens_pace": (15, 15), "system_keys": (15, 15),
-    "session_ready": (14, 15), "lock_cover": (13, 13), "desktop_corners": (18, 18), "lock_input": (24, 0),
+    "session_ready": (17, 17), "lock_cover": (13, 13), "desktop_corners": (18, 18), "lock_input": (24, 0),
     "scale_cost": (13, 11), "shapes": (12, 12), "corners_any": (10, 13), "painter_front": (11, 12),
     "pieces_review": (11, 12), "desktops": (11, 11), "first_click": (11, 11), "held_menu": (11, 11),
     "lesser": (11, 11), "shell": (11, 11), "speed": (11, 11), "held_pictures": (10, 10), "late_pass": (10, 10),

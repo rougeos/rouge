@@ -242,7 +242,7 @@ impl Comp {
             tell_size(&l, self.switcher_row_size(), answers);
         }
         if let Some(i) = self.switcher_row_piece() {
-            crate::shell::layer_committed(self, i, first, has, None);
+            crate::shell::layer_committed(self, i, l.namespace(), first, has, None);
         }
         self.switcher_row_call();
         true

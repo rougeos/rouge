@@ -418,8 +418,10 @@ pub trait Backend: Sync {
     /// window come forward with the keyboard (desktop/compositor/docs/activation.md). The token comes
     /// through what [`crate::apps::PressAsk`] returns, and none where there is no press or no such
     /// thing. `app`: the one that the caller names, if it names one; a window asks once the app is
-    /// found, and names that one. On the JavaScript thread.
-    fn press_token(&self, _app: Option<&str>) -> crate::apps::PressAsk {
+    /// found, and names that one. `is_sure`: that app comes forward for it; where it may not, a piece
+    /// of the shell too asks once it is known to, as its token takes the keyboard from the window in
+    /// front. On the JavaScript thread.
+    fn press_token(&self, _app: Option<&str>, _is_sure: bool) -> crate::apps::PressAsk {
         Box::new(|_| std::sync::mpsc::channel().1)
     }
 
