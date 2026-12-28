@@ -9,7 +9,7 @@ import socket
 import threading
 import time
 
-SECONDS = (5, 0)  # pixman and gles
+SECONDS = (1, 0)  # pixman and gles
 
 
 def step(hc, renderer, target, work):
