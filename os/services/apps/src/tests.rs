@@ -2306,7 +2306,7 @@ fn what_is_open_is_read_from_the_notes_of_each_start() {
     // What is beside a start's folder, and what has no number, is not one.
     std::fs::create_dir_all(folder.join("1-private")).unwrap();
     std::fs::write(folder.join("4"), "").unwrap();
-    let one = Running { id: "org.example.Open".into(), branch: "stable".into(), commit: "c1".into() };
+    let one = Running { id: "org.example.Open".into(), branch: "stable".into(), commit: "c1".into(), took: vec![] };
     assert_eq!(open::of(&folder), Ok(vec![one]));
     // A file in its place: it is there, and no folder to list.
     let broken = fresh("runtime");
@@ -2370,7 +2370,7 @@ fn a_start_that_cannot_be_understood_is_not_left_out() {
     }
     // A runtime alone is no app, and a build may not say which it is.
     assert_eq!(of("info", Some("[Runtime]\nname=org.example.Platform\n[Instance]\nbranch=1\n")), Ok(vec![]));
-    let unsaid = Running { id: "org.example.Open".into(), branch: "stable".into(), commit: String::new() };
+    let unsaid = Running { id: "org.example.Open".into(), branch: "stable".into(), commit: String::new(), took: vec![] };
     assert_eq!(of("info", Some("[Application]\nname=org.example.Open\n[Instance]\nbranch=stable\n")), Ok(vec![unsaid]));
 }
 
@@ -2589,7 +2589,7 @@ fn a_new_watcher_alone_gets_a_fresh_look() {
 
 #[test]
 fn the_mark_is_of_what_is_open() {
-    let open = |id: &str, commit: &str| Running { id: id.into(), branch: "stable".into(), commit: commit.into() };
+    let open = |id: &str, commit: &str| Running { id: id.into(), branch: "stable".into(), commit: commit.into(), took: vec![] };
     let mark = |all: &[Running]| open::mark(all);
     let (a, b) = (open("org.example.A", "1"), open("org.example.B", "1"));
     assert_eq!(mark(&[a.clone(), b.clone()]), mark(&[b.clone(), a.clone()]));
@@ -3126,3 +3126,108 @@ fn a_source_changed_while_it_is_fetched_is_noted_nowhere() {
     assert_ne!(mark, from);
 }
 
+
+// An extension that two apps of the framework share, as the web engine is
+// (T1662): it must not fail, and the two words and the mark of what is open
+// follow it as they follow a new build of an app. What is open is read in the
+// session's folder: a process of its own.
+#[test]
+fn two_apps_share_an_engine() {
+    const INSIDE: &str = "ROUGE_APPS_TEST_ENGINE";
+    if std::env::var_os(INSIDE).is_none() {
+        in_session(&fresh("runtime"), INSIDE, "1", "two_apps_share_an_engine");
+        return;
+    }
+    const ENGINE: &str = "org.example.Engine";
+    let (one, two) = ("org.example.One", "org.example.Two");
+    let source = copied();
+    let repo = source.join("repo");
+    let engine = format!("mkdir -p {ENGINE}/files; printf '[Runtime]\\nname={ENGINE}\\n\\n[ExtensionOf]\\nref=app/{one}/%s/stable\\n' \"$ARCH\" > {ENGINE}/metadata; head -c 5000 /dev/urandom > {ENGINE}/files/engine; flatpak build-export --runtime --files=files repo {ENGINE} 1\n");
+    let app = |id: &str, version: u32| {
+        let more = format!("\\n[Extension {ENGINE}]\\ndirectory=engine\\nversion=1\\nno-autodownload=false\\nautodelete=false\\n\\n[Rouge Framework]\\nneeds=1.0\\n");
+        format!("app {id} org.example.Platform {version}; mkdir -p {id}/files/engine; printf '{more}' >> {id}/metadata; flatpak build-export repo {id} stable\n")
+    };
+    publish(&repo, &(engine.clone() + &app(one, 1) + &app(two, 1)));
+    let apps = account(&format!("{}/ok", serve(repo.clone())));
+    let parts = pull(&apps, &asked(&apps, one)).unwrap();
+    let is_vital = |parts: &[Part]| parts.iter().find(|p| p.piece.contains(&format!("/{ENGINE}/"))).map(|p| p.is_vital);
+    assert_eq!(is_vital(&parts), Some(true), "{parts:?}");
+    halves::place(&apps, &fresh("home"), &parts).unwrap();
+    change(&apps, &asked(&apps, two));
+
+    let commit = |id: &str| apps.in_account().unwrap().into_iter().find(|i| i.piece.id == id).unwrap().commit;
+    // What Flatpak writes of one start: the app's own metadata, and what it took.
+    let session = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").unwrap());
+    let start = |number: u32, id: &str| {
+        let folder = session.join(format!(".flatpak/{number}"));
+        std::fs::create_dir_all(&folder).unwrap();
+        let info = format!("[Application]\nname={id}\n\n[Extension {ENGINE}]\ndirectory=engine\nversion=1\n\n[Instance]\nbranch=stable\napp-commit={}\napp-extensions={ENGINE}={}\n", commit(id), commit(ENGINE));
+        std::fs::write(folder.join("info"), info).unwrap();
+        std::fs::write(folder.join("pid"), std::process::id().to_string()).unwrap();
+    };
+    let close = |number: u32| std::fs::remove_dir_all(session.join(format!(".flatpak/{number}"))).unwrap();
+    // The mark, and of each of the two: `update`, `restart`.
+    let seen = || {
+        let list = apps.list().unwrap();
+        let of = |id: &str| list.apps.iter().find(|a| a.id == id).map(|a| (a.update.clone(), a.restart.clone())).unwrap();
+        (list.open_mark.unwrap(), of(one), of(two))
+    };
+    let is = |update: bool, restart: bool| (Ok(update), Ok(restart));
+
+    start(1, one);
+    let (old_open, a, b) = seen();
+    assert_eq!((a, b), (is(false, false), is(false, false)));
+
+    // A repair of the engine alone, at the source and then in place.
+    publish(&repo, &engine);
+    assert_eq!(apps.ask_all(&|| {}), Ok((vec![], vec![ENGINE.into()])));
+    let (mark, a, b) = seen();
+    assert_eq!((a, b), (is(true, false), is(true, false)), "both apps have something to fetch");
+    assert_eq!(mark, old_open);
+    let parts = pull(&apps, &Ask::Shared).unwrap();
+    assert_eq!(is_vital(&parts), Some(true), "{parts:?}");
+    assert_eq!(halves::place(&apps, &fresh("home"), &parts), Ok(Word::Placed { changed: true, restart: true }), "an app is open with the engine from before");
+    let (mark, a, b) = seen();
+    assert_eq!((a, b), (is(false, true), is(false, false)));
+    assert_eq!(mark, old_open, "nothing opened or closed, as after a new build of an app");
+
+    // The last one with the old engine closes, and opens again: the same build
+    // of the same app, and still another mark.
+    close(1);
+    let (closed, a, b) = seen();
+    assert_ne!(closed, old_open);
+    assert_eq!((a, b), (is(false, false), is(false, false)));
+    start(2, one);
+    let (new_open, a, _) = seen();
+    assert_ne!(new_open, old_open, "a reader that kept the old start's mark sees that it went");
+    assert_eq!(a, is(false, false));
+
+    // The other app that shares it: open before a repair, and another one
+    // opened after it.
+    publish(&repo, &engine);
+    apps.ask_all(&|| {}).unwrap();
+    // Software's button: the update of one app brings the engine, also when
+    // its own build is the newest, and neither has anything left to fetch.
+    let (_, a, b) = seen();
+    assert_eq!((a.0, b.0), (Ok(true), Ok(true)));
+    let before = commit(ENGINE);
+    change_and_restart(&apps, &Ask::Update { id: one.into(), installations: None });
+    assert_ne!(commit(ENGINE), before);
+    let (_, a, b) = seen();
+    assert_eq!((a.0, b.0), (Ok(false), Ok(false)));
+    start(3, two);
+    let (both, a, b) = seen();
+    assert_ne!(both, new_open);
+    assert_eq!((a, b), (is(false, true), is(false, false)));
+    close(2);
+    let (only_new, a, b) = seen();
+    assert_ne!(only_new, both);
+    assert_eq!((a, b), (is(false, false), is(false, false)));
+}
+
+/// Both halves, of a change that leaves an open app behind.
+#[track_caller]
+fn change_and_restart(apps: &Apps, ask: &Ask) {
+    let parts = pull(apps, ask).unwrap();
+    assert_eq!(halves::place(apps, &fresh("home"), &parts), Ok(Word::Placed { changed: true, restart: true }));
+}

@@ -149,6 +149,7 @@ jobs:
       products-x86_64: ${{ steps.plan.outputs.products-x86_64 }}
       updates: ${{ steps.plan.outputs.updates }}
       accounts: ${{ steps.plan.outputs.accounts }}
+      web-engine: ${{ steps.plan.outputs.web-engine }}
       version: ${{ steps.version.outputs.version }}
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -173,6 +174,23 @@ jobs:
         v=$(python3 -I os/files/update/rouge_version.py of "$GITHUB_SHA")
         echo "version=$v" >> "$GITHUB_OUTPUT"
         echo "version: $v (commit $GITHUB_SHA; its history fetched in $ms ms)" | tee -a "$GITHUB_STEP_SUMMARY"
+    # What this push changes: on main against what main was, on a branch
+    # against where it left main. The web engine's job runs only when that
+    # touches its files (os/tools/ci-plan); with no list it runs.
+    - name: The files this push changes
+      env:
+        BEFORE: ${{ github.event.before }}
+      run: |
+        base=$BEFORE
+        if [ "$GITHUB_REF" != refs/heads/main ]; then
+          git fetch -q --filter=tree:0 origin main && base=$(git merge-base FETCH_HEAD "$GITHUB_SHA") || base=
+        fi
+        if [ -n "$base" ] && git diff --name-only --no-renames "$base" "$GITHUB_SHA" > "$RUNNER_TEMP/changed"; then
+          echo "CHANGED_FILES=$RUNNER_TEMP/changed" >> "$GITHUB_ENV"
+          wc -l < "$RUNNER_TEMP/changed"
+        else
+          echo "::warning::the changed files are not known"
+        fi
     - name: The plan
       id: plan
       env:
@@ -2260,6 +2278,15 @@ jobs:
       # This run builds rouge-nvidia with our kernel: its tests are required.
       nvidia-image: ${{ (inputs.kernel || 'rouge') == 'rouge' }}
       only: ${{ needs.plan.outputs.integrity-only }}
+
+  # The web engine's extension, in a job of its own (T1662).
+  web-engine:
+    needs: [image-x86_64, plan]
+    if: github.event_name != 'workflow_dispatch' && needs.plan.outputs.web-engine == 'true'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/web-engine.yml
 
   # What an update downloads, and lab/update.sh against images that do not
   # boot (spec 29).
