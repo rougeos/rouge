@@ -875,8 +875,8 @@ except (ValueError, KeyError, TypeError):
               "number, not by trying every number; neither connection is listed to it and no signal reaches it, also "
               "when it is started asking for the whole bus. With a ceiling of the test's own, which opens the boundary, "
               "the same calls are answered, so the refusals are the boundary's. No app takes the name under which menus "
-              "are registered, one whose id that name begins with included; an app registers with the desktop that "
-              "holds it and cannot take its place")
+              "are registered, one whose id that name begins with included; an app that asks to own it registers "
+              "with the desktop that holds it and cannot take its place")
     ev36, checks36 = [], {}
     title24 = "An app gets from the sound server what it needs to play and to record"
     crit24 = ("From inside a Flatpak app with the sound permission alone (org.rouge.Test.Sound): the server answers; "

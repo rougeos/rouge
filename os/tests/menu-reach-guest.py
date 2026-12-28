@@ -146,7 +146,9 @@ def desktops_way():
         bus("call", d, *MENU, *call)[0] == 0
         for d in (A, second) for call in (("GetLayout", "iias", "0", "-1", "0"), ("Event", "isvu", "0", "clicked", "i", "0", "0")))
     said = own("busctl", "--user", "--timeout=5", "wait", *MENU, "LayoutUpdated")[1]
-    checks["the desktop hears the menu's changes"] = "UINT32 7" in said
+    seen["heard"] = said
+    # busctl prints a signal's signature and its values: the number 7 and the parent 0 that SERVE sends.
+    checks["the desktop hears the menu's changes"] = "ui 7 0" in said.splitlines()
     creds = bus("call", *BUS, "GetConnectionCredentials", "s", second)[1]
     seen["credentials"] = creds
     checks["the bus gives the desktop a handle of the peer's process"] = '"ProcessFD" h ' in creds
@@ -170,10 +172,12 @@ def registrar():
         and owner(REGISTRAR) is None)
     run(UNIT + ["--unit=g36-registrar", "--", "dbus-test-tool", "echo", "--session", f"--name={REGISTRAR}"])
     desktop = until(lambda: owner(REGISTRAR), 10)
+    # It asks to own the name: the ceiling leaves it the permission to talk, which registering needs.
     got = seen["registers"] = flatpak(B, r'busctl --user --timeout=5 call "$1" /com/canonical/AppMenu/Registrar '
                                       r'com.canonical.AppMenu.Registrar RegisterWindow uo 1 /menu && echo registered; '
                                       r'busctl --user --timeout=5 call org.freedesktop.DBus /org/freedesktop/DBus '
-                                      r'org.freedesktop.DBus RequestName su "$1" 6 2>&1', REGISTRAR)
+                                      r'org.freedesktop.DBus RequestName su "$1" 6 2>&1', REGISTRAR,
+                                      options=(f"--own-name={REGISTRAR}",))
     checks["an app registers with the desktop and cannot take its place"] = (
         desktop is not None and "registered" in got and not any(line.startswith("u ") for line in got)
         and owner(REGISTRAR) == desktop)
