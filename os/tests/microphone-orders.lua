@@ -178,6 +178,7 @@ local function world (answers)
   function w.said (from) return table.concat (w.told, ", ", from or 1) end
 
   w.reply ()
+  w.pass (0)
   say ("graph installed")
   w.stand_in, w.silence = w.node (1, "Audio/Source/Virtual", nil, { ["node.name"] = "rouge-microphone-stand-in" }), w.node (2, "Audio/Source/Virtual", nil, { ["node.name"] = "rouge-microphone-silence" })
   w.mic, w.speaker = w.node (MIC, "Audio/Source"), w.node (SPEAKER, "Audio/Sink")
@@ -260,6 +261,20 @@ case ("with a no the sound ends first, and then each program's list is made agai
   is ("and then it is chosen again", w.is_due, true)
 end)
 
+case ("a recording that begins between a yes and its app's list waits for the list", function ()
+  local w = world { ["a.b.C"] = "unanswered" }
+  w.connect (w.client (APP, "a.b.C"))
+  w.client (OUTSIDE)
+  w.is_due = false
+  w.change ("a.b.C", "yes")
+  local si, other = w.item (w.node (31, IN, APP)), w.item (w.node (32, IN, OUTSIDE))
+  is ("before the list it goes to", w.choose (si, w.items_of.mic), "later")
+  is ("a program outside a sandbox goes to", w.choose (other, w.items_of.mic), "node-" .. MIC)
+  w.pass (0)
+  is ("where recordings go is chosen again", w.is_due, true)
+  is ("after the list it goes to", w.choose (si, w.items_of.mic), "node-" .. MIC)
+end)
+
 case ("a program outside a sandbox whose client comes last keeps its recording, and is told", function ()
   local w = world {}
   w.node (31, IN, OUTSIDE)
@@ -331,6 +346,7 @@ case ("one that waits is not told so any more once it has a yes, also where it g
   w.choose (si, w.items_of.mic)
   is ("told", w.said (), "waiting a.b.C")
   w.change ("a.b.C", "yes")
+  w.pass (0)
   w.choose (si, w.items_of.mic)
   is ("then", w.said (2), "ended a.b.C")
 end)
@@ -364,6 +380,7 @@ case ("where a recording goes that asks for what is played, or for a microphone 
   is ("the usual one, no answer", w.choose (si, w.items_of.speaker), "rouge-microphone-stand-in")
   is ("told", w.said (), "waiting a.b.C")
   w.change ("a.b.C", "yes")
+  w.pass (0)
   is ("the usual one, a yes", w.choose (si, w.items_of.speaker), "rouge-microphone-silence")
 end)
 

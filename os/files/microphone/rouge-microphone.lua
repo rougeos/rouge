@@ -523,12 +523,12 @@ SimpleEventHook {
       return
     end
     local node = si:get_associated_proxy ("node")
-    if not is_known (node) then
-      -- It is looked at again when that is known.
+    local app = owner_of (node)
+    if not is_known (node) or app and is_behind then
+      -- It is looked at again once that is known, and its app sees what it may.
       event:stop_processing ()
       return
     end
-    local app = owner_of (node)
     local is_wrong = target ~= nil and is_silent (target:get_associated_proxy ("node"))
     if app == nil then
       if is_wrong then
