@@ -208,7 +208,7 @@
 //!   layer-draw NAME W H RRGGBB                   a new picture, and that size asked for with it; a frame callback
 //!   layer-level NAME LAYER                       moved to another layer, committed
 //!   layer-unmap NAME                             its picture taken away: "configured" if that is answered with one, "none"
-//!   layer-map NAME W H RRGGBB                    shown again, as a new one: "configured W H", or "none" in 2 s
+//!   layer-map NAME W H RRGGBB [argb]             shown again, as a new one: "configured W H", or "none" in 2 s
 //!   popup-ask NAME [under]                       a popup of it asked for: "done N configured B", and destroyed
 //!                                                (under: and one of that popup)
 //!   layer-input NAME X Y W H                     its input region, committed
@@ -3773,11 +3773,7 @@ fn main() {
                         ls.set_exclusive_zone(zone.unwrap_or(0));
                     }
                     let (bw, bh) = (if cw > 0 { cw } else { w } as i32, if ch > 0 { ch } else { h } as i32);
-                    let buf = if opts.contains(&"argb") {
-                        cx.buffer_of(bw, bh, &(rgb | 0xff000000).to_le_bytes().repeat((bw * bh) as usize))
-                    } else {
-                        cx.buffer(bw, bh, rgb)
-                    };
+                    let buf = cx.layer_buffer(bw, bh, rgb, opts);
                     surface.attach(Some(&buf), 0, 0);
                     surface.damage_buffer(0, 0, bw, bh);
                     cx.state.layer_commit_at = Some(Instant::now());
@@ -3909,7 +3905,7 @@ fn main() {
                 if cx.state.layer_size.is_some() { "configured" } else { "none" }.into()
             }
             // And shown again, as a new one: the size it is told.
-            ["layer-map", name, w, h, rgb] => {
+            ["layer-map", name, w, h, rgb, opts @ ..] => {
                 let (w, h, rgb): (i32, i32, u32) = (w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
                 let (s, l) = &layers[*name];
                 l.set_size(w as u32, h as u32);
@@ -3922,7 +3918,7 @@ fn main() {
                 }
                 let told = cx.state.layer_size;
                 if told.is_some() {
-                    let buf = cx.buffer(w, h, rgb);
+                    let buf = cx.layer_buffer(w, h, rgb, opts);
                     s.attach(Some(&buf), 0, 0);
                     s.damage_buffer(0, 0, w, h);
                     s.commit();
@@ -4546,6 +4542,15 @@ impl Ctx {
         self.conn.flush().expect("flush");
         file.set_len(0).expect("cut");
         buf
+    }
+
+    /// A layer surface's picture: of one color, with an alpha channel (all opaque) for `argb`.
+    fn layer_buffer(&self, w: i32, h: i32, rgb: u32, opts: &[&str]) -> WlBuffer {
+        if opts.contains(&"argb") {
+            self.buffer_of(w, h, &(rgb | 0xff00_0000).to_le_bytes().repeat((w * h) as usize))
+        } else {
+            self.buffer(w, h, rgb)
+        }
     }
 
     fn buffer(&self, w: i32, h: i32, rgb: u32) -> WlBuffer {
