@@ -78,7 +78,7 @@ JOBS = [
 WEB_PATHS = (
     ".github/workflows/web-engine.yml", "os/elements/delivery/", "os/files/delivery/", "os/files/web-engine/",
     "os/include/delivery.yml", "os/services/apps/", "os/elements/services/apps/", "os/tools/app-publish",
-    "os/tools/app-catalogue", "os/tests/app-delivery-guest.py", "os/elements/kit/node-host.bst",
+    "os/tools/app-catalogue", "os/tests/app-delivery-guest.py", "os/tests/web-delivery-guest.py", "os/elements/kit/node-host.bst",
 )
 WORDS = ("image", "aarch64", "lint", "integrity", "updates", "accounts", "web-engine", "all")
 # What [dev] needs (base.yml: dev-x86_64 waits for lint-x86_64, dev-aarch64
@@ -217,6 +217,8 @@ def plan_words(ref, event, message, variant="none", variant_only=False):
         tests = expand_integrity(only)
         p["integrity_only"] = ",".join(tests)
         g = integrity_groups()
+        if any(g.half_of(g.group_of(t)) == "web" for t in tests):
+            jobs["web-engine"] = (True, "named: [integrity:...], a test of the web engine's job")
         for n, half in (("integrity", "test"), ("integrity-product", "product")):
             mine = [t for t in tests if g.half_of(g.group_of(t)) == half]
             if mine:
@@ -415,6 +417,9 @@ def self_test():
     expect("[web-engine] runs it whatever changed", B, "push", "x [web-engine]", runs(web_engine=True), changed=[])
     expect("[integrity] does not", B, "push", "x [integrity]",
            runs(integrity=True, integrity_product=True, products_x86_64=True), changed=["os/services/apps/a"])
+
+    expect("[integrity:DL6] runs the web engine's job", B, "push", "x [integrity:DL6]", runs(web_engine=True), only="DL6",
+           changed=[])
 
     o = outputs(plan(B, "push", "x [updates]"))
     ok = (o["updates"] == "true" and o["integrity"] == "false" and o["selective"] == "true" and o["integrity-only"] == ""

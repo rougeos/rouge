@@ -58,7 +58,11 @@ config:
     set -eu
     for ld in /lib64/ld-linux-x86-64.so.2 /lib/ld-linux-aarch64.so.1; do [ -e "$ld" ] && break; done
     e=/delivery/web-engine/files
-    take() { [ -e "%{install-root}/platform$1" ] || install -Dm755 "$(readlink -f "$1")" "%{install-root}/platform$1"; }
+    # At the path below /usr, whichever of its names the loader said.
+    take() {
+      to="%{install-root}/platform$(readlink -f "$(dirname "$1")")/$(basename "$1")"
+      [ -e "$to" ] || install -Dm755 "$(readlink -f "$1")" "$to"
+    }
     for b in "$e/kit-web-engine" "$e/libcef.so"; do
       "$ld" --list "$b" > linked
       while read -r n _ at _; do

@@ -24,6 +24,15 @@ defaults:
     shell: bash
 
 jobs:
+  # DL6, on the images of this run (integrity.yml; the group "webengine").
+  tests:
+    needs: repo
+    uses: ./.github/workflows/integrity.yml
+    with:
+      run-id: ${{ github.run_id }}
+      kernel: rouge
+      half: web
+
   repo:
     name: repository (x86_64)
     runs-on: ubuntu-24.04

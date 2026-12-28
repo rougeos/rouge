@@ -2,7 +2,7 @@
 # web view. Applied to the pinned commit by delivery/web-test-app.bst until
 # that commit carries the change; then this file and the step go.
 diff --git a/kit/packages/cli/node/package.mjs b/kit/packages/cli/node/package.mjs
-index 7627b13ba..1a9279986 100644
+index 7627b13ba..6c94c8137 100644
 --- a/kit/packages/cli/node/package.mjs
 +++ b/kit/packages/cli/node/package.mjs
 @@ -57,6 +57,15 @@ const FRAMEWORK = {
@@ -51,10 +51,10 @@ index 7627b13ba..1a9279986 100644
    if (trialId === undefined) return app;
    const problem = appIdProblem(trialId);
    if (problem) throw new Error(`--id ${trialId}: ${problem}`);
-@@ -149,6 +166,22 @@ export function licensesOf(inputs) {
+@@ -147,6 +164,22 @@ export function licensesOf(inputs) {
+   return out;
+ }
  
- // The last group is ours: Flatpak carries it and gives it no meaning. The base system's apps service
- // reads it before a download, against the framework that will be there (docs/interface-number.md).
 +/** The extensions an app names, each with where it is mounted: the framework, and the web engine
 + *  for an app with a web view. */
 +function extensions(app, framework) {
@@ -71,9 +71,9 @@ index 7627b13ba..1a9279986 100644
 +autodelete=false
 +`;
 +
+ // The last group is ours: Flatpak carries it and gives it no meaning. The base system's apps service
+ // reads it before a download, against the framework that will be there (docs/interface-number.md).
  const metadata = (app, framework, arch, needs) => `[Application]
- name=${app.id}
- runtime=org.freedesktop.Platform/${arch}/${framework.platform}
 @@ -159,13 +192,7 @@ command=start
  sockets=wayland;
  devices=dri;
