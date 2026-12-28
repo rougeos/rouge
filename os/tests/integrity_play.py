@@ -3500,6 +3500,22 @@ def t_play():
         checks34["flatpak info finds it in the image's installation"] = (
             rc_n == 0 and re.search(r"Installation:.*rouge", o_n) is not None)
         checks34["flatpak info says what it may do"] = rc_p == 0 and "[Context]" in o_p and "wayland" in o_p
+        # Word for word what the save dialog asks (desktop/portal/src/dialogs/entry.rs, T2410),
+        # the architecture and branch from the entry's line. The sample's rights open no folder
+        # of the person's, so Home and a folder in it are both hidden to it.
+        _, o_e = v.run(f"grep -m1 ^Exec= {core}/exports/share/applications/{sample}.desktop | cut -c1-300")
+        words = o_e.split()
+        arch = [w for w in words if w.startswith("--arch=")][:1]
+        branch = [w.removeprefix("--branch=") for w in words if w.startswith("--branch=")][:1]
+        rc_d, o_d = rcrun(f"{mgr} mkdir -p /home/{u}/user/Ordinary", timeout=60, lines=3)
+        asked = []
+        for folder in (f"/home/{u}/user", f"/home/{u}/user/Ordinary"):
+            question = " ".join(["flatpak info", f"--file-access={folder}", *arch, "--", sample, *branch])
+            rc_q, o_q = rcrun(f"{mgr} {question}", timeout=60, lines=3)
+            asked.append((question, rc_q, o_q))
+        checks34["flatpak info says, as the save dialog asks it, that the person's folders are hidden from it"] = (
+            rc_d == 0 and bool(arch) and bool(branch)
+            and all(rc == 0 and re.search(r"^hidden\r?$", o, re.M) is not None for _, rc, o in asked))
         rc_u, o_u = rcrun(f"{mgr} flatpak uninstall --installation=rouge -y --noninteractive {sample}", timeout=90)
         checks34["a person cannot remove it"] = rc_u != 0 and v.run(f"test -d {core}/app/{sample}/current/active/files")[0] == 0
         _, o_i = v.run(f"stat -c '%i %h' /usr/lib/*-linux-gnu/libc.so.6 {core}/runtime/org.freedesktop.Platform/*/26.08/active/files/lib/*-linux-gnu/libc.so.6")
@@ -3523,7 +3539,9 @@ def t_play():
                           timeout=90, lines=3)
         checks34["its first start built no font cache"] = rc_f == 0 and re.search(r"^0$", o_f, re.M) is not None
         rcrun(f"{mgr} flatpak kill {sample}", timeout=60, lines=3)
-        ev34.append(f"--- list (rc {rc_a})\n{o_a}\n--- info (rc {rc_n})\n{o_n}\n--- its permissions (rc {rc_p})\n{o_p}\n--- uninstall (rc {rc_u})\n{o_u}\n--- inodes\n{o_i}\n--- the installation\n{o_c}\n--- its ten largest files that are no links\n{o_big}\n"
+        ev34.append(f"--- list (rc {rc_a})\n{o_a}\n--- info (rc {rc_n})\n{o_n}\n--- its permissions (rc {rc_p})\n{o_p}\n"
+                    f"--- its entry's line: {o_e}\n" + "".join(f"--- {q} (rc {rc})\n{o}\n" for q, rc, o in asked) +
+                    f"--- uninstall (rc {rc_u})\n{o_u}\n--- inodes\n{o_i}\n--- the installation\n{o_c}\n--- its ten largest files that are no links\n{o_big}\n"
                     f"--- start (rc {rc_r}) {o_r}; windows: {json.dumps(ws)[:2000]}\n--- its caches (rc {rc_f})\n{o_f}\n"
                     f"--- took {round(time.time() - t34)} s")
 
