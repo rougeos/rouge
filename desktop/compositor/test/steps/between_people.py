@@ -54,6 +54,13 @@ class Line:
     def event(self, name):
         return lambda: self.hc.told_to(self.ctl, {"cmd": "test_lock", "event": name})
 
+    def front(self):
+        """Forward, until it has said that its first frame is there. (It says so once it has heard a number.)"""
+        n = len(self.a.words)
+        self.event("front")()
+        if self.hc.ask(self.ctl, {"cmd": "lock_state"})["between"]["change"] is not None:
+            self.hc.wait_for(lambda: "shown" in [w[0] for w in self.words(n)], 3, 0.01)
+
     def lock(self):
         return self.hc.lock_state(self.ctl)
 
@@ -72,7 +79,7 @@ def person(hc, renderer, target, rt, say):
     with hc.lock_with(renderer, target, rt, "wayland-between", right, env) as c:
         a = c.accounts
         l = Line(hc, c.ctl, a)
-        away, front, sleep = (l.event(e) for e in ("away", "front", "sleep"))
+        away, front, sleep = l.event("away"), l.front, l.event("sleep")
         shows = c.shows
         types = lambda text="ve": c.type(text)
         clear = lambda: hc.press(c.ctl, hc.ESCAPE)
@@ -229,7 +236,7 @@ def program(hc, renderer, target, rt, say):
     with hc.lock_draws(renderer, target, rt, "wayland-between-draws", right, env) as (c, born):
         d, a = born(), c.accounts
         l = Line(hc, c.ctl, a)
-        away, front = (l.event(e) for e in ("away", "front"))
+        away, front = l.event("away"), l.front
         until = lambda pred, within=3: bool(hc.wait_for(lambda: pred(d.answers()), within, 0.02))
         is_blue = lambda: hc.close(hc.pixel(c.look(), 40, 40), blue)
         assert until(lambda t: t.get("stage") == "open"), f"its first state: {d.told()}"
@@ -287,7 +294,7 @@ def request(hc, renderer, target, rt, say):
     with hc.lock_draws(renderer, target, rt, "wayland-between-asks", right, env) as (c, born):
         d, a = born(), c.accounts
         l = Line(hc, c.ctl, a)
-        away, front, sleep = (l.event(e) for e in ("away", "front", "sleep"))
+        away, front, sleep = l.event("away"), l.front, l.event("sleep")
         until = lambda pred, within=3: bool(hc.wait_for(lambda: pred(d.answers()), within, 0.02))
         users = lambda since: [asks.get("user") for _, asks in a.words[since:] if asks["op"] == "change"]
         assert until(lambda t: t.get("stage") == "open"), f"its first state: {d.told()}"
