@@ -16,11 +16,16 @@
 // as the text; on a gray fill (the fill look, the accent without the focus, any look in an inactive
 // window) it keeps its own tone (test/row-icon-ink.mjs holds them). A disabled row's icon is dimmed
 // with its text, whatever its tone.
+//
+// Or its icon is a drawing in colors (drawn-icons.ts: a folder), as in a table (T2386): it takes no ink,
+// and on a selection in the accent it is its pale one (drawnIconPicture.tsx).
 import type { Icon as IconData } from "@rouge-kit/icons";
-import { native, TemplateList, when } from "@rouge-kit/react";
+import { native, TemplateList, when, type DecodedImage } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { useLayoutEffect, useMemo, useRef, type FC } from "react";
 import { CutTextTooltip } from "./cutTextTooltip.tsx";
+import { isDrawnIcon, type DrawnIcon } from "./drawn-icons.ts";
+import { DrawnIconPicture } from "./drawnIconPicture.tsx";
 import type { FocusRingPlacement } from "./focus.ts";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { type ControlSize, DEFAULT_SIZE, labelStyle, useMetrics } from "./scale.ts";
@@ -29,6 +34,7 @@ import { useOnMaterial } from "./material-context.ts";
 import { ROW_INKS, rowInk, selectionFamily, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
 import type { SelectionMode } from "./selection.ts";
 import { useSidebarEnds } from "./sidebar-ends.ts";
+import { useDrawnIcons } from "./useDrawnIcons.ts";
 import { t, type Text } from "@rouge-kit/intl";
 
 //
@@ -39,7 +45,9 @@ export interface ListItem {
   readonly id: string;
   readonly title: Text;
   readonly subtitle?: Text;
-  readonly icon?: IconData;
+  /** A sign in one ink, or a drawing in colors (`drawnIcons.folder`), which takes no `iconTone` and has
+   *  no filled twin. */
+  readonly icon?: IconData | DrawnIcon;
   /** The icon is drawn as its filled twin, in the same place, size and ink as the outline; a glyph
    *  that has no filled twin keeps its outline. Default: the outline. */
   readonly isIconFilled?: boolean;
@@ -76,6 +84,9 @@ interface Rec {
   subtitle: string;
   hasSubtitle: boolean;
   glyph: IconData | null;
+  /** The icon, when it is a drawing; and its pale one, on a selection in the accent. */
+  drawing: DecodedImage | undefined;
+  drawingOnAccent: DecodedImage | undefined;
   hasIcon: boolean;
   isIconFilled: boolean;
   iconInk: IconInk;
@@ -101,6 +112,8 @@ interface Rec {
 const ROW_HEIGHTS: Record<ControlSize, number> = { small: 20, regular: 24, large: 28 };
 const TWO_LINE_HEIGHT = 40;
 const AVATAR_ROW_HEIGHT = 52;
+/** The box of a row's icon, in points: the Glyph's classes say the same. */
+const ICON_SIZE = 16;
 
 function iconInk({ iconTone = "primary", isDisabled }: ListItem, ink: RowInk): IconInk {
   if (isDisabled || iconTone === "primary") {
@@ -623,6 +636,7 @@ export const List: FC<ListProps> = props => {
   const look = useSelectionLook(ownLook, "list");
   const isOnMaterial = useOnMaterial();
   const family = selectionFamily(look, isFocused);
+  const drawnOf = useDrawnIcons(ICON_SIZE);
 
   const cache = useRef(new Map<string, { item: ListItem; sig: string; rec: Rec }>());
   const records = useMemo<Rec[]>(() => {
@@ -634,15 +648,19 @@ export const List: FC<ListProps> = props => {
       // The cursor's row draws the ring, unless its selection already shows the focus.
       const isCursor = s.state.cursor === it.id && !(isOn && selectionShowsFocus(look));
       const sig = `${sel}${band}${isCursor ? "c" : ""}`;
+      const drawn = it.icon && isDrawnIcon(it.icon) ? it.icon : undefined;
+      const drawing = drawn && drawnOf(drawn, false);
+      const drawingOnAccent = drawn && isOn && family === "a" ? drawnOf(drawn, true) : undefined;
       const old = cache.current.get(it.id);
-      if (old && old.item === it && old.sig === sig) {
+      if (old && old.item === it && old.sig === sig && old.rec.drawing === drawing && old.rec.drawingOnAccent === drawingOnAccent) {
         next.set(it.id, old);
         return old.rec;
       }
       const ink = isOn ? rowInk(family) : "none";
       // Rows are data the core draws: their text is made now (formatting in the core is a later stage).
       const made: Rec = {
-        key: it.id, title: String(it.title), name: it.badge && it.badgeLabel ? `${it.title}, ${it.badgeLabel}` : String(it.title), subtitle: String(it.subtitle ?? ""), hasSubtitle: !!it.subtitle, glyph: it.icon ?? null, hasIcon: !!it.icon,
+        key: it.id, title: String(it.title), name: it.badge && it.badgeLabel ? `${it.title}, ${it.badgeLabel}` : String(it.title), subtitle: String(it.subtitle ?? ""), hasSubtitle: !!it.subtitle, glyph: it.icon && !isDrawnIcon(it.icon) ? it.icon : null, hasIcon: !!it.icon,
+        drawing, drawingOnAccent,
         isIconFilled: !!it.isIconFilled, iconInk: iconInk(it, ink),
         accessory: it.accessory != null ? String(it.accessory) : "", hasAccessory: it.accessory != null && it.accessory !== "",
         avatar: it.avatar ?? "", hasAvatar: !!it.avatar, badge: it.badge ? String(it.badge) : "", hasBadge: !!it.badge,
@@ -656,7 +674,7 @@ export const List: FC<ListProps> = props => {
     });
     cache.current = next;
     return out;
-  }, [items, order, s.state.selected, s.state.cursor, family, look, isAlternating]);
+  }, [items, order, s.state.selected, s.state.cursor, family, look, isAlternating, drawnOf]);
 
   const ends = useSidebarEnds();
   const titleText = { size: m.text, lh: m.line };
@@ -730,7 +748,13 @@ export const List: FC<ListProps> = props => {
                           s.live.current(String(r.key), { shift: !!e?.shift, cmd: !!e?.cmd, alt: !!e?.alt })}
                       >
                         <Cursor role="none" $cur={r.isCursor} />
-                        {when(r.hasIcon, <IconCell role="none" $ink={r.iconInk.is(...ICON_INKS)}><Glyph glyph={r.glyph} filled={r.isIconFilled} stroke={1.75} /></IconCell>)}
+                        {when(r.hasIcon, (
+                          <IconCell role="none" $ink={r.iconInk.is(...ICON_INKS)}>
+                            {when(r.glyph, <Glyph glyph={r.glyph} filled={r.isIconFilled} stroke={1.75} />)}
+                            {when(r.drawing, <DrawnIconPicture picture={r.drawing} size={ICON_SIZE} windows={r.drawingOnAccent.not().map({ true: "all", false: "inactive" })} testID={`${testID}-${r.key}-drawing`} />)}
+                            {when(r.drawingOnAccent, <DrawnIconPicture picture={r.drawingOnAccent} size={ICON_SIZE} windows="active" testID={`${testID}-${r.key}-drawing-on-accent`} />)}
+                          </IconCell>
+                        ))}
                         {when(r.hasAvatar, (
                           <AvatarCell role="none">
                             <Disc role="none" $ink={r.ink.is(...ROW_INKS)}><Initials $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.avatar}</Initials></Disc>

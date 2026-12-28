@@ -57,6 +57,7 @@ mod motion;
 mod motion_reduced;
 mod multiline;
 mod overlay;
+mod own_svg;
 mod paint;
 #[cfg(target_os = "linux")]
 mod painter;
@@ -498,6 +499,7 @@ pub(crate) fn app_for(slot: Slot) -> App<Host> {
 }
 
 pub use graphics_drivers::keep_graphics_drivers;
+pub use own_svg::draw_own_svg;
 
 fn run_loop(w: WindowSpec) {
     // First: a start that hangs is ended too.

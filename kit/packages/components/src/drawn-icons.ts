@@ -1,5 +1,6 @@
 // Icons that are drawn in colors, for a row or a tile that shows one: `drawnIcons.downloads`. An app says
 // which one an item has; the row says how it is drawn, by its size and its selection.
+import type { Icon as IconData } from "@rouge-kit/icons";
 import { folderSvg, type FolderKind } from "./folder-drawing.ts";
 
 //
@@ -25,8 +26,8 @@ export interface DrawnIcon {
 // Icons.
 //
 
-const folder = (kind: FolderKind | undefined): DrawnIcon => ({
-  svg: ({ accent, ...look }) => folderSvg({ kind, ...look, hasBar: false }, accent),
+const folder = (kind: FolderKind | undefined, hasBar = false): DrawnIcon => ({
+  svg: ({ accent, ...look }) => folderSvg({ kind, ...look, hasBar }, accent),
 });
 
 export const drawnIcons = {
@@ -35,3 +36,20 @@ export const drawnIcons = {
   downloads: folder("downloads"),
   projects: folder("projects"),
 };
+
+/** The same with room for a download's bar, for `FolderIcon`. */
+export const foldersWithBar: typeof drawnIcons = {
+  folder: drawnIcons.folder,
+  documents: folder("documents", true),
+  downloads: folder("downloads", true),
+  projects: folder("projects", true),
+};
+
+//
+// Functions.
+//
+
+/** Whether a row's icon is a drawing, or a sign in one ink. */
+export function isDrawnIcon(icon: IconData | DrawnIcon): icon is DrawnIcon {
+  return "svg" in icon;
+}
