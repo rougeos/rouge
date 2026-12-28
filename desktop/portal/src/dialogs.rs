@@ -95,9 +95,9 @@ pub enum Event {
     Looked(u64, Result<Found, &'static str>),
     /// The entry of a request's app has been read.
     Entry(u64, Entry),
-    /// What was chosen is held: these are the addresses to answer with. None: its drive was closed
-    /// meanwhile and could not be opened again.
-    Held(u64, Option<Vec<String>>),
+    /// What was chosen is held: these are the addresses to answer with, and the ticket of the hold. None:
+    /// its drive was closed meanwhile and could not be had again.
+    Held(u64, Option<(Vec<String>, Option<u64>)>),
 }
 
 /// What decides, where a message is read, whether it comes to the dialogs. It knows who may ask and
@@ -640,9 +640,11 @@ impl Dialogs {
             Ok(found) => {
                 open.stage = Stage::Holding { is_writable: found.is_writable };
                 let (disks, tell, app) = (self.disks.clone(), self.tell.clone(), open.request.app.clone());
+                // A file to be saved need not be there yet.
+                let may_be_new = open.request.kind == Kind::Save;
                 // Not waited for here: a closed volume takes a moment to open.
                 tokio::spawn(async move {
-                    let uris = disks::hold_chosen(disks, disks::SOCKET.into(), app, found.uris).await;
+                    let uris = disks::hold_chosen(disks, disks::SOCKET.into(), app, found.uris, may_be_new).await;
                     let _ = tell.send(Event::Held(id, uris)).await;
                 });
                 Ok(())
@@ -651,12 +653,32 @@ impl Dialogs {
         }
     }
 
-    fn held(&mut self, id: u64, uris: Option<Vec<String>>, now: Instant) -> zbus::Result<()> {
-        let Some(open) = self.requests.get(&id) else { return Ok(()) };
-        let Stage::Holding { is_writable } = open.stage else { return Ok(()) };
-        let Some(uris) = uris else { return self.drop_with(id, "the drive with the chosen files was closed", now) };
+    fn held(&mut self, id: u64, chosen: Option<(Vec<String>, Option<u64>)>, now: Instant) -> zbus::Result<()> {
+        let is_waited_for = self.requests.get(&id).and_then(|open| match open.stage {
+            Stage::Holding { is_writable } => Some((is_writable, open)),
+            _ => None,
+        });
+        // The request has ended meanwhile: the app is given nothing, and nothing stays held.
+        let Some((is_writable, open)) = is_waited_for else {
+            if let Some((_, Some(ticket))) = chosen {
+                self.tell_disks(disks::Event::Left(ticket));
+            }
+            return Ok(());
+        };
+        let Some((uris, ticket)) = chosen else { return self.drop_with(id, "the drive with the chosen files was closed", now) };
         let results = open.request.results(uris, is_writable && open.may_save, open.filter);
-        self.finish(id, DONE, results)
+        self.finish(id, DONE, results)?;
+        // The app has them: held until it is seen, or as long as it runs.
+        if let Some(ticket) = ticket {
+            self.tell_disks(disks::Event::Handed(ticket, Vec::new()));
+        }
+        Ok(())
+    }
+
+    /// Without a wait here: the keeper may be at something.
+    fn tell_disks(&self, event: disks::Event) {
+        let disks = self.disks.clone();
+        tokio::spawn(async move { drop(disks.send(event).await) });
     }
 
     // ---- Who holds which name.

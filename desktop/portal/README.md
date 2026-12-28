@@ -117,9 +117,12 @@ An app of another maker that opens a file through the desktop has that file itse
 Between a press on "Open with" and the app's having the file, nothing may use the drive. So Kit, before it hands a file over, asks for a hold on the socket `$XDG_RUNTIME_DIR/rouge-portal/hold`, and our file dialog holds before it answers.
 
 - **Who may ask:** the person's own programs outside a sandbox (`rouge-peer`). An app in a sandbox cannot reach the socket.
-- **The words:** one line `{"app":"ID","uris":[…]}`, answered `{"paths":[…]}` with `held`, `closed` (on a volume that is not open any more) or `other` for each. A line `{"handed":["UNIT",…]}` then passes the hold to the app; a connection that ends without it lets go.
-- **How long:** while the caller is connected, at most 60 s if it says nothing; after `handed`, while a unit that was asked to start the app has processes, and 60 s more, or until the app is seen running, from when it is the app's by the rule above. An app outside Flatpak is never seen: its hold ends with those limits.
-- **A chosen volume that closed before the dialog answered** is opened again (`Open`), the files are found by their place in it, and the answer has their new addresses. Where that fails, the dialog ends without a choice.
+- **The words:** one line `{"app":"ID","uris":[…]}`, answered `{"paths":[…]}` with `held`, `closed` (on a volume that is not open any more) or `other` for each; without `app`, nothing is held and only what is closed is told. Then `{"handed":["UNIT",…]}`: the files went out, to an app that these units start; or `{"left":true}`: nothing did. A connection that ends without a word counts as `handed`, with no unit.
+- **How long:** while the caller is connected, ten minutes at most. Then while a unit that was asked to start the app has processes, and 60 s more. An app that is seen running has a hold of its own, by the rule above, beside this one. An app outside Flatpak is never seen: its hold ends with those limits. Only a unit named for the app counts.
+- **`held` is proof:** a handle on a volume that is mounted there.
+- **A chosen volume that closed before the dialog answered** is opened again (`Open`), each held before the next is opened, and the files are found by their place in it; the answer has their new addresses. Where that fails, or what was chosen leads out of the volume, the dialog ends without a choice. All of it has 45 s.
+- **A file of the disks that is missing or not understood** says nothing: what is held stays.
+- **What cannot be watched** is looked at again after 60 s. Otherwise no time of ours runs.
 
 **For the desktop**, which finds this program as the user of the drive: `$XDG_RUNTIME_DIR/rouge-portal/holds.json`, only the person's to read and out of a sandbox's reach, replaced whole: `{"version":1,"written":N,"holds":[{"volume":"...","apps":["..."]}]}`. `written` is the number of the disks' file that was read last.
 

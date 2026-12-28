@@ -19,7 +19,7 @@ use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::{Semaphore, mpsc, oneshot};
 use tokio::time::{sleep, timeout};
 
-use super::Event;
+use super::{Event, Held};
 
 /// The longest line that is read: 256 files with long addresses.
 const LONGEST: usize = 1 << 20;
@@ -29,8 +29,8 @@ const PATIENCE: Duration = Duration::from_secs(2);
 const CONNECTIONS: usize = 16;
 /// After an error of the socket's own.
 const PAUSE: Duration = Duration::from_secs(1);
-/// How long the disk service has to open a volume (its interface file: "wait 40").
-const OPEN: Duration = Duration::from_secs(40);
+/// How long our dialog waits for all of it: opening again, and looking at what was chosen.
+const DIALOG: Duration = Duration::from_secs(45);
 const MOST_URIS: usize = 1024;
 
 /// Waits for callers, for ever. `limit`: how long a caller that says nothing more is waited for.
@@ -78,27 +78,31 @@ async fn serve(stream: &UnixStream, tell: &mpsc::Sender<Event>, limit: Duration)
     let Ok(Some(line)) = timeout(PATIENCE, read_until(stream, &mut left, b'\n')).await else { return };
     let Ok(call) = serde_json::from_slice::<Json>(&line) else { return };
     let uris = call.get("uris").map(texts).unwrap_or_default();
-    let Some(app) = call.get("app").and_then(Json::as_str) else { return };
+    let app = call.get("app").and_then(Json::as_str).map(str::to_owned);
     if uris.len() > MOST_URIS {
         return;
     }
     let (answer, answered) = oneshot::channel();
-    if tell.send(Event::Hold { app: app.to_owned(), uris, answer }).await.is_err() {
+    if tell.send(Event::Hold { ticket: None, app, uris, opened: None, answer }).await.is_err() {
         return;
     }
-    let Ok((ticket, words)) = answered.await else { return };
+    let Ok(Held { ticket, words, .. }) = answered.await else { return };
     let mut reply = json!({ "paths": words }).to_string().into_bytes();
     reply.push(b'\n');
-    let handed = match send(stream, &reply).await {
-        Ok(()) => timeout(limit, read_until(stream, &mut left, b'\n')).await.ok().flatten(),
-        Err(_) => None,
+    if !matches!(timeout(PATIENCE, send(stream, &reply)).await, Ok(Ok(()))) {
+        let _ = tell.send(Event::Left(ticket)).await;
+        return;
+    }
+    // Answered, the caller may have handed the files over, whatever happens to it: only its word that
+    // nothing went lets go at once.
+    let line = timeout(limit, read_until(stream, &mut left, b'\n')).await.ok().flatten();
+    let said: Json = line.and_then(|line| serde_json::from_slice(&line).ok()).unwrap_or_default();
+    let event = if said.get("left").and_then(Json::as_bool) == Some(true) {
+        Event::Left(ticket)
+    } else {
+        Event::Handed(ticket, said.get("handed").map(texts).unwrap_or_default())
     };
-    let units = handed.and_then(|line| serde_json::from_slice::<Json>(&line).ok()).and_then(|line| line.get("handed").map(texts));
-    let _ = tell.send(match units {
-        Some(units) => Event::Handed(ticket, units),
-        None => Event::Left(ticket),
-    })
-    .await;
+    let _ = tell.send(event).await;
 }
 
 /// What comes before the next `end`; `left` keeps what follows it. None at the end of what is sent,
@@ -137,46 +141,73 @@ async fn send(stream: &UnixStream, message: &[u8]) -> io::Result<()> {
     Ok(())
 }
 
-/// What the keeper says of the files that our dialog is about to answer with.
-pub enum Chosen {
-    Held,
-    /// These volumes were closed since: each one's id, and the folder it had.
-    Closed(Vec<(String, String)>),
+/// Has what our dialog is about to answer with held before the app has it, on a ticket, which the dialog
+/// says `handed` or `left` of. A volume that was closed meanwhile is opened again, for the person has
+/// made the choice, and its files are answered where they are now. `may_be_new`: a file to be saved need
+/// not be there. None: that could not be done, and nothing is held.
+pub async fn hold_chosen(tell: mpsc::Sender<Event>, disks: PathBuf, app: String, uris: Vec<String>, may_be_new: bool) -> Option<(Vec<String>, Option<u64>)> {
+    let mut ticket = None;
+    let chosen = timeout(DIALOG, chosen(&tell, &disks, &app, uris, may_be_new, &mut ticket)).await.ok().flatten();
+    if chosen.is_none()
+        && let Some(ticket) = ticket
+    {
+        let _ = tell.send(Event::Left(ticket)).await;
+    }
+    chosen.map(|uris| (uris, ticket))
 }
 
-/// Has what our dialog is about to answer with held before the app has it. A volume that was closed
-/// meanwhile is opened again, for the person has made the choice, and its files are answered where they
-/// are now. None: that could not be done.
-pub async fn hold_chosen(tell: mpsc::Sender<Event>, disks: PathBuf, app: String, uris: Vec<String>) -> Option<Vec<String>> {
-    let ask = async |uris: &[String], opened: Vec<(String, String)>| {
+async fn chosen(tell: &mpsc::Sender<Event>, disks: &Path, app: &str, mut uris: Vec<String>, may_be_new: bool, ticket: &mut Option<u64>) -> Option<Vec<String>> {
+    let ask = async |ticket: Option<u64>, uris: Vec<String>, opened: Option<(String, String)>| {
         let (answer, answered) = oneshot::channel();
-        tell.send(Event::Chose { app: app.clone(), uris: uris.to_vec(), opened, answer }).await.ok()?;
+        tell.send(Event::Hold { ticket, app: Some(app.to_owned()), uris, opened, answer }).await.ok()?;
         answered.await.ok()
     };
     // Without a keeper there is nothing to hold, and the choice is the person's all the same.
-    let Some(Chosen::Closed(volumes)) = ask(&uris, Vec::new()).await else { return Some(uris) };
-    let mut uris = uris;
-    let mut opened = Vec::new();
-    for (volume, before) in volumes {
-        let folder = timeout(OPEN, open_again(&disks, &volume)).await.ok()?.ok()??;
-        uris = uris.iter().map(|uri| moved(uri, &before, &folder)).collect();
-        opened.push((volume, folder));
+    let Some(held) = ask(None, uris.clone(), None).await else { return Some(uris) };
+    *ticket = Some(held.ticket);
+    for (volume, before) in held.closed {
+        let mut is_last = false;
+        loop {
+            let folder = open_again(disks, &volume).await.ok()??;
+            let new: Vec<String> = uris.iter().map(|uri| moved(uri, &before, &folder)).collect::<Option<_>>()?;
+            let of_it: Vec<String> = new.iter().filter(|uri| super::is_of(&super::path_of(uri), &folder)).cloned().collect();
+            // Held before anything else is opened, and before anything is looked at.
+            let again = ask(Some(held.ticket), of_it.clone(), Some((volume.clone(), folder.clone()))).await?;
+            if again.words.iter().all(|word| *word == "held") {
+                // What was chosen is found again by its place in the volume, and must still be in it.
+                let paths: Vec<_> = of_it.iter().map(|uri| PathBuf::from(OsString::from_vec(super::path_of(uri)))).collect();
+                let are_in = tokio::task::spawn_blocking(move || paths.iter().all(|path| lies_in(path, Path::new(&folder), may_be_new)));
+                if !are_in.await.unwrap_or(false) {
+                    return None;
+                }
+                uris = new;
+                break;
+            }
+            // Closed once more in the meantime: one more try.
+            if std::mem::replace(&mut is_last, true) {
+                return None;
+            }
+        }
     }
-    // What was chosen is found again by its place in the volume.
-    let paths: Vec<_> = uris.iter().map(|uri| PathBuf::from(OsString::from_vec(super::path_of(uri)))).collect();
-    let are_there = tokio::task::spawn_blocking(move || paths.iter().all(|path| path.exists())).await.unwrap_or(false);
-    if !are_there {
-        return None;
-    }
-    ask(&uris, opened).await;
     Some(uris)
 }
 
-/// The address of the same place in the volume, which was in `before` and is in `now`.
-pub(super) fn moved(uri: &str, before: &str, now: &str) -> String {
+/// Whether what `path` leads to, links followed, is in `folder`.
+fn lies_in(path: &Path, folder: &Path, may_be_new: bool) -> bool {
+    let real = match path.symlink_metadata() {
+        Err(error) if may_be_new && error.kind() == io::ErrorKind::NotFound => path.parent().ok_or(error).and_then(std::fs::canonicalize),
+        _ => std::fs::canonicalize(path),
+    };
+    std::fs::canonicalize(folder).is_ok_and(|folder| real.is_ok_and(|real| real.starts_with(folder)))
+}
+
+/// The address of the same place in the volume, which was in `before` and is in `now`. None: it says
+/// `..`, which is not followed into another place.
+fn moved(uri: &str, before: &str, now: &str) -> Option<String> {
     let path = super::path_of(uri);
-    let Some(rest) = path.strip_prefix(before.as_bytes()).filter(|rest| rest.is_empty() || rest.starts_with(b"/")) else { return uri.to_owned() };
-    super::uri_of(&[now.as_bytes(), rest].concat())
+    let Some(rest) = path.strip_prefix(before.as_bytes()).filter(|rest| rest.is_empty() || rest.starts_with(b"/")) else { return Some(uri.to_owned()) };
+    let climbs = rest.split(|&byte| byte == b'/').any(|part| part == b"..");
+    (!climbs).then(|| super::uri_of(&[now.as_bytes(), rest].concat()))
 }
 
 /// Opens the volume, which may rest again: the folder it has now. None: the service would not.
@@ -193,26 +224,33 @@ async fn open_again(socket: &Path, volume: &str) -> io::Result<Option<String>> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use super::*;
 
-    /// What the keeper hears of one caller that says `second` after the answer, and then leaves.
-    fn heard(second: &'static [u8]) -> (Vec<u8>, String) {
+    /// What the keeper hears of one caller that says `second` after the answer, and then leaves or, with
+    /// `is_staying`, stays.
+    fn heard(second: &'static [u8], is_staying: bool) -> (Vec<u8>, String) {
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("a runtime");
         runtime.block_on(async {
             let (ours, theirs) = UnixStream::pair().expect("a pair");
             let (tell, mut events) = mpsc::channel(4);
-            let served = tokio::spawn(async move { serve(&ours, &tell, Duration::from_secs(30)).await });
+            let limit = Duration::from_millis(if is_staying { 50 } else { 30_000 });
+            let served = tokio::spawn(async move { serve(&ours, &tell, limit).await });
             send(&theirs, b"{\"app\":\"org.a\",\"uris\":[\"file:///x\"]}\n").await.expect("asked");
-            let Some(Event::Hold { app, uris, answer }) = events.recv().await else { panic!("no hold") };
-            assert_eq!((app.as_str(), uris.as_slice()), ("org.a", ["file:///x".to_owned()].as_slice()));
-            let _ = answer.send((7, vec!["held"]));
+            let Some(Event::Hold { app, uris, answer, .. }) = events.recv().await else { panic!("no hold") };
+            assert_eq!((app.as_deref(), uris.as_slice()), (Some("org.a"), ["file:///x".to_owned()].as_slice()));
+            let _ = answer.send(Held { ticket: 7, words: vec!["held"], closed: Vec::new() });
             let reply = read_until(&theirs, &mut Vec::new(), b'\n').await.expect("an answer");
             send(&theirs, second).await.expect("said");
-            drop(theirs);
-            let said = match events.recv().await {
-                Some(Event::Handed(7, units)) => format!("handed {units:?}"),
-                Some(Event::Left(7)) => "left".to_owned(),
-                _ => "something else".to_owned(),
+            let _stays = is_staying.then_some(&theirs);
+            if !is_staying {
+                drop(theirs);
+            }
+            let said = match timeout(Duration::from_secs(5), events.recv()).await {
+                Ok(Some(Event::Handed(7, units))) => format!("handed {units:?}"),
+                Ok(Some(Event::Left(7))) => "left".to_owned(),
+                _ => "nothing".to_owned(),
             };
             served.await.expect("served");
             (reply, said)
@@ -221,7 +259,92 @@ mod tests {
 
     #[test]
     fn a_caller_is_answered_and_its_end_is_heard() {
-        assert_eq!(heard(b""), (br#"{"paths":["held"]}"#.to_vec(), "left".to_owned()));
-        assert_eq!(heard(b"{\"handed\":[\"app-x@1.service\"]}\n").1, r#"handed ["app-x@1.service"]"#);
+        // Gone without a word: the files may have gone.
+        assert_eq!(heard(b"", false), (br#"{"paths":["held"]}"#.to_vec(), "handed []".to_owned()));
+        assert_eq!(heard(b"{\"left\":true}\n", false).1, "left");
+        assert_eq!(heard(b"{\"handed\":[\"app-x@1.service\"]}\n", false).1, r#"handed ["app-x@1.service"]"#);
+        // One that stays and says nothing is not waited for without end.
+        assert_eq!(heard(b"", true).1, "handed []");
+    }
+
+    #[test]
+    fn an_address_moves_with_its_volume_and_never_climbs() {
+        assert_eq!(moved("file:///m/old/a%20b", "/m/old", "/m/new one").as_deref(), Some("file:///m/new%20one/a%20b"));
+        assert_eq!(moved("file:///m/older/a", "/m/old", "/m/new").as_deref(), Some("file:///m/older/a"));
+        assert_eq!(moved("file:///m/old/a/%2E%2E/b", "/m/old", "/m/new"), None);
+    }
+
+    /// A folder of its own with a volume `volume` in it, which holds `a`, and `out`, a link to a file beside it.
+    fn volume(name: &str) -> PathBuf {
+        let root = std::env::temp_dir().join(format!("rouge-portal-hand-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("volume")).expect("a folder");
+        std::fs::write(root.join("volume/a"), "x").expect("a file");
+        std::fs::write(root.join("beside"), "x").expect("a file");
+        std::os::unix::fs::symlink(root.join("beside"), root.join("volume/out")).expect("a link");
+        root
+    }
+
+    #[test]
+    fn what_was_chosen_must_still_be_in_the_volume() {
+        let root = volume("in");
+        let folder = root.join("volume");
+        assert!(lies_in(&folder.join("a"), &folder, false));
+        assert!(!lies_in(&folder.join("out"), &folder, false));
+        assert!(!lies_in(&folder.join("none"), &folder, false));
+        assert!(lies_in(&folder.join("none"), &folder, true));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// Our dialog's choice of `a`, on a volume that had closed; `words`: what the keeper says of each
+    /// opening, in turn. What it came to, how often the volume was opened, and what was said last.
+    fn chosen_again(name: &str, words: &'static [&'static str]) -> (bool, usize, bool) {
+        let root = volume(name);
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("a runtime");
+        let came = runtime.block_on(async {
+            let socket = root.join("disks");
+            let service = tokio::net::UnixListener::bind(&socket).expect("a socket");
+            let folder = root.join("volume").to_str().expect("a text").to_owned();
+            let opened = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+            let count = opened.clone();
+            tokio::spawn(async move {
+                while let Ok((caller, _)) = service.accept().await {
+                    count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    let _ = read_until(&caller, &mut Vec::new(), 0).await;
+                    let mut answer = json!({ "parameters": { "opening": 2, "folder": folder } }).to_string().into_bytes();
+                    answer.push(0);
+                    let _ = send(&caller, &answer).await;
+                }
+            });
+            let (tell, mut events) = mpsc::channel(8);
+            let keeper = tokio::spawn(async move {
+                let mut said = words.iter();
+                let mut is_left = false;
+                while let Some(event) = events.recv().await {
+                    match event {
+                        Event::Hold { opened: None, answer, .. } => {
+                            drop(answer.send(Held { ticket: 3, words: vec!["closed"], closed: vec![("a-p1".into(), "/before".into())] }));
+                        }
+                        Event::Hold { answer, .. } => drop(answer.send(Held { ticket: 3, words: vec![said.next().copied().unwrap_or("closed")], closed: Vec::new() })),
+                        Event::Left(3) => is_left = true,
+                        _ => {}
+                    }
+                }
+                is_left
+            });
+            let chosen = hold_chosen(tell, socket, "org.a".into(), vec!["file:///before/a".into()], false).await;
+            let is_there = chosen.is_some_and(|(uris, ticket)| ticket == Some(3) && uris[0].ends_with("/volume/a"));
+            (is_there, opened.load(std::sync::atomic::Ordering::SeqCst), keeper.await.expect("the keeper"))
+        });
+        let _ = std::fs::remove_dir_all(root);
+        came
+    }
+
+    #[test]
+    fn a_volume_that_closed_is_opened_again_and_held_before_anything_else() {
+        assert_eq!(chosen_again("once", &["held"]), (true, 1, false));
+        assert_eq!(chosen_again("twice", &["closed", "held"]), (true, 2, false));
+        // Then it could not be done, and nothing stays held.
+        assert_eq!(chosen_again("never", &["closed", "closed", "held"]), (false, 2, true));
     }
 }

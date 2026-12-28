@@ -45,6 +45,18 @@ impl Signs {
     }
 }
 
+/// Whether a unit of this name starts the app: `app-ID@NUMBER.service`, the id escaped as systemd
+/// does it, and cut where the whole would be too long for a unit's name.
+pub fn is_unit_of(name: &str, app: &str) -> bool {
+    let Some((stem, number)) = name.strip_prefix("app-").and_then(|name| name.strip_suffix(".service")).and_then(|name| name.rsplit_once('@')) else {
+        return false;
+    };
+    let escaped = app.replace('-', "\\x2d");
+    let is_cut = name.len() > MOST_OF_A_NAME.saturating_sub(4) && escaped.starts_with(stem);
+    !app.is_empty() && !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit()) && (stem == escaped || is_cut)
+}
+const MOST_OF_A_NAME: usize = 255;
+
 /// `cgroup.events` of the unit `name` under the person's `app.slice`, where it has processes.
 pub fn unit_events(places: &Places, name: &str) -> Option<PathBuf> {
     if !name.starts_with("app-") || !name.ends_with(".service") || name.contains('/') {
@@ -133,6 +145,8 @@ pub struct Wakes {
     scopes: Option<Arc<AsyncFd<OwnedFd>>>,
     watched: HashSet<i32>,
     pids: HashMap<i32, JoinHandle<()>>,
+    /// Something could not be watched since this was last asked (`has_failed`).
+    is_blind: bool,
     tell: mpsc::Sender<Event>,
 }
 
@@ -155,7 +169,7 @@ impl Wakes {
                 }
             });
         }
-        Self { scopes, watched: HashSet::new(), pids: HashMap::new(), tell }
+        Self { scopes, watched: HashSet::new(), pids: HashMap::new(), is_blind: false, tell }
     }
 
     /// Wakes at `when`.
@@ -167,14 +181,26 @@ impl Wakes {
         });
     }
 
+    /// Whether something could not be watched since the last call: its end will not be told.
+    pub fn has_failed(&mut self) -> bool {
+        std::mem::take(&mut self.is_blind)
+    }
+
+    /// As on a system without inotify.
+    #[cfg(test)]
+    pub fn blind(&mut self) {
+        self.scopes = None;
+    }
+
     /// Whether any of it was not watched before: what it says is then to be read once more, for what
     /// changed before the watch was there.
     pub fn watch(&mut self, signs: &Signs) -> bool {
         let mut is_new = false;
         for events in &signs.events {
             let flags = inotify::WatchFlags::MODIFY | inotify::WatchFlags::DELETE_SELF;
-            if let Some(Ok(watch)) = self.scopes.as_ref().map(|queue| inotify::add_watch(queue.get_ref(), events, flags)) {
-                is_new |= self.watched.insert(watch);
+            match self.scopes.as_ref().map(|queue| inotify::add_watch(queue.get_ref(), events, flags)) {
+                Some(Ok(watch)) => is_new |= self.watched.insert(watch),
+                _ => self.is_blind = true,
             }
         }
         for &pid in &signs.pids {
@@ -182,7 +208,11 @@ impl Wakes {
             if self.pids.get(&number).is_some_and(|waiting| !waiting.is_finished()) {
                 continue;
             }
-            let Some(process) = pidfd_open(pid, PidfdFlags::empty()).ok().and_then(waited_on) else { continue };
+            let Some(process) = pidfd_open(pid, PidfdFlags::empty()).ok().and_then(waited_on) else {
+                self.is_blind = true;
+                continue;
+            };
+            self.pids.retain(|_, waiting| !waiting.is_finished());
             let tell = self.tell.clone();
             self.pids.insert(number, tokio::spawn(async move {
                 if process.readable().await.is_ok() {

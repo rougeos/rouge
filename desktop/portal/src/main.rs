@@ -100,7 +100,7 @@ fn hold_for_callers(tell: mpsc::Sender<disks::Event>) {
     // What is there is of an earlier run.
     let _ = std::fs::remove_file(&socket);
     match tokio::net::UnixListener::bind(&socket) {
-        Ok(listener) => drop(tokio::spawn(disks::listen(listener, tell, disks::ON_THE_WAY))),
+        Ok(listener) => drop(tokio::spawn(disks::listen(listener, tell, disks::CONNECTED))),
         Err(error) => say(format_args!("a file on its way to an app cannot hold its drive: {error}")),
     }
 }
@@ -145,12 +145,14 @@ async fn serve(
         let (awake, told) = Awake::new(connection.clone(), awake_gate, awake_events);
         let (awake, told) = (tokio::spawn(awake.run()), tokio::spawn(told));
         let dialogs = tokio::spawn(Dialogs::new(connection.clone(), gate, events, tell, tell_disks.clone()).await?.run());
-        hold_for_callers(tell_disks.clone());
+        let for_callers = tell_disks.clone();
         let keeper = disks::Keeper::new(places(), report(), tell_disks);
         let disks = tokio::spawn(disks::run(connection.clone(), keeper, of_disks));
         let mut tasks = [("the file dialogs", dialogs), ("the requests to keep the screen on", awake), ("what tells the compositor of them", told), ("the files on external disks", disks)];
         // (Another program that has it is an error of this call's.)
         connection.request_name_with_flags(NAME, RequestNameFlags::DoNotQueue.into()).await?;
+        // Only now: a second start of this program must not take the first one's socket away.
+        hold_for_callers(for_callers);
         let emitter = SignalEmitter::new(&connection, PATH)?;
         let mut announcer = pin!(settings::announce(&emitter, file, show, &front_end_came));
         let why: String = poll_fn(|context| match first_end(&mut tasks, context) {

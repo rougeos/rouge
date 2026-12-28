@@ -1112,7 +1112,7 @@ pub fn open(paths: &[PathBuf], with: Option<&str>, places: &Places, disks: &Disk
         }
     });
     let front = parcels.first().map(|p| p.app.entry.id.as_str()).unwrap_or_default();
-    let handover = &Handover { paths, files: &files, front, places, disks, deliver, request };
+    let handover = &Handover { paths, files: &files, front, places, deliver, request };
     // At the same time, so that an app that hangs holds up no other. With no thread to be had for some,
     // those are reached from this one, once all the others are under way.
     std::thread::scope(|s| {
@@ -1130,15 +1130,28 @@ fn closed_since(paths: &[PathBuf], files: &[Result<Vec<Kind>, Outcome>], places:
     if missing.is_empty() {
         return Vec::new();
     }
-    let (_, words) = hold_drives(places, "", paths, &missing);
+    let (_, words) = hold_drives(places, None, paths, files, &missing);
     missing.into_iter().zip(words).filter(|(_, word)| *word == Word::Closed).map(|(i, _)| i).collect()
 }
 
-/// Asks the portal to hold the volumes of the files `of` for `app` ([`crate::drive_hold`]).
-fn hold_drives(places: &Places, app: &str, paths: &[PathBuf], of: &[usize]) -> (DriveHold, Vec<Word>) {
+/// Asks the portal to hold the volumes of the files `of` for `app` ([`crate::drive_hold`]): one word for
+/// each. What is asked about is their folders, each once, and a folder that is chosen itself: so no
+/// file's name leaves this process, and many files of one folder are one question.
+fn hold_drives(places: &Places, app: Option<&str>, paths: &[PathBuf], files: &[Result<Vec<Kind>, Outcome>], of: &[usize]) -> (DriveHold, Vec<Word>) {
     let folder = places.env.iter().find(|(name, _)| name == "XDG_RUNTIME_DIR").map(|(_, folder)| PathBuf::from(folder));
-    let uris: Vec<String> = of.iter().map(|&i| entries::file_uri(paths[i].as_os_str().as_encoded_bytes())).collect();
-    DriveHold::take(folder.filter(|folder| folder.is_absolute()), app, &uris)
+    let mut uris: Vec<String> = Vec::new();
+    let mut places_of = Vec::new();
+    for &i in of {
+        let is_folder = files[i].as_ref().is_ok_and(|kinds| kinds.iter().any(|kind| kind.name == "inode/directory"));
+        let asked = paths[i].parent().filter(|_| !is_folder).unwrap_or(&paths[i]);
+        let uri = entries::file_uri(asked.as_os_str().as_encoded_bytes());
+        places_of.push(uris.iter().position(|other| *other == uri).unwrap_or(uris.len()));
+        if places_of.last() == Some(&uris.len()) {
+            uris.push(uri);
+        }
+    }
+    let (hold, words) = DriveHold::take(folder.filter(|folder| folder.is_absolute()), app, &uris);
+    (hold, places_of.into_iter().map(|place| words[place]).collect())
 }
 
 /// An app, and which of a request's files go to it.
@@ -1183,7 +1196,6 @@ struct Handover<'a> {
     /// The app that comes forward, by its id: that of the first file that goes to one.
     front: &'a str,
     places: &'a Places,
-    disks: &'a Disks,
     deliver: &'a dyn Deliver,
     request: &'a Request,
 }
@@ -1193,26 +1205,18 @@ impl Handover<'_> {
     /// one was closed before that, none of the parcel goes.
     fn hand(&self, parcel: &Parcel) {
         let entry = &parcel.app.entry;
-        let (hold, words) = hold_drives(self.places, &entry.id, self.paths, &parcel.files);
-        let is_closed = parcel.files.iter().zip(words).any(|(&i, word)| match word {
-            Word::Held => !self.is_there(i),
-            Word::Closed => true,
-            Word::Other => false,
-        });
-        if is_closed {
+        let (hold, words) = hold_drives(self.places, Some(&entry.id), self.paths, self.files, &parcel.files);
+        if words.contains(&Word::Closed) {
+            hold.left();
             return self.request.answer(parcel.files.iter().map(|&i| (i, Outcome::ClosedBeforeDelivery)).collect());
         }
         let mut sent = WentOut::default();
         self.send(parcel, &mut sent);
         if sent.is_out {
             hold.handed(&sent.units);
+        } else {
+            hold.left();
         }
-    }
-
-    /// Whether the file is still there. A disk that does not answer has not said no.
-    fn is_there(&self, i: usize) -> bool {
-        let path = self.paths[i].clone();
-        self.disks.files.run("kit-open-look", LOOK_WITHIN, move || path.exists()).unwrap_or(true)
     }
 
     fn send(&self, parcel: &Parcel, sent: &mut WentOut) {
@@ -1638,8 +1642,11 @@ mod tests {
             open_one(&file, None, &places, &sent, &Request::new(1));
             assert_eq!(sent.lines().len(), 1, "{reply:?}");
             let heard = heard.join().unwrap();
-            assert!(heard[0].contains(r#""app":"org.a""#) && heard[0].contains("/files/a.png"), "{heard:?}");
-            assert_eq!(&heard[1..], &[r#"{"handed":["app-x@1.service"]}"#][..usize::from(is_out)], "{reply:?}");
+            // The file's folder, and not its name.
+            assert!(heard[0].contains(r#""app":"org.a""#) && heard[0].contains("/files\"") && !heard[0].contains("a.png"), "{heard:?}");
+            // (A program is started here, or none: the unit is the one the delivery names.)
+            let said = if is_out { r#"{"handed":["app-x@1.service"]}"# } else { r#"{"left":true}"# };
+            assert_eq!(&heard[1..], &[said], "{reply:?}");
             fs::remove_file(w.0.join("run").join(crate::drive_hold::SOCKET)).unwrap();
         }
     }
@@ -1649,21 +1656,12 @@ mod tests {
     fn a_file_whose_drive_closed_before_it_was_held_does_not_go() {
         let w = World::new("h2");
         w.app("flatpak", "org.a", "image/png");
-        // Said closed; said held and gone when it is looked at again.
-        for (words, is_removed) in [(&["closed"] as &[_], false), (&["held"], true)] {
-            let file = w.put("files/a.png", "x");
-            let gone = file.clone();
-            let (places, heard) = stand_in_portal(&w, words, move || {
-                if is_removed {
-                    fs::remove_file(gone).unwrap();
-                }
-            });
-            let sent = Sent::new(Reply::Taken);
-            assert_eq!(open_one(&file, None, &places, &sent, &Request::new(1)), Outcome::ClosedBeforeDelivery, "{words:?}");
-            assert_eq!(sent.lines(), Vec::<String>::new());
-            assert_eq!(heard.join().unwrap().len(), 1);
-            fs::remove_file(w.0.join("run").join(crate::drive_hold::SOCKET)).unwrap();
-        }
+        let file = w.put("files/a.png", "x");
+        let (places, heard) = stand_in_portal(&w, &["closed"], || {});
+        let sent = Sent::new(Reply::Taken);
+        assert_eq!(open_one(&file, None, &places, &sent, &Request::new(1)), Outcome::ClosedBeforeDelivery);
+        assert_eq!(sent.lines(), Vec::<String>::new());
+        assert_eq!(heard.join().unwrap()[1..], [r#"{"left":true}"#]);
     }
 
     #[cfg(unix)]
@@ -1674,9 +1672,51 @@ mod tests {
         for (words, outcome) in [(&["closed"] as &[_], Outcome::ClosedBeforeDelivery), (&["other"], Outcome::FileMissing)] {
             let (places, heard) = stand_in_portal(&w, words, || {});
             assert_eq!(open_one(&w.0.join("files/gone.png"), None, &places, &Sent::new(Reply::Taken), &Request::new(1)), outcome);
-            heard.join().unwrap();
+            // Asked about, and nothing to hold.
+            let heard = heard.join().unwrap();
+            assert!(heard.len() == 1 && !heard[0].contains("app") && heard[0].contains("/files\""), "{heard:?}");
             fs::remove_file(w.0.join("run").join(crate::drive_hold::SOCKET)).unwrap();
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn many_files_of_one_folder_are_one_question() {
+        let w = World::new("h4");
+        w.app("flatpak", "org.a", "image/png");
+        let files: Vec<PathBuf> = (0..5).map(|i| w.put(&format!("files/{i}.png"), "x")).collect();
+        let (places, heard) = stand_in_portal(&w, &["closed"], || {});
+        let answers = open(&files, None, &places, &Disks::default(), &Sent::new(Reply::Taken), &Request::new(5));
+        assert_eq!(answers, vec![Outcome::ClosedBeforeDelivery; 5]);
+        assert_eq!(heard.join().unwrap()[0].matches("file://").count(), 1);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_portal_that_answers_a_byte_at_a_time_does_not_hold_the_files_up() {
+        use std::io::{BufRead, BufReader, Write};
+        let w = World::new("h5");
+        w.app("flatpak", "org.a", "image/png");
+        let file = w.put("files/a.png", "x");
+        let folder = w.0.join("run");
+        fs::create_dir_all(folder.join("rouge-portal")).unwrap();
+        let listener = std::os::unix::net::UnixListener::bind(folder.join(crate::drive_hold::SOCKET)).unwrap();
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut asked = String::new();
+            BufReader::new(stream.try_clone().unwrap()).read_line(&mut asked).unwrap();
+            for byte in b"{\"paths\":[\"closed\"]}\n" {
+                std::thread::sleep(Duration::from_millis(500));
+                if stream.write_all(&[*byte]).is_err() {
+                    return;
+                }
+            }
+        });
+        let mut places = w.places();
+        places.env.push(("XDG_RUNTIME_DIR".into(), folder.into()));
+        let began = Instant::now();
+        assert_eq!(open_one(&file, None, &places, &Sent::new(Reply::Taken), &Request::new(1)), Outcome::Delivered(app("org.a")));
+        assert!(began.elapsed() < Duration::from_secs(6), "{:?}", began.elapsed());
     }
 
     fn ask(apps: &[&str], reason: Reason) -> Outcome {
