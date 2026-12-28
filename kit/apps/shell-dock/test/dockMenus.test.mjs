@@ -16,13 +16,13 @@ test("the first line of such a one says how it is, and Keep in Dock is checked w
 });
 
 test("one that runs offers its windows in place of Open, the one in front checked; one that hangs does not (T2390)", () => {
-  const windows = [{ window: 12, title: "Plans", isInFront: true }, { window: 4, title: " ", isInFront: false }, { window: 9, title: "\u{1f600}".repeat(61), isInFront: false }];
+  const windows = [{ window: 12, title: "Plans", isInFront: true }, { window: 4, title: " ", isInFront: false, isMinimized: true }, { window: 9, title: "\u{1f600}".repeat(61), isInFront: false }];
   assert.deepEqual(values("running", true, windows), ["window:12", "window:4", "window:9", "keep"]);
   assert.deepEqual(values("stuck", true, windows), ["quit", "keep"]);
   const lines = appMenu({ name: "Notes", isKept: true, windows }, "running").slice(0, 3);
   assert.deepEqual(lines.map(l => l.isChecked), [true, false, false]);
-  // One with no title goes by the app's name, and a long one is cut between characters.
-  assert.deepEqual(lines.map(l => l.label), ["Plans", "Notes", `${"\u{1f600}".repeat(59)}…`]);
+  // One with no title goes by the app's name, a minimized one says so, and a long one is cut between characters.
+  assert.deepEqual(lines.map(l => l.label.message ?? l.label), ["Plans", "{$_0} (minimized)", `${"\u{1f600}".repeat(59)}…`]);
 });
 
 test("nothing is said of one that does not run", () => {

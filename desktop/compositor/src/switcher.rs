@@ -334,7 +334,8 @@ impl Comp {
         self.feed_area();
         let Some(app) = gesture.order.get(gesture.at) else { return self.switcher_keyboard_back(gesture.had.take()) };
         let its: Vec<&Window> = windows.iter().filter(|(a, _)| a == app).map(|(_, w)| w).collect();
-        let Some(top) = its.first() else { return self.switcher_keyboard_back(gesture.had) };
+        // (A minimized one comes back only for an app that has no other.)
+        let Some(top) = its.iter().find(|w| !self.is_minimized(w)).or(its.first()) else { return self.switcher_keyboard_back(gesture.had) };
         // A window that opened meanwhile and waits for the keyboard gives way to the choice.
         self.focus_return = None;
         if !self.switcher_bring(top) {
@@ -343,7 +344,7 @@ impl Comp {
             return self.switcher_keyboard_back(gesture.had);
         }
         // The others under it, in the order they were used.
-        let under: Vec<&Window> = its.iter().skip(1).rev().filter(|w| self.space.away(w).is_none()).copied().collect();
+        let under: Vec<&Window> = its.iter().rev().filter(|w| *w != top && self.space.away(w).is_none()).copied().collect();
         for w in under {
             let front = self.front_of(w);
             self.raise_group(&front);
@@ -378,8 +379,9 @@ impl Comp {
         self.switcher_choose();
     }
 
-    /// The desktop of `w` comes, if it is out of sight. False: it cannot.
+    /// `w` comes back if it is minimized, and its desktop comes, if it is out of sight. False: it cannot.
     pub fn switcher_bring(&mut self, w: &Window) -> bool {
+        self.unminimize(w, false);
         let Some(desktop) = self.space.away(w) else { return true };
         self.show_desktop(desktop, Some(w), Going::Seen).is_ok()
     }
@@ -395,7 +397,12 @@ impl Comp {
             Some(f) => windows.iter().find(|(_, w)| w == f).map(|(a, _)| a.clone()),
             None => Self::switch_apps(&windows).into_iter().next(),
         };
-        let mut ring: Vec<Window> = windows.iter().filter(|(a, _)| Some(a) == app.as_ref()).map(|(_, w)| w.clone()).collect();
+        let its = windows.iter().filter(|(a, _)| Some(a) == app.as_ref()).map(|(_, w)| w);
+        // (The minimized ones are passed over, but for the last used of an app that has no other.)
+        let mut ring: Vec<Window> = its.clone().filter(|w| !self.is_minimized(w)).cloned().collect();
+        if ring.is_empty() {
+            ring.extend(its.take(1).cloned());
+        }
         if let Some(i) = ring.iter().position(|w| Some(w) == front.as_ref()) {
             ring[..=i].rotate_right(1);
         }
