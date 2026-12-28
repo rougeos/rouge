@@ -534,7 +534,8 @@ def run(work, built):
             told(cmd="test_key", code=VOLUME_UP)
             came = wait_for(lambda: black(picture()) > 500, 5, 0.01)
             told(cmd="test_lock", event="away")
-            rested = wait_for(lambda: program()["told"] > n, 5, 0.001)
+            # (Of two states that come together it reads the last alone, and would never have rested.)
+            rested = wait_for(lambda: program()["told"] > n and answered(), 5, 0.001)
             told(cmd="test_lock", event="front")
             back = wait_for(lambda: is_seen() and is_composed(), 5, 0.001)
             seen_again, took = [picture("volume-seen-again"), picture(), picture()], time.monotonic() - since
