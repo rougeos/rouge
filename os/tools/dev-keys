@@ -179,7 +179,7 @@ ask() {
   # with what stands in the instructions.
   case ${phrase} in
     *dev-keys*|*/Volumes/*|*"$(cd "$(dirname "$0")/../.." && pwd -P)"*)
-      die "That is the command line, not your passphrase. Copy the passphrase first." ;;
+      die "That is the command line, not your passphrase. Type the passphrase." ;;
   esac
   [ "${2:-}" = new ] || return 0
   [ "${#phrase}" -ge 16 ] || die "at least 16 characters (five or six words do)${made}"
