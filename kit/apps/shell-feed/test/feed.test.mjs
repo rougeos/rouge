@@ -72,6 +72,19 @@ if (process.argv[2] === "area") {
   }).now ?? null);
   // Before any line: nothing is said.
   askForTyping({ typing: "korean" });
+} else if (process.argv[2] === "words") {
+  globalThis.__kitShellFeed = 3;
+  const { chooseWord, sayWordsDrawn, watchWords } = await import("../src/index.ts");
+  const say = (...what) => process.stdout.write(`SAW ${JSON.stringify(what)}\n`);
+  say("at first", watchWords((words) => {
+    say(words ?? null);
+    if (words) {
+      sayWordsDrawn(words.number);
+      chooseWord(words.number, 1);
+    }
+  }).now ?? null);
+  // With no words there is nothing to say.
+  sayWordsDrawn(1);
 } else if (process.argv[2] === "awake") {
   globalThis.__kitShellFeed = 3;
   const { askToStayAwake, sayOfAwakeApp, watchAwake } = await import("../src/index.ts");
@@ -126,7 +139,7 @@ if (process.argv[2] === "area") {
   });
 } else if (process.argv[2] === "leaves") {
   globalThis.__kitShellFeed = 3;
-  const { orderEnd, sayLeaves, watchLeave } = await import("../src/index.ts");
+  const { orderEnd, sayJoins, sayLeaves, watchJoin, watchLeave } = await import("../src/index.ts");
   watchLeave((order, number) => {
     process.stdout.write(`SAW ${JSON.stringify([order, number])}\n`);
     if (order === "restart") {
@@ -134,6 +147,10 @@ if (process.argv[2] === "area") {
       orderEnd("begins");
       sayLeaves("work", number);
     }
+  });
+  watchJoin(({ savedId, number, isLate }) => {
+    process.stdout.write(`SAW ${JSON.stringify([savedId, number, isLate()])}\n`);
+    sayJoins("failed", number);
   });
 } else if (process.argv[2] === "program") {
   globalThis.__kitShellFeed = 3;
@@ -178,17 +195,30 @@ if (process.argv[2] === "area") {
   };
 
   test("what is started at the locked screen comes with its number, which goes back with each word of it", async () => {
+    // By the clock that the compositor and this machine's programs share.
+    const now = Number(process.hrtime.bigint() / 1_000_000n);
+    const [by, before] = [now + 60_000, now - 1];
     const lines = [
       { feed: 1 },
       { focus: null, canEnd: true },
-      { leave: "restart", n: 7 },
+      { leave: "restart", n: 7, by },
       { leave: "back", n: 7 },
-      { leave: "signOut", n: 8 },
-      { leave: "sleep" },
+      { leave: "signOut", n: 8, by },
+      { leave: "sleep", by },
+      { join: "a1", n: 9, by },
+      { join: "b2", by },
+      { join: 7, n: 10, by },
+      // Too late, or with no time: none of them is begun.
+      { leave: "sleep", n: 11, by: before },
+      { leave: "restart", n: 12 },
+      { join: "c3", n: 13, by: before },
     ].map((l) => `${JSON.stringify(l)}\n`);
     const { saw, back } = await seen(lines, "leaves");
-    assert.deepEqual(saw, [["restart", 7], ["back", 7]]);
-    assert.equal(back, '{"end":"begins","n":7}\n{"end":"begins"}\n{"leaves":"work","n":7}\n');
+    assert.deepEqual(saw, [["restart", 7], ["back", 7], ["a1", 9, false], ["c3", 13, true]]);
+    assert.deepEqual(back.trimEnd().split("\n").map((l) => JSON.parse(l)), [
+      { end: "begins", n: 7 }, { end: "begins" }, { leaves: "work", n: 7 }, { joins: "failed", n: 9 },
+      { leaves: "failed", n: 11 }, { leaves: "failed", n: 12 }, { joins: "failed", n: 13 },
+    ]);
   });
 
   test("the state, the keys and the launcher's panel come in order; what is not known is skipped", async () => {
@@ -312,8 +342,8 @@ if (process.argv[2] === "area") {
   });
 
   test("the person's windows come at each change, one is brought by its number, and no title is logged (T2390)", async () => {
-    const mail = { window: 4, id: "com.example.Mail", title: "A private title", minimized: true };
-    const loose = { window: 9, program: 3, title: "Another private title", front: true };
+    const mail = { window: 4, id: "com.example.Mail", title: "A private title", minimized: true, picture: [48, 30] };
+    const loose = { window: 9, program: 3, title: "Another private title", front: true, picture: [0, "30"] };
     const lines = [
       { feed: 1 },
       { focus: null, windows: [] },
@@ -326,7 +356,7 @@ if (process.argv[2] === "area") {
     ].map((l) => `${JSON.stringify(l)}\n`);
     // A line cut short, as by a fault: it is said that there was one, and nothing of what was in it.
     const { saw, back } = await seen([...lines, `${lines[2].slice(0, -20)}\n`, "x".repeat(300_000)], "windows");
-    const told = [{ window: 9, app: { program: 3 }, title: "Another private title", isInFront: true, isMinimized: false }, { window: 4, app: { id: "com.example.Mail" }, title: "A private title", isInFront: false, isMinimized: true }];
+    const told = [{ window: 9, app: { program: 3 }, title: "Another private title", isInFront: true, isMinimized: false }, { window: 4, app: { id: "com.example.Mail" }, title: "A private title", isInFront: false, isMinimized: true, picture: [48, 30] }];
     assert.deepEqual(saw, [[], told, null, [told[1]], null]);
     assert.equal(back, '{"bring":4}\n{"dock":"look"}\n');
     assert.match(logged, /not JSON.*\n[^]*no line end/);
@@ -370,6 +400,17 @@ if (process.argv[2] === "area") {
       saw: [["at first", null], [{ methods, on: 0 }], [{ methods, on: 1, plain: "app" }], [{ methods, on: 1 }], [null], [{ methods, on: 1, plain: "field" }], [null]],
       back: '{"method":{"typing":"korean"}}\n{"method":{"layout":"us"}}\n',
     });
+  });
+
+  test("the words of a typing method are told as they change, and one is asked for by its place in them (T1922)", async () => {
+    const line = (words) => `${JSON.stringify({ focus: null, words })}\n`;
+    const page = { n: 1, rows: ["ni", "in"], marked: 0, before: false, after: true };
+    const lines = ['{"feed":1}\n', line(null), line(page), line(page), line({ ...page, n: 2, rows: ["ni"], marked: null, after: false, text: "ni" }), line({ n: 3, rows: "ni" }), line({ ...page, n: 4 }), line(null)];
+    const first = { number: 1, rows: ["ni", "in"], marked: 0, hasBefore: false, hasAfter: true };
+    const { saw, back } = await seen(lines, "words");
+    // (One that is not understood is none.)
+    assert.deepEqual(saw, [["at first", null], [first], [{ number: 2, rows: ["ni"], hasBefore: false, hasAfter: false, text: "ni" }], [null], [{ ...first, number: 4 }], [null]]);
+    assert.equal(back, [1, 2, 4].map((n) => `{"words":"drawn","n":${n}}\n{"words":"choose","n":${n},"at":1}\n`).join(""));
   });
 
   test("the desktop's edge is told as the compositor says it, and only a compositor that says it is told anything (T1732)", async () => {

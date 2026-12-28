@@ -248,6 +248,11 @@ fn read_drawn_on(w: &Controls, cx: &Cx<Host>) {
     // macOS draws nothing on the CPU first, and off screen never says that it has settled.
     let is_first_on_gpu = cfg!(target_os = "macos") && on == "pending" && now.gpu.is_some();
     ON_GPU.store(is_first_on_gpu || matches!(on, "gpu" | "gpu-software"), Ordering::Relaxed);
+    match on {
+        "gpu" => kit_core::surface::set_painter(kit_core::surface::Painter::Card),
+        "gpu-software" | "cpu" => kit_core::surface::set_painter(kit_core::surface::Painter::Software),
+        _ => {}
+    }
     let mut last = w.drawn_on.borrow_mut();
     if last.as_ref() != Some(&now) {
         let gpu = now.gpu.map(|g| format!(" (GPU: {g})")).unwrap_or_default();
@@ -348,12 +353,17 @@ pub(crate) fn report(slot: Slot) -> serde_json::Value {
     let buttons: Option<[bool; 3]> = None;
     let may = self::controls(slot);
     let drawn = of(slot).drawn_on.borrow().clone().unwrap_or_default();
+    #[cfg(target_os = "linux")]
+    let pictures = crate::window_pictures::report();
+    #[cfg(not(target_os = "linux"))]
+    let pictures = serde_json::Value::Null;
     serde_json::json!({
         "titleBar": if ASKED_HIDDEN.load(Ordering::Relaxed) { "hidden" } else { "shown" },
         "frameless": frameless(),
         "shaped": crate::shape::active(),
         "shape": crate::shape::report(slot),
         "material": crate::material::report(slot),
+        "windowPictures": pictures,
         "controls": controls,
         "closable": may.closable,
         "minimizable": may.minimizable,

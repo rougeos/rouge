@@ -1,5 +1,5 @@
 // What the locked screen offers without the password, by the keys that the compositor tells of (T2219): the
-// bar's signs and its one menu, the question before a restart, and what is said of one that came to nothing.
+// bar's signs and its two menus, the question before a restart, and what is said of one that came to nothing.
 // The compositor's line is a stand-in here: which keys come is the test's, and what the program says is kept.
 // The sources are compiled as the app is built, and rendered with react-test-renderer: no native host.
 import { test } from "node:test";
@@ -30,6 +30,7 @@ const LINE = `
   export const sayMenu = isOpen => said.push(isOpen ? "menu opens" : "menu closes");
   export const leaveBar = () => said.push("bar is left");
   export const askToStart = what => said.push("start " + what);
+  export const askToJoin = network => said.push("join " + network);
   export const answer = isYes => said.push(isYes ? "yes" : "no");`;
 await build({
   stdin: {
@@ -37,6 +38,7 @@ await build({
       export { LockScreen } from "./src/lockScreen.tsx";
       export { useBattery } from "./src/useBattery.ts";
       export { useNetwork } from "./src/useNetwork.ts";
+      export { useKnownNetworks } from "./src/useKnownNetworks.ts";
       export { usePerson } from "./src/usePerson.ts";
       export { fake, Fakes, native } from "@rouge-kit/react";
       export { said, key } from "./src/lockLine.ts";`,
@@ -51,7 +53,8 @@ await build({
 });
 const m = await import(pathToFileURL(join(dir, "lock.mjs")).href);
 
-const LOCKED = { number: 1, stage: "locked", isResting: false, hasMoves: false, screens: ["eDP-1"], typed: 0, typings: 0, isCapsLockOn: false, layout: "German", check: "ready", until: undefined, leave: undefined, signIn: undefined, between: undefined };
+const LOCKED = { number: 1, stage: "locked", isResting: false, hasMoves: false, screens: ["eDP-1"], typed: 0, typings: 0, isCapsLockOn: false, layout: "German", check: "ready", until: undefined, leave: undefined, join: undefined, signIn: undefined, between: undefined };
+const row = (name, savedId, more) => ({ key: name, name: { text: name, bytes: name }, security: "password", bars: 2, savedId, hasWrongPassword: false, isJoined: false, isGone: false, ...more });
 
 /** What is done as a picture is drawn, once: no later work of the program's has run by then. */
 let atDrawn;
@@ -64,8 +67,9 @@ function Drawn({ children }) {
   return children;
 }
 
-/** The main display's picture, and what a test does with it. */
-function screen(t, { state = {}, connection = { kind: "wifi", bars: 3 } } = {}) {
+let lastGoes;
+/** The main display's picture, and what a test does with it. On a cable the network's sign opens nothing. */
+function screen(t, { state = {}, connection = { kind: "cable" }, networks = { rows: [], look: "done" } } = {}) {
   t.mock.method(m.native, "hasSystemMenus", () => false);
   t.mock.method(m.native, "rect", () => null);
   t.mock.method(m.native, "setValue", () => {});
@@ -73,16 +77,25 @@ function screen(t, { state = {}, connection = { kind: "wifi", bars: 3 } } = {}) 
   const waiting = [];
   t.mock.method(m.native, "afterDrawn", (_, then) => waiting.push(then));
   m.said.length = 0;
-  const fakes = [m.fake(m.usePerson, () => ({ person: { name: "Ada", color: "#3b82c4" } })), m.fake(m.useBattery, () => ({ battery: { level: 82, state: "discharging" } })), m.fake(m.useNetwork, () => ({ connection }))];
+  const fakes = [m.fake(m.usePerson, () => ({ person: { name: "Ada", color: "#3b82c4" } })), m.fake(m.useBattery, () => ({ battery: { level: 82, state: "discharging" } })), m.fake(m.useNetwork, () => ({ connection: network })),
+    m.fake(m.useKnownNetworks, isOpen => (isOpen ? networks : { rows: [], look: "looking" }))];
+  let network = connection;
   const page = next => h(m.Fakes, { fakes }, h(Drawn, {}, h(m.LockScreen, { w: 1440, h: 900, state: { ...LOCKED, ...next }, isMain: true, onSubmit() {}, onChoose: user => m.said.push(`choose ${user ?? "somebody else"}`) })));
   let r;
+  // (One at a time: the line's keys go to every one that is there.)
+  lastGoes?.();
   act(() => { r = create(page(state), { createNodeMock: () => ({}) }); });
-  t.after(() => act(() => r.unmount()));
+  const goes = lastGoes = () => act(() => { r.unmount(); lastGoes = undefined; });
+  t.after(() => { if (lastGoes === goes) goes(); });
   const all = is => r.root.findAll(n => typeof n.type === "string" && is(n.props));
   const text = n => n.children.map(c => (typeof c === "string" ? c : text(c))).join("");
   return {
     /** `keys`: the lines that came with it, before it. */
     now: (next, ...keys) => act(() => { m.key(...keys); r.update(page(next)); }),
+    /** The computer's network is that one now. */
+    joins: next => act(() => { network = next; r.update(page({})); }),
+    /** And those near by are these. */
+    finds: next => act(() => { networks = next; r.update(page({})); }),
     /** Each by itself, as they come. */
     key: (...names) => names.forEach(name => act(() => m.key(name))),
     /** All of them before React has drawn what the first did, as they come from a fast hand. */
@@ -92,6 +105,8 @@ function screen(t, { state = {}, connection = { kind: "wifi", bars: 3 } } = {}) 
     /** What was said since the last time. */
     said: () => m.said.splice(0),
     host: id => all(p => p.testID === id)[0]?.props,
+    /** The button that is read aloud so. */
+    named: label => all(p => p.role === "button" && String(p["aria-label"]) === label)[0].props,
     /** What takes the pointer, of what has a key. */
     pointer: () => all(p => p.takesPointer && p.testID).map(n => n.props.testID),
     /** Which of these have the ring. */
@@ -104,7 +119,7 @@ function screen(t, { state = {}, connection = { kind: "wifi", bars: 3 } } = {}) 
 }
 
 test("the bar says the battery, that there is a network and what the keyboard types with", t => {
-  const words = screen(t).words().split(" | ");
+  const words = screen(t, { connection: { kind: "wifi", bars: 3 } }).words().split(" | ");
   // The names that are read aloud, and what is drawn beside a sign.
   for (const want of ["Battery 82%", "82%", "Wi-Fi: Connected", "Keyboard Layout: German", "German"]) {
     assert.ok(words.includes(want), `${want} in ${words}`);
@@ -284,4 +299,119 @@ test("what came to nothing is said with no app and nobody named, and that apps m
   }
   s.now({ leave: { what: "sleep", is: "goes", hasClosed: false } });
   assert.equal(s.host("lock-leave"), undefined);
+});
+
+test("the network's sign opens the networks that the computer has saved, and a press on one asks for it", t => {
+  const networks = { rows: [row("Harbor", "id1", { isJoined: true }), row("Lantern", "id2"), row("Gone", "id3", { isGone: true })], look: "done" };
+  const s = screen(t, { connection: { kind: "wifi", bars: 3 }, networks });
+  assert.ok(!/Harbor|Lantern/.test(s.words()), "no name before a press");
+  s.key("tab");
+  assert.deepEqual([s.ringed(), s.said()], [["lock-network"], []]);
+  s.key("return");
+  // (They come after the menu, so none is lit until an arrow.)
+  assert.deepEqual([s.entries(), s.lit(), s.said()], [["Harbor", "Lantern", "Gone"], [], ["menu opens"]]);
+  s.key("down", "down");
+  assert.deepEqual(s.lit(), ["Lantern"]);
+  s.key("return", "menuClosed", "barClosed");
+  s.drawn();
+  assert.deepEqual([s.said().toSorted(), s.entries()], [["join id2", "menu closes"], []]);
+  assert.ok(!/Harbor|Lantern/.test(s.words()), "and none after it");
+  // The one that it is on already.
+  s.key("tab", "return", "down", "return", "menuClosed", "barClosed");
+  s.drawn();
+  assert.deepEqual(s.said().toSorted(), ["menu closes", "menu opens"]);
+  s.key("tab", "tab");
+  assert.deepEqual(s.ringed(), ["lock-power"]);
+});
+
+test("one that is not to be joined any more as Return comes is not asked for, and stays where it was", t => {
+  const rows = more => ({ rows: [row("Harbor", "id1"), row("Lantern", "id2", more), row("Ferry", "id3")], look: "done" });
+  const s = screen(t, { connection: { kind: "none" }, networks: rows() });
+  s.key("tab", "return", "down", "down");
+  assert.deepEqual(s.lit(), ["Lantern"]);
+  s.finds(rows({ isGone: true }));
+  assert.deepEqual(s.entries(), ["Harbor", "Lantern", "Ferry"]);
+  s.key("return", "menuClosed", "barClosed");
+  s.drawn();
+  assert.deepEqual(s.said().filter(word => word.startsWith("join")), []);
+});
+
+test("with none of them near by its menu says so, or that it still looks, or that it cannot know", t => {
+  for (const [look, want] of [["looking", "Looking for Networks…"], ["done", "No Known Networks"], ["failed", "Network Status Not Available"]]) {
+    const s = screen(t, { connection: { kind: "none" }, networks: { rows: [], look } });
+    s.key("tab", "return");
+    assert.deepEqual([s.entries(), s.lit()], [[want], []]);
+    s.key("return", "menuClosed", "barClosed");
+    s.drawn();
+    assert.deepEqual([s.entries(), s.said()], [[], ["menu opens", "menu closes"]]);
+  }
+});
+
+test("the sign is no button on a cable, with Wi-Fi off and at the sign-in screen; one that goes takes its menu along", t => {
+  const ada = { user: "ada", name: "Ada", isNameShared: false, isSignedIn: false, isSigningOut: false, hasUnsaved: false };
+  const signIn = { people: [ada], chosen: "ada", hasField: true, canContinue: false, isStarting: false, why: undefined };
+  const on = { kind: "wifi", bars: 3 };
+  for (const [connection, state] of [[{ kind: "cable" }, {}], [{ kind: "wifiOff" }, {}], [on, { signIn }]]) {
+    const s = screen(t, { connection, state });
+    s.key("tab");
+    assert.notDeepEqual(s.ringed(), ["lock-network"], JSON.stringify(connection));
+  }
+  const s = screen(t, { connection: on, networks: { rows: [row("Harbor", "id1")], look: "done" } });
+  s.key("tab", "return");
+  assert.deepEqual([s.entries(), s.pointer()], [["Harbor"], ["lock-outside", "lock-controls"]]);
+  s.said();
+  s.joins({ kind: "cable" });
+  assert.deepEqual([s.entries(), s.pointer(), s.said()], [[], ["lock-controls"], ["bar is left", "menu closes"]]);
+  // It is there again: with its menu closed, and with the keys at the field.
+  s.joins(on);
+  assert.deepEqual([s.entries(), s.ringed(), s.said()], [[], [], []]);
+});
+
+test("the keys that were on a sign which goes are the field's again, menu or none", t => {
+  for (const [keys, want] of [[["tab"], ["bar is left"]], [["tab", "return", "menuClosed"], ["bar is left"]]]) {
+    const s = screen(t, { connection: { kind: "wifi", bars: 3 } });
+    s.key(...keys);
+    assert.deepEqual(s.ringed(), ["lock-network"]);
+    s.said();
+    s.joins({ kind: "cable" });
+    assert.deepEqual([s.ringed(), s.said()], [[], want]);
+    s.key("tab");
+    assert.deepEqual(s.ringed(), ["lock-power"]);
+  }
+});
+
+test("a click that comes as nobody sees the screen any more opens nothing, and the button is there", t => {
+  const networks = { rows: [row("Harbor", "id1")], look: "done" };
+  const s = screen(t, { connection: { kind: "wifi", bars: 3 }, networks });
+  s.now({ isResting: true });
+  for (const name of ["Wi-Fi: Connected", "Power"]) {
+    const button = s.named(name);
+    act(() => { button.onTrack?.({ phase: "down", x: 5, y: 5, dx: 0, dy: 0 }); button.onPress?.(); });
+  }
+  s.key("tab", "return");
+  assert.deepEqual([s.entries(), s.pointer(), s.said()], [[], ["lock-controls"], []]);
+  assert.ok(!/Harbor/.test(s.words()));
+  s.now({});
+  assert.deepEqual([s.entries(), s.said()], [[], []]);
+});
+
+test("of two that look the same the one with no password says so, and only then", t => {
+  const open = row("Harbor", "id2", { key: "open", security: "open" });
+  for (const [rows, want] of [[[row("Harbor", "id1"), open], ["Harbor", "Harbor (No Password)"]], [[row("Lantern", "id1"), open], ["Lantern", "Harbor"]]]) {
+    const s = screen(t, { connection: { kind: "none" }, networks: { rows, look: "done" } });
+    s.key("tab", "return");
+    assert.deepEqual(s.entries(), want);
+  }
+});
+
+test("a network that is being joined is said by the sign, and one that was not in a sentence, with no name", t => {
+  const s = screen(t, { connection: { kind: "none" } });
+  s.now({ join: "goes" });
+  assert.ok(s.words().includes("Wi-Fi: Connecting…"));
+  assert.equal(s.host("lock-join"), undefined);
+  s.now({ join: "failed" });
+  assert.ok(s.words().includes("The network could not be joined."));
+  // The question is the later one.
+  s.now({ join: "failed", leave: { what: "restart", is: "asks", hasClosed: false } });
+  assert.deepEqual([s.host("lock-join"), s.words().includes("Open apps will be closed.")], [undefined, true]);
 });

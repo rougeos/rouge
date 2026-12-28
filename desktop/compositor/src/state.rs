@@ -393,8 +393,9 @@ pub struct Comp {
     pub end_permit: Option<(usize, u64)>,
     /// What was started at the locked screen (leave.rs).
     pub leave: Option<crate::leave::Leave>,
+    pub join: crate::leave::Join,
     /// How many times the desktop's program was told to do one of those: the last order's number.
-    pub leave_orders: u64,
+    pub leave_n: u64,
     /// The program that draws the locked screen, over the cover (lock_program.rs).
     pub lock_program: crate::lock_program::LockProgram,
     /// The end edge of the desktop's area, and what lies beside it (edge.rs).
@@ -411,6 +412,8 @@ pub struct Comp {
     pub switcher: crate::switcher::Switcher,
     /// The row of apps that goes with it (switcher_row.rs).
     pub switcher_row: crate::switcher_row::SwitcherRow,
+    /// The words to choose from that a typing method offers (word_list.rs).
+    pub word_list: crate::word_list::WordList,
     /// What the dock was last told of the windows (dock.rs).
     pub dock: crate::dock::Dock,
     /// Whether windows can be minimized now (minimize.rs).
@@ -506,6 +509,8 @@ pub struct Comp {
     pub tint: crate::fill::Tint,
     /// The popups and the windows that have gone and are still seen (leaving.rs).
     pub leaving: crate::leaving::Leaving,
+    /// The small pictures of the minimized windows, and where the dock has them (pictures.rs).
+    pub window_pictures: crate::pictures::WindowPictures,
     /// The windows on their way in (entering.rs).
     pub entering: crate::entering::Entering,
     /// The popups finished and still drawn (finished.rs).
@@ -587,6 +592,7 @@ impl Comp {
         let waiting = crate::waiting::global(&dh);
         let material_global = crate::material::MaterialGlobal::new(&dh, true);
         let leaving = crate::leaving::Leaving::new(&dh);
+        let window_pictures = crate::pictures::WindowPictures::new(&dh);
         let activation = crate::activation::Activation::new(&dh, &handle)?;
         let contexts = crate::sandbox::Contexts::new(&dh);
         let idle = crate::idle::Idle::new(&dh);
@@ -704,7 +710,8 @@ impl Comp {
             closing: None,
             end_permit: None,
             leave: None,
-            leave_orders: 0,
+            join: Default::default(),
+            leave_n: 0,
             menu_key: Default::default(),
             lock_program: Default::default(),
             edge: Default::default(),
@@ -715,6 +722,7 @@ impl Comp {
             key_repeat: None,
             switcher: Default::default(),
             switcher_row: Default::default(),
+            word_list: Default::default(),
             dock: Default::default(),
             minimizing: Default::default(),
             hiding: Default::default(),
@@ -756,6 +764,7 @@ impl Comp {
             material_global,
             tint: Default::default(),
             leaving,
+            window_pictures,
             entering: Default::default(),
             finished: None,
             lock: crate::lock::Lock::new(crate::lock::Start::Open, None),
@@ -1029,6 +1038,7 @@ impl Comp {
     pub fn layers_changed_with(&mut self, refit: bool) {
         self.edge_look();
         self.hiding_look();
+        self.pictures_look();
         for screen in self.screens.ids() {
             self.note_layer_zones(screen);
             let u = self.usable_rect(screen);
@@ -2129,7 +2139,7 @@ impl Comp {
                 dropped = Some(sym == keysyms::KEY_Escape);
                 KeyFate::Dropped
             } else if modifier == Some(false) && field.is_some() && !(held.ctrl || held.alt || held.logo) {
-                asked = Some(crate::typing::Key { code, sym: keysym.modified_sym(), time, is_shifted: held.shift, is_caps: held.caps_lock });
+                asked = Some(crate::typing::Key { code, sym: keysym.modified_sym(), time, is_shifted: held.shift, is_caps: held.caps_lock, is_of_list: false });
                 KeyFate::Typed
             } else {
                 if modifier == Some(false) {
@@ -2488,9 +2498,14 @@ impl Comp {
         // Another button held when this one is pressed (none of the shape's
         // own handling starts then).
         let others_held = self.buttons_down.iter().any(|b| *b != button);
+        let mut is_on_words = false;
         if state == smithay::backend::input::ButtonState::Pressed {
             self.glide_end();
-            self.typing_breaks_off();
+            // (A press on the words to choose from goes on with the word, and with what it is typed in.)
+            is_on_words = self.word_list_press(pos);
+            if !is_on_words {
+                self.typing_breaks_off();
+            }
             // (Before anything is looked for under it.)
             self.rows_rest();
             self.button_is_down(button);
@@ -2527,14 +2542,14 @@ impl Comp {
         }
         // A press outside the open launcher closes it and does nothing else
         // (launcher.rs).
-        if state == smithay::backend::input::ButtonState::Pressed && self.launcher_press_outside(pos) {
+        if state == smithay::backend::input::ButtonState::Pressed && !is_on_words && self.launcher_press_outside(pos) {
             self.press_kept(button);
             return;
         }
         // With the desktop's edge in, a press on the desktop gives it back and
         // does nothing else, and one beside it that is on nothing does nothing
         // (edge.rs).
-        if state == smithay::backend::input::ButtonState::Pressed && self.edge_press(pos) {
+        if state == smithay::backend::input::ButtonState::Pressed && !is_on_words && self.edge_press(pos) {
             self.press_kept(button);
             return;
         }
@@ -3348,6 +3363,7 @@ impl CompositorHandler for Comp {
         let had_buffer = has_buffer(surface);
         smithay::backend::renderer::utils::on_commit_buffer_handler::<Self>(surface);
         self.question_commit(surface, has_buffer(surface));
+        self.pictures_commit(surface);
         self.cursor_commit(surface);
         self.drag_commit(surface);
         // (Sent only if it changed since the surface was last told.)
@@ -3398,7 +3414,7 @@ impl CompositorHandler for Comp {
         // After an unmap the client commits again to ask for its initial
         // configure; it is not sent with the unmap.
         let hides = had_buffer && !has_buffer(surface);
-        if !unmapped && !self.lock_program_commit(surface, &root, hides) && !self.launcher_commit(surface) && !self.switcher_row_commit(surface) {
+        if !unmapped && !self.lock_program_commit(surface, &root, hides) && !self.launcher_commit(surface) && !self.kept_commit(surface) {
             ensure_initial_configure(self, surface, hides);
         }
         grabs::resize_commit(self, surface);
@@ -3420,7 +3436,7 @@ impl CompositorHandler for Comp {
         self.feed_gone(surface);
         self.keeper_gone(surface);
         self.launcher_gone(|l| l.wl_surface() == surface);
-        self.switcher_row_gone(|l| l.wl_surface() == surface);
+        self.kept_gone(|l| l.wl_surface() == surface);
         self.lock_program_lost(|l| l.wl_surface() == surface);
         self.edge_gone(surface);
         // A subsurface, a popup or a drag's picture going takes its pixels with it.
@@ -3546,6 +3562,7 @@ impl Comp {
         // First, with its home and before it leaves the list of those shown.
         self.restore_window_goes(window);
         self.session_window_leaves(window);
+        self.picture_ends(window);
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
             // What it kept for the stuck look goes with its picture (S4);
             // its next first place is judged again.
@@ -4018,6 +4035,7 @@ pub fn ensure_initial_configure(state: &mut Comp, surface: &WlSurface, hides: bo
         // layer-shell protocol leaves it to us, and wlroots answers each).
         let answers = state.take_size_asked(l.layer_surface());
         let before = l.layer_surface().with_pending_state(|s| s.size);
+        crate::kept_room::settle(&mut map, &state.shell);
         map.arrange();
         if !hides && (!sent || (answers && l.layer_surface().with_pending_state(|s| s.size) == before)) {
             l.layer_surface().send_configure();
@@ -4191,6 +4209,7 @@ impl XdgShellHandler for Comp {
         let Some(window) = window else { return };
         self.restore_window_goes(&window);
         self.session_window_gone(&window);
+        self.picture_ends(&window);
         self.space.unmap_elem(&window);
         self.tidy_desktops();
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
@@ -4445,7 +4464,7 @@ impl WlrLayerShellHandler for Comp {
 
     fn new_layer_surface(&mut self, surface: WlrLayerSurface, wl_output: Option<WlOutput>, _layer: Layer, namespace: String) {
         let layer = LayerSurface::new(surface, namespace);
-        if self.lock_program_made(&layer, wl_output.as_ref()) || self.launcher_made(&layer) || self.switcher_row_made(&layer) || self.edge_made(&layer) {
+        if self.lock_program_made(&layer, wl_output.as_ref()) || self.launcher_made(&layer) || self.kept_made(&layer) || self.edge_made(&layer) {
             return;
         }
         let output = match &wl_output {
@@ -4471,8 +4490,8 @@ impl WlrLayerShellHandler for Comp {
         if self.popup_refused(&popup, false) {
             return;
         }
-        // Nobody would see it (launcher.rs, edge.rs).
-        if self.launcher.is_kept(&parent) || self.edge.is_kept(&parent) || self.switcher_row.kept().is_some_and(|l| l.layer_surface() == &parent) {
+        // Nobody would see it (launcher.rs, edge.rs, kept.rs).
+        if self.launcher.is_kept(&parent) || self.edge.is_kept(&parent) || self.kept_off_screen().any(|(l, _)| l.layer_surface() == &parent) {
             popup.send_popup_done();
             return;
         }
@@ -4486,7 +4505,7 @@ impl WlrLayerShellHandler for Comp {
             return;
         }
         self.launcher_gone(|l| *l.layer_surface() == surface);
-        self.switcher_row_gone(|l| *l.layer_surface() == surface);
+        self.kept_gone(|l| *l.layer_surface() == surface);
         self.edge_gone(surface.wl_surface());
         self.end_menus_of(surface.wl_surface());
         let screen = self.surface_screen(surface.wl_surface());

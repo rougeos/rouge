@@ -69,8 +69,12 @@ const Still = tiwi(Column)`
   corner-continuous
 
   ${{
-    first: "rounded-t-lg",
-    last: "rounded-b-lg",
+    place: {
+      first: "rounded-t-lg",
+      middle: "",
+      last: "rounded-b-lg",
+      only: "rounded-lg",
+    },
     marked: "bg-accent-tint",
   }}
 `;
@@ -89,8 +93,12 @@ const Opening = tiwi(Pressable)`
   ring-inset
 
   ${{
-    first: "rounded-t-lg",
-    last: "rounded-b-lg",
+    place: {
+      first: "rounded-t-lg",
+      middle: "",
+      last: "rounded-b-lg",
+      only: "rounded-lg",
+    },
     marked: "bg-accent-tint",
   }}
 `;
@@ -199,7 +207,6 @@ export const SectionRow: FC<SectionRowProps> = props => {
   const { label, spokenLabel, detail, isDetailClamped, value, isAlignedNumber, picture, isWarning, isWide, isDisabled, isMarked, isLabelOfControl, forceState, testID, children, onPress } = props;
   const place = useContext(SectionPlaceContext);
   const isFirst = place === "first" || place === "only";
-  const isLast = place === "last" || place === "only";
 
   const content = (
     <Inset role="none">
@@ -222,11 +229,11 @@ export const SectionRow: FC<SectionRowProps> = props => {
       {!isFirst && <Line role="none" $plain={!isMarked} $marked={isMarked} testID={testID && `${testID}-line`} />}
       {onPress ? (
         <Opening label={spokenLabel ?? label} description={detail !== undefined && value !== undefined ? t`${detail}, ${value}` : detail ?? value}
-          isDisabled={isDisabled} forceState={forceState} $first={isFirst} $last={isLast} $marked={isMarked} testID={testID} onPress={onPress}>
+          isDisabled={isDisabled} forceState={forceState} $place={place} $marked={isMarked} testID={testID} onPress={onPress}>
           {content}
         </Opening>
       ) : (
-        <Still role="none" $first={isFirst} $last={isLast} $marked={isMarked} testID={testID}>{content}</Still>
+        <Still role="none" $place={place} $marked={isMarked} testID={testID}>{content}</Still>
       )}
     </>
   );

@@ -71,11 +71,19 @@
 //   `{"switcher":"drawn","n":7}` once its picture of that is with the compositor, and
 //   `{"switcher":"choose","n":7,"at":2}` for a press on an app.
 //
+// - For the piece that has the list of words (`wordsSurface`, `words = …`; T1922), the state line
+//   says `"words":null`, or while a typing method offers some
+//   `{"n":7,"rows":["…"],"marked":0,"before":false,"after":true}`, with `"text"` in an app that does not
+//   say where its caret is. The program says `{"words":"drawn","n":7}` once its picture of that is with
+//   the compositor, and `{"words":"choose","n":7,"at":2}` for a press on a word. **It is what the person
+//   is typing: no line of a log here has it.**
+//
 // - For the piece that shows the dock (`dockSurface`, `dock = …`; T2390), the state line also says
 //   `"windows":[{"window":12,"id":"…","title":"…","front":true}]` (`program` in place of `id` for what is no
 //   app): the person's windows on every desktop, the one used last first, dialogs left out, 64 at most. The program
 //   says `{"bring":12}` for a press of the person's: that window comes forward. What a window is
-//   called is private: no line of a log here has it. It says `{"dock":"look"}` too, as an app that could
+//   called is private: no line of a log here has it. One that is minimized has `"minimized":true`, and
+//   `"picture":[48,30]` where the compositor has a small picture of it, in pixels: the size alone (T2393). It says `{"dock":"look"}` too, as an app that could
 //   not open gets its mark: a dock that hides is shown for a few seconds.
 //
 // - For the piece that may order an end (`ordersSessionEnd`, `ends = yes`; T933), the state line
@@ -183,7 +191,7 @@ export interface DesktopRow {
 
 /** One of the ways the person types, as the compositor says it and as it is asked for. */
 export type TypingMethod =
-  /** The account's own layout: its code ("us"), and what the keyboard's data calls it ("English (US)"). */
+  /** The account's own layout: its code ("us"), and what the keyboard's data calls it, in English ("English (US)"). */
   | { readonly layout: string; readonly name: string }
   /** One that makes other letters of the keys: "korean". */
   | { readonly typing: string };
@@ -204,6 +212,20 @@ export interface SwitcherState {
   readonly number: number;
   readonly selected: number;
   readonly apps: readonly { readonly id: string; readonly isStuck: boolean; readonly isAsking: boolean }[];
+}
+
+/** The words that a typing method offers for what the person is typing: private, as that is. */
+export interface WordsState {
+  /** Which state of them: what is said back names it. */
+  readonly number: number;
+  /** A page of them, nine at most. The person's key for each is its place, from 1. */
+  readonly rows: readonly string[];
+  /** The place of the one that Space takes. */
+  readonly marked: number | undefined;
+  readonly hasBefore: boolean;
+  readonly hasAfter: boolean;
+  /** What is typed so far, where the app may not show it. */
+  readonly text: string | undefined;
 }
 
 /** What became of it, or that its key found none ready. */
@@ -249,6 +271,17 @@ export type LeaveOrder = "sleep" | "restart" | "shutDown" | "back";
  *  signed in; anything else. No name goes with it, as anybody can read the locked screen. */
 export type LeaveRefusal = "work" | "people" | "failed";
 
+/** A saved network that the person presses on there, to be joined. */
+export interface JoinOrder {
+  readonly savedId: string;
+  readonly number: number;
+  /** Whether it is too late to begin it: the locked screen says by now, or soon, that it came to nothing. */
+  readonly isLate: () => boolean;
+}
+
+/** What became of it. */
+export type JoinEnd = "done" | "failed";
+
 /** A window of the person's, on any desktop. */
 export interface ToldWindow {
   /** The compositor's number for it, never given to another. */
@@ -260,6 +293,9 @@ export interface ToldWindow {
   readonly isInFront: boolean;
   /** It is in the dock, and not on its desktop. */
   readonly isMinimized: boolean;
+  /** Of a minimized one: the width and height, in pixels, of the small picture that the compositor has of
+   *  it and draws where the dock says (`WindowPicturePlace`, T2393). None: it has none. */
+  readonly picture: readonly [number, number] | undefined;
 }
 
 /** How each app is, all of it at each change. */
@@ -301,6 +337,8 @@ const restoreListeners = new Set<(start: readonly string[]) => void>();
 let appsToStart: readonly string[] = [];
 const switcherListeners = new Set<(state: SwitcherState | undefined) => void>();
 let switcher: SwitcherState | undefined;
+const wordsListeners = new Set<(state: WordsState | undefined) => void>();
+let words: WordsState | undefined;
 const offerListeners = new Set<(offer: readonly string[]) => void>();
 let appsOffered: readonly string[] = [];
 let area: DesktopArea | undefined;
@@ -322,6 +360,7 @@ let focus: FocusedApp | undefined;
 const endingListeners = new Set<(ending: Ending) => void>();
 const endRefusedListeners = new Set<() => void>();
 const leaveListeners = new Set<(order: LeaveOrder, number: number) => void>();
+const joinListeners = new Set<(order: JoinOrder) => void>();
 let ending: Ending = { canEnd: false, left: undefined };
 let capsLock: boolean | undefined;
 let launcher: LauncherState | undefined;
@@ -494,6 +533,23 @@ function switcherOf(value: unknown): SwitcherState | undefined {
   };
 }
 
+function publishWords(next: WordsState | undefined): void {
+  if (next?.number === words?.number) {
+    return;
+  }
+  words = next;
+  wordsListeners.forEach((listener) => listener(next));
+}
+
+/** The words a line has, or undefined for one that has none or is not understood. */
+function wordsOf(value: unknown): WordsState | undefined {
+  const { n, rows, marked, before, after, text } = (value !== null && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  if (typeof n !== "number" || !Array.isArray(rows) || !rows.every((row) => typeof row === "string")) {
+    return undefined;
+  }
+  return { number: n, rows, marked: typeof marked === "number" ? marked : undefined, hasBefore: before === true, hasAfter: after === true, text: typeof text === "string" ? text : undefined };
+}
+
 /** The desktops a line names, or undefined for one that is not understood. */
 function desktopsOf(value: unknown): DesktopRow | undefined {
   const { all, inSight } = (value !== null && typeof value === "object" ? value : {}) as { all?: unknown; inSight?: unknown };
@@ -575,15 +631,21 @@ function publishWindows(value: unknown): void {
   windowsListeners.forEach((listener) => listener(toldWindows));
 }
 
+/** A picture's size, or undefined for what is none. */
+function sizeOf(value: unknown): readonly [number, number] | undefined {
+  const [width, height] = Array.isArray(value) ? (value as unknown[]) : [];
+  return typeof width === "number" && typeof height === "number" && width > 0 && height > 0 ? [width, height] : undefined;
+}
+
 /** The windows a line names, or undefined for one that says nothing of them. */
 function windowsOf(value: unknown): readonly ToldWindow[] | undefined {
   if (!Array.isArray(value)) {
     return undefined;
   }
   return value.flatMap((row: unknown) => {
-    const { window, id, program, title, front, minimized } = (row !== null && typeof row === "object" ? row : {}) as Record<string, unknown>;
+    const { window, id, program, title, front, minimized, picture } = (row !== null && typeof row === "object" ? row : {}) as Record<string, unknown>;
     const app = typeof id === "string" ? { id } : typeof program === "number" ? { program } : undefined;
-    return typeof window === "number" && app !== undefined ? [{ window, app, title: typeof title === "string" ? title : "", isInFront: front === true, isMinimized: minimized === true }] : [];
+    return typeof window === "number" && app !== undefined ? [{ window, app, title: typeof title === "string" ? title : "", isInFront: front === true, isMinimized: minimized === true, picture: sizeOf(picture) }] : [];
   });
 }
 
@@ -668,12 +730,24 @@ function openFeed(): void {
       endRefusedListeners.forEach((listener) => listener());
     }
     const order = LEAVE_ORDERS.find((o) => o === message.leave);
-    const { n } = message;
+    const { join, n, by } = message;
+    // By this machine's clock, as the line may have lain here while this program stood still.
+    const isLate = () => typeof by !== "number" || Number(process.hrtime.bigint() / 1_000_000n) > by;
     if (order !== undefined && typeof n === "number") {
-      leaveListeners.forEach((listener) => listener(order, n));
+      if (order !== "back" && isLate()) {
+        sayLeaves("failed", n);
+      } else {
+        leaveListeners.forEach((listener) => listener(order, n));
+      }
+    }
+    if (typeof join === "string" && typeof n === "number") {
+      joinListeners.forEach((listener) => listener({ savedId: join, number: n, isLate }));
     }
     if ("switcher" in message) {
       publishSwitcher(switcherOf(message.switcher));
+    }
+    if ("words" in message) {
+      publishWords(wordsOf(message.words));
     }
     if ("question" in message) {
       publishQuestion(questionOf(message.question));
@@ -721,6 +795,7 @@ function openFeed(): void {
     areLevelsWanted = false;
     publishEnding({ canEnd: false, left: undefined });
     publishSwitcher(undefined);
+    publishWords(undefined);
     publishApps(undefined, "");
     publishWindows(undefined);
     publishQuestion(undefined);
@@ -885,8 +960,8 @@ export function sayOfOffer(word: "open" | "dismiss"): void {
   }
 }
 
-/** Each thing that the person starts at the locked screen, with the order's number (T2219); returns the way to
- *  stop. */
+/** Each thing that the person starts at the locked screen, with the order's number (T2219), but for one that is
+ *  too late to begin; returns the way to stop. */
 export function watchLeave(listener: (order: LeaveOrder, number: number) => void): () => void {
   openFeed();
   leaveListeners.add(listener);
@@ -896,6 +971,18 @@ export function watchLeave(listener: (order: LeaveOrder, number: number) => void
 /** Says why the one of that number came to nothing. Once another has begun it is passed over. */
 export function sayLeaves(why: LeaveRefusal, number: number): void {
   sayBack("the locked screen could not be told why the computer stays on", { leaves: why, n: number });
+}
+
+/** Each saved network that the person presses on at the locked screen (T2219); returns the way to stop. */
+export function watchJoin(listener: (order: JoinOrder) => void): () => void {
+  openFeed();
+  joinListeners.add(listener);
+  return () => joinListeners.delete(listener);
+}
+
+/** Says what became of the one of that number, as `sayLeaves`. */
+export function sayJoins(end: JoinEnd, number: number): void {
+  sayBack("the locked screen could not be told of its network", { joins: end, n: number });
 }
 
 /** Says of an app that was to be started that it runs, or that it could not be or has ended. */
@@ -941,6 +1028,37 @@ export function saySwitcherDrawn(number: number): void {
 /** The app at `index` of the state `number` was pressed on. */
 export function chooseSwitched(number: number, index: number): void {
   sayOfSwitcher({ switcher: "choose", n: number, at: index });
+}
+
+/** The words that a typing method offers now (undefined: none), and each change of them; returns the way
+ *  to stop. */
+export function watchWords(listener: (state: WordsState | undefined) => void): { readonly now: WordsState | undefined; readonly stop: () => void } {
+  openFeed();
+  wordsListeners.add(listener);
+  return { now: words, stop: () => wordsListeners.delete(listener) };
+}
+
+/** Says a line about the list of words, while there are some. */
+function sayOfWords(line: object): void {
+  const fd = shellFeed();
+  if (fd === undefined || words === undefined) {
+    return;
+  }
+  try {
+    writeSync(fd, `${JSON.stringify(line)}\n`);
+  } catch (e) {
+    log(`[shell-feed] the compositor could not be told of the list of words: ${(e as Error).message}`);
+  }
+}
+
+/** The picture of the words `number` is with the compositor. */
+export function sayWordsDrawn(number: number): void {
+  sayOfWords({ words: "drawn", n: number });
+}
+
+/** The word at `index` of the words `number` was pressed on. */
+export function chooseWord(number: number, index: number): void {
+  sayOfWords({ words: "choose", n: number, at: index });
 }
 
 /** The desktop's end edge now (undefined: the compositor cannot move it), and each change of it;

@@ -460,6 +460,14 @@ export const COMPOSED = [
   { prop: "translate", vars: /^--tw-translate/, keys: ["off"] },
 ];
 
+/** The style properties whose value is put together from parts, which several classes may give, with
+ *  what each is called in a message. */
+export const PARTED = { motion: "a transition's time and curve", presence: "an entrance's time and curve", abs: "a position's edges",
+  bw: "a border's widths", bws: "a border's widths", radius: "the corners", corners: "the corners", shadow: "a shadow and its color",
+  ring: "a ring and its color", grad: "a gradient", off: "an offset", lh: "a line height", lhr: "a line height" };
+/** What is said of two classes whose parts of one value are in two variants that can both be on. */
+export const LOST = (a, b, prop) => `"${a}" and "${b}" are in two variants that can both be on, and each gives a part of one value (${PARTED[prop]}), of which only one is drawn: write both in one variant`;
+
 /** Families for the coverage report, by Tailwind's documentation sections. */
 export const FAMILY_OF_PROP = [
   [/^(display|position|inset|top|left|right|bottom|z-index|overflow|visibility|box-sizing|isolation|aspect-ratio|object-|float|clear|columns|break-|box-decoration)/, "layout"],

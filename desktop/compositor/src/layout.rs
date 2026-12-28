@@ -112,7 +112,8 @@ pub struct Layouts {
     person: Option<Keymap>,
     /// What was last found in the person's file.
     found: Option<Result<Chosen, ()>>,
-    /// The seat's now, and what the keyboard's data calls its layout ("English (US)").
+    /// The seat's now, and what the keyboard's data calls its layout ("English (US)"). The menu bar finds
+    /// the translation by this name, so it is told as it is here, in English.
     has: Keymap,
     pub name: String,
     said: Vec<&'static str>,

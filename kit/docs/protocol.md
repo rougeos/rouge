@@ -327,6 +327,7 @@ Props are defined by what they mean, not by any renderer's types.
 | `needs_window_controls` | The node takes room only while the window has controls of its own over its content, and is out of the layout otherwise: so that where it has none (full screen, the platform's title bar) an app sees its window's title centered. The components' `WindowTitleRow` says it for the room that balances the controls; an app does not. |
 | `window_radius` | In a window opened without its title bar: the window's corners are this round, in points, where the platform rounds and shades the window for the app (on Linux, our compositor). Elsewhere it does nothing ("The window's title bar", below). |
 | `is_window_material` | This element's background is the material of its window or shell surface: where the platform blurs what is behind it (on Linux, our compositor), it is asked to, behind this element, and `translucent:` styles apply. Elsewhere it does nothing ("The window's material", below). |
+| `window_picture` | `{"window", "front"?, "shade"?}`, in the shell surface that is the desktop's dock: our compositor draws the small picture of the minimized window with that number over this element, cut to its corners, and `front` (x, y, width, height and the radius of its corners, in points from the element's left top corner) is where what the surface draws stays in front of it. `shade` (0 to 1, 0 by default) is how strong the black over the picture is. Elsewhere it does nothing ([shell-surfaces.md](shell-surfaces.md), "A minimized window's picture"). |
 | `is_window_content` | This element is the window's content, inside its bar and insets: what a batch's `content_size` is the size of. The backend measures what the window draws around it. Of one inside another, the inner counts; with none, the content is the whole window. |
 | `src` | Development builds only: where the element was written, `{"at": [file, line, column] \| null, "use": [file, line, column, component] \| null}`. `at` is a host element's own JSX; `use` is the nearest component use (a Tiwi styled component, a function component). Positions are those the JSX compiler saw, after the style compiler; tools map them back to the file's lines ([canvas-control.md](canvas-control.md)). The core keeps it for the inspect interface and ignores it otherwise. |
 
@@ -681,8 +682,8 @@ While the app is behind, the React client merges the events where only the lates
 before its handlers see them (T119): a drag's moves (`track` and `drag` with phase `move`), `pointer`,
 `scroll` and `size`, each per node. An event of these is held until the JavaScript event loop's next turn;
 one of the same kind and node that arrives meanwhile replaces it, in its place. Any other event
-for a handler delivers what is held first (a `ping` is answered at once: what is held is
-delivered in the same turn), so a press, a release and a cancel (`track` `down` and `up`) are
+for a handler delivers what is held first (a `ping` delivers nothing early: one that comes
+while an event is held is answered after it, once what its handler set is committed, T2448), so a press, a release and a cancel (`track` `down` and `up`) are
 never merged or reordered, and the last move before a release is delivered before it. An app
 that keeps up sees every event, one turn later. Not merged:
 

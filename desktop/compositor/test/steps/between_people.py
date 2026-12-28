@@ -765,7 +765,8 @@ def greeter(hc, renderer, target, rt, say):
 
     # Somebody who is not in the list (yet).
     others = [everyone[0], everyone[2]]
-    with screen("wayland-greeter-absent", people=others, greets={"say": "get_ready", "change": 1, "picked": True, "user": mei}) as (a, l):
+    wait_s = 3
+    with screen("wayland-greeter-absent", limit=wait_s, people=others, greets={"say": "get_ready", "change": 1, "picked": True, "user": mei}) as (a, l):
         assert hc.wait_for(lambda: ("drawn", 1) in l.words(), 5, 0.01), "no `drawn`"
         time.sleep(0.3)
         nobody = l.seen()
@@ -775,14 +776,24 @@ def greeter(hc, renderer, target, rt, say):
         who = signs_in(a, l)
         say(nobody is None and ok and who == mei, f"who was picked is not in the list: nobody is chosen, and no key counts, until they are: {nobody}, {who}")
         a.people = others
-        ok = l.shows(None) and l.says([("drawn", 2)], l.word("get_ready", 2, picked=True, user=ann)) and l.shows((0, None))
+        ok = l.shows((0, None)) and l.says([("drawn", 2)], l.word("get_ready", 2, picked=True, user=ann)) and l.shows((0, None))
         ok = ok and l.says([("drawn", 3)], l.word("get_ready", 3, picked=True, user=mei)) and l.shows(None)
-        ok = ok and l.says([("drawn", 4)], l.word("get_ready", 4, picked=True))
+        ok = ok and l.says([("drawn", 4)], l.word("get_ready", 4, picked=True)) and l.shows((0, None))
         a.people = everyone
         time.sleep(0.3)
-        still = l.seen()
-        hc.press(l.ctl, RIGHT)
-        say(ok and still is None and l.shows((0, None)), f"nor is another chosen in their place, and the next word ends it: then an arrow chooses: {l.got}, {still}, {l.seen()}")
+        who = signs_in(a, l)
+        say(ok and who == tom, f"nor is another chosen in their place, and the next word ends it: then somebody is, as at the start: {l.got}, {who}")
+        # One who does not come (T2472).
+        lists = lambda: l.logged().count("the accounts: ")
+        n, a.people = lists(), others
+        ok = hc.wait_for(lambda: lists() > n, 3, 0.02) and l.says([("drawn", 5)], l.word("get_ready", 5, picked=True, user=mei))
+        since = time.monotonic()
+        time.sleep(0.5)
+        l.types("ve")
+        ok = ok and l.seen() is None and l.shows((0, None), wait_s + 2)
+        took = time.monotonic() - since
+        who = signs_in(a, l)
+        say(ok and wait_s - 1 < took < wait_s + 1 and who == tom, f"who was picked does not come: the wait for them has an end, and somebody is chosen as at the start: {l.got}, {took:.1f} s, {who}")
 
     # With a program that draws it, and a limit longer than its own second.
     with screen("wayland-greeter-draws", limit=6, draws=True) as (a, l):

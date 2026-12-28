@@ -235,6 +235,40 @@ pub struct Caret {
 /// `drop` waits for nothing that their caller holds, and calls nothing of the hold.
 pub type Lent = Box<dyn Send>;
 
+/// What draws the app's windows, for a producer that goes about its pictures otherwise where the
+/// computer draws them in software.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Painter {
+    /// No backend says: tests, a program without windows.
+    Unsaid,
+    /// A backend will, once a window has been drawn.
+    NotYet,
+    Card,
+    Software,
+}
+
+static PAINTER: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+pub fn painter() -> Painter {
+    match PAINTER.load(std::sync::atomic::Ordering::Relaxed) {
+        1 => Painter::NotYet,
+        2 => Painter::Card,
+        3 => Painter::Software,
+        _ => Painter::Unsaid,
+    }
+}
+
+/// The backend's word. `NotYet` takes back nothing that is known.
+pub fn set_painter(painter: Painter) {
+    use std::sync::atomic::Ordering::Relaxed;
+    match painter {
+        Painter::Unsaid => {}
+        Painter::NotYet => _ = PAINTER.compare_exchange(0, 1, Relaxed, Relaxed),
+        Painter::Card => PAINTER.store(2, Relaxed),
+        Painter::Software => PAINTER.store(3, Relaxed),
+    }
+}
+
 /// What a backend gives a producer for one surface. Methods may be called from any thread.
 pub trait SurfaceHost: Send + Sync {
     /// Gives the surface to a producer: its client gets each new size, and the input. The size that the

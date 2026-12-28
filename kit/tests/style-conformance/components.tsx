@@ -17,7 +17,7 @@ const Card = tiwi.view`
     $defaultVariants: { size: "small" },
   }}
 `;
-const BigCard = tiwi(Card)`rounded-xl corner-continuous ${{ glow: "shadow-xl" }}`;
+const BigCard = tiwi(Card)`rounded-xl corner-continuous ${{ glow: "ring-4 ring-red-300" }}`;
 
 const Button = tiwi.view`
   flex items-center justify-center h-8 px-3 rounded-lg transition duration-150 active:scale-95

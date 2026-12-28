@@ -9,7 +9,7 @@
   "counts": {
     "events": 55,
     "examples": 113,
-    "fields": 330,
+    "fields": 334,
     "kinds": 13,
     "listen": 20,
     "operations": 25,
@@ -425,6 +425,7 @@
       "vertical": "bool",
       "window": "props::WindowProps or null",
       "window_controls": "props::WindowControls or null",
+      "window_picture": "props::WindowPicture or null",
       "window_radius": "number or null",
       "zoomable": "zoom_view::Zoomable or null"
     },
@@ -441,6 +442,11 @@
     "props::WindowControls": {
       "center": "number, needed",
       "start": "number, needed"
+    },
+    "props::WindowPicture": {
+      "front": "[number, number, number, number, number] or null",
+      "shade": "number",
+      "window": "u64, needed"
     },
     "props::WindowProps": {
       "closable": "bool",

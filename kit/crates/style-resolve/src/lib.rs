@@ -191,6 +191,9 @@ impl Resolver {
             let triggers: Vec<&str> = ds.iter().filter_map(|d| match d { D::Trigger(t) => Some(*t), _ => None }).collect();
             let below: Vec<&(u32, Map<String, Value>, bool)> = parts.iter().filter(|(k, ..)| k & layers == *k).collect();
             let mut part = Map::new();
+            // A variant that changes some sides or corners keeps the base's others.
+            let at_rest: Option<&Map<String, Value>> = (*layers != 0).then(|| parts.iter().find(|p| p.0 == 0).map(|p| &p.1)).flatten();
+            let numbers = |v: &Vec<Value>| v.iter().map(|x| x.as_f64().unwrap_or(0.0)).collect::<Vec<_>>();
             let mut from: BTreeMap<&str, &str> = BTreeMap::new(); // style property -> the class to name when it cannot stand here
             let mut still = false; // transition-none, with no spring after it
             let mut ins: [Option<Value>; 4] = Default::default();
@@ -207,8 +210,9 @@ impl Resolver {
                         }
                         D::Trigger("transition_none") => { part.remove("motion"); still = true; }
                         D::Corners(keys, px) => {
-                            let mut c = match (part.get("corners"), part.get("radius")) {
-                                (Some(Value::Array(a)), _) => a.iter().map(|x| x.as_f64().unwrap_or(0.0)).collect::<Vec<_>>(),
+                            let was = if part.contains_key("corners") || part.contains_key("radius") { Some(&part) } else { at_rest };
+                            let mut c = match (was.and_then(|p| p.get("corners")), was.and_then(|p| p.get("radius"))) {
+                                (Some(Value::Array(a)), _) => numbers(a),
                                 (_, Some(r)) => vec![r.as_f64().unwrap_or(0.0); 4],
                                 _ => vec![0.0; 4],
                             };
@@ -222,7 +226,11 @@ impl Resolver {
                             ins_set = true;
                         }
                         D::Width(sides, px) => {
-                            let w = widths.get_or_insert([0.0; 4]);
+                            let w = widths.get_or_insert_with(|| match (at_rest.and_then(|p| p.get("bws")), at_rest.and_then(|p| p.get("bw"))) {
+                                (Some(Value::Array(a)), _) => { let a = numbers(a); [a[0], a[1], a[2], a[3]] }
+                                (_, Some(all)) => [all.as_f64().unwrap_or(0.0); 4],
+                                _ => [0.0; 4],
+                            });
                             for s in sides.iter() { w[*s] = *px }
                         }
                         _ => {}
@@ -345,7 +353,58 @@ impl Resolver {
             }
             for (k, v) in part { target.insert(k, v); }
         }
+        self.lost_parts(&groups, &parts, &mut issues);
         (Value::Object(style), issues)
+    }
+
+    /// Two variants of one list that can both be on, each with a part of one value: their two parts,
+    /// laid over each other, are not what their classes make together (resolve.mjs's `lostParts`).
+    fn lost_parts(&self, groups: &BTreeMap<u32, Vec<Item>>, parts: &[(u32, Map<String, Value>, bool)], issues: &mut Vec<Issue>) {
+        let sets: Vec<u32> = groups.keys().copied().filter(|k| *k != 0).collect();
+        for (i, k2) in sets.iter().enumerate() {
+            for k1 in &sets[..i] {
+                let on = |k: u32| k & (k1 | k2) == k;
+                let items: Vec<&Item> = groups.iter().filter(|(k, _)| on(**k)).flat_map(|(_, v)| v).collect();
+                let flat: Vec<&str> = items.iter().map(|i| split_variants(&i.cls).1).collect();
+                let (together, bad) = self.resolve(&flat);
+                if !bad.is_empty() { continue }
+                let mut drawn = Map::new();
+                for (_, part, _) in parts.iter().filter(|p| on(p.0)) { drawn.extend(part.clone()) }
+                let Some((prop, what)) = PARTED.iter().find(|(p, _)| drawn.get(*p) != together.get(*p)) else { continue };
+                let named = |k: u32| {
+                    let needed = groups[&k].iter().find(|c| {
+                        let without: Vec<&str> = items.iter().zip(&flat).filter(|(i, _)| !std::ptr::eq(**i, *c)).map(|(_, f)| *f).collect();
+                        self.resolve(&without).0.get(*prop) != together.get(*prop)
+                    });
+                    needed.unwrap_or(&groups[&k][0]).cls.clone()
+                };
+                let (a, b) = (named(*k1), named(*k2));
+                issues.push(Issue { message: lost_message(&a, &b, what), cls: b });
+            }
+        }
+    }
+
+    /// Two variants of a component that can both be on, `a` declared before `b`, where the two styles
+    /// laid over each other are not what their classes make together: a class of each and what to say
+    /// (tiwi-transform.mjs's `lostBetween`).
+    pub fn lost_between(&self, ctx: &[&str], a: &[&str], b: &[&str]) -> Option<Issue> {
+        let list = |parts: &[&[&str]]| -> (Value, Vec<Issue>) { self.resolve(&parts.concat()) };
+        let base = list(&[ctx]).0;
+        let part_of = |cls: &[&str]| pick(&list(&[ctx, cls]).0, &list(&[cls]).0, &base);
+        let (both, issues) = list(&[ctx, a, b]);
+        if issues.iter().any(|i| a.contains(&i.cls.as_str()) || b.contains(&i.cls.as_str())) { return None }
+        let drawn = over(&over(&base, &part_of(a)), &part_of(b));
+        let (path, what) = difference(&both, &drawn)?;
+        let read = |style: &Value| path.iter().try_fold(style, |v, k| v.get(k)).cloned();
+        let named = |cls: &[&str], other: &[&str]| {
+            let needed = cls.iter().find(|c| {
+                let without: Vec<&str> = cls.iter().copied().filter(|x| x != *c).collect();
+                read(&list(&[ctx, &without, other]).0) != read(&both)
+            });
+            needed.or(cls.first()).map_or(String::new(), |c| c.to_string())
+        };
+        let (first, second) = (named(a, b), named(b, a));
+        Some(Issue { message: lost_message(&first, &second, what), cls: second })
     }
 
     /// The style a part of a styled component contributes, resolved with the classes before it
@@ -388,6 +447,43 @@ impl Resolver {
 
 fn is_empty(v: &Value) -> bool {
     v.as_object().is_none_or(|m| m.values().all(|x| x.is_object() && is_empty(x)))
+}
+
+/// The style properties whose value is put together from parts, which several classes may give, with
+/// what each is called in a message (resolve/properties.mjs's `PARTED`).
+const PARTED: &[(&str, &str)] = &[
+    ("motion", "a transition's time and curve"), ("presence", "an entrance's time and curve"), ("abs", "a position's edges"),
+    ("bw", "a border's widths"), ("bws", "a border's widths"), ("radius", "the corners"), ("corners", "the corners"),
+    ("shadow", "a shadow and its color"), ("ring", "a ring and its color"), ("grad", "a gradient"), ("off", "an offset"),
+    ("lh", "a line height"), ("lhr", "a line height"),
+];
+
+fn lost_message(a: &str, b: &str, what: &str) -> String {
+    format!("\"{a}\" and \"{b}\" are in two variants that can both be on, and each gives a part of one value ({what}), of which only one is drawn: write both in one variant")
+}
+
+/// A style with a part laid over it, as they are merged when a component renders.
+fn over(style: &Value, part: &Value) -> Value {
+    let mut out = style.as_object().cloned().unwrap_or_default();
+    for (k, v) in part.as_object().into_iter().flatten() {
+        let v = if NESTED.contains(&k.as_str()) { over(out.get(k).unwrap_or(&Value::Null), v) } else { v.clone() };
+        out.insert(k.clone(), v);
+    }
+    Value::Object(out)
+}
+
+/// The path of the first property made of parts that differs between two styles, and what it is called.
+fn difference(a: &Value, b: &Value) -> Option<(Vec<String>, &'static str)> {
+    for k in NESTED {
+        let (x, y) = (a.get(k), b.get(k));
+        if (x.is_some() || y.is_some())
+            && let Some((mut path, what)) = difference(x.unwrap_or(&Value::Null), y.unwrap_or(&Value::Null))
+        {
+            path.insert(0, k.to_string());
+            return Some((path, what));
+        }
+    }
+    PARTED.iter().find(|(p, _)| a.get(p) != b.get(p)).map(|(p, what)| (vec![p.to_string()], *what))
 }
 
 const NESTED: &[&str] = &["hover", "press", "group_press", "adjacent_press", "group_focus_visible", "focus", "focus_visible", "open", "checked", "selected", "highlighted", "invalid", "disabled", "dark", "inactive", "translucent", "sm", "md", "lg", "xl", "xxl"];

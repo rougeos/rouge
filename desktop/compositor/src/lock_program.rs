@@ -47,9 +47,9 @@
 //!   person back to the field, so that the Return after it is the password's too. Escape goes back and
 //!   empties nothing. Return in the bar, or on something in a menu, counts as a press on the program.
 //! - **What it can start** without the password is the list in leave.rs, and nothing else: `{"start":"restart"}`,
-//!   after a press, and `{"answer":"yes"}` or `{"answer":"no"}` to the question that then stands in its state. That
-//!   question has the arrows, Tab and Return as a menu has, once its picture is here. A press that began before
-//!   that is no yes to it, and those keys are nobody's until then.
+//!   or `{"join":"<id>"}` for a saved network, after a press, and `{"answer":"yes"}` or `{"answer":"no"}` to the
+//!   question that then stands in its state. That question has the arrows, Tab and Return as a menu has, once its
+//!   picture is here. A press that began before that is no yes to it, and those keys are nobody's until then.
 //! - **None of the three stays** (a menu, the bar, the question) once a password is checked, somebody else is
 //!   asked for or the screen goes dark: `Comp::lock_program_is_free`.
 //! - **Each key it is told of** is a state too, with one more in `keys`, which it answers as any other.
@@ -94,7 +94,7 @@ use crate::{
     feed::{self, Level, LevelIs, SystemKey},
     greet::Who,
     launcher::{is_configured, tell_size},
-    leave::{Leave, Start},
+    leave::{Leave, Saved, Start},
     lock::{Sign, Stage},
     password::Did,
     screens::ScreenId,
@@ -152,6 +152,8 @@ struct Told {
     way: Option<Way>,
     /// What was started here, as `Leave::told` says it.
     leave: Option<serde_json::Value>,
+    /// Of a network, as `Join::told` says it.
+    join: Option<&'static str>,
     /// How many keys it was sent: a state to draw for each, so that one that hangs with them is seen to be late.
     keys: u64,
     /// At the sign-in screen.
@@ -182,6 +184,9 @@ impl Told {
         }
         if let Some(leave) = &self.leave {
             line["leave"] = leave.clone();
+        }
+        if let Some(join) = self.join {
+            line["join"] = json!(join);
         }
         if let Some(who) = &self.who {
             who.add_to(&mut line);
@@ -234,6 +239,8 @@ enum Say {
     /// One of the list of what can be started here, and the answer to its question (leave.rs).
     Start(Start),
     Answer(Answer),
+    /// A saved network to join, of the same list.
+    Join(Saved),
 }
 
 #[derive(Debug, PartialEq, serde::Deserialize)]
@@ -325,6 +332,8 @@ pub struct LockProgram {
     is_stale: bool,
     /// The screen was locked with no move, and the picture that it has is still one of a move's.
     is_misplaced: bool,
+    /// It is told the state again, though it is the same.
+    is_untold: bool,
     /// Since when it is known that it is late.
     late: Option<Instant>,
     is_aside: bool,
@@ -359,6 +368,7 @@ impl Default for LockProgram {
             surfaces: Vec::new(),
             is_stale: false,
             is_misplaced: false,
+            is_untold: false,
             late: None,
             is_aside: false,
             is_put_away: false,
@@ -455,6 +465,16 @@ impl LockProgram {
         }
     }
 
+    /// It says that a menu is open. If it was told to rest by then, that menu may be on its picture at rest, for
+    /// anybody who lights the screen. It is closed at the end of this turn (`lock_program_turn`), and the next
+    /// state comes after that: at rest it is once it has drawn that one.
+    fn menu_at_rest(&mut self) {
+        if let Some(l) = self.line.as_mut().filter(|l| l.told.as_ref().is_some_and(|t| t.rests)) {
+            l.rest = l.n + 1;
+            self.is_untold = true;
+        }
+    }
+
     /// Tab, at the field: its bar has the keys, this one first.
     pub fn bar_opens(&mut self) {
         self.has_bar |= self.is_seen() && !self.has_menu;
@@ -468,7 +488,12 @@ impl LockProgram {
 
     /// The press that what it asks for comes from, which is then used up.
     fn takes_press(&mut self) -> Option<Press> {
-        self.press.take().filter(|p| p.at.is_some_and(|at| at.elapsed() < PRESS_LIFE))
+        let press = self.press.take()?;
+        let age = press.at?.elapsed();
+        if age >= PRESS_LIFE {
+            tracing::warn!("the program that draws the locked screen answered a press after {} ms: it counts for nothing", age.as_millis());
+        }
+        (age < PRESS_LIFE).then_some(press)
     }
 
     /// The button is let go. A press that is used up stays so, but for the one that opened a menu: over an item
@@ -641,6 +666,11 @@ impl Comp {
                         self.leave_starts(what);
                     }
                 }
+                Say::Join(network) => {
+                    if self.lock_program_may_ask().is_some() && self.lock_program_is_free() {
+                        self.join_starts(&network);
+                    }
+                }
                 // (By a press that began with the question there to be read.)
                 Say::Answer(Answer::Yes) => {
                     let of = self.lock_program_may_ask().and_then(|p| p.question);
@@ -662,6 +692,7 @@ impl Comp {
                         }
                         _ => self.lock_program.menu_closes(),
                     }
+                    self.lock_program.menu_at_rest();
                 }
             }
         }
@@ -770,6 +801,7 @@ impl Comp {
             self.lock_program_unwatch();
         }
         let is_stale = std::mem::take(&mut self.lock_program.is_stale);
+        let is_untold = std::mem::take(&mut self.lock_program.is_untold);
         let Some(l) = &mut self.lock_program.line else { return };
         if !is_looked_at {
             l.waits.clear();
@@ -777,7 +809,7 @@ impl Comp {
             // It was told that while nobody looked: its time begins now.
             l.waits.push_back((l.n, Instant::now()));
         }
-        if l.told.as_ref() == Some(&now) && !is_stale {
+        if l.told.as_ref() == Some(&now) && !is_stale && !is_untold {
             let n = l.n;
             return self.leave_is_told(n);
         }
@@ -823,7 +855,7 @@ impl Comp {
         let moves = !self.reduced_motion && !self.backend.is_pixman();
         let keys = self.lock_program.keys;
         if stage == Stage::Open {
-            return Told { stage, rests: true, moves, screens, typed: 0, is_caps: false, layout, check: "ready", until: None, way: None, leave: None, keys, who: None };
+            return Told { stage, rests: true, moves, screens, typed: 0, is_caps: false, layout, check: "ready", until: None, way: None, leave: None, join: None, keys, who: None };
         }
         let (typed, sign) = self.lock.typed();
         let check = match sign {
@@ -847,7 +879,7 @@ impl Comp {
             is_asked: self.between.changes(),
             why: self.check.greet.why.clone().filter(|_| self.lock.said.is_some()),
         });
-        Told { stage, rests, moves, screens, typed, is_caps, layout, check, until: self.lock.until, way, leave: self.leave.as_ref().map(Leave::told), keys, who: self.greet_who() }
+        Told { stage, rests, moves, screens, typed, is_caps, layout, check, until: self.lock.until, way, leave: self.leave.as_ref().map(Leave::told), join: self.join.told(), keys, who: self.greet_who() }
     }
 
     fn lock_program_unwatch(&mut self) {
@@ -929,6 +961,7 @@ impl Comp {
     /// Another session comes to the front, or a sleep: what was begun on it counts no more after that.
     pub fn lock_program_forgets(&mut self) {
         self.leave_over();
+        self.join_forgets();
         self.lock_program.menu_closes();
         self.lock_program.bar_closes();
         // (Their clock stands still in a sleep.)
@@ -1131,14 +1164,17 @@ mod tests {
         assert_eq!(heard(r#"{"bar":"closed"}"#), Some(vec![Say::Bar(Closed::Closed)]));
         assert_eq!(heard(r#"{"start":"shutDown"}"#), Some(vec![Say::Start(Start::ShutDown)]));
         assert_eq!(heard(r#"{"answer":"yes"}"#), Some(vec![Say::Answer(Answer::Yes)]));
-        for bad in [r#"{"start":"signOut"}"#, r#"{"start":"org.example.App"}"#, r#"{"answer":"now"}"#, r#"{"bar":"open"}"#, r#"{"drawn":-1}"#, r#"{"drawn":"7"}"#, r#"{"submit":"open"}"#, r#""submit""#, r#"{"choose":7}"#, r#"{"unlock":"now"}"#, r#"{"stage":"open"}"#, r#"{"drawn":7,"unlock":"now"}"#, "{}", "", "7"] {
+        assert_eq!(heard(r#"{"join":"a1B2"}"#), Some(vec![Say::Join(Saved::try_from("a1B2".to_owned()).unwrap())]));
+        for bad in [r#"{"start":"signOut"}"#, r#"{"start":"org.example.App"}"#, r#"{"answer":"now"}"#, r#"{"join":""}"#, r#"{"join":"a b"}"#, r#"{"join":null}"#, r#"{"join":{"name":"Home"}}"#, r#"{"bar":"open"}"#, r#"{"drawn":-1}"#, r#"{"drawn":"7"}"#, r#"{"submit":"open"}"#, r#""submit""#, r#"{"choose":7}"#, r#"{"unlock":"now"}"#, r#"{"stage":"open"}"#, r#"{"drawn":7,"unlock":"now"}"#, "{}", "", "7"] {
             assert_eq!(heard(bad), None, "{bad}");
         }
+        let network = |letters: usize| format!(r#"{{"join":"{}"}}"#, "a".repeat(letters));
+        assert!(heard(&network(64)).is_some() && heard(&network(65)).is_none());
     }
 
     #[test]
     fn a_state_says_how_many_and_never_what() {
-        let told = Told { stage: Stage::Locked, rests: false, moves: true, screens: vec!["eDP-1".into(), "DP-2".into()], typed: 4, is_caps: true, layout: "German".into(), check: "wrong", until: Some(90), way: None, leave: None, keys: 7, who: None };
+        let told = Told { stage: Stage::Locked, rests: false, moves: true, screens: vec!["eDP-1".into(), "DP-2".into()], typed: 4, is_caps: true, layout: "German".into(), check: "wrong", until: Some(90), way: None, leave: None, join: None, keys: 7, who: None };
         let is = json!({"n": 3, "stage": "locked", "rests": false, "moves": true, "screens": ["eDP-1", "DP-2"], "typed": 4, "caps": true, "layout": "German", "check": "wrong", "until": 90, "keys": 7});
         assert_eq!(told.line(3), is);
     }
@@ -1313,7 +1349,7 @@ mod tests {
         let (mut p, _theirs) = program();
         let l = p.line.as_mut().unwrap();
         assert!(!l.is_at_rest(), "told nothing");
-        let of = |rests| Told { stage: Stage::Locked, rests, moves: true, screens: Vec::new(), typed: 0, is_caps: false, layout: String::new(), check: "ready", until: None, way: None, leave: None, keys: 0, who: None };
+        let of = |rests| Told { stage: Stage::Locked, rests, moves: true, screens: Vec::new(), typed: 0, is_caps: false, layout: String::new(), check: "ready", until: None, way: None, leave: None, join: None, keys: 0, who: None };
         (l.told, l.n, l.rest, l.drawn) = (Some(of(true)), 7, 6, 5);
         assert!(!l.is_at_rest(), "it has drawn what was before it");
         l.drawn = 6;

@@ -361,6 +361,22 @@ got = keyboard_write({"colorScheme": "dark"})
 report(got[0] == "invalid" and account.bytes() is None, "keyboard.a-key-of-the-appearance-is-invalid", got)
 got = keyboard_write({"shortcutKey": None})
 report(got == ("done", {"fromALaterImage": 1}), "keyboard.null-is-the-default", got)
+listed = [{"typing": "pinyin"}, {"layout": "ch", "variant": "fr"}, {"typing": "ofALaterImage"}, {"layout": "us"}]
+for methods in (listed, listed[:1], []):
+    got = keyboard_write({"methods": methods})
+    report(got == ("done", {"fromALaterImage": 1, "methods": methods}) and helper.told({"methods": methods}), f"keyboard.{len(methods)}-methods-are-written", got)
+for name, methods in {
+    "one": {"typing": "korean"}, "twice": [{"typing": "korean"}] * 2, "too-many": [{"layout": f"l{n}"} for n in range(17)],
+    "both": [{"typing": "korean", "layout": "us"}], "a-variant-alone": [{"variant": "fr"}], "no-name": [{"typing": ""}],
+    "a-path": [{"layout": "../us"}], "a-number": [{"typing": 1}], "more": [{"layout": "us", "options": "x"}],
+}.items():
+    got = keyboard_write({"methods": methods})
+    report(got == ("invalid", {"fromALaterImage": 1, "methods": []}), f"keyboard.methods-{name}-is-invalid", got)
+got = keyboard_write({"isForgettingWords": True})
+report(got == ("done", {"fromALaterImage": 1, "methods": [], "isForgettingWords": True}) and helper.told({"methods": [], "isForgettingWords": True}), "keyboard.words-are-asked-to-be-forgotten", got)
+for value in (False, "true", "/home", 1):
+    got = keyboard_write({"isForgettingWords": value})
+    report(got[0] == "invalid" and got[1]["isForgettingWords"] is True, f"keyboard.forgetting-{value}-is-invalid", got)
 helper.stop()
 
 # The screen family: when it locks by itself.
