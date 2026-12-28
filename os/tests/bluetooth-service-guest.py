@@ -1,0 +1,314 @@
+#!/usr/bin/env python3
+"""The guest's part of the integrity tests of rouge-bluetooth (task T2252), run
+as root after btvirt:
+
+    python3 -I bluetooth-service-guest.py run
+    python3 -I bluetooth-service-guest.py session NAME    (in a person's session)
+    python3 -I bluetooth-service-guest.py boxed           (inside a sandbox)
+
+The computer is the first virtual controller, the device to pair with the
+second, over Low Energy, with a bluetoothctl of the test's as its agent. The
+last line printed by `run` is {"BS1": {check: bool}, ...}."""
+import importlib.util
+import json
+import os
+import pwd
+import socket
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ME = os.path.abspath(__file__)
+RUN = "/run/bs"
+SOCKET = "/run/rouge-bluetooth/socket"
+FILE = "/run/rouge/bluetooth/state.json"
+UNIT = "rouge-bluetooth.service"
+PEOPLE = {"ann": 7, "bob": 8}
+WORD = "bs-password"
+NAME = "device-1"
+
+spec = importlib.util.spec_from_file_location("pair", os.path.join(HERE, "bluetooth-pair-guest.py"))
+pair = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(pair)
+
+
+def sh(*argv, timeout=60, env=None):
+    r = subprocess.run(list(argv), capture_output=True, text=True, timeout=timeout, env=env)
+    return r.returncode, (r.stdout + r.stderr).strip()
+
+
+class Connection:
+    def __init__(self):
+        self.s = socket.socket(socket.AF_UNIX)
+        self.s.settimeout(45)
+        self.s.connect(SOCKET)
+        self.rest = b""
+
+    def send(self, method, parameters=None, more=False):
+        call = {"method": f"com.rougeos.Bluetooth.{method}", "parameters": parameters or {}}
+        if more:
+            call["more"] = True
+        self.s.sendall(json.dumps(call).encode() + b"\0")
+
+    def next(self, seconds=45):
+        self.s.settimeout(seconds)
+        while b"\0" not in self.rest:
+            got = self.s.recv(65536)
+            if not got:
+                return {"closed": True}
+            self.rest += got
+        one, self.rest = self.rest.split(b"\0", 1)
+        return json.loads(one)
+
+
+def call(method, parameters=None):
+    c = Connection()
+    c.send(method, parameters)
+    return c.next()
+
+
+def first(method="Watch"):
+    c = Connection()
+    c.send(method, more=True)
+    return c.next()
+
+
+def error(reply):
+    return (reply.get("error", "").rsplit(".", 1)[-1], reply.get("parameters", {}).get("reason"))
+
+
+def session(name):
+    """In a person's session: one line of JSON asks, one answers. It holds one
+    Add between asks."""
+    server = socket.socket(socket.AF_UNIX)
+    server.bind(f"{RUN}/{name}")
+    os.chmod(f"{RUN}/{name}", 0o600)
+    server.listen(8)
+    held = None
+    while True:
+        s, _ = server.accept()
+        what = json.loads(s.makefile().readline())
+        try:
+            if "call" in what:
+                got = call(*what["call"])
+            elif "watch" in what:
+                got = first()
+            elif "add" in what:
+                held = Connection()
+                held.send("Add", more=True)
+                got = held.next()
+            elif "next" in what:
+                got = held.next(what["next"])
+            elif "close" in what:
+                held.s.close()
+                got = {}
+        except (OSError, ValueError, AttributeError) as e:
+            got = {"failed": f"{type(e).__name__}: {e}"}
+        s.sendall(json.dumps(got).encode() + b"\n")
+        s.close()
+
+
+def ask(who, **what):
+    s = socket.socket(socket.AF_UNIX)
+    s.settimeout(60)
+    s.connect(f"{RUN}/{who}")
+    s.sendall(json.dumps(what).encode() + b"\n")
+    return json.loads(s.makefile().readline())
+
+
+def until(test, seconds=20):
+    end = time.monotonic() + seconds
+    while True:
+        value = test()
+        if value or time.monotonic() > end:
+            return value
+        time.sleep(0.2)
+
+
+def sign_in(name):
+    word = {"NEWPASSWORD": WORD}
+    sh("rouge-accounts", "create", name, "--size", "1G", env={**os.environ, **word}, timeout=200)
+    sh("rouge-accounts", "signin", name, env={**os.environ, "PASSWORD": WORD}, timeout=200)
+    sh("systemd-run", "-q", "--collect", f"--unit=bs-{name}", "-p", f"User={name}", "-p", "PAMName=rouge-signin",
+       "-E", "XDG_SESSION_CLASS=user", "-E", "XDG_SESSION_TYPE=tty", "-E", "XDG_SEAT=seat0", "-E", f"XDG_VTNR={PEOPLE[name]}",
+       "/usr/bin/python3", "-I", ME, "session", name)
+    until(lambda: os.path.exists(f"{RUN}/{name}"), 40)
+
+
+def front(name):
+    sh("chvt", str(PEOPLE[name]))
+
+    def is_front():
+        rc, out = sh("loginctl", "show-seat", "seat0", "-P", "ActiveSession")
+        return out and sh("loginctl", "show-session", out, "-P", "Name")[1] == name
+
+    return until(is_front, 10)
+
+
+def state():
+    try:
+        with open(FILE) as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
+def reply_of(who, test, seconds=30):
+    """Reads the Add's replies until one passes TEST."""
+    end = time.monotonic() + seconds
+    got = {}
+    while time.monotonic() < end:
+        got = ask(who, next=max(1, end - time.monotonic()))
+        if "parameters" not in got or test(got["parameters"]):
+            break
+    return got
+
+
+def question(who):
+    return reply_of(who, lambda p: p.get("pairing", {}).get("question")).get("parameters", {}).get("pairing", {}).get("question")
+
+
+class Device:
+    """The other side: its controller and its agent."""
+
+    def __init__(self, capability="DisplayYesNo"):
+        pair.settings(pair.Management(), 1, "le")
+        self.agent = pair.Agent(capability)
+        self.agent.send("default-agent")
+
+    def said(self, pattern, seconds=20):
+        def look():
+            pair.read([self.agent], 0.3)
+            return pattern.search(self.agent.text)
+
+        return until(look, seconds)
+
+    def stop(self):
+        self.agent.stop()
+
+
+def pairing(who, device, answer):
+    """One pairing of WHO's with the device, to its end. What happened."""
+    out = {}
+    out["first"] = ask(who, add=True)
+    session_of = out["first"].get("parameters", {}).get("session")
+    found = reply_of(who, lambda p: any(f.get("name", {}).get("text") == NAME for f in p["found"]))
+    rows = [f for f in found.get("parameters", {}).get("found", []) if f.get("name", {}).get("text") == NAME]
+    if not rows:
+        return out
+    out["found"] = rows[0]
+    out["pair"] = ask(who, call=["Pair", {"session": session_of, "found": rows[0]["found"]}])
+    asked = question(who)
+    out["question"] = asked
+    shown = device.said(pair.ASKS["compare"])
+    out["device"] = shown.group(1) if shown else None
+    if shown:
+        os.write(device.agent.fd, b"yes\n")
+    time.sleep(1)
+    # The device has said yes; the computer's side waits for the person.
+    address = pair.adapter(1, "Address")
+    path = f"/org/bluez/hci0/dev_{address.replace(':', '_')}"
+    out["waits"] = pair.busctl("get-property", "org.bluez", path, "org.bluez.Device1", "Paired").stdout.strip() == "b false"
+    if asked:
+        out["answer"] = ask(who, call=["Answer", {"session": session_of, "question": asked["question"], "is_yes": answer}])
+    ended = reply_of(who, lambda p: p.get("ended"))
+    out["last"] = ended.get("parameters", {})
+    out["path"], out["address"] = path, address
+    return out
+
+
+def run():
+    os.makedirs(RUN, exist_ok=True)
+    os.chmod(RUN, 0o1777)
+    for n in range(3):
+        pair.adapter(n, "Alias", "s", f"device-{n}")
+    out = {t: {} for t in ("BS1", "BS3", "BS8", "BS9", "BS10")}
+    log = []
+
+    def check(test, what, ok, said=""):
+        out[test][what] = bool(ok)
+        log.append(f"{test} {what}: {'ok' if ok else 'NOT OK'} {said}")
+
+    for name in PEOPLE:
+        sign_in(name)
+    front("ann")
+
+    check("BS1", "the file says an adapter that is on", until(lambda: '"on":true' in state() and '"has_adapter":true' in state()), state())
+    seen = ask("ann", watch=True).get("parameters", {})
+    check("BS1", "the person at the screen is told the list", seen.get("power") == "on" and seen.get("devices") == [], seen)
+
+    device = Device()
+    done = pairing("ann", device, False)
+    end = done.get("last", {}).get("ended", {}).get("end")
+    check("BS3", "no pairs nothing and the row stays",
+          end == "refused_here" and any(f["found"] == done["found"]["found"] for f in done["last"].get("found", [])), done)
+    ask("ann", close=True)
+    device.stop()
+    pair.forget()
+    time.sleep(2)
+
+    device = Device()
+    done = pairing("ann", device, True)
+    end = done.get("last", {}).get("ended", {}).get("end")
+    number = (done.get("question") or {}).get("number")
+    check("BS3", "a number to compare, the same on both sides", number and number == done.get("device"), done.get("question"))
+    check("BS3", "nothing is paired before the person answers", done.get("waits"), done)
+    check("BS3", "yes pairs, and the device is trusted", end == "paired"
+          and pair.busctl("get-property", "org.bluez", done.get("path", "/"), "org.bluez.Device1", "Trusted").stdout.strip() == "b true", done)
+    listed = until(lambda: ask("ann", watch=True).get("parameters", {}).get("devices"), 10) or []
+    check("BS3", "the device is in the list, by its name", [d.get("name", {}).get("text") for d in listed] == [NAME], listed)
+    ask("ann", close=True)
+    device.stop()
+
+    address = done.get("address", "")
+    log_text = sh("journalctl", "-b", "-u", UNIT, "--no-pager", "-o", "cat")[1]
+    check("BS10", "no name and no address in the file or the log", address and
+          not any(w in state() + log_text for w in (NAME, address, address.replace(":", "_"))), log_text[-600:])
+
+    check("BS8", "somebody signed in behind is refused", error(ask("bob", watch=True)) == ("Refused", "not_allowed")
+          and error(ask("bob", call=["SetPower", {"on": False}])) == ("Refused", "not_allowed") and '"on":true' in state())
+    box = ["setpriv", "--ambient-caps=-all", "--inh-caps=-all", "bwrap", "--tmpfs", "/", "--ro-bind", "/usr", "/usr",
+           "--ro-bind", "/etc", "/etc", "--ro-bind", "/run", "/run", "--symlink", "usr/bin", "/bin", "--symlink", "usr/lib", "/lib",
+           "--symlink", "usr/lib64", "/lib64", "--proc", "/proc", "--dev", "/dev", "--ro-bind", f"{RUN}/flatpak-info", "/.flatpak-info",
+           "python3", "-I", ME, "boxed"]
+    with open(f"{RUN}/flatpak-info", "w") as f:
+        f.write("[Application]\nname=org.example.Fake\n")
+    os.chmod(f"{RUN}/flatpak-info", 0o644)
+    uid = pwd.getpwnam("ann").pw_uid
+    boxed = sh("systemd-run", "-q", "--user", "-M", f"{uid}@", "--pipe", "--wait", "--scope", "--unit=app-flatpak-org.example.Fake-1", *box)[1]
+    check("BS8", "a sandboxed app of the person at the screen is refused", "Refused not_allowed" in boxed, boxed[-300:])
+    check("BS8", "a system service is refused", "Refused not_allowed" in
+          sh("systemd-run", "-q", "--wait", "--pipe", "--uid=rouge-example", "python3", "-I", ME, "boxed")[1])
+    check("BS8", "root may", "power" in first().get("parameters", {}))
+
+    off = ask("ann", call=["SetPower", {"on": False}])
+    check("BS1", "switched off: said when the call is answered", "error" not in off and until(lambda: '"on":false' in state(), 1), [off, state()])
+    sh("systemctl", "restart", UNIT)
+    check("BS9", "it stays off when the service starts again", until(lambda: '"on":false' in state()), state())
+    on = ask("ann", call=["SetPower", {"on": True}])
+    check("BS9", "and is switched on again", "error" not in on and until(lambda: '"on":true' in state()), [on, state()])
+
+    for unit, what in ((UNIT, "the service"), ("bluetooth.service", "BlueZ")):
+        sh("systemctl", "kill", "--signal=SIGKILL", unit)
+        time.sleep(1)
+        sh("systemctl", "start", "bluetooth.service")
+        until(lambda: '"on":true' in state(), 30)
+        pair.forget()
+        time.sleep(2)
+        device = Device()
+        done = pairing("ann", device, True)
+        check("BS9", f"after {what} was killed the agent is there again", done.get("last", {}).get("ended", {}).get("end") == "paired", done)
+        ask("ann", close=True)
+        device.stop()
+
+    print("\n".join(log))
+    print(json.dumps(out))
+
+
+def boxed():
+    print(" ".join(x for x in error(first()) if x))
+
+
+if __name__ == "__main__":
+    {"run": run, "session": lambda: session(sys.argv[2]), "boxed": boxed}[sys.argv[1]]()

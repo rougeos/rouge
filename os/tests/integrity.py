@@ -1413,6 +1413,40 @@ def t_bluetooth_questions():
     record("BS5", title, crit, ok, f"{up}\n{out}")
 
 
+def t_bluetooth_service():
+    """BS1, BS3, BS8, BS9, BS10: rouge-bluetooth with the virtual controllers
+    (task T2252, os/docs/bluetooth-service.md). The guest's part is in
+    bluetooth-service-guest.py."""
+    titles = {
+        "BS1": ("The file and Watch say how the computer's Bluetooth is", "On with one adapter, the list to the person at the screen; "
+                "switched off is in the file when the call is answered"),
+        "BS3": ("A pairing with a number to compare asks the person", "Nothing is paired before the answer; no pairs nothing and leaves the "
+                "row; yes pairs, trusted, and the device is in the list"),
+        "BS8": ("Only the person at the screen and root are served", "Somebody behind, a sandboxed app and a system service are refused and "
+                "change nothing"),
+        "BS9": ("The service and BlueZ may be killed and started again", "Switched off stays off; after each kill a pairing works, with "
+                "the service's agent"),
+        "BS10": ("No name and no address is written down", "After a pairing neither is in the state file or the service's log"),
+    }
+    with vm(overlay("BS1"), "BS1") as v:
+        v.login(300)
+        v.run("mkdir -p /run/bsg")
+        for f in ("bluetooth-pair-guest.py", "bluetooth-service-guest.py"):
+            push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), f), f"/run/bsg/{f}")
+        _, up = v.run(BT_START, timeout=120)
+        _, out = v.run("python3 -I /run/bsg/bluetooth-service-guest.py run 2>&1", timeout=900)
+        _, log = v.run("journalctl -b -u rouge-bluetooth -u bluetooth --no-pager -o short-monotonic | cut -c1-200 | tail -60")
+        v.poweroff()
+    try:
+        results = json.loads(out.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        results = {}
+    ev = f"{up}\n{out}\n[the logs]\n{log}"
+    for tid, (title, crit) in titles.items():
+        checks = results.get(tid, {})
+        record(tid, title, crit, bool(checks) and all(checks.values()), ev if tid == "BS1" else "as BS1's evidence")
+
+
 # --- Networks: a cable by itself, and Wi-Fi that belongs to the computer (T897) ---
 
 NET_KEPT = "/var/lib/rouge/area/shared/networkmanager"
@@ -10786,6 +10820,7 @@ TESTS["DL1"] = t_delivery  # an app of ours on the shared framework, from a sign
 TESTS["BT1"] = t_bluetooth  # paired Bluetooth devices are kept (task T896); records BT1, BT2 and BT3
 TESTS["BT4"] = t_bluetooth_sound  # what a person's programs may ask of BlueZ (task T2246)
 TESTS["BS5"] = t_bluetooth_questions  # which pairing questions the virtual controllers ask (task T2252)
+TESTS["BS1"] = t_bluetooth_service  # the service rouge-bluetooth (task T2252); records BS1, BS3, BS8, BS9 and BS10
 TESTS["CA1"] = t_computer  # the computer's language, keyboard, time zone and name (task T863); records CA1 to CA4
 TESTS["NW1"] = t_network  # the network (task T897): the cable, Wi-Fi over a restart, and no machine area; records NW1, NW2 and NW3
 TESTS["S2"] = t_esp_check  # a check of the ESP that hangs, fails or finds it dirty (task T308); records S2, S3 and S4

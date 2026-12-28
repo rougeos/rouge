@@ -239,4 +239,5 @@ def main():
     print(json.dumps({"cases": results}))
 
 
-main()
+if __name__ == "__main__":
+    main()
