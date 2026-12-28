@@ -676,6 +676,8 @@ shares no build with the renderer.
       (step file `lock_leave`).
       - A network is named by its id, whose form alone is looked at (`{"join":"<id>","n":5}`, `{"joins":"done","n":5}`),
         and 5 s lie between two (step file `lock_join`).
+      - Each order says by when it has to have begun, `"by":81234567`, 5 s from the press, in milliseconds of the
+        monotonic clock (Node's `process.hrtime`). The desktop's program begins none that it reads later.
       - **What the list does not hold:** the lock's program runs as the person, and the services answer it without the
         compositor, as they do every program of the person's outside a sandbox. So the list keeps our own program to
         what it is for. It is no wall against one that was taken over.

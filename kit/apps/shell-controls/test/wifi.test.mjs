@@ -37,6 +37,9 @@ test("at most fifteen rows, the joined one among them", () => {
   assert.equal(rows.length, 15);
   assert.equal(rows[0].name.text, "mine");
   assert.equal(wifiRows(rows, [seen("late", { bars: 3 })], undefined).length, 15);
+  // One that is joined while the menu is full has the last place, and no other row moves.
+  const next = wifiRows(rows, many, joined("late"));
+  assert.deepEqual([texts(next).slice(0, 14), next[14].name.text, next[14].isJoined, next.length], [texts(rows).slice(0, 14), "late", true, 15]);
 });
 
 test("one name with two kinds of security is two rows", () => {

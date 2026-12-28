@@ -8,6 +8,7 @@ import { batteryLevel, keyboard, moon, network, power, rotateCw, wifi, wifiHigh,
 import { t, type Text } from "@rouge-kit/intl";
 import { LockBar, type LockBarItem } from "@rouge-kit/lock-look";
 import { menuNote } from "@rouge-kit/shell-controls/menuNote";
+import type { WifiRow } from "@rouge-kit/shell-controls/wifiModel";
 import { tiwi } from "@rouge-kit/style";
 import type { BatteryCharge } from "./useBattery.ts";
 import { askToJoin, askToStart, type LockStart, type LockState } from "./lockLine.ts";
@@ -35,11 +36,15 @@ function batteryItem({ level, state }: BatteryCharge): LockBarItem {
 
 /** The desktop's rows of them (wifiMenu.ts of shell-controls), as far as they are for here. A row's place stands
  *  for it: nothing of a network is in an id. */
-function networkEntries({ rows, isLooking }: KnownNetworksController): MenuEntry[] {
-  return rows.length === 0 ? [menuNote("none", isLooking ? t.string`Looking for Networks…` : t.string`No Known Networks`)]
+function networkEntries({ rows, look }: KnownNetworksController): MenuEntry[] {
+  // Of two that look the same, the one with no password says so.
+  const labelOf = ({ name: { text: name }, security }: WifiRow) =>
+    security === "open" && rows.some(row => row.name.text === name && row.security !== "open") ? t.string`${name} (No Password)` : name;
+  return rows.length === 0 ? [menuNote("none", look === "looking" ? t.string`Looking for Networks…`
+    : look === "failed" ? t.string`Network Status Not Available` : t.string`No Known Networks`)]
     : rows.map((row, i) => ({
       value: String(i),
-      label: row.name.text,
+      label: labelOf(row),
       icon: BARS[row.bars],
       isChecked: row.isJoined,
       isDisabled: row.isGone,
@@ -97,7 +102,7 @@ export const LockStatus: FC<LockStatusProps> = props => {
     ...(hasNetworks ? [{ id: NETWORK }] : []),
     ...(signIn ? [] : [{ id: POWER }]),
   ], leave?.is === "asks");
-  const known = useKnownNetworks(menu === NETWORK);
+  const known = useKnownNetworks(!isResting && menu === NETWORK);
   const sign = connection && networkSign(connection, hasNetworks && join === "goes");
   const items = [
     ...(battery ? [batteryItem(battery)] : []),
@@ -125,7 +130,7 @@ export const LockStatus: FC<LockStatusProps> = props => {
 
   return (
     <>
-      {menu !== undefined ? <Outside takesPointer role="none" testID="lock-outside" /> : undefined}
+      {!isResting && menu !== undefined ? <Outside takesPointer role="none" testID="lock-outside" /> : undefined}
       <LockBar label={t`System`} testID="lock-controls" inset={inset} items={items} keys={keys} isResting={isResting}>
         {signIn ? <SignInPeople signIn={signIn} onChoose={onChoose} /> : hasOther ? (
           <PressableContext.Provider value={{ hasKeys: keys.stop === SOMEBODY_ELSE }}>

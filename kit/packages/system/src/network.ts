@@ -15,7 +15,10 @@
 // The names of networks say where the computer is: they are in no log line and no error.
 import type { Password } from "@rouge-kit/react";
 import { passwordCalls, type PasswordCalls } from "@rouge-kit/react/password-call";
-import { followNetworkState, readBars, readName, readSecurity, type NetworkBars, type NetworkName, type NetworkSecurity, type NetworkState, type FollowedState } from "./networkState.ts";
+import {
+  connectionOf, followNetworkState, readBars, readName, readNetworkStateOnce, readSecurity,
+  type FollowedState, type NetworkBars, type NetworkConnection, type NetworkName, type NetworkSecurity, type NetworkState,
+} from "./networkState.ts";
 import { reread } from "./stateFile.ts";
 import { callService, followService, type CallOptions, type ServiceMethod, type ServiceResult } from "./serviceCall.ts";
 import { callFailureOf, wordOf } from "./serviceEnd.ts";
@@ -109,8 +112,22 @@ export type JoinResult =
   | { readonly kind: "notJoined"; readonly reason: NotJoinedReason }
   | NetworkFailure;
 
+/** A network that the computer has saved, near by or not. */
+export interface SavedNetwork {
+  readonly savedId: string;
+  readonly security: NetworkSecurity;
+  /** The computer joins it with nobody asking, where it is on no other. */
+  readonly isJoinedByItself: boolean;
+}
+
 export interface Network {
   readonly state: OwnSource<NetworkState>;
+  /** What of the state names no network, for a screen that anybody can read. */
+  readonly connection: OwnSource<NetworkConnection>;
+  /** The state read now, for an answer that hangs on it. Undefined: not known. */
+  readonly stateNow: () => Promise<NetworkState | undefined>;
+  /** Undefined: the service does not say. */
+  readonly saved: () => Promise<readonly SavedNetwork[] | undefined>;
   readonly nearby: NearbySource;
   /** May take 75 seconds; a new one ends the one before. */
   readonly join: (target: JoinTarget) => Promise<JoinResult>;
@@ -138,7 +155,8 @@ const JOIN_MS = 90_000;
 const CALL_MS = 20_000;
 /** The first answer to `Look` comes at once; the next ones when something changes, which may be never. */
 const FIRST_LOOK_MS = 10_000;
-const MAX_LOOK_BYTES = 256 * 1024;
+/** Of `Look` and of `ListSaved`. */
+const MAX_LIST_BYTES = 256 * 1024;
 
 const REFUSED: Readonly<Record<string, RefusedReason>> = {
   not_allowed: "notAllowed", not_administrator: "notAdministrator", changed: "changed", value: "value",
@@ -166,6 +184,11 @@ function readSeen(v: unknown): SeenNetwork {
     savedId: o.network === undefined ? undefined : textOf(o.network),
     hasWrongPassword: o.wrong_password === undefined ? false : truthOf(o.wrong_password),
   };
+}
+
+function readSaved(v: unknown): SavedNetwork {
+  const o = fieldsOf(v);
+  return { savedId: textOf(o.network), security: readSecurity(o.security), isJoinedByItself: truthOf(o.join_by_itself) };
 }
 
 function readLook(v: unknown): NearbyNetworks {
@@ -247,22 +270,26 @@ export function networkAt({ file, socket }: NetworkPlaces, passwords?: PasswordC
   const leave: ServiceMethod<Record<string, never>, unknown> = { service, method: "Leave", timeoutMs: CALL_MS, read: fieldsOf };
   const setWifi: ServiceMethod<{ readonly on: boolean }, unknown> = { service, method: "SetWifi", timeoutMs: CALL_MS, read: fieldsOf };
   const look: ServiceMethod<Record<string, never>, NearbyNetworks> = {
-    service, method: "Look", read: readLook, isSubscription: true, timeoutMs: FIRST_LOOK_MS, maxBytes: MAX_LOOK_BYTES,
+    service, method: "Look", read: readLook, isSubscription: true, timeoutMs: FIRST_LOOK_MS, maxBytes: MAX_LIST_BYTES,
+  };
+
+  const listSaved: ServiceMethod<Record<string, never>, readonly SavedNetwork[]> = {
+    service, method: "ListSaved", timeoutMs: CALL_MS, maxBytes: MAX_LIST_BYTES, read: (v) => listOf(fieldsOf(v).networks, readSaved),
   };
 
   const following = new Set<FollowedState>();
-  const state: OwnSource<NetworkState> = {
-    family: `network ${file}`,
-    name: "network.state",
+  const sourceOf = <T>(name: string, of: (state: NetworkState) => T): OwnSource<T> => ({
+    family: `${name} ${file}`,
+    name,
     observe: (onValue, onNoService, onUnknown) => {
-      const followed = followNetworkState(file, onValue, onNoService, onUnknown);
+      const followed = followNetworkState(file, of, onValue, onNoService, onUnknown);
       following.add(followed);
       return () => {
         following.delete(followed);
         followed.end();
       };
     },
-  };
+  });
 
   /** One call, once: its end is told when the state shows what it did. */
   const call = async <P extends object, R>(method: ServiceMethod<P, R>, parameters: P, options?: CallOptions) => {
@@ -289,7 +316,16 @@ export function networkAt({ file, socket }: NetworkPlaces, passwords?: PasswordC
   };
 
   return {
-    state,
+    state: sourceOf("network.state", (state) => state),
+    connection: sourceOf("network.connection", connectionOf),
+    stateNow: async () => {
+      const read = await readNetworkStateOnce(file);
+      return read.kind === "value" ? read.value : undefined;
+    },
+    saved: async () => {
+      const result = await callService(listSaved, {});
+      return result.kind === "done" ? result.value : undefined;
+    },
     nearby: nearbyOver(look),
     joinSaved,
     join: async ({ name, security, savedId, hasWrongPassword }) => {

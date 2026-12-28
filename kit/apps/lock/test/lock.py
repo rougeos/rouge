@@ -461,23 +461,27 @@ def run(work, built):
             key(TAB, ENTER)
             menu = lists()
             key(*[DOWN] * downs, ENTER)
-            question = asks and shows(f"{what}-question") is not None and orders()[n:] == []
+            question = None
             if asks:
+                question = {"asked": shows(f"{what}-question") is not None}
                 # Cancel, and once more.
                 key(TAB, ENTER)
-                question = question and bare() is not None and orders()[n:] == []
+                question["gone with Cancel"] = bare() is not None
+                question["started by neither"] = orders()[n:] == []
                 key(TAB, ENTER)
-                lists()
+                question["the menu again"] = lists() is not None
                 key(*[DOWN] * downs, ENTER)
-                question = question and shows() is not None
+                question["asked again"] = shows() is not None
                 key(ENTER)
             ordered = wait_for(lambda: orders()[n:n + 1] == [what], 5)
             said = shows(f"{what}-came-to-nothing")
             time.sleep(0.3)
             stays = shows()
             key(ESCAPE)
-            saw[what] = {"menu": bool(menu), "asked": question, "ordered": orders()[n:], "said": bool(said and stays), "gone at a key": bare() is not None}
-            check(f"lock.starts-{what}", bool(menu) and question == asks and bool(ordered) and set(orders()[n:]) <= {what, "back"} and bool(said and stays) and saw[what]["gone at a key"] and accounts.asked == [], saw[what])
+            # (An answer later than 1 s after a press is no answer to it, and the cover is seen: the log says so.)
+            cover = open(log_path, errors="replace").read().count("does not answer: the cover is shown")
+            saw[what] = {"menu": bool(menu), "question": question, "ordered": orders()[n:], "said": bool(said and stays), "gone at a key": bare() is not None, "late so far": cover}
+            check(f"lock.starts-{what}", bool(menu) and all((question or {}).values()) and bool(ordered) and set(orders()[n:]) <= {what, "back"} and bool(said and stays) and saw[what]["gone at a key"] and accounts.asked == [], saw[what])
         # And by the pointer: a press on the button, and one on the menu's first row.
         def click(x, y):
             for state in ("press", "release"):
@@ -515,7 +519,7 @@ def run(work, built):
         check("lock.a-press-beside-the-menu-only-closes-it", bool(opened and beside) and none_yet and asked == 0, {"opened": bool(opened), "closed": bool(beside), "started nothing": none_yet, "asked": asked})
         check("lock.the-menu-by-a-held-button", bool(held and chosen) and bare() is not None, {"opened": bool(held), "ordered": orders()[n:]})
         # The networks near by that the computer has saved, after a press and no sooner. (One that needs a password is
-        # not there, saved or not.)
+        # not there, saved or not, and one that has none only while the computer is on no network.)
         def near_by(name, bars, network=None, **more):
             known = {"network": network} if network else {}
             return {"name": {"text": name, "bytes": base64.b64encode(name.encode()).decode()}, "security": "password", "bars": bars, **known, **more}
@@ -539,7 +543,7 @@ def run(work, built):
         only_known = rests_at("networks-known")
         key(ESCAPE, ESCAPE)
         closed = wait_for(lambda: list_at() == empty_list, 5) and wait_for(lambda: networks.listening == 0, 5)
-        networks.near = [*known, near_by("Next Door", 3), near_by("Cafe", 2, security="open"), near_by("Work", 2, "c41d07be", wrong_password=True)]
+        networks.near = [*known, near_by("Next Door", 3), near_by("Cafe", 2, security="open"), near_by("Airport", 2, "b2", security="open"), near_by("Work", 2, "c41d07be", wrong_password=True)]
         key(TAB, ENTER)
         no_more = wait_for(lambda: is_composed() and list_at("networks-all") == only_known, 5)
         check("lock.the-saved-networks-after-a-press-alone", has_sign and too_soon == 0 and bool(listens) and only_known not in (None, empty_list) and bool(closed) and bool(no_more),

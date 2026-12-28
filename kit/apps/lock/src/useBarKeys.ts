@@ -1,7 +1,7 @@
 // The bar's keys (T2219). The compositor has the keyboard and says which key was pressed once Tab has gone from
 // the field to the bar: Tab and the arrows go from stop to stop, Return presses one, and past the last the
 // keys are the field's again. A menu that is open has them all.
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { LockBarKeys } from "@rouge-kit/lock-look";
 import { controller } from "@rouge-kit/react";
 import { leaveBar, sayMenu, watchKeys, type LockKey } from "./lockLine.ts";
@@ -101,13 +101,15 @@ export const useBarKeys = controller(function useBarKeys(stops: readonly BarStop
     sayMenu(isOpen);
   };
 
-  // An item that goes takes its open menu with it, and says nothing.
-  const isGone = menu !== undefined && !stops.some(s => s.id === menu);
-  useEffect(() => {
-    if (isGone && open.current) {
-      onOpenChange(open.current.id, false);
+  // An item that goes takes its open menu with it, which says so itself, and the keys that were on it are the
+  // field's again.
+  const isStopGone = stop !== undefined && !stops.some(s => s.id === stop);
+  useLayoutEffect(() => {
+    if (isStopGone) {
+      setStop(undefined);
+      leaveBar();
     }
-  }, [isGone]);
+  }, [isStopGone]);
 
   return { keys: { stop, request, menuKeys, room: SCREEN, onOpenChange }, menu };
 });

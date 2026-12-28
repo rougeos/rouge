@@ -309,6 +309,8 @@ pub struct LockProgram {
     /// The screen was open since the last state told, or a rest is over that it
     /// did not come to: what it drew before is not shown again.
     is_stale: bool,
+    /// It is told the state again, though it is the same.
+    is_untold: bool,
     /// Since when it is known that it is late.
     late: Option<Instant>,
     is_aside: bool,
@@ -342,6 +344,7 @@ impl Default for LockProgram {
             line: None,
             surfaces: Vec::new(),
             is_stale: false,
+            is_untold: false,
             late: None,
             is_aside: false,
             is_put_away: false,
@@ -426,6 +429,16 @@ impl LockProgram {
     fn menu_closes(&mut self) {
         if std::mem::take(&mut self.has_menu) {
             self.send(&json!({"menu": "closed"}));
+        }
+    }
+
+    /// It says that a menu is open. If it was told to rest by then, that menu may be on its picture at rest, for
+    /// anybody who lights the screen: it is at rest once it has drawn the next state, which comes after the end of
+    /// the menu.
+    fn menu_at_rest(&mut self) {
+        if let Some(l) = self.line.as_mut().filter(|l| l.told.as_ref().is_some_and(|t| t.rests)) {
+            l.rest = l.n + 1;
+            self.is_untold = true;
         }
     }
 
@@ -630,8 +643,9 @@ impl Comp {
                 Say::Menu(Menu::Closed) => self.lock_program.has_menu = false,
                 Say::Menu(Menu::Open) => {
                     self.lock_program.has_menu = true;
+                    let is_free = self.lock_program_is_free();
                     match self.lock_program_may_ask() {
-                        Some(press) if !press.has_opened => {
+                        Some(press) if !press.has_opened && is_free => {
                             // Its button chooses as it is let go, which it may have been by now.
                             let is_down = self.buttons_down.contains(&BTN_LEFT) && !self.kept_presses.contains(&BTN_LEFT);
                             let at = press.at.filter(|_| press.is_button && !is_down);
@@ -640,6 +654,7 @@ impl Comp {
                         }
                         _ => self.lock_program.menu_closes(),
                     }
+                    self.lock_program.menu_at_rest();
                 }
             }
         }
@@ -744,6 +759,7 @@ impl Comp {
             self.lock_program_unwatch();
         }
         let is_stale = std::mem::take(&mut self.lock_program.is_stale);
+        let is_untold = std::mem::take(&mut self.lock_program.is_untold);
         let Some(l) = &mut self.lock_program.line else { return };
         if !is_looked_at {
             l.waits.clear();
@@ -751,7 +767,7 @@ impl Comp {
             // It was told that while nobody looked: its time begins now.
             l.waits.push_back((l.n, Instant::now()));
         }
-        if l.told.as_ref() == Some(&now) && !is_stale {
+        if l.told.as_ref() == Some(&now) && !is_stale && !is_untold {
             let n = l.n;
             return self.leave_is_told(n);
         }
@@ -882,7 +898,7 @@ impl Comp {
     /// Another session comes to the front, or a sleep: what was begun on it counts no more after that.
     pub fn lock_program_forgets(&mut self) {
         self.leave_over();
-        self.join_over();
+        self.join_forgets();
         self.lock_program.menu_closes();
         self.lock_program.bar_closes();
         // (Their clock stands still in a sleep.)

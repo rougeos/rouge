@@ -67,8 +67,9 @@ function Drawn({ children }) {
   return children;
 }
 
+let lastGoes;
 /** The main display's picture, and what a test does with it. On a cable the network's sign opens nothing. */
-function screen(t, { state = {}, connection = { kind: "cable" }, networks = { rows: [], isLooking: false } } = {}) {
+function screen(t, { state = {}, connection = { kind: "cable" }, networks = { rows: [], look: "done" } } = {}) {
   t.mock.method(m.native, "hasSystemMenus", () => false);
   t.mock.method(m.native, "rect", () => null);
   t.mock.method(m.native, "setValue", () => {});
@@ -77,12 +78,15 @@ function screen(t, { state = {}, connection = { kind: "cable" }, networks = { ro
   t.mock.method(m.native, "afterDrawn", (_, then) => waiting.push(then));
   m.said.length = 0;
   const fakes = [m.fake(m.usePerson, () => ({ person: { name: "Ada", color: "#3b82c4" } })), m.fake(m.useBattery, () => ({ battery: { level: 82, state: "discharging" } })), m.fake(m.useNetwork, () => ({ connection: network })),
-    m.fake(m.useKnownNetworks, isOpen => (isOpen ? networks : { rows: [], isLooking: false }))];
+    m.fake(m.useKnownNetworks, isOpen => (isOpen ? networks : { rows: [], look: "looking" }))];
   let network = connection;
   const page = next => h(m.Fakes, { fakes }, h(Drawn, {}, h(m.LockScreen, { w: 1440, h: 900, state: { ...LOCKED, ...next }, isMain: true, onSubmit() {}, onChoose: user => m.said.push(`choose ${user ?? "somebody else"}`) })));
   let r;
+  // (One at a time: the line's keys go to every one that is there.)
+  lastGoes?.();
   act(() => { r = create(page(state), { createNodeMock: () => ({}) }); });
-  t.after(() => act(() => r.unmount()));
+  const goes = lastGoes = () => act(() => { r.unmount(); lastGoes = undefined; });
+  t.after(() => { if (lastGoes === goes) goes(); });
   const all = is => r.root.findAll(n => typeof n.type === "string" && is(n.props));
   const text = n => n.children.map(c => (typeof c === "string" ? c : text(c))).join("");
   return {
@@ -90,6 +94,8 @@ function screen(t, { state = {}, connection = { kind: "cable" }, networks = { ro
     now: (next, ...keys) => act(() => { m.key(...keys); r.update(page(next)); }),
     /** The computer's network is that one now. */
     joins: next => act(() => { network = next; r.update(page({})); }),
+    /** And those near by are these. */
+    finds: next => act(() => { networks = next; r.update(page({})); }),
     /** Each by itself, as they come. */
     key: (...names) => names.forEach(name => act(() => m.key(name))),
     /** All of them before React has drawn what the first did, as they come from a fast hand. */
@@ -99,6 +105,8 @@ function screen(t, { state = {}, connection = { kind: "cable" }, networks = { ro
     /** What was said since the last time. */
     said: () => m.said.splice(0),
     host: id => all(p => p.testID === id)[0]?.props,
+    /** The button that is read aloud so. */
+    named: label => all(p => p.role === "button" && String(p["aria-label"]) === label)[0].props,
     /** What takes the pointer, of what has a key. */
     pointer: () => all(p => p.takesPointer && p.testID).map(n => n.props.testID),
     /** Which of these have the ring. */
@@ -294,7 +302,7 @@ test("what came to nothing is said with no app and nobody named, and that apps m
 });
 
 test("the network's sign opens the networks that the computer has saved, and a press on one asks for it", t => {
-  const networks = { rows: [row("Harbor", "id1", { isJoined: true }), row("Lantern", "id2"), row("Gone", "id3", { isGone: true })], isLooking: false };
+  const networks = { rows: [row("Harbor", "id1", { isJoined: true }), row("Lantern", "id2"), row("Gone", "id3", { isGone: true })], look: "done" };
   const s = screen(t, { connection: { kind: "wifi", bars: 3 }, networks });
   assert.ok(!/Harbor|Lantern/.test(s.words()), "no name before a press");
   s.key("tab");
@@ -316,14 +324,26 @@ test("the network's sign opens the networks that the computer has saved, and a p
   assert.deepEqual(s.ringed(), ["lock-power"]);
 });
 
-test("with none of them near by its menu says so, or that it still looks", t => {
-  for (const [isLooking, want] of [[true, "Looking for Networks…"], [false, "No Known Networks"]]) {
-    const s = screen(t, { connection: { kind: "none" }, networks: { rows: [], isLooking } });
+test("one that is not to be joined any more as Return comes is not asked for, and stays where it was", t => {
+  const rows = more => ({ rows: [row("Harbor", "id1"), row("Lantern", "id2", more), row("Ferry", "id3")], look: "done" });
+  const s = screen(t, { connection: { kind: "none" }, networks: rows() });
+  s.key("tab", "return", "down", "down");
+  assert.deepEqual(s.lit(), ["Lantern"]);
+  s.finds(rows({ isGone: true }));
+  assert.deepEqual(s.entries(), ["Harbor", "Lantern", "Ferry"]);
+  s.key("return", "menuClosed", "barClosed");
+  s.drawn();
+  assert.deepEqual(s.said().filter(word => word.startsWith("join")), []);
+});
+
+test("with none of them near by its menu says so, or that it still looks, or that it cannot know", t => {
+  for (const [look, want] of [["looking", "Looking for Networks…"], ["done", "No Known Networks"], ["failed", "Network Status Not Available"]]) {
+    const s = screen(t, { connection: { kind: "none" }, networks: { rows: [], look } });
     s.key("tab", "return");
     assert.deepEqual([s.entries(), s.lit()], [[want], []]);
     s.key("return", "menuClosed", "barClosed");
     s.drawn();
-    assert.ok(!s.said().some(word => word.startsWith("join")));
+    assert.deepEqual([s.entries(), s.said()], [[], ["menu opens", "menu closes"]]);
   }
 });
 
@@ -336,12 +356,52 @@ test("the sign is no button on a cable, with Wi-Fi off and at the sign-in screen
     s.key("tab");
     assert.notDeepEqual(s.ringed(), ["lock-network"], JSON.stringify(connection));
   }
-  const s = screen(t, { connection: on, networks: { rows: [row("Harbor", "id1")], isLooking: false } });
+  const s = screen(t, { connection: on, networks: { rows: [row("Harbor", "id1")], look: "done" } });
   s.key("tab", "return");
   assert.deepEqual([s.entries(), s.pointer()], [["Harbor"], ["lock-outside", "lock-controls"]]);
   s.said();
   s.joins({ kind: "cable" });
-  assert.deepEqual([s.entries(), s.pointer(), s.said()], [[], ["lock-controls"], ["menu closes"]]);
+  assert.deepEqual([s.entries(), s.pointer(), s.said()], [[], ["lock-controls"], ["bar is left", "menu closes"]]);
+  // It is there again: with its menu closed, and with the keys at the field.
+  s.joins(on);
+  assert.deepEqual([s.entries(), s.ringed(), s.said()], [[], [], []]);
+});
+
+test("the keys that were on a sign which goes are the field's again, menu or none", t => {
+  for (const [keys, want] of [[["tab"], ["bar is left"]], [["tab", "return", "menuClosed"], ["bar is left"]]]) {
+    const s = screen(t, { connection: { kind: "wifi", bars: 3 } });
+    s.key(...keys);
+    assert.deepEqual(s.ringed(), ["lock-network"]);
+    s.said();
+    s.joins({ kind: "cable" });
+    assert.deepEqual([s.ringed(), s.said()], [[], want]);
+    s.key("tab");
+    assert.deepEqual(s.ringed(), ["lock-power"]);
+  }
+});
+
+test("a click that comes as nobody sees the screen any more opens nothing, and the button is there", t => {
+  const networks = { rows: [row("Harbor", "id1")], look: "done" };
+  const s = screen(t, { connection: { kind: "wifi", bars: 3 }, networks });
+  s.now({ isResting: true });
+  for (const name of ["Wi-Fi: Connected", "Power"]) {
+    const button = s.named(name);
+    act(() => { button.onTrack?.({ phase: "down", x: 5, y: 5, dx: 0, dy: 0 }); button.onPress?.(); });
+  }
+  s.key("tab", "return");
+  assert.deepEqual([s.entries(), s.pointer(), s.said()], [[], ["lock-controls"], []]);
+  assert.ok(!/Harbor/.test(s.words()));
+  s.now({});
+  assert.deepEqual([s.entries(), s.said()], [[], []]);
+});
+
+test("of two that look the same the one with no password says so, and only then", t => {
+  const open = row("Harbor", "id2", { key: "open", security: "open" });
+  for (const [rows, want] of [[[row("Harbor", "id1"), open], ["Harbor", "Harbor (No Password)"]], [[row("Lantern", "id1"), open], ["Lantern", "Harbor"]]]) {
+    const s = screen(t, { connection: { kind: "none" }, networks: { rows, look: "done" } });
+    s.key("tab", "return");
+    assert.deepEqual(s.entries(), want);
+  }
 });
 
 test("a network that is being joined is said by the sign, and one that was not in a sentence, with no name", t => {

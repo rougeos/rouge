@@ -135,8 +135,8 @@ if (process.argv[2] === "area") {
       sayLeaves("work", number);
     }
   });
-  watchJoin((network, number) => {
-    process.stdout.write(`SAW ${JSON.stringify([network, number])}\n`);
+  watchJoin(({ savedId, number, isLate }) => {
+    process.stdout.write(`SAW ${JSON.stringify([savedId, number, isLate()])}\n`);
     sayJoins("failed", number);
   });
 } else if (process.argv[2] === "program") {
@@ -182,20 +182,30 @@ if (process.argv[2] === "area") {
   };
 
   test("what is started at the locked screen comes with its number, which goes back with each word of it", async () => {
+    // By the clock that the compositor and this machine's programs share.
+    const now = Number(process.hrtime.bigint() / 1_000_000n);
+    const [by, before] = [now + 60_000, now - 1];
     const lines = [
       { feed: 1 },
       { focus: null, canEnd: true },
-      { leave: "restart", n: 7 },
+      { leave: "restart", n: 7, by },
       { leave: "back", n: 7 },
-      { leave: "signOut", n: 8 },
-      { leave: "sleep" },
-      { join: "a1", n: 9 },
-      { join: "b2" },
-      { join: 7, n: 10 },
+      { leave: "signOut", n: 8, by },
+      { leave: "sleep", by },
+      { join: "a1", n: 9, by },
+      { join: "b2", by },
+      { join: 7, n: 10, by },
+      // Too late, or with no time: none of them is begun.
+      { leave: "sleep", n: 11, by: before },
+      { leave: "restart", n: 12 },
+      { join: "c3", n: 13, by: before },
     ].map((l) => `${JSON.stringify(l)}\n`);
     const { saw, back } = await seen(lines, "leaves");
-    assert.deepEqual(saw, [["restart", 7], ["back", 7], ["a1", 9]]);
-    assert.equal(back, '{"end":"begins","n":7}\n{"end":"begins"}\n{"leaves":"work","n":7}\n{"joins":"failed","n":9}\n');
+    assert.deepEqual(saw, [["restart", 7], ["back", 7], ["a1", 9, false], ["c3", 13, true]]);
+    assert.deepEqual(back.trimEnd().split("\n").map((l) => JSON.parse(l)), [
+      { end: "begins", n: 7 }, { end: "begins" }, { leaves: "work", n: 7 }, { joins: "failed", n: 9 },
+      { leaves: "failed", n: 11 }, { leaves: "failed", n: 12 }, { joins: "failed", n: 13 },
+    ]);
   });
 
   test("the state, the keys and the launcher's panel come in order; what is not known is skipped", async () => {

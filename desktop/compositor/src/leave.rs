@@ -16,10 +16,13 @@
 //!   until the next key, or for `SAYS`. No name and no number of anything crosses over.
 //! - **A network that the computer has saved** is joined by the same program, told `{"join":"<id>","n":5}`, and the
 //!   word that comes back is `{"joins":"done","n":5}`, or `"failed"`. The id's form is looked at here, and nothing
-//!   else: whether it is a saved network is the network service's to say, and no password goes with it. `JOINS_AGAIN`
-//!   lies between two. One that is under way goes on as the person comes in.
+//!   else: whether it is a saved network is the network service's to say, and no password goes with it. One that has
+//!   none is joined only while the computer is on no network, which that program sees to (`joinAtLock.ts`).
+//!   `JOINS_AGAIN` lies between two. One that is under way goes on as the person comes in.
 //! - **`n`** is the order's, and all that the desktop's program says of one has it. A word of another order than the
 //!   last is late, and passed over.
+//! - **`by`** is when it has to have begun, in milliseconds of the clock that Node's `process.hrtime` is: `BEGINS`
+//!   from the press. The line may lie unread while that program stands still, and what is read later is not done.
 //!
 //! What the list does not hold: the program that draws the locked screen runs as the person, so the services would
 //! answer it without us, as they do every program of the person's outside a sandbox. The list keeps our own program
@@ -34,6 +37,7 @@ use smithay::{
 };
 
 use crate::{
+    apps,
     lock_program::{ESCAPE, named},
     state::Comp,
 };
@@ -45,8 +49,10 @@ const SAYS: Duration = Duration::from_secs(10);
 const GOES: Duration = Duration::from_secs(120);
 /// The same of a network, which the service joins within 75 s, or not.
 const JOINS: Duration = Duration::from_secs(100);
-/// The least time between two joins.
-const JOINS_AGAIN: Duration = Duration::from_secs(5);
+/// By when the desktop's program has begun an order, or does not any more.
+const BEGINS: Duration = Duration::from_secs(5);
+/// The least time between two joins: of two that lie unread, only the last can still be begun.
+const JOINS_AGAIN: Duration = BEGINS;
 
 /// The list. (Sign Out is not on it: it would throw away open work.)
 #[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize, serde::Serialize)]
@@ -192,6 +198,12 @@ impl Comp {
         self.join_is(None);
     }
 
+    /// And the next need not wait for it: a sleep may have been between them, in which its clock stands still.
+    pub fn join_forgets(&mut self) {
+        self.join_over();
+        self.join.last = None;
+    }
+
     /// The desktop's program says what became of one.
     pub fn join_said(&mut self, order: Order, came: Joined) {
         if self.join.is == Some(JoinIs::Goes(order)) {
@@ -264,7 +276,7 @@ impl Comp {
     fn leave_orders(&mut self, mut line: serde_json::Value) -> Option<Order> {
         self.leave_n += 1;
         let n = self.leave_n;
-        line["n"] = json!(n);
+        (line["n"], line["by"]) = (json!(n), json!((apps::now() + BEGINS).as_millis() as u64));
         self.feed_order(&line).map(|(piece, generation)| Order { piece, generation, n })
     }
 

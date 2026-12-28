@@ -32,6 +32,8 @@ def step(hc, renderer, target, work):
         heard = lambda: [json.loads(l) for l in json.loads(desks[-1]("feed"))["lines"]]
         orders = lambda: [l.get("join") or l.get("leave") for l in heard() if "join" in l or "leave" in l]
         number = lambda: [l["n"] for l in heard() if "join" in l][-1]
+        # How long it has to begin the last one: by the clock that it has too (Node's `process.hrtime`).
+        by = lambda: [l.get("by", 0) for l in heard() if "join" in l][-1] / 1000 - time.clock_gettime(time.CLOCK_MONOTONIC)
 
         def ends(word, n=None):
             desks[-1]("feed-write " + (json.dumps({"joins": word, "n": n or number()}) + "\n").encode().hex())
@@ -76,6 +78,8 @@ def step(hc, renderer, target, work):
 
         joins("n1")
         say(is_("goes") and orders() == ["n1"], f"with one it is the desktop's program's: {d.told().get('join')}, {orders()}")
+        left = by()
+        say(AGAIN - 3 < left <= AGAIN, f"which is told by when it has to begin, {AGAIN} s from the press at most: {left:.2f} s")
         press()
         d.says({"join": "n2"})
         say(stays("goes") and orders() == ["n1"], f"another one within {AGAIN} s is not passed on: {d.told().get('join')}, {orders()}")
@@ -116,8 +120,10 @@ def step(hc, renderer, target, work):
             hc.told_to(c.ctl, {"cmd": "test_lock", "event": event})
         until(lambda t: not t["rests"] and c.program()["shown"] == 1, "the end of its rest")
         say(is_() and orders()[n:] == [], f"another person's session: nothing more is said of it: {d.told().get('join')}, {orders()[n:]}")
-        joins("n2")
-        is_("goes")
+        press()
+        d.says({"join": "n2"})
+        last[0] = time.monotonic()
+        say(is_("goes"), f"back from it, the next does not wait for the one before: {d.told().get('join')}")
         n = len(orders())
         c.type(right)
         hc.press(c.ctl, hc.ENTER)

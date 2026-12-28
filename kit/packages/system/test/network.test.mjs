@@ -123,6 +123,42 @@ test("the state follows the file, and no file is not known", async (t) => {
   }
 });
 
+test("the connection says how the computer is on a network, and never which", async (t) => {
+  const fake = await start(t, { state: stateOf("state-wifi-joined") });
+  const seen = [];
+  t.after(watch(fake.network.connection, () => seen.push(current(fake.network.connection).value)));
+  await until(() => seen.length === 1);
+  const joined = stateOf("state-wifi-joined");
+  const cases = [
+    [{ ...joined, cable: "joined" }, { kind: "cable" }],
+    [{ ...joined, wifi: { on: false } }, { kind: "wifiOff" }],
+    [{ ...joined, wifi: { on: true } }, { kind: "none" }],
+    [{ ...joined, wifi: { on: true, held_off_by: "switch", joined: joined.wifi.joined } }, { kind: "wifiOff" }],
+    [{ ...joined, wifi: undefined }, { kind: "noDevice" }],
+  ];
+  assert.deepEqual(seen, [{ kind: "wifi", bars: joined.wifi.joined.bars }]);
+  for (const [state, want] of cases) {
+    seen.length = 0;
+    await fake.setState(state);
+    await until(() => seen.length === 1, want.kind);
+    assert.deepEqual(seen, [want]);
+  }
+});
+
+test("the state as it is now is read from the file, whoever watches it, and the saved ones are asked for", async (t) => {
+  const fake = await start(t, { seen: [HOME, CAFE], onCall: (call, serve) => (call.method === "ListSaved" && saved ? call.answer(saved) : void serve()) });
+  let saved;
+  await fake.setState(undefined);
+  assert.equal(await fake.network.stateNow(), undefined);
+  await fake.setState(stateOf("state-wifi-joined"));
+  assert.deepEqual(await fake.network.stateNow(), readNetworkState(JSON.stringify(stateOf("state-wifi-joined"))));
+  assert.deepEqual(await fake.network.saved(), [{ savedId: HOME.network, security: "password", isJoinedByItself: true }]);
+  saved = EXAMPLES["list-saved-done"].answer.parameters;
+  assert.deepEqual((await fake.network.saved()).map((one) => [one.savedId, one.security, one.isJoinedByItself]), [["7f3a90c2", "password", true], ["c41d07be", "password", false], ["5e0c9a17", "enterprise", true]]);
+  await fake.end();
+  assert.equal(await fake.network.saved(), undefined);
+});
+
 test("no folder is no service, and a folder that comes, goes or is replaced is followed", async (t) => {
   const folder = await mkdtemp(join(tmpdir(), "kit-"));
   t.after(() => rm(folder, { recursive: true, force: true }));
@@ -345,7 +381,7 @@ test("an end during a reading ends the wait for it", async (t) => {
   t.after(() => { fs.open = open; });
   const fake = await start(t);
   let told = 0;
-  const followed = followNetworkState(fake.file, () => told++, () => {}, () => {});
+  const followed = followNetworkState(fake.file, (state) => state, () => told++, () => {}, () => {});
   t.after(followed.end);
   await until(() => told === 1, "the first reading");
   // Watches made by the first reading may bring one more: held too, it would be the one in the way.

@@ -41,7 +41,8 @@ const noop = () => undefined;
 const row = (name: string, bars: WifiRow["bars"], more?: Partial<WifiRow>): WifiRow => ({
   key: name, name: { text: name, bytes: name }, security: "password", bars, savedId: name, hasWrongPassword: false, isJoined: false, isGone: false, ...more,
 });
-const KNOWN: KnownNetworksController = { rows: [row("Harbor", 3, { isJoined: true }), row("Lantern Studio", 2), row("Ferry", 1, { isGone: true })], isLooking: false };
+const KNOWN: KnownNetworksController = { rows: [row("Harbor", 3, { isJoined: true }), row("Lantern Studio", 2), row("Ferry", 1, { isGone: true })], look: "done" };
+const ALIKE: KnownNetworksController = { rows: [row("Lantern Studio", 3), { ...row("Lantern Studio", 2), key: "open", security: "open" }], look: "done" };
 
 /** The bar as the keys have opened that menu. */
 const useOpened = (menu: string): BarKeysController => {
@@ -118,7 +119,8 @@ export const UnsavedWork = entry("No restart: apps are still open", () => <Scree
 export const OthersSignedIn = entry("No shutdown: others are signed in", () => <Screen state={{ leave: { what: "shutDown", is: "people", hasClosed: false } }} />, OPTIONS);
 export const NoSleep = entry("It could not sleep", () => <Screen state={{ leave: { what: "sleep", is: "failed", hasClosed: false } }} />, OPTIONS);
 export const Networks = entry("The networks that it knows", () => <Screen networks={KNOWN} />, OPTIONS);
-export const NoNetworks = entry("It knows no network near by", () => <Screen networks={{ rows: [], isLooking: false }} />, OPTIONS);
+export const NoNetworks = entry("It knows no network near by", () => <Screen networks={{ rows: [], look: "done" }} />, OPTIONS);
+export const AlikeNetworks = entry("Two networks of one name", () => <Screen networks={ALIKE} />, OPTIONS);
 export const Joining = entry("Joining a network", () => <Screen state={{ join: "goes" }} />, OPTIONS);
 export const NotJoined = entry("The network could not be joined", () => <Screen state={{ join: "failed" }} />, OPTIONS);
 export const Resting = entry("Nobody sees it: no time", () => <Screen state={{ isResting: true }} />, OPTIONS);
