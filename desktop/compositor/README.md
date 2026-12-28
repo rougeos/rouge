@@ -1019,7 +1019,8 @@ shares no build with the renderer.
   a turning spinner over it (the painter's, or a still ring drawn in code), and a press anywhere
   in it moves it (taken out at the first motion when maximized; nothing when fullscreen); our own
   bar stays live, keys still queue to the app, and its content gets no pointer events until it
-  answers again. Reduced motion holds the spinner still.
+  answers again. Reduced motion holds the spinner still, and it comes and goes by one fade of
+  180 ms in its place (T1936).
 - **Reduced motion** is the person's choice as the desktop's program says it on its feed, at its start and
   at each change: `{"motion":"reduced"}` or `{"motion":"full"}`, from the piece whose file gives an `area`
   (T1731). It holds for everything the compositor moves, and stays when the program ends. Until it is

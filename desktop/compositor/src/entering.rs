@@ -102,7 +102,7 @@ pub struct Entering {
     /// The pass's, front to back.
     spans: RefCell<Vec<Span>>,
     /// The check's: each is drawn as it is this long after its first frame, and stays so.
-    held: Option<Duration>,
+    pub(crate) held: Option<Duration>,
     stats: Stats,
 }
 
