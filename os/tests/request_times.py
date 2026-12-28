@@ -71,15 +71,15 @@ LIMITS = {
     # A person's own program asks for what an update does (T1813).
     ("change", ""): (3, "0.3 s"),
     # And for what a password change does.
-    ("set-password", ""): (8, "5.3 s"),
+    ("set-password", ""): (8, "6.4 s; half are under 4.5 s"),
     # The same without a derivation: the password was checked before it.
-    ("new-recovery-key", ""): (3, "not measured on a runner yet"),
+    ("new-recovery-key", ""): (3, "0.33 s"),
     # The derivation for the password that an administrator gives (T2341).
-    ("reset-password", ""): (8, "not measured on a runner yet"),
+    ("reset-password", ""): (8, "3.5 s"),
     # As a new recovery key.
     ("protect", ""): (3, "not measured on a runner yet"),
     # The password's own check is part of it.
-    ("unprotect", ""): (5, "not measured on a runner yet"),
+    ("unprotect", ""): (5, "1.8 s"),
     # A sign-out and a wipe in one.
     ("remove-own", ""): (3, "0.24 s"),
     ("remove", ""): (3, "0.31 s"),

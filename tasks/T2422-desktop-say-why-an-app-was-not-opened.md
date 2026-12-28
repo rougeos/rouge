@@ -5,7 +5,7 @@ status: in-progress
 owner: t2414-reader-press
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T17:17Z
+updated: 2026-12-28T19:52Z
 parent: T1733
 ---
 
@@ -66,3 +66,7 @@ The base's side is on its way (test G38). Nothing here holds the switch for the 
   - Not verified: a real flatpak run on an image. The translations are drafts.
 - 2026-12-28T16:39Z Kit coordinator: the first half is accepted and in the 64th build.
 - 2026-12-28T17:17Z On main with the 64th build (642944739). The first half. Left: what is said when the desktop's program ends while a question stands.
+- 2026-12-28T18:57Z The second half goes with T2414's landing branch, in the 66th build.
+- 2026-12-28T19:00Z Begun: a check that a question stands again when the desktop's program ends under it, and that the next program takes the answer (kit/t2414-heard a5ef7aa60). It runs with its fault.
+- 2026-12-28T19:26Z The check that a question stands again with the desktop's next program is proven: run 20261228-191245-0c4a on 79898c620, 40 of 40 clean, red as named with its rule out, 40 of 40 again.
+- 2026-12-28T19:52Z The check that a question stands again with the desktop's next program is in kit/t2414-landing d778daca58, handed in for the 66th with T2414. Passed on both processors: gh-52369381039, gh-52369408202.

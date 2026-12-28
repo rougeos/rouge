@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-28T19:22Z
+updated: 2026-12-28T20:23Z
 blocked: The base's half is done. It is switched on together with the desktop version that has the dialog (T1734).
 parent: T277
 ---
@@ -320,3 +320,4 @@ Lean: 1
 - 2026-12-28T19:22Z On the merged code: source checks 37 passed, 0 failed (4 need Linux); the service's tests 168 passed, 0 failed.
   - Kit's test of the interface file is red until T2441's reader is beside it, and green with it. It is not in Kit's sixty-fifth as pushed.
   - Not run on an image yet: that is the twenty-second's run.
+- 2026-12-28T20:23Z In the twenty-second joint branch, whose full run is 52378108775 since 20:22Z. Its rows are read when that run's tests have ended.
