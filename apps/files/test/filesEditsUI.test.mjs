@@ -8,6 +8,9 @@ import { build } from "esbuild";
 import { createElement } from "react";
 import { act, create } from "react-test-renderer";
 import { byteNames } from "../src/byteNames.ts";
+import { installIconHost } from "./iconHost.mjs";
+
+installIconHost();
 
 const app = fileURLToPath(new URL("..", import.meta.url));
 const root = join(app, "../../build");
@@ -60,7 +63,7 @@ async function preview(t, screen = Actions.render()) {
   });
   await act(() => {
     tree = create(screen, {
-      createNodeMock: node => /^files-(table-edit|table-pane|columns-\d+-pane)$/.test(node.props.testID)
+      createNodeMock: node => /^files-(table-edit|table-pane|columns-\d+-pane|name-control)$/.test(node.props.testID)
         ? { id: node.props.testID } : null,
     });
   });
@@ -77,6 +80,7 @@ async function preview(t, screen = Actions.render()) {
   const table = () => tree.root.findByType(Table).props;
   return {
     table, field, host, focus: native.focus, registry,
+    toggleSidebar: () => act(() => host("files-toolbar-sidebar").onPress()),
     switchTo: view => act(() => host(`files-toolbar-view-${view}`).onPress()),
     icons: () => tree.root.findByType(IconGrid).props,
     column: index => tree.root.findAllByType(List).find(node => node.props.testID === `files-columns-${index}`).props,
@@ -123,6 +127,8 @@ test("switching folder views preserves the visit, byte keys, sort, search and hi
   const names = ui.table().rows.map(row => row.name);
   assert.deepEqual(new Set(names), new Set([raw.name, literal.name]));
   await ui.switchTo("icons");
+  await ui.toggleSidebar();
+  assert.equal(browser.sidebar.get().isCollapsed, true);
   assert.equal(browser.view.get(), "icons");
   assert.deepEqual(ui.icons().items.map(ui.icons().itemKey), names);
   assert.deepEqual(ui.icons().selected, [raw.name]);
@@ -130,6 +136,8 @@ test("switching folder views preserves the visit, byte keys, sort, search and hi
   const other = windows.open();
   assert.equal(other.view.get(), "icons");
   await ui.switchTo("columns");
+  await ui.toggleSidebar();
+  assert.equal(browser.sidebar.get().isCollapsed, false);
   assert.equal(browser.get(), original);
   assert.equal(browser.visit, visit);
   assert.equal(browser.view.get(), "columns");
@@ -165,6 +173,9 @@ test("reopening two windows restores the individual pickers and leaves their sav
   const second = windows.open();
   first.view.set("icons");
   second.view.set("columns");
+  first.sidebar.resize(420);
+  second.sidebar.resize(280);
+  second.sidebar.setCollapsed(true);
   second.activate();
   first.finish("quit");
   second.finish("quit");
@@ -189,10 +200,20 @@ test("reopening two windows restores the individual pickers and leaves their sav
     for (const browser of browsers) browser.finish("ended");
     reopened.raw.close();
   });
+  assert.equal(a.host("files-split-sidebar").style.w, 0);
+  await a.toggleSidebar();
+  assert.equal(a.host("files-split-sidebar").style.w, 280);
+  // An older preference outside the UI limits is bounded only for display.
+  assert.equal(b.host("files-split-sidebar").style.w, 320);
+  assert.equal(browsers[1].sidebar.get().width, 420);
   assert.deepEqual(a.column(0).selected, ["Lake.jpg"]);
   assert.deepEqual(b.icons().selected, ["Lake.jpg"]);
   assert.equal(await b.rename(), true);
   assert.equal(b.field().defaultValue, "Lake");
+  await b.type("Coast");
+  await b.toggleSidebar();
+  assert.equal(b.table().edit.text, "Coast");
+  assert.equal(a.host("files-split-sidebar").style.w, 280);
   assert.equal(browsers[1].view.get(), "icons");
   assert.equal(a.host("files-toolbar-view-columns")["aria-checked"], true);
   await b.escape();
@@ -394,16 +415,41 @@ test("direct extension removal warns and restores a collapsed caret on Cancel", 
   assert.deepEqual(ui.table().selected, ["Map.jpg"]);
 });
 
-test("New Folder validates names, supports cancel and creates a selected folder", async t => {
+test("New Folder explains a rejected name on Create or Return, then clears the reason on edit", async t => {
+  const ui = await preview(t);
+  await ui.createFolder();
+  const field = () => ui.host("files-name-field");
+  assert.equal(ui.dialog().isConfirmDisabled, false);
+  assert.equal(field()["aria-invalid"], false);
+  await act(() => ui.dialog().onConfirm());
+  assert.equal(field()["aria-invalid"], true);
+  assert.equal(String(field()["aria-description"]), "Enter a name.");
+  assert.equal(native.focusFirst.mock.calls.at(-1).arguments[0].current.id, "files-name-control");
+  await act(() => field().onFocus());
+  assert.equal(ui.host("files-name-field-error").overlay.anchor, "files-name-field");
+  await act(() => field().onChangeText("bad"));
+  assert.equal(field()["aria-description"], undefined);
+  await act(() => {
+    field().onChangeText("bad/");
+    field().onSubmit("bad/");
+  });
+  assert.match(String(field()["aria-description"]), /slash/);
+  await act(() => field().onChangeText("Projects"));
+  assert.equal(field()["aria-invalid"], false);
+  await act(() => ui.dialog().onConfirm());
+  assert.equal(String(field()["aria-description"]), "An item with this name already exists.");
+  assert.equal(native.focusFirst.mock.callCount(), 3);
+});
+
+test("New Folder supports cancel and creates a selected folder", async t => {
   const ui = await preview(t);
   await ui.select("Map.jpg", "Map.pdf");
   assert.equal(await ui.rename(), false);
   assert.equal(await ui.createFolder(), true);
-  assert.equal(ui.dialog().isConfirmDisabled, true);
   const field = () => ui.host("files-name-field");
   await act(() => field().onChangeText("Projects"));
-  assert.equal(ui.dialog().isConfirmDisabled, true);
-  assert.equal(field()["aria-invalid"], true);
+  assert.equal(ui.dialog().isConfirmDisabled, false);
+  assert.equal(field()["aria-invalid"], false);
   await act(() => ui.dialog().onCancel());
   assert.deepEqual(ui.table().selected, ["Map.jpg", "Map.pdf"]);
   assert.deepEqual(ui.focusedPanes(), []);
@@ -423,6 +469,43 @@ test("New Folder validates names, supports cancel and creates a selected folder"
   await ui.submit();
   assert.deepEqual(ui.table().selected, ["Flowers.png"]);
   assert.deepEqual(ui.focusedPanes(), ["files-table-pane"]);
+});
+
+test("New Folder retries a late conflict only after editing and reports disk failures separately", async t => {
+  const db = await LiveDb.open(":memory:");
+  const browser = new FilesWindows(db).open();
+  const listing = { entries: [] };
+  const pending = Promise.withResolvers();
+  const apply = t.mock.fn(async name => {
+    if (name === "Taken") return pending.promise;
+    throw Object.assign(new Error(), { code: "ENOSPC" });
+  });
+  const cache = {
+    get: () => listing,
+    subscribe: () => () => {},
+    edits: { prepareCreateFolder: async () => apply },
+  };
+  const ui = await preview(t, createElement(FolderCacheContext.Provider, { value: cache },
+    createElement(FilesWindowContext.Provider, { value: browser }, createElement(Files, { testID: "files" }))));
+  t.after(() => {
+    browser.finish("ended");
+    db.raw.close();
+  });
+  await ui.createFolder();
+  const field = () => ui.host("files-name-field");
+  await act(() => field().onChangeText("Taken"));
+  await act(() => ui.dialog().onConfirm());
+  assert.equal(ui.dialog().isConfirmDisabled, true);
+  await act(() => pending.reject(Object.assign(new Error(), { code: "EEXIST" })));
+  assert.equal(String(field()["aria-description"]), "An item with this name already exists.");
+  assert.equal(native.focusFirst.mock.calls.at(-1).arguments[0].current.id, "files-name-control");
+  await act(() => field().onSubmit("Taken"));
+  assert.equal(apply.mock.callCount(), 1);
+  await act(() => field().onChangeText("Available"));
+  assert.equal(field()["aria-invalid"], false);
+  await act(() => ui.dialog().onConfirm());
+  assert.equal(apply.mock.callCount(), 2);
+  assert.equal(String(ui.dialog().description), "There isn’t enough space on the disk.");
 });
 
 test("a late conflict restores the draft, a completed write with no verification only offers dismissal", async t => {

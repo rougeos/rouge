@@ -8,6 +8,7 @@
   "exports": {
     ".": "./src/controlCenter.tsx",
     "./edge": "./src/useDesktopEdge.ts",
+    "./batteryTime": "./src/batteryTime.ts",
     "./bluetoothFixture": "./src/bluetoothFixture.ts",
     "./bluetoothMenu": "./src/bluetoothMenu.ts",
     "./bluetoothModel": "./src/bluetoothModel.ts",

@@ -5,7 +5,7 @@ status: in-progress
 owner: t614-notch-title
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T14:39Z
+updated: 2026-12-28T15:44Z
 ---
 
 ## Goal
@@ -50,9 +50,9 @@ The way around it until then: give the element no spring until it is to move, as
 
 ## Done when
 
-- [ ] An `instantly` change lands at once whatever else reaches the renderer in its frame, and the ordinary change beside it still moves
-- [ ] A behavior check sends the two batches back to back, in both orders, and fails without the repair
-- [ ] The same is tried for a second window and a surface, and for the two changes in one batch of the React renderer
+- [x] An `instantly` change lands at once whatever else reaches the renderer in its frame, and the ordinary change beside it still moves
+- [x] A behavior check sends the two batches back to back, in both orders, and fails without the repair
+- [x] The same is tried for a second window and a surface, and for the two changes in one batch of the React renderer
 - [ ] The title under the notch is looked at again: whether its way around is still needed
 
 ## Log
@@ -72,3 +72,19 @@ The way around it until then: give the element no spring until it is to move, as
   - Clippy, the backend's tests and the React unit tests are green.
   - Red: two of the core's interface tests. A new operation needs an example and its line in the recorded list. The core's tests after them did not run.
   - Now a second hosted job on 3d53d71a9 (gh-52317327319): the list written by its tool, all of the core's tests, the check with and without the repair, and eight parts beside it.
+- 2026-12-28T15:00Z The head for the 63rd is 6f8f9cea0, on kit/joint-62-main; told to the coordinator.
+  - Green with the repair (gh-52317327319, hosted arm64): the check, 11 of 11, all of the core's tests, clippy, and eight parts beside it (motion, lists, several windows and surfaces, reduced motion, exits).
+  - Red without it in the same job: 7 of 11. Two batches back to back travel in 6 of 6 in the app's own window and in 4 of 4 in a second one, in both orders.
+  - Not proven: the fault in a shell surface (the trial comes next), x86_64, macOS, a whole run, and what noting each changed node costs.
+- 2026-12-28T15:01Z checked: A behavior check sends the two batches back to back, in both orders, and fails without the repair
+- 2026-12-28T15:11Z checked: An `instantly` change lands at once whatever else reaches the renderer in its frame, and the ordinary change beside it still moves
+- 2026-12-28T15:11Z checked: The same is tried for a second window and a surface, and for the two changes in one batch of the React renderer
+- 2026-12-28T15:11Z The head for the 63rd is e09e160cb, in place of 6f8f9cea0: only the check changed between them.
+  - A shell surface had the same fault: without the repair 4 of 4 travelled in both orders, with it none (gh-52321213677). The part: 13 of 13 green with the repair, 9 of 13 red without it, 81 s.
+  - Open: the title under the notch, whether its way around is still needed. Its code is on T614's branch.
+- 2026-12-28T15:11Z e09e160cb is read by the coordinator and in the 63rd.
+  - Two things follow on main once the 63rd is there: the title under the notch without its way around, and the cost of noting each changed node (a frame's time with a table of some hundred rows changing at once, with and without the note, one hosted job).
+- 2026-12-28T15:44Z The two follow-ups run now, on the 63rd's content (8f2aa4d65), from a branch of trials that does not land (kit/t2394-follow, e4729c0b7).
+  - The title without its way around: 20 songs at three speeds, quiet and busy, with the repair and without it, and the title as it is beside them (gh-52328923342).
+  - The cost of noting each changed node: a table of 300 and of 1,000 rows that all change at once, with the repair and without it in turns, one build twice under two names to see what the measurement can tell apart (gh-52328935057).
+  - T614's own branch is not touched: the owner's preview opens it.

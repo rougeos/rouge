@@ -44,7 +44,27 @@ superseded, and nothing of a refusal's words. The pill and the panel show only w
 Before the status there is a dot for each of the screen's desktops while there are several (T629), from
 the compositor's feed; a press on one goes there.
 
+## The icons of apps
+
+An app from the store that shows a status icon has it at the start of the status (T2301;
+`src/appStatusItems.tsx`), on a tile of the bar's own, so that none can be taken for one of the system's.
+The system's helper says which there are (`statusIcons.items`; `kit/system/README.md`), whose each is by
+the app's sandbox, and never by what the app says. One that is "Passive" is not drawn. Its check is
+`test/appIcons.py`; its canvas entries are in `src/appStatusItems.canvas.tsx`.
+
+A press opens a menu with the app's name, Open and Quit, which need nothing of the app. Open starts it, as
+the dock does. Quit has the service manager stop every start of the app, and kill what is left after 2 s.
+Where the app has a window on the screen the row is Force Quit, as in the dock's menu: what is not saved
+there is lost. That is read as the menu opens, and again at the press: if a window came meanwhile, Quit ends
+nothing. An app that goes on is said to be so in the place of its name.
+
 ## Known limits
+
+- An app's own menu rows are not in its icon's menu yet: they come with the reader of the apps' menus
+  (T741).
+- Quit does not ask the app's windows to close first, so an app has no chance to ask whether to save.
+- Eight icons of apps are drawn, the newest first. The ninth, the oldest, is not in the bar until one of
+  the others goes; an item that holds the rest is still to come. The helper takes 4 of an app and 32 in all.
 
 - Reduced motion: the level bars are still; the overlay's pill does not read the setting, so the overlay's pill grows as it always does, and what changes is only what the renderer does
   to moves under reduced motion; the prototype's own reduced form, a fade at its place, is not

@@ -2,10 +2,11 @@
 id: T1734
 title: The dialog that asks for an app's permissions the first time it starts: its look, then the real one
 status: in-progress
-owner: t1734-first-dialog
+owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-28T13:31Z
+updated: 2026-12-28T15:12Z
+blocked: Waits for the base: the service that keeps the answers has to be in the image. The question is on main, switched off. After that: seen with a real app on an image, and answered through assistive technology.
 parent: T1733
 preview: canvas kit/t1734-first-dialog: App's first dialog
 ---
@@ -129,3 +130,8 @@ Lean: 1
 - 2026-12-28T13:00Z The compositor's and the program's halves (questions.rs, activation.rs, questionFlow.ts) are read by the coordinator at c12b41ae3: nothing to change. It joins the 58th build, switched off.
 - 2026-12-28T13:31Z On main with the 58th build (658bf0896), switched off until the base's service that keeps the answers is in the image.
   - What is left: seeing it with a real app on an image, and answering it through assistive technology.
+- 2026-12-28T15:11Z assigned: kit-coordinator
+- 2026-12-28T15:11Z blocked: Waits for the base: the service that keeps the answers has to be in the image. The question is on main, switched off. After that: seen with a real app on an image, and answered through assistive technology.
+- 2026-12-28T15:12Z The base's service is in the development image since its fifteenth landing, so the two tasks waited for each other. The switch is two lines of the base's own file.
+  - Agreed with the base's coordinator: switched on in the development image once an app's first start was tried on a virtual machine, with yes, no, a second start, and the desktop's program ended meanwhile.
+  - A press through a screen reader does not count yet: T2414, before an image for people.

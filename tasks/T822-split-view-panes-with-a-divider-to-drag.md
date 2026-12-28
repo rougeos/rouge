@@ -5,7 +5,7 @@ status: in-progress
 owner: t822-split-view
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T14:27Z
+updated: 2026-12-28T15:59Z
 preview: canvas kit/t822-split-view: Panels: Files with a preview; Panels: Messages with a thread; Panels: Mail; Panels: a narrow window
 ---
 
@@ -185,3 +185,12 @@ The widths are the app's to keep, in its database (D501), as with a table's colu
   - The whole kit run with x86_64 and macOS is started; both are still unseen.
 - 2026-12-28T14:27Z The coordinator takes head 27a57072b into the 63rd joint build and stopped this branch's own whole run (52314592744) before it judged anything.
   - x86_64 and macOS are therefore unseen until the 63rd's run. Nothing more is running here.
+- 2026-12-28T14:55Z The 63rd's early run is red in the pictures: the slider under the split view's entries reads as off its track (run 52318696670). Looking at the pictures first.
+- 2026-12-28T14:57Z The slider is drawn right and nothing covers it. It stood in the window's shadow: the check takes the color 2 pt above the knob as the ground, and the shadow gets lighter by about 36 levels over the knob's height.
+  - The entry is repaired, not the check: the slider and its line stand over the window, where the shadow is faint. Branch `kit/t822-entry-controls`, on kit/joint-63; types and 253 plain tests pass. The picture checks run now.
+- 2026-12-28T15:00Z Repaired: commit 73c411334 on `kit/t822-entry-controls`. The picture check passes on the five entries at both scales, 20 readings at 0 pt off (gh-52320435562).
+  - That job is still red for another piece's entry, Drawn icons (T2386), which this entry's red had hidden. Told to the coordinator.
+  - A run that does not stop at a red check looks for anything else (gh-52321050970).
+- 2026-12-28T15:12Z The picture checks with no stop at a red one: 1355 pass, 8 fail, all of them the drawn icons' line at both scales (gh-52321050970). The repair of these entries is in kit/joint-63.
+- 2026-12-28T15:28Z The repaired entries are in kit/joint-63. x86_64 and macOS are still unseen, until the 63rd's whole run.
+- 2026-12-28T15:59Z Kit coordinator: on main with the 63rd build (0076a2596). Whole runs of kit and of the compositor green on arm64 but for one known line of a check (T2396); x86_64 runs on main now.
