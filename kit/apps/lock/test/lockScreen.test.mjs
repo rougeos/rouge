@@ -115,6 +115,20 @@ test("Tab goes to the menu, which has Sleep, Restart and Shut Down and nothing e
   }
 });
 
+test("a click on the button opens the menu, which stays, and one on a row chooses it", t => {
+  const s = screen(t);
+  const track = (phase, more) => act(() => s.host("lock-power").onTrack({ phase, x: 5, y: 5, dx: 0, dy: 0, ...more }));
+  track("down");
+  assert.deepEqual([s.entries(), s.lit(), s.said()], [["Sleep", "Restart", "Shut Down"], [], ["menu opens"]]);
+  track("up");
+  act(() => s.host("lock-power").onPress());
+  assert.deepEqual([s.entries().length, s.ringed(), s.said()], [3, [], []]);
+  // Its keys are the menu's, too.
+  s.key("down", "down", "return", "menuClosed");
+  s.drawn();
+  assert.deepEqual([s.said().toSorted(), s.entries()], [["menu closes", "start restart"], []]);
+});
+
 test("an arrow and Return in one go choose what the arrow went to", t => {
   const s = screen(t);
   s.key("tab", "return");
