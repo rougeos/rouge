@@ -2843,9 +2843,10 @@ def place(name, a, k):
     if name == "mkfs.vfat": return "marked"
     if name == "unshare" and "install" in a: return "install"
     if name == "sync" and a[0] == "--file-system":
-        # The first of our places is off the disk, the second is not yet.
+        # The root is named there and the first of our places is off the disk,
+        # the second is not yet.
         synced.append(1)
-        return "clearing" if len(synced) == 2 else None
+        return "clearing" if len(synced) == 3 else None
     if name in ("blkdiscard", "mkfs.btrfs"): return "wiped"
     # Given partitions: the root does not yet name its start-up partition; it
     # does, and the screen of a computer that cannot start is there.
@@ -3306,7 +3307,7 @@ def t_install_beside():
     MIB = 1 << 20
     follow = f"{REGISTRY}/rouge-test:follow"
     V = Verdicts({"I15": ["set up", "the question", "cut while installing", "cut before the root names it", "cut after that",
-                          "cut after the wipe", "installs after the cuts", "cut while clearing", "installs again", "an installed system", "starts", "update", "back",
+                          "cut after the wipe", "installs after the cuts", "unknown contents", "cut while clearing", "installs again", "an installed system", "starts", "update", "back",
                           "the rest as it was", "a whole disk"]})
     note = lambda key, good, line: V.note("I15", key, good, line)  # noqa: E731
     # The partitions, in MiB: another system's around the two given (1 and 5)
@@ -3379,14 +3380,16 @@ def t_install_beside():
              and f"/dev/{dev['root']}, 23.0 GiB" in out and same,
              f"answered with the disk's name, not the partition's: status {rc}, the disk's hash unchanged: {same}\n{out.strip()[-2200:]}")
 
-        def cut(v, place, after=None):
+        def cut(v, place, after=None, lose=None):
             """The installation run up to PLACE (STOP_PY), let go on for AFTER
             seconds if given, and the power cut -> (the machine started again,
-            what the command printed)."""
+            what the command printed). LOSE: the words that give up a partition
+            with unknown contents, where that is asked."""
             mark = v.mark()
             v.send(f"python3 /run/stop.py {place} {INTO} /dev/{dev['b']}; printf '\\n%s %s\\n' ENDED \"$?\"\n")
             # An end before its place is told at once, never waited out.
-            for want, answer, limit in ((r"Type the root partition's name", dev["root"] + "\n", 300),
+            for want, answer, limit in (*([(f"Type the words '{lose}'", lose + "\n", 300)] if lose else []),
+                                        (r"Type the root partition's name", dev["root"] + "\n", 300),
                                         (f"STOPPED-AT {place.upper()}", "\n" if after else "", 1800)):
                 if v.wait([want, r"ENDED \d+"], limit, since=mark)[0] != want:
                     raise RuntimeError(f"did not get to '{want}': {v.text()[-1500:]}")
@@ -3421,49 +3424,58 @@ def t_install_beside():
             # that this installation did not finish.
             stop = look(v, 1, f"sha256sum <{SCREEN}; sha256sum </usr/lib/rouge/stop/cannot-start.efi.signed").split()[::2]
             there, same = ours(v), firmware(v) == listed and int(listed[0]) > 0
-            good &= len(stop) == 2 and stop[0] == stop[1] and WORDS not in there and f"{SCREEN}.new" not in there and same
+            good &= len(stop) == 2 and stop[0] == stop[1] and not {WORDS, NAMED, f"{SCREEN}.new"} & set(there) and same
             told += f"; ours there: {there}; the firmware's {listed[0]} entries and their order as before: {same}"
             note(key, rc == 0 and all(w in out for w in words) and f"Installed on /dev/{dev['root']}" in out and good
                  and {"@homes", "@machine", "@os"} <= set(tops) and not {"@os-unfinished", ".start-up-partition"} & set(tops)
                  and tops[-1] == "root",
                  f"status {rc}; on the root: {tops}; {told}\n{out.strip()[-2500:]}")
 
-        SCREEN, WORDS = "EFI/Linux/rouge-cannot-start.efi", "EFI/rouge/cannot-start.words"
+        # NAMED: the start-up partition's own record of the root.
+        SCREEN, WORDS, NAMED = "EFI/Linux/rouge-cannot-start.efi", "EFI/rouge/cannot-start.words", "EFI/rouge/ROOT.ID"
         v, _ = cut(v, "install", 8)
         good, told = left(v)
         there = ours(v)
-        note("cut while installing", good and {SCREEN, WORDS} <= set(there), f"cut 8 s into `bootc install`: {told}; ours: {there}")
-        # What is of ours on the start-up partition when the power goes: nothing
-        # until the root names that partition, and then nothing that the
-        # firmware starts.
+        note("cut while installing", good and {SCREEN, WORDS, NAMED} <= set(there), f"cut 8 s into `bootc install`: {told}; ours: {there}")
+        # What is of ours on the start-up partition when the power goes: the
+        # root's id alone until the root names that partition, and then nothing
+        # that the firmware starts.
         v, out = cut(v, "naming")
         good, told = left(v)
         there = ours(v)
-        note("cut before the root names it", good and not there and "which an earlier installation left" in out,
+        note("cut before the root names it", good and there == [NAMED] and "which an earlier installation left" in out,
              f"cut before the root names its start-up partition: {told}; ours: {there}\n{out.strip()[-1500:]}")
         v, out = cut(v, "named")
         good, told = left(v)
         there, named = ours(v), look(v, 5, "cat .start-up-partition", "ro,subvolid=5")
-        note("cut after that", good and sorted(there) == [SCREEN, WORDS] and named.upper() == ids["1"].upper()
-             and "in these partitions did not finish" in out and "which an earlier installation left" not in out,
+        note("cut after that", good and sorted(there) == sorted((SCREEN, WORDS, NAMED)) and named.upper() == ids["1"].upper()
+             and "in these partitions did not finish" in out and "but for EFI/rouge, which an earlier installation left" in out,
              f"cut once the root names it ({named}): {told}; ours: {there}\n{out.strip()[-1500:]}")
         v, out = cut(v, "wiped")
         good, told = left(v)
         note("cut after the wipe", good and "in these partitions did not finish" in out
              and f"but for EFI/rouge, {SCREEN}, which an earlier installation left" in out,
              f"the next run cut between the wipe of the root's mark and its new file system: {told}\n{out.strip()[-1500:]}")
-        installs(v, "installs after the cuts", "nothing was recognised in it")
+        # The root holds what that run left, with no mark: the start-up partition
+        # says whose it is.
+        installs(v, "installs after the cuts", "in these partitions did not finish", "what an installation left is erased")
 
-        # The root made anew by hand. What is ours on the start-up partition is
-        # then known by its boot image, also when the rest is half gone.
+        # The root without its mark, and nothing says whose its contents are: only
+        # a person's own answer gives them up. What is ours on the start-up
+        # partition is then known by its boot image.
         v.run(f"wipefs --all --quiet /dev/{dev['root']} && sync")
-        v, out = cut(v, "clearing")
+        h = content_hash(beside)
+        rc, out = v.run(f"rouge-install {INTO} /dev/{dev['b']} </dev/null 2>&1", timeout=300)
+        same = content_hash(beside) == h
+        note("unknown contents", rc not in (0, None) and f"{dev['root']} is not empty, and what is in it was not recognised" in out and same,
+             f"without a person: status {rc}, the disk's hash unchanged: {same}\n{out.strip()[-600:]}")
+        v, out = cut(v, "clearing", lose="lose 23.0 GiB at 1.8 GiB")
         good, told = left(v)
         half = look(v, 1, "ls -d loader EFI/Linux/bootc/*.efi 2>&1")
         note("cut while clearing", good and "a system that starts from loader" in out and "stop here" in out
              and "bootc_composefs" in half and "cannot access" in half,
              f"cut while an earlier system's files are cleared from the start-up partition: {told}\n{half}\n{out.strip()[-1500:]}")
-        installs(v, "installs again", "a system that starts from EFI/")
+        installs(v, "installs again", "in these partitions did not finish", "which an earlier installation left")
 
         # The state between the two last writes, made by hand: the system has
         # its name and the label is still the old one. It is whole, whichever
@@ -3731,16 +3743,17 @@ def t_install_windows():
              and [n.strip() for n in names] == [ids["4"], ids["1"]],
              f"seen there before `bootc install`, and at the cut: {early[1:]}; {told}; the root names {names}")
 
-        # Somebody else's file where a loader like ours reads: the unfinished
-        # installation in the root changes nothing about that.
-        look(v, 1, "mkdir loader && echo x >loader/other.conf", "rw")
+        # Somebody else's files where a loader like ours reads, and in our own
+        # folder: the unfinished installation in the root changes nothing about
+        # that.
+        look(v, 1, "mkdir loader && echo x >loader/other.conf && echo x >EFI/ROUGE/notes.txt", "rw")
         whole = content_hash(disk)
         rc, out = v.run(f"rouge-install {INTO} /dev/{dev['b']} </dev/null 2>&1", timeout=300)
         same = content_hash(disk) == whole
-        note("somebody else's file", rc not in (0, None) and "has files where a boot loader like ours reads (loader/other.conf)" in out and same,
+        note("somebody else's file", rc not in (0, None) and "not known for this system's (EFI/ROUGE/notes.txt, loader/other.conf)" in out and same,
              f"status {rc}, the disk's hash unchanged: {same}\n{out.strip()[-600:]}")
         # And from here on the other system has no fallback file.
-        look(v, 1, "rm loader/other.conf && rmdir loader && rm -r EFI/Boot", "rw")
+        look(v, 1, "rm loader/other.conf EFI/ROUGE/notes.txt && rmdir loader && rm -r EFI/Boot", "rw")
         state["away"] = {p: state["files"].pop(p) for p in ("efi/boot", "efi/boot/bootx64.efi")}
 
         listed = v.run("(cd /sys/firmware/efi/efivars && ls Boot[0O]* | wc -l && cat Boot[0O]* | sha256sum)")[1].split()
@@ -3753,8 +3766,8 @@ def t_install_windows():
         tops = look(v, 5, "ls -A", "ro,subvolid=5").split()
         note("installs after the cut", rc == 0 and f"Installed on /dev/{dev['root']}" in out and "in these partitions did not finish" in out
              and good and extra == [FOLDER, THERE] and whose and same
-             and "./EFI/Linux/bootc/" in boot and "./loader/entries/bootc_" in boot and "cannot-start.words" not in boot
-             and not {".start-up-partition", ".start-up-loader", "@os-unfinished"} & set(tops) and "@os" in tops,
+             and "./EFI/Linux/bootc/" in boot and "./loader/entries/bootc_" in boot and "cannot-start.words" not in boot and "ROOT.ID" not in boot
+             and not {".start-up-partition", "@os-unfinished"} & set(tops) and "@os" in tops,
              f"beside a system without a fallback file: status {rc}; {told}; the loader is the image's: {whose}; the firmware's list as before: "
              f"{same}; on the root: {tops}; on the boot partition:\n{boot}\n{out.strip()[-2500:]}")
         # What the installer's stick leaves for the first start's setup.
@@ -4300,6 +4313,7 @@ def t_trial_no_screen():
         began = time.time()
         v.login(300)
         v.send("\n(until [ -e /run/rouge-text-login ]; do sleep 1; done; echo TEXT-LOGIN''-SHOWN >/dev/console) &\n")
+        # "said: nothing": look for a kernel line in the middle of the sentence first.
         q, _ = v.wait([r"could not finish starting"], 260)
         after = time.time() - began
         end = time.time() + 60
@@ -4360,6 +4374,7 @@ def t_trial_nothing():
             "ExecStart=/usr/bin/false\n") + credential("systemd.unit-dropin.local-fs.target~70-rouge-test",
                                                        "[Unit]\nWants=rouge-test-fail.service\n")
         v = m.start()
+        # "said: nothing": look for a kernel line in the middle of the sentence first.
         p, _ = v.wait([r"turns itself off in 5 minutes"], 400)
         said = time.time()
         while v.alive() and time.time() - said < 420:

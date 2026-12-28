@@ -17,8 +17,11 @@ import subprocess
 import sys
 import tempfile
 import types
+import contextlib
+import io
 
 here = os.path.dirname(os.path.abspath(__file__))
+os.environ["ROUGE_LIBRARY"] = os.path.join(here, "..", "files", "update")
 path = sys.argv[1] if len(sys.argv) > 1 else os.path.join(here, "..", "files", "test-install", "rouge-install")
 loader = importlib.machinery.SourceFileLoader("rouge_install", path)
 spec = importlib.util.spec_from_loader("rouge_install", loader)
@@ -819,7 +822,7 @@ def drive(tool=lambda name, args: None, flush=lambda named: None, patches=(), gi
         setattr(ri.Install, n, lambda self, *a: None)
     ri.Install.part = lambda self, n: f"{box}/part{n}"
     ri.Install.node = lambda self, n, devnum: f"{box}/part{n}"
-    ri.take_given = lambda t, into, arch: (True, None)
+    ri.take_given = lambda t, into, arch, lost: (True, None)
     ri.only_one = lambda: seen.append(("alone", ())) or real["open"](os.devnull, os.O_RDONLY)
     ri.can_start = lambda esp, loader, store: True
     ri.mounted_at = lambda node, fstype, options, see: (seen.append(("look", (node, options))), see(
@@ -828,7 +831,7 @@ def drive(tool=lambda name, args: None, flush=lambda named: None, patches=(), gi
         setattr(ri.Install, n, f)
     try:
         t = {"name": "sdb", "diskseq": 7, "size": 64 << 30, "sector": 512}
-        o = {"swap": 0, "self": True, "follow": "x", "proxy": None, "windows": asked}
+        o = {"swap": 0, "self": True, "follow": "x", "proxy": None, "windows": asked, "lost": []}
         if given:
             t.update(given=given, partitions={p["name"]: {"devnum": 0} for p in given.values()})
             o["into"] = {role: p["id"] for role, p in given.items()}
@@ -988,7 +991,7 @@ def given(esp=None, root=None, swap=None, types=None, arch="x86_64", sector=512,
     into."""
     t = {"name": "sdb", "sector": sector, "partitions": {}, "btrfs_devices": {"sdb6": 1}, "given": {
         "esp": {"id": E_ID, "name": "sdb1", "number": 1, "size": ri.ESP_BYTES, "type": ri.ESP_TYPE, "holds": ["vfat"],
-                "held_back": False, "label": None, "version": "FAT32", "blank": None, "damage": None, "ours": False,
+                "held_back": False, "label": None, "version": "FAT32", "blank": None, "damage": None, "strange": [],
                 "there": [], "room": 900 << 20, **(esp or {})},
         "root": {"id": R_ID, "name": "sdb6", "number": 6, "size": 23 * GIB, "type": ri.ROOT_TYPES[arch], "holds": [],
                  "held_back": False, "label": None, "version": None, "blank": True, "has_os": None, "note": None,
@@ -1003,7 +1006,7 @@ def given(esp=None, root=None, swap=None, types=None, arch="x86_64", sector=512,
         types[8] = ri.BOOT_TYPE
         t["given"]["boot"] = {"id": B_ID, "name": "sdb8", "number": 8, "size": 1 * GIB, "type": ri.BOOT_TYPE, "holds": [],
                               "held_back": False, "label": None, "version": None, "blank": True, "damage": None,
-                              "ours": False, "there": [], "room": 1 * GIB - ri.FAT_ITSELF, **boot}
+                              "strange": [], "there": [], "room": 1 * GIB - ri.FAT_ITSELF, **boot}
         t["given"]["esp"].update({"size": 100 << 20, "room": 60 << 20, **(esp or {})})
     # Out of order and with gaps, as a disk that was divided again can be.
     at, rows = 1 << 20, []
@@ -1022,14 +1025,15 @@ def given(esp=None, root=None, swap=None, types=None, arch="x86_64", sector=512,
     return t
 
 
-def allowed(t, arch="x86_64"):
+def allowed(t, arch="x86_64", lost=()):
     ok, why = ri.check_given(t, arch)
-    return ri.check_inside(t["given"]) if ok else (ok, why)
+    return ri.check_inside(t["given"], lost) if ok else (ok, why)
 
 
 LEFT = {"holds": ["btrfs"], "label": ri.UNFINISHED, "has_os": False, "note": E_ID}
 WHOLE = {"holds": ["btrfs"], "label": "root", "has_os": True}
 OURS = list(ri.ESP_PLACES)
+THEIR_LOADER = {"there": ["EFI/BOOT/BOOTX64.EFI"], "strange": ["EFI/BOOT/BOOTX64.EFI"]}
 # Beside a start-up partition that stays another system's (task T1619).
 NAMES_BOTH = f"{B_ID}\n{E_ID}"
 LEFT_BESIDE = {**LEFT, "note": NAMES_BOTH}
@@ -1045,13 +1049,14 @@ for what, facts in (("an empty root beside another system's files", {}),
                     ("the same with our loader there", {"root": LEFT, "esp": {"there": OURS[:3]}}),
                     ("an unfinished root that names no start-up partition yet", {"root": {**LEFT, "note": None}}),
                     ("a disk with 4096-byte sectors", {"sector": 4096}),
-                    ("empty partitions that are not blank", {"root": {"blank": False}, "esp": {"holds": [], "version": None,
-                                                                                               "blank": False}}),
-                    ("an empty root, and what says that it is ours", {"esp": {"there": OURS, "ours": True}}),
+                    ("a root whose mark went before the cut, by our record of it", {"root": {"blank": False}, "esp": {
+                        "there": OURS[3:4], "record": R_ID}}),
+                    ("  and beside another system", {"root": {"blank": False}, "boot": {**FAT, "there": OURS[3:4], "record": R_ID}}),
+                    ("an empty root, and what says that it is ours", {"esp": {"there": OURS}}),
                     ("a boot partition beside a shared start-up partition of 100 MB", {"boot": {}}),
                     ("the same with 5 MiB free on that", {"boot": {}, "esp": {"room": 5 << 20}}),
                     ("a boot partition that holds files", {"boot": FAT}),
-                    ("a boot partition with an earlier system of ours", {"boot": {**FAT, "there": OURS[-2:], "ours": True}}),
+                    ("a boot partition with an earlier system of ours", {"boot": {**FAT, "there": OURS[-2:]}}),
                     ("an installation beside another system that did not finish", {
                         "root": LEFT_BESIDE, "boot": {**FAT, "there": OURS[-2:]}}),
                     ("one that had not come to that system's partition", {"root": {**LEFT, "note": B_ID},
@@ -1084,11 +1089,14 @@ for what, facts, code in (
         ("one that cannot be mounted", {"esp": {"room": None}}, "unreadable"),
         ("one that is damaged", {"esp": {"damage": "/vendorfw/firmware.tar"}}, "damaged"),
         ("one with little room", {"esp": {"room": ri.ESP_ROOM - 1}}, "esp_room"),
-        ("another system's loader", {"esp": {"there": ["EFI/BOOT/BOOTX64.EFI"]}}, "other_loader"),
-        ("another system's, made with the same tools", {"esp": {"there": OURS}}, "other_loader"),
-        ("an unfinished root that names another start-up partition", {"root": {**LEFT, "note": S_ID}, "esp": {"there": OURS}},
-         "other_loader"),
-        ("one that names none", {"root": {**LEFT, "note": None}, "esp": {"there": OURS}}, "other_loader"),
+        ("another system's loader", {"esp": THEIR_LOADER}, "other_loader"),
+        ("the same, although an unfinished root names the partition", {"root": LEFT, "esp": THEIR_LOADER}, "other_loader"),
+        ("  or that names the root", {"root": {"blank": False}, "esp": {**THEIR_LOADER, "record": R_ID}}, "other_loader"),
+        ("a root with unknown contents", {"root": {"blank": False}}, "not_blank"),
+        ("  and a record of another root", {"root": {"blank": False}, "esp": {"there": OURS[3:4], "record": S_ID}}, "not_blank"),
+        ("a start-up partition with unknown contents", {"esp": {"holds": [], "version": None, "blank": False}}, "not_blank"),
+        ("  also beside a root that names it", {"root": LEFT, "esp": {"holds": [], "version": None, "blank": False}}, "not_blank"),
+        ("a boot partition with unknown contents", {"boot": {"blank": False}}, "not_blank"),
         ("a boot partition beside an empty start-up partition", {"boot": {}, "esp": {"holds": [], "version": None}}, "not_shared"),
         ("a boot partition of another type", {"boot": {"type": ri.ESP_TYPE}}, "wrong_type"),
         ("a second boot partition", {"boot": {}, "types": {4: ri.BOOT_TYPE}}, "found_by_type"),
@@ -1096,20 +1104,19 @@ for what, facts, code in (
         ("one that is not FAT", {"boot": {"holds": ["ext4"], "version": "1.0"}}, "not_fat32"),
         ("one with little room", {"boot": {**FAT, "room": ri.ESP_ROOM - 1}}, "esp_room"),
         ("one that cannot be read", {"boot": {"blank": None}}, "unreadable"),
-        ("one with another system's boot images", {"boot": {**FAT, "there": OURS[-1:]}}, "other_loader"),
+        ("one with another system's boot images", {"boot": {**FAT, "there": OURS[-1:], "strange": OURS[-1:]}}, "other_loader"),
         ("a shared start-up partition in FAT16", {"boot": {}, "esp": {"version": "FAT16"}}, "not_fat32"),
         ("one that is damaged", {"boot": {}, "esp": {"damage": "/EFI/Microsoft/Boot/BCD"}}, "damaged"),
         ("one that cannot be mounted", {"boot": {}, "esp": {"room": None}}, "unreadable"),
         ("one with less than 5 MiB free", {"boot": {}, "esp": {"room": (5 << 20) - 1}}, "esp_room"),
         ("the same after a cut, without what is ours", {"boot": {}, "root": LEFT_BESIDE, "esp": {"room": (5 << 20) - 1}}, "esp_room"),
         ("one that no start would find", {"boot": {}, "esp": {"held_back": True}}, "no_auto"),
-        ("one with a third system's loader", {"boot": {}, "esp": {"there": ["EFI/systemd"]}}, "other_loader"),
-        ("one with a third system's boot images", {"boot": {}, "esp": {"there": ["EFI/Linux"], "ours": False}}, "other_loader"),
+        ("one with a third system's loader", {"boot": {}, "esp": {"strange": ["EFI/systemd/x"]}}, "other_loader"),
         ("a file where our loader goes, although an unfinished root names both", {
-            "boot": {}, "root": LEFT_BESIDE, "esp": {"there": ["loader/entries/theirs.conf"]}}, "other_loader"),
-        ("boot images, and a root that names only the start-up partition", {
-            "boot": {**FAT, "there": OURS[-2:]}, "root": LEFT}, "other_loader"),
-        ("another system's loader, beside a system of ours", {"root": WHOLE, "esp": {"there": OURS}}, "installed")):
+            "boot": {}, "root": LEFT_BESIDE, "esp": {"strange": ["loader/entries/theirs.conf"]}}, "other_loader"),
+        ("a boot partition with such a file, and a root that names both", {
+            "boot": {**FAT, "there": OURS[:1], "strange": ["loader/entries/other.conf"]}, "root": LEFT_BESIDE}, "other_loader"),
+        ("another system's loader, beside a system of ours", {"root": WHOLE, "esp": THEIR_LOADER}, "installed")):
     t = given(**facts)
     ok, why = allowed(t)
     check(f"given partitions, refused: {what}", not ok and why.code == code, why)
@@ -1124,11 +1131,11 @@ for held in (False, True):
             for blank in None, False, True:
                 for damage in None, "/EFI/Microsoft/Boot/BCD":
                     for room in None, 0, 60 << 20:
-                        for there in [], ["EFI/systemd/x"]:
+                        for strange in [], ["EFI/systemd/x"]:
                             for root in {}, LEFT_BESIDE:
                                 ok, why = allowed(given(boot={}, root=root, esp={
                                     "held_back": held, "type": kind, "holds": holds_, "version": version, "blank": blank,
-                                    "damage": damage, "room": room, "there": there}))
+                                    "damage": damage, "room": room, "strange": strange}))
                                 if not ok:
                                     told_of.setdefault(why.code, set()).add(str(why))
 check("each refusal of a shared start-up partition is met", set(told_of) == {
@@ -1142,6 +1149,58 @@ for what, note, want in (("before our loader comes there", B_ID, False), ("both"
     got = ri.left_shared(given(boot={}, root={**LEFT, "note": note})["given"])
     check(f"a cut may have broken our folder beside another system, by the root that names {what}: {want}", got is want, got)
 check("  not where the root is a whole system", ri.left_shared(given(boot={}, root={**WHOLE, "note": NAMES_BOTH})["given"]) is False)
+# Unknown contents: only a person's own answer passes them, for one partition.
+for what, facts, ids_, want in (
+        ("the root", {"root": {"blank": False}}, [R_ID], None),
+        ("the root, by the answer for another", {"root": {"blank": False}}, [E_ID], "not_blank"),
+        ("both, by the answer for one", {"root": {"blank": False}, "boot": {"blank": False}}, [R_ID], "not_blank"),
+        ("both, by both answers", {"root": {"blank": False}, "boot": {"blank": False}}, [R_ID, B_ID], None),
+        ("one that cannot be read, whatever was answered", {"root": {"blank": None}}, [R_ID], "unreadable"),
+        ("a start-up partition that stays another system's", {"boot": {}, "esp": {"holds": [], "version": None, "blank": False}},
+         [E_ID], "not_shared")):
+    ok, why = allowed(given(**facts), lost=ids_)
+    check(f"unknown contents given up: {what}: {want or 'taken'}", (None if ok else why.code) == want, why)
+why = allowed(given(root={"blank": False}))[1]
+check("  the refusal names the partition, and no command", "sdb6" in why and not re.search("wipefs|mkfs|dd ", why), why)
+
+
+def asked_for(answers, facts, ask=True, given_ids=()):
+    """plan_for() of a disk with these partitions, where a person gives these
+    answers -> (what was given up, or why it was refused, what was printed)."""
+    kept = ri.describe, ri.check_target, ri.take_given, ri.check_image, ri.running_disks, ri.own_mounts, ri.journal
+    t, said, answers = given(**facts), io.StringIO(), list(answers)
+    ri.describe, ri.check_target = (lambda disk: t), (lambda *a: (True, None))
+    ri.take_given = lambda t, into, arch, lost: allowed(t, arch, lost)
+    ri.check_image, ri.running_disks, ri.own_mounts, ri.journal = (lambda o, arch: "image"), set, (lambda how: None), (lambda m: None)
+    ri.input = lambda question: (print(question), answers.pop(0))[1]
+    o = {"disk": "sdb", "into": {"root": R_ID}, "swap": None, "lost": list(given_ids)}
+    try:
+        with contextlib.redirect_stdout(said):
+            got = ri.plan_for(o, "x86_64", ri.confirm_lost if ask else None)
+        return (o["lost"] if got == (t, "image") else got), said.getvalue()
+    except ri.Refuse as e:
+        return str(e), said.getvalue()
+    finally:
+        ri.describe, ri.check_target, ri.take_given, ri.check_image, ri.running_disks, ri.own_mounts, ri.journal = kept
+        del ri.input
+
+
+UNKNOWN = {"root": {"blank": False, "start": 3 * GIB}}
+got, said = asked_for(["lose 23.0 GiB at 3.0 GiB"], UNKNOWN)
+check("a person gives up unknown contents by the partition's size and place", got == [R_ID], (got, said))
+check("  the question names it, and says that what is in it will be lost", all(w in said for w in (
+    "/dev/sdb6", R_ID, "size 23.0 GiB, from 3.0 GiB on", "is lost, for good", "'lose 23.0 GiB at 3.0 GiB'")), said)
+for what, words in (("a yes", "yes"), ("its name", "sdb6"), ("another place", "lose 23.0 GiB at 1.0 GiB"), ("nothing", "")):
+    got, _ = asked_for([words], UNKNOWN)
+    check(f"  not by {what}", got == "stopped for what is in sdb6", got)
+got, said = asked_for([], UNKNOWN, ask=False)
+check("  and without a person at a terminal it refuses, and asks nothing", "sdb6 is not empty" in got and said == "", (got, said))
+got, _ = asked_for(["lose 23.0 GiB at 3.0 GiB", "lose 1.0 GiB at 2.0 GiB"], {**UNKNOWN, "boot": {"blank": False, "start": 2 * GIB}})
+check("  each partition has its own question", got == [R_ID, B_ID], got)
+check("  and one without such contents has none", asked_for([], {})[0] == [], got)
+for option in ("--lost", "--lose", "--force", "--yes"):
+    refused(f"  no option gives the answer: {option}", lambda: ri.parse_args([option, *INTO]), "unknown option")
+check("  nor does anything else on the command line", ri.parse_args(INTO)["lost"] == [])
 check("the attributes that keep a partition from its use, as sfdisk writes them",
       all(map(ri.held_back, ("GUID:63", "GUID:60", "GUID:60,63", "LegacyBIOSBootable GUID:63")))
       and not any(map(ri.held_back, ("", "GUID:59", "RequiredPartition"))))
@@ -1260,15 +1319,31 @@ def boot_image(ident, more=b""):
     return bytes(head.ljust(0x600, b"\0")) + text + more
 
 
+# The keys are made up, and so are the programs that they signed (rouge_signer).
+MINE, OTHERS = b"key1", b"key2"
+LOADER_ = ri.rouge_signer.made_program(b"loader", key=MINE, boot=True)
+ri.SIGNED_LOADERS = tempfile.mkdtemp(prefix="ri-signed-")
+for n_ in "x64", "aa64":
+    with open(f"{ri.SIGNED_LOADERS}/systemd-boot{n_}.efi.signed", "wb") as f:
+        f.write(ri.rouge_signer.made_program(b"this system's", key=MINE, boot=True))
+
+
+def signed_image(ident, key):
+    """boot_image, with a signature."""
+    return ri.rouge_signer.made_program(b"image", key=key, verity=f"\nID={ident}\n").replace(b".cmdline", b".osrel\0\0")
+
+
 THEIRS = ("vendorfw/firmware.tar", "EFI/Other/boot.efi", "loaders.txt")
 IMAGE = "EFI/Linux/bootc/bootc_composefs-0a.efi"
 # What an installation of ours leaves: file -> what is in it.
-LEAVES = {"loader/loader.conf": b"timeout 0\n", "loader/entries/bootc_x-1.conf": f"title x\nuki /{IMAGE}\n".encode(),
-          "loader/entries.srel": b"type1\n", "EFI/systemd/systemd-bootx64.efi": b"loader", "EFI/BOOT/BOOTX64.EFI": b"loader",
-          "loader/rouge/setup.json": b"{}", IMAGE: boot_image("rouge")}
+LEAVES = {"loader/loader.conf": b"#timeout 3\n#console-mode keep\n", "loader/entries/bootc_x-1.conf": f"title x\nuki /{IMAGE}\n".encode(),
+          "loader/entries.srel": b"type1\n", "EFI/systemd/systemd-bootx64.efi": LOADER_, "EFI/BOOT/BOOTX64.EFI": LOADER_,
+          "loader/rouge/setup.json": b"{}", "loader/random-seed": bytes(32), "loader/credentials/rouge.dev.authorized_keys.cred": b"ssh",
+          IMAGE: boot_image("rouge")}
 # And what goes with the screen of a computer that cannot start (T1540): the
 # program as each start keeps it, a copy that was cut, an installation's words.
-SCREENS = {ri.SCREEN_AT: boot_image(ri.SCREEN_ID), f"{ri.SCREEN_AT}.new": b"MZ", ri.SCREEN_WORDS: b"installation\n"}
+SCREENS = {ri.SCREEN_AT: boot_image(ri.SCREEN_ID), f"{ri.SCREEN_AT}.new": b"MZ", ri.SCREEN_WORDS: b"installation\n",
+           ri.ROOT_NOTE: f"{R_ID}\n".encode()}
 LEAVES.update(SCREENS)
 
 
@@ -1288,40 +1363,99 @@ at, rest = ri.under(card, ri.ESP_PLACES)
 check("our places on a start-up partition, and the rest", len(at) == len(LEAVES)
       and sorted(os.path.relpath(f, card) for f in rest) == sorted(THEIRS), (at, rest))
 check("in any case of letters", len(ri.under(card, [p.upper() for p in ri.ESP_PLACES])[0]) == len(LEAVES))
-seen_ = ri.see_esp(card)
+
+
+def seen_esp(left=False):
+    """What see_esp says of card; left: whether an installation of ours was cut
+    there, by our own record."""
+    return ri.see_esp(card, "x86_64", lambda record: left)
+
+
+seen_ = seen_esp()
 s_ = os.statvfs(card)
 check("the room counts what is ours as gone", seen_["room"] > s_.f_bavail * s_.f_frsize - (64 << 20)
       and seen_["there"] == ["loader", "EFI/BOOT/BOOTX64.EFI", "EFI/systemd", "EFI/rouge", f"{ri.SCREEN_AT}.new",
-                             ri.SCREEN_AT, ri.ESP_OURS], seen_)
+                             ri.SCREEN_AT, ri.ESP_OURS] and seen_["record"] == R_ID, seen_)
 check("a boot image says whose it is", ri.boot_image_id(f"{card}/{IMAGE}") == "rouge", ri.boot_image_id(f"{card}/{IMAGE}"))
 check("another file says nothing", ri.boot_image_id(f"{card}/loaders.txt") is None)
-for what, files, want in (
-        ("what an installation of ours left", LEAVES, True),
-        ("its boot images alone, as a cut in the clearing leaves them", {IMAGE: LEAVES[IMAGE]}, True),
-        ("another system's, in the same folders", {**LEAVES, IMAGE: boot_image("other")}, False),
-        ("a second image there of another system", {**LEAVES, "EFI/Linux/bootc/b.efi": boot_image("other")}, False),
-        ("another file among our boot images", {**LEAVES, "EFI/Linux/bootc/note.txt": b"x"}, False),
-        ("another system's image beside our folder", {**LEAVES, "EFI/Linux/other.efi": boot_image("rouge")}, False),
-        ("an entry of another system", {**LEAVES, "loader/entries/other.conf": b"linux /vmlinuz\n"}, False),
-        ("an entry for no image", {**LEAVES, "loader/entries/other.conf": b"title x\n"}, False),
-        ("another loader where the firmware looks", {**LEAVES, "EFI/BOOT/BOOTX64.EFI": b"another"}, False),
-        ("no boot image", {n: d for n, d in LEAVES.items() if n != IMAGE}, False),
-        ("an installation from before the screen", {n: d for n, d in LEAVES.items() if n not in SCREENS}, True),
-        ("the screen and its words, as a cut before the image leaves them", SCREENS, True),
-        ("a loader beside them that names nothing", {**SCREENS, "EFI/systemd/systemd-bootx64.efi": b"loader",
-                                                     "EFI/BOOT/BOOTX64.EFI": b"loader"}, True),
-        ("the words alone", {ri.SCREEN_WORDS: b"installation\n"}, True),
-        ("a cut copy of the screen alone", {f"{ri.SCREEN_AT}.new": b""}, True),
-        ("a loader beside those two", {ri.SCREEN_WORDS: b"", f"{ri.SCREEN_AT}.new": b"", "loader/loader.conf": b""}, False),
-        ("another program by the screen's name", {**LEAVES, ri.SCREEN_AT: boot_image("other")}, False),
-        ("our own image by the screen's name", {**LEAVES, ri.SCREEN_AT: boot_image("rouge")}, False),
-        ("the screen among our boot images", {**LEAVES, "EFI/Linux/bootc/s.efi": boot_image(ri.SCREEN_ID)}, False),
-        ("another file beside the words", {**LEAVES, "EFI/rouge/grubx64.efi": b"MZ"}, False),
-        ("another file in that folder, and nothing else", {"EFI/rouge/grubx64.efi": b"MZ"}, False),
-        ("an entry for the screen", {**LEAVES, "loader/entries/s.conf": f"efi /{ri.SCREEN_AT}\n".encode()}, False),
-        ("our folder with nothing that can be read in it", {"EFI/Linux/bootc/x.efi": b""}, False)):
-    on_card(files)
-    check(f"ours by what it says: {what}: {want}", ri.see_esp(card)["ours"] is want)
+THEIR_IMAGE, UNNAMED = "EFI/Linux/other.efi", "EFI/Linux/bootc/6f1c1d1e-0a0b-4c0d-8e0f-0123456789ab"
+ENTRY, HALF_LOADER = "loader/entries/bootc_x-1.conf", "EFI/systemd/.#systemd-bootx64.efi0123456789abcdef"
+BY_OTHERS = ri.rouge_signer.made_program(b"theirs", key=OTHERS, boot=True)
+NO_IMAGE = {n: d for n, d in LEAVES.items() if n != IMAGE}
+# files -> those that are not ours: in the ordinary way, and where our own record
+# says that an installation of ours was cut there ("same": the same ones).
+for what, files, want, cut_ in (
+        ("what an installation of ours left", LEAVES, [], "same"),
+        ("its boot images alone, as a cut in the clearing leaves them", {IMAGE: LEAVES[IMAGE]}, [], "same"),
+        ("nothing", {}, [], "same"),
+        ("another system's image in the same folder", {**LEAVES, IMAGE: boot_image("other")},
+         [ENTRY, "loader/entries.srel", "loader/loader.conf", "loader/random-seed", IMAGE], [ENTRY, IMAGE]),
+        ("a second image there of another system", {**LEAVES, "EFI/Linux/bootc/bootc_composefs-0b.efi": boot_image("other")},
+         ["EFI/Linux/bootc/bootc_composefs-0b.efi"], "same"),
+        ("one of ours by another name", {**LEAVES, "EFI/Linux/bootc/b.efi": boot_image("rouge")}, ["EFI/Linux/bootc/b.efi"], "same"),
+        ("another file among our boot images", {**LEAVES, "EFI/Linux/bootc/note.txt": b"x"}, ["EFI/Linux/bootc/note.txt"], "same"),
+        ("another system's image beside our folder", {**LEAVES, THEIR_IMAGE: boot_image("rouge")}, [THEIR_IMAGE], "same"),
+        ("  and nothing at our places: it stays, and nothing is replaced", {THEIR_IMAGE: boot_image("other")}, [], "same"),
+        ("an entry of another system", {**LEAVES, "loader/entries/other.conf": b"linux /vmlinuz\n"}, ["loader/entries/other.conf"], "same"),
+        ("  whose name is in capitals", {**LEAVES, "loader/entries/OTHER.CONF": b"linux /vmlinuz\n"}, ["loader/entries/OTHER.CONF"], "same"),
+        ("  by a name like ours", {**LEAVES, "loader/entries/bootc_y-1.conf": b"linux /vmlinuz\n"}, ["loader/entries/bootc_y-1.conf"], "same"),
+        ("  that names our image", {**LEAVES, "loader/entries/other.conf": LEAVES[ENTRY]}, ["loader/entries/other.conf"], "same"),
+        ("an entry for no image", {**LEAVES, "loader/entries/bootc_y-1.conf": b"title x\n"}, ["loader/entries/bootc_y-1.conf"], "same"),
+        ("an entry for an image that is not there", {**LEAVES, "loader/entries/bootc_y-1.conf": LEAVES[ENTRY].replace(b"-0a", b"-0b")},
+         ["loader/entries/bootc_y-1.conf"], []),
+        ("a counted entry of ours, and a staged one", {**LEAVES, "loader/entries/bootc_y+2-1.conf": LEAVES[ENTRY],
+                                                       "loader/entries.staged/bootc_z-1.conf": LEAVES[ENTRY]}, [], "same"),
+        ("a staged entry of another system", {**LEAVES, "loader/entries.staged/other.conf": b"linux /vmlinuz\n"},
+         ["loader/entries.staged/other.conf"], "same"),
+        ("another file of a loader's", {**LEAVES, "loader/addons/x.efi": b"MZ", "loader/keys/auto/PK.auth": b"x"},
+         ["loader/addons/x.efi", "loader/keys/auto/PK.auth"], "same"),
+        ("settings of a loader", {**LEAVES, "loader/loader.conf": b"#timeout 3\ndefault other.conf\n"}, ["loader/loader.conf"], "same"),
+        ("another loader's kind of entries", {**LEAVES, "loader/entries.srel": b"type2\n"}, ["loader/entries.srel"], "same"),
+        ("another loader where the firmware looks", {**LEAVES, "EFI/BOOT/BOOTX64.EFI": b"another"}, ["EFI/BOOT/BOOTX64.EFI"], "same"),
+        ("the same loader, signed by somebody else", {**LEAVES, "EFI/systemd/systemd-bootx64.efi": BY_OTHERS},
+         ["EFI/systemd/systemd-bootx64.efi"], "same"),
+        ("  who signed the boot image too", {**LEAVES, "EFI/systemd/systemd-bootx64.efi": BY_OTHERS, IMAGE: signed_image("rouge", OTHERS)},
+         [], "same"),
+        ("  who signed another system's image", {**LEAVES, "EFI/systemd/systemd-bootx64.efi": BY_OTHERS,
+                                                 "EFI/Linux/bootc/bootc_composefs-0b.efi": signed_image("other", OTHERS)},
+         ["EFI/Linux/bootc/bootc_composefs-0b.efi", "EFI/systemd/systemd-bootx64.efi"], "same"),
+        ("a program of ours that is no loader", {**LEAVES, "EFI/BOOT/BOOTX64.EFI": ri.rouge_signer.made_program(b"x", key=MINE)},
+         ["EFI/BOOT/BOOTX64.EFI"], "same"),
+        ("no boot image", NO_IMAGE, [ENTRY, "loader/entries.srel", "loader/loader.conf", "loader/random-seed"], []),
+        ("an installation from before the screen", {n: d for n, d in LEAVES.items() if n not in SCREENS}, [], "same"),
+        ("the screen and its words, as a cut before the image leaves them", SCREENS, [], "same"),
+        ("a loader beside them that names nothing", {**SCREENS, "EFI/systemd/systemd-bootx64.efi": LOADER_,
+                                                     "EFI/BOOT/BOOTX64.EFI": LOADER_}, [], "same"),
+        ("the words alone", {ri.SCREEN_WORDS: b"installation\n"}, [], "same"),
+        ("a cut copy of the screen alone", {f"{ri.SCREEN_AT}.new": b""}, [], "same"),
+        ("a loader's settings beside those two", {ri.SCREEN_WORDS: b"", f"{ri.SCREEN_AT}.new": b"", "loader/loader.conf": b""},
+         ["loader/loader.conf"], []),
+        ("another program by the screen's name", {**LEAVES, ri.SCREEN_AT: boot_image("other")}, [ri.SCREEN_AT], "same"),
+        ("our own image by the screen's name", {**LEAVES, ri.SCREEN_AT: boot_image("rouge")}, [ri.SCREEN_AT], "same"),
+        ("another file beside the words", {**LEAVES, "EFI/rouge/grubx64.efi": b"MZ"}, ["EFI/rouge/grubx64.efi"], "same"),
+        ("another file in that folder, and nothing else", {"EFI/rouge/grubx64.efi": b"MZ"}, ["EFI/rouge/grubx64.efi"], "same"),
+        ("an entry for the screen", {**LEAVES, "loader/entries/bootc_s.conf": f"efi /{ri.SCREEN_AT}\n".encode()},
+         ["loader/entries/bootc_s.conf"], "same"),
+        ("a boot image that is empty, as a cut leaves it", {**LEAVES, IMAGE: b""},
+         [ENTRY, "loader/entries.srel", "loader/loader.conf", "loader/random-seed", IMAGE], []),
+        ("one that says nothing and is not empty", {**LEAVES, IMAGE: b"MZ" * 99}, None, [IMAGE, ENTRY]),
+        ("files by the names they have until they are whole", {
+            **LEAVES, UNNAMED: b"MZ", HALF_LOADER: b"MZ", "loader/entries/6f1c1d1e-0a0b-4c0d-8e0f-0123456789ab": b"title"},
+         [HALF_LOADER, "loader/entries/6f1c1d1e-0a0b-4c0d-8e0f-0123456789ab", UNNAMED], []),
+        ("  one of them another system's whole image", {**LEAVES, UNNAMED: boot_image("other")}, [UNNAMED], "same"),
+        ("a file by a name like that somewhere else", {**LEAVES, "loader/6f1c1d1e-0a0b-4c0d-8e0f-0123456789ab": b""},
+         ["loader/6f1c1d1e-0a0b-4c0d-8e0f-0123456789ab"], "same"),
+        ("a file in the place of a folder", {"EFI": b"x"}, ["EFI"], "same"),
+        ("  and of the next one", {"EFI/BOOT": b"x"}, ["EFI/BOOT"], "same"),
+        ("  and of the loader's", {"loader": b"x"}, ["loader"], "same")):
+    on_card({n: d for n, d in files.items()} if "EFI" not in files else {})
+    if "EFI" in files:
+        shutil.rmtree(f"{card}/EFI")
+        with open(f"{card}/EFI", "wb") as f:
+            f.write(b"x")
+    for left_, wanted in ((False, want), (True, want if cut_ == "same" else cut_)):
+        got = seen_esp(left_)["strange"]
+        check(f"not known for ours{', after a cut' if left_ else ''}: {what}", wanted is None and IMAGE in got or got == sorted(wanted or []), got)
 # A cut in the clearing, at each place: what is left is known by what it says,
 # also where the root was made anew since and names nothing.
 for what, files in (("a whole installation", LEAVES), ("the screen alone", SCREENS)):
@@ -1330,8 +1464,38 @@ for what, files in (("a whole installation", LEAVES), ("the screen alone", SCREE
         for place in ri.ESP_PLACES[:n]:
             shutil.rmtree(f"{card}/{place}") if os.path.isdir(f"{card}/{place}") else os.path.lexists(
                 f"{card}/{place}") and os.unlink(f"{card}/{place}")
-        got = ri.see_esp(card)
-        check(f"ours after a cut in the clearing of {what}, {n} places gone", got["ours"] or not got["there"], got)
+        got = seen_esp()
+        check(f"ours after a cut in the clearing of {what}, {n} places gone", not got["strange"], got)
+# A file that a cut left with a broken chain cannot be read to its end.
+on_card(LEAVES)
+real_open = open
+
+
+def broken_file(name, error=errno.EIO):
+    def opened(f, *a, **kw):
+        if str(f).endswith(name):
+            raise OSError(error, "x", f)
+        return real_open(f, *a, **kw)
+    ri.open = opened
+    try:
+        return [seen_esp(True)["strange"], raises(lambda: seen_esp())]
+    finally:
+        del ri.open
+
+
+def raises(ask):
+    try:
+        ask()
+    except OSError as e:
+        return e.errno
+    return None
+
+
+for name_ in IMAGE, ENTRY, "loader/loader.conf", ri.SCREEN_AT:
+    got = broken_file(name_)
+    check(f"a file that cannot be read is a piece after a cut, and else an error: {name_}", got == [[], errno.EIO], got)
+got = raises(lambda: broken_file(IMAGE, errno.EACCES))
+check("  another error is one after a cut too", got == errno.EACCES, got)
 check("a computer's own boot pieces are none of ours", not [
     n for n in ("m1n1/boot.bin", "m1n1/boot-7-0011223344556677.bin", "vendorfw/firmware.cpio")
     for p_ in ri.ESP_PLACES if (n.lower() + "/").startswith(p_.lower() + "/")])
@@ -1352,7 +1516,7 @@ def store(*contents):
     return f"{top_}/{ri.OS_SUBVOL}/composefs"
 
 
-HERE = store(b"loader", LEAVES[IMAGE])
+HERE = store(LOADER_, LEAVES[IMAGE])
 for size, want in ((0, "ccf9e5aea1c2a64efa2f2354a6024b90"), (1, "9fcf5172b085b1c8f9365eecb37a1869"),
                    (4096, "7bf994782b368ecc4e20ce9144701b1a"), (4097, "97a1e45daaa69bd7b31908cf835318ba"),
                    (262144, "f3d1adb48d9e641487f0674034e494b8"), (262145, "db774f463acc1e672e4da91d045eb146")):
@@ -1390,7 +1554,7 @@ OURS_THERE, HALF = "EFI/ROUGE/BOOTX64.EFI", "EFI/ROUGE/BOOTX64.NEW"
 check("our loader on a shared start-up partition has a short name in capitals: FAT keeps no second one of it",
       ri.OWN_LOADER == {"x86_64": OURS_THERE, "aarch64": "EFI/ROUGE/BOOTAA64.EFI"} and all(
           re.fullmatch(r"[A-Z0-9]{1,8}(\.[A-Z0-9]{1,3})?", part) for f in (*ri.OWN_LOADER.values(), HALF) for part in f.split("/")))
-SD_BOOT = boot_image("x", b"#### LoaderInfo: systemd-boot 261.5 ####" + bytes(range(1, 256)) * 20)
+SD_BOOT = ri.rouge_signer.made_program(b"the image's", bytes(range(1, 256)) * 20, key=MINE, boot=True)
 store(SD_BOOT)
 
 
@@ -1411,28 +1575,38 @@ def holds(folder):
     return found
 
 
-fill(card, WINDOWS)
-check("the other system's own files are not where a loader like ours reads", ri.see_shared(card)["there"] == [])
-fill(card, {**WINDOWS, "loader/loader.conf": b"", "EFI/systemd/systemd-bootx64.efi": SD_BOOT, IMAGE: b"", "loader/a\x1bb": b""})
-got = ri.see_shared(card)["there"]
-check("  what is there counts, each file of it", len(got) == 4 and {
+
+
+def seen_shared(files, left=False):
+    fill(card, files)
+    return ri.see_shared(card, "x86_64", left)["strange"]
+
+
+check("the other system's own files are not where a loader like ours reads", seen_shared(WINDOWS) == [])
+got = seen_shared({**WINDOWS, "loader/loader.conf": b"", "EFI/systemd/systemd-bootx64.efi": SD_BOOT, IMAGE: b"", "loader/a\x1bb": b""}, True)
+check("  what is there counts, each file of it, also after a cut of ours", len(got) == 4 and {
     "loader/loader.conf", "EFI/systemd/systemd-bootx64.efi", IMAGE} < set(got) and not any("\x1b" in f for f in got), got)
+for what, files, want, cut_ in (
+        ("our loader, by its signature", {OURS_THERE: SD_BOOT}, [], []),
+        ("both its names", {OURS_THERE: SD_BOOT, HALF: LOADER_}, [], []),
+        ("a half of it", {HALF: SD_BOOT[:900]}, [HALF], []),
+        ("an empty one", {OURS_THERE: b""}, [OURS_THERE], []),
+        ("a loader that somebody else signed", {OURS_THERE: BY_OTHERS}, [OURS_THERE], []),
+        ("one that nobody signed", {OURS_THERE: ri.rouge_signer.made_program(b"x", boot=True)}, [OURS_THERE], []),
+        ("another program of ours", {OURS_THERE: ri.rouge_signer.made_program(b"x", key=MINE)}, [OURS_THERE], []),
+        ("another file beside our loader", {OURS_THERE: SD_BOOT, "EFI/ROUGE/notes.txt": b"x"}, ["EFI/ROUGE/notes.txt"], ["EFI/ROUGE/notes.txt"]),
+        ("another computer's loader", {"EFI/ROUGE/BOOTAA64.EFI": SD_BOOT}, ["EFI/ROUGE/BOOTAA64.EFI"], ["EFI/ROUGE/BOOTAA64.EFI"]),
+        ("a folder there", {"EFI/ROUGE/more/x": b"x"}, ["EFI/ROUGE/more"], ["EFI/ROUGE/more"]),
+        ("a folder by our loader's name", {f"{OURS_THERE}/x": b"x"}, [OURS_THERE], [OURS_THERE]),
+        ("a file by our folder's name", {"EFI/ROUGE": b"x"}, ["EFI/ROUGE"], ["EFI/ROUGE"])):
+    got = [seen_shared({**WINDOWS, **files}, left_) for left_ in (False, True)]
+    check(f"on a shared start-up partition, {what}: {want or 'taken'}; after a cut of ours {cut_ or 'taken'}", got == [want, cut_], got)
+check("  a file by the name of the folder of all loaders", seen_shared({"EFI": b"x"}) == ["EFI"])
 fill(card, {**WINDOWS, OURS_THERE: b"M" * (1 << 20), HALF: b"M" * (1 << 20), "EFI/ROUGE/x": b"M"})
 kept_statvfs, os.statvfs = os.statvfs, lambda f: types.SimpleNamespace(f_bavail=7, f_frsize=4096)
-got = ri.see_shared(card)
+got = ri.see_shared(card, "x86_64", True)
 os.statvfs = kept_statvfs
-check("  but for our folder: what is in it goes, and its room is there", got == {
-    "there": [], "room": (7 + 256 + 256 + 1) * 4096}, got)
-for what, data, want in (("a piece of our loader", SD_BOOT[1536:3000], True), ("the same with zeros to the end of its cluster",
-                                                                               SD_BOOT[1536:4000] + bytes(1632), True),
-                         ("the whole of it", SD_BOOT, True), ("a piece of another file", b"x" * 1024, False), ("nothing", b"", False),
-                         ("zeros", bytes(4096), False), ("less than a sector of ours", SD_BOOT[1536:2047], False),
-                         ("more than our loader", SD_BOOT + b"x", False),
-                         ("a large file", SD_BOOT + bytes(len(SD_BOOT) + (64 << 10)), False)):
-    fill(card, {"FSCK0000.REC": data})
-    check(f"what a repair saved: {what}: {'ours' if want else 'it stays'}", ri.piece_of(f"{card}/FSCK0000.REC", SD_BOOT) is want)
-fill(card, {"FSCK0000.REC": SD_BOOT})
-check("  and without our loader to compare with nothing is", ri.piece_of(f"{card}/FSCK0000.REC", b"") is False)
+check("  the room counts our two names as gone, and nothing else", got == {"strange": ["EFI/ROUGE/x"], "room": (7 + 256 + 256) * 4096}, got)
 
 # What fsck.vfat says: a mark, and damage.
 DIRTY = """fsck.fat 4.2 (2021-01-31)
@@ -1468,22 +1642,18 @@ for what, status, said, want in (
 # number of free clusters, which no file depends on.
 for what, more in (("the mark of an unclean end alone", None), ("one table is behind", "FATs differ but appear to be intact."), ("clusters of no file", "Reclaimed 3 unused clusters (12288 bytes)."),
                    ("half of a name", 'Orphaned long file name part "x"')):
-    said = DIRTY % (more or "")
-    got = [ri.fat_damage(1, said, places) for places in ((), (ri.OWN_FOLDER,))]
-    check(f"a shared start-up partition, {what}: {'refused' if more else 'taken'}, and taken after a cut of ours", got == [more, None], got)
+    got = ri.fat_damage(1, DIRTY % (more or ""), ())
+    check(f"a shared start-up partition, {what}: {'refused' if more else 'taken'}", got == more, got)
 for more in "Free cluster summary wrong (1 vs. really 2)\n  Auto-correcting.", "Free cluster summary uninitialized (should be 2)\n  Auto-setting.":
     got = [ri.fat_damage(1, said, ()) for said in (DIRTY % more, f"fsck.fat 4.2 (2021-01-31)\n{more}\n\nLeaving filesystem unchanged.\n"
                                                    "/dev/disk/by-diskseq/7-part1: 6 files, 1029/130811 clusters\n")]
     check(f"  {more.partition(' (')[0]}: taken, with the mark and without", got == [None, None], got)
 got = ri.fat_damage(1, DIRTY.replace("  65:01/00\n", "  65:01/00, 71:20/4e\n") % "", ())
 check("  another difference from the copy of its first sector: refused", got == "65:01/00, 71:20/4e", got)
-for what, name, places, want in (
-        ("our loader, cut, where our note says so", f"/{HALF}", ("EFI/ROUGE",), None),
-        ("  and where it does not", f"/{HALF}", (), f"/{HALF}"),
-        ("the fallback file, always", "/EFI/Boot/bootx64.efi", ("EFI/ROUGE",), "/EFI/Boot/bootx64.efi")):
-    got = ri.fat_damage(1, DIRTY % f"{name}\n  Contains a free cluster (595). Assuming EOF.\n{name}\n"
-                                   "  File size is 9 bytes, cluster chain length is 0 bytes.", places)
-    check(f"damage on a shared start-up partition: {what}: {want}", got == want, got)
+for what, name in ("our loader, cut", HALF), ("the fallback file", "EFI/Boot/bootx64.efi"):
+    got = ri.fat_damage(1, DIRTY % f"/{name}\n  Contains a free cluster (595). Assuming EOF.\n/{name}\n"
+                                   "  File size is 9 bytes, cluster chain length is 0 bytes.", ())
+    check(f"damage on a shared start-up partition is damage, whose file it is: {what}", got == f"/{name}", got)
 
 # A root, from its top.
 top = tempfile.mkdtemp(prefix="ri-top-")
@@ -1559,7 +1729,7 @@ def looked_shared(note, name):
 
 
 for what, note, name, want in (
-        ("our loader, where the root names both partitions", NAMES_BOTH, HALF, (True, None)),
+        ("our loader, where the root names both partitions", NAMES_BOTH, HALF, (False, "damaged")),
         ("  and where it names the boot partition alone", B_ID, HALF, (False, "damaged")),
         ("the fallback file, although the root names both", NAMES_BOTH, "EFI/Boot/bootx64.efi", (False, "damaged"))):
     got = looked_shared(note, name)
@@ -1661,13 +1831,16 @@ check("where the partition is", "from 0.0 GiB on" in text and re.search(r"sdb6, 
 t, text = question(root=LEFT, esp={"there": ["loader", ri.ESP_OURS]})
 check("the question names what is replaced on the start-up partition",
       "but for loader, EFI/Linux/bootc" in text and "did not finish" in text, text)
-_, text = question(esp={"there": ["loader", ri.ESP_OURS], "ours": True})
+_, text = question(root={"blank": False}, esp={"there": ["EFI/rouge"], "record": R_ID})
+check("  also where only the start-up partition still says so", "did not finish" in text and "stop here" not in text
+      and "the system goes here; what an installation left is erased" in text and "but for EFI/rouge, which an earlier" in text, text)
+_, text = question(esp={"there": ["loader", ri.ESP_OURS]})
 check("beside an empty root, it says that a system may still start from there",
       "a system that starts from loader, EFI/Linux/bootc is replaced; if one still in use starts from this partition, stop here\n"
       in text and "earlier installation" not in text and "did not finish" not in text, text)
 check("and nothing of it where our places are free", "stop here" not in question()[1])
 check("the same beside a root whose installation had another start-up partition",
-      "stop here" in question(root={**LEFT, "note": S_ID}, esp={"there": ["loader"], "ours": True})[1])
+      "stop here" in question(root={**LEFT, "note": S_ID}, esp={"there": ["loader"]})[1])
 
 # The run.
 two = given()["given"]
@@ -1689,8 +1862,8 @@ check("it never writes a table, nor signatures or a discard on the disk", not [
     a for n, a in seen if n == "sfdisk" or a and n in ("wipefs", "blkdiscard", "mkfs.btrfs", "mkfs.vfat")
     and not a[-1].endswith(("/part1", "/part6"))], seen)
 check("a start-up partition that holds files is not made anew", "mkfs.vfat" not in [n for n, _ in seen])
-check("only what is ours is gone from it", sorted(os.path.relpath(os.path.join(d, f), card)
-                                                  for d, _, fs in os.walk(card) for f in fs) == sorted(THEIRS))
+check("only what is ours is gone from it, but for our record of the root", holds(card) == {
+    **{n: n.encode() * 1000 for n in THEIRS}, ri.ROOT_NOTE: f"{R_ID}\n".encode()}, sorted(holds(card)))
 args = next(a for n, a in seen if n == "mkfs.btrfs")
 check("the root says from its first write that it is unfinished", args[args.index("-L") + 1] == ri.UNFINISHED, args)
 names = [n for n, _ in steps]
@@ -1706,12 +1879,30 @@ esp_gone = next(i for i, (n, a) in enumerate(seen) if n == "look")
 check("the start-up partition is cleared before the root is erased",
       esp_gone < next(i for i, (n, a) in enumerate(seen) if n == "wipefs"))
 
-inst = ri.Install({"name": "sdb", "diskseq": 7}, {}, [], "x86_64", {})
-inst.flush, kept_sh, ri.sh = (lambda: None), ri.sh, lambda *a, **kw: ri.Ran(0, "", "")
-on_card(LEAVES)
-inst.clear_esp(card)
-ri.sh = kept_sh
-check("what stays is noted before anything goes", sorted(inst.kept) == sorted(THEIRS), inst.kept)
+def clearing(files, node="card"):
+    """clear_esp() over these files -> what the partition held at each sync, in order."""
+    inst, states = ri.Install({"name": "sdb", "diskseq": 7, "given": two}, {}, [], "x86_64", {}), []
+    inst.flush, kept_sh = (lambda: None), ri.sh
+    ri.sh = lambda name, *a, **kw: (states.append(set(holds(card))), ri.Ran(0, "", ""))[1]
+    on_card(files)
+    try:
+        inst.clear_esp(card)
+    finally:
+        ri.sh = kept_sh
+    return inst.kept, states
+
+
+kept_files, states = clearing({n: d for n, d in LEAVES.items() if n != ri.ROOT_NOTE})
+check("what stays is noted before anything goes", sorted(kept_files) == sorted(THEIRS), kept_files)
+check("the root is named there before anything of ours goes, and until the end", states[0] == {*THEIRS, *LEAVES}
+      and all(ri.ROOT_NOTE in now for now in states) and states[-1] == {*THEIRS, ri.ROOT_NOTE}, states)
+check("  the boot image goes last", [IMAGE in now for now in states] == [True] * (len(states) - 1) + [False], states)
+_, states = clearing({})
+check("  on a new file system too", states[0] == {*THEIRS, ri.ROOT_NOTE} == states[-1], states)
+r, seen = drive(failing((lambda n, a: n == "sync" and a[0] == "--file-system", OSError(errno.EROFS, "Read-only file system"))),
+                given=two, esp=card)
+check("a broken file that shuts the partition for writing: told as begun, so the command says to run it again", told(
+    r, failed=True, nothing_written=False, why="it could not make the file systems") and "wipefs" not in [n for n, _ in seen], (r, seen))
 
 # The screen of a computer that cannot start, and its words.
 signed = os.path.join(tempfile.mkdtemp(prefix="ri-screen-"), "signed")
@@ -1781,6 +1972,7 @@ e, ran = read_back(two)
 gone_at = next(i for i, (n, a, words) in enumerate(ran) if n == "mount" and "ro" in a[3].split(","))
 check("in given partitions the words go before the last look at what was written", e is None
       and not os.path.exists(f"{card}/{ri.SCREEN_WORDS}") and os.path.exists(f"{card}/{ri.SCREEN_AT}")
+      and not os.path.exists(f"{card}/{ri.ROOT_NOTE}")
       and [w for n, a, w in ran if n == "sync"] == [False] and not ran[gone_at][2], (e, ran))
 e, ran = read_back(None)
 check("on a whole disk they stay until its name is written", e is None and os.path.exists(f"{card}/{ri.SCREEN_WORDS}"), e)
@@ -1849,9 +2041,13 @@ r, seen = drive(given=two, esp=card, patches=[("same", lambda self: broken(None)
 check("what an earlier run in this process left is forgotten", told(r, failed=True, nothing_written=True)
       and ri.SIGNALS["held"] == [], (r, ri.SIGNALS))
 two["esp"].update(holds=[], version=None)
-r, seen = drive(given=two)
-check("an empty start-up partition gets its file system", told(r, failed=False)
-      and [a[-1][-6:] for n, a in seen if n == "mkfs.vfat"] == ["/part1"], (r, seen))
+fill(card, {})
+os.makedirs(card)
+r, seen = drive(given=two, esp=card)
+names = [n for n, _ in seen]
+check("an empty start-up partition gets its file system, and then names the root before that is erased", told(r, failed=False)
+      and [a[-1][-6:] for n, a in seen if n == "mkfs.vfat"] == ["/part1"] and holds(card) == {ri.ROOT_NOTE: f"{R_ID}\n".encode()}
+      and names.index("mkfs.vfat") < names.index("look") < names.index("wipefs"), (r, seen))
 
 # The run beside a start-up partition that stays another system's (task T1619):
 # parts 1 (that one), 6 (the root) and 8 (the boot partition).
@@ -1861,36 +2057,28 @@ KEEPS = {"systemd-bootx64.efi": SD_BOOT}
 ri.KEPT_LOADER = os.path.join(tempfile.mkdtemp(prefix="ri-loader-"), "kept")
 
 
-def broken_at(*names):
-    """fsck.vfat's answer where these files have a broken chain."""
-    return ri.Ran(1, DIRTY % "\n".join(f"/{n}\n  Contains a free cluster (595). Assuming EOF." for n in names), "")
-
-
 def beside(status=0, lsblk=f"vfat {ri.BOOT_TYPE.lower()}\n", keeps=KEEPS, tool=lambda name, args: None, facts=None, before=WINDOWS,
-           left=None, meanwhile=None):
+           meanwhile=None):
     """The run with a boot partition; bootc's step keeps `keeps`, and the last
-    one is add_loader alone. left: what the unfinished root's top holds;
-    meanwhile: files that come onto the shared one during bootc's step ->
-    (result, what happened, [(what ran, the root's note, our loader beside it,
+    one is add_loader alone. meanwhile: files that come onto the shared one
+    during bootc's step -> (result, what happened, [(what ran, the root's note,
     what the shared one holds)] whenever a file system was synced or a program
     ran that counts here)."""
     fill(parts["part1"], before)
-    fill(parts["part6"], left or {})
     fill(parts["part8"], {})
-    os.makedirs(parts["part6"], exist_ok=True)
+    os.makedirs(parts["part8"], exist_ok=True)
     fill(ri.KEPT_LOADER, {"systemd-bootx64.efi": b"of an earlier run"})
     tops = []
 
     def does(name, args):
         said = tool(name, args)
         if name == "btrfs" and args[:2] == ("filesystem", "sync"):
-            note, loader = (f"{args[2]}/{n}" for n in (ri.ESP_NOTE, ri.LOADER_NOTE))
-            tops.append((name, open(note).read() if os.path.exists(note) else None, os.path.exists(loader) and open(loader, "rb").read(),
-                         holds(parts["part1"])))
+            note = f"{args[2]}/{ri.ESP_NOTE}"
+            tops.append((name, open(note).read() if os.path.exists(note) else None, holds(parts["part1"])))
         if name == "lsblk":
             return lsblk
         if name in ("unshare", "wipefs", "fsck.vfat"):
-            tops.append((name, None, None, holds(parts["part1"])))
+            tops.append((name, None, holds(parts["part1"])))
         if name == "unshare":
             if keeps:
                 fill(ri.KEPT_LOADER, keeps)
@@ -1910,15 +2098,17 @@ check("beside another system: ends well", told(r, failed=False), r)
 check("  its files are as they were, and our loader is all that came", holds(parts["part1"]) == INSTALLED, sorted(holds(parts["part1"])))
 check("  the boot partition gets its file system, and the shared one none", [
     a[-1][-6:] for n, a in seen if n == "mkfs.vfat"] == ["/part8"], seen)
-check("  the root names the boot partition first, and the shared one, with our loader beside that, once bootc is done", [
-    t[1:3] for t in tops if t[0] == "btrfs" and t[1]][0] == (f"{B_ID}\n", False) and [
+check("  the root names the boot partition first, and the shared one once bootc is done", [
+    t[1] for t in tops if t[0] == "btrfs" and t[1]][0] == f"{B_ID}\n" and [
         t[1:] for t in tops[names.index("unshare"):] if t[0] == "btrfs"][-3:-1] == [
-            (f"{NAMES_BOTH}\n", SD_BOOT, WINDOWS), (f"{NAMES_BOTH}\n", SD_BOOT, INSTALLED)], [t[:2] for t in tops])
+            (f"{NAMES_BOTH}\n", WINDOWS), (f"{NAMES_BOTH}\n", INSTALLED)], [t[:2] for t in tops])
+check("  the boot partition names the root before that is erased", names.index("wipefs") > 0 or holds(parts["part8"]) == {
+    ri.ROOT_NOTE: f"{R_ID}\n".encode()}, holds(parts["part8"]))
 check("  nothing is written there before that, nor is it repaired", all(w == WINDOWS for *_, w in tops[:-2])
       and "fsck.vfat" not in names)
 check("  it is opened once, and never left mounted", [a[1] for n, a in seen if n == "look" and a[0].endswith("/part1")] == [
     "ro", "ro", "rw,noatime"] and not mounts_of(seen, "/part1"), seen)
-check("  the notes go at the end", tops[-1][:3] == ("btrfs", None, False), tops[-1])
+check("  the note goes at the end", tops[-1][:2] == ("btrfs", None), tops[-1])
 binds = [i for i, (n, a) in enumerate(seen) if n == "mount" and "--bind" in a and a[-1] == "/usr/bin/bootctl"]
 first = next(i for i, (n, a) in enumerate(seen) if n in ("wipefs", "mkfs.btrfs", "mkfs.vfat", "blkdiscard", "fsck.vfat", "look"))
 check("  systemd's bootctl is out of bootc's reach before the first write", len(binds) == 1 and binds[0] < first
@@ -1929,15 +2119,18 @@ check("  where that fails nothing is written", told(r, failed=True) and not {n f
 r, seen = drive(given={**two, "esp": {**two["esp"], "holds": ["vfat"], "version": "FAT32"}}, esp=card)
 check("  on a start-up partition of our own it is systemd's", told(r, failed=False)
       and not [a for n, a in seen if n == "mount" and "/usr/bin/bootctl" in a], seen)
-r, seen, tops = beside(before={**WINDOWS, OURS_THERE: b"an older one", HALF: b"M", "EFI/ROUGE/OTHER.TXT": b"x"})
-check("  what is in our folder is replaced, whatever left it", told(r, failed=False) and holds(parts["part1"]) == INSTALLED,
+r, seen, tops = beside(before={**WINDOWS, OURS_THERE: LOADER_, HALF: SD_BOOT})
+check("  a loader that our signer signed is replaced", told(r, failed=False) and holds(parts["part1"]) == INSTALLED,
       (r, sorted(holds(parts["part1"]))))
 r, seen, tops = beside(status=1)
 check("bootc's step fails: told, and the shared one is untouched, and not named", told(r, failed=True)
       and holds(parts["part1"]) == WINDOWS and [t[1] for t in tops if t[0] == "btrfs"][-1] == f"{B_ID}\n", (r, tops))
 for what, more in (("no loader is kept", {"keeps": None}), ("none by its name", {"keeps": {"systemd-bootia32.efi": SD_BOOT}}),
                    ("one that is not the image's", {"keeps": {"systemd-bootx64.efi": SD_BOOT + b"x"}}),
-                   ("a file where a loader like ours reads, there since the look", {"meanwhile": {"EFI/systemd/x": b""}})):
+                   ("a file where a loader like ours reads, there since the look", {"meanwhile": {"EFI/systemd/x": b""}}),
+                   ("another file in our folder since the look", {"meanwhile": {"EFI/ROUGE/x": b""}}),
+                   ("a loader there since that somebody else signed", {"meanwhile": {OURS_THERE: BY_OTHERS}}),
+                   ("a file by our folder's name since the look", {"meanwhile": {"EFI/ROUGE": b"x"}})):
     r, seen, tops = beside(**more)
     check(f"{what}: told, and nothing is written on the shared one", told(r, failed=True)
           and holds(parts["part1"]) == {**WINDOWS, **more.get("meanwhile", {})}
@@ -1947,58 +2140,43 @@ for what, says_ in (("not known for one yet", f"\n{ri.BOOT_TYPE.lower()}\n"), ("
     check(f"a boot partition that is {what}: bootc is not started, and the shared one is untouched", told(r, failed=True)
           and "unshare" not in [n for n, _ in seen] and holds(parts["part1"]) == WINDOWS, r)
 
-# A run after a cut: only what the root names, and only what is ours. The
-# first check finds `finds` broken, and the repair saves `saved` of it.
-PIECE, OTHER = SD_BOOT[1536:4000] + bytes(1632), b"of a file of theirs" * 99
-FSCK, FSCK1 = "FSCK0000.REC", "FSCK0001.REC"
+# A run after a cut: only what the root names, and only what is ours. Nothing
+# is repaired there, whatever the check finds.
 CUT = {"root": LEFT_BESIDE}
-KEPT = {ri.LOADER_NOTE: SD_BOOT}
-for what, more, finds, saved, left, want in (
-        ("once our loader was there", {OURS_THERE: SD_BOOT}, (), {}, KEPT, WINDOWS),
-        ("while it was written", {HALF: b"M"}, (), {}, KEPT, WINDOWS),
-        ("before anything was", {}, (), {}, KEPT, WINDOWS),
-        ("with a broken chain, which the repair gives a name", {HALF: b""}, (HALF,), {FSCK: PIECE}, KEPT, WINDOWS),
-        ("beside what an earlier repair of theirs left", {HALF: b"", FSCK: OTHER}, (HALF,), {FSCK1: PIECE}, KEPT,
-         {**WINDOWS, FSCK: OTHER}),
-        ("where the repair saved something of theirs too", {HALF: b""}, (HALF,), {FSCK: OTHER, FSCK1: PIECE}, KEPT,
-         {**WINDOWS, FSCK: OTHER}),
-        ("in the run after an earlier cut, between its repair and the rest", {FSCK: OTHER, FSCK1: PIECE}, (), {}, KEPT,
-         {**WINDOWS, FSCK: OTHER}),
-        ("whose root has no loader to compare with", {HALF: b""}, (HALF,), {FSCK: PIECE}, {}, {**WINDOWS, FSCK: PIECE}),
-        ("and a file of theirs that has changed since", {OURS_THERE: SD_BOOT, "EFI/Boot/bootx64.efi": b"newer"}, (), {}, KEPT,
-         {**WINDOWS, "EFI/Boot/bootx64.efi": b"newer"})):
-    asked = []
-
-    def repairs(name, args):
-        if name == "fsck.vfat":
-            asked.append(args[0])
-            if args[0] == "-a":
-                for n, d in saved.items():
-                    with open(f"{parts['part1']}/{n}", "wb") as f:
-                        f.write(d)
-            elif finds and "-a" not in asked:
-                return broken_at(*finds)
-    r, seen, tops = beside(facts=CUT, before={**WINDOWS, **more}, tool=repairs, left=left)
+for what, more, theirs in (
+        ("once our loader was there", {OURS_THERE: SD_BOOT}, {}), ("while it was written", {HALF: SD_BOOT[:900]}, {}),
+        ("before anything was", {}, {}),
+        ("beside what a repair of theirs left", {HALF: b""}, {"FSCK0000.REC": SD_BOOT, "FOUND.000/FILE0000.CHK": SD_BOOT[:900]}),
+        ("and a file of theirs that has changed since", {OURS_THERE: SD_BOOT}, {"EFI/Boot/bootx64.efi": b"newer"})):
+    want = {**WINDOWS, **theirs}
+    r, seen, tops = beside(facts=CUT, before={**want, **more})
     at_wipe = [w for n, *_, w in tops if n == "wipefs"][:1]
     check(f"a run after a cut {what}: the shared one is as the other system has it before the root goes", at_wipe == [want],
           sorted(at_wipe[0]) if at_wipe else r)
-    check("  repaired only where something is broken, looked at again, and it ends well", told(r, failed=False)
-          and asked == (["-n", "-a", "-n"] if finds else ["-n", "-n"]) and holds(parts["part1"]) == {**want, OURS_THERE: SD_BOOT},
-          (r, asked))
-for what, answers, want in (
-        ("a repair that fails", {"-n": broken_at(HALF), "-a": ri.Ran(8, "", "I/O error")}, ["-n", "-a"]),
-        ("something of theirs is broken by then", {"-n": broken_at(HALF, "EFI/Boot/bootx64.efi")}, ["-n"]),
-        ("the repair did not help", {"-n": broken_at(HALF), "-a": None}, ["-n", "-a", "-n"])):
+    asked = [a[0] for n, a in seen if n == "fsck.vfat"]
+    check("  looked at before and after, never repaired, and it ends well", told(r, failed=False) and asked == ["-n", "-n"]
+          and holds(parts["part1"]) == {**want, OURS_THERE: SD_BOOT}, (r, asked))
+for what, broken_, runs in (("our loader is", HALF, 1), ("a file of theirs is", "EFI/Boot/bootx64.efi", 1), ("a file is after the removal", HALF, 2)):
     asked = []
-    r, seen, tops = beside(facts=CUT, before={**WINDOWS, HALF: b""}, left=KEPT, tool=lambda name, args: (
-        asked.append(args[0]) or answers[args[0]]) if name == "fsck.vfat" else None)
-    check(f"  {what}: told, and the root that names it stays", told(r, failed=True) and asked == want
-          and "wipefs" not in [n for n, _ in seen] and holds(parts["part1"]) == ({
-              **WINDOWS, HALF: b""} if len(want) < 3 else WINDOWS), (r, asked))
+
+    def finds(name, args):
+        if name == "fsck.vfat":
+            asked.append(args[0])
+            if len(asked) == runs:
+                return ri.Ran(1, DIRTY % f"/{broken_}\n  Contains a free cluster (595). Assuming EOF.", "")
+    r, seen, tops = beside(facts=CUT, before={**WINDOWS, HALF: b""}, tool=finds)
+    check(f"  {what} broken by then: told, Windows is to check it, and the root that names it stays", r["failed"] is True
+          and "(Windows) and let it check the drive first" in r["why"] and asked == ["-n"] * runs
+          and "wipefs" not in [n for n, _ in seen]
+          and holds(parts["part1"]) == ({**WINDOWS, HALF: b""} if runs == 1 else WINDOWS), (r, asked))
+r, seen, tops = beside(facts=CUT, before={**WINDOWS, HALF: b"", "EFI/ROUGE/x": b"x"})
+check("  another file is in our folder by then: nothing is removed", told(r, failed=True)
+      and holds(parts["part1"]) == {**WINDOWS, HALF: b"", "EFI/ROUGE/x": b"x"} and "wipefs" not in [n for n, _ in seen], r)
 for what, note in (("nothing", None), ("the boot partition alone", B_ID), ("another start-up partition", f"{B_ID}\n{S_ID}")):
-    r, seen, tops = beside(facts={"root": {**LEFT, "note": note}}, before={**WINDOWS, FSCK: PIECE}, left=KEPT)
-    check(f"an unfinished root that names {what}: nothing is repaired or removed", told(r, failed=False)
-          and "fsck.vfat" not in [n for n, _ in seen] and holds(parts["part1"]) == {**INSTALLED, FSCK: PIECE}, seen)
+    r, seen, tops = beside(facts={"root": {**LEFT, "note": note}}, before={**WINDOWS, OURS_THERE: b"M"})
+    check(f"an unfinished root that names {what}: nothing is removed there before our loader comes, and one that is not signed stays", told(
+        r, failed=True) and holds(parts["part1"]) == {**WINDOWS, OURS_THERE: b"M"}
+          and [w for n, *_, w in tops if n == "wipefs"] == [{**WINDOWS, OURS_THERE: b"M"}], (r, seen))
 
 
 def read_beside(boot=LEAVES, theirs=WINDOWS, keeps=KEEPS, spoil=lambda files: None):
@@ -2050,9 +2228,8 @@ def read_beside(boot=LEAVES, theirs=WINDOWS, keeps=KEEPS, spoil=lambda files: No
     finally:
         ri.sh, ri.mounted_at = kept
         shutil.rmtree(box, ignore_errors=True)
-        for n in (ri.ESP_NOTE, ri.LOADER_NOTE):
-            if os.path.exists(f"{top_}/{n}"):
-                os.unlink(f"{top_}/{n}")
+        if os.path.exists(f"{top_}/{ri.ESP_NOTE}"):
+            os.unlink(f"{top_}/{ri.ESP_NOTE}")
 
 
 e, on, disk_ = read_beside()
@@ -2060,7 +2237,7 @@ check("beside another system both partitions are read back", e is None and [p fo
     "/dev/part8", "/dev/part8", "/dev/part1", "/dev/part1"], (e, on))
 check("  our loader is all that came onto the shared one", disk_["/dev/part1"] == INSTALLED, sorted(disk_["/dev/part1"]))
 check("  and that is only read then", all("ro" in o.split(",") for p, o in on if p == "/dev/part1"), on)
-check("  and the words go from the boot partition", ri.SCREEN_WORDS not in disk_["/dev/part8"])
+check("  and the words and the root's id go from the boot partition", not {ri.SCREEN_WORDS, ri.ROOT_NOTE} & set(disk_["/dev/part8"]))
 e, *_ = read_beside(spoil=lambda f: f.update({"efi/Rouge/bootx64.efi": f.pop(OURS_THERE)}))
 check("a folder that the other system named in other letters is the same", e is None, e)
 no_fallback = {n: d for n, d in WINDOWS.items() if n != "EFI/Boot/bootx64.efi"}

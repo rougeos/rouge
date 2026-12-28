@@ -158,25 +158,44 @@ Nothing outside them is written: not the partition table, not a name, not a disc
 
 **The partitions are the ones you mean.** The table is read from the disk (GPT only), and the kernel must know the same partitions, each with the same number, start and size; no two may overlap or have one id. After a change to the table that the kernel has not taken over, restart the computer first. The question shows where on the disk each given partition is, and that is checked again before the first write and before each later use.
 
-**Files on the start-up partition stay.** They are listed before anything is removed, and the installation fails if one differs at the end. What an earlier installation of ours left there (`loader`, `EFI/BOOT/BOOTX64.EFI` or `BOOTAA64.EFI`, `EFI/systemd`, `EFI/rouge`, `EFI/Linux/rouge-cannot-start.efi`, `EFI/Linux/bootc`) is replaced, on one of two proofs:
+**Files on the start-up partition stay.** They are listed before anything is removed, and the installation fails if one differs at the end. What an earlier installation of ours left there is replaced: what is in `loader`, `EFI/systemd`, `EFI/rouge` and `EFI/Linux/bootc`, and the files `EFI/BOOT/BOOTX64.EFI` or `BOOTAA64.EFI` and `EFI/Linux/rouge-cannot-start.efi`.
 
-- The root partition holds an unfinished installation that names this start-up partition. The installer writes that name (the partition's id) into the root before it writes anything on the start-up partition.
-- The files say so themselves: every boot image in `EFI/Linux` lies in `EFI/Linux/bootc` and says in its `os-release` that it is this system, or is the [screen of a computer that cannot start](cannot-start.md) and says so, nothing but that screen's words is in `EFI/rouge`, every entry of the loader names one of them, and the loader that the firmware falls back to is the same file as the one in `EFI/systemd`. The question then says that a system that starts from there is replaced, and to stop if one is still in use.
+Other systems use the same tools and the same folders. So each file there has to be known for ours, by a name that we, `bootc` or `bootctl` give and by what is in it, and one that is not refuses the partition and is named:
+
+| File | Ours when |
+| --- | --- |
+| a boot image in `EFI/Linux/bootc` | its `os-release` says that it is this system |
+| the [screen of a computer that cannot start](cannot-start.md) | it says so |
+| an entry of the loader | it has the name that `bootc` gives, and names one of those images |
+| the boot loader, in both its places | it is systemd's and signed by who signed one of those images or the installing system's own |
+| what `bootctl` makes alike for everybody (`loader.conf` without a setting, `entries.srel`, the random seed) | one of those images is there |
+| our own small files (`EFI/rouge`, `loader/rouge/setup.json`, the installer's SSH keys) | by their names |
+
+With anything at those places, a boot image of another system in `EFI/Linux` refuses too.
+
+After a cut, what is there can be a piece. Our own record says that an installation was under way: the root names the start-up partition before anything is installed there, and the start-up partition names the root (`EFI/rouge/ROOT.ID`) before anything is removed or erased. With that record a file by one of those names may also be empty or broken, and may have the name that `bootc` and `bootctl` use until it is whole. A file of somebody else's refuses all the same.
+
+The question names what is replaced, nothing is removed before the answer, and the free room is counted as if it were gone. Without such a record it says that a system that starts from there is replaced, and to stop if one is still in use.
 
 A computer's own boot pieces, such as `m1n1` on a Mac, are not among those places: they stay, whoever wrote them.
 
 Other systems use the same tools and the same folders, so without a proof those places refuse the partition. The question names what is replaced, nothing is removed before the answer, and the free room is counted as if it were gone.
 
-**Have a copy of what is on that start-up partition.** FAT has no journal: if the power goes in the seconds when it is written, files that were there can be damaged too, whoever writes. The installer keeps those moments short (each step is on the disk before the next) and looks at the file system before it writes, without changing it (`fsck.vfat -n`). Damage to a file that stays refuses the partition; the mark that it was not unmounted, and what a cut left of our own files, do not. If the power goes while an empty one is given its file system, the next run can refuse what is there: `mkfs.vfat -F 32 /dev/PARTITION` gives it a new one.
+**Have a copy of what is on that start-up partition.** FAT has no journal: if the power goes in the seconds when it is written, files that were there can be damaged too, whoever writes. The installer keeps those moments short (each step is on the disk before the next) and looks at the file system before it writes, without changing it (`fsck.vfat -n`). Damage to a file that stays refuses the partition; the mark that it was not unmounted, and what a cut left of our own files, do not. If the power goes while an empty one is given its file system, the next run asks about what is there, as below. If a broken file of ours makes the kernel stop writing there, the command says so and to run it again: the next run goes on from what is left.
 
 **Beside Windows: `--into-boot ID`** (task T1619; for tests, since there is no way yet to take our system off such a disk again). Windows makes its start-up partition 100 MB, which has no room for our boot images, and a disk should have one start-up partition. So the images get a boot partition of their own, and the start-up partition stays the other system's.
 
 | Given | What it must be | What is done to it |
 | --- | --- | --- |
-| `--into-esp` | the other system's EFI system partition: FAT32 with 5 MiB free, no damage, and no file in `EFI/systemd`, `EFI/Linux` or `loader` | one file is added, our boot loader: `EFI/ROUGE/BOOTX64.EFI` (`BOOTAA64.EFI`) |
+| `--into-esp` | the other system's EFI system partition: FAT32 with 5 MiB free, no damage, no file in `EFI/systemd`, `EFI/Linux` or `loader`, and none in `EFI/ROUGE` but our loader | one file is added, our boot loader: `EFI/ROUGE/BOOTX64.EFI` (`BOOTAA64.EFI`) |
 | `--into-boot` | an extended boot partition (XBOOTLDR): empty, or FAT32 with 512 MiB free. Best made 1 GiB | as `--into-esp` above: the boot images, their entries and the screen of a computer that cannot start |
 
-**The rule: one file, in a folder of our own.** On that start-up partition nothing of ours writes, replaces or deletes a file outside `EFI/ROUGE`. In it there is our boot loader, and until that is whole the same with `.NEW`. What is in that folder is ours by its place. Its names are short and in capitals, because FAT keeps a longer name in several pieces, and a cut can leave a file with some of them.
+**The rule: one file, in a folder of our own.** On that start-up partition nothing of ours writes, replaces or deletes a file outside `EFI/ROUGE`, and the installation never repairs its file system. In the folder there is our boot loader, and until that is whole the same with `.NEW`. Those names are short and in capitals, because FAT keeps a longer name in several pieces, and a cut can leave a file with some of them.
+
+Only those two names are ever replaced or removed there, and only as files that are ours:
+
+- A loader there is ours when it is systemd's and signed by who signed the installing system's own; after a cut, when the root names this partition too.
+- Any other file or folder in `EFI/ROUGE`, or a file where it or `EFI` should be a folder, refuses before the first write, and again right before our loader comes.
 
 - `bootctl` never writes there. `bootctl install` and `bootctl update` also write the fallback file (`EFI/BOOT/BOOTX64.EFI`), which the firmware starts when it has lost its list and which is Windows' own.
 - `bootc install` calls `bootctl`. With `--into-boot` the installer puts ours over it first (`/usr/libexec/rouge/into-boot/bootctl`, a bind mount that only the installer and what it starts can see); where that fails nothing has been written yet. Ours takes exactly the call that bootc 1.17.6 makes, once, keeps the image's signed loader for the installer, and writes nothing on the partition.
@@ -187,12 +206,10 @@ Other systems use the same tools and the same folders, so without a proof those 
 
 **Its file system must be in order.** Before the first installation the check (`fsck.vfat -n`, which writes nothing) may find two things: the mark that the partition was not unmounted, and a wrong number of free clusters. That number is a hint which no file depends on, and Linux counts anew. Anything else refuses it, also what would harm no file: the system that uses the partition has to check it (in Windows, the drive's error check). No refusal ever says to make this partition anew.
 
-**After a power cut** there can only be what is in `EFI/ROUGE`. The root names both partitions, and keeps a copy of our loader, right before the first write there. The next run for the same two partitions does this:
+**After a power cut** there can only be our loader in `EFI/ROUGE`, whole or in part. The root names both partitions right before the first write there. The next run for the same two partitions does this:
 
-- It checks the partition. Damage outside our folder refuses it. Where nothing is broken nothing is repaired.
-- Damage in our folder is repaired first (`fsck.vfat -a`), since the kernel stops writing at a broken file. The repair is of the whole file system: if somebody else broke something harmless there in between, it mends that too.
-- What the repair finds without a name (`FSCK0000.REC` and so on) goes only if its bytes are a piece of our loader. Any other stays, whoever made it. So does one of less than a sector.
-- What is in our folder goes, and the folder stays: it is needed again. Then the partition must pass the first check.
+- It checks the file system, as before the first installation. Damage refuses, in our folder too: the system that uses the partition has to check it, in Windows with the drive's error check. We never repair it (`fsck.vfat` runs with `-n` alone), and what a repair of theirs saved stays where it is.
+- Our loader goes, by its two names, and the folder stays: it is needed again. Then the partition must pass the same check once more, before the root that names it is erased.
 
 **On the installed computer** the boot partition is at `/boot` and the start-up partition at `/efi` (systemd's own rule). `/efi` is mounted read-only, so that a start of ours changes no bit of it, not even FAT's mark that it is in use. One program opens it, for our loader alone (`/usr/libexec/rouge/shared-efi`), one at a time:
 
@@ -201,15 +218,19 @@ Other systems use the same tools and the same folders, so without a proof those 
 
 The new one is whole on the disk under its second name, and the one before is not freed until the new one has its name there: a power cut in between leaves one of the two whole.
 
-It shuts the partition again at once, also when it is stopped. If that fails it is said. If it is killed, its unit shuts the partition (`ExecStopPost=`). Before a key is withdrawn the partition is seen to be read-only, whoever had opened it. No random seed for the loader is kept there. As on any computer, `fsck.vfat` looks at the partition at a start and writes only where it finds something.
+It shuts the partition again at once, also when it is stopped. If that fails it is said. If it is killed, its unit shuts the partition (`ExecStopPost=`). Before a key is withdrawn the partition is seen to be read-only, whoever had opened it. No random seed for the loader is kept there. Open: as on any computer, systemd's own check (`fsck.vfat -a`) looks at the partition at a start of ours, before it is mounted, and repairs what it finds. On a partition that stays another system's it should not; that is not changed yet.
 
-**An empty partition** is one in which no file system or other signature is recognised. That does not prove that it holds nothing, so the question says when it is not all zeros where it was looked at.
+**An empty partition** is one in which no file system or other signature is recognised and which holds nothing but zeros where it was looked at (its first and last MiB and 64 places between). What holds something that nothing recognised can be somebody's: an encrypted drive looks like that. So it refuses.
+
+On a terminal the command asks about such a partition by itself: the question names it by its size and place and says that everything in it will be lost, and only those words typed back go on (`lose 23.0 GiB at 1.8 GiB`). No option gives that answer, so a run without a person refuses. Space that was used before, such as room that another system's partition gave up, is asked about in the same way, since its old bytes are still there.
+
+A root that an installation of ours was erasing when the power went is not asked about: the start-up partition says so (`EFI/rouge/ROOT.ID`, above), whatever the root holds.
 
 **What says that it did not finish.** The root has its real type from the start, so the table cannot say it, as it does on a whole disk. The file system says it: its label is `rouge-incomplete` and the system is in the subvolume `@os-unfinished`. The signed start asks for `@os`, so nothing starts. The last two writes are, in this order, the subvolume's name `@os`, then the label `root`. An installation is unfinished when the label says so and there is no `@os` in the file system's own top, whichever subvolume it mounts by itself: the same command then installs again. With an `@os` it is a whole system, whatever the label, and is refused, since people may have used it. So is one that cannot be read. The command offers no way to clear a whole one: make the partition anew with the tool that made it.
 
 **What a cut means for the other system.** It starts as before: the installation changes neither its files nor the firmware's list of what to start. Only a person who picks our half-installed system in the firmware's menu meets it: that start fails, and after a few tries a [screen](cannot-start.md) says that the installation did not finish. The words for that go just before the system gets its name, so a finished one never says it; a cut in the seconds between the two leaves an unfinished one whose screen says only that the computer could not start.
 
-When a root is erased, its mark goes first, so a cut leaves either an unfinished installation or a partition in which nothing is recognised, and the same command takes both. If the very last write cannot be confirmed, the command looks at what the disk says, and tells you that the system is installed, that it is not, or that it is not known; then start the computer from the disk, and only if this system does not start, run the command again.
+When a root is erased, its id is noted on the partition of the boot images and then its mark goes, so a cut leaves either an unfinished installation or a root that this note names, and the same command takes both. The note goes with the screen's words, just before the system gets its name. If the very last write cannot be confirmed, the command looks at what the disk says, and tells you that the system is installed, that it is not, or that it is not known; then start the computer from the disk, and only if this system does not start, run the command again.
 
 A root or start-up partition that the table marks "no automatic mount" (bit 63) or "read-only" (bit 60) is refused: the system could not start or update from it. So is a root on a disk that is itself part of a set (RAID, LVM), and one device of a btrfs of several.
 

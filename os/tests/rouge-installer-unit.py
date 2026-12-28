@@ -22,6 +22,7 @@ import time
 
 here = os.path.dirname(os.path.abspath(__file__))
 files = os.path.join(here, "..", "files", "test-install")
+os.environ["ROUGE_LIBRARY"] = os.path.join(here, "..", "files", "update")
 path = sys.argv[1] if len(sys.argv) > 1 else os.path.join(files, "installer", "rouge-installer")
 
 
