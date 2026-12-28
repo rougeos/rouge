@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 //! Minimal Linux LP64 syscall, clock, signal, and ioctl helpers (included by `src/alsa.rs`).
 
-use std::ffi::{c_int, c_short, c_ulong, c_void};
+use std::ffi::{c_int, c_short, c_uint, c_ulong, c_void};
 use std::io;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 
 use crate::engine::WaitOutcome;
 
@@ -30,6 +30,8 @@ pub(crate) const POLLNVAL: c_short = 0x0020;
 
 pub(crate) const O_NONBLOCK_LINUX: i32 = 0o4000;
 pub(crate) const O_CLOEXEC_LINUX: i32 = 0o2_000_000;
+const EFD_NONBLOCK_LINUX: c_int = O_NONBLOCK_LINUX;
+const EFD_CLOEXEC_LINUX: c_int = O_CLOEXEC_LINUX;
 #[cfg(target_arch = "x86_64")]
 pub(crate) const O_NOFOLLOW_LINUX: i32 = 0o400_000;
 #[cfg(target_arch = "aarch64")]
@@ -77,18 +79,97 @@ extern "C" {
     pub(crate) fn ioctl(fd: c_int, request: c_ulong, ...) -> c_int;
     pub(crate) fn poll(fds: *mut PollFd, nfds: c_ulong, timeout: c_int) -> c_int;
     pub(crate) fn read(fd: c_int, buf: *mut c_void, count: usize) -> isize;
+    pub(crate) fn write(fd: c_int, buf: *const c_void, count: usize) -> isize;
+    pub(crate) fn close(fd: c_int) -> c_int;
+    fn eventfd(initval: c_uint, flags: c_int) -> c_int;
+    fn __errno_location() -> *mut c_int;
     fn sigaction(sig: c_int, act: *const SigAction, oldact: *mut SigAction) -> c_int;
     fn clock_gettime(clk_id: c_int, tp: *mut TimeSpec) -> c_int;
 }
 
 pub(crate) static STOP_REQUESTED: AtomicBool = AtomicBool::new(false);
+static STOP_EVENT_FD: AtomicI32 = AtomicI32::new(-1);
+
+/// Create a non-blocking, close-on-exec `eventfd(2)` (allowed by `@io-event` / `@system-service`).
+pub(crate) fn create_stop_event_fd() -> Result<c_int, String> {
+    // SAFETY: `eventfd` takes plain integer flags (`EFD_NONBLOCK | EFD_CLOEXEC`).
+    let fd = unsafe { eventfd(0, EFD_NONBLOCK_LINUX | EFD_CLOEXEC_LINUX) };
+    if fd < 0 {
+        return Err(format!("eventfd: {}", io::Error::last_os_error()));
+    }
+    Ok(fd)
+}
+
+/// Return the process-lifetime `eventfd` signaled by `handle_stop_signal`.
+/// Kept open for the lifetime of the process so the signal handler can never race with `close(2)`.
+pub(crate) fn ensure_stop_event_fd() -> Result<c_int, String> {
+    let existing = STOP_EVENT_FD.load(Ordering::Acquire);
+    if existing >= 0 {
+        return Ok(existing);
+    }
+    let fd = create_stop_event_fd()?;
+    match STOP_EVENT_FD.compare_exchange(-1, fd, Ordering::AcqRel, Ordering::Acquire) {
+        Ok(_) => Ok(fd),
+        Err(winner) => {
+            // SAFETY: `fd` is our newly created descriptor that lost the init race.
+            unsafe {
+                close(fd);
+            }
+            Ok(winner)
+        }
+    }
+}
+
+/// Async-signal-safe wakeup write (`1u64`) to an `EFD_NONBLOCK` eventfd, preserving `errno`.
+pub(crate) fn write_eventfd_one(fd: c_int) {
+    // SAFETY: `__errno_location` returns the calling thread's errno slot; saving and restoring
+    // it ensures a signal-handler `write(2)` never clobbers an interrupted syscall's errno.
+    let saved_errno = unsafe { *__errno_location() };
+    let one: u64 = 1;
+    // SAFETY: `fd` is a valid non-blocking eventfd and `write(2)` is async-signal-safe.
+    let _ = unsafe {
+        write(
+            fd,
+            (&one as *const u64).cast::<c_void>(),
+            std::mem::size_of::<u64>(),
+        )
+    };
+    unsafe {
+        *__errno_location() = saved_errno;
+    }
+}
+
+/// Drain any pending counter from a non-blocking `eventfd`.
+pub(crate) fn drain_stop_event_fd(fd: c_int) {
+    let mut val: u64 = 0;
+    loop {
+        // SAFETY: `fd` is an `EFD_NONBLOCK` eventfd and `val` holds one 8-byte counter.
+        let rc = unsafe {
+            read(
+                fd,
+                (&mut val as *mut u64).cast::<c_void>(),
+                std::mem::size_of::<u64>(),
+            )
+        };
+        if rc < 0 && io::Error::last_os_error().raw_os_error() == Some(EINTR) {
+            continue;
+        }
+        break;
+    }
+}
 
 extern "C" fn handle_stop_signal(_sig: c_int) {
     STOP_REQUESTED.store(true, Ordering::SeqCst);
+    let fd = STOP_EVENT_FD.load(Ordering::Acquire);
+    if fd >= 0 {
+        write_eventfd_one(fd);
+    }
 }
 
 pub(crate) fn install_signal_handlers() -> Result<(), String> {
+    let stop_fd = ensure_stop_event_fd()?;
     STOP_REQUESTED.store(false, Ordering::SeqCst);
+    drain_stop_event_fd(stop_fd);
     let act = SigAction {
         sa_handler: handle_stop_signal as *const () as usize,
         sa_mask: SigSet { val: [0; 16] },
@@ -96,7 +177,7 @@ pub(crate) fn install_signal_handlers() -> Result<(), String> {
         _pad: 0,
         sa_restorer: 0,
     };
-    // SAFETY: `act` matches glibc LP64 `struct sigaction`; handler only stores an atomic.
+    // SAFETY: `act` matches glibc LP64 `struct sigaction`; handler only updates atomics and writes to eventfd.
     for sig in [SIGINT, SIGTERM] {
         if unsafe { sigaction(sig, &act, std::ptr::null_mut()) } < 0 {
             return Err(format!("sigaction({sig}): {}", io::Error::last_os_error()));
@@ -122,8 +203,9 @@ pub(crate) fn boottime_ns() -> Result<u64, String> {
     Ok(ns.min(u128::from(u64::MAX)) as u64)
 }
 
-/// Stop-responsive wait using `poll(NULL, 0, timeout)` anchored to `CLOCK_BOOTTIME` (`R8`).
+/// Stop-responsive wait using `poll` on the stop `eventfd` anchored to `CLOCK_BOOTTIME` (`R8`).
 pub(crate) fn sleep_stoppable_ms(ms: u32) -> Result<WaitOutcome, String> {
+    let stop_fd = ensure_stop_event_fd()?;
     let deadline_ns = boottime_ns()?.saturating_add(u64::from(ms).saturating_mul(1_000_000));
     loop {
         if STOP_REQUESTED.load(Ordering::SeqCst) {
@@ -134,8 +216,13 @@ pub(crate) fn sleep_stoppable_ms(ms: u32) -> Result<WaitOutcome, String> {
             return Ok(WaitOutcome::Wakeup);
         }
         let rem_ms = rem_ns.div_ceil(1_000_000).min(i32::MAX as u64) as c_int;
-        // SAFETY: `nfds == 0` requires no `PollFd` storage.
-        let rc = unsafe { poll(std::ptr::null_mut(), 0, rem_ms) };
+        let mut pfd = PollFd {
+            fd: stop_fd,
+            events: POLLIN,
+            revents: 0,
+        };
+        // SAFETY: `pfd` is a valid single `PollFd`.
+        let rc = unsafe { poll(&mut pfd, 1, rem_ms) };
         if STOP_REQUESTED.load(Ordering::SeqCst) {
             return Ok(WaitOutcome::StopRequested);
         }
@@ -143,6 +230,13 @@ pub(crate) fn sleep_stoppable_ms(ms: u32) -> Result<WaitOutcome, String> {
             let e = io::Error::last_os_error();
             if e.raw_os_error() != Some(EINTR) {
                 return Err(format!("sleep poll: {e}"));
+            }
+        } else if rc > 0 {
+            if (pfd.revents & (POLLHUP | POLLNVAL | POLLERR)) != 0 {
+                return Err(format!("stop eventfd poll error 0x{:x}", pfd.revents));
+            }
+            if (pfd.revents & POLLIN) != 0 {
+                drain_stop_event_fd(stop_fd);
             }
         }
     }
@@ -230,6 +324,19 @@ pub(crate) fn ioctl_noarg_retry_teardown(fd: c_int, req: u32) -> io::Result<()> 
 mod tests {
     use super::*;
     use std::sync::atomic::AtomicU32;
+    use std::time::{Duration, Instant};
+
+    extern "C" {
+        fn raise(sig: c_int) -> c_int;
+    }
+
+    struct StopStateGuard(c_int);
+    impl Drop for StopStateGuard {
+        fn drop(&mut self) {
+            STOP_REQUESTED.store(false, Ordering::SeqCst);
+            drain_stop_event_fd(self.0);
+        }
+    }
 
     #[test]
     fn test_eintr_plus_stop_aborts_ioctl_retry() {
@@ -243,5 +350,51 @@ mod tests {
         );
         assert_eq!(calls.load(Ordering::SeqCst), 1);
         assert_eq!(res.unwrap_err().raw_os_error(), Some(EINTR));
+    }
+
+    #[test]
+    fn test_sigterm_sets_flag_wakes_eventfd_preserves_errno_and_wakes_sleep() {
+        install_signal_handlers().expect("install_signal_handlers");
+        let stop_fd = ensure_stop_event_fd().expect("stop_fd");
+        let _guard = StopStateGuard(stop_fd);
+
+        // Real SIGTERM delivery to this thread must set STOP_REQUESTED, make stop_fd POLLIN,
+        // and leave thread-local errno untouched.
+        // SAFETY: `__errno_location` returns the calling thread's errno slot.
+        unsafe {
+            *__errno_location() = EBUSY;
+        }
+        assert_eq!(unsafe { raise(SIGTERM) }, 0);
+        let after_errno = unsafe { *__errno_location() };
+        assert_eq!(after_errno, EBUSY, "signal handler clobbered errno");
+        assert!(STOP_REQUESTED.load(Ordering::SeqCst));
+
+        let mut pfd = PollFd {
+            fd: stop_fd,
+            events: POLLIN,
+            revents: 0,
+        };
+        let rc = unsafe { poll(&mut pfd, 1, 0) };
+        assert_eq!(rc, 1);
+        assert_ne!(pfd.revents & POLLIN, 0);
+
+        // Reset and verify `sleep_stoppable_ms` wakes well under 50 ms when signaled mid-wait.
+        STOP_REQUESTED.store(false, Ordering::SeqCst);
+        drain_stop_event_fd(stop_fd);
+        let signaler = std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_millis(15));
+            let sent = Instant::now();
+            handle_stop_signal(SIGTERM);
+            sent
+        });
+        let outcome = sleep_stoppable_ms(5_000).expect("sleep_stoppable_ms");
+        let woke = Instant::now();
+        let sent = signaler.join().expect("signaler thread");
+        assert_eq!(outcome, WaitOutcome::StopRequested);
+        assert!(
+            woke.saturating_duration_since(sent) < Duration::from_millis(50),
+            "sleep_stoppable_ms took {:?} after stop signal",
+            woke.saturating_duration_since(sent)
+        );
     }
 }
