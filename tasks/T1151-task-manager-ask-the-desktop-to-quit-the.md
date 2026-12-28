@@ -5,8 +5,8 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-24
-updated: 2026-12-25T10:25Z
-blocked: T1148 asks how a Task Manager row should target multiple launches. T662 covers the common desktop behavior.
+updated: 2026-12-28T12:50Z
+blocked: T662: the common way in which the desktop asks an app to quit. T1148 is settled: D541 has both scopes.
 parent: T506
 ---
 
@@ -30,3 +30,7 @@ Example. Two copies are running. The person picks a target, then one copy exits 
 - 2026-12-24T09:45Z T1369 generated 64 and 36 MiB for two starts. One ended and a new 12 MiB start appeared before the next usage poll. Task Manager still had 100 MiB beside the new launch list until the following 76 MiB reading. A same-size replacement did not even cause a usage notification.
   - Capture the original start IDs with the choice. On a later press, recheck those exact launches, never substitute the new one or wait for a changed total. Scope in T1148 stays open.
 - 2026-12-25T10:25Z From the OS side, tried three times on the test PC with Chromium: an app is ended by stopping its unit or scope through the person's service manager, not with `flatpak kill`. After `flatpak kill` a helper process and its scope stay (about 25 MB, no window, not listed by `flatpak ps`), which would look like an app that still runs. An app can have more than one scope.
+- 2026-12-27T00:07Z blocked: T662: the common way in which the desktop asks an app to quit. T1148 is settled: D541 has both scopes.
+- 2026-12-27T22:52Z Wish of the apps' coordinator (from T2233): an app is still running when another version with another name is installed under the same id. Its row then takes the new name.
+  - To build with this task: each running copy says which installation it was started from and whether that is still the installed one, and keeps the name from the moment the desktop saw it start. A copy whose start nobody saw has the id alone.
+- 2026-12-28T12:50Z Kit confirmed to Apps that the read-only launch list can come before T662. T506 can use the original launch IDs, names, start times and available readings independently. Quit and Force Quit still depend on T662.

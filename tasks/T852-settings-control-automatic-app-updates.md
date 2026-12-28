@@ -5,7 +5,7 @@ status: in-progress
 owner: t643-preview-window
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T12:49Z
+updated: 2026-12-28T01:51Z
 blocked: The confirmed setting controller is on main at 911b4bab1. Waiting for T372 design review and installed checks. T1330 covers reading the setting separately.
 parent: T498
 ---
@@ -46,3 +46,4 @@ Use sample data to design the pending and unavailable states. Keep a missing rea
 - 2026-12-24T08:57Z blocked: The confirmed setting controller is on main at 911b4bab1. Waiting for T372 design review and installed checks. T1330 covers reading the setting separately.
 - 2026-12-24T09:43Z T1366 compared Settings and Store across closing and reopening during a save. Each deliberate press submitted one request. A save already admitted can complete after the page closes. A new Watch reads the result before a second choice. Keep the checking state on reopen.
 - 2026-12-24T12:49Z T1450 passed with the real service on a disposable arm64 guest. Settings sent one request to turn updates off. Store and a fresh Settings process agreed. A separate client restored the setting, and both readers and a new process saw the change. The owner’s settings were untouched. T372 and x86_64 remain.
+- 2026-12-28T01:51Z For the next design round, T2275 found that a shared engine update can leave an app at the same version. In the T372 description, say open apps use the update next time they start. No setting or automatic policy changed.

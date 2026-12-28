@@ -169,6 +169,9 @@ client's `x.y.Files` read exactly like our Files, and an id is at least true.
 
 ### 5.3 What would make it stronger (not in this step)
 
+**Built since (T2065).** The feed gives a sandboxed window's app id as its sandbox gave it, in place of
+the window's claim. What sections 5.1 and 5.2 say of a window's claim holds for programs in no sandbox.
+
 The compositor could know which Flatpak app a connection belongs to through
 `wp_security_context_v1`, set by Flatpak for every sandboxed app **(D)**. Our compositor does not
 offer it today **(R)** (`desktop/docs/proposals/other-toolkits-size.md`).
@@ -275,6 +278,11 @@ What was built otherwise than written above:
 - **Flatpak's folders are found with no variable.** The compositor starts the bar without
   `XDG_DATA_DIRS`, so the list the session has never reaches it. What starts an app has the same rule,
   from the same file (`crates/core/src/app_folders.rs`, T1284), so a listed app can be started.
+- **The order of the folders is ours, not the specification's (T2164):** the image's, then those of the
+  installed apps (`XDG_DATA_DIRS` and Flatpak's), then the person's own. Apps come from Software here, so
+  an id's entry is the one of its installation. An entry of the person's own folder is used where no other
+  folder has its id; it neither renames an installed app nor removes it. The same rule, from the same
+  file, gives the name, the icon, the list and the program that is started.
 - **`/usr/lib/rouge/apps` is not watched.** The image does not change while it runs.
 - **No crate is added for inotify.** The calls are `rustix`'s (Apache-2.0 WITH LLVM-exception, or
   Apache-2.0, or MIT), which zbus already brings and the artwork program already uses.

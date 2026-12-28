@@ -5,10 +5,9 @@ status: in-progress
 owner: t291-motion-round
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T22:25Z
-blocked: waiting for the owner's answer
-waiting: the owner
-preview: canvas kit/t338-compare: Desktop: the old title as the track changes (compare)
+updated: 2026-12-27T03:45Z
+blocked: The framework's own repair touches the renderer's layout; it is made after the renderer's move in January (T385).
+preview: canvas kit/t338-compare: Desktop: now playing as the track changes
 ---
 
 ## Goal
@@ -33,11 +32,24 @@ Open Preview shows both: today's above, the repaired one below. Next Track moves
 
 Lean: 1
 
+## Answer
+
+- 2026-12-26T10:14Z wrote: I gave more feedback.
+
 ## Thread
 
 - 2026-12-23T20:45Z agent, iteration 1: now playing in the black bar, today and repaired: the old title as the track changes
   - press Next Track, which goes on in both at once, and watch the old title as it fades. Today it first jumps 7 to 18 points to the side; repaired, it fades where it stands. The repaired one is a stand-in on today's renderer; at rest the two are the same
   - your turn: may the old title fade where it stands, or keep today's jump?
+- 2026-12-26T10:13Z owner: This is still not good. The width of the element should animate. Right now the other elements around it jump, which is not what we want.
+  - I thought we had fixed this already.
+- 2026-12-26T10:14Z agent, state: working on it: you had settled this for the bar with the overlays (22 December), and I showed you the older item, which never got it. The same entry gets the width that animates
+- 2026-12-26T10:15Z agent, iteration 2: the item's width now moves as the track changes
+  - You had settled this on 22 December, for the bar with the overlays. The older now playing screens never got it, and I built my comparison on one of those. That was my mistake.
+  - press Next Track: the artwork, the artist and the bars move to their new places while the title and the artist cross-fade. I read every frame of four changes: nothing jumps, each part takes about 0.3 to 0.45 seconds
+  - your turn: is this right? If so, it becomes the only way the item changes, on every now playing screen
+- 2026-12-27T01:54Z owner: Yes that looks right.
+- 2026-12-27T01:54Z agent, state: thank you: it goes onto every now playing screen, with a check that holds it
 
 ## Done when
 
@@ -86,3 +98,34 @@ Lean: 1
 - 2026-12-23T22:25Z The repair is green on both architectures: run 51440140755, head 824601369, every arm64 and x86_64 job. macOS ran in it too and is green. leaving-place is 10 of 10 on each.
   - The lock screen without its fixed width: 30 off-screen pictures of its 15 entries, the same byte for byte as with it, on today's renderer. So nothing changes at rest; the fade is what the renderer's patch holds.
   - It is ready but for two things: the owner's answer on the old title, and the pin that has the patch.
+- 2026-12-26T10:14Z answered: I gave more feedback.
+- 2026-12-26T10:14Z The owner in the thread, 2026-12-26T10:13Z:
+  - "This is still not good. The width of the element should animate. Right now the other elements around it jump, which is not what we want."
+  - "I thought we had fixed this already."
+  - So the item's width moves to the new title's width, and what stands beside it in the bar moves with it. The question I asked is not answered with a yes: nothing lands. I look first at whether main animates this width somewhere already.
+- 2026-12-26T10:15Z preview: canvas kit/t338-compare: Desktop: now playing as the track changes
+- 2026-12-26T10:15Z Iteration 2 is posted (kit/t338-compare, 49aecc568, for the owner's look; it is not to land as it is).
+  - What was wrong: the owner settled this change of width in T194 on 2026-12-22, and only the bar with the overlays has it (NowPlayingTextChangeContext, `separate`). The older now playing entries still take a new width at once, and my comparison was built on one of them.
+  - The entry now draws the plain item with the settled change. The stand-in and the item of before are gone from it.
+  - Every frame of four track changes read off-screen, on the module main made: the item, the title, the artist and the bars move over 250 to 445 ms. The largest step between two frames is 6.0 points of a 38.1 point change; before, the whole change came in one frame.
+  - If the owner says yes: this becomes the only way the item changes on every now playing screen, with a check of it. The framework's repair (kit/t338-leaving-place) is a matter of its own and waits; no now playing screen would then show what it changes.
+- 2026-12-27T01:54Z The owner in the thread, 2026-12-27T01:54Z, on iteration 2 (the item's width moves as the track changes): "Yes that looks right."
+  - So the settled change becomes the only way the now playing item changes, on every now playing screen: NowPlayingTextChangeContext goes, and with it the change that took the new width at once.
+  - Then a check that the item's width and what stands beside it move, read frame by frame.
+  - The framework's repair (kit/t338-leaving-place) stays a matter of its own.
+- 2026-12-27T01:57Z The settled change is now the only one, on kit/t338-now-playing-width (8db12dcc2, from main): the switch and the way that took a new width at once are gone from the title and the item. Types are clean.
+  - A new check reads the plain item frame by frame as the track changes: its width, its start, the artist and the level each have to move over several frames.
+  - A job runs it, with the neighboring checks, on this branch and on main's code, where it has to be red. It also looks at the notch's title as a second track comes while it shows, and compares the desktop's still pictures with main's.
+  - The shell's real menu bar draws no title yet, so nothing shipped changes.
+- 2026-12-27T01:59Z The framework's own repair, for an element that leaves while its parent lays out again, rests on the branch kit/t338-leaving-place (824601369): the coordinator's word, 2026-12-27. With the item's width moving, no screen of ours shows the fault, and the renderer moves to its upstream's newest version in January.
+- 2026-12-27T02:06Z The check is green on the branch and red on main's code (job gh-52041150278, arm64, software painter).
+  - On the branch, three rounds of three: the item's width, its start, the artist and the level each go at most 12 % of their way in a frame, with 13 frames under way.
+  - On main's code: the item's width, its start and the level take the whole way in one frame.
+  - The checks of the bar's middle and of settled pictures are green. None of the desktop's 164 still pictures differs from main's.
+  - Open: the notch's title when a second track comes while it shows. My look at it did not start (a wrong path); a second job does it alone.
+- 2026-12-27T02:08Z The notch needs nothing more (job gh-52042144731): as a second track comes while its title shows, the pill, the artwork and the level move over 7 frames or more, as on main, and the artist now does too. I read places there, not whether a text is cut at the pill's edge for a moment.
+  - How fast that pill grows is the owner's open question in T614 and is not touched.
+  - Ready to land: 8db12dcc2 on kit/t338-now-playing-width.
+- 2026-12-27T02:08Z blocked: Ready to land; waits for the coordinator's build
+- 2026-12-27T03:45Z The now playing item's width is on main in 07ddb7870 (the thirty-sixth). What is left is the framework's own repair for a leaving element, kept on kit/t338-leaving-place, and with it the lock screen's workaround.
+- 2026-12-27T03:45Z blocked: The framework's own repair touches the renderer's layout; it is made after the renderer's move in January (T385).

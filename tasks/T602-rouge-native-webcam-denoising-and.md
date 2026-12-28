@@ -5,9 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-24T06:51Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-26T14:24Z
 ---
 
 ## Goal
@@ -24,9 +22,13 @@ T602 (webcam temporal denoising pipeline) has an evidence gate before we build o
 2. Hold until I am next to the laptop
 3. Skip temporal denoising for now (rely on apple-isp tuning files alone)
 
+## Answer
+
+- 2026-12-26T11:21Z option 1: Yes, run the figures-only noise and watt measurement now (no frames saved); Feel free to save frames. Nothing critical visible right now. Just don't publish to the repo. But feel free to use [the laptop's] webcam as much as you need.
+
 ## Done when
 
-- [ ] Built-in camera capture verified on bare-metal M1 with dcp-indicator privacy light active
+- [x] Built-in camera capture verified on bare-metal M1 with dcp-indicator privacy light active
 - [ ] Rouge-native PipeWire temporal denoise and V4L2 M2M Center Stage crop/scale pipeline packaged and green in variant=apple CI
 - [ ] End-to-end webcam capture and Center Stage verified live on bare-metal M1
 
@@ -65,3 +67,9 @@ T602 (webcam temporal denoising pipeline) has an evidence gate before we build o
   - Next on real M1 boot: verify both rouge-apple-fwextract and rouge-apple-fwextract-isp unit journals succeed and Wi-Fi comes up cleanly.
   - Camera filter pipeline itself stays queued behind T600 and T601; no camera capture without the owner's word.
 - 2026-12-24T06:51Z asked: T602 (webcam temporal denoising pipeline) has an evidence gate before we build os/services/camera-filter: measure raw apple-isp temporal noise (with vs without tuning file, and with a prototype CPU temporal filter) plus macsmc_hwmon watt cost during ~10 s of 720p30 streaming. No photo or frame is saved to disk or moved off the laptop — only numeric noise/watt figures are printed — though the camera privacy LED will turn on briefly during the test. May we run this figures-only measurement on the M1 now, or hold it until you are next to the laptop? (1: Yes, run the figures-only noise and watt measurement now (no frames saved); 2: Hold until I am next to the laptop; 3: Skip temporal denoising for now (rely on apple-isp tuning files alone))
+- 2026-12-26T11:21Z answered: option 1 (Yes, run the figures-only noise and watt measurement now (no frames saved)); Feel free to save frames. Nothing critical visible right now. Just don't publish to the repo. But feel free to use [the laptop's] webcam as much as you need.
+- 2026-12-26T11:26Z Owner authorized Gate 1 webcam measurement (option 1) and untracked local frame capture; prepared bare-metal M1 temporal noise, CPU filter, and power-cost measurement harness under untracked build/t602/ queued for the next M1 boot.
+- 2026-12-26T12:19Z Completed Gate 1 bare-metal M1 webcam temporal noise and power comparison (untuned vs tuned vs prototype CPU temporal filter; figures shared by message with os-coordinator, comparison frames kept untracked):
+  - The extracted ISP tuning file (rouge-apple-fwextract-isp.service, already on main) eliminates the great majority of temporal luma and chroma noise at zero power cost.
+  - Decision with os-coordinator: rely on ISP tuning files for now and hold any extra CPU temporal filter behind T1565 (possible later: a second filter, only if the owner finds the picture noisy).
+- 2026-12-26T14:24Z checked: Built-in camera capture verified on bare-metal M1 with dcp-indicator privacy light active

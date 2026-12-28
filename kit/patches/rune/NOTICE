@@ -1,0 +1,14 @@
+The patches in this folder change Rune (https://github.com/anomalyco/rune), the renderer under the
+framework. Rune is under the MIT License, "Copyright (c) 2026 Anomaly", and so are our changes to it.
+Its text is the file LICENSE at the root of Rune's sources, and of our fork of them
+(https://github.com/rougeos/rune), where the patches are carried as commits.
+
+Two of them change another project's library and are under that library's license:
+
+  finger-scroll-points.patch, its part under vendor/winit
+      winit (https://github.com/rust-windowing/winit): Apache License 2.0
+  proposed/wgpu-hal-vulkan-no-robust-buffer-access.patch
+      wgpu-hal (https://github.com/gfx-rs/wgpu): MIT or Apache License 2.0, at your option
+
+What each patch changes, and why, is in README.md. The patches under proposed/ are not carried by
+the fork.

@@ -1,12 +1,11 @@
 ---
 id: T1448
 title: Store needs to know when the running build changes
-status: queued
+status: done
 owner: t1448-open-builds
 area: os
 created: 2026-12-24
-updated: 2026-12-25T09:35Z
-blocked: Finished and tested on the shared branch. It lands after the second outside reading, which waits for the owner's answer in T1487.
+updated: 2026-12-26T17:36Z
 parent: T1445
 ---
 
@@ -16,8 +15,8 @@ In T1443 an installed update left version one open on version two. After normal 
 
 ## Done when
 
-- [ ] Provide or identify an account-scoped change indication for current running builds once a new List can see the change. Preserve completed job history. Include the same number of processes after a replacement, where the commit changed.
-- [ ] Show the smallest supported consumer example for Kit and Store. Check a normal exit, immediate relaunch and interrupted reading without assuming a failed request means the app stopped.
+- [x] Provide or identify an account-scoped change indication for current running builds once a new List can see the change. Preserve completed job history. Include the same number of processes after a replacement, where the commit changed.
+- [x] Show the smallest supported consumer example for Kit and Store. Check a normal exit, immediate relaunch and interrupted reading without assuming a failed request means the app stopped.
 
 ## Log
 
@@ -41,3 +40,17 @@ In T1443 an installed update left version one open on version two. After normal 
 - 2026-12-25T08:18Z Four test gaps from the outside reading closed and committed, not pushed. Two shown to fail on broken code. Unit tests, clippy and Kit's test file pass; the image case has not run with the change.
 - 2026-12-25T08:19Z The four stricter tests are made and read by the OS coordinator (local, on the branch). The image's test now also asks that an app's end is told within 3.5 s; that figure is measured with the joint branch's next run.
 - 2026-12-25T09:35Z blocked: Finished and tested on the shared branch. It lands after the second outside reading, which waits for the owner's answer in T1487.
+- 2026-12-26T12:39Z Review points repaired in code and text; 92 unit tests, clippy and the service check pass. Waiting about 25 minutes in the shared build lock, behind other builds, for the last measurement of what one look costs.
+- 2026-12-26T12:53Z Review points repaired, both readings, in one local commit on the work branch base/j1-apps: 92 unit tests, 21 Kit service tests, clippy and the service check pass. Not run: the image test and the Kit and desktop workflows.
+- 2026-12-26T12:58Z The repairs after both readings are read and accepted, and merged into base/joint-1 (local). The service reads Flatpak's notes of each start itself, with limits, and what it cannot tell it says as not known. Kit has the changed words.
+  - What is left: the full run of base/joint-1, and the landing.
+- 2026-12-26T15:01Z The joint branch is in its last full run before the merge (51965011710), with every repair of the readings in it.
+- 2026-12-26T15:28Z OS coordinator: the joint branch's images did not build. One check in the start-up pieces' element used a program that the build's sandbox does not have, and two tests of the apps service needed a session folder there. Both are repaired and pushed (c83cb85af); the full run has started again.
+- 2026-12-26T17:36Z checked: Provide or identify an account-scoped change indication for current running builds once a new List can see the change. Preserve completed job history. Include the same number of processes after a replacement, where the commit changed.
+- 2026-12-26T17:36Z checked: Show the smallest supported consumer example for Kit and Store. Check a normal exit, immediate relaunch and interrupted reading without assuming a failed request means the app stopped.
+- 2026-12-26T17:36Z unblocked
+- 2026-12-26T17:36Z done
+
+## Result
+
+On main. The apps service says for each app which build is running, and gives a new mark when that changes. The Store takes it with its next desktop build (T1652).

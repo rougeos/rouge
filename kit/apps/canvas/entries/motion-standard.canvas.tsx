@@ -181,7 +181,7 @@ const CellTitle = tiwi.text`
 const CellWhat = tiwi.text`
   w-[300px]
   text-xs
-  text-tertiary
+  text-secondary
   whitespace-normal
 `;
 
@@ -210,7 +210,7 @@ const LegendText = tiwi.text`
 
 const NoticeText = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
 `;
 
 const Desk = tiwi.view`

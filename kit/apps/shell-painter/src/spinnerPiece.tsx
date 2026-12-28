@@ -16,6 +16,7 @@ interface SpinnerPieceProps {
   readonly side: number;
   readonly phases: number;
   readonly columns: number;
+  readonly isOverWindow: boolean;
 }
 
 //
@@ -36,7 +37,7 @@ const Line = tiwi(Row)`
 //
 
 export const SpinnerPiece: FC<SpinnerPieceProps> = props => {
-  const { side, phases, columns } = props;
+  const { side, phases, columns, isOverWindow } = props;
   const cell = side / columns;
   const rows = Math.ceil(phases / columns);
 
@@ -45,7 +46,7 @@ export const SpinnerPiece: FC<SpinnerPieceProps> = props => {
       {Array.from({ length: rows }, (_, row) => (
         <Line key={row} style={{ h: cell }} role="none">
           {Array.from({ length: Math.min(columns, phases - row * columns) }, (_, col) => (
-            <SpinnerPhase key={col} side={cell} phase={row * columns + col} phases={phases} />
+            <SpinnerPhase key={col} side={cell} phase={row * columns + col} phases={phases} isOverWindow={isOverWindow} />
           ))}
         </Line>
       ))}

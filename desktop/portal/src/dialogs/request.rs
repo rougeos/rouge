@@ -25,7 +25,8 @@ type Menu = (String, String, Vec<(String, String)>, String);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
-    Open,
+    OpenFiles,
+    OpenFolders,
     Save,
 }
 
@@ -67,13 +68,10 @@ impl Request {
         let body = call.body();
         let (handle, app, parent, title, options): (OwnedObjectPath, String, String, String, Options) =
             body.deserialize().map_err(|_| "it is not as the interface has it, or too long")?;
-        if options.directory == Some(true) {
-            // Until the owner has said what an app may do with a folder (docs/file-dialogs.md, 11).
-            return Err("folders are not given to apps yet");
-        }
+        let kind = if kind == Kind::OpenFiles && options.directory == Some(true) { Kind::OpenFolders } else { kind };
         let (filters, filter) = chosen_filters(options.filters.unwrap_or_default(), options.current_filter)?;
         let app = if is_name(app.as_bytes()) { app } else { String::new() };
-        let allows_several = kind == Kind::Open && options.multiple == Some(true);
+        let allows_several = kind != Kind::Save && options.multiple == Some(true);
 
         let mut details: HashMap<&'static str, Value<'static>> = HashMap::new();
         details.insert("app", app.clone().into());
@@ -97,8 +95,8 @@ impl Request {
             details.insert("filter", filter.into());
         }
         match kind {
-            Kind::Open => {
-                details.insert("picks", "files".into());
+            Kind::OpenFiles | Kind::OpenFolders => {
+                details.insert("picks", if kind == Kind::OpenFolders { "folders" } else { "files" }.into());
                 details.insert("several", allows_several.into());
             }
             Kind::Save => {
@@ -114,10 +112,16 @@ impl Request {
         Ok(Self { kind, handle: handle.to_string(), app, allows_several, filters, menus, details })
     }
 
+    /// The dialog is to offer the choice between saving and reading only. It begins with saving, for no
+    /// app can ask for the other.
+    pub fn offer_access(&mut self) {
+        self.details.insert("access", "save".into());
+    }
+
     /// The kind and the details, as Files is asked.
     pub fn for_files(&self) -> (&'static str, &HashMap<&'static str, Value<'static>>) {
         let kind = match self.kind {
-            Kind::Open => "open",
+            Kind::OpenFiles | Kind::OpenFolders => "open",
             Kind::Save => "save",
         };
         (kind, &self.details)
@@ -127,7 +131,7 @@ impl Request {
     pub fn results(&self, uris: Vec<String>, is_writable: bool, filter: Option<u32>) -> HashMap<&'static str, Value<'static>> {
         let mut results: HashMap<&'static str, Value<'static>> = HashMap::new();
         results.insert("uris", uris.into());
-        if self.kind == Kind::Open {
+        if self.kind != Kind::Save {
             // Left out, it would mean yes to the front end.
             results.insert("writable", is_writable.into());
         }
@@ -231,7 +235,7 @@ pub mod tests {
 
     #[test]
     fn a_plain_request() {
-        let request = Request::read(Kind::Open, &call(HashMap::new())).expect("a request");
+        let request = Request::read(Kind::OpenFiles, &call(HashMap::new())).expect("a request");
         assert_eq!((request.app.as_str(), request.allows_several), ("org.example.App", false));
         assert_eq!(text(&request, "title").as_deref(), Some("Attach"));
         assert_eq!(text(&request, "parent").as_deref(), Some("wayland:abc"));
@@ -243,9 +247,26 @@ pub mod tests {
     }
 
     #[test]
+    fn a_folder_is_asked_for_as_one() {
+        let options = || HashMap::from([("directory", Value::from(true)), ("multiple", Value::from(true))]);
+        let request = Request::read(Kind::OpenFiles, &call(options())).expect("a request");
+        assert_eq!((request.kind, request.for_files().0, text(&request, "picks").as_deref()), (Kind::OpenFolders, "open", Some("folders")));
+        assert!(request.allows_several && request.results(Vec::new(), true, None).contains_key("writable"));
+        assert_eq!(Request::read(Kind::Save, &call(options())).expect("a request").kind, Kind::Save, "a save knows no such word");
+    }
+
+    #[test]
+    fn a_choice_of_rights_begins_with_saving() {
+        let mut request = Request::read(Kind::OpenFiles, &call(HashMap::new())).expect("a request");
+        assert!(!request.details.contains_key("access"));
+        request.offer_access();
+        assert_eq!(text(&request, "access").as_deref(), Some("save"));
+    }
+
+    #[test]
     fn who_asks_is_one_name() {
         for wrong in ["", ".", "..", "a/b", "../a", &"a".repeat(256)] {
-            let request = Request::read(Kind::Open, &with((wrong, "x11:12", "", HashMap::new()))).expect("a request");
+            let request = Request::read(Kind::OpenFiles, &with((wrong, "x11:12", "", HashMap::new()))).expect("a request");
             assert_eq!(request.app, "", "{wrong}");
             assert!(!request.details.contains_key("parent") && !request.details.contains_key("title"));
         }
@@ -302,7 +323,7 @@ pub mod tests {
         let long = format!("Pictures\n{}", "p".repeat(300));
         let (all, pictures) = (filter("All", &[(0, "*")]), filter(&long, &[(1, "image/*"), (0, "*.png")]));
         let options = HashMap::from([("filters", Value::from(vec![all.clone(), pictures.clone()])), ("current_filter", Value::from(pictures.clone()))]);
-        let request = Request::read(Kind::Open, &call(options)).expect("a request");
+        let request = Request::read(Kind::OpenFiles, &call(options)).expect("a request");
         assert_eq!(request.details.get("filter"), Some(&Value::from(1_u32)));
         let shown = request.details.get("filters").expect("filters").to_string();
         assert!(shown.contains("Pictures ppp") && !shown.contains(&"p".repeat(257)), "{shown}");
@@ -315,24 +336,23 @@ pub mod tests {
     #[test]
     fn one_filter_alone_is_always_applied() {
         let only = filter("Text", &[(0, "*.txt")]);
-        let request = Request::read(Kind::Open, &call(HashMap::from([("current_filter", Value::from(only.clone()))]))).expect("a request");
+        let request = Request::read(Kind::OpenFiles, &call(HashMap::from([("current_filter", Value::from(only.clone()))]))).expect("a request");
         assert_eq!((request.filters.as_slice(), request.details.get("filter")), ([only.clone()].as_slice(), Some(&Value::from(0_u32))));
         // One that is not in the app's own list says nothing.
         let options = HashMap::from([("filters", Value::from(vec![filter("All", &[(0, "*")])])), ("current_filter", Value::from(only))]);
-        let request = Request::read(Kind::Open, &call(options)).expect("a request");
+        let request = Request::read(Kind::OpenFiles, &call(options)).expect("a request");
         assert!(!request.details.contains_key("filter") && request.filters.len() == 1);
     }
 
     #[test]
     fn a_request_past_the_limits_is_refused() {
-        let refused = |filters: Vec<Filter>| Request::read(Kind::Open, &call(HashMap::from([("filters", Value::from(filters))]))).is_err();
+        let refused = |filters: Vec<Filter>| Request::read(Kind::OpenFiles, &call(HashMap::from([("filters", Value::from(filters))]))).is_err();
         let kinds = |count: usize| filter("a", &vec![(0, "*.a"); count]);
         assert!(!refused(vec![kinds(1); 256]) && refused(vec![kinds(1); 257]));
         assert!(!refused(vec![kinds(1024); 2]) && refused(vec![kinds(1024), kinds(1025)]));
         assert!(!refused(vec![filter("a", &[(0, &"a".repeat(255))])]) && refused(vec![filter("a", &[(0, &"a".repeat(256))])]));
         assert!(refused(vec![filter("a", &[(2, "a")])]));
-        assert!(Request::read(Kind::Open, &call(HashMap::from([("directory", Value::from(true))]))).is_err());
-        assert!(Request::read(Kind::Open, &call(HashMap::from([("multiple", Value::from("yes"))]))).is_err());
+        assert!(Request::read(Kind::OpenFiles, &call(HashMap::from([("multiple", Value::from("yes"))]))).is_err());
     }
 
     #[test]
@@ -347,7 +367,7 @@ pub mod tests {
     fn a_save_never_says_writable() {
         let save = Request::read(Kind::Save, &call(HashMap::new())).expect("a request");
         assert!(!save.results(Vec::new(), true, None).contains_key("writable"));
-        let open = Request::read(Kind::Open, &call(HashMap::new())).expect("a request");
+        let open = Request::read(Kind::OpenFiles, &call(HashMap::new())).expect("a request");
         assert_eq!(open.results(Vec::new(), false, None).get("writable"), Some(&Value::from(false)));
     }
 }

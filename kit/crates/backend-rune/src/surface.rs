@@ -10,8 +10,12 @@
 //!   finished reading it; a producer that recycles buffers by that count (Chromium's frame pools
 //!   do) leaves it alone meanwhile. `KIT_SURFACE_COPY=1` copies each frame into a buffer of the
 //!   renderer's own instead (one GPU blit), for producers that don't.
-//! - Linux: the renderer imports the dmabuf on its Vulkan device and copies it into a pool of
-//!   its own (Rune's contract for dmabufs).
+//! - Linux: the renderer imports the dmabuf on its Vulkan device. A frame of one plane in a
+//!   format and modifier it can sample is drawn straight from the producer's buffer, with no
+//!   copy, and it holds the buffer until the next frame replaces it; others are copied into a
+//!   pool of its own when first drawn. Either way the buffer is read after `present` has
+//!   returned: until the frame's `Lent` is dropped. A producer that lends it for the call only (the
+//!   Embedded Framework) may write into it while we still read (docs/proposals/web-view-frames.md).
 //! - Anywhere: pixels in memory are uploaded.
 //!
 //! Resizing: the element draws the frame at one texel per device pixel from its top-left
@@ -26,10 +30,11 @@
 //! layout, once, as the box is then (T688).
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, Once, OnceLock};
 
 use kit_core::NodeId;
-use kit_core::surface::{self as ks, Alpha, Frame, FrameHandle, Input, Layer, SurfaceClient, SurfaceHost, SurfaceSize};
+use kit_core::surface::{self as ks, Alpha, Frame, FrameHandle, Input, Layer, Lent, SurfaceClient, SurfaceHold, SurfaceHost, SurfaceSize};
 use rune::native_surface::{ByteFrame, ColorInfo, Format};
 use rune::{Align, El, NativeSurface, SurfaceFit, Tx, el};
 
@@ -43,6 +48,9 @@ struct State {
     cursor: ks::Cursor,
     caret: Option<[f32; 4]>,
     size: Option<SurfaceSize>,
+    /// The last run of presses began with the one that brought the window forward, which the producer
+    /// never had: its counts are one less.
+    is_after_activation: bool,
     frames: u64,
     /// When each recent frame was presented to us, by frame id (for [`FrameStats`]).
     arrived: std::collections::VecDeque<(u64, std::time::Instant)>,
@@ -56,16 +64,53 @@ pub struct FrameStats {
     pub presented: u64,
     /// Milliseconds, one entry per frame drawn (the most recent 4096).
     pub to_submit_ms: Vec<f64>,
+    /// Until the window began the drawing that shows it, and how long that drawing waited for a
+    /// buffer of the screen's (Linux; the renderer tells of its stages only where it is asked to).
+    pub to_draw_ms: Vec<f64>,
+    pub buffer_wait_ms: Vec<f64>,
     pub to_complete_ms: Vec<f64>,
     /// Time spent inside `present` (the copy, when copying), milliseconds.
     pub present_ms: Vec<f64>,
+}
+
+/// The drawing that runs now, or the last one: when it began, and its wait for a buffer.
+static DRAWING: Mutex<Option<Drawing>> = Mutex::new(None);
+
+#[derive(Clone, Copy)]
+struct Drawing {
+    began: std::time::Instant,
+    waits_since: Option<std::time::Instant>,
+    waited: std::time::Duration,
+}
+
+/// A window's drawing goes from one stage to the next (platform.rs), before the surfaces hear of its submit.
+pub(crate) fn frame_stage(e: &rune::FrameStageEvent) {
+    use rune::{FrameStage, StageBoundary};
+    if !matches!(e.stage(), FrameStage::Redraw | FrameStage::Acquire) {
+        return;
+    }
+    let mut drawing = DRAWING.lock().unwrap();
+    match (e.stage(), e.boundary(), &mut *drawing) {
+        (FrameStage::Redraw, StageBoundary::Begin, d) => *d = Some(Drawing { began: e.at(), waits_since: None, waited: Default::default() }),
+        (FrameStage::Acquire, StageBoundary::Begin, Some(d)) => d.waits_since = Some(e.at()),
+        (FrameStage::Acquire, _, Some(d)) => d.waited += d.waits_since.take().map_or(Default::default(), |t| e.at() - t),
+        _ => {}
+    }
 }
 
 pub struct RuneSurface {
     name: String,
     main: NativeSurface,
     popup: NativeSurface,
+    /// Whose the surface is: the number of the hold that may put something on it, 0 for nobody. Held while it
+    /// does, so that nothing comes after it has ended.
+    ///
+    /// The order of the locks: this one, then the producer's own (a frame's [`Lent`] goes back to it), then
+    /// `state`. So a client is told of a size or an input with none of ours held, as it may call its hold.
+    holder: Mutex<u64>,
     state: Mutex<State>,
+    /// Whether a rebuild waits for the drawing thread.
+    is_rebuilding: Arc<AtomicBool>,
 }
 
 fn registry() -> &'static Mutex<HashMap<String, Arc<RuneSurface>>> {
@@ -81,10 +126,26 @@ pub fn get(name: &str) -> Arc<RuneSurface> {
         .unwrap()
         .entry(name.to_string())
         .or_insert_with(|| {
-            let s = RuneSurface { name: name.to_string(), main: NativeSurface::new(), popup: NativeSurface::new(), state: Mutex::default() };
+            let s = RuneSurface {
+                name: name.to_string(),
+                main: NativeSurface::new(),
+                popup: NativeSurface::new(),
+                holder: Mutex::default(),
+                state: Mutex::default(),
+                is_rebuilding: Arc::default(),
+            };
             // A browser engine's output, like any compositor's, is premultiplied.
             s.main.set_premultiplied(true);
             s.popup.set_premultiplied(true);
+            // The renderer paints a surface again for a new frame only when the surface wakes it:
+            // without this a frame stayed unseen until something else drew the window.
+            for surface in [&s.main, &s.popup] {
+                surface.set_waker(Arc::new(|| {
+                    if let Some(h) = HANDLE.get() {
+                        h.app.wake()
+                    }
+                }));
+            }
             let s = Arc::new(s);
             let weak = Arc::downgrade(&s);
             s.main.set_observer(Arc::new(move |t: rune::native_surface::FrameTiming| {
@@ -96,6 +157,10 @@ pub fn get(name: &str) -> Arc<RuneSurface> {
                     None => {
                         st.arrived.retain(|(id, _)| *id >= t.frame_id);
                         push_capped(&mut st.stats.to_submit_ms, ms(t.submitted_at));
+                        if let Some(d) = *DRAWING.lock().unwrap() {
+                            push_capped(&mut st.stats.to_draw_ms, ms(d.began));
+                            push_capped(&mut st.stats.buffer_wait_ms, d.waited.as_secs_f64() * 1000.0);
+                        }
                     }
                     Some(c) => {
                         st.arrived.retain(|(id, _)| *id > t.frame_id);
@@ -112,6 +177,10 @@ pub fn get(name: &str) -> Arc<RuneSurface> {
 /// on it): the producer reused a buffer we had not released, so zero-copy could tear.
 pub static REUSED_IN_USE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
+/// Dmabufs met for the first time, each of which the renderer imports: on a producer with a steady
+/// pool this stops growing once the pool has gone round (Linux).
+pub static DMABUF_IMPORTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 pub fn remove(name: &str) {
     registry().lock().unwrap().remove(name);
 }
@@ -127,7 +196,15 @@ impl RuneSurface {
     /// Re-runs the view it is in: its popup, cursor or caret changed, which are element properties.
     fn rebuild(&self) {
         REVISION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        self.update(|_h: &mut Host, _tx: &mut Tx| true);
+        // One at a time.
+        if HANDLE.get().is_none() || self.is_rebuilding.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let waits = Waits(self.is_rebuilding.clone());
+        self.update(move |_h: &mut Host, _tx: &mut Tx| {
+            drop(waits);
+            true
+        });
     }
 
     /// `f` runs in the state that draws the element that shows it.
@@ -160,6 +237,10 @@ impl RuneSurface {
     }
 
     fn laid_out(&self, w: f32, h: f32, scale: f32) {
+        // One that is no number is never the same as the last, and nothing can be placed in it.
+        if ![w, h, scale].iter().all(|v| v.is_finite()) {
+            return;
+        }
         let size = SurfaceSize { width: w, height: h, scale };
         let client = {
             let mut st = self.state.lock().unwrap();
@@ -183,88 +264,210 @@ impl RuneSurface {
 }
 
 impl SurfaceHost for RuneSurface {
-    fn present(&self, layer: Layer, frame: Frame<'_>) {
-        let target = match layer {
-            Layer::Main => &self.main,
-            Layer::Popup => &self.popup,
+    fn attach(self: Arc<Self>, client: Arc<dyn SurfaceClient>) -> Arc<dyn SurfaceHold> {
+        static HOLDS: AtomicU64 = AtomicU64::new(1);
+        let number = HOLDS.fetch_add(1, Ordering::Relaxed);
+        self.pass_to(self.holder.lock().unwrap(), number, Some(client));
+        Arc::new(Hold::new(self, number))
+    }
+
+    fn size(&self) -> Option<SurfaceSize> {
+        self.state.lock().unwrap().size
+    }
+
+    fn leave(&self, client: &dyn SurfaceClient) {
+        let holder = self.holder.lock().unwrap();
+        // The client changes with the holder only.
+        if self.client().is_some_and(|c| std::ptr::addr_eq(Arc::as_ptr(&c), client)) {
+            self.pass_to(holder, 0, None);
+        }
+    }
+}
+
+impl RuneSurface {
+    /// The surface changes hands, and nothing but the last picture stays.
+    fn pass_to(&self, mut holder: MutexGuard<'_, u64>, number: u64, client: Option<Arc<dyn SurfaceClient>>) {
+        *holder = number;
+        self.popup.clear();
+        let before = {
+            let mut st = self.state.lock().unwrap();
+            (st.popup, st.cursor, st.caret) = Default::default();
+            std::mem::replace(&mut st.client, client)
         };
-        target.set_premultiplied(frame.alpha == Alpha::Premultiplied);
+        drop(holder);
+        // With nothing held: the client may own anything.
+        drop(before);
+        self.rebuild();
+    }
+}
+
+/// A producer's hold on a surface, for as long as the surface says that it is this one's.
+struct Hold {
+    surface: Arc<RuneSurface>,
+    number: u64,
+    /// Used up when one of its pictures could not be shown: a producer may go on with such ones, and a line for
+    /// each would be written while the window draws.
+    complaint: Arc<Once>,
+    /// The producer's buffers already known, one list a layer. They go with the hold: whoever ends it does not
+    /// wait for one that the graphics card is taking in, and that one goes too.
+    #[cfg(target_os = "linux")]
+    imports: [Mutex<linux::Imports>; 2],
+}
+
+impl Hold {
+    fn new(surface: Arc<RuneSurface>, number: u64) -> Hold {
+        Hold {
+            surface,
+            number,
+            complaint: Arc::new(Once::new()),
+            #[cfg(target_os = "linux")]
+            imports: Default::default(),
+        }
+    }
+
+    /// Runs `f` while nobody can end this hold. `None` when it has ended.
+    fn has<R>(&self, f: impl FnOnce(&RuneSurface) -> R) -> Option<R> {
+        let holder = self.surface.holder.lock().unwrap();
+        (*holder == self.number).then(|| f(&self.surface))
+    }
+
+    /// `f` changes what the surface shows, and says whether it did.
+    fn change(&self, f: impl FnOnce(&mut State) -> bool) {
+        if self.has(|s| f(&mut s.state.lock().unwrap())) == Some(true) {
+            self.surface.rebuild()
+        }
+    }
+}
+
+impl SurfaceHold for Hold {
+    fn present(&self, layer: Layer, frame: Frame<'_>, lent: Option<Lent>) {
+        // One that comes too late is dropped with what it was lent with, here and below.
+        if self.has(|_| ()).is_none() {
+            return;
+        }
         let t0 = std::time::Instant::now();
+        // The graphics card may take its time with one that it does not know yet, and nobody waits for that.
+        let ready = match frame.handle {
+            #[cfg(target_os = "macos")]
+            FrameHandle::IoSurface(ptr) => macos::ready(ptr, lent),
+            FrameHandle::Bgra { data, stride } => ready_bytes(data, stride, frame.width, frame.height),
+            #[cfg(target_os = "linux")]
+            FrameHandle::Dmabuf { fourcc, modifier, planes } => {
+                let mut imports = self.imports[(layer == Layer::Popup) as usize].lock().unwrap();
+                linux::ready(&mut imports, fourcc, modifier, planes, [frame.width, frame.height], lent, self.complaint.clone())
+            }
+            #[allow(unreachable_patterns)]
+            _ => Err("this platform cannot show that kind of frame".to_string()),
+        };
+        let Some(shown) = ready.map_or_else(|e| Some(Err(e)), |ready| self.has(|s| s.show(layer, ready, frame.alpha, t0))) else { return };
+        if let Err(e) = shown {
+            complain(&self.complaint, &e);
+        }
+        let ms = t0.elapsed().as_secs_f64() * 1000.0;
+        push_capped(&mut self.surface.state.lock().unwrap().stats.present_ms, ms);
+    }
+
+    fn popup(&self, rect: Option<[f32; 4]>) {
+        self.change(|st| std::mem::replace(&mut st.popup, rect) != rect);
+        if rect.is_none() {
+            self.has(|s| s.popup.clear());
+        }
+    }
+
+    fn cursor(&self, cursor: ks::Cursor) {
+        self.change(|st| std::mem::replace(&mut st.cursor, cursor) != cursor);
+    }
+
+    fn focus_next(&self, forward: bool) {
+        if self.has(|_| ()).is_none() {
+            return;
+        }
+        let (surface, number) = (self.surface.clone(), self.number);
+        self.surface.update(move |h: &mut Host, tx: &mut Tx| {
+            // Later, on the drawing thread: by now the surface may be another's, and the focus somewhere else. It
+            // moves with nothing held, as whoever loses it is told.
+            let is_ours = *surface.holder.lock().unwrap() == number;
+            let has_focus = tx.focused().is_some_and(|key| h.tree().nodes.values().any(|n| n.key == key && n.props.source.as_deref() == Some(surface.name.as_str())));
+            match forward {
+                _ if !is_ours || !has_focus => {}
+                true => tx.focus_next_in("kit-root", true),
+                false => tx.focus_previous_in("kit-root", true),
+            }
+            false
+        });
+    }
+
+    fn caret(&self, rect: Option<[f32; 4]>) {
+        self.change(|st| std::mem::replace(&mut st.caret, rect) != rect);
+    }
+
+    fn clear(&self) {
+        self.has(|s| s.main.clear());
+    }
+
+    fn stop(&self) {
+        let holder = self.surface.holder.lock().unwrap();
+        if *holder == self.number {
+            // The client changes with the holder only.
+            let client = self.surface.client();
+            self.surface.pass_to(holder, 0, client);
+        }
+    }
+
+    fn end(&self) {
+        let holder = self.surface.holder.lock().unwrap();
+        if *holder == self.number {
+            self.surface.pass_to(holder, 0, None);
+        }
+    }
+}
+
+/// A frame that the renderer can take at once.
+enum Ready {
+    Bytes(ByteFrame),
+    #[cfg(target_os = "macos")]
+    Buffer(rune::native_surface::macos::PixelBuffer),
+    #[cfg(target_os = "linux")]
+    Card(rune::native_surface::linux::Dmabuf),
+}
+
+impl RuneSurface {
+    fn show(&self, layer: Layer, ready: Ready, alpha: Alpha, arrived: std::time::Instant) -> Result<(), String> {
+        let target = if layer == Layer::Main { &self.main } else { &self.popup };
+        target.set_premultiplied(alpha == Alpha::Premultiplied);
         let id = {
             let mut st = self.state.lock().unwrap();
             st.frames += 1;
             let id = st.frames;
             if layer == Layer::Main {
-                st.arrived.push_back((id, t0));
+                st.arrived.push_back((id, arrived));
                 if st.arrived.len() > 64 {
                     st.arrived.pop_front();
                 }
             }
             id
         };
-        let r = match frame.handle {
+        match ready {
+            Ready::Bytes(frame) => target.push_bytes(frame, id),
             #[cfg(target_os = "macos")]
-            FrameHandle::IoSurface(ptr) => macos::push(target, ptr, id),
-            FrameHandle::Bgra { data, stride } => push_bytes(target, data, stride, frame.width, frame.height, id),
+            Ready::Buffer(frame) => target.push(frame, id),
             #[cfg(target_os = "linux")]
-            FrameHandle::Dmabuf { fourcc, modifier, planes } => linux::push(target, fourcc, modifier, planes, frame.width, frame.height, id),
-            #[allow(unreachable_patterns)]
-            _ => Err("this platform cannot show that kind of frame".to_string()),
-        };
-        if let Err(e) = r {
-            eprintln!("kit: surface frame: {e}");
-        }
-        let ms = t0.elapsed().as_secs_f64() * 1000.0;
-        push_capped(&mut self.state.lock().unwrap().stats.present_ms, ms);
-    }
-
-    fn popup(&self, rect: Option<[f32; 4]>) {
-        let changed = {
-            let mut st = self.state.lock().unwrap();
-            std::mem::replace(&mut st.popup, rect) != rect
-        };
-        if rect.is_none() {
-            self.popup.clear();
-        }
-        if changed {
-            self.rebuild()
+            Ready::Card(frame) => target.push_dmabuf(frame, id),
         }
     }
+}
 
-    fn cursor(&self, cursor: ks::Cursor) {
-        let changed = std::mem::replace(&mut self.state.lock().unwrap().cursor, cursor) != cursor;
-        if changed {
-            self.rebuild()
-        }
-    }
+/// Says once for each hold that a picture of it is not shown.
+fn complain(once: &Once, why: &str) {
+    once.call_once(|| eprintln!("kit: surface frame: {why}"));
+}
 
-    fn focus_next(&self, forward: bool) {
-        self.update(move |_h: &mut Host, tx: &mut Tx| {
-            if forward { tx.focus_next_in("kit-root", true) } else { tx.focus_previous_in("kit-root", true) }
-            false
-        });
-    }
+/// Dropped when a rebuild runs, and also when its window went away before it could.
+struct Waits(Arc<AtomicBool>);
 
-    fn caret(&self, rect: Option<[f32; 4]>) {
-        let changed = std::mem::replace(&mut self.state.lock().unwrap().caret, rect) != rect;
-        if changed {
-            self.rebuild()
-        }
-    }
-
-    fn attach(&self, client: Option<Arc<dyn SurfaceClient>>) {
-        let size = {
-            let mut st = self.state.lock().unwrap();
-            st.client = client.clone();
-            st.size
-        };
-        if let (Some(c), Some(s)) = (client, size) {
-            c.resized(s)
-        }
-    }
-
-    fn size(&self) -> Option<SurfaceSize> {
-        self.state.lock().unwrap().size
+impl Drop for Waits {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
     }
 }
 
@@ -275,14 +478,14 @@ fn push_capped(v: &mut Vec<f64>, x: f64) {
     v.push(x)
 }
 
-fn push_bytes(target: &NativeSurface, data: &[u8], stride: u32, w: u32, h: u32, id: u64) -> Result<(), String> {
+fn ready_bytes(data: &[u8], stride: u32, w: u32, h: u32) -> Result<Ready, String> {
     let row = w as usize * 4;
     let mut packed = Vec::with_capacity(row * h as usize);
     for y in 0..h as usize {
         let start = y * stride as usize;
         packed.extend_from_slice(data.get(start..start + row).ok_or("frame shorter than its size")?);
     }
-    target.push_bytes(ByteFrame { width: w, height: h, format: Format::Bgra, color: ColorInfo::default(), planes: [packed, Vec::new()] }, id)
+    Ok(Ready::Bytes(ByteFrame { width: w, height: h, format: Format::Bgra, color: ColorInfo::default(), planes: [packed, Vec::new()] }))
 }
 
 #[cfg(target_os = "macos")]
@@ -319,12 +522,12 @@ mod macos {
         *C.get_or_init(|| std::env::var("KIT_SURFACE_COPY").is_ok_and(|v| v == "1"))
     }
 
-    pub(super) fn push(target: &NativeSurface, ptr: *mut c_void, id: u64) -> Result<(), String> {
+    pub(super) fn ready(ptr: *mut c_void, lent: Option<Lent>) -> Result<Ready, String> {
         if ptr.is_null() {
             return Err("null IOSurface".into());
         }
         if copy_mode() {
-            return copy::push(target, ptr, id);
+            return copy::ready(ptr);
         }
         // A buffer we still hold an earlier frame on: the producer did not wait for us (Chromium's
         // pool does not always honour the use count). Its new content is complete, so this frame
@@ -332,7 +535,7 @@ mod macos {
         // SAFETY: a live IOSurfaceRef lent for this call.
         if unsafe { IOSurfaceIsInUse(ptr) } {
             super::REUSED_IN_USE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            return copy::push(target, ptr, id);
+            return copy::ready(ptr);
         }
         // SAFETY: the producer lends a live IOSurfaceRef for this call; we retain it and mark
         // it in use before returning, and undo both once the renderer has released the frame.
@@ -343,8 +546,8 @@ mod macos {
         };
         // SAFETY: as above; `held` keeps it alive and in use.
         let surface = unsafe { &*ptr.cast::<IOSurfaceRef>() };
-        let pb = PixelBuffer::from_io_surface(surface, ColorInfo::default())?.on_release(move || drop(held));
-        target.push(pb, id)
+        let pb = PixelBuffer::from_io_surface(surface, ColorInfo::default())?.on_release(move || drop((held, lent)));
+        Ok(Ready::Buffer(pb))
     }
 
     /// The copying path: one blit per frame into a small pool of IOSurfaces the renderer owns.
@@ -415,7 +618,7 @@ mod macos {
             unsafe { dev.newTextureWithDescriptor_iosurface_plane(&d, &*s.cast(), 0) }
         }
 
-        pub(super) fn push(target: &NativeSurface, src: *mut c_void, id: u64) -> Result<(), String> {
+        pub(super) fn ready(src: *mut c_void) -> Result<Ready, String> {
             let mut g = copier().lock().unwrap();
             let c = g.as_mut().ok_or("no Metal device")?;
             // SAFETY: `src` is live for this call.
@@ -449,7 +652,7 @@ mod macos {
             // SAFETY: `dst` is our own surface, not written again until `busy` clears.
             let surface = unsafe { &*dst.cast::<IOSurfaceRef>() };
             let pb = PixelBuffer::from_io_surface(surface, ColorInfo::default())?.on_release(move || busy.store(false, Ordering::Release));
-            target.push(pb, id)
+            Ok(Ready::Buffer(pb))
         }
     }
 }
@@ -457,9 +660,182 @@ mod macos {
 #[cfg(target_os = "linux")]
 mod linux {
     use super::*;
-    pub(super) fn push(_t: &NativeSurface, _fourcc: u32, _modifier: u64, _planes: &[ks::DmabufPlane], _w: u32, _h: u32, _id: u64) -> Result<(), String> {
-        // Not wired yet: see docs/web-view.md, "Linux".
-        Err("dmabuf frames are not wired on Linux yet".into())
+    use rune::native_surface::linux::{Dmabuf, DmabufBuffer, DmabufPlane};
+    use std::fs::File;
+    use std::os::fd::{BorrowedFd, OwnedFd};
+    use std::os::unix::fs::MetadataExt;
+
+    /// How many of a producer's buffers we know again for one layer. It has to be at least the
+    /// producer's pool: with fewer, a pool taken in turn is never found. Chromium's capturer has
+    /// 11 (`kDesignLimitMaxFrames` and one, `frame_sink_video_capturer_impl.h`).
+    const KEPT: usize = 16;
+
+    /// What tells one buffer from another: the file behind each plane (the descriptors are new at
+    /// every frame, the files are not) and its layout.
+    #[derive(PartialEq, Eq)]
+    struct Key {
+        planes: Vec<(u64, u64, u32, u32)>,
+        size: [u32; 2],
+        fourcc: u32,
+        modifier: u64,
+    }
+
+    #[derive(Default)]
+    pub(super) struct Imports(Vec<(Key, Arc<DmabufBuffer>)>);
+
+    impl Imports {
+        /// The renderer's buffer for these planes: the one made before for the same files, so
+        /// that it is imported on the graphics card once and not at every frame.
+        fn buffer(&mut self, fourcc: u32, modifier: u64, planes: &[ks::DmabufPlane], size: [u32; 2]) -> Result<Arc<DmabufBuffer>, String> {
+            let mut fds = Vec::with_capacity(planes.len());
+            let mut key = Key { planes: Vec::with_capacity(planes.len()), size, fourcc, modifier };
+            for p in planes {
+                // SAFETY: the producer's descriptor, open for the whole call it lends it in.
+                let lent = unsafe { BorrowedFd::borrow_raw(p.fd) };
+                let file = File::from(lent.try_clone_to_owned().map_err(|e| format!("dmabuf descriptor: {e}"))?);
+                let m = file.metadata().map_err(|e| format!("dmabuf descriptor: {e}"))?;
+                key.planes.push((m.dev(), m.ino(), p.offset, p.stride));
+                fds.push(OwnedFd::from(file));
+            }
+            // Another size is another pool: the old one's buffers are the producer's to free.
+            self.0.retain(|(k, _)| k.size == size);
+            if let Some(i) = self.0.iter().position(|(k, _)| *k == key) {
+                let hit = self.0.remove(i);
+                let buffer = hit.1.clone();
+                self.0.push(hit);
+                return Ok(buffer);
+            }
+            let planes = fds.into_iter().zip(planes).map(|(fd, p)| DmabufPlane { fd, offset: p.offset, stride: p.stride, modifier }).collect();
+            let buffer = Arc::new(DmabufBuffer::from_planes(planes, size, fourcc)?);
+            DMABUF_IMPORTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if self.0.len() == KEPT {
+                self.0.remove(0);
+            }
+            self.0.push((key, buffer.clone()));
+            Ok(buffer)
+        }
+    }
+
+    pub(super) fn ready(imports: &mut Imports, fourcc: u32, modifier: u64, planes: &[ks::DmabufPlane], size: [u32; 2], lent: Option<Lent>, complaint: Arc<Once>) -> Result<Ready, String> {
+        let buffer = imports.buffer(fourcc, modifier, planes, size)?;
+        // No fence: the engine hands a frame over once its own drawing into it has finished.
+        // The renderer calls this when it has read the frame, and drops it uncalled for a frame that it
+        // never drew: `lent` goes with it either way.
+        let frame = Dmabuf::new(buffer).on_read(move |read| {
+            drop(lent);
+            if let Err(e) = read {
+                complain(&complaint, &format!("not read: {e}"));
+            }
+        });
+        // Said once: what the pack and a first trial on a card need to know.
+        static SAID: std::sync::Once = std::sync::Once::new();
+        SAID.call_once(|| eprintln!("kit: surface dmabuf {fourcc:#010x} modifier {modifier:#018x}, {} plane(s), {}x{}", planes.len(), size[0], size[1]));
+        Ok(Ready::Card(frame))
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use std::os::fd::{AsRawFd, FromRawFd};
+        use std::sync::mpsc::{Receiver, TryRecvError, channel};
+
+        fn memory(bytes: u64) -> File {
+            named(c"frame", bytes)
+        }
+
+        fn named(name: &std::ffi::CStr, bytes: u64) -> File {
+            // SAFETY: a new anonymous file.
+            let fd = unsafe { libc::memfd_create(name.as_ptr(), libc::MFD_CLOEXEC) };
+            assert!(fd >= 0);
+            // SAFETY: just made, ours.
+            let f = unsafe { File::from_raw_fd(fd) };
+            f.set_len(bytes).unwrap();
+            f
+        }
+
+        /// Presents one of 64 by 64, and gives back where its return is seen.
+        fn show(hold: &Arc<dyn SurfaceHold>, f: &File, layer: Layer, stride: u32) -> Receiver<()> {
+            let (lent, back) = channel::<()>();
+            let planes = [ks::DmabufPlane { fd: f.as_raw_fd(), offset: 0, stride }];
+            let handle = FrameHandle::Dmabuf { fourcc: 0x3432_5241, modifier: 0, planes: &planes };
+            hold.present(layer, Frame { handle, width: 64, height: 64, alpha: Alpha::Premultiplied }, Some(Box::new(lent)));
+            back
+        }
+
+        /// Nobody sends: the channel is closed when the frame's end of it is dropped.
+        fn is_back(back: &Receiver<()>) -> bool {
+            back.try_recv() == Err(TryRecvError::Disconnected)
+        }
+
+        #[test]
+        fn a_buffer_is_known_again_by_its_file() {
+            let (a, b) = (memory(64 * 64 * 4), memory(64 * 64 * 4));
+            let mut imports = Imports::default();
+            let mut get = |f: &File, size: [u32; 2]| {
+                let lent = f.try_clone().unwrap();
+                let plane = [ks::DmabufPlane { fd: lent.as_raw_fd(), offset: 0, stride: 64 * 4 }];
+                // DRM_FORMAT_ARGB8888, linear.
+                imports.buffer(0x3432_5241, 0, &plane, size).unwrap()
+            };
+            let first = get(&a, [64, 64]);
+            assert!(Arc::ptr_eq(&first, &get(&a, [64, 64])), "the same file under a new descriptor");
+            assert!(!Arc::ptr_eq(&first, &get(&b, [64, 64])), "another file");
+            // Chromium's pool, taken in turn: the second round makes nothing new.
+            let pool: Vec<File> = (0..11).map(|_| memory(64 * 64 * 4)).collect();
+            let round: Vec<_> = pool.iter().map(|f| get(f, [64, 64])).collect();
+            for (f, before) in pool.iter().zip(&round) {
+                assert!(Arc::ptr_eq(before, &get(f, [64, 64])), "a buffer of the pool, a round later");
+            }
+            get(&a, [64, 32]);
+            assert_eq!(imports.0.len(), 1, "another size drops the buffers of the old one");
+        }
+
+        /// Without a window nothing is drawn, so these are the frames that the renderer never reads;
+        /// one that it did read is seen by the web view's own checks (tests/tools/web-probe).
+        #[test]
+        fn a_frame_is_lent_until_nothing_reads_it() {
+            let s = super::super::get("lent").attach(Arc::new(super::super::tests::Nobody));
+            let (file, other) = (memory(64 * 64 * 4), memory(64 * 64 * 4));
+            let first = show(&s, &file, Layer::Main, 64 * 4);
+            let popup = show(&s, &file, Layer::Popup, 64 * 4);
+            assert!(!is_back(&first), "the newest frame is still ours");
+            let second = show(&s, &other, Layer::Main, 64 * 4);
+            assert!(is_back(&first) && !is_back(&second), "a newer one took its place");
+            assert!(!is_back(&popup), "but not that of the other layer");
+            s.popup(None);
+            assert!(is_back(&popup), "hidden");
+            assert!(is_back(&show(&s, &file, Layer::Main, 1)), "one that cannot be shown is back at once");
+            assert!(!is_back(&second), "and changes nothing");
+            let (lent, back) = channel::<()>();
+            let handle = FrameHandle::Bgra { data: &[0; 4], stride: 4 };
+            s.present(Layer::Main, Frame { handle, width: 1, height: 1, alpha: Alpha::Premultiplied }, Some(Box::new(lent)));
+            assert!(is_back(&back) && is_back(&second), "memory is copied within the call");
+        }
+
+        /// The graphics card has the memory of a producer's buffers for as long as they are kept.
+        #[test]
+        fn a_hold_that_is_gone_keeps_no_buffer() {
+            let surface = super::super::get("stopped-with-buffers");
+            let hold = surface.clone().attach(Arc::new(super::super::tests::Nobody));
+            let files: Vec<File> = (0..4).map(|_| named(c"kept-buffer", 64 * 64 * 4)).collect();
+            // Those that this check itself has are none of the surface's.
+            let kept = || {
+                let names = std::fs::read_dir("/proc/self/fd").unwrap().filter_map(|f| std::fs::read_link(f.ok()?.path()).ok());
+                names.filter(|name| name.to_string_lossy().contains("kept-buffer")).count() - files.len()
+            };
+            let popup = show(&hold, &files[0], Layer::Popup, 64 * 4);
+            let main: Vec<_> = files[..3].iter().map(|f| show(&hold, f, Layer::Main, 64 * 4)).collect();
+            assert_eq!(kept(), 4, "each layer's own");
+            assert_eq!(surface.take_stats().present_ms.len(), 4);
+            hold.stop();
+            assert!(is_back(&popup) && !is_back(&main[2]), "the last picture stays");
+            assert!(is_back(&show(&hold, &files[3], Layer::Main, 64 * 4)) && !is_back(&main[2]), "one that comes too late");
+            assert_eq!((kept(), surface.take_stats().present_ms.len()), (4, 0), "it is not kept, and in no measurement");
+            drop(hold);
+            assert_eq!(kept(), 1, "that of the last picture");
+            surface.attach(Arc::new(super::super::tests::Nobody)).clear();
+            assert!(is_back(&main[2]) && kept() == 0, "taken away");
+        }
     }
 }
 
@@ -531,7 +907,7 @@ fn key(k: &rune::KeyEvent) -> Option<(ks::Key, Option<String>)> {
 pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, left]: [f32; 4]) -> El {
     let s = get(source);
     let st = s.state.lock().unwrap();
-    let (popup, cur, caret) = (st.popup, st.cursor, st.caret);
+    let (popup, cur, caret, size) = (st.popup, st.cursor, st.caret, st.size.unwrap_or_default());
     drop(st);
     let mut e = el()
         .native_surface(&s.main, SurfaceFit::Fill)
@@ -562,6 +938,16 @@ pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, le
         }
         tx.live_only();
     });
+    // The press that brings a window forward does nothing in a surface (D213): the producer hears no press,
+    // drag or release of it. The renderer keeps a primary one from the drag below (`view.rs`), and still
+    // counts it as the first of its run.
+    let s9 = s.clone();
+    e = e.on_any_press(move |_h: &mut Host, button: rune::PointerButton, p: rune::PointerEvent, tx: &mut Tx| {
+        if is_to_front(button, tx) && (0.0..p.w).contains(&p.x) && (0.0..p.h).contains(&p.y) {
+            s9.state.lock().unwrap().is_after_activation = true;
+        }
+        tx.live_only();
+    });
     let s4 = s.clone();
     e = e.on_drag_any(move |d: &mut rune::Drag, tx: &mut Tx| {
         let button = match tx.button() {
@@ -571,10 +957,19 @@ pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, le
         };
         let m = mods(tx.mods());
         let (x, y) = (d.x, d.y);
+        // A secondary one comes here, all of it marked.
+        if is_to_front(tx.button(), tx) {
+            return tx.live_only();
+        }
+        let clicks = {
+            let mut st = s4.state.lock().unwrap();
+            st.is_after_activation &= d.clicks > 1;
+            d.clicks.saturating_sub(u32::from(st.is_after_activation)).max(1)
+        };
         match d.phase {
-            rune::Phase::Down => s4.send(Input::Button { x, y, button, down: true, clicks: d.clicks.max(1), mods: m }),
+            rune::Phase::Down => s4.send(Input::Button { x, y, button, down: true, clicks, mods: m }),
             rune::Phase::Move => s4.send(Input::PointerMove { x, y, mods: m }),
-            rune::Phase::Up => s4.send(Input::Button { x, y, button, down: false, clicks: d.clicks.max(1), mods: m }),
+            rune::Phase::Up => s4.send(Input::Button { x, y, button, down: false, clicks, mods: m }),
         }
         tx.live_only();
     });
@@ -596,6 +991,9 @@ pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, le
     let s6 = s.clone();
     e = e.on_key_any(move |k: &rune::KeyEvent, tx: &mut Tx| {
         let Some((key, text)) = key(k) else { return false };
+        if s6.client().is_some_and(|c| !c.takes_keys()) {
+            return false;
+        }
         // Tab and Shift-Tab go to the page too; it hands focus back when it runs out of stops.
         s6.send(Input::Key { key, down: true, repeat: tx.key_repeat(), mods: mods(k.mods), native: 0, text });
         tx.live_only();
@@ -611,17 +1009,215 @@ pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, le
     let s8 = s.clone();
     e = e.on_focus_change_any(move |on: bool, _tx: &mut Tx| s8.send(Input::Focus { on }));
     if let Some([x, y, w, h]) = popup {
-        e = e.child(
-            el().absolute(x, y)
-                .w(w)
-                .h(h)
-                .native_surface(&s.popup, SurfaceFit::Fill)
-                .surface_unscaled(true)
-                .surface_anchor(Align::Start, Align::Start),
-        );
+        // A box over the element's own cuts it off at the edges: whoever draws it chose the place, and what
+        // is around the element is the app's.
+        let list = el().absolute(x, y).w(w).h(h).native_surface(&s.popup, SurfaceFit::Fill).surface_unscaled(true).surface_anchor(Align::Start, Align::Start);
+        e = e.child(el().key(format!("{node_key}-list-{id}")).pin(Some(-left), Some(-top), Some(-right), Some(-bottom)).inert().clip_rounded(0.0).child(list));
     }
-    if let Some([x, y, w, h]) = caret {
-        e = e.child(el().absolute(x, y).w(w.max(1.0)).h(h).ime_cursor());
+    if let Some(caret) = caret {
+        let [x, y, w, h] = held_in(caret, size);
+        e = e.child(el().absolute(x - left, y - top).w(w).h(h).ime_cursor());
     }
     e
+}
+
+/// Whether this press is the one that brought its window forward. A shell surface has no window to bring,
+/// and on macOS a right press brings none: every one in a window behind is marked as activating, so to keep
+/// them would be to keep the page's menu from that window until a left press.
+fn is_to_front(button: rune::PointerButton, tx: &Tx) -> bool {
+    let brings_none = cfg!(target_os = "macos") && button == rune::PointerButton::Secondary;
+    crate::signals::is_activating(tx) && !crate::shell::active() && !brings_none
+}
+
+/// A place moved into a surface of this size, by its nearest edge. It is at least a point wide.
+fn held_in([x, y, w, h]: [f32; 4], size: SurfaceSize) -> [f32; 4] {
+    let side = |at: f32, long: f32, room: f32| {
+        let long = long.min(room);
+        (at.clamp(0.0, room - long), long)
+    };
+    let ((x, w), (y, h)) = (side(x, w.max(1.0), size.width), side(y, h, size.height));
+    [x, y, w, h]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    pub(super) struct Nobody;
+
+    impl SurfaceClient for Nobody {
+        fn resized(&self, _size: SurfaceSize) {}
+        fn input(&self, _input: Input) {}
+    }
+
+    /// Counts what it is told.
+    #[derive(Default)]
+    struct Told(AtomicU64);
+
+    impl SurfaceClient for Told {
+        fn resized(&self, _size: SurfaceSize) {
+            self.0.fetch_add(1, Ordering::SeqCst);
+        }
+        fn input(&self, _input: Input) {
+            self.0.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+
+    /// What a producer puts on a surface.
+    fn shown(s: &RuneSurface) -> (u64, Option<[f32; 4]>, ks::Cursor, Option<[f32; 4]>) {
+        let st = s.state.lock().unwrap();
+        (st.frames, st.popup, st.cursor, st.caret)
+    }
+
+    const PLACE: Option<[f32; 4]> = Some([1.0, 2.0, 3.0, 4.0]);
+
+    fn show_all(hold: &Arc<dyn SurfaceHold>) {
+        hold.popup(PLACE);
+        hold.cursor(ks::Cursor::Text);
+        hold.caret(PLACE);
+        for layer in [Layer::Main, Layer::Popup] {
+            hold.present(layer, Frame { handle: FrameHandle::Bgra { data: &[0; 4], stride: 4 }, width: 1, height: 1, alpha: Alpha::Opaque }, None);
+        }
+    }
+
+    #[test]
+    fn a_surface_is_one_producers_at_a_time() {
+        let s = get("one-at-a-time");
+        let first = s.clone().attach(Arc::new(Nobody));
+        show_all(&first);
+        assert_eq!(shown(&s), (2, PLACE, ks::Cursor::Text, PLACE));
+        let second = s.clone().attach(Arc::new(Nobody));
+        let nothing = (2, None, ks::Cursor::Default, None);
+        assert_eq!(shown(&s), nothing, "the second starts with nothing of the first");
+        show_all(&first);
+        assert_eq!(shown(&s), nothing, "nor does it get any later");
+        show_all(&second);
+        first.end();
+        assert_eq!(shown(&s), (4, PLACE, ks::Cursor::Text, PLACE), "whoever has the surface no more ends nothing");
+        assert!(s.client().is_some());
+        second.end();
+        assert_eq!(shown(&s), (4, None, ks::Cursor::Default, None));
+        assert!(s.client().is_none());
+    }
+
+    /// A page that stopped has a size and a keyboard's focus still, for the one that comes after it.
+    #[test]
+    fn a_hold_that_is_stopped_hears_on_and_shows_nothing_more() {
+        let s = get("stopped");
+        let client = Arc::new(Told::default());
+        let hold = s.clone().attach(client.clone());
+        show_all(&hold);
+        hold.stop();
+        let nothing = (2, None, ks::Cursor::Default, None);
+        assert_eq!(shown(&s), nothing);
+        show_all(&hold);
+        assert_eq!(shown(&s), nothing, "nor any later");
+        s.inject(Input::Focus { on: true });
+        s.inject_layout(10.0, 10.0, 1.0);
+        assert_eq!(client.0.load(Ordering::SeqCst), 2);
+        // One that has the surface no more stops nobody.
+        let next = s.clone().attach(Arc::new(Nobody));
+        show_all(&next);
+        hold.stop();
+        assert_eq!(shown(&s), (4, PLACE, ks::Cursor::Text, PLACE));
+    }
+
+    /// Also one whose hold is stopped: the view of a page that is gone is closed after it.
+    #[test]
+    fn whoever_leaves_a_surface_is_told_nothing_more() {
+        let s = get("left");
+        let [client, another] = [(); 2].map(|()| Arc::new(Told::default()));
+        for is_stopped in [true, false] {
+            let hold = s.clone().attach(client.clone());
+            show_all(&hold);
+            if is_stopped {
+                hold.stop();
+            }
+            s.leave(&*another);
+            assert!(s.client().is_some(), "it was not that one's");
+            let pictures = shown(&s).0;
+            s.leave(&*client);
+            show_all(&hold);
+            assert_eq!(shown(&s), (pictures, None, ks::Cursor::Default, None));
+            assert!(s.client().is_none());
+        }
+    }
+
+    #[test]
+    fn a_size_that_is_no_number_is_told_to_nobody() {
+        let s = get("no-number");
+        let client = Arc::new(Told::default());
+        let _hold = s.clone().attach(client.clone());
+        for [w, h, scale] in [[f32::NAN, 1.0, 1.0], [1.0, f32::INFINITY, 1.0], [1.0, 1.0, f32::NEG_INFINITY]] {
+            s.inject_layout(w, h, scale);
+        }
+        assert!(client.0.load(Ordering::SeqCst) == 0 && s.size().is_none());
+        s.inject_layout(1.0, 1.0, 1.0);
+        assert!(client.0.load(Ordering::SeqCst) == 1 && s.size().is_some());
+    }
+
+    /// One thread puts on the surface what it can, and another gives the surface up.
+    #[test]
+    fn nothing_comes_once_a_hold_has_ended() {
+        let s = get("ended");
+        for round in 0..1000 {
+            let hold = s.clone().attach(Arc::new(Nobody));
+            let before = shown(&s).0;
+            let (is_over, turns) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicU64::new(0)));
+            let floods = std::thread::spawn({
+                let (hold, is_over, turns) = (hold.clone(), is_over.clone(), turns.clone());
+                move || {
+                    while !is_over.load(Ordering::SeqCst) {
+                        show_all(&hold);
+                        turns.fetch_add(1, Ordering::SeqCst);
+                    }
+                }
+            });
+            while shown(&s).0 == before {
+                std::hint::spin_loop();
+            }
+            hold.end();
+            let after = shown(&s);
+            assert_eq!((after.1, after.2, after.3), (None, ks::Cursor::Default, None), "round {round}");
+            let turn = turns.load(Ordering::SeqCst);
+            while turns.load(Ordering::SeqCst) < turn + 2 {
+                std::hint::spin_loop();
+            }
+            assert_eq!(shown(&s), after, "round {round}");
+            is_over.store(true, Ordering::SeqCst);
+            floods.join().unwrap();
+        }
+    }
+
+    /// Whoever ends a hold waits for what is being put on the surface just then.
+    #[test]
+    fn nobody_ends_a_hold_in_the_middle() {
+        let s = get("in-the-middle");
+        let hold = s.clone().attach(Arc::new(Nobody));
+        let same = Hold::new(s.clone(), *s.holder.lock().unwrap());
+        let (tell, told) = std::sync::mpsc::channel();
+        let ends = same.has(|_| {
+            let ends = std::thread::spawn(move || {
+                hold.end();
+                tell.send(()).ok();
+            });
+            assert!(told.recv_timeout(std::time::Duration::from_millis(200)).is_err(), "it had ended");
+            ends
+        });
+        ends.unwrap().join().unwrap();
+        assert!(same.has(|_| ()).is_none());
+    }
+
+    #[test]
+    fn a_caret_is_on_its_surface() {
+        let size = SurfaceSize { width: 100.0, height: 50.0, scale: 1.0 };
+        for (asked, held) in [
+            ([10.0, 20.0, 0.0, 12.0], [10.0, 20.0, 1.0, 12.0]),
+            ([-300.0, 900.0, 2.0, 12.0], [0.0, 38.0, 2.0, 12.0]),
+            ([1e6, -1e6, 1e6, 1e6], [0.0, 0.0, 100.0, 50.0]),
+        ] {
+            assert_eq!(held_in(asked, size), held);
+        }
+        assert_eq!(held_in([1.0; 4], SurfaceSize::default()), [0.0; 4], "one that was never laid out");
+    }
 }

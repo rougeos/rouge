@@ -96,7 +96,7 @@ const Layout = tiwi(Column)`
 const Note = tiwi.text`
   w-[1560px]
   text-xs
-  text-tertiary
+  text-secondary
   whitespace-normal
 `;
 

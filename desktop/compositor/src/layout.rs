@@ -1,0 +1,582 @@
+//! The keyboard's layout, as the person or the computer is set to it (T1774).
+//!
+//! What holds, the first of these that there is:
+//!
+//! 1. **The person's own** (D421): a file of the base system's, `FOLDER`/<uid>.json.
+//! 2. **The computer's:** the system's locale service (`org.freedesktop.locale1`)
+//!    keeps it, and the installer and the first-start setup write it there. When
+//!    it says there is none, it is none here too.
+//! 3. The keymap that the seat was made with (state.rs, `XKB_DEFAULT_*`).
+//!
+//! We type with a source's layout and variant, the first of each where it has
+//! several, and follow a change.
+//!
+//! - **The person's file** is on a memory disk. It is read where the loop runs, at
+//!   the start before any key is taken, and again at each change in its folder.
+//!   The folder, and the one above, may be made after our start. Once it is
+//!   watched, those above are not: what else is written there wakes nobody. A
+//!   folder that cannot be watched is read once, at the start.
+//!
+//! The computer's:
+//!
+//! - **On a thread of its own,** with a connection of its own, since the service
+//!   may take its time and the start waits for nobody. It has nothing of the
+//!   compositor's but a channel to it.
+//! - **A signal is only a hint.** The service is started by the bus when it is
+//!   asked and ends itself when idle, so its connection changes all the time.
+//!   After any `PropertiesChanged` of its path, or a new owner of its name, both
+//!   properties are asked by the name, and only that answer is believed.
+//! - **One question at a time,** with a pause after it: a flood of signals makes
+//!   no flood of calls. What comes meanwhile is taken out of the queues at once,
+//!   since an answer behind a full queue never arrives.
+//! - **The names are checked,** and the keymap is compiled from the system's own
+//!   folder alone, not from the person's home or `XKB_CONFIG_*`. The model and the
+//!   options stay what they were.
+//! - **What does not work** leaves the keymap that was there, with one line in the
+//!   log for each kind, and no value in it. A keymap that the seat does not take
+//!   is tried again at the next reading of a source.
+
+use std::{
+    collections::HashMap,
+    ffi::OsString,
+    fs::File,
+    future::poll_fn,
+    io::{self, Read},
+    os::{
+        fd::{AsRawFd, FromRawFd, OwnedFd},
+        unix::{ffi::OsStrExt, fs::OpenOptionsExt},
+    },
+    path::{Path, PathBuf},
+    pin::pin,
+    task::Poll,
+    thread,
+    time::Duration,
+};
+
+use smithay::{
+    input::keyboard::{KeysymHandle, SerializedMods, xkb},
+    reexports::calloop::{
+        Interest, LoopHandle, Mode, PostAction,
+        channel::{Event, Sender, channel},
+        generic::Generic,
+    },
+};
+use zbus::{Connection, MatchRule, Message, MessageStream, export::futures_core::Stream, message::Type, zvariant::OwnedValue};
+
+use crate::state::Comp;
+use crate::test_hooks::{self, Hook};
+
+/// How long the bus and the service have for an answer.
+const LIMIT: Duration = Duration::from_secs(10);
+/// How long after an answer the next question waits.
+const PAUSE: Duration = Duration::from_millis(250);
+/// The system's keyboard data.
+const XKB: &str = "/usr/share/X11/xkb";
+/// The longest name of a layout or variant that is taken.
+const NAME: usize = 64;
+/// The eight real modifiers, which have the same place in every keymap.
+const REAL: u32 = 0xff;
+/// Where the base system keeps a person's own layout.
+const FOLDER: &str = "/run/rouge/keyboard";
+/// The longest file of it that is read.
+const FILE_MOST: u64 = 4096;
+
+const BUS: &str = "org.freedesktop.DBus";
+const LOCALE: &str = "org.freedesktop.locale1";
+const PATH: &str = "/org/freedesktop/locale1";
+const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
+
+/// The lines of the log, each said once.
+const NOT_THERE: &str = "the locale service is not there: the keyboard's layout stays";
+const SILENT: &str = "the locale service does not answer: the keyboard's layout stays";
+const REFUSED: &str = "the locale service gives no layout: the keyboard's layout stays";
+const EMPTY: &str = "the locale service says no layout: the computer has none";
+const UNUSABLE: &str = "the locale service's layout is not a name that is taken: the keyboard's layout stays";
+const UNKNOWN: &str = "the computer's layout cannot be compiled: the keyboard's layout stays";
+const PERSON_UNREAD: &str = "the person's keyboard layout cannot be read: the computer's holds";
+const PERSON_UNUSED: &str = "the person's keyboard layout cannot be used: the computer's holds";
+const NOT_TAKEN: &str = "a keymap is not taken: the keyboard's layout stays";
+
+/// The keymaps of the sources, and which one the seat has.
+#[derive(Default)]
+pub struct Layouts {
+    seats: String,
+    computer: Option<String>,
+    person: Option<String>,
+    /// What was last found in the person's file.
+    found: Option<Result<Chosen, ()>>,
+    /// The seat's now, and what the keyboard's data calls its layout ("English (US)").
+    has: String,
+    pub name: String,
+    said: Vec<&'static str>,
+    /// The check's: while this file is there, the seat takes no keymap.
+    refuse: Option<PathBuf>,
+}
+
+impl Layouts {
+    fn once(&mut self, line: &'static str) {
+        if !self.said.contains(&line) {
+            self.said.push(line);
+            tracing::warn!("{line}");
+        }
+    }
+
+    fn holds(&self) -> &String {
+        self.person.as_ref().or(self.computer.as_ref()).unwrap_or(&self.seats)
+    }
+}
+
+/// The person's file.
+#[derive(serde::Deserialize, Clone, PartialEq)]
+struct Chosen {
+    layout: String,
+    #[serde(default)]
+    variant: String,
+}
+
+/// The names in the file. None: there is no file.
+fn chosen(file: &Path) -> Option<Result<Chosen, ()>> {
+    let open = File::options().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(file);
+    let read = |file: File| -> Result<Chosen, ()> {
+        if !file.metadata().map_err(drop)?.is_file() {
+            return Err(());
+        }
+        let mut text = Vec::new();
+        file.take(FILE_MOST + 1).read_to_end(&mut text).map_err(drop)?;
+        if text.len() as u64 > FILE_MOST {
+            return Err(());
+        }
+        serde_json::from_slice(&text).map_err(drop)
+    };
+    match open {
+        Ok(file) => Some(read(file)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+        Err(_) => Some(Err(())),
+    }
+}
+
+/// Watches `folder`, or while it is not there the nearest one above it that is, so
+/// that its making is told. `above`: those watched for that, until it is there.
+pub(crate) fn watch(inotify: &OwnedFd, folder: &Path, above: &mut Vec<libc::c_int>) -> io::Result<()> {
+    // (The folder's own going is told too, so that the one above is watched again.)
+    const CHANGES: u32 = libc::IN_CREATE | libc::IN_MOVED_TO | libc::IN_CLOSE_WRITE | libc::IN_DELETE | libc::IN_DELETE_SELF | libc::IN_MOVE_SELF;
+    let add = |dir: &Path| -> io::Result<libc::c_int> {
+        let path = std::ffi::CString::new(dir.as_os_str().as_bytes())?;
+        // SAFETY: a plain libc call; the path is NUL-terminated.
+        match unsafe { libc::inotify_add_watch(inotify.as_raw_fd(), path.as_ptr(), CHANGES) } {
+            wd @ 0.. => Ok(wd),
+            _ => Err(io::Error::last_os_error()),
+        }
+    };
+    let mut last = None;
+    loop {
+        let there = folder.ancestors().find(|dir| dir.is_dir()).ok_or(io::ErrorKind::NotFound)?;
+        // (Looked again once it is watched: one below may have been made meanwhile.)
+        if last == Some(there) {
+            if there == folder {
+                for wd in above.drain(..) {
+                    // SAFETY: a plain libc call; one that is gone already is refused.
+                    unsafe { libc::inotify_rm_watch(inotify.as_raw_fd(), wd) };
+                }
+            }
+            return Ok(());
+        }
+        let wd = add(there)?;
+        if there != folder && !above.contains(&wd) {
+            above.push(wd);
+        }
+        last = Some(there);
+    }
+}
+
+/// `folder`: instead of the base system's (the check's).
+pub fn start(state: &mut Comp, folder: Option<OsString>) -> Result<(), String> {
+    let keyboard = state.seat.get_keyboard().unwrap();
+    state.layouts.seats = keyboard.with_xkb_state(state, |xkb| xkb.xkb().lock().unwrap().keymap_as_string());
+    state.layouts.has = state.layouts.seats.clone();
+    state.layouts.refuse = test_hooks::var_os(Hook::KeyboardRefuse).filter(|_| state.test_input).map(PathBuf::from);
+    if let Err(e) = person_start(state, folder.map_or_else(|| FOLDER.into(), PathBuf::from)) {
+        tracing::warn!("the folder of the person's keyboard layout is not watched: {e}");
+    }
+    let handle = state.handle.clone();
+    computer_start(&handle)
+}
+
+/// Notes the name of the layout that is typed with: at the start, and at each other keymap.
+pub fn name(state: &mut Comp) {
+    state.layouts.name = state.seat.get_keyboard().unwrap().with_xkb_state(state, |xkb| {
+        let xkb = xkb.xkb().lock().unwrap();
+        xkb.layout_name(xkb.active_layout()).to_owned()
+    });
+}
+
+/// The person's file, read now, before any key is taken, and from then on as its
+/// folder changes.
+fn person_start(state: &mut Comp, folder: PathBuf) -> io::Result<()> {
+    // SAFETY: geteuid cannot fail.
+    let file = folder.join(format!("{}.json", unsafe { libc::geteuid() }));
+    let mut above = Vec::new();
+    // SAFETY: a plain libc call, and a new descriptor of our own.
+    let watched = match unsafe { libc::inotify_init1(libc::IN_NONBLOCK | libc::IN_CLOEXEC) } {
+        ..0 => Err(io::Error::last_os_error()),
+        fd => {
+            // SAFETY: it is open, and nobody else's.
+            let inotify = unsafe { OwnedFd::from_raw_fd(fd) };
+            watch(&inotify, &folder, &mut above).map(|()| inotify)
+        }
+    };
+    // Read once it is watched, so that no change is missed; and where it cannot be, too.
+    state.person_look(&file);
+    let inotify = watched?;
+    state
+        .handle
+        .insert_source(Generic::new(inotify, Interest::READ, Mode::Level), move |_, inotify, state| {
+            let mut buf = [0u8; 4096];
+            // SAFETY: reading into a local buffer of its size; the events are not parsed.
+            while unsafe { libc::read(inotify.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len()) } > 0 {}
+            if let Err(e) = watch(inotify, &folder, &mut above) {
+                tracing::warn!("the folder of the person's keyboard layout is not watched: {e}");
+            }
+            state.person_look(&file);
+            Ok(PostAction::Continue)
+        })
+        .map(drop)
+        .map_err(|e| io::Error::other(e.to_string()))
+}
+
+fn computer_start(handle: &LoopHandle<'static, Comp>) -> Result<(), String> {
+    let (tell, told) = channel();
+    handle
+        .insert_source(told, |event, _, state| {
+            if let Event::Msg(keymap) = event {
+                state.layouts.computer = keymap;
+                state.keymap_take();
+            }
+        })
+        .map_err(|e| e.to_string())?;
+    let follows = move || {
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().thread_keep_alive(Duration::from_millis(1)).build();
+        let followed = runtime.map_err(zbus::Error::from).and_then(|runtime| runtime.block_on(follow(&tell)));
+        if let Err(e) = followed {
+            tracing::warn!("the computer's keyboard layout is not followed: {e}");
+        }
+    };
+    thread::Builder::new().name("layout".into()).spawn(follows).map(drop).map_err(|e| e.to_string())
+}
+
+/// What is heard of the service, out of the queues.
+struct Heard {
+    changes: MessageStream,
+    owners: MessageStream,
+    /// Something was said since the last question.
+    is_news: bool,
+    said: Vec<&'static str>,
+}
+
+impl Heard {
+    fn once(&mut self, line: &'static str) {
+        if !self.said.contains(&line) {
+            self.said.push(line);
+            // (Nobody has chosen yet: no fault.)
+            if line == EMPTY {
+                tracing::info!("{line}");
+            } else {
+                tracing::warn!("{line}");
+            }
+        }
+    }
+
+    /// What has come is taken; `cx` is woken when more does.
+    fn take(&mut self, cx: &mut std::task::Context<'_>) -> zbus::Result<()> {
+        // (Bounded, so that a flood does not keep the rest from its turn.)
+        for n in 0.. {
+            let mut is_any = false;
+            if let Some(word) = next_of(&mut self.changes, cx)? {
+                drop(word);
+                (self.is_news, is_any) = (true, true);
+            }
+            if let Some(change) = next_of(&mut self.owners, cx)? {
+                is_any = true;
+                // (Others' words come through too: only one of this name counts. An owner that goes
+                // is none: the service ends itself when it has nothing to do.)
+                if let Ok((name, _, new)) = change.body().deserialize::<(String, String, String)>()
+                    && name == LOCALE
+                    && !new.is_empty()
+                {
+                    self.is_news = true;
+                }
+            }
+            if !is_any {
+                break;
+            }
+            if n == 64 {
+                cx.waker().wake_by_ref();
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    /// `work`'s result, with what is said meanwhile taken.
+    async fn during<T>(&mut self, work: impl Future<Output = T>) -> zbus::Result<T> {
+        let mut work = pin!(work);
+        poll_fn(|cx| match self.take(cx) {
+            Ok(()) => work.as_mut().poll(cx).map(Ok),
+            Err(e) => Poll::Ready(Err(e)),
+        })
+        .await
+    }
+
+    /// Until something is said.
+    async fn news(&mut self) -> zbus::Result<()> {
+        poll_fn(|cx| match self.take(cx) {
+            Ok(()) if std::mem::take(&mut self.is_news) => Poll::Ready(Ok(())),
+            Ok(()) => Poll::Pending,
+            Err(e) => Poll::Ready(Err(e)),
+        })
+        .await
+    }
+}
+
+fn next_of(stream: &mut MessageStream, cx: &mut std::task::Context<'_>) -> zbus::Result<Option<Message>> {
+    match std::pin::Pin::new(stream).poll_next(cx) {
+        Poll::Ready(Some(word)) => word.map(Some),
+        Poll::Ready(None) => Err(zbus::Error::Failure("the bus is gone".into())),
+        Poll::Pending => Ok(None),
+    }
+}
+
+/// What it does in time, or an error that says it did not.
+async fn in_time<T>(work: impl Future<Output = T>) -> zbus::Result<T> {
+    tokio::time::timeout(LIMIT, work).await.map_err(|e| io::Error::from(e).into())
+}
+
+async fn follow(tell: &Sender<Option<String>>) -> zbus::Result<()> {
+    let (bus, mut heard) = in_time(async {
+        let bus = Connection::system().await?;
+        // Both heard before the first question, so that no change is missed.
+        let rule = MatchRule::builder().msg_type(Type::Signal).sender(BUS)?.interface(BUS)?.member("NameOwnerChanged")?;
+        let owners = MessageStream::for_match_rule(rule.arg(0, LOCALE)?.build(), &bus, None).await?;
+        let rule = MatchRule::builder().msg_type(Type::Signal).sender(LOCALE)?.path(PATH)?.interface(PROPERTIES)?;
+        let changes = MessageStream::for_match_rule(rule.member("PropertiesChanged")?.build(), &bus, None).await?;
+        zbus::Result::Ok((bus, Heard { changes, owners, is_news: false, said: Vec::new() }))
+    })
+    .await??;
+    loop {
+        let asked = bus.call_method(Some(LOCALE), PATH, Some(PROPERTIES), "GetAll", &(LOCALE,));
+        match heard.during(in_time(asked)).await? {
+            Ok(answer) => match answer.and_then(|answer| names_of(&answer)) {
+                Ok((layout, variant)) => match keymap_of(&layout, &variant) {
+                    // (Also the same as before: the loop may not have taken it.)
+                    Ok(keymap) => {
+                        if tell.send(Some(keymap)).is_err() {
+                            return Ok(());
+                        }
+                    }
+                    Err(line) => {
+                        heard.once(line);
+                        // Taken back: none, where the others only cannot be used.
+                        if line == EMPTY && tell.send(None).is_err() {
+                            return Ok(());
+                        }
+                    }
+                },
+                Err(zbus::Error::MethodError(name, ..)) if matches!(name.as_str(), "org.freedesktop.DBus.Error.ServiceUnknown" | "org.freedesktop.DBus.Error.NameHasNoOwner") => {
+                    heard.once(NOT_THERE);
+                }
+                Err(_) => heard.once(REFUSED),
+            },
+            Err(_) => heard.once(SILENT),
+        }
+        heard.during(tokio::time::sleep(PAUSE)).await?;
+        heard.news().await?;
+    }
+}
+
+/// The layout and the variant of an answer of `GetAll`.
+fn names_of(answer: &Message) -> zbus::Result<(String, String)> {
+    let mut all: HashMap<String, OwnedValue> = answer.body().deserialize()?;
+    let mut text = |name: &str| -> zbus::Result<String> {
+        let value = all.remove(name).ok_or_else(|| zbus::Error::Failure("a property is missing".into()))?;
+        Ok(String::try_from(value)?)
+    };
+    Ok((text("X11Layout")?, text("X11Variant")?))
+}
+
+/// The first of a list's names, if it is one that may go to the keymap compiler
+/// ("" too, which a variant may be).
+fn first_of(list: &str) -> Option<&str> {
+    let first = list.split(',').next().unwrap_or_default();
+    (first.len() <= NAME && first.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')).then_some(first)
+}
+
+/// The keymap of those names, or the line that says why there is none.
+fn keymap_of(layouts: &str, variants: &str) -> Result<String, &'static str> {
+    let (Some(layout), Some(variant)) = (first_of(layouts), first_of(variants)) else { return Err(UNUSABLE) };
+    if layout.is_empty() {
+        return Err(EMPTY);
+    }
+    let mut context = xkb::Context::new(xkb::CONTEXT_NO_DEFAULT_INCLUDES);
+    // (What it would say holds the names.)
+    context.set_log_level(xkb::LogLevel::Critical);
+    context.include_path_append(Path::new(XKB));
+    // "": the model and the rules of the environment, or the library's; no options of ours.
+    let keymap = xkb::Keymap::new_from_names(&context, "", "", layout, variant, None, xkb::KEYMAP_COMPILE_NO_FLAGS);
+    keymap.map(|k| k.get_as_string(xkb::KEYMAP_FORMAT_TEXT_V1)).ok_or(UNKNOWN)
+}
+
+/// The American layout's three rows of letters, each from its first key's code.
+const AMERICAN: [(u32, &str); 3] = [(24, "qwertyuiop"), (38, "asdfghjkl"), (52, "zxcvbnm")];
+
+/// The Latin letter that the key `code` stands for in `layout` of `keymap`: the
+/// one it types with no modifier. Where no key of the layout types the letter
+/// that the American layout has in this key's place, the key stands for that
+/// one, by its place: no two keys stand for one letter so.
+pub fn latin_letter(keymap: &xkb::Keymap, layout: xkb::LayoutIndex, code: xkb::Keycode) -> Option<char> {
+    let types = |code| match keymap.key_get_syms_by_level(code, layout, 0) {
+        [sym] => sym.key_char().filter(char::is_ascii_lowercase),
+        _ => None,
+    };
+    let american = AMERICAN.iter().find_map(|(first, row)| row.chars().nth(code.raw().checked_sub(*first)? as usize));
+    let (min, max) = (keymap.min_keycode().raw(), keymap.max_keycode().raw());
+    american.filter(|&letter| !(min..=max).any(|c| types(c.into()) == Some(letter))).or_else(|| types(code))
+}
+
+/// `latin_letter` of a key of the seat's, in the layout it types with.
+pub fn letter_of(key: &KeysymHandle) -> Option<char> {
+    let xkb = key.xkb().lock().unwrap();
+    // SAFETY: neither is kept.
+    let (keymap, state) = unsafe { (xkb.keymap(), xkb.state()) };
+    latin_letter(keymap, state.key_get_layout(key.raw_code()), key.raw_code())
+}
+
+impl Comp {
+    fn person_look(&mut self, file: &Path) {
+        let found = chosen(file);
+        // (Its folder may change without it.)
+        if found == self.layouts.found {
+            // (What the seat did not take before is tried again.)
+            return self.keymap_take();
+        }
+        self.layouts.found = found.clone();
+        let mut said = None;
+        self.layouts.person = found.and_then(|read| match read {
+            Ok(Chosen { layout, variant }) => keymap_of(&layout, &variant).map_err(|_| said = Some(PERSON_UNUSED)).ok(),
+            Err(()) => {
+                said = Some(PERSON_UNREAD);
+                None
+            }
+        });
+        if let Some(line) = said {
+            self.layouts.once(line);
+        }
+        self.keymap_take();
+    }
+
+    /// The seat types with what holds now. Every client is sent its keymap, and what
+    /// is held is pressed in it, so that its release lets it go.
+    fn keymap_take(&mut self) {
+        let keymap = self.layouts.holds().clone();
+        if keymap == self.layouts.has {
+            return;
+        }
+        let keyboard = self.seat.get_keyboard().unwrap();
+        // The library makes a new state, and what was locked (Caps Lock, Num Lock) is not in it.
+        let SerializedMods { locked, .. } = keyboard.modifier_state().serialized;
+        // (The check's: the library is given what it cannot take.)
+        let given = if self.layouts.refuse.as_ref().is_some_and(|file| file.exists()) { String::new() } else { keymap.clone() };
+        if keyboard.set_keymap_from_string(self, given).is_err() {
+            self.layouts.once(NOT_TAKEN);
+            return;
+        }
+        self.layouts.has = keymap;
+        let now = keyboard.modifier_state().serialized;
+        keyboard.with_xkb_state(self, |mut xkb| xkb.set_modifier_mask(now.depressed, now.latched, locked & REAL, 0));
+        name(self);
+        tracing::info!("the keyboard's layout has changed");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use smithay::input::keyboard::ModifiersState;
+
+    use super::*;
+
+    #[test]
+    fn the_persons_file_is_bounded_and_passes_over_what_it_does_not_know() {
+        let folder = std::env::temp_dir().join(format!("rouge-layout-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("1.json");
+        assert!(chosen(&file).is_none());
+        let names = |text: &[u8]| {
+            std::fs::write(&file, text).unwrap();
+            chosen(&file).unwrap().ok().map(|c| (c.layout, c.variant))
+        };
+        assert_eq!(names(br#"{"layout":"ch,us","variant":",x","more":1}"#), Some(("ch,us".into(), ",x".into())));
+        assert_eq!(names(br#"{"layout":"de"}"#), Some(("de".into(), String::new())));
+        for bad in [&b""[..], b"{}", b"de", br#"{"layout":5}"#] {
+            assert_eq!(names(bad), None);
+        }
+        let mut long = br#"{"layout":"de"}"#.to_vec();
+        long.resize(FILE_MOST as usize, b' ');
+        assert!(names(&long).is_some());
+        long.push(b' ');
+        assert_eq!(names(&long), None);
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    /// Every layout and variant that the system offers (evdev.lst): one key
+    /// locks, and it is not one that types another Latin letter, unless it is
+    /// the key that types q with AltGr (Sinhala (US) has d there).
+    #[test]
+    fn one_key_locks_on_every_layout() {
+        let list = std::fs::read_to_string(Path::new(XKB).join("rules/evdev.lst")).unwrap();
+        let (mut section, mut names) = ("", Vec::new());
+        for line in list.lines() {
+            if let Some(name) = line.strip_prefix("! ") {
+                section = name.trim();
+                continue;
+            }
+            let mut words = line.split_whitespace();
+            match (section, words.next(), words.next()) {
+                ("layout", Some(layout), _) if layout != "custom" => names.push((layout, "")),
+                ("variant", Some(variant), Some(layout)) => names.push((layout.trim_end_matches(':'), variant)),
+                _ => {}
+            }
+        }
+        assert!(names.len() > 300, "{} names", names.len());
+        let held = ModifiersState { ctrl: true, logo: true, ..ModifiersState::default() };
+        let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
+        let mut wrong = Vec::new();
+        for (layout, variant) in &names {
+            let text = keymap_of(layout, variant).unwrap_or_else(|e| panic!("{layout}({variant}): {e}"));
+            let keymap = xkb::Keymap::new_from_string(&context, text, xkb::KEYMAP_FORMAT_TEXT_V1, xkb::KEYMAP_COMPILE_NO_FLAGS).unwrap();
+            let codes = keymap.min_keycode().raw()..=keymap.max_keycode().raw();
+            let locks: Vec<_> = codes.filter(|&c| crate::lock::is_key(|| latin_letter(&keymap, 0, c.into()), &held)).collect();
+            let is_other = |&c: &u32| keymap.key_get_syms_by_level(c.into(), 0, 0).iter().any(|s| s.key_char().is_some_and(|c| c.is_ascii_alphabetic() && c != 'q'));
+            let has_q = |&c: &u32| (0..keymap.num_levels_for_key(c.into(), 0)).any(|l| keymap.key_get_syms_by_level(c.into(), 0, l).iter().any(|s| s.key_char() == Some('q')));
+            if locks.len() != 1 || locks.iter().any(|c| is_other(c) && !has_q(c)) {
+                wrong.push(format!("{layout}({variant}): {locks:?}"));
+            }
+        }
+        println!("{} layouts and variants", names.len());
+        assert!(wrong.is_empty(), "{} of {}: {wrong:#?}", wrong.len(), names.len());
+    }
+
+    #[test]
+    fn only_the_first_of_a_list_and_only_a_name() {
+        assert_eq!(first_of("us,de"), Some("us"));
+        assert_eq!(first_of("de"), Some("de"));
+        assert_eq!(first_of(""), Some(""));
+        assert_eq!(first_of(",intl"), Some(""));
+        assert_eq!(first_of("mac_intl-2"), Some("mac_intl-2"));
+        for other in ["../de", "de(x)", "d e", "de\n", "dé", "a/b", &"a".repeat(NAME + 1)] {
+            assert_eq!(first_of(other), None, "{other:?}");
+        }
+        assert!(first_of(&"a".repeat(NAME)).is_some());
+        assert_eq!(keymap_of("", ""), Err(EMPTY));
+        assert_eq!(keymap_of("../de", ""), Err(UNUSABLE));
+        assert_eq!(keymap_of("de", "x y"), Err(UNUSABLE));
+    }
+}

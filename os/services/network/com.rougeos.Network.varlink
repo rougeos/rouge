@@ -1,0 +1,331 @@
+# The computer's networks: what it is joined to, and the Wi-Fi networks it
+# keeps (T898). This file is the truth for names and types. examples.jsonl
+# beside it has one line for each call, each way it can end and each kind of
+# state.
+#
+# Reading:  /run/rouge/network/state.json, one State, replaced whole.
+# Asking:   /run/rouge-network/socket, one call a connection.
+#
+# The file comes before the reply. When a call replies, the file says already
+# what the call did, or something newer. So show what the file says, never what
+# a reply said:
+#   Join, JoinSaved: `joined` is that network
+#   Leave: neither `joined` nor `joining`, or another network that the computer
+#     has gone to by itself
+#   SetWifi: `on` is what was asked
+#   ListSaved, Change, Forget: `saved` has reached that revision
+#   CheckInternet: `internet` is that word, or what is so since
+#
+# Every call has an end. A join: within 75 seconds; wait 90. Leave and SetWifi:
+# within 15 seconds; wait 20. When one of these two is not done by then, the end
+# is Unavailable `failed` if it is known that nothing changed, and otherwise
+# NotKnown. The file tells the truth in both cases. CheckInternet: within 15
+# seconds too, and no other call waits for it.
+#
+# Who may call: the person at the screen, and the setup of a new computer,
+# outside a sandbox; and root. The kernel says who calls.
+#
+# New fields, words, reasons and errors may come. Pass over a field you do not
+# know. Take a reason you do not know for the plain meaning of its error.
+#
+# Limits: a call has at most 4096 bytes, a reply of Look or ListSaved 256 KiB.
+# At most 300 networks are kept and 100 shown. A field without a value is left
+# out, never null.
+#
+# It is built in stages. What has no stage beside it is of the first; a call of
+# a later one is a BadRequest until it is built.
+interface com.rougeos.Network
+
+
+# ---- Words used below ----
+
+# A network's name is 1 to 32 bytes and need not be text.
+type Name (
+  # To show, as plain text: valid UTF-8, never empty. What cannot be shown
+  # (control characters, characters that turn the direction of writing, bytes
+  # that are no text) has U+FFFD in its place. Two networks can look the same.
+  text: string,
+  # The name itself, in base64. Compare and send this one.
+  bytes: string
+)
+
+# One network is one name with one of these. The same name with two of them is
+# two networks. Which standard is used is the service's business: always the
+# strongest that the network offers.
+#   open: no password. The radio link is encrypted where the network offers it.
+#   password: one password for everybody (WPA2, WPA3, or both).
+#   enterprise: of a company or a school (stage 4; until then: unsupported)
+#   other: this computer cannot join it, such as WEP.
+type Security (open, password, enterprise, other)
+
+
+# ---- The file: /run/rouge/network/state.json ----
+
+# No file: not known. That is not "no network". The folder is there from the
+# computer's start and stays while the service is stopped or starts again:
+# where there is no folder, this computer has no network service.
+type State (
+  # 1. With another number, take the file for "not known".
+  version: int,
+
+  # false: the computer's protected store is closed, so a network that is saved
+  # now is forgotten at the next start.
+  kept: bool,
+
+  # Another number than before: the saved networks have changed, call ListSaved.
+  # It is counted as `revision` in Saved is.
+  saved: int,
+
+  # Of the whole computer, by cable or Wi-Fi.
+  internet: Internet,
+
+  # When that was last checked: CLOCK_BOOTTIME in whole seconds, the time since
+  # the computer's start with its sleep. Absent: not since anything has changed
+  # in what the computer is joined to (another network, a cable in or out), nor
+  # since it last slept. Each of these takes away what was found before, so
+  # `internet` is unknown until the first answer after it.
+  internet_checked: ?int,
+
+  # true: data costs money or is counted, as on a phone's hotspot. Absent: not
+  # known.
+  metered: ?bool,
+
+  cable: Cable,
+
+  # Absent: this computer has no Wi-Fi device now.
+  wifi: ?Wifi
+)
+
+#   offline: joined to nothing
+#   unknown: joined, and nobody has checked further, or the check has found
+#     nothing that says more. Not the same as online: do not call it that.
+#   sign_in: the network wants a sign-in page first. Open http://192.0.2.1/ in
+#     the sign-in window, and nowhere else: the network sends it to its page.
+#     That address is nobody's, and the page is a stranger's.
+#   no_internet: joined, and the internet does not answer (later, see below)
+#   online: the internet answers (later, see below)
+type Internet (offline, unknown, sign_in, no_internet, online)
+
+#   none: no port. unplugged. joining: plugged in, no address yet. joined.
+# With several ports, the one that is furthest.
+type Cable (none, unplugged, joining, joined)
+
+type Wifi (
+  on: bool,
+  # Present: something else holds the radio off, and SetWifi cannot turn it on.
+  held_off_by: ?HeldBy,
+  # What the computer is on now, and what it is trying to join. Both can be
+  # there for a moment.
+  joined: ?Joined,
+  joining: ?Joining
+)
+
+# switch: a switch or a key of the computer's own.
+type HeldBy (switch)
+
+# Has an address. That says nothing of the internet.
+type Joined (
+  name: Name,
+  security: Security,
+  # 1 to 3
+  bars: int,
+  # as in Saved; absent: it is not saved
+  network: ?string
+)
+
+type Joining (
+  name: Name,
+  security: Security,
+  network: ?string,
+  # true: somebody asked for it. false: the computer does it by itself.
+  asked: bool
+)
+
+
+# ---- Networks near by ----
+
+type Seen (
+  name: Name,
+  security: Security,
+  # 1 to 3, of the nearest of its base stations
+  bars: int,
+  # as in Saved; absent: it is not saved
+  network: ?string,
+  # Only of a saved one, and as in Saved: true when the password that is kept
+  # did not work at the last try. Ask for a new one, and send it with JoinSaved.
+  wrong_password: ?bool
+)
+
+# The networks near by, looked for as long as this connection is open. Called
+# with `more`. The first answer comes at once, with what is known already and
+# `is_looking` true; only then does the computer look around. After that the
+# whole list again when it changes, at most once a second. Strongest first.
+#
+# Without `more` it is a BadRequest. Close the connection when the list leaves
+# the screen: nothing looks around then. It is not a list to keep, log or pass
+# on: it says where the computer is.
+#
+# is_looking: the first look around is not over, so a network that is missing,
+# or an empty list, says nothing yet.
+# is_complete: false when there are more than 100.
+#
+# It ends with Unavailable (off, no_device, ...) when Wi-Fi goes, and with
+# Refused not_allowed when somebody else comes to the screen.
+method Look() -> (networks: []Seen, is_looking: bool, is_complete: bool)
+
+
+# ---- Joining ----
+
+# A password is a string parameter of the call itself, never inside a type:
+# base64 of what was typed. 8 to 63 bytes, or 64 hexadecimal digits; shorter
+# ones, and characters other than printable ASCII, only where a network has WPA3
+# alone. No reply and no file of the service's ever holds one.
+#
+# Kept for enterprise networks (stage 4), at the same level: `identity`, the
+# person's name there, and `second_password`, for a certificate's key.
+#
+# A password that is kept is used only for the name and the kind of security it
+# was typed for. Another name, or the same name with another kind, is a new
+# network, and its password is typed again.
+#
+# The reply comes when the computer has joined, with an address. A connection
+# that closes does not end the join: read the file.
+#
+# A network is saved when it has been joined, never before. A new password
+# takes the place of the old one then, too. So a join that fails changes
+# nothing, and the computer goes back to a network it knows by itself.
+#
+# One at a time: a new one ends the one before it, which hears `replaced`. A
+# call that is refused only after the computer has looked around has ended the
+# one before it all the same.
+
+# One that is not saved. `name` is Name.bytes of a network near by, or base64
+# of a name that was typed. One that is not seen is called by its name, as
+# hidden networks need. `password` with security password, and only then.
+# If it is saved already (somebody else has just saved it, or a hidden name was
+# typed again), it is joined as JoinSaved does it, with the password sent here;
+# the reply is still the one of this call.
+# network: absent when it was joined and could not be saved.
+# password_saved: false when the password sent here is not the one that is kept:
+# the network could not be saved, or it was saved already and its old password
+# is still there. Otherwise true, also without a password.
+method Join(name: string, security: Security, password: ?string) -> (network: ?string, password_saved: bool)
+
+# One that is saved, with the password that is kept, or with a new one.
+# password_saved: false when it was joined with the new password and that could
+# not be saved, so the old one is still the one that is kept. Otherwise true.
+method JoinSaved(network: string, password: ?string) -> (password_saved: bool)
+
+# Leaves the Wi-Fi network, or gives up the join under way. The computer does
+# not go back to that one by itself until somebody joins it, Wi-Fi is turned
+# off and on, or the computer starts again. On none: no error.
+method Leave() -> ()
+
+# Wi-Fi on or off, for the whole computer. The reply comes when it is so.
+method SetWifi(on: bool) -> ()
+
+
+# ---- Saved networks (stage 2) ----
+
+type Saved (
+  # Made here, 1 to 64 letters and digits. It stays with the network until it
+  # is forgotten and is never given again.
+  network: string,
+  # Goes up with each change of this one. A whole number up to 2^53 - 1. No
+  # number comes twice until the computer starts again, also when the network
+  # service starts again in between. After that, call ListSaved again.
+  revision: int,
+  name: Name,
+  security: Security,
+  join_by_itself: bool,
+  # The password that is kept did not work at the last try: ask for a new one
+  # (JoinSaved). It goes when the network has been joined, and is not remembered
+  # over a restart.
+  wrong_password: bool,
+  # What the caller may do with it: change, forget, password. A word is there
+  # only once it is built, and may be missing for a network that an
+  # organization has set up.
+  may: []string
+)
+
+# Every saved network, in range or not, in no promised order. `revision` is the
+# number that the file's `saved` had for this list. When the file has another
+# one, the list has changed since.
+method ListSaved() -> (networks: []Saved, revision: int)
+
+# Only what is named changes. More settings of a network come here.
+method Change(network: string, revision: int, join_by_itself: ?bool) -> (revision: int)
+
+# Forgets it with its password, for everybody. Leaves it if joined.
+method Forget(network: string, revision: int) -> ()
+
+
+# ---- The sign-in page ----
+
+# Asks the network now whether it wants a sign-in page, and says so in the file
+# as well. The service never asks by itself. So one place in the desktop calls it
+#   - once after each join and each wake: when the file has no
+#     `internet_checked`. While the screen is locked it waits for the unlock.
+#   - every 5 seconds while the sign-in window is open
+#   - when somebody opens the list of networks and the last check is over a
+#     minute old
+# and never by the clock otherwise.
+#
+# The network is asked at most once in 3 seconds, and nobody is turned away for
+# that: sooner, the reply is the last check's answer. When there is none (after
+# a join, a wake, or a check that failed), the reply comes once the 3 seconds
+# are over and the network has been asked. Several calls at once are one check.
+#
+# After a wake the computer often leaves its network and joins it anew. A call
+# made in between ends early, and the file has no `internet_checked` for the new
+# join: so call once more for that one.
+#
+# The reply is the word that the file has by then. For now that is one of
+#   sign_in, unknown
+#   offline: on no network. Nobody is asked, and the reply comes at once.
+# and never more: `online` and `no_internet` take a server that we know.
+#
+# Unavailable `failed`: no answer that can be used; the network may have been
+# asked. NotKnown means the same here. In both cases the file says what it said
+# before.
+#
+# Who may call: the person at the screen, and root at any time. The setup of a
+# new computer is told not_allowed for now.
+method CheckInternet() -> (internet: Internet)
+
+
+# ---- Every other end ----
+
+# The call was not accepted, and nothing was done.
+#   not_allowed: not the person at the screen, or in a sandbox
+#   changed: this network has changed or is gone: call ListSaved again
+#   value: `field` cannot be like that; it is the parameter's own name
+#   unsupported: this computer cannot join such a network
+#   full: 300 are saved; forget one first
+error Refused (reason: string, field: ?string)
+
+# It cannot be done now, and nothing was sent. It can be asked again later.
+#   no_device, off, held_off: see Wifi
+#   not_running: the part of the system that joins networks is not there
+#   busy: too many calls or lists at once
+#   failed: an error, or no end in time; the computer is as it was
+error Unavailable (reason: string)
+
+# Only of Join and JoinSaved: it was tried and did not succeed. Nothing was
+# saved or changed.
+#   wrong_password
+#   out_of_reach: nobody answers to that name
+#   refused: the network does not let this computer in, whatever the password
+#   no_address: let in, and given no address
+#   timed_out: none of these within 75 seconds
+#   replaced: another join, or Leave, took its place
+#   interrupted: Wi-Fi was turned off, or the computer went to sleep
+error NotJoined (reason: string)
+
+# It is not known how it ended. The same holds for a connection that closes
+# without a reply. Read the file, and ListSaved. Send nothing again by itself.
+error NotKnown ()
+
+# Not a call of this interface, not written as above, or not built yet. Nothing
+# was done.
+error BadRequest ()

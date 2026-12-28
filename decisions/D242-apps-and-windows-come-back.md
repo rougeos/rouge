@@ -6,7 +6,7 @@ date: 2026-12-24
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D245]
 refines: [D501]
 specs:
   - specs/00-vision.md
@@ -55,4 +55,4 @@ The same pictures serve the update of an app while it is open (D170).
 ## Open
 
 - When a picture is taken, how old it may be, and what is never pictured (a password field, a window that asks not to be captured): on the design page, [restoring-apps.md](../kit/docs/proposals/restoring-apps.md), before anything is built.
-- Whether a window that the person closed comes back to its old place when the app is opened again: asked on T423.
+- Whether a window that the person closed comes back to its old place when the app is opened again: yes, since 2026-12-26 ([D245](D245-a-window-opened-again-is-where-it-was.md)).

@@ -1,0 +1,13 @@
+# The description of the graphics cards for containers (spec 37; task
+# T1562), written again by rouge-gpu-cdi.service whenever a node of a card
+# comes or goes. It reads what is there, so any event will do. `restart`, not
+# `start`: a start asked for while a run is under way is taken as that run.
+#
+# After 60-rouge-nvidia.rules, whose program makes Nvidia's nodes on the
+# same events.
+ACTION=="add|remove", SUBSYSTEM=="drm", KERNEL=="renderD*", RUN+="/usr/bin/systemctl --no-block restart rouge-gpu-cdi.service"
+ACTION=="add|remove", SUBSYSTEM=="kfd", RUN+="/usr/bin/systemctl --no-block restart rouge-gpu-cdi.service"
+ACTION=="add|remove", SUBSYSTEM=="module", KERNEL=="nvidia|nvidia_modeset|nvidia_uvm", RUN+="/usr/bin/systemctl --no-block restart rouge-gpu-cdi.service"
+ACTION=="add|bind", SUBSYSTEM=="pci", DRIVER=="nvidia", RUN+="/usr/bin/systemctl --no-block restart rouge-gpu-cdi.service"
+# A card that leaves Nvidia's driver no longer has DRIVER; its ID stays.
+ACTION=="unbind|remove", SUBSYSTEM=="pci", ENV{PCI_ID}=="10DE:*", RUN+="/usr/bin/systemctl --no-block restart rouge-gpu-cdi.service"

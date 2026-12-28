@@ -2,14 +2,14 @@
 id: T659
 title: Files — Native Open and Save dialogs with Quick Look
 status: in-progress
-owner: Files actions agent
+owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T12:28Z
-blocked: Waiting for feedback on the Attach and Save design. The real granting path depends on the portal.
+updated: 2026-12-28T11:25Z
+blocked: Waiting for review of access iteration 8, Kit’s T2324 fix for taller Quick Look footers and an installed caller trial. Sandboxed callers still need T1701 and T935.
 waiting: the owner
 parent: T651
-preview: canvas kit/t1079-save-preview: Save in Downloads; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Attach a Picture; Save a Picture
+preview: canvas kit/t659-save-layout: Open with Access; Open with Read Only; Open a Read-Only Selection; Save in Downloads; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
 ---
 
 ## Goal
@@ -37,10 +37,40 @@ A person should be able to attach a picture in another app, try several pictures
   - Save in Nested Folders and Save a Long Name show how the destination wraps. The Byte and Literal examples use two different folders whose names used to look identical.
   - The pictures and Mail draft are samples. No real files change. I checked the layouts offscreen. First launch may take a little longer for workspace setup.
   - Is it clear which file you’re looking at and exactly where the new one will go?
+- 2026-12-26T10:35Z owner: I don't love the positioning and layout of the file text input at the bottom. I think we can do better. Also, let's challenge whether the bottom is the best place for this vs another panel to the right for example. Also, not sure we need to show the full path. Also, let's have a mini (simple) version of the dialogs like exists on mac.
+- 2026-12-26T12:02Z agent, state: I’ll compare a simpler Save dialog and a right-side name panel with the bottom field. The folder needs to be recognizable without the full path taking over the dialog.
+- 2026-12-26T14:03Z agent, iteration 5: Compare Save in Downloads with Save Below the List. Both start on the same picture, with Cover.svg in Save As. I prefer the right panel because the filename and folder stay together while you browse, though less of the list fits.
+  - Simple Save and Simple Attach open small. Browse expands them. Where shows the folder and adds its parent for nested folders. Use the info button for the full path.
+  - These are sample files. Which layout should we keep for the expanded dialog, and would you start compact?
+- 2026-12-27T12:44Z owner: - I don't think we need the mini dialog for "open". Only for save.
+  - For the simple save, why do we have that space between the controls and the buttons?
+  - Also, not sure we need that info tooltip to the right of the folder.
+  - I think we'll still go for save below the list, but let's try only starting the controls under the content panel. In the full mode, no need to show the "Where" select.
+  - Also in the full mode, not sure we need the subtitle under the window title. We need to support a Files window mode with no subtitle.
+- 2026-12-27T12:45Z agent, state: I’ll keep Open full size, tighten Simple Save and try the Save controls directly beneath the file list. I’ll check what caused the gap and try the full dialog without Where or the subtitle.
+- 2026-12-27T12:47Z agent, state: The old 228-point window pushed the buttons to its bottom edge. That left about 58 points blank under Where. I’m removing the spacer and checking the crowded cases with a long folder name and a validation message.
+- 2026-12-27T12:53Z agent, iteration 6: Save now starts under the file list. Open always uses the full window. Both full dialogs show the destination in the title without a subtitle or a Where selector.
+  - In Simple Save the fixed spacer and info button are gone. Try Browse, Quick Look and the inward arrows to return to the compact form.
+  - your turn: Does the row feel right there, and is the destination clear from the title alone?
+- 2026-12-28T05:29Z owner: Ok, that works. A few things:
+  - 1. What is the Save As font size? I hope it's 13, like all our fonts.
+  - 2. In the simple save, the space between the middle (content) controls and the buttons should be the same as with the title.
+  - 3. "Choose a picture" looks like very small text. Are you sure it's 13? Also are you sure the button font size has been updated to the new main standard of 13?
+- 2026-12-28T05:34Z agent, state: I checked the preview you saw. “Save As”, “Where”, the filename and the buttons were all 14 pt. “Choose a picture” was 13 pt and a lighter gray. I’ll bring the others to 13 pt and match the space above and below the two fields.
+- 2026-12-28T05:37Z agent, iteration 7: In Simple Save, both gaps now measure 16 pt, including when there’s an error under the filename.
+  - Save As, Where, the filename and the buttons now use 13 pt. In Attach a Picture, “Choose a picture” is still 13 pt in the lighter gray. Compare it with Cancel beside it.
+  - Do the spacing and the hint look right now?
+- 2026-12-28T06:08Z owner: Ok. Good enough for now. Ship it.
+- 2026-12-28T06:16Z agent, state: I’ll move the approved layout into the current Files code and check what still separates it from a real app’s Open and Save requests.
+- 2026-12-28T06:29Z agent, iteration 8: Your approved layouts are unchanged. The first three examples show the access choice you asked for in T935. These use sample pictures.
+  - Open with Access starts on Read and Save. Choose Read Only, then Open to see what the app would receive. Open with Read Only starts with the other default.
+  - In Open a Read-Only Selection, one file is read-only, so the whole selection is. Select 01 Dawn.svg alone to get the choice back.
+  - Kit also proposes two desktop messages if something fails. “Firefox wanted to save a file, but Files is not responding. Try again.” and “Firefox did not get the file you chose. Try again.”
+  - Do the access choice and these two messages read clearly?
 
 ## Done when
 
-- [ ] Review Open and Save designs with the owner in Files. Confirm a location, change selection, use Quick Look, dismiss it, cancel and confirm an explicit replacement.
+- [x] Review Open and Save designs with the owner in Files. Confirm a location, change selection, use Quick Look, dismiss it, cancel and confirm an explicit replacement.
 - [ ] Coordinate the caller contract, independent chooser lifetime, window parenting and portal integration with Kit and OS. Ask the owner in Tasks before committing to major architecture choices.
 - [ ] Check on both architectures with an ordinary Files window, cold and warm starts, a missing caller, a failed preview and two independent requests. With a sandboxed caller, only confirmation can grant new access.
 
@@ -200,3 +230,171 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-24T11:23Z T1414 at 00bf00a32 keeps the draft and avoids selecting an unrelated folder after New Folder. The Linux arm64 controller trial fixed all three replacements without changing any of the other 51 cases. Native chooser use remains unchecked.
 - 2026-12-24T12:28Z T1440 connected the real Files handler to Kit’s native transport on a private Linux test bus with a test caller. Both orders of Open and Save preserved the surviving request after Close. The same ID received a new window key.
   - Preparing remained distinct from waiting for a person. No window appeared or access changed. The visible dialog still awaits the current design review.
+- 2026-12-26T13:49Z started: Reviewing the generated folder examples, including lookalike and mixed-script names.
+- 2026-12-26T13:49Z unblocked: Comparing a right panel, a more compact field below the list and a simple dialog in response to the owner’s review.
+- 2026-12-26T13:51Z The prior preview contains ten local design files and two local Kit overlays. I copied the examples to a separate design branch on the signed T650 panel. The earlier worktree stays intact.
+  - I’ll compare the right panel, simpler bottom row and compact Save and Attach. The ordinary destination will show the folder, with the full path on request. Nested examples keep parent context for names that look alike.
+- 2026-12-26T13:56Z The first drawing showed that combining parent and folder in one pop-up cut off the folder name in Mixed Scripts. Where now shows the folder itself and a separate parent line appears only for nested destinations. The information button opens the complete path, including the draft name.
+- 2026-12-26T13:58Z The compact Save and Attach samples now sit in the center. Both layout comparisons start with the same picture selected and Quick Look closed. Save with Quick Look shows the independent draft and preview together. A separate drawing with a popover initially open could not load the canvas entry. I’m checking its drawing in preview mode while keeping the live control unchanged.
+- 2026-12-26T14:01Z The local design on kit/t659-save-layout at d62f9134b is ready for review. It keeps the original eight entries and adds Save Below the List, Simple Save, Simple Attach and Save with Quick Look.
+  - The two comparisons start on 01 Dawn.svg with Cover.svg in Save As and no open preview. Both compact dialogs can expand. The nested parent and full path use the same escaped labels as before.
+  - Scoped types passed. All 12 samples drew in light and dark at regular and narrow widths. Four private drawings use Kit Preview for the path, long name, Replace and invalid input. No live keys, portal, real changes or verification suite. The current preview is unchanged.
+- 2026-12-26T14:03Z Owner on 26 December 2026
+  - “I don't love the positioning and layout of the file text input at the bottom. I think we can do better. Also, let's challenge whether the bottom is the best place for this vs another panel to the right for example. Also, not sure we need to show the full path. Also, let's have a mini (simple) version of the dialogs like exists on mac.”
+- 2026-12-26T14:03Z Reviewed the signed design and the drawings for both layouts, the two compact dialogs, the nested folder, Quick Look, full path and Replace. The side panel leaves a single Name column in the narrow list. Full path and Replace were drawn from preset states. The examples use generated files.
+- 2026-12-26T14:03Z preview: canvas kit/t659-save-layout: Save in Downloads; Save Below the List; Simple Save; Simple Attach; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Attach a Picture; Save a Picture
+- 2026-12-26T16:05Z Agreed on Kit T1718 for editable Open requests. Only a request offering a choice shows it. Files checks whether the whole current selection is writable for display. The service checks the grant. A refused folder leaves the dialog open for another selection.
+  - Advertise the choice only when the dialog can both draw it and return the answer. The current design review remains open.
+- 2026-12-26T17:57Z A same-name replacement can outlive the earlier reading in Open (T1741). Keep the original selection evidence until confirmation. Check the whole selection again and leave the access decision to the portal. T1746 covers Linux.
+- 2026-12-27T12:45Z The owner, 27 December 2026
+  - “I don't think we need the mini dialog for "open". Only for save.”
+  - “I think we'll still go for save below the list, but let's try only starting the controls under the content panel. In the full mode, no need to show the "Where" select.”
+  - “Also in the full mode, not sure we need the subtitle under the window title. We need to support a Files window mode with no subtitle.”
+- 2026-12-27T12:45Z The compact dialog uses a fixed height and a flexible spacer above the buttons. Try letting the form set the height so space for an error appears only when there is one.
+  - Keep the folder identifiable when removing Where and the subtitle. Keep ordinary Files windows unchanged.
+- 2026-12-27T12:47Z The previous Simple Save drawing had about 58 points between Where and the buttons. The full example began the filename under the sidebar.
+  - Updated the preview branch with the two standalone T1616 canvas changes so the examples can be selected from the page menu.
+- 2026-12-27T12:47Z The compact Save layout reserves a fixed height and fills the remaining space with a spacer. I am trying a form that follows its contents and moving the full Save row into the file list column.
+- 2026-12-27T12:49Z The sample now has one full Open layout. In full Save the sidebar runs to the bottom and the name and buttons sit beneath the list. A nested folder shows its parent and leaf in the title or in the compact folder choice.
+- 2026-12-27T12:49Z Reviewed the first revised drawings. The full filename row starts at the list edge. The compact gap fell from about 58 points to 16.
+  - The compact replacement prompt clips the warning and an invalid name moves the Save As label down. Correct both before posting.
+- 2026-12-27T12:50Z I drew the 10 entries and 6 private presets offscreen at both sizes in both appearances.
+  - The compact form is 440 × 186 with equal 16 pt gaps and grows by 22 pt for an error. The first drawings cut off a replacement warning and moved Save As lower than the input on errors.
+  - The revised drawings align the label and give the compact frame 288 pt height during confirmation. Both short and 224-character names leave the warning and both buttons visible. These are design drawings with generated data.
+- 2026-12-27T12:53Z preview: canvas kit/t659-save-layout: Save in Downloads; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
+- 2026-12-27T12:53Z Reviewed the revised drawings in both appearances, including the narrow window. The warning and both buttons fit with a 224-character name, and Save As stays aligned when an error appears.
+  - The local sample is 124beb3b9. Regular Files still shows its subtitle. Check interaction, translations and live access after design approval.
+- 2026-12-27T12:53Z blocked: Waiting for the owner to review iteration 6 in Open Preview.
+- 2026-12-27T16:45Z T2132 identified an open requirement for saving over an existing file on an external disk. The choice must stay with the confirmed item and parent through the system handoff. Asked Kit how to convey that when only a held item can identify it. The design round is unchanged.
+- 2026-12-27T16:54Z Kit queued T2137 after T2045 to let pinChoice compare the held parent and selected items at confirmation. A same-name replacement should require a fresh choice. A missing identity alone does not reject Replace.
+  - This check ends at confirmation. The later portal handoff cannot compare identities on FAT or exFAT. My previous note described the desired coverage too broadly. The design review remains unchanged.
+- 2026-12-27T19:05Z Kit T2137 now has a candidate that accepts held items at pinChoice. Check how Files retains and releases the chosen folder and items while a dialog is open. Desktop 44 and a real eject remain pending.
+- 2026-12-27T19:16Z T2172 kept the selected files through confirmation. The prototype used one simulated volume. Combine with T2053 so removal of a disk does not discard the Save name, stop other dialogs or carry a Replace prompt into a new opening.
+- 2026-12-27T19:26Z In the T2174 trial an unavailable destination cleared the selection and Replace prompt but kept the name for another destination. A failure just after dismissal lost it.
+  - Check the point where Files hands over the choice before deciding when to close the window. Iteration 6 is unchanged.
+- 2026-12-27T19:34Z T2176 recovered the typed name at dismissal while Files still owned the request. The restored dialog had no selected destination or Replace confirmation. A new choice was required.
+  - Once the choice goes to Kit a failed portal check ends the request. Never retry it automatically. The design preview is unchanged.
+- 2026-12-27T20:25Z Kit 016fd8dc2 now accepts the folder and item holds at confirmation. The current Files server does not supply them yet. Use T2172 when connecting a verified external volume. The design remains unchanged.
+- 2026-12-27T21:18Z T2197 found that Simple Save can list two Documents destinations after a shortcut is removed. Compare the current folder with all menu choices before shortening their names. Keep translated parent names consistent in the title and Replace.
+  - The mock Attach action loses the folder. Save can still target Home when a folder there is highlighted. The Files request controller keeps the path and treats confirmation on a folder as navigation. Iteration 6 is unchanged.
+- 2026-12-27T21:24Z T2198 has a private draft for the next round. Both Attach routes return the selected picture with its folder. The proposed Open Folder action enters a highlighted directory and retains the typed name.
+  - The drawings show the two distinct Mail returns at 680 points and name the folder in Replace. Check focus, compact mode and the translated cases from T2197 before adopting. Iteration 6 is unchanged.
+- 2026-12-28T02:13Z Check the same D407 roles and the T2197 duplicate names through Attach, Save and Replace in each D262 language. Keep the selected paths exact after a language change. Wait for design approval before interaction checks.
+- 2026-12-28T03:06Z priority: high
+- 2026-12-28T05:34Z started: The owner likes the current layout and asked for matching gaps and a check on which text is 13 pt. I’ll update this preview and measure the result.
+- 2026-12-28T05:34Z unblocked: Checking the chooser typography and Simple Save spacing.
+- 2026-12-28T05:34Z The owner in T659 on 2026-12-27
+  - “Ok, that works. A few things:
+  - 1. What is the Save As font size? I hope it's 13, like all our fonts.
+  - 2. In the simple save, the space between the middle (content) controls and the buttons should be the same as with the title.
+  - 3. "Choose a picture" looks like very small text. Are you sure it's 13? Also are you sure the button font size has been updated to the new main standard of 13?”
+- 2026-12-28T05:35Z Iteration 6 left 27 pt between the title line and Save As, but 16 pt between Where and the buttons. The same difference shows with a validation message.
+  - The centered title has 11 pt below it within the bar. I’ll take those 11 pt off the form’s top inset.
+- 2026-12-28T05:35Z Updated Save As, Where, the returned destination and the attachment name to 13 pt. “Choose a picture” was already 13 pt. The path separator now uses the secondary gray from T862.
+  - Simple Save now allows 440 × 175 pt, or 197 pt high with the one-line error. The 5 pt top inset brings both gaps to 16 pt by layout. Replace keeps its 288 pt height. Offscreen review follows.
+- 2026-12-28T05:36Z The preview now uses the same control scale and focused canvas as main (e2b4d35d0). The worktree keeps its Quick Look design. The first offscreen check paused before starting at memory pressure level 2.
+- 2026-12-28T05:37Z The lead coordinator confirmed normal headroom for a serial check. Use the existing native module, one small render at a time, with no new worktree or rebuild.
+- 2026-12-28T05:37Z Signed the local design as 7f3332264. The scoped type check passed. Rendered ten chooser examples and six extra states at both widths in light and dark. All 64 drawings completed serially once memory pressure returned to normal.
+  - The title line to Save As and Where to the buttons both measure 16 pt with or without the one-line validation error. Simple Save is 440 × 175 pt, or 440 × 197 pt with the error. I inspected Simple Save, Attach, full Save, Quick Look and the long replacement question.
+  - The label token is 13 pt and the control scale matches main. The gray hint was already 13 pt. No live requests, synthetic input, CI or changes to real files.
+- 2026-12-28T05:37Z blocked: Waiting for the owner to review the spacing and 13 pt text in Simple Save and Attach a Picture, iteration 7.
+- 2026-12-28T06:16Z unblocked: The owner approved iteration 7 on 28 December 2026 UTC. “Ok. Good enough for now. Ship it.”
+- 2026-12-28T06:16Z The owner, 28 December 2026 UTC, on the design in iteration 7
+  - “Ok. Good enough for now. Ship it.”
+  - Starting the integration review with the current Files and Kit code. Keep the preview available.
+- 2026-12-28T06:20Z Iteration 7 has a separate preview. On kit/t659-integration we are connecting the approved layouts to the request server, folder rows and selection checks on main.
+  - The live window can grow for Browse but lowering the minimum does not bring Simple Save back to 440 × 175 pt. Asked Kit for support in T2309.
+  - Use the existing Quick Look until T650 settles its own review. Folder grants, access choice, removable media and the installed portal check still need their own proof.
+- 2026-12-28T06:20Z checked: Review Open and Save designs with the owner in Files. Confirm a location, change selection, use Quick Look, dismiss it, cancel and confirm an explicit replacement.
+- 2026-12-28T06:20Z priority: cleared
+- 2026-12-28T06:21Z Quick Look needs a chooser mode with no Open action. I checked QuickLookContent on main. Its Open button is unconditional. Requested the optional action under Kit T102 before enabling it in the dialog.
+- 2026-12-28T06:22Z Integration started on kit/t659-integration from main ae0673324. The approved iteration 7 layout will use the existing dialog, navigation and pinning controllers.
+  - The Files entry point stays unchanged until an editable request can show its access choice. Kit omits this field for a server without access support.
+  - T2309 covers shrinking the same live window when leaving Browse. T102 covers the chooser variant of Quick Look.
+- 2026-12-28T06:22Z D239 and T1718 settle when to offer the access choice. The next design review covers just that choice in Open and the two failure notices from T935. Ordinary Attach and both Save layouts keep the approved design.
+- 2026-12-28T06:27Z Kit has the optional Quick Look action in f623685d0 on its T2309 branch. It still needs to land on main. Simple Save must compare the visible labels before adding text direction marks. A redirected Documents shortcut and a local folder named Documents otherwise appear identical.
+- 2026-12-28T06:27Z The integration worktree now has a request-backed Open and Save window, the shared Files table columns and toolbar, and four canvas entries on the real screen. Browser startup is unchanged unless a caller explicitly injects the dialog server.
+  - Scoped TypeScript passed. Checking real Kit JavaScript input and concurrent window lifetimes next.
+- 2026-12-28T06:29Z preview: canvas kit/t659-save-layout: Open with Access; Open with Read Only; Open a Read-Only Selection; Save in Downloads; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
+- 2026-12-28T06:29Z The T935 access choice is in the first three entries at 474a3ccb8. I inspected both defaults and the locked mixed selection in the focused drawings. The 20 images from iteration 7 match byte for byte. Focused types and whitespace passed. The preview uses sample data and grants nothing.
+  - I also drew the four integration entries in both themes. The compact form is 440 × 175 pt. The nested suggestion shows the full folder above the name. No portal has been enabled.
+- 2026-12-28T06:30Z The real Kit JavaScript input path now passed an overlapping Open and Save, guarded Replace, immediate Cancel, and Browse back to Simple on one surface.
+  - The recording host injected identity and pin answers. The test read real directories under build, differentiated Documents from a redirected role, showed the full suggested path and checked the exact returned names.
+  - Five scoped Node suites passed 192 cases and skipped 19. Scoped TypeScript, Files component checks and both draft catalogs passed. Native Linux and the system portal remain unverified.
+- 2026-12-28T06:32Z OS expects the eighteenth joint image to be the first opportunity to try the Kit service with a test caller if it includes the Files changes. The seventeenth has already pinned desktop 49.
+  - A sandboxed caller also needs the portal front end in T1701. There is no date for that check. Keep T935 disabled until the full path can be verified.
+- 2026-12-28T06:34Z Reviewed, signed and pushed 05c40ffe3 on kit/t659-integration for both architecture checks. It contains only the approved layouts, the request host and its checks. The access examples remain local on kit/t659-save-layout.
+  - The shipped entry point remains off. Quick Look in the chooser and shrinking from Browse need the Kit changes in T2309. The test caller still needs an installed check.
+- 2026-12-28T06:36Z Kit confirmed the optional Quick Look action for its next build. T2309 will let Files change the size of the same parented window and preserve the size the person chose in Browse. First use explicit dimensions, then measured height when Kit supports it.
+  - Until the app notification path in T1599 is available on an image, show errors in the dialog. The sandboxed route still needs T1701 and T935. Branch run 52240483935 is in progress.
+- 2026-12-28T06:39Z assigned: apps-coordinator
+- 2026-12-28T06:39Z The clean-install screen jobs passed in 2m08s on arm64 and 2m22s on x86_64. These render the examples and check Files at Home. Unit results are still pending. The installed dialog and portal checks remain separate.
+- 2026-12-28T06:41Z Run 52240483935 on 05c40ffe3 passed the Apps-only path. Unit took 5m36s on arm64 and 5m21s on x86_64. Both clean-install screen jobs also passed.
+  - Merged to main in f20008fe4. The Files tree matches the checked branch exactly. The entry point leaves desktop requests disabled. A full main run and an installed trial remain.
+- 2026-12-28T06:42Z Full main run 52241466661 is queued behind 52239163671. Set a single bounded wake on the run. Keep the integration and preview worktrees while T659 remains active.
+- 2026-12-28T06:42Z blocked: Waiting for review of the access choice and failure messages in iteration 8. Quick Look and live window sizing need Kit T2309. The installed check needs an image with the dialog, then T1701 and T935 for a sandboxed caller.
+- 2026-12-28T06:57Z Kit split T2309 across builds. Desktop 52 is testing Quick Look without Open. Live window sizing follows in the next build, with explicit dimensions before measured height.
+  - Check the preview separately from resizing. Returning to Browse must restore the size the person chose without changing the parent window.
+- 2026-12-28T07:15Z Desktop 52 on main includes the optional Open button in Quick Look (T102, d0c72f341). Integrating the existing preview into the approved dialog on kit/t659-integration without an Open action.
+  - The access examples remain in review on their own branch. Live window sizing is still with Kit in T2309. Keep the desktop request entry point off.
+- 2026-12-28T07:16Z unblocked: Quick Look is available on main. Proceed with its integration while iteration 8 waits for review.
+- 2026-12-28T07:19Z The recording host exercised Space, cycling through attachments with the full selection, Escape while a separate Save completes and retaining a typed save name. Checking the combined change now.
+  - T102 has a 132 pt top offset and 369 pt of content for a 360 pt minimum chooser. Asked Kit to cover the short parent and distinguish the live overlay from the inline preview.
+- 2026-12-28T07:21Z Measured Quick Look inside the canvas with a missing preview. At 980 × 600, the panel fits. At 680 × 360, it measures 520 × 371 inside a 508 × 264 table. The failure message falls outside the window. Sent the measurements to Kit for T102. The live overlay still needs a separate check.
+- 2026-12-28T07:21Z Main run 52241466661 waited about 24 minutes behind 52239163671, which passed. After 17 minutes running, 25 jobs passed, 12 were running, one was queued and ten skipped. No failure reported.
+  - The first wake timed out because it included the queue. Check the remaining jobs against the time the run actually started.
+- 2026-12-28T07:26Z Main run 52241466661 passed the Apps jobs on both architectures. The x86_64 system audio test reached zero in 0.24 s against a 0.30–0.70 s range. Kit, desktop and workflows were unchanged since green 52239163671. Sent Kit the failing job and will compare 52245872965. The last macOS job is still running.
+- 2026-12-28T07:26Z Reviewed and signed fac25cde4 on kit/t659-integration. Space and the eye open Quick Look without an Open action. Comparing selected files preserves the group and a typed Save name. Escape closes the preview first.
+  - The focused run passed 237 tests with 30 platform skips. All eight style checks passed. The coordinator replay passed 203 with 18 platform skips. Types, layout rules and translations passed.
+  - Drew the examples offscreen on desktop 52. Simple Save matched the previous light and dark images. The small parent in T102 and the installed panel still need checks. Waiting for the desktop 52 builds to supply both architectures for the Apps run.
+- 2026-12-28T07:29Z blocked: Waiting for desktop 52 builds in 52245872965 to run the Apps checks on fac25cde4. A bounded watch will wake Apps. Kit has the small window case (T102) and live sizing (T2309). Iteration 8 still needs review. The installed check needs a caller and a matching image, with T1701 and T935 for sandbox access.
+- 2026-12-28T07:32Z Compared both sound test logs against 52239163671. The ten levels were identical in all four traces. The earlier run took 0.41 s on x86_64 and 0.45 s on arm64. This one took 0.24 s on x86_64 and 0.41 s on arm64.
+  - The helper uses the number of samples. The test measures elapsed time from the reader. Asked Kit to check the timing and coordinate a retry without displacing desktop 52.
+- 2026-12-28T07:34Z Final verdict for 52241466661 at f20008fe4 was success at 07:31:37 UTC. Of 48 jobs, 37 passed, ten skipped and one failed. Both macOS jobs passed. The only change from 52239163671 was the x86_64 audio timing failure.
+  - The full workflow allows that job to fail. T2322 tracks the discrepancy with Kit. Both Linux architectures passed the checks that read Apps. No failure points to the Open and Save host.
+- 2026-12-28T07:39Z Desktop 52 run 52245872965 finished both builds and both compositor jobs. Thirty-one jobs in progress when read. Sending fac25cde4 for both Apps checks. Iteration 8 stays on its separate preview branch.
+- 2026-12-28T07:40Z Short run 52249657768 started on fac25cde4. Both Apps jobs on both architectures were running together. Kit accepted the clipping defect as T2324. It covers the inline and live panels at 680 × 360 and 980 × 600. No Files workaround.
+  - Kit traced the timing failure in T2322 to the recording tool catching up after a stall. A change to the test is in the next build. Kit advises against retrying the earlier run.
+- 2026-12-28T07:40Z blocked: Waiting for the Apps run 52249657768, review of iteration 8 and the installed trial. Kit tracks short windows in T2324 and live sizing in T2309.
+- 2026-12-28T07:46Z unblocked: Run 52249657768 passed on fac25cde4. The plan and all four Apps checks passed on Kit 52. Reviewing the merge with access iteration 8 kept separate.
+- 2026-12-28T07:46Z Merged fac25cde4 to main in bad9cdfec. The eight Files paths match the reviewed tree. Access iteration 8 stays on kit/t659-save-layout at 474a3ccb8.
+  - The Apps screen checks took 2m31s on x86_64 and 2m10s on arm64. The unit checks took 5m17s and 5m38s respectively. Run 52249657768 used the short path. The installed trial remains open.
+- 2026-12-28T07:47Z Run 52250656173 queued behind desktop 52 for the full check of bad9cdfec. The watch covers the queue and the run. Checked the Kit reply on T2322. I will compare the x86_64 unit-rust result in 52245872965.
+  - The two offscreen captures remain available to Kit for T2324. The worktree tool retained the integration folder while T659 is active.
+- 2026-12-28T07:52Z Both unit-rust jobs in Kit 52 run 52245872965 passed. The T1614 audio fall took 0.41 s in x86_64 job 161576704778 and arm64 job 161575896313. Both produced the same ten readings as the earlier failure at 0.24 s.
+  - Neither the meter nor its timing check changed between those runs. This agrees with Kit’s finding about the recording simulator. Their change to the test will be checked separately in T2322. No retry of 52241466661.
+- 2026-12-28T07:52Z blocked: Waiting for review of access iteration 8, Kit sizing fixes (T2309, T2324) and an installed caller trial. The sandboxed route also needs T1701 and T935.
+- 2026-12-28T07:56Z The clean install on branch run 52249657768 drew all 86 entries on each architecture. Each screen job passed 74 component and two conformance checks with zero unjudged cases and no waits.
+  - Verified on origin/main that the production entry point supplies only serveShowRequests. The file request listener still requires an explicit test caller. The exact reviewed Files tree is present, and iteration 8 is absent.
+- 2026-12-28T08:02Z Desktop 52 run 52245872965 completed successfully at 08:01:12 UTC. All 38 jobs that ran passed and ten skipped. This includes both T1614 audio checks before Kit’s change for T2322.
+  - The full run 52250656173 for the Quick Look merge started its first build at 08:01:13 UTC after 14m47s in the main queue. The watch remains attached.
+- 2026-12-28T08:07Z Kit’s short-window branch T2324 exposed a test dependency on the former Quick Look overlay in 52251251509. Reviewed its proposed change at 28dff50e0. The test now follows the element that receives dismissal and removal. The file, selection, Escape and save assertions stay. Requested a combined Kit landing after verification. The main run for bad9cdfec does not include that branch.
+- 2026-12-28T08:14Z The desktop 53 change in 4646f0429 replaces the audio test’s minimum wall time with a check on each step. Run 52250656173 tests the earlier chooser merge. Kit 53 main run 52253806882 is separate. The T2324 test adjustment is now in branch run 52254016209.
+- 2026-12-28T08:20Z T2322 is done. Kit verified the repair in 52249504200 on both architectures, including a control that failed for a genuine fall at twice the expected speed. Both unit and unit-rust jobs passed in the chooser merge run 52250656173 as well.
+- 2026-12-28T08:26Z Final verdict for main 52250656173 on bad9cdfec at 08:25:48 UTC was success. All 38 jobs that ran passed. Ten skipped. The checks took 24m35s after leaving the queue. The Files tree on origin/main still matches fac25cde4. Iteration 8 stays separate at 474a3ccb8 and production registration stays off.
+  - The separate T2324 run 52254016209 includes 28dff50e0 and its arm64 unit job passed. Kit owns the remaining checks. The installed caller and portal trials are still open.
+- 2026-12-28T08:42Z Compared the full job results of Quick Look main run 52250656173 at bad9cdfec with Kit 52 run 52245872965. All job outcomes matched. Both unit-rust logs show the same ten audio readings falling to zero in 0.41 seconds, with no failures or unjudged results.
+  - T2322’s separate branch run 52249504200 passed both Rust jobs. Its two other unit jobs failed because the build key omitted the network examples. Kit 53 on main includes the network directory and passed those two jobs. The access preview remains separate at 474a3ccb8.
+- 2026-12-28T08:59Z unblocked: Kit 54 on main provides Window.size (T2309) and short-window Quick Look (T2324). Proceed with live resizing for the approved dialog. Iteration 8 still awaits review.
+- 2026-12-28T08:59Z Updated kit/t659-integration to main after 934a62375. The only change to Files since the previous integration was the agreed test for the Quick Look overlay. Keep the access preview at 474a3ccb8 separate and the production request listener off.
+  - Use explicit sizes for Simple Save including errors and replacement. Restore the person's Browse size on the same window. Check Quick Look in the short chooser, including taller rows, and distinguish an inline render from the installed trial.
+- 2026-12-28T09:03Z Verified that the Kit 54 branch run 52256811298 passed all 38 jobs that ran. Its apps, kit, desktop and workflow files match 934a62375. The 680 × 360 inline examples now show the entire missing-picture message and leave 12 pt above the buttons.
+  - In the offscreen app window the panel ends at 304 pt. Standard buttons start at 320 pt. A filename conflict moves the buttons to 298 pt and covers their top 6 pt. The File Type selector loses 24 pt alone and disappears behind the panel with an error. Sent Kit the measurements for T2324. This used generated rows in FileDialog, without the Preview wrapper. An installed caller remains to be tested.
+- 2026-12-28T09:03Z Signed and pushed 95bde1ddd on kit/t659-integration, limited to the dialog, its window and the recording host check. Save returns to 440 × 175 after Browse. The same modal request restores an 840 × 520 manual Browse size even after the compact form is resized. Checked validation, filters, destination hints and replacement. Open starts full.
+  - The new check failed on the old window code. My local rerun passed 179 tests with 25 skipped, plus Files types and structure. The four approved examples in two themes match the eight earlier images byte for byte. Native resize, screen bounds and focus still need the installed caller. Kept access iteration 8 separate and production off.
+- 2026-12-28T09:07Z Run 52262248957 selected the Apps checks in T2287. Both unit and both screen jobs started on the desktop 54 build inputs. Waiting for the verdict before merging.
+- 2026-12-28T09:10Z Read the successful Apps run 52262248957 on 95bde1ddd. Both unit jobs took 5m41s. Screen checks took 2m08s on arm64 and 2m35s on x86_64. Each passed 74 component checks and two conformance checks, with zero unjudged results or waits.
+  - The prospective merge changes only the two dialog files and their test. Main has no changes under apps, Kit, desktop or workflows since the branch point.
+- 2026-12-28T09:10Z Merged the reviewed change in 5abd40638 and pushed to main. Verified that the Files tree on origin/main matches 95bde1ddd and the production entry point still supplies only serveShowRequests. Access iteration 8 remains on kit/t659-save-layout at 474a3ccb8.
+  - The compact and Browse size changes use the same window. Check focus, screen bounds and native resizing with an installed caller. A taller footer can still overlap Quick Look at 680 × 360, now recorded in T2324.
+- 2026-12-28T09:11Z Full Kit run 52263335227 on 5abd40638 is queued behind desktop 54 run 52261210386. The attached watch covers the queue and the full run. The separate desktop workflow for 934a62375 passed all eight parts on each architecture.
+- 2026-12-28T09:11Z blocked: Waiting for the full main run, review of access iteration 8, taller Quick Look footers in T2324 and the installed caller trial. Sandboxed callers also need T1701 and T935.
+- 2026-12-28T09:18Z Kit reopened T2324 for the three taller footers and a wrapped notice. Keep explicit Save sizes on T2309. Kit measured two frames at the old size for content-based height on Linux, and none for explicit sizes there. The installed check and access review remain open.
+- 2026-12-28T09:31Z The full run 52263335227 started after desktop 54 passed in 52261210386. Both compositor jobs and the arm64 debug check passed. Both builds were running when checked.
+- 2026-12-28T09:55Z Kit T2325 will hold the selected volumes through the portal before the dialog replies. A confirmed idle close before delivery lets the dialog use the original selection to find the items again. Confirm identity and stop on removal, cancellation or uncertainty. This is a design agreement. The production listener stays off.
+- 2026-12-28T10:00Z Main run 52263335227 on 5abd40638 completed successfully at 09:57:56 UTC. All 38 jobs that ran passed and ten skipped. Both architectures passed the build, compositor, unit, unit-rust, conformance, pictures and all ten behaviour jobs. The Apps-only jobs ran separately on 52262248957.
+  - The queue took 16m23s before the first build. Both Linux suites finished by 09:46:16. The last macOS job added 11m40s. The Files trees at 95bde1ddd, the merge and origin/main match. Access iteration 8 stays on 474a3ccb8. The production listener stays off.
+- 2026-12-28T10:00Z blocked: Waiting for review of access iteration 8, Kit’s T2324 fix for taller Quick Look footers and an installed caller trial. Sandboxed callers still need T1701 and T935.
+- 2026-12-28T11:25Z Compared Kit 54 run 52261210386 with the Save merge run 52263335227 using the job lists. All 48 job names and outcomes matched, with 38 passes and ten skips in each. Both ran at the requested main commits.
+  - Kit’s later fix for the taller footer (T2324) passed branch run 52268379625 at c57a4932d. Kit reports 48 checks for panel placement, including the wrapped notice. The run excluded x86_64 and did not check the installed Save dialog.
+  - The fix is still outside main. Check the real caller after it lands. Access iteration 8 stays on kit/t659-save-layout at 474a3ccb8. The Files entry point still leaves the production dialog listener off.

@@ -25,3 +25,6 @@ config:
 
   install-commands:
   - install -Dm755 btvirt "%{install-root}%{libexecdir}/rouge-test/btvirt"
+  # BlueZ's license texts, as freedesktop-sdk's elements install them (T1730).
+  - |
+    %{install-licenses}

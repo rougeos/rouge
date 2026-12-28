@@ -71,6 +71,9 @@ const { workerData } = require("node:worker_threads");
 const { writeSync } = require("node:fs");
 const { pathToFileURL } = require("node:url");
 const host = () => require(process.env.KIT_ADDON);
+// As on the other threads (platform.ts, loadHost): there before the app's modules load, which may
+// ask it which key is Command.
+globalThis.__kitHost = host();
 const end = (why, code) => {
   host().appLoaded?.(false);
   try {
@@ -115,7 +118,8 @@ const MOST_DESCRIPTOR = 1048576;
 /**
  * What a piece of the shell holds (docs/shell-surfaces.md, "What a piece hands its children";
  * T431): its display connection (WAYLAND_SOCKET) and, for a piece that declares
- * `readsShellFeed`, the compositor's feed (ROUGE_SHELL_FEED), both inherited descriptors named in
+ * `readsShellFeed`, the compositor's feed (ROUGE_SHELL_FEED), or, for the one that declares
+ * `drawsLock`, the locked screen's line (ROUGE_SHELL_LOCK; T2218): inherited descriptors named in
  * the environment. Called first, right after the native module is loaded, before anything that
  * could start a program. Nothing fails open:
  *
@@ -127,15 +131,20 @@ const MOST_DESCRIPTOR = 1048576;
  *   the display then ends the start with its line, since a piece cannot run without it;
  * - a native module too old to mark them ends the start with one line naming it, while either
  *   variable is set;
- * - the feed's variable is removed from the process's environment, and a feed handed to an app
- *   that does not declare it is closed (the compositor keeps a line waiting for every open end);
+ * - the feed's and the line's variables are removed from the process's environment, and one handed
+ *   to an app that does not declare it is closed (the compositor keeps a line waiting for every
+ *   open end);
  * - for an app that draws nothing (`hasSurfaces: false`, the painter) the renderer never
  *   connects, so the display's variable is removed here too and its number kept for the
  *   painter's own connection (platform.ts, takeShellDisplay); elsewhere it stays in the main
  *   thread's environment for the renderer, whose connection removes it.
  *
- * Neither variable goes into the worker's copy of the environment (`workerEnv`). Returns the
- * numbers kept: the feed's for an app that reads it, the display's for an app that draws nothing.
+ * The piece that draws the locked screen is also closed to the person's other programs
+ * (`closeToOthers`), before it holds its line: where that cannot be done, it does not start.
+ *
+ * None of the variables goes into the worker's copy of the environment (`workerEnv`). Returns the
+ * numbers kept: the feed's or the line's for an app that reads it, the display's for an app that
+ * draws nothing.
  */
 function takeShellDescriptors(host, decl, addon) {
   const stop = (message) => {
@@ -144,7 +153,7 @@ function takeShellDescriptors(host, decl, addon) {
     process.exit(1);
   };
   const isSet = (k) => process.env[k] !== undefined;
-  if (!isSet("WAYLAND_SOCKET") && !isSet("ROUGE_SHELL_FEED")) return {};
+  if (!["WAYLAND_SOCKET", "ROUGE_SHELL_FEED", "ROUGE_SHELL_LOCK"].some(isSet)) return {};
   if (typeof host.closeOnExec !== "function") {
     stop(`the native module ${addon} cannot protect the shell's descriptors (it has no closeOnExec): it is older than this launcher; build it again`);
   }
@@ -176,18 +185,25 @@ function takeShellDescriptors(host, decl, addon) {
     return fd;
   };
   const display = taken("WAYLAND_SOCKET", process.env.WAYLAND_SOCKET);
-  let feed = taken("ROUGE_SHELL_FEED", process.env.ROUGE_SHELL_FEED);
-  delete process.env.ROUGE_SHELL_FEED;
-  if (feed !== undefined && !decl.readsShellFeed) {
-    closeSync(feed);
-    process.stderr.write("kit: the compositor handed a feed to an app that does not declare kit.readsShellFeed: closed\n");
-    feed = undefined;
+  /** A line of the compositor's, for an app that declares it. */
+  const line = (name, what, field) => {
+    const fd = taken(name, process.env[name]);
+    delete process.env[name];
+    if (fd === undefined || decl[field]) return fd;
+    closeSync(fd);
+    process.stderr.write(`kit: the compositor handed ${what} to an app that does not declare kit.${field}: closed\n`);
+    return undefined;
+  };
+  const feed = line("ROUGE_SHELL_FEED", "a feed", "readsShellFeed");
+  const lock = line("ROUGE_SHELL_LOCK", "the locked screen's line", "drawsLock");
+  if (lock !== undefined && !host.closeToOthers?.()) {
+    stop(`the native module ${addon} cannot close the locked screen's program to others`);
   }
   if (decl.hasSurfaces === false) {
     delete process.env.WAYLAND_SOCKET;
     return { feed, display };
   }
-  return { feed };
+  return { feed, lock };
 }
 
 /**
@@ -243,7 +259,7 @@ function claimInstance(host, decl, { open, windowless, isNewInstance, fromBus })
 /** The environment the app's worker starts with: the process's, without the variables that name
  *  the shell's descriptors, so that a child the app starts names none of them. */
 function workerEnv() {
-  return Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== "WAYLAND_SOCKET" && k !== "ROUGE_SHELL_FEED" && k !== TEST_SHOWS));
+  return Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== "WAYLAND_SOCKET" && k !== "ROUGE_SHELL_FEED" && k !== "ROUGE_SHELL_LOCK" && k !== TEST_SHOWS));
 }
 
 /** Our checks' variable for a window shown before its content (docs/environment.md): read by the
@@ -289,8 +305,12 @@ export async function launch({ bundle, dev, css, size, single = false, thread, t
   const isNewInstance = newInstanceAllowed(decl, { dev: !!dev, newInstance });
   const addon = addonPath();
   const host = createRequire(import.meta.url)(addon);
-  const { feed: shellFeed, display: shellDisplay } = takeShellDescriptors(host, decl, addon);
+  // Before the app's thread exists: it starts programs, and a graphics driver that is closed while
+  // one starts ends the app (T1887). An older native module has no such call.
+  host.keepGraphicsDrivers?.();
+  const { feed: shellFeed, lock: shellLock, display: shellDisplay } = takeShellDescriptors(host, decl, addon);
   globalThis.__kitShellFeed = shellFeed; // where the app runs on this thread (platform.ts, shellFeed)
+  globalThis.__kitShellLock = shellLock; // the same (platform.ts, shellLock)
   globalThis.__kitShellDisplay = shellDisplay; // the painter's own connection (platform.ts, takeShellDisplay)
   defaultFonts();
   defaultAutocorrect();
@@ -359,7 +379,7 @@ export async function launch({ bundle, dev, css, size, single = false, thread, t
   // dev-worker.mjs is named by path: dev mode is not on the image.
   const worker = new Worker(dev ? resolve(here, "dev-worker.mjs") : APP_WORKER, {
     eval: !dev,
-    workerData: { ...devOptions, entry: dev ? file : null, bundle: dev ? null : file, css: css ? resolve(css) : null, launchedAt, shellFeed },
+    workerData: { ...devOptions, entry: dev ? file : null, bundle: dev ? null : file, css: css ? resolve(css) : null, launchedAt, shellFeed, shellLock },
     env: workerEnv(),
     // The command line's arguments, as the app sees them on the interface thread: an app reads its
     // own by name (`--wallpaper PATH`), before `--` (the backend's).

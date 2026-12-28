@@ -13,6 +13,7 @@
 #
 # TEST and dev images only, with the framework: os/files/product-absent names
 # this element. The image test is G14.
+# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:

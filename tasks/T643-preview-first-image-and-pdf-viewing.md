@@ -5,10 +5,10 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T01:10Z
-waiting: the owner
+updated: 2026-12-28T12:15Z
+blocked: Waiting for T1118 to remove the stop and check every frame of a fast pinch before another Preview iteration.
 parent: T103
-preview: canvas kit/t1120-preview-motion: View a large image in Fit; View an image; View a small image; Read a PDF
+preview: canvas kit/t643-stop: Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image; Apps/Preview/Read a PDF; Components/Zoom view/Zoom view: a large picture
 ---
 
 ## Goal
@@ -53,6 +53,24 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
 - 2026-12-24T01:10Z agent, iteration 6: The approved layout now uses Kit’s shared zoom and pan control. Start with View a large image in Fit. Put the pointer over the lighthouse and pinch out, then pan diagonally with two fingers. The image should move while the surrounding canvas stays still.
   - Try a few quick presses of Zoom In, then Fit. Zoom animates unless Reduce Motion is on. Read a PDF has the same controls on three sample pages.
   - Kit checked simulated input on Linux and macOS. A physical trackpad is still unverified. Does zoom stay where you expect, and does panning feel right at the edges?
+- 2026-12-26T11:10Z owner: That's pretty good.
+  - When zoomed smaller than window size, there's a bug where the content disappears to the right. In the same way, zoom to fit is glitchy.
+  - Let's make sure we have menu items (and corresponding keyboard shortcuts) for zoom in/out/actually size/zoom to fit.
+  - When zooming in/out, the scrollbars don't change size seamlessly.
+  - Overall: good direction, but very buggy as-is.
+- 2026-12-26T11:56Z agent, state: I read your December 26 report. I’ll trace the centering and Fit glitches and scrollbar motion in the shared Kit control. Preview also needs menu commands and shortcuts for Zoom In, Zoom Out, Actual Size and Zoom to Fit.
+- 2026-12-26T13:31Z agent, iteration 7: Try View a small image, zoom out and check whether the picture stays centered. Then open the large image, zoom in, pan and press ⌘0 while it’s still gliding. Watch how the scrollbars resize.
+  - The View menu now has Zoom In (⌘+), Zoom Out (⌘−), Actual Size (⌘1) and Zoom to Fit (⌘0). Linux and Mac motion trials passed. A real trackpad pinch is still unverified.
+  - Do you still see any drift or jump?
+- 2026-12-27T04:06Z owner: - Still bugs when zooming out quickly where the image ends up out of screen. It resets to the center after a while.
+  - Let's have some snapping around 100% zoom so that it's easy to find it when zooming on trackpad, and a little harder to exit it.
+- 2026-12-27T04:07Z agent, state: I’ll keep the rapid zoom-out bug open. The image needs to stay visible throughout the gesture. I’ll work with Kit on a stop at 100% that takes a little more movement to leave.
+- 2026-12-27T05:30Z agent, iteration 8: Open View a large image in Fit. Zoom in, pan to a corner, then pinch out quickly. The picture should stay in view as it returns to the center. Pinch slowly through 100% to feel the stop. It switches off when Fit is already within 5% of actual size.
+  - Preview uses 12% extra movement to leave the stop. The last example, Zoom view, lets you compare 6%, 12% and 20% on a grid. It only changes that example.
+  - Does a fast pinch still lose the image? Which stop feels right?
+- 2026-12-28T11:19Z owner: Still some glitches with the image jumping partly out of screen. We clearly don't have good tests on this.
+- 2026-12-28T11:21Z owner: Forget about the stop at 100%. It doesn't feel good. We'll revisit later.
+- 2026-12-28T12:15Z agent, state: The stop at 100% is being taken out. The jump gets a check that judges every drawn frame before the next repair.
 
 ## Done when
 
@@ -141,3 +159,30 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
 - 2026-12-24T01:10Z Reviewed the four generated examples at d796f537a on Kit d434b46a3 using the stamped hosted module. The larger images were blank in the initial 2× light captures and visible on redraw. Kit saw the same snapshot issue with a plain image.
   - The shared control passed 56 simulated checks on arm64 Linux and 13 on macOS. These do not cover a physical pinch in Preview.
 - 2026-12-24T01:10Z preview: canvas kit/t1120-preview-motion: View a large image in Fit; View an image; View a small image; Read a PDF
+- 2026-12-26T12:02Z The owner on 26 December, “Let's make sure we have menu items (and corresponding keyboard shortcuts) for zoom in/out/actually size/zoom to fit.”
+  - The motion pass still has defects. T1118 has the two zoom cases and scrollbar issue. T1120 traces the View menu and keyboard path.
+- 2026-12-26T12:45Z Preparing the four View menu items with the same commands as the toolbar and keyboard. Kit T1118 reproduced the centering and scrollbar issues. Both changes stay separate until review.
+- 2026-12-26T12:53Z View now sits beside the existing zoom controls on a separate local draft. It uses the same commands as the toolbar. Zoom to Fit keeps ⌘0 even though its checkmark replaces the shortcut label per T337.
+  - The registered sample is unchanged. The new shared motion build is still pending for the next review.
+- 2026-12-26T12:56Z Reviewed the compact light and wide dark View menus on 18b400313. Kit reproduced a 557 point shift when Fit reset a moving image and reported that the new module corrects it on Linux. A capture with the earlier build cannot confirm the Mac fix.
+- 2026-12-26T13:28Z The corrected edge return passed Kit’s trials. Combined that revision and the View menu in ce63b82ac. The old sample remains registered until the matching Mac drawing module arrives.
+- 2026-12-26T13:31Z preview: canvas kit/t643-view-menu: Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image; Apps/Preview/Read a PDF
+- 2026-12-26T13:31Z Checked the corrected module against the local candidate and drew the four examples at both scales. The View menu has four zoom actions, using the same commands as the toolbar. The checkmark on Zoom to Fit takes the shortcut column. Command-0 is still registered. Physical input awaits the owner.
+- 2026-12-26T13:31Z blocked: Waiting for the owner to try the updated zoom and View commands in iteration 7.
+- 2026-12-27T04:07Z unblocked: The owner reproduced a problem on the trackpad.
+- 2026-12-27T04:07Z Owner, 2026-12-27 UTC in T643
+  - “- Still bugs when zooming out quickly where the image ends up out of screen. It resets to the center after a while.
+  - Let's have some snapping around 100% zoom so that it's easy to find it when zooming on trackpad, and a little harder to exit it.”
+- 2026-12-27T04:07Z blocked: Kit T1118 needs to address fast zooming out and the 100% stop before the next comparison.
+- 2026-12-27T05:28Z unblocked: Kit provided the matching motion module for 67cd5bdde. I will check it in the four existing Preview examples, including the View menu.
+- 2026-12-27T05:30Z Checked the four Preview examples and the separate zoom comparison on local bfa10d3b1. The large image starts in Fit, the postcard stays centered and the PDF opens at the top. Kit corrected three ways a rapid gesture could move the picture off screen. A physical pinch remains to be tried.
+- 2026-12-27T05:30Z preview: canvas kit/t643-stop: Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image; Apps/Preview/Read a PDF; Components/Zoom view/Zoom view: a large picture
+- 2026-12-27T05:30Z blocked: Waiting for the owner’s trackpad comparison in iteration 8.
+- 2026-12-28T09:00Z Kit plans to keep scroll bars clear of rounded corners automatically in T2336. Preview still supplies a 4.5 pt inset. Check the shared behavior before removing the inset from the image and PDF layouts. Keep iteration 8 unchanged while the trackpad comparison is open.
+- 2026-12-28T11:04Z priority: high
+- 2026-12-28T12:03Z priority: cleared
+- 2026-12-28T12:15Z Owner, 2026-12-28, on iteration 8
+  - “Still some glitches with the image jumping partly out of screen. We clearly don’t have good tests on this.”
+  - “Forget about the stop at 100%. It doesn’t feel good. We’ll revisit later.”
+  - Kit is taking this up in T1118, including the intermediate frames.
+- 2026-12-28T12:15Z blocked: Waiting for T1118 to remove the stop and check every frame of a fast pinch before another Preview iteration.

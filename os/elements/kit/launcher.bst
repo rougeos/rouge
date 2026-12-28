@@ -15,7 +15,8 @@
 #
 #   /usr/bin/kit-react                    starts an installed app (os/files/kit-launcher/kit-react)
 #   /usr/lib/rouge/kit/kit-react.mjs      kit's command line, bundled into one file
-#   /usr/lib/rouge/apps/shell/            the desktop's program: package.json (its declaration) and dist/app.mjs
+#   /usr/lib/rouge/apps/shell/            the desktop's program: package.json (its declaration), dist/app.mjs
+#                                         and its translations, dist/app.locales/
 #   /usr/share/rouge/shell.d/shell.shell  the program as a piece of the shell, its bar at the top: the
 #                                         compositor starts it (desktop/compositor/README.md,
 #                                         "The shell's pieces from folders"), it reserves its
@@ -31,7 +32,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 5b92600d625214379a78549dfd6593d3573d39c0
+  ref: 1df86d3c08c873a0e3988f008cd67ac7fa64cc4a
 - kind: local
   path: files/kit-launcher
   directory: os-launcher
@@ -96,18 +97,24 @@ config:
       if (bad.length || ext.length) { console.error("launcher holds", bad, ext); process.exit(1); }
       console.log(`kit-react.mjs: ${Object.keys(m.inputs).length} files of kit, ${out.bytes} bytes`);'
   # The desktop's program (kit/apps/shell, T809, order 20): its parts in one
-  # process, the menu bar and the launcher's panel. Its piece is made from its own declaration
+  # process, the menu bar, the launcher's panel and the Control Center (T1732).
+  # Its piece is made from its own declaration
   # by kit's command, for where it is installed; the compositor runs the
   # piece's command with no shell, and kit-react takes a bundle named in full
   # when it is inside the app's folder. The declaration
   # (package.json: kit.hasWindow false, kit.readsShellFeed true,
-  # kit.takesSystemKeys true, kit.launcherSurface launcher) gives the piece
+  # kit.takesSystemKeys true, kit.restoresApps true, kit.launcherSurface
+  # launcher, kit.areaSurface column) gives the piece
   # its `feed = yes`, its `keys = system` (T555: the compositor tells it of
   # the system keys and Caps Lock, which no app then gets) and its
   # `launcher = ` (T972: which of its surfaces the compositor itself shows at
-  # Command-Space; without the line the key opens nothing); `--reserves` its
-  # `reserves = yes`, the bar keeping its band from windows. The five lines
-  # are checked.
+  # Command-Space; without the line the key opens nothing), its `area = `
+  # (T1731: the surface of the Control Center, without which the clock opens
+  # nothing), its `restores = yes` (T1806: the compositor tells it which apps
+  # of the last session to start again); `--reserves` its `reserves = yes`, the
+  # bar keeping its band from windows; and `awake = yes` (T868:
+  # kit.showsAwakeApps, what keeps the screen on, for the Control Center;
+  # without it no app can). The lines are checked.
   - |
     cd kit/apps/shell
     node ../../packages/cli/node/cli.mjs build --entry src/main.tsx --out dist/app.mjs --css src/app.css
@@ -118,7 +125,8 @@ config:
       --order 20 --reserves --out ../../../shell.shell
     cat ../../../shell.shell
     for want in "command = %{bindir}/kit-react start --app %{appsdir}/shell --bundle %{appsdir}/shell/dist/app.mjs" \
-                "reserves = yes" "feed = yes" "keys = system" "launcher = com.rougeos.Shell.launcher"; do
+                "reserves = yes" "feed = yes" "keys = system" "restores = yes" "launcher = com.rougeos.Shell.launcher" \
+                "area = com.rougeos.Shell.column" "awake = yes"; do
       found=no
       while IFS= read -r line; do [ "$line" = "$want" ] && found=yes; done < ../../../shell.shell
       [ "$found" = yes ] || { echo "shell.shell: no line '$want'"; exit 1; }
@@ -129,6 +137,7 @@ config:
   - install -Dm644 kit-react.mjs "%{install-root}%{kitdir}/kit-react.mjs"
   - install -Dm644 kit/apps/shell/package.json "%{install-root}%{appsdir}/shell/package.json"
   - install -Dm644 kit/apps/shell/dist/app.mjs "%{install-root}%{appsdir}/shell/dist/app.mjs"
+  - install -Dm644 -t "%{install-root}%{appsdir}/shell/dist/app.locales" kit/apps/shell/dist/app.locales/*.json
   # Root's and mode 0644, as the compositor requires of a piece (files in an
   # artifact are root's).
   - install -Dm644 shell.shell "%{install-root}%{datadir}/rouge/shell.d/shell.shell"

@@ -18,7 +18,8 @@
                                                 jobs too (after its arm64 tests have passed); it
                                                 replaces the branch's run in progress
     kit/tests/tools/ci macos [BRANCH]           the same with the macOS job, and its checks once more on
-                                                macOS 27 (T1034; that one decides no run)
+                                                macOS 27 (T1034; that one decides no run; main's is a
+                                                run of its own after the kit run, which `status` names)
     kit/tests/tools/ci all [BRANCH]             the same with both
     kit/tests/tools/ci desktop [BRANCH]         starts the compositor's checks (desktop.yml) with the
                                                 x86_64 parts too: on main after a landing that touches
@@ -28,6 +29,9 @@
                                                 instead of compiling it. Does nothing when main has the
                                                 same Rust as OLD, main before the landing (its first
                                                 parent if not given), or when the module is kept already
+    kit/tests/tools/ci module --branch kit/NAME after a push that changes Rust: has the macOS module of
+                                                the branch's pushed head made, so that its preview takes
+                                                it and compiles nothing on the Mac. Says the run
 
 BRANCH defaults to the current branch. The runs' states are read from one answer that every agent
 shares and that is at most a minute old (github_runs.py, T918), so `status` straight after a push
@@ -45,6 +49,7 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import github_runs
 
 WORKFLOW = "kit.yml"
+MAC27 = "kit-macos-27.yml"
 DESKTOP = "desktop.yml"
 WAIT_END = 6 * 3600  # a wait ends after this many seconds, longer than any run
 # The jobs that count can have ended before the x86_64 ones, never sooner than this many seconds after
@@ -149,7 +154,7 @@ def report(run, asked=None, patient=False):
     x86_builds = [j for j in jobs if j["name"].startswith("build (x86_64")]
     x86_skipped = bool(x86_builds) and all(j["conclusion"] == "skipped" for j in x86_builds)
     for j in jobs:
-        if ("x86_64" in j["name"] or j["name"].startswith("macos-27")) and j["conclusion"] == "skipped":
+        if ("x86_64" in j["name"] or j["name"].startswith(("macos-27", "apps "))) and j["conclusion"] == "skipped":
             continue
         res = j["conclusion"] or j["status"]
         took = ""
@@ -160,6 +165,9 @@ def report(run, asked=None, patient=False):
         if j["conclusion"] == "failure":
             for l in fail_lines(j["id"])[:60]:
                 print(f"      {l}")
+    if short_path(jobs):
+        print("  the short path: only apps/ and prose changed, so only the jobs that read apps/ run, on main's built files (T2287)")
+        return st, jobs
     if any(j["name"] == "build (arm64)" and j["conclusion"] == "skipped" for j in jobs):
         print("  nothing built: the branch changes nothing of kit's paths against main (the plan job says so; T375)")
     if x86_skipped:
@@ -178,11 +186,40 @@ def report(run, asked=None, patient=False):
         else:
             print("  x86_64 not run on this branch: " + ("an arm64 test failed, and on a branch x86_64 runs, when planned, only after they pass (T417)"
                   if arm_red else "nothing architecture-specific changed; `ci x86` asks for it"))
-    if any(j["name"] == "macos (arm64)" and j["conclusion"] == "skipped" for j in jobs):
+    mac27_here = any(j["name"] == "macos-27 (arm64)" and j["conclusion"] != "skipped" for j in jobs)
+    if run.get("head_branch") == "main" and not mac27_here:
+        report_mac27(run)
+    elif any(j["name"] == "macos (arm64)" and j["conclusion"] == "skipped" for j in jobs):
         print("  macos not run on this branch (no Rust or its build changed; `ci macos` asks for it)")
     elif any(j["name"] == "macos-27 (arm64)" and j["conclusion"] == "skipped" for j in jobs):
-        print("  macos-27 not run: it runs on main and with `ci macos` (T1034), once the module is built")
+        print("  macos-27 not run: a branch asks for it with `ci macos` (T1034), and it needs the module built")
     return st, jobs
+
+
+def report_mac27(run):
+    """macOS 27's comparison of a run of main: a run of its own (kit-macos-27.yml), found by the kit
+    run's id in its name among the newest runs, which are asked for already. Nothing waits for it."""
+    name = f"macOS 27 of kit run {run['id']}"
+    other = next((r for r in RUNS.recent()["answer"] or () if r["display_title"] == name
+                  and r["path"].split("@")[0].endswith("/" + MAC27)), None)
+    if not other:
+        print("  macos-27: not run yet, or no longer among the newest runs (kit-macos-27.yml starts when this run has ended)")
+        return
+    if other["status"] != "completed":
+        print(f"  macos-27: {state(other)}, decides nothing: {other['html_url']}")
+        return
+    jobs = RUNS.jobs(other)
+    job = next((j for j in jobs or () if j["name"] == "macos-27 (arm64)"), None)
+    if jobs is None:
+        res = "not known (GitHub gave no answer for its jobs)"
+    elif job and job["conclusion"] == "skipped" or not job and other["conclusion"] == "success":
+        res = "not checked: that run built no module to judge"
+    else:
+        res = state(other)
+    print(f"  macos-27: {res}, decides nothing: {other['html_url']}")
+    if job and job["conclusion"] == "failure":
+        for l in fail_lines(job["id"])[:60]:
+            print(f"      {l}")
 
 
 def report_desktop(branch):
@@ -207,9 +244,14 @@ def report_desktop(branch):
                 print(f"      {l}")
 
 
+def short_path(jobs):
+    """The jobs of a change to our apps alone (kit.yml's `apps` jobs, T2287), none in any other run."""
+    return [j for j in jobs if j["name"].startswith("apps ") and j["conclusion"] != "skipped"]
+
+
 def counts(job):
-    """Whether it decides the run (x86_64 and macOS 27 do not yet)."""
-    return "x86_64" not in job["name"] and not job["name"].startswith("macos-27")
+    """Whether it decides the run (x86_64 and macOS 27 do not yet; on the short path x86_64 does)."""
+    return job["name"].startswith("apps ") or ("x86_64" not in job["name"] and not job["name"].startswith("macos-27"))
 
 
 def failed(jobs):
@@ -227,11 +269,17 @@ COUNTED = ["build (arm64)", "macos (arm64)", "conformance (arm64)", "behaviour (
 
 
 def counted_done(jobs):
+    if short_path(jobs):
+        return all(j["status"] == "completed" for j in short_path(jobs))
     by = {j["name"]: j for j in jobs}
     done = lambda n: n in by and by[n]["status"] == "completed"
     b = by.get("build (arm64)")
     if b and b["status"] == "completed" and b["conclusion"] != "success":
         return done("macos (arm64)")  # nothing else on arm64 will run
+    # Listed together with the jobs they were split from, from T2140 on; a run of an older commit
+    # has none of them to wait for.
+    if any(n in by and not done(n) for n in ("unit-rust (arm64)", "conformance-frames (arm64)")):
+        return False
     return all(done(n) if isinstance(n, str) else all(done(m) for m in n[0]) or done(n[1]) for n in COUNTED)
 
 
@@ -239,6 +287,8 @@ def to_come(jobs):
     """The jobs that count and have not ended: those listed, and those listed only once the build has ended."""
     names = [j["name"] for j in jobs]
     listed = [j["name"] for j in jobs if j["status"] != "completed" and counts(j)]
+    if short_path(jobs):
+        return listed
     later = [n for c in COUNTED for n in ([c] if isinstance(c, str) else [] if c[1] in names else c[0])]
     return listed + [n for n in later if n not in names]
 
@@ -266,6 +316,32 @@ def module(old):
         return UNKNOWN
     gh("workflow", "run", "kit-mac-module.yml", "--ref", "main")
     print("module: started kit-mac-module.yml on main; worktrees find the module once it has ended")
+    return 0
+
+
+def branch_module(branch):
+    if not branch.startswith("kit/"):
+        sys.exit("ci: module --branch is for kit/ branches (`ci module` makes main's)")
+    ref = f"refs/remotes/origin/{branch}"
+    if subprocess.run(["git", "-C", ROOT, "fetch", "-q", "origin", f"+refs/heads/{branch}:{ref}"]).returncode:
+        print(f"ci: not known: origin's {branch} could not be fetched (is it pushed?)", file=sys.stderr)
+        return UNKNOWN
+    def git(*args):
+        return subprocess.run(["git", "-C", ROOT, *args], capture_output=True, text=True, check=True).stdout.strip()
+    head = git("rev-parse", ref)
+    # GitHub runs the branch's own copy of the workflow, and one from before T2087 skips a branch.
+    if "refs/heads/kit/" not in git("show", f"{head}:.github/workflows/kit-mac-module.yml"):
+        sys.exit(f"ci: {branch} has the workflow from before it could build a branch's module: merge main into it and push")
+    p = subprocess.run([os.path.join(ROOT, "kit/apps/canvas/dev/addon-prebuilt"), "exists", ROOT, "--commit", head, "--branch", branch],
+                       capture_output=True, text=True)
+    if p.returncode == 0:
+        print(f"module: kept already: {p.stdout.strip()}")
+        return 0
+    if p.returncode != 1:
+        print(f"ci: not known: {p.stderr.strip()}", file=sys.stderr)
+        return UNKNOWN
+    said = gh("workflow", "run", "kit-mac-module.yml", "--ref", branch).strip()
+    print(f"module: started kit-mac-module.yml on {branch} at {head[:9]}: {said or 'gh gave no address for the run'}")
     return 0
 
 
@@ -325,6 +401,8 @@ def main():
         return 0
     if cmd == "painter":
         sys.exit("ci: every run of kit's jobs builds our compositor now (T437); `ci painter` is gone")
+    if cmd == "module" and len(rest) == 2 and rest[0] == "--branch":
+        return branch_module(rest[1])
     if cmd == "module" and len(rest) <= 1:
         return module(rest[0] if rest else None)
     kinds = {"x86": ["x86_64"], "macos": ["macos"], "all": ["x86_64", "macos"]}

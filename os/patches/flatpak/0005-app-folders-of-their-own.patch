@@ -4,8 +4,8 @@ With FLATPAK_APP_DATA_DIR (0001) an app's data directory can hold more
 than the app's own files: on Rouge it is ~/apps/<id>, with the record of
 the app's permissions beside its data. So, when the variable is set:
 
-- the sandbox gets data, cache, tmp, config, .local/state and sandbox,
-  each as a mount of its own, and never the directory itself: the app
+- the sandbox gets data, cache, tmp, config, .local/state, sandbox and
+  reserved, each as a mount of its own, and never the directory itself: the app
   neither sees what else is there nor can put a symlink in the place of
   one of them. --persist keeps its directories beneath data, since
   --persist=. would show the whole directory;
@@ -18,6 +18,13 @@ the app's permissions beside its data. So, when the variable is set:
   ordinary directory is replaced, and what it held is deleted: it can be
   made again. Where a subvolume cannot be made, an ordinary directory is
   used, or left as it is, and the next start tries again;
+- reserved is such a subvolume too, marked no-copy-on-write while it is
+  empty and before it has its name, so that room an app sets aside in a
+  file there stays the file's own. Its path is in ROUGE_RESERVED_DIR; the
+  host's value of that variable is always cleared. No ordinary directory
+  stands in: where the folder cannot be had, the app starts without it and
+  without the variable. One found without the mark (a copied or restored
+  account) is made anew and said in the journal;
 - `uninstall --delete-data` without an app takes for an app's directory
   only one that holds data.
 
@@ -49,22 +56,35 @@ index bb0bddd..c9de01b 100644
            }
  
 diff --git a/common/flatpak-context-private.h b/common/flatpak-context-private.h
-index 803588f..103c5d3 100644
+index 803588f..f28e684 100644
 --- a/common/flatpak-context-private.h
 +++ b/common/flatpak-context-private.h
-@@ -219,6 +219,7 @@ G_DEFINE_AUTOPTR_CLEANUP_FUNC (FlatpakCeiling, flatpak_ceiling_free)
+@@ -219,6 +219,9 @@ G_DEFINE_AUTOPTR_CLEANUP_FUNC (FlatpakCeiling, flatpak_ceiling_free)
  GFile *flatpak_get_user_base_dir_location (void);
  GFile *flatpak_get_data_dir (const char *app_id);
  GFile *flatpak_get_data_dirs_parent (void);
 +const char * const *flatpak_get_data_dir_mounts (void);
++gboolean flatpak_is_reserved_dir (int         dir_fd,
++                                  const char *name);
  char *flatpak_get_data_dir_link_target (const char *app_id);
  
  gboolean flatpak_context_get_allowed_exports (FlatpakContext *context,
 diff --git a/common/flatpak-context.c b/common/flatpak-context.c
-index 616fe26..d3b7fb6 100644
+index 7b10542..f74cbbc 100644
 --- a/common/flatpak-context.c
 +++ b/common/flatpak-context.c
-@@ -3761,6 +3761,31 @@ log_cannot_export_error (FlatpakFilesystemMode  mode,
+@@ -38,6 +38,10 @@
+ #include <sys/stat.h>
+ #include <sys/syscall.h>
+ #include <linux/openat2.h>
++#include <linux/btrfs_tree.h>
++#include <linux/fs.h>
++#include <linux/magic.h>
++#include <sys/vfs.h>
+ #include <gio/gunixfdlist.h>
+ 
+ #include <glib/gi18n-lib.h>
+@@ -3762,6 +3766,36 @@ log_cannot_export_error (FlatpakFilesystemMode  mode,
      }
  }
  
@@ -84,6 +104,11 @@ index 616fe26..d3b7fb6 100644
 +      g_autoptr(GFile) path = g_file_resolve_relative_path (dir, mounts[i]);
 +      g_autoptr(GError) local_error = NULL;
 +
++      /* "reserved" is shown only as what it has to be */
++      if (g_strcmp0 (mounts[i], "reserved") == 0 &&
++          !flatpak_is_reserved_dir (AT_FDCWD, flatpak_file_get_path_cached (path)))
++        continue;
++
 +      if (!flatpak_exports_add_path_expose (exports, FLATPAK_FILESYSTEM_MODE_READ_WRITE,
 +                                            flatpak_file_get_path_cached (path),
 +                                            &local_error))
@@ -96,7 +121,7 @@ index 616fe26..d3b7fb6 100644
  static void
  flatpak_context_export (FlatpakContext *context,
                          FlatpakExports *exports,
-@@ -3977,31 +4002,15 @@ flatpak_context_export (FlatpakContext *context,
+@@ -3978,31 +4012,15 @@ flatpak_context_export (FlatpakContext *context,
          }
  
        /* But let the app write to the per-app dir in it */
@@ -131,7 +156,7 @@ index 616fe26..d3b7fb6 100644
              }
          }
      }
-@@ -4083,6 +4092,28 @@ invalid:
+@@ -4084,6 +4102,47 @@ invalid:
    return FALSE;
  }
  
@@ -149,6 +174,7 @@ index 616fe26..d3b7fb6 100644
 +    "config",
 +    ".local/state",
 +    "sandbox", /* FLATPAK_SANDBOX_DIR */
++    "reserved", /* ROUGE_RESERVED_DIR */
 +    NULL
 +  };
 +  g_autofree char *prefix = NULL;
@@ -157,10 +183,28 @@ index 616fe26..d3b7fb6 100644
 +  return get_data_dir_template (&prefix, &suffix) ? mounts : NULL;
 +}
 +
++/* Whether @name under @dir_fd is a btrfs subvolume with the
++ * no-copy-on-write mark: what a "reserved" directory has to be, so that room
++ * set aside in a file there stays the file's own. */
++gboolean
++flatpak_is_reserved_dir (int         dir_fd,
++                         const char *name)
++{
++  glnx_autofd int fd = openat (dir_fd, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
++  struct statfs stfs;
++  struct stat st;
++  int flags = 0;
++
++  return fd >= 0 &&
++         fstatfs (fd, &stfs) == 0 && stfs.f_type == BTRFS_SUPER_MAGIC &&
++         fstat (fd, &st) == 0 && st.st_ino == BTRFS_FIRST_FREE_OBJECTID &&
++         ioctl (fd, FS_IOC_GETFLAGS, &flags) == 0 && (flags & FS_NOCOW_FL) != 0;
++}
++
  /* The directory that holds every app's data directory */
  GFile *
  flatpak_get_data_dirs_parent (void)
-@@ -4237,6 +4268,14 @@ flatpak_context_apply_env_appid (FlatpakBwrap *bwrap,
+@@ -4238,6 +4297,22 @@ flatpak_context_apply_env_appid (FlatpakBwrap *bwrap,
    flatpak_bwrap_set_env (bwrap, "XDG_CACHE_HOME", flatpak_file_get_path_cached (app_dir_cache), TRUE);
    flatpak_bwrap_set_env (bwrap, "XDG_STATE_HOME", flatpak_file_get_path_cached (app_dir_state), TRUE);
  
@@ -170,12 +214,20 @@ index 616fe26..d3b7fb6 100644
 +
 +      /* A value of the app's own permissions is kept */
 +      flatpak_bwrap_set_env (bwrap, "TMPDIR", flatpak_file_get_path_cached (app_dir_tmp), FALSE);
++
++      /* Named only when it is what it has to be; the host's value is
++       * cleared with the other defaults */
++      g_autoptr(GFile) app_dir_reserved = g_file_get_child (app_dir, "reserved");
++
++      if (flatpak_is_reserved_dir (AT_FDCWD, flatpak_file_get_path_cached (app_dir_reserved)))
++        flatpak_bwrap_set_env (bwrap, "ROUGE_RESERVED_DIR",
++                               flatpak_file_get_path_cached (app_dir_reserved), TRUE);
 +    }
 +
    if (g_getenv ("XDG_DATA_HOME"))
      flatpak_bwrap_set_env (bwrap, "HOST_XDG_DATA_HOME", g_getenv ("XDG_DATA_HOME"), TRUE);
    if (g_getenv ("XDG_CONFIG_HOME"))
-@@ -4355,7 +4394,11 @@ flatpak_context_append_bwrap_filesystem (FlatpakContext  *context,
+@@ -4356,7 +4431,11 @@ flatpak_context_append_bwrap_filesystem (FlatpakContext  *context,
          {
            const char *persist = key;
            g_autoptr(GFile) app_data_dir = flatpak_get_data_dir (app_id);
@@ -189,10 +241,10 @@ index 616fe26..d3b7fb6 100644
            g_autoptr(GError) local_error = NULL;
  
 diff --git a/common/flatpak-run.c b/common/flatpak-run.c
-index f32cab3..ea1b0c2 100644
+index f32cab3..7788c62 100644
 --- a/common/flatpak-run.c
 +++ b/common/flatpak-run.c
-@@ -30,11 +30,15 @@
+@@ -30,11 +30,16 @@
  #include <unistd.h>
  #include <sys/utsname.h>
  #include <sys/socket.h>
@@ -203,21 +255,51 @@ index f32cab3..ea1b0c2 100644
  #include <sys/personality.h>
  #include <grp.h>
 +#include <linux/btrfs.h>
++#include <linux/fs.h>
 +#include <linux/btrfs_tree.h>
 +#include <linux/magic.h>
  #include <unistd.h>
  #include <gio/gunixfdlist.h>
  #ifdef HAVE_DCONF
-@@ -901,12 +905,66 @@ flatpak_run_apply_env_vars (FlatpakBwrap *bwrap, FlatpakContext *context)
+@@ -696,6 +701,8 @@ static const ExportData default_exports[] = {
+   /* We always make the zoneinfo available at /usr/share/zoneinfo even if it
+    * is somewhere else outside of the sandbox. */
+   {"TZDIR", NULL},
++  /* Another app's: set again for an app that has such a directory */
++  {"ROUGE_RESERVED_DIR", NULL},
+ 
+   /* Some env vars are common enough and will affect the sandbox badly
+      if set on the host. We clear these always. If updating this list,
+@@ -901,12 +908,102 @@ flatpak_run_apply_env_vars (FlatpakBwrap *bwrap, FlatpakContext *context)
      }
  }
  
++static gboolean
++set_no_cow (int         dir_fd,
++            const char *name)
++{
++  glnx_autofd int fd = openat (dir_fd, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
++  int flags = 0;
++
++  if (fd < 0 || ioctl (fd, FS_IOC_GETFLAGS, &flags) != 0)
++    return FALSE;
++
++  flags |= FS_NOCOW_FL;
++  return ioctl (fd, FS_IOC_SETFLAGS, &flags) == 0;
++}
++
 +/* Make @name in the data directory as a btrfs subvolume of its own, which a
 + * snapshot of the data directory leaves out: for what the app can make
-+ * again. An ordinary directory where that cannot be had. */
++ * again. An ordinary directory where that cannot be had.
++ *
++ * With @is_no_cow the subvolume is marked no-copy-on-write while it is empty
++ * and has another name, so that it is never at @name without the mark; one
++ * found there without it is made anew. No ordinary directory stands in for
++ * it: the app then goes without. */
 +static gboolean
 +ensure_rebuildable_dir (int           app_id_dir_fd,
 +                        const char   *name,
++                        gboolean      is_no_cow,
 +                        GCancellable *cancellable,
 +                        GError      **error)
 +{
@@ -240,15 +322,24 @@ index f32cab3..ea1b0c2 100644
 +        return glnx_prefix_error (error, "Unable to prepare %s", name);
 +
 +      g_strlcpy (args.name, aside, sizeof (args.name));
-+      if (fstatat (dir_fd, name, &st, AT_SYMLINK_NOFOLLOW) == 0 &&
-+          st.st_ino == BTRFS_FIRST_FREE_OBJECTID)
++      gboolean is_there = fstatat (dir_fd, name, &st, AT_SYMLINK_NOFOLLOW) == 0;
++      gboolean is_subvolume = is_there && st.st_ino == BTRFS_FIRST_FREE_OBJECTID;
++      gboolean is_unmarked_dir = is_no_cow && is_there && S_ISDIR (st.st_mode);
++
++      if (is_subvolume && (!is_no_cow || flatpak_is_reserved_dir (dir_fd, name)))
 +        made = TRUE;
 +      /* What is there is touched only once a subvolume can take its place.
 +       * In a restored snapshot it is an empty directory that stands for
 +       * one, takes no files, and can only be removed. */
 +      else if (ioctl (dir_fd, BTRFS_IOC_SUBVOL_CREATE, &args) == 0 &&
-+               fchmodat (dir_fd, aside, 0700, 0) == 0)
++               fchmodat (dir_fd, aside, 0700, 0) == 0 &&
++               (!is_no_cow || set_no_cow (dir_fd, aside)))
 +        {
++          /* A copy of the account, or one restored from a snapshot */
++          if (is_unmarked_dir)
++            g_message ("%s was without the no-copy-on-write mark: made anew, "
++                       "and what it held is deleted", name);
++
 +          if (unlinkat (dir_fd, name, AT_REMOVEDIR) == 0 || errno == ENOENT)
 +            made = renameat (dir_fd, aside, dir_fd, name) == 0;
 +          else
@@ -260,6 +351,13 @@ index f32cab3..ea1b0c2 100644
 +
 +      if (!glnx_shutil_rm_rf_at (dir_fd, aside, cancellable, &local_error))
 +        g_info ("Unable to remove %s: %s", aside, local_error->message);
++    }
++
++  if (is_no_cow)
++    {
++      if (!flatpak_is_reserved_dir (dir_fd, name))
++        g_message ("No %s directory for this app: it starts without", name);
++      return TRUE;
 +    }
 +
 +  return glnx_ensure_dir (dir_fd, name, 0700, error);
@@ -275,7 +373,7 @@ index f32cab3..ea1b0c2 100644
    static const char *const subdirs[] = {
      "data",
      "cache",
-@@ -919,11 +977,33 @@ flatpak_ensure_data_dir (GFile        *app_id_dir,
+@@ -919,11 +1016,44 @@ flatpak_ensure_data_dir (GFile        *app_id_dir,
    app_id_dir_fd = glnx_chase_and_mkdirat (AT_FDCWD,
                                            flatpak_file_get_path_cached (app_id_dir),
                                            GLNX_CHASE_DEFAULT,
@@ -287,13 +385,24 @@ index f32cab3..ea1b0c2 100644
  
 +  if (mounts != NULL)
 +    {
-+      if (!ensure_rebuildable_dir (app_id_dir_fd, "cache", cancellable, error) ||
-+          !ensure_rebuildable_dir (app_id_dir_fd, "tmp", cancellable, error))
++      if (!ensure_rebuildable_dir (app_id_dir_fd, "cache", FALSE, cancellable, error) ||
++          !ensure_rebuildable_dir (app_id_dir_fd, "tmp", FALSE, cancellable, error))
 +        return FALSE;
++
++      /* No app is kept from starting for want of this one */
++      {
++        g_autoptr(GError) reserved_error = NULL;
++
++        if (!ensure_rebuildable_dir (app_id_dir_fd, "reserved", TRUE, cancellable, &reserved_error))
++          g_message ("No reserved directory for this app: %s", reserved_error->message);
++      }
 +
 +      for (size_t i = 0; mounts[i] != NULL; i++)
 +        {
 +          glnx_autofd int fd = -1;
++
++          if (g_str_equal (mounts[i], "reserved"))
++            continue; /* above, as a subvolume or not at all */
 +
 +          fd = glnx_chase_and_mkdirat (app_id_dir_fd, mounts[i],
 +                                       GLNX_CHASE_RESOLVE_BENEATH |
@@ -310,7 +419,7 @@ index f32cab3..ea1b0c2 100644
    for (size_t i = 0; i < G_N_ELEMENTS (subdirs); i++)
      {
        glnx_autofd int fd = -1;
-@@ -2629,7 +2709,7 @@ flatpak_run_setup_base_argv (FlatpakBwrap   *bwrap,
+@@ -2629,7 +2759,7 @@ flatpak_run_setup_base_argv (FlatpakBwrap   *bwrap,
    if (app_id_dir != NULL)
      {
        glnx_autofd int app_id_dir_fd = -1;
@@ -319,7 +428,7 @@ index f32cab3..ea1b0c2 100644
          {
            const char *src;
            const char *dst;
-@@ -2638,7 +2718,7 @@ flatpak_run_setup_base_argv (FlatpakBwrap   *bwrap,
+@@ -2638,7 +2768,7 @@ flatpak_run_setup_base_argv (FlatpakBwrap   *bwrap,
          { "cache", "/var/cache" },
          { "data", "/var/data" },
          { "config", "/var/config" },
@@ -329,25 +438,30 @@ index f32cab3..ea1b0c2 100644
  
        app_id_dir_fd = glnx_chaseat (AT_FDCWD,
 diff --git a/doc/flatpak.xml b/doc/flatpak.xml
-index 30de093..956cb5f 100644
+index 30de093..bc2a9ab 100644
 --- a/doc/flatpak.xml
 +++ b/doc/flatpak.xml
-@@ -628,6 +628,18 @@
+@@ -628,6 +628,23 @@
                          the variable is ignored with a warning.
                          The directory before <literal>{id}</literal> is hidden
                          from apps, as <filename>~/.var/app</filename> is.
 +                        An app sees only its own <filename>data</filename>,
 +                        <filename>cache</filename>, <filename>tmp</filename>,
 +                        <filename>config</filename>,
-+                        <filename>.local/state</filename> and
-+                        <filename>sandbox</filename> in the directory, not
++                        <filename>.local/state</filename>,
++                        <filename>sandbox</filename> and
++                        <filename>reserved</filename> in the directory, not
 +                        what else is kept beside them.
 +                        <filename>tmp</filename> is its
 +                        <filename>/var/tmp</filename> and its
 +                        <envar>TMPDIR</envar>. On btrfs,
 +                        <filename>cache</filename> and
 +                        <filename>tmp</filename> are subvolumes, so that a
-+                        snapshot leaves them out.
++                        snapshot leaves them out. <filename>reserved</filename>
++                        is such a subvolume too, marked no-copy-on-write and
++                        named to the app in
++                        <envar>ROUGE_RESERVED_DIR</envar>; the app is without
++                        it where that cannot be had.
                          If this is not set, <filename>~/.var/app/{id}</filename>
                          is used.
                      </para></listitem>

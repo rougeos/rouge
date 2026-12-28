@@ -10,6 +10,8 @@ pub enum Ask {
     Fit(u32, u32),
     Fill(u32, u32),
     Facts,
+    /// The sizes of all pages of a PDF, and no pixels.
+    Sizes,
 }
 
 /// The answer is `out`, and it shows the middle of the picture.
@@ -22,12 +24,12 @@ pub struct Plan {
     pub drawn: (u32, u32),
 }
 
-/// The plan for a picture of `w` by `h`; `None` for `--facts`. `grows`: it may be drawn larger than
+/// The plan for a picture of `w` by `h`; `None` for `--facts` and `--sizes`. `grows`: it may be drawn larger than
 /// its own size to fit.
 pub fn plan(ask: Ask, w: f64, h: f64, grows: bool) -> Option<Plan> {
     let side = |v: f64, max: u32| (v.round() as u32).clamp(1, max);
     match ask {
-        Ask::Facts => None,
+        Ask::Facts | Ask::Sizes => None,
         Ask::Fit(mw, mh) => {
             let mut scale = (mw as f64 / w).min(mh as f64 / h).min((MAX_PIXELS as f64 / (w * h)).sqrt());
             if !grows {

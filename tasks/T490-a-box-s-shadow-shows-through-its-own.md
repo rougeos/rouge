@@ -1,13 +1,11 @@
 ---
 id: T490
 title: A box's shadow shows through its own translucent fill
-status: in-progress
-owner: t317-spell
+status: done
+owner: kit-coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T21:21Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-27T05:42Z
 preview: canvas kit/t490-shadow: Materials: a window's shadow under its own material (compare)
 ---
 
@@ -37,11 +35,15 @@ Open Preview shows both, side by side.
 
 Lean: 1
 
+## Answer
+
+- 2026-12-26T10:21Z option 1: Yes, take it away; Yes, the canvas needs to show exactly what the desktop will show BUT that means we need to re-do a round of picking the material color/opacity, since the design will change. Present choices to me.
+
 ## Done when
 
 - [x] Reproduced in the smallest case: a translucent box with a shadow over a flat color, the inside measured with and without the shadow; said whether it is the renderer or our painting of the shadow.
 - [x] How much each of our surfaces with a material and a shadow is off today (menu, popover, window in the canvas, the overlays), as numbers, light and dark.
-- [ ] A fix that clips an outer shadow to outside its box, at no measurable cost a frame, or the reason it cannot be done; the pictures that change listed, and put to the owner as a design change if any surface visibly changes (they have looked at these materials as they are).
+- [x] A fix that clips an outer shadow to outside its box, at no measurable cost a frame, or the reason it cannot be done; the pictures that change listed, and put to the owner as a design change if any surface visibly changes (they have looked at these materials as they are).
 
 ## Log
 
@@ -91,3 +93,15 @@ Lean: 1
   - The question for the owner is with the coordinator, with pictures. Nothing lands before the owner's word.
 - 2026-12-23T21:21Z preview: canvas kit/t490-shadow: Materials: a window's shadow under its own material (compare)
 - 2026-12-23T21:21Z asked: In the canvas, a window's own shadow is also painted under the window. Its see-through sidebar and bar show it as a gray veil. May I take it away? The sidebar and bar get lighter and show more of the wallpaper's color, most of all in dark. The shadow around the window stays as it is. Our real desktop already looks like this, so the canvas would show what the desktop shows. You chose the material with the veil on it, so dark may look lighter than you remember. One cost: in dark, over a very bright wallpaper, the gray sidebar text stands out less than it does in the canvas today. Open Preview shows both, side by side. (1: Yes, take it away; 2: No, I prefer the darker look: make the material itself darker, on the desktop too; 3: Not yet: I will say more in the thread)
+- 2026-12-26T10:21Z answered: option 1 (Yes, take it away); Yes, the canvas needs to show exactly what the desktop will show BUT that means we need to re-do a round of picking the material color/opacity, since the design will change. Present choices to me.
+- 2026-12-26T10:23Z The owner's yes of 10:21Z comes with a condition: the canvas shows what the desktop shows, and the material's color and opacity are picked again.
+  - The round is T1604, with t061-frost. T490's repair on kit/t490-shadow lands together with it, not before: alone it would change the look twice.
+- 2026-12-26T10:23Z assigned: kit-coordinator
+- 2026-12-27T04:02Z The repair, its compare entry and its check are handed in with T1604's values: kit/t1604-values at ddb7bc208, for the thirty-seventh landing.
+  - The check passes at scales 1 and 2 (gh-52052899198). It fails for a shadow under the window (gh-52044819167) and for a window with no shadow (gh-52045465046).
+- 2026-12-27T05:42Z checked: A fix that clips an outer shadow to outside its box, at no measurable cost a frame, or the reason it cannot be done; the pictures that change listed, and put to the owner as a design change if any surface visibly changes (they have looked at these materials as they are).
+- 2026-12-27T05:42Z done
+
+## Result
+
+On main with the thirty-seventh build (de5dc6aef): the shadow of a drawn window is cast by a box outside its material, so it no longer darkens the inside. The owner chose the look in T1604's round. A check guards it.

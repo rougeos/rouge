@@ -1,7 +1,7 @@
 """An emoji font made as a check runs, for the checks that need one with known glyphs and colors:
 simple outlines of our code font (or polygons in their place) as colored layers, under the family
 name the renderer looks for. Its writer, `environment`, gives the app no other system font."""
-import os, struct, tempfile
+import math, os, struct, tempfile
 
 KIT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
 FAMILY = "Noto Color Emoji"
@@ -32,10 +32,30 @@ def polygon(points):
     return struct.pack(">5h", 1, min(xs), min(ys), max(xs), max(ys)) + struct.pack(">2H", len(points) - 1, 0) + b"\1" * len(points) + steps(xs) + steps(ys)
 
 
-def write(path, chars, layers, colors, polygons={}):
+def joined(ligatures):
+    """The table (GSUB) that draws a row of glyphs as one: `ligatures`, the glyphs to the one."""
+    firsts = sorted({its[0] for its in ligatures})
+    sets, at = b"", 6 + 2 * len(firsts)
+    places = []
+    for first in firsts:
+        own = [struct.pack(f">2H{len(its) - 1}H", one, len(its), *its[1:]) for its, one in ligatures.items() if its[0] == first]
+        starts = [2 + 2 * len(own) + sum(map(len, own[:i])) for i in range(len(own))]
+        places.append(at + len(sets))
+        sets += struct.pack(f">{1 + len(own)}H", len(own), *starts) + b"".join(own)
+    subtable = struct.pack(f">{3 + len(firsts)}H", 1, at + len(sets), len(firsts), *places) + sets \
+        + struct.pack(f">{2 + len(firsts)}H", 1, len(firsts), *firsts)
+    scripts = struct.pack(">H4sH", 1, b"DFLT", 8) + struct.pack(">2H", 4, 0) + struct.pack(">4H", 0, 0xFFFF, 1, 0)
+    features = struct.pack(">H4sH", 1, b"ccmp", 8) + struct.pack(">3H", 0, 1, 0)
+    lookups = struct.pack(">2H", 1, 4) + struct.pack(">4H", 4, 0, 1, 8) + subtable
+    ends = [10, 10 + len(scripts), 10 + len(scripts) + len(features)]
+    return struct.pack(">I3H", 0x10000, *ends) + scripts + features + lookups
+
+
+def write(path, chars, layers, colors, polygons={}, ligatures={}, extent=None):
     """`chars`: character code to glyph. `layers`: glyph to its layers, lowest first, each the glyph
     whose outline it fills and its color. `colors`: (r, g, b, a). `polygons`: glyph to the points, in
-    ems, that take the place of its outline."""
+    ems, that take the place of its outline. `ligatures`: a row of glyphs to the one drawn for it.
+    `extent`: the font's ascent and descent, in ems."""
     t, loca = tables()
     upem = struct.unpack(">H", t[b"head"][18:20])[0]
     glyf, hmtx = bytearray(t[b"glyf"]), bytearray(t[b"hmtx"])
@@ -47,6 +67,13 @@ def write(path, chars, layers, colors, polygons={}):
         hmtx[4 * g + 2:4 * g + 4] = shape[2:4]  # its left side is its shape's
     t[b"glyf"], t[b"hmtx"] = bytes(glyf), bytes(hmtx)
 
+    if extent:
+        # Upwards: one that ends on half a pixel in the font it is taken from must round the same way.
+        up, down = (math.ceil(v * upem) for v in extent)
+        t[b"hhea"] = t[b"hhea"][:4] + struct.pack(">3h", up, -down, 0) + t[b"hhea"][10:]
+        t[b"OS/2"] = t[b"OS/2"][:68] + struct.pack(">3h2H", up, -down, 0, up, down) + t[b"OS/2"][78:]
+    if ligatures:
+        t[b"GSUB"] = joined(ligatures)
     chars = sorted(chars.items())
     t[b"cmap"] = struct.pack(">HHHHI", 0, 1, 3, 10, 12) + struct.pack(">HHIII", 12, 0, 16 + 12 * len(chars), 0, len(chars)) \
         + b"".join(struct.pack(">III", c, c, g) for c, g in chars)

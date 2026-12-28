@@ -7,7 +7,8 @@ part SV, on the TEST image, which carries rouge-example.
         SV1 to SV7, SV9, SV10, SV12 and SV16. USER and OTHER signed in; OUT signed in
         once and out again; NEVER never signed in.
     service-guest.py after USER SECRET_SHA256 NEXT
-        after a reboot: SV8, then SV13 and SV14 (the size limits of the
+        after a reboot: SV8, SV15 (the room of the partition's metadata,
+        made at the first start), then SV13 and SV14 (the size limits of the
         machine area's folders, task T916), then SV11 (which stops the
         machine area: last).
     service-guest.py client METHOD       (as any user) one call; prints JSON
@@ -20,7 +21,7 @@ part SV, on the TEST image, which carries rouge-example.
 
 Prints one JSON object on its last line: {"results": [[id, passed, evidence],
 ...], "carry": {...}}. A result passes only when every one of its mandatory
-checks ran and held (Verdicts, as in os/tests/integrity.py): a check not
+checks ran and held (Verdicts, os/tests/guest_lib.py): a check not
 reached, a command that failed, or an exception fails it. A result whose
 positive control failed fails too.
 """
@@ -37,6 +38,10 @@ import subprocess
 import sys
 import time
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import guest_lib  # noqa: E402
+from guest_lib import Verdicts, _owner  # noqa: E402
+
 SOCKET = "/run/rouge-example/socket"
 UNIT = "rouge-example.service"
 UUNIT = "rouge-example-user.service"
@@ -46,39 +51,6 @@ ME = os.path.abspath(__file__)
 UID = 850
 NA = "org.rouge.Example.NotAllowed"
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
-
-
-class Verdicts:
-    """Mandatory checks per result: a result passes only if each was noted
-    and held."""
-
-    def __init__(self, required):
-        self.required = required
-        self.done = {tid: {} for tid in required}
-        self.ev = {tid: [] for tid in required}
-
-    def note(self, tid, key, good, line):
-        good = bool(good)
-        self.done[tid][key] = self.done[tid].get(key, True) and good
-        self.ev[tid].append(("" if good else "FAIL: ") + f"[{key}] " + str(line))
-        return good
-
-    def passed(self, tid):
-        missing = [k for k in self.required[tid] if k not in self.done[tid]]
-        if missing:
-            self.ev[tid].append(f"FAIL: checks not reached: {missing}")
-        return not missing and all(self.done[tid].values())
-
-    def results(self, order, needs=None):
-        out, ok = [], {}
-        for tid in order:
-            ok[tid] = self.passed(tid)
-            for dep in (needs or {}).get(tid, []):
-                if not ok.get(dep, False):
-                    ok[tid] = False
-                    self.ev[tid].append(f"FAIL: its control {dep} failed")
-            out.append([tid, ok[tid], "\n".join(self.ev[tid])])
-        return out
 
 
 def call(method, path=SOCKET):
@@ -664,13 +636,6 @@ def churn(seconds):
     print(json.dumps({"connections": total}))
 
 
-def _owner(pid):
-    try:
-        return os.stat(f"/proc/{pid}").st_uid
-    except OSError:
-        return None
-
-
 APP = "org.rouge.Test.Hy-Phen"
 
 
@@ -852,6 +817,7 @@ def sv10(V, user, out_user, never_user):
 def after(user, want_secret, want_next):
     V = Verdicts({
         "SV8": ["count", "secret", "modes", "socket"],
+        "SV15": ["made", "time", "order", "nothing", "total", "filler", "reclaim"],
         "SV13": ["limits", "own-limit", "service-at-limit", "account-made", "account-renamed", "account-password",
                  "room-again", "service-after", "account-wiped", "inside", "inside-removed", "full-again"] + [f"full-{n}" for n in LIMITS],
         "SV14": ["stopped", "old-layout", "holds-state", "closed", "killed-copying", "nothing-lost-1", "stop-1",
@@ -868,20 +834,78 @@ def after(user, want_secret, want_next):
            {p: (s.st_uid, oct(s.st_mode)) for p, s in st.items()})
     V.note("SV8", "socket", prop("rouge-example.socket", "ActiveState") == "active", "socket active")
     # One that cannot run leaves the others theirs: a fault is its result.
-    for tid, part in (("SV13", sv13), ("SV14", sv14)):
+    for tid, part in (("SV15", sv15), ("SV13", sv13), ("SV14", sv14)):
         try:
             part(V)
         except Exception as e:  # noqa: BLE001
             V.note(tid, "ran", False, f"{type(e).__name__}: {e}")
     sv11(V, call("Count"))
-    return V.results(["SV8", "SV13", "SV14", "SV11"], needs={"SV11": ["SV8"]})
+    return V.results(["SV8", "SV15", "SV13", "SV14", "SV11"], needs={"SV11": ["SV8"]})
+
+
+def journal_of(boot, unit):
+    """(seconds since the start, message) of every entry about unit in the
+    journal of that start, -1 the one before (the TEST image keeps it)."""
+    rc, out, _ = sh(f"journalctl -b {boot} -u {unit} -o json --no-pager")
+    entries = [json.loads(line) for line in out.splitlines()] if rc == 0 else []
+    return [(int(e["__MONOTONIC_TIMESTAMP"]) / 1e6, str(e.get("MESSAGE", ""))) for e in entries]
+
+
+def sv15(V):
+    """SV15: the partition's metadata has its room, and keeps it (spec 26
+    section 10). The disk was made with it (os/tools/make-disk-subvol), so at
+    the first start the unit ran, before the account service, and found
+    nothing to do, as at this one; the metadata's total is what the rule says
+    for this disk, only anchors are in its folder, and btrfs takes no metadata
+    chunk back of its own. The rule is stated here again, so that a change of
+    it in the program alone is seen."""
+    unit = "rouge-metadata-room.service"
+    first = journal_of(-1, unit)
+    said = [m for _, m in first if m.startswith("metadata room:")]
+    V.note("SV15", "made", len(said) == 1 and said[0].endswith("nothing to do"), f"the first start: {said}")
+    starting = [t for t, m in first if m.startswith("Starting ")]
+    finished = [t for t, m in first if m.startswith("Finished ")]
+    took = finished[0] - starting[0] if starting and finished else -1
+    V.note("SV15", "time", 0 <= took <= 60, f"the unit took {took:.1f} s on this disk (at most 60)")
+    # The account service's first line: a simple unit says only "Started ".
+    accounts = [t for t, m in journal_of(-1, "rouge-accounts.service") if m.startswith(("Starting ", "Started "))]
+    V.note("SV15", "order", bool(finished and accounts) and finished[0] <= accounts[0],
+           f"the room done at {finished[:1]} s, the account service starting at {accounts[:1]} s")
+    now = [m for _, m in journal_of(0, unit) if m.startswith("metadata room:")]
+    V.note("SV15", "nothing", len(now) == 1 and now[0].endswith("nothing to do"), f"this start: {now}")
+    rc, usage, err = sh("btrfs filesystem usage -b /var/lib/rouge/machine")
+    size = re.search(r"Device size:\s+(\d+)", usage)
+    total = re.search(r"^Metadata,\w+: Size:(\d+)", usage, re.M)
+    if rc != 0 or not size or not total:
+        V.note("SV15", "total", False, f"rc={rc} {err} {usage[:400]}")
+    else:
+        size, total = int(size.group(1)), int(total.group(1))
+        mib, gib = 1 << 20, 1 << 30
+        if size <= 64 * gib:
+            want = max(2, -(-(size // 32) // (256 * mib))) * 256 * mib
+        else:
+            want = min(8 * gib, 2 * gib + size // (256 * gib) * gib)
+        chunk = gib if size > 50 * gib else 256 * mib
+        V.note("SV15", "total", want <= total <= want + chunk,
+               f"{total // mib} MiB of metadata on a disk of {size // mib} MiB; the rule says {want // mib} MiB")
+    top = "/run/sv/top"
+    rc, out, err = sh(f"mkdir -p {top} && mount --make-private -o ro,subvolid=5 "
+                      f"\"$(findmnt -no SOURCE /var/lib/rouge/machine | sed 's/\\[.*//')\" {top} && ls -A {top}/metadata-room")
+    names = out.split()
+    V.note("SV15", "filler", rc == 0 and bool(names) and all(n.isdigit() for n in names), f"rc={rc} {names} {err}")
+    sh(f"umount {top}")
+    uuid = sh("findmnt -no UUID /var/lib/rouge/machine")[1]
+    knobs = {}
+    for k in ("bg_reclaim_threshold", "dynamic_reclaim", "periodic_reclaim"):
+        knobs[k] = sh(f"cat /sys/fs/btrfs/{uuid}/allocation/metadata/{k}")[1]
+    V.note("SV15", "reclaim", all(v == "0" for v in knobs.values()), knobs)
 
 
 # The size limits of the machine area's folders (os/files/machine-area, task
 # T916): the folder, and its limit in bytes. Parents before what is in them.
 MIB = 1024 * 1024
 LIMITS = {"shared": 4 * MIB, "crash": 6 * MIB, "services": 6 * MIB,
-          "shared/bluetooth": 2 * MIB, "services/rouge-example": MIB}
+          "shared/bluetooth": 2 * MIB, "shared/networkmanager": MIB, "services/rouge-example": MIB}
 AREA_SCRIPT = "/usr/libexec/rouge/machine-area"
 
 
@@ -935,13 +959,14 @@ def sv13(V):
     got, read = limits_now()
     V.note("SV13", "limits", got == LIMITS, f"wanted {LIMITS}, read {read}")
     fills = []
-    # The service's own folder, by its own user; then the parents and the
-    # rest, by root, so that every byte the limits allow is taken.
-    for name, user in (("services/rouge-example", UID), ("services", None), ("shared/bluetooth", None),
-                       ("shared", None), ("crash", None)):
+    # The service's own folder first, by its own user; then every other one,
+    # by root, what is in a folder before the folder, so that every byte the
+    # limits allow is taken.
+    own = "services/rouge-example"
+    for name in [own] + [n for n in reversed(list(LIMITS)) if n != own]:
         path = f"{AREA}/{name}/sv13-fill"
         fills.append(path)
-        n, why = fill(path, user)
+        n, why = fill(path, UID if name == own else None)
         # What the parent holds already (its children's files) is in its room.
         V.note("SV13", f"full-{name}", why == "EDQUOT" and 0 <= n <= LIMITS[name], f"{name}: {n} bytes, then {why}")
     V.note("SV13", "own-limit", os.path.getsize(fills[0]) > LIMITS["services/rouge-example"] // 2,
@@ -1017,7 +1042,7 @@ def sv14(V):
     that start is killed once with a copy made and once just after the
     exchange."""
     rc, _, err = sh(f"systemctl stop rouge-example.socket {UNIT} rouge-accounts.service bluetooth.service "
-                    "rouge-crash-logs.service upower.service", 120)
+                    "NetworkManager.service rouge-crash-logs.service upower.service", 120)
     V.note("SV14", "stopped", rc == 0, f"rc={rc} {err[-200:]}")
     with open(f"{AREA}/shared/sv14-marker", "w") as f:
         f.write("sv14\n")
@@ -1084,9 +1109,14 @@ def sv11(V, control):
         if m:
             stop_user(int(m.group(1)))
     note_stops(V, "SV11")
-    rc, _, err = sh(f"systemctl stop rouge-example.socket {UNIT} rouge-accounts.service systemd-homed.service 'user@*.service'", 120)
+    # Whatever goes with the area when its service is stopped is stopped first,
+    # as systemd does it: a unit still running while the area is unmounted by
+    # hand would make its state folder on the in-memory /var as it ends.
+    _, goes, _ = sh("systemctl show -p RequiredBy -p ConsistsOf --value rouge-machine-area.service")
+    rc, _, err = sh(f"systemctl stop rouge-example.socket {UNIT} {' '.join(sorted(set(goes.split())))} "
+                    "rouge-accounts.service NetworkManager.service 'user@*.service'", 120)
     um = []
-    for m in ("/var/lib/systemd/home", "/var/cache/systemd/home", AREA):
+    for m in (AREA,):
         if os.path.ismount(m):
             um.append((m, sh(f"umount {m}")[0]))
     after = os.path.ismount(AREA)
@@ -1177,12 +1207,16 @@ def boxed(method):
     os.execv("/usr/bin/bwrap", [
         "bwrap", "--tmpfs", "/", "--ro-bind", "/usr", "/usr", "--ro-bind", "/etc", "/etc", "--ro-bind", "/run", "/run",
         "--symlink", "usr/bin", "/bin", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64",
-        "--proc", "/proc", "--dev", "/dev", "--ro-bind", ME, "/service-guest.py", "--ro-bind-data", str(r), "/.flatpak-info",
+        "--proc", "/proc", "--dev", "/dev", "--ro-bind", ME, "/service-guest.py", "--ro-bind", guest_lib.__file__, "/guest_lib.py",
+        "--ro-bind-data", str(r), "/.flatpak-info",
         "/usr/bin/python3", "-I", "/service-guest.py", "in-box", method])
 
 
 def main():
     cmd = sys.argv[1]
+    # The two phases change the machine; the other calls are a caller's, one of them from a sandbox with no /sys.
+    if cmd in ("before", "after"):
+        guest_lib.test_machine_only()
     if cmd == "client":
         try:
             print(json.dumps(call(sys.argv[2])))

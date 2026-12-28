@@ -24,7 +24,7 @@ const FAKE = "What is fake: the people and messages are a fixture database (sixt
 // A note as wide as what it is under: one window, or two 96 apart.
 const Note = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
   whitespace-normal
 
   ${{

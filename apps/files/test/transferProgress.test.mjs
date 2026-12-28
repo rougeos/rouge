@@ -71,6 +71,24 @@ test("a burst drains from the recent rate, even when no more events arrive", () 
   assert.equal(copy(meter, 5_000, 2_050).bytesPerSecond, 20);
 });
 
+test("a burst after a stall counts the bytes written since the first new report", () => {
+  for (const gap of [1, 50, 99, 100, 101]) {
+    const meter = new TransferMeter();
+    copy(meter, 0, 0);
+    copy(meter, 1_000, 1_000);
+    assert.equal(meter.snapshot(10_999).bytesPerSecond, 0);
+    assert.equal(copy(meter, 11_000, 1_001).bytesPerSecond, 0.1);
+    copy(meter, 11_000 + gap, 2_001);
+    // Both reports are inside these two-second windows. At the start
+    // of each window the cumulative count was between 1,000 and 1,001.
+    for (const at of [11_000 + gap, 12_000, 13_000]) {
+      const rate = meter.snapshot(at).bytesPerSecond;
+      assert.ok(rate >= 500 && rate <= 500.5, `${gap} ms apart at ${at} ms: ${rate} B/s`);
+    }
+    assert.equal(meter.snapshot(13_000 + gap).bytesPerSecond, 0);
+  }
+});
+
 test("frequent reports count all writes and forget the old rate", () => {
   const meter = new TransferMeter();
   copy(meter, 0, 0);

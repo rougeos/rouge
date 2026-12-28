@@ -14,6 +14,7 @@
 #
 # Every number is a named setting in its file, with where it came from.
 # Listed by rouge/system.bst; enabled by files/presets/10-rouge.preset.
+# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:

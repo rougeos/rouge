@@ -1,5 +1,6 @@
 # Build-time helpers for the OCI image step, and how the image is cut into
 # layers (spec 29). Not part of the image.
+# License texts: none. Tools used while the image is made, in no image.
 kind: manual
 
 sources:

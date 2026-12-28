@@ -3,6 +3,7 @@
 //! calls. One backend exists, so the trait marks the line rather than generalising over many.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use crate::protocol::{Batch, Event, Request};
@@ -11,10 +12,31 @@ use crate::surface::{PostUi, SurfaceHost};
 /// Where a backend sends events. Called on the backend's drawing thread; must not block.
 pub type EventSink = Arc<dyn Fn(Event) + Send + Sync>;
 
+/// The person chose Control as the key for shortcuts (D257), as the desktop's settings said last.
+static IS_CONTROL_CHOSEN: AtomicBool = AtomicBool::new(false);
+
+/// The desktop's word on the key for shortcuts, where the logo key is Command.
+pub fn choose_shortcut_key(is_control: bool) {
+    IS_CONTROL_CHOSEN.store(is_control, Ordering::Relaxed);
+}
+
+/// Whether the person chose Control. False until the desktop has said it.
+pub fn is_control_chosen() -> bool {
+    IS_CONTROL_CHOSEN.load(Ordering::Relaxed)
+}
+
+/// Whether the desktop named by `XDG_CURRENT_DESKTOP` (a list with colons between) is ours, where
+/// the logo key is Command (D63; docs/commands.md, "The platforms").
+pub fn is_command_logo(desktop: Option<&str>) -> bool {
+    desktop.is_some_and(|names| names.split(':').any(|name| name == "Rouge"))
+}
+
 /// The window to open.
 #[derive(Clone, Debug, Default)]
 pub struct WindowSpec {
     pub title: String,
+    /// The logo key is Command, as on our desktop ([`is_command_logo`]).
+    pub is_command_logo: bool,
     /// Logical size in points.
     pub width: f32,
     pub height: f32,
@@ -49,6 +71,10 @@ pub struct WindowSpec {
     /// With `runs_without_window`, the process starts with no window (`kit-react start
     /// --windowless`): the app opens one when it wants it.
     pub starts_windowless: bool,
+    /// A piece of the desktop that asked to be ended when it hangs (`kit.endsWhenHung`), in a
+    /// process that the compositor handed its connection, and so starts again (backend-rune's
+    /// hung.rs).
+    pub ends_when_hung: bool,
     /// For our checks only (`KIT_TEST_SHOW_BEFORE_CONTENT`, docs/environment.md): no window's
     /// first present is held until its content (docs/proposals/first-content.md), so that the
     /// checks of a window shown before its content (T569's early close) still run, as on a
@@ -377,6 +403,11 @@ pub trait Backend: Sync {
     /// code has come to it. On any thread.
     fn expect_answer(&self) {}
 
+    /// A window of the app's comes forward, for a request it is answering
+    /// (crate::show_requests): the one called `window`, or the one used last, or else the next
+    /// that opens. Only with `press`, asked as the window is brought forward.
+    fn come_forward(&self, _window: Option<String>, _press: crate::show_requests::Press) {}
+
     /// How another app is given a file ([`crate::apps::open`]). Without a way of the backend's
     /// own, none can be. Asked for on the JavaScript thread, and used on others.
     fn apps(&self) -> &(dyn crate::apps::Deliver + Sync) {
@@ -429,6 +460,13 @@ pub trait Backend: Sync {
         done(Err(crate::picture::Failure::new(crate::picture::FailKind::Failed, "this backend cannot render pictures")))
     }
 
+    /// Any thread: sends a call that takes passwords ([`crate::password_calls`]), each the text that its
+    /// field holds then. `done` is told once, whatever becomes of the fields: with no such field, that
+    /// there is no password. A key that waits for the app's answer waits for this too.
+    fn call_with_passwords(&self, _call: crate::password_calls::PasswordCall, done: crate::password_calls::Done) {
+        done(Err(crate::password_calls::Unsent::NoPassword));
+    }
+
     /// Serves as the desktop's painter (`crate::painter`, `docs/painter.md`) under the set
     /// `set`: connects to the compositor, names the set, and from then on hands each piece asked
     /// for to `sink`, on a thread of the backend's own. Needs no window to be open. An error if
@@ -478,7 +516,9 @@ pub trait Backend: Sync {
 
 #[cfg(test)]
 mod tests {
-    use super::{ContentSize, DEFAULT_MIN_SIZE, parse_size, window_min_size, window_size_for};
+    use super::{
+        ContentSize, DEFAULT_MIN_SIZE, is_command_logo, parse_size, window_min_size, window_size_for,
+    };
 
     #[test]
     fn min_sizes() {
@@ -534,6 +574,16 @@ mod tests {
         assert_eq!(parse_size(" 640.5x400 "), Some((640.5, 400.0)));
         for bad in ["", "720", "720x", "x420", "0x420", "720x-1", "widexhigh", "infx400"] {
             assert_eq!(parse_size(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn the_logo_key_is_command_on_our_desktop_alone() {
+        for ours in ["Rouge", "Rouge:GNOME", "X:Rouge"] {
+            assert!(is_command_logo(Some(ours)), "{ours}");
+        }
+        for other in [None, Some(""), Some("KDE"), Some("GNOME:ubuntu"), Some("rouge-like")] {
+            assert!(!is_command_logo(other), "{other:?}");
         }
     }
 }

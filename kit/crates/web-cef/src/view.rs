@@ -2,14 +2,15 @@
 //! sent back to it.
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
 use cef::*;
-use kit_core::surface::{self as ks, Alpha, Frame as Picture, FrameHandle, Input, Layer, SurfaceClient, SurfaceHost, SurfaceSize};
+use kit_core::surface::{self as ks, Alpha, Frame as Picture, FrameHandle, Input, Layer, SurfaceClient, SurfaceHold, SurfaceSize};
+use kit_web::line::within;
 use kit_web::{Events, ViewOptions, WebEvent, WebView};
 
-use crate::{BROWSERS, CefEngine, keys, mark};
+use crate::{BROWSERS, CefEngine, IS_LOADED, keys, mark};
 
 /// The platform's cursor handle in `on_cursor_change` (unused: we map the cursor type).
 #[cfg(target_os = "macos")]
@@ -17,10 +18,13 @@ type NativeCursor = *mut u8;
 #[cfg(not(target_os = "macos"))]
 type NativeCursor = std::os::raw::c_ulong;
 
+/// Composed text goes where the caret is. With no range at all the Embedded Framework drops the text.
+const AT_THE_CARET: Range = Range { from: u32::MAX, to: u32::MAX };
+
 pub struct CefView {
     id: u32,
     engine: Arc<CefEngine>,
-    host: Arc<dyn SurfaceHost>,
+    hold: OnceLock<Arc<dyn SurfaceHold>>,
     events: Events,
     created: Instant,
     first: AtomicBool,
@@ -30,18 +34,31 @@ pub struct CefView {
 }
 
 impl CefView {
-    pub(crate) fn new(id: u32, engine: Arc<CefEngine>, host: Arc<dyn SurfaceHost>, events: Events) -> Self {
-        let size = host.size().unwrap_or(SurfaceSize { width: 800.0, height: 600.0, scale: 1.0 });
-        CefView { id, engine, host, events, created: Instant::now(), first: AtomicBool::new(false), size: Mutex::new(size), buttons: Mutex::new(0) }
+    pub(crate) fn new(id: u32, engine: Arc<CefEngine>, size: Option<SurfaceSize>, events: Events) -> Self {
+        // One without a side when there is none yet.
+        let size = within(size.unwrap_or_default());
+        CefView { id, engine, hold: OnceLock::new(), events, created: Instant::now(), first: AtomicBool::new(false), size: Mutex::new(size), buttons: Mutex::new(0) }
+    }
+
+    /// Where it draws: a surface gives its hold only to a view that is there already.
+    pub(crate) fn draws_on(&self, hold: Arc<dyn SurfaceHold>) {
+        let _ = self.hold.set(hold);
+    }
+
+    fn surface(&self, f: impl FnOnce(&dyn SurfaceHold)) {
+        if let Some(hold) = self.hold.get() {
+            f(&**hold)
+        }
     }
 
     fn browser(&self) -> Option<Browser> {
         BROWSERS.with(|b| b.borrow().get(&self.id).cloned())
     }
 
-    /// Runs `f` with the browser on the UI thread: now if this is it, else posted.
+    /// Runs `f` with the browser on the UI thread: now if this is it, else posted. A surface may tell
+    /// its size before the engine has started.
     fn with(self: &Arc<Self>, f: impl FnOnce(&Browser) + Send + 'static) {
-        if currently_on(ThreadId::UI) == 1 {
+        if IS_LOADED.load(Ordering::Acquire) && currently_on(ThreadId::UI) == 1 {
             if let Some(b) = self.browser() {
                 f(&b)
             }
@@ -70,6 +87,7 @@ impl CefView {
             KitLoad::new(self.clone()),
             KitFocus::new(self.clone()),
             KitLife::new(self.clone()),
+            KitRequest::new(self.clone()),
         );
         let url = CefString::from(o.url.as_str());
         match browser_host_create_browser_sync(Some(&info), Some(&mut client), Some(&url), Some(&settings), None, None) {
@@ -98,7 +116,7 @@ impl CefView {
             modifier: info.modifier,
             planes: &planes,
         };
-        self.host.present(layer, Picture { handle, width: w, height: h, alpha: Alpha::Premultiplied });
+        self.surface(|s| s.present(layer, Picture { handle, width: w, height: h, alpha: Alpha::Premultiplied }, None));
         self.first_frame();
     }
 
@@ -124,6 +142,7 @@ wrap_client! {
         load: LoadHandler,
         focus: FocusHandler,
         life: LifeSpanHandler,
+        request: RequestHandler,
     }
     impl Client {
         fn render_handler(&self) -> Option<RenderHandler> { Some(self.render.clone()) }
@@ -131,6 +150,7 @@ wrap_client! {
         fn load_handler(&self) -> Option<LoadHandler> { Some(self.load.clone()) }
         fn focus_handler(&self) -> Option<FocusHandler> { Some(self.focus.clone()) }
         fn life_span_handler(&self) -> Option<LifeSpanHandler> { Some(self.life.clone()) }
+        fn request_handler(&self) -> Option<RequestHandler> { Some(self.request.clone()) }
     }
 }
 
@@ -149,17 +169,21 @@ wrap_render_handler! {
         }
         fn screen_info(&self, _browser: Option<&mut Browser>, info: Option<&mut ScreenInfo>) -> ::std::os::raw::c_int {
             let Some(i) = info else { return 0 };
-            i.device_scale_factor = self.view.size.lock().unwrap().scale.max(1.0);
+            i.device_scale_factor = self.view.size.lock().unwrap().scale;
+            // The page's screen is its view, so the engine places a list of the page's inside it by itself.
+            let mut view = Rect::default();
+            self.view_rect(None, Some(&mut view));
+            (i.rect, i.available_rect) = (view.clone(), view);
             1
         }
         fn on_popup_show(&self, _browser: Option<&mut Browser>, show: ::std::os::raw::c_int) {
             if show == 0 {
-                self.view.host.popup(None)
+                self.view.surface(|s| s.popup(None))
             }
         }
         fn on_popup_size(&self, _browser: Option<&mut Browser>, rect: Option<&Rect>) {
             if let Some(r) = rect {
-                self.view.host.popup(Some([r.x as f32, r.y as f32, r.width as f32, r.height as f32]))
+                self.view.surface(|s| s.popup(Some([r.x as f32, r.y as f32, r.width as f32, r.height as f32])))
             }
         }
         fn on_accelerated_paint(&self, _browser: Option<&mut Browser>, type_: PaintElementType, _dirty: Option<&[Rect]>, info: Option<&AcceleratedPaintInfo>) {
@@ -178,12 +202,13 @@ wrap_render_handler! {
             // SAFETY: the framework lends `width * height * 4` bytes for this call.
             let data = unsafe { std::slice::from_raw_parts(buffer, len) };
             let layer = if type_ == PaintElementType::POPUP { Layer::Popup } else { Layer::Main };
-            self.view.host.present(layer, Picture { handle: FrameHandle::Bgra { data, stride: width as u32 * 4 }, width: width as u32, height: height as u32, alpha: Alpha::Premultiplied });
+            let picture = Picture { handle: FrameHandle::Bgra { data, stride: width as u32 * 4 }, width: width as u32, height: height as u32, alpha: Alpha::Premultiplied };
+            self.view.surface(|s| s.present(layer, picture, None));
             self.view.first_frame();
         }
         fn on_ime_composition_range_changed(&self, _browser: Option<&mut Browser>, _range: Option<&Range>, bounds: Option<&[Rect]>) {
             if let Some(r) = bounds.and_then(|b| b.last()) {
-                self.view.host.caret(Some([(r.x + r.width) as f32, r.y as f32, 1.0, r.height as f32]))
+                self.view.surface(|s| s.caret(Some([(r.x + r.width) as f32, r.y as f32, 1.0, r.height as f32])))
             }
         }
     }
@@ -201,7 +226,7 @@ wrap_display_handler! {
             (self.view.events)(WebEvent::Title(text(title)))
         }
         fn on_cursor_change(&self, _browser: Option<&mut Browser>, _cursor: NativeCursor, type_: CursorType, _custom: Option<&CursorInfo>) -> ::std::os::raw::c_int {
-            self.view.host.cursor(cursor(type_));
+            self.view.surface(|s| s.cursor(cursor(type_)));
             1
         }
     }
@@ -227,7 +252,16 @@ wrap_focus_handler! {
     impl FocusHandler {
         fn on_take_focus(&self, _browser: Option<&mut Browser>, next: ::std::os::raw::c_int) {
             crate::debug(|| format!("take focus next={next}"));
-            self.view.host.focus_next(next != 0)
+            self.view.surface(|s| s.focus_next(next != 0))
+        }
+    }
+}
+
+wrap_request_handler! {
+    struct KitRequest { view: Arc<CefView> }
+    impl RequestHandler {
+        fn on_render_process_terminated(&self, _browser: Option<&mut Browser>, _status: TerminationStatus, _code: ::std::os::raw::c_int, _error: Option<&CefString>) {
+            (self.view.events)(WebEvent::Crashed)
         }
     }
 }
@@ -235,6 +269,11 @@ wrap_focus_handler! {
 wrap_life_span_handler! {
     struct KitLife { view: Arc<CefView> }
     impl LifeSpanHandler {
+        fn on_before_close(&self, _browser: Option<&mut Browser>) {
+            // Here already for a view that we closed; still there for a page that closed itself.
+            BROWSERS.with(|b| b.borrow_mut().remove(&self.view.id));
+            (self.view.events)(WebEvent::Closed)
+        }
         #[allow(clippy::too_many_arguments)]
         fn on_before_popup(
             &self,
@@ -244,7 +283,7 @@ wrap_life_span_handler! {
             target_url: Option<&CefString>,
             _target_frame_name: Option<&CefString>,
             _disposition: WindowOpenDisposition,
-            _user_gesture: ::std::os::raw::c_int,
+            user_gesture: ::std::os::raw::c_int,
             _features: Option<&PopupFeatures>,
             _window_info: Option<&mut WindowInfo>,
             _client: Option<&mut Option<Client>>,
@@ -252,9 +291,11 @@ wrap_life_span_handler! {
             _extra: Option<&mut Option<DictionaryValue>>,
             _no_js: Option<&mut ::std::os::raw::c_int>,
         ) -> ::std::os::raw::c_int {
-            // New windows open in this view (a browser would open a tab).
+            // New windows open in this view (a browser would open a tab), for a person's press and a site only.
             let _ = &self.view;
-            if let Some(f) = browser.and_then(|b| b.main_frame()) {
+            let address = text(target_url);
+            let is_site = ["http://", "https://"].iter().any(|scheme| address.starts_with(scheme));
+            if user_gesture == 1 && is_site && let Some(f) = browser.and_then(|b| b.main_frame()) {
                 f.load_url(target_url);
             }
             1
@@ -298,6 +339,7 @@ fn cursor(t: CursorType) -> ks::Cursor {
 
 impl SurfaceClient for CefView {
     fn resized(&self, size: SurfaceSize) {
+        let size = within(size);
         let scale_changed = {
             let mut s = self.size.lock().unwrap();
             let changed = s.scale != size.scale;
@@ -406,7 +448,7 @@ impl SurfaceClient for CefView {
                 });
             }
             Input::Commit { text } => {
-                me.with(move |b| b.host().into_iter().for_each(|h| h.ime_commit_text(Some(&CefString::from(text.as_str())), None, 0)));
+                me.with(move |b| b.host().into_iter().for_each(|h| h.ime_commit_text(Some(&CefString::from(text.as_str())), Some(&AT_THE_CARET), 0)));
             }
             Input::Compose { text, cursor } => {
                 me.with(move |b| {
@@ -415,7 +457,7 @@ impl SurfaceClient for CefView {
                             h.ime_cancel_composition()
                         } else {
                             let sel = Range { from: cursor as u32, to: cursor as u32 };
-                            h.ime_set_composition(Some(&CefString::from(text.as_str())), None, None, Some(&sel))
+                            h.ime_set_composition(Some(&CefString::from(text.as_str())), None, Some(&AT_THE_CARET), Some(&sel))
                         }
                     }
                 });
@@ -469,17 +511,18 @@ impl WebView for CefView {
     fn stop(&self) {
         self.self_arc().with(|b| b.stop_load());
     }
-    fn eval(&self, script: &str) {
+    fn eval(&self, script: &str) -> bool {
         let s = script.to_string();
         self.self_arc().with(move |b| {
             if let Some(f) = b.main_frame() {
                 f.execute_java_script(Some(&CefString::from(s.as_str())), None, 0)
             }
         });
+        true
     }
     fn close(&self) {
         let id = self.id;
-        self.host.attach(None);
+        self.surface(|s| s.end());
         self.engine.post(move || {
             if let Some(b) = BROWSERS.with(|m| m.borrow_mut().remove(&id))
                 && let Some(h) = b.host()

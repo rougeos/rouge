@@ -23,7 +23,7 @@ await build({
       export { FilesWindowContext } from "./src/useWindowState.ts";
       export { FilesWindows } from "./src/windowState.ts";
       export { LiveDb } from "@rouge-kit/live-query";
-      export { apps } from "@rouge-kit/system";`,
+      export { apps, current } from "@rouge-kit/system";`,
     resolveDir: app,
   },
   outfile: bundle,
@@ -35,7 +35,7 @@ await build({
 });
 globalThis.__kitHost = {};
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-const { apps, useInstalledApps, removalSession, removalJobs, FilesWindows, FilesWindowContext, LiveDb } = await import(pathToFileURL(bundle).href);
+const { apps, current, useInstalledApps, removalSession, removalJobs, FilesWindows, FilesWindowContext, LiveDb } = await import(pathToFileURL(bundle).href);
 const alpha = ["org.example.Alpha", "Maps", 1, 0, "maps.png", "one"];
 const beta = ["org.example.Beta", "Maps", 1];
 const image = ["org.example.System", "System", 3];
@@ -50,7 +50,7 @@ async function browser(t, removal, owner) {
   t.mock.property(apps, "names", {
     family: source.family, name: source.name,
     observe(read, none) {
-      publish = rows => read(source.read({ apps: rows, iconFolders: ["/generated"] }, 0));
+      publish = (rows, isWhole = true) => read(source.read({ apps: rows, iconFolders: ["/generated"], isWhole }, 0));
       unavailable = none;
       return () => {};
     },
@@ -84,6 +84,7 @@ async function browser(t, removal, owner) {
       calls, close, mount,
       reopen: next => act(() => { window = next; view.update(tree()); }),
       list: (...rows) => act(() => publish(rows)),
+      partial: (...rows) => act(() => publish(rows, false)),
       publish,
       unavailable: () => act(() => unavailable()),
       replace: next => act(() => { binding = next; view.update(tree()); }),
@@ -96,13 +97,11 @@ async function browser(t, removal, owner) {
 test("image first, aliases, unlisted entries, namesakes and changed icons use the canonical id", async t => {
   const b = await browser(t);
   assert.equal(b.current.rows.kind, "unknown");
-  await b.unavailable();
-  assert.equal(b.current.rows.kind, "noService");
-  await b.list();
-  assert.deepEqual(b.current.rows, { kind: "value", value: [] });
-  await b.list(image);
+  await b.partial(image);
+  assert.equal(current(apps.names).value.isWhole, false);
   assert.equal(b.current.rows.value[0].isSystemApp, true);
   await b.list(alpha, beta, image, alias, hidden);
+  assert.equal(current(apps.names).value.isWhole, true);
   const rows = b.current.rows.value;
   assert.equal(b.current.select(rows[0]), undefined);
   assert.deepEqual(rows.map(row => row.id), [alpha[0], beta[0], image[0]]);
@@ -116,6 +115,10 @@ test("image first, aliases, unlisted entries, namesakes and changed icons use th
   await b.current.start(rows[0]);
   await b.current.start({ ...selected, id: alias[0] });
   assert.equal(b.calls.length, 0);
+  await b.unavailable();
+  assert.equal(b.current.rows.kind, "noService");
+  await b.list();
+  assert.deepEqual(b.current.rows, { kind: "value", value: [] });
 });
 
 test("the original press sends once and keeps each Kit answer, including uncertain delivery", async t => {
@@ -220,13 +223,14 @@ test("the same id can leave and return before the next render", async t => {
 
 const record = { ...unreadableImage.List.apps[0], id: alpha[0], installation: "first", others: [] };
 const account = (...apps) => ({
-  kind: "done", value: appsService.list.read({ apps, sources: [], image_apps: "known" }),
+  kind: "done", value: appsService.list.read({ apps, sources: [], image_apps: "known", open_mark: "one" }),
 });
 
 function inventory(receive = async () => "refused") {
   const reads = [];
   const sends = [];
   const removal = removalSession(
+    "keepOrDelete",
     signal => {
       const pending = Promise.withResolvers();
       reads.push({ ...pending, signal });
@@ -355,6 +359,31 @@ test("each selection retires an earlier read, even A to B to A or A to A", async
     assert.equal(await fresh.confirm("keep"), "closed");
   }
   assert.equal(reads.length, 6);
+  assert.deepEqual(sends, []);
+});
+
+test("a partial list retires the missing row's actions even if its id returns before their replies", async t => {
+  const { removal, reads, sends, answer } = inventory();
+  const b = await browser(t, removal);
+  await b.list(alpha, image);
+  const row = b.current.rows.value[0];
+  const request = b.current.select(row);
+  const question = await answer(request);
+  const pending = request();
+  await b.start(0);
+
+  await b.partial(image);
+  assert.equal(b.current.launch, undefined);
+  assert.equal(question.isOpen, false);
+  assert.ok(reads[1].signal.aborted);
+  await b.list(alpha, image);
+  assert.equal(b.current.select(row), undefined);
+  assert.equal(await question.confirm("keep"), "closed");
+  reads[1].resolve(account(record));
+  assert.equal(await pending, undefined);
+  await act(() => b.calls[0].answer({ kind: "started", app: { id: alpha[0], name: alpha[1] } }));
+  assert.equal(b.current.launch, undefined);
+  assert.equal(b.calls.length, 1);
   assert.deepEqual(sends, []);
 });
 
@@ -665,7 +694,7 @@ function service() {
   const removal = removalJobs(async (method, params) => {
     calls.push(method.method);
     if (method.method === "List") return state.inventory;
-    if (method.method === "Watch") return { kind: "done", value: method.read({ jobs: state.snapshot, updates: "on" }) };
+    if (method.method === "Watch") return { kind: "done", value: method.read({ jobs: state.snapshot, updates: "on", open_mark: "one" }) };
     assert.equal(method.method, "Remove");
     sends.push(params);
     return state.remove(params);
@@ -674,7 +703,7 @@ function service() {
     assert.equal(method.method, "Watch");
     assert.deepEqual(params, {});
     const { resolve, promise } = Promise.withResolvers();
-    const publish = (...jobs) => onProgress(method.read({ jobs, updates: "on" }));
+    const publish = (...jobs) => onProgress(method.read({ jobs, updates: "on", open_mark: "one" }));
     streams.push({ signal, publish, resolve });
     signal.addEventListener("abort", () => resolve(disconnected), { once: true });
     publish(...state.snapshot);
@@ -683,6 +712,29 @@ function service() {
   const ask = removal.select(record.id).request;
   return { removal, lifetime, calls, sends, streams, state, ask };
 }
+
+test("the sender determines the removal choices, including while the old build is running", async () => {
+  const { ask, calls, state, sends } = service();
+  const capable = inventory();
+  const request = capable.removal.select(record.id).request;
+  state.inventory = { kind: "notSent", reason: "noService" };
+  assert.equal(await ask(), undefined);
+  assert.equal(await capable.answer(request, state.inventory), undefined);
+  for (const running of [false, true]) {
+    const open = running ? [{ commit: "old", version: "1", date: 1, count: 1 }] : [];
+    state.inventory = account({ ...installed, running, open, restart: running });
+    const both = await capable.answer(request, state.inventory);
+    assert.equal(both.canDeleteData, true);
+    both.cancel();
+    const question = await ask();
+    assert.equal(question.defaultChoice, "keep");
+    assert.equal(question.canDeleteData, false);
+    assert.equal(await question.confirm(), "choose");
+    assert.equal(await question.confirm("delete"), "refused");
+  }
+  assert.deepEqual(calls, ["List", "List", "List"]);
+  assert.deepEqual(sends, []);
+});
 
 test("T1345 a confirmed removal follows the job and rereads inventory after Close", async t => {
   const db = await LiveDb.open(":memory:");
@@ -765,6 +817,7 @@ test("only a matching removal and a fresh inventory can confirm the outcome", as
     [[finished], "changed", account(replaced)],
     [[finished], "unknown", account(installed)],
     [[finished], "unknown", account({ ...installed, others: undefined })],
+    [[finished], "unknown", { kind: "done", value: appsService.list.read({ ...unreadableImage.List, apps: [] }) }],
     [[finished], "unknown", disconnected],
     [[{ ...finished, step: "failed", error: "Changed" }], "changed"],
     ...[account(), account(installed), disconnected].map(after =>

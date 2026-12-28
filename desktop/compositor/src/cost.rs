@@ -61,6 +61,8 @@ struct Pass {
     tracker: Option<(Size<i32, Physical>, f64, usize, OutputDamageTracker)>,
     frames: u64,
     sum: Totals,
+    /// The most pixels written in one frame.
+    most: u64,
     by_kind: BTreeMap<String, Kind>,
     /// Pixels drawn and then drawn over by an element that does not say it is opaque there.
     under: BTreeMap<String, u64>,
@@ -133,9 +135,10 @@ where
     match e {
         OutElems::Material(_) => "material",
         OutElems::Fill(_) => "fill",
-        OutElems::Leaving(_) => "leaving popup",
+        OutElems::Leaving(_) => "what comes or goes",
         OutElems::Solid(_) | OutElems::SnappedSolid(_) => "color",
         OutElems::Full(_) => "whole picture",
+        OutElems::Black(_) => "black beside the desktop",
         _ => "other",
     }
 }
@@ -173,11 +176,18 @@ impl Cost {
         let screen = Rectangle::from_size(size);
         let at = Scale::from(scale);
         let (mut opaque, mut once) = (Rects::new(), Rects::new());
+        let written_before = pass.sum.written;
         let mut above: Vec<(String, Rectangle<i32, Physical>)> = Vec::new();
         for e in elems {
             let kind = self.labels.get(e.id()).cloned().unwrap_or_else(|| kind_of(e).to_string());
             let whole = e.geometry(at);
-            let Some(geo) = whole.intersection(screen) else { continue };
+            // (Of what lies beside the desktop's edge, what that uncovers: edge.rs.)
+            let seen = match e {
+                OutElems::Beside(b) => b.inner().seen(whole),
+                OutElems::Black(b) => b.seen(),
+                _ => whole,
+            };
+            let Some(geo) = seen.intersection(screen) else { continue };
             let touched = within(&changed, geo);
             let visible = less(touched.clone(), &opaque);
             let written = area(&visible);
@@ -189,7 +199,7 @@ impl Cost {
                     o.intersection(geo)
                 })
                 .collect();
-            let solid = matches!(e, OutElems::Solid(_) | OutElems::SnappedSolid(_));
+            let solid = matches!(e, OutElems::Solid(_) | OutElems::SnappedSolid(_) | OutElems::Black(_));
             let squares = match e {
                 OutElems::Rounded(c) => c.inner().corner_squares(),
                 OutElems::RoundedLayer(c) => c.corner_squares(),
@@ -233,6 +243,7 @@ impl Cost {
             }
             above.push((kind, geo));
         }
+        pass.most = pass.most.max(pass.sum.written - written_before);
         pass.sum.once += area(&once);
         pass.sum.cleared += area(&less(changed, &opaque));
     }
@@ -253,7 +264,7 @@ impl Cost {
         let passes: serde_json::Map<String, Value> = self
             .passes
             .iter()
-            .map(|(name, p)| (name.to_string(), json!({"frames": p.frames, "sum": p.sum, "by_kind": p.by_kind, "under": p.under, "last": p.last})))
+            .map(|(name, p)| (name.to_string(), json!({"frames": p.frames, "sum": p.sum, "most": p.most, "by_kind": p.by_kind, "under": p.under, "last": p.last})))
             .collect();
         json!({"mode": if self.pixels { "pixels" } else { "times" }, "age": self.age, "steps": steps, "passes": passes, "buffer": self.buffer})
     }

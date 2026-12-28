@@ -1,5 +1,5 @@
 // The time, to the minute, and the session's time zone: the clock's controller
-// (kit/docs/app-structure.md). It changes at each minute's start (minute.ts) and at no other time.
+// (kit/docs/app-structure.md). It changes at each minute's start (`onMinute`) and at no other time.
 //
 // The zone is the session's as the platform reads it (TZ, else /etc/localtime), given as minutes
 // east of UTC at that time, as the Tasks app gives it (apps/tasks/src/format.ts), so that a canvas
@@ -7,7 +7,7 @@
 // seen when it starts again: the platform reads the zone once.
 import { controller } from "@rouge-kit/react";
 import { useEffect, useState } from "react";
-import { onMinute } from "./minute.ts";
+import { onMinute } from "@rouge-kit/system";
 
 //
 // Types.
@@ -38,7 +38,15 @@ function read(): ClockController {
 export const useClock = controller(function useClock(): ClockController {
   const [clock, setClock] = useState(read);
 
-  useEffect(() => onMinute(() => setClock(read())), []);
+  useEffect(() => {
+    const look = () => setClock((was) => {
+      const is = read();
+      return is.now === was.now ? was : is;
+    });
+    // The minute may have turned since the first drawing read it.
+    look();
+    return onMinute(look);
+  }, []);
 
   return clock;
 });

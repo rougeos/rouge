@@ -43,7 +43,7 @@ frame recorder, KIT_WATCH_DRAWN, read through the inspect request `lists`). A la
   in 53 of 68 frames. Printed: how many changes were shown, and the lowest and the median of the
   most opaque layer.
 - `cross-fade.truncate.*` (T547): a text longer than its row (200 points) stays inside it and
-  ends in an ellipsis, with no class from its author. `.rest`: at rest the text is cut to the row,
+  fades at its end, with no class from its author. `.rest`: at rest the text is cut to the row,
   and the row's picture is the picture of the same text in a plain text that shrinks and
   truncates (at most 1% of its pixels differ). `.long`, `.shorter`, `.longer`: in every frame of
   a change to another long text, to a short one and back to a long one, every text drawn (both
@@ -246,7 +246,7 @@ def quick(a, pre, frames):
 
 def truncate(a):
     """cross-fade.truncate.*: see the header."""
-    # A text longer than its row: inside it, with an ellipsis, at rest and in every frame of a
+    # A text longer than its row: inside it, faded at its end, at rest and in every frame of a
     # change (T547).
     # The texts drawn, strictly. The box and what follows it are judged against their spring's own
     # overshoot (past_end).

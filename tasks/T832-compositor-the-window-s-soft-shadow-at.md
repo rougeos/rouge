@@ -1,13 +1,11 @@
 ---
 id: T832
 title: Compositor: the window's soft shadow at the design's full strength
-status: in-progress
-owner: t622-window-edge
+status: done
+owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:34Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-26T12:35Z
 preview: page The shadow under a window
 ---
 
@@ -33,6 +31,10 @@ This comes from a fault in how we draw it, not from a choice. Repaired, the sele
 2. Keep today's lighter look, and change the design to match it
 
 Lean: 1
+
+## Answer
+
+- 2026-12-26T09:33Z option 1: Full strength, as designed
 
 ## Done when
 
@@ -86,3 +88,13 @@ Lean: 1
 - 2026-12-23T16:34Z The desktop run on 4c55feaa3 is green on both renderers (51380331610): 3,700 pass, none failed, none unjudged, 228 unit tests.
   - Not run yet on this head: the full kit run; of it only the painter's part, which passes.
   - Waiting for the owner's answer.
+- 2026-12-26T09:33Z answered: option 1 (Full strength, as designed)
+- 2026-12-26T09:34Z The owner chose, 2026-12-26: "Full strength, as designed" (option 1). It is what the branch has: kit/t832-shadow-strength, 4c55feaa3. Nothing changes in it.
+  - For the coordinator to land. The branch stands on main of 2026-12-23, so it wants a fresh merge first, and the full kit run it has not had.
+- 2026-12-26T09:35Z assigned: kit-coordinator
+- 2026-12-26T12:35Z done
+
+## Result
+
+On main in c7e44f637: a window's soft shadow is drawn at the design's full strength, as the owner chose; main's runs 51943043124 (kit) and 51943045957 with 51945192492 (desktop) read job by job, and what was red in the kit run has its own tasks (T1633, T1640, T1641).
+- Main's older check of the shadow's seam expected the weaker one; it was corrected and shown to catch a seam still (a88a7d53e).

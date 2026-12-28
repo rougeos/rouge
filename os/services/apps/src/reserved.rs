@@ -23,7 +23,7 @@ pub fn is_kept(list: &Path, id: &str, is_ours: bool) -> Or<bool> {
         Err(_) => None,
     };
     let names = names.ok_or_else(|| {
-        eprintln!("rouge-apps: the list of the ids kept for the system cannot be read");
+        rouge_peer::log!("rouge-apps: the list of the ids kept for the system cannot be read");
         "not-known"
     })?;
     // A name stands for itself and for every name under it.

@@ -7,6 +7,7 @@ Its last check is the App Store's own controller (T1349), one script that
 kit/play.bst puts into the TEST image.
 """
 import json
+import os
 import re
 import subprocess
 import tempfile
@@ -15,6 +16,21 @@ import time
 import fg
 
 ONE, TWO, MAKER, LOST, SPEAKS = (f"org.rouge.Test.Jobs.{n}" for n in ("One", "Two", "Maker", "Lost", "Speaks"))
+# The app that the test's own list has settings for, and one it has none for.
+SET, PLAIN = "org.rouge.Test.Jobs.Set", "org.rouge.Test.Jobs.Plain"
+SETTINGS = "/usr/share/rouge/flatpak/settings"
+# Each entry of an app's folder: its kind, mode and owner, whether it is a
+# subvolume of its own, and whether it is marked no-copy-on-write.
+LAYOUT = r"""
+import fcntl, os, stat, struct, sys
+for name in sorted(os.listdir(sys.argv[1])):
+    path = os.path.join(sys.argv[1], name)
+    st, is_marked = os.lstat(path), False
+    if stat.S_ISDIR(st.st_mode):
+        fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+        is_marked = bool(struct.unpack("i", fcntl.ioctl(fd, 0x80086601, bytes(4)))[0] & 0x800000)
+    print(name, stat.filemode(st.st_mode), st.st_uid, st.st_ino == 256, is_marked)
+"""
 RUNTIME = "org.rouge.Test.Platform"
 # The Store's script (apps/app-store/test/installed.mjs), its app, and the one
 # line it ends with when all went as it must.
@@ -42,6 +58,21 @@ try:
 except OSError as e:
     last = [last, str(e)]
 print(json.dumps({"row": {}, "steps": steps, "last": last}))
+"""
+# Holds a Watch until its mark of the open apps is another one than the given
+# one, and says that answer. "same" for each before it.
+MARKS = r"""
+import json, socket, sys
+path, mark, s, rest = sys.argv[1], sys.argv[2], socket.socket(socket.AF_UNIX), b""
+s.settimeout(60); s.connect(path); s.sendall(b'{"method":"com.rougeos.Apps.Watch","more":true}\0')
+while piece := s.recv(65536):
+    rest += piece
+    while b"\0" in rest:
+        message, rest = rest.split(b"\0", 1)
+        said = json.loads(message)["parameters"]
+        if said.get("open_mark") != mark:
+            sys.exit(print(json.dumps(said)))
+        print("same", flush=True)
 """
 # One message to a socket, and whatever comes back.
 SAY = r"""
@@ -123,7 +154,8 @@ E
     sed -i "s/PORT/$port/" "$d/files/bin/apply_extra"; chmod 755 "$d/files/bin/apply_extra" ;;
   *.Speaks)
     printf '\n[Extension %s.Locale]\ndirectory=share/locale\nautodelete=true\nlocale-subset=true\n' $id >> "$d/metadata"; mkdir -p "$d/files/share/locale"
-    l="$d.Locale"; rm -rf "$l"; mkdir -p "$l/files/en" "$l/files/de"; echo Hello > "$l/files/en/x"; echo Hallo > "$l/files/de/x"
+    l="$d.Locale"; rm -rf "$l"; mkdir -p "$l"/files/{en,de,fr,it}; echo Hello > "$l/files/en/x"; echo Hallo > "$l/files/de/x"
+    echo Bonjour > "$l/files/fr/x"; echo Ciao > "$l/files/it/x"
     printf '[Runtime]\nname=%s.Locale\n\n[ExtensionOf]\nref=app/%s/%s/stable\n' $id $id $arch > "$l/metadata"
     flatpak build-export --runtime --files=files "${sign[@]}" "$repo" "$l" stable > /dev/null ;;
   esac
@@ -134,10 +166,58 @@ chmod -R a+rX "$repo"
 """
 
 
+def settings_of_a_first_install(s, note, publish, do, install, apps, guard, starts, work):
+    """A first install writes the app's settings (D446), in the unit that puts
+    apps in place and behind its locks: a list of the test's own, laid over the
+    image's. Leaves nothing installed."""
+    user, home = s.user, f"/home/{s.user}"
+    line, file = "--of-the-test", f"{home}/apps/{SET}/config/set.conf"
+    with open(f"{work}/settings", "w") as f:
+        f.write(f"{SET} any set.conf - {line}\n")
+    os.chmod(f"{work}/settings", 0o644)
+    mounted = fg.sh(f"mount --bind {work}/settings {SETTINGS}")
+
+    def read():
+        return fg.sh(f"cat {file}")[1].splitlines()
+
+    def layout(app):
+        return fg.as_user(user, f"python3 -I {work}/layout {home}/apps/{app}")[1].splitlines()
+
+    def remove(app):
+        return do("Remove", {"id": app, "installations": guard(apps().get(app, {}))})["row"].get("step")
+
+    try:
+        published = publish(1, SET, PLAIN)
+        fg.as_user(user, f"rm -rf {home}/apps/{SET} {home}/apps/{PLAIN}")
+        ends = [do("Install", install(app))["row"].get("step") for app in (SET, PLAIN)]
+        written, owner = read(), fg.sh(f"stat -c '%U %a %F' {file}")[1]
+        seen = starts(SET, "while read -r l; do echo \"$l\"; done < \"$XDG_CONFIG_HOME/set.conf\"")[1].splitlines()
+        starts(PLAIN)
+        ours, theirs = layout(SET), layout(PLAIN)
+        note("a first install writes the app's settings, which are the person's and the app's own, in a folder like any other app's",
+             mounted[0] == 0 and published[0] == 0 and ends == ["done", "done"] and written[-1:] == [line] and owner == f"{user} 600 regular file"
+             and seen[-len(written):] == written and ours == theirs and any(x.startswith("reserved d") and x.endswith("True True") for x in ours)
+             and fg.sh(f"test -e {home}/apps/{PLAIN}/config/set.conf")[0] == 1, (mounted, published, ends, written, owner, seen, ours, theirs))
+
+        fg.as_user(user, f"echo mine > {file}")
+        published = publish(2, SET)
+        end = do("Update", {"id": SET})["row"]
+        note("an update leaves the person's settings as they are", published[0] == 0 and end.get("step") == "done" and end.get("changed") is True
+             and read() == ["mine"], (published, end, read()))
+
+        ends = [remove(SET), do("Install", install(SET))["row"].get("step")]
+        note("an app that is removed and installed again finds its settings as they were", ends == ["done", "done"] and read() == ["mine"], (ends, read()))
+        ends = [remove(SET), remove(PLAIN)]
+        fg.as_user(user, f"rm -rf {home}/apps/{SET} {home}/apps/{PLAIN}")
+    finally:
+        fg.sh(f"umount {SETTINGS}")
+    s.restart()
+
+
 def changes(s, note, evidence, source, repo, work, port):
     user, home = s.user, f"/home/{s.user}"
     flat, run = f"{home}/config/flatpak", f"/run/user/{s.uid}"
-    for name, text in (("watch", WATCH), ("say", SAY), ("ways", WAYS), ("apps", APPS)):
+    for name, text in (("watch", WATCH), ("say", SAY), ("ways", WAYS), ("apps", APPS), ("marks", MARKS), ("layout", LAYOUT)):
         with open(f"{work}/{name}", "w") as f:
             f.write(text)
 
@@ -193,6 +273,8 @@ def changes(s, note, evidence, source, repo, work, port):
     s.restart()
     kept = s.one("Settings", keep="settings")
     note("the setting for updates outlives the service", off == kept == ({"updates": "off"}, None), (off, kept))
+
+    settings_of_a_first_install(s, note, publish, do, install, apps, guard, starts, work)
 
     made = publish(1, ONE, TWO, MAKER)
     # As in a new account: no app of it has brought a bus service, so the bus
@@ -302,12 +384,39 @@ def changes(s, note, evidence, source, repo, work, port):
     end = do("UpdateAll")
     # The newest are listed first.
     rows = {j.get("id") or j.get("id_missing"): j for j in reversed(s.one("Watch", keep="watch-update-all")[0].get("jobs", []))}
-    now = {a["id"]: a for a in s.one("List", keep="list-open")[0].get("apps", [])}
+    listed = s.one("List", keep="list-open")[0]
+    now = {a["id"]: a for a in listed.get("apps", [])}
     note("UpdateAll updates what has something newer, and says what is open with the old build", published[0] == 0 and is_done(end, kind="update_all", id_missing="many", restart=True)
          and [rows.get(i, {}).get("restart") for i in (ONE, TWO)] == [True, False] and all(now[i]["commit"] != was["commit"] and now[i]["update"] is False for i in (ONE, TWO))
          and now[ONE]["restart"] is True and [o["commit"] for o in now[ONE]["open"]] == [was["commit"]] and guard(now[ONE]) == guard(was)
          and rows.get(MAKER, {}).get("kind") != "update", (end, rows, was, now))
-    spoke, new = end_open(), starts(ONE, "read v < /app/version; echo build $v")[1]
+    # A Watch held over the end of the open app (T1448).
+    mark = listed.get("open_mark", "")
+    fg.as_user(user, f"systemd-run --user --quiet --collect --unit=as-marks sh -c 'python3 -I {work}/marks {s.socket} {mark} > {run}/as-marks'")
+
+    def heard(last):
+        for _ in range(10):
+            lines = fg.as_user(user, f"cat {run}/as-marks")[1].split("\n")
+            if lines[-1].startswith(last):
+                break
+            time.sleep(0.5)
+        return lines
+    before = heard("same")
+    spoke = end_open()
+    said = heard("{")[-1]
+    # From what the app says last to the Watch's answer, by the two files' own
+    # times: well before an answer is repeated, after 7 s.
+    ended_at, told_at = (float(t) for t in fg.as_user(user, f"stat -c %.3Y {run}/as-said {run}/as-marks")[1].split())
+    took = round(told_at - ended_at, 3)
+    evidence.append(f"--- how long after an open app's end a held Watch said so (under 3.5 s)\n{took} s")
+    told = json.loads(said) if said.startswith("{") else {}
+    after = s.one("List")[0]
+    ended = {a["id"]: a for a in after.get("apps", [])}.get(ONE, {})
+    note("a Watch and List carry one mark of the open apps, and the held Watch says another at once when the app has ended, as List then does, with the job as it was",
+         mark != "" and before[-1] == "same" and told.get("open_mark") == after.get("open_mark") not in (None, mark) and ended.get("open") == []
+         and ended.get("restart") is False and {j.get("id"): j for j in reversed(told.get("jobs", []))}.get(ONE) == rows.get(ONE) and took < 3.5, (mark, before, told, ended, rows, took))
+    fg.as_user(user, "systemctl --user stop as-marks")
+    new = starts(ONE, "read v < /app/version; echo build $v")[1]
     note("the open app keeps its build, and the next start has the new one", spoke == "build 1" and new == "build 2" and apps()[ONE]["restart"] is False, (spoke, new))
 
     # Removals. One of three on a runtime goes, with what was its own; the
@@ -317,9 +426,9 @@ def changes(s, note, evidence, source, repo, work, port):
                              f"find {home}/config -path '*flatpak/db*' -name as-jobs; [ -e {home}/config/xdg/mimeapps.list ] && echo has-defaults; "
                              f"printf '[Default Applications]\\ntext/x-as-jobs={ONE}.desktop;{TWO}.desktop;\\n' > {home}/config/xdg/mimeapps.list")
     had = allowed(ONE)
-    # A word that is none of the three, and an id that is none, first.
+    # A word that is none of its own, and an id that is none, first.
     errands = [fg.as_user(user, f"python3 -I {work}/say {s.folder}/bus '{m}'")[1] for m in ('"Quit"', '{"Forget":"--all"}', f'{{"Forget":"{ONE} --all"}}')]
-    note("the bus unit does three errands and no other", errands == ["b''"] * 3 and had and allowed(ONE), (errands, had, wrote))
+    note("the bus unit does its own errands and no other", errands == ["b''"] * 3 and had and allowed(ONE), (errands, had, wrote))
     end = do("Remove", {"id": ONE, "installations": guard(apps()[ONE])}, keep="remove")
     files = fg.sh(f"cat {home}/apps/{ONE}/data/mine; ls {home}/apps/{ONE}; cat {home}/config/xdg/mimeapps.list")[1].splitlines()
     note("a removed app is gone with its permissions, and its data is there", is_done(end, kind="remove") and end["steps"][-2:] == ["removing", "done"] and ONE not in apps()

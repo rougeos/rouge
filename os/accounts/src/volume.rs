@@ -22,6 +22,7 @@ use crate::steps::Res;
 use crate::sys::{self, Beneath};
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+use std::time::{Duration, Instant};
 
 /// The extended attribute on the volume's top that says which layout it has.
 /// Only root can read or write it. Absent: the first.
@@ -59,7 +60,7 @@ fn is_second_layout(volume: &OwnedFd, home: &str) -> Res<bool> {
 }
 
 fn newer(home: &str, mark: &str) -> String {
-    eprintln!("{home}: the folder's layout mark is {mark}, which this version does not know");
+    rouge_peer::log!("{home}: the folder's layout mark is {mark}, which this version does not know");
     "this account was used with a newer version of the system; update the system, then sign in again".to_string()
 }
 
@@ -73,16 +74,16 @@ pub fn shown(volume: &OwnedFd, home: &str, person: Option<(u32, u32)>) -> Res<Op
         return Ok(None);
     }
     let files = sys::open_beneath(volume.as_raw_fd(), "files", libc::O_PATH | libc::O_DIRECTORY, Beneath::SameMount).map_err(|e| {
-        eprintln!("{home}: the second layout without a directory `files` on the volume's top: {e}");
+        rouge_peer::log!("{home}: the second layout without a directory `files` on the volume's top: {e}");
         "this account cannot be opened: the folder that holds its files is missing from it (`files`); nothing was changed".to_string()
     })?;
     match person {
         Some((uid, gid)) => {
             if let Err(e) = mount_second(volume, home, uid, gid) {
-                eprintln!("{home}: signed in without the Trash: {e}");
+                rouge_peer::log!("{home}: signed in without the Trash: {e}");
             }
         }
-        None => eprintln!("{home}: signed in without the Trash: whose folder it is is not known"),
+        None => rouge_peer::log!("{home}: signed in without the Trash: whose folder it is is not known"),
     }
     Ok(Some(files))
 }
@@ -121,19 +122,28 @@ fn mount_second(volume: &OwnedFd, home: &str, uid: u32, gid: u32) -> Res<()> {
 /// `put_back` attaches again. None: it could not be, and stays where it is.
 pub fn set_aside(at: &str) -> Option<OwnedFd> {
     let copy = sys::open_dir(at).and_then(|fd| sys::clone_tree(fd.as_raw_fd()));
-    let copy = copy.inspect_err(|e| eprintln!("{at}: left mounted: {e}")).ok()?;
+    let copy = copy.inspect_err(|e| rouge_peer::log!("{at}: left mounted: {e}")).ok()?;
     let path = std::ffi::CString::new(at).ok()?;
-    // SAFETY: a valid path; a link as its last part is not followed.
-    if unsafe { libc::umount2(path.as_ptr(), libc::UMOUNT_NOFOLLOW) } != 0 {
-        eprintln!("{at}: left mounted: {}", std::io::Error::last_os_error());
-        return None;
+    // Busy for a moment (a program passing through): tried again for a
+    // short while.
+    let start = Instant::now();
+    loop {
+        // SAFETY: a valid path; a link as its last part is not followed.
+        if unsafe { libc::umount2(path.as_ptr(), libc::UMOUNT_NOFOLLOW) } == 0 {
+            return Some(copy);
+        }
+        let e = std::io::Error::last_os_error();
+        if e.raw_os_error() != Some(libc::EBUSY) || start.elapsed() >= Duration::from_secs(1) {
+            rouge_peer::log!("{at}: left mounted: {e}");
+            return None;
+        }
+        std::thread::sleep(Duration::from_millis(50));
     }
-    Some(copy)
 }
 
 pub fn put_back(at: &str, copy: &OwnedFd) {
     if let Err(e) = attach_at(copy, at) {
-        eprintln!("{at}: the Trash is not mounted again until the next sign-in after a sign-out: {e}");
+        rouge_peer::log!("{at}: the Trash is not mounted again until the next sign-in after a sign-out: {e}");
     }
 }
 
@@ -159,7 +169,7 @@ pub fn restore_trash(home: &str, person: Option<(u32, u32)>) {
         return;
     }
     if let Err(e) = make_missing(home, &at, uid, gid) {
-        eprintln!("{home}: the Trash could not be made whole: {e}");
+        rouge_peer::log!("{home}: the Trash could not be made whole: {e}");
     }
 }
 
@@ -170,7 +180,7 @@ fn make_missing(home: &str, at: &str, uid: u32, gid: u32) -> Res<()> {
     // is given to the person the next time.
     // SAFETY: a valid name in an open directory.
     if unsafe { libc::mkdirat(top.as_raw_fd(), c"trash".as_ptr(), 0o700) } == 0 {
-        eprintln!("{home}: trash was missing and is made again");
+        rouge_peer::log!("{home}: trash was missing and is made again");
     }
     let trash = sys::open_beneath(top.as_raw_fd(), "trash", libc::O_PATH | libc::O_DIRECTORY, Beneath::SameMount)
         .map_err(|e| format!("trash: {e}"))?;
@@ -183,7 +193,7 @@ fn make_missing(home: &str, at: &str, uid: u32, gid: u32) -> Res<()> {
     // What is in it by the person, whose it is.
     for name in ["files", "info"] {
         match session::as_user(&trash, name, uid, gid, Act::Mkdir) {
-            Ok(()) => eprintln!("{home}: trash/{name} was missing and is made again"),
+            Ok(()) => rouge_peer::log!("{home}: trash/{name} was missing and is made again"),
             Err(e) if e.raw_os_error() == Some(libc::EEXIST) => {}
             Err(e) => return Err(format!("trash/{name}: {e}")),
         }

@@ -1,0 +1,259 @@
+#!/usr/bin/env python3
+"""What the base does around the first start's setup (task T1757;
+os/docs/setup.md), run as root by the screen rules and the setup's units.
+
+    computer   new, not-new, no-account or unavailable, from the account service
+    is-new     exit 0 when the computer is new, 255 when that cannot be told
+               (ExecCondition=, which takes 255 for a failure and tries again)
+    fetch      copy the stick's file from the ESP, if it is there
+    suggest    write /run/rouge/setup/suggestions.json from that copy
+    over       once there is an account: nothing is left of the setup
+
+The stick's file is on the ESP, which anybody with the disk can write: it is
+read as an attacker's and is only ever a preselection.
+"""
+import contextlib
+import json
+import os
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import types
+
+ACCOUNTS = "/usr/bin/rouge-accounts"
+SYSTEMCTL = "/usr/bin/systemctl"
+# Its checks of a language, a keyboard and a time zone are used here too.
+COMPUTER = "/usr/libexec/rouge/computer"
+FETCHED = "/run/rouge-setup-fetched/stick.json"
+SUGGESTIONS = "/run/rouge/setup/suggestions.json"
+PROGRESS = "/var/lib/rouge/area/services/rouge-setup"
+# In it once nothing is left of the setup: the screen rules look for it.
+DONE = ".done"
+EFIVARS = "/sys/firmware/efi/efivars"
+LOADER_GUID = "4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"
+STICK = ("loader", "rouge", "setup.json")
+MAX_BYTES = 4096
+# The longest a value may be, as the account record has them.
+LIMITS = {"language": 64, "timeZone": 64, "layout": 128, "variant": 128}
+ACCESSIBILITY = ("largerText", "moreContrast", "lessMotion")
+CALL_LIMIT = 20
+
+
+def log(text, priority=6):
+    print(f"<{priority}>rouge-setup-state: {text}", flush=True)
+
+
+def computer():
+    try:
+        out = subprocess.run([ACCOUNTS, "computer-state"], capture_output=True, text=True, timeout=CALL_LIMIT).stdout
+        word = json.loads(out)["computer"]
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError) as e:
+        log(f"whether the computer is new is not known: {e}", 4)
+        return "unavailable"
+    return word if word in ("new", "not-new", "no-account") else "unavailable"
+
+
+@contextlib.contextmanager
+def esp_mounted(read_only=False):
+    """The ESP that the computer started from."""
+    with open(f"{EFIVARS}/LoaderDevicePartUUID-{LOADER_GUID}", "rb") as f:
+        uuid = f.read()[4:].decode("utf-16-le").rstrip("\0")
+    if not re.fullmatch(r"[0-9A-Fa-f-]{36}", uuid):
+        raise OSError("the boot loader's partition is not a UUID")
+    mnt = tempfile.mkdtemp(prefix="rouge-setup-esp.", dir="/run")
+    try:
+        options = "nodev,nosuid,noexec,fmask=0177,dmask=0077"
+        mount = lambda extra: subprocess.run(["mount", "-t", "vfat", "-o", options + extra,
+                                              f"/dev/disk/by-partuuid/{uuid.lower()}", mnt], check=True, timeout=CALL_LIMIT)
+        try:
+            mount(",ro" if read_only else "")
+        except subprocess.CalledProcessError:
+            # Refused read-only while another holds it open for writing.
+            if not read_only:
+                raise
+            mount("")
+        try:
+            yield mnt
+        finally:
+            if subprocess.run(["umount", mnt], check=False, timeout=CALL_LIMIT).returncode:
+                log(f"{mnt} could not be unmounted", 4)
+    finally:
+        with contextlib.suppress(OSError):
+            os.rmdir(mnt)
+
+
+def stick_folder(mnt):
+    """The folder of the stick's file, no link followed."""
+    fd = os.open(mnt, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    for name in STICK[:-1]:
+        try:
+            nfd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=fd)
+        finally:
+            os.close(fd)
+        fd = nfd
+    return fd
+
+
+def read_stick(dfd):
+    """The file's bytes: a regular file with one name, MAX_BYTES at most."""
+    fd = os.open(STICK[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=dfd)
+    with os.fdopen(fd, "rb") as f:
+        s = os.fstat(f.fileno())
+        if not stat.S_ISREG(s.st_mode) or s.st_nlink != 1 or s.st_size > MAX_BYTES:
+            raise ValueError("it is not a small regular file")
+        data = f.read(MAX_BYTES + 1)
+    if len(data) > MAX_BYTES:
+        raise ValueError("it is too long")
+    return data
+
+
+def fetch():
+    with contextlib.suppress(FileNotFoundError):
+        os.unlink(FETCHED)
+    try:
+        with esp_mounted(read_only=True) as mnt:
+            dfd = stick_folder(mnt)
+            try:
+                data = read_stick(dfd)
+            finally:
+                os.close(dfd)
+    except FileNotFoundError:
+        return
+    except (OSError, ValueError, subprocess.SubprocessError) as e:
+        log(f"the stick's file is not used: {e}", 4)
+        return
+    # Read next by the unit's user; its folder is what keeps others out.
+    fd = os.open(FETCHED, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
+    with os.fdopen(fd, "wb") as f:
+        os.fchmod(f.fileno(), 0o644)
+        f.write(data)
+
+
+def computers_checks():
+    m = types.ModuleType("rouge_computer")
+    with open(COMPUTER, encoding="utf-8") as f:
+        exec(compile(f.read(), COMPUTER, "exec"), m.__dict__)
+    return m
+
+
+def word(key, value):
+    """VALUE as a short word with no character that ends a line or a value."""
+    if not isinstance(value, str) or len(value) > LIMITS[key] or not re.fullmatch(r"[A-Za-z0-9_.@,+/-]*", value):
+        raise ValueError(f"{key} is not such a word")
+    return value
+
+
+def suggestions(data, checks):
+    """What of the stick's file is offered: each value on its own, checked
+    against this image's lists."""
+    out = {"version": 1}
+    if data is None:
+        return out
+    try:
+        said = json.loads(data.decode("utf-8"))
+        if not isinstance(said, dict) or said.get("version") != 1:
+            raise ValueError("it is not a version 1 object")
+    except (ValueError, RecursionError) as e:
+        log(f"the stick's file is not used: {e}", 4)
+        return out
+
+    def keyboard(v):
+        layout, variant = word("layout", v["layout"]), word("variant", v.get("variant", ""))
+        checks.check_keyboard(f"XKBLAYOUT={layout}\nXKBVARIANT={variant}\n")
+        return {"layout": layout, "variant": variant}
+
+    for key, check in (("language", lambda v: checks.check_language(f"LANG={word('language', v)}\n")),
+                       ("keyboard", keyboard),
+                       ("timeZone", lambda v: checks.check_zone(f"/usr/share/zoneinfo/{word('timeZone', v)}"))):
+        if key not in said:
+            continue
+        try:
+            out[key] = check(said[key])
+        except (ValueError, KeyError, TypeError, AttributeError, OSError, checks.Refused) as e:
+            log(f"the stick's {key} is left out: {e}", 4)
+    wanted = said.get("accessibility")
+    if isinstance(wanted, dict):
+        given = {k: wanted[k] for k in ACCESSIBILITY if isinstance(wanted.get(k), bool)}
+        if given:
+            out["accessibility"] = given
+    return out
+
+
+def suggest():
+    try:
+        with open(FETCHED, "rb") as f:
+            data = f.read(MAX_BYTES + 1)
+    except FileNotFoundError:
+        data = None
+    out = suggestions(data, computers_checks())
+    new = SUGGESTIONS + ".new"
+    with contextlib.suppress(FileNotFoundError):
+        os.unlink(new)
+    fd = os.open(new, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o640)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(out, f, separators=(",", ":"))
+    os.rename(new, SUGGESTIONS)
+
+
+def over():
+    """With an account there, the stick's file, the suggestions and what the
+    progress folder holds go. In any other state nothing is touched. What
+    cannot be removed is logged, and the rest goes all the same; the folder is
+    marked done only when everything went."""
+    if computer() != "not-new":
+        return
+    done = True
+    try:
+        with esp_mounted() as mnt:
+            dfd = stick_folder(mnt)
+            try:
+                os.unlink(STICK[-1], dir_fd=dfd)
+                os.fsync(dfd)
+            finally:
+                os.close(dfd)
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError, subprocess.SubprocessError) as e:
+        log(f"the stick's file stays: {e}", 4)
+        done = False
+    # The suggestions go with their unit's run folders.
+    if subprocess.run([SYSTEMCTL, "stop", "rouge-setup-suggestions.service"], check=False, timeout=CALL_LIMIT).returncode:
+        done = False
+    try:
+        with os.scandir(PROGRESS) as entries:
+            for e in entries:
+                if e.name == DONE:
+                    continue
+                try:
+                    if e.is_dir(follow_symlinks=False):
+                        shutil.rmtree(e.path)
+                    else:
+                        os.unlink(e.path)
+                except OSError as error:
+                    log(f"{e.path} stays: {error}", 4)
+                    done = False
+        # The folder itself stays: the machine area makes it at each start.
+        if done:
+            os.close(os.open(os.path.join(PROGRESS, DONE), os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600))
+    except OSError as e:
+        log(f"the progress folder: {e}", 4)
+
+
+def run(args):
+    if args == ["computer"]:
+        print(computer())
+    elif args == ["is-new"]:
+        return {"new": 0, "unavailable": 255}.get(computer(), 1)
+    elif args in (["fetch"], ["suggest"], ["over"]):
+        {"fetch": fetch, "suggest": suggest, "over": over}[args[0]]()
+    else:
+        print(__doc__, file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(run(sys.argv[1:]))

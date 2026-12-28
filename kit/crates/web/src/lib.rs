@@ -6,6 +6,16 @@
 //! (`kit-web-cef`), later our own embedding of Chromium. Nothing here names either.
 //! `docs/web-view.md` has the design.
 
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub mod engine;
+#[cfg(unix)]
+pub mod folder;
+pub mod line;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+mod program;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub mod serve;
+
 use std::sync::Arc;
 
 use kit_core::surface::{PostUi, SurfaceHost};
@@ -31,6 +41,10 @@ pub enum WebEvent {
     FirstFrame { ms: f64 },
     /// A page load failed.
     LoadError { url: String, message: String },
+    /// The page's own process is gone; a reload brings it back.
+    Crashed,
+    /// The page is gone, whoever closed it. The last event.
+    Closed,
 }
 
 pub type Events = Arc<dyn Fn(WebEvent) + Send + Sync>;
@@ -42,8 +56,8 @@ pub trait WebView: Send + Sync {
     fn forward(&self);
     fn reload(&self);
     fn stop(&self);
-    /// Runs a script in the page (tests, measurements).
-    fn eval(&self, script: &str);
+    /// Runs a script in the page (tests, measurements). False for one that is longer than the engine takes.
+    fn eval(&self, script: &str) -> bool;
     /// Closes the view; its surface shows nothing more.
     fn close(&self);
 }

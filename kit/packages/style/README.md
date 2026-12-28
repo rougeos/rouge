@@ -187,12 +187,16 @@ Among the cases:
   every change (with `duration-*` and `ease-*`), `spring-*` and `motion-*` set a spring, `enter-*` and
   `exit-*` play an entrance and an exit, `exit-children-*` says how the children a change
   removes leave (a counter's roll), `blur-fade-*` blurs whatever of these fades, `loop-*`
-  repeats (all but the first two are ours, `utilities.css`). Property-scoped transitions are errors.
+  repeats (all but the first two are ours, `utilities.css`). `loop-turn` turns once every 0.96 s, and fades in place where motion is reduced (the spinner's). Property-scoped transitions are errors.
 - A spring wins over a `transition` beside it, whatever the order, at rest or under a variant
   (T614): nobody writes a spring to have it ignored. A `duration-*` or an `ease-*` beside a spring
   is an error, as it would do nothing; but on an element with `enter-*` or `exit-*`, a curve no
   spring draws (`ease-in`) and its duration time the entrance and the exit alone. Of a spring and
   `transition-none`, the later one wins.
+- The standard entrance and exit have names (T1596, D229; [motion.md](../../docs/motion.md)):
+  `enter-standard` and `exit-standard`, and `enter-standard-blur` and `exit-standard-blur` for the
+  same with a blur by size. They are what an element that appears or leaves takes; the classes they
+  are made of (`enter-scale`, `exit-scale`, `blur-fade`) are for a design of its own.
 - A blur fade (ours, `utilities.css`; the owner, 2026-12-21: "It should blur fade and not just
   fade. That will be the case for many animations"): with `blur-fade`, every entrance and exit
   of the element that fades (`enter-*`, `exit-*`, and its `exit-children-*`, a roll included)

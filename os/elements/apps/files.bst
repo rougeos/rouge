@@ -1,6 +1,6 @@
 # Files (com.rougeos.Files, apps/files), the first app of ours in the image
 # (D203: a plain program of the image, not a Flatpak; T519): the app, the
-# three files the session starts it through, and its start at sign-in with
+# three files the session starts it through, its icon, and its start at sign-in with
 # no window (D225, points 1 and 2; T518). TEST and dev images only for now,
 # as the framework it runs on: os/files/product-absent names this element.
 # How an app of ours gets into the image, for the next one: os/docs/apps.md.
@@ -16,6 +16,8 @@
 #   /usr/lib/systemd/user/app-com.rougeos.Files.service
 #                                          its unit, in app.slice, started with --windowless, ordered
 #                                          after graphical-session.target and stopped with it
+#   /usr/share/icons/hicolor/scalable/apps/com.rougeos.Files.svg
+#                                          its icon, which its entry names (T869)
 #   /usr/lib/systemd/user/graphical-session.target.wants/app-com.rougeos.Files.service
 #                                          started by the session's target, with no window
 #
@@ -25,17 +27,18 @@
 # the image's resolver and the framework's build tools, then the app's own
 # build command. The three session files are written by the framework's
 # command (`kit-react service-files`, kit/packages/cli/node/service-files.mjs)
-# from the app's declaration and installed unchanged; a fault in what it
+# from the app's declaration, with its icon, and installed unchanged; a fault in what it
 # writes is the framework's to fix, not this element's. Files adds no
 # outside package: its bundle holds React, the reconciler and the scheduler,
 # and kit's icons, whose licences kit/launcher.bst installs.
+# License texts: none. Our app; the framework's npm packages its bundle holds have their texts from kit/launcher.bst, which it needs.
 kind: manual
 
 sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 5b92600d625214379a78549dfd6593d3573d39c0
+  ref: 1df86d3c08c873a0e3988f008cd67ac7fa64cc4a
 - kind: local
   path: files/kit-launcher
   directory: os-launcher
@@ -94,7 +97,7 @@ config:
     set -eu
     cd apps/files
     node ../../kit/packages/cli/node/cli.mjs build --entry src/main.tsx --out dist/app.mjs --css src/app.css
-  # The three session files, by the framework's command, for where the app
+  # The three session files and the icon, by the framework's command, for where the app
   # is installed, into an empty folder. Only what they must say for the
   # session to start the app as spec 32 and spec 34 ask is checked here
   # (the names, the bus's unit, app.slice, the start with --windowless); the
@@ -107,7 +110,7 @@ config:
     node ../../kit/packages/cli/node/cli.mjs service-files --installed "%{appsdir}/files" --out "$out"
     cd "$out"
     got=$(find . -type f | sort | tr '\n' ' ')
-    want="./applications/%{appid}.desktop ./dbus-1/services/%{appid}.service ./systemd/user/%{unit} "
+    want="./applications/%{appid}.desktop ./dbus-1/services/%{appid}.service ./icons/hicolor/scalable/apps/%{appid}.svg ./systemd/user/%{unit} "
     [ "$got" = "$want" ] || { echo "service-files wrote '$got', not '$want'"; exit 1; }
     for f in applications/%{appid}.desktop dbus-1/services/%{appid}.service systemd/user/%{unit}; do
       echo "--- $f"; cat "$f"
@@ -117,6 +120,7 @@ config:
     # (D504). Our own launcher calls the bus by the second line.
     has applications/%{appid}.desktop "DBusActivatable=true"
     has applications/%{appid}.desktop "X-Rouge-OnBus=true"
+    has applications/%{appid}.desktop "Icon=%{appid}"
     has dbus-1/services/%{appid}.service "Name=%{appid}"
     has dbus-1/services/%{appid}.service "SystemdService=%{unit}"
     has systemd/user/%{unit} "Slice=app.slice"
@@ -189,11 +193,15 @@ config:
   install-commands:
   - install -Dm644 apps/files/package.json "%{install-root}%{appsdir}/files/package.json"
   - install -Dm644 apps/files/dist/app.mjs "%{install-root}%{appsdir}/files/dist/app.mjs"
+  # The app's translations, which the build writes beside its bundle (T1921): a
+  # build without them fails here.
+  - install -Dm644 -t "%{install-root}%{appsdir}/files/dist/app.locales" apps/files/dist/app.locales/*.json
   - install -Dm644 app-id "%{install-root}%{appsdir}/files/app-id"
   # Root's and 0644, unchanged from what the command wrote.
   - install -Dm644 session-files/applications/%{appid}.desktop "%{install-root}%{datadir}/applications/%{appid}.desktop"
   - install -Dm644 session-files/dbus-1/services/%{appid}.service "%{install-root}%{datadir}/dbus-1/services/%{appid}.service"
   - install -Dm644 session-files/systemd/user/%{unit} "%{install-root}%{userunits}/%{unit}"
+  - install -Dm644 session-files/icons/hicolor/scalable/apps/%{appid}.svg "%{install-root}%{datadir}/icons/hicolor/scalable/apps/%{appid}.svg"
   # At sign-in, with no window (D225, point 1): the session's target wants
   # the unit, which itself says that it comes after the target and stops
   # with it, as the desktop's own units do (spec 34, section 3).

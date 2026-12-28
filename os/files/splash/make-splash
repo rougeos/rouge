@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""The picture shown from before the kernel until the desktop draws (T217,
+D424, specs/35): a placeholder, a white disc on black, written as an
+uncompressed 8-bit grey BMP. Integer arithmetic only, so that every build
+writes the same bytes.
+
+    make-splash OUT.bmp
+
+To put the real picture in its place: commit it as os/files/splash/splash.bmp
+and have os/elements/rouge/bootc-config.bst install that file instead of
+running this script. What the boot stub takes: an uncompressed BMP (no RLE),
+drawn centred in the screen's own pixels and never scaled, on black; keep it
+no larger than 640x480, the smallest screen a firmware is likely to give.
+"""
+import struct
+import sys
+
+SIZE = 480          # the canvas, square
+RADIUS = 128        # of the disc
+SUB = 4             # samples a pixel, each way, for a smooth edge
+
+
+def pixels():
+    """Rows from the top, one grey byte a pixel."""
+    centre = SIZE * SUB  # in half sub-pixels
+    limit = (RADIUS * 2 * SUB) ** 2
+    rows = []
+    for y in range(SIZE):
+        row = bytearray(SIZE)
+        for x in range(SIZE):
+            inside = sum(
+                (2 * (x * SUB + i) + 1 - centre) ** 2 + (2 * (y * SUB + j) + 1 - centre) ** 2 <= limit
+                for i in range(SUB) for j in range(SUB))
+            row[x] = inside * 255 // (SUB * SUB)
+        rows.append(bytes(row))
+    return rows
+
+
+def bmp(rows):
+    width, height = len(rows[0]), len(rows)
+    stride = (width + 3) & ~3
+    palette = b"".join(bytes((g, g, g, 0)) for g in range(256))
+    data = b"".join(row.ljust(stride, b"\0") for row in reversed(rows))  # bottom row first
+    offset = 14 + 40 + len(palette)
+    head = struct.pack("<2sIHHI", b"BM", offset + len(data), 0, 0, offset)
+    info = struct.pack("<IiiHHIIiiII", 40, width, height, 1, 8, 0, len(data), 2835, 2835, 256, 0)
+    return head + info + palette + data
+
+
+if __name__ == "__main__":
+    with open(sys.argv[1], "wb") as out:
+        out.write(bmp(pixels()))

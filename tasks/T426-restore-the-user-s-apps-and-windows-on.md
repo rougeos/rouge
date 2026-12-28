@@ -5,8 +5,8 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-26T06:22Z
-blocked: Step 3 is built and accepted; it lands after the second outside reading, which waits for T1487 (or 26 December). Steps 4 and 5 follow it. The pictures (step 6) wait for the answer on T1139.
+updated: 2026-12-27T21:40Z
+blocked: Steps 3 and 4 are on main. Step 6 waits for T1139's answer and the drawing's round; the return after a restart is still to be shown on the image.
 ---
 
 ## Goal
@@ -266,3 +266,123 @@ Lean: 1
   - Next: the second outside reading, on this head.
 - 2026-12-26T06:22Z The whole desktop check on step 3 and step 4 together, on today's main (7051073c9, arm64, run 51906734279), read by the coordinator: 7,000 checks, 0 red, 0 not judged. All of main's 210 steps are there; what is more is the new step `windows_come_back` on both painters, 80 checks.
   - One older line reads otherwise on purpose: beside the kept record there is now the guard's file. The framework's run on the same tree is still going.
+- 2026-12-26T12:31Z Step 3 has come back from the second readings. Before any repair, one page goes to the coordinator: for each point whether it holds in the source, and whether one function for what the disk is to say removes them by cause instead of one by one.
+- 2026-12-26T12:36Z The points of a second outside reading are taken. Several have one cause: what is to be on the disk is worked out in many places. Before a third round of repairs the author says whether one function can replace them.
+- 2026-12-26T12:38Z Step 3, points of an outside reading, taken: each was looked up in the source, by reading only. The analysis is with the coordinator, by message.
+  - One function that says what the disk should hold now replaces the places that decide it today; the rest are small repairs.
+  - Waiting for the coordinator's answer to five questions, among them two changes of a rule on the page. No code is changed before that.
+- 2026-12-26T12:42Z The author's answer is agreed: one function says what the disk should hold and what to write next, with a table of states and a walk over sequences of events as its unit test. It replaces about 260 lines spread over three files. The smaller points follow on top of it.
+- 2026-12-26T12:43Z Step 3: the coordinator agrees to the one function and to the five answers. Work starts on kit/t426-disk, from the accepted head with today's main merged first. The function with its table comes first, by itself, and is read before the rest.
+- 2026-12-26T13:31Z Step 3: the one function is on kit/t426-disk at 51d38240d, with main merged: disk.rs, a table of 35 states, and a walk over every sequence of up to nine events (127,160 states, 5.6 s).
+  - Its unit tests pass and clippy is clean on hosted arm64. Nothing asks the function yet.
+  - It is with the coordinator to read. The faults put into it run on the build machine.
+- 2026-12-26T13:32Z Step 3: the function that decides what is written for a restart (51d38240d) is read by the coordinator and accepted, with four small points for the next commit. That commit puts the ends and the thread on top of it; then a second reading from outside.
+- 2026-12-26T14:06Z Step 3: the function of the disk is accepted (51d38240d), and the wiring is on it (3ddeecddf, pushed).
+  - Faults of the function put in one at a time on the build machine: the six that no test saw are answered.
+  - Four are gone with the code that they were in: a mark was written before a due record, and nothing needed that. The other two have a case of their own now.
+  - Found on the way, by a case of the check: what the desktop's program is told could wait for the next event of the loop. It is sent at once now.
+  - The small repairs are two commits, compiled and being checked.
+- 2026-12-26T14:19Z Step 3: the small repairs are pushed, the head is de94dcd3d on kit/t426-disk, four commits.
+  - Hosted arm64 (a trial): 407 unit tests, windows_come_back 98, windows_return 79, sandboxed 40, clippy clean.
+  - All 58 faults of the rules are caught, one at a time. Those of the wiring (38) are running.
+  - Next: the coordinator reads, then the second outside reading.
+- 2026-12-26T15:06Z Step 3: the head for the second reading is d71b85a88 on kit/t426-disk.
+  - 38 faults were put into the wiring, one at a time: 33 were caught at once.
+  - For the other five there is one commit: three new or changed cases, one case that fails with its sentence and not by falling over, and one condition taken away that nothing needed.
+  - Hosted arm64 (a trial): 407 unit tests, windows_come_back 100, windows_return 79, sandboxed 40, clippy clean.
+  - Next: the coordinator starts the second reading. main is merged on the coordinator's word.
+- 2026-12-26T15:27Z Step 3: the second reading is done, one reader of ours and one from outside. I held each point against the source.
+  - What is to be repaired is with the agent, most of it a line or two; some rare cases become lines under Limits on the page. It is the last round before main is merged in and the whole checks run.
+- 2026-12-26T15:36Z Step 3: the points of the second reading are in, 15 to repair, and I am at them. Then main is merged as a commit of its own, a hosted trial on both architectures, and the head goes to the coordinator.
+- 2026-12-26T17:17Z Step 3: the last repairs are read and accepted, no third reading. They stand on kit/joint-hh-2 with the apps' half (T1509), Files' own (T1684) and sleep (T1552); trials are running. One check is red on x86_64 only, the case of a start that ends before any app was started: being repeated and looked at before the whole runs.
+- 2026-12-26T17:30Z Step 3: the red check on x86_64 is repaired (f8f8413db). It waited fixed times, and its files lay on a disk that was slow that day; nothing in the compositor changed. The whole check six times in a row on each processor type: 105 of 105 each time (gh-51981345388, gh-51981358562).
+- 2026-12-26T17:31Z Step 3, the last round: the points of the second reading are taken; head f8f8413db on kit/t426-disk, with main merged.
+  - Trials on that head, arm64 (gh-51981345388) and x86_64 (gh-51981358562): 446 unit tests, the windows that come back six times in a row, windows_return, sandboxed and the linter, all green.
+  - The check had a hole: it never read what the compositor tells the service manager, so late cases judged less than they said. It is read now, and an end that needs a kill fails.
+  - Not checked: the whole check and a desktop run on this head, and a real session. It is with the coordinator.
+- 2026-12-26T18:01Z Step 3 (windows come back at the next sign-in) and step 4 (our own apps, T1509) are on main with the thirtieth build (4f3325d13).
+  - Left here: the showing on a real start with two apps, several windows and a draft, and with a screen that is missing. It needs an image with this build, and Files with several windows (T1709).
+- 2026-12-26T18:24Z Main's desktop run on the thirtieth build (51986543689) is red in one part of eight, on x86_64: twice a window came back at an older place, or as a new one, after the desktop was started again. The same step is green in the seven other places and was in the branch's whole run.
+  - Read in the code: at a start the desktop writes its small safety file first and reads the record of windows after it, and waits 100 ms at most for both. On a disk that stalls longer, an app that opens in that time is taken for a new one, and its windows lose their places.
+  - A control comes first. Then the places are given as soon as they are read. It goes into the next build.
+- 2026-12-26T18:25Z Main's desktop run on 4f3325d13 is red in x86_64, windows_return on pixman: the second start did not have the record within the 100 ms of its first picture, and an app that asked for its session then was told a new one.
+  - The record is read after the guard's file is written and synced, so a disk that stalls there holds the places up too. Repair on kit/t1739-service-manager: the places are given as they are read, before the guard is written, and an app that asks before that waits for its answer.
+- 2026-12-26T18:56Z The late record (red on main in windows_return): repaired in 6fb967d28 on kit/t1739-service-manager, pushed with T1739 as 68896e4aa.
+  - The control: with the old order and 400 ms on the guard's first write alone, the check gives the same two red lines.
+  - The places are given as soon as they are read. What comes back by itself waits for the guard, as before.
+  - An app that names its session before that has its answer once they are read, after 5 s at the most, and keeps its id.
+  - Eight faults put in one at a time are each red. One case did not test what it said (its window was not held yet); it waits for that now.
+  - Hosted trials of the head on both architectures are running.
+- 2026-12-26T19:09Z The repair for a record that is read late is in the next build's tree. Its control: main's code with the guard's first write slowed by 400 ms gives the very two lines that were red on main. With the repair, 85 of 85 three times in a row on both processor types, and eight faults put in by hand each red for its own line.
+  - An app that names a window's id before the places are read has its answer once they are, after 5 s at the most, and keeps the id.
+- 2026-12-26T19:23Z Seen on the image for the first time, by the base's coordinator's session tests of the image that holds the thirtieth build: Files was open at the sign-out and came back in the next session, with the same row and the same placement. The tests' four red lines were expectations of the time before this change; they are put right on the base's branch.
+  - Still open: the showing on a real start with two apps, several windows, a draft and a missing screen.
+- 2026-12-26T20:25Z On main (186cef199): where the windows were is had as soon as it is read, and an app that asks before that waits for its answer. So an app is not taken for a new one on a slow disk.
+- 2026-12-26T22:03Z On the test PC with the thirtieth build: a Files window comes back over a sign-out at its moved place and in its folder, three times of three. A session ended by a command within a minute of a restore counts as an end nobody told, as designed; then the windows are only offered, and nothing on the screen shows the offer yet.
+- 2026-12-26T22:15Z Correction to the test PC's reading: Files starts with every session by its own unit, and then asks for its windows. So the trial shows that a window comes back at its place and in its folder when its app starts. That the desktop starts the apps of the last session is not built yet; Kit has a task for it.
+- 2026-12-26T23:08Z For the trial on an image, from the apps' review of T1806: Files as the base starts it, already running when the desktop reads its list; Files opened by hand at the very start of the session; Shift held with Files running. In each: no window twice, none raised over what the person does, none at Home that was not asked for.
+- 2026-12-27T03:20Z The owner's answer on the pictures has reached step 6 (T1139, 2026-12-27; the page is changed in 884d2c4c8). Steps 1 to 5 are not touched by it.
+  - Pictures only as the computer shuts down or restarts, in the person's cache folder, read and emptied at the next sign-in. Browsers and password managers have the frame alone.
+  - To measure before anything else of step 6: the copy of all windows out of the graphics card, since it has to fit into the end's one second.
+  - Found by T1139's agent: Firefox 162 names its private window and never asks for it back, so a frame would stand in its place for up to 60 s.
+  - Proposed for that, not built: 10 s after the start, where the page has the frame go behind the open windows, it goes altogether if its app has brought back another window by then. The entry stays for its 60 s, so a window that comes late is still at its place, in its order, and raises nothing.
+- 2026-12-27T03:21Z The coordinator's word on step 6 (#12700): the rule for a frame that its app does not ask back goes on the page as proposed; the measurement starts now, as a trial with nothing for main; then taking and emptying; the drawing waits for its design round. A sign-out stays without pictures. The setting, the box and the offer of step 5: not now.
+- 2026-12-27T03:28Z Step 6's measurement: the program and its pack are written (kit/t426-picture-cost, a trial, nothing for main) and work on a hosted runner (gh-52050251874), which has no graphics card.
+  - It times the copy, the packing and the writing with its sync apart, for 1, 5 and 20 windows, the copies all at once and one after the other, and then all of it as it would be built.
+  - Both packs are being made, for x86_64 and arm64. The figures that count come from the test PC and a Mac, by message.
+  - The page has the rule for a frame that its app does not ask back, and that a sign-out leaves no pictures: kit/t426-frame-page (c7f72f64d), for the coordinator to take.
+- 2026-12-27T03:34Z Step 6's measurement: both packs are made and tried (gh-52050663581 for x86_64, gh-52050655950 for arm64): each runs to its end in two minutes and leaves nothing behind. They are with the coordinator, who asks for the runs on the real machines.
+  - Already seen: 20 windows full of photographs, the worst case, are 92 MB to write; 20 windows of text are 3 MB.
+- 2026-12-27T03:40Z Step 6: PNG beside zstd 1, on both hosted types (gh-52051440788, gh-52051446970).
+  - A photograph's half-size window: PNG with the filter up 2.76 MB in 7 to 9 ms, zstd 4.57 MB in 7 to 9 ms.
+  - A window of text: PNG 0.67 MB in 2 ms, zstd 0.14 MB in 3 to 4 ms.
+  - Taken: PNG, fast, filter up. The worst case is the smaller one, and it needs no new dependency (the library is here already).
+  - Now: the module that empties the folder at the start, on kit/t426-pictures.
+- 2026-12-27T03:47Z Step 6: the module that empties and reads the pictures' file is written (kit/t426-pictures), with unit tests and five cases in windows_come_back.
+  - One file for all pictures, as the figures of a real disk say. It is unlinked before it is read, and before any app is started.
+  - Its first hosted run is under way (gh-52052614940), with 15 faults put in one at a time.
+- 2026-12-27T04:00Z Step 6, on kit/t426-pictures (nothing for main before the pictures are drawn):
+  - Telling a shutdown from a sign-out is written, and the taking too: the open windows at half size, copied at once, packed on four threads, one file with one sync.
+  - gh-52053294553: it builds, 43 unit tests pass, windows_come_back had 84 passed before a slip in the check itself stopped it. The new step windows_pictured had its windows name no app; repaired, running again as gh-52053868018.
+  - gh-52052614940 (the emptying, with its faults) runs still.
+- 2026-12-27T04:22Z Step 6, the pictures without their drawing (kit/t426-pictures): the first hosted run of all three parts was red (gh-52053868018), the next is green (gh-52054770984).
+  - The red one was the check's own slip: its first window had the keyboard, so the one opened after it stood behind it and not in front; and its fill needs the material's version 2. The sources did not change between the two.
+  - Green: 43 unit tests, windows_come_back 126 of 126, windows_pictured 11 of 11 on each painter, clippy clean.
+  - Now running: the 39 faults of the emptying, the kind of end and the taking, in two hosted jobs (gh-52056192232, gh-52056201563).
+- 2026-12-27T04:50Z Step 6, the faults: 37 of 39 are found by a check (gh-52056192232, gh-52056201563). The two that were not are weak checks, repaired now:
+  - The longest side of a picture: the unit test took its number from the source. It names it now.
+  - The end of the wait: with two pictures on a slow disk the writing was over before the bound of the check. There are three now.
+  - The packing goes by the number of windows, as the coordinator asked: one thread for one or two, four for more.
+  - The first two of the three commits were built and checked each by itself, green (gh-52056316358).
+  - Now running: the whole check again on the changed tree, with those faults and one for the threads.
+- 2026-12-27T05:12Z Step 6 without its drawing is built, on kit/t426-pictures (016846fcb, three commits). Not for main before the drawing is there.
+  - The commits: the emptying at the start (583574a35), a shutdown told from a sign-out (343c97e6f), the taking and writing (016846fcb).
+  - Checked on the last tree: 44 unit tests, windows_pictured four times on each painter, clippy clean (gh-52060041157). windows_come_back passed 126 of 126 one small change earlier (gh-52059026189).
+  - All 39 faults and two new ones are found by a check.
+  - One run on gles was red by the check's own slow disk, which went on for pictures that were called off. Repaired, with a fault of its own.
+  - Not checked: a real card, a real shutdown, and x86_64. Nothing draws a picture, and the desktop's program does not yet say which apps may be pictured.
+- 2026-12-27T05:17Z Step 6 is accepted by the coordinator with the page's changes; the branch waits for the drawing. The drawing's design round comes after the owner's answer on T1139.
+  - An app known only by its unit can have pictures. A check is being added that a window which calls itself another app is judged by where its program runs (gh-52061790790).
+  - Next is the desktop program's side: which apps may be pictured. The plan is with the coordinator: the helper that reads the launcher files marks the apps, with a list of ours beside it, and the desktop's program sends the word for each.
+- 2026-12-27T05:33Z Step 6, which apps may be pictured: written on kit/t426-pictures, first hosted jobs running.
+  - The helper reads it from the launcher files and our list (18 ids, counted again in Flathub's public list of 2026-12-27; the page names each).
+  - The desktop's program tells the compositor on or off for each app, and only a compositor that says it keeps pictures.
+  - The check for 'where a program runs, not what its window says' is repaired: it used the record of the part before it.
+- 2026-12-27T05:41Z Step 6: which apps may be pictured is on kit/t426-pictures (5534eb4f3, 208bd9e91), not for main before the drawing.
+  - Green on hosted arm64: the compositor's checks with their two faults, the helper's 69 lines, the package, the feed and the desktop's program with nine faults.
+  - Running: the helper's faults, and the whole program under the compositor.
+- 2026-12-27T05:55Z Step 6: main is merged into kit/t426-pictures (cc8f577e6).
+  - The helper's 13 faults are all red, clippy clean (gh-52064161091).
+  - The whole program under the compositor was not judged: its job had no native module. It is built in the job now, and the merged tree is checked beside it (gh-52065509025, gh-52065517420).
+- 2026-12-27T06:09Z Step 6: which apps may be pictured is built and checked, kit/t426-pictures at cc8f577e6, main merged; not for main before the drawing.
+  - Hosted arm64, all green: the compositor's checks, the helper's, the package's, and the whole program under the compositor (gh-52065517420, gh-52065509025). 25 faults, all red.
+  - Not checked: x86_64, a real card, a real shutdown, the whole workflows.
+  - With the coordinator: whether apps that hold digital money go on our list too. Then it waits for the owner's answer on the mark (T1139) and the drawing's design round.
+- 2026-12-27T06:09Z Step 6: accepted as built by the coordinator, kept off main until the drawing.
+  - Apps that hold digital money stay off the list for now; the coordinator asks the owner with the drawing's round. Apps that only make passwords stay off.
+  - Waiting for the owner's answer on the mark (T1139). When the next joint landing is on main, main is merged into kit/t426-pictures once, with no run.
+- 2026-12-27T07:09Z Step 6: main with the 38th desktop version (0a4ee3a16) is merged into kit/t426-pictures, no run, as asked.
+  - Two small conflicts beside T629's row of desktops: the comment on the list of open windows, and the list of the compositor's checks. Both sides are kept.
+  - The merged tree is not compiled or checked yet; that comes with the next work on the branch.
+  - By reading: the pictures go through the same list of windows as the record, so windows on every desktop are pictured, those in sight first. No check covers a second desktop yet.
+- 2026-12-27T21:40Z blocked: Steps 3 and 4 are on main. Step 6 waits for T1139's answer and the drawing's round; the return after a restart is still to be shown on the image.

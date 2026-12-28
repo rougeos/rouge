@@ -3,12 +3,12 @@
 // tests so pictures are the same everywhere. No JSX: runs under plain Node.
 //
 // Every word and every order of the parts is a message, so a language can say it its own way.
-// The names of months and days and the clock are written here until formatting in the core
-// (`fmt.date`, `fmt.time`, `fmt.relative`: the localization plan's stages 3 and 5) replaces them.
+// The names of months and days are written here until formatting in the core (`fmt.date`,
+// `fmt.relative`: the localization plan's stages 3 and 5) replaces them. The clock is the package's.
 // The parts of a date go into a message as text, so that a year is not written as a number
 // (2,026). These give text now, for the list's rows and the details' fields, which the app
 // draws again when the clock moves.
-import { plural, select, t, type Msg } from "@rouge-kit/intl";
+import { formatTime, plural, t, type Msg } from "@rouge-kit/intl";
 
 const MONTHS: readonly Msg[] = [
   t({ context: "month" })`Jan`, t({ context: "month" })`Feb`, t({ context: "month" })`Mar`, t({ context: "month" })`Apr`,
@@ -31,12 +31,9 @@ function wall(seconds: number, offset: number): Date {
   return new Date((seconds + offset * 60) * 1000);
 }
 
+/** The hour and the minute of a `wall` date, with 12 or 24 hours by the person's region. */
 function clock(d: Date): string {
-  const h = d.getUTCHours();
-  const hour = String(h % 12 === 0 ? 12 : h % 12);
-  const minute = String(d.getUTCMinutes()).padStart(2, "0");
-  const half = h < 12 ? "am" : "pm";
-  return t.string`${hour}:${minute} ${select(half, { am: "AM", other: "PM" })}`;
+  return formatTime(d, "UTC");
 }
 
 /** A month and a day, with the year when it is given: Dec 3, or Dec 3, 2026. */

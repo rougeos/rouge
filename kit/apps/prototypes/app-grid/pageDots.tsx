@@ -1,5 +1,5 @@
 // The app grid's page indicator (T204): a dot a page, the current one in the primary ink, the
-// others in the tertiary, 8 pt apart, each in a 16 pt press area that turns to its page (as
+// others in fill-4, 8 pt apart, each in a 16 pt press area that turns to its page (as
 // Launchpad's and GNOME's do). With one page, an empty row of the same height. The dots are not Tab stops: Page Up and Page
 // Down turn pages from the grid, and assistive technology presses a dot by its name.
 import type { FC } from "react";
