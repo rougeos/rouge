@@ -5,7 +5,7 @@ import os
 import socket
 import time
 
-SECONDS = (12, 12)  # pixman and gles on a hosted runner
+SECONDS = (6, 6)  # pixman and gles on a hosted runner
 
 BAR, PANEL = "org.rouge.Shell.menu-bar", "org.rouge.Shell.launcher"
 ENTER, LOGO, SPACE, KEY_A = 28, 125, 57, 30

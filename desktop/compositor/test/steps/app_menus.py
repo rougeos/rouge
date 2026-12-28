@@ -4,7 +4,7 @@ import os
 import socket
 import time
 
-SECONDS = (4, 4)  # pixman and gles on a hosted runner
+SECONDS = (2, 2)  # pixman and gles on a hosted runner
 
 BAR = "org.rouge.Shell.menu-bar"
 KDE = "org_kde_kwin_appmenu_manager"
