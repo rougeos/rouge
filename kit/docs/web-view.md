@@ -16,15 +16,15 @@ The engine is a program of its own ([below](#the-engine-in-a-program-of-its-own)
 React            <WebView src=…>  (packages/web/src/webView.tsx)
                    └─ <surface source=NAME>  an element of ours, plus calls to the engine
 node-host        webOpen / webHear / webNavigate / webCommand / webClose  (crates/node-host/src/web.rs,
-                   feature `web`; chooses the engine)
+                   feature `web`; says where the engine's program is)
 core             Kind::Surface, prop `source`  (protocol: "surface")
                  kit_core::surface: SurfaceHost (a surface to be had), SurfaceHold (what the
                    producer that has it may do to it) and SurfaceClient (what the surface
                    reports back: size and input)
-kit-web          WebEngine, WebView, WebEvent: the engine interface, naming no engine
+kit-web          Engine and View, and the line to the engine's program; names no engine
 backend-rune     the surface element on Rune's NativeSurface (crates/backend-rune/src/surface.rs)
-kit-web-cef      the engine over the Embedded Framework (crates/web-cef): the only crate that
-                   names it; replaced by our own embedding later
+kit-web-cef      the engine's program over the Embedded Framework (crates/web-cef): the only
+                   crate that names it; replaced by our own embedding later
 ```
 
 Nothing of the Embedded Framework appears outside `crates/web-cef`, and nothing of Rune
@@ -73,7 +73,7 @@ thin margin that lasts a few frames.
 engine renders `points × scale` pixels, and at least one to the point. A surface that takes another's
 place in a box that keeps its size (an element given another `source`, or a new element with the `testID`
 of the one it replaces, as tabs are) is told that size too, once, by the layout that first shows it. On Linux
-the engine takes our scale only with one of its features off (`web-cef/src/lib.rs`); `web-probe scales` is
+the engine takes our scale only with one of its features off (`web-cef/src/main.rs`); `web-probe scales` is
 the check that tells if a later engine drops that name.
 
 **Input.** The element takes pointer (move, leave, buttons with click counts, the secondary
@@ -101,10 +101,10 @@ What `<WebView>` uses.
 | `crates/web/src/program.rs` | how the engine's program is started and ended, on both |
 | `crates/web/src/engine.rs` | the framework's side: `Engine`, one an app, and `View` |
 | `crates/web/src/serve.rs` | the engine's side, as far as it is the same for every engine |
-| `crates/web-cef/src/program.rs` | `kit-web-engine`, the program over the Embedded Framework |
+| `crates/web-cef` | `kit-web-engine`, the program over the Embedded Framework |
 | `crates/web/src/bin/kit-web-stand-in.rs` | an engine without a browser, for the checks (`crates/web/tests/engine.rs`) |
 
-On two real machines a page moves as evenly as with the engine in the app's process, or more so, and a key
+On two real machines a page moves as evenly as it did with the engine in the app's process, or more so, and a key
 press costs a little more, far less than the time of one picture. Why a key does and a pointer's move does
 not is not known.
 
@@ -329,44 +329,41 @@ The part `web-view` checks all of this with real input (`packages/web/test/web_v
 
 ## Threads and processes
 
-- Chromium's own processes: GPU, network, storage, one renderer per site, utilities. They are
-  started from `kit-web-helper`, an executable of ours (`crates/web-cef/src/bin/helper.rs`).
-- Our process: the Embedded Framework's UI thread is our main thread on macOS, which is also
-  Rune's drawing thread. Its message loop is run from there (`external_message_pump`): the
-  framework asks for work after a delay, and the work is queued on the main dispatch queue, so it
-  runs from the main run loop between the window toolkit's events, never inside its event
-  handler (running it there re-enters winit, which panics, and stalls drawing). Elsewhere a timer
-  thread posts the work to the drawing thread (`EngineConfig::post_ui`).
-- Frames arrive on the UI thread (`OnAcceleratedPaint`) and are handed to the surface there.
-  On macOS the IOSurface is kept, not copied: we retain it and mark it in use
+- Chromium's own processes: GPU, network, storage, one renderer per site, utilities. Each is
+  `kit-web-engine` again, started with switches that say which.
+- The engine's program runs Chromium's message loop on its first thread. All that comes over the
+  line is done there, and what Chromium draws, says and asks for is sent from there.
+- The app hears the line on a thread of its own and hands each picture to its surface there. On
+  macOS the IOSurface is kept, not copied: we retain it and mark it in use
   (`IOSurfaceIncrementUseCount`) until the renderer releases the frame. Chromium does not
   always wait for that mark: now and then it hands over a buffer we still hold an earlier frame
   on. Such a frame is copied (one GPU blit into a pool of our own) instead of kept.
   `KIT_SURFACE_COPY=1` copies every frame, for comparison.
-- Navigation, history and scripts can be called from any thread (JavaScript's); they are posted
-  to the UI thread.
+- Navigation, history and scripts can be called from any thread (JavaScript's).
 
 ## Running it
 
 ```sh
 crates/web-cef/fetch.sh               # the pinned distribution, checked, into build/cef
 export CEF_PATH=…/cef_binary_…        # printed by fetch.sh; read when building
-cargo build --release -p kit-web-cef -p web-probe --bins
-export KIT_CEF_DIR=$CEF_PATH/Release KIT_WEB_HELPER=target/release/kit-web-helper
+cargo build --release -p kit-web-cef -p web-probe
+cp target/release/kit-web-engine "$CEF_PATH/Release/"     # it finds the engine's files beside itself
+export KIT_WEB_ENGINE=$CEF_PATH/Release/kit-web-engine    # how an app finds the engine's program
 target/release/web-probe show         # the browser-like scene; `measure` runs the measurements
 ```
 
-The React demo (`apps/web-demo`) needs the native module built with `--features web`.
+The probe itself needs no engine to be built. The React demo (`apps/web-demo`) needs the native module built
+with `--features web`.
 Building the Embedded Framework's wrapper library needs CMake and Ninja.
 
 On Linux, under our compositor with no screen: `python3 -I tests/tools/web-probe/run-linux.py check`
 (its first lines say how; `scales` in place of `check` looks at the pictures and the input at every screen
-scale). The distribution's `Release` and `Resources` folders must be laid into one, which `CEF_PATH` and
-`KIT_CEF_DIR` then both name.
+scale). The distribution's `Release` and `Resources` folders must be laid into one, with the engine's program
+in it, and `CEF_PATH` names that one.
 
 ### Running it on macOS
 
-The demo with the engine in its own program, from `kit/`, after `npm ci` and with the Node we ship first on `PATH`
+The demo, from `kit/`, after `npm ci` and with the Node we ship first on `PATH`
 (`tests/ci/node-mac DIR` fetches it in a workflow's job):
 
 ```sh
@@ -396,11 +393,6 @@ A check drives the demo in two ways, and `packages/components/test/mac_input.py`
 An address and a title come before the page's first picture, by some seconds at the engine's first start on a
 machine. A check that takes a picture waits for the picture: the demo writes "first frame … ms" beside the title.
 `snapshot` has the pages in it, and so has a picture of the window (`packages/components/test/macpicture.swift`).
-
-A process that hosts the engine itself, as an app did before the engine had its own program, must not be signed
-with the hardened runtime by another team: under the official Node binary (signed that way) Chromium aborts in a
-background thread about a second after start, with no message; under a copy of the same binary signed ad hoc it
-runs. An app whose engine is a program of its own runs under the official binary as it is.
 
 ## Linux: what a test on real hardware must check
 

@@ -9,9 +9,8 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use kit_core::surface::{Button, Input, Layer, Mods};
-use kit_web::WebEvent;
 
-use super::{Log, Probe};
+use super::{Log, Probe, Said};
 
 const LIMIT: Duration = Duration::from_secs(20);
 
@@ -94,7 +93,7 @@ fn check(name: &str, ok: bool, seen: impl std::fmt::Debug) {
 }
 
 fn newest_url(l: &Log) -> Option<String> {
-    l.events.iter().rev().find_map(|(_, e)| if let WebEvent::Url(u) = e { Some(u.clone()) } else { None })
+    l.events.iter().rev().find_map(|(_, e)| if let Said::Address(u) = e { Some(u.clone()) } else { None })
 }
 
 pub fn states(p: &mut Probe) {
@@ -106,10 +105,10 @@ pub fn states(p: &mut Probe) {
     let is_there = p.title_since(v, begun, "/b 1", LIMIT).is_some() && p.title_since(other, begun, "/other 1", LIMIT).is_some();
     check("states.loads", is_there, site.times("/b"));
     let url = |p: &Probe| newest_url(&p.log(v).0.lock().unwrap());
-    let rests = |p: &Probe, since: Instant| p.wait(v, LIMIT, |l| l.events.iter().any(|(t, e)| *t >= since && matches!(e, WebEvent::Loading { loading: false, .. })));
+    let rests = |p: &Probe, since: Instant| p.wait(v, LIMIT, |l| l.events.iter().any(|(t, e)| *t >= since && matches!(e, Said::Loading(false))));
 
     // Another address is asked for and does not answer: the page that is there is still the one told.
-    p.views[v].1.navigate(&format!("{}/slow", site.address));
+    p.views[v].1.go(&format!("{}/slow", site.address));
     let is_asked = site.was_asked("/slow", 1);
     check("states.the-address-is-the-page-that-is-there", is_asked && url(p).as_ref() == Some(&page), (is_asked, url(p)));
     let since = Instant::now();
@@ -123,7 +122,7 @@ pub fn states(p: &mut Probe) {
     check("states.a-reload-after-a-stop-opens-that-page", is_stopped && is_again && asked == (2, 1), (is_stopped, is_again, asked));
 
     // The same without the stop.
-    p.views[v].1.navigate(&format!("{}/slow", site.address));
+    p.views[v].1.go(&format!("{}/slow", site.address));
     site.was_asked("/slow", 2);
     p.views[v].1.reload();
     let end = Instant::now() + LIMIT;
@@ -133,14 +132,14 @@ pub fn states(p: &mut Probe) {
     check("states.a-reload-while-another-loads-opens-the-page-that-is-there", (site.times("/b"), site.times("/slow")) == (3, 2), (site.times("/b"), site.times("/slow")));
     p.views[v].1.stop();
     let since = Instant::now();
-    p.views[v].1.navigate(&page);
+    p.views[v].1.go(&page);
     // The fourth: the third may still be told after this, and what is asked of it would go with it.
     check("states.goes-on", p.title_since(v, since, "/b 4", LIMIT).is_some(), site.times("/b"));
 
     // One that has begun to arrive is the page that is there, also when it is stopped halfway.
     let half = format!("{}/half", site.address);
     let since = Instant::now();
-    p.views[v].1.navigate(&half);
+    p.views[v].1.go(&half);
     let has_begun = p.title_since(v, since, "/half 1", LIMIT).is_some();
     let since = Instant::now();
     p.views[v].1.stop();
@@ -154,16 +153,16 @@ pub fn states(p: &mut Probe) {
 
     // A page that says too much, and the one beside it.
     let since = Instant::now();
-    p.views[v].1.eval("document.title = 'long ' + '\\u00e9'.repeat(4000)");
+    p.views[v].1.script("document.title = 'long ' + '\\u00e9'.repeat(4000)");
     let title = p.title_since(v, since, "long ", LIMIT).map_or(0, |t| t.1.len());
     check("states.a-long-title-is-cut", (1000..=1024).contains(&title), title);
-    p.views[v].1.eval("history.pushState(0, '', '/' + 'x'.repeat(100000)); document.title = 'far'");
+    p.views[v].1.script("history.pushState(0, '', '/' + 'x'.repeat(100000)); document.title = 'far'");
     let is_far = p.title_since(v, since, "far", LIMIT).is_some();
     check("states.a-long-address-is-told-as-whose-it-is", is_far && url(p) == Some(format!("{}/", site.address)), (is_far, url(p).map(|u| u.len())));
-    p.views[v].1.eval("for (let n = 0; n < 20000; n++) document.title = 'n' + n; for (let n = 0; n < 150; n++) history.replaceState(0, '', '/v' + n); document.title = 'done'");
+    p.views[v].1.script("for (let n = 0; n < 20000; n++) document.title = 'n' + n; for (let n = 0; n < 150; n++) history.replaceState(0, '', '/v' + n); document.title = 'done'");
     let is_done = p.title_since(v, since, "done", LIMIT).is_some();
     let since = Instant::now();
-    p.views[other].1.eval("document.title = 'still here'");
+    p.views[other].1.script("document.title = 'still here'");
     let is_here = p.title_since(other, since, "still here", LIMIT).is_some();
     check("states.a-page-that-says-much-takes-no-other-along", is_done && is_here && url(p) == Some(format!("{}/v149", site.address)), (is_done, is_here, url(p)));
 
@@ -172,7 +171,7 @@ pub fn states(p: &mut Probe) {
     let since = Instant::now();
     p.views[other].3.inject_layout(2000.0, 2000.0, 0.9);
     let is_drawn = p.wait(other, LIMIT, |l| l.presents.iter().any(|(t, layer, w, _)| *t > since && *layer == Layer::Main && *w == 2000));
-    p.views[other].1.eval("document.title = 'small'");
+    p.views[other].1.script("document.title = 'small'");
     let is_there = p.title_since(other, since, "small", LIMIT).is_some();
     check("states.a-small-scale-is-drawn", is_drawn && is_there, (is_drawn, is_there));
     // A view that is longer than any picture, where the engine takes a scale (docs/web-view.md, "What is missing").
@@ -185,7 +184,7 @@ pub fn states(p: &mut Probe) {
 
     // Windows that a frame of a page opens: they are the view's next page, for a press and a site only.
     let since = Instant::now();
-    p.views[v].1.navigate(&format!("{}/frames", site.address));
+    p.views[v].1.go(&format!("{}/frames", site.address));
     let is_loaded = p.title_since(v, since, "opened", LIMIT).is_some();
     // The browser drops a press on a page that it has not shown yet: so until it is heard.
     let hears = |p: &Probe, title: &str| {

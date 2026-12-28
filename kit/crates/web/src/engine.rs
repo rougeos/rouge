@@ -520,30 +520,6 @@ struct Client {
     shared: Arc<Shared>,
 }
 
-impl crate::WebView for View {
-    fn navigate(&self, url: &str) {
-        self.go(url);
-    }
-    fn back(&self) {
-        self.command(Do::Back);
-    }
-    fn forward(&self) {
-        self.command(Do::Forward);
-    }
-    fn reload(&self) {
-        View::reload(self);
-    }
-    fn stop(&self) {
-        self.command(Do::Stop);
-    }
-    fn eval(&self, script: &str) -> bool {
-        self.script(script)
-    }
-    fn close(&self) {
-        View::close(self);
-    }
-}
-
 impl SurfaceClient for Client {
     fn resized(&self, size: SurfaceSize) {
         let size = within(size);

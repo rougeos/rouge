@@ -328,8 +328,8 @@ workflow's own token, not the agents' shared budget). Its lists:
   After it, in the same job, **clippy** (T1089): every crate of the workspace with its tests and
   tools, a warning as an error, 22 s more on the dependencies just checked (hosted job
   51460858366). A finding is repaired, or gets an `allow` with its reason beside it. Two things it
-  does not see: `kit-web-cef` and `web-probe`, which would download the web engine and compile a
-  TLS library (330 s), and the code that only macOS compiles.
+  does not see: `kit-web-cef`, which would download the web engine and compile a TLS library
+  (330 s), and the code that only macOS compiles.
   Last, **clippy on the system helper's workspace** (`kit/system`, T1374), the same rule. Its
   dependencies are not shared with the build before it, so it downloads and checks them each time:
   17 s with nothing fetched, 2 s when only our own crates are checked again (hosted job
