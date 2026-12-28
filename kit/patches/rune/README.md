@@ -3552,3 +3552,11 @@ size.
   (`launcher.paste.*`), red without it.
 - **Upstream**: a candidate, not reported.
 - **In the pin** since 2026-12-28: `6dc0e9b9` (in `6dc0e9b9`, tag `pin-2026-12-28e`), on `11461fd3`.
+
+### A field in a popup copies and pastes (T2429, proposed)
+
+- **What**: `proposed/clipboard-in-popups.patch`, against `6dc0e9b9`. Each popup of a `PopupHost` has a clipboard of its own, served with the host's poll: what its runtime asks is flushed after the frames, and what was read is given to it before them.
+- **Why**: a popup's runtime is its own, and nothing took its clipboard requests: in a popover of the desktop (the question for a network's password) Control-V put nothing in, and nothing could be copied there.
+- **Tests**: behaviour `wifi-question` (`*.paste.what-an-app-copied`) and `paste-surfaces` (`paste.*.popover.*`), red without it.
+- **Upstream**: not reported.
+- **Status**: proposed, not in the pin.

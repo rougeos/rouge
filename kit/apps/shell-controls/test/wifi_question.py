@@ -14,6 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import column  # noqa: E402 (it sets the paths to the rest)
 from column import BAR_HEIGHT, SCREEN_WIDTH, WIDTH, Column, ask, ask_ok, check, failures, find_words, wait_for  # noqa: E402
+from launcher import A, BACKSPACE, C, CTRL, LOGO, RIGHT, TAB, V  # noqa: E402
 
 
 class Traced(column.Desktop):
@@ -31,8 +32,11 @@ LETTER = 30
 
 
 def run(place):
-    """`place`: "bar" or "column"."""
-    c = Column(services=False)
+    """`place`: "bar" or "column". The bar's runs with Control, the column's on our desktop with the
+    logo key."""
+    desktop, held = ("GNOME", CTRL) if place == "bar" else ("Rouge", LOGO)
+    c = Column(services=False, compositor_env={"XDG_CURRENT_DESKTOP": desktop})
+    c.d.ours["XDG_CURRENT_DESKTOP"] = desktop
     anchor = "menu-bar-wifi" if place == "bar" else "control-center-wifi"
     at = f"wifi-question.{place}"
     # The bar's surface is at the screen's corner; the column's at its end, under the bar.
@@ -77,6 +81,49 @@ def run(place):
         click(switch())
         return "shown" if wait_for(is_on, 3) else "the press did not turn it on"
 
+    def copied_in_the_window():
+        """"from", typed in the window and copied there."""
+        c.d.key(TAB)
+        time.sleep(0.3)
+        c.d.type("from")
+        time.sleep(0.3)
+        c.d.hold(held, A)
+        c.d.hold(held, C)
+        # The app pastes it itself: it has copied, which it must before the keyboard leaves it.
+        c.d.key(RIGHT)
+        c.d.hold(held, V)
+        time.sleep(0.5)
+
+    def field():
+        def walk(node):
+            if node.get("role") == "textbox":
+                return node
+            return next((found for child in node.get("children") or [] if (found := walk(child))), None)
+        return walk(c.d.node(f"{anchor}-password"))
+
+    def says_typed(is_typed):
+        """Whether the question's title comes to say that its field holds something, or nothing: the
+        tree says no password's text."""
+        name = "Typed" if is_typed else "Studio"
+        return bool(wait_for(lambda: find_words(c.d.tree(), f"Password for “{name}”"), 4, 0.1))
+
+    def empties():
+        c.d.hold(held, A)
+        c.d.key(BACKSPACE)
+        return says_typed(False)
+
+    def pastes():
+        # The press on the switch took the keyboard off the field.
+        click(field())
+        if not wait_for(lambda: "focused" in (field().get("states") or []), 3):
+            raise RuntimeError("the field did not take the keyboard")
+        time.sleep(0.3)
+        c.d.key(LETTER)
+        emptied = says_typed(True) and empties()
+        c.d.hold(held, V)
+        got = emptied and says_typed(True)
+        check(f"{at}.paste.what-an-app-copied", got, {"emptied": emptied, "question": c.d.node(f"{anchor}-password")})
+
     def seen():
         """What a failure is read from."""
         def walk(node, out):
@@ -97,6 +144,8 @@ def run(place):
     try:
         ready = bool(wait_for(lambda: c.d.node("menu-bar-clock"), 30)) and c.maximized()
         window = c.windows()[0]["id"] if ready else None
+        if ready:
+            copied_in_the_window()
         if ready and place == "column":
             c.press_clock()
             ready = c.is_in()
@@ -104,6 +153,7 @@ def run(place):
         check(f"{at}.control-shown", opened == "shown", opened if opened == "shown" else (opened, seen() if ready else {}))
         if opened != "shown":
             return
+        pastes()
         # A press on the window, well away from the question: what takes the keyboard from a popover.
         ask_ok(c.d.ctl, {"cmd": "test_click", "x": 200, "y": 500})
         closed = bool(wait_for(lambda: c.d.node(f"{anchor}-password") is None, 3))
