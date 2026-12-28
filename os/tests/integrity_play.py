@@ -58,15 +58,18 @@ def t_greeter():
     """G20 (task T1306): the TEST image's sign-in screen and the base's half of
     it, in a VM with a virtio display that asks for it: the greeter is what the
     start shows, it comes back, a session's end and a sign-out bring it back, and its
-    helper signs in and undoes what does not come to a frame. The image's
-    compositor has no sign-in words yet, so os/tests/greeter-guest.py plays it
-    for the helper's checks, and a person's session with it, `shown N` included. Then a VM with only the firmware's framebuffer."""
+    helper signs in and undoes what does not come to a frame: for that os/tests/greeter-guest.py plays the
+    compositor, and a person's session with it, `shown N` included. Then two people sign in with the machine's
+    keyboard, with nothing played (T2326). Then a VM with only the firmware's framebuffer."""
     title = "The sign-in screen: what the start shows, how it comes back, and its helper (TEST image)"
     crit = ("Where the credential rouge.test.greeter asks for it, the sign-in screen is on terminal 1, "
             "in a greeter's session of a user with no capability, with no text login; it comes back after six kills "
             "in a row within 12 s each; a session that ends, one killed past its limit and a sign-out each leave it in front; "
             "a sign-out waits 2 s more at most with the screen's unit hanging; its helper answers its compositor "
-            "alone, signs in up to a shown frame, and leaves no folder, session or permission where it fails.")
+            "alone, signs in up to a shown frame, and leaves no folder, session or permission where it fails. "
+            "With the keyboard, the image's own sign-in screen, service and session: the chosen person's name stands "
+            "over the field; a wrong password is told; the right one brings that person's desktop, in a session that starts "
+            "locked and is opened by the sign-in; Right chooses the next person, who signs in too.")
     qsock = os.path.join(tempfile.mkdtemp(prefix="g20-"), "qmp.sock")
     guest = os.path.join(os.path.dirname(os.path.abspath(__file__)), "greeter-guest.py")
     qmp = ["-qmp", f"unix:{qsock},server=on,wait=off"]
@@ -123,6 +126,47 @@ def t_greeter():
         ev.append("--- the word `shown N` of the helper's checks is played: the session there is a stand-in "
                   "(greeter-guest.py), no compositor runs it")
         checks["the screen shows it at the end"] = cover("G20-end", 10)
+
+        # Sign-ins with the machine's keyboard (T2326).
+        def typed(text):
+            for ch in text:
+                press_key(qsock, "minus" if ch == "-" else ch)
+
+        def seen(name, what, limit=10):
+            """Whether `what(the cover's parts, pixel(x, y), the height)` holds of the screen within `limit` seconds."""
+            end = time.time() + limit
+            while True:
+                w, h, px = screendump(qsock, name)
+                parts = cover_parts([(i % w, i // w) for i in range(w * h) if px[3 * i + 1] > 0x80], w, h)
+                if what(parts, lambda x, y: tuple(px[(y * w + x) * 3:(y * w + x) * 3 + 3]), h):
+                    return True
+                if time.time() > end:
+                    ev.append(f"--- {name}: lit pixels {parts}")
+                    return False
+                time.sleep(1)
+
+        def is_desktop(parts, pixel, h):
+            # The wallpaper at the left edge; the cover is under 20 in each channel.
+            return min(pixel(4, h * 6 // 10)) > 40
+
+        phase(v, "people")
+        checks["keyboard: the chosen person's name stands on the screen"] = seen(
+            "G20-name", lambda parts, _, h: parts["name"] > 100 and parts["middle"] > 100 and not parts["rest"])
+        typed("wrong-one-12")
+        checks["keyboard: what is typed stands in the field as dots"] = seen(
+            "G20-typed", lambda parts, _, h: parts["field"] > 100 and not parts["rest"])
+        press_key(qsock, "ret")
+        phase(v, "wrong")
+        typed("g20-trial-12345")
+        press_key(qsock, "ret")
+        phase(v, "first")
+        checks["keyboard: the first person's desktop is on the screen"] = seen("G20-first", is_desktop, 30)
+        phase(v, "left")
+        checks["keyboard: the sign-in screen is on the screen again"] = cover("G20-left", 10)
+        press_key(qsock, "right")
+        typed("g20-trial-12345")
+        press_key(qsock, "ret")
+        phase(v, "second")
         v.poweroff()
 
         # A computer whose card has no driver: the firmware's framebuffer.
