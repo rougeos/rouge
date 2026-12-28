@@ -176,6 +176,9 @@ GROUPS = {
         # (T2057), beside G24's sound servers; about 5 s.
         # And G36: only the desktop reaches an app's menu (T2367).
         "G3",
+        # A desktop that hangs is ended by its unit's watch and starts again, locked
+        # (T2442): one start, about three minutes, most of them waiting for the watch.
+        "G42",
         # Anvil in a user's session, by option.
         "G6",
     ],
