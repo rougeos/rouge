@@ -7,6 +7,8 @@ import { PassThrough } from "node:stream";
 import { after, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { serviceFiles } from "../../../kit/packages/cli/node/service-files.mjs";
+import { readDeclaration } from "../../../kit/packages/cli/node/declaration.mjs";
 import { startFakeService } from "@rouge-kit/system/testing";
 import { build } from "esbuild";
 import { act, createElement } from "react";
@@ -25,6 +27,7 @@ await build({
       export { openWindowState, useSettingsWindow } from "./useSettingsWindow.ts";
       export { LiveDb } from "@rouge-kit/live-query";
       export { sound } from "@rouge-kit/system";
+      export { runLaunch } from "../../../kit/packages/react/src/launch.ts";
       export { render } from "@rouge-kit/react";`,
     resolveDir: join(app, "src"),
   },
@@ -45,7 +48,7 @@ globalThis.__kitHost = {
   dropBytes() {},
 };
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-const { LiveDb, useBatteryStatus, useSleepTimes, useSoundOutput, openWindowState, useSettingsWindow, sound, render } =
+const { LiveDb, useBatteryStatus, useSleepTimes, useSoundOutput, openWindowState, useSettingsWindow, sound, render, runLaunch } =
   await import(pathToFileURL(bundle).href);
 
 let page;
@@ -284,4 +287,26 @@ test("the window restores only a selected page and size, and works without a sta
   opened.mock.restore();
   t.mock.property(process, "env", { ...process.env, ROUGE_RESERVED_DIR: "", XDG_DATA_HOME: "" });
   assert.equal(await openWindowState(), undefined);
+});
+
+test("a link to a page opens it, in a Settings that starts and in one that runs", async t => {
+  // The launch that started the app waits for the window's handler.
+  runLaunch({ kind: "link", uri: "rouge-settings:sound" });
+  await mount(t, () => useSettingsWindow(undefined));
+  assert.equal(page.area, "sound");
+  await act(async () => { runLaunch({ kind: "link", uri: "rouge-settings:battery" }); });
+  assert.equal(page.area, "battery");
+  // A page that is not one of the window's, and words that are no link of ours: nothing moves.
+  for (const uri of ["rouge-settings:apps.defaults", "rouge-settings:accounts", "https:sound"]) {
+    await act(async () => { runLaunch({ kind: "link", uri }); });
+    assert.equal(page.area, "battery", uri);
+  }
+  await act(async () => { runLaunch({ kind: "link", uri: "rouge-settings:sound" }); });
+  assert.equal(page.area, "sound");
+});
+
+test("the app's desktop entry takes the links to its pages", () => {
+  const entry = serviceFiles(readDeclaration(app), { installed: "/usr/lib/rouge/apps/settings" })["applications/com.rougeos.Settings.desktop"];
+  assert.match(entry, /^MimeType=x-scheme-handler\/rouge-settings;$/m);
+  assert.match(entry, /^X-Rouge-OnBus=true$/m);
 });

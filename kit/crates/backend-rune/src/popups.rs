@@ -130,7 +130,6 @@ struct Shown {
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     lingers: f32,
     /// The compositor was told that it has done its work (`popup_exit::finish`).
-    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     is_finished: bool,
 }
 
@@ -1277,6 +1276,29 @@ pub(crate) fn after_build(h: &Host, cx: &Cx<Host>, root_el: El) -> El {
     above.into_iter().fold(root_el, |root, e| root.portal(ABOVE, e)).child(layer)
 }
 
+/// In the behaviour checks' build only: with KIT_TEST_LATE_LEAVE, that the keyboard left a popup is heard
+/// once another overlay is in the tree, as it is now and then without it.
+#[cfg(feature = "test-hooks")]
+fn late_leave(h: &Host, at: Slot, s: &State, notes: Vec<PopupNotification>) -> Vec<PopupNotification> {
+    thread_local!(static LATE: RefCell<Vec<(Slot, PopupNotification)>> = const { RefCell::new(Vec::new()) });
+    if std::env::var_os("KIT_TEST_LATE_LEAVE").is_none() {
+        return notes;
+    }
+    let left = |n: &PopupNotification| match n {
+        PopupNotification::KeyboardFocusChanged { id, focused: false } => Some(*id),
+        _ => None,
+    };
+    let is_due = |popup: PopupId| crate::overlay::closed_outside(h).iter().any(|(id, _)| s.shown.get(id).is_none_or(|sh| sh.popup != popup));
+    let (leaves, mut now): (Vec<_>, Vec<_>) = notes.into_iter().partition(|n| left(n).is_some());
+    LATE.with_borrow_mut(|late| {
+        late.extend(leaves.into_iter().map(|n| (at, n)));
+        let (due, rest): (Vec<_>, Vec<_>) = std::mem::take(late).into_iter().partition(|(slot, n)| *slot == at && left(n).is_some_and(|p| is_due(p)));
+        *late = rest;
+        now.extend(due.into_iter().map(|(_, n)| n));
+    });
+    now
+}
+
 /// Each poll of the window: its popups stepped, with the window's state lent to their
 /// handlers. A popup closed by the display server (a press outside, the window losing focus)
 /// asks its overlay to close, as a modal overlay's outside press does: the overlay never closes
@@ -1302,7 +1324,15 @@ pub(crate) fn poll(h: &mut Host, tx: &mut Tx) -> bool {
     let _ = host.schedule_retry_wake(tx);
     let mut changed = false;
     let mut reheld = Vec::new();
-    let keyboard_left = notes.iter().any(|n| matches!(n, PopupNotification::KeyboardFocusChanged { focused: false, .. }));
+    #[cfg(feature = "test-hooks")]
+    let notes = late_leave(h, popups.at, &popups.state.borrow(), notes);
+    // Not by a popup that has done its work, or is gone: it gave the keyboard back itself, and what was
+    // chosen in it may have opened another overlay by now, which `window_left` would close (T2389).
+    let keyboard_left = {
+        let s = popups.state.borrow();
+        let is_in_use = |popup: PopupId| s.shown.values().any(|sh| sh.popup == popup && !sh.is_finished);
+        notes.iter().any(|n| matches!(n, PopupNotification::KeyboardFocusChanged { id, focused: false } if is_in_use(*id)))
+    };
     let left = {
         let s = &mut *popups.state.borrow_mut();
         s.host = Some(host);

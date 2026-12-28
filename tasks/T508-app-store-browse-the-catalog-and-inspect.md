@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-28T12:40Z
-blocked: Waiting for Kit T2377 to connect Text and Art from OS T516, then the signed Software package in T2069. Check the real catalog on both Linux targets before landing.
+updated: 2026-12-28T16:00Z
+blocked: Software is on main with Kit 63. Waiting for Linux x86_64 results and the signed package in T2397, including T515 and T516. Verify the installed grant and catalog through T2069.
 parent: T118
 preview: canvas kit/t508-software-design: Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Featured app; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
 ---
@@ -377,3 +377,57 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
   - All 232 app tests and nine native checks passed. TypeScript, structure, localization, declaration and lock checks passed. The 472 KiB bundle built without warnings. Rendered 15 preview entries and three integrated views in light and dark. The latter used generated service replies.
   - Keep the grouped Kit run for the actual binding. No CI run, installation or activation yet.
 - 2026-12-28T12:40Z blocked: Waiting for Kit T2377 to connect Text and Art from OS T516, then the signed Software package in T2069. Check the real catalog on both Linux targets before landing.
+- 2026-12-28T12:51Z OS described the limits on base/store-reads at 66b3043c3. Software shares one Watch per process, but useStoreActions and useStoreUpdates can issue separate fresh Watch requests at the same time after missing receipts. A third Watch can get Busy and leave an action waiting.
+  - Share or serialize fresh reads when connecting T2377. Keep a pending action safe through Busy and check that it can recover. Test List under the eight-call limit too. Use the actual decoded picture dimensions. Art size is the catalog declaration.
+- 2026-12-28T13:01Z Kit started T2377 from the OS interface at 66b3043c3. Kit will deliver Busy to Software on List and Watch, check Text length and pass through the declared Art size. OS is still checking the service implementation.
+- 2026-12-28T13:09Z unblocked: Kit supplied its catalog client at a620c3b2e in #15732. Connect Text and Art on the local integration branch and check recovery when two fresh Watch requests overlap. Keep the live installation check for the new base.
+- 2026-12-28T13:10Z started: Connect the catalog reader and icon loader to Kit T2377. Check the supplied replies locally before testing the packaged app.
+- 2026-12-28T13:10Z started: Check how Software recovers the job receipts for simultaneous installs and updates when Watch or List returns Busy.
+- 2026-12-28T13:11Z The service allows eight calls in all, including two Watches. Software already uses one Watch for live jobs.
+  - Serialize the remaining checks so that each samples after its own lost reply. Keep room for Text and Art when several pages ask for List.
+- 2026-12-28T13:12Z The service uses the icon size declared by the catalog. Kit’s picture reader can decode its PNG from a private file and return the actual dimensions.
+  - The sandbox can read Art even when Look is refused. Keep that page tied to the selected source and show no install action.
+- 2026-12-28T13:14Z Reproduced the collision with the new tests before changing the controllers. Losing both receipts opened three Watches at once. Ten inventory readers started ten Lists.
+- 2026-12-28T13:16Z Software now calls the Kit readers with both catalog marks. Text and PNG bytes go to private, unlinked files only after a complete reply.
+  - Helpers receive read-only handles. A changed catalog requests a new local inventory, with a limit on retries for the same edition.
+- 2026-12-28T13:16Z Software now keeps one shared Watch and one fresh receipt check at a time. It starts at most two Lists across windows and skips closed pages.
+  - All 183 access and job tests passed on Node 26 with generated replies. The four new cases cover Busy on Watch and List, Reload without repeating a write, cancellation, a late answer and ten inventory readers.
+  - This did not exercise the live service or a packaged app.
+- 2026-12-28T13:17Z The combined app type check, bundle and workspace dependency check passed with the Kit T2377 client applied locally. The supported parser and picture decoder use their existing packages.
+- 2026-12-28T13:18Z Scoped Store checks passed for the Kit socket, parser, index and market.
+  - Tested read-only input, changed and incomplete transfers, cancellation, declared sizes, decoder-owned dimensions and two active Art reads across views.
+  - The selected page keeps its own catalog icon when Look is denied. A disputed edition requests just one new List.
+- 2026-12-28T13:19Z All 241 Software tests passed together against the Kit client and generated service replies. The app bundle is 476 KiB. TypeScript, structure and the workspace lock check passed.
+  - No signed Linux package or live catalog has been tested.
+- 2026-12-28T13:19Z All 24 local replay checks passed with the supplied OS exchanges and the matching Kit copy.
+  - Eight Text exchanges reached Software. The stripped reader returned Maps and Viewer with their declared names and sizes on the completed catalog.
+  - Two single-picture exchanges reached Software unchanged. The six multi-picture replies ran through Kit in full, with eight individual requests replayed through Software.
+  - The decoder stand-in verified each PNG byte and the read-only file. Four more existing icon lifecycle checks passed. Linux decoding and installed-only artwork remain unverified.
+- 2026-12-28T13:20Z Added a no-call check for Art when the source is disabled, replaced or mismatched. The catalog, market and index suites passed all 44 tests on the updated branch. The scoped whitespace check is clean.
+- 2026-12-28T13:21Z Reviewed and signed aed86f0f7 locally on kit/t508-integration. All 242 tests passed together after the last source check. All 24 OS replay checks passed, including the compiled catalog reader.
+  - Kit a620c3b2e remains outside the commit. A stand-in checked image bytes. Native Linux decoding, artwork for installed-only entries and real service checks remain open. No push.
+- 2026-12-28T13:21Z blocked: Waiting for Kit T2377 and OS T516 on main. Verify the live catalog and native picture decoding in the signed package on both Linux architectures with T2069.
+- 2026-12-28T14:14Z unblocked
+- 2026-12-28T14:14Z Kit 60 now contains the catalog client T2377 on main. Removed only the matching temporary copy. Integrating 720176b4a and checking the actual client before handing off the Software package.
+- 2026-12-28T14:17Z Kit 60 at 720176b4a passed the 262 tests with the real client and produced both sample pictures. On the next Kit base a6cf006bb the same app passed 262 tests, lock, types, structure, localization and a 531 KiB build. A matching prebuilt Mac module was unavailable for that second base.
+  - Signed and pushed 709d55482 on kit/t508-station for the joint run. Kit moved Software into 63 to leave room for Settings. No stand-alone workflow. OS T2397 has the folder, entry, dependencies, window size and system calls.
+  - Kit’s service-files currently refuses an image app with its own helper. Asked Kit and OS to resolve that packaging dependency before T2069.
+- 2026-12-28T14:21Z Linux arm64 job 52313619376 ran the actual Software bundle without the apps service. I checked the window trees and pictures at 1024 × 724 and 640 × 360. Both show Software Unavailable and Try Again. First frames took 117 and 98 ms.
+  - OS confirmed the first build must use a sandboxed package with a helper. T515 and T516 precede T2397. Checking the package and restricting this version to the five read calls.
+- 2026-12-28T14:26Z Correction from OS after checking T516. Software may use only List, Watch, Text and Art. Access and Look are separate decisions. Omit both permission reports for now, along with management actions. Keep local catalog browsing and the list of installed apps and updates.
+  - T2400 will declare the socket request before Kit checks the package. The OS grant is separate.
+- 2026-12-28T14:32Z Signed and pushed 4bfac35df on kit/t508-station for Kit 63. The package browses local data only. A test follows an app through source selection, reload, Library and Updates, including a background update. It detected no permission or management requests. The separate management tests also cover a supplier disappearing while a different copy is installed.
+  - All 263 tests passed, along with types, component structure, localization, the workspace lock and a 531 KiB build. The package recipe is in apps/app-store/README.md. T2069 checked the first package with its reader on arm64. The socket declaration needs T2400.
+- 2026-12-28T14:35Z Kit has accepted 4bfac35df and T2400 for build 63. Checking Software’s one declaration on the packaging change with the Linux reader before sending it as a separate commit.
+- 2026-12-28T14:36Z Signed and pushed 88b55d0eb separately on 4bfac35df for Kit 63. The kit.usesAppsService declaration asks for the one read-only socket. I checked the real and trial IDs with Kit’s matching T2400 change and the packaged Linux arm64 reader. Both checks passed.
+- 2026-12-28T14:36Z blocked: Kit has all three commits for 63 with T2400. Waiting on both Linux architectures and the signed package in T2397, which needs T515 and T516. The image must separately grant the service. T2069 checks live use.
+- 2026-12-28T14:42Z Kit T2404 is needed for the launcher and dock to find Software in the image’s Flatpak installation. Check that the installed window has its own name and icon. OS will first try a sample app in T515, then compare the signed Software package permissions with the expected list in T2397.
+  - The rights requested at 88b55d0eb are unchanged. Tell OS before changing them.
+- 2026-12-28T14:53Z The Software files in Kit 63 at d75d32615 match 88b55d0eb. The Kit client landed with build 60. The OS service on main and the current image 18 and 19 branches still offers only List and Watch. Text and Art are present on base/store-reads. Check the service actually installed before testing the catalog.
+  - T516 reports passing unit tests and a pending F31 image check. No confirmed image for live catalog text and icons yet.
+- 2026-12-28T15:36Z Checked the full Kit 63 candidate c096ddacb in run 52327365390. Software matches the reviewed 88b55d0eb and the catalog client matches T2377 at a620c3b2e. The build has started. Both Linux results are pending.
+  - Text and Art accept data only after done. A changed or removed source invalidates the read. Busy, interrupted, unsent and other failed replies do not import partial data or decode a partial picture.
+- 2026-12-28T16:00Z Kit coordinator: on main with the 63rd build (0076a2596). Whole runs of kit and of the compositor green on arm64 but for one known line of a check (T2396); x86_64 runs on main now.
+- 2026-12-28T16:00Z Kit 63 landed on main at 0076a2596. Verified the entire Software tree after 6d156e79f and cc9054d38 is identical to 88b55d0eb. The signed package and service on the installed machine are separate checks.
+  - Kit reported success on arm64 except for a launcher test tracked in T2396. Linux x86_64 and the installed trial are still outstanding.
+- 2026-12-28T16:00Z blocked: Software is on main with Kit 63. Waiting for Linux x86_64 results and the signed package in T2397, including T515 and T516. Verify the installed grant and catalog through T2069.
