@@ -147,8 +147,13 @@ An app is offered text input **only if the person has added a method of fcitx5's
 - **A password in a GTK 4 app** goes the same way, letters and accents. GTK 4 makes no accents there either [M], so a password with one could not be typed. No method is ever asked about it.
 - **In every app while a method is on,** the compositor makes them too: a letter that is sent as text never meets the dead key before it.
 - A dead key that waits for its letter is not shown. Some apps show it themselves today.
+- **A letter that the system has no sequence for** (an acute on a t) keeps its accent as a character of its own, which is what GTK 4 writes by itself [M]. Several dead keys go on one letter, four at most: a fifth drops the oldest. A digit or a sign comes alone.
+  - While a method is on this holds in every app, so Qt 6 and our own field write the accent then, and with it off drop it as they do today.
+- **Escape in a sequence** ends it and goes no further, as in GTK 3, GTK 4, Chromium and our own field today [M].
 - **A sequence that has begun is the keyboard's, not the method's.** It goes on when the method is late, ends or is switched. A shortcut, a click, another window and the lock end it.
 - **Only an app whose windows are GTK 4's** is treated so, and not a browser or a Qt app that has GTK 4 open for its dialogs.
+  - Known, and not solved: Electron has nothing of Chromium's open yet as it connects. The newest one tried (46.0.0-beta.8) has GTK 3 [M]. One that came with GTK 4 would be taken for a GTK 4 app.
+- **For the pinyin piece:** on the layout "US, international" the apostrophe is a dead key, so xi'an typed there gives á and not the apostrophe that pinyin wants.
 - **On a system without such sequences** nobody is offered text input: any app would lose an accent among letters that come as text.
 - The sequences are the system's, as at the lock. The person's own file of them (`~/.XCompose`) does not count here, though it does in most apps today.
 

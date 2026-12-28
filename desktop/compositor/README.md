@@ -2046,7 +2046,10 @@ What a client can and cannot do today:
     after three late ones in a row, and after one that can't be used. After three ends in a minute it stays off.
   - Dead keys and Compose are put together here in such a field (`src/accents.rs`), from the sequences that the
     lock uses. A dead key that waits for its letter is not shown. What becomes of the method does not touch a
-    sequence that has begun; a shortcut, a click, another window and the lock end it.
+    sequence that has begun; a shortcut, a click, another window and the lock end it. So does Escape, which the
+    app does not get then.
+  - A letter that the system has no sequence for keeps the accents of the dead keys before it, as characters of
+    their own (four at most). Any other character comes alone.
   - An app of GTK 4 leaves that to the desktop once it is offered text input. So its keys go this way at any
     time, with no method on too, and in a password's field, where no method is asked. It is told nothing when a
     method is turned on or off. A browser that has GTK 4 for its dialogs is no such app.

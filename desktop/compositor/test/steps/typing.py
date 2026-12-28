@@ -9,7 +9,7 @@ import time
 SECONDS = (16, 16)  # pixman and gles on a hosted runner, as the check prints them
 
 A, B, C, D, ONE, SPACE, RETURN, BACKSPACE, CTRL, SHIFT = 30, 48, 46, 32, 2, 57, 28, 14, 29, 42
-E, O, ACUTE, COMPOSE = 18, 24, 40, 127  # the last two by the layout below
+E, O, T, ESCAPE, ACUTE, GRAVE, COMPOSE = 18, 24, 20, 1, 40, 41, 127  # the last three by the layout below
 NORMAL, PASSWORD = 0, 8
 
 
@@ -404,6 +404,36 @@ def step(hc, renderer, target, work):
         key(ACUTE, "release")
         r = types(E)
         say(r == ["\u00b4", "[E]"], f"so is one that is held and ends a sequence: {r}")
+        types(SPACE)
+        r = types(ACUTE, T, B)
+        say(r == ["t\u0301", "[B]"], f"a letter that no sequence has keeps the accent, as a character of its own: {ascii(r)}")
+        types(SPACE)
+        r = types(ACUTE, GRAVE, E, B)
+        say(r == ["\u00e8\u0301", "[B]"], f"a dead key after a dead key goes on with it, and is no key of the app's: {ascii(r)}")
+        types(SPACE)
+        r = types(ACUTE, GRAVE, ACUTE, GRAVE, ACUTE, GRAVE, T)
+        say(r == ["t\u0300\u0301\u0300\u0301"], f"of six the last four count: {ascii(r)}")
+        r = types(ACUTE, ONE, B)
+        say(r == ["1", "[B]"], f"a character that is no letter comes alone: {ascii(r)}")
+        types(SPACE)
+        r = types(ACUTE, ESCAPE)
+        r += types(ESCAPE, E)
+        say(r == ["+1", "-1", "[E]"], f"Escape ends a sequence and is no key of the app's, nor is its release; the next one is: {r}")
+        types(SPACE, ACUTE, GRAVE)
+        a("d open two 200 100 aa5533")
+        a("t 0 enable commit")
+        r = types(E, ACUTE, E)
+        a("d close two")
+        hc.wait_for(lambda: a("kfocus") == "kfocus main", 5)
+        a("t 0 enable commit")
+        heard()
+        types(ACUTE, GRAVE)
+        ask("lock")
+        ask("unlock")
+        hc.wait_for(lambda: a("kfocus") == "kfocus main", 5)
+        a("t 0 enable commit")
+        r += types(E, ACUTE, E)
+        say(r == ["gone", "here", "[E]", "E", "\u00e9"] * 2, f"another window and the lock end one of two dead keys, and nothing of it is left: {ascii(r)}")
         starts = begins("is_silent")
         key(A)
         hc.wait_for(lambda: method()["is_late"], 5, 0.01)
@@ -438,6 +468,8 @@ def step(hc, renderer, target, work):
         heard(g)
         r = types(E, ACUTE, E, RETURN, app=g)
         say(r == ["e", "\u00e9", "+28", "-28"], f"a GTK 4 app has its accents from here with no method on, and its letters as text: {r}")
+        r = types(ACUTE, T, ACUTE, GRAVE, E, ACUTE, ESCAPE, E, app=g)
+        say(r == ["t\u0301", "\u00e8\u0301", "e"], f"and those that no sequence has, as it writes them itself: {ascii(r)}")
         key(ACUTE)
         method(on=True)
         r = types(E, E, app=g)
