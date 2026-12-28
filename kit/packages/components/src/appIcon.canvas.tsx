@@ -233,7 +233,7 @@ const MakersColumn: FC<AppearanceColumnProps> = props => {
           </Line>
         </Column>
       ))}
-      <Label>A full square: as it is (A), and in our tile (B, what is drawn)</Label>
+      <Label>A full square: as its maker drew it, and as it is drawn</Label>
       <Line>
         <Plain source={{ pixels: square }} isDecorative style={{ w: 96, h: 96 }} />
         <AppIcon icon={made("square")} size={96} label="square" />
