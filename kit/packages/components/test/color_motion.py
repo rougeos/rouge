@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """A color and a size on the same spring are as far on their way as each other (T2346), read from
-test/app/colorMotion.tsx while its spring runs: the box's width says how far the spring is; the fills
-and the letters' ink say how far each color is, as the screen mixes it.
+test/app/colorMotion.tsx while its spring runs: the box's width says how far the spring is, and each fill and each
+letter's ink how far its color is: of black to white in lightness (colors are mixed in Oklab), of a
+change of alpha in the pixel itself. Each is where the box is, between the box's place read before
+the color and after it, give or take SLACK.
   python3 color_motion.py"""
 import os, sys, time
 
@@ -16,6 +18,13 @@ import caret as C  # noqa: E402
 SHOTS = os.path.join(KIT, "tests", "results", "color-motion")
 FILLS = ("cm-fill", "cm-fill-ink")
 INKS = ("cm-ink", "cm-ink-token")
+SLACK = 0.06
+
+
+def lightness(v):
+    """Oklab's lightness of a gray of 0 to 255."""
+    v /= 255
+    return (v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4) ** (1 / 3)
 
 
 def rgba(fill):
@@ -24,7 +33,7 @@ def rgba(fill):
 
 def read(a):
     """The spring's width, the fills, and each ink's pixel furthest from the ground."""
-    ids = ("cm-size",) + FILLS
+    ids = ("cm-size",) + FILLS  # one dump: the same frame
     before = a.inspect.call("drawn", ids=list(ids))
     ink = {}
     for id in INKS:
@@ -60,17 +69,19 @@ def main():
             a.inspect.idle(20)
             time.sleep(0.5)
             end = read(a)
+            seen = {id: [] for id in FILLS + INKS}
             for t, (width, fill, ink) in samples:
-                p = [(w - start[0][0]) / (end[0][0] - start[0][0]) for w in width]
-                told = {"t": t, "size": [round(x, 3) for x in p]}
-                for id in FILLS:
-                    told[id] = [fill[id][i] for i in (0, 1)]
-                for id in INKS:
-                    s, e = start[2][id], end[2][id]
-                    k = max(range(3), key=lambda i: abs(e[i] - s[i]))
-                    told[id] = [round((ink[id][k] - s[k]) / (e[k] - s[k]), 3) if e[k] != s[k] else None, ink[id]]
-                print("SAMPLE", look, told, flush=True)
-            print("ENDS", look, {"start": (start[1], start[2]), "end": (end[1], end[2])}, flush=True)
+                low, high = sorted((w - start[0][0]) / (end[0][0] - start[0][0]) for w in width)
+                if not 0.08 < low < 0.92:
+                    continue
+                for id, at in (("cm-fill", lightness(fill["cm-fill"][1][0])),
+                               ("cm-fill-ink", (fill["cm-fill-ink"][1][3] - 128) / (224 - 128)),
+                               ("cm-ink", lightness(ink["cm-ink"][0])),
+                               ("cm-ink-token", (ink["cm-ink-token"][0] - start[2]["cm-ink-token"][0]) / (end[2]["cm-ink-token"][0] - start[2]["cm-ink-token"][0]))):
+                    seen[id].append((t, round(low, 3), round(at, 3), round(high, 3)))
+            for id, read_at in seen.items():
+                off = [r for r in read_at if not r[1] - SLACK <= r[2] <= r[3] + SLACK]
+                check(f"color-motion.{look}.{id[3:]}", len(read_at) >= 3 and not off, {"(t, box, color, box)": off[:4] or read_at[:4], "read": len(read_at)})
             a.action("cm-go")
             a.inspect.idle(20)
     finally:
