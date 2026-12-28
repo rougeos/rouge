@@ -922,6 +922,9 @@ impl Comp {
         if was_shut != self.lock.is_shut() {
             self.unused_lock_moved();
         }
+        if was_shut != self.lock.is_shut() || event == Event::Away {
+            self.keep_awake_look();
+        }
         if was != is || self.lock.moves() {
             self.schedule_redraw();
         }

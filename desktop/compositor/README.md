@@ -1788,8 +1788,9 @@ shares no build with the renderer.
   - `info` on the control socket tells of it (`alive`): the signs, and how many of them the timer woke the loop for.
 - **Keeping the screen on** (T868, D241, `src/awake.rs`):
   - Any app may ask for it, with a surface (`zwp_idle_inhibit_manager_v1`). It holds only while the last
-    frame showed that surface and the session has the screen. Hidden, covered whole, or gone, it
-    holds nothing. One point of it left to see is seen.
+    frame showed that surface and the desktop is in sight: not behind the lock or another session, nor
+    with the screens dark or all gone. Hidden, minimized, covered whole, or gone, it holds nothing. One
+    point of it left to see is seen.
   - It holds only while the person can be told of it and stop it: while a piece with `awake = yes` runs,
     is heard, and has read what it was sent. So nothing holds between two of its starts, nor before it
     has read its first state, nor once it has left its feed unread for 5 s, until it has read all of
@@ -1809,8 +1810,8 @@ shares no build with the renderer.
     `{"awake":"hold","seconds":3600}`, and 0 to end it. An hour is the most that is taken. The compositor
     keeps the end, on the clock that counts sleep, so that it comes though the piece has gone; the state
     line says it while it runs, `"awakeUntil":1767040860000` (milliseconds since 1970). It names no app
-    and needs no piece that shows it. Behind the lock, and while the session does not have the screen, it
-    holds nothing, and afterwards what is left of it holds again. A closed lid and Sleep win. It ends with
+    and needs no piece that shows it. While the desktop is out of sight, as above, it holds nothing, and
+    afterwards what is left of it holds again. A closed lid and Sleep win. It ends with
     the session.
   - A stop is for the app, not for a window: it holds for all of its windows and connections, until the
     person allows the app again or the last connection of the app to the desktop has gone. Nothing else
