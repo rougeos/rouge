@@ -64,7 +64,7 @@ export const german: PermissionStrings = {
   confirmed: "Herausgeber bestätigt",
   warning: "Der Herausgeber dieser App ist nicht bestätigt.",
   words: {
-    files: "Dateien in Ihren Ordnern ansehen und ändern",
+    files: "Ordnerinhalte ansehen und ändern",
     camera: "Mit der Kamera Videos aufnehmen",
     microphone: "Mit dem Mikrofon Ton aufnehmen",
     location: "Wissen, wo Sie sind",
