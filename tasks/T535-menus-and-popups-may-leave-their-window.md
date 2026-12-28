@@ -5,8 +5,8 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-27T21:49Z
-blocked: One frame at 60 Hz with a menu's blur on a real graphics card (T2213's pack), then the owner's look. T1543 and T1550 come before it is on by default.
+updated: 2026-12-28T03:50Z
+blocked: The owner's look. T1543 and T1550 come before it is on by default.
 ---
 
 ## Goal
@@ -638,3 +638,5 @@ It meets blur behind windows (T530): outside its window a menu's material has on
 - 2026-12-25T11:55Z Found by T1550 on 2026-12-25: with the switch on, a menu does not open with an ordinary click, only with one whose press and release come together, as our checks send them. T1550 joins the list of what the default waits for, with T1543 (long menus).
 - 2026-12-27T21:45Z blocked: One frame at 60 Hz with a menu's blur on a real graphics card (T2213's pack), then the owner's look. T1543 and T1550 come before it is on by default.
 - 2026-12-27T21:49Z The image's module is built without the feature `overlay-surfaces`, so nothing of this can be read there yet. Asked of the base; the reading waits for that image.
+- 2026-12-28T03:50Z Read on a real computer from the base's fifteenth image: a menu in a surface of its own, with its blur, over a list that scrolls. No refresh went without a new frame, in the window or in the compositor.
+- 2026-12-28T03:50Z blocked: The owner's look. T1543 and T1550 come before it is on by default.

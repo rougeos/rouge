@@ -1,11 +1,11 @@
 ---
 id: T2287
 title: Checks: a change to one of our apps is judged by the jobs that read it, without the whole run
-status: in-progress
+status: done
 owner: t714-kept-app
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T03:10Z
+updated: 2026-12-28T04:13Z
 ---
 
 ## Goal
@@ -38,3 +38,8 @@ The short path is for a change that touches `apps/` and prose alone. `main`'s ow
 - 2026-12-28T03:10Z checked: A test fails when a check outside that list begins to read a file under apps/
 - 2026-12-28T03:10Z checked: Seen: a change of an app that breaks its test is red on the short path; a change that also touches kit/ gets the whole run
 - 2026-12-28T03:10Z checked: The measured time from the push to the verdict, short and whole, is in kit/docs/ci.md, and agents/ci.md says who may land by it
+- 2026-12-28T04:13Z done
+
+## Result
+
+On main (daccc5323). A branch that changes our apps alone runs the jobs that read them, on both processor types, and builds nothing. The apps' coordinator lands such a change itself after a green run it has read.

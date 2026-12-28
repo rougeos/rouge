@@ -1,11 +1,11 @@
 ---
 id: T714
 title: An app that crashes at its start: the launch is answered at once
-status: in-progress
+status: done
 owner: t714-kept-app
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T02:36Z
+updated: 2026-12-28T04:13Z
 ---
 
 ## Goal
@@ -160,3 +160,8 @@ A way that works, tried there: when the app's unit fails, a small helper takes t
   - Faults in hosted trials, each turning its own lines red: the helper detached, no ExecStopPost, no Restart, no press.
   - Left open: a good run does not clear the manager's restart count (fix proposed in app-lifetime.md, not built). A call reaching the helper after it answered the others is told NoReply, as documented.
   - With the coordinator for landing.
+- 2026-12-28T04:13Z done
+
+## Result
+
+On main (daccc5323). An app that dies at its start says so within a second; one that is kept running comes back by itself after repeated crashes, and a press on its icon does not wait. Shown against a real service manager in the framework's checks.
