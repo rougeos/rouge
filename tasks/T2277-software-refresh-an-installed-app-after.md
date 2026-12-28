@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-software-engine
 area: apps
 created: 2026-12-28
-updated: 2026-12-28T02:04Z
+updated: 2026-12-28T02:21Z
 blocked: Waiting for the combined Kit run and landing. The installed window remains in T851.
 parent: T851
 ---
@@ -42,3 +42,4 @@ Use the existing local List after a change. Preserve the last result and the mea
 - 2026-12-28T02:04Z checked: Each affected reader gets a fresh inventory. Keep duplicate notifications, pending reads, group completion, reconnects and late receipts from repeating an operation or showing stale restart advice. Preserve independent lookups for uninstalled offers.
 - 2026-12-28T02:04Z checked: Run the Software suites and scoped types. Report the review and hosted results separately from checking the installed app.
 - 2026-12-28T02:04Z blocked: Waiting for the combined Kit run and landing. The installed window remains in T851.
+- 2026-12-28T02:21Z Compared 01fefa3b7 with the proposed OS T1662 contract. A repair changes the installed list without changing the running copies. A later relaunch with a different engine changes the open mark even at the same app version. Software checks both the completed job and the open mark. No new field is required.
