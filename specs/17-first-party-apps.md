@@ -260,6 +260,8 @@ An app can close while its Software page stays open (T1652). Use the [open build
 
 **Decided in [D519](../decisions/D519-settings-storage.md) (T802).** Show where space goes by app, file and user.
 
+Under [D448](../decisions/D448-every-app-has-a-home-of-its-own.md), count the app’s own Home once in that account’s app data, by app ID. When the last installed copy is removed and its data kept, the same bytes move to retained data. This holds even if the only file is a document in the app’s Home. Exclude those bytes from personal folders, program size and reclaimable cache. The person can find the document through [Show App Data](16-files-app.md#apps-location-under-review).
+
 **Decided in [D525](../decisions/D525-show-app-data.md) and [D534](../decisions/D534-app-data-account-switch.md) (T778, T1115, T1607).** Put the option to allow changes in Files’ Show App Data view on each account page. It starts off and persists for that account. An administrator can change it for any account. A non-administrator can enable it for themselves with the system’s administrator password prompt. Everyone can disable it for themselves. Files asks for confirmation before showing data in either mode.
 
 **Integration in progress (OS T1607, Kit T2144).** Read the saved value and the permitted action separately. A missing value means off. Until the desktop can ask for an administrator’s password, a person without administrator rights can turn their own switch off and needs an administrator to turn it back on.

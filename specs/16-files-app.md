@@ -135,15 +135,13 @@ With gedit, removing the app and retaining its data kept the document through re
 Two launcher changes on main affect these checks.
 
 - The original trial needed a workaround to start LibreOffice. The [current rule for extra names](../decisions/D414-a-second-name-for-an-app.md) lets LibreOffice claim the name it needs (T1138). It started without the workaround in a headless Linux test. Opening a document in a window on the published image remains to be checked.
-- An app with access to the person’s entire `~/user` folder now gets a read-only list of standard folder locations (T1958). It can find the person’s Downloads folder even when its own Home is temporary. The image test found the saved file there after the app exited. Check a download in a real browser after closing and reopening it.
+- An app with access to the person’s entire `~/user` folder now gets a read-only list of standard folder locations (T1958). It can find the person’s Downloads folder even when its own Home is temporary. On the test PC, Chromium downloaded a 3 MB file to Downloads. The contents were intact after the browser closed.
 
 **The study behind D448 (T1910).** OS started the 150 most used free apps twice with each kind of Home. Of the 141 that show a window, five stopped with a Home that refuses, and none with a Home of its own. Three lose their settings today. Nothing was pressed or typed, so these are the least that break. Removing an app with its data must warn that documents may go too, and Settings counts the folder once as app data.
 
-In the 20 December Flathub snapshots (T1909), 98 of 4,224 distinct app IDs requested writes directly to a hidden entry such as `~/.myapp`, excluding `.config`, `.cache`, `.local` and `.var`. Of those, 82 requested neither broad writes (`home` or `host`) nor persistence. A request can name a file or a shared folder. All four apps that had trouble in T1071 requested `host`, so a trial restricted to those 82 would miss them. OS T1910 compares behavior on the same apps with a temporary, read-only or private Home.
+In the 20 December Flathub snapshots (T1909), 98 of 4,224 distinct app IDs requested writes directly to a hidden entry such as `~/.myapp`, excluding `.config`, `.cache`, `.local` and `.var`. Of those, 82 requested neither broad writes (`home` or `host`) nor persistence. A request can name a file or a shared folder. All four apps that had trouble in T1071 requested `host`, so a trial restricted to those 82 would miss them.
 
-The owner had suggested keeping a sandboxed app’s Home inside its own data (Q205). With refusal, existing persistent folders still count as app data. A failed Save outside the system dialog leaves Files with no document to recover.
-
-If the owner chooses a private Home on disk after the trials, Files should let the person inspect and copy its contents through Show App Data, including after removing the app alone. Before erasing data, warn that documents could be lost (T771). Settings should count the folder once in the app’s data, including retained data after removal (T802). Neither a leading dot nor a file’s location tells us that it is safe to discard.
+The owner suggested keeping a sandboxed app’s Home inside its own data (Q205) and chose that arrangement in T1910. See [Show App Data](#apps-location-under-review) and [Storage in Settings](17-first-party-apps.md#storage-in-settings). Neither a leading dot nor a file’s location tells us that it is safe to discard.
 
 Kit handles routing and the parent window (T340, T625, T664). OS wires the service into the image (T341). In Files (T659), measure time to the first usable listing, memory and cancellation while another window is busy. If the caller cancels before the dialog appears, suppress the window. Ignore a late confirmation for a request that has ended.
 
@@ -320,6 +318,8 @@ The owner proposed an Apps location on 2026-12-23 (Q31, T771). Try a sidebar ent
 
 **Decided in [D525](../decisions/D525-show-app-data.md) (T778).** Choosing Show App Data opens a warning for the selected app. Only after confirmation may the person browse and copy out their saved data, settings and state. This includes data kept after removal. The view is read-only by default. An advanced setting for administrators can enable writing. Keep the warning in both modes.
 
+Under [D448](../decisions/D448-every-app-has-a-home-of-its-own.md), include the app’s own Home in that view. A single document there counts as saved data even if the other folders are empty. After Remove App Only, the person can still find the app under Uninstalled and copy the document out. The T771 preview calls the folder App Home.
+
 Installation and permission records, caches and temporary files stay outside this view. The rule applies in Files. Other apps keep their existing access, including the Home limit on Open and Save. Reset, removal and deleting retained data remain separate actions.
 
 **Decided in [D534](../decisions/D534-app-data-account-switch.md) (T1115, OS T1607).** The setting is saved per account and starts off. Administrators can change it for any account. Other people can enable it for themselves after the system confirms an administrator’s password. Anyone can turn it off for themselves. The choice only affects the selected person’s view of their own app data.
@@ -340,7 +340,9 @@ In the T771 design round, open actions with a context click on the app itself. I
 
 **Design round.** Start with keeping the data selected and Cancel as the default button. Show the data size when known. Keep resetting a built-in app a separate action.
 
-The OS plan (T770) keeps data, configuration and state for an app removed on its own. It removes the program, menu entry, permissions, cache and temporary files. Files sends the choice to the platform. It never infers permission to delete data from a missing size.
+The OS plan (T770, T2297) keeps the app’s own Home, data, configuration and state when removing just the app. It removes the program, menu entry, permissions, cache and temporary files. Files sends the choice to the platform. It never infers permission to delete data from a missing size.
+
+Warn before erasing app data that this also deletes documents saved in the app’s own Home. This applies to Keep nothing, deleting data kept after removal and resetting an app’s data. A copy saved elsewhere, such as in the person’s Downloads, stays there.
 
 **Planned handoff to the apps service (T818, T1258, T1265).** The question belongs to the app the person selected. Files closes it when the selection changes or the app disappears. Before sending a choice, check the account, app ID, source and every installed branch. Stable and beta versions can share one data folder. Kit’s `installationsOf` supplies the complete set of installation identifiers. Updates keep them and a reinstall changes them. The date is only for display.
 
