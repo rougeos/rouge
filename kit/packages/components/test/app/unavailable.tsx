@@ -27,7 +27,6 @@ const Page = tiwi(Column)`
   p-4
   w-full
   h-full
-  bg-window
 `;
 
 const Room = tiwi(Column)`
