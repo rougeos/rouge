@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-28T02:51Z
+updated: 2026-12-28T03:11Z
 blocked: The T372 design, approved screen integration and a clean installed app following real UPower changes still need verification.
 parent: T118
 ---
@@ -130,3 +130,4 @@ Kit is designing the layout in T372. Start with one real setting or status, such
 - 2026-12-28T02:19Z In T372 the Reset App button has no handler. When connecting the app settings page, include a reset question and protect the final reset action with the same destructive confirmation as Uninstall (T2281).
 - 2026-12-28T02:51Z The Settings design handoff for T372 keeps regular controls and Section groups. Battery appears as Power without a battery. Storage includes Backup. Check the installed brightness control with T1137. The review remains open.
 - 2026-12-28T02:51Z assigned: apps-coordinator
+- 2026-12-28T03:11Z Confirmed the public ScreenSettings and ScreenWrite exports beside screenLock.settings on main at 3631de379. Use them for the T2267 controller when connecting the approved form. The installed lock and reset checks remain open.

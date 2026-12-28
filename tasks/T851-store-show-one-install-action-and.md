@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T02:22Z
+updated: 2026-12-28T03:10Z
 blocked: T508 design review and checking the installed window from main remain. T1349 verified the controller on both architectures.
 parent: T508
 ---
@@ -94,3 +94,4 @@ Show when an update is installed while the earlier version is still running. Kee
 - 2026-12-28T02:21Z OS T1662 is testing the individual Update button when only the engine has a newer build. In the trial contract an extension or a missing language can make an update available. The app page already uses the service flag even when the app build is the same.
   - Check one old and one new copy together, then close the old copy. Only the affected app should have asked for a restart. Also check a framework update which affects several apps. These are installed checks after integration.
 - 2026-12-28T02:22Z OS confirmed that removing another app affects no remaining app’s components. When wiring the shared inventory, coalesce completed changes into a local List for all visible installed details and Updates. Keep the online lookup of an uninstalled offer independent and preserve the checks for missing receipts.
+- 2026-12-28T03:10Z T2277 landed at 352ad4178. I confirmed that the Software tree on main matches the one in Kit run 52210602832. Check the installed window after a shared repair, with the previous browser build still running and after reopening.
