@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-28T10:23Z
+updated: 2026-12-28T10:25Z
 blocked: The T372 design, approved screen integration and a clean installed app following real UPower changes still need verification.
 parent: T118
 ---
@@ -150,3 +150,4 @@ Kit is designing the layout in T372. Start with one real setting or status, such
 - 2026-12-28T10:23Z Reviewed the OS drafts. D465 applies to both Wi-Fi and Bluetooth. Treat unknown ownership like another person’s item. A stale selection requires a refresh. Until the system prompt arrives, explain when an administrator is needed.
   - For T1813 keep the pending account connection only until confirmation or leaving the screen. Asked for a system presentation of the one-time key. The person needs to see which details the administrator still knows.
   - T2351 proposes 1–60 seconds and a default only on a two-system machine. T2352 distinguishes an unknown developer setting from off. Switching it off need not mean every environment has closed.
+- 2026-12-28T10:25Z OS clarified the T2344 reply. On changed, call ListSaved again. A new saving of the same network has its own ID. Approval will belong to the system prompt. The D465 rule is in spec 17 at 858e7846b.
