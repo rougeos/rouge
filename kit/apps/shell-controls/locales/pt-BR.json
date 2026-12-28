@@ -210,7 +210,7 @@
         "src/wifiMenu.ts:31"
       ],
       "state": "draft",
-      "translation": "Desativado por um botão físico"
+      "translation": "Desativado por um interruptor"
     },
     "QyltAcXO": {
       "source": "No Bluetooth Adapter",
@@ -293,7 +293,7 @@
         "src/wifiTile.tsx:37"
       ],
       "state": "draft",
-      "translation": "Desligado por botão"
+      "translation": "Desligado por interruptor"
     },
     "Pf3Hup2m": {
       "source": "Turning On…",
@@ -455,7 +455,7 @@
         "src/wifiMenu.ts:34"
       ],
       "state": "draft",
-      "translation": "Não foi possível entrar em {$name}"
+      "translation": "Não foi possível conectar a {$name}"
     },
     "DuOzhpvQ": {
       "source": "Couldn’t Turn Wi-Fi On",
@@ -488,7 +488,7 @@
         "src/wifiTile.tsx:42"
       ],
       "state": "draft",
-      "translation": "É preciso fazer login"
+      "translation": "É necessário fazer login"
     },
     "Z1Sf1UJI": {
       "source": "Wi-Fi",

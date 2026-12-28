@@ -455,7 +455,7 @@
         "src/wifiMenu.ts:34"
       ],
       "state": "draft",
-      "translation": "Impossibile connettersi a {$name}"
+      "translation": "Impossibile collegarsi a {$name}"
     },
     "DuOzhpvQ": {
       "source": "Couldn’t Turn Wi-Fi On",
@@ -479,7 +479,7 @@
         "src/wifiMenu.ts:39"
       ],
       "state": "draft",
-      "translation": "Nessuna connessione a internet"
+      "translation": "Nessuna connessione a Internet"
     },
     "9kh4cNLY": {
       "source": "Sign In Required",
@@ -513,7 +513,7 @@
         "src/wifiTile.tsx:41"
       ],
       "state": "draft",
-      "translation": "Senza internet"
+      "translation": "Niente Internet"
     },
     "OG6ZtAL2": {
       "source": "Wi-Fi Options",

@@ -210,7 +210,7 @@
         "src/wifiMenu.ts:31"
       ],
       "state": "draft",
-      "translation": "已通过开关关闭"
+      "translation": "已由开关关闭"
     },
     "QyltAcXO": {
       "source": "No Bluetooth Adapter",
@@ -293,7 +293,7 @@
         "src/wifiTile.tsx:37"
       ],
       "state": "draft",
-      "translation": "开关已关闭"
+      "translation": "已由开关关闭"
     },
     "Pf3Hup2m": {
       "source": "Turning On…",
@@ -445,7 +445,7 @@
         "src/wifiMenu.ts:27"
       ],
       "state": "draft",
-      "translation": "网络状态不可用"
+      "translation": "无法获取网络状态"
     },
     "ZaDIp0z1": {
       "source": "Couldn’t Join {$name}",
@@ -461,7 +461,7 @@
         "src/wifiMenu.ts:36"
       ],
       "state": "draft",
-      "translation": "无法打开无线局域网"
+      "translation": "无法开启 Wi-Fi"
     },
     "8uMQpwAh": {
       "source": "Couldn’t Turn Wi-Fi Off",
@@ -469,7 +469,7 @@
         "src/wifiMenu.ts:36"
       ],
       "state": "draft",
-      "translation": "无法关闭无线局域网"
+      "translation": "无法关闭 Wi-Fi"
     },
     "1PjTeR8p": {
       "source": "No Internet Connection",
@@ -495,7 +495,7 @@
         "src/wifiTile.tsx:47"
       ],
       "state": "draft",
-      "translation": "无线局域网"
+      "translation": "Wi-Fi"
     },
     "KnidLU7G": {
       "source": "Not Connected",
@@ -519,7 +519,7 @@
         "src/wifiTile.tsx:52"
       ],
       "state": "draft",
-      "translation": "无线局域网选项"
+      "translation": "Wi-Fi 选项"
     }
   }
 }

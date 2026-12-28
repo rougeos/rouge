@@ -177,7 +177,6 @@
         "src/bluetoothMenu.ts:42"
       ],
       "state": "draft",
-      "previous": "Couldn’t Disconnect {$name}",
       "translation": "Trennen fehlgeschlagen"
     },
     "PFeGF0O0": {
@@ -455,7 +454,7 @@
         "src/wifiMenu.ts:34"
       ],
       "state": "draft",
-      "translation": "Beitritt zu {$name} fehlgeschlagen"
+      "translation": "Verbindung mit {$name} nicht möglich"
     },
     "DuOzhpvQ": {
       "source": "Couldn’t Turn Wi-Fi On",

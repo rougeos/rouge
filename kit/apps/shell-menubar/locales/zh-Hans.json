@@ -283,7 +283,7 @@
         "src/wifiStatus.tsx:43"
       ],
       "state": "draft",
-      "translation": "无线局域网已关闭"
+      "translation": "Wi-Fi 已关闭"
     },
     "8iyPGIh2": {
       "source": "Wi-Fi, not connected",
@@ -291,7 +291,7 @@
         "src/wifiStatus.tsx:44"
       ],
       "state": "draft",
-      "translation": "无线局域网，未连接"
+      "translation": "Wi-Fi，未连接"
     },
     "bJdN6Lfs": {
       "source": "Wi-Fi, connecting to {$name}",
@@ -299,7 +299,7 @@
         "src/wifiStatus.tsx:45"
       ],
       "state": "draft",
-      "translation": "无线局域网，正在连接 {$name}"
+      "translation": "Wi-Fi，正在连接 {$name}"
     },
     "EpsxGw6j": {
       "source": "Wi-Fi {$name}, no internet connection",
@@ -307,7 +307,7 @@
         "src/wifiStatus.tsx:46"
       ],
       "state": "draft",
-      "translation": "无线局域网 {$name}，无互联网连接"
+      "translation": "Wi-Fi {$name}，无互联网连接"
     },
     "LumNVG5h": {
       "source": "Wi-Fi {$name}, sign in required",
@@ -315,7 +315,7 @@
         "src/wifiStatus.tsx:47"
       ],
       "state": "draft",
-      "translation": "无线局域网 {$name}，需要登录"
+      "translation": "Wi-Fi {$name}，需要登录"
     },
     "GDOlnowZ": {
       "source": "Wi-Fi {$name}",
@@ -323,7 +323,7 @@
         "src/wifiStatus.tsx:48"
       ],
       "state": "draft",
-      "translation": "无线局域网 {$name}"
+      "translation": "Wi-Fi {$name}"
     }
   }
 }

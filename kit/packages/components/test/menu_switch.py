@@ -15,7 +15,7 @@
 - `menu-switch.held`: a disabled one takes no press.
 
 Linux, in the headless session: python3 menu_switch.py. Exit status: the number of failures."""
-import os, sys, time
+import os, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -24,7 +24,7 @@ from kitapp import App, find, centre, pointer  # noqa: E402
 from atspi import Client  # noqa: E402
 from checks import check, failures  # noqa: E402
 from driving import click, key, wait_for  # noqa: E402
-from reading import bounds, out, node, text_in  # noqa: E402
+from reading import bounds, out, node, text_in, walk  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "menuSwitch.mjs")
 ROW = "menu-menu-switch"
@@ -35,9 +35,23 @@ def is_open(a):
     return bool(find(a.tree(), "menu-menu"))
 
 
+def said(a):
+    """[on, turns, picked, closings]: from the menu's last row while it is open (the page is then not
+    in the tree), from the page's outputs when it is not."""
+    for n in walk(node(a, "menu-menu-state")):
+        if (n.get("label") or "").startswith("s:"):
+            return n["label"][2:].split()
+    return [out(a, name) for name in ("on", "turns", "picked", "closings")]
+
+
+def turns(a):
+    return said(a)[1]
+
+
 def state(a):
     """The switch and the menu, as a check's detail shows them."""
-    return [out(a, "on"), out(a, "turns"), is_open(a), out(a, "closings")]
+    on, count, _, closings = said(a)
+    return [on, count, is_open(a), closings]
 
 
 def has_rows(a):
@@ -84,7 +98,7 @@ def pointer_checks():
         over(a, "menu-menu-one")
         over(a, ROW)
         key("Return")
-        check("menu-switch.unlit", out(a, "turns") == "2" and out(a, "picked") == "none", [out(a, "turns"), out(a, "picked")])
+        check("menu-switch.unlit", said(a)[1:3] == ["2", "none"], said(a))
     finally:
         a.stop()
     a = started()
@@ -102,7 +116,7 @@ def pointer_checks():
 
 
 def released_off_checks():
-    turns = []
+    after = []
     for start in ("menu", ROW):
         a = started()
         try:
@@ -116,10 +130,10 @@ def released_off_checks():
             time.sleep(0.2)
             pointer("up")
             time.sleep(0.4)
-            turns.append(out(a, "turns"))
+            after.append(turns(a))
         finally:
             a.stop()
-    check("menu-switch.released-off", turns == ["0", "0"], turns)
+    check("menu-switch.released-off", after == ["0", "0"], after)
 
 
 def key_checks():
@@ -135,7 +149,19 @@ def key_checks():
         a.stop()
 
 
+def assistive(is_on):
+    subprocess.run([os.path.join(KIT, "tests", "lib", "session.sh"), "assistive", "on" if is_on else "off"], check=is_on, capture_output=True, timeout=10)
+
+
 def reader_checks():
+    assistive(True)
+    try:
+        read_checks()
+    finally:
+        assistive(False)
+
+
+def read_checks():
     a = started()
     try:
         client = Client(a.p.pid)
@@ -149,7 +175,7 @@ def reader_checks():
               [row and [row["role"], row["states"]], plain and plain["role"], shown.get("role"), shown.get("states")])
         if row:
             client.call(row["path"], "org.a11y.atspi.Action.DoAction", "0")
-        wait_for(lambda: out(a, "on") == "off")
+        wait_for(lambda: said(a)[0] == "off")
         after = client.find("Wi-Fi")
         check("menu-switch.reader", state(a) == ["off", "1", True, "0"] and after and CHECKED not in after["states"],
               [state(a), after and after["states"]])
@@ -174,7 +200,7 @@ def look_checks():
         click(a, ROW)
         key("Down")
         key("Return")
-        check("menu-switch.held", "disabled" in shown.get("states", []) and out(a, "turns") == "0", [shown.get("states"), out(a, "turns")])
+        check("menu-switch.held", "disabled" in shown.get("states", []) and turns(a) == "0", [shown.get("states"), turns(a)])
     finally:
         a.stop()
 

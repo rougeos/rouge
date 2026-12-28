@@ -273,7 +273,7 @@
         "src/wifiStatus.tsx:42"
       ],
       "state": "draft",
-      "translation": "Rede: conectada por cabo"
+      "translation": "Rede: conectado por cabo"
     },
     "sOfJHcSj": {
       "source": "Wi-Fi off",
@@ -313,7 +313,7 @@
         "src/wifiStatus.tsx:47"
       ],
       "state": "draft",
-      "translation": "Wi-Fi {$name}, é preciso fazer login"
+      "translation": "Wi-Fi {$name}, é necessário fazer login"
     },
     "GDOlnowZ": {
       "source": "Wi-Fi {$name}",

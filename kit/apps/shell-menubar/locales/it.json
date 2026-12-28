@@ -275,7 +275,7 @@
         "src/wifiStatus.tsx:42"
       ],
       "state": "draft",
-      "translation": "Rete: connessa via cavo"
+      "translation": "Rete: connesso via cavo"
     },
     "sOfJHcSj": {
       "source": "Wi-Fi off",
@@ -307,7 +307,7 @@
         "src/wifiStatus.tsx:46"
       ],
       "state": "draft",
-      "translation": "Wi-Fi {$name}, nessuna connessione a internet"
+      "translation": "Wi-Fi {$name}, nessuna connessione a Internet"
     },
     "LumNVG5h": {
       "source": "Wi-Fi {$name}, sign in required",

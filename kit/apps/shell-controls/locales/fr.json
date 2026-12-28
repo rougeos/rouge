@@ -479,7 +479,7 @@
         "src/wifiMenu.ts:39"
       ],
       "state": "draft",
-      "translation": "Aucune connexion internet"
+      "translation": "Aucune connexion à Internet"
     },
     "9kh4cNLY": {
       "source": "Sign In Required",
@@ -513,7 +513,7 @@
         "src/wifiTile.tsx:41"
       ],
       "state": "draft",
-      "translation": "Pas d’internet"
+      "translation": "Pas d’Internet"
     },
     "OG6ZtAL2": {
       "source": "Wi-Fi Options",

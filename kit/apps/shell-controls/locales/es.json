@@ -210,7 +210,7 @@
         "src/wifiMenu.ts:31"
       ],
       "state": "draft",
-      "translation": "Desactivado mediante un interruptor"
+      "translation": "Desactivado por un interruptor"
     },
     "QyltAcXO": {
       "source": "No Bluetooth Adapter",
@@ -455,7 +455,7 @@
         "src/wifiMenu.ts:34"
       ],
       "state": "draft",
-      "translation": "No se pudo acceder a {$name}"
+      "translation": "No se pudo conectar a {$name}"
     },
     "DuOzhpvQ": {
       "source": "Couldn’t Turn Wi-Fi On",
