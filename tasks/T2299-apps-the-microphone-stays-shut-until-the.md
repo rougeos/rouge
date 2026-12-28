@@ -5,7 +5,7 @@ status: in-progress
 owner: t1733-answers
 area: os
 created: 2026-12-28
-updated: 2026-12-28T09:47Z
+updated: 2026-12-28T10:18Z
 parent: T1733
 ---
 
@@ -98,3 +98,8 @@ First a trial, since two things are only read and not tried: what well-known app
   - Next: G3's machine again on the same finished image, by hand, with no second image.
 - 2026-12-28T09:47Z Correction to the entry before: joint-18 is not red in G3. It has not T527's new names yet, so the old name is the right one there.
   - Only joint-17 holds the new names with the one old word, and joint-18 gets it when joint-17 is merged in. The commit on base/microphone repairs it.
+- 2026-12-28T10:18Z On the finished image, run 52269543072: G3, G5, G24, G31 and G32 are green, and G34 has 17 of its 19 rows green, with the real answers' service.
+  - Shown there: silence without an answer, the question with the app's reason, the tone 83 ms after the yes, the last tone 2 ms after a no is kept. Without the rule both apps hear the tone, so the test can fail. G34 took 46 s.
+  - Red, a row of the test: it waited for the answers' service to be starting, and nothing had called it. The test has to call it.
+  - Red, a small fault of the rule: a program outside a sandbox sees the silent stand-in for some milliseconds after it connects. In the lab 43 % of single listings showed it. The real microphones were never seen through the apps' socket, in 142 tries.
+  - A setting that lets those programs wait for the session manager's word hides it from the first moment. I am measuring what it costs.

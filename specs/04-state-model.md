@@ -124,7 +124,7 @@ The owner chose this over the macOS FileVault shape. In that shape, one data vol
 
 ### 3.1 What it holds
 
-Decided: the hostname (D33), the computer's language, keyboard and time zone (D421), every Wi-Fi network any user saves and every Bluetooth device any user pairs (D35). There is no share switch: saving a network or pairing a device puts it in shared config. It is listed in Settings under "This device", visible to every user, never with its secrets shown, and wiped by a factory reset (D30). Only an administrator forgets a saved network, and only the person at the screen changes networks (D462). Whether Wi-Fi is on is not shared: it is remembered for each account (D462).
+Decided: the hostname (D33), the computer's language, keyboard and time zone (D421), every Wi-Fi network any user saves and every Bluetooth device any user pairs (D35). There is no share switch: saving a network or pairing a device puts it in shared config. It is listed in Settings under "This device", visible to every user, never with its secrets shown, and wiped by a factory reset (D30). Whoever saved a network or paired a device may forget it, an administrator any, and everybody else with an administrator's password (D465). Only the person at the screen changes networks (D462). Whether Wi-Fi is on is not shared: it is remembered for each account (D462).
 
 ### 3.2 What sharing everything costs (Q6, later)
 

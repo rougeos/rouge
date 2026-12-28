@@ -5,7 +5,7 @@ status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-28
-updated: 2026-12-28T10:01Z
+updated: 2026-12-28T10:07Z
 parent: T2305
 ---
 
@@ -39,3 +39,5 @@ The kernel has such a limit for each disk. It is one rule for external disks, in
   - 16 MiB and not 8: the kernel keeps the limit as a share of the free memory, so it shrinks when that gets scarce. At 300 MB a second 4 MiB still cost nothing, and 2 MiB cost half as much time again
   - A copy to a second disk at the same time was not slowed (1.8 to 2.6 s, alone 1.8 to 2.2 s; without the limit up to 3.8 s)
   - The image test has a case for it, red without the rule in a virtual machine. No disk of 10 Gb/s could be tried
+- 2026-12-28T10:07Z At most 450 MB a second, which is what a USB 3.0 disk can do: large files took 1.77 s with 16 MiB and 1.72 s without (3 %), small ones less than without
+  - The image test now reads the limit of a card in the computer's own reader too; that part has not run yet

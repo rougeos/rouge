@@ -5,7 +5,7 @@ status: in-progress
 owner: t-network-service
 area: os
 created: 2026-12-28
-updated: 2026-12-28T09:56Z
+updated: 2026-12-28T10:19Z
 parent: T197
 ---
 
@@ -35,3 +35,6 @@ The fourth rule, that only the person at the screen changes networks, is built.
   - Who is an administrator is asked of the account service at each call; the base's crate has that already
   - NetworkManager's manual: a saved network can carry an address of its own
 - 2026-12-28T09:56Z The design is with the coordinator: the words with their examples, the place of each account's switch, a change of the person in front, the addresses. Nothing is built before the answer
+- 2026-12-28T10:19Z The owner changed the rule for forgetting on 2026-12-28 (D465, in the answer to T2224): whoever saved a network may forget it, an administrator any, everybody else with an administrator's password.
+  - The service keeps who saved a network first. Settings is told "mine", "another person's" or "not known".
+  - The administrator's question comes with T878's second stage.

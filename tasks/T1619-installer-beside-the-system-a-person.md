@@ -5,7 +5,7 @@ status: in-progress
 owner: t1876-into
 area: os
 created: 2026-12-26
-updated: 2026-12-28T10:04Z
+updated: 2026-12-28T10:12Z
 parent: T1558
 ---
 
@@ -94,3 +94,8 @@ Lean: 1
   - The list at the start with Windows in it, five seconds, ours first. The choice in Settings is T2351.
   - A disk of its own beside one with Windows works already with the whole-disk installer; new is that the list shows that Windows too.
   - The least room is 40 GB. Under 100 GB the installer warns, also for a whole disk.
+- 2026-12-28T10:10Z Stage 1 starts with a page for the coordinator: the pieces in the order they would land, each with its tests, and the new words that the installer's screens need. No code before it is read.
+- 2026-12-28T10:12Z The page with the pieces of stage 1 and the draft words for the installer's screens are with the coordinator. No code yet.
+  - Two findings:
+  - The installer writes no start entry today. Beside Windows it must, also on a disk of its own, or the list may never be seen.
+  - The part of the installer that writes start-up keys is not built. Without it, a computer with both systems works with Secure Boot off only.
