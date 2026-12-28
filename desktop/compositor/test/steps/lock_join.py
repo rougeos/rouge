@@ -136,7 +136,7 @@ def step(hc, renderer, target, work):
         pid = d.pid
         joins("../n1")
         # (It goes on answering: one that does not is ended for that.)
-        was = hc.wait_for(lambda: "join" in d.answers(), 1, 0.02)
+        was = hc.wait_for(lambda: d.answers().get("join") == "goes", 1, 0.02)
         is_ended = not was and born().pid != pid
         say(is_ended and orders() == [], f"a word that is no id ends it: {is_ended}, {orders()}")
         for p in desks[1:]:
