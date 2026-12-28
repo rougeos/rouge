@@ -787,6 +787,11 @@ shares no build with the renderer.
       exclusive zone: a menu bar, a dock, the development strip). The session's start waits for
       that space to count (below, "The session's side"). kit writes it with `kit-react
       shell-piece --reserves`; `--shell-reserving CMD` is the same for a command line.
+    - `zones` (optional, needs `reserves = yes`): the namespaces of the layer surfaces of the piece's
+      that keep that space, each written as `launcher` is, blanks between them:
+      `zones = com.example.Shell.menu-bar com.example.Shell.dock`. The session's start then waits for
+      the space of every one (T780); without it, for the first of the piece's that comes. kit writes it
+      from the app's declaration (`reservingSurfaces`).
     - `shows` (optional, `yes` or `no`, default `yes`): `no` says the piece makes no surface (a
       service that only listens), so the session's start does not wait for it; it is started and
       started again as any other. Not with `reserves = yes`, a `launcher` or an `area`, which are
@@ -1526,7 +1531,9 @@ shares no build with the renderer.
   - When a shell process is in:
     - one that reserves space (`reserves = yes`, `--shell-reserving`): when one of its layer
       surfaces holds a non-zero exclusive zone in the layout, so that the usable area has changed
-      for it. Its first commit does not count: a kit shell surface sends no zone until it has
+      for it; with `zones` in its file, when each surface named there does, so that the first windows
+      are placed clear of the menu bar and of the dock, though one program draws both and one comes
+      before the other (T780). Its first commit does not count: a kit shell surface sends no zone until it has
       laid itself out, after its first frame (measured: the first commit and the first two
       buffers carry none, the zone comes on the third commit). Binding the painter's global does
       not count for it either. In the play image's start on the Mac VM, where the strip's
@@ -1538,8 +1545,10 @@ shares no build with the renderer.
   - One that is left stopped (it asked not to be started again) is no longer waited for. One that
     keeps ending is waited for up to the bound. There, a warning names each process still waited
     for, and why (no layer
-    surface or painter's global yet; or it reserves space and has no zone yet). So a piece that
-    declares `reserves = yes` and never sets a zone holds every start to the bound. So does a
+    surface or painter's global yet; or it reserves space and has no zone yet, with the surfaces of
+    its `zones` that miss theirs). So a piece that
+    declares `reserves = yes` and never sets a zone, or not that of each surface in its `zones`, holds
+    every start to the bound. So does a
     piece that makes neither a layer surface nor binds the painter's global, unless its file
     says `shows = no`: that one is not waited for, and named in no such warning.
   - A piece that reserves space without saying so is in at its first commit, before its zone:
@@ -2045,7 +2054,12 @@ What a client can and cannot do today:
     screen, tells of one that came and went between two lines. `{"launcher":"wanted"}`, a line of its
     own, is for a key that found none ready: an event, in order with the key lines, and under the same
     bound.
-  - The piece can say one thing back, `{"launcher":"open","opening":3}`, when an app that it started at that
+  - The piece can say `{"launcher":"open"}` for a press on a button of its own (the dock's; T780): the panel
+    opens as at the key. It counts only when the person's last press went to that piece, once for each press,
+    by the rule of the order to lock. `"launcherOnPress":true` in its state line says that the word is known.
+    While the panel is there, a press on that button is one outside the panel: it closes it, and the piece is
+    not told of it.
+  - It can also say `{"launcher":"open","opening":3}`, when an app that it started at that
     opening (`launcherOpenings`) did not open, and once it has read that the panel is closed. The panel then
     comes back to say so, with its next picture or 50 ms later, only while nobody has the keyboard for that
     app, nothing was typed and no mouse button is held (T455, below). Any other line ends its side for

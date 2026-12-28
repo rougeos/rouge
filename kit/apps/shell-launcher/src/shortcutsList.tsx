@@ -4,7 +4,7 @@
 // follows the selected one.
 import { useLayoutEffect, useMemo, useRef, type FC } from "react";
 import { AppIcon, Column, Icon, Row } from "@rouge-kit/components";
-import { appWindow, monitor } from "@rouge-kit/icons";
+import { monitor } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
 import { native, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -103,7 +103,7 @@ export const ShortcutsList: FC<ShortcutsListProps> = props => {
     <Scroller ref={scroller} testID={`${testID}-scroller`}>
       <Rows role="listbox" aria-label={t`Shortcuts`} testID={`${testID}-list`}>
         {app && commands.length > 0 ? (
-          <ShortcutsHeader name={app.name} icon={<AppIcon icon={app.icon} size={22} standIn={<Icon icon={appWindow} size={18} />} />} />
+          <ShortcutsHeader name={app.name} icon={<AppIcon icon={app.icon} size={22} />} />
         ) : null}
         {isSheet ? <Halves role="none">{sheet.app.map((some, i) => <Half key={i} role="none">{groupsIn(some)}</Half>)}</Halves> : groupsIn(groupsOf(commands))}
         {desktopCommands.length > 0 ? (

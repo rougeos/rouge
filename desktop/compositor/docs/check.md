@@ -121,7 +121,10 @@ less and not much more, with a warning naming it; with no shell process, with on
 with one left stopped (it exits 69), `READY=1` comes at once. A piece from a folder with
 `shows = no` beside one that shows something does not hold it: `READY=1` waits for the other,
 comes with it and not at the bound, and at the bound only the other is named; alone, `READY=1`
-comes at once. And a strip whose zone comes after
+comes at once. A piece whose file names two surfaces in `zones` (T780), a bar and a dock, holds it
+until both have their zone, whatever a third surface of it reserves, and a tall window opened then lies
+between the two; with one of them without a zone it comes at the bound, and the warning names that
+surface alone. And a strip whose zone comes after
 `READY=1` was sent at the bound (T361, case h): of four windows opened at `READY=1`, the one too tall
 for the room left is fitted with one configure, the one that only overhangs the zone is moved in at
 its size with none, the one the person moved over the zone's place stays, and the one inside gets
