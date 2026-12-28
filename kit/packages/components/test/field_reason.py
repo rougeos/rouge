@@ -85,7 +85,8 @@ def looks(a, picture="now"):
         seen[name] = {
             "border": all(is_red(p) for row in (y, y + h - 1) for p in px[row][end]),
             "ring": "red" if all(map(is_red, ring)) else "other" if all(p != ground for p in ring) else None,
-            "inside": any(is_red(p) for row in px[y + 2:y + h - 2] for p in row[x + 2:x + w - 2]),
+            # Between the round corners.
+            "inside": any(is_red(p) for row in px[y + 3:y + h - 3] for p in row[x + 9:x + w - 9]),
             "reason": signs[0] if len(signs) == 1 else signs or None,
         }
     return seen
@@ -175,11 +176,11 @@ def main():
         check("field-reason.is-said-in-the-field", is_told(first, "Email") and has_reason(seen, "Email") and keyboard(a) == ["Email"], {"told": first, "drawn": seen["Email"]})
         check("field-reason.is-said-again", is_told(second, "Email"), second)
 
-        # An app that looks again by itself, with the keyboard in the field.
-        gone = told(c, lambda: click(a, "do-clear"))
+        # An app that looks again by itself, with the keyboard in the field (a click would take it to the button).
+        gone = told(c, lambda: a.action("do-clear"))
         seen, read = looks(a), described(c)
         had = keyboard(a)
-        come = told(c, lambda: click(a, "do-refuse"))
+        come = told(c, lambda: a.action("do-refuse"))
         after = looks(a)
         check("field-reason.the-app-takes-it-away", gone == [] and had == ["Email"] and seen["Email"] == {**PLAIN, "ring": "other"} and read["Email"] == "", {"told": gone, "keyboard": had, "drawn": seen["Email"], "read": read})
         check("field-reason.the-app-gives-it", is_told(come, "Email") and has_reason(after, "Email") and described(c)["Email"] == WHY["Email"], {"told": come, "drawn": after["Email"]})
