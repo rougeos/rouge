@@ -219,6 +219,15 @@ class NextEntry(unittest.TestCase):
         self.assertEqual(E.choose_next(self.ENTRIES, "", None, "bootc_rouge-0.1-0.conf")[0], V2)
         self.assertEqual(E.choose_next(self.ENTRIES, "", "bootc_rouge-0.1-1.conf", "bootc_rouge-0.1-0.conf")[0], V1)
 
+    def test_the_preferred_entry_goes_before_the_default_while_it_has_tries(self):
+        older, newer = "bootc_rouge-0.1-0.conf", "bootc_rouge-0.1-1.conf"
+        self.assertEqual(E.choose_next(self.ENTRIES, "", None, None, older)[0], V2)
+        self.assertEqual(E.choose_next(self.ENTRIES, "", None, newer, older)[0], V2)
+        self.assertEqual(E.choose_next(self.ENTRIES, "", newer, None, older)[0], V1)
+        for tries, starts in ("+3", V2), ("+1-2", V2), ("+0-3", V1):
+            entries = {newer: self.ENTRIES[newer], older.replace(".conf", f"{tries}.conf"): self.ENTRIES[older]}
+            self.assertEqual(E.choose_next(entries, "", None, None, older)[0], starts)
+
     def test_a_one_shot_for_the_screen_answers_what_follows_it(self):
         screen = E.SCREEN_ENTRY
         self.assertEqual(E.choose_next(self.ENTRIES, "", screen, None)[0], V1)
@@ -243,6 +252,10 @@ class NextEntry(unittest.TestCase):
     def test_unsure_is_refused(self):
         with self.assertRaises(E.Refused):
             E.choose_next(self.ENTRIES, "default bootc*\n", None, None)
+        with self.assertRaises(E.Refused):
+            E.choose_next(self.ENTRIES, "preferred bootc*\n", None, None)
+        with self.assertRaises(E.Refused):
+            E.choose_next(self.ENTRIES, "", None, None, "auto-windows")
         with self.assertRaises(E.Refused):
             E.choose_next(self.ENTRIES, "", "bootc_*", None)
         with self.assertRaises(E.Refused):

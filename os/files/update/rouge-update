@@ -1183,17 +1183,21 @@ def loader_counts(efivars=None):
 
 def remove_default():
     """A default boot entry would override the trial: remove it, and say what
-    became of it."""
-    try:
-        if efivar("LoaderEntryDefault") is None:
-            return
-        r = subprocess.run(["bootctl", "set-default", ""], stdin=subprocess.DEVNULL, check=False,
-                           timeout=BOOTCTL_LIMIT).returncode
-    except (OSError, subprocess.TimeoutExpired):
-        r = 1
-    print("rouge-update: a default boot entry was set; it is removed" if r == 0 else
-          "rouge-update: warning: a default boot entry is set and could not be removed; it overrides the trial",
-          flush=True)
+    became of it. The loader's list writes it under two names: its key d the
+    preferred entry, which goes first, and D the default one. A preferred
+    entry that is another system's (the loader calls it auto-windows) stays."""
+    for name, verb in (("LoaderEntryPreferred", "set-preferred"), ("LoaderEntryDefault", "set-default")):
+        try:
+            entry = efivar(name)
+            if entry is None or (name, entry.lower()) == ("LoaderEntryPreferred", "auto-windows"):
+                continue
+            r = subprocess.run(["bootctl", verb, ""], stdin=subprocess.DEVNULL, check=False,
+                               timeout=BOOTCTL_LIMIT).returncode
+        except (OSError, subprocess.TimeoutExpired):
+            r = 1
+        print("rouge-update: a default boot entry was set; it is removed" if r == 0 else
+              "rouge-update: warning: a default boot entry is set and could not be removed; it overrides the trial",
+              flush=True)
 
 
 def put_on_trial(folder, which, digest=None):
@@ -3796,6 +3800,7 @@ def self_test_trial(check, stops):
           lambda: stops(lambda: step_trial({"form": "hand", "trial": lambda: False, "pending": lambda: True}), 1)
           and stops(lambda: step_trial({"form": "auto", "trial": lambda: False, "pending": lambda: True}), 0))
     self_test_failed(check)
+    self_test_default_entry(check)
     self_test_signals(check)
     self_test_deadline(check)
 
@@ -4384,6 +4389,50 @@ def self_test_refusal(check):
         return code, calls
     check("T1546: a refusal's words over a staged version: it is still counted",
           lambda: refused_but_staged() == (NOT_OURS, ["f"]))
+
+
+def self_test_default_entry(check):
+    """What the keys of the loader's list left, on files, with a bootctl that
+    writes down what it is asked and removes the variable."""
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        asked, tool = os.path.join(d, "asked"), os.path.join(d, "bootctl")
+        ours, windows = "bootc_rouge-1-0.conf", "auto-windows"
+
+        def left(fails="none", **marks):
+            """(what stays marked, what bootctl was asked, how many warnings)."""
+            for n in ("Preferred", "Default"):
+                path = os.path.join(d, f"LoaderEntry{n}-{LOADER_GUID}")
+                with contextlib.suppress(FileNotFoundError):
+                    os.unlink(path)
+                if n in marks:
+                    with open(path, "wb") as f:
+                        f.write(b"\x07\0\0\0" + (marks[n] + "\0").encode("utf-16-le"))
+            open(asked, "w").close()
+            with open(tool, "w") as f:
+                f.write(f'#!/bin/sh\necho "$1=$2" >>"{asked}"\n[ "$1" != {fails} ] || exit 1\ncase $1 in\n'
+                        f'set-preferred) rm "{d}/LoaderEntryPreferred-{LOADER_GUID}" ;;\n'
+                        f'set-default) rm "{d}/LoaderEntryDefault-{LOADER_GUID}" ;;\nesac\n')
+            os.chmod(tool, 0o755)
+            was, path = globals()["EFIVARS"], os.environ["PATH"]
+            globals()["EFIVARS"], os.environ["PATH"] = d, f"{d}:{path}"
+            try:
+                with contextlib.redirect_stdout(io.StringIO()) as said:
+                    remove_default()
+                there = {n: x for n in ("Preferred", "Default") if (x := efivar(f"LoaderEntry{n}")) is not None}
+            finally:
+                globals()["EFIVARS"], os.environ["PATH"] = was, path
+            with open(asked) as f:
+                return there, f.read().split(), said.getvalue().count("warning")
+        check("trial: nothing marked in the loader's list: nothing asked", lambda: left() == ({}, [], 0))
+        check("trial: a version marked with d is no longer", lambda: left(Preferred=ours) == ({}, ["set-preferred="], 0))
+        check("trial: nor one marked with D", lambda: left(Default=ours) == ({}, ["set-default="], 0))
+        check("trial: nor both", lambda: left(Preferred=ours, Default=ours) == ({}, ["set-preferred=", "set-default="], 0))
+        check("trial: another system marked with d stays",
+              lambda: left(Preferred=windows) == ({"Preferred": windows}, [], 0))
+        check("trial: a mark that cannot be removed is said, and the other goes",
+              lambda: left(fails="set-preferred", Preferred=ours, Default=ours) == (
+                  {"Preferred": ours}, ["set-preferred=", "set-default="], 1))
 
 
 def self_test_signals(check):
