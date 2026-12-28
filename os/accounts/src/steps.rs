@@ -3962,6 +3962,15 @@ pub mod tests {
             (r, snap(&b).key() == before)
         };
         assert_eq!(reset_to(Err("no".into())), (Err("no".into()), true));
+        // The administrators' key opens an image here that is not the one of the record,
+        // or by a slot that is not.
+        let changes: [fn(&mut Img); 3] = [|i| i.uuid = "another".into(), |i| i.vk = b"another".to_vec(), |i| drop(i.fps.insert(2, "another".into()))];
+        for (n, change) in changes.into_iter().enumerate() {
+            let his = b.disk.imgs.borrow()["ben"].clone();
+            b.disk.with("ben", change);
+            assert_eq!(reset_to(Ok(())), (Err(IMAGE_MISMATCH.into()), true), "{n}");
+            b.disk.with("ben", |i| *i = his);
+        }
         // Not taken for a password that was typed wrong.
         b.disk.with("ben", |i| i.slots.insert(2, b"another".to_vec()));
         let (r, is_same) = reset_to(Ok(()));

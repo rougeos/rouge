@@ -7270,6 +7270,24 @@ def ac18(say):
     r = asks(ACD, account_call("Unprotect", revision=list_generation(ACD), password=base64_of(S["users"][ACD]["pw"])))
     got = asks(ACA, reset(ACA, new))
     say("switched off by the person, there is one for the new pair", [r["reply"], got["reply"]], "error" not in r["reply"] and "error" not in got["reply"])
+
+    # The administrator's own copy damaged: only who is to get one waits for it.
+    fe("wipe", ACD)
+    S["users"].pop(ACD)
+    at = f"{AREA}/users/{ACA}.json"
+    with open(at) as f:
+        record = json.load(f)
+    whole = record["copy"]["locked"]
+    record["copy"]["locked"] = whole[:-1] + ("0" if whole[-1] != "0" else "1")
+    with open(at, "w") as f:
+        json.dump(record, f)
+    refused = asks(ACA, account_call("Add", password=base64_of(S["users"][ACA]["pw"]), name=ACD, display_name="Dan",
+                                     first_password=base64_of(new_password(ACD)), administrator=True))
+    nothing = not os.path.exists(f"{AREA}/users/{ACD}.json") and not os.path.exists(f"{IMAGES}/{ACD}.home")
+    added(ACA)
+    row = own_row(ACD)
+    say("a copy that does not open: no administrator is added, and anybody else is, with a third key", [refused["reply"], nothing, slots_of(ACD), row],
+        refused["reply"] == refusal("failed") and nothing and len(slots_of(ACD)) == 3 and row.get("advanced_protection") is False)
     fe("wipe", ACD)
     S["users"].pop(ACD)
 

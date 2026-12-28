@@ -1470,6 +1470,12 @@ mod tests {
         assert_eq!(call(1, &"YWFh".repeat(86)), Said::Value("new_password"), "258 bytes");
         let key = "Y2JkZWZnaGktamtsbnJ0dXYtY2JkZWZnaGktamtsbnJ0dXYtY2JkZWZnaGktamtsbnJ0dXYtY2JkZWZnaGktamtsbnJ0dXY=";
         assert_eq!(call(1, key), Said::Value("new_password"), "a recovery key's form");
+        // The same form for the one that an administrator gives.
+        let given = |new: &str| read(of("ResetPassword", &json!({"password": "eA==", "account": "x", "revision": 7, "new_password": new}).to_string()).as_bytes(), || Ok(true)).err();
+        assert_eq!(given(&format!("{}YQ==", "YWFh".repeat(85))), None);
+        for bad in ["", "/w==", &"YWFh".repeat(86), key] {
+            assert_eq!(given(bad), Some(Said::Value("new_password")), "{bad}");
+        }
     }
 
     #[test]
