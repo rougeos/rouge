@@ -37,7 +37,7 @@ class Shortcuts(Commands):
         self.hold(SHIFT, SLASH)
         self.key(LOGO, "release")
 
-    def listed(self, prefix="shortcuts-command-"):
+    def sheet(self, prefix="shortcuts-command-"):
         """The shortcuts in the list, in order: the name, the place with the keys, and the state of each."""
         out = []
 
@@ -50,7 +50,7 @@ class Shortcuts(Commands):
         return out
 
     def called(self):
-        return [name for name, *_ in self.listed()]
+        return [name for name, *_ in self.sheet()]
 
     def has(self, *names, timeout=5):
         return bool(wait_for(lambda: self.called() == list(names), timeout, 0.02))
@@ -134,7 +134,7 @@ def the_list(d):
         d.is_ready()
         d.list_key()
         there = d.has("Bold", "Erase_All", *OWN)
-        rows = d.listed()
+        rows = d.sheet()
         places = [where for _, where, _ in rows]
         dimmed = [name for name, _, states in rows if "disabled" in states]
         check("shortcuts.sheet", there and places[:2] == ["Text, ⌘B", "Edit, ⇧⌘⌫"] and places[2].startswith("⌘") and places[3] == "⌘?" and dimmed == ["Erase_All"],
