@@ -35,13 +35,29 @@
       "state": "draft",
       "translation": "최신 항목"
     },
+    "E_muDO-t": {
+      "source": "Documents",
+      "where": [
+        "src/dockFolderItem.tsx:136"
+      ],
+      "state": "draft",
+      "translation": "문서"
+    },
     "fK7YOwEi": {
       "source": "Downloads",
       "where": [
-        "src/dockFolderItem.tsx:69"
+        "src/dockFolderItem.tsx:138"
       ],
       "state": "draft",
       "translation": "다운로드"
+    },
+    "-0B-ueUD": {
+      "source": "Projects",
+      "where": [
+        "src/dockFolderItem.tsx:140"
+      ],
+      "state": "draft",
+      "translation": "프로젝트"
     },
     "NSqvPvTA": {
       "source": "Keep in Dock",

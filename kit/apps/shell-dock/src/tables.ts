@@ -1,6 +1,7 @@
 // What a person set for the dock (T780), in the desktop's own file (kit/docs/proposals/desktop-database.md).
 // It is this package's alone to write.
 import type { Store, Table } from "@rouge-kit/shell-db";
+import type { FolderPath, StandardFolders } from "@rouge-kit/system";
 import type { DockSize } from "./dockGeometry.ts";
 
 //
@@ -14,7 +15,8 @@ export interface KeptRow extends Readonly<Record<string, unknown>> {
 }
 
 /** `dockFolders`: a folder in the dock, its place among them and how it opens. The `id` is a standard
- *  folder's word, whichever path it has. */
+ *  folder's word, whichever path it has, or `path:` and a path from Home, a character a byte: a name that
+ *  is no text is kept as it is on the disk. */
 export interface FolderRow extends Readonly<Record<string, unknown>> {
   readonly id: string;
   readonly position: number;
@@ -24,10 +26,16 @@ export interface FolderRow extends Readonly<Record<string, unknown>> {
 /** What a press on a folder opens: large icons in a card, or a menu. */
 export type FolderView = "grid" | "list";
 
-export interface KeptFolder {
-  readonly word: "downloads";
+export type FolderWord = keyof StandardFolders;
+
+export type KeptFolder = {
+  /** Its row's. */
+  readonly id: string;
   readonly view: FolderView;
-}
+} & ({ readonly word: FolderWord } | { readonly path: FolderPath });
+
+/** What came of keeping a folder, or letting it go. `full`: it was not added. */
+export type KeepOutcome = "kept" | "letGo" | "full";
 
 /** `dockSettings`: `size`, `isHiding` as `yes` for a dock that hides, `isArranged` once the person has changed which apps are kept, and
  *  `areFoldersArranged` once they have changed a folder. */
@@ -53,7 +61,15 @@ export const FIRST_KEPT: readonly string[] = [
 ].map(name => `com.rougeos.${name}`);
 
 /** As for the apps: in no file until the person changes a folder. */
-const FIRST_FOLDERS: readonly KeptFolder[] = [{ word: "downloads", view: "grid" }];
+const FIRST_FOLDERS: readonly KeptFolder[] = [{ id: "downloads", word: "downloads", view: "grid" }];
+
+/** The standard folders' words. Of two that are one folder, the first is the dock's. */
+const WORDS: readonly FolderWord[] = ["documents", "downloads", "projects"];
+
+const PATH = "path:";
+
+/** The most folders in the dock. */
+export const MAX_FOLDERS = 32;
 
 //
 // Reading and writing.
@@ -94,32 +110,62 @@ export function setKept(store: Store, id: string, isKept: boolean): void {
 
 /** The folders in their order. One of a kind that this program does not know is left as it is, and out. */
 export function foldersOf(rows: readonly FolderRow[], settings: readonly SettingRow[]): readonly KeptFolder[] {
-  return !areFoldersArranged(settings) ? FIRST_FOLDERS : [...rows].sort((a, b) => a.position - b.position).flatMap(({ id, view }) => {
-    return id === "downloads" ? [{ word: id, view: view === "list" ? view : "grid" }] : [];
+  return !areFoldersArranged(settings) ? FIRST_FOLDERS : [...rows].sort((a, b) => a.position - b.position).flatMap((row): KeptFolder[] => {
+    const { id } = row, view = row.view === "list" ? "list" : "grid", word = WORDS.find(one => one === id);
+    return word ? [{ id, word, view }] : id.startsWith(PATH) ? [{ id, path: Buffer.from(id.slice(PATH.length), "latin1"), view }] : [];
   });
 }
 
-export function setFolderView(store: Store, word: KeptFolder["word"], view: FolderView): void {
+/** The same as the store has them at this moment: what a query shows comes later. */
+export const foldersNow = (store: Store): readonly KeptFolder[] => foldersOf(store.all<FolderRow>("dockFolders"), store.all<SettingRow>("dockSettings"));
+
+/** Where a kept folder is, from Home, a character a byte: what two of them are compared by. Undefined for a
+ *  standard folder that is not there, or not known yet. */
+export function placeOf(folder: KeptFolder, standard: StandardFolders | undefined): string | undefined {
+  const at = "word" in folder ? standard?.[folder.word] : folder.path;
+  return at === undefined ? undefined : Buffer.from(at).toString("latin1");
+}
+
+/** Keeps the folder at `path`, after the others, or lets it go for good, by whichever name it is there. One
+ *  of the first that is kept is written too: it stays when a later program has others. */
+export function setFolderKept(store: Store, standard: StandardFolders | undefined, path: FolderPath, isKept: boolean): KeepOutcome {
+  const place = Buffer.from(path).toString("latin1");
+  const there = () => foldersNow(store).filter(folder => placeOf(folder, standard) === place);
+  if (!isKept && there().length === 0) {
+    return "letGo";
+  }
+  let outcome: KeepOutcome = isKept ? "kept" : "letGo";
   store.together(() => {
     arrangeFolders(store);
-    const row = store.get<FolderRow>("dockFolders", word);
+    if (!isKept) {
+      there().forEach(({ id }) => store.remove("dockFolders", id));
+    } else if (there().length === 0) {
+      // Those of a kind that this program does not know have their places too.
+      const positions = store.all<FolderRow>("dockFolders").map(({ position }) => position);
+      if (positions.length >= MAX_FOLDERS) {
+        outcome = "full";
+        return;
+      }
+      const word = WORDS.find(one => placeOf({ id: one, word: one, view: "grid" }, standard) === place);
+      store.put("dockFolders", { id: word ?? `${PATH}${place}`, position: Math.max(-1, ...positions) + 1, view: "grid" });
+    }
+  });
+  return outcome;
+}
+
+export function setFolderView(store: Store, id: string, view: FolderView): void {
+  store.together(() => {
+    arrangeFolders(store);
+    const row = store.get<FolderRow>("dockFolders", id);
     if (row) {
       store.put("dockFolders", { ...row, view });
     }
   });
 }
 
-/** For good: an update does not bring it back. */
-export function removeFolder(store: Store, word: KeptFolder["word"]): void {
-  store.together(() => {
-    arrangeFolders(store);
-    store.remove("dockFolders", word);
-  });
-}
-
 function arrangeFolders(store: Store): void {
   if (!areFoldersArranged(store.all<SettingRow>("dockSettings"))) {
-    FIRST_FOLDERS.forEach(({ word, view }, position) => store.put("dockFolders", { id: word, position, view }));
+    FIRST_FOLDERS.forEach(({ id, view }, position) => store.put("dockFolders", { id, position, view }));
     store.put("dockSettings", { id: "areFoldersArranged", value: "yes" });
   }
 }

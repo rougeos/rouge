@@ -149,4 +149,5 @@ export function folderContents<P extends HeldPicture>(
 }
 
 /** Bytes that are no text show as the sign for that, and what would break the line as a space. */
-const labelOf = (name: string | Uint8Array): string => (typeof name === "string" ? name : Buffer.from(name).toString()).replace(/\p{Cc}/gu, " ");
+/** A name on one line. */
+export const labelOf = (name: string | Uint8Array): string => (typeof name === "string" ? name : Buffer.from(name).toString()).replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, " ");

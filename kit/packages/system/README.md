@@ -586,6 +586,36 @@ if (report.kind === "value" && report.value.used.kind === "whole") {
 }
 ```
 
+## Folders in the dock (`@rouge-kit/system/dock-folders`)
+
+Which folders a person keeps in the dock, and one kept there or let go (T780, T2417):
+
+```tsx
+const kept = useSystemValue(dockFolders);
+const standard = useSystemValue(folders.standard);
+const isShown = kept.kind === "value";
+const isKept = isShown && isInDock(kept.value, standard.kind === "value" ? standard.value : undefined, path);
+// Chosen in the folder's menu:
+const result = await keepInDock(path, !isKept);
+```
+
+- `path` is a `FolderPath` as `folders.standard` has it: from Home, the real path with every link followed,
+  and its bytes where it is no text. A standard folder is given by its path too. The dock keeps it by its
+  word, so that it follows the account's setting.
+- `dockFolders` holds the list, in the dock's order, and tells each change. `noService` and `unknown` are no
+  list: draw no line then. The check mark comes from it, not from the press.
+- `isInDock` is right for two standard folders at one path, and for a folder that was kept before it became
+  Downloads. Letting it go takes away both.
+- `keepInDock` ends as `kept`, `letGo`, `full` (the dock holds 32), `notAllowed` (Home itself, outside it, on
+  something mounted in it, or a path of more than 2,900 bytes), `notThere`, `noDock`, or `unknown`: it did not
+  say, and the list has what is so. The dock tells the new list first and answers then, each over a connection
+  of its own.
+- What is told is what the person keeps. A folder that is moved or renamed stays in it, and is out of the dock
+  until there is one at its path again. Two changes close together may be told as one.
+- The desktop's own program serves it, over a socket of its own in the person's runtime folder
+  (`com.rougeos.Dock`, `kit/apps/shell-dock/src/foldersService.ts`, which has its bounds). An app in a
+  sandbox has no service there.
+
 ## External disks (`@rouge-kit/system/disks`)
 
 **"It can be taken out" comes from `canBeTakenOut`, read when the sentence is drawn, never from how an

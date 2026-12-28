@@ -22,11 +22,11 @@ export interface FolderPlace {
 // Functions.
 //
 
-/** A folder's place on this disk. Home is where the person's files are, `$HOME/user`. */
-export function folderPlace(fromHome: FolderPath): FolderPlace {
-  const { homedir } = process.getBuiltinModule("node:os");
-  return { fromHome, path: Buffer.concat([Buffer.from(`${homedir()}/user/`), Buffer.from(fromHome)]) };
-}
+/** Home is where the person's files are, `$HOME/user`. */
+export const home = (): string => `${process.getBuiltinModule("node:os").homedir()}/user`;
+
+/** A folder's place on this disk. */
+export const folderPlace = (fromHome: FolderPath): FolderPlace => ({ fromHome, path: Buffer.concat([Buffer.from(`${home()}/`), Buffer.from(fromHome)]) });
 
 /** An item's whole path. */
 export const itemPath = ({ path }: FolderPlace, name: string | Uint8Array): Buffer => Buffer.concat([path, Buffer.from("/"), Buffer.from(name)]);

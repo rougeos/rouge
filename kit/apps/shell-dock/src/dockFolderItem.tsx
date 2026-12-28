@@ -3,7 +3,7 @@
 // using a standard menu is the right call."); which of the two is chosen in the folder's own menu.
 import { useEffect, useState, useSyncExternalStore, type FC } from "react";
 import { drawnIcons, FolderIcon } from "@rouge-kit/components";
-import { t } from "@rouge-kit/intl";
+import { t, type Text } from "@rouge-kit/intl";
 import { useDisplayScale, type DecodedImage } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { THUMB } from "./dockFileThumb.tsx";
@@ -11,7 +11,7 @@ import { DockFolderCard } from "./dockFolderCard.tsx";
 import type { DockMetrics } from "./dockGeometry.ts";
 import { DockItem } from "./dockItem.tsx";
 import { folderList, folderMenu, ITEM_VALUE } from "./dockMenus.ts";
-import type { ShownFolder } from "./folderContents.ts";
+import { labelOf, type ShownFolder } from "./folderContents.ts";
 import type { FolderView } from "./tables.ts";
 import type { DockFolder } from "./useDockFolders.ts";
 
@@ -54,8 +54,9 @@ const Picture = tiwi.view`
 //
 
 export const DockFolderItem: FC<DockFolderItemProps> = props => {
-  const { folder: { word, view, contents }, start, metrics, testID, isInitiallyOpen = false, onOpenItem, onOpenFolder, onView, onRemove } = props;
+  const { folder, start, metrics, testID, isInitiallyOpen = false, onOpenItem, onOpenFolder, onView, onRemove } = props;
   const [isCardOpen, setIsCardOpen] = useState(isInitiallyOpen);
+  const { view, contents } = folder;
   const isList = view === "list";
   const now = useSyncExternalStore(isList ? contents.subscribe : NEVER, contents.now);
   // While the menu is open its lines stay: one that moved would be pressed for another.
@@ -66,7 +67,7 @@ export const DockFolderItem: FC<DockFolderItemProps> = props => {
   useEffect(() => contents.setSide(side), [contents, side]);
   useEffect(() => contents.setIsOpen(isCardOpen), [contents, isCardOpen]);
 
-  const name = t`Downloads`;
+  const name = nameOf(folder);
   const drawn = metrics.tile * DRAWN, margin = (metrics.tile - drawn) / 2;
 
   const pick = (value: string) => {
@@ -108,7 +109,7 @@ export const DockFolderItem: FC<DockFolderItemProps> = props => {
         onContents={pickListed}
         onContentsOpen={isOpen => setHeld(isOpen ? contents.now() : undefined)}
       >
-        <Picture role="none" style={{ abs: [margin, margin] }}><FolderIcon kind={word} size={drawn} /></Picture>
+        <Picture role="none" style={{ abs: [margin, margin] }}><FolderIcon kind={"word" in folder ? folder.word : undefined} size={drawn} /></Picture>
       </DockItem>
       {isCardOpen ? (
         <DockFolderCard
@@ -124,3 +125,18 @@ export const DockFolderItem: FC<DockFolderItemProps> = props => {
     </>
   );
 };
+
+function nameOf(folder: DockFolder): Text {
+  if (!("word" in folder)) {
+    const { path } = folder.place;
+    return labelOf(path.subarray(path.lastIndexOf("/") + 1));
+  }
+  switch (folder.word) {
+    case "documents":
+      return t`Documents`;
+    case "downloads":
+      return t`Downloads`;
+    case "projects":
+      return t`Projects`;
+  }
+}
