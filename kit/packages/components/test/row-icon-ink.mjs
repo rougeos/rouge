@@ -19,7 +19,7 @@
 //   - at rest such a row's text is paler than another row's and stronger than a disabled one's, its
 //     icon is as pale as its text, and its picture is at half strength, as a disabled row's is;
 //   - selected, its text and its icon are those of any selected row, and its picture is whole;
-//   - the pictures there are apps' icons (`isPictureIcon`), so the row's ground shows around them, with
+//   - the pictures there are apps' icons (the column's `app`), so the row's ground shows around them, with
 //     no line at the edge of their place.
 // And in the list, where a row says for itself what its icon is, an icon that asks for no tone has the
 // text's ink, at rest and on every selection, also beside rows that have one.

@@ -197,9 +197,6 @@ export interface TableColumn<T> {
    *  for every row when the table renders, as `picture` is. An app's icon is named here and never
    *  given as a `picture`: it has our shape, shadow and plate only this way. */
   readonly app?: (row: T) => { readonly icon: AppIconFile | undefined } | undefined;
-  /** The column's pictures have a shape of their own and are no app's icon (an app's is `app`): each
-   *  is drawn as it is, without the small corner and the thin line that a photo has. */
-  readonly isPictureIcon?: boolean;
   /** The separator at the column's end can be dragged to change its width (`onColumnResize`).
    *  Needs `width`, which the app then keeps: the table stores nothing. Not the last column,
    *  which has no separator at its end. */
@@ -648,21 +645,16 @@ const HeaderEnd = tiwi.view`
 `;
 
 // A row's picture in the icon's place. The box is the largest it may be: the core gives it each
-// picture's own shape (docs/lists.md), which a photo's corner and hairline follow.
+// picture's own shape (docs/lists.md), which the corner and the hairline follow.
 const Picture = tiwi(Image)`
   w-4
   h-4
   shrink-0
+  rounded-[3px]
+  border-hairline
+  border-line-2
 
   ${{
-    kind: {
-      photo: `
-        rounded-[3px]
-        border-hairline
-        border-line-2
-      `,
-      icon: "",
-    },
     dimmed: "opacity-50",
   }}
 `;
@@ -1073,7 +1065,6 @@ export function Table<T>(props: TableProps<T>) {
   const toneOf = cols[0]?.iconTone;
   // The same for every row: a constant of the template's icon, not a field of the records.
   const isIconFilled = !!cols[0]?.isIconFilled;
-  const isPictureIcon = !!cols[0]?.isPictureIcon;
   const pictureOf = cols[0]?.picture;
   const drawnOf = useDrawnIcons(ICON_SIZE);
   // Read at each render, as `picture` promises: an app may keep its columns and look the pictures up
@@ -1456,7 +1447,7 @@ export function Table<T>(props: TableProps<T>) {
                         {orPicture(when(r.g0, <Glyph glyph={r.g0!} filled={isIconFilled} stroke={1.75} />))}
                         {orPicture(when(r.d0, <DrawnIconPicture picture={r.d0!} size={ICON_SIZE} windows={v.drawnIn} testID={`${testID}-${r.key}-drawing`} />))}
                         {orPicture(when(r.a0, <DrawnIconPicture picture={r.a0!} size={ICON_SIZE} windows="active" testID={`${testID}-${r.key}-drawing-on-accent`} />))}
-                        {pictureOf ? when(r.p0, <Picture source={{ pixels: r.p0! }} $kind={isPictureIcon ? "icon" : "photo"} $dimmed={v.isDimmed} testID={`${testID}-${r.key}-picture`} isDecorative />) : undefined}
+                        {pictureOf ? when(r.p0, <Picture source={{ pixels: r.p0! }} $dimmed={v.isDimmed} testID={`${testID}-${r.key}-picture`} isDecorative />) : undefined}
                         {c.app ? when(r.plate, <AppIconPicture picture={undefined} size={ICON_SIZE} isDimmed={v.isDimmed} testID={`${testID}-${r.key}-app`} />) : undefined}
                         {c.app ? when(r.square, <AppIconPicture picture={{ image: r.square!, shape: "square" }} size={ICON_SIZE} isDimmed={v.isDimmed} testID={`${testID}-${r.key}-app`} />) : undefined}
                         {c.app ? when(r.cut, <AppIconPicture picture={{ image: r.cut!, shape: "tile" }} size={ICON_SIZE} isDimmed={v.isDimmed} testID={`${testID}-${r.key}-app`} />) : undefined}
