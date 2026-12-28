@@ -1,17 +1,27 @@
 """T2389: a popup that follows a bar's menu. A bar never takes the keyboard, so with its menu closed its
 app has neither the keyboard nor the pointer. What the person chose in that menu may ask them something
 all the same (a network's password): one popup out of the same bar is given its grab, for the press or the
-key that chose, right after the menu. Refused: a second one for that press, one that comes late, one after
-a press or a key that went elsewhere or a menu that a press outside closed, one of an app's window, and
-one past a surface that holds the keyboard. Asking spends the press, also when it is refused."""
+key that chose, right after the menu. And the menus of a bar's titles give way to each other while the
+pointer stays on the bar, for one press, however long each is open. Every refusal is read in the
+compositor's log too, so that a line holds only for the reason it names."""
 import os
+import re
 import socket
 import time
 
-SECONDS = (18, 18)  # pixman and gles on a hosted runner
+SECONDS = (30, 30)  # pixman and gles on a hosted runner
 
-RETURN, LETTER = 28, 30
+RETURN, LETTER, DOWN = 28, 30, 108
 W, H = 100, 60
+LINGER = 1.2  # longer than a menu may be followed
+
+NOT_ITS = "the serial is not of an input event sent to this client"
+LATE = "after a menu: too late"
+PRESSED = "after a menu: its press is not the last one, or gave something already"
+NO_SERIAL = "after a menu: the serial is not of an input event sent to this client"
+HELD = "after a menu: a surface holds the keyboard"
+OPENS = "after a menu: an app opens"
+LOCKED = "after a menu: the screen is locked"
 
 
 def step(hc, renderer, target, work):
@@ -27,15 +37,17 @@ def step(hc, renderer, target, work):
         listener.listen(4)
         listeners.append(listener)
         with open(os.path.join(folder, f"{name}.shell"), "w") as f:
-            f.write(f"command = {probe} --connect {path}\norder = {10 + i}\n")
+            f.write(f"command = {probe} --connect {path}\norder = {10 + i}\n" + ("feed = yes\nends = yes\n" if name == "bar" else ""))
     comp, ctl, cenv, log = hc.start(renderer, target, rt, "menu-followed", {
         "ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_LOG": "warn,rouge_compositor=info,rouge_compositor::popup_grab=debug"}, ("--shell-folders", folder))
     probes, pieces = [], []
     menu_x = hc.SIZE[0] - 160
-    in_menu, desk = (menu_x + 20, 28 + 20), (hc.SIZE[0] - 10, hc.SIZE[1] - 10)
+    on_bar, in_menu, desk = (menu_x + 10, 10), (menu_x + 20, 28 + 20), (hc.SIZE[0] - 10, hc.SIZE[1] - 10)
+    closed_at = 0.0
     say = lambda ok, what: hc.check(ok, f"{renderer}: {what} (T2389)")  # noqa: E731
     stack = lambda: [w for w in hc.ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]]  # noqa: E731
     focused = lambda: [w["id"] for w in stack() if w["focused"]]  # noqa: E731
+    active = lambda: [w["id"] for w in stack() if w["active"]]  # noqa: E731
     free = lambda: hc.ask(ctl, {"cmd": "info"})["grabs"] == {"pointer": False, "keyboard": False}  # noqa: E731
 
     def button(at, *states):
@@ -45,38 +57,75 @@ def step(hc, renderer, target, work):
     def key(code):
         hc.told_to(ctl, {"cmd": "test_key", "code": code})
 
+    def move(at):
+        hc.told_to(ctl, {"cmd": "test_motion", "x": at[0], "y": at[1]})
+
+    def verdicts():
+        """What the compositor wrote of each grab it was asked for: "granted", or why not."""
+        with open(log.name) as f:
+            return [why or verdict for verdict, why in re.findall(r"popup grab (granted|refused \(([^)]*)\)):", f.read())]
+
+    def ask_grab(p, command):
+        """A popup that asks for a grab: what its app was told, and why."""
+        n = len(verdicts())
+        r = p(command)
+        said = hc.wait_for(lambda: verdicts()[n:], 1) or ["nothing in the log"]
+        return r, said[-1]
+
     def opened(*states):
         """The bar's menu, opened by a press on the bar. The serial of that press, or None."""
-        button((menu_x + 10, 10), *states)
+        button(on_bar, *states)
         serial = bar("serial").split()[1]
         return serial if bar(f"popup-of bar {menu_x} {W} {H} 22aa22 grab last") == "ok done 0" else None
 
-    def chosen(by, closed):
-        """Something chosen in the menu: by a press in it, by the release of the press that opened it, or
-        by a key with the pointer on the desktop. The menu is then "destroyed" by its app, or "finished"
-        and still drawn. The serial that opened it."""
-        serial = opened(*(("press",) if by == "release" else ()))
-        if by == "press":
+    def close(how="destroyed"):
+        """The menu goes: "destroyed" by its app, or "finished" and still drawn."""
+        nonlocal closed_at
+        bar("serial")
+        closed_at = time.monotonic()
+        bar("popup-destroy" if how == "destroyed" else "popup-finish")
+
+    def chosen(by="a press", how="destroyed"):
+        """Something chosen in the menu, which goes: by a press in it, by the release of the press that
+        opened it, or by a key with the pointer on the desktop. The serial that opened it."""
+        serial = opened(*(("press",) if by == "the release" else ()))
+        if by == "a press":
             button(in_menu)
-        elif by == "release":
+        elif by == "the release":
             button(in_menu, "release")
         else:
-            hc.told_to(ctl, {"cmd": "test_motion", "x": desk[0], "y": desk[1]})
+            move(desk)
+            for _ in range(17 if by == "the last of many keys" else 0):
+                key(DOWN)
             key(RETURN)
-        bar("serial")
-        bar("popup-destroy" if closed == "destroyed" else "popup-finish")
+        close(how)
         return serial
 
     def asked(serial="last"):
-        return bar(f"popup-of bar {menu_x - 60} {W} {H} 2222aa grab {serial}")
+        return ask_grab(bar, f"popup-of bar {menu_x - 60} {W} {H} 2222aa grab {serial}")
 
-    def refused(what, r):
-        """The popup was told to go, and the window has the keyboard: a letter arrives there."""
+    def follows(what, serial, r):
+        """The popup has the keyboard, over the window that stays active and has it again after it."""
+        bar("keys-on")
+        key(LETTER)
+        kf, k, on = bar("kfocus"), bar("keys-on"), active()
+        bar("popup-destroy")
+        window("keys-on")
+        key(LETTER)
+        after = window("keys-on")
+        say(serial and r == ("ok done 0", "granted") and kf == "kfocus popup" and k == "keys-on popup" and on == [w["id"]] and after == "keys-on main" and free(),
+            f"{what}: {r}, {kf}, a letter: {k}, the active window {on}; after it a letter: {after}")
+
+    def refused(what, r, why, is_late=False):
+        """The popup was told to go, for that reason, and the window has the keyboard: a letter arrives
+        there. `is_late`: asked more than a second after the menu; else all of it was within one."""
+        took = time.monotonic() - closed_at
         window("keys-on")
         key(LETTER)
         kf, k = bar("kfocus"), window("keys-on")
         bar("popup-destroy")
-        say(r == "ok done 1" and kf == "kfocus none" and k == "keys-on main" and free(), f"refused: {what}: {r}, the bar {kf}, a letter to the window: {k}")
+        say(r == ("ok done 1", why) and kf == "kfocus none" and k == "keys-on main" and free() and (took >= 1) == is_late,
+            f"refused: {what}: {r}, {took:.2f} s after the menu, the bar {kf}, a letter to the window: {k}")
 
     try:
         for listener in listeners:
@@ -96,81 +145,165 @@ def step(hc, renderer, target, work):
         if not clear:
             return
 
-        for by, closed in (("press", "destroyed"), ("press", "finished"), ("release", "destroyed"), ("key", "destroyed"), ("key", "finished")):
-            serial = chosen(by, closed)
+        # With the serial of the press that opened the menu, as our renderer names it.
+        for by, how in (("a press", "destroyed"), ("a press", "finished"), ("the release", "destroyed"), ("a key", "destroyed"), ("a key", "finished"), ("the last of many keys", "destroyed")):
+            serial = chosen(by, how)
             back = window("kfocus")
-            # With the serial of the press that opened the menu, as our renderer names it.
-            r = asked(serial)
-            bar("keys-on")
-            key(LETTER)
-            kf, k, active = bar("kfocus"), bar("keys-on"), focused()
-            bar("popup-destroy")
-            window("keys-on")
-            key(LETTER)
-            after = window("keys-on")
-            say(serial and back == "kfocus main" and r == "ok done 0" and kf == "kfocus popup" and k == "keys-on popup" and after == "keys-on main" and free(),
-                f"chosen by a {by}, the menu {closed}: a popup of the bar follows it with the keyboard: {r}, {kf}, a letter: {k}, "
-                f"the window active {active}; before it the window {back}, and after it a letter: {after}")
+            follows(f"chosen by {by}, the menu {how}, the window {back}: a popup of the bar follows it", serial and back == "kfocus main", asked(serial))
 
-        chosen("press", "destroyed")
+        # From title to title with the one press, the pointer on the bar.
+        serial = opened()
+        close()
+        second = asked(serial)
+        time.sleep(LINGER)
+        close()
+        third = asked(serial)
+        say(serial and second == third == ("ok done 0", "granted") and bar("kfocus") == "kfocus popup",
+            f"the next title's menu, and the one after it {LINGER} s later, for one press: {second}, {third}")
+        # The pointer leaves the bar: one more, and that is the last.
+        time.sleep(LINGER)
+        move(desk)
+        close()
+        follows("the pointer off the bar as such a menu closes: one popup follows it", serial, asked(serial))
+        refused("the one after it", asked(serial), NOT_ITS)
+
+        serial = opened("press")
+        close()
+        second = asked(serial)
+        time.sleep(LINGER)
+        button(in_menu, "release")
+        close()
+        follows(f"a press held from one title to the next ({second}) and let go on a row {LINGER} s later: a popup follows the menu", serial and second[1] == "granted", asked(serial))
+
+        opened()
+        close()
+        key(LETTER)
+        refused("the next title's menu, after a key typed in the window", asked(), PRESSED)
+        opened()
+        close()
+        time.sleep(LINGER)
+        refused("the next title's menu, long after the first one closed", asked(), LATE, True)
+
+        # The press was the last one no more, or was used for an order of the shell's.
+        serial = opened()
+        close()
+        button(on_bar)
+        move(desk)
+        refused("one after another press on the bar, for the one before", asked(serial), PRESSED)
+        chosen()
+        bar("feed-write " + b'{"end":"later"}\n'.hex())
+        bar("pointer")
+        refused("one for a press that gave an order already", asked(), PRESSED)
+
+        chosen()
         first = asked()
         bar("popup-destroy")
-        refused(f"a second popup for one press (the first: {first})", asked() if first == "ok done 0" else "no first")
-
-        chosen("press", "destroyed")
-        began = time.monotonic()
+        refused(f"a second popup for one press (the first: {first[1]})", asked() if first[1] == "granted" else first, NOT_ITS)
+        chosen()
         first = asked("0")
-        waited = time.monotonic() - began
-        refused(f"a second popup, {waited:.2f} s after the menu, where the first was refused (it named no press: {first})", asked() if first == "ok done 1" and waited < 0.8 else "no first")
+        refused(f"a second popup where the first named no press (it: {first[1]})", asked() if first == ("ok done 1", NO_SERIAL) else first, NOT_ITS)
 
-        chosen("press", "destroyed")
-        time.sleep(1.2)
-        refused("one that comes 1.2 s after the menu", asked())
+        # Another surface of the bar's app is not the bar.
+        chosen()
+        bar("layer under overlay 160 120 884488 anchor=tr exclusive=-1 margin=28,0,0,0 keyboard=none")
+        on, first = bar("pfocus"), asked()
+        bar("popup-destroy")
+        r = asked()
+        bar("layer-destroy under")
+        refused(f"a second popup with the pointer on another surface of the bar's app (the first: {first[1]}, {on})", r if first[1] == "granted" and on == "pfocus other" else first, NOT_ITS)
 
+        chosen()
+        time.sleep(LINGER)
+        refused("one that comes late", asked(), LATE, True)
         for what, other in (("a press on the window", lambda: button(on_window)), ("a key typed in the window", lambda: key(LETTER)), ("a press on the desktop's bare ground", lambda: button(desk))):
-            chosen("press", "destroyed")
+            chosen()
             other()
             r = asked()
             if focused() != [w["id"]]:
                 button(on_window)
-            refused(f"one after {what}", r)
+            refused(f"one after {what}", r, PRESSED)
 
         opened()
         button(in_menu)
+        closed_at = time.monotonic()
         button(desk)
-        refused("one after a menu that a press outside closed", asked())
+        refused("one after a menu that a press outside closed", asked(), NOT_ITS)
 
-        # Another piece's surface holds the keyboard, as the system's question does. The bar's menu opens
-        # over it, for the press on the bar, and the keyboard is that surface's again after it.
-        holder("layer holder overlay 100 100 00ff00 keyboard=exclusive")
-        serial = chosen("press", "destroyed")
-        r, kf = asked(), holder("kfocus")
-        say(serial and r == "ok done 1" and kf == "kfocus other", f"refused: one past a surface that holds the keyboard (the menu opened: {bool(serial)}): {r}, that surface {kf}")
+        # An app that the choice starts: nobody has the keyboard until it is there.
+        opened()
+        button(in_menu)
+        token = bar("token last")
+        close()
+        r = asked()
+        took = time.monotonic() - closed_at
+        kf = bar("kfocus")
         bar("popup-destroy")
-        holder("layer-destroy holder")
+        say(r == ("ok done 1", OPENS) and took < 1 and kf == "kfocus none" and token != "token (none)", f"refused: one while an app opens: {r}, {took:.2f} s after the menu, the bar {kf}")
+        button(on_window)
 
-        # An app's window: its menu reaches out of it, over the bare desktop, and the press is there. The
-        # keyboard then goes to another window by itself.
+        # Another window gets the keyboard, with no press.
         other = hc.Probe(target, cenv)
         probes.append(other)
         other("toplevel 60 60 aa5533")
         other("frame 300")
         o = next(v for v in stack() if v["id"] != w["id"])
         button(on_window)
-        mine = focused()
-        # The popup stands about the point 10 in and 10 down, moved by what is given.
-        r = window(f"popup-at 0 {w['height'] + 20} 60 60 ff0000 grab last")
+        chosen()
+        hc.told_to(ctl, {"cmd": "test_focus", "id": o["id"]})
+        r, on = asked(), focused()
+        button(on_window)
+        refused(f"one after another window got the keyboard ({on == [o['id']]})", r, NOT_ITS)
+
+        # Another piece's surface holds the keyboard, as the system's question does. The bar's menu opens
+        # over it, for the press on the bar, and the keyboard is that surface's again after it.
+        holder("layer holder overlay 100 100 00ff00 keyboard=exclusive")
+        serial = chosen()
+        r = asked()
+        took, kf = time.monotonic() - closed_at, holder("kfocus")
+        bar("popup-destroy")
+        say(serial and r == ("ok done 1", HELD) and took < 1 and kf == "kfocus other", f"refused: one past a surface that holds the keyboard (its menu opened: {bool(serial)}): {r}, {took:.2f} s after the menu, that surface {kf}")
+        holder("layer-destroy holder")
+
+        # Only a menu of a bar that never takes the keyboard leaves anything. With no press named, the
+        # reason tells whether one did.
+        def leaves_nothing(what, p, menu, at):
+            r1 = p(menu + " last")
+            button(at)
+            p("serial")
+            p("popup-destroy")
+            r2 = ask_grab(p, menu + " 0")
+            p("popup-destroy")
+            say(r1 == "ok done 0" and r2 == ("ok done 1", NOT_ITS), f"refused: one that names no press, after a menu of {what}: {r1}, then {r2}")
+
+        # It reaches out of its window. It stands about the point 10 in and 10 down, moved by what is given.
+        button(on_window)
+        out = f"popup-at 0 {w['height'] + 20} 60 60 ff0000 grab"
         at = (w["x"] + 10, w["y"] + 10 + w["height"] + 20)
+        leaves_nothing("an app's window", window, out, at)
+        r = bar("layer asks top 160 28 444444 anchor=tl keyboard=ondemand")
+        button((10, 28 + 10))
+        leaves_nothing(f"a bar that takes the keyboard itself ({r.split()[0]})", bar, f"popup-of asks 10 {W} {H} 22aa22 grab", (30, 28 + 28 + 20))
+        bar("layer-destroy asks")
+
+        # An app's window that is left without the keyboard and the pointer.
+        button(on_window)
+        r1 = window(out + " last")
         button(at)
         window("serial")
-        began = time.monotonic()
         window("popup-destroy")
         hc.told_to(ctl, {"cmd": "test_focus", "id": o["id"]})
-        waited = time.monotonic() - began
-        r2 = window("popup 40 40 ff0000 grab last")
+        r2, on = ask_grab(window, "popup 40 40 ff0000 grab last"), focused()
         apart = not any(v["x"] <= at[0] < v["x"] + v["width"] and v["y"] <= at[1] < v["y"] + v["height"] for v in (w, o))
-        say(mine == [w["id"]] and r == "ok done 0" and apart and waited < 0.8 and r2 == "ok done 1" and focused() == [o["id"]],
-            f"refused: an app's window without the keyboard, {waited:.2f} s after its own menu: {r}, then {r2}, focused {focused()}, the press clear of both windows: {apart}")
+        window("popup-destroy")
+        say(r1 == "ok done 0" and r2 == ("ok done 1", NOT_ITS) and on == [o["id"]] and apart, f"refused: one of an app's window without the keyboard, after its own menu: {r1}, then {r2}, focused {on}, the press clear of both windows: {apart}")
+
+        # The last: nothing is unlocked here.
+        button(on_window)
+        chosen()
+        hc.ask(ctl, {"cmd": "lock"})
+        r = asked()
+        took = time.monotonic() - closed_at
+        say(r == ("ok done 1", LOCKED) and took < 1 and bar("kfocus") == "kfocus none", f"refused: one under the lock: {r}, {took:.2f} s after the menu")
     finally:
         for p in (*probes, *pieces):
             p.close()

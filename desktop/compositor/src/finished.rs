@@ -122,7 +122,7 @@ impl Comp {
         };
         popups.iter().for_each(|(p, _)| mute(p.wl_surface()));
         let Some(g) = self.client_grab.take() else { return };
-        self.menu_closes(Some(&root), |state| state.menu_grabs_end(serial, g.popup_root, g.had, None));
+        self.menu_closes(Some(&root), serial, |state| state.menu_grabs_end(serial, g.popup_root, g.had, None));
         let pointer = self.seat.get_pointer().unwrap();
         // A drag from inside the menu goes on: it is the client's grab now (`popup_gone`).
         self.client_grab = g.drag.filter(|s| pointer.has_grab(*s)).map(|serial| ClientGrab { client: g.client, serial, popup_root: None, popup: None, had: None, drag: None, given: Vec::new() });
