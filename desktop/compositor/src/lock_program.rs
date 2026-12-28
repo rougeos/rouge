@@ -202,7 +202,7 @@ struct Returns {
 /// Something of it was pressed, by the pointer or by Return in its bar, a menu or its question.
 #[derive(Debug, Clone, PartialEq)]
 struct Press {
-    /// When it began, or the button was let go. None: it opened a menu, and counts again once it is let go.
+    /// When it began, or the button was let go. None: it opened a menu under the button, which is still held.
     at: Option<Instant>,
     /// What Return did as it began. (For Return itself: with no field and nobody, it is no press on the button
     /// for it.)
@@ -210,6 +210,8 @@ struct Press {
     /// The question that was on the screen as it began (`Comp::leave_question`).
     question: Option<u64>,
     is_button: bool,
+    /// It opened a menu. What is left of it is for one of its items.
+    has_opened: bool,
 }
 
 /// What it says, one line each.
@@ -503,7 +505,7 @@ impl LockProgram {
         self.send(&json!({"key": name}));
         self.keys += 1;
         if name == RETURN {
-            self.press = Some(Press { at: Some(Instant::now()), did: Returns::default(), question, is_button: false });
+            self.press = Some(Press { at: Some(Instant::now()), did: Returns::default(), question, is_button: false, has_opened: false });
         }
     }
 
@@ -624,14 +626,14 @@ impl Comp {
                 Say::Menu(Menu::Open) => {
                     self.lock_program.has_menu = true;
                     match self.lock_program_may_ask() {
-                        Some(press) => {
+                        Some(press) if !press.has_opened => {
                             // Its button chooses as it is let go, which it may have been by now.
                             let is_down = self.buttons_down.contains(&BTN_LEFT) && !self.kept_presses.contains(&BTN_LEFT);
                             let at = press.at.filter(|_| press.is_button && !is_down);
-                            self.lock_program.press = Some(Press { at, ..press });
+                            self.lock_program.press = Some(Press { at, has_opened: true, ..press });
                             self.leave_asks_no_more();
                         }
-                        None => self.lock_program.menu_closes(),
+                        _ => self.lock_program.menu_closes(),
                     }
                 }
             }
@@ -678,7 +680,7 @@ impl Comp {
     /// It has a button for Return. A press that began while Return did something else counts for nothing.
     fn lock_program_submits(&mut self) {
         let has_question = self.password.dots() > 0 || self.greet_signed_in().is_some();
-        let is_same = self.lock_program_may_ask().is_some_and(|p| p.did == self.lock_program_returns());
+        let is_same = self.lock_program_may_ask().is_some_and(|p| !p.has_opened && p.did == self.lock_program_returns());
         if is_same && !self.check.runs() && !self.between.changes() && has_question {
             self.lock_typed(Did::Ask);
         }
@@ -1034,7 +1036,7 @@ impl Comp {
         self.lock_program.bar_closes();
         // (One that wakes the lock has done so by now: `between_wakes`.)
         if button == BTN_LEFT {
-            let press = || Press { at: Some(Instant::now()), did: self.lock_program_returns(), question: self.leave_question(), is_button: true };
+            let press = || Press { at: Some(Instant::now()), did: self.lock_program_returns(), question: self.leave_question(), is_button: true, has_opened: false };
             self.lock_program.press = self.between.takes_keys().then(press);
         }
         self.lock_program_button(button, ButtonState::Pressed, time);
@@ -1308,7 +1310,7 @@ mod tests {
     fn a_press_is_good_once_and_not_for_long() {
         let mut p = LockProgram::default();
         let ann = Returns { whose: Some("ann".into()), has_field: true };
-        let of = |at, is_button| Some(Press { at, did: ann.clone(), question: None, is_button });
+        let of = |at, is_button| Some(Press { at, did: ann.clone(), question: None, is_button, has_opened: false });
         let ago = |ago: Duration| of(Instant::now().checked_sub(ago), true);
         let took = |p: &mut LockProgram| p.takes_press().map(|p| p.did);
         assert_eq!(took(&mut p), None);
