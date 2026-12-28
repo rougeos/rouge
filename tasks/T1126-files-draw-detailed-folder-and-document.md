@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-28T19:13Z
-blocked: Waiting for image 21 on the test PC to compare folder and document drawings and file types in each Files view.
+updated: 2026-12-28T21:06Z
+blocked: Check a document beside a folder in Large Icons during the next installed two-window trial. The Large Icons picture of Home showed three folders.
 parent: T775
 ---
 
@@ -110,3 +110,7 @@ Draw original scalable artwork for the file types that Folder Views actually sho
 - 2026-12-28T18:19Z The Files element in the image 21 candidate pins Kit 64 at 642944739. Reviewed the next grid branch at 3c09335fe. It retains the folder and document artwork checks and gives the updated empty state to the grid. Check again when T2395 joins Kit 65.
 - 2026-12-28T19:13Z Rechecked T2395 in Kit 65 at f866c4471. The grid and Files icon test match the tested 20ecc0d83. The new check reads one entry per item. It still distinguishes folder and document drawings, keeps selection by key, and rejects stale thumbnails.
   - Image 21 with Kit 64 remains the first installed comparison. Kit 65 will also need the resize check.
+- 2026-12-28T21:06Z On image 8253, Home in Large Icons shows distinct gold folder tabs and inset paper. In Columns the three small folders differ from the lined documents for Shopping List.txt and Trip Plan.md. Selecting Trip Plan.md shows the matching larger document in the last column.
+- 2026-12-28T21:06Z blocked: Check a folder beside a document in List and Large Icons on the installed desktop. The first Home pictures in those views had only folders.
+- 2026-12-28T21:06Z The later six-item Home picture in List shows gold folders and lined documents. Kind reads Folder, Text and Markdown on the matching rows. Columns shows the same six items.
+- 2026-12-28T21:06Z blocked: Check a document beside a folder in Large Icons during the next installed two-window trial. The Large Icons picture of Home showed three folders.

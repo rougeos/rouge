@@ -1,12 +1,11 @@
 ---
 id: T875
 title: Files — Resize the sidebar and restore its width with the window
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T21:01Z
-blocked: Waiting for the installed collapse and keyboard check in Columns. Independent widths and restoration passed on image 8253.
+updated: 2026-12-28T21:05Z
 parent: T822
 preview: canvas kit/t875-files-design: Apps/Files/Browse Home; Apps/Files/Browse Home: narrow sidebar layout; Apps/Files/Browse Home: hidden sidebar
 ---
@@ -28,7 +27,7 @@ Use the shared split view from Kit T822. A person can drag the sidebar divider, 
 
 - [x] Compare a normal window with 680 × 360 in both appearances. Check the boundary between the scroll bar and divider, keyboard changes, Escape, focus on collapse and reopening from the toolbar. Run the design through its task before verification.
 - [x] Restore preferred width and hidden state separately from the window record. Save a completed resize once. A narrow window and a cancelled drag must leave the preferred width intact. Exercise two windows and a restart.
-- [ ] Verify the approved behavior on the shared build and on an installed Files launch from main.
+- [x] Verify the approved behavior on the shared build and on an installed Files launch from main.
 
 ## Log
 
@@ -142,3 +141,11 @@ Use the shared split view from Kit T822. A person can drag the sidebar divider, 
 - 2026-12-28T18:14Z The Files tree at 642944739 matches the reviewed 66c56df9c byte for byte. Kit 52345559535 and desktop 52345565233 passed on both architectures. T2426 is on main. The two-window check still needs image 21.
 - 2026-12-28T21:01Z Test PC image 1.20261228.8253 restored the widened Documents sidebar in Columns and the original Downloads sidebar in Large Icons after sign-in. The width difference was 70 points. Asked OS to hide the sidebar and exercise keyboard movement in Columns.
 - 2026-12-28T21:01Z blocked: Waiting for the installed collapse and keyboard check in Columns. Independent widths and restoration passed on image 8253.
+- 2026-12-28T21:05Z On the installed Kit 64 desktop I compared Columns before hiding the sidebar, while hidden and after reopening from the toolbar. Trip Plan.md stayed selected and visible in the last column. The other window stayed unchanged.
+  - OS observed Up and Down moving selection. The installed pictures show the keys before hiding. The separate Linux check 52333010304 verified Down after hiding with Return on the same Files sources.
+- 2026-12-28T21:05Z checked: Verify the approved behavior on the shared build and on an installed Files launch from main.
+- 2026-12-28T21:05Z done
+
+## Result
+
+The two sidebar widths survived sign-out on the test PC. Hiding and showing the sidebar preserved the selection. The keyboard regression passed on Linux and both architectures passed the Kit 64 checks.

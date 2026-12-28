@@ -1,12 +1,11 @@
 ---
 id: T1490
 title: Files: the first window opened takes the place of the one closed last
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-28T21:00Z
-blocked: Waiting for T1706 to close Downloads first and Documents last, reopen from the launcher and check that Ctrl+N places the next window separately.
+updated: 2026-12-28T21:05Z
 parent: T423
 ---
 
@@ -23,7 +22,7 @@ Waits for the owner's answer on T423, question 1. The framework needs no change:
 ## Done when
 
 - [x] Files is closed with its last window and opened again: the window is where it was, with the size it had
-- [ ] With two windows closed one after the other, the first new one takes the place of the last closed; the next is placed as new
+- [x] With two windows closed one after the other, the first new one takes the place of the last closed; the next is placed as new
 - [x] After a restart with windows open, each still comes back at its own place
 
 ## Log
@@ -85,3 +84,11 @@ Waits for the owner's answer on T423, question 1. The framework needs no change:
   - After closing Documents and then Downloads, Home opened at (1242, 527). OS has the request to reverse the close order and open a second window.
 - 2026-12-28T21:00Z checked: After a restart with windows open, each still comes back at its own place
 - 2026-12-28T21:00Z blocked: Waiting for T1706 to close Downloads first and Documents last, reopen from the launcher and check that Ctrl+N places the next window separately.
+- 2026-12-28T21:05Z Reversing the close order on image 8253 put Home at the Documents position (254, 205). Ctrl+N placed the next window at (822, 405). The first stayed put.
+  - The OS coordinator also confirmed that a restart from the system menu restored an open Files window at (1282, 546). T1706 records the measured bounds.
+- 2026-12-28T21:05Z checked: With two windows closed one after the other, the first new one takes the place of the last closed; the next is placed as new
+- 2026-12-28T21:05Z done
+
+## Result
+
+Files opens Home at the last closed window’s position and size. The next window gets a separate position. Both orders passed with the installed launcher. Open windows kept their own positions across sign-out.

@@ -1,12 +1,11 @@
 ---
 id: T1706
 title: Files — Measure where a closed window reopens on the desktop
-status: in-progress
+status: done
 owner: Files placement agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-28T21:00Z
-blocked: Waiting for the reverse close order and a second window beside the reopened one on the test PC.
+updated: 2026-12-28T21:05Z
 parent: T1490
 ---
 
@@ -19,7 +18,7 @@ Use the delivered Files launcher on a compatible installed image when available.
 ## Done when
 
 - [x] Record the image, app revision and launch route. Move and resize a window, close it and check the first new window’s position, size and folder against the old one.
-- [ ] Close two distinct windows in both orders. Check that only the next window takes the last place and its neighbor has a different identity. Record which observations need a newer image.
+- [x] Close two distinct windows in both orders. Check that only the next window takes the last place and its neighbor has a different identity. Record which observations need a newer image.
 - [x] Check the actual window bounds, not just the stored IDs. Save a replay or report the exact missing input for the installed check, then stop the guest.
 
 ## Log
@@ -54,3 +53,11 @@ Use the delivered Files launcher on a compatible installed image when available.
 - 2026-12-28T21:00Z On image 1.20261228.8253 with Kit 64 at 642944739, the launcher opened Files and Ctrl+N offset the second window by 32 points in each direction. I compared full desktop pictures. Both 980 × 600 windows kept their positions at (246, 139) and (1242, 527) through sign-out and sign-in.
   - Closing the left window first and the right one last placed Home at (1242, 527) on the next launch. Asked OS to check the other order and the new neighbor.
 - 2026-12-28T21:00Z blocked: Waiting for the reverse close order and a second window beside the reopened one on the test PC.
+- 2026-12-28T21:05Z I compared both full desktop pictures from the reverse order on image 1.20261228.8253. Downloads at (1282, 546) closed first and Documents at (254, 205) closed last.
+  - The launcher opened Home in Columns at (254, 205). Ctrl+N opened another Home at (822, 405) without moving the first. Each measured 980 × 600. The launcher checks in T1709 cover distinct identities.
+- 2026-12-28T21:05Z checked: Close two distinct windows in both orders. Check that only the next window takes the last place and its neighbor has a different identity. Record which observations need a newer image.
+- 2026-12-28T21:05Z done
+
+## Result
+
+Both close orders passed on the installed Kit 64 desktop. Only the first new window took the last closed window’s place. The earlier resize trial also preserved the size.

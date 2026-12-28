@@ -5,8 +5,8 @@ status: in-progress
 owner: Files columns agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T21:01Z
-blocked: Check native keyboard focus and interrupted folder reads with T775 on the installed image. T2382 covers editing within columns.
+updated: 2026-12-28T21:06Z
+blocked: Verify interrupted reads and focus in a nested folder on the installed desktop with T775. Include keyboard movement after hiding the sidebar and after inline Rename.
 parent: T775
 ---
 
@@ -75,3 +75,6 @@ Keep every column tied to the same directory and navigation model as list and ic
 - 2026-12-28T15:15Z blocked: Check native keyboard focus and interrupted folder reads with T775 on the installed image. T2382 covers editing within columns.
 - 2026-12-28T20:14Z The T775 Linux trials 52375985861 and 52375988004 selected Lake in Lake.txt in the current column. A rejected draft stayed in place on a click. Escape and successful Rename both returned focus to the column. The next Up selected Guide.md. Repeat on an installed image with Kit 66.
 - 2026-12-28T21:01Z In the installed test PC pictures on 1.20261228.8253, Documents stayed selected in the first column. Its empty folder stayed visible in the next column after signing back in. The other window stayed in Large Icons. Keyboard movement, interrupted reads and inline Rename need separate checks.
+- 2026-12-28T21:06Z On the installed desktop with Kit 64, OS confirmed Up and Down changed the selection in Columns. Right on a file left it in place. I checked the selected Trip Plan.md row, the selection count and the matching detail pane before and after toggling the sidebar.
+  - The next installed check should press Down immediately after hiding the sidebar from the keyboard. T875 records that sequence in the Linux trial.
+- 2026-12-28T21:06Z blocked: Verify interrupted reads and focus in a nested folder on the installed desktop with T775. Include keyboard movement after hiding the sidebar and after inline Rename.

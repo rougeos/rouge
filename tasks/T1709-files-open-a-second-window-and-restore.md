@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-28T21:01Z
-blocked: Waiting for the remaining installed selection and focus evidence with T1706. Two-window sign-in restore is confirmed for placement, folders and views.
+updated: 2026-12-28T21:06Z
+blocked: Waiting for installed sign-in with a file selected in each window. Verify both selections and which Files window returns in front.
 parent: T1490
 preview: canvas kit/t1709-new-window: Apps/Files/New Window
 ---
@@ -139,3 +139,6 @@ Keep ordinary activation and folder Open distinct from New Window. T1684 covers 
 - 2026-12-28T21:01Z On the installed desktop from main (1.20261228.8253, Kit 64), the launcher opened Files. I compared the Ctrl+N, pre-sign-out, sign-in and relaunch pictures. The second Home window opened 32 points right and down. Documents and Downloads came back once each, in different views, at their original sizes and positions.
   - The folders were empty and two development windows covered part of the desktop. The earlier checks on both processors verified focus and file selection. Asked for any installed evidence of those details and the reverse closing order.
 - 2026-12-28T21:01Z blocked: Waiting for the remaining installed selection and focus evidence with T1706. Two-window sign-in restore is confirmed for placement, folders and views.
+- 2026-12-28T21:06Z The reverse close order passed on image 8253. The launcher reopened Home at the last position in Columns and Ctrl+N placed a second Home separately.
+  - OS confirmed that the sign-in trial did not check selected files. Requested two different selections and overlapping windows before and after the next planned sign-out, alongside T2451.
+- 2026-12-28T21:06Z blocked: Waiting for installed sign-in with a file selected in each window. Verify both selections and which Files window returns in front.

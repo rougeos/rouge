@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T21:00Z
+updated: 2026-12-28T21:06Z
 blocked: Waiting for Kit 66 to land inline Rename and for installed keyboard and live folder checks with T776. T650 covers Quick Look.
 parent: T117
 preview: canvas kit/t775-files-art: Folder Views
@@ -218,3 +218,4 @@ Use the same folder, selection and search across three views. Large icons follow
   - I checked the runner metadata for the separate Files trials on 4d5e489390. Run 52375985861 used arm64 and 52375988004 used x86_64. All ten new inline Rename checks passed in each.
 - 2026-12-28T21:00Z T786 passed on test PC image 1.20261228.8253 (Kit 64). The launcher and Ctrl+N showed Home in List. Two windows set to Columns and Large Icons kept those views independently after sign-in. This image predates inline Rename.
 - 2026-12-28T21:00Z blocked: Waiting for Kit 66 to land inline Rename and for installed keyboard and live folder checks with T776. T650 covers Quick Look.
+- 2026-12-28T21:06Z On image 8253 the Columns keyboard and sidebar checks in T776 kept the selected file and the detail pane together. Both window close orders and independent sidebar widths passed in T1490 and T875. The installed inline Rename trial still needs Kit 66.

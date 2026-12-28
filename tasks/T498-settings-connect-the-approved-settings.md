@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-28T21:01Z
+updated: 2026-12-28T21:06Z
 blocked: Waiting for T372 design approval, a live change and the clean installation check. The updated test PC passed the launcher and readings check.
 parent: T118
 ---
@@ -245,3 +245,4 @@ Kit is designing the layout in T372. Start with one real setting or status, such
   - The test PC was updated from image 7974 and used a fresh account. This did not exercise a live change. The two menu accessibility failures belong to Kit T2200.
   - The output label includes the entire chipset description. Asked OS to provide a clearer name shared by all apps, keeping different outputs distinguishable.
 - 2026-12-28T21:01Z blocked: Waiting for T372 design approval, a live change and the clean installation check. The updated test PC passed the launcher and readings check.
+- 2026-12-28T21:06Z OS opened T2477 to give outputs and inputs familiar names in the base and prefer a connected display over an unused digital output. Device identifiers stay stable. Compare the same name in Settings, the sound menu and an app when the image ships.
