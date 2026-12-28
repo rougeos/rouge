@@ -8,11 +8,13 @@ import {
 import { t, Tr } from "@rouge-kit/intl";
 import { Window } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import type { ServiceAddress } from "@rouge-kit/system";
+import type { Accounts, AccountsService, ServiceAddress } from "@rouge-kit/system";
 import { AreaTile } from "./areaTile.tsx";
+import { PasswordPage } from "./passwordPage.tsx";
 import { PowerPage } from "./powerPage.tsx";
 import { SoundPage } from "./soundPage.tsx";
 import { useBatteryStatus } from "./useBatteryStatus.ts";
+import { useChangePassword } from "./useChangePassword.ts";
 import { useSettingsWindow, type Area, type WindowState } from "./useSettingsWindow.ts";
 import { useSleepTimes } from "./useSleepTimes.ts";
 import type { Output } from "./useSoundOutput.ts";
@@ -41,6 +43,8 @@ export interface SettingsProps {
   readonly saved: WindowState;
   readonly output: Output;
   readonly sleep: ServiceAddress;
+  readonly accounts: Accounts;
+  readonly accountsService: Pick<AccountsService, "setPassword">;
 }
 
 //
@@ -146,21 +150,24 @@ const Page = tiwi(Column)`
 //
 
 export const Settings: FC<SettingsProps> = props => {
-  const { saved, output, sleep } = props;
+  const { saved, output, sleep, accounts, accountsService } = props;
   const { size, area, open, keep } = useSettingsWindow(saved);
   const registry = useCommandRegistry(KEYMAP, MENUS);
   const bar = barMetrics(useMetrics("large").height);
   const battery = useBatteryStatus();
   const times = useSleepTimes(sleep);
+  const change = useChangePassword(accounts, accountsService, area === "password");
   const [query, setQuery] = useState("");
   const hasNoBattery = battery.status === "noBattery";
   const powerTitle = hasNoBattery ? t`Power` : t`Battery`;
   const soundTitle = t`Sound`;
-  const title = area === "battery" ? powerTitle : soundTitle;
+  const passwordTitle = t`Password`;
+  const title = area === "battery" ? powerTitle : area === "sound" ? soundTitle : passwordTitle;
   const term = query.trim().toLocaleLowerCase();
   const results = ([
     { id: "battery", name: powerTitle, terms: [t`Power`, t`Battery`, t`Sleep`, t`Health`, t`Charge`] },
     { id: "sound", name: soundTitle, terms: [soundTitle, t`Output`, t`Volume`, t`Mute`] },
+    { id: "password", name: passwordTitle, terms: [passwordTitle, t`Change My Password`, t`Change Password`, t`Account`, t`Sign In`] },
   ] as const).filter(entry => entry.terms.some(label => String(label).toLocaleLowerCase().includes(term)));
 
   function show(next: Area) {
@@ -198,7 +205,14 @@ export const Settings: FC<SettingsProps> = props => {
                 </Header>
                 <PageScroll key={area} role="none" testID="settings-scroll">
                   <Page role="group" aria-label={title}>
-                    {area === "battery" ? <PowerPage battery={battery} times={times} /> : <SoundPage output={output} />}
+                    {area === "battery" && <PowerPage battery={battery} times={times} />}
+                    {area === "sound" && <SoundPage output={output} />}
+                    {area === "password" && (
+                      <PasswordPage status={change.status} isKnownToAdministrator={change.isKnownToAdministrator}
+                        password={change.password} newPassword={change.newPassword} repeat={change.repeat}
+                        isPending={change.isPending} canChange={change.canChange} seconds={change.seconds}
+                        result={change.result} invalid={change.invalid} onSubmit={change.onSubmit} onCancel={change.onCancel} />
+                    )}
                   </Page>
                 </PageScroll>
               </WindowContent>

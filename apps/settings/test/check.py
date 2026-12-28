@@ -1,6 +1,9 @@
-"""Exercise the shipped Settings bundle in Kit's headless Linux session."""
+"""Exercise Settings in Kit's headless Linux session, with a disposable account for T2446."""
+from base64 import b64encode
 import json
 from pathlib import Path
+import select
+import socket
 import sys
 import tempfile
 
@@ -9,9 +12,14 @@ KIT = APP.parents[1] / "kit"
 BUILD = KIT.parent / "build"
 sys.path.insert(0, str(KIT / "tests/lib"))
 from checks import check, failures
-from driving import click, wait_for
-from kitapp import App, window_rect
+from driving import click, key, typed, wait_for
+from kitapp import App, find, run_folder, window_rect
 from reading import node
+
+FIELDS = {"current": "Current Password", "new": "New Password", "repeat": "Repeat New Password"}
+PREFIX = "settings-password-"
+# Made-up words, typed only in the disposable fixture. Keep diagnostics to state names.
+CURRENT, NEW, OTHER = "hgptxkqjfrsl", "zqyvbphtjmks", "fmkqwxvpdnrt"
 
 
 def reading(family, source, value):
@@ -35,9 +43,7 @@ def capture(app, name):
     (folder / f"{name}.json").write_text(json.dumps(app.tree(), indent=2))
 
 
-def exercise(home, desktop):
-    # Exercise both sides of the distinction using Kit's existing test helper.
-    # A missing service cannot tell us that the machine has no battery.
+def launch(home, desktop, accounts_socket=None):
     data = home / "apps" / "com.rougeos.Settings" / "data"
     reserved = data.parent / "reserved"
     for folder in (data, reserved):
@@ -49,12 +55,19 @@ def exercise(home, desktop):
             "isPresent": True, "name": "Speakers", "volume": 0.4, "isMuted": False,
         } if desktop else None),
     }))
-    app = App(bundle=str(APP / "dist/app.mjs"), cwd=APP, size=None, env={
+    bundle = BUILD / "settings-password/app.mjs" if accounts_socket else APP / "dist/app.mjs"
+    return App(bundle=str(bundle), cwd=APP, size=None, env={
         "HOME": str(home), "XDG_DATA_HOME": str(data), "KIT_LANG": "en",
         "KIT_APP_ID": data.parent.name, "ROUGE_RESERVED_DIR": str(reserved),
         "KIT_SYSTEM_HELPER": str(KIT / "packages/system/test/fakeHelper.mjs"),
         "FAKE_HELPER_PLAN": str(plan), "FAKE_HELPER_LOG": str(home / "readings.log"),
+        "KIT_TEST_PASSWORD_SOCKET": accounts_socket,
     })
+
+
+def exercise(home, desktop):
+    # A missing service cannot tell us that the machine has no battery.
+    app = launch(home, desktop)
     try:
         app.wait_first_frame()
         app.wait_sockets()
@@ -65,6 +78,9 @@ def exercise(home, desktop):
             expect(app, "no-power", "battery-status-label", "Battery service unavailable")
             expect(app, "unknown-hardware", "title", "Battery")
             capture(app, "unavailable")
+            click(app, "settings-area-password")
+            expect(app, "no-accounts", "password-status-label", "Accounts service unavailable")
+            check("settings.no-password-form", not node(app, PREFIX + "submit"), "no service")
             click(app, "settings-area-sound")
             expect(app, "sound", "title", "Sound")
             expect(app, "no-sound", "sound-status-label", "Sound service unavailable")
@@ -85,9 +101,185 @@ def exercise(home, desktop):
         app.stop()
 
 
+def account(home, revision, may):
+    # The service replaces the file atomically, including when permissions change.
+    file = home / "accounts.json"
+    temp = file.with_suffix(".new")
+    temp.write_text(json.dumps({"version": 1, "complete": True, "accounts": [{
+        "account": "test-account", "name": "tester", "own": True, "signed_in": True,
+        "revision": revision, "administrator": False, "may": may,
+    }]}))
+    temp.replace(file)
+
+
+def has_marker(data):
+    # A prefix catches an intermediate edit, too. Six letters encode as two complete base64 groups.
+    for word in (CURRENT, NEW, OTHER):
+        prefix = word[:6].encode()
+        if prefix in data or b64encode(prefix) in data:
+            return True
+    return False
+
+
+def private(name, data, control):
+    # Each source must also contain recognizable ordinary text, or this proves nothing.
+    found = control.encode() in data
+    leaked = has_marker(data)
+    check("settings.password.private." + name, found and not leaked,
+          {"control found": found, "marker found": leaked, "bytes": len(data)})
+
+
+def fields(app, name, expected):
+    def matches():
+        tree = app.tree()
+        return all(state in (find(tree, PREFIX + field) or {}).get("states", [])
+                   for field, state in zip(FIELDS, expected, strict=True))
+
+    ok = wait_for(matches, tries=40)
+    tree = app.tree()
+    check("settings.password." + name, ok,
+          [(find(tree, PREFIX + field) or {}).get("states") for field in FIELDS])
+    private("inspect." + name, json.dumps(tree).encode(), "Current Password")
+
+
+def refused(app, listener, name, field):
+    # Inspect omits a private field's description but keeps its invalid state and keyboard focus.
+    def shown():
+        states = node(app, PREFIX + field).get("states", [])
+        return "focused" in states and "invalid" in states
+
+    ok = wait_for(shown, tries=40)
+    sent = bool(select.select([listener], [], [], 0)[0])
+    check("settings.password." + name, ok and not sent,
+          {"field": field, "focused and invalid": ok, "sent": sent})
+
+
+def receive(listener, name, revision, current, new):
+    # Hold the answer until the caller has checked the pending state. Read one whole
+    # request, comparing the synthetic inputs only here, on the service's side.
+    try:
+        caller, _ = listener.accept()
+    except socket.timeout:
+        raise AssertionError(f"No SetPassword request after {name}") from None
+    caller.settimeout(5)
+    message = b""
+    while not message.endswith(b"\0"):
+        piece = caller.recv(4096)
+        if not piece:
+            break
+        message += piece
+    expected = {"method": "com.rougeos.Accounts.SetPassword", "parameters": {
+        "revision": revision, "password": b64encode(current.encode()).decode(),
+        "new_password": b64encode(new.encode()).decode(),
+    }}
+    try:
+        actual = json.loads(message[:-1]) if message.endswith(b"\0") else None
+    except ValueError:
+        actual = None
+    check("settings.password.request." + name, actual == expected,
+          {"revision": revision, "bytes": len(message)})
+    return caller
+
+
+def password(home, listener):
+    # A fresh window database. Only this visit can have saved the Password page in it.
+    home.mkdir(mode=0o700)
+    account(home, 7, [])
+    app = launch(home, desktop=True, accounts_socket=listener.getsockname())
+    empty = ("empty",) * 3
+    filled = ("filled",) * 3
+    try:
+        app.wait_first_frame()
+        app.wait_sockets()
+        app.inspect.idle(5)
+        # Search by the name of the subject, not just the title in the sidebar.
+        click(app, "settings-search")
+        typed("account")
+        key("Return")
+        expect(app, "password-denied", "password-status-label", "You can’t change your password.")
+        check("settings.password.no-right", not node(app, PREFIX + "submit"), "no permission")
+        account(home, 7, ["password"])
+        fields(app, "allowed", empty)
+        tree = app.tree()
+        for field, label in FIELDS.items():
+            item = find(tree, PREFIX + field) or {}
+            bounds = item.get("bounds")
+            check("settings.password.field." + field, item.get("role") == "textbox"
+                  and item.get("label") == label and bounds and min(bounds[2:]) > 0, bounds)
+        expect(app, "password-button", "password-submit", "Change Password")
+        capture(app, "password")
+
+        click(app, PREFIX + "submit")
+        refused(app, listener, "missing", "current")
+        for field, word in zip(FIELDS, (CURRENT, NEW, OTHER)):
+            click(app, PREFIX + field)
+            typed(word)
+        fields(app, "different", filled)
+        for action in ("return", "button"):
+            if action == "return":
+                key("Return")
+            else:
+                typed(OTHER)
+                click(app, PREFIX + "submit")
+            refused(app, listener, "mismatch." + action, "repeat")
+            fields(app, "correct-repeat." + action, ("filled", "filled", "empty"))
+
+        typed(NEW)
+        key("Return")
+        with receive(listener, "return", 7, CURRENT, NEW) as caller:
+            expect(app, "password-pending", "password-note", "Changing your password…")
+            tree = app.tree()
+            states = [(find(tree, PREFIX + field) or {}).get("states", []) for field in (*FIELDS, "submit")]
+            check("settings.password.disabled", all("disabled" in state for state in states), states)
+            private("inspect.pending", json.dumps(tree).encode(), "Changing your password")
+            caller.sendall(b'{"error":"com.rougeos.Accounts.Refused","parameters":{"reason":"wrong"}}\0')
+        refused(app, listener, "wrong", "current")
+        fields(app, "correct-current", ("empty", "filled", "filled"))
+
+        typed(OTHER)
+        click(app, PREFIX + "submit")
+        with receive(listener, "button", 7, OTHER, NEW) as caller:
+            account(home, 8, ["password"])
+            caller.sendall(b'{"parameters":{"revision":8}}\0')
+        expect(app, "password-success", "password-note", "Your password has been changed.")
+        fields(app, "done", empty)
+
+        for field, word in zip(FIELDS, (NEW, CURRENT, CURRENT)):
+            click(app, PREFIX + field)
+            typed(word)
+        key("Return")
+        receive(listener, "lost", 8, NEW, CURRENT).close()
+        expect(app, "password-unknown", "password-note", "The accounts service could not confirm whether your password changed.")
+        fields(app, "unknown", empty)
+        check("settings.password.no-retry", not select.select([listener], [], [], 0)[0], "after a lost answer")
+
+        # Last, type the same made-up word into an ordinary field. The very same check must find it.
+        click(app, "settings-search")
+        typed(CURRENT)
+        found = wait_for(lambda: node(app, "settings-search").get("value") == CURRENT)
+        check("settings.password.ordinary-text", found and has_marker(json.dumps(app.tree()).encode()),
+              {"visible in search": found})
+    finally:
+        app.stop()
+
+    logs = Path(app.err_path).read_bytes()
+    states = b"\n".join(line for line in logs.splitlines() if line.startswith(b"settings-password-state "))
+    private("controller", states, '"isSame":true')
+    private("logs", logs + (home / "readings.log").read_bytes(), "settings-password-state")
+    reserved = home / "apps/com.rougeos.Settings/reserved"
+    private("database", b"".join(file.read_bytes() for file in reserved.glob("windows.sqlite*")), "password")
+
+
 if __name__ == "__main__":
+    if any(Path(path).exists() for path in ("/run/rouge/accounts-list", "/run/rouge/accounts-ask", "/run/rouge-idle-guard/socket")):
+        sys.exit("Settings check requires an isolated Linux session without system accounts or sleep services.")
     BUILD.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=BUILD, prefix="settings-") as root:
         exercise(Path(root), desktop=False)
         exercise(Path(root), desktop=True)
+        with tempfile.TemporaryDirectory(dir=run_folder()) as run, socket.socket(socket.AF_UNIX) as listener:
+            listener.bind(str(Path(run) / "accounts"))
+            listener.listen()
+            listener.settimeout(6)
+            password(Path(root) / "account", listener)
     sys.exit(len(failures))

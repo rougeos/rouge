@@ -269,20 +269,23 @@ test("the window restores only a selected page and size, and works without a sta
     const db = await LiveDb.open(join(dir, name), options);
     return "reason" in db ? db : { db };
   });
-  const first = await openWindowState();
-  assert.ok(first);
-  await mount(t, () => useSettingsWindow(first));
-  assert.equal(page.area, "battery");
-  await act(async () => {
-    page.open("sound");
-    page.keep({ width: 840, height: 550 });
-  });
-  first.db.raw.close();
-  const again = await openWindowState();
-  assert.equal(again.area, "sound");
-  assert.deepEqual(again.size, { width: 840, height: 550 });
-  again.db.raw.exec("PRAGMA user_version = 2");
-  again.db.raw.close();
+  let saved = await openWindowState();
+  assert.equal(saved.area, "battery");
+  for (const area of ["sound", "password"]) {
+    await mount(t, () => useSettingsWindow(saved));
+    assert.equal(page.area, saved.area);
+    await act(async () => {
+      page.open(area);
+      page.keep({ width: 840, height: 550 });
+    });
+    saved.db.raw.close();
+    saved = await openWindowState();
+    assert.equal(saved.area, area);
+    assert.deepEqual(saved.size, { width: 840, height: 550 });
+    assert.deepEqual({ ...saved.db.get("SELECT * FROM windows") }, { id: 1, area, width: 840, height: 550 });
+  }
+  saved.db.raw.exec("PRAGMA user_version = 2");
+  saved.db.raw.close();
   assert.equal(await openWindowState(), undefined);
   opened.mock.restore();
   t.mock.property(process, "env", { ...process.env, ROUGE_RESERVED_DIR: "", XDG_DATA_HOME: "" });

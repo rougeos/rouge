@@ -3,7 +3,7 @@ import { readSettingsLink } from "@rouge-kit/apps";
 import { LiveDb } from "@rouge-kit/live-query";
 import { controller, log, onLaunch, type WindowSize } from "@rouge-kit/react";
 
-export type Area = "battery" | "sound";
+export type Area = "battery" | "sound" | "password";
 
 export interface SettingsWindowController {
   readonly area: Area;
@@ -37,7 +37,8 @@ export async function openWindowState() {
     const size = saved?.width && saved.height && saved.width > 0 && saved.height > 0
       ? { width: saved.width, height: saved.height }
       : undefined;
-    return { db, area: saved?.area === "sound" ? "sound" : "battery", size } as const;
+    const area = saved?.area === "sound" || saved?.area === "password" ? saved.area : "battery";
+    return { db, area, size } as const;
   } catch {
     db?.raw.close();
     log("Settings could not restore the window.");
