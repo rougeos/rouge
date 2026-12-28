@@ -1,12 +1,11 @@
 ---
 id: T1600
 title: Apps: a second catalogue of other makers' apps, with its keys in the image
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-28T09:15Z
-priority: high
+updated: 2026-12-28T09:17Z
 ---
 
 ## Goal
@@ -75,3 +74,5 @@ Lean: 1
   - Today the service gives other makers' sources by name, which would put Flathub before FlatPort. The order gets a place of its own in the image, and List gives the sources in it.
   - Today the key of another maker's source is read once, when an account first gets the source. So a changed key would not reach an account that exists already. The way for FlatPort has to be another one.
   - The work can start with a made-up source and throwaway keys. The real keys go in once it is settled whether a third, offline one belongs to them.
+- 2026-12-28T09:16Z priority: cleared
+- 2026-12-28T09:17Z started
