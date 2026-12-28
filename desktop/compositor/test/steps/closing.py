@@ -4,7 +4,7 @@ import os
 import socket
 import time
 
-SECONDS = (8, 8)  # pixman and gles on a hosted runner
+SECONDS = (14, 14)  # pixman and gles on a hosted runner
 
 BAR = "org.rouge.Shell.menu-bar"
 
@@ -110,3 +110,37 @@ def step(hc, renderer, target, work):
             p.close()
         listener.close()
         hc.stop(comp, log)
+    locked(hc, renderer, target, work)
+
+
+def locked(hc, renderer, target, work):
+    """An order does not live on behind a lock: the screen locks, and it is taken back."""
+    rt = os.path.join(work, f"{renderer}-closing-locked")
+    os.mkdir(rt, 0o700)
+    probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    path = os.path.join(rt, "desk.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(path)
+    listener.listen(1)
+    piece = f"command = {probe} --connect {path}\nfeed = yes\nends = yes\n"
+    with hc.lock_with(renderer, target, rt, "wayland-closing-locked", "right", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}, pieces={"desk": piece}) as c:
+        desk = hc.ShellProbe(listener)
+        try:
+            desk(f"layer {BAR} bottom 0 28 222222 anchor=blr keyboard=none")
+            time.sleep(0.3)
+            for state in ("press", "release"):
+                hc.told_to(c.ctl, {"cmd": "test_button", "x": 10, "y": hc.SIZE[1] - 10, "state": state})
+            time.sleep(0.2)
+            desk("feed-write " + b'{"end":"begins"}\n'.hex())
+            ends = lambda: hc.ask(c.ctl, {"cmd": "test_places"})["restore"]["ends"]
+            stood = bool(hc.wait_for(ends, 3))
+            c.click_menu()
+            c.orders()
+            is_locked = hc.stage_is(c.ctl, "locked")
+            time.sleep(0.5)
+            last = json.loads(json.loads(desk("feed"))["lines"][-1])
+            got = stood, is_locked, ends(), "ending" in last
+            hc.check(got == (True, True, False, False), f"{renderer}: the screen locked, the order is taken back: {got} (T933)")
+        finally:
+            desk.close()
+            listener.close()
