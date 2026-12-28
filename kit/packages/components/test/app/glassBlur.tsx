@@ -25,6 +25,13 @@ const Page = tiwi.view`
   bg-[#b9cdf0]
 `;
 
+// Without a color of its own, so that the material's saturation changes nothing.
+const Gray = tiwi.view`
+  absolute
+  inset-0
+  bg-[#8c8c8c]
+`;
+
 // What begins 8 pt after the cards' end side, as beside a banner.
 const Beyond = tiwi.view`
   absolute
@@ -32,7 +39,7 @@ const Beyond = tiwi.view`
   top-0
   w-[232px]
   h-full
-  bg-[#ececee]
+  bg-[#ececec]
 `;
 
 const Stripe = tiwi.view`
@@ -84,7 +91,7 @@ const Inside = tiwi.view`
 
 const Ground: FC<{ readonly name: string }> = props => {
   const { name } = props;
-  if (name === "end") return <Beyond />;
+  if (name === "end") return <><Gray /><Beyond /></>;
   if (name === "stripes") return <>{STRIPES.map(i => <Stripe key={i} style={{ abs: [i * 40, 0] }} />)}</>;
   return null;
 };
