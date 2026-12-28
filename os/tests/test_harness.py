@@ -136,6 +136,26 @@ class FullJobs(unittest.TestCase):
         self.assertEqual(ids, {i for p in host.TABLE for i in p.ids})
 
 
+@contextlib.contextmanager
+def everywhere(**names):
+    """Replaces names in every file of the tests that has them: what a part
+    reads may be in another file than the table's."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    # load() does not put the table's own file in sys.modules.
+    modules = [host] + [m for m in list(sys.modules.values())
+                        if os.path.dirname(getattr(m, "__file__", None) or "") == here and m.__name__ != __name__]
+    # COUNTS has no value until main() gives it one.
+    patches = [unittest.mock.patch.object(m, n, v, create=n == "COUNTS") for m in modules
+               for n, v in names.items() if hasattr(m, n) or (n == "COUNTS" and hasattr(m, "A"))]
+    for p in patches:
+        p.start()
+    try:
+        yield
+    finally:
+        for p in reversed(patches):
+            p.stop()
+
+
 class Rows(unittest.TestCase):
     """Every row of the table gets as far as its first machine, with the
     counts of the run it belongs to (T2270: two rows passed a part a name
@@ -150,30 +170,58 @@ class Rows(unittest.TestCase):
 
         args = unittest.mock.Mock(out=tempfile.mkdtemp(), seed="1")
         self.addCleanup(shutil.rmtree, args.out, ignore_errors=True)
-        # The names are replaced in every file of the tests that has them: a
-        # part may be in another file than the table.
-        here = os.path.dirname(os.path.abspath(__file__))
-        # load() does not put the table's own file in sys.modules.
-        modules = [host] + [m for m in list(sys.modules.values())
-                   if os.path.dirname(getattr(m, "__file__", None) or "") == here and m.__name__ != __name__]
         for part in host.TABLE:
             for short, job in ((True, part.short), (False, part.full)):
                 if not job:
                     continue
                 args.short = short
-                names = {"A": args, "COUNTS": host.SHORT if short else host.FULL, "new_box": stop, "Box": stop}
-                # COUNTS has no value until main() gives it one.
-                patches = [unittest.mock.patch.object(m, n, v, create=n == "COUNTS") for m in modules
-                           for n, v in names.items() if hasattr(m, n) or (n == "COUNTS" and hasattr(m, "A"))]
-                with self.subTest(part=part.name, short=short):
-                    for p in patches:
-                        p.start()
-                    try:
-                        with self.assertRaises(self.Started):
-                            part.run()
-                    finally:
-                        for p in reversed(patches):
-                            p.stop()
+                counts = host.SHORT if short else host.FULL
+                with self.subTest(part=part.name, short=short), \
+                        everywhere(A=args, COUNTS=counts, new_box=stop, Box=stop), \
+                        self.assertRaises(self.Started):
+                    part.run()
+
+
+class VariableStore(unittest.TestCase):
+    """The firmware's variable store is tidied before a machine's 31st start
+    (T2270)."""
+
+    @staticmethod
+    def entry(state, data):
+        name = "X\0".encode("utf-16-le")
+        head = bytearray(60)
+        head[:3] = b"\xaa\x55" + bytes([state])
+        head[36:44] = len(name).to_bytes(4, "little") + len(data).to_bytes(4, "little")
+        return bytes(head) + name + data
+
+    def test_the_live_entries_stay_byte_for_byte(self):
+        head = bytearray(0x48)
+        head[0x28:0x2C], head[0x30:0x32] = b"_FVH", b"\x48\x00"
+        head += bytes.fromhex("782cf3aa7b949a43a1802e144ec37792") + (4096).to_bytes(4, "little") + bytes(8)
+        live, moved = self.entry(0x3F, b"abc"), self.entry(0x3E, b"de")
+        body = b""
+        for e in (self.entry(0x3C, b"old"), live, self.entry(0x3D, b"gone"), moved):
+            body += e + b"\xff" * (-len(e) % 4)
+        with tempfile.NamedTemporaryFile(delete=False) as f:
+            f.write(bytes(head) + body + b"\xff" * (4096 - 28 - len(body)) + b"behind the store")
+        self.addCleanup(os.unlink, f.name)
+        host.vmtest.tidy_vars(f.name)
+        with open(f.name, "rb") as g:
+            after = g.read()
+        kept = live + b"\xff" * (-len(live) % 4) + moved
+        self.assertEqual(after, bytes(head) + kept + b"\xff" * (4096 - 28 - len(kept)) + b"behind the store")
+
+    def test_a_machine_is_tidied_before_every_thirtieth_start_more(self):
+        tidied = []
+        box = host.Box.__new__(host.Box)
+        box.starts, box.boots, box.boot_seconds, box.vars = 0, 0, [], "vars"
+        box.vm, box.times = unittest.mock.MagicMock(), unittest.mock.Mock()
+        box.vm.return_value.login.return_value = 1.0
+        with unittest.mock.patch.object(sys.modules["vmtest"], "tidy_vars", lambda p: tidied.append(box.starts)), \
+                everywhere(A=unittest.mock.Mock()):
+            for _ in range(91):
+                box.boot(prepare=False)
+        self.assertEqual(tidied, [30, 60, 90])
 
 
 class Pushes(unittest.TestCase):

@@ -172,6 +172,11 @@ def last_json(out):
 BOXES = []
 
 
+# Starts of one machine between two tidyings of its firmware's variable store.
+# The firmware rewrites it itself on the 40th.
+TIDY_EVERY = 30
+
+
 class Box:
     """One test machine: a disk overlay, a TPM and a variable store that
     persist across its boots."""
@@ -197,6 +202,7 @@ class Box:
                 os.unlink(p)
         self.v = None
         self.boots = 0
+        self.starts = 0
         self.prepared = False
         self.boot_seconds = []
         self.state = {"size": A.size, "users": {}, "pace": {}, "events": []}
@@ -215,6 +221,11 @@ class Box:
                          extra_args=self.extra_args)
 
     def boot(self, tpm=None, prepare=True):
+        # Before the test firmware does it in a start of its own, which is
+        # past the limit on a start (vmtest.tidy_vars).
+        if self.starts and self.starts % TIDY_EVERY == 0:
+            vmtest.tidy_vars(self.vars)
+        self.starts += 1
         self.v = self.vm(tpm)
         self.v.start()
         self.boot_seconds.append(round(self.v.login(A.boot_timeout), 1))

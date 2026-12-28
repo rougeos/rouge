@@ -459,3 +459,30 @@ def enrolled_vars(keys, out):
 def fresh_vars(template, out):
     shutil.copyfile(template, out)
     return out
+
+
+def tidy_vars(path):
+    """Rewrites an OVMF variable store with its live entries alone, each byte
+    for byte: the machine must be off. The test firmware appends 21 entries at
+    every start and rewrites the store by itself on the 40th, which then takes
+    a minute (T2270)."""
+    with open(path, "rb") as f:
+        data = bytearray(f.read())
+    start = int.from_bytes(data[0x30:0x32], "little")  # the volume's header
+    # The store of authenticated variables: any other is not read here.
+    if data[0x28:0x2C] != b"_FVH" or data[start:start + 16].hex() != "782cf3aa7b949a43a1802e144ec37792":
+        raise ValueError(f"{path}: not an OVMF variable store")
+    end = start + int.from_bytes(data[start + 16:start + 20], "little")
+    at, kept = start + 28, bytearray()
+    while True:
+        at = (at + 3) & ~3
+        if at + 60 > end or data[at:at + 2] != b"\xaa\x55":
+            break
+        total = 60 + int.from_bytes(data[at + 36:at + 40], "little") + int.from_bytes(data[at + 40:at + 44], "little")
+        # Added, or being replaced with no successor yet.
+        if data[at + 2] in (0x3F, 0x3E):
+            kept += b"\xff" * (-len(kept) % 4) + data[at:at + total]
+        at += total
+    data[start + 28:end] = kept + b"\xff" * (end - start - 28 - len(kept))
+    with open(path, "wb") as f:
+        f.write(data)
