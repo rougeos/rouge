@@ -3768,9 +3768,12 @@ def t_play():
             rcrun(f"{mgr} systemd-run --user --quiet --collect --slice=app.slice --unit={unit} -p CPUQuota=20% "
                   f"""python3 -c 'x=b"x"*({mib}<<20);exec("while 1: pass")'""", timeout=60, lines=3)
         v.run(f"{mgr} systemctl --user set-environment KIT_INSPECT={use_sock}")
-        rc_o, o_o = rcrun(f"{mgr} systemctl --user start {set_unit}", timeout=60, lines=3)
+        # By its name on the bus: its unit started alone runs with no window.
+        rc_o, o_o = rcrun(f"{mgr} busctl --user --timeout=30 call {set_id} /com/rougeos/TaskManager "
+                          f"org.freedesktop.Application Activate 'a{{sv}}' 0", timeout=60, lines=3)
+        st = set_until(set_up, 30)
         v.run(f"{mgr} systemctl --user unset-environment KIT_INSPECT")
-        set_until(set_up, 30)
+        checks["Task Manager opens a window by its name on the session's bus, for its figures"] = rc_o == 0 and set_up(st)
         time.sleep(5)
         said = use_manager()
         total = [sum(c) for c in zip(*said)] if said else [0, 0]
