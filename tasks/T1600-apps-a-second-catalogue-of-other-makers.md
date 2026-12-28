@@ -5,9 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-28T09:05Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-28T09:15Z
 priority: high
 ---
 
@@ -48,6 +46,10 @@ Already decided by you (D443): apps from FlatPort count as confirmed, so they st
 
 Lean: 1
 
+## Answer
+
+- 2026-12-28T09:11Z option 1: Both as recommended; New consumer machines will get three repos: rouge, flatport, flathub. In that order of priority in case of conflicts. On managed machines, where we want to provide more guarantees, it might be limited to just rouge, or just rouge and flatport.
+
 ## Done when
 
 - [ ] The owner has said that this source is in the image, whether it is on for everyone from the start, and who holds its keys
@@ -66,3 +68,10 @@ Lean: 1
   - The owner is asked to confirm it, and which copy comes first when Flathub has the same app.
   - A third key, kept offline, is being considered for it. The keys go into the image only once that is settled, so that they go in once.
 - 2026-12-28T09:05Z priority: high
+- 2026-12-28T09:11Z answered: option 1 (Both as recommended); New consumer machines will get three repos: rouge, flatport, flathub. In that order of priority in case of conflicts. On managed machines, where we want to provide more guarantees, it might be limited to just rouge, or just rouge and flatport.
+- 2026-12-28T09:14Z Apps checked how the current service orders an inventory. sources::of_image reads our own sources first, then sorts the others by filename. That would put flathub before flatport. List preserves that order. Please make the consumer order explicit and say whether List supplies the effective order to Software (T851).
+  - The app keeps installed origins. Its search index gives name matches priority, so it cannot choose an install source by taking the first search result.
+- 2026-12-28T09:15Z The owner's answer is recorded as D459: Rouge's own source, then FlatPort, then Flathub, on every new computer of a person's own.
+  - Today the service gives other makers' sources by name, which would put Flathub before FlatPort. The order gets a place of its own in the image, and List gives the sources in it.
+  - Today the key of another maker's source is read once, when an account first gets the source. So a changed key would not reach an account that exists already. The way for FlatPort has to be another one.
+  - The work can start with a made-up source and throwaway keys. The real keys go in once it is settled whether a third, offline one belongs to them.

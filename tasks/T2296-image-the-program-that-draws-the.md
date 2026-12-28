@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T09:01Z
+updated: 2026-12-28T09:12Z
 parent: T2218
 ---
 
@@ -44,8 +44,8 @@ The element has not been built yet.
 ## Done when
 
 - [ ] `os/elements/kit/lock.bst` builds at a pin that has `kit/apps/lock`, and is in the test image's stack and in the lists that name the painter
-- [ ] On the test image the locked screen is drawn by the program; with the program ended the cover is seen, and the program again once it is back
-- [ ] Seen red once with `lock.shell` taken away
+- [x] On the test image the locked screen is drawn by the program; with the program ended the cover is seen, and the program again once it is back
+- [x] Seen red once with `lock.shell` taken away
 
 ## Log
 
@@ -60,3 +60,7 @@ The element has not been built yet.
 - 2026-12-28T09:01Z The image with the new lock program is green (run 52248824955, all 23 jobs). The check that would notice a missing lock program is being seen red now.
   - Next on this branch: the desktop's fifty-fourth version (934a62375), once its own runs on main have ended. With it comes a test that a locked session is marked as locked for the login service.
   - The version after that adds one line to the desktop's own list, for the system menu's key. The element that checks the list has to know it then.
+- 2026-12-28T09:07Z Moved on to Kit's fifty-fourth (934a62375), main merged; only the node-host feature list changed, no vendored digest. Added G27 phase locked-mark. The TEST image's sessions start open after a crash too, so the last check expects no mark. Red run of G27 on the fifty-second's image started by hand. The push with job words waits for main's kit, desktop and kit-mac-module runs.
+- 2026-12-28T09:12Z Red proof: G7 by hand with lock.shell hidden in the guest (run 52260489731, image of 52248824955) failed on exactly the four checks that need the program; the other 50 passed. With the piece there all 54 passed.
+- 2026-12-28T09:12Z checked: Seen red once with `lock.shell` taken away
+- 2026-12-28T09:12Z checked: On the test image the locked screen is drawn by the program; with the program ended the cover is seen, and the program again once it is back

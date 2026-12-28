@@ -5,9 +5,7 @@ status: in-progress
 owner: t-family-research
 area: os
 created: 2026-12-27
-updated: 2026-12-27T03:09Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-28T09:15Z
 ---
 
 ## Goal
@@ -39,6 +37,10 @@ e) New laws want a system to ask for an age when an account is made (California 
 2. I answer point by point
 
 Lean: 1
+
+## Answer
+
+- 2026-12-28T09:15Z option 1: The four aims and all five as recommended; For "asking an adult", an admin password can also be used. In general, we should probably let admins reset passwords for non admins. Yes to ask the age range (won't be necessary when using online accounts), also, we should work to provide age range info to apps. We should also integrate these limits and checks to our builtin browsers. Limit categories of websites, limit time on YouTube, etc.
 
 ## Done when
 
@@ -72,3 +74,4 @@ Lean: 1
   - What counts: the app with the keyboard, or every window in sight. Homework beside a playing video would count as homework.
   - A covered game still runs, plays sound and talks to its server, so covering goes with silencing it, and perhaps with pausing it.
   - "Time is up" is not the lock: the child's own password must not open it, and somebody else's may. It is the same question as a second person's password at a locked screen (T1276).
+- 2026-12-28T09:15Z answered: option 1 (The four aims and all five as recommended); For "asking an adult", an admin password can also be used. In general, we should probably let admins reset passwords for non admins. Yes to ask the age range (won't be necessary when using online accounts), also, we should work to provide age range info to apps. We should also integrate these limits and checks to our builtin browsers. Limit categories of websites, limit time on YouTube, etc.
