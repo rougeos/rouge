@@ -59,7 +59,8 @@ def step(hc, renderer, target, work):
 
         def joins(network):
             """Once the pause after the last one is over."""
-            time.sleep(max(0, last[0] + AGAIN + 0.2 - time.monotonic()))
+            # (It answers meanwhile: one that does not is ended for that.)
+            hc.wait_for(lambda: d.answers() and time.monotonic() > last[0] + AGAIN + 0.2, AGAIN + 1, 0.02)
             press()
             d.says({"join": network})
             last[0] = time.monotonic()

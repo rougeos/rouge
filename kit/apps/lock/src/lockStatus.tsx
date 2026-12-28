@@ -126,7 +126,7 @@ export const LockStatus: FC<LockStatusProps> = props => {
   return (
     <>
       {menu !== undefined ? <Outside takesPointer role="none" testID="lock-outside" /> : undefined}
-      <LockBar label={t`System`} testID="lock-controls" inset={inset} items={items} keys={keys}>
+      <LockBar label={t`System`} testID="lock-controls" inset={inset} items={items} keys={keys} isResting={isResting}>
         {signIn ? <SignInPeople signIn={signIn} onChoose={onChoose} /> : hasOther ? (
           <PressableContext.Provider value={{ hasKeys: keys.stop === SOMEBODY_ELSE }}>
             <SomebodyElse isDisabled={isChanging} onPress={chooseOther} />

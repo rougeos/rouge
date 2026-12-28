@@ -86,7 +86,10 @@ function screen(t, { state = {}, connection = { kind: "cable" }, networks = { ro
   const all = is => r.root.findAll(n => typeof n.type === "string" && is(n.props));
   const text = n => n.children.map(c => (typeof c === "string" ? c : text(c))).join("");
   return {
-    now: (next, nextNetwork = network) => act(() => { network = nextNetwork; r.update(page(next)); }),
+    /** `keys`: the lines that came with it, before it. */
+    now: (next, ...keys) => act(() => { m.key(...keys); r.update(page(next)); }),
+    /** The computer's network is that one now. */
+    joins: next => act(() => { network = next; r.update(page({})); }),
     /** Each by itself, as they come. */
     key: (...names) => names.forEach(name => act(() => m.key(name))),
     /** All of them before React has drawn what the first did, as they come from a fast hand. */
@@ -254,6 +257,20 @@ test("the bar and the question have their keys as soon as they are drawn", t => 
   assert.deepEqual(s.said(), ["yes"]);
 });
 
+test("a menu that is open as nobody sees the screen any more is not in the picture at rest", t => {
+  const s = screen(t);
+  s.key("tab", "return");
+  assert.equal(s.entries().length, 3);
+  let left;
+  atDrawn = () => { left = s.entries(); };
+  s.now({ isResting: true }, "menuClosed", "barClosed");
+  assert.deepEqual([left, s.entries()], [[], []]);
+  s.now({});
+  assert.deepEqual(s.entries(), []);
+  s.key("tab", "return");
+  assert.equal(s.entries().length, 3);
+});
+
 test("what came to nothing is said with no app and nobody named, and that apps may have been closed", t => {
   const s = screen(t);
   for (const [leave, want] of [
@@ -323,7 +340,7 @@ test("the sign is no button on a cable, with Wi-Fi off and at the sign-in screen
   s.key("tab", "return");
   assert.deepEqual([s.entries(), s.pointer()], [["Harbor"], ["lock-outside", "lock-controls"]]);
   s.said();
-  s.now({}, { kind: "cable" });
+  s.joins({ kind: "cable" });
   assert.deepEqual([s.entries(), s.pointer(), s.said()], [[], ["lock-controls"], ["menu closes"]]);
 });
 
