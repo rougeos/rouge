@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T16:49Z
+updated: 2026-12-28T04:47Z
 ---
 
 ## Goal
@@ -29,3 +29,11 @@ It brings small releases of systemd (261.6), the portal's front end (1.22.2, whi
   - Why: a change in Debian's anacron passed review for a year with such a text in it (https://www.openwall.com/lists/oss-security/2026/12/24/12). We ship no anacron.
   - One report says that a model of middle size flags that change at once (https://codon.org.uk/~mjg59/blog/p/anacron-was-backdoored-what-now/). To try on that very change first, so that we know what the reading is worth.
 - 2026-12-27T16:49Z At the move to PipeWire 1.6.12 (1.6.11 today): in os/files/sound/rouge-portal-connections.lua the second of the two update_permissions() calls goes, with its comment (T2057). G32 stays as it is.
+- 2026-12-28T00:03Z To look at with the next tag: twice on hosted machines (2026-12-25 and 2026-12-28) one pull of an image from local storage ended with "Expected pipeid for FinishPipe".
+  - Read in the source, not proven by a trial: the program that reads images numbers its pipes by their open file, and in a rare moment that number can be 0, which the other side takes for "no pipe".
+  - Nothing is harmed. A download ends with an error, and the updater tries again by itself. An installation would have to be started again. Seen twice in some ten thousand pulls.
+- 2026-12-28T00:05Z Correction to the entry above, on the pull that ended with "Expected pipeid for FinishPipe".
+  - "Some ten thousand pulls" was not counted: known is only that it was seen twice, in parts I and IC of the update tests.
+  - The updater tries again on its timer's next run, 8 to 10 hours later, not at once. What an installation does after it was not tried.
+- 2026-12-28T04:47Z systemd 261.6, which comes with the next base version, makes /run read-only for a service with ProtectSystem=strict (upstream pull request 44736). A service that relied on writing there fails from then on.
+- 2026-12-28T04:47Z To read in that full run: every service's log for a refused write under /run, ours and others'. G22 judges our own units.

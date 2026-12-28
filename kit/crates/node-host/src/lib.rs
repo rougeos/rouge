@@ -89,6 +89,7 @@ fn window(title: String, width: f64, height: f64, args: Vec<String>) -> WindowSp
         shell: std::env::var("KIT_SHELL").is_ok_and(|v| v == "1"),
         runs_without_window: std::env::var("KIT_RUNS_WITHOUT_WINDOW").is_ok_and(|v| v == "1"),
         starts_windowless: std::env::var("KIT_WINDOWLESS").is_ok_and(|v| v == "1"),
+        ends_when_hung: std::env::var("KIT_ENDS_WHEN_HUNG").is_ok_and(|v| v == "1") && std::env::var_os("WAYLAND_SOCKET").is_some(),
         // Our checks' only (docs/environment.md); the launcher keeps it from the app's code.
         test_shows_before_content: std::env::var("KIT_TEST_SHOW_BEFORE_CONTENT").is_ok_and(|v| v == "1"),
     }
@@ -434,6 +435,14 @@ fn answer(claim: kit_core::backend::Claim) -> Result<String> {
 #[napi]
 pub fn closing_done() {
     backend().closing_done()
+}
+
+/// JavaScript thread: a write of a database begins (`true`) or is over; a process that is ending
+/// waits for it (kit_core::apps::writing). Here rather than a request: it must be known while the
+/// write holds this thread.
+#[napi]
+pub fn writing(begins: bool) {
+    kit_core::apps::writing(begins)
 }
 
 /// Marks an inherited descriptor close-on-exec (`FD_CLOEXEC`), so that no program the process

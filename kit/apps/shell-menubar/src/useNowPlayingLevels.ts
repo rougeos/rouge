@@ -10,6 +10,7 @@
 // No word on the feed says that a full-screen window covers the bar: there it goes on asking.
 import { useEffect, useState } from "react";
 import { controller } from "@rouge-kit/react";
+import { useSoundOutput } from "@rouge-kit/shell-db/soundOutput";
 import { watchLocked } from "@rouge-kit/shell-feed";
 import { appearance, sound, useSystemValue } from "@rouge-kit/system";
 
@@ -34,7 +35,7 @@ export const useNowPlayingLevels = controller(function useNowPlayingLevels(isPla
     return stop;
   }, []);
   const settings = useSystemValue(appearance.settings);
-  const output = useSystemValue(sound.output);
+  const output = useSoundOutput();
   const isMotionReduced = settings.kind === "value" && settings.value.isMotionReduced === true;
   const isMuted = output.kind === "value" && output.value.isMuted === true;
   const isAsked = isPlaying && isSeen && !isLocked && !isMotionReduced && !isMuted;

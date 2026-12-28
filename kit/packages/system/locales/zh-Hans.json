@@ -1,0 +1,140 @@
+{
+  "language": "zh-Hans",
+  "messages": {
+    "lqgDL5Vy": {
+      "source": "Keyboard",
+      "note": "A Bluetooth device without a name, by its kind",
+      "where": [
+        "src/bluetoothNames.ts:13"
+      ],
+      "state": "draft",
+      "translation": "键盘"
+    },
+    "S82nRCSB": {
+      "source": "Mouse",
+      "note": "A Bluetooth device without a name, by its kind: a mouse or another pointer",
+      "where": [
+        "src/bluetoothNames.ts:15"
+      ],
+      "state": "draft",
+      "translation": "鼠标"
+    },
+    "sYk8APsS": {
+      "source": "Headphones",
+      "note": "A Bluetooth device without a name, by its kind: headphones or a headset",
+      "where": [
+        "src/bluetoothNames.ts:17"
+      ],
+      "state": "draft",
+      "translation": "耳机"
+    },
+    "zuoIYLFX": {
+      "source": "Speaker",
+      "note": "A Bluetooth device without a name, by its kind: a loudspeaker",
+      "where": [
+        "src/bluetoothNames.ts:19"
+      ],
+      "state": "draft",
+      "translation": "扬声器"
+    },
+    "0Xl7zpv7": {
+      "source": "Game Controller",
+      "note": "A Bluetooth device without a name, by its kind: a controller for games",
+      "where": [
+        "src/bluetoothNames.ts:21"
+      ],
+      "state": "draft",
+      "translation": "游戏手柄"
+    },
+    "zmwvG2YV": {
+      "source": "Phone",
+      "note": "A Bluetooth device without a name, by its kind",
+      "where": [
+        "src/bluetoothNames.ts:23"
+      ],
+      "state": "draft",
+      "translation": "手机"
+    },
+    "9lzViG7i": {
+      "source": "Computer",
+      "note": "A Bluetooth device without a name, by its kind",
+      "where": [
+        "src/bluetoothNames.ts:25"
+      ],
+      "state": "draft",
+      "translation": "电脑"
+    },
+    "PEHQTfFh": {
+      "source": "Device",
+      "note": "A Bluetooth device without a name, of no kind that is known",
+      "where": [
+        "src/bluetoothNames.ts:27"
+      ],
+      "state": "draft",
+      "translation": "设备"
+    },
+    "X-wvM2yg": {
+      "source": "“{$own}”",
+      "note": "A device's own name inside a sentence, in this language's quotation marks",
+      "where": [
+        "src/bluetoothNames.ts:42"
+      ],
+      "state": "draft",
+      "translation": "“{$own}”"
+    },
+    "s85N_ZNi": {
+      "source": "{$size} USB Drive",
+      "note": "A disk without a name: a USB flash drive, after its size",
+      "where": [
+        "src/diskNames.ts:10"
+      ],
+      "state": "draft",
+      "translation": "{$size} U 盘"
+    },
+    "lm8Ya07G": {
+      "source": "{$size} Disk",
+      "note": "A disk without a name: an external hard disk or SSD, after its size",
+      "where": [
+        "src/diskNames.ts:12"
+      ],
+      "state": "draft",
+      "translation": "{$size} 磁盘"
+    },
+    "b-qNoXwG": {
+      "source": "{$size} Card",
+      "note": "A memory card without a name, after its size",
+      "where": [
+        "src/diskNames.ts:14"
+      ],
+      "state": "draft",
+      "translation": "{$size} 存储卡"
+    },
+    "lnuPnJnr": {
+      "source": "Disc",
+      "note": "A CD, DVD or Blu-ray disc without a name",
+      "where": [
+        "src/diskNames.ts:16"
+      ],
+      "state": "draft",
+      "translation": "光盘"
+    },
+    "yeil0Z6E": {
+      "source": "{$size} Volume",
+      "note": "A part of a disk without a label, after its size",
+      "where": [
+        "src/diskNames.ts:28"
+      ],
+      "state": "draft",
+      "translation": "{$size} 卷"
+    },
+    "YhU7dwef": {
+      "source": "{$name} ({$number})",
+      "note": "Two things, such as disks or devices, have the same name: this is the second, third and so on",
+      "where": [
+        "src/strangerName.ts:22"
+      ],
+      "state": "draft",
+      "translation": "{$name} ({$number})"
+    }
+  }
+}

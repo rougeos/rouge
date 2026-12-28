@@ -81,6 +81,6 @@ The alternative of giving adapters direct database access would require cross-pr
 
 Keep the service that checks grants in the image. Check the selected adapter and its runtime against the signed deployment (T245). Test a new user offline, a newer per-user adapter, an image upgrade past that adapter and rollback (T288). Check the interface version before giving a worker an operation. The protocol list and the service interface are open.
 
-OS work includes a restricted connection under the [service rules](../os/docs/service.md), the [permission ceiling](../os/docs/flatpak-ceiling.md) and Q179. Background scheduling, battery and metered network limits remain open. T398 covers how the provider contributes a page to Settings independently of this choice.
+OS work includes a restricted connection under the [service rules](../os/docs/service.md), the [permission ceiling](../os/docs/flatpak-ceiling.md) and [D451](../decisions/D451-the-list-of-what-a-sandboxed-app-may-reach.md). Background scheduling, battery and metered network limits remain open. T398 covers how the provider contributes a page to Settings independently of this choice.
 
 First test two synthetic accounts from one provider with overlapping item IDs and one source from a second provider. Exercise the offline click, switch writers, update the adapter, revoke one account during a request and reconnect. Verify both the first frame and the persisted result after restart. Repeat with a local and a synchronized photo library to check that the shared interface has no dependency on mail.

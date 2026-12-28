@@ -182,7 +182,9 @@ class Machine:
             self.kernel = now
         if not self.prompt:
             self.made = self.made or bool(MADE.search(line))
-        if not self.prompt and PROMPT.search(line):
+        # A line of the kernel's can stand in the middle of the prompt's words
+        # (run 52200953157); the login that follows at once says it as well.
+        if not self.prompt and (PROMPT.search(line) or SHELL.search(line)):
             self.prompt = True
             self.logged_in(now)
         if SHELL.search(line):

@@ -48,7 +48,8 @@
 import { useEffect, useMemo, useRef } from "react";
 import { controller } from "@rouge-kit/react";
 import { log } from "@rouge-kit/react/platform";
-import { brightnessStep, callService, lights, sound, useSystemValue, useSystemWrite, type Light } from "@rouge-kit/system";
+import { useSoundOutput } from "@rouge-kit/shell-db/soundOutput";
+import { brightnessStep, callService, lights, sound, useSystemWrite, type Light } from "@rouge-kit/system";
 import { LIGHT_STEP_BPS, VOLUME_STEPS } from "./overlay.ts";
 import { watchCapsLock, watchSystemKeys, type SystemKey } from "@rouge-kit/shell-feed";
 import { useCenterRules, type CenterRules } from "./useCenterRules.ts";
@@ -98,7 +99,7 @@ const LIGHT_KEYS: Partial<Record<SystemKey, { readonly light: Light; readonly by
 
 export const useBarCenter = controller(function useBarCenter(hasNowPlaying: boolean, isPanelWanted: boolean): BarCenterController {
   const { show, ...center } = useCenterRules(hasNowPlaying, isPanelWanted);
-  const output = useSystemValue(sound.output);
+  const output = useSoundOutput();
   const write = useSystemWrite(sound.output);
   // The output with its volume and mute both known; otherwise none, and the keys do nothing.
   const value = output.kind === "value" ? output.value : undefined;

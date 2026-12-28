@@ -1,12 +1,11 @@
 ---
 id: T1988
 title: Our services: a log line that nobody reads never ends a program
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T19:52Z
-blocked: Accepted. Lands with the fifteenth joint branch.
+updated: 2026-12-28T01:45Z
 parent: T1888
 ---
 
@@ -45,3 +44,8 @@ The power service is repaired with T1888. The same is in twelve more programs, t
 - 2026-12-27T19:52Z checked: A test for the account service and the apps service: their log's reader goes away in the middle of a change, and the change is finished
 - 2026-12-27T19:52Z Read and accepted: base/log-reader-gone at 033d46b1b, two tests and the step that builds the program they need. With the old way of writing a log line both fail; with ours the change is finished and the service still answers.
 - 2026-12-27T19:52Z blocked: Accepted. Lands with the fifteenth joint branch.
+- 2026-12-28T01:45Z done
+
+## Result
+
+On main with the fifteenth joint branch, after a full run.

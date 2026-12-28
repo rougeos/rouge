@@ -20,6 +20,7 @@ use crate::lock;
 use crate::open;
 use crate::permissions;
 use crate::rules;
+use crate::settings;
 use crate::sources::Source;
 use crate::wire::{Ask, Reason};
 use crate::worker::{next, words, Limits};
@@ -387,8 +388,8 @@ impl Watcher for Placing<'_> {
     }
 }
 
-/// The second half of an install or an update.
-pub fn place(apps: &Apps, parts: &[Part]) -> Result<Word, Failure> {
+/// The second half of an install or an update. `home`: the person's folder.
+pub fn place(apps: &Apps, home: &Path, parts: &[Part]) -> Result<Word, Failure> {
     let installation = apps.open().map_err(only)?;
     let account = apps.in_account().map_err(only)?;
     let image = if apps.has_image() { Some(Installation::at(&apps.image).map_err(|e| of_job("the image's apps", &e))?) } else { None };
@@ -412,6 +413,9 @@ pub fn place(apps: &Apps, parts: &[Part]) -> Result<Word, Failure> {
         result.map_err(|e| of_job(&part.piece, &e))?;
         added += 1;
     }
+    // An app of which the account had no branch before: its first install.
+    let is_first = |p: &&Part| !p.is_update && account.iter().all(|i| Piece::read(&p.piece).is_none_or(|new| i.piece.id != new.id) || i.piece.to_string() == p.piece);
+    let firsts: Vec<String> = parts.iter().filter(is_first).filter_map(|p| Piece::read(&p.piece)).filter(|p| p.kind == Kind::App).map(|p| p.id).collect();
     let of_parts = |all: Vec<Installed>| -> Vec<_> { parts.iter().map(|p| all.iter().find(|i| i.piece.to_string() == p.piece).map(|i| (i.commit.clone(), i.paths.clone()))).collect() };
     let (before, mut now) = (of_parts(account), None);
     if added > 0 {
@@ -429,6 +433,9 @@ pub fn place(apps: &Apps, parts: &[Part]) -> Result<Word, Failure> {
             rouge_peer::log!("rouge-apps: {} is not in place after the second half", part.piece);
             return Err(only(Reason::Failed));
         }
+    }
+    for id in firsts {
+        settings::write(&apps.settings, &apps.cards, home, &id);
     }
     let new: Vec<(Piece, &str)> = parts.iter().filter_map(|p| Some((Piece::read(&p.piece)?, p.commit.as_str()))).filter(|(p, _)| p.kind == Kind::App).collect();
     let restart = open::now().is_ok_and(|all| all.iter().any(|r| new.iter().any(|(p, commit)| p.id == r.id && p.branch == r.branch && r.commit != *commit)));
@@ -706,7 +713,7 @@ pub fn answer(s: &mut UnixStream, apps: &Apps, home: &Path, half: Half) -> Resul
     let failed = |(reason, too_old): Failure| Word::Failed(reason, too_old);
     let last = match (half, task) {
         (Half::Pull, Task::Pull(ask)) => pull(apps, &ask, &say).map_or_else(failed, Word::Pulled),
-        (Half::Place, Task::Place(parts)) => place(apps, &parts).unwrap_or_else(failed),
+        (Half::Place, Task::Place(parts)) => place(apps, home, &parts).unwrap_or_else(failed),
         (Half::Place, Task::Remove { id, installations }) => remove(apps, home, &id, &installations).unwrap_or_else(failed),
         (Half::Place, Task::Leftovers { id }) => leftovers(apps, home, &id).unwrap_or_else(failed),
         (Half::Place, Task::Clean { keeps_pulls }) => clean(apps, keeps_pulls).map_or_else(failed, |()| Word::Cleaned),

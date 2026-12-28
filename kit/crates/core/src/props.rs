@@ -555,6 +555,9 @@ pub struct Props {
     /// A panel beside the work (Quick Look): a press on it stops at it and leaves the keyboard
     /// focus where it is, also a press on a control in it that takes no focus.
     pub floating_panel: bool,
+    /// A press on it destroys something (a delete's button): the press that brings its window
+    /// forward does nothing to it (D213).
+    pub is_destructive: bool,
     /// This element's background is the material of its window or shell surface: where the platform
     /// blurs what is behind it (our compositor), it is asked to do so behind this element's
     /// rectangle, cut to the window's corners or, in a shell surface, to the element's own, and

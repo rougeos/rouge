@@ -1714,6 +1714,94 @@ class ListenTest(unittest.TestCase):
         self.assertEqual([r["id"] for r in json.loads(self.ok("status", "--owner", "Kit Coordinator", "--json").stdout)], ["T022"])
 
 
+class PriorityTest(unittest.TestCase):
+    """priority (T2285): the lead coordinator's flag for a task on the critical path."""
+
+    setUp, tearDown = TaskToolTest.setUp, TaskToolTest.tearDown
+    ok, fails, new, read, fields = (TaskToolTest.ok, TaskToolTest.fails, TaskToolTest.new,
+                                    TaskToolTest.read, TaskToolTest.fields)
+    LEAD = ("--by", "lead-coordinator")
+
+    def test_only_the_lead_coordinator_sets_and_clears_it(self):
+        tid, path = self.new()
+        before = self.read(path)
+        for by in ((), ("--by", "coordinator"), ("--by", "kit-coordinator")):
+            r = self.fails("priority", tid, *by)
+            self.assertIn("ask lead-coordinator", r.stderr)
+            self.fails("priority", tid, "--clear", *by)
+        self.assertEqual(self.read(path), before)
+        self.assertEqual(self.ok("priority", tid, "--clear", *self.LEAD).stdout, f"{tid} has no priority; nothing written\n")
+        self.assertEqual(self.read(path), before)
+        self.assertEqual(self.ok("priority", tid, *self.LEAD).stdout, f"{tid} priority high\n")
+        text = self.read(path)
+        self.assertEqual(self.fields(text)[-1], ("priority", "high"))
+        self.assertRegex(text, r"\n- \d{4}-\d\d-\d\dT\d\d:\d\dZ priority: high\n")
+        self.assertEqual(self.ok("priority", tid, *self.LEAD).stdout, f"{tid} already has priority; nothing written\n")
+        self.assertEqual(self.read(path), text)
+        self.assertEqual(self.ok("priority", tid, "--clear", *self.LEAD).stdout, f"{tid} priority cleared\n")
+        text = self.read(path)
+        self.assertNotIn("priority", dict(self.fields(text)))
+        self.assertIn(" priority: cleared\n", text)
+
+    def test_every_other_write_keeps_the_field_last(self):
+        tid, path = self.new("Rows", "--done-when", "one")
+        self.ok("priority", tid, *self.LEAD)
+        self.ok("start", tid, "--owner", "kit agent")
+        self.ok("block", tid, "waiting for a run")
+        self.ok("ask", tid, "How tall?")
+        self.ok("preview", tid, "--branch", "kit/rows", "--entry", "Rows")
+        self.assertEqual(self.fields(self.read(path))[-1], ("priority", "high"))
+        self.ok("validate")
+        self.ok("answer", tid, "--text", "28 pt")
+        self.ok("check", tid, "1")
+        self.ok("done", tid, "Built.", "--by", "coordinator")
+        self.assertEqual(self.fields(self.read(path))[-1], ("priority", "high"))
+        self.ok("validate")
+
+    def test_validate_refuses_another_value(self):
+        tid, path = self.new()
+        self.ok("priority", tid, *self.LEAD)
+        for bad in ("low", ""):
+            text = re.sub(r"\npriority:.*\n", f"\npriority: {bad}\n", self.read(path))
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text)
+            r = run(self.tasks, "validate")
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn(f"priority '{bad}' is not 'high'", r.stdout + r.stderr)
+
+    def test_the_inbox_and_the_list_put_it_first(self):
+        ids = [self.new(title)[0] for title in ("A", "B", "C", "D", "E")]
+        for tid in ids:
+            self.ok("ask", tid, "Which?")
+        normal = [r["id"] for r in json.loads(self.ok("inbox", "--json").stdout)]
+        self.assertEqual(normal, ids)
+        for tid in (ids[3], ids[1], ids[4]):
+            self.ok("priority", tid, *self.LEAD)
+        self.ok("done", ids[4], "--by", "coordinator")  # done: with the others again
+        rows = json.loads(self.ok("inbox", "--json").stdout)
+        self.assertEqual([(r["id"], r["priority"]) for r in rows],
+                         [(ids[1], "high"), (ids[3], "high"), (ids[0], None), (ids[2], None)])
+        self.assertRegex(self.ok("inbox").stdout.splitlines()[0], rf"^{ids[1]}  kit  \S+  \(priority\) B: Which\?$")
+        self.assertEqual(self.ok("inbox").stdout, self.ok("list", "--waiting").stdout)
+        lines = self.ok("list").stdout.splitlines()
+        self.assertEqual([l.split()[0] for l in lines], [ids[1], ids[3], ids[0], ids[2], ids[4]])
+        self.assertTrue(lines[0].endswith("  (priority) B"), lines[0])
+        self.assertTrue(lines[4].endswith("  E"), lines[4])
+
+    def test_the_flag_is_not_work_nor_an_answer_seen(self):
+        tid, path = self.new()
+        self.ok("start", tid)
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        text = re.sub(r"\n- \S+ started\n", "\n- 2026-01-01T00:00Z answered: 28 pt\n", text)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        self.ok("priority", tid, *self.LEAD)
+        row = json.loads(self.ok("status", "--json").stdout)[0]
+        self.assertEqual(row["last_activity"], "2026-01-01T00:00Z")
+        self.assertEqual(self.ok("watch", "--area", "kit", "--once").stdout.split()[:2], [tid, "answered"])
+
+
 class DayTest(unittest.TestCase):
     """day (T447): the facts of a local calendar day for a coordinator's report, the board's UTC
     stamps converted to the machine's zone (TZ in these tests)."""

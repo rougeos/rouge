@@ -389,6 +389,40 @@ export interface AppRuns {
   readonly ends: readonly AppEnd[];
 }
 
+/** Apps of this person that have work under way, which a sign-out, a restart or a shutdown would
+ *  cut short (`setUnfinishedWork`). */
+export interface SessionWork {
+  /** Each app once. Its id is found from its process, by the name of its unit: to be shown, never
+   *  trusted. Each summary is what the app says it is doing, one line, plain text; none where it says
+   *  nothing. */
+  readonly apps: readonly { readonly app: string; readonly summaries: readonly string[] }[];
+  /** A program that is no app has a line too. What it says is not passed on. */
+  readonly hasOthers: boolean;
+}
+
+function readSessionWork(json: unknown): SessionWork {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  const rows = (Array.isArray(o.apps) ? o.apps : []) as readonly (Record<string, unknown> | null)[];
+  const apps = rows.flatMap((row) =>
+    typeof row?.app === "string" && Array.isArray(row.summaries)
+      ? [{ app: row.app, summaries: row.summaries.filter((s): s is string => typeof s === "string") }]
+      : []);
+  return { apps, hasOthers: o.hasOthers === true };
+}
+
+const unfinishedWork: HelperSource<SessionWork> = {
+  family: "session", name: "session.unfinishedWork", read: readSessionWork, isOnDemand: true, isAbsentWithoutHelper: true,
+};
+
+// Its value is what holds the computer awake, said before the answer of a sleep that was refused
+// (`suspendComputer`).
+const sleep: WritableSource<SessionWork, true> = {
+  family: "session", name: "session.sleep", read: readSessionWork, write: (value) => value,
+};
+
+/** The session family: the work under way, and sleep. */
+export const loginSession = { unfinishedWork, sleep } as const;
+
 const RUN_STATES: readonly AppRun["state"][] = ["starting", "running", "ending"];
 
 function readAppRuns(json: unknown): AppRuns {
@@ -557,6 +591,34 @@ const keyboardSettings: WritableSource<KeyboardSettings, KeyboardWrite> = {
 /** The keyboard family: which key is for shortcuts. `noService` where there is no helper: in a
  *  sandbox, and on a Mac. */
 export const keyboard = { settings: keyboardSettings } as const;
+
+/** How long with no input until the screen locks, in seconds, or never. Undefined is not set: ten
+ *  minutes. */
+export interface ScreenSettings {
+  readonly lockAfter: number | "never" | undefined;
+}
+
+/** Undefined puts it back to the default. */
+export interface ScreenWrite {
+  readonly lockAfter: ScreenSettings["lockAfter"];
+}
+
+function readScreenSettings(json: unknown): ScreenSettings {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  return { lockAfter: o.lockAfter === "never" || typeof o.lockAfter === "number" ? o.lockAfter : undefined };
+}
+
+const screenFile: WritableSource<ScreenSettings, ScreenWrite> = {
+  family: "screen",
+  name: "screen.settings",
+  read: readScreenSettings,
+  write: (value) => ({ lockAfter: value.lockAfter ?? null }),
+  isAbsentWithoutHelper: true,
+};
+
+/** The screen family: when it locks by itself. `noService` where there is no helper: in a sandbox,
+ *  and on a Mac. */
+export const screenLock = { settings: screenFile } as const;
 
 /** Whether the desktop looks for a sign-in page after joining a network. */
 export interface NetworkSettings {

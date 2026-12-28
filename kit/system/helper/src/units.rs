@@ -811,7 +811,7 @@ fn app_of_path(path: &str) -> Option<String> {
 /// The app that a unit is named after: `app-ID.service`, `app-ID@ANY.service` or `app-ID-ANY.scope`,
 /// each with or without a launcher's name before the id, as the compositor reads it. A `-` in a name
 /// is written `\x2d`, so that one more is always between two names.
-fn app_of(unit: &str) -> Option<String> {
+pub(crate) fn app_of(unit: &str) -> Option<String> {
     let (names, kind) = unit.strip_prefix("app-")?.rsplit_once('.')?;
     let names = match kind {
         "service" => names.split_once('@').map_or(names, |(names, _)| names),

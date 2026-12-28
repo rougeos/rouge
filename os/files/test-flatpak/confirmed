@@ -1,0 +1,17 @@
+# TEST IMAGE ONLY: the tests' own apps whose publisher this image confirms, a
+# line each: the source's name in the account, and the app's id or PREFIX.*
+# (task T1733; os/docs/apps-service.md, "About(id)"). Without a line, an app of a
+# test's source has a question at its first start, as one that nobody confirmed.
+# org.rouge.Ask.* are left out on purpose: part RP asks about them.
+rouge-test org.rouge.Test
+rouge-test org.rouge.Test.*
+rouge-test org.rouge.Names.*
+rouge-test org.bleachbit.BleachBit
+rouge-test org.freedesktop.portal.CeilOwn
+rouge-test org.freedesktop.secrets
+rouge-test com.rougeos.test.*
+as-file org.rouge.Test.*
+an-test org.rouge.Test
+an-test org.rouge.Test.*
+sp org.rouge.Test
+sv org.rouge.Test.*

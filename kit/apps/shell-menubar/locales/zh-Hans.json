@@ -1,0 +1,257 @@
+{
+  "language": "zh-Hans",
+  "messages": {
+    "7rM91dac": {
+      "source": "Battery {$level}%, charging",
+      "where": [
+        "src/batteryStatus.tsx:22"
+      ],
+      "state": "draft",
+      "translation": "电池 {$level}%，正在充电"
+    },
+    "3p1k0obZ": {
+      "source": "Battery {$level}%",
+      "where": [
+        "src/batteryStatus.tsx:23"
+      ],
+      "state": "draft",
+      "translation": "电池 {$level}%"
+    },
+    "P9EkMFNh": {
+      "source": "Battery {$level}%, on power",
+      "where": [
+        "src/batteryStatus.tsx:24"
+      ],
+      "state": "draft",
+      "translation": "电池 {$level}%，已接通电源"
+    },
+    "O_44acap": {
+      "source": "{$date}  {$time}",
+      "where": [
+        "src/clock.tsx:70"
+      ],
+      "state": "draft",
+      "translation": "{$date}  {$time}"
+    },
+    "YtWZv3Sq": {
+      "source": "Do Not Disturb is on",
+      "where": [
+        "src/clock.tsx:74"
+      ],
+      "state": "draft",
+      "translation": "勿扰模式已开启"
+    },
+    "1dPuqti2": {
+      "source": "Controls and Notifications",
+      "where": [
+        "src/clock.tsx:76"
+      ],
+      "state": "draft",
+      "translation": "控制与通知"
+    },
+    "FmVxc3hk": {
+      "source": "{$words}, new notifications",
+      "where": [
+        "src/clock.tsx:76"
+      ],
+      "state": "draft",
+      "translation": "{$words}，有新通知"
+    },
+    "tTyiKHRC": {
+      "source": "Desktops",
+      "where": [
+        "src/desktopDots.tsx:47"
+      ],
+      "state": "draft",
+      "translation": "桌面"
+    },
+    "SCW6HAK_": {
+      "source": "Desktop {$number}",
+      "where": [
+        "src/desktopDots.tsx:53"
+      ],
+      "state": "draft",
+      "translation": "桌面 {$number}"
+    },
+    "FvwIfE9k": {
+      "source": "Now Playing: {$title}",
+      "where": [
+        "src/nowPlayingItem.tsx:189"
+      ],
+      "state": "draft",
+      "translation": "正在播放：{$title}"
+    },
+    "sByrEMuB": {
+      "source": "Paused: {$title}",
+      "where": [
+        "src/nowPlayingItem.tsx:190"
+      ],
+      "state": "draft",
+      "translation": "已暂停：{$title}"
+    },
+    "Gu5uIcWB": {
+      "source": "Now Playing: {$title}, {$artist}",
+      "where": [
+        "src/nowPlayingItem.tsx:192"
+      ],
+      "state": "draft",
+      "translation": "正在播放：{$title}，{$artist}"
+    },
+    "Tc7bn52J": {
+      "source": "Paused: {$title}, {$artist}",
+      "where": [
+        "src/nowPlayingItem.tsx:193"
+      ],
+      "state": "draft",
+      "translation": "已暂停：{$title}，{$artist}"
+    },
+    "pipqSeXx": {
+      "source": "Now Playing",
+      "where": [
+        "src/nowPlayingPanel.tsx:86"
+      ],
+      "state": "draft",
+      "translation": "正在播放"
+    },
+    "DHhJ7smD": {
+      "source": "Previous",
+      "where": [
+        "src/nowPlayingPanel.tsx:101"
+      ],
+      "state": "draft",
+      "unsure": "One text for the previous or next track and for the previous or next item in Quick Look.",
+      "translation": "上一个"
+    },
+    "IgrLD_jF": {
+      "source": "Pause",
+      "where": [
+        "src/nowPlayingPanel.tsx:112"
+      ],
+      "state": "draft",
+      "translation": "暂停"
+    },
+    "T91vKp9a": {
+      "source": "Play",
+      "where": [
+        "src/nowPlayingPanel.tsx:112"
+      ],
+      "state": "draft",
+      "translation": "播放"
+    },
+    "hXzOVomn": {
+      "source": "Next",
+      "where": [
+        "src/nowPlayingPanel.tsx:123"
+      ],
+      "state": "draft",
+      "unsure": "One text for the previous or next track and for the previous or next item in Quick Look.",
+      "translation": "下一个"
+    },
+    "r6Rj5KMQ": {
+      "source": "Position, {$time} of {$total}",
+      "where": [
+        "src/nowPlayingPosition.tsx:179"
+      ],
+      "state": "draft",
+      "translation": "播放位置，{$time}，共 {$total}"
+    },
+    "p_78dYRA": {
+      "source": "Position",
+      "where": [
+        "src/nowPlayingPosition.tsx:189"
+      ],
+      "state": "draft",
+      "translation": "播放位置"
+    },
+    "mIEQ-ji1": {
+      "source": "Volume, muted",
+      "where": [
+        "src/overlayContent.tsx:156"
+      ],
+      "state": "draft",
+      "translation": "音量，已静音"
+    },
+    "q6SvszMX": {
+      "source": "Volume, {$percent}%",
+      "where": [
+        "src/overlayContent.tsx:156"
+      ],
+      "state": "draft",
+      "translation": "音量，{$percent}%"
+    },
+    "GbS-k3GI": {
+      "source": "Brightness, {$percent}%",
+      "where": [
+        "src/overlayContent.tsx:159"
+      ],
+      "state": "draft",
+      "translation": "亮度，{$percent}%"
+    },
+    "_S-zNpkV": {
+      "source": "Keyboard light, {$percent}%",
+      "where": [
+        "src/overlayContent.tsx:162"
+      ],
+      "state": "draft",
+      "translation": "键盘背光，{$percent}%"
+    },
+    "rq_V3c57": {
+      "source": "Caps Lock on",
+      "where": [
+        "src/overlayContent.tsx:165"
+      ],
+      "state": "draft",
+      "translation": "大写锁定已开启"
+    },
+    "Ef97VJK8": {
+      "source": "Caps Lock off",
+      "where": [
+        "src/overlayContent.tsx:165"
+      ],
+      "state": "draft",
+      "translation": "大写锁定已关闭"
+    },
+    "BIH8X5Vt": {
+      "source": "Caps Lock On",
+      "where": [
+        "src/overlayContent.tsx:182"
+      ],
+      "state": "draft",
+      "unsure": "Shortened for a small pill in the bar.",
+      "translation": "大写锁定开"
+    },
+    "801z_1cg": {
+      "source": "Caps Lock Off",
+      "where": [
+        "src/overlayContent.tsx:182"
+      ],
+      "state": "draft",
+      "unsure": "Shortened for a small pill in the bar.",
+      "translation": "大写锁定关"
+    },
+    "oull3baR": {
+      "source": "System menu",
+      "where": [
+        "src/systemMenu.tsx:33"
+      ],
+      "state": "draft",
+      "translation": "系统菜单"
+    },
+    "H09FjAtE": {
+      "source": "Menu bar",
+      "where": [
+        "src/topBar.tsx:88"
+      ],
+      "state": "draft",
+      "translation": "菜单栏"
+    },
+    "uAQUqIoZ": {
+      "source": "Status",
+      "where": [
+        "src/topBar.tsx:95"
+      ],
+      "state": "draft",
+      "translation": "状态"
+    }
+  }
+}

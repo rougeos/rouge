@@ -113,7 +113,12 @@
 //!                       or for the check
 //!   {"cmd":"lock_state"}  its `stage` (open, locking, locked, opening), whether
 //!                       that it is locked was `shown`, whether the session is
-//!                       `in_front`, and whether it `may_open` once by itself
+//!                       `in_front`, and whether it `may_open` once by itself.
+//!                       `program`: the program that draws it (lock_program.rs),
+//!                       whether it `runs`, on how many screens it is `shown`,
+//!                       how many `surfaces` it has, the last state it was `told`
+//!                       and has `drawn`, whether it is `late`, put `aside` or
+//!                       put `away` for a sleep, and whether it has a `menu`
 //!   {"cmd":"cursor_debug","on":true}   the cursor debug mark on or off
 //!                       (cursor.rs, docs/cursors.md "Seeing a miss");
 //!                       answers what it is now
@@ -428,11 +433,17 @@ enum Request {
     /// Test only, headless: each pass takes `ms` longer from now on, or, `once`, the next alone
     /// (pace.rs, T1390). Of one screen where `output` names it.
     TestDrawTime { ms: u64, once: Option<bool>, output: Option<String> },
+    /// Test only, headless: the next `n` passes fail (T2204: a locked frame that is not shown).
+    TestFailRenders { n: u32 },
     /// Another headless screen, right of the last (screens.rs): its size in pixels, its rate
     /// (60 Hz) and its scale (1).
     TestScreenAdd { width: u32, height: u32, refresh: Option<u32>, scale: Option<f64> },
     /// A headless screen goes (screens.rs); the last one leaves none until the next is added.
     TestScreenRemove { output: String },
+    /// A headless screen leaves the bus as a monitor does: held while dark (held_screens.rs), else
+    /// removed. And it is there again, if it was held.
+    TestScreenLeaves { output: String },
+    TestScreenBack { output: String },
     /// A headless screen's size in pixels and its rate, each as it was where not given.
     TestScreenSet { output: String, width: Option<u32>, height: Option<u32>, refresh: Option<u32> },
     /// An empty desktop more at the end of a screen's row (desktops.rs), and its number.
@@ -1031,7 +1042,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             json!({"ok": true, "lock": state.lock.report()})
         }
         Request::Unlock => json!({"ok": false, "error": "not here: only a password opens it"}),
-        Request::LockState => json!({"ok": true, "lock": state.lock.report()}),
+        Request::LockState => json!({"ok": true, "lock": state.lock.report(), "program": state.lock_program.report()}),
         Request::Material => json!({
             "ok": true, "drawn": state.material_global.drawn, "stats": state.backend.material_stats(),
             "fill": state.backend.material_fills(), "tint": state.tint.by.map(|[r, g, b]| format!("#{r:02x}{g:02x}{b:02x}")),
@@ -1170,9 +1181,12 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             | Request::TestPieceClear
             | Request::TestMaxTexture { .. }
             | Request::TestDrawTime { .. }
+            | Request::TestFailRenders { .. }
             | Request::TestScreenAdd { .. }
             | Request::TestScreenSet { .. }
             | Request::TestScreenRemove { .. }
+            | Request::TestScreenLeaves { .. }
+            | Request::TestScreenBack { .. }
             | Request::TestDesktopAdd { .. }
             | Request::TestDesktopGo { .. }
             | Request::TestRow { .. }
@@ -1200,7 +1214,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             use smithay::backend::input::{ButtonState, InputTime};
             const BTN_LEFT: u32 = 0x110;
             let pos = state.in_screens((x, y).into());
-            state.pointer_to(pos, InputTime::now());
+            state.test_pointer_to(pos, InputTime::now());
             state.button_input(BTN_LEFT, ButtonState::Pressed, InputTime::now());
             state.button_input(BTN_LEFT, ButtonState::Released, InputTime::now());
             if let Some(ms) = slow_frame_ms {
@@ -1224,7 +1238,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 _ => return (json!({"ok": false, "error": "state is press, release or release-press"}), None),
             };
             if still != Some(true) {
-                state.pointer_to(pos, time);
+                state.test_pointer_to(pos, time);
             }
             for st in states {
                 state.button_input(button.unwrap_or(BTN_LEFT), *st, time);
@@ -1235,7 +1249,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             state.away.test_slept += Duration::from_millis(slept_ms.unwrap_or(0));
             let (wakes, asked, awake) = state.idle.report();
             let (keepers, asks, stops) = state.awake.report();
-            json!({"ok": true, "wakes": wakes, "asked": asked, "awake": awake, "keepers": keepers, "asks": asks, "stops": stops})
+            json!({"ok": true, "screen": state.unused.report(), "wakes": wakes, "asked": asked, "awake": awake, "keepers": keepers, "asks": asks, "stops": stops})
         }
         Request::TestPlaces => {
             let mut v = state.sessions.report();
@@ -1279,9 +1293,9 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         Request::TestDrag { x, y, to_x, to_y } => {
             use smithay::backend::input::{ButtonState, InputTime};
             const BTN_LEFT: u32 = 0x110;
-            state.pointer_to(state.in_screens((x, y).into()), InputTime::now());
+            state.test_pointer_to(state.in_screens((x, y).into()), InputTime::now());
             state.button_input(BTN_LEFT, ButtonState::Pressed, InputTime::now());
-            state.pointer_to(state.in_screens((to_x, to_y).into()), InputTime::now());
+            state.test_pointer_to(state.in_screens((to_x, to_y).into()), InputTime::now());
             state.button_input(BTN_LEFT, ButtonState::Released, InputTime::now());
             json!({"ok": true})
         }
@@ -1298,7 +1312,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             };
             let pos = state.in_screens((x, y).into());
             let time = time_us.map_or_else(smithay::backend::input::InputTime::now, smithay::backend::input::InputTime::from_micros);
-            state.pointer_to(pos, time);
+            state.test_pointer_to(pos, time);
             // What the pointer shows there (our cursor's name, null for a
             // client's own), whether a client has it, and a frame's edges
             // under it (T448: the shape and the press agree).
@@ -1452,6 +1466,16 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             Ok(()) => json!({"ok": true}),
             Err(e) => json!({"ok": false, "error": e}),
         },
+        Request::TestScreenLeaves { output } => match named_screen(state, Some(&output)).and_then(|screen| {
+            if state.held_gone(screen) { Ok(true) } else { state.remove_screen(screen).map(|()| false) }
+        }) {
+            Ok(is_held) => json!({"ok": true, "held": is_held}),
+            Err(e) => json!({"ok": false, "error": e}),
+        },
+        Request::TestScreenBack { output } => match named_screen(state, Some(&output)) {
+            Ok(screen) => json!({"ok": true, "held": state.held_back(screen)}),
+            Err(e) => json!({"ok": false, "error": e}),
+        },
         Request::TestDesktopAdd { output } => match named_screen(state, output.as_deref()) {
             Ok(screen) => {
                 let row = &mut state.screens[screen].row;
@@ -1477,6 +1501,10 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             }
             Err(e) => json!({"ok": false, "error": e}),
         },
+        Request::TestFailRenders { n } => {
+            state.backend.set_fail_renders(n);
+            json!({"ok": true})
+        }
         Request::TestMaxTexture { size } => {
             // Taken at the next frame, which this does not ask for.
             state.max_texture = size.clamp(1, crate::scale::SHRINK_MAX_SIDE as i32);
@@ -1752,6 +1780,8 @@ fn windows(state: &Comp) -> Vec<Value> {
                 // Told that nobody sees it (desktops.rs).
                 "suspended": tl.with_pending_state(|s| s.states.contains(smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State::Suspended)),
                 "attention": w.user_data().get::<RefCell<WinData>>().is_some_and(|d| d.borrow().attention),
+                // A person has seen it (restore.rs): what a check waits for.
+                "seen": crate::sessions::with(w, |s| s.is_seen) == Some(true),
                 "answering": state.answering(w),
                 "framed": state.frame_draws.contains_key(&win_id(w)),
                 "decorated": crate::decorations::decorated(tl),
@@ -1766,4 +1796,14 @@ fn windows(state: &Comp) -> Vec<Value> {
             })
         })
         .collect()
+}
+
+impl Comp {
+    /// `pointer_to` for the requests that stand in for a device: on a dark screen the pointer
+    /// stays, as a device's does (udev.rs).
+    fn test_pointer_to(&mut self, pos: smithay::utils::Point<f64, smithay::utils::Logical>, time: smithay::backend::input::InputTime) {
+        if !self.unused.only_lights {
+            self.pointer_to(pos, time);
+        }
+    }
 }

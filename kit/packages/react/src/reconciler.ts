@@ -834,6 +834,7 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p.windowRadius !== undefined) w.window_radius = p.windowRadius;
   if (p.isWindowMaterial) w.is_window_material = true;
   if (p.isWindowContent) w.is_window_content = true;
+  if (p.isDestructive) w.is_destructive = true;
   // A text whose children are strings and numbers only carries them as one string; one with
   // elements inside is a paragraph, whose children are its runs (docs/proposals/inline-text.md).
   if (type === "text" && isTextContent(p.children)) {
@@ -1335,10 +1336,10 @@ function handle(m: any, traced = false) {
   const t0 = performance.now();
   try {
     switch (m.t) {
-      case "press": p.onPress?.({ type: "press", target: node, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, count: m.count ?? 1 }); break;
+      case "press": p.onPress?.({ type: "press", target: node, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, count: m.count ?? 1, isActivating: !!m.activating }); break;
       case "dpress": p.onDoublePress?.({ type: "dpress", target: node }); break;
       case "action": p.accessibleActions?.[m.n]?.onInvoke(); break;
-      case "longpress": p.onLongPress?.({ type: "press", target: node, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, count: 1 }); break;
+      case "longpress": p.onLongPress?.({ type: "press", target: node, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, count: 1, isActivating: !!m.activating }); break;
       case "input":
         node.nativeValue = m.v;
         node.seq = m.seq;
@@ -1375,14 +1376,14 @@ function handle(m: any, traced = false) {
       case "adjust": p.onAdjust?.({ step: m.step, limit: m.limit, value: m.value }); break;
       case "pointer": p.onPointerMove?.({ x: m.x, y: m.y }); break;
       case "track":
-        p.onTrack?.({ phase: m.phase, x: m.x, y: m.y, w: m.w, h: m.h, dx: m.dx ?? 0, dy: m.dy ?? 0, canceled: !!m.canceled });
+        p.onTrack?.({ phase: m.phase, x: m.x, y: m.y, w: m.w, h: m.h, dx: m.dx ?? 0, dy: m.dy ?? 0, canceled: !!m.canceled, isActivating: !!m.activating });
         answerInput(m);
         break;
       case "drag":
         p.onDrag?.({ phase: m.phase, placed: m.placed, room: m.room, isCanceled: !!m.canceled });
         answerInput(m);
         break;
-      case "row": p.onRowAction?.(m.key, m.action, { shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, count: m.count ?? 1 }, m.at && { x: m.at[0], y: m.at[1] }); break;
+      case "row": p.onRowAction?.(m.key, m.action, { shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, count: m.count ?? 1, isActivating: !!m.activating }, m.at && { x: m.at[0], y: m.at[1] }); break;
       case "range":
         if (tracing) tracer().ranges.push([m.first, m.last, wall()]);
         instantly(() => p.onRange?.(m.first, m.last));

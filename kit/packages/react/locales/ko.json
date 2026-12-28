@@ -4,7 +4,7 @@
     "cCd8BsPa": {
       "source": "Cut",
       "where": [
-        "src/reconciler.ts:1785"
+        "src/reconciler.ts:1857"
       ],
       "state": "draft",
       "translation": "오려두기"
@@ -12,7 +12,7 @@
     "he3ygxgv": {
       "source": "Copy",
       "where": [
-        "src/reconciler.ts:1785"
+        "src/reconciler.ts:1857"
       ],
       "state": "draft",
       "translation": "복사"
@@ -20,7 +20,7 @@
     "HzVv6gKQ": {
       "source": "Paste",
       "where": [
-        "src/reconciler.ts:1785"
+        "src/reconciler.ts:1857"
       ],
       "state": "draft",
       "translation": "붙여넣기"
@@ -28,7 +28,7 @@
     "FuKVab3i": {
       "source": "Learn Spelling",
       "where": [
-        "src/reconciler.ts:1786"
+        "src/reconciler.ts:1858"
       ],
       "state": "draft",
       "translation": "맞춤법 익히기"
@@ -36,7 +36,7 @@
     "KOyd3pHf": {
       "source": "No Guesses Found",
       "where": [
-        "src/reconciler.ts:1786"
+        "src/reconciler.ts:1858"
       ],
       "state": "draft",
       "translation": "추천 단어 없음"

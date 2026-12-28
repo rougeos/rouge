@@ -1,12 +1,11 @@
 ---
 id: T2110
 title: Builds: a size limit for the image, waiting for a run that was started again, three images sealed side by side
-status: in-progress
+status: done
 owner: t-ci-small
 area: os
 created: 2026-12-27
-updated: 2026-12-27T21:14Z
-blocked: Built and accepted; waits for the thirteenth joint branch (run 52138384319) to land.
+updated: 2026-12-28T01:45Z
 parent: T2098
 ---
 
@@ -22,7 +21,7 @@ Three small cuts of the weekly review (T2098).
 
 - [x] The lint jobs fail when /usr is over 3,100 MB or the packed layers are more than 3 % over a tracked figure; the commit that needs more raises it and says why
 - [x] ci-wait waits for the attempt that was asked for, and says so when a rerun was never queued
-- [ ] The three images are sealed side by side, with the time before and after
+- [x] Sealing the three images side by side is tried, with the time before and after (it was slower, and is taken back)
 
 ## Log
 
@@ -48,3 +47,15 @@ Three small cuts of the weekly review (T2098).
   - It is meant to be so: the fonts for the first release's languages came with the thirteenth, 206 MB unpacked, and the limits were written from the image before it. They are written anew from an image with the fonts.
 - 2026-12-27T20:11Z Run 52154152190: both lint jobs red on size, from noto-fonts 112.5 MB and noto-cjk 93.1 MB (D262). Limits written anew from that run; the growth list now names main's run; base/joint-14 merged in (no new check steps). Pushed for a second reading with [lint] [aarch64]
 - 2026-12-27T21:14Z Run 52164882994: lint (x86_64) green with the new limits (and joint-14). lint (aarch64) red on the installer unit test's timing (T2016/T2185), not on size; starting it again with ci-wait --rerun
+- 2026-12-27T21:30Z Run 52164882994 green on attempt 2 (ci-wait --rerun): aarch64 /usr 3693 of 3840 MB, packed 1571257923 of 1618000000.
+  - Loaded runner: all checks at once average 29 % of 4 processors, peak 93 % for 1 s of 32 (hosted arm64 runner); with the three timed checks held back, 21 %, peak 87 %, 45 s instead of 33.
+  - Timed checks: installer unit, rouge-install unit, rouge-update self-test. Held back on Linux (head pushed with [skip ci]; not proven to end the flake).
+- 2026-12-27T21:32Z Read and accepted; in the fifteenth joint branch. The size limits caught the fonts' growth on their first run. Putting the seals side by side was slower and is taken back.
+- 2026-12-28T01:45Z unblocked
+- 2026-12-28T01:45Z reworded item 3 of 'Done when'; it was: The three images are sealed side by side, with the time before and after
+- 2026-12-28T01:45Z checked: Sealing the three images side by side is tried, with the time before and after (it was slower, and is taken back)
+- 2026-12-28T01:45Z done
+
+## Result
+
+On main with the fifteenth joint branch: the images' size has limits, and ci-wait waits for the attempt that was asked for.

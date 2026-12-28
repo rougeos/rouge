@@ -96,6 +96,9 @@ GROUPS = {
         # that was only near is not remembered, and Bluetooth works without the
         # machine area. Three starts, 81 s in run 51381556377.
         "BT1",
+        # BT4 (T2246): a person's session and BlueZ: one start, with a
+        # session, 84 s in run 52201283471.
+        "BT4",
         # NW1 to NW3 (T897): a cable works by itself from the first start, a Wi-Fi
         # network joined once is joined again after a restart with nobody signed
         # in, and the cable works without the machine area. Three starts, 75 s in
@@ -194,6 +197,10 @@ GROUPS = {
         # the account service killed under it (T1817): four starts.
         "G30",
     ],
+    # External disks, plugged in and pulled out (T2034): a trial, one boot.
+    "disks": [
+        "G29",
+    ],
     "people": [
         # Two people signed in at once (T1980): one boot.
         "G27",
@@ -233,10 +240,18 @@ GROUPS = {
         # account: two starts, 97 s in run 52134773152.
         "NW18",
     ],
+    "network-online": [
+        # Whether a network wants a sign-in page (T751), against a network of
+        # the test's own (records NW19 to NW23): one start.
+        "NW19",
+    ],
     "network-life": [
         # The same through restarts, a sleep and a sign-out, and with special
         # names (records NW8 and NW9): one start.
         "NW8",
+        # The Wi-Fi helper under its own user, through restarts, the switch and a
+        # sleep (T2201): one start, 136 s in run 52182905194.
+        "NW24",
     ],
     "network-quiet": [
         # The same when nobody looks, under a flood, for the apps' service, and

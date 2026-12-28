@@ -57,14 +57,23 @@ depends:
 # lets it do (rouge/leave-rights.bst): TEST/dev image only until both outside
 # readings are done and the desktop calls it (os/files/product-absent).
 - services/leave/leave.bst
-# Each person's answers to what an app may do (task T1733): TEST/dev image only
-# until both outside readings are done and the desktop asks
-# (os/files/product-absent).
+# Each person's answers to what an app may do (task T1733), with what the base
+# gives it (rouge/answers-rights.bst): TEST/dev image only until both outside
+# readings are done and the desktop asks (os/files/product-absent).
 - services/answers/answers.bst
+# The questions about it, and the starts that wait for them (the same task):
+# TEST/dev image only until the desktop draws them (os/files/product-absent).
+- services/permissions/permissions.bst
 # The computer's networks for the person at the screen (task T898), with what
 # the base gives it (rouge/network-rights.bst): TEST/dev image only until both
 # outside readings are done (os/files/product-absent).
 - services/network/network.bst
+# Whether a network wants a sign-in page, for that service (task T751).
+- services/online/online.bst
+# External disks for the person at the screen (task T2034), with what the base
+# gives it (rouge/disks-rights.bst): TEST/dev image only until both outside
+# readings are done (os/files/product-absent).
+- services/disks/disks.bst
 # Unprivileged per-user power and brightness session service (task T601, D300):
 # TEST/dev image only for now (os/files/product-absent).
 - services/power/power.bst
@@ -108,18 +117,15 @@ depends:
 # framework it runs on (os/files/product-absent).
 - apps/files.bst
 - apps/system-apps.bst
+# The account service with its test hook (spec 26 section 6.8), for the
+# accounts tests.
+- test/accounts-test-hook.bst
+# A signed-in user's graphical session (spec 34, T208): needs our PAM
+# service, rouge-signin.
+- test/session.bst
+- test/setup-standin.bst
 
 (?):
-# The account service with its test hook (spec 26 section 6.8), for the
-# accounts tests; only with our own service.
-- accounts == "own":
-    depends:
-      (>):
-      - test/accounts-test-hook.bst
-      # A signed-in user's graphical session (spec 34, T208): needs our
-      # PAM service, rouge-signin.
-      - test/session.bst
-      - test/setup-standin.bst
 # Nvidia's driver, as in rouge-nvidia, for the lab's machine (spec 28
 # section 10.6): x86_64, our kernel only.
 - arch == "x86_64" and kernel == "rouge":

@@ -2,10 +2,10 @@
 id: T1690
 title: Files — Add and remove sidebar favorites
 status: in-progress
-owner: apps-store-writer
+owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T21:03Z
+updated: 2026-12-28T02:51Z
 blocked: Waiting for the owner to review adding and removing shortcuts in iteration 2. Kit T2060 covers drag reordering separately.
 waiting: the owner
 parent: T658
@@ -85,3 +85,8 @@ Review how to add a folder, remove a shortcut and bring it back. Account for a f
 - 2026-12-27T20:55Z The menu example uses sample names on disk. T2194 will check the translated standard folders separately. Kit recorded the remaining screen reader command gap in T2060. The menu key and Shift F10 are the proposed keyboard path.
 - 2026-12-27T21:03Z Kit is tracking the screen reader menu command in T2195. The T1974 badge review now includes the case without a trailing button. The full German status still hides the name at 160 points.
   - The T2194 translated comparison is separate. Both menu entries in iteration 2 remain unchanged.
+- 2026-12-27T22:16Z The Kit row menu proposed for desktop 46 matches the second preview. An unavailable folder can take keyboard focus and offer Remove from Favorites while the selected folder stays open.
+  - The preview already supplies the row key and unavailable badge. Drag ordering and the screen reader command remain separate. The owner review still comes first.
+- 2026-12-27T23:56Z Kit 96456b415 landed the sidebar row menu and isOpenable. I checked the component and menu against the reviewed example. An unavailable folder can keep its Remove action without taking the selection. Drag ordering and the screen reader command remain separate.
+- 2026-12-28T02:43Z The T2193 List example at d7b8312b6 is part of this review. Recheck the clicked folder by key and distinguish removal of a shortcut from removal of the folder. Owner review, Kit integration and installed verification remain here.
+- 2026-12-28T02:51Z assigned: apps-coordinator

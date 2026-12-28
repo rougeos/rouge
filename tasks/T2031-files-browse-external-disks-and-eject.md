@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T21:34Z
-blocked: Next are the T2032 design review, the mounting choice in T2036 and the system trial in T2034. Connecting Files requires the Kit volume and item interfaces in T2035 and T2037.
+updated: 2026-12-28T06:15Z
+blocked: Waiting for sidebar review (T2032), mount choice (T2036), access rules (T2034) and chooser review (T659). Installed browsing needs an image with the Files reader from desktop 50.
 parent: T117
 ---
 
@@ -132,3 +132,71 @@ Start with a focused design round and the interface with the system. Check the i
   - I replayed the coalesced busy case. A new busy result retired four earlier callbacks in two windows, even with the same opening. Duplicate reports kept the new visit alive. I sent that example to Kit.
 - 2026-12-27T21:34Z OS reports that new ejects receive higher numbers after success, busy, failure and restart. Calls joining the same eject share its number.
   - T2203 now covers a retained done alongside a reopened volume. All 43 comparisons passed, including a pending notice in each of two windows while a volume is opening, open or closing.
+- 2026-12-27T21:42Z T2206 kept the active item and both parent folders through the copy reply even when the watcher missed closing. In the comparison, all 20 calls ran once.
+  - A delayed release across the volume could discard a fresh selection in another window. Check the ordering against native Kit holds on Linux.
+- 2026-12-27T21:49Z T2207 reproduced the lost choice on Linux arm64 with real Kit calls in generated folders. Cover all windows using that mount in the process. Wait for outstanding calls, including acquisitions, and finish one shared cleanup before accepting a fresh selection. A repeated callback for the earlier event must join its cleanup.
+  - The test used a simulated volume transition. The one-second target for letting go of an idle reader still needs a native check.
+- 2026-12-27T21:56Z T2215 on Linux arm64 found no old descriptors or watches by 0.496 ms idle. A delayed metadata reply kept a child open at one second even though the root closed in 0.086 ms. Count a request through the final child close.
+  - A missed deadline leaves release unconfirmed. Only the system can confirm eject. Check blocked device reads and service delivery on the installed image.
+- 2026-12-27T22:50Z T2237 compares a saved copy with a later uncertain eject after sleep. T2238 checks the two different busy replies when two windows and a chooser share the eight slots. Both use generated drives. The installed checks and T2032 design review remain open.
+- 2026-12-27T22:53Z T2238 identified two independent limits in the OS draft. An extra connection can close without a reply. Files must check the current list. A full queue can instead refuse a request explicitly. Only a numbered busy eject identifies volumes that are still held.
+  - Kit recorded those three cases in T2035. The installed service and client remain to be checked.
+- 2026-12-27T22:57Z Two Files trials found a risk when different disks share a name. In T2238 an old retry looked up by name reached the replacement. In T2237 a path matched both saved copies after wake, even though the system could not confirm writes on just one disk.
+  - Rechecking identity blocked the old actions. An extra link between the copy, the open volume and its closing event separated the two copies in simulation. How to retain that evidence remains open. The installed service and media checks still lie ahead.
+- 2026-12-28T00:15Z T2255 covers the extra pause in T2250. A drive can close while the queue waits to record the start of a copy. Test both original volumes and the unaffected request behind it with simulated disks.
+- 2026-12-28T00:22Z In T2255 replacing either drive while a copy waited sent nothing to the replacement. A destination could become read-only even after the queue accepted a copy. Checking again at handoff caught that change. All 26 database reopens started nothing. The disks and copy calls were simulated.
+- 2026-12-28T00:54Z T2260 reproduced an unstarted entry after canceling a queued disk copy during contention. Saving just the cancellation again corrected all six brief lock cases. Require an unchanged pending request with no result or progress.
+  - The canceled copy never ran. The trial simulated removal. It cannot establish that the disk is safe to unplug.
+- 2026-12-28T01:03Z T2262 saved an individual cancellation during the brief wait from T2259. The next copy could start on time. Both Linux trials passed 92 checks.
+  - This protects the database record. Native release of the volume still needs a separate check before telling anyone it is safe to unplug.
+- 2026-12-28T01:24Z T2269 follows the copy across a gap in the observations. If Files was closed when the volume began closing, the final disk record may identify a disk without identifying the affected copy.
+- 2026-12-28T01:30Z Two T2269 histories gave identical final disk records despite closing different openings. Report the uncertainty on the disk and preserve the copy results. Neither history established a lost file.
+  - OS confirmed that a disappearance with was_writing set to no can follow a failed eject on the earlier image. Keep the warning for that attachment. Check the corrected events on the next OS integration.
+- 2026-12-28T01:40Z T2272 passed 14 simulated cases with two readers. Preserve a known failed eject for the same attachment if the removal record outlives the eject. A fresh reader cannot infer success from the old no. A same-name replacement inherited no warning.
+  - The updated G29 expects uncertainty when failure comes first. The installed system, real devices and notice delivery remain unverified.
+- 2026-12-28T01:47Z The fifteenth base change 46115f82d brings the disk service and examples to main. Kit’s held items and named sidebar actions are also on main. The published image and the Files connection still need checking.
+  - On that image give a newly inserted disk about a second before reporting it unreadable. A failed eject followed by was_writing=no gives no assurance about the data. Check both again on the sixteenth image.
+- 2026-12-28T01:47Z blocked: Awaiting the sidebar review (T2032), mounting and access choices (T2036 and T2034) and Kit’s connection to the disk service (T2035).
+- 2026-12-28T02:01Z Kit proposed an authorized folder and a closing signal for each opening. I asked for the eject number on replies as well as state. A notice from an earlier successful eject can outlive another attempt in a powered reader.
+  - Keep uncertain writes distinct from confirmed ones. A busy result needs a fresh signal for each surviving opening. The proposal still needs checking on the installed system.
+- 2026-12-28T02:02Z Kit accepted the closing signal as a call on the opened volume. Read it anew for each hold. Check the current disk list again when drawing any safe removal notice. A completed eject alone cannot say whether the disk is safe now.
+- 2026-12-28T02:04Z Kit confirmed that each numbered outcome and record will carry its eject number. Disk and volume numbers stay separate for matching labels. The file list will share its localized size formatter with the disk rows.
+- 2026-12-28T02:25Z Kit’s disk calls and fake service now exist on the T2035 branch. T2282 uses them to check safe removal notices. T2283 checks the lifetime of a waiting copy’s file selection. Both use disposable data, independently of the sidebar review.
+- 2026-12-28T02:34Z T2282 passed 11 simulated checks. Hide old removal advice when a local Open or Eject starts and compare the exact attachment and eject number on every reading. A delayed request can return a later outcome for that disk. A new reader may miss an earlier failure.
+- 2026-12-28T02:36Z T2283 reached a native folder and stopped before the first hold result. On the installed system check cancellation of the exact waiting action on either closing signal. Verify live holds for files without a lasting identity, a fresh selection after busy, and a replacement with the same name. No successful queued disk copy is claimed.
+- 2026-12-28T03:10Z T2262 landed at a9276989f. Files now removes a canceled copy from the queue immediately and preserves newer progress during a second save. T2283 still needs to prove that Files releases the selection on the actual disk.
+- 2026-12-28T03:18Z Kit submitted T2035 at 4fbca729f for review. I read run 52211272587 at c71c1755f. Both Linux architectures and macOS arm64 passed. The later edits touch tests and documentation only.
+  - The handoff matches the Files plan. Get a fresh closing signal for each selection and match removal advice to the current eject number. Avoid releasing selections in other windows.
+  - Still awaiting Kit landing, a trial with the system service, T2032 sidebar review and the choices in T2034 and T2036.
+- 2026-12-28T03:32Z The fifteenth image includes the OS disk service. Its desktop 45 source at 95865a3af predates the Kit disk client in T2035. The image alone cannot demonstrate browsing or ejecting a disk from Files.
+- 2026-12-28T04:16Z started: Kit’s disk client landed in 57986813b. Its disk calls, state, names and tests match the reviewed T2035 handoff at 4fbca729f. The lead coordinator confirmed that Apps can proceed on build 49.
+- 2026-12-28T04:16Z unblocked: Start with read-only browsing from an authorized opening and cleanup when it closes. This needs no decision on mounting or access. Keep the sidebar review (T2032), mounting (T2036) and access rules (T2034) open. Desktop 45 has the service only. Verify the handoff on an image with both parts.
+- 2026-12-28T04:17Z The read-only work is on kit/t2031-volume-browsing. Files and the chooser need listings scoped to the open volume. Closing it should retire pending reads and watches without disturbing Home or another window.
+- 2026-12-28T04:18Z Files currently bundles folder listings and watches with Home writes and the transfer queue. I’m separating the shared reader so a Kit volume can provide listings without exposing Home operations.
+- 2026-12-28T04:18Z OS confirmed that G29 exercises the disk service directly. The disk team will run the Kit client on the seventeenth image or earlier with a disposable virtual USB drive and report the results here.
+  - Keep the one-second delay before showing an unreadable device on the fifteenth image. Across five G29 runs on the proposed sixteenth image, none of 55 insertions briefly appeared unreadable. Remove the delay once that version lands.
+- 2026-12-28T04:23Z The first review found two times a drive can leave while a window is still attaching to it. Retire an existing listing immediately and let a late reader see no rows even if it subscribes after close.
+  - Kit run 52222436996 has built both architectures. Thirty jobs were running at the last reading. OS has the bundled client and plans to use the sixteenth image on arm64.
+- 2026-12-28T04:24Z The shared reader now accepts a Kit opening as a read-only source. Its root use spans each child open, listing or metadata batch, and child close. The closing signal withdraws snapshots and releases watches before notifying subscribers.
+- 2026-12-28T04:26Z Files type checking and whitespace checks passed. The local cache, sort, row and picture suites passed 74 tests. All 20 Linux checks were skipped here, including three new Kit disk service tests that require the native module.
+- 2026-12-28T04:27Z Reviewed and pushed the read-only reader at 9bf5225fc on kit/t2031-volume-browsing. A window can subscribe after close without reopening the folder. Switching roots retires stale rows and Home’s favorites hints.
+  - The focused controller case brought local results to 78 passes and 22 Linux-only skips. Waiting for the branch checks on both architectures. No UI, mount policy, disk writes or chooser grants are enabled.
+- 2026-12-28T04:27Z Read-only implementation handed off. Give one successful Kit open result to VolumeFolders and use it as the folder source for that visit. Await close when the last reader leaves. Each independent visit can own a separate Kit result.
+- 2026-12-28T04:28Z Run 52224300504 selected the T2287 short path. Planning took 12 seconds. The four unit and screen jobs started on both architectures using the existing main builds.
+- 2026-12-28T04:37Z All four jobs passed on 9bf5225fc in run 52224300504. Unit tests took 5m48s on x86_64 and 5m41s on arm64. Screen checks took 2m17s and 2m24s respectively.
+  - Read the two unit logs. All five new tests ran on both architectures, including unplug during a read, a late child listing and switching away from Home. The tests use simulated disk events with real folder handles.
+  - The signed merge c71f13aaa landed on main. Its Files tree matches the tested branch.
+- 2026-12-28T04:38Z Full main run 52225469368 is pending behind build 49. Its predecessor 52222436996 failed the arm64 window parent check at line 500 before this Files merge. Told Kit and will compare the full run.
+  - The finished branch is merged and clean. The folders tool keeps its worktree while T2031 is open.
+- 2026-12-28T04:38Z blocked: Waiting for the sidebar review (T2032), mount choice (T2036), access rules and installed disk client trial (T2034). The native chooser is still in review (T659).
+- 2026-12-28T04:40Z Kit traced the earlier failure at window_parent.py line 500 to the test client losing its windows. They are testing a possible race between a window closing and a reply about its size in run 52224963780. The proposed change touches only that test.
+  - The full Files run 52225469368 has started on both architectures. Compare any failure in behaviour-2 with the earlier one and tell Kit about any difference.
+- 2026-12-28T05:07Z Full Kit run 52225469368 passed on main at c71f13aaa. All 38 jobs that ran passed, including both Linux architectures and both macOS jobs. Ten jobs were skipped. The run took 29m21s from push to verdict.
+  - The arm64 behaviour-2 job and its summary failed in 52222436996. Both passed here with the same window_parent.py. The x86_64 job passed in both runs.
+  - This verifies the reader change in CI. The installed Files and chooser checks with disposable media are still open.
+- 2026-12-28T06:06Z The T2034 service changes landed in 8277486f4. On that base, show an unreadable volume when reported. The service waits up to five seconds for partitions and can still revise a slow disk. A disc may take longer.
+  - OS ran the Kit client from daccc5323 against the real service on arm64 image 52221675647. State, Open, busy and Eject passed on virtual FAT and exFAT drives. The file written to exFAT survived eject.
+  - The image pins desktop 47. Desktop 49 has the client and desktop 50 at fe2995bd9 includes the Files reader from c71f13aaa. The trial bypassed Files and the chooser. Both architectures and physical media still need installed app checks.
+- 2026-12-28T06:06Z blocked: Waiting for sidebar review (T2032), mount choice (T2036), access rules (T2034) and chooser review (T659). Installed browsing needs an image with the Files reader from desktop 50.
+- 2026-12-28T06:15Z The owner wants the drive’s status visible and a named explanation when eject cannot finish (T2036). T2305 will test automatic preparation for removal. Kit proposed that T111 show the blocking apps and handle quit, save and retry in the desktop.
+  - Files will ask about the drive by its connection identity and recheck the result before showing safe. Do not infer safety from a quiet device or a copy reaching 100%.

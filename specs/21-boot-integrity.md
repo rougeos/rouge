@@ -438,7 +438,7 @@ Sources: [TPM2 PCR measurements](https://systemd.io/TPM2_PCR_MEASUREMENTS/) and 
 
 ### 3.4 Should a user's folder be bound to the TPM as well as the password?
 
-**Today's design (D28)** opens each folder with the password alone, through systemd-homed. **The question (Q25):** require the password *and* this machine's TPM, under our signed policy.
+**The design when this was written (D28)** opened each folder with the password alone, through systemd-homed; since D134 our own service opens folders ([26](26-account-service.md)). **The question (Q25):** require the password *and* this machine's TPM, under our signed policy.
 
 **What binding adds:**
 
@@ -462,7 +462,7 @@ The third row is the decisive one. **Without binding, the integrity guarantee pr
 | homed has no TPM support | Cannot be done with homed as it is: homed supports password, PKCS#11, FIDO2 and a recovery key; the feature request is open since 2023 ([homectl](https://www.freedesktop.org/software/systemd/man/latest/homectl.html), [systemd#30339](https://github.com/systemd/systemd/issues/30339)) | See below |
 | Backups | Unaffected: [20](20-backup.md) keys backups by password and recovery key, not by the TPM | — |
 
-**How to build it without forking homed** (to prove, on top of the account service of D114):
+**How to build it without forking homed** (written before D134; homed is no longer used):
 
 - Our sign-in screen does not pass the typed password to homed directly. It passes `K = HMAC(TPM-resident key, password)`. That is the same TPM-resident key, usable only under our signed policy, that already derives the machine area's key ([04](04-state-model.md) section 8.4).
 - homed stores K's keyslot as if K were the password. A recovery-key keyslot stays beside it.
@@ -980,6 +980,7 @@ A downloaded update is to be checked four times before it can affect the machine
    - The image's `containers-policy.json` asks a signature of what it pulls from `ghcr.io/rougeos/rouge-dev`, by one of two keys (`os/files/image-policy`, `rouge/image-policy.bst`). Every pull obeys that file, bootc's included, so `rouge-update` and a typed command are held to it alike. Other registries and repositories are as before. `--enforce-container-sigpolicy` is not used: bootc 1.17.6 refuses it together with `--target-imgref`, which `rouge-update` passes.
    - Each architecture's image is signed, and the index over them: `rouge-update` pulls an architecture's image by digest.
    - The workflow signs after the index is written and before a tag that a computer follows moves, and reads back with the policy inside the images (`base.yml`, jobs `dev sign` and `dev tag`; `os/tools/dev-publish`). The first key signs; its private half is a secret that only runs of `main` may use. The second is the owner's spare.
+   - Both are to be replaced by D440's layout, with two offline root keys of the development image's own ([D447](../decisions/D447-the-development-image-has-offline-root-keys-of-its-own.md), T2294; not built).
    - `rouge-update` says a refused image in one sentence and exits 4.
    - Root can change the policy until the next start: the check is against the registry and the network, not against the computer's administrator.
    - A version that no computer may skip (`os/files/update/steps`) has to be a signed one.

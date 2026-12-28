@@ -53,10 +53,10 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: c8de522f3875413d26202861e00e6d40a76feb37
+  ref: 1df86d3c08c873a0e3988f008cd67ac7fa64cc4a
 - kind: cargo-vendor
   manifest: kit/Cargo.toml
-  ref: 902cd030c5baf44ee882de9ac858ea8eea3d2d0dddb41d70866053ffdd3eb46a
+  ref: 2ca69ba723bddc3d24d9205d1ee324aa9822eaacba3217c2f9543f79187b6aec
 - kind: local
   path: files/kit
   directory: os-files
@@ -127,13 +127,13 @@ config:
     {
       echo "rustc=$(rustc --version)"; echo "cargo=$(cargo --version)"
       echo "processors=$(nproc)"; echo "jobs=%{kit-jobs}"
-      echo "features=--no-default-features --features hunspell (rune-hunspell, T042)"
+      echo "features=--no-default-features --features hunspell,overlay-surfaces (rune-hunspell, T042; menus in a surface of their own, T535)"
       echo "kit's release profile:"; while IFS= read -r l; do case "$l" in '[profile.release'*) p=1 ;; '') p= ;; esac; [ -n "${p:-}" ] && echo "$l"; done < Cargo.toml
     }
     # What the compile took (T257) is printed in the log and never installed:
     # its seconds and processors differ from one build to the next (T264).
     bash ../os-files/build-measured ../kit-build-memory.txt \
-      cargo build --release --frozen --offline -p kit-node-host --no-default-features --features hunspell --jobs "%{kit-jobs}"
+      cargo build --release --frozen --offline -p kit-node-host --no-default-features --features hunspell,overlay-surfaces --jobs "%{kit-jobs}"
 
   install-commands:
   - install -Dm755 kit/target/release/libkit_node_host.so "%{install-root}%{kitdir}/kit_node_host.node"
@@ -203,7 +203,7 @@ config:
     [ "$have" -eq "$want" ] || { echo "licences: $have vendored folders, $want packages in the lock file"; exit 1; }
     # To a file first: in a pipe, a failed cargo tree would leave an empty
     # list and a check that passes.
-    (cd kit && cargo tree --frozen --offline -p kit-node-host --no-default-features --features hunspell -e normal,build \
+    (cd kit && cargo tree --frozen --offline -p kit-node-host --no-default-features --features hunspell,overlay-surfaces -e normal,build \
        --prefix none --format '{p}|{l}') > compiled.raw
     sort -u compiled.raw > compiled.txt
     mkdir -p "$out"

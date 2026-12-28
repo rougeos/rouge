@@ -42,6 +42,8 @@ const KINDS: Readonly<Record<string, Kind>> = {
   noAlternate: { ...SHORT, body: "none", isAlternateDisabled: true },
   noConfirm: { ...SHORT, body: "none", isConfirmDisabled: true },
   oneButton: { ...SHORT, body: "none", hasNoCancel: true },
+  oneButtonDisabled: { ...SHORT, body: "none", hasNoCancel: true, isConfirmDisabled: true },
+  oneButtonDestructive: { ...SHORT, body: "none", hasNoCancel: true, isDestructive: true },
 };
 
 //

@@ -43,6 +43,7 @@ mod globals;
 mod guard;
 mod grips;
 mod grips_show;
+mod held_screens;
 mod idle;
 mod launched;
 mod launcher;
@@ -80,6 +81,7 @@ mod carried;
 mod fill;
 mod leaving;
 mod lock;
+mod lock_program;
 mod align;
 mod material;
 mod shape;
@@ -94,6 +96,7 @@ mod swipe;
 mod test_hooks;
 mod toolkit;
 mod touchpad;
+mod unused;
 mod udev;
 mod waiting;
 mod wallpaper;
@@ -449,6 +452,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     let (control_path, _control_file) = args.test.control_socket(&runtime, &socket_name, &handle)?;
 
     let mut state = Comp::new(dh, handle, event_loop.get_signal(), socket_name.clone(), output, backend, control_path.clone(), start)?;
+    layout::name(&mut state);
     state.speed.is_taken = is_speed_taken;
     state.peers = clients::Peers::new(descriptors);
     // The shrink way's bound: the renderer's own limit too. The way asked
@@ -472,6 +476,9 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         None => pieces::read(&pieces::DEFAULT_FOLDERS.map(PathBuf::from), true),
         Some(dirs) => pieces::read(dirs, false),
     };
+    if !state.shell.iter().any(|p| p.lock) {
+        tracing::info!("no piece of the shell draws the locked screen: the cover is what is seen");
+    }
     state.shell.extend(args.shell.iter().cloned().map(|(cmd, reserves)| shell::ShellProc::new(cmd, reserves)));
     // Windows fade in where somebody looks, and where the check asks for it (entering.rs).
     state.entering.is_on = !args.headless || test_hooks::is_one(Hook::Entering);
@@ -513,6 +520,10 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         if let Some(ms) = test_hooks::parsed(Hook::LauncherMs) {
             state.launcher.patience = std::time::Duration::from_millis(ms);
             state.launcher.given_up = std::time::Duration::from_millis(5 * ms);
+        }
+        // How long the program that draws the locked screen has to start (lock_program.rs, STARTS), shorter for the check.
+        if let Some(ms) = test_hooks::parsed(Hook::LockStartsMs) {
+            state.lock_program.starts = std::time::Duration::from_millis(ms);
         }
         // How long an app's window is waited for (opening.rs, OPENING), shorter for the check.
         if let Some(ms) = test_hooks::parsed(Hook::OpeningMs) {
@@ -619,6 +630,11 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     if let Err(e) = shortcut_key::start(&mut state, test_hooks::var_os(Hook::ShortcutKeyFolder), wait) {
         tracing::warn!("the key for shortcuts is not followed: {e}");
     }
+    // What the screen does when nobody uses it, by the person's choice (unused.rs).
+    let second = test_hooks::parsed(Hook::ScreenSecondMs).filter(|_| state.test_input).map(std::time::Duration::from_millis);
+    if let Err(e) = unused::start(&mut state, test_hooks::var_os(Hook::ShortcutKeyFolder), wait, second) {
+        tracing::warn!("the screen's choice is not followed: {e}");
+    }
     let center = state.output_rect(state.main_screen()).size.to_f64().downscale(2.0).to_point();
     let pointer = state.seat.get_pointer().unwrap();
     // The check may start the pointer off the output, where nothing of it
@@ -662,6 +678,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
                 state.activation_follow();
                 state.drag_follow();
                 state.drag_recheck();
+                state.lock_program_turn();
                 state.menu_takes_pointer_back();
                 state.pointer_follow();
                 state.restore_turn();

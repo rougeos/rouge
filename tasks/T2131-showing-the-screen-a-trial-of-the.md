@@ -1,11 +1,11 @@
 ---
 id: T2131
 title: Showing the screen: a trial of the drawing half
-status: in-progress
+status: done
 owner: t1927-agents-desktop
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T20:35Z
+updated: 2026-12-27T22:18Z
 parent: T2057
 ---
 
@@ -64,3 +64,22 @@ The piece that draws one window alone is the same that an agent's own desktop ne
   - A fault of the trial, found with Chromium at 60 pictures a second and repaired: an app that was slow once had every buffer, and its picture then stood still for good.
   - It has a check of its own, with an app of ours that is slow once. Seen red without the repair, and red with a first repair that drew into the picture being read; green now, also in both hosted jobs (52166409514, 52166418291).
   - Still to be shown: Chromium itself on a card with the repair. A pack for it is with the coordinator.
+- 2026-12-27T22:15Z blocked: waiting for the result of the last browsers' pack, which the base's coordinator runs; the task is handed in after it
+- 2026-12-27T22:17Z Chromium on a second kind of card shows a moving window at 60 pictures a second with the repair: four runs of four. Without it, it stood still in both runs, as expected.
+  - Firefox and Chromium are green there in the same round, at 60 a second and with no rate named.
+  - Not shown by those runs: how often the picture's process had to look again for a buffer. The check with our own slow app shows that.
+  - Section 8 of T2057's page says so. The trial's code stays on its branch; nothing of it is for main. Handed in.
+- 2026-12-27T22:17Z blocked: handed in: waiting for the coordinator to mark it done
+- 2026-12-27T22:18Z unblocked
+- 2026-12-27T22:18Z done
+
+## Result
+
+The trial is over, and its code stays on a branch that never lands (`kit/t2131-shown-trial`).
+
+- Firefox and Chromium, each in its sandbox, show a window that our compositor hands them straight from the graphics card, on two kinds of card, at 60 pictures a second, and are told when it ends.
+- In the last round on two real machines, showing a window or the whole screen in the ways our rules choose made no refresh late. No monitor was attached: what was read is when the graphics card was done.
+- Every way in which a picture can end has a check that was seen red.
+- One fault of the trial stopped a picture for good after an app had been slow once. It is repaired, and its rule goes into the build.
+
+What the build has to follow is in the base's plan (T2057). The piece that draws one window alone is shared with an agent's own desktop (T1927).

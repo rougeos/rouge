@@ -5,7 +5,7 @@ status: in-progress
 owner: t2054-engine-program
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T20:45Z
+updated: 2026-12-28T04:35Z
 ---
 
 ## Goal
@@ -121,3 +121,43 @@ Nothing of Chromium is compiled here. If pictures or keys arrive clearly later t
 - 2026-12-27T20:45Z What the second reading asked for is on the branch, in six commits up to ba3d583fa: the line, one rule for sizes, windows of a page, the engine's folder and the app's variables, a hold of its own for each page, and the page of the docs.
   - Clean build on both types (gh-52167569215 x86_64 with clippy, gh-52167579592 arm64): 60 unit tests, three rounds, 17 with the stand-in, 14 of the surface's.
   - Under way: each repair taken out again on both types, the parts surfaces and web-view, and the real engine.
+- 2026-12-27T21:53Z main is merged into the branch (ten behavior shards; the web view's part is in the eighth).
+  - The types, the lists of parts and notices, and the packages' tests are green on the merged tree (gh-52175968144: 235 and 208 tests); the lint is clean and kit-web's 79 tests pass on x86_64 (gh-52175977932).
+  - The web feature gives no crate that the renderer uses other features, so it is still compiled once in the build job (gh-52176846027).
+  - Under way: the real engine's 13 checks on both types, and the macOS side's own run. Then one whole run.
+- 2026-12-27T22:21Z The whole run is green on both types, the Mac job too (52177806082, head ea9921d83).
+  - The web view's part has 34 checks in 26 s, the surfaces 20 in 2 s, and kit-web's 79 tests ran in the Rust unit job of both types.
+  - The real engine in its own program: 13 checks on both types, and the two faults put back were seen (gh-52176251290, gh-52176261630).
+  - Handed to the coordinator for landing. Next: the macOS side, whose own checks are green (gh-52176793509).
+- 2026-12-27T22:33Z Joined in the forty-sixth's tree after its whole run (52177806082) was read job by job: green in every job on both architectures and on macOS. The macOS half follows on a branch of its own.
+- 2026-12-27T23:08Z The macOS side goes on, on a branch of its own over the joined tree (`kit/t2054-mac-engine`, not pushed yet).
+  - The app now makes both ports of the line itself, and lets the engine's program in with one answer. Every right that comes is judged as it comes, by its kind and by its whole shape.
+  - A Mac job runs the checks with each of 42 faults put back; a Linux job runs the same sources there.
+- 2026-12-27T23:55Z The Linux half is on main with f92f43261: the engine runs in a program of its own, and `WebView` is in `@rouge-kit/web`. The whole run 52187839185 was read job by job on both processor types and macOS, with none red.
+  - Open: the macOS half with its two readings, and the look of the notice for a stopped page.
+- 2026-12-28T00:04Z The macOS half is on its own branch, kit/t2054-mac-engine, on main with the forty-sixth: three commits (the line and the program's start, the engine's program, the step in CI with the pages).
+  - The new step passed on a hosted Mac: 32 tests of the crate and 18 with the stand-in, in 83 s (run 52186473771).
+  - On Linux the same sources: 63 and 17 tests, no lint (run 52186479462).
+  - Next: the rest of the faults put back one at a time, the real engine on a Mac, then the whole run.
+- 2026-12-28T00:14Z From the apps' trial (T2253, hosted job gh-52192225822, arm64): the first time the component itself ran over the real engine on Linux.
+  - One view with a fixed address, two local pages: both were fetched, both titles and addresses arrived, and Back and Forward were right before the link, after it and after going back.
+  - After the check the cleanup of the test session printed twelve lines about processes it may not read; nothing failed by them.
+- 2026-12-28T01:21Z The macOS half: every one of 44 faults put back was seen by a check (runs 52186473771, 52197729053, 52199316693).
+  - The real engine on a hosted Mac, in the app's process and in its program: both measured, 14 checks of pages passed, no engine left (run 52199316693).
+  - Two checks that waited for a state which the next one can overtake are repaired, in a commit of their own that went to the coordinator (run 52196633955).
+  - Main with the forty-seventh is merged. The whole run on both processors and a Mac is under way; the hand-in follows it.
+- 2026-12-28T02:13Z The macOS half is handed in: kit/t2054-mac-engine at 1c65782bf.
+  - The whole run 52203127897 is green in every job, on both processors, on macOS 15 and on macOS 27.
+  - The new step runs on macOS 27 too, as the same step: 32 and 18 tests passed on each.
+  - Next: the coordinator's reading, then the two outside readings. Beside it, a section on running the demo on a Mac (T2276).
+- 2026-12-28T02:42Z The macOS half is handed in and read by the coordinator; its whole run was green on both processor types and on macOS. Both outside readers have it now.
+- 2026-12-28T02:50Z The web demo runs on a hosted Mac with the engine in its own program (gh-52210496364): a page, its link by a click, and Back.
+  - The demo did not build before: its theme lacked the design tokens that the web view's notice uses. Repaired in 93a7b79df.
+  - How to run it and a check of it is in kit/docs/web-view.md, "Running it on macOS" (058e50b0a), and with the apps' coordinator for T2276.
+- 2026-12-28T02:56Z The readings of the macOS half are in (the coordinator's and two outside ones): the design stays, and a list of corrections comes before the merge.
+  - Next: one commit with them, each with its check seen red, some measurements, then a whole run.
+- 2026-12-28T02:56Z Both outside readings of the macOS half are in and judged; the repairs are with the agent.
+- 2026-12-28T03:13Z The points of the macOS readings are written, with their checks and the page. Two hosted jobs run: the Mac (gh-52215017702) and Linux with the lints (gh-52215218479).
+- 2026-12-28T04:35Z The new cases of the macOS line are red on the branch as it was and green with the change.
+  - Linux: the tests, the lints and 10 of 10 faults (gh-52217103514). Mac: the tests, three rounds of them, and 16 of 16 new faults (gh-52216687952).
+  - The 44 older faults run once more, as their code changed (gh-52224522392). The commit comes after that.

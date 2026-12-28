@@ -300,7 +300,7 @@ effect, so that a component that goes away takes its handler with it:
 
 - **Several handlers may be registered.** All are called; the process ends when all have
   settled (a handler may return a promise) or **200 ms** after the event, whichever comes first,
-  whatever the app is doing then. A handler that throws or rejects is named in one line of the
+  whatever the app is doing then, but a write of its database (below). A handler that throws or rejects is named in one line of the
   app's log and does not stop the others. A handler that is still running at the bound is not
   told: the process ends. The framework's log says so in one line. (With the app on the drawing
   thread, `KIT_THREAD=interface`, a handler that never returns holds the thread that would end
@@ -311,6 +311,13 @@ effect, so that a component that goes away takes its handler with it:
   termination, hang-up or interrupt signal, as at the end of a session, an update restarting it,
   a terminal closed or Ctrl-C). D501 tells the first from the other two: an explicit close
   retires the window from the open set, a quit or a restart keeps it.
+- **A write of the app's database is waited for.** A transaction or a single write of
+  `@rouge-kit/live-query` that is under way, or waits for another's lock, as the process is told to
+  end is committed first, however it ends: **4 s** from the event at most, the app's window gone
+  meanwhile (but with the app on the drawing thread, where the write holds the window too). It holds the app's thread, so `onClosing` runs after it, with its 200 ms from then.
+  One that takes longer is cut off, whole, with one line in the log. Not waited for: files being
+  copied, a database the app opened by other means, a Rust app's own writes, and a write the app
+  has only planned (a timer): that one is `onClosing`'s.
 - **What the app has asked of another goes out first.** A `startApp`, `openFile` or other request
   of `@rouge-kit/apps` that opens or starts an app, still under way, is waited for, with the window
   gone: **3 s** from the event at most, the handlers' time within it, and one line in the log if it
@@ -684,6 +691,24 @@ busy loops a processor, the app drawing all the time). A slow script of the app'
 in a thread of its own ([threads.md](threads.md)); a slow frame does.
 
 A whole one is `packages/components/test/app/severalWindows.tsx` (`Question`).
+
+## The first click in a window behind
+
+The click that brings a window forward acts as any other (D213), with two exceptions that the framework
+makes by itself:
+
+- on text (a field, or text that can be selected) it moves no caret, drops no selection and moves no focus;
+- on a control marked `isDestructive` it does nothing.
+
+So an app marks each button that destroys something (`Button`, `IconButton`, `Pressable`, `CommandButton`;
+`Dialog`'s `isDestructive` marks its confirm button). It writes no rule of its own. A right click opens its
+menu at once, on these too.
+
+How the framework knows which press it was: macOS says it of each press; on our Wayland desktop the
+compositor's order does (the press is sent before the window gets the keyboard), also when the app was too busy
+to read the two apart. Another Linux desktop may give the keyboard before the click, and X11 has no such order:
+there such a press can count as an ordinary one, and act. A press's event says whether it was that click
+(`isActivating`), for an element of the app's own that must treat it otherwise.
 
 ## The window's first size and its title bar
 

@@ -1,12 +1,11 @@
 ---
 id: T1133
 title: Files — Find the most recent or largest item in List
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-27T20:24Z
-blocked: Waiting for a clean image with desktop 43 or later. Recheck the installed List at both widths and on a tall restore. The thirteenth image contains desktop 41.
+updated: 2026-12-28T03:51Z
 parent: T775
 preview: canvas kit/t1133-name: List by name; List by modified date; List by size at minimum width
 ---
@@ -33,7 +32,7 @@ Try sorting List by modification date and size alongside Name. Keep the selectio
 
 - [x] Try a focused design with a recent download, similar names, a directory, a missing reading and an empty file. Keep the name easy to read at narrow widths and keep the ordering clear.
 - [x] Get owner feedback in the task before visual verification. Use the T1130 measurements to keep names available without waiting for a complete scan.
-- [ ] After approval, verify live changes, keyboard use, selection and ordering at both sizes and on both architectures. Check a fresh installed window after landing.
+- [x] After approval, verify live changes, keyboard use, selection and ordering at both sizes and on both architectures. Check a fresh installed window after landing.
 
 ## Log
 
@@ -120,3 +119,24 @@ Try sorting List by modification date and size alongside Name. Keep the selectio
 - 2026-12-27T19:50Z Kit reported two intermittent firstRows failures under load. The assertion required real metadata reads to finish in 16 ms even though List may open without details when they take longer.
   - T2180 will check the deadline with a controlled clock. The installed image check stays open.
 - 2026-12-27T20:24Z Kit 44 landed the icon correction in 7ee4e17a5 and the controlled deadline test in 263f8fea7. The test passed ten times on each Linux architecture after the original x86_64 failure. Use a clean image for the visible check.
+- 2026-12-27T22:05Z The installed fourteenth image has desktop 42. OS expects 45 in the fifteenth. Check List there when that image is available.
+- 2026-12-27T22:06Z OS proposed one pack on desktop 45. Keep the List checks separate from the T2227 thumbnail timing and share the isolation and cleanup where possible.
+- 2026-12-27T22:12Z T2229 prepares the installed operator sequence with generated names, dates and sizes. Use the approved List, check selection through a live edit and report what the installed session can demonstrate.
+- 2026-12-27T22:18Z Reviewed and sent OS the operator card. The offline fixture passed ten cases and retained the same file identity across Size and Modified changes.
+  - OS will decide whether the ordinary window and cache writes are acceptable in the disposable account. A tall launch after Close checks placement. Restoring a live folder needs a separate desktop session test.
+- 2026-12-27T22:18Z blocked: Waiting for the installed desktop 45 List check with OS. Confirm both widths, live edits and keyboard selection. A session restore is separate from a fresh launch.
+- 2026-12-27T22:26Z OS accepted the ordinary writes in the disposable account. At the first visit after desktop 45 is installed, OS will review the fixture and open Files from the strip. The visit is pending.
+- 2026-12-28T02:12Z Asked OS to select Map 11.txt with Down before sorting, then grow it from the control shell while it remains selected. No second click on the selection. The image is still building.
+- 2026-12-28T03:32Z OS published 2026-12-28.7514 with desktop 45. The Files recipe pins 95865a3af, including the List icon alignment and deadline updates. OS is taking the installed List check. Both widths, keyboard selection after sorting and a live edit still need a result.
+- 2026-12-28T03:51Z unblocked
+- 2026-12-28T03:51Z Reviewed the installed List pictures from desktop 45 at 95865a3af against T2229. The Name heading aligns with the icons, all four headings fit at 680 and 980 pt, and Modified and Size use the expected order and direction.
+  - The edited file stays selected through reordering and resizing. OS verified arrow-key navigation and cleanup. I checked dates and sizes through row 37 in the tall window.
+  - The optional tall relaunch was skipped. T1490 covers placement and session restore. Both Linux targets passed the earlier two-width checks.
+- 2026-12-28T03:51Z checked: After approval, verify live changes, keyboard use, selection and ordering at both sizes and on both architectures. Check a fresh installed window after landing.
+- 2026-12-28T03:51Z done
+
+## Result
+
+List now sorts by Modified and Size in both directions and keeps the same file selected when its date or size changes.
+
+The approved layout passed the Linux checks on both architectures and the installed desktop 45 check at regular and minimum widths. The tall window also showed the rows beyond the initial batch with their dates and sizes.
