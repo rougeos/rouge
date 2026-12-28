@@ -37,6 +37,8 @@
 // - `areaSurface`: with `readsShellFeed`, the name of the piece's shell surface that the compositor
 //   shows beside the desktop's end edge as it moves that edge in (T1731; docs/shell-surfaces.md):
 //   `kit-react shell-piece` writes `area = <id>.<name>`. One piece only.
+// - `questionSurface`: with `readsShellFeed`, the name of the piece's shell surface that puts the
+//   system's questions about what an app may do to the person (T1734).
 // - `restoresApps`: with `readsShellFeed`, true for the one piece that starts the apps of the last
 //   session again (T426; docs/proposals/restoring-apps.md): `kit-react shell-piece` writes
 //   `restores = yes`. One piece only.
@@ -112,7 +114,7 @@ export const APP_ID_NAMESPACE = "com.rougeos";
 
 /** Every field of the declaration. A package and an app's files in the image refuse any other
  *  (refuseUnknownFields): a new field is added here and in readDeclaration. */
-export const DECLARED_FIELDS = ["id", "name", "summary", "description", "icon", "hasWindow", "hasSurfaces", "readsShellFeed", "takesSystemKeys", "locksScreen", "drawsLock", "restoresApps", "showsAwakeApps", "launcherSurface", "areaSurface", "menuSurface", "switcherSurface", "minSize", "size", "titleBar", "isListedInCanvas", "languages", "runsWithoutWindow", "endsWhenHung", "actions", "opens", "opensWithin", "links", "opensReadOnly", "helper", "permissions"];
+export const DECLARED_FIELDS = ["id", "name", "summary", "description", "icon", "hasWindow", "hasSurfaces", "readsShellFeed", "takesSystemKeys", "locksScreen", "drawsLock", "restoresApps", "showsAwakeApps", "launcherSurface", "areaSurface", "questionSurface", "menuSurface", "switcherSurface", "minSize", "size", "titleBar", "isListedInCanvas", "languages", "runsWithoutWindow", "endsWhenHung", "actions", "opens", "opensWithin", "links", "opensReadOnly", "helper", "permissions"];
 
 /** The words of kit.permissions (D450), in the order a package writes them. */
 export const PERMISSIONS = ["microphone", "camera", "files", "notifications", "location"];
@@ -277,6 +279,11 @@ export function readDeclaration(dir = process.cwd()) {
     if (kit.readsShellFeed !== true) throw new Error(`${file}: kit.areaSurface is asked for on the compositor's feed, so it needs kit.readsShellFeed`);
     if (kit.id === undefined) throw new Error(`${file}: kit.areaSurface is known to the compositor by the app's id and its name, so it needs kit.id`);
   }
+  if (kit.questionSurface !== undefined) {
+    if (typeof kit.questionSurface !== "string" || !/^[A-Za-z0-9-]{1,64}$/.test(kit.questionSurface)) throw new Error(`${file}: kit.questionSurface must be a shell surface's name (letters, digits and -, at most 64)`);
+    if (kit.readsShellFeed !== true) throw new Error(`${file}: kit.questionSurface is told on the compositor's feed when it may be seen, so it needs kit.readsShellFeed`);
+    if (kit.id === undefined) throw new Error(`${file}: kit.questionSurface is known to the compositor by the app's id and its name, so it needs kit.id`);
+  }
   if (kit.menuSurface !== undefined) {
     if (typeof kit.menuSurface !== "string" || !/^[A-Za-z0-9-]{1,64}$/.test(kit.menuSurface)) throw new Error(`${file}: kit.menuSurface must be a shell surface's name (letters, digits and -, at most 64)`);
     if (kit.hasWindow !== false) throw new Error(`${file}: kit.menuSurface is only for a piece of the desktop (kit.hasWindow false)`);
@@ -378,6 +385,7 @@ export function readDeclaration(dir = process.cwd()) {
     ...(kit.launcherSurface ? { launcherSurface: kit.launcherSurface } : {}),
     ...(kit.switcherSurface ? { switcherSurface: kit.switcherSurface } : {}),
     ...(kit.areaSurface ? { areaSurface: kit.areaSurface } : {}),
+    ...(kit.questionSurface ? { questionSurface: kit.questionSurface } : {}),
     ...(kit.menuSurface ? { menuSurface: kit.menuSurface } : {}),
     ...(kit.summary ? { summary: kit.summary } : {}),
     ...(kit.description ? { description: kit.description } : {}),

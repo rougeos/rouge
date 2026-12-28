@@ -20,6 +20,7 @@ import { useSyncExternalStore } from "react";
 import { addonPath } from "../node/addon.mjs"; // shared with the launcher
 
 export { addonPath };
+export { inputBegan, type InputBegan } from "./mayConfirm.ts";
 export const isBun = typeof (globalThis as any).Bun !== "undefined";
 /** The app runs in a worker thread (the default model, docs/threads.md). */
 export const inWorker = !isMainThread;

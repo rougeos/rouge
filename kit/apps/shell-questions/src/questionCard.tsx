@@ -1,0 +1,224 @@
+// The card of an app's first start, and of a new build that asks for more: who asks, what there is to
+// warn of, the switches and the two buttons. It is the library's Dialog with what Dialog lacks: an
+// icon, no default button, and not taking the keyboard by itself.
+import { useEffect, useRef, type FC } from "react";
+import { AppIcon, Button, Column, Icon, Row } from "@rouge-kit/components";
+import { appWindow } from "@rouge-kit/icons";
+import { Tr, t } from "@rouge-kit/intl";
+import { native, type HostNode } from "@rouge-kit/react";
+import { tiwi } from "@rouge-kit/style";
+import { apps, useSystemValue } from "@rouge-kit/system";
+import { AskedList } from "./askedList.tsx";
+import { plain } from "./plainText.ts";
+import type { QuestionView } from "./questionFlow.ts";
+import { RiskWarning } from "./riskWarning.tsx";
+
+//
+// Props.
+//
+
+interface QuestionCardProps {
+  readonly view: QuestionView;
+  readonly onChange: (word: string, isAllowed: boolean) => void;
+  readonly onAnswer: () => void;
+  readonly onRefuse: () => void;
+  readonly onClose: () => void;
+}
+
+//
+// Style.
+//
+
+const Panel = tiwi(Column)`
+  w-96
+  max-w-full
+  max-h-full
+  py-5
+  gap-3
+  rounded-[20px]
+  corner-continuous
+  bg-surface-1
+  dark:bg-surface-2
+  text-primary
+  border-hairline
+  border-line-2
+  shadow-dialog
+`;
+
+const Inside = tiwi(Column)`
+  gap-3
+  shrink
+  min-h-0
+`;
+
+const Title = tiwi.text`
+  shrink-0
+  mx-5
+  text-xl
+  font-semibold
+  truncate-fade
+`;
+
+const Identity = tiwi(Row)`
+  items-center
+  gap-3
+  shrink-0
+  mx-5
+`;
+
+const Picture = tiwi.view`
+  flex
+  items-center
+  justify-center
+  shrink-0
+  size-12
+  text-secondary
+`;
+
+const Names = tiwi(Column)`
+  flex-1
+  min-w-0
+`;
+
+const Name = tiwi.text`
+  text-xs
+  font-semibold
+  truncate-fade
+`;
+
+// One line each: the texts in them are strangers'.
+const Fact = tiwi.text`
+  text-[12px]
+  leading-[16px]
+  text-secondary
+  truncate-fade
+`;
+
+const Note = tiwi.text`
+  text-[12px]
+  leading-[16px]
+  text-secondary
+  whitespace-normal
+`;
+
+const Nothing = tiwi.text`
+  shrink-0
+  mx-5
+  text-xs
+  text-secondary
+  whitespace-normal
+`;
+
+// The switches scroll when the screen is too low; what is above and below them stays in sight.
+const Middle = tiwi.scroll`
+  flex
+  flex-col
+  shrink
+  min-h-0
+  px-5
+  gap-2
+  scroll-fade
+  scroll-fade-min-0
+`;
+
+// What failed stands left of the buttons, or on a line of its own above them when it does not fit.
+const Actions = tiwi(Row)`
+  flex-wrap
+  items-center
+  justify-end
+  shrink-0
+  gap-2
+  mx-5
+
+  ${{
+    failed: "justify-start",
+  }}
+`;
+
+const Failed = tiwi.text`
+  min-w-0
+  max-w-full
+  text-xs
+  text-danger
+  whitespace-normal
+`;
+
+const Pair = tiwi(Row)`
+  justify-end
+  grow
+  gap-2
+`;
+
+// The answer's own box, for the focus to be sent to.
+const Last = tiwi.view`
+  flex
+`;
+
+// Tab stays inside, as in the library's modal dialog: a stop before the first control and one after
+// the last, each sending the focus to the other end.
+const Stop = tiwi.view`
+  absolute
+  size-px
+`;
+
+//
+// Component.
+//
+
+export const QuestionCard: FC<QuestionCardProps> = props => {
+  const { view, onChange, onAnswer, onRefuse, onClose } = props;
+  const { question, isAsked, isDefault, allowed, isFailed } = view;
+  const { id, name: givenName, nameFrom, source: givenSource, maker, publisher: givenPublisher, risks, kind, isRunning, permissions } = question;
+  const installed = useSystemValue(apps.names);
+  const inside = useRef<HostNode>(null);
+  const last = useRef<HostNode>(null);
+  useEffect(() => {
+    if (isAsked && inside.current) {
+      void native.focusFirst(inside.current);
+    }
+  }, [isAsked]);
+  const isUpdate = kind === "update";
+  const [name, source] = [plain(givenName), plain(givenSource)];
+  const publisher = givenPublisher === undefined ? undefined : plain(givenPublisher);
+  const title = isUpdate ? t`This App Asks for More` : t`Open This App?`;
+
+  return (
+    <Panel role="dialog" aria-label={title} testID="question-card" takesPointer keys={["Escape"]} onKeyDown={onClose}>
+      {isAsked ? <Stop role="none" focusable onFocus={() => void (last.current && native.focusFirst(last.current))} /> : undefined}
+      <Inside ref={inside} role="none">
+        <Title role="heading">{title}</Title>
+        <Identity role="none">
+          <AppIcon icon={installed.kind === "value" ? installed.value.icons.get(id) : undefined} size={48}
+            standIn={<Picture role="none"><Icon icon={appWindow} size={32} stroke={1.5} /></Picture>} />
+          <Names role="group">
+            <Name>{name}</Name>
+            {givenSource !== "" ? <Fact><Tr>From {source}</Tr></Fact> : undefined}
+            {publisher !== undefined ? <Fact><Tr>Published by {publisher}, confirmed</Tr></Fact> : undefined}
+            {publisher === undefined && maker === "confirmed" ? <Fact><Tr>Publisher confirmed</Tr></Fact> : undefined}
+            {nameFrom === "app" && givenName !== id ? <Fact>{plain(id)}</Fact> : undefined}
+          </Names>
+        </Identity>
+        <RiskWarning risks={risks} isAlone={false} isInset />
+        {permissions.length ? (
+          <Middle testID="question-middle">
+            <AskedList permissions={permissions} allowed={allowed} onChange={onChange} />
+            {isRunning && allowed.has("files") ? <Note><Tr>{name} can use your files the next time you open it.</Tr></Note> : undefined}
+          </Middle>
+        ) : <Nothing><Tr>Asks for no permissions</Tr></Nothing>}
+        <Actions role="none" $failed={isFailed}>
+          {isFailed ? <Failed role="alert" testID="question-failed"><Tr>Not saved. Try again.</Tr></Failed> : undefined}
+          <Pair role="none">
+            <Button size="large" testID="question-close" onPress={onRefuse}>{isUpdate ? t`Not Now` : t`Don’t Open`}</Button>
+            {/* With something to warn of neither button is the default, and neither is louder. */}
+            <Last ref={last} role="none">
+              <Button size="large" variant={isDefault ? "primary" : "base"} isDefault={isDefault} testID="question-answer" onPress={onAnswer}>
+                {isUpdate ? t`Done` : t`Open`}
+              </Button>
+            </Last>
+          </Pair>
+        </Actions>
+      </Inside>
+      {isAsked ? <Stop role="none" focusable onFocus={() => void (inside.current && native.focusFirst(inside.current))} /> : undefined}
+    </Panel>
+  );
+};
