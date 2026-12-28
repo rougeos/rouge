@@ -476,11 +476,11 @@ fn over(style: &Value, part: &Value) -> Value {
 fn difference(a: &Value, b: &Value) -> Option<(Vec<String>, &'static str)> {
     for k in NESTED {
         let (x, y) = (a.get(k), b.get(k));
-        if x.is_some() || y.is_some() {
-            if let Some((mut path, what)) = difference(x.unwrap_or(&Value::Null), y.unwrap_or(&Value::Null)) {
-                path.insert(0, k.to_string());
-                return Some((path, what));
-            }
+        if (x.is_some() || y.is_some())
+            && let Some((mut path, what)) = difference(x.unwrap_or(&Value::Null), y.unwrap_or(&Value::Null))
+        {
+            path.insert(0, k.to_string());
+            return Some((path, what));
         }
     }
     PARTED.iter().find(|(p, _)| a.get(p) != b.get(p)).map(|(p, what)| (vec![p.to_string()], *what))

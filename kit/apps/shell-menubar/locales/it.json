@@ -977,15 +977,23 @@
     "h6S9YzEq": {
       "source": "Korean",
       "where": [
-        "src/typingStatus.tsx:31"
+        "src/typingStatus.tsx:33"
       ],
       "state": "draft",
       "translation": "Coreano"
     },
+    "jOXOEFoJ": {
+      "source": "Pinyin",
+      "where": [
+        "src/typingStatus.tsx:35"
+      ],
+      "state": "draft",
+      "translation": "Pinyin"
+    },
     "1CXDzdf6": {
       "source": "{$appName} Can’t Take {$name}",
       "where": [
-        "src/typingStatus.tsx:48"
+        "src/typingStatus.tsx:55"
       ],
       "state": "draft",
       "translation": "{$name} non disponibile in {$appName}"
@@ -993,7 +1001,7 @@
     "S1R8oScm": {
       "source": "Keyboard, {$name}",
       "where": [
-        "src/typingStatus.tsx:49"
+        "src/typingStatus.tsx:56"
       ],
       "state": "draft",
       "translation": "Tastiera, {$name}"

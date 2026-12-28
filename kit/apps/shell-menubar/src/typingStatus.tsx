@@ -28,7 +28,14 @@ function wordsOf(method: TypingMethod) {
   if ("layout" in method) {
     return { letters: method.layout.slice(0, 3).toUpperCase(), name: method.name };
   }
-  return method.typing === "korean" ? { letters: "한", name: t.string`Korean` } : { letters: "?", name: method.typing };
+  switch (method.typing) {
+    case "korean":
+      return { letters: "한", name: t.string`Korean` };
+    case "pinyin":
+      return { letters: "拼", name: t.string`Pinyin` };
+    default:
+      return { letters: "?", name: method.typing };
+  }
 }
 
 //
