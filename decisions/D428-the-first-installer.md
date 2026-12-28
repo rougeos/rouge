@@ -6,7 +6,7 @@ date: 2026-12-26
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D463]
 refines: [D106, D142, D511]
 specs:
   - specs/21-boot-integrity.md
@@ -62,4 +62,5 @@ Measured again on 2026-12-27 (T1759), with the card's computing and video librar
 ## Links
 
 - Tasks T1558, T1559, T1561 (the installer), T1619 (beside another system), T745 (the tool)
+- [D463](D463-installing-beside-windows.md): beside Windows
 - [D426](D426-room-for-swap-is-set-aside-at-installation.md): the room for swap

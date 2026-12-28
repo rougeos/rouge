@@ -48,6 +48,7 @@ mod held_screens;
 mod idle;
 mod launched;
 mod launcher;
+mod menu_key;
 mod light;
 mod layout;
 mod login;
@@ -526,6 +527,10 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
             state.launcher.patience = std::time::Duration::from_millis(ms);
             state.launcher.given_up = std::time::Duration::from_millis(5 * ms);
         }
+        // How long the bar has to open its menu at the key (menu_key.rs, PATIENCE), longer for the check.
+        if let Some(ms) = test_hooks::parsed(Hook::MenuKeyMs) {
+            state.menu_key.patience = Some(std::time::Duration::from_millis(ms));
+        }
         // How long the program that draws the locked screen has to start (lock_program.rs, STARTS), shorter for the check.
         if let Some(ms) = test_hooks::parsed(Hook::LockStartsMs) {
             state.lock_program.starts = std::time::Duration::from_millis(ms);
@@ -621,7 +626,13 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     state.manager = session::Manager::new(notify);
     let _ending_file = is_session.then(|| {
         match login::start(&state.handle) {
-            Ok(login) => state.away_start(login, test_hooks::var_os(Hook::IdleAfterFile)),
+            Ok(login) => {
+                // (The sign-in screen's session is one that the login service does not lock.)
+                if !state.lock.is_greeter {
+                    state.lock.tells(login.clone());
+                }
+                state.away_start(login, test_hooks::var_os(Hook::IdleAfterFile));
+            }
             Err(e) => tracing::warn!("the login service is not asked when the machine stops, nor told that nobody is there: {e}"),
         }
         // The person's or the computer's keyboard layout (layout.rs); without them the seat's own

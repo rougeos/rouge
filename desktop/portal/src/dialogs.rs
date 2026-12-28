@@ -24,6 +24,7 @@ use zbus::{Connection, Message};
 use self::entry::Entry;
 use self::look::{Answer, Choice, Found, Progress};
 use self::request::{Kind, Request};
+use crate::disks;
 use crate::{PATH, say};
 
 pub const CHOOSER: &str = "org.freedesktop.impl.portal.FileChooser";
@@ -317,13 +318,17 @@ pub struct Dialogs {
     home: PathBuf,
     /// What was said a moment ago, and of which app.
     said: HashMap<(&'static str, String), Instant>,
+    /// Told what an app is given, so that a drive is held for it at once (disks.rs).
+    disks: mpsc::Sender<disks::Event>,
 }
 
 type Failure = Box<dyn std::error::Error>;
 
 impl Dialogs {
     /// Ready to be asked: it knows who the front end is, and who Files.
-    pub async fn new(connection: Connection, gate: Gate, events: mpsc::Receiver<Event>, tell: mpsc::Sender<Event>) -> Result<Self, Failure> {
+    pub async fn new(
+        connection: Connection, gate: Gate, events: mpsc::Receiver<Event>, tell: mpsc::Sender<Event>, disks: mpsc::Sender<disks::Event>,
+    ) -> Result<Self, Failure> {
         let mut dialogs = Self {
             connection,
             events,
@@ -341,6 +346,7 @@ impl Dialogs {
             entries_read: Arc::new(()),
             home: entry::account().join("user"),
             said: HashMap::new(),
+            disks,
         };
         for name in [FRONT_END, FILES] {
             // First followed and then asked for: a change between the two is told.
@@ -626,6 +632,8 @@ impl Dialogs {
         let Some(open) = self.requests.get(&id) else { return Ok(()) };
         match found {
             Ok(found) => {
+                // Without a wait: where it is not heard, the disks' file is looked at again before a rest.
+                let _ = self.disks.try_send(disks::Event::Gave(open.request.app.clone(), found.uris.clone()));
                 let results = open.request.results(found.uris, found.is_writable && open.may_save, open.filter);
                 self.finish(id, DONE, results)
             }

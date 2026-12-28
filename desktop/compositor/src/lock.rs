@@ -9,6 +9,9 @@
 //!   `covered`), so that nothing of it can be seen through anything.
 //! - **"Locked" is said** once a frame with the cover alone was on the screen
 //!   (`Lock::is_said`), or with no screen of ours to show one on.
+//! - **The login service is told** (`Lock::hint`; login.rs) as it is said, and
+//!   it is taken back as the lock opens, before the first frame of the desktop
+//!   is made. Nothing waits for the bus, so the word may arrive after that frame.
 //! - **Every start is a locked one**, after a crash too, with nothing written
 //!   down about it. The first may open once: the sign-in leaves a permission
 //!   for it (`Permit`).
@@ -61,10 +64,12 @@ use smithay::{
     },
     utils::{Physical, Point, Rectangle, SERIAL_COUNTER, Size, Transform},
 };
+use tokio::sync::mpsc::UnboundedSender;
 use zbus::zvariant::OwnedFd;
 
 use crate::{
     lock_program::SETTLES,
+    login::Say,
     password::Did,
     screens::{SCREENS_MAX, ScreenId},
     state::{Comp, KeyFate},
@@ -295,6 +300,10 @@ pub struct Lock {
     calm: Frames,
     /// Whether the log has it that this lock was seen.
     was_said: bool,
+    /// Whether the login service is to think that we are locked, and who tells
+    /// it. None: nobody is told.
+    is_hinted: bool,
+    tell: Option<UnboundedSender<Say>>,
     cover: Cover,
     /// What the password's field shows.
     field: Field,
@@ -425,6 +434,8 @@ impl Lock {
             covered: Frames::default(),
             calm: Frames::default(),
             was_said: false,
+            is_hinted: false,
+            tell: None,
             cover: Cover { id: Id::new(), commit: CommitCounter::default(), strength: 0.0, padlocks: Vec::new(), fields: Vec::new() },
             field: Field::default(),
             said: None,
@@ -560,6 +571,9 @@ impl Lock {
         if is != Stage::Locked {
             self.was_said = false;
         }
+        if !self.is_shut() {
+            self.hint(false);
+        }
         (was, is)
     }
 
@@ -652,11 +666,31 @@ impl Lock {
         if !self.is_said() {
             return;
         }
+        self.hint(true);
         if !std::mem::replace(&mut self.was_said, true) {
             tracing::info!("locked: {}", if self.is_seen() { "the cover is on the screen" } else { "the session has no screen now" });
         }
         if self.is_calm() && self.held.take().is_some() {
             tracing::info!("the computer may sleep: nothing of the desktop is on a screen");
+        }
+    }
+
+    /// From now on the login service is told, and first what holds now.
+    pub fn tells(&mut self, login: UnboundedSender<Say>) {
+        // (A session that starts behind is locked, and nothing has happened to it yet.)
+        self.is_hinted |= self.is_said();
+        _ = login.send(Say::Locked(self.is_hinted));
+        self.tell = Some(login);
+    }
+
+    /// What the login service is to think of us. A screen that comes while it is
+    /// locked changes nothing: its first frame is the cover.
+    fn hint(&mut self, is_locked: bool) {
+        if std::mem::replace(&mut self.is_hinted, is_locked) != is_locked
+            && let Some(login) = &self.tell
+        {
+            // (Its thread has ended, and said why in the log.)
+            _ = login.send(Say::Locked(is_locked));
         }
     }
 
@@ -1348,6 +1382,19 @@ mod tests {
         l.queued(first);
         l.on_screen(first);
         assert!(l.is_said());
+    }
+
+    #[test]
+    fn a_session_that_starts_behind_is_said_to_be_locked_from_the_first() {
+        let told = |l: &mut Lock| {
+            let (login, mut heard) = tokio::sync::mpsc::unbounded_channel();
+            l.tells(login);
+            matches!(heard.try_recv(), Ok(Say::Locked(true)))
+        };
+        // (`at` is in front; a new one has not been.)
+        assert!(told(&mut Lock::new(Start::Locked, None)));
+        assert!(!told(&mut at(Stage::Locked, Start::Locked)), "in front, and nothing is shown yet");
+        assert!(!told(&mut Lock::new(Start::Open, None)));
     }
 
     #[test]

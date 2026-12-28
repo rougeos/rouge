@@ -194,8 +194,9 @@ That was with the Wayland way under another desktop. **In our compositor,** with
 
 - What went wrong each time is the Return. In Qt 6 and GTK 3 the text sent *after* it is written before it. In Firefox it is lost, because the next word has begun by the time it is looked at.
 - It is in the app: both were sent in order. So it can happen when an app stands still for a moment and a person types Return and the next letter meanwhile.
-- **In Firefox it has also happened at a person's pace:** in one of 56 tries 40 ms apart, over four runs, a Return was lost. It is the only miss at that speed in any app.
-- **A shortcut in the middle of a word** is a key among texts as Return is. Its order held in GTK 3, Qt 6 and Firefox 40 ms and 5 ms apart. All at once it was wrong in 8 of 8 in Qt 6 and 5 of 8 in Firefox.
+- **In Firefox it has also happened at a person's pace:** in one of 72 tries 40 ms apart, over five runs, a Return was lost. It is the only miss at that speed in any app.
+- **A shortcut in the middle of a word** is a key among texts as Return is. Its order held in all seven 40 ms and 5 ms apart. All at once it was wrong in 8 of 8 in Qt 6 and in about half in Firefox.
+- **GTK 4 is not free of it.** All at once, with the check's small method in fcitx5's place, a Return came late there in up to 6 of 8.
 - The compositor could hold the next text back until the app has dealt with the Return, but an app does not say when it has. I leave it, and it is a thing to watch for in piece 3.
 
 ## 7. The list of words
@@ -416,6 +417,8 @@ Hosted arm64 machines, Fedora 44's packages, unpacked and not installed. Throwaw
 | [52248429415](https://github.com/rougeos/rouge/actions/runs/52248429415) | The same: Firefox, Chromium, Electron, ours | 116 of 120; the four are Firefox's, one of them a Return 40 ms apart |
 | [52248439459](https://github.com/rougeos/rouge/actions/runs/52248439459) | GTK 4 offered text input, and nobody making accents | All 24 lost, in a password field too |
 | [52249691616](https://github.com/rougeos/rouge/actions/runs/52249691616) | A shortcut in the middle of a word: GTK 3, Qt 6, Firefox | 87 of 96; the nine only all at once |
+| [52258492494](https://github.com/rougeos/rouge/actions/runs/52258492494) | All of it again with the last changes: GTK 3, GTK 4, Qt 6, SDL 2 | 90 of 97; the seven only all at once |
+| [52258500352](https://github.com/rougeos/rouge/actions/runs/52258500352) | The same: Firefox, Chromium, Electron, ours | 125 of 128; the three are Firefox's, only all at once |
 
 **Not tried:** its limits; fcitx5 with our compositor; any of this on a real computer; x86_64; the private line from the compositor's own language; how long the desktop's program takes to draw a new list; Cangjie and other table methods; a build of fcitx5 without Wayland and X11; the figures on a slow or full computer.
 
