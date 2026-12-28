@@ -161,7 +161,7 @@ def t_first_question():
             "an app that nobody was asked about opens with the files and no question; taken back, its next start asks. "
             "An app that comes back by itself is never asked about: Walnut after the restart is tried and does not start; after "
             "its yes and a sign-out it comes back")
-    ev, checks = [], {}
+    ev, checks, facts = [], {}, []
     t0 = time.time()
 
     def note(text):
@@ -276,7 +276,10 @@ def t_first_question():
         s, ok = d.until(lambda s: is_back(s) or has_ended(s), 40, "the question is back, or the start has ended")
         way = "the question came back" if is_back(s) else "the start ended" if ok else "neither"
         screendump(qsock, "G38-killed")
-        note(f"after the desktop's program was killed: {way}")
+        # An end without a word passes, but no person should meet it: it is said by itself, with its status.
+        _, status = v.run(f"journalctl -b -o cat --no-pager _UID=$(id -u g38) | grep -a '{fennel}.*status=[0-9]' | tail -1")
+        facts.append(f"after the desktop's program was killed: {way}" + (f", and nothing told the person ({status.strip() or 'no status found'})" if way == "the start ended" else ""))
+        note(facts[-1])
         check("killed: the question comes back or the start ends", came and len(killed) == 1 and ok)
         if way == "the start ended":
             d.is_ready()
@@ -338,4 +341,4 @@ def t_first_question():
         note(f"the services and the desktop:\n{out}")
         v.poweroff()
     v.stop()
-    record("G38", title, crit, bool(checks) and all(checks.values()), f"checks: {json.dumps(checks, indent=1)}\nG38 took {time.time() - t0:.0f} s\n" + "\n".join(ev))
+    record("G38", title, crit, bool(checks) and all(checks.values()), "\n".join(facts) + f"\nchecks: {json.dumps(checks, indent=1)}\nG38 took {time.time() - t0:.0f} s\n" + "\n".join(ev))

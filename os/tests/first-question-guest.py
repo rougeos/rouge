@@ -17,6 +17,7 @@ import json
 import os
 import pwd
 import re
+import shlex
 import signal
 import socket
 import subprocess
@@ -34,6 +35,9 @@ ASKS = ("[Context]\nsockets=wayland;\nfilesystems=home;\n\n"
 # The image confirms who publishes org.rouge.Test.* of this source, and not org.rouge.Ask.*.
 APPS = {f"org.rouge.{app}": app.split(".")[1] for app in ("Test.Walnut", "Test.Papaya", "Test.Fennel", "Test.Ginger", "Ask.Quince")}
 IN_DOCK = "org.rouge.Ask.Quince"
+# The bus can start this one too. The desktop has to go by its line all the same: started by the bus as it comes back, it would
+# not be told that it must not ask.
+ON_BUS = "Walnut"
 # What each start says of itself, then a window. The runtime has bash and the client, and no more.
 START = """#!/usr/bin/bash
 files=no; [ -e "$HOME/user/g38-mark" ] && files=yes
@@ -91,6 +95,11 @@ def as_person(what):
         sys.exit("it failed")
 
 
+def in_session(cmd):
+    """CMD as the person's session has it: their service manager names the folders (FLATPAK_USER_DIR, XDG_DATA_HOME)."""
+    return must(f"systemd-run --user --wait --pipe --quiet --collect -- sh -c {shlex.quote(cmd)}")
+
+
 def signed_in():
     must(f"rouge-accounts signin {USER}", {"PASSWORD": PASSWORD})
     must(f"systemctl start user@{pwd.getpwnam(USER).pw_uid}.service")
@@ -119,7 +128,11 @@ def setup():
             f.write(START)
         os.chmod(f"{d}/files/bin/start", 0o755)
         with open(f"{d}/export/share/applications/{app}.desktop", "w") as f:
-            f.write(f"[Desktop Entry]\nType=Application\nName={name}\nExec=start\n")
+            f.write(f"[Desktop Entry]\nType=Application\nName={name}\nExec=start\n" + ("DBusActivatable=true\n" if name == ON_BUS else ""))
+        if name == ON_BUS:
+            must(f"mkdir -p {d}/export/share/dbus-1/services")
+            with open(f"{d}/export/share/dbus-1/services/{app}.service", "w") as f:
+                f.write(f"[D-BUS Service]\nName={app}\nExec=start\n")
         must(f"flatpak build-export {sign} {repo}/repo {d} stable")
     must(f"flatpak build-update-repo {sign} {repo}/repo && chmod -R a+rX {repo}/repo {repo}/key.gpg")
 
@@ -128,8 +141,8 @@ def setup():
     os.chmod(f"{HERE}/dock.mjs", 0o644)
 
     def theirs():
-        must(f"flatpak remote-add --user --gpg-import={repo}/key.gpg {SOURCE} file://{repo}/repo && "
-             f"flatpak install --user -y --noninteractive {SOURCE} {' '.join(APPS)}")
+        in_session(f"flatpak remote-add --user --gpg-import={repo}/key.gpg {SOURCE} file://{repo}/repo && "
+                   f"flatpak install --user -y --noninteractive {SOURCE} {' '.join(APPS)}")
         with open(f"{HOME}/user/g38-mark", "w") as f:
             f.write("the person's\n")
         # As the dock leaves it once the person has kept an app there (kit/apps/shell-dock/src/tables.ts).
@@ -238,7 +251,7 @@ def state():
 
 
 def close(app):
-    must(f"flatpak kill {app} || true")
+    in_session(f"flatpak kill {app} || true")
 
 
 def main():

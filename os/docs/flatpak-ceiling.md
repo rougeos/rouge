@@ -479,7 +479,9 @@ An app that did start ends with its own status, whatever that is.
 environment of `flatpak run`: at sign-in, for a window that is brought back,
 for an agent. It gets what the person said before, and an app they were never
 asked about does not start. Only the value 1 counts. Whatever the value, the
-variable reaches neither the app nor anything that the app starts.
+variable reaches neither the app nor anything that the app starts. An app
+that another program calls on the message bus is asked about, also while a
+session comes back: somebody asked for it.
 
 **A copy that a running app starts of itself,** by the `Spawn` call of
 Flatpak's portal, is never asked about: it always starts, with what the app has.
