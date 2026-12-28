@@ -3,13 +3,16 @@
 //! Each property is asked for by itself and read by the type it has, never as a value of any type:
 //! such a value keeps every byte of a picture as a value of its own, sixty times its size. What is
 //! not of its type, or is longer than it may be, is as if it were not said.
+use std::fmt;
 use std::time::Duration;
 
 use serde_json::{Value as Json, json};
 use tokio::time::timeout;
 use zbus::Connection;
+use zbus::export::serde::de::{self, Deserializer, SeqAccess, Visitor};
 use zbus::message::Body;
 use zbus::zvariant::as_value::Deserialize;
+use zbus::zvariant::{Signature, Type};
 
 use crate::artwork::base64;
 use crate::player::clean;
@@ -31,10 +34,14 @@ const TAKEN: usize = 512;
 const SIDE: usize = 48;
 /// The least of its square that a picture must fill, in parts of 255: less cannot be seen.
 const LEAST_INK: u32 = 4;
+/// The pictures of an answer that are looked at: more sizes than any app has, and an app may send
+/// hundreds of thousands.
+const SIZES: usize = 32;
 
+#[derive(Debug, PartialEq)]
 pub enum Answer {
     Says(Look),
-    /// It did not answer in time.
+    /// It did not answer in time, or the call did not reach it: that says nothing of the icon.
     Silent,
     /// The app has no such icon.
     NotThere,
@@ -73,12 +80,10 @@ pub async fn read(conn: &Connection, name: &str, path: &str) -> Answer {
     let icon = Icon { conn, name, path };
     match timeout(ANSWER, icon.look()).await {
         Ok(Ok(look)) => Answer::Says(look),
-        Ok(Err(NotThere)) => Answer::NotThere,
+        Ok(Err(answer)) => answer,
         Err(_) => Answer::Silent,
     }
 }
-
-struct NotThere;
 
 struct Icon<'a> {
     conn: &'a Connection,
@@ -87,7 +92,7 @@ struct Icon<'a> {
 }
 
 impl Icon<'_> {
-    async fn look(&self) -> Result<Look, NotThere> {
+    async fn look(&self) -> Result<Look, Answer> {
         let state = match self.word("Status").await?.as_deref() {
             Some("Passive") => "passive",
             Some("NeedsAttention") => "attention",
@@ -104,44 +109,83 @@ impl Icon<'_> {
         Ok(Look { state, title, picture })
     }
 
-    async fn word(&self, property: &str) -> Result<Option<String>, NotThere> {
+    async fn word(&self, property: &str) -> Result<Option<String>, Answer> {
         let said = self.property(property, WORDS).await?;
         Ok(said.and_then(|body| Some(body.deserialize::<Deserialize<'_, &str>>().ok()?.0.to_string())))
     }
 
-    async fn picture(&self, property: &str) -> Result<Option<Picture>, NotThere> {
+    async fn picture(&self, property: &str) -> Result<Option<Picture>, Answer> {
         Ok(self.property(property, PICTURES).await?.and_then(|body| picture(&body)))
     }
 
     /// The app's answer for one property; `None` for one it does not have, or one longer than `most`.
-    async fn property(&self, property: &str, most: usize) -> Result<Option<Body>, NotThere> {
+    async fn property(&self, property: &str, most: usize) -> Result<Option<Body>, Answer> {
         match self.conn.call_method(Some(self.name), self.path, Some(PROPERTIES), "Get", &(INTERFACE, property)).await {
             Ok(reply) => Ok(Some(reply.body()).filter(|body| body.len() <= most)),
-            Err(zbus::Error::MethodError(error, ..)) if !is_not_there(&error) => Ok(None),
-            Err(_) => Err(NotThere),
+            Err(zbus::Error::MethodError(error, ..)) => untold(&error).map(|()| None),
+            Err(_) => Err(Answer::Silent),
         }
     }
 }
 
-/// The errors that say that there is no such object or nobody to ask, and not merely no such
-/// property. Some libraries say `UnknownMethod` of an object that is not there.
-fn is_not_there(error: &str) -> bool {
-    let known = error.strip_prefix("org.freedesktop.DBus.Error.");
-    known.is_some_and(|error| ["UnknownObject", "UnknownInterface", "UnknownMethod", "ServiceUnknown", "NameHasNoOwner", "NoReply", "Disconnected"].contains(&error))
+/// What an error in a property's place says: that there is no such icon, that the app was not reached,
+/// or only that it has no such property.
+fn untold(error: &str) -> Result<(), Answer> {
+    match error.strip_prefix("org.freedesktop.DBus.Error.").unwrap_or_default() {
+        // (Some libraries say `UnknownMethod` of an object that is not there.)
+        "UnknownObject" | "UnknownInterface" | "UnknownMethod" => Err(Answer::NotThere),
+        // (An app that has gone is known by the bus's word for that, not by this.)
+        "NoReply" | "Timeout" | "TimedOut" | "Disconnected" | "ServiceUnknown" | "NameHasNoOwner" => Err(Answer::Silent),
+        _ => Ok(()),
+    }
+}
+
+/// The first pictures of those an app sends. The others are passed over, and nothing is kept of them.
+struct Sent<'a>(Vec<(i32, i32, &'a [u8])>);
+
+impl Type for Sent<'_> {
+    const SIGNATURE: &'static Signature = <Vec<(i32, i32, Vec<u8>)>>::SIGNATURE;
+}
+
+impl<'de> de::Deserialize<'de> for Sent<'de> {
+    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        struct First;
+
+        impl<'de> Visitor<'de> for First {
+            type Value = Sent<'de>;
+
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("pictures")
+            }
+
+            fn visit_seq<A: SeqAccess<'de>>(self, mut of: A) -> Result<Sent<'de>, A::Error> {
+                let mut first = Vec::new();
+                while let Some(one) = of.next_element()? {
+                    if first.len() < SIZES {
+                        first.push(one);
+                    }
+                }
+                Ok(Sent(first))
+            }
+        }
+        from.deserialize_seq(First)
+    }
 }
 
 /// The picture to draw of those an app sends: width, height, and four bytes a pixel, alpha first.
 fn picture(body: &Body) -> Option<Picture> {
-    let sent = body.deserialize::<Deserialize<'_, Vec<(i32, i32, &[u8])>>>().ok()?.0;
-    let sound = sent.into_iter().filter_map(|(width, height, pixels)| Pixels::of(width, height, pixels));
-    // The smallest that need not be enlarged, or else the largest there is.
-    let best = sound.min_by_key(|picture| {
+    let sent = body.deserialize::<Deserialize<'_, Sent<'_>>>().ok()?.0.0;
+    let mut sound: Vec<Pixels<'_>> = sent.into_iter().filter_map(|(width, height, pixels)| Pixels::of(width, height, pixels)).collect();
+    // The smallest that need not be enlarged, or else the largest there is, of those that can be seen.
+    sound.sort_by_key(|picture| {
         let side = picture.width.max(picture.height);
         (side < SIDE, side.abs_diff(SIDE))
-    })?;
-    let (side, pixels) = best.square();
-    let ink: u32 = pixels.iter().skip(3).step_by(4).map(|alpha| u32::from(*alpha)).sum();
-    (ink >= LEAST_INK * (side * side) as u32).then(|| Picture { side, pixels: base64(&pixels) })
+    });
+    sound.iter().find_map(|picture| {
+        let (side, pixels) = picture.square();
+        let ink: u32 = pixels.iter().skip(3).step_by(4).map(|alpha| u32::from(*alpha)).sum();
+        (ink >= LEAST_INK * (side * side) as u32).then(|| Picture { side, pixels: base64(&pixels) })
+    })
 }
 
 /// A picture whose size is what it says.
@@ -207,13 +251,13 @@ mod tests {
 
     use super::*;
 
-    type Sent = Vec<(i32, i32, Vec<u8>)>;
+    type Pictures = Vec<(i32, i32, Vec<u8>)>;
 
     fn body(value: Value<'_>) -> Body {
         Message::method_call("/a", "B").unwrap().build(&value).unwrap().body()
     }
 
-    fn read(sent: Sent) -> Option<Picture> {
+    fn read(sent: Pictures) -> Option<Picture> {
         picture(&body(Value::from(sent)))
     }
 
@@ -257,6 +301,20 @@ mod tests {
         dot.2[..4].copy_from_slice(&[255; 4]);
         assert_eq!(read(vec![dot]), None);
         assert!(read(vec![of_one_color(32, 32, [40, 255, 255, 255])]).is_some());
+        // It does not hide another that can.
+        let unseen = || of_one_color(48, 48, [0, 1, 2, 3]);
+        let seen = || of_one_color(64, 64, [255, 7, 8, 9]);
+        assert_eq!(read(vec![unseen(), seen()]).map(|picture| picture.side), Some(48));
+        assert!(read((1..SIZES).map(|_| unseen()).chain([seen()]).collect()).is_some());
+        assert_eq!(read((0..SIZES).map(|_| unseen()).chain([seen()]).collect()), None);
+    }
+
+    #[test]
+    fn an_error_is_no_icon_no_answer_or_no_property() {
+        let of = |error: &str| untold(&format!("org.freedesktop.DBus.Error.{error}"));
+        assert_eq!((of("UnknownObject"), of("UnknownMethod")), (Err(Answer::NotThere), Err(Answer::NotThere)));
+        assert_eq!((of("NoReply"), of("ServiceUnknown")), (Err(Answer::Silent), Err(Answer::Silent)));
+        assert_eq!((of("UnknownProperty"), of("InvalidArgs"), untold("org.example.NoReply")), (Ok(()), Ok(()), Ok(())));
     }
 
     #[test]

@@ -19,11 +19,14 @@
 //!   that is there.
 //! - `{"titles":N,"icon":"/a"}`: N titles, a millisecond apart, each said.
 //! - `{"ask":"RegisteredStatusNotifierItems"}`: prints `told` and the watcher's answer, or `refused`; of all
-//!   its properties with `"ask":"*"`; its description with `"ask":"Introspect"`.
+//!   its properties with `"ask":"*"`; of a number in an interface's place with `"ask":"#"`; its description with
+//!   `"ask":"Introspect"`.
 //! - `{"listen":true}`: prints `heard` and the name of every signal that is said at the watcher's path.
 //! - `{"churn":N}`: N times a new connection registers `/a` and goes; prints `churned` and how many were taken.
 //! - `{"crowd":N}`: N connections more, that register four icons each all at once; prints `crowding` as all of
 //!   that is sent, and waits for no answer.
+//! - `{"late":true}`: a read is answered by what is there as it comes, but not before `{"late":false}`.
+//! - `{"error":"a.b.C"}`: every read is answered with that error; `null` ends it.
 //! - `{"hold":true}`: answers no read from now on. `{"sayReads":true}`: prints `read /a Title` for each.
 use std::collections::HashMap;
 use std::io::BufRead;
@@ -45,7 +48,9 @@ const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 struct State {
     icons: HashMap<String, Map<String, Json>>,
     is_held: bool,
+    is_late: bool,
     is_saying_reads: bool,
+    error: Option<String>,
 }
 
 type Shared = Arc<Mutex<State>>;
@@ -82,7 +87,7 @@ async fn answer(conn: Connection, state: Shared) {
         let header = message.header();
         let path = header.path().map(ToString::to_string).unwrap_or_default();
         let name = message.body().deserialize::<(String, String)>().map(|(_, name)| name).unwrap_or_default();
-        let found = {
+        let (found, error) = {
             let state = state.lock().unwrap();
             if state.is_saying_reads {
                 println!("read {path} {name}");
@@ -90,8 +95,15 @@ async fn answer(conn: Connection, state: Shared) {
             if state.is_held {
                 continue;
             }
-            state.icons.get(&path).map(|says| says.get(&name).map(value))
+            (state.icons.get(&path).map(|says| says.get(&name).map(value)), state.error.clone())
         };
+        while state.lock().unwrap().is_late {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        if let Some(error) = error {
+            let _ = conn.reply_error(&header, error.as_str(), &"as it was told to").await;
+            continue;
+        }
         let answered = match found {
             Some(Some(value)) => conn.reply(&header, &value).await,
             Some(None) => conn.reply_error(&header, "org.freedesktop.DBus.Error.UnknownProperty", &"not said").await,
@@ -126,6 +138,7 @@ async fn ask(conn: &Connection, what: &str) -> Result<Json, String> {
             let all: HashMap<String, OwnedValue> = call(conn, PROPERTIES, "GetAll", &(WATCHER,)).await?.body().deserialize().unwrap();
             all.iter().map(|(name, value)| (name.clone(), plain(value))).collect::<Map<_, _>>().into()
         }
+        "#" => call(conn, PROPERTIES, "GetAll", &(7i32,)).await.map(|_| Json::Null)?,
         "Introspect" => call(conn, "org.freedesktop.DBus.Introspectable", what, &()).await?.body().deserialize::<String>().unwrap().into(),
         name => plain(&call(conn, PROPERTIES, "Get", &(WATCHER, name)).await?.body().deserialize().unwrap()),
     })
@@ -158,6 +171,12 @@ impl App {
         let times = line["times"].as_u64().unwrap_or(1);
         if let Some(is) = line["hold"].as_bool() {
             self.state.lock().unwrap().is_held = is;
+        }
+        if let Some(is) = line["late"].as_bool() {
+            self.state.lock().unwrap().is_late = is;
+        }
+        if let Some(error) = line.get("error") {
+            self.state.lock().unwrap().error = error.as_str().map(Into::into);
         }
         if let Some(is) = line["sayReads"].as_bool() {
             self.state.lock().unwrap().is_saying_reads = is;

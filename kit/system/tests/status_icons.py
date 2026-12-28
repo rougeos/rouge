@@ -6,13 +6,15 @@ TARGET_DIR holds kit-system-fake-helper and kit-system-fake-status-app (cargo's 
 control groups of the apps' processes are a file (KIT_FAKE_GROUPS), and the facts of their sandboxes
 are written as Flatpak writes them. Prints one PASS or FAIL line a case, and exits non-zero on any
 FAIL. The cases: the name taken by another and given back; whose an icon is (by its sandbox, by a
-name, by two connections of one instance, never another's, never a program's outside a sandbox);
+name, by two connections of one instance, never another's, never a program's outside a sandbox), and
+that an app does not learn from the answers who else runs;
 what is shown of it (title, state, picture) and what is not; when it goes; what an app is told of the
 others; an app that never answers, one that falls silent, one that speaks without end, one that
-registers and lets go without end; the limits of icons, texts, calls and pictures, with the
-helper's memory at its peak; and the helper at rest.
+registers and lets go without end, one that registers from hundreds of connections at once; what must
+not lose an icon; the limits of icons, texts, calls and pictures, with the helper's memory at its peak;
+the helper at rest; and a bus that follows no more icons.
 """
-import base64, json, os, select, subprocess, sys, tempfile, time
+import base64, json, os, select, signal, subprocess, sys, tempfile, time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tests", "lib"))
 from threads import threads_of  # noqa: E402
@@ -108,6 +110,13 @@ class App(Lines):
 
     def icon(self, path="/a", **says):
         self.do(icon=path, says=says)
+
+    def is_read(self, said, path="/a"):
+        """Waits until a read of the icon has begun, if that is not in what it said already."""
+        begun = f"read {path} Status"
+        while begun not in said:
+            said = [self.next(10)]
+            assert said != [None], f"{self.id} is not read"
 
     def quit(self):
         self.proc.kill()
@@ -218,6 +227,26 @@ try:
     # (Each is refused by what it is: the icon is there, and would be shown.)
     said = chat.do(register=sync.names[1]) + chat.do(register=f"{sync.names[1]}/StatusNotifierItem") + chat.do(register=WATCHER)
     report(said == [DENIED] * 3, "never-anothers-icon", said)
+    # (Four of each, so that how long they take can be told too: more is counted against the app.)
+    other.do(take="org.example.Taken")
+    nosy = App("Nosy")
+    nosy.icon("/StatusNotifierItem", Title="Nosy")
+    said, lasted = {}, {}
+    for name in ["org.example.Taken", "org.example.Nobody"] * 4:
+        begun = time.monotonic()
+        said.setdefault(name, []).extend(nosy.do(register=name))
+        lasted.setdefault(name, []).append(round((time.monotonic() - begun) * 1000, 2))
+    report(list(said.values()) == [[DENIED] * 4] * 2, "a-name-that-nobody-has-gets-the-same-answer-as-anothers", (said, "ms", lasted))
+    said = nosy.do(register=nosy.names[0])
+    report(said == [LIMITS], "what-is-refused-is-counted-too", said)
+    nosy.quit()
+    eager = App("Eager")
+    eager.icon(Title="Eager")
+    said = eager.do(register="/a", times=9)
+    report(said == ["done"] * 8 + [LIMITS], "and-what-is-registered-again", said)
+    helper.until(shows(eager, "Eager"))
+    eager.quit()
+    helper.until(shows(eager))
     twin = App("Sync")
     twin.icon("/StatusNotifierItem", Title="Twin")
     said = sync.do(register=twin.names[0])
@@ -247,6 +276,8 @@ try:
     report(LIST in got and "RegisterStatusNotifierItem" in got, "it-says-what-it-takes", len(got))
     got = chat.do(host="org.example.Host") + chat.do(ask="NoSuch")
     report(got == [DENIED, INVALID], "nobody-is-a-host", got)
+    got = chat.do(ask="#")
+    report(got == [INVALID], "what-is-no-interface-has-no-properties", got)
     # (Seen to hear first, so that what it does not hear later was not said.)
     chat.do(listen=True)
     other.do(signal="NewTitle", icon="/StatusNotifierWatcher")
@@ -288,6 +319,8 @@ try:
         got = shown_as(IconPixmap=sent)
         none[name] = got and got["picture"]
     report(all(got is None for got in none.values()), "what-is-no-picture-is-none", none)
+    got = shown_as(IconPixmap=pixmap((48, 48, [0, 1, 2, 3]), (64, 64, [255, 7, 8, 9])))
+    report(got and got["picture"] == rgba(48, 7, 8, 9, 255), "one-that-is-not-seen-gives-way-to-one-that-is", got and got["title"])
     longest = shown_as(Title="x" * 1000)
     past = shown_as(Title="y" * 5000)
     report(longest and len(longest["title"]) == 128 and past and past["title"] is None, "a-title-has-an-end", (longest and longest["title"], past and past["title"]))
@@ -331,6 +364,51 @@ try:
     chat.do(icon="/a", says=None)
     chat.do(signal="NewTitle", icon="/a")
     report(helper.until(shows(chat), 6) is not None, "one-that-is-taken-away-goes")
+
+    # What must not lose an icon: an app registers it once, and does not ask again.
+    again = App("Again")
+    again.do(sayReads=True, late=True)
+    again.is_read(again.do(register="/a"))
+    # (The first answer is that it is not there. The second try is two seconds later.)
+    again.do(late=False)
+    again.is_read(again.do(late=True))
+    again.icon(Title="Again")
+    said = again.do(register="/a")
+    again.do(late=False)
+    took = helper.until(shows(again, "Again"), 5)
+    report("done" in said and took is not None, "an-answer-from-before-it-registered-again-does-not-count", (said, took))
+    mute = App("Mute")
+    mute.icon(Title="Mute")
+    mute.do(register="/a")
+    helper.until(shows(mute, "Mute"))
+    mute.do(error="org.freedesktop.DBus.Error.NoReply")
+    mute.do(signal="NewTitle", icon="/a")
+    quiet = helper.quiet(4)
+    report(quiet == [] and shows(mute, "Mute")(helper.icons), "one-that-is-not-reached-keeps-its-icon", quiet)
+    early = App("Early")
+    early.do(register="/a")
+    early.do(signal="NewTitle", icon="/a")
+    helper.quiet(1)
+    early.icon(Title="Early")
+    took = helper.until(shows(early, "Early"), 5)
+    report(took is not None, "one-that-speaks-before-it-is-there-is-waited-for", took)
+    moved = App("Moved")
+    moved.icon("/StatusNotifierItem", Title="Moved")
+    old, new = f"{named}1", f"{named}2"
+    moved.do(take=old)
+    moved.do(take=new)
+    moved.do(register=old)
+    helper.until(shows(moved, "Moved"))
+    said = moved.do(register=new)
+    moved.do(release=old)
+    quiet = helper.quiet(1)
+    is_kept = shows(moved, "Moved")(helper.icons)
+    moved.do(release=new)
+    took = helper.until(shows(moved))
+    report(said == ["done"] and quiet == [] and is_kept and took is not None, "the-name-it-gave-last-is-the-one-that-counts", (said, quiet, is_kept, took))
+    for app in (again, mute, early, moved):
+        app.quit()
+    assert helper.until(lambda icons: all(of(icons, app) == [] for app in (again, mute, early, moved))) is not None
 
     # The limits. (The apps of the first cases have spent of theirs.)
     many = []
@@ -388,8 +466,13 @@ try:
 
     crowd, late = App("Crowd"), App("Late")
     late.icon(Title="Late")
+    # (All of it is there before the helper goes on: it would keep up with them as they come.)
+    os.kill(helper.proc.pid, signal.SIGSTOP)
     crowd.do(timeout=60, crowd=200)
-    more = late.do(register="/a")
+    late.begin({"register": "/a"})
+    time.sleep(0.5)
+    os.kill(helper.proc.pid, signal.SIGCONT)
+    more = [late.next(), late.next()][:1]
     took = helper.until(shows(late, "Late"), 5)
     report(more == ["done"] and took is not None and len(of(helper.icons, crowd)) <= 4, "among-eight-hundred-at-once-anothers-waits-its-turn", (more, took))
     crowd.quit()
@@ -429,6 +512,27 @@ try:
     except subprocess.TimeoutExpired:
         code = None
     report(code == 0, "it-ends-with-the-bus", code)
+
+    # A bus that follows no more than one icon.
+    address = f"unix:path={state}/small"
+    config = os.path.join(state, "small.conf")
+    with open(config, "w") as f:
+        f.write(f"""<busconfig><type>session</type><listen>{address}</listen><policy context="default">
+            <allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/><allow own="*"/></policy><limit name="max_match_rules_per_connection">2</limit></busconfig>""")
+    daemon = subprocess.run(["dbus-daemon", f"--config-file={config}", "--fork", "--print-address=1", "--print-pid=1"], capture_output=True, text=True, check=True)
+    bus_pid = int(daemon.stdout.split()[1])
+    env["DBUS_SESSION_BUS_ADDRESS"] = address
+    helper = Helper()
+    helper.until(lambda icons: icons == [], 5)
+    few = App("Few")
+    for path in ("/a", "/b"):
+        few.icon(path, Title=path)
+    said = few.do(register="/a") + few.do(register="/b")
+    took = helper.until(shows(few, "/a"))
+    report(said == ["done", LIMITS] and took is not None, "one-that-cannot-be-followed-is-refused", (said, took))
+    few.quit()
+    took = helper.until(shows(few))
+    report(took is not None, "and-the-other-is-still-followed", took)
 finally:
     for app in apps:
         app.proc.kill()

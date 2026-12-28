@@ -577,32 +577,45 @@ one icon.
 - **Whose an icon is** comes from the control group of the process behind the connection that has it, and
   the facts Flatpak keeps of that sandbox (`kit-artwork`'s `process.rs`), never from what is said. A program
   outside a sandbox has none for now. An app may register an icon that is on another connection only where both are
-  of the same running instance, as KDE's library does.
+  of the same running instance, as KDE's library does. The scope's number has to be the instance's, as our Flatpak
+  names it: under one that puts a process's number there (1.14 does) no app is known, and none has an icon.
 - **An app learns of its own icons only.** The list it can read has no other, no signal is sent, and nobody
-  is taken as a host.
+  is taken as a host. A name that nobody has gets the same answer as another's, after the same steps, so that the
+  answers do not say who runs.
 - **What is read of an icon:** `Status`, `Title`, `IconPixmap`, and `AttentionIconPixmap` when it asks for
   attention, each by its type, once it registers and when it says that something changed. An icon named by a file or
   by a theme's name has no picture yet. What does not fit its type, its size or its limit is as if it were not said.
+- **A change is known by the interface's own signals** (`NewIcon`, `NewTitle`, `NewStatus`, `NewAttentionIcon`).
+  `PropertiesChanged` is not listened for: KDE's library, Ayatana's, Chromium's (so Electron's) and ksni send
+  the own signals for all four that are read (looked up in their sources on 2026-12-28).
 - **No file and no compressed picture is opened:** the pictures come as pixels, which are only measured and made
   smaller. One of which next to nothing can be seen counts as none, so that no icon is there unseen.
 - **One that does not answer** in 2 seconds is told with what it said last, or with nothing said, and asked
-  again after 2 seconds, then 4, up to a minute. Each read is a task of its own, one at a time for an app: the
+  again after 2 seconds, then 4, up to 64. After that it is asked once each time it says something, so that an app
+  that hangs for good wakes nothing. Each read is a task of its own, one at a time for an app: the
   loop that takes the messages waits for no app and not for the bus.
-- **It goes** with its connection, with the name it was given by, or when its app answers twice that it is not there.
+- **It goes** with its connection, with the name it was given by, or when its app answers twice, 2 seconds apart,
+  that it is not there. No answer, or an app that was not reached, never takes it away: most apps register an icon
+  once, so one that is lost is lost until the app starts again.
+- **Registered again,** it stays the same icon, and the last registration is the one that counts, with its name:
+  an answer to a read from before it is dropped.
+- **The lines go out in turn with the rest.** A reader that stops reading them stops the family. It is the bar's
+  program, and without that there is no bar.
 
 | What is bounded | At |
 | --- | --- |
 | Icons | 4 an app, 32 in all |
-| Registrations | 8 at once and one more every 5 s an app, then none for a minute; 4 not answered yet for a connection; 16 looked into at once, and up to 2,048 wait for their turn |
+| Registrations | 8 at once and one more every 5 s an app, whatever comes of them, then none for a minute; 4 not answered yet for a connection; 16 looked up at once, 8 of these places only for a connection's first; 1,024 first ones and 1,024 others wait for their turn |
 | What a connection sends | 200 messages at once and 50 a second, then nothing heard for 10 s and its icons read once |
 | A call | 1 KB, its address 255 bytes |
 | A title | 128 characters, cleaned as a song's |
-| A picture | 4 MB an answer, 512 a side, and a size that is that of its pixels |
+| A picture | 4 MB and 32 sizes an answer, 512 a side, and a size that is that of its pixels |
 | Reads | four a second for an icon, 16 at once |
 | Lines to the bar | ten a second |
 
-What one app sends holds up another's registration, and does not have it refused: for that more than 2,048 have to
-wait at once, from more than 500 connections. An icon that is there stays.
+What one app sends holds up another's registration, and does not have it refused: for that more than 1,024
+connections have to wait at once, each with its first. An icon that is there stays. What each connection has sent is
+kept for 4,096 of them; past that those that are soonest paid for are forgotten, and nobody goes unheard for it.
 
 Its memory is not bounded by the length of a message: the bus library reads each whole before it is
 looked at, up to the bus's own limit, and it is let go at once.
