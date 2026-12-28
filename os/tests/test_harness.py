@@ -431,6 +431,37 @@ class MacVmSlots(unittest.TestCase):
         self.assertEqual(second.wait(timeout=10), 0)
 
 
+class ReadySaid(unittest.TestCase):
+    """What the compositor's lines on READY=1 are taken for (G3, T1505, T2434)."""
+
+    # The two lines of run 52330790450.
+    BOUND = ("2026-12-28T16:22:28.121817Z  WARN rouge_compositor::shell: session: READY=1 at the bound (2000 ms); not waited for: "
+             "shell process `shell` (it reserves space, and no exclusive zone yet of `com.rougeos.Shell.dock`)\n")
+    SENT = "2026-12-28T16:22:28.122199Z  INFO rouge_compositor::shell: session: READY=1 sent 2001 ms after start (the bound); usable area 0,28 1280x739\n"
+    IN_TIME = "2026-12-28T16:22:27.221817Z  INFO rouge_compositor::shell: session: READY=1 sent 1104 ms after start (every shell process is in); usable area 0,28 1280x651\n"
+
+    def test_the_dock_alone_is_written_down(self):
+        self.assertEqual(integ.ready_said(self.BOUND + self.SENT), "dock late")
+        self.assertEqual(integ.ready_said((self.BOUND + self.SENT).replace("\n", "\r\n")), "dock late")
+        self.assertEqual(integ.ready_said(self.IN_TIME + self.BOUND + self.SENT), "dock late")
+
+    def test_in_time(self):
+        self.assertEqual(integ.ready_said(self.IN_TIME), "in")
+
+    def test_anything_else_missing_is_late(self):
+        dock = "`com.rougeos.Shell.dock`"
+        for missing in ("`com.rougeos.Shell.menu-bar`", f"`com.rougeos.Shell.menu-bar`, {dock}", f"{dock}, `com.rougeos.Shell.menu-bar`"):
+            self.assertEqual(integ.ready_said(self.BOUND.replace(dock, missing) + self.SENT), "late", missing)
+        other = "), `dev-strip` (it reserves space, and no exclusive zone yet)\n"
+        for line in (self.BOUND.replace(")\n", other), self.BOUND.replace("process `shell`", "process `dev-strip`"),
+                     self.BOUND.replace(f" of {dock}", ""), self.BOUND[:-10] + "\n"):
+            self.assertEqual(integ.ready_said(line + self.SENT), "late", line)
+
+    def test_what_is_not_said_is_late(self):
+        for said in ("", self.BOUND, self.SENT, self.BOUND + self.SENT + self.SENT):
+            self.assertEqual(integ.ready_said(said), "late", said)
+
+
 class ZonesAtTop(unittest.TestCase):
     """Which pieces of the shell reserve space along the top (G7, T809)."""
 
