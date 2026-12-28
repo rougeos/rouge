@@ -11,7 +11,10 @@ Each of these is a fault that was put back and seen here:
 7. a limit that does not begin anew at each step;
 8. a sign-in that opens this screen;
 9. a name in the log;
-10. the name of another on the screen than the one who is asked for.
+10. the name of another on the screen than the one who is asked for;
+11. a choice of the program's that counts without a press on it;
+12. one that does not give up the sign-in that runs;
+13. a reason that stays when its sign has gone.
 
 What this cannot try, and an image's test has to: that the service takes the compositor of the
 sign-in screen for what it is, and that the session it starts comes to the front."""
@@ -19,6 +22,7 @@ sign-in screen for what it is, and that the session it starts comes to the front
 import json
 import os
 import re
+import socket
 import time
 
 SECONDS = (40, 0)
@@ -251,3 +255,93 @@ def step(hc, renderer, target, work):
         log.close()
         if a:
             a.stop()
+    program(hc, renderer, target, rt, say, right, everyone)
+
+
+def program(hc, renderer, target, rt, say, right, everyone):
+    """The program that draws the locked screen (lock_program.rs): what it is told here, and its choice."""
+    ann, mei, tom = (p["user"] for p in everyone)
+    folder, path, sock = (os.path.join(rt, n) for n in ("shell.d", "draws", "accounts-2"))
+    os.mkdir(folder, 0o700)
+    probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    with open(os.path.join(folder, "draws.shell"), "w") as f:
+        f.write(f"command = {probe} --connect {path}\nlock = yes\n")
+    env = {"XDG_SESSION_CLASS": "greeter", "ROUGE_COMPOSITOR_TEST_CHECK": sock, "ROUGE_COMPOSITOR_TEST_CHECK_MS": str(int(LIMIT_S * 1000))}
+    a, d = hc.Accounts(sock, right, everyone), None
+    a.last = mei
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(path)
+    listener.listen(4)
+    comp, ctl, _, log = hc.lock_start(renderer, target, rt, "wayland-greeter-2", None, env, ("--shell-folders", folder))
+    try:
+        d = hc.LockDrawer(listener, 10)
+        until = lambda pred, timeout=3: bool(hc.wait_for(lambda: pred(d.answers()), timeout, 0.03))
+        assert until(lambda t: t.get("people")), f"it is told of nobody: {d.told()}"
+        assert d.up() == "configured %d %d" % hc.SIZE, "its surface"
+        assert until(lambda t: hc.ask(ctl, {"cmd": "lock_state"})["program"]["shown"] == 1), "it is not seen"
+
+        def click():
+            n = d.p("pointer").split()[3]
+            for state in ("press", "release"):
+                hc.told_to(ctl, {"cmd": "test_button", "x": 40, "y": 300, "state": state})
+            assert hc.wait_for(lambda: int(d.p("pointer").split()[3]) == int(n) + 2, 2), "a click on it"
+
+        def types(text, *then):
+            hc.press(ctl, *(hc.KEYS[c] for c in text), *then)
+
+        def is_not_chosen(user):
+            time.sleep(0.3)
+            return d.answers()["chosen"] != user
+
+        of = lambda t: {k: t.get(k) for k in ("people", "chosen", "step", "why", "check", "typed")}
+        say(of(d.told()) == {"people": everyone, "chosen": mei, "step": None, "why": None, "check": "ready", "typed": 0},
+            f"the lock's program is told the people, who is chosen, and nothing else of them: {of(d.told())}")
+
+        # Its choice counts after a press on it, once, and only for one of the list.
+        d.says({"choose": tom})
+        say(is_not_chosen(tom), f"a choice without a press on it is none: {d.told()['chosen']}")
+        types("ab")
+        assert until(lambda t: t["typed"] == 2), "what is typed"
+        click()
+        d.says({"choose": tom}, {"choose": ann})
+        say(until(lambda t: t["chosen"] == tom and t["typed"] == 0) and is_not_chosen(ann), f"after one it counts, once, and empties the field: {of(d.told())}")
+        for other in ("nobody", tom.title(), ""):
+            click()
+            d.says({"choose": other})
+        time.sleep(0.3)
+        say(d.answers()["chosen"] == tom and hc.ask(ctl, {"cmd": "lock_state"})["program"]["runs"], f"one who is not in the list is not chosen, and it goes on: {d.told()['chosen']}")
+
+        # The steps of a sign-in, and why it came to nothing.
+        a.takes = a.starts = a.brings = 0.4
+        types(right, hc.ENTER)
+        steps = [until(lambda t, step=step: t["step"] == step and t["check"] == "checking") for step in ("checking", "starting", "showing")]
+        say(all(steps) and until(lambda t: t["step"] is None and t["check"] == "ready"), f"each step of a sign-in, and none after it: {steps}, {of(d.told())}")
+        for says, check, why in (({"answer": "unavailable", "reason": "space"}, "cannot", "space"), ({"answer": "failed", "at": "frame"}, "cannot", "desktop"),
+                                 ({"answer": "unavailable", "reason": "closing"}, "wait", "closing"), ({"answer": "wrong", "seconds": 5}, "wrong", None)):
+            a.says, a.takes, a.starts = (json.dumps(says) + "\n").encode(), 0, 0
+            types("c", hc.ENTER)
+            say(until(lambda t: (t["check"], t["why"], t["typed"]) == (check, why, 0)), f"{says}: `{check}`, and why: {of(d.told())}")
+            types("c")
+            say(until(lambda t: (t["check"], t["why"], t["typed"]) == ("ready", None, 1)), f"and neither once something is typed: {of(d.told())}")
+            hc.press(ctl, hc.BACKSPACE)
+        a.says, a.starts = "its answer", 5
+        n = len(a.tries)
+        types(right, hc.ENTER)
+        assert until(lambda t: t["step"] == "starting"), "a sign-in that runs"
+        click()
+        d.says({"choose": ann})
+        gone = hc.wait_for(lambda: a.tries[n].ended == a.GONE, 1)
+        say(gone and until(lambda t: (t["chosen"], t["step"], t["check"]) == (ann, None, "ready")), f"another choice gives up the sign-in that runs: {a.tries[n].ended}, {of(d.told())}")
+        a.starts = 0
+        a.people = [dict(everyone[0], state="active", unsaved=True), everyone[2]]
+        say(until(lambda t: t["people"] == a.people), f"a change of the list is told: {d.told()['people']}")
+        text = json.dumps(d.lines()) + open(os.path.join(rt, "wayland-greeter-2.log"), errors="replace").read()
+        say(right not in text and right[:6] not in text, "and never what is typed")
+    finally:
+        if d:
+            d.p.close()
+        if comp.poll() is None:
+            hc.stop(comp, log)
+        log.close()
+        listener.close()
+        a.stop()

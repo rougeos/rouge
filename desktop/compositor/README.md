@@ -617,8 +617,10 @@ shares no build with the renderer.
   - **The name** of the chosen person is over the field, in small letters of our own (`src/letters.rs`): a sign-in name
     has 38 characters to choose from. `<` and `>` beside it say that Left and Right choose somebody. No name goes into
     the log or on the control socket.
-  - **Not built yet**: what the lock's program is told of the people, and a start with no other program and no socket
-    for one. Keys are the computer's own layout, for everyone.
+  - **The lock's program** is told the people, who is chosen, the step of a sign-in and why the last one came to nothing,
+    and may choose somebody after a press on it (`docs/proposals/lock-line.md`).
+  - **Not built yet**: a start with no other program and no socket for one. Keys are the computer's own layout, for
+    everyone.
   - **The check**: a connection to `/run/rouge/accounts-check`, opened at the start and kept
     ([spec 26](../../specs/26-account-service.md), 18.4). There is a check once the service has said
     `{"answer":"ready"}` on it. A lost connection is opened again after 1 s, then after twice as long each time, up
