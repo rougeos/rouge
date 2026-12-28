@@ -104,10 +104,6 @@ jobs:
         BRANCH: ${{ github.ref_name }}
         ARCH: ${{ runner.arch }}
       run: |
-        sources=(kit/crates kit/system kit/design/theme.css kit/Cargo.toml kit/Cargo.lock kit/rust-toolchain.toml
-          kit/.cargo .cargo desktop/compositor/protocols kit/tests/ci/box-base kit/tests/ci/setup-fedora.sh
-          .github/workflows/kit.yml)
-        key() { { git ls-tree -r "$1" -- "${@:2}" || echo "unreadable $1"; } | grep -v '\.md$' | sha256sum; }
         runs() { # the newest runs of kit.yml on branch $1, this repository's own: "id commit"
           gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/kit.yml/runs" -f branch="$1" -F per_page=20 \
             --jq '.workflow_runs[] | select(.head_repository.id == .repository.id) | "\(.id) \(.head_sha)"'
@@ -116,23 +112,8 @@ jobs:
           gh api -X GET "repos/$GITHUB_REPOSITORY/actions/artifacts" -f name="kit-bin-$ARCH" -F per_page=100 \
             --jq '.artifacts[] | select(.expired == false and .workflow_run.head_repository_id == .workflow_run.repository_id) | "\(.workflow_run.id) \(.workflow_run.head_sha)"'
         }
-        list=$({ runs "$BRANCH"; runs main; others; } || true)
-        shas=$(cut -d' ' -f2 <<<"$list" | sort -u)
-        # Their trees only, no file: enough to compare.
-        fetch() { git fetch -q --depth 1 --filter=blob:none origin "$@"; }
-        # shellcheck disable=SC2086 # commit ids, one word each
-        [ -z "$shas" ] || fetch $shas || for sha in $shas; do fetch "$sha" || true; done
-        want=$(key HEAD "${sources[@]}")
-        how() { git show "$1:kit/tests/ci/suite.sh" | sed -n '/^build)/,/;;/p'; } # the commands that build them
-        run= compositor=
-        while read -r id sha; do
-          [ -n "$id" ] && [ "$(key "$sha" "${sources[@]}")" = "$want" ] && [ "$(how "$sha")" = "$(how HEAD)" ] || continue
-          names=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | .name') || continue
-          grep -qx "kit-bin-$ARCH" <<<"$names" || continue
-          run=$id
-          if grep -qx "kit-compositor-$ARCH" <<<"$names" && [ "$(key "$sha" desktop/compositor desktop/portal)" = "$(key HEAD desktop/compositor desktop/portal)" ]; then compositor=yes; fi
-          break
-        done <<<"$list"
+        found=$({ runs "$BRANCH" && runs main && others || true; } | kit/tests/ci/built.sh "$ARCH")
+        run=${found#run=}; run=${run%% *}; compositor=${found##*compositor=}
         echo "run=$run" >> "$GITHUB_OUTPUT"; echo "compositor=$compositor" >> "$GITHUB_OUTPUT"
         if [ -n "$run" ]; then echo "built files: from run $run${compositor:+, our compositor too}"; else echo "built files: none, no kit run has built these sources"; fi
 

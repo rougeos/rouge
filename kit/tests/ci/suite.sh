@@ -2,7 +2,7 @@
 # One CI job's work, as stages (tests/ci/stage.sh), in the container that tests/ci/box.sh started.
 # Every stage runs even when an earlier one failed, except where a later one cannot (no
 # packages installed, nothing built); the exit status is non-zero when any stage failed.
-#   kit/tests/ci/suite.sh build|unit|behaviour|behaviour-SHARD|pictures|conformance|conformance-frames|autocorrect|debug-check
+#   kit/tests/ci/suite.sh build|unit|behaviour|behaviour-SHARD|pictures|conformance|conformance-frames|autocorrect|debug-check|apps-screens
 # behaviour runs every behaviour suite; behaviour-SHARD only the parts that declare that shard
 # (tests/ci/shards.py parts SHARD), in one session for the components' parts.
 # The commands are the ones the full check runs on the build machine (kit/docs/ci.md).
@@ -144,6 +144,13 @@ pictures)
   # Labels centered by their cap height (a headless canvas of its own); checks.mjs leaves that to it.
   stage cap-centring "node packages/components/test/cap-centring.mjs" || failed=1
   ;;
+# What draws our apps (tests/ci/apps-readers), for the short path of a change to them (T2287): the
+# Files app's behaviour part, and a copy of the repository installed clean with every canvas entry drawn.
+apps-screens)
+  setup
+  stage components "bash packages/components/test/behaviour.sh --only files-home" || failed=1
+  stage conformance "KIT_SCROLL_TRACE=/src/kit/target/release/examples/scroll_trace bash tests/conformance/run.sh --only clean-install" || failed=1
+  ;;
 autocorrect)
   # The rule's floors with a real dictionary (crates/autocorrect/tests/floors.sh); needs no npm.
   stage autocorrect-floors "bash crates/autocorrect/tests/floors.sh" || failed=1
@@ -169,7 +176,7 @@ conformance|conformance-frames)
   setup
   stage conformance "KIT_SCROLL_TRACE=/src/kit/target/release/examples/scroll_trace bash tests/conformance/run.sh --job $1" || failed=1
   ;;
-*) echo "usage: $0 build|unit|behaviour|behaviour-SHARD|pictures|conformance|conformance-frames|autocorrect|debug-check" >&2; exit 2 ;;
+*) echo "usage: $0 build|unit|behaviour|behaviour-SHARD|pictures|conformance|conformance-frames|autocorrect|debug-check|apps-screens" >&2; exit 2 ;;
 esac
 }
 suite "${1:-}"
