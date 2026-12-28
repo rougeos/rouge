@@ -324,6 +324,7 @@ impl Desk {
             } else if let Some(id) = id("close") {
                 menu.ask(Ask::Close(id));
             } else if let Some(n) = line["all"].as_u64() {
+                // (A number since T741's launcher: one that says `true` is not heard, so both land together.)
                 menu.ask(Ask::All(n));
             }
         }
