@@ -149,6 +149,24 @@ def zones_at_top(log):
     return at_top
 
 
+def strip_in(pixel, height):
+    """The development strip's colour and the row of its top line, from a picture's `pixel(x, y)`: up from the bottom at
+    x 5 (inside its padding, under no window: it is above them) to the first light rows, then while the colour stays.
+    Dark rows under it are passed over: the desktop's rounded corner is black there (T431), and the dock, which may lie
+    under the strip (T780), leaves the wallpaper beside it, which is under 130. No light row in the lower half: `height`."""
+    y = height - 2
+    while y > height // 2 and sum(pixel(5, y)) / 3 < 150:
+        y -= 1
+    if y <= height // 2:
+        return pixel(5, height - 2), height
+    # Past the soft edge of the corner's curve, inside the strip's 33 rows.
+    top = y - 4
+    colour = pixel(5, top)
+    while top > height // 2 and all(abs(a - b) <= 6 for a, b in zip(pixel(5, top - 1), colour)):
+        top -= 1
+    return colour, top - 1
+
+
 # What the compositor's control socket says about the windows, read as the
 # session's user (desktop/compositor/README.md, "control"): one JSON line.
 # `windows.py` prints the control socket's windows as a JSON list, [] when
@@ -1932,15 +1950,17 @@ def t_play():
         # windows are then read
         # until they stay where they are for 2 s. Bounded, not timed: a slow
         # machine waits longer, a fast one not at all.
+        has_dock = v.run("grep -q '^zones = .*[.]dock' /usr/share/rouge/shell.d/shell.shell", timeout=30)[0] == 0
         zone, end = "", time.time() + 60
         while time.time() < end:
             _, zl = v.run(f"journalctl -b _UID={uid} --no-pager -o cat | grep -a 'the usable area is now' "
                           "| cut -c1-200 | head -20", timeout=30)
-            # Both zones: the menu bar's at the top (T430) and the strip's at
-            # the bottom; either alone is a line of its own.
+            # All zones: the menu bar's at the top (T430) and at the bottom
+            # the strip's (33) and, where the desktop has it, the dock's
+            # (T780, 88); each alone is a line of its own.
             zone = next((line for line in zl.splitlines()
                          if (zm_ := re.search(r"the usable area is now (\d+),(\d+) (\d+)x(\d+)", line))
-                         and int(zm_.group(2)) > 0 and int(zm_.group(2)) + int(zm_.group(4)) < 800), "")
+                         and int(zm_.group(2)) > 0 and int(zm_.group(2)) + int(zm_.group(4)) < (700 if has_dock else 800)), "")
             if zone:
                 break
             note_places(windows())
@@ -1972,16 +1992,15 @@ def t_play():
         pw, ph, ppx = screendump(qsock, "G7-play")
 
         # A window taller than the screen is fitted above the strip. The
-        # strip's top is read from the picture: up from the bottom row at
-        # x 5 (inside its padding, under no window: it is above them) while
-        # the colour is the strip's, then its top line.
+        # strip's top is read from the picture (strip_in).
         def px(x, y):
             i = (y * pw + x) * 3
             return tuple(ppx[i:i + 3])
-        strip_bg, top = px(5, ph - 2), ph - 2
-        while top > ph // 2 and all(abs(a - b) <= 6 for a, b in zip(px(5, top - 1), strip_bg)):
-            top -= 1
-        strip_top = top - 1
+        strip_bg, strip_top = strip_in(px, ph)
+        # Where the windows' area ends: the strip's top line, or the dock's
+        # room where that lies above the strip. The two take the bottom in
+        # the order they came.
+        area_end = min(strip_top, int(zm_.group(2)) + int(zm_.group(4)) if zone else strip_top)
         # The menu bar's bottom (T430): down from the top row at a quarter of
         # the screen's width while the colour is the bar's black, to its first
         # row that is not. Not the middle: under the bar, in the middle 368
@@ -2416,14 +2435,14 @@ def t_play():
                     # outside sat on its boundary.
                     sx, sy = {"left": (fx - 2, fy + t), "right": (fx + fw_ + 1, fy + t),
                               "bottom": (fx + t, fy + fh_ + 1), "top": (fx + t, fy - 2)}[side]
-                    if 16 <= sx < pw - 16 and bar_bottom + 16 <= sy < strip_top - 16 and clear(sx, sy, 12, me):
+                    if 16 <= sx < pw - 16 and bar_bottom + 16 <= sy < area_end - 16 and clear(sx, sy, 12, me):
                         spots.append((min(t, n - t), w.get("app_id"), side, sx, sy))
         spots.sort(reverse=True)
-        empty = next(((x, y) for y in range(60, max(61, strip_top - 60), 40) for x in range(60, pw - 60, 40)
+        empty = next(((x, y) for y in range(60, max(61, area_end - 60), 40) for x in range(60, pw - 60, 40)
                       if clear(x, y, 40)), None)
 
         def away_from(x0, y0):
-            return next(((x, y) for y in range(strip_top - 60, 40, -40) for x in range(pw - 60, 40, -40)
+            return next(((x, y) for y in range(area_end - 60, 40, -40) for x in range(pw - 60, 40, -40)
                          if clear(x, y, 40) and abs(x - x0) + abs(y - y0) > 200), None)
 
         def cursor_box(name, x, y):
@@ -2478,7 +2497,7 @@ def t_play():
             df = demo["frame"]
             ex, my = df["x"] + df["width"] - 1, df["y"] + df["height"] // 2
             for name, bx in (("inside", ex - 2), ("outside", ex + 5)):
-                if 16 <= bx < pw - 16 and 16 <= my < strip_top - 16 and clear(ex, my, 12, (df["x"], df["y"], df["width"], df["height"])):
+                if 16 <= bx < pw - 16 and 16 <= my < area_end - 16 and clear(ex, my, 12, (df["x"], df["y"], df["width"], df["height"])):
                     box = cursor_box(f"band-{name}", bx, my)
                     band[name] = ((bx, my), box, shape(box))
                 else:
@@ -2614,14 +2633,14 @@ def t_play():
         # prove what is scanned out), and QEMU's screendump of the scanout,
         # which is what a person sees. Compared in the still areas: 16 by 16
         # cells 40 points clear of every window (their shadows), and the
-        # strip's row. Not covered: sleep (s2idle). This is not a sleep check.
+        # strip's row to the bottom. Not covered: sleep (s2idle). This is not a sleep check.
         t_ret = time.time()
         rbox = []
         for w in windows():
             r = w.get("frame") or w
             if all(isinstance(r.get(k), int) for k in ("x", "y", "width", "height")):
                 rbox.append((r["x"] - 40, r["y"] - 40, r["width"] + 80, r["height"] + 80))
-        still = [[x, y, 16, 16] for y in range((bar_bottom + 15) // 16 * 16, strip_top - 16, 16) for x in range(0, ow - 15, 16)
+        still = [[x, y, 16, 16] for y in range((bar_bottom + 15) // 16 * 16, area_end - 16, 16) for x in range(0, ow - 15, 16)
                  if not any(bx < x + 16 and x < bx + bw_ and by < y + 16 and y < by + bh_ for bx, by, bw_, bh_ in rbox)]
         still.append([0, strip_top + 3, ow, oh - strip_top - 5])
         rt_dir = f"/run/user/{uid}"

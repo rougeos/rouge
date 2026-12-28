@@ -455,6 +455,33 @@ class ZonesAtTop(unittest.TestCase):
                                     ("shell", "Exclusive(28)", "0,28 1280x739")), {"shell": True, "dev-strip": False})
 
 
+class StripIn(unittest.TestCase):
+    """Where the development strip lies in a picture (G7): 33 rows, its top one a line."""
+
+    STRIP, LINE, WALLPAPER, BLACK = (246, 246, 247), (214, 214, 216), (99, 90, 87), (0, 0, 0)
+
+    def strip(self, first, *below):
+        """The strip's top line at row `first`; `below`: the colours of the last rows, from the bottom up."""
+        def pixel(x, y):
+            if 800 - y <= len(below):
+                return below[799 - y]
+            return self.LINE if y == first else self.STRIP if first < y < first + 33 else self.WALLPAPER
+        return integ.strip_in(pixel, 800)
+
+    def test_along_the_bottom(self):
+        self.assertEqual(self.strip(767), (self.STRIP, 767))
+
+    def test_under_a_round_corner(self):
+        # Black, then the curve's soft edge.
+        self.assertEqual(self.strip(767, *[self.BLACK] * 6, (120, 120, 120), (190, 190, 190)), (self.STRIP, 767))
+
+    def test_above_the_dock(self):
+        self.assertEqual(self.strip(679, *[self.BLACK] * 6), (self.STRIP, 679))
+
+    def test_no_strip(self):
+        self.assertEqual(self.strip(900), (self.WALLPAPER, 800))
+
+
 class NoTpmWaits(unittest.TestCase):
     """D3's limit on the waits (integrity.py, no_tpm_waits_ok)."""
 
