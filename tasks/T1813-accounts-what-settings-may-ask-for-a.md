@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-28T11:28Z
+updated: 2026-12-28T11:46Z
 parent: T863
 ---
 
@@ -237,3 +237,12 @@ The switch for a person's app data (D534, T1607) goes its own way: an administra
 - 2026-12-28T11:28Z Unit tests of stage 4 on the build machine: 441 of 442 passed. The last one, the search over a first start, was not through when the slot's five minutes were over; the run on GitHub does it.
   - The search over every cut of a new recovery key: 50 states, no violation.
   - Pushed after that: two repairs of image tests only (AC3 asked for a call that is built now; AC15's full disk). The run starts again with them.
+- 2026-12-28T11:34Z Stage 4 (adding a person, a new recovery key): both outside readings are judged. The design stands; thirteen repairs are with its author.
+  - A new password has to be a different one.
+  - An account made by an earlier version says that it is not known whether an administrator has its password or key.
+  - What was shown and then refused at the last step has to be begun again, and the page says so.
+- 2026-12-28T11:34Z Both outside readings of stage 4 are in, and the design stands. Thirteen points to repair, in one go; they are in work now.
+- 2026-12-28T11:46Z Stage 4: the thirteen points of the readings are repaired in the code, the interface file, the image tests and spec 26. Compiling and the unit tests are next, then one commit.
+  - One of them (making the record durable before the intent of a creation goes) was in the code already: Area::remove_intent does it for every intent.
+  - Of the 24 deliberate faults the unit tests caught 22. The two others (a password's slow derivation for the recovery key, and the reason that is given for a creation undone meanwhile) have a test now.
+  - The root tests on GitHub passed for 4aec6efbb. The image run of the second commit is under way.

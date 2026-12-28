@@ -5,7 +5,7 @@ status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-28
-updated: 2026-12-28T11:30Z
+updated: 2026-12-28T11:59Z
 parent: T2034
 ---
 
@@ -135,3 +135,11 @@ First a design with a trial, at most one page: when a drive at rest can honestly
   - Nothing rests for anybody yet. That waits for Kit's hold on files that were given to an app
 - 2026-12-28T11:30Z Two people at one disk, decided by the coordinator: on ext4 and Btrfs the rights on the disk decide for both people. Either may eject the disk as long as nothing of the other's holds it, and the other can read who did
   - Files and Kit have the design. Nothing of it is built before both have agreed
+- 2026-12-28T11:42Z Both outside readings of the disks that close by themselves are judged. The design stands; one round of repairs.
+  - An eject that comes in the middle of such a closing does the last check alone, so that a disk is never called safe and failed at once.
+  - A loss that nobody was there to hear of is kept until somebody was told.
+- 2026-12-28T11:59Z Both outside readings of the rest are in, and their findings are repaired on base/disks-refused, not pushed yet:
+  - An eject, a sign-out or a shut-down that comes in the middle of a rest does the last of it by itself, so the disk is never called failed and safe at once
+  - A loss at a rest counts as told only once somebody who is signed in can read it
+  - Everything that keeps a volume from its rest is looked at once more right before it is closed
+  - 94 unit tests pass. Next: each repair taken out by itself, to see its test fail, then the image test

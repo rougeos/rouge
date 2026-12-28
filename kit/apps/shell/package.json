@@ -18,6 +18,7 @@
     "launcherSurface": "launcher",
     "areaSurface": "column",
     "menuSurface": "menu-bar",
+    "switcherSurface": "switcher",
     "languages": ["en", "de", "es", "fr", "it", "ko", "pt-BR", "zh-Hans"]
   },
   "scripts": {
@@ -33,6 +34,7 @@
     "@rouge-kit/shell-launcher": "*",
     "@rouge-kit/shell-menubar": "*",
     "@rouge-kit/shell-notices": "*",
+    "@rouge-kit/shell-switcher": "*",
     "@rouge-kit/style": "*",
     "@rouge-kit/system": "*"
   },

@@ -1,8 +1,9 @@
 # A key that switches between apps and windows (T2208)
 
 **State: decided** ([D264](../../../decisions/D264-a-row-of-icons-switches-between-apps.md)). The keys
-work (the compositor, `desktop/compositor/src/switcher.rs`). The row is not built yet: it was drawn in
-a design round (branch `kit/t2208-switcher`, `apps/prototypes/switcher`).
+work (the compositor, `desktop/compositor/src/switcher.rs`). The row is drawn by the desktop's program
+(`kit/apps/shell-switcher`; [shell surfaces](../shell-surfaces.md), "The row of apps"); it was first drawn
+in a design round (branch `kit/t2208-switcher`, `apps/prototypes/switcher`).
 
 ## What the others do
 

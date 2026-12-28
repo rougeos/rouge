@@ -237,6 +237,11 @@ export interface BaseProps {
    *  in an app's own window; of one inside another, the inner counts. With none, the content is
    *  the whole window. */
   isWindowContent?: boolean;
+  /** This element is what a window takes its height from, when its `<Window size>` says
+   *  `height: "content"`: it is laid out at its own height. The components' `WindowFit` says it. */
+  isWindowFit?: boolean;
+  /** The room that one is given, around it: what the window draws outside it is added to its height. */
+  isWindowFitRoom?: boolean;
   /** A press on it destroys something: the press that brings its window forward does nothing on
    *  it or inside it. The library's buttons and `Pressable` take `isDestructive` and set this. */
   isDestructive?: boolean;
@@ -289,6 +294,9 @@ export interface OverlaySpec {
   margin?: number;
   /** At most as long as the room on its side; a long list inside scrolls. */
   fit?: boolean;
+  /** The key (`testID`) of an element it stays inside, by `margin`, instead of the window: with
+   *  `fit`, no longer than that either. It follows that element in the same frame. */
+  within?: string;
   /** Focus moves inside and stays; what is below is inert; outside presses and Escape dismiss. */
   modal?: boolean;
   /** With `modal`: whether a press outside dismisses (default true). */
