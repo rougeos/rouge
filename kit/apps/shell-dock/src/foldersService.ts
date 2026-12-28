@@ -125,6 +125,7 @@ export function serveFolders({ socket, home, onKeep, onEnded }: FoldersServiceOp
     }
   });
   thread.on("error", (error: NodeJS.ErrnoException) => ended(error.code ?? error.name));
+  thread.on("exit", code => ended(`its thread was over (${code})`));
 
   return {
     tell: folders => order({ kind: "list", folders: folders.map(folder => ("word" in folder ? { word: folder.word } : { path: Buffer.from(folder.path).toString("base64") })) }),

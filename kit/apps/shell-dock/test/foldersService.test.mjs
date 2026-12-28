@@ -9,6 +9,7 @@ import { monitorEventLoopDelay } from "node:perf_hooks";
 import test from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { BOUNDS, serveFolders } from "../src/foldersService.ts";
+import { threadsMade } from "./threadsMade.mjs";
 import { dockFolders, isInDock, keepInDock } from "../../../packages/system/src/dockFolders.ts";
 
 const until = async (is, what) => {
@@ -263,6 +264,15 @@ test("where no socket can be made it says why", async t => {
   await sleep(50);
   assert.equal(said.length, 1);
   assert.match(said[0], /^E[A-Z]+$/);
+});
+
+test("a thread that ends by itself is told, once", async t => {
+  const made = threadsMade(t);
+  const { ended } = await served(t);
+  await made[0].terminate();
+  await until(() => ended.length > 0, "why");
+  await sleep(50);
+  assert.equal(ended.length, 1);
 });
 
 test("a flood does not hold the thread that draws", async t => {

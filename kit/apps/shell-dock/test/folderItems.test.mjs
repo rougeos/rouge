@@ -6,6 +6,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { followFolder, MOST_ITEMS } from "../src/folderItems.ts";
+import { threadsMade } from "./threadsMade.mjs";
 
 const inHome = "Work/2026/Photos";
 
@@ -129,6 +130,29 @@ test("a folder that is moved away, by itself or with one over it, is missing unt
   await until(holds("three"));
 });
 
+test("one that takes its place before it was first read is followed itself", async t => {
+  const { path, until } = await followed(t, () => {}, { below: inHome });
+  // At once: the watches are on the first one, and it was not read yet.
+  renameSync(path, `${path}-old`);
+  mkdirSync(path);
+  await until(holds());
+  await sleep(1500);
+  writeFileSync(join(path, "one"), "");
+  await until(holds("one"));
+});
+
+test("a reader that ends by itself holds nothing up", async t => {
+  const made = threadsMade(t);
+  // The one of the tests before is over after a while.
+  await sleep(5500);
+  const { path, until } = await followed(t);
+  assert.equal(made.length, 1);
+  await made[0].terminate();
+  await until(({ kind }) => kind === "unreadable");
+  writeFileSync(join(path, "one"), "");
+  await until(holds("one"));
+});
+
 test("a link in its place, or over it, is no folder", async t => {
   const { root, path, until } = await followed(t, () => {}, { below: inHome });
   await until(holds());
@@ -145,11 +169,16 @@ test("a link in its place, or over it, is no folder", async t => {
 test("a folder that may not be read says so", { skip: process.getuid() === 0 && "root reads everything" }, async t => {
   const { path, until } = await followed(t);
   await until(holds());
-  chmodSync(path, 0);
-  try {
-    await until(({ kind }) => kind === "unreadable");
-  } finally {
-    chmodSync(path, 0o700);
+  writeFileSync(join(path, "one"), "");
+  // Nothing at all, and the names without what they are.
+  for (const mode of [0, 0o400]) {
+    chmodSync(path, mode);
+    try {
+      await until(({ kind }) => kind === "unreadable");
+    } finally {
+      chmodSync(path, 0o700);
+    }
+    await until(holds("one"));
   }
 });
 

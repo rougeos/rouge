@@ -82,12 +82,14 @@ function ask(folders: readonly Buffer[]): Promise<Answer | undefined> {
     const started = new Worker(`(${serve})(require("node:worker_threads").parentPort, ${MOST_ITEMS})`, { eval: true, execArgv: [] });
     started.unref();
     started.on("message", (answer: Answer) => settle(answer.turn, answer));
-    started.on("error", () => {
+    const over = () => {
       if (thread === started) {
         thread = undefined;
         [...asked.keys()].forEach(turn => settle(turn, undefined));
       }
-    });
+    };
+    started.on("error", over);
+    started.on("exit", over);
     thread = started;
   }
   const turn = ++lastTurn;
@@ -148,7 +150,10 @@ function serve(port: MessagePort, most: number): void {
         const facts = lstatSync(whole);
         const bornMs = facts.birthtimeMs > 0 ? facts.birthtimeMs : facts.mtimeMs;
         found.push({ name, path: whole, ino: facts.ino, isFolder: facts.isDirectory(), isLink: facts.isSymbolicLink(), bornMs, changedMs: facts.ctimeMs });
-      } catch {
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "EACCES") {
+          return { reading: { kind: "unreadable" }, way }; // Its names alone may be read.
+        }
         // Gone since the names were read.
       }
     }
@@ -185,6 +190,11 @@ export function followFolder(path: string | Uint8Array, onReading: (reading: Fol
   let watchers: FSWatcher[] = [];
   /** The folders that are watched, as they were last seen: others can take their place. */
   let watched: string | undefined;
+  /** One of them may be another by now, or its watch is over. */
+  const anew = () => {
+    watched = "";
+    changed();
+  };
   let isOver = false, isReading = false, hasChanged = false, lastAt = -Infinity;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -203,11 +213,13 @@ export function followFolder(path: string | Uint8Array, onReading: (reading: Fol
       for (const [i, folder] of folders.entries()) {
         const next = folders[i + 1], name = next?.subarray(folder.length + 1);
         const watcher = watch(folder, { persistent: false, encoding: "buffer" }, (_, changedName) => {
-          if (!name || !changedName || name.equals(changedName)) {
+          if (!name) {
             changed();
+          } else if (!changedName || name.equals(changedName)) {
+            anew();
           }
         });
-        watcher.on("error", changed);
+        watcher.on("error", anew);
         watchers.push(watcher);
       }
     } catch {

@@ -73,7 +73,8 @@ export const useDockFolders = controller(function useDockFolders(): DockFoldersC
   }, [kept, places]);
   const followed = useFollowed([...byPlace.keys()]);
 
-  useFoldersService({ folders: isKnown ? kept : undefined, onKeep: (path, isKept) => onFolderKeep(places, path, isKept) });
+  // Not after PATIENCE_MS: a standard folder that is let go by its path has to be known by it.
+  useFoldersService({ folders: standard.kind !== "unknown" ? kept : undefined, onKeep: (path, isKept) => onFolderKeep(places, path, isKept) });
 
   const here = [...byPlace].map(([at, folder]) => ({ folder, its: followed.get(at) }));
   const isRead = isKnown && kept && here.every(({ its }) => its && its.contents.now().kind !== "pending");

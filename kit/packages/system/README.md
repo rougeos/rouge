@@ -538,8 +538,9 @@ const result = await keepInDock(path, !isKept);
   list: draw no line then. The check mark comes from it, not from the press.
 - `isInDock` is right for two standard folders at one path, and for a folder that was kept before it became
   Downloads. Letting it go takes away both.
-- `keepInDock` ends as `kept`, `letGo`, `full` (the dock holds 32), `notAllowed` (Home itself, outside it, or
-  on something mounted in it), `notThere`, `noDock`, or `unknown`: it did not say, and the list has what is so.
+- `keepInDock` ends as `kept`, `letGo`, `full` (the dock holds 32), `notAllowed` (Home itself, outside it, on
+  something mounted in it, or a path of more than 2,900 bytes), `notThere`, `noDock`, or `unknown`: it did not
+  say, and the list has what is so. The list may come a moment after the answer.
 - A folder that is moved or renamed stays kept, and is out of the dock until there is one at its path again.
 - The desktop's own program serves it, over a socket of its own in the person's runtime folder
   (`com.rougeos.Dock`, `kit/apps/shell-dock/src/foldersService.ts`, which has its bounds). An app in a

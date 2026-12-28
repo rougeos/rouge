@@ -38,9 +38,9 @@ test("not read yet, missing and unreadable are told apart", t => {
 test("each item has its name, its kind and its picture", async t => {
   const { contents, items, pictures, asked } = byHand(t);
   contents.setSide(112);
-  items(["a.jpg"], ["b.pdf"], ["Album", 0, { isFolder: true }], ["line\nbreak.txt"]);
+  items(["a.jpg"], ["b.pdf"], ["Album", 0, { isFolder: true }], ["line\nbreak\u2028again.txt"]);
   await settled();
-  assert.deepEqual(contents.now().items.map(({ label, kind }) => [label, kind]), [["a.jpg", "image"], ["b.pdf", "pdf"], ["Album", "folder"], ["line break.txt", "text"]]);
+  assert.deepEqual(contents.now().items.map(({ label, kind }) => [label, kind]), [["a.jpg", "image"], ["b.pdf", "pdf"], ["Album", "folder"], ["line break again.txt", "text"]]);
   assert.deepEqual(pictures(), ["a.jpg 112", undefined, undefined, undefined]);
   assert.deepEqual(asked, ["a.jpg"]);
 });
