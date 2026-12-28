@@ -126,6 +126,12 @@ test("the piece that shows the dock names it as the compositor knows it, and no 
   assert.doesNotMatch(shellPiece({ ...decl, dockSurface: undefined }, { name: "shell", installed: "/opt/shell" }), /^dock/m);
 });
 
+test("the piece that shows notifications names their surface as the compositor knows it (T2431)", () => {
+  const decl = { id: "com.rougeos.Shell", hasWindow: false, name: "Desktop", readsShellFeed: true, bannerSurface: "banners" };
+  assert.match(shellPiece(decl, { name: "shell", installed: "/opt/shell" }), /^feed = yes\nbanners = com\.rougeos\.Shell\.banners$/m);
+  assert.doesNotMatch(shellPiece({ ...decl, bannerSurface: undefined }, { name: "shell", installed: "/opt/shell" }), /^banners/m);
+});
+
 test("an app with a window gets no piece", () => {
   assert.throws(() => shellPiece({ hasWindow: true }, { name: "tasks", installed: "/opt/tasks" }), /has a window/);
   assert.throws(() => shellPiece({}, { name: "tasks", installed: "/opt/tasks" }), /has a window/);

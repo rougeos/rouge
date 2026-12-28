@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { useSyncExternalStore } from "react";
 import { controller, log } from "@rouge-kit/react";
 import type { InputBegan } from "@rouge-kit/react/platform";
-import { sayOfQuestion, watchQuestionFeed } from "@rouge-kit/shell-feed";
+import { sayOfQuestion, watchQuestionFeed, watchWaitingKey } from "@rouge-kit/shell-feed";
 import { permissionQuestions } from "@rouge-kit/system";
 import { isAsking, questionFlow, type QuestionFlow, type QuestionView } from "./questionFlow.ts";
 
@@ -41,6 +41,7 @@ function theFlow(): QuestionFlow {
     ? questionFlow({
         service: permissionQuestions,
         watchFeed: watchQuestionFeed,
+        watchKey: watchWaitingKey,
         say: sayOfQuestion,
         after: (ms, then) => {
           const timer = setTimeout(then, ms);

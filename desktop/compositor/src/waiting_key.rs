@@ -10,8 +10,9 @@
 //!   `"nothing"`. It puts the focus on the first control there, or opens the column.
 //! - **The key is kept**: no client is sent it, and it is no press of the person's on a question. What
 //!   counts there as an answer is as without it (questions.rs).
-//! - **Again**: the keyboard goes back to the window that had it; from a banner to a question first,
-//!   if one stands. Escape gives it back from the banners. On a question Escape is the question's.
+//! - **Again**: the keyboard goes back to the window that had it; from a banner or the column (edge.rs)
+//!   to what waits first, if something does. The column goes away as the keyboard leaves it. Escape
+//!   gives it back from the banners. On a question Escape is the question's.
 //! - **A question of the last half second** does not take the key from a banner: the banner is what
 //!   the person saw.
 //! - **Not now**: when the menu's key does nothing either (menu_key.rs), or with no piece that has
@@ -70,6 +71,7 @@ impl Comp {
             return None;
         }
         let has = self.seat.get_keyboard().unwrap().current_focus();
+        let is_column_open = self.exclusive_layer().is_some();
         let is_seen = |surface: &WlSurface| !self.mode_front_fullscreen(self.surface_screen(surface));
         let banners = self.banners().filter(is_seen);
         let question = self.question_in_sight().filter(|(surface, is_settled)| is_seen(surface) && (*is_settled || banners.is_none()));
@@ -78,12 +80,20 @@ impl Comp {
             (Some((surface, _)), _) => Some(Goes::To("question", surface)),
             (None, Some(surface)) if has.as_ref() == Some(&surface) => Some(Goes::Back),
             (None, Some(surface)) => Some(Goes::To("banner", surface)),
+            (None, None) if is_column_open => Some(Goes::Back),
             (None, None) => self.screens.ids().any(|s| !self.mode_front_fullscreen(s)).then_some(Goes::Nowhere),
         }
     }
 
     /// The key was pressed, and is kept.
     pub fn waiting_key(&mut self, goes: Goes) {
+        if self.exclusive_layer().is_some() {
+            // The column: with it the keyboard goes back.
+            self.edge_back(crate::edge::Why::Keyboard);
+            if goes == Goes::Back {
+                return;
+            }
+        }
         let to = match goes {
             Goes::Back => return self.waiting_back(),
             Goes::To(to, surface) => {

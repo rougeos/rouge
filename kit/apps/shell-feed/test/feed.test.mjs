@@ -111,11 +111,12 @@ if (process.argv[2] === "area") {
   });
 } else if (process.argv[2] === "program") {
   globalThis.__kitShellFeed = 3;
-  const { askForLauncher, launcherOpening, watchCapsLock, watchFocus, watchLauncher, watchSystemKeys } = await import("../src/index.ts");
+  const { askForLauncher, launcherOpening, watchCapsLock, watchFocus, watchLauncher, watchSystemKeys, watchWaitingKey } = await import("../src/index.ts");
   const say = (...what) => process.stdout.write(`SAW ${JSON.stringify(what)}\n`);
   watchFocus((app) => say("focus", app ?? null));
   watchCapsLock((isOn) => say("capsLock", isOn ?? null));
   watchSystemKeys((key, isRepeat) => say("key", key, isRepeat));
+  watchWaitingKey((place) => say("waiting", place));
   let closings = 0;
   const { now, stop } = watchLauncher((event) => {
     say("launcher", event);
@@ -157,6 +158,9 @@ if (process.argv[2] === "area") {
       { focus: { app_id: "com.example.Notes", title: "Notes" }, capsLock: false, launcher: "closed", launcherOpenings: 0 },
       { key: "volumeUp", repeat: false },
       { launcher: "wanted" },
+      { waiting: "banner" },
+      { waiting: "banner" },
+      { waiting: "elsewhere" },
       { focus: { app_id: "com.example.Notes", title: "Notes" }, capsLock: false, launcher: "opened", launcherOpenings: 1 },
       { launcher: "sideways" },
       // The same state again, for something else that changed: nothing became of the panel.
@@ -181,6 +185,8 @@ if (process.argv[2] === "area") {
       ["launcher", "closed"],
       ["key", "volumeUp", false],
       ["launcher", "wanted"],
+      ["waiting", "banner"],
+      ["waiting", "banner"],
       ["launcher", "opened"],
       ["capsLock", true],
       ["key", "play", false],

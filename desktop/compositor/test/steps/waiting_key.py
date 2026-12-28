@@ -1,6 +1,7 @@
 """T2431: the key that goes to what waits, Control-Command-N (waiting_key.rs). It gives the keyboard to the
 system's question, else to the notifications' banners, and says on the piece's feed where it went; again, it
-gives the keyboard back, and so does Escape on a banner. No client is sent the key."""
+gives the keyboard back, and so does Escape on a banner; from the column it goes to what waits, and the column
+goes away. No client is sent the key."""
 import json
 import os
 import socket
@@ -22,7 +23,7 @@ def step(hc, renderer, target, work):
     listener.bind(path)
     listener.listen(4)
     with open(os.path.join(folder, "desk.shell"), "w") as f:
-        f.write(f"command = {probe} --connect {path}\nfeed = yes\nquestions = question\nbanners = banners\n")
+        f.write(f"command = {probe} --connect {path}\nfeed = yes\nquestions = question\nbanners = banners\narea = column\n")
     comp, ctl, cenv, log = hc.start(renderer, target, rt, "waiting-key", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}, ("--shell-folders", folder))
     probes = []
 
@@ -145,7 +146,23 @@ def step(hc, renderer, target, work):
         over("3")
         hc.wait_for(lambda: focused() == mine, 5)
 
+        # The column beside the desktop, which holds the keyboard for itself.
+        def column():
+            say(area="in", end=300)
+            hc.wait_for(lambda: focused() == [], 5)
+            return typed()
+
+        def edge():
+            return next((s["area"]["end"] for s in reversed(lines()) if "area" in s), None)
+
+        desk("layer column top 300 400 555555 anchor=tbr keyboard=exclusive")
+        inside, back = column(), pressed()
+        check(inside == "piece" and back == ([], "window") and edge() == 0, f"from the column, with nothing else there, the keyboard goes back and the column away: {inside} {back} {edge()}")
         banner()
+        inside, on = column(), pressed()
+        back = pressed()
+        check(inside == "piece" and on == (["banner"], "piece") and edge() == 0 and back == ([], "window"), f"from the column to a banner, the column goes away: {inside} {on} {edge()} {back}")
+
         shifted = pressed(lambda: chord(SHIFT))
         check(shifted == ([], "window"), f"with Shift held it is another key: {shifted}")
         desk("layer panel overlay 100 100 222222 keyboard=exclusive")

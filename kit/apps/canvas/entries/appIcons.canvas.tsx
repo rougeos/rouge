@@ -166,7 +166,7 @@ const Places: FC = () => (
       <Column className="gap-6">
         <Place>
           <Name>Banners</Name>
-          {BANNERS.map(view => <NoticeBanner key={view.id} notice={view} testID={`banner-${view.id}`} onOpen={nothing} onExpire={nothing} onClear={nothing} />)}
+          {BANNERS.map(view => <NoticeBanner key={view.id} notice={view} hasKeyboard={false} testID={`banner-${view.id}`} onOpen={nothing} onExpire={nothing} onClear={nothing} />)}
         </Place>
         <Place>
           <Name>Software</Name>

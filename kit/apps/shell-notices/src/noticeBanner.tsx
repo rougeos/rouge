@@ -1,7 +1,7 @@
 // A notice as a banner, held for its time. The time starts when the banner appears and again when
 // the pointer leaves it; while the pointer is over it, it waits (hover, named in
-// kit/design/notifications.md: a banner must not leave from under the pointer). A critical one stays
-// until answered.
+// kit/design/notifications.md: a banner must not leave from under the pointer), and while the banners
+// have the keyboard. A critical one stays until answered.
 import { useEffect, useState, type FC } from "react";
 import { NoticeCard } from "./noticeCard.tsx";
 import { NoticeTile } from "./noticeTile.tsx";
@@ -20,6 +20,8 @@ export const BANNER_MS = 6000;
 
 interface NoticeBannerProps {
   readonly notice: NoticeView;
+  /** The banners' surface has the keyboard. */
+  readonly hasKeyboard: boolean;
   readonly testID: string;
   readonly onOpen: (notice: NoticeView) => void;
   /** Its time is over, or the person closed it: it leaves the screen and stays in the column. */
@@ -33,15 +35,15 @@ interface NoticeBannerProps {
 //
 
 export const NoticeBanner: FC<NoticeBannerProps> = props => {
-  const { notice, testID, onOpen, onExpire, onClear } = props;
+  const { notice, hasKeyboard, testID, onOpen, onExpire, onClear } = props;
   const [isOver, setIsOver] = useState(false);
   useEffect(() => {
-    if (isOver || notice.isCritical) {
+    if (isOver || hasKeyboard || notice.isCritical) {
       return;
     }
     const timer = setTimeout(() => onExpire(notice.id), BANNER_MS);
     return () => clearTimeout(timer);
-  }, [isOver, notice.id, notice.isCritical]);
+  }, [isOver, hasKeyboard, notice.id, notice.isCritical]);
 
   return (
     <NoticeCard
@@ -57,6 +59,7 @@ export const NoticeBanner: FC<NoticeBannerProps> = props => {
       isAnnounced
       isCritical={notice.isCritical}
       isUnread={false}
+      isKeyboardAway={!hasKeyboard}
       testID={testID}
       onOpen={notice.isOpenable ? () => onOpen(notice) : undefined}
       onClose={() => onExpire(notice.id)}

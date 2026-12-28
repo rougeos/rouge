@@ -66,14 +66,14 @@ export const Questions: FC = () => {
     };
   }, [drawing]);
 
-  // Only what the compositor saw a person press is an answer (questionFlow.ts). No key leads to a question
-  // that nobody asked for, or to a notice, before it is clicked.
-  const refusal = { withKeyboard: t`Go to it with Tab, then press Space.`, without: t`Only a click answers this.` };
+  // Only what the compositor saw a person press is an answer (questionFlow.ts). A question that nobody
+  // asked for, and a notice, have the keyboard once the key has led to them.
+  const refusal = { withKeyboard: t`Go to it with Tab, then press Space.`, without: t`Control-Command-N goes to it.` };
 
   return view ? (
     <ShellSurface name="question" level="aboveAll" keyboard={view.isAsked ? "whileShown" : "onPress"} pointer="regions" testID="question-surface">
       {/* One that has the keyboard is read as it takes it. No word of the app's is in this. */}
-      {view.isSaid ? <Said key={`said-${view.question.number}`} role="status" aria-label={t`A question is waiting.`} /> : undefined}
+      {view.isSaid ? <Said key={`said-${view.question.number}`} role="status" aria-label={t`A question is waiting. Control-Command-N goes to it.`} /> : undefined}
       {view.question.kind === "alone" ? (
         <Corner role="none" assistiveRefusal={refusal}>
           <QuestionNotice key={view.question.number} view={view} onAnswer={() => answer(inputBegan())} onRefuse={() => refuse(inputBegan())} onClose={() => close(inputBegan())} />

@@ -81,6 +81,8 @@ interface NoticeCardProps {
   readonly isCritical: boolean;
   /** Not seen yet: a dot before the time, in the column. */
   readonly isUnread: boolean;
+  /** The keyboard is not on the card's surface, whatever has the focus in it. Default: not known. */
+  readonly isKeyboardAway?: boolean;
   /** The text area, for the focus to be moved to. */
   readonly focusRef?: RefObject<HostNode | null>;
   readonly testID: string;
@@ -337,7 +339,7 @@ const Bare = tiwi(Row)`
 
 export const NoticeCard: FC<NoticeCardProps> = props => {
   const {
-    appName, title, body, time, tile, actions, picture, footer, place, controls, motion, isAnnounced, isCritical, isUnread, focusRef, testID,
+    appName, title, body, time, tile, actions, picture, footer, place, controls, motion, isAnnounced, isCritical, isUnread, isKeyboardAway, focusRef, testID,
     onOpen, onClose, onAction, onPointerOver,
   } = props;
   const [isOver, setIsOver] = useState(false);
@@ -346,7 +348,7 @@ export const NoticeCard: FC<NoticeCardProps> = props => {
   const role = !isAnnounced ? "listitem" : isCritical ? "alert" : "status";
   const isOverlaid = controls !== "always";
   const hasFooter = footer !== undefined;
-  const isShown = controls !== "hover" || isOver || hasKeyboard || hasFooter;
+  const isShown = controls !== "hover" || isOver || (hasKeyboard && !isKeyboardAway) || hasFooter;
   const hasActions = isShown && isOverlaid && !hasFooter && actions.length > 0;
   const isCovered = isShown && isOverlaid;
   // The actions' width, for the body's last line to fade clear of them: guessed, then measured.

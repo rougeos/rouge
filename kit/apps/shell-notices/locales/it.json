@@ -4,7 +4,7 @@
     "DXyUul3I": {
       "source": "Notification banners",
       "where": [
-        "src/noticeBanners.tsx:37"
+        "src/bannerList.tsx:70"
       ],
       "state": "draft",
       "unsure": "Said by a screen reader only: the area where banners show.",
@@ -13,7 +13,7 @@
     "Thry0Gri": {
       "source": "{$appName}: {$title}",
       "where": [
-        "src/noticeCard.tsx:390"
+        "src/noticeCard.tsx:392"
       ],
       "state": "draft",
       "translation": "{$appName}: {$title}"
@@ -21,7 +21,7 @@
     "bUW6N8vR": {
       "source": "Open {$appName}: {$title}",
       "where": [
-        "src/noticeCard.tsx:409"
+        "src/noticeCard.tsx:411"
       ],
       "state": "draft",
       "translation": "Apri {$appName}: {$title}"
@@ -29,7 +29,7 @@
     "hzS5fUmf": {
       "source": "{$title}. {$body}",
       "where": [
-        "src/noticeCard.tsx:413"
+        "src/noticeCard.tsx:415"
       ],
       "state": "draft",
       "translation": "{$title}. {$body}"
@@ -37,8 +37,8 @@
     "OtVxO6BY": {
       "source": "Close {$title}",
       "where": [
-        "src/noticeCard.tsx:421",
-        "src/noticeCard.tsx:431"
+        "src/noticeCard.tsx:423",
+        "src/noticeCard.tsx:433"
       ],
       "state": "draft",
       "translation": "Chiudi {$title}"
@@ -46,8 +46,8 @@
     "0HkRiw7K": {
       "source": "Clear {$title}",
       "where": [
-        "src/noticeCard.tsx:421",
-        "src/noticeCard.tsx:431"
+        "src/noticeCard.tsx:423",
+        "src/noticeCard.tsx:433"
       ],
       "state": "draft",
       "translation": "Cancella {$title}"

@@ -177,6 +177,11 @@ class Desktop:
         self.key(SPACE)
         self.key(LOGO, "release")
 
+    def to_what_waits(self):
+        """Control-Command-N, the key that goes to a question or a notification that waits."""
+        for code, state in ((29, "press"), (LOGO, "press"), (49, None), (LOGO, "release"), (29, "release")):
+            self.key(code, state)
+
     def type(self, text):
         for letter in text:
             self.key(CODES[letter])

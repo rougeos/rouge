@@ -519,10 +519,9 @@ to the person what an app may do, at the app's first start (T1734): `apps/shell-
   changes nothing, and a sentence says which key does it (`assistiveRefusal` on the card's surroundings).
   The sentence is said at each such request, with no limit of its own: whoever is on the accessibility bus
   can have a screen reader speak in any case. While the surface has not the keyboard (a question that
-  nobody asked for, and the notice) no key leads to it yet (T2431), and another sentence says that a click
-  answers it.
-- A question that comes without the keyboard is said once, "A question is waiting.", and no word of the app's
-  is in it. One that takes the keyboard is read as it does, and not said when it loses it later. One that
+  nobody asked for, and the notice) another sentence names the key that leads to it (below).
+- A question that comes without the keyboard is said once, "A question is waiting. Control-Command-N goes to
+  it.", and no word of the app's is in it. One that takes the keyboard is read as it does, and not said when it loses it later. One that
   comes back after the lock screen came without the keyboard, and is said.
 - All that the card and the notice say is their accessible description, a sentence each, since a screen
   reader leaves out texts of one or two words. First that the last answer was not saved, if so, and what
@@ -532,6 +531,25 @@ to the person what an app may do, at the app's first start (T1734): `apps/shell-
 - In an image whose Flatpak ceiling has no `ask` line nothing is connected and there is no surface.
 - The compositor takes no touch input yet. When it does, a touch on the question's surface has to be told
   where a press is (`question_pressed`, desktop/compositor/src/questions.rs), or a yes by touch is refused.
+
+## The key to what waits
+
+A question and a notification's banner come by themselves and take no keyboard. Control-Command-N goes to
+them (T2431): to the question if one stands, else to the banners. The piece declares `bannerSurface`, the
+`name` of the surface that shows notifications as they come; its piece file then says
+`banners = <the app's id>.<name>`.
+
+- The compositor gives the surface the keyboard, whatever `keyboard` it asks for, and tells the piece where
+  the key went: `watchWaitingKey` of `@rouge-kit/shell-feed` hears `question`, `banner` or `nothing`. Put the
+  focus on the first control there; at `nothing` the desktop opens its column.
+- Pressed again, the key gives the keyboard back to the window that had it. From a banner or the column it
+  goes to what waits first, if something does, and the column goes away. Escape gives it back from a banner.
+- Banners stay while their surface has the keyboard, as under the pointer.
+- No app is sent the key. Over a full-screen window, and while a surface holds the keyboard for itself, it goes
+  where every key goes. On the locked screen it does nothing.
+- What the key does to a question is no answer to it: that is a press of its own, as before.
+
+The rules are in desktop/compositor/src/waiting_key.rs.
 
 ## The locked screen
 

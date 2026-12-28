@@ -1,6 +1,7 @@
 // The banners on screen (noticeBanners.tsx): which notices have one now, and what is done with them.
 import { useCallback, useEffect, useState } from "react";
 import { controller } from "@rouge-kit/react";
+import { watchWaitingKey } from "@rouge-kit/shell-feed";
 import type { NoticeView } from "./noticeView.ts";
 import { startNotices } from "./start.ts";
 import { useNoticeActions, type NoticeActions } from "./useNoticeActions.ts";
@@ -15,6 +16,8 @@ export interface BannersController extends NoticeActions {
   readonly banners: readonly NoticeView[];
   /** Whether their surface is there: while there is a banner, and while the last one leaves. */
   readonly isShown: boolean;
+  /** How often the key that goes to what waits has led to them (the compositor's waiting_key.rs). */
+  readonly reached: number;
   /** Its time is over, or it was closed: the notice stays in the column. */
   readonly expire: (id: number) => void;
 }
@@ -36,6 +39,12 @@ export const useBanners = controller(function useBanners(): BannersController {
   const views = useNoticeViews();
   const [ids, setIds] = useState<readonly number[]>([]);
   const [isKept, setIsKept] = useState(false);
+  const [reached, setReached] = useState(0);
+  useEffect(() => watchWaitingKey(place => {
+    if (place === "banner") {
+      setReached(times => times + 1);
+    }
+  }), []);
 
   useEffect(() => {
     let stop: (() => void) | undefined;
@@ -59,10 +68,13 @@ export const useBanners = controller(function useBanners(): BannersController {
       setIsKept(true);
       return;
     }
-    const timer = setTimeout(() => setIsKept(false), LEAVING_MS);
+    const timer = setTimeout(() => {
+      setIsKept(false);
+      setReached(0);
+    }, LEAVING_MS);
     return () => clearTimeout(timer);
   }, [hasBanner]);
 
   const expire = useCallback((id: number) => void started.then(notices => notices.expire(id)), [started]);
-  return { banners, isShown: hasBanner || isKept, expire, ...useNoticeActions() };
+  return { banners, isShown: hasBanner || isKept, reached, expire, ...useNoticeActions() };
 });

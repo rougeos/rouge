@@ -535,6 +535,22 @@ def checks_of_apps(n):
     check("notices.one-with-the-same-id-changes-in-its-place", bool(changed) and len(n.banners()) == 3 and n.kept().get(f"{MAIL} 1") == "Four new messages", {"banners": n.banners()})
     r.put(CHAT, "3")
     check("notices.one-taken-back-goes", bool(wait_for(lambda: len(n.banners()) == 2 and f"{CHAT} 3" not in n.kept(), 5)), {"banners": n.banners()})
+    # The key that goes to what waits (T2431): to the newest, and none leaves while they have the keyboard.
+    cards = [b["id"] for b in n.banners()]
+    at = lambda: next((c["id"] for c in n.nodes(r"banner-app-\d+-open") if "focused" in (c.get("states") or [])), None)
+    d.to_what_waits()
+    reached = wait_for(at, 3)
+    time.sleep(8)
+    check("notices.the-key-goes-to-the-newest-and-none-leaves", len(cards) == 2 and reached == f"{cards[0]}-open" and [b["id"] for b in n.banners()] == cards,
+          {"cards": cards, "reached": reached, "after 8 s": n.banners()})
+    d.key(DELETE)
+    on = wait_for(lambda: [b["id"] for b in n.banners()] == cards[1:] and at() == f"{cards[-1]}-open", 3)
+    controls = bool(n.nodes(r"banner-app-\d+-close"))
+    d.to_what_waits()
+    back = wait_for(lambda: d.focused() == had, 3)
+    bare = wait_for(lambda: not n.nodes(r"banner-app-\d+-close"), 3)
+    check("notices.closed-with-a-key-the-next-has-the-focus", bool(on), {"banners": n.banners(), "focused": at()})
+    check("notices.the-key-again-gives-the-keyboard-back", bool(back and bare) and controls and len(n.banners()) == 1, {"focused": d.focused(), "was": had, "controls": [controls, not bare], "banners": n.banners()})
     left = wait_for(lambda: not n.banners() and not n.has_surface(), 12, 0.2)
     check("notices.an-apps-banner-leaves-after-its-time", bool(left) and len(n.kept()) == 3, {"banners": n.banners(), "kept": n.kept()})
 
