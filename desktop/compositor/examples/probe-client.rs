@@ -220,6 +220,8 @@
 //!   layer-destroy NAME [menu]                    destroy it (menu: the open popup first, in one batch)
 //!   keys                                         "keys K enter E releases R": key presses, keyboard enters and key releases seen
 //!   mods                                         "mods M": the modifiers held, as the keyboard last told (1: Shift)
+//!   keylog                                       "keylog K+M K-M ...": each key press and release since the last
+//!                                                `keylog`, as evdev code and the modifiers told before it
 //!   typed                                        "keymaps N locked L typed TEXT name NAME": the keymaps it was
 //!                                                given and the last one's layout, the locked modifiers as last
 //!                                                told (2: Caps Lock), and what its key presses wrote by that
@@ -682,6 +684,7 @@ struct State {
     enter_held: Vec<u32>,
     /// The modifiers held, as last told.
     mods_held: u32,
+    keylog: Vec<String>,
     /// What it makes of its keys by the keymap it was given (`typed`).
     xkb: Option<xkb::State>,
     keymaps: u32,
@@ -4265,6 +4268,10 @@ fn main() {
                 cx.dispatch_for(Duration::from_millis(100));
                 format!("mods {}", cx.state.mods_held)
             }
+            ["keylog"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                format!("keylog {}", std::mem::take(&mut cx.state.keylog).join(" "))
+            }
             ["enter-keys"] => {
                 cx.dispatch_for(Duration::from_millis(100));
                 let held: Vec<String> = cx.state.enter_held.iter().map(u32::to_string).collect();
@@ -5012,6 +5019,8 @@ impl Dispatch<WlKeyboard, ()> for State {
                 st.locked = 0;
             }
             wl_keyboard::Event::Key { serial, state, key, .. } => {
+                let sign = if state == WEnum::Value(wl_keyboard::KeyState::Pressed) { '+' } else { '-' };
+                st.keylog.push(format!("{key}{sign}{}", st.mods_held));
                 if state == WEnum::Value(wl_keyboard::KeyState::Pressed) {
                     if let Some(x) = &st.xkb {
                         st.typed.extend(x.key_get_utf8((key + 8).into()).chars().filter(|c| !c.is_control() && *c != ' '));

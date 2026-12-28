@@ -2,7 +2,7 @@
 //! `{"shortcutKey": "command"}` or `"control"`, read by the same rules as the portal service reads
 //! it (desktop/portal/README.md). Not there or not said is Command; a file that cannot be taken
 //! changes nothing. The desktop's own keys are the same with either (lock.rs, launcher.rs,
-//! desktops.rs): what this decides is how other apps' keys are translated, which is not built.
+//! desktops.rs): what this decides is what other apps are told of Command (translate.rs, switcher.rs).
 
 use std::{
     ffi::OsString,
@@ -81,6 +81,7 @@ pub fn start(state: &mut Comp, folder: Option<OsString>, wait: Duration) -> io::
             {
                 state.shortcut_key = key;
                 tracing::info!("the key for shortcuts: {key:?}");
+                state.translate_sync();
             }
         })
         .map_err(|e| io::Error::other(e.to_string()))?;

@@ -234,6 +234,8 @@ pub struct Comp {
     pub away: crate::away::Away,
     pub layouts: crate::layout::Layouts,
     pub shortcut_key: crate::shortcut_key::ShortcutKey,
+    /// Which apps of other makers are told Control where Command is held (translate.rs).
+    pub translate: crate::translate::Translate,
     /// What the screen does when nobody uses the machine (unused.rs).
     pub unused: crate::unused::Unused,
     /// Screens that left while dark (held_screens.rs).
@@ -590,6 +592,7 @@ impl Comp {
             away: crate::away::Away::new(),
             layouts: Default::default(),
             shortcut_key: Default::default(),
+            translate: Default::default(),
             unused: crate::unused::Unused::new(),
             held_screens: Default::default(),
             manager: Default::default(),
@@ -1876,6 +1879,12 @@ impl Comp {
                     {
                         data.copy_again(c);
                     }
+                    // Before the key goes: what it is to be read with.
+                    if modifier == Some(false)
+                        && let Some(client) = focus.as_ref().and_then(|f| f.client())
+                    {
+                        data.translate_key(&client, code, crate::layout::letter_of(&keysym), *held);
+                    }
                     FilterResult::Forward
                 }
             }
@@ -1957,6 +1966,8 @@ impl Comp {
             // (Refused, it says so in the log.)
             let _ = self.lock_order("the key");
         }
+        // Last of all: the library has told of the modifiers by now.
+        self.translate_sync();
         kept
     }
 
@@ -4180,6 +4191,7 @@ impl SeatHandler for Comp {
         // give a popup grab.
         let id = client.as_ref().map(|c| c.id());
         self.recent_input.retain(|(_, c)| Some(c) == id.as_ref());
+        self.translate_focus(client.as_ref());
         self.copy_follows(client);
         if let Some(f) = focused {
             crate::behind::keep_more(&self.dh, f);

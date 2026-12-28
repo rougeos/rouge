@@ -97,6 +97,7 @@ mod switcher;
 mod test_hooks;
 mod toolkit;
 mod touchpad;
+mod translate;
 mod unused;
 mod udev;
 mod waiting;
@@ -636,6 +637,10 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     let wait = std::time::Duration::from_millis(test_hooks::parsed(Hook::ShortcutKeyMs).unwrap_or(0));
     if let Err(e) = shortcut_key::start(&mut state, test_hooks::var_os(Hook::ShortcutKeyFolder), wait) {
         tracing::warn!("the key for shortcuts is not followed: {e}");
+    }
+    // Which apps of other makers are told Control where Command is held (translate.rs).
+    if let Err(e) = translate::start(&mut state) {
+        tracing::warn!("no app of another maker is given Command: {e}");
     }
     // What the screen does when nobody uses it, by the person's choice (unused.rs).
     let second = test_hooks::parsed(Hook::ScreenSecondMs).filter(|_| state.test_input).map(std::time::Duration::from_millis);
