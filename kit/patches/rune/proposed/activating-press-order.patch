@@ -6,12 +6,12 @@ order that the window did not have the keyboard. A program too busy to read
 the press before the release was told of the keyboard first and took the
 press for an unknown one, so what waits on an activating press ran.
 ---
- .../rune-host/src/input/press_activation.rs   | 12 +++--
+ .../rune-host/src/input/press_activation.rs   | 12 +++-
  .../src/platform/wayland/serial/wire.rs       |  7 +++
  crates/rune-window/src/platform/wayland.rs    | 10 ++++
  .../src/unix/wayland/seat/pointer.rs          |  7 ++-
- .../src/unix/wayland/seat/serial.rs           | 53 ++++++++++++++++++-
- 5 files changed, 84 insertions(+), 5 deletions(-)
+ .../src/unix/wayland/seat/serial.rs           | 57 ++++++++++++++++++-
+ 5 files changed, 88 insertions(+), 5 deletions(-)
 
 diff --git a/crates/rune-host/src/input/press_activation.rs b/crates/rune-host/src/input/press_activation.rs
 index 77c2db385..7642a78cf 100644
@@ -100,7 +100,7 @@ index 243b33c54..8b438da70 100644
                  let window_id = state
                      .seats
 diff --git a/crates/rune-window/src/unix/wayland/seat/serial.rs b/crates/rune-window/src/unix/wayland/seat/serial.rs
-index 39be418b3..465797732 100644
+index 39be418b3..d024da3c9 100644
 --- a/crates/rune-window/src/unix/wayland/seat/serial.rs
 +++ b/crates/rune-window/src/unix/wayland/seat/serial.rs
 @@ -43,6 +43,18 @@ struct SeatSerials {
@@ -173,7 +173,18 @@ index 39be418b3..465797732 100644
              if info
                  .keyboard_press
                  .is_some_and(|k| k.surface == Some(surface_id) || k.surface.is_none())
-@@ -462,6 +509,10 @@ pub(crate) fn latest_press_serial(
+@@ -200,6 +247,10 @@ impl WaylandSerialTracker {
+             if info.pointer_press.is_some_and(|p| p.surface == Some(surface_id)) {
+                 info.pointer_press = None;
+             }
++            // The number is used again: an old press would mark a new window's first one.
++            if info.left_press.is_some_and(|p| p.surface == surface_id) {
++                info.left_press = None;
++            }
+             if info.touch_press.is_some_and(|t| t.surface == Some(surface_id)) {
+                 info.touch_press = None;
+             }
+@@ -462,6 +513,10 @@ pub(crate) fn latest_press_serial(
      with_serials(display_ptr, |t| t.latest_press(surface_protocol_id)).flatten()
  }
  
