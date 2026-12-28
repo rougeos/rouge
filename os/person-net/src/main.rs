@@ -3,13 +3,16 @@
 //!
 //!     rouge-person-net hold              the person's unit: makes and keeps it
 //!     rouge-person-net helper            the system unit: joins it to the computer's
+//!     rouge-person-net relay             the system unit that asks the home network
 //!     rouge-person-net podman CMD...     runs Podman's service inside it
 //!     rouge-person-net is-person         exit 0 for an account of a person's
 //!     enter BWRAP ARGS...                runs a sandbox inside it (Flatpak)
 
 mod hold;
 mod join;
+mod kinds;
 mod names;
+mod relay;
 mod sys;
 
 use std::ffi::OsString;
@@ -25,11 +28,12 @@ fn main() -> ExitCode {
         match command.to_str() {
             Some("hold") => hold::hold(),
             Some("helper") => join::helper(),
+            Some("relay") => relay::relay(),
             Some("podman") => join::podman(args),
             Some("is-person") => {
                 return if sys::is_person(sys::uid()) { ExitCode::SUCCESS } else { ExitCode::from(1) }
             }
-            _ => Err("usage: rouge-person-net hold|helper|podman CMD...|is-person".into()),
+            _ => Err("usage: rouge-person-net hold|helper|relay|podman CMD...|is-person".into()),
         }
     };
     match done {

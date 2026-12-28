@@ -3,12 +3,13 @@
 use std::ffi::CStr;
 use std::fs::File;
 use std::io::{self, Read, Write};
-use std::net::{SocketAddrV4, TcpStream};
+use std::net::{IpAddr, SocketAddr, SocketAddrV4, TcpStream, UdpSocket};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::os::unix::net::{UnixDatagram, UnixStream};
 use std::path::Path;
+use std::time::Instant;
 
 pub type Res<T> = Result<T, String>;
 
@@ -74,6 +75,11 @@ pub fn poll(files: &[(RawFd, libc::c_short)], ms: i32) -> Res<Vec<libc::c_short>
     }
 }
 
+/// For `poll`: the time until then, or for ever.
+pub fn ms_until(next: Option<Instant>) -> i32 {
+    next.map_or(-1, |t| t.saturating_duration_since(Instant::now()).as_millis() as i32 + 1)
+}
+
 /// A child that does one piece of work and ends. It is ended and reaped, if it
 /// has not, when this is dropped.
 pub struct Child {
@@ -125,14 +131,14 @@ pub fn open_to_look() {
 }
 
 /// A stream socket on its way to `address`. Nothing waits for it to arrive.
-fn connecting<A>(family: libc::c_int, address: &A) -> io::Result<OwnedFd> {
+fn connecting<A>(family: libc::c_int, address: &A, size: libc::socklen_t) -> io::Result<OwnedFd> {
     unsafe {
         let fd = libc::socket(family, libc::SOCK_STREAM | libc::SOCK_NONBLOCK | libc::SOCK_CLOEXEC, 0);
         if fd < 0 {
             return Err(io::Error::last_os_error());
         }
         let fd = OwnedFd::from_raw_fd(fd);
-        if libc::connect(fd.as_raw_fd(), (address as *const A).cast(), std::mem::size_of::<A>() as _) < 0 {
+        if libc::connect(fd.as_raw_fd(), (address as *const A).cast(), size) < 0 {
             let e = io::Error::last_os_error();
             if e.raw_os_error() != Some(libc::EINPROGRESS) {
                 return Err(e);
@@ -142,10 +148,30 @@ fn connecting<A>(family: libc::c_int, address: &A) -> io::Result<OwnedFd> {
     }
 }
 
+/// An address as the kernel takes it.
+fn address(a: SocketAddr) -> (libc::sockaddr_in6, libc::socklen_t) {
+    let mut six: libc::sockaddr_in6 = unsafe { std::mem::zeroed() };
+    match a {
+        SocketAddr::V4(a) => {
+            let four = (&mut six as *mut libc::sockaddr_in6).cast::<libc::sockaddr_in>();
+            let sin_addr = libc::in_addr { s_addr: u32::from(*a.ip()).to_be() };
+            // The shorter of the two, in the longer one's place.
+            unsafe { *four = libc::sockaddr_in { sin_family: libc::AF_INET as _, sin_port: a.port().to_be(), sin_addr, sin_zero: [0; 8] } };
+            (six, std::mem::size_of::<libc::sockaddr_in>() as _)
+        }
+        SocketAddr::V6(a) => {
+            six.sin6_family = libc::AF_INET6 as _;
+            six.sin6_port = a.port().to_be();
+            six.sin6_addr.s6_addr = a.ip().octets();
+            six.sin6_scope_id = a.scope_id();
+            (six, std::mem::size_of::<libc::sockaddr_in6>() as _)
+        }
+    }
+}
+
 pub fn connect_tcp(to: SocketAddrV4) -> io::Result<TcpStream> {
-    let sin_addr = libc::in_addr { s_addr: u32::from(*to.ip()).to_be() };
-    let a = libc::sockaddr_in { sin_family: libc::AF_INET as _, sin_port: to.port().to_be(), sin_addr, sin_zero: [0; 8] };
-    connecting(libc::AF_INET, &a).map(TcpStream::from)
+    let (a, size) = address(to.into());
+    connecting(libc::AF_INET, &a, size).map(TcpStream::from)
 }
 
 pub fn connect_unix(path: &Path) -> io::Result<UnixStream> {
@@ -158,7 +184,7 @@ pub fn connect_unix(path: &Path) -> io::Result<UnixStream> {
     for (to, from) in a.sun_path.iter_mut().zip(bytes) {
         *to = *from as _;
     }
-    connecting(libc::AF_UNIX, &a).map(UnixStream::from)
+    connecting(libc::AF_UNIX, &a, std::mem::size_of_val(&a) as _).map(UnixStream::from)
 }
 
 /// What an accept gave. A client that is gone again is no matter; where this
@@ -181,23 +207,39 @@ const MOST: usize = 8;
 /// Sends `data` with open files through a connected socket.
 pub fn send_files(to: RawFd, data: &[u8], files: &[RawFd]) -> Res<()> {
     assert!(files.len() <= MOST && !data.is_empty());
+    let beside = (!files.is_empty()).then_some((libc::SOL_SOCKET, libc::SCM_RIGHTS, files));
+    send(to, data, None, beside).map_err(|e| format!("sendmsg: {e}"))
+}
+
+/// One message, `to` an address where the socket has none, with a control
+/// message `beside` it: its level, its type, what it says.
+fn send<T: Copy>(by: RawFd, data: &[u8], to: Option<SocketAddr>, beside: Option<(libc::c_int, libc::c_int, &[T])>) -> io::Result<()> {
     let mut iov = libc::iovec { iov_base: data.as_ptr() as *mut _, iov_len: data.len() };
     let mut control = Control([0; 128]);
-    let size = std::mem::size_of_val(files) as u32;
+    let mut to = to.map(address);
     unsafe {
         let mut msg: libc::msghdr = std::mem::zeroed();
         msg.msg_iov = &mut iov;
         msg.msg_iovlen = 1;
-        if !files.is_empty() {
-            msg.msg_control = control.0.as_mut_ptr().cast();
-            msg.msg_controllen = libc::CMSG_SPACE(size) as _;
-            let c = libc::CMSG_FIRSTHDR(&msg);
-            (*c).cmsg_level = libc::SOL_SOCKET;
-            (*c).cmsg_type = libc::SCM_RIGHTS;
-            (*c).cmsg_len = libc::CMSG_LEN(size) as _;
-            std::ptr::copy_nonoverlapping(files.as_ptr(), libc::CMSG_DATA(c).cast::<RawFd>(), files.len());
+        if let Some((a, size)) = &mut to {
+            msg.msg_name = (a as *mut libc::sockaddr_in6).cast();
+            msg.msg_namelen = *size;
         }
-        ok("sendmsg", libc::sendmsg(to, &msg, libc::MSG_NOSIGNAL) as i64).map(drop)
+        if let Some((level, kind, what)) = beside {
+            let size = std::mem::size_of_val(what);
+            assert!(libc::CMSG_SPACE(size as _) as usize <= control.0.len());
+            msg.msg_control = control.0.as_mut_ptr().cast();
+            msg.msg_controllen = libc::CMSG_SPACE(size as _) as _;
+            let c = libc::CMSG_FIRSTHDR(&msg);
+            (*c).cmsg_level = level;
+            (*c).cmsg_type = kind;
+            (*c).cmsg_len = libc::CMSG_LEN(size as _) as _;
+            std::ptr::copy_nonoverlapping(what.as_ptr().cast::<u8>(), libc::CMSG_DATA(c), size);
+        }
+        match libc::sendmsg(by, &msg, libc::MSG_NOSIGNAL) {
+            0.. => Ok(()),
+            _ => Err(io::Error::last_os_error()),
+        }
     }
 }
 
@@ -312,7 +354,7 @@ fn link(name: &CStr) -> libc::ifreq {
 /// The flags of an interface of the network that this process is in, after
 /// ADD is set too.
 pub fn link_flags(name: &CStr, add: libc::c_int) -> Res<libc::c_int> {
-    let s = std::net::UdpSocket::bind("0.0.0.0:0").map_err(|e| format!("socket: {e}"))?;
+    let s = UdpSocket::bind("0.0.0.0:0").map_err(|e| format!("socket: {e}"))?;
     let mut req = link(name);
     unsafe {
         ok("SIOCGIFFLAGS", libc::ioctl(s.as_raw_fd(), libc::SIOCGIFFLAGS as _, &mut req) as i64)?;
@@ -354,4 +396,39 @@ pub fn tap(name: &CStr, to: &[[u8; 6]]) -> Res<File> {
 pub fn stays(tun: &File, group: libc::gid_t) -> Res<()> {
     ok("TUNSETGROUP", unsafe { libc::ioctl(tun.as_raw_fd(), libc::TUNSETGROUP as _, group) } as i64)?;
     ok("TUNSETPERSIST", unsafe { libc::ioctl(tun.as_raw_fd(), libc::TUNSETPERSIST as _, 1) } as i64).map(drop)
+}
+
+/// A UDP socket that is not bound yet.
+pub fn udp(six: bool) -> Res<OwnedFd> {
+    let family = if six { libc::AF_INET6 } else { libc::AF_INET };
+    let fd = ok("socket", unsafe { libc::socket(family, libc::SOCK_DGRAM | libc::SOCK_NONBLOCK | libc::SOCK_CLOEXEC, 0) } as i64)?;
+    Ok(unsafe { OwnedFd::from_raw_fd(fd as RawFd) })
+}
+
+pub fn bind(s: &OwnedFd, to: SocketAddr) -> Res<()> {
+    let (a, size) = address(to);
+    ok("bind", unsafe { libc::bind(s.as_raw_fd(), (&a as *const libc::sockaddr_in6).cast(), size) } as i64).map(drop)
+}
+
+/// Sets one option of a socket, as the kernel's own type for it.
+pub fn set<T>(s: &OwnedFd, level: libc::c_int, name: libc::c_int, value: &T) -> Res<()> {
+    let size = std::mem::size_of::<T>() as _;
+    let r = unsafe { libc::setsockopt(s.as_raw_fd(), level, name, (value as *const T).cast(), size) };
+    ok(&format!("option {level}/{name}"), r as i64).map(drop)
+}
+
+/// Sends from `from`, which need not be an address of this network if the
+/// socket was given the right to that, by the interface `link`.
+pub fn send_from(s: &UdpSocket, said: &[u8], to: SocketAddr, from: IpAddr, link: u32) -> io::Result<()> {
+    match from {
+        IpAddr::V4(a) => {
+            let from = libc::in_addr { s_addr: u32::from(a).to_be() };
+            let info = libc::in_pktinfo { ipi_ifindex: link as _, ipi_spec_dst: from, ipi_addr: libc::in_addr { s_addr: 0 } };
+            send(s.as_raw_fd(), said, Some(to), Some((libc::IPPROTO_IP, libc::IP_PKTINFO, &[info])))
+        }
+        IpAddr::V6(a) => {
+            let info = libc::in6_pktinfo { ipi6_addr: libc::in6_addr { s6_addr: a.octets() }, ipi6_ifindex: link };
+            send(s.as_raw_fd(), said, Some(to), Some((libc::IPPROTO_IPV6, libc::IPV6_PKTINFO, &[info])))
+        }
+    }
 }

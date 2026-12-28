@@ -10,6 +10,7 @@ outside it can be reached.
 | `hold` (`rouge-person-net.service` and `.socket`, the person's) | Makes the network, keeps it and gives it to who asks; answers names inside on `127.0.0.53` by passing each question to the computer's resolver. |
 | `helper` (`rouge-apps-net@UID.service`, the system's, as the person) | Runs `pasta`, which joins the network to the computer's. |
 | `enter` | Flatpak's launcher (`/usr/share/flatpak/network-launcher`, patch 0017): puts a sandbox into the network before it is built. |
+| `relay` (no unit starts it yet) | Asks the home network for an app which devices are there, and brings the answers in (task T2333). |
 | `podman` | Runs Podman's service inside (`podman.service.d`). |
 
 ## The namespaces
@@ -63,6 +64,33 @@ it, and `pasta` drops the pieces.
 
 It starts beside the person's service manager and ends with it. It has limits
 of its own (memory, tasks, open files), as it runs outside the person's slice.
+
+## The relay
+
+An app that looks for a player, a TV or a printer asks everything on the home
+network at once, and that question does not leave its own network. The relay asks
+instead. It knows three ways: mDNS (names under `.local`), SSDP and
+WS-Discovery.
+
+- **Out goes only a question of ours.** Of the app's, what it looks for and the
+  number by which it knows the answer are read, checked and written into a new
+  one; for WS-Discovery only the number, as we ask for any device. An app cannot
+  announce anything.
+- **An answer goes in as it came**, under the device's own address, to the port
+  that asked, for 6 seconds. What devices say to all goes to all inside.
+- **It asks on a cable or Wi-Fi only**, not on a VPN or a bridge. An answer has to
+  come in there, from an address of that network, and not from this computer.
+- **A network that goes** ends the questions that are open on it. What was asked
+  on one is not asked on the next.
+- **There are limits**, for all apps of the person together; relay.rs has them and
+  where each number is from. The journal has how many were dropped, and nothing
+  of who asked what.
+
+It runs as the person and has no right over anything. Its sockets inside, which
+may send under a device's address, are opened by a child that ends at once.
+
+A device that gives only an `fe80::` address is found and cannot be reached: that
+address means nothing inside.
 
 ## Addresses
 

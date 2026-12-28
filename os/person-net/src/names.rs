@@ -139,7 +139,7 @@ impl Names {
             }
         }
         let next = self.questions.iter().map(|q| q.until).chain(self.connections.iter().map(|c| c.until)).min();
-        next.map_or(-1, |t| t.saturating_duration_since(Instant::now()).as_millis() as i32 + 1)
+        sys::ms_until(next)
     }
 
     /// Does what can be done, by what `watch` had added.

@@ -31,7 +31,7 @@ fn connect(uid: u32) -> Res<UnixStream> {
 /// when the holder does. A holder that is starting is waited for on the
 /// socket itself; where there is no socket yet, it is tried again, less and
 /// less often. All of it is over after `limit` (none: never).
-fn ask(uid: u32, limit: Option<Duration>) -> Res<(Namespaces, UnixStream)> {
+pub fn ask(uid: u32, limit: Option<Duration>) -> Res<(Namespaces, UnixStream)> {
     let end = limit.map(|l| Instant::now() + l);
     let left = || end.map(|e| e.saturating_duration_since(Instant::now()));
     let mut pause = Duration::from_millis(20);
@@ -164,7 +164,7 @@ fn keeper(ns: &Namespaces, holder: &UnixStream) -> Res<Child> {
 
 /// The network's interface inside, whatever the computer's is called, and
 /// when it has none.
-const INSIDE: &std::ffi::CStr = c"eth0";
+pub const INSIDE: &std::ffi::CStr = c"eth0";
 
 /// The hardware address of pasta's side of it, pasta's own default.
 const PASTA: [u8; 6] = [0x9a, 0x55, 0x9a, 0x55, 0x9a, 0x55];
@@ -216,8 +216,25 @@ pub fn helper() -> Res<()> {
     ended
 }
 
-/// Waits for pasta. A holder that ends and comes back with the same network
-/// changes nothing; another network ends this helper, to be started again.
+/// Keeps to the person's network, `ended` being whether the holder has: one
+/// that comes back with the same network changes nothing; another network is
+/// an error, which ends the unit, to be started again.
+pub fn keep(uid: u32, ns: &Namespaces, holder: &mut Option<UnixStream>, ended: bool) -> Res<()> {
+    if ended {
+        *holder = None;
+    } else if holder.is_none() {
+        // One short try each time.
+        if let Ok((now, s)) = ask(uid, Some(Duration::from_millis(200))) {
+            if !sys::same(&now.net, &ns.net)? {
+                return Err("the person has another network now".into());
+            }
+            *holder = Some(s);
+        }
+    }
+    Ok(())
+}
+
+/// Waits for pasta.
 fn follow(uid: u32, ns: &Namespaces, holder: UnixStream, keeper: Child, pasta: &mut std::process::Child) -> Res<()> {
     let pasta_ends = sys::pidfd(pasta.id() as i32)?;
     let (mut holder, mut keeper) = (Some(holder), Some(keeper));
@@ -231,16 +248,6 @@ fn follow(uid: u32, ns: &Namespaces, holder: UnixStream, keeper: Child, pasta: &
         if got[2] != 0 {
             keeper = None;
         }
-        if got[1] != 0 {
-            holder = None;
-        } else if holder.is_none() {
-            // One short try a second.
-            if let Ok((now, s)) = ask(uid, Some(Duration::from_millis(200))) {
-                if !sys::same(&now.net, &ns.net)? {
-                    return Err("the person has another network now".into());
-                }
-                holder = Some(s);
-            }
-        }
+        keep(uid, ns, &mut holder, got[1] != 0)?;
     }
 }
