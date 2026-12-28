@@ -4,11 +4,13 @@
 import type { FC } from "react";
 import { entry, isSnapshot } from "@rouge-kit/canvas";
 import { fake, Fakes } from "@rouge-kit/react";
+import type { SystemChange } from "@rouge-kit/shell-menubar/overlay";
 import { useBattery } from "@rouge-kit/system/battery";
 import type { LockState } from "./lockLine.ts";
 import { LockScreen } from "./lockScreen.tsx";
 import { lockTimeAt } from "./lockTimeAt.ts";
 import { useLockTime } from "./useLockTime.ts";
+import { useLevel } from "./useLevel.ts";
 import { useNetwork } from "./useNetwork.ts";
 import { usePerson } from "./usePerson.ts";
 import { useSceneMotion } from "./useSceneMotion.ts";
@@ -45,6 +47,8 @@ const fakes = [
 
 interface ScreenProps {
   readonly state?: Partial<LockState>;
+  /** What a key has just changed. */
+  readonly change?: SystemChange;
   readonly isOther?: boolean;
 }
 
@@ -53,10 +57,10 @@ interface ScreenProps {
 //
 
 const Screen: FC<ScreenProps> = props => {
-  const { state, isOther } = props;
+  const { state, change, isOther } = props;
 
   return (
-    <Fakes fakes={fakes}>
+    <Fakes fakes={[...fakes, fake(useLevel, () => ({ change, isShown: change !== undefined }))]}>
       <LockScreen w={W} h={H} state={{ ...LOCKED, ...state }} isMain={!isOther} onSubmit={noop} />
     </Fakes>
   );
@@ -76,5 +80,8 @@ export const WaitHours = entry("Too many attempts, hours left", () => <Screen st
 export const WaitMinutes = entry("Too many attempts, minutes left", () => <Screen state={{ check: "wait", until: 290 }} />, OPTIONS);
 export const WaitSeconds = entry("Too many attempts, seconds left", () => <Screen state={{ check: "wait", until: 42 }} />, OPTIONS);
 export const Busy = entry("Busy with another check", () => <Screen state={{ check: "wait" }} />, OPTIONS);
+export const Volume = entry("Volume, after its key", () => <Screen change={{ kind: "volume", level: 0.5625, isMuted: false }} />, OPTIONS);
+export const Muted = entry("Volume, muted", () => <Screen change={{ kind: "volume", level: 0.5625, isMuted: true }} />, OPTIONS);
+export const Brightness = entry("Brightness, after its key", () => <Screen change={{ kind: "brightness", level: 0.75 }} />, OPTIONS);
 export const Resting = entry("Nobody sees it: no time", () => <Screen state={{ isResting: true }} />, OPTIONS);
 export const OtherDisplay = entry("Another display", () => <Screen isOther />, OPTIONS);

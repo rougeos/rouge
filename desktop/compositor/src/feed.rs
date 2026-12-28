@@ -111,6 +111,12 @@
 //!   without `keys = system` has neither. The names, and that `repeat`
 //!   comes on every key line, are the version's: a reader ignores a line
 //!   with keys it does not know.
+//! - **What a key made of a level** (T2219): while the screen is locked that
+//!   state line carries `"levels":true`, and the piece says, by the rules below,
+//!   what its own pill would show: `{"level":"volume","at":4375,"muted":false}`,
+//!   or `"brightness"` or `"keyboard"`, in hundredths of a percent. The program that
+//!   draws the locked screen is told it only just after such a key
+//!   (lock_program.rs, `Comp::lock_program_level`); nothing else is done with it.
 //! - **What keeps the screen on** (T868, awake.rs): for a piece whose file also
 //!   says `awake = yes`, the state line carries
 //!   `"awake":[{"id":"org.example.Video","stopped":false}]`: every app whose
@@ -321,6 +327,40 @@ impl SystemKey {
     pub fn repeats(self) -> bool {
         matches!(self, Self::VolumeUp | Self::VolumeDown | Self::BrightnessUp | Self::BrightnessDown | Self::KeyboardLightUp | Self::KeyboardLightDown)
     }
+
+    /// The level that it changes, which a pill shows.
+    pub fn level(self) -> Option<Level> {
+        Some(match self {
+            Self::VolumeUp | Self::VolumeDown | Self::Mute => Level::Volume,
+            Self::BrightnessUp | Self::BrightnessDown => Level::Brightness,
+            Self::KeyboardLightUp | Self::KeyboardLightDown => Level::Keyboard,
+            Self::MicMute | Self::Play | Self::Next | Self::Previous => return None,
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Level {
+    Volume,
+    Brightness,
+    Keyboard,
+}
+
+/// `{"level":"volume","at":4375,"muted":false}`: how a level stands, in hundredths of a percent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct LevelIs {
+    pub level: Level,
+    #[serde(deserialize_with = "hundredths")]
+    at: u16,
+    muted: bool,
+}
+
+/// No more than the whole.
+fn hundredths<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u16, D::Error> {
+    let at: u16 = serde::Deserialize::deserialize(d)?;
+    if at <= 10_000 { Ok(at) } else { Err(serde::de::Error::custom("more than the whole")) }
 }
 
 #[derive(Default)]
@@ -428,6 +468,7 @@ impl Conn {
                 let said = hear(&mut self.heard, &chunk[..n])?;
                 // What another piece may say is no word of this one's.
                 let is_its = |s: &Said| match s {
+                    Said::Level(_) => self.keys,
                     Said::Awake(_) => self.awake,
                     Said::Launcher(_) => self.launcher,
                     Said::Switcher(_) => self.switcher,
@@ -625,6 +666,8 @@ const NOT_KNOWN: &str = "a line that is not known";
 #[derive(Debug, PartialEq, serde::Deserialize)]
 #[serde(untagged)]
 enum Said {
+    /// Of the piece with `keys = system` (lock_program.rs).
+    Level(LevelIs),
     /// Of a piece with `awake = yes` (awake.rs).
     Awake(Say),
     /// Of the piece that has the launcher (launcher.rs).
@@ -836,7 +879,7 @@ impl Comp {
         let queue = Queue::new(self.feed_line(kind));
         let conn = Conn { stream, queue, watch: None, generation, keys, awake, launcher, restores, may_lock, area, apps, ends, switcher, questions, is_heard: false, heard: Vec::new(), is_current: false, unread_since: None };
         self.feed.conns.insert(i, conn);
-        if awake || launcher || restores || may_lock || area || apps || ends || switcher || questions {
+        if keys || awake || launcher || restores || may_lock || area || apps || ends || switcher || questions {
             self.feed_listen(i);
         }
         self.feed_flush(i);
@@ -873,6 +916,7 @@ impl Comp {
                 let (mut awake, mut apps, mut restore, mut locks) = (Vec::new(), BTreeSet::new(), Vec::new(), false);
                 for s in said {
                     match s {
+                        Said::Level(l) => self.lock_program_level(&l),
                         Said::Awake(s) => awake.push(s),
                         Said::Launcher(Ask { opening: Some(n), .. }) => self.launcher_asked(n),
                         Said::Launcher(_) => self.feed_launcher_opens(i),
@@ -1027,7 +1071,7 @@ impl Comp {
         for s in said {
             match s {
                 Said::Awake(s) => awake.push(s),
-                Said::Launcher(_) | Said::Switcher(_) | Said::Area(_) | Said::Desktop(_) | Said::Question(_) => {}
+                Said::Level(_) | Said::Launcher(_) | Said::Switcher(_) | Said::Area(_) | Said::Desktop(_) | Said::Question(_) => {}
                 Said::Motion(m) => self.motion_said(m.motion == Motion::Reduced),
                 Said::Apps(s) => _ = apps.insert(s),
                 Said::Restore(s) => restore.push(s),
@@ -1122,6 +1166,7 @@ impl Comp {
     /// lines before it. With none running, it is lost. True when it was
     /// queued for an open feed.
     pub fn feed_key(&mut self, key: SystemKey, repeat: bool) -> bool {
+        self.lock_program.level_key(key);
         let line = serde_json::json!({"key": key.name(), "repeat": repeat}).to_string();
         self.feed.keys += 1;
         let ids: Vec<usize> = self.feed.conns.iter().filter(|(_, c)| c.keys).map(|(&i, _)| i).collect();
@@ -1205,7 +1250,7 @@ impl Comp {
     /// the piece that asks.
     pub fn feed_area(&mut self) {
         self.question_look();
-        if self.feed.conns.values().any(|c| c.area || c.questions) {
+        if self.feed.conns.values().any(|c| c.area || c.questions || c.keys) {
             self.feed_update();
         }
     }
@@ -1424,6 +1469,9 @@ impl Comp {
         if keys {
             v["capsLock"] = self.feed.caps_lock.into();
         }
+        if keys && self.lock.is_shut() {
+            v["levels"] = true.into();
+        }
         if awake {
             v["awake"] = self.awake.list();
             if let Some(until) = self.awake.until() {
@@ -1572,6 +1620,18 @@ mod tests {
         for bad in [&br#"{"lock":"open"}"#[..], br#"{"lock":true}"#, br#"{"lock":"now","unlock":"now"}"#, br#"{"unlock":"now"}"#] {
             assert_eq!(heard(&[bad, b"\n"].concat(), CHUNK), (0, Err(NOT_KNOWN)));
         }
+        // How a level stands.
+        assert_eq!(heard(b"{\"level\":\"volume\",\"at\":10000,\"muted\":true}\n{\"level\":\"keyboard\",\"at\":0,\"muted\":false}\n", CHUNK), (2, Ok(())));
+        for bad in [
+            &br#"{"level":"volume","at":10001,"muted":false}"#[..],
+            br#"{"level":"volume","at":-1,"muted":false}"#,
+            br#"{"level":"volume","at":0.5,"muted":false}"#,
+            br#"{"level":"volume","at":1}"#,
+            br#"{"level":"microphone","at":1,"muted":false}"#,
+            br#"{"level":"volume","at":1,"muted":false,"app":"org.a.A"}"#,
+        ] {
+            assert_eq!(heard(&[bad, b"\n"].concat(), CHUNK), (0, Err(NOT_KNOWN)));
+        }
         // The desktop's area, and motion.
         assert_eq!(heard(b"{\"area\":\"in\",\"end\":392}\n{\"area\":\"back\"}\n{\"motion\":\"reduced\"}\n{\"motion\":\"full\"}\n", CHUNK), (4, Ok(())));
         for bad in [&br#"{"area":"in"}"#[..], br#"{"area":"in","end":0}"#, br#"{"motion":"none"}"#, br#"{"motion":true}"#, br#"{"motion":"full","area":"back"}"#] {
@@ -1588,13 +1648,14 @@ mod tests {
 
     #[test]
     fn only_the_piece_that_may_say_a_word_is_heard_on_it() {
-        // T1516, and T1731.
+        // T1516, T1731 and T2219. (The keys go with the area here.)
+        let level = b"{\"level\":\"volume\",\"at\":5,\"muted\":false}\n";
         for (may_lock, area) in [(true, true), (false, true), (true, false)] {
-            for (line, is_its) in [(&b"{\"lock\":\"now\"}\n"[..], may_lock), (b"{\"area\":\"back\"}\n", area), (b"{\"motion\":\"full\"}\n", area)] {
+            for (line, is_its) in [(&b"{\"lock\":\"now\"}\n"[..], may_lock), (b"{\"area\":\"back\"}\n", area), (b"{\"motion\":\"full\"}\n", area), (level, area)] {
                 let (stream, theirs) = pair(true).unwrap();
                 UnixStream::from(theirs).write_all(&[b"{\"apps\":\"ask\"}\n", line].concat()).unwrap();
                 let queue = Queue::new(String::new());
-                let mut c = Conn { stream, queue, watch: None, generation: 0, keys: true, awake: true, apps: true, restores: true, may_lock, ends: true, launcher: true, switcher: true, area, questions: true, is_heard: true, heard: Vec::new(), is_current: false, unread_since: None };
+                let mut c = Conn { stream, queue, watch: None, generation: 0, keys: area, awake: true, apps: true, restores: true, may_lock, ends: true, launcher: true, switcher: true, area, questions: true, is_heard: true, heard: Vec::new(), is_current: false, unread_since: None };
                 assert_eq!(c.hear().map(|said| said.len()), if is_its { Ok(2) } else { Err(NOT_KNOWN) });
             }
         }

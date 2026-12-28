@@ -8,6 +8,7 @@ import { tiwi } from "@rouge-kit/style";
 import { useBattery } from "@rouge-kit/system/battery";
 import { CORNERS, LockGold, TIME } from "./lockGold.tsx";
 import type { LockState } from "./lockLine.ts";
+import { LockLevel } from "./lockLevel.tsx";
 import { LockPassword } from "./lockPassword.tsx";
 import { LockStatus } from "./lockStatus.tsx";
 import { useLockTime } from "./useLockTime.ts";
@@ -74,6 +75,7 @@ export const LockScreen: FC<LockScreenProps> = props => {
           <>
             <LockPassword name={name} color={color} top={promptTop(h, PROMPT_HEIGHT)} state={state} onSubmit={onSubmit} />
             <LockStatus inset={barInset(CORNERS)} battery={battery} layout={layout} isResting={isResting} />
+            <LockLevel w={w} h={h} isResting={isResting} />
           </>
         ) : undefined,
       })}

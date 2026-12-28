@@ -72,6 +72,15 @@ Two more lines come while it has a menu: `{"key":"down"}` (also `up`, `left`, `r
 `backtab`, `return`) and `{"menu":"closed"}`. A `return` ends the menu, and `closed` follows it: no menu
 needs a second one, and at worst one Return is lost to a menu that nobody sees.
 
+After a key for the volume, the screen's light or the keyboard's, one line says how that stands, for the
+pill (T2219): `{"level":"volume","at":4375,"muted":false}`, also `"brightness"` and `"keyboard"`, in hundredths
+of a percent.
+
+- It is an event and no state: it is not answered, and one that is lost is not told again.
+- The desktop's program acts on the key, and says what it made of it. The compositor passes that on within 1 s
+  of such a key, for that level, four times a key at most. So nobody is told of a volume that an app changed.
+- None comes while the program rests or the cover is seen in its place. The key does what it does all the same.
+
 ## What it says
 
 | Line | Counts |

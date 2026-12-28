@@ -598,6 +598,9 @@ shares no build with the renderer.
     - Before a sleep, and before the screens go dark, its picture without the time has to be on the screen, or the
       cover, which it is after 0.3 s. Then what it drew before is not shown again afterwards: it has an old time on it.
     - It is offered fewer globals than any other piece (`OF_LOCK` in `src/globals.rs`).
+    - **The system keys go on** (T2219): the desktop's program acts on them, locked or not. While it is locked that
+      program is asked how a level stands after its key (`"levels"` on its feed), and the one that draws the locked
+      screen is told, for its pill: within 1 s of such a key, and only while it is seen (step file `lock_levels`).
   - **Several people signed in at once** (T1939, D252): designed, nothing of it built.
     [docs/proposals/several-people.md](docs/proposals/several-people.md) has the change from one to another, what a
     desktop behind may do and costs, and the pieces in order;

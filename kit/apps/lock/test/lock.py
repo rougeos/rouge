@@ -8,6 +8,8 @@ this program; this one holds the program:
 - locked, the first picture is its own and whole, never the cover;
 - each letter is a dot, and the compositor's own field is not seen; the button for Return, pressed with
   the pointer, asks for the check once, and a press beside it does nothing;
+- a key for the volume is followed by its pill, black, at the top of the main display, which goes by itself
+  and is not in the picture that nobody sees (T2219);
 - a wrong password is said; Caps Lock too; a wait is said while it runs and somebody sees it, and it ends
   with no word from the compositor;
 - locked, lit and left alone on battery, nothing is drawn;
@@ -78,6 +80,16 @@ class Accounts:
                 s.sendall(b'{"answer":"right"}\n' if self.asked[-1] == PASSWORD else b'{"answer":"wrong","seconds":%d}\n' % self.wait)
 
 
+# The desktop's program, as far as the lock hears of it: a key for the volume makes it 56%.
+DESKTOP = """import json, os, socket
+feed = socket.socket(fileno=int(os.environ["ROUGE_SHELL_FEED"]))
+for line in feed.makefile():
+    if json.loads(line).get("key") == "volumeUp":
+        feed.sendall(b'{"level":"volume","at":5625,"muted":false}\\n')
+"""
+VOLUME_UP = 115
+
+
 def pid_of_program():
     for p in filter(str.isdigit, os.listdir("/proc")):
         with contextlib.suppress(OSError):
@@ -122,6 +134,10 @@ def run(work):
             f.write(value + "\n")
     with open(os.path.join(folder, "lock.shell"), "w") as f:
         f.write(f"command = {shutil.which('node')} {CLI} start --app {APP} --bundle {BUNDLE} --power-supply {work}/power\nlock = yes\n")
+    with open(os.path.join(work, "desktop.py"), "w") as f:
+        f.write(DESKTOP)
+    with open(os.path.join(folder, "desktop.shell"), "w") as f:
+        f.write(f"command = {sys.executable} {work}/desktop.py\nfeed = yes\nkeys = system\n")
     # A session starts locked, but for the permission to open once: good for a minute here.
     with open(os.path.join(credentials, "permit"), "w") as f:
         f.write(f"{int((time.clock_gettime(time.CLOCK_BOOTTIME) + 60) * 1e6)}\n")
@@ -315,6 +331,31 @@ def run(work):
         told(cmd="test_key", code=CAPS)
         gone = once(message_in, lambda n: n < 20)
         check("lock.says-that-caps-lock-is-on", None not in (off, on, gone), {"white in the line under the field": [off, on, gone]})
+
+        # The volume's key, and its pill: at the desktop's place, but clear of the time, which is high up here.
+        # Its black, its level's white and the rest of its track.
+        top = min(36, H // 10 - 52)
+        in_pill = {"black": (W // 2 + 60, top + 8), "level": (W // 2 - 60, top + 22), "track": (W // 2 + 60, top + 22)}
+        def pill(name=None):
+            rows = png_rows(picture(name))
+            return {what: pixel(rows, *at) for what, at in in_pill.items()}
+        is_pill = lambda p: near(p["black"], (0, 0, 0), 3) and near(p["level"], (255, 255, 255), 3) and near(p["track"], (51, 51, 51), 3)
+        no_pill, n = pill(), program()["told"]
+        told(cmd="test_key", code=VOLUME_UP)
+        came = wait_for(lambda: is_pill(p := pill("volume")) and p, 5, 0.01)
+        time_beside = time_in(png_rows(picture()))
+        went = wait_for(lambda: pill("volume-gone") == no_pill, 5, 0.05)
+        check("lock.the-volumes-key-shows-its-pill", bool(came) and not near(no_pill["black"], (0, 0, 0), 3) and time_beside > 300 and bool(went) and program()["told"] == n,
+              {"before": no_pill, "after the key": came or pill(), "white where the time is": time_beside, "gone": bool(went), "states meanwhile": program()["told"] - n})
+        told(cmd="test_key", code=VOLUME_UP)
+        came = wait_for(lambda: is_pill(pill()), 5, 0.01)
+        told(cmd="test_lock", event="away")
+        rested = wait_for(lambda: program()["told"] > n and is_composed(), 5, 0.01)
+        unseen = pill("volume-unseen")
+        told(cmd="test_lock", event="front")
+        back = wait_for(is_seen, 5, 0.01)
+        check("lock.no-pill-while-nobody-sees-it", bool(came) and bool(rested) and not is_pill(unseen) and not near(unseen["black"], (0, 0, 0), 3) and bool(back),
+              {"before": bool(came), "at rest": bool(rested), "then": unseen})
 
         # A display more, and gone.
         check("lock.another-display-has-the-background-alone", *another_display("second"))

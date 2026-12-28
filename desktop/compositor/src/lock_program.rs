@@ -37,6 +37,11 @@
 //! - **A menu** of its has the arrows and Tab, said on the line (`{"key":"down"}`): it never has the
 //!   keyboard. What is typed closes the menu, and is the password's. Escape closes it too, and so
 //!   does Return, which it is told of: the next Return is the password's.
+//! - **A key for the volume or a light** (T2219) is the desktop's program's to act on, locked or not. What
+//!   that says the level is then (feed.rs, `LevelIs`) comes on this line too, for the pill:
+//!   `{"level":"volume","at":4375,"muted":false}`, an event and no state. It comes only while this program is
+//!   seen on a locked screen, within `LEVEL_LIFE` of a key for that level, and `LEVELS` times a key at most:
+//!   a volume that an app changes shows nothing here.
 //! - **While nobody is to see it** its frames come as a hidden window's do, once a second.
 
 use std::{
@@ -67,7 +72,7 @@ use smithay::{
 };
 
 use crate::{
-    feed,
+    feed::{self, Level, LevelIs, SystemKey},
     greet::Who,
     launcher::{is_configured, tell_size},
     lock::{Sign, Stage},
@@ -89,6 +94,10 @@ const STARTS: Duration = Duration::from_secs(30);
 pub const SETTLES: Duration = Duration::from_millis(300);
 /// How long after a press, or its release, something may be asked for with it.
 const PRESS_LIFE: Duration = Duration::from_secs(1);
+/// How long after a key for a level it is told how that level stands, and how often: as it was, no longer
+/// muted, as it is, and once more.
+const LEVEL_LIFE: Duration = Duration::from_secs(1);
+const LEVELS: u8 = 4;
 /// Within which Escape three times shows the cover instead of the program.
 const ESCAPES: Duration = Duration::from_secs(2);
 
@@ -234,6 +243,8 @@ pub struct LockProgram {
     fault: Option<&'static str>,
     has_menu: bool,
     press: Option<Instant>,
+    /// The last key for a level: which, when, and how many lines it still gives.
+    level: Option<(Level, Instant, u8)>,
     /// The last two Escapes, with no other key since.
     escapes: [Option<Instant>; 2],
     clock: Option<RegistrationToken>,
@@ -256,6 +267,7 @@ impl Default for LockProgram {
             fault: None,
             has_menu: false,
             press: None,
+            level: None,
             escapes: [None; 2],
             clock: None,
             seen: None,
@@ -332,6 +344,24 @@ impl LockProgram {
     /// Whether what it asks for comes from a press, which is then used up.
     fn takes_press(&mut self) -> bool {
         self.press.take().is_some_and(|at| at.elapsed() < PRESS_LIFE)
+    }
+
+    /// A system key goes to the desktop's program, pressed or repeated.
+    pub fn level_key(&mut self, key: SystemKey) {
+        if let Some(level) = key.level() {
+            self.level = Some((level, Instant::now(), LEVELS));
+        }
+    }
+
+    /// Whether a line on that level comes from a key, which gives so many.
+    fn takes_level(&mut self, of: Level) -> bool {
+        match &mut self.level {
+            Some((level, at, left)) if *level == of && *left > 0 && at.elapsed() < LEVEL_LIFE => {
+                *left -= 1;
+                true
+            }
+            _ => false,
+        }
     }
 
     /// A key pressed at the lock, before the password has it. Whether it is for
@@ -465,6 +495,14 @@ impl Comp {
     fn lock_program_may_ask(&mut self) -> bool {
         let is_pressed = self.lock_program.takes_press() && self.between.takes_keys();
         is_pressed && self.lock_program.is_seen() && self.screens.ids().any(|s| self.lock_program_has_pointer(s))
+    }
+
+    /// The desktop's program says how a level stands: passed on for the pill, after a key for it alone.
+    pub fn lock_program_level(&mut self, is: &LevelIs) {
+        let is_lit = self.lock.is_shut() && !self.lock.rests() && !self.unused.rests();
+        if is_lit && self.lock_program.is_seen() && self.lock_program.takes_level(is.level) {
+            self.lock_program.send(&json!(is));
+        }
     }
 
     /// It has a button for Return.
@@ -862,6 +900,29 @@ mod tests {
         theirs.set_nonblocking(true).unwrap();
         let mut b = [0; 512];
         theirs.read(&mut b).map(|n| String::from_utf8_lossy(&b[..n]).into_owned()).unwrap_or_default()
+    }
+
+    #[test]
+    fn a_level_is_told_after_a_key_for_it_alone_and_not_for_ever() {
+        let mut p = LockProgram::default();
+        assert!(!p.takes_level(Level::Volume), "with no key");
+        for (key, level, other) in [
+            (SystemKey::Mute, Level::Volume, Level::Brightness),
+            (SystemKey::BrightnessDown, Level::Brightness, Level::Keyboard),
+            (SystemKey::KeyboardLightUp, Level::Keyboard, Level::Volume),
+        ] {
+            p.level_key(key);
+            assert!(!p.takes_level(other), "{key:?}");
+            assert_eq!((0..10).filter(|_| p.takes_level(level)).count(), usize::from(LEVELS), "{key:?}");
+        }
+        p.level_key(SystemKey::VolumeUp);
+        // One that is for no level leaves the last that was.
+        for key in [SystemKey::Play, SystemKey::MicMute, SystemKey::Next, SystemKey::Previous] {
+            p.level_key(key);
+        }
+        assert!(p.takes_level(Level::Volume));
+        p.level = p.level.map(|(level, at, left)| (level, at - LEVEL_LIFE, left));
+        assert!(!p.takes_level(Level::Volume), "too long after it");
     }
 
     #[test]

@@ -1,13 +1,15 @@
 // The compositor's line to this program (T2218; desktop/compositor/src/lock_program.rs says all of it).
 // It tells the lock's whole state at each change, how many characters are typed and never which. This
 // program says that it has drawn a state, and that its button for Return was pressed. There is no word
-// that opens the screen, here or there.
+// that opens the screen, here or there. Between the states it tells what a key for the volume or a light
+// has just made of it (T2219).
 //
 // A line that is not understood is left out, and nothing is drawn for it: the compositor then has no
 // answer, and shows its cover. What the line says is never written to a log.
 import { writeSync } from "node:fs";
 import { Socket } from "node:net";
 import { log, shellLock } from "@rouge-kit/react/platform";
+import type { SystemChange } from "@rouge-kit/shell-menubar/overlay";
 
 //
 // Types.
@@ -52,6 +54,7 @@ const VERSION = 1;
 //
 
 const listeners = new Set<(state: LockState) => void>();
+const levelListeners = new Set<(change: SystemChange) => void>();
 let state: LockState | undefined;
 let isOpened = false;
 
@@ -65,6 +68,15 @@ function stateOf(line: Record<string, unknown>): LockState | undefined {
   const isWhole = isCount(n) && isStage !== undefined && isCheck !== undefined && typeof rests === "boolean" && typeof caps === "boolean" && typeof layout === "string"
     && isCount(typed) && (until === null || isCount(until)) && Array.isArray(screens) && screens.length > 0 && screens.every(s => typeof s === "string");
   return isWhole ? { number: n, stage: isStage, isResting: rests, screens, typed, isCapsLockOn: caps, layout, check: isCheck, until: until ?? undefined } : undefined;
+}
+
+/** What a line says of a level, from 0 to 10,000; undefined for one that says nothing of it. */
+function changeOf({ level: kind, at, muted }: Record<string, unknown>): SystemChange | undefined {
+  if (!isCount(at) || at > 10_000 || typeof muted !== "boolean") {
+    return undefined;
+  }
+  const level = at / 10_000;
+  return kind === "volume" ? { kind, level, isMuted: muted } : kind === "brightness" || kind === "keyboard" ? { kind, level } : undefined;
 }
 
 function openLine(): void {
@@ -97,6 +109,10 @@ function openLine(): void {
       state = next;
       listeners.forEach(listener => listener(next));
     }
+    const change = isKnown ? changeOf(line as Record<string, unknown>) : undefined;
+    if (change) {
+      levelListeners.forEach(listener => listener(change));
+    }
   };
   socket.setEncoding("utf8");
   socket.on("data", (chunk: string) => {
@@ -113,6 +129,13 @@ export function watchLock(listener: (state: LockState) => void): { readonly now:
   openLine();
   listeners.add(listener);
   return { now: state, stop: () => listeners.delete(listener) };
+}
+
+/** Each time a key has changed a level, as it stands then (an event, not a state); returns the way to stop. */
+export function watchLevel(listener: (change: SystemChange) => void): () => void {
+  openLine();
+  levelListeners.add(listener);
+  return () => levelListeners.delete(listener);
 }
 
 function say(line: object): void {

@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 if (process.argv[2] === "program") {
   globalThis.__kitShellLock = 3;
-  const { askForCheck, sayDrawn, watchLock } = await import("../src/lockLine.ts");
+  const { askForCheck, sayDrawn, watchLevel, watchLock } = await import("../src/lockLine.ts");
   const heard = state => {
     process.stdout.write(`SAW ${JSON.stringify(state)}\n`);
     sayDrawn(state.number);
@@ -15,6 +15,7 @@ if (process.argv[2] === "program") {
       askForCheck();
     }
   };
+  watchLevel(change => process.stdout.write(`LEVEL ${JSON.stringify(change)}\n`));
   process.stdout.write(`NOW ${JSON.stringify(watchLock(heard).now ?? null)}\n`);
 } else {
   const STATE = { n: 1, stage: "locked", rests: false, screens: ["eDP-1", "DP-2"], typed: 0, caps: false, layout: "English (US)", check: "ready", until: null };
@@ -35,7 +36,8 @@ if (process.argv[2] === "program") {
     await new Promise(done => setTimeout(done, 200));
     child.kill();
     const lines = out.split("\n");
-    return { saw: lines.filter(l => l.startsWith("SAW ")).map(l => JSON.parse(l.slice(4))), first: lines[0], said, log: logged.split("\n").filter(l => l !== "") };
+    const levels = lines.filter(l => l.startsWith("LEVEL ")).map(l => JSON.parse(l.slice(6)));
+    return { levels, saw: lines.filter(l => l.startsWith("SAW ")).map(l => JSON.parse(l.slice(4))), first: lines[0], said, log: logged.split("\n").filter(l => l !== "") };
   };
   const line = o => `${JSON.stringify(o)}\n`;
 
@@ -58,6 +60,15 @@ if (process.argv[2] === "program") {
     const { saw, said } = await run([line({ lock: 1 }) + bad.join(""), line({ ...STATE, n: 9 })]);
     assert.deepEqual(saw.map(s => s.number), [9]);
     assert.equal(said, '{"drawn":9}\n');
+  });
+
+  test("what a key made of a level is told between the states, and is not answered (T2219)", async () => {
+    const level = { level: "volume", at: 4375, muted: true };
+    const bad = [{ ...level, at: 10_001 }, { ...level, at: 0.5 }, { ...level, muted: undefined }, { ...level, level: "microphone" }, { ...level, level: undefined }];
+    const { levels, saw, said } = await run([line(level) + line({ lock: 1 }) + line(STATE) + line(level), ...bad.map(line), line({ level: "brightness", at: 10_000, muted: false })]);
+    // (The first came before the version.)
+    assert.deepEqual(levels, [{ kind: "volume", level: 0.4375, isMuted: true }, { kind: "brightness", level: 1 }]);
+    assert.deepEqual([saw.length, said], [1, '{"drawn":1}\n']);
   });
 
   test("of another version nothing is read, and it is said once", async () => {
