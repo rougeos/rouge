@@ -31,6 +31,20 @@ shares no build with the renderer.
     (volume, the screen's and the keyboard's light, the media keys) go to that piece's feed, not to
     a client, and the compositor repeats a held level itself at the same delay and rate (T555).
     While a piece has the launcher, Command-Space shows its panel and reaches no client (T972).
+  - **Command-Tab goes between apps** (T2208, D264; `src/switcher.rs`; `switcher`), the one used last
+    first. A tap goes back to the app before. While Command is held each Tab steps on (held down it
+    repeats, and stops at the ends), Shift-Tab and Left step back, Escape or period leave things as
+    they were, and the release switches. The app comes with its windows, on their desktop.
+    Command with the key above Tab goes at once to the next window of the app in front, with Shift
+    the other way. A person who chose Control for shortcuts has Alt in place of Command, and
+    Windows-Tab goes between apps too.
+    - No client gets any of these keys, also not one that fills the screen or has stopped answering.
+      While an app is being chosen nobody has the keyboard. A client that had it has seen Command go
+      down and then been told that the keyboard left.
+    - Not while the screen is locked, at the sign-in screen, or while a question of the system has
+      the keyboard. A press of a button, a swipe, the lock, a dark screen or another session ends a
+      choice with nothing switched.
+    - Nothing of it is written to the log. The row of icons that shows the choice is not built yet.
   - **The keyboard's layout** (T1774, `src/layout.rs`) is the person's own, else the computer's. The
     person's is `/run/rouge/keyboard/<uid>.json`, `{"layout":"ch","variant":"fr"}` (D421; the base
     system writes it, 4 KiB at most), read at the start and at each change. The computer's is
