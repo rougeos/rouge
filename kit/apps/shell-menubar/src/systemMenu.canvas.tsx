@@ -268,7 +268,7 @@ const Desk: FC<{ readonly kind: Case; readonly show: Show; readonly row: Session
   }), []);
   const cancel = () => setStage(QUIET);
   const fakes: readonly Fake[] = [
-    fake(useSystemMenu, () => ({ personName: "Alex Morgan", canLock: true, asked: asked(kind), choose: (chosen: SystemMenuRow) => setStage(stageOf(kind, chosen)) })),
+    fake(useSystemMenu, () => ({ personName: "Alex Morgan", offered: ["about", "settings", "sleep", "restart", "shutDown", "lock", "signOut"], asked: asked(kind), choose: (chosen: SystemMenuRow) => setStage(stageOf(kind, chosen)) })),
     fake(useSessionEnd, () => ({
       question: stage.question,
       waiting: stage.waiting,

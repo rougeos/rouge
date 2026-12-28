@@ -39,6 +39,8 @@ window, test/app/shell.tsx in the components' tests):
   helper from a folder that stands for the image (KIT_SYSTEM_IMAGE), holding the declaration of
   every app the image ships, as it is here, and one desktop entry of another app; an entry added
   while a window of its app has the focus changes the id into the name (T613);
+- the system menu (T2200): it holds Sleep, and Lock Screen once the feed says the screen can be
+  locked, and a press on that row orders it;
 - the desktops (T629), from the same feed: no dot while there is one, a dot for each of several with
   the one shown marked, and a press on a dot asks the compositor for it by its number;
 - the clock follows the session's zone (TZ): the clock of a bar in a zone 5:30 east of UTC and
@@ -71,7 +73,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, COMPONENTS_TEST)
 from kitapp import CLI, NODE, App, InspectError, centre, find, ids, pointer  # noqa: E402
 from checks import check, failures  # noqa: E402
-from driving import typed  # noqa: E402
+from driving import key as press_key, typed  # noqa: E402
 from shell import colour_at, log_tail, near, output_size, pixels, shown_surface, sway, window, window_y_once_moved  # noqa: E402
 
 PROGRAM = os.path.join(KIT, "apps", "shell")
@@ -458,6 +460,49 @@ def main():
             except InspectError:
                 pass
             time.sleep(0.1)
+
+        # The system menu (T2200): a row is there only where it works, and Lock Screen is one
+        # order on the feed.
+        def rows():
+            x, y = centre(bar, "menu-bar-system")
+            pointer("move", int(x), int(y))
+            pointer("click")
+            end = time.monotonic() + 5
+            while time.monotonic() < end:
+                menu = find(bar.tree(), "menu-bar-system-menu")
+                if menu is not None:
+                    return items(menu)
+                time.sleep(0.1)
+            return {}
+
+        def items(node, out=None):
+            out = {} if out is None else out
+            if node.get("role") == "menuitem":
+                out[node.get("label")] = node["bounds"]
+            for child in node.get("children", []):
+                items(child, out)
+            return out
+
+        send(ours, {"focus": None})
+        unlockable = rows()
+        press_key("Escape")
+        time.sleep(0.5)
+        send(ours, {"focus": None, "canLock": True})
+        time.sleep(0.5)
+        lockable = rows()
+        check("menubar.system-menu-rows", list(unlockable) == ["Sleep"] and list(lockable) == ["Sleep", "Lock Screen"],
+              {"with no lock": list(unlockable), "with one": list(lockable)})
+        asked, end = b"", time.monotonic() + 5
+        if "Lock Screen" in lockable:
+            r = lockable["Lock Screen"]
+            pointer("move", int(r[0] + r[2] / 2), int(r[1] + r[3] / 2))
+            pointer("click")
+            while b'"lock"' not in asked and time.monotonic() < end:
+                if select.select([ours], [], [], 0.2)[0]:
+                    asked += ours.recv(4096)
+        said = [line for line in asked.decode().split("\n") if '"lock"' in line]
+        check("menubar.system-menu-locks", said == ['{"lock":"now"}'], {"said": said})
+        send(ours, {"focus": None})
 
         battery = label(bar, "menu-bar-battery")
         check("menubar.battery", battery == "Battery 57%", {"battery": battery})
