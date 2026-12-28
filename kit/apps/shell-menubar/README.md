@@ -58,6 +58,10 @@ Where the app has a window on the screen the row is Force Quit, as in the dock's
 there is lost. That is read as the menu opens, and again at the press: if a window came meanwhile, Quit ends
 nothing. An app that goes on is said to be so in the place of its name.
 
+Eight are drawn, the newest first. Where there are more, an item before them says how many, and its menu has
+them by their apps' names: one picked there comes into the bar, in the first place, and the oldest that
+had one goes into the menu. The helper takes 4 icons of an app, and 32 in all.
+
 ## How the person types
 
 A person with a typing method (Korean; T1922) has an item for it before Bluetooth (`src/typingStatus.tsx`): two
@@ -72,8 +76,6 @@ dimmed while the keys type plain letters all the same. Everyone else has no such
 - An app's own menu rows are not in its icon's menu yet: they come with the reader of the apps' menus
   (T741).
 - Quit does not ask the app's windows to close first, so an app has no chance to ask whether to save.
-- Eight icons of apps are drawn, the newest first. The ninth, the oldest, is not in the bar until one of
-  the others goes; an item that holds the rest is still to come. The helper takes 4 of an app and 32 in all.
 
 - Reduced motion: the level bars are still; the overlay's pill does not read the setting, so the overlay's pill grows as it always does, and what changes is only what the renderer does
   to moves under reduced motion; the prototype's own reduced form, a fade at its place, is not

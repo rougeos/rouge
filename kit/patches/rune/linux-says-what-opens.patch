@@ -1,0 +1,81 @@
+diff --git a/changelog/unreleased/2026-12-28-linux-expanded-has-popup.md b/changelog/unreleased/2026-12-28-linux-expanded-has-popup.md
+new file mode 100644
+index 0000000..81e112a
+--- /dev/null
++++ b/changelog/unreleased/2026-12-28-linux-expanded-has-popup.md
+@@ -0,0 +1 @@
++- **Accessibility on Linux: a control says that it opens something, and whether it is open.** A node with `El::has_popup` has AT-SPI's `HAS_POPUP`; one with `El::expanded` has `EXPANDABLE`, and `EXPANDED` while it is. A change is told as `StateChanged`. A node that says neither has none of the three.
+diff --git a/crates/rune-a11y/src/linux/wire.rs b/crates/rune-a11y/src/linux/wire.rs
+index 7d2ae0e..42fa966 100644
+--- a/crates/rune-a11y/src/linux/wire.rs
++++ b/crates/rune-a11y/src/linux/wire.rs
+@@ -435,20 +435,21 @@ impl DbusEncode for AtspiRole {
+ #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+ #[repr(u8)]
+ pub(crate) enum State {
+-    Active = 1, Busy = 3, Checked = 4, Defunct = 6, Editable = 7, Enabled = 8, Focusable = 11,
+-    Focused = 12, Horizontal = 14, Modal = 16, MultiLine = 17, Multiselectable = 18, Pressed = 20,
+-    Selectable = 22, Selected = 23, Sensitive = 24, Showing = 25, SingleLine = 26, Vertical = 29,
+-    Visible = 30, Indeterminate = 32, Required = 33, SelectableText = 38, Checkable = 41,
+-    ReadOnly = 43,
++    Active = 1, Busy = 3, Checked = 4, Defunct = 6, Editable = 7, Enabled = 8, Expandable = 9,
++    Expanded = 10, Focusable = 11, Focused = 12, Horizontal = 14, Modal = 16, MultiLine = 17,
++    Multiselectable = 18, Pressed = 20, Selectable = 22, Selected = 23, Sensitive = 24,
++    Showing = 25, SingleLine = 26, Vertical = 29, Visible = 30, Indeterminate = 32, Required = 33,
++    SelectableText = 38, Checkable = 41, HasPopup = 42, ReadOnly = 43,
+ }
+ 
+ impl State {
+-    const ALL: [Self; 25] = [
++    const ALL: [Self; 28] = [
+         Self::Active, Self::Busy, Self::Checked, Self::Defunct, Self::Editable, Self::Enabled,
+-        Self::Focusable, Self::Focused, Self::Horizontal, Self::Modal, Self::MultiLine,
+-        Self::Multiselectable, Self::Pressed, Self::Selectable, Self::Selected, Self::Sensitive,
+-        Self::Showing, Self::SingleLine, Self::Vertical, Self::Visible, Self::Indeterminate,
+-        Self::Required, Self::SelectableText, Self::Checkable, Self::ReadOnly,
++        Self::Expandable, Self::Expanded, Self::Focusable, Self::Focused, Self::Horizontal,
++        Self::Modal, Self::MultiLine, Self::Multiselectable, Self::Pressed, Self::Selectable,
++        Self::Selected, Self::Sensitive, Self::Showing, Self::SingleLine, Self::Vertical,
++        Self::Visible, Self::Indeterminate, Self::Required, Self::SelectableText, Self::Checkable,
++        Self::HasPopup, Self::ReadOnly,
+     ];
+ 
+     #[inline] pub(crate) const fn bit(self) -> u64 { 1u64 << (self as u8) }
+@@ -461,6 +462,8 @@ impl State {
+             Self::Defunct => "defunct",
+             Self::Editable => "editable",
+             Self::Enabled => "enabled",
++            Self::Expandable => "expandable",
++            Self::Expanded => "expanded",
+             Self::Focusable => "focusable",
+             Self::Focused => "focused",
+             Self::Horizontal => "horizontal",
+@@ -479,6 +482,7 @@ impl State {
+             Self::Required => "required",
+             Self::SelectableText => "selectable-text",
+             Self::Checkable => "checkable",
++            Self::HasPopup => "has-popup",
+             Self::ReadOnly => "read-only",
+         }
+     }
+diff --git a/crates/rune-a11y/src/linux/wrapper.rs b/crates/rune-a11y/src/linux/wrapper.rs
+index 60aeb63..bbdcefc 100644
+--- a/crates/rune-a11y/src/linux/wrapper.rs
++++ b/crates/rune-a11y/src/linux/wrapper.rs
+@@ -246,6 +246,16 @@ impl NodeWrapper<'_> {
+         if atspi_role != AtspiRole::ToggleButton && state.toggled().is_some() {
+             atspi_state.insert(State::Checkable);
+         }
++        // Only a node that says it is expanded or collapsed: a leaf is neither.
++        if let Some(expanded) = state.data().is_expanded() {
++            atspi_state.insert(State::Expandable);
++            if expanded {
++                atspi_state.insert(State::Expanded);
++            }
++        }
++        if state.has_popup().is_some() {
++            atspi_state.insert(State::HasPopup);
++        }
+         if state.is_busy() {
+             atspi_state.insert(State::Busy);
+         }

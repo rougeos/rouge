@@ -1,11 +1,11 @@
 ---
 id: T2421
 title: External disks: read who else has a disk open
-status: in-progress
+status: done
 owner: t2421-disk-reader
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T16:00Z
+updated: 2026-12-28T17:17Z
 parent: T2305
 ---
 
@@ -23,7 +23,7 @@ What a person reads in Files about it is a piece of its own, with the apps' coor
 
 - [x] The reader gives apps who else has a disk open, who asked for an eject and who still holds a volume, and keeps today's meaning for a service that does not say shared_open
 - [x] The stand-in service of the tests has every example of the service's own list, the eleven new ones too, and Files' tests can use it
-- [ ] On main before the service's change lands (2026-12-30 at the earliest), with its change note, and the apps' coordinator told
+- [x] On main before the service's change lands (2026-12-30 at the earliest), with its change note, and the apps' coordinator told
 
 ## Log
 
@@ -40,3 +40,9 @@ What a person reads in Files about it is a piece of its own, with the apps' coor
 - 2026-12-28T15:55Z checked: The stand-in service of the tests has every example of the service's own list, the eleven new ones too, and Files' tests can use it
 - 2026-12-28T16:00Z Coordinator's two changes are in, head c41d5fea4: a disk that is another's alone is never free to take out, and a NotEjected that is not understood rejects nothing.
   - Hosted job gh-52331131208: disk tests 64 pass, 0 fail, 1 skipped; Files 57 pass. Both faults caught.
+- 2026-12-28T17:17Z checked: On main before the service's change lands (2026-12-30 at the earliest), with its change note, and the apps' coordinator told
+- 2026-12-28T17:17Z done
+
+## Result
+
+On main with the 64th build (642944739), ahead of the service's change. An app can read who else has a disk open.

@@ -1,8 +1,8 @@
 // The lock as the compositor tells it (lockLine.ts), and what the program says back: that a state is drawn,
-// and that the button for Return was pressed.
+// that the button for Return was pressed, and which person was, or the button for somebody else.
 import { useEffect, useState } from "react";
 import { controller, surfacesHanded } from "@rouge-kit/react";
-import { askForCheck, sayDrawn, watchLock, type LockState } from "./lockLine.ts";
+import { askForCheck, askForPerson, sayDrawn, watchLock, type LockState } from "./lockLine.ts";
 
 //
 // Types.
@@ -13,6 +13,8 @@ export interface LockController {
   readonly state: LockState | undefined;
   /** What is typed is the whole password. */
   readonly submit: () => void;
+  /** This person is to come, by the sign-in name; undefined: somebody else, picked at the sign-in screen. */
+  readonly choose: (user: string | undefined) => void;
 }
 
 //
@@ -42,5 +44,5 @@ export const useLock = controller(function useLock(isWhole: (state: LockState) =
     });
   }, [drawn]);
 
-  return { state, submit: askForCheck };
+  return { state, submit: askForCheck, choose: askForPerson };
 });

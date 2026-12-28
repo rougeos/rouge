@@ -87,6 +87,15 @@ shares no build with the renderer.
     its own, every millisecond, for up to 200 ms. When a frame is refused all the same, the kernel's
     state is read again: the other session may have ended meanwhile, which turns the screen off, and
     only a full commit turns it on again (T1324).
+  - **While another session is in front** (T2314, `src/unseen.rs`) nobody sees anything of this one, and it
+    costs next to nothing:
+    - No frame is begun. The return draws a whole one.
+    - Whoever asked for a frame hears once a second that it may draw, all in one wake-up: the apps' windows on
+      every desktop, the shell's pieces, the program that draws the locked screen. So a program that does
+      everything in one thread goes on. Where nobody asks, nothing wakes the compositor.
+    - Every app is told that nobody sees its windows (`suspended` of xdg-shell), and that somebody does again
+      before the first frame is back. A window that opens meanwhile is told once its first picture is there.
+    - The login service is told that nobody is there ("The machine sleeps by itself", below).
   - Started behind another session (T1324), it gets ready there. It opens the card, makes its
     renderer, reads the connector and its mode, and says `READY=1` as usual. The output's buffers
     and the first test of its setting wait until the session comes to the front: a card may refuse
@@ -440,19 +449,21 @@ shares no build with the renderer.
     reserve (the bar, a dock), as windows are placed: a menu that would reach under the bar
     slides or flips off it, by the popup's own positioner rules, as a menu does on macOS. A
     layer surface's popup (the bar's own menus) is kept within the whole output (T535).
-- **The wallpaper** (T810; `src/wallpaper.rs`): the compositor draws it itself, under everything,
-  from the first frame. No program runs to show it (the one that did took about 183 MB).
-  - **What it shows** today is the desktop's gradient: `#3d4a5c` at the top left, `#5b4a6b` on the
-    line through the two other corners and `#8a6a52` at the bottom right, mixed in sRGB. These are
-    the colors and the rule of the program it replaces (`kit/apps/shell-background`), which the
-    check compares. A chosen picture is the task's second part.
+- **The wallpaper** (T810, T1528; `src/wallpaper.rs`): the compositor draws it itself, under
+  everything, from the first frame. No program runs to show it (the one that did took about 183 MB).
+  - **What it shows** is the picture that the person has chosen (below). Without one it is the
+    desktop's gradient: `#3d4a5c` at the top left, `#5b4a6b` on the line through the two other
+    corners and `#8a6a52` at the bottom right, mixed in sRGB. These are the colors and the rule of
+    the program it replaces (`kit/apps/shell-background`), which the check compares.
   - **How it is drawn**: one opaque picture at exactly the pixels the scene is composed in, so it
-    is copied and never scaled. It is made at the first frame, and again only when that size
-    changes: another mode, or the shrink way turned on or off or at another whole scale. An exact
-    change of scale keeps it.
-  - **Memory**: one copy, the renderer's (the card's on OpenGL ES, pixman's own there): 4 bytes a
-    pixel, 16 MB at 2560x1600. The shrink way composes at the next whole scale, so its copy is
-    larger: 29 MB there at 1.5.
+    is copied and never scaled. The gradient is made at the first frame, and again only when that
+    size changes: another mode, or the shrink way turned on or off or at another whole scale. An
+    exact change of scale keeps it, and a chosen picture too.
+  - **Memory**: one copy for each size of screen, the renderer's (the card's on OpenGL ES, pixman's
+    own there): 4 bytes a pixel, 16 MB at 2560x1600 and 33 MB at 3840x2160. The shrink way composes
+    at the next whole scale, so its copy is larger: 29 MB at 2560x1600 and 1.5. Each screen has a
+    gradient of its own. Screens of one size share a chosen picture: 33 MB for two 4K screens,
+    and 50 MB for one of 4K and one of 2560x1600.
   - **In the scene** it is the lowest thing: a window's material blurs it like anything else
     behind it, the rounded corners are over it, and a full-screen window hides it. A piece on the
     background layer that covers the display hides it too, so an older image's background program
@@ -462,6 +473,47 @@ shares no build with the renderer.
     control socket's `wallpaper` says it, where that socket is on.
   - `--wallpaper none` shows the plain color instead (`BG`): it is for checks that read a color
     behind windows.
+- **A chosen picture** (T1528; `src/chosen.rs`):
+  - **The choice** is `~/config/desktop/wallpaper.json`, `{"picture":"NAME"}`: NAME is the desktop's
+    own copy of the picture, in `~/config/desktop/wallpapers/`. The system helper makes both
+    ([its README](../../kit/system/README.md#wallpaper)). We follow the file as we follow the other
+    choices, and write neither. A name is 16 of the characters `0-9a-f`, so no other file can be
+    meant. A file that cannot be taken changes nothing; one with no picture is the gradient.
+  - **It is never decoded here.** The base's [picture helper](../../os/docs/picture-helper.md) does
+    it in its sandbox, for each size of screen once: at exactly the screen's pixels, filled without
+    stretching, the middle kept. Its answer comes through a pipe into our own memory, where nobody
+    can change it once it was looked at. It is shown only when it is the size asked for, whole, with
+    not a byte more, from a helper that ended without failure within 15 s.
+  - **Where a picture is clear**, the gradient is behind it.
+  - **No frame waits for it.** A thread starts the helper, reads and mixes. The renderer is given
+    the pixels between frames, 2 MB at a time, and shows the picture in one frame once it has all.
+  - **Until it comes**, what was there stays: at the session's start the gradient, after another
+    choice the picture before it, on a screen of a new size the middle of the picture there is. The
+    opening of a session never waits for it. The picture is asked for as the compositor starts,
+    behind the lock's cover, so that it is there when the desktop is seen; where it is not, the log
+    says by how much it was late.
+  - **While it changes** there is, for a moment, one picture more in our memory and one more with
+    the renderer: at 4K 33 MB each. Ours goes back to the system as soon as the renderer has it. The
+    software renderer keeps the memory of one picture for the next change. The helper's own memory
+    is its own, 1 GiB at most. A picture goes with the last screen of its size; while a screen has none
+    of its own, the largest stays for it.
+  - **What it takes** at 3840x2160 on a hosted machine (4 arm64 processors; the helper without its
+    outer sandbox, about 5 ms more): 0.17 s for a JPEG of 12 megapixels, 0.30 s for one of 48, 0.41 s
+    for a PNG and 0.46 s for an AVIF of 24, and 0.02 to 0.03 s of ours to mix it and find its color.
+    The desktop's bar comes about 1.4 s after the compositor's start, and the opening after that.
+  - **What cannot be shown** (the copy gone, a picture refused, a helper that hangs) is the
+    gradient, with one line in the log. It is not tried again until something is chosen or the
+    session starts. For one size of several it is the largest picture there is, its middle.
+  - **Its mean** is the windows' tint, that of the main screen's picture, and a material's blur is
+    of the picture.
+  - **The locked screen** shows nothing of it, nor its tint: its cover is over all, and what the
+    program of the locked screen draws has no fill of ours. **The sign-in screen** reads no choice and
+    shows the gradient.
+  - **Known limits**: a program of the same person can put a link or a mount in the place of the copies'
+    folder. It reaches nothing by it that it could not reach itself, and a folder that is linked
+    elsewhere on purpose works. On a mount that never answers the wallpaper's thread waits for good, and
+    no other picture is shown in that session; the desktop does not wait. And a copy is tried at 4K
+    before it is the choice (the system helper), so on a larger screen it can still fail.
 - **The desktop's rounded corners** (task T431; `src/corners.rs`; the canvas's look in
   `kit/docs/screen-corners.md`). On by default, all four, at the windows' radius of 18 points
   (`FRAME_RADIUS`; the owner, 2026-12-28). With the radius at 0 nothing of it is in the scene, and
@@ -598,6 +650,9 @@ shares no build with the renderer.
     - Before a sleep, and before the screens go dark, its picture without the time has to be on the screen, or the
       cover, which it is after 0.3 s. Then what it drew before is not shown again afterwards: it has an old time on it.
     - It is offered fewer globals than any other piece (`OF_LOCK` in `src/globals.rs`).
+    - **The system keys go on** (T2219): the desktop's program acts on them, locked or not. While it is locked that
+      program is asked how a level stands after its key (`"levels"` on its feed), and the one that draws the locked
+      screen is told, for its pill: within 1 s of such a key, and only while it is seen (step file `lock_levels`).
   - **Several people signed in at once** (T1939, D252): designed, nothing of it built.
     [docs/proposals/several-people.md](docs/proposals/several-people.md) has the change from one to another, what a
     desktop behind may do and costs, and the pieces in order;
@@ -651,7 +706,10 @@ shares no build with the renderer.
     has 38 characters to choose from. `<` and `>` beside it say that Left and Right choose somebody. No name goes into
     the log or on the control socket.
   - **The lock's program** is told the people, who is chosen, the step of a sign-in and why the last one came to nothing,
-    and may choose somebody after a press on it (`docs/proposals/lock-line.md`).
+    and may choose somebody after a press on it (`docs/proposals/lock-line.md`). Where a character is typed before it has drawn who
+    is chosen now, the cover has the screen until it has.
+  - **Its user** (`rouge-greeter`) runs our own programs alone. The compositor's memory is shut to that user's other
+    programs too (`shut_memory`), and the account service answers that user's compositor and nobody else.
   - **Nobody else is served**: of the shell's pieces only the one that draws the locked screen is started, and there is no
     Wayland socket, no name for one in the service manager's environment, and no socket for the session's end.
   - Keys are the computer's own layout, for everyone.
@@ -1400,7 +1458,8 @@ shares no build with the renderer.
   they are compiled, but no check draws them until a real screen runs it. The frame log counts
   these frames (`spared`), and the log says so at first and then at each power of two. A frame with nothing to draw is paced at the output's
   rate, so a client that commits without damage cannot make the compositor spin. A surface shown
-  nowhere (covered) gets its frame callbacks once a second, also on an idle screen. One that only
+  nowhere (covered) gets its frame callbacks once a second, also on an idle screen (all of them in one
+  wake-up while another session is in front, `src/unseen.rs`). One that only
   a material's blur shows is not covered: it is told of each frame, and its feedback is
   `presented`, like one on the screen (T1514; `render.rs`, `seen_through`: what the blur of each
   material the pass shows draws of what is behind it, so nothing hidden there by an opaque window
@@ -1642,9 +1701,30 @@ shares no build with the renderer.
   - No such file, or another word in it, is `never`, with a line in the log.
   - After a wake that nobody follows it says so at once, also with `never` and while a film is on, so that the
     2 minutes count from the wake. A sleep that was called off is no wake.
-  - It says at its start that somebody is there. One that hangs cannot take its word back, so its unit is watched
-    while it says that nobody is there, and only then (`WATCHDOG_USEC`): after 5 minutes without a sign of life,
-    of which there is one a minute, the service manager ends it and starts it anew.
+  - While another session is in front it says at once, and at a start there, that nobody is there, whatever keeps
+    the screen on: the one in front speaks for the person (T2314). Back in front it says that somebody may be, before any
+    input, and the time counts from then.
+  - It says at its start that somebody is there. One that hangs cannot take its word back: it is ended (next).
+- **A desktop that hangs** (T2425, D173, `src/alive.rs`) is ended by the service manager and started anew, as after a
+  crash. From `READY=1` on its unit is watched (`WATCHDOG_USEC`, set at run time), and only a loop that turns gives a
+  sign of life (`WATCHDOG=1`).
+  - With somebody there it is ended after 30 s without a sign, of which there is one each 10 s at the least. With
+    nobody there it is 5 minutes, and one a minute, so that the machine can rest.
+  - A sign goes with a turn that the loop makes anyway, once half of that time is over. A timer wakes the loop for one
+    only when nothing else did.
+  - The longest that the loop went without a turn was 1.9 s, with the memory used up and swapping (measured 2026-12-28
+    on hosted machines, drawn in software). With 40 busy programs a core and a session's weights
+    ([spec 34](../../specs/34-session.md)) it was 0.8 s. As an equal of those programs it was up to 35 s: the weight that
+    `session-up` gives is part of this.
+  - A graphics driver that starts its chip anew holds up whoever waits for a picture. By its own limits it begins with
+    that before the 30 s are over: 2 s for amdgpu (`amdgpu_device_get_job_timeout_settings`), 5 s for xe
+    (`xe_hw_engine.c`), 10 s for nouveau (`NOUVEAU_SCHED_JOB_TIMEOUT_MS`), 20 s at the most for i915
+    (`DRM_I915_REQUEST_TIMEOUT`), read in the source of Linux 7.4. How long a chip then takes is not measured, and the
+    limits of Nvidia's and Apple's drivers were not looked up.
+  - **Known limit:** a compositor that a graphics driver holds in the kernel and never lets go cannot be ended by a
+    signal, and so not by this. Only starting the machine anew helps then.
+  - Asleep, the service manager's clock and ours both stand still.
+  - `info` on the control socket tells of it (`alive`): the signs, and how many of them the timer woke the loop for.
 - **Keeping the screen on** (T868, D241, `src/awake.rs`):
   - Any app may ask for it, with a surface (`zwp_idle_inhibit_manager_v1`). It holds only while the last
     frame showed that surface and the session has the screen. Hidden, covered whole, or gone, it
@@ -1689,11 +1769,12 @@ shares no build with the renderer.
   `kit/docs/proposals/app-commands-on-the-desktop.md`). An app can say where on the session bus a window's menus are,
   by KDE's `org_kde_kwin_appmenu_manager`, as Qt 6 does. Nothing shows them yet: they stay in the window.
   - The piece whose file says `app_menus = yes` is told on its feed of the front window's address, and whose window
-    it is. The window's last address counts, given before or after it was shown.
+    it is. The window's last address counts, given before or after it was shown. It is told too whether the window is
+    its program's only one but for those above it (`isOnly`), since a program can give one menu for itself and no window.
   - It says when the person has chosen an item. The shell's menu or the launcher's panel goes, the window has the
-    keyboard, and the press counts as one in that app: so Paste has something to paste, and what the item opens
-    comes forward. The piece is told `now` once the app has answered a ping sent after all that. An app that takes
-    longer than a second does not run it.
+    keyboard, and once the app has answered a ping sent after that the press counts as one in that app: so Paste has
+    something to paste, and what the item opens comes forward. The piece is told `now`. It is `refused` when the
+    keyboard leaves the window meanwhile, the screen is locked, or a second has passed. One item waits at a time.
   - Checks: `app_menus` and `app_menu_chosen` in `test/steps/`.
 - **How each app is** (T662, `src/apps.rs`; the design is
   [app-states.md](../../kit/docs/proposals/app-states.md)), for the piece with `apps = yes`:
@@ -1787,7 +1868,7 @@ shares no build with the renderer.
   | `{"cmd":"alignment"}` | how a dragged window resists where it lines up (above, "A dragged window resists where it lines up"): `hold` (points of the pointer's travel), `pass_speed` (points a second), `gap` (points), the `default` of each, and a note on the units |
   | `{"cmd":"set_alignment","hold":32,"pass_speed":250,"gap":1}` | any of them set now, the others kept: `hold` from 0 to 200 (0: off), `pass_speed` from 0 to 5000 (0: speed never passes), `gap` a whole number from 0 to 4; or `"default":true` alone for the defaults. A drag in progress takes them at its next motion; held until the session ends, not saved. Answers as `alignment`; anything else is refused with `ok: false` and changes nothing |
   | `{"cmd":"desktop_corners"}` | the desktop's rounded corners: `radius` in points (0: off), `corners` (`all` or `top`), the `area` they round (x, y, width, height in points), whether they are `drawn` now (false when off or under a full-screen window), `square_px` (each round corner's square, a side in the output's pixels at its scale, to crop a picture of exactly them), `made` (how many times their pictures were made), `scale` and `radius_max` |
-  | `{"cmd":"wallpaper"}` | what is behind everything (above, "The wallpaper"): `shows` (`gradient` or `none`), its mean `color` (null with none), the kept picture's `size` in pixels, how many were made since the start (`makes`) and what the last took (`made_ms`) |
+  | `{"cmd":"wallpaper"}` | what is behind everything (above, "The wallpaper"): `shows` (`picture`, `gradient` or `none`), its mean `color` (null with none), its `size` in pixels on the first screen, how many gradients the frames made since the start (`makes`) and what the last took (`made_ms`); of a chosen picture, the sizes held (`pictures`), how many came (`loads`, the last made in `load_ms`) or did not (`failures`), and in how many `parts` the renderer was given them, the longest in `part_ms` |
   | `{"cmd":"feed"}` | the focused window's feed: `built`, the state lines built so far, and the `pieces` that have one (never a line's text) |
   | `{"cmd":"launcher"}` | the launcher's panel: whether there is a `surface`, it is `ready`, it is `open`, a key `waits` for it, and its process was `ended` for having none; and `shown_us`, the last 64 openings in microseconds, from the key's own time to the refresh that shows the panel (headless: the refresh a screen would show it at) |
   | `{"cmd":"set_desktop_corners","radius":16,"corners":"top"}` | either or both set now: `radius` a whole number of points from 0 (off) to 64, or `"default"` (18, the windows' radius); `corners` `"all"` or `"top"`. Answers as `desktop_corners`; anything else is refused with `ok: false` and changes nothing |
@@ -2396,7 +2477,8 @@ What a client can and cannot do today:
   and neither the keyboard nor the pointer grabbed by anything else (a nested menu of the client
   holding the grab is allowed). A refused grab dismisses the popup. When a grabbing popup goes
   (its app closed it, Escape in a menu, or the app went), the keyboard goes in the same turn to
-  what is under it, the menu below it or its window, and once no grabbing popup is left the
+  what is under it, the menu below it or its window (or the layer surface that holds the keyboard
+  exclusively, while there is one: `give_keyboard`), and once no grabbing popup is left the
   pointer's grab ends too. A key and a click right after a menu closes then reach the window.
   Smithay's popup grabs, at the pin in `Cargo.toml`, look only at their next key or pointer event,
   so `popup_gone` (state.rs) moves them at the popup's destruction (T583; `popup_keyboard`). A
@@ -2767,7 +2849,7 @@ it (`mod_drag`), and docs/window-frames.md describes it as interim.
 
 ## Not in it yet
 
-A wallpaper chosen by the person (T810's second part); panels; animations; the shape protocol (a window's own radius); several outputs; hot-plug;
+The wallpaper's change as a motion, a picture for each screen or for light and dark; panels; animations; the shape protocol (a window's own radius); several outputs; hot-plug;
 Xwayland; the lock's program; screen capture protocols; input injection; the pointer path of T106;
 the reserved action of T107; a minimized window's picture in the dock, and its way there (T1941); a server frame's hover look; the start-up picture as the first
 frame; a configuration file for the shell's processes; the rule for a new window without an
@@ -2822,7 +2904,8 @@ a VT, with a logind session: `rouge-compositor --start open`. Options:
 --drm-device /dev/dri/cardN       the card (default: the first with a connected connector)
 --cursor-theme DIR                our cursor theme, whose pictures a client's cursor is recognized by
 --material on|off                 whether surfaces' materials are blurred (default on)
---wallpaper gradient|none         what is behind everything (default gradient; none: a plain color)
+--wallpaper gradient|none         what is behind everything (default gradient: the person's picture, and
+                                  the gradient without one; none: a plain color)
 --start locked|open               how it starts (default: locked on a screen, but for a permission to open; open
                                   headless). open: for the checks, and until T1306 (above, "The lock")
 ```

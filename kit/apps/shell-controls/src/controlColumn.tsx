@@ -4,6 +4,9 @@
 //
 // The keyboard: the focus goes to the first tile as the column opens; the tiles are one stop of Tab
 // and the arrows move among them; Escape gives the column back.
+//
+// Where the arrows along the bar brought it (T1790), the focus is on the column itself: Left and Right go
+// on along the bar, until Down or Tab goes in to the first tile. From then on the arrows are the column's.
 import { useCallback, useEffect, useRef, type FC } from "react";
 import { native, type HostNode, type KeyDownEvent } from "@rouge-kit/react";
 import { Column, Row } from "@rouge-kit/components";
@@ -18,6 +21,7 @@ import { DarkModeTile } from "./darkModeTile.tsx";
 import { DoNotDisturbTile } from "./doNotDisturbTile.tsx";
 import { KeepAwakeTile } from "./keepAwakeTile.tsx";
 import { SoundTile } from "./soundTile.tsx";
+import type { BarRow } from "./useDesktopEdge.ts";
 import { VolumeBar } from "./volumeBar.tsx";
 import { WifiTile } from "./wifiTile.tsx";
 
@@ -26,16 +30,23 @@ import { WifiTile } from "./wifiTile.tsx";
 //
 
 const KEYS = ["Escape"];
+const KEYS_OUTSIDE = [...KEYS, "ArrowLeft", "ArrowRight", "ArrowDown"];
 
 //
 // Props.
 //
 
 interface ControlColumnProps {
-  /** The focus goes to the first tile as the column appears. */
+  /** The focus goes to the first tile as the column appears, or to the column itself with a `row`. */
   readonly isTakingFocus: boolean;
+  /** The arrows are the bar's still, and the focus is on the column itself. */
+  readonly row?: BarRow;
   readonly testID: string;
   readonly onClose: () => void;
+  /** Escape, and with a `row` the arrows along the bar. */
+  readonly onKey?: (e: KeyDownEvent) => void;
+  /** The focus went from the column itself to what is in it. */
+  readonly onGoIn?: () => void;
 }
 
 //
@@ -71,28 +82,40 @@ const Bars = tiwi(Column)`
 //
 
 export const ControlColumn: FC<ControlColumnProps> = props => {
-  const { isTakingFocus, testID, onClose } = props;
+  const { isTakingFocus, row, testID, onClose, onKey, onGoIn } = props;
+  const own = useRef<HostNode>(null);
   // The first tile there is: they attach in the order they are drawn.
   const first = useRef<HostNode | null>(null);
   const takeFirst = useCallback((node: HostNode | null) => {
     first.current ??= node;
   }, []);
   useEffect(() => {
-    if (isTakingFocus) {
-      if (first.current) {
-        native.focus(first.current);
-      }
+    const to = row ? own.current : first.current;
+    if (isTakingFocus && to) {
+      native.focus(to);
     }
   }, []);
-  const onKey = (e: KeyDownEvent) => {
-    if (e.key === "Escape") {
-      onClose();
+  const onKeyDown = (e: KeyDownEvent) => {
+    if (e.key === "ArrowDown" && first.current) {
+      native.focus(first.current);
+    } else {
+      onKey?.(e);
     }
   };
 
   return (
     <Scroller>
-      <Layout role="dialog" aria-label={t`Controls and Notifications`} keys={KEYS} testID={testID} onKeyDown={onKey}>
+      <Layout
+        ref={own}
+        role="dialog"
+        aria-label={t`Controls and Notifications`}
+        aria-description={row?.place}
+        focusable={row !== undefined}
+        keys={row ? KEYS_OUTSIDE : KEYS}
+        testID={testID}
+        onKeyDown={onKeyDown}
+        onBlur={onGoIn}
+      >
         <Tiles role="group" aria-label={t`Quick Controls`} focusGroup testID={`${testID}-tiles`}>
           <WifiTile toggleRef={takeFirst} testID={`${testID}-wifi`} />
           <BluetoothTile toggleRef={takeFirst} testID={`${testID}-bluetooth`} />

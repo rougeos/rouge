@@ -124,6 +124,38 @@ and tells every app; this family is how it is written (the desktop's program and
   (`os/elements/delivery/framework.bst`), and such an app cannot reach the person's `~/config`: the
   source is `noService`. It learns the appearance from the settings portal, as every app does.
 
+### `wallpaper`
+
+One source, `wallpaper.settings`: the picture behind everything, `~/config/desktop/wallpaper.json`,
+`{"picture":"18a5b0c2d3e4f501"}`. The name is that of the desktop's own copy, in
+`~/config/desktop/wallpapers/`. With no name it is the desktop's gradient. The compositor reads both
+([its README](../../desktop/compositor/README.md)).
+
+- **The value** has `picture`, the copy's path, to show it. With no picture it is `{}`.
+- **A write** is the path of a picture anywhere, from the root: `{"picture":"/home/ann/Lake.jpg"}`, as
+  an array of its bytes where they are not UTF-8, or `null` for the gradient.
+- **The copy** is made first: the picture can be moved, or its disk taken out, and no sign-in waits
+  for it. It is the file as it is, readable by the person alone, and costs its size on the disk, once.
+  Where the file system can share the blocks of two files, it costs nothing. The copy before it is
+  removed once the new one is the choice.
+- **What is in the copy** is all that is in the file, also what a camera wrote there: the place, an
+  older small picture. The person's own programs can read it, as they can the picture, and an app in a
+  sandbox cannot. It goes when another is chosen.
+- **It is tried** before it is the choice: the base's picture helper draws it once for nobody to see, as
+  large as a 4K screen. That took 0.2 to 0.6 s for photos of 12 to 48 megapixels on a hosted machine. A
+  helper with no end is ended after 15 seconds. A picture that cannot be drawn is refused, and the
+  wallpaper there was stays. The detail of the refusal says why:
+  `notFound`, `notAFile`, `notReadable` (the picture), `noSpace` (the disk, for the copy), `tooLarge`
+  (over 512 MiB, or over the helper's limits), `unsupported`, `damaged`, `outOfTime`.
+- `unavailable` is a fault of ours: no picture helper, or a settings file that cannot be read.
+- **A newer write** ends the one before it, which is `superseded`; a line that is not a write of this
+  source ends nothing. A write takes as long as its file takes to be read, on a thread of its own.
+- **Copies that are left**, by a helper that was ended, go at the next write, done or refused. Only files
+  with a name of ours (16 of `0-9a-f`) are looked at, and one is removed only once it is locked.
+- Pictures: JPEG, PNG, WebP, AVIF, JPEG XL, TIFF, BMP and GIF (its first). Not HEIC, SVG or PDF.
+- The rest is as in `appearance` above: writers take turns, a file that cannot be taken is put
+  aside, and an app in a sandbox has no helper, so it can neither read nor set it.
+
 ### `notices`
 
 One source, `notices.session`: what the account service says to the session at its start, from

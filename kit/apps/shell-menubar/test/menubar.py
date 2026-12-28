@@ -31,6 +31,8 @@ window, test/app/shell.tsx in the components' tests):
   light the computer does not have, nothing shows and the next key asks again, one line in the log
   for all; a volume key and then a brightness key make one pill; a level changed at the service by no
   key shows nothing, and the bar never follows the service;
+- while the compositor asks for the levels, which it does behind the lock, each thing that the pill shows
+  after a volume or brightness key is said to it too, and with that over nothing is (T2219);
 - it never takes the keyboard: with the window's field focused, keys typed go to the field, and
   still do after a press on the bar;
 - the focused app's name follows the compositor's feed (a socket pair handed as the compositor
@@ -699,6 +701,7 @@ def volume_checks(bar, ours, sound, lights):
           {"before": gone_before, "told": told, "shown": elsewhere, "then": gone, "gone_after_s": gone_after})
 
     light_checks(bar, ours, sound, lights)
+    locked_checks(bar, ours)
 
     # No service (the session manager gone: no default output): a key shows and writes nothing;
     # its return is where the bar starts again, and shows nothing.
@@ -924,6 +927,48 @@ def light_checks(bar, ours, sound, power):
           {"volume": muted, "then": then, "pills": pills})
     key(ours, "mute")
     gone()
+
+
+def locked_checks(bar, ours):
+    """The keys behind the lock, where the compositor asks how a level stands then."""
+    heard = b""
+
+    def is_it(lines, last):
+        # (The sound server is written three decimals.)
+        return last is not None and lines != [] and abs(lines[-1]["at"] - last["at"]) <= 10 and {**lines[-1], "at": last["at"]} == last
+
+    def said(last, timeout=5):
+        """The levels said by the time `last` is."""
+        nonlocal heard
+        lines, end = [], time.monotonic() + timeout
+        while time.monotonic() < end and not is_it(lines, last):
+            if select.select([ours], [], [], 0.1)[0]:
+                heard += ours.recv(4096)
+            lines = [json.loads(line) for line in heard.decode().split("\n")[:-1] if '"level"' in line]
+        heard = b""
+        return lines
+
+    pill = lambda want: label_once(bar, "bar-overlay-change", want)
+    volume = lambda at, muted=False: {"level": "volume", "at": at, "muted": muted}
+    # (All that was said until now, while nobody asked: none of it a level.)
+    unasked = said(None, 0.5)
+    key(ours, "volumeUp")
+    first = pill("Volume, 31%")
+    unasked += said(None, 0.5)
+    send(ours, {"focus": None, "levels": True})
+    seen = []
+    for name, last in (("volumeUp", volume(3750)), ("mute", volume(3750, True)), ("volumeDown", volume(3125)),
+                       ("brightnessDown", {"level": "brightness", "at": 2000, "muted": False})):
+        key(ours, name)
+        seen.append((said(last), last))
+    send(ours, {"focus": None})
+    key(ours, "volumeDown")
+    then = pill("Volume, 25%")
+    after = said(None, 0.5)
+    check("menubar.levels-behind-the-lock",
+          first == "Volume, 31%" and unasked == [] and all(is_it(lines, last) and len(lines) <= 4 for lines, last in seen) and then == "Volume, 25%" and after == [],
+          {"before": [first, unasked], "asked for": seen, "after": [then, after]})
+    pill(None)
 
 
 if __name__ == "__main__":
