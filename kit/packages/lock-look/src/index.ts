@@ -7,7 +7,7 @@ export { Frost } from "./frost.ts";
 export { GoldBackground, TIME_LOOK, type BackgroundDensity, type GoldLight, type TimeLook } from "./goldBackground.tsx";
 export { LeavingScreen, type LockLeaving, type SceneMotion } from "./leavingScreen.tsx";
 export { LockBar } from "./lockBar.tsx";
-export { LockBarItems, type LockBarItem } from "./lockBarItems.tsx";
+export { LockBarItems, type LockBarItem, type LockBarKeys } from "./lockBarItems.tsx";
 export { LockClock } from "./lockClock.tsx";
 export { dayTop, LockDay } from "./lockDay.tsx";
 export { LockField } from "./lockField.tsx";

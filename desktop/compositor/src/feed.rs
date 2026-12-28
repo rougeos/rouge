@@ -531,7 +531,7 @@ impl Conn {
                     Said::Restore(_) => self.restores,
                     Said::AppMenu(_) => self.app_menus,
                     Said::Lock(_) => self.may_lock,
-                    Said::End(_) => self.ends,
+                    Said::End(_) | Said::Leaves(_) => self.ends,
                     Said::Area(_) | Said::Motion(_) | Said::Desktop(_) | Said::Method(_) => self.area,
                     Said::Question(_) => self.questions,
                 };
@@ -751,6 +751,8 @@ enum Said {
     Lock(Order),
     /// Of the piece that may order the closing before an end (closing.rs).
     End(EndOrder),
+    /// Of the same: what became of what was started at the locked screen (leave.rs).
+    Leaves(LeavesIs),
     /// Of the piece that may move the edge of the desktop's area (edge.rs).
     Area(edge::Say),
     Motion(MotionIs),
@@ -776,11 +778,12 @@ enum Motion {
     Full,
 }
 
-/// `{"end":"begins"}`, `{"end":"later"}`, `{"end":"back"}`.
+/// `{"end":"begins"}`, `{"end":"later"}`, `{"end":"back"}`; with `"n":4` for what was started at the locked screen.
 #[derive(Debug, PartialEq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct EndOrder {
     end: End,
+    n: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize)]
@@ -790,6 +793,14 @@ enum End {
     /// The press is taken now, for a `begins` that comes later with none.
     Later,
     Back,
+}
+
+/// `{"leaves":"work","n":4}`, `"people"`, `"failed"`.
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LeavesIs {
+    leaves: crate::leave::Came,
+    n: u64,
 }
 
 /// `{"lock":"now"}`.
@@ -1023,7 +1034,8 @@ impl Comp {
                         Said::Restore(s) => restore.push(s),
                         Said::AppMenu(s) => self.app_menu_said(i, generation, &s),
                         Said::Lock(_) => locks = true,
-                        Said::End(o) => ends.push(o.end),
+                        Said::End(o) => ends.push(o),
+                        Said::Leaves(l) => self.leave_said(crate::leave::Order { piece: i, generation, n: l.n }, l.leaves),
                         Said::Area(s) => self.edge_said(s),
                         Said::Desktop(s) => self.desktop_said(s),
                         Said::Method(s) => self.typing_said(s),
@@ -1040,11 +1052,11 @@ impl Comp {
                 if locks {
                     self.feed_lock(i);
                 }
-                for e in ends {
-                    match e {
-                        End::Begins => self.end_begins(i, generation),
+                for EndOrder { end, n } in ends {
+                    match end {
+                        End::Begins => self.end_begins(i, generation, n),
                         End::Later => self.end_later(i, generation),
-                        End::Back => self.end_back(),
+                        End::Back => self.end_is_back(n),
                     }
                 }
                 return true;
@@ -1177,7 +1189,7 @@ impl Comp {
                 Said::Restore(s) => restore.push(s),
                 Said::Lock(_) => locks = true,
                 // (Its feed goes: an order of its ends with it, closing.rs.)
-                Said::End(_) => {}
+                Said::End(_) | Said::Leaves(_) => {}
             }
         }
         if c.awake {
@@ -1330,6 +1342,18 @@ impl Comp {
         if c.watch.is_none() {
             self.feed_flush(i);
         }
+    }
+
+    /// A line to the piece that may order an end, on what was started at the locked screen, with the order's
+    /// number: the piece, and which feed of its. None: there is none.
+    pub fn feed_leave(&mut self, what: serde_json::Value, n: u64) -> Option<(usize, u64)> {
+        let (&i, c) = self.feed.conns.iter_mut().find(|(_, c)| c.ends)?;
+        c.queue.push_event(serde_json::json!({"leave": what, "n": n}).to_string());
+        let (generation, is_free) = (c.generation, c.watch.is_none());
+        if is_free {
+            self.feed_flush(i);
+        }
+        Some((i, generation))
     }
 
     /// Whether the feed `generation` of piece `i` is still there, and its piece's end
@@ -1840,7 +1864,8 @@ mod tests {
         }
         // The dock's word.
         assert_eq!(heard(b"{\"bring\":3}\n", CHUNK), (1, Ok(())));
-        for bad in [&br#"{"bring":-3}"#[..], br#"{"bring":"3"}"#, br#"{"bring":3,"close":3}"#, br#"{"close":3}"#] {
+        assert_eq!(heard(b"{\"dock\":\"look\"}\n", CHUNK), (1, Ok(())));
+        for bad in [&br#"{"bring":-3}"#[..], br#"{"bring":"3"}"#, br#"{"bring":3,"close":3}"#, br#"{"close":3}"#, br#"{"dock":"stay"}"#, br#"{"dock":"look","bring":3}"#] {
             assert_eq!(heard(&[bad, b"\n"].concat(), CHUNK), (0, Err(NOT_KNOWN)));
         }
         // The longest line, and one byte more, with and without its end.
@@ -1857,7 +1882,7 @@ mod tests {
         // T1516, T1731, T2390, T2219, and T1922.
         let level = b"{\"level\":\"volume\",\"at\":5,\"muted\":false}\n";
         for (may_lock, area, dock, keys, words) in [(true, true, true, true, true), (false, true, true, true, true), (true, false, true, true, true), (true, true, false, true, true), (true, true, true, false, true), (true, true, true, true, false)] {
-            for (line, is_its) in [(&b"{\"lock\":\"now\"}\n"[..], may_lock), (b"{\"area\":\"back\"}\n", area), (b"{\"motion\":\"full\"}\n", area), (b"{\"bring\":3}\n", dock), (level, keys), (b"{\"words\":\"choose\",\"n\":3,\"at\":1}\n", words)] {
+            for (line, is_its) in [(&b"{\"lock\":\"now\"}\n"[..], may_lock), (b"{\"area\":\"back\"}\n", area), (b"{\"motion\":\"full\"}\n", area), (b"{\"bring\":3}\n", dock), (b"{\"dock\":\"look\"}\n", dock), (level, keys), (b"{\"words\":\"choose\",\"n\":3,\"at\":1}\n", words)] {
                 let (stream, theirs) = pair(true).unwrap();
                 UnixStream::from(theirs).write_all(&[b"{\"apps\":\"ask\"}\n", line].concat()).unwrap();
                 let queue = Queue::new(String::new());

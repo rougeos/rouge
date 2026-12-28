@@ -353,8 +353,11 @@ export const useBusyApps = controller(function useBusyApps(): BusyAppsController
 
 ### `statusIcons.items`
 
-For the desktop's bar alone (T2301): the icons that apps ask to have there, a list of `StatusIcon`, the oldest
-first. While it is watched, the session's apps are told that there is a place for them.
+For the desktop's bar alone (T2301): the icons that apps ask to have there, `icons`, the oldest first. While
+it is watched, the session's apps are told that there is a place for them.
+
+`isWhole` is false for the first ten seconds or so after the desktop has come back: an app that is not here
+then may still have an icon. Nothing may be decided by an icon's absence before it is true. Each `StatusIcon`:
 
 | Field | |
 | --- | --- |
@@ -379,6 +382,7 @@ says of an app that it quit unexpectedly or could not open.
 | `id` | the app's id, as in `apps.names` |
 | `start` | the manager's own id of this start, which no other ever has |
 | `state` (in `runs`) | `starting`, `running` or `ending` |
+| `isSandboxed` (in `runs`) | it is Flatpak's sandbox that runs, by its unit's name |
 | `how` (in `ends`) | `fault`: it crashed, or was ended for the memory it held. `exited`: it went by itself |
 | `status` (in `ends`) | what it exited with, or the number of the fault's signal |
 
@@ -491,13 +495,13 @@ process, and one watch serves every window.
 
 | Field | |
 | --- | --- |
-| `own` | the reader's account with `id`, `revision`, `signInName`, `displayName`, `isAdministrator`, `isSignedIn`, `hasAppDataChanges`, `maySwitchAppDataChanges`, `may`, and `language`, `moreLanguages`, `formats`, `keyboard`, `hasAdvancedProtection`, `events`, `eventCounts`, `resetWaitsFor` |
+| `own` | the reader's account with `id`, `revision`, `signInName`, `displayName`, `isAdministrator`, `isSignedIn`, `hasAppDataChanges`, `maySwitchAppDataChanges`, `may`, and `language`, `moreLanguages`, `formats`, `keyboard`, `hasAdvancedProtection`, `hasDevMode`, `events`, `eventCounts`, `resetWaitsFor` |
 | `others` | everybody else, by sign-in name, with the fields through `may`, and `needsSignIn` |
 | `isComplete` | false: somebody may be missing, and the screen says so |
 | `canAdd` | whether the reader may add an account |
 
 `may` lists what the reader may do with that account: `change`, `setPassword`, `newRecoveryKey`,
-`remove`, `setAdministrator`, `setAppDataChanges`, `setAdvancedProtection`, `resetPassword`. Offer what is in
+`remove`, `setAdministrator`, `setAppDataChanges`, `setAdvancedProtection`, `setDevMode`, `resetPassword`. Offer what is in
 it and nothing else. A missing `resetPassword` says nothing about that person's advanced protection.
 
 `events`, `eventCounts` and `hasAdvancedProtection` are the reader's own: shown nowhere but on that person's
@@ -593,6 +597,36 @@ if (report.kind === "value" && report.value.used.kind === "whole") {
   report.value.used.bytes;
 }
 ```
+
+## Folders in the dock (`@rouge-kit/system/dock-folders`)
+
+Which folders a person keeps in the dock, and one kept there or let go (T780, T2417):
+
+```tsx
+const kept = useSystemValue(dockFolders);
+const standard = useSystemValue(folders.standard);
+const isShown = kept.kind === "value";
+const isKept = isShown && isInDock(kept.value, standard.kind === "value" ? standard.value : undefined, path);
+// Chosen in the folder's menu:
+const result = await keepInDock(path, !isKept);
+```
+
+- `path` is a `FolderPath` as `folders.standard` has it: from Home, the real path with every link followed,
+  and its bytes where it is no text. A standard folder is given by its path too. The dock keeps it by its
+  word, so that it follows the account's setting.
+- `dockFolders` holds the list, in the dock's order, and tells each change. `noService` and `unknown` are no
+  list: draw no line then. The check mark comes from it, not from the press.
+- `isInDock` is right for two standard folders at one path, and for a folder that was kept before it became
+  Downloads. Letting it go takes away both.
+- `keepInDock` ends as `kept`, `letGo`, `full` (the dock holds 32), `notAllowed` (Home itself, outside it, on
+  something mounted in it, or a path of more than 2,900 bytes), `notThere`, `noDock`, or `unknown`: it did not
+  say, and the list has what is so. The dock tells the new list first and answers then, each over a connection
+  of its own.
+- What is told is what the person keeps. A folder that is moved or renamed stays in it, and is out of the dock
+  until there is one at its path again. Two changes close together may be told as one.
+- The desktop's own program serves it, over a socket of its own in the person's runtime folder
+  (`com.rougeos.Dock`, `kit/apps/shell-dock/src/foldersService.ts`, which has its bounds). An app in a
+  sandbox has no service there.
 
 ## External disks (`@rouge-kit/system/disks`)
 
@@ -1139,9 +1173,22 @@ the same call or the service refuses the edit with `reason: "value"` and `field:
 
 `setPassword` and `removeOwn` are of one's own
 account too; `remove`, `setAdministrator`, `add` and `resetPassword` are an administrator's.
-`newRecoveryKey`, `add` and `protect` answer with a `RecoveryKeyOffer`, which counts from `confirm`; until the
-framework draws the key itself (T1984), Settings offers no button that ends in one. `unprotect` turns
-advanced protection off, and `setPassword` also takes the recovery key where the password was forgotten.
+`unprotect` turns advanced protection off, and `setPassword` also takes the recovery key where the password was
+forgotten.
+
+`newRecoveryKey`, `add` and `protect` answer with a `RecoveryKeyOffer`, which counts from `confirm`. Its
+`recoveryKey` is not a text: the app never has the key. Once it is wiped the offer is over, and `confirm` ends
+as `lapsed`. `<RecoveryKeyText of={offer.recoveryKey} />` of
+`@rouge-kit/components` draws it. Until it has been on screen, `confirm` ends as `notShown`. It is wiped by
+`confirm`, by `leave`, when the offer lapses, when the part that draws it leaves the tree (a window that closes
+takes it along) and when the app's code is loaded anew. A screen reader is told it, a picture of the screen has
+it, and copies may stay in the renderer's memory until it is used again.
+
+`turnOnDevMode` and `turnOffDevMode` are of one's own account, an administrator's. On takes the password or the
+recovery key; off takes none, and any revision. Offer the switch where `may` has `setDevMode`, and show what
+`hasDevMode` says. Undefined: the account has no dev mode (an older system, or no administrator), so there is no
+switch, and it is not on. **A list that is `unknown` is not "off"**: then begin nothing that needs dev mode and
+end nothing that has it.
 
 For the app data switch, send the account and revision the person saw and the desired value.
 

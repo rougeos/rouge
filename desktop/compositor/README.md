@@ -316,11 +316,12 @@ shares no build with the renderer.
       meets the content and its pieces meet each other, a popup meets the window where it does in
       points, and the window is the same picture wherever it sits (T352). A subsurface is placed by
       Smithay's own rule (its offset and its size rounded apart), which can leave its far edge a
-      pixel off a part of the frame at a fractional scale. Two
-      windows side by side may overlap by a pixel at 1.5 (never a gap), and overlap or leave a gap
-      of a pixel at 1.25 and 1.75: a window's place is in whole points. Places held in device
-      pixels would close that; they are not built on purpose until a feature places windows edge
-      to edge (the proposal's 6.4, with a worked example).
+      pixel off a part of the frame at a fractional scale. Two windows side by side meet with no
+      pixel shared and none between them, and the point that a drag leaves between two (`gap`, "A
+      dragged window resists where it lines up") is the same number of pixels everywhere: a
+      window's place is in whole points, and beside it the compositor keeps the pixels it is drawn
+      from there, none but where it meets another (`src/meet.rs`, T361; the proposal's 6.4, with a
+      worked example and what this leaves).
     - *Shrink* (the macOS way, the proposal's (b1)): every surface is told the next whole number
       above the scale (2 for any scale between 1 and 2), the scene is composed at that number into a
       picture of its own (an OpenGL ES texture, or a pixman image over memory kept by the
@@ -420,9 +421,28 @@ shares no build with the renderer.
     another way there, T563).
 - **The hand-over from the start-up picture** ([spec 35](../../specs/35-early-picture.md)
   section 3). The DRM device is opened without resetting its connectors
-  (`DrmDevice::new(fd, false)`). The connector keeps the CRTC already driving it. Nothing is
-  committed before the first frame, which is drawn in full: today, the wallpaper. The
-  pixel-identical first frame and the fade are a later stage.
+  (`DrmDevice::new(fd, false)`). The connector keeps the CRTC already driving it. No commit is black
+  (T1631, `src/early.rs`):
+  - **The first commit of a start in front** is made while the rest of the start still goes on, since
+    the card tests its buffers with it. In a session that is nobody's (the sign-in screen, the setup of
+    a new computer) it holds the start-up picture: the pixels of the file that the boot stub drew,
+    `/usr/share/rouge/splash.bmp`, in the middle, never scaled, on black. In a person's session, which
+    starts in front only after a crash, it has the cover's plain color.
+  - **The picture goes** with the first finished frame. At the sign-in screen that is the next pass. Where a
+    program draws that screen it is the program's first picture, or a second without one. In the setup
+    it is the first picture of the setup's program. Until then no `STATUS=shown` is said.
+  - **A setup whose program draws nothing for 60 s ends** with exit 1 and the line `no frame in 60 s`;
+    its unit starts it again. At the sign-in screen `READY=1` waits for the first finished frame
+    ("The session's side"), so that the unit's own limit ends one that hangs.
+  - **The file** is read by a thread that nothing waits for: 4 MB at most, no compression, 8 bits with a
+    palette, 24 or 32, no larger than the screen. Without one that can be shown, the first commit has the
+    cover's color.
+  - **The mode.** The kernel sets one only where the screen is dark or lit in another. The log says which
+    it is, by a test commit that changes nothing.
+  - A card that refuses that commit is asked once more with an empty one, which is black: a start is not lost for a picture.
+  - Not done: a fade from the picture; the picture on a second screen.
+  - `test/early-check.py` checks it on virtual cards, where every buffer that the card shows is read and the
+    kernel counts the commits beside it; a step of the workflow's `scanout` job.
 - **Protocols**: compositor, subcompositor, shm, xdg-shell (toplevels, and popups with grabs),
   seat (keyboard, pointer), data device, viewporter, fractional scale,
   presentation time, cursor-shape and xdg-decoration, plus xdg-output; layer-shell for the
@@ -646,6 +666,13 @@ shares no build with the renderer.
     - It is told the lock's state and how many characters are typed, 13 at most, and never which. It has no keyboard and
       no word that opens the screen. Return and a menu's keys it gets only after a press on it, once for each, and
       while it is what is seen. A Return ends its menu, so at worst one is lost to it: the next is the password's.
+    - **Tab goes from the password's field to its bar** (T2219), and the first character typed is back at the field,
+      with the Return after it (step file `lock_bar`).
+    - **Sleep, Restart and Shut Down are all it can start** (T2219; `src/leave.rs` has the list), each with a press on
+      it, and before the last two the person is asked. Yes needs a press that began when the question was on the screen.
+      The desktop's program does it, and may close the windows behind the lock for that alone. Each order has a number,
+      `{"leave":"restart","n":4}`, which is in all that is said back of it, `{"end":"begins","n":4}` and
+      `{"leaves":"work","n":4}`: a word of an earlier one means nothing (step file `lock_leave`).
     - What it may not say ends it, as a window of its does, and 5 s without an answer. It is started again as any piece.
     - Before a sleep, and before the screens go dark, its picture without the time has to be on the screen, or the
       cover, which it is after 0.3 s. Then what it drew before is not shown again afterwards: it has an old time on it.
@@ -883,8 +910,9 @@ shares no build with the renderer.
       whether motion is reduced. One piece has it, as with the launcher.
     - `dock` (optional, needs `feed = yes`): the namespace of the layer surface of the piece's that shows
       the person's windows; written as `launcher`, and a name of its own. The piece is told of them on its
-      feed, titles too, and brings one forward at a press on it (below, "The dock's windows"). One piece
-      has it, as with the launcher (T2390).
+      feed, titles too, and brings one forward at a press on it (below, "The dock's windows"). While the
+      surface keeps no room it hides (below, "A dock that hides"). One piece has it, as with the launcher
+      (T2390).
     - `words` (optional, needs `feed = yes`): the namespace of the layer surface of the piece's that shows
       the words of a typing method; written as `launcher`, and a name of its own. The piece is told on its
       feed what the person is typing (below, "The list of words"). One piece has it, as with the launcher (T1922).
@@ -898,7 +926,8 @@ shares no build with the renderer.
       `{"end":"refused"}`, and the state line says `"canEnd":true`. While the order stands the record of
       what is open does not change or expire, apps that have named no window are sent close (not a
       dialog, nor the window it holds), and the feed says what is left. The lock, or the piece's
-      feed going, takes the order back. One piece has it, the first that asks.
+      feed going, takes the order back. One piece has it, the first that asks. It is also the one that does what the
+      person starts at the locked screen (`src/leave.rs`).
     - `menu` (optional): the namespace of the layer surface of the piece's that is the menu bar,
       written as `launcher` and not the same name. Control-Escape gives that surface the keyboard,
       then the key, so that the bar opens its menu with a popup of its own (`src/menu_key.rs`). If no
@@ -1022,7 +1051,8 @@ shares no build with the renderer.
   a turning spinner over it (the painter's, or a still ring drawn in code), and a press anywhere
   in it moves it (taken out at the first motion when maximized; nothing when fullscreen); our own
   bar stays live, keys still queue to the app, and its content gets no pointer events until it
-  answers again. Reduced motion holds the spinner still.
+  answers again. Reduced motion holds the spinner still, and it comes and goes by one fade of
+  180 ms in its place (T1936).
 - **Reduced motion** is the person's choice as the desktop's program says it on its feed, at its start and
   at each change: `{"motion":"reduced"}` or `{"motion":"full"}`, from the piece whose file gives an `area`
   (T1731). It holds for everything the compositor moves, and stays when the program ends. Until it is
@@ -1322,6 +1352,8 @@ shares no build with the renderer.
   - With `ROUGE_REDUCED_MOTION=1` it fades in place, 180 ms.
   - On pixman a large picture is made at its size of the moment, and then faded over the screen:
     scaling and fading in one takes it more than twice as long.
+  - On pixman a window of more than 4 million pixels, as one of 1200 by 850 points at scale 2, has its picture
+    at half its size, on its way in too (T2439). It is drawn as large as any while it moves, a little soft.
   - `leaving` and `hold_leaving` on the control socket are for windows too.
 - **Where a window resizes** (T448; `src/grips.rs`, one pure function, `grip`, that decides both
   the cursor shown and the resize a press starts; the study, the measurements and the pictures in
@@ -1616,7 +1648,8 @@ shares no build with the renderer.
       surfaces holds a non-zero exclusive zone in the layout, so that the usable area has changed
       for it; with `zones` in its file, when each surface named there does, so that the first windows
       are placed clear of the menu bar and of the dock, though one program draws both and one comes
-      before the other (T780). Its first commit does not count: a kit shell surface sends no zone until it has
+      before the other (T780). A dock that hides keeps none, and is in with its first commit. For any other the first
+      commit does not count: a kit shell surface sends no zone until it has
       laid itself out, after its first frame (measured: the first commit and the first two
       buffers carry none, the zone comes on the third commit). Binding the painter's global does
       not count for it either. In the play image's start on the Mac VM, where the strip's
@@ -1642,6 +1675,11 @@ shares no build with the renderer.
     first windows were placed before a zone counted. While `READY=1` waits, each commit of a
     shell process's layer surface is logged with its buffer, its zone and the usable area after
     it.
+  - The sign-in screen's `READY=1` waits for its first finished frame on a screen, with no bound of its own
+    (T1631): one that takes the card and never draws is no good start, and its unit's limit ends it. Where no
+    frame can come it is sent at once: another session is in front, at the start or before that
+    frame, or no screen is lit any more. A monitor that is off but connected is lit, for the card. With
+    none connected the compositor ends with an error, as before.
   - With no shell process to wait for, `READY=1` is sent at once. Nothing changes for a window opened later,
     and no window is held back: an app that connects before `READY=1` is served as usual.
   - On SIGTERM (or SIGINT) it leaves its loop and exits 0, so `rouge-session stop` leaves the unit
@@ -1797,6 +1835,9 @@ shares no build with the renderer.
     the display once, from a connection or a process of its own, before they really start.
   - A token of an app in a sandbox names nobody. 64 launches are known at once, and one of the shell's
     never goes for another's.
+  - **An app with a window that never showed** has `"waiting":8123456`: when the last of them was made, on the
+    same clock. It is not among its `windows`, which are all that were shown and are there, on any desktop. So
+    one that has just closed its only window may have the next on its way (T2301).
   - **Whether it answers** is the ping's word (above, "A window whose app is not answering"). An app is also
     asked as a token names it, and when the piece says so: `{"apps":"ask","id":"…"}` at a press on its icon or its
     menu, `{"apps":"ask"}` once a second while a list of the apps is open. The compositor has no timer of its own
@@ -1986,12 +2027,32 @@ What a client can and cannot do today:
     comes or goes) it is made four times a second at most, so that no app can have the dock drawn all the time;
     `windows_made` in the control socket's `feed` counts it. While the screen is locked it is not made,
     and no line has it.
-  - The piece may write one word, `{"bring":12}`: that window comes forward with the keyboard, and its desktop
+  - The piece may write `{"bring":12}`: that window comes forward with the keyboard, and its desktop
     with it, and is minimized no more. It needs a press of the person's on the piece, and each is good for
     one. It does nothing where the key that switches windows would not (the screen is locked, a question of the
     system's has the keyboard, or Command-Tab is held), nor for a number that no window has.
+  - Its other word is `{"dock":"look"}`, for an app that could not open: a dock that hides (below) is shown for
+    4 s. It needs no press, and is heard once in 10 s.
   - The feed goes to the process that the compositor started, as a descriptor. Another that runs the same command
     has none, and is an ordinary client. The limit is the one named at the focused window's feed, below.
+- **A dock that hides** (T780, `src/hiding.rs`): the surface that a piece's file names as its `dock`, along the
+  bottom, is off the screen while it keeps no room (no exclusive zone), until the pointer is at the edge.
+  - *Who decides:* the piece says only whether it keeps room. The compositor moves the surface by itself, so the
+    dock comes at the next frame whatever its program does, and the program draws nothing for it. It is told
+    only whether its surface is on the screen (`wl_surface.leave` as it is away, `enter` as it is seen again),
+    and of no other size, scale or state.
+  - *It comes* as the pointer is in the last 3 points of the screen, within the width of its input region, with
+    no button held; for a popup of its own; and with the keyboard. *It goes* 300 ms after the pointer has left it
+    and what lies under it, but not while a popup or the keyboard holds it. The 300 ms do not begin while any
+    button is held; one that goes down once they have begun changes nothing.
+  - *Not over a full-screen window*, nor behind the lock.
+  - *Away*, its surface is in the layout as before, with its size and its buffer: minimized windows stay in it,
+    and popups are placed as if it were out. It takes no pointer, and no frame is drawn for it.
+  - *From its first picture on:* a surface that is new and keeps no room is away. One that is on the screen as it
+    gives its room back stays until the pointer has left it. The session's start waits for its first commit, as
+    it does for the room of one that stays.
+  - *A screen reader* is told by its program that the dock's items are there and not showing (T2450), finds them
+    where they are when it is out, and can press them. Reading there does not bring it.
 - **A touchpad's hold** (T449, pointer-gestures, offered to every client): a client that asks for
   a hold object learns, while the pointer's focus is one of its surfaces, that fingers rest on the
   touchpad without moving, whether one or two, and when they lift or start to move (the event
@@ -2824,8 +2885,10 @@ What a client can and cannot do today:
     held longer than that. A window past either goes at once. Showing windows and closing them fast
     gains nothing.
   - On their way in there are at most 4, together of two outputs' pixels; past either a window is there
-    at once. On pixman those that come and go have 4 million pixels between them, so that a frame has
-    the time to draw them.
+    at once. On pixman the pictures of those that come and go hold 4 million pixels between them (16 MB), so
+    that a frame has the time to draw them. One of a larger window is at half its size and holds a quarter
+    of its pixels; it is made a band of a million pixels at a time, so it is never whole in memory. A frame
+    still draws it as large as it is, so there is one such at a time: a second one comes or goes at once.
   - Nothing further out than the output is kept, but for what comes into view as it shrinks.
   - It is under every layer surface above the windows. An order to lock drops every picture, and none is
     made while the screen is locked.
@@ -2851,8 +2914,8 @@ it (`mod_drag`), and docs/window-frames.md describes it as interim.
 
 The wallpaper's change as a motion, a picture for each screen or for light and dark; panels; animations; the shape protocol (a window's own radius); several outputs; hot-plug;
 Xwayland; the lock's program; screen capture protocols; input injection; the pointer path of T106;
-the reserved action of T107; a minimized window's picture in the dock, and its way there (T1941); a server frame's hover look; the start-up picture as the first
-frame; a configuration file for the shell's processes; the rule for a new window without an
+the reserved action of T107; a minimized window's picture in the dock, and its way there (T1941); a server frame's hover look; a fade from the start-up
+picture; a configuration file for the shell's processes; the rule for a new window without an
 activation token (designed in `docs/activation.md`, T511); per-client quotas; a BuildStream element.
 
 An agent's own desktop (T1927, D437) is designed, and nothing of it is built:

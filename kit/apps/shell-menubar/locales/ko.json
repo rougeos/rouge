@@ -13,7 +13,7 @@
       "source": "Wants attention",
       "where": [
         "src/appStatusItem.tsx:58",
-        "src/appStatusRest.tsx:63"
+        "src/appStatusRest.tsx:72"
       ],
       "state": "draft",
       "translation": "확인 필요"
@@ -67,7 +67,7 @@
         "other": "{$count} more apps"
       },
       "where": [
-        "src/appStatusRest.tsx:53"
+        "src/appStatusRest.tsx:62"
       ],
       "state": "draft",
       "translation": {
@@ -80,7 +80,7 @@
     "2SobbIWo": {
       "source": "+{$count}",
       "where": [
-        "src/appStatusRest.tsx:64"
+        "src/appStatusRest.tsx:73"
       ],
       "state": "draft",
       "translation": "+{$count}"
@@ -208,7 +208,7 @@
     "O_44acap": {
       "source": "{$date}  {$time}",
       "where": [
-        "src/clock.tsx:70"
+        "src/clock.tsx:82"
       ],
       "state": "draft",
       "translation": "{$date}  {$time}"
@@ -216,7 +216,7 @@
     "YtWZv3Sq": {
       "source": "Do Not Disturb is on",
       "where": [
-        "src/clock.tsx:74"
+        "src/clock.tsx:92"
       ],
       "state": "draft",
       "translation": "방해 금지 모드 켜짐"
@@ -224,7 +224,7 @@
     "1dPuqti2": {
       "source": "Controls and Notifications",
       "where": [
-        "src/clock.tsx:76"
+        "src/clock.tsx:95"
       ],
       "state": "draft",
       "translation": "제어 및 알림"
@@ -232,7 +232,7 @@
     "FmVxc3hk": {
       "source": "{$words}, new notifications",
       "where": [
-        "src/clock.tsx:76"
+        "src/clock.tsx:95"
       ],
       "state": "draft",
       "translation": "{$words}, 새 알림"
@@ -330,7 +330,7 @@
     "r6Rj5KMQ": {
       "source": "Position, {$time} of {$total}",
       "where": [
-        "src/nowPlayingPosition.tsx:179"
+        "src/nowPlayingPosition.tsx:198"
       ],
       "state": "draft",
       "translation": "재생 위치, {$total} 중 {$time}"
@@ -338,7 +338,7 @@
     "p_78dYRA": {
       "source": "Position",
       "where": [
-        "src/nowPlayingPosition.tsx:189"
+        "src/nowPlayingPosition.tsx:208"
       ],
       "state": "draft",
       "translation": "재생 위치"

@@ -754,19 +754,27 @@ pub struct ReadyWait {
     /// whose zone is not in yet.
     zones: Vec<Vec<String>>,
     timer: Option<RegistrationToken>,
+    /// The sign-in screen's first finished frame is still to come (T1631): a start that ends in the
+    /// early start's picture is none.
+    frame: bool,
 }
 
 /// Under systemd: send READY=1 once every shell process that shows something is in (its first
 /// layer surface's first state committed, or the painter's global bound),
 /// or is left stopped, or at `READY_BOUND` from `start`, whichever comes
 /// first. Called before the shell's processes are started.
+///
+/// The sign-in screen waits for its first finished frame too, with no bound of its own: without one
+/// the unit's limit ends us. Where no frame can come, since another session is in front or no screen
+/// is lit, it does not.
 pub fn wait_ready(state: &mut Comp, status: String, start: Instant) {
     let waiting: Vec<bool> = state.shell.iter().map(|p| p.shows).collect();
     let none = !waiting.contains(&true);
     let zones = state.shell.iter().map(|p| p.zones.clone()).collect();
-    state.ready_wait = Some(ReadyWait { status, waiting, zones, timer: None });
+    let frame = state.lock.is_greeter && matches!(&state.backend, Backend::Udev(u) if u.is_lit());
+    state.ready_wait = Some(ReadyWait { status, waiting, zones, timer: None, frame });
     if none {
-        return send_ready(state, "no shell process to wait for");
+        return ready_look(state, "no shell process to wait for");
     }
     let timer = state.handle.insert_source(Timer::from_deadline(start + READY_BOUND), |_, _, state| {
         if let Some(w) = state.ready_wait.as_mut() {
@@ -791,10 +799,31 @@ pub fn ready_in(state: &mut Comp, i: usize, how: &str) {
         return;
     }
     w.waiting[i] = false;
-    let all = w.waiting.iter().all(|x| !x);
     tracing::info!("session: shell process `{}` is in: {how}", state.shell[i].name);
-    if all {
-        send_ready(state, "every shell process is in");
+    ready_look(state, "every shell process is in");
+}
+
+/// READY=1, if nothing holds it any more.
+fn ready_look(state: &mut Comp, why: &str) {
+    if state.ready_wait.as_ref().is_some_and(|w| !w.frame && !w.waiting.contains(&true)) {
+        send_ready(state, why);
+    }
+}
+
+impl Comp {
+    /// The last frame made is on a screen. One that shows the early start's picture is not yet ours.
+    pub fn ready_shown(&mut self, how: &str) {
+        if self.early.is_none() {
+            self.ready_unseen(how);
+        }
+    }
+
+    /// No frame holds READY=1 any more.
+    pub fn ready_unseen(&mut self, why: &str) {
+        if let Some(w) = self.ready_wait.as_mut().filter(|w| w.frame) {
+            w.frame = false;
+            ready_look(self, why);
+        }
     }
 }
 
@@ -803,7 +832,8 @@ pub fn ready_in(state: &mut Comp, i: usize, how: &str) {
 /// waits, it is written to the log with the usable area
 /// after it (T351). Its process is let go at its first commit, or, one
 /// that reserves space, once a surface of it, or each one that its file names,
-/// holds a non-zero exclusive zone (the usable area has then changed for it).
+/// holds a non-zero exclusive zone (the usable area has then changed for it). A
+/// dock that hides has none.
 pub fn layer_committed(state: &mut Comp, i: usize, namespace: &str, first: bool, buffer: bool, zone: Option<ExclusiveZone>) {
     if buffer && state.shell[i].drew.is_none() {
         state.shell[i].drew = Some(Instant::now());
@@ -822,13 +852,16 @@ pub fn layer_committed(state: &mut Comp, i: usize, namespace: &str, first: bool,
         u.size.h
     );
     if state.shell[i].reserves {
-        if let Some(ExclusiveZone::Exclusive(n)) = zone
-            && n > 0
-            && let Some(left) = state.ready_wait.as_mut().and_then(|w| w.zones.get_mut(i))
-        {
+        // (A dock that keeps no room is one that hides, hiding.rs: it is in with its first commit.)
+        let how = match zone {
+            Some(ExclusiveZone::Exclusive(n)) if n > 0 => format!("holds its exclusive zone ({n}, `{namespace}`)"),
+            Some(_) if first && state.shell[i].dock.as_deref() == Some(namespace) => format!("is a dock that hides (`{namespace}`)"),
+            _ => return,
+        };
+        if let Some(left) = state.ready_wait.as_mut().and_then(|w| w.zones.get_mut(i)) {
             left.retain(|name| name != namespace);
             if left.is_empty() {
-                ready_in(state, i, &format!("a layer surface of it holds its exclusive zone ({n}, `{namespace}`), and none is missing"));
+                ready_in(state, i, &format!("a layer surface of it {how}, and none is missing"));
             }
         }
     } else if first {
@@ -840,9 +873,10 @@ pub fn layer_committed(state: &mut Comp, i: usize, namespace: &str, first: bool,
 /// for (one that makes no layer surface and does not bind the painter's
 /// global holds every session start to the bound).
 fn ready_bound(state: &mut Comp) {
-    let Some(w) = state.ready_wait.as_ref() else { return };
-    let late: Vec<String> = w
-        .waiting
+    let Some(w) = state.ready_wait.as_mut() else { return };
+    let given_up = vec![false; w.waiting.len()];
+    let waiting = std::mem::replace(&mut w.waiting, given_up);
+    let late: Vec<String> = waiting
         .iter()
         .enumerate()
         .filter(|(_, x)| **x)
@@ -861,7 +895,7 @@ fn ready_bound(state: &mut Comp) {
         READY_BOUND.as_millis(),
         late.join(", ")
     );
-    send_ready(state, "the bound");
+    ready_look(state, "the bound");
 }
 
 fn send_ready(state: &mut Comp, why: &str) {

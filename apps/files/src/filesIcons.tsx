@@ -1,6 +1,6 @@
 import { useContext, type FC, type ReactNode } from "react";
 import { SelectAll, useCommandHandler } from "@rouge-kit/commands";
-import { IconGrid, type TableSort } from "@rouge-kit/components";
+import { IconGrid, type ItemEdit, type TableSort } from "@rouge-kit/components";
 import type { Text } from "@rouge-kit/intl";
 import { useDisplayScale } from "@rouge-kit/react";
 import { Open } from "./commands.ts";
@@ -32,6 +32,7 @@ export interface FilesIconsProps {
   readonly byName: ReadonlyMap<string, FolderEntry>;
   readonly selected: readonly string[];
   readonly sort: TableSort;
+  readonly edit: ItemEdit | undefined;
   readonly isBusy: boolean;
   readonly emptyContent: ReactNode;
   readonly testID: string;
@@ -45,17 +46,18 @@ export interface FilesIconsProps {
 
 export const FilesIcons: FC<FilesIconsProps> = props => {
   const {
-    path, contentKey, title, snapshot, rows, byName, selected, sort, isBusy, emptyContent, testID, onSelect, onOpen,
+    path, contentKey, title, snapshot, rows, byName, selected, sort, edit, isBusy, emptyContent, testID, onSelect, onOpen,
   } = props;
   const cache = useContext(FolderCacheContext);
   const pixels = Math.ceil(ICON_SIZE * useDisplayScale());
   const { picture, onRowsInView } = useVisiblePictures(cache, {
     snapshot, size: { width: pixels, height: pixels },
   }, path, byName);
-  const openable = isBusy ? cannotOpen : isOpenable;
+  const canAct = !edit && !isBusy;
+  const openable = canAct ? isOpenable : cannotOpen;
   const canOpen = (keys: readonly string[]) => keys.length === 1 && openable(byName.get(keys[0]));
   useCommandHandler(Open, () => onOpen(selected[0]), { isEnabled: canOpen(selected) });
-  useCommandHandler(SelectAll, () => onSelect(rows.map(itemKey)), { isEnabled: !isBusy && rows.length > 0 });
+  useCommandHandler(SelectAll, () => onSelect(rows.map(itemKey)), { isEnabled: canAct && rows.length > 0 });
 
   return (
     <IconGrid
@@ -72,6 +74,7 @@ export const FilesIcons: FC<FilesIconsProps> = props => {
       shouldAutoFocus
       reveal={selected.length === 1 ? selected[0] : undefined}
       contentKey={`${sort.column}/${sort.direction}/${contentKey ?? path}`}
+      edit={edit}
       testID={testID}
       onSelectionChange={isBusy ? undefined : onSelect}
       onOpen={keys => {

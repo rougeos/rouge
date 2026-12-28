@@ -23,6 +23,8 @@ export interface NowPlaying {
   readonly canGoPrevious: boolean;
   /** It takes a new position, and its length and position are known. */
   readonly canSeek: boolean;
+  /** The system's number of the song: another when the song changes. */
+  readonly track: number | undefined;
   /** The track's length in seconds; undefined for a stream, or not known. */
   readonly length: number | undefined;
   readonly position: MediaPosition | undefined;

@@ -17,6 +17,7 @@ import { Switcher } from "@rouge-kit/shell-switcher";
 import { Words } from "@rouge-kit/shell-words";
 import { onLauncherWanted } from "./onLauncherWanted.ts";
 import { startAppsAgain } from "./startAppsAgain.ts";
+import { watchLeftApps } from "./watchLeftApps.ts";
 
 render(
   <>
@@ -32,3 +33,5 @@ render(
 );
 // The apps of the last session, which the compositor says to start (T426). It draws nothing.
 startAppsAgain();
+// Those with neither a window nor an icon (T486). It draws nothing, and for now it only says which.
+watchLeftApps();
