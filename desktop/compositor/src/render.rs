@@ -226,6 +226,8 @@ pub struct SceneInput<'a> {
     pub hiding: &'a crate::hiding::Hiding,
     /// The small pictures of the minimized windows (pictures.rs).
     pub pictures: &'a crate::pictures::WindowPictures,
+    /// The windows on their way to the dock or back (to_dock.rs).
+    pub ways: &'a crate::to_dock::Ways,
     /// The grips' tints, when shown (grips_show.rs).
     pub grip_tints: &'a crate::grips_show::Tints,
     /// Whether surfaces' materials are blurred (material.rs, blur.rs).
@@ -331,6 +333,7 @@ macro_rules! scene_input {
             edge: Some(&$c.edge).filter(|e| e.is_drawn() && screen == $c.main_screen()),
             hiding: &$c.hiding,
             pictures: &$c.window_pictures,
+            ways: &$c.ways,
             grip_tints: &$c.screens[screen].grip_tints,
             // Off for a failure, the materials stay in the scene, drawn as nothing, so that a
             // blur can be tried again on one (schedule.rs, `Health`).
@@ -2194,6 +2197,9 @@ where
             beside_the_edge(r, &mut out, s, e, &map, scale);
         }
         layers(r, &mut out, s, &map, &rest, scale);
+        // (With a dock that is off the screen.)
+        let at = out.len();
+        along(r, &mut out, s, at, scale);
     }
     windows(r, &mut out, s, out_geo, scale);
     if s.front_full {
@@ -2355,6 +2361,20 @@ where
     tag(s, &out[before..], "shell piece");
 }
 
+/// The windows on their way to the dock are at `at` in the pass, and so are those from it, once they are
+/// pictures (entering.rs).
+fn along<R>(r: &mut R, out: &mut Vec<OutElem<R>>, s: &SceneInput<'_>, at: usize, scale: f64)
+where
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    if s.entering.is_front(at) {
+        let mut its = Vec::new();
+        crate::leaving::draw_along(r, &mut its, s.gone_windows, s.of_screen, scale);
+        out.splice(at..at, its);
+    }
+}
+
 /// Layer surfaces of the output, front to back, each with its material.
 fn layers<R>(r: &mut R, out: &mut Vec<OutElem<R>>, s: &SceneInput<'_>, map: &LayerMap, which: &[&LayerSurface], scale: f64)
 where
@@ -2370,10 +2390,14 @@ where
             let before = out.len();
             out.extend(l.render_elements::<AppSurface<R>>(r, loc, Scale::from(scale), 1.0).into_iter().map(|e| OutElems::Surface(Counted::new(app, e))));
             // Behind its popups.
-            let pictures = s.pictures.elements(r, l.wl_surface(), geo.size, loc, scale);
-            if !pictures.is_empty() {
+            let pictures = s.pictures.elements(r, s.ways, l.wl_surface(), geo.size, loc, scale);
+            let is_dock = s.pictures.is_dock(l.wl_surface());
+            if is_dock || !pictures.is_empty() {
                 let own = before + crate::pictures::own_from(&out[before..], l.wl_surface());
                 out.splice(own..own, pictures);
+                if is_dock {
+                    along(r, out, s, own, scale);
+                }
             }
             tag(s, &out[before..], &format!("layer {}", l.namespace()));
             // A layer's material behind it, its fill first (its popups' are not drawn yet).

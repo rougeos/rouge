@@ -499,6 +499,7 @@ pub struct Comp {
     pub tint: crate::fill::Tint,
     /// The popups and the windows that have gone and are still seen (leaving.rs).
     pub leaving: crate::leaving::Leaving,
+    pub ways: crate::to_dock::Ways,
     /// The small pictures of the minimized windows, and where the dock has them (pictures.rs).
     pub window_pictures: crate::pictures::WindowPictures,
     /// The windows on their way in (entering.rs).
@@ -748,6 +749,7 @@ impl Comp {
             material_global,
             tint: Default::default(),
             leaving,
+            ways: Default::default(),
             window_pictures,
             entering: Default::default(),
             finished: None,
@@ -3497,6 +3499,7 @@ impl Comp {
         self.restore_window_goes(window);
         self.session_window_leaves(window);
         self.picture_ends(window);
+        self.way_ends(window);
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
             // What it kept for the stuck look goes with its picture (S4);
             // its next first place is judged again.
@@ -4143,6 +4146,7 @@ impl XdgShellHandler for Comp {
         self.restore_window_goes(&window);
         self.session_window_gone(&window);
         self.picture_ends(&window);
+        self.way_ends(&window);
         self.space.unmap_elem(&window);
         self.tidy_desktops();
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {

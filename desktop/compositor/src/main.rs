@@ -114,6 +114,7 @@ mod text_input;
 mod typing;
 mod test_hooks;
 mod small_method;
+mod to_dock;
 mod toolkit;
 mod touchpad;
 mod translate;
@@ -122,6 +123,7 @@ mod unused;
 mod udev;
 mod waiting;
 mod wallpaper;
+mod way;
 
 use std::{path::PathBuf, time::Instant};
 

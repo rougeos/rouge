@@ -1,0 +1,356 @@
+"""A minimized window goes to its place in the dock on a path that bends, and comes back by it (T2464: to_dock.rs,
+way.rs). Where it is on its way is held against the numbers of the preview that the design was chosen from (T1941)."""
+import json
+import math
+import os
+import socket
+import time
+
+SECONDS = (60, 70)  # pixman and gles on a hosted runner, as the check prints them
+
+DOCK = "org.rouge.Shell.dock"
+SCREEN = (1200, 800)
+# The dock: its surface over the whole width, its bar in it.
+HEIGHT, BAR = 80, (400, 8, 400, 64)
+COLOR, WIDE, OTHER = (0x22, 0x22, 0x22), (0x33, 0x55, 0xAA), (0xCC, 0x88, 0x22)
+# The preview's (kit/apps/prototypes/minimize/way.ts): the springs' durations, and the strength of the bend.
+AWAY, BACK, STRONGEST = (0.3, 0.4), (0.42, 0.32), 800
+# to_dock.rs, NAMED.
+NAMED = 0.25
+
+
+def spring(a, b, ms, duration):
+    x = 2 * math.pi / duration * ms / 1000
+    return b + (a - b) * (1 + x) * math.exp(-x)
+
+
+def bend(place, slot, width=SCREEN[0]):
+    x = place[0] + place[2] / 2
+    dx, dy = slot[0] + slot[2] / 2 - x, slot[1] + slot[3] / 2 - (place[1] + place[3] / 2)
+    by = STRONGEST * max(-1, min(1, 2 * x / width - 1)) / max(1, math.hypot(dx, dy))
+    return dy * by, -dx * by
+
+
+def path(place, slot, ms, is_away):
+    """Where the window's body is, `ms` after it set off from the one place to the other, at rest there."""
+    lead, along = AWAY if is_away else BACK
+    a, b = (place, slot) if is_away else (slot, place)
+    # (Back it comes straight: the bend is that of a window called back on its way.)
+    bx, by = bend(place, slot) if is_away else (0, 0)
+    w, h = spring(a[2], b[2], ms, lead), spring(a[3], b[3], ms, along)
+    x = spring(0, bx, ms, lead) + spring(a[0] + a[2] / 2, b[0] + b[2] / 2 - bx, ms, along)
+    y = spring(0, by, ms, lead) + spring(a[1], b[1] - by, ms, along)
+    return [x - w / 2, y, w, h]
+
+
+def step(hc, renderer, target, work):
+    say = lambda ok, what: hc.check(ok, f"{renderer}: window_way: {what} (T2464)")
+    rt = os.path.join(work, f"{renderer}-window-way")
+    folder = os.path.join(rt, "shell.d")
+    os.makedirs(folder, 0o700)
+    probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    file = os.path.join(rt, "dock.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(file)
+    listener.listen(4)
+    with open(os.path.join(folder, "dock.shell"), "w") as f:
+        f.write(f"command = {probe} --connect {file}\norder = 10\nfeed = yes\ndock = {DOCK}\n")
+
+    def run(name, screen, scale, does):
+        """`does` with a compositor of its own, on a screen of that many points."""
+        size, hc.SIZE = hc.SIZE, tuple(v * scale for v in screen)
+        try:
+            comp, ctl, cenv, log = hc.start(renderer, target, rt, name, {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_ENTERING": "1"},
+                                            ("--shell-folders", folder, "--scale", str(scale)), corners=False)
+        finally:
+            hc.SIZE = size
+        d = Desk(hc, target, ctl, cenv, hc.ShellProbe(listener), screen)
+        try:
+            does(d)
+        finally:
+            for p in d.probes:
+                p.close()
+            hc.stop(comp, log)
+
+    run("way", SCREEN, 1, lambda d: paths(hc, d, say))
+    run("way-times", (1920, 1080), 2, lambda d: times(hc, renderer, d, say))
+
+
+class Desk:
+    """A desktop with a dock that says where the pictures belong."""
+
+    def __init__(self, hc, target, ctl, cenv, dock, screen):
+        self.hc, self.target, self.ctl, self.cenv, self.dock, self.screen, self.probes = hc, target, ctl, cenv, dock, screen, []
+        dock(f"layer {DOCK} top {screen[0]} {HEIGHT} 222222 anchor=blr exclusive={HEIGHT} keyboard=none")
+        dock(f"material layer:{DOCK} rects {' '.join(str(v) for v in BAR)} 20")
+        dock(f"layer-commit {DOCK}")
+        self.ask(cmd="test_motion", x=1, y=1)
+        time.sleep(0.3)
+
+    def ask(self, **req):
+        return self.hc.told_to(self.ctl, req)
+
+    def windows(self):
+        return self.ask(cmd="windows")["windows"]
+
+    def window(self, i):
+        return next(w for w in self.windows() if w["id"] == i)
+
+    def place(self, i):
+        w = self.window(i)
+        return [w["x"], w["y"], w["width"], w["height"]]
+
+    def app(self, w, h, color=WIDE, at=None):
+        """A window with no frame of ours; `at`: where its corner is brought."""
+        p = self.hc.Probe(self.target, self.cenv)
+        self.probes.append(p)
+        before = {v["id"] for v in self.windows()}
+        p(f"toplevel {w} {h} {''.join(f'{c:02x}' for c in color)} app=org.example.App")
+        p("frame 500")
+        i = self.hc.wait_for(lambda: next((v["id"] for v in self.windows() if v["id"] not in before), None), 5)
+        self.still()
+        if at:
+            x, y, *_ = self.place(i)
+            self.ask(cmd="test_motion", x=x + 20, y=y + 20)
+            self.ask(cmd="test_button", x=x + 20, y=y + 20, state="press")
+            p("move")
+            self.ask(cmd="test_motion", x=at[0] + 20, y=at[1] + 20)
+            self.ask(cmd="test_button", x=at[0] + 20, y=at[1] + 20, state="release")
+            assert self.hc.wait_for(lambda: self.place(i)[:2] == list(at), 3), f"it was not moved to {at}: {self.place(i)}"
+            self.ask(cmd="test_motion", x=1, y=1)
+        return p, i
+
+    def ways(self):
+        return self.ask(cmd="ways")["ways"]
+
+    def on_way(self, i):
+        return next((w for w in self.ways()["windows"] if w["window"] == i), None)
+
+    def still(self):
+        busy = lambda: self.ways()["windows"] or self.ask(cmd="leaving")["leaving"]["windows"] or self.ask(cmd="entering")["entering"]["windows"]  # noqa: E731
+        assert self.hc.wait_for(lambda: not busy(), 5), f"one is still on its way: {busy()}"
+
+    def slot(self, *places):
+        """The dock says where each window's picture belongs, on the screen: (window, x, y, w, h)."""
+        top = self.screen[1] - HEIGHT
+        told = [v for i, x, y, w, h in places for v in (i >> 32, i & 0xFFFFFFFF, *(round(v * 256) for v in (x, y - top, w, h)), *[0] * 7)]
+        self.dock(" ".join(["pictures", DOCK, "places", *map(str, told)]))
+        self.dock(f"pictures {DOCK} commit")
+
+    def minimize(self, p, i):
+        p("minimize")
+        assert self.hc.wait_for(lambda: self.window(i)["minimized"], 5), f"{i} was not minimized"
+
+    def bring(self, i):
+        for state in ("press", "release"):
+            self.ask(cmd="test_button", x=self.screen[0] // 2, y=self.screen[1] - 3, state=state)
+        assert self.dock("feed-write " + (json.dumps({"bring": i}) + "\n").encode().hex()) == "wrote"
+        assert self.hc.wait_for(lambda: not self.window(i)["minimized"], 5), f"{i} did not come back"
+
+    def hold(self, ms=None):
+        self.ask(cmd="hold_ways", **({} if ms is None else {"ms": ms}))
+
+    def see(self):
+        """The color at a point of the screen."""
+        # (The last frame drawn is what there is to look at: one of now.)
+        n = self.ask(cmd="frames")["frames"]["drawn"]
+        self.hc.wait_for(lambda: self.ask(cmd="frames")["frames"]["drawn"] > n + 1, 0.5, 0.01)
+        rows = self.hc.png_rgba(self.ask(cmd="picture")["png"])[2]
+        return lambda x, y: self.hc.pixel(rows, round(x), round(y))
+
+
+def paths(hc, d, say):
+    near = lambda a, b, by=0.2: bool(a) and all(abs(x - y) <= by for x, y in zip(a, b))  # noqa: E731
+    slot = [700, 740, 48, 32]
+
+    def filled(at, r, color):
+        """The points just inside a rectangle that have another color, and those just outside it that have it."""
+        x, y, w, h = r
+        inside = [(x + w * i, y + h * j) for i in (0.1, 0.5, 0.9) for j in (0.1, 0.5, 0.9)]
+        outside = [(x - 4, y + h / 2), (x + w + 4, y + h / 2), (x + w / 2, y - 4)]
+        return [p for p in inside if not hc.close(at(*p), color, 4)] + [p for p in outside if hc.close(at(*p), color, 4)]
+
+    # From the left, the middle and the right, as the preview's path is; and back.
+    for what, x in (("on the left", 20), ("in the middle", 400), ("on the right", 760)):
+        p, i = d.app(400, 300, at=(x, 100))
+        home = d.place(i)
+        for ms in (60, 150):
+            d.slot((i, *slot))
+            d.hold(ms)
+            d.minimize(p, i)
+            want = path(home, slot, ms, True)
+            w = hc.wait_for(lambda: (w := d.on_way(i)) and near(w["at"], want) and w, 2) or d.on_way(i)
+            off = filled(d.see(), w["at"], WIDE)
+            say(near(w["at"], want) and w["named"] and not off, f"a window {what} is {ms} ms on its way to the dock where the preview has it, and drawn there: {w}, {want} is meant, {off}")
+            d.hold()
+            d.still()
+            d.hold(ms)
+            d.bring(i)
+            want = path(home, slot, ms, False)
+            w = hc.wait_for(lambda: (w := d.on_way(i)) and near(w["at"], want) and w, 2) or d.on_way(i)
+            off = filled(d.see(), w["at"], WIDE)
+            say(near(w["at"], want) and not off, f"and {ms} ms on its way back: {w}, {want} is meant, {off}")
+            d.hold()
+            d.still()
+        say(d.place(i) == home and not filled(d.see(), home, WIDE), f"a window {what} is back where it was: {d.place(i)}, {home}")
+        d.minimize(p, i)
+        d.still()
+        p("drop-main")
+        d.slot()
+
+    # In front of the other windows and of the dock; the small picture is there when it is.
+    p, i = d.app(300, 200, at=(100, 100))
+    q, _ = d.app(500, 560, OTHER, at=(500, 120))
+    d.slot((i, *slot))
+    d.hold(250)
+    d.minimize(p, i)
+    w = hc.wait_for(lambda: d.on_way(i), 2)
+    at = d.see()
+    over, x, y = path([100, 100, 300, 200], slot, 250, True), slot[0] + slot[2] - 4, slot[1] + slot[3] - 4
+    say(500 < over[0] < 900 and not filled(at, over, WIDE), f"on its way it is in front of another window: {over}, {filled(at, over, WIDE)}")
+    say(hc.close(at(x, y), COLOR, 4), f"and its small picture is not in the dock yet: {at(x, y)}")
+    d.hold(330)
+    over = path([100, 100, 300, 200], slot, 330, True)
+    at = d.see()
+    say(over[1] + over[3] > d.screen[1] - HEIGHT + 10 and hc.close(at(over[0] + over[2] / 2, d.screen[1] - HEIGHT + 5), WIDE, 4), f"and it is in front of the dock: {over}, {at(over[0] + over[2] / 2, d.screen[1] - HEIGHT + 5)}")
+    d.hold()
+    d.still()
+    say(not filled(d.see(), slot, WIDE), f"then the small picture is where it went: {filled(d.see(), slot, WIDE)}")
+
+    # What lies under it takes a press.
+    d.bring(i)
+    d.still()
+    d.hold(150)
+    d.minimize(p, i)
+    x, y, w, h = path([100, 100, 300, 200], slot, 150, True)
+    over = (max(x + w / 2, 520), y + h / 2)
+    before = p("pointer"), q("pointer")
+    d.ask(cmd="test_motion", x=over[0], y=over[1])
+    d.ask(cmd="test_button", x=over[0], y=over[1], state="press")
+    d.ask(cmd="test_button", x=over[0], y=over[1], state="release")
+    after = p("pointer"), q("pointer")
+    say(x < over[0] < x + w and after[0] == before[0] and after[1] != before[1], f"a press on it on its way is the window's under it: {before}, then {after}")
+    d.hold()
+    d.still()
+    d.ask(cmd="test_motion", x=1, y=1)
+
+    # Called back on its way, and sent off again: it turns round from where it is.
+    d.bring(i)
+    d.still()
+    turned, ats = d.ways()["turned"], []
+
+    def watch(seconds):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            if w := d.on_way(i):
+                ats.append((time.monotonic(), *w["at"], w["away"]))
+
+    d.minimize(p, i)
+    watch(0.12)
+    d.bring(i)
+    watch(0.1)
+    d.minimize(p, i)
+    watch(0.05)
+    d.bring(i)
+    d.still()
+    # As fast as a spring of 0.3 s is at most, over the furthest that one of the numbers goes, and a frame of each side.
+    fast = 2 * math.pi / 0.3 / math.e * 1000
+    jumps = [(a, b) for a, b in zip(ats, ats[1:]) if max(abs(u - v) for u, v in zip(a[1:5], b[1:5])) > fast * (b[0] - a[0] + 0.05)]
+    say(d.ways()["turned"] == turned + 3 and {a[5] for a in ats} == {True, False} and not jumps and d.place(i)[:2] == [100, 100],
+        f"called back on its way, and minimized and called back again, it turns round without a jump: {d.ways()['turned'] - turned} times, {len(ats)} looks, {jumps[:2]}")
+
+    # Not named at first, and then; and never.
+    d.slot()
+    d.hold(100)
+    d.minimize(p, i)
+    guess = [BAR[0] + BAR[2] - BAR[3] / 6 * 5, d.screen[1] - HEIGHT + BAR[1] + BAR[3] / 6, BAR[3] / 1.5, BAR[3] / 1.5]
+    w = d.on_way(i)
+    say(bool(w) and not w["named"] and near(w["slot"], guess), f"with no place named yet it sets off to the end of the dock's bar: {w}, {guess}")
+    d.slot((i, *slot))
+    w = hc.wait_for(lambda: (w := d.on_way(i)) and w["named"] and w, 1) or d.on_way(i)
+    say(bool(w) and near(w["slot"], slot), f"and turns to its place once that is named: {w}")
+    d.hold()
+    d.still()
+    d.bring(i)
+    d.still()
+    d.slot()
+    faded = d.ways()["faded"]
+    t = time.monotonic()
+    d.minimize(p, i)
+    stood = hc.wait_for(lambda: (w := d.on_way(i)) and w["strength"] < 1 and w, 2, 0.005)
+    took = time.monotonic() - t
+    d.still()
+    say(bool(stood) and NAMED - 0.05 < took < NAMED + 0.3 and d.ways()["faded"] == faded + 1, f"never named one, it stops after {took:.2f} s and fades: {stood}")
+    d.slot((i, *slot))
+    say(hc.wait_for(lambda: not filled(d.see(), slot, WIDE), 2), "and its small picture is there as soon as the dock names the place")
+
+    # Past the screen's edge at its place: whole on its way.
+    d.bring(i)
+    d.still()
+    d.ask(cmd="test_motion", x=120, y=120)
+    d.ask(cmd="test_button", x=120, y=120, state="press")
+    p("move")
+    d.ask(cmd="test_motion", x=1, y=300)
+    d.ask(cmd="test_button", x=1, y=300, state="release")
+    d.ask(cmd="test_motion", x=600, y=790)
+    home = d.place(i)
+    for does, is_away in ((lambda: d.minimize(p, i), True), (lambda: d.bring(i), False)):
+        d.hold(220)
+        does()
+        want = path(home, slot, 220, is_away)
+        off = filled(d.see(), want, WIDE)
+        say(home[0] < -10 and want[0] > 0 and not off, f"a window that is past the screen's edge is whole {'on its way' if is_away else 'on its way back'}: {home}, {want}, {off}")
+        d.hold()
+        d.still()
+
+    # Closed by its app on its way.
+    for is_away in (True, False):
+        p, i = d.app(300, 200, at=(100, 100))
+        d.slot((i, *slot))
+        if not is_away:
+            d.minimize(p, i)
+            d.still()
+        d.minimize(p, i) if is_away else d.bring(i)
+        time.sleep(0.08)
+        p("drop-main")
+        first = d.on_way(i)
+        looks = [w for _ in range(10) if (w := d.on_way(i))]
+        d.still()
+        say(bool(first) and first["strength"] < 1 and all(w["at"] == first["at"] for w in looks), f"closed by its app {'on its way' if is_away else 'on its way back'}, it stands and fades: {first}, {len(looks)} more looks")
+    d.slot()
+
+    # The lock ends it.
+    p, i = d.app(300, 200, at=(100, 100))
+    d.slot((i, *slot))
+    d.hold(100)
+    d.minimize(p, i)
+    before = d.on_way(i)
+    d.ask(cmd="lock")
+    locked = hc.wait_for(lambda: not d.on_way(i), 2)
+    d.ask(cmd="unlock")
+    d.hold()
+    say(bool(before) and locked, f"the lock ends it: {before}")
+
+
+def times(hc, renderer, d, say):
+    """The time of a pass, for one window that fills a sharp screen, a small one, and three at once."""
+    slot = [900, 1020, 48, 32]
+
+    def cost(does):
+        d.ask(cmd="frame_cost", mode="times", age=1)
+        does()
+        time.sleep(0.75)
+        d.still()
+        steps = d.ask(cmd="frame_cost")["cost"]["steps"]
+        d.ask(cmd="frame_cost", mode="off")
+        return steps
+
+    sizes = {"small": (420, 300), "large": (1800, 960)}
+    for what, (w, h) in sizes.items():
+        p, i = d.app(w, h)
+        for named in (False, True):
+            d.slot(*([(i, *slot)] if named else []))
+            away = cost(lambda: d.minimize(p, i))
+            back = cost(lambda: d.bring(i))
+            print(f"MEASURE window_way {renderer} {what} {'way' if named else 'fade'}: away {away}, back {back}", flush=True)
+        p("drop-main")
