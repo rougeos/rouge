@@ -146,12 +146,19 @@ fn keeper(ns: &Namespaces, holder: &UnixStream) -> Res<Child> {
         sys::open_to_look();
         // Broadcast and the third are how the two addresses of pasta's side
         // are asked for.
-        sys::tap(INSIDE, &[PASTA, [0xff; 6], [0x33, 0x33, 0xff, 0, 0, 2]])?;
+        let tun = sys::tap(INSIDE, &[PASTA, [0xff; 6], [0x33, 0x33, 0xff, 0, 0, 2]])?;
+        sys::send_files(line.as_raw_fd(), b"t", &[tun.as_raw_fd()])?;
+        // Two that have it open are one too many for pasta.
+        drop(tun);
         say(line, b"k")?;
         while sys::link_flags(INSIDE, 0)? & libc::IFF_RUNNING == 0 && sys::poll(&[(line.as_raw_fd(), libc::POLLIN)], 50)?[0] == 0 {}
         Ok(())
     })?;
-    hear::<1>(&mut child.line).map_err(|_| "no way into the person's network, or no interface there")?;
+    let [tun] = sys::receive_files(child.line.as_raw_fd()).map_err(|_| "no way into the person's network, or no interface there")?;
+    hear::<1>(&mut child.line)?;
+    // The computer's root has the group 0, which no person and no app is in.
+    // It is set from here, as a group is one of the caller's user namespace.
+    sys::stays(&tun.into(), 0)?;
     Ok(child)
 }
 

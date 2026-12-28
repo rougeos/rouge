@@ -3,6 +3,7 @@ the app's own data folder, and the sandbox's python3 runs it as `WORD ARGS`.
 Prints one JSON value, or for `serve` and `watch` one a line."""
 import base64
 import errno
+import fcntl
 import hashlib
 import json
 import os
@@ -105,6 +106,16 @@ def shoot(port, *targets):
         if not for_many:
             said[t].update(tcp=tcp(t, port, 2)[0], ping=ping(t))
     return said
+
+
+def take(name):
+    """Takes an interface of this network as pasta does, with every device."""
+    f = os.open("/dev/net/tun", os.O_RDWR)
+    try:
+        fcntl.ioctl(f, 0x400454CA, struct.pack("16sH22x", name.encode(), 0x1002))
+    except OSError as e:
+        return errno.errorcode.get(e.errno, str(e))
+    return "TAKEN"
 
 
 def transfer(address, port):
@@ -242,4 +253,4 @@ def watch(address, port, seconds):
 if __name__ == "__main__":
     word, args = sys.argv[1], sys.argv[2:]
     print(json.dumps({"ping": ping, "tcp": tcp, "udp": udp, "large": large, "shoot": shoot, "ask": ask, "across": across, "resolve": resolve, "look": look, "change": change, "child": child,
-                      "spawned": lambda f: spawned(int(f)), "serve": serve, "watch": watch}[word](*args)), flush=True)
+                      "spawned": lambda f: spawned(int(f)), "serve": serve, "watch": watch, "take": take}[word](*args)), flush=True)

@@ -46,7 +46,9 @@ line besides, and that too is tried at each start. Both are needed. A broadcast
 is handed to `pasta`, which never asks the kernel to send one; G35 looks that it
 stays so, here and at the other end of the line.
 
-While `pasta` opens the network, for a moment, a process of ours is inside it.
+That interface stays while `pasta` is away, and no app can take it: its group is
+the computer's root. While `pasta` opens the network, for a moment, a process of
+ours is inside it.
 
 The limits of this unit are against apps, not against the person: it runs as
 them, so a program of theirs outside every sandbox may do to it what the kernel

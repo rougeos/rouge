@@ -324,23 +324,32 @@ pub fn link_flags(name: &CStr, add: libc::c_int) -> Res<libc::c_int> {
 
 /// A new interface NAME, in place of one that was left, for a program that
 /// takes it later: that one is handed only what is sent to the hardware
-/// addresses TO. Group 1 of this user namespace and who has the right over
-/// its network may take it.
-pub fn tap(name: &CStr, to: &[[u8; 6]]) -> Res<()> {
+/// addresses TO. It is there as long as this file, or for good after `stays`.
+pub fn tap(name: &CStr, to: &[[u8; 6]]) -> Res<File> {
+    let open = || {
+        let tun = File::options().read(true).write(true).open("/dev/net/tun").map_err(|e| format!("/dev/net/tun: {e}"))?;
+        let mut req = link(name);
+        req.ifr_ifru.ifru_flags = (libc::IFF_TAP | libc::IFF_NO_PI) as _;
+        let r = unsafe { libc::ioctl(tun.as_raw_fd(), libc::TUNSETIFF as _, &mut req) };
+        if r < 0 && io::Error::last_os_error().raw_os_error() == Some(libc::EBUSY) {
+            return Err("another program holds the interface of the person's network".into());
+        }
+        ok("TUNSETIFF", r as i64).map(|_| tun)
+    };
+    let left = open()?;
+    ok("TUNSETPERSIST", unsafe { libc::ioctl(left.as_raw_fd(), libc::TUNSETPERSIST as _, 0) } as i64)?;
+    drop(left);
+    let tun = open()?;
     let mut only = [0, to.len() as u16].map(u16::to_ne_bytes).concat();
     only.extend(to.concat());
-    let mut req = link(name);
-    req.ifr_ifru.ifru_flags = (libc::IFF_TAP | libc::IFF_NO_PI) as _;
-    for stays in [0, 1] {
-        let tun = File::options().read(true).write(true).open("/dev/net/tun").map_err(|e| format!("/dev/net/tun: {e}"))?;
-        let fd = tun.as_raw_fd();
-        unsafe {
-            ok("TUNSETIFF", libc::ioctl(fd, libc::TUNSETIFF as _, &mut req) as i64)?;
-            ok("TUNSETTXFILTER", libc::ioctl(fd, libc::TUNSETTXFILTER as _, only.as_ptr()) as i64)?;
-            // Refused where the person has no subordinate numbers.
-            libc::ioctl(fd, libc::TUNSETGROUP as _, 1);
-            ok("TUNSETPERSIST", libc::ioctl(fd, libc::TUNSETPERSIST as _, stays) as i64)?;
-        }
-    }
-    Ok(())
+    ok("TUNSETTXFILTER", unsafe { libc::ioctl(tun.as_raw_fd(), libc::TUNSETTXFILTER as _, only.as_ptr()) } as i64)?;
+    Ok(tun)
+}
+
+/// Lets the interface stay when nobody has it open. Only who has the right
+/// over its network may take it then, or is in GROUP of this process's user
+/// namespace.
+pub fn stays(tun: &File, group: libc::gid_t) -> Res<()> {
+    ok("TUNSETGROUP", unsafe { libc::ioctl(tun.as_raw_fd(), libc::TUNSETGROUP as _, group) } as i64)?;
+    ok("TUNSETPERSIST", unsafe { libc::ioctl(tun.as_raw_fd(), libc::TUNSETPERSIST as _, 1) } as i64).map(drop)
 }

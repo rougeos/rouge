@@ -471,6 +471,19 @@ def look():
     check("an app without the right to the network has none", (said or {}).get("interfaces") == ["lo"], said or o[-200:])
 
 
+def not_taken(user, label):
+    """The interface between the apps' network and pasta, while pasta has it and
+    while it is away: no program there takes it, with every device."""
+    take = lambda: sh(f"{person(user)} /usr/libexec/rouge-person-net/enter python3 -I {data(user)}/probe.py take eth0")[1]
+    held = take()
+    sh(f"systemctl stop {helper(user)}")
+    away = take()
+    check(f"{label}: a program with every device does not take pasta's interface, nor while pasta is away",
+          [held, away] == ['"EPERM"'] * 2, (held, away))
+    sh(f"systemctl start {helper(user)}")
+    check(f"{label}: pasta takes it again", wait(lambda: reaches(user, FAR4, FAR_PORT)[0] == "ok", 30))
+
+
 def journal_has(text):
     return text in sh("journalctl -b -o cat --no-pager -t rouge-person-net")[1]
 
@@ -512,6 +525,8 @@ def broken():
     shutil.rmtree(drop)
     sh(f"systemctl daemon-reload; systemctl restart {helper(A)}")
     check("with it back the network is back", wait(lambda: reaches(A, FAR4, FAR_PORT)[0] == "ok", 30))
+
+    not_taken(A, "a person")
 
     # A holder that does not answer, and none: no network, a line, and a start
     # that waits its 5 seconds and no longer.
@@ -560,6 +575,7 @@ def broken():
     sh(f"mv /etc/subuid {RUN}/subuid; {person(B)} systemctl --user stop {units}; {person(B)} systemctl --user start {units}")
     check("a person without subordinate numbers has a network",
           wait(lambda: holder_up(B) and reaches(B, FAR4, FAR_PORT)[0] == "ok", 40) and journal_has("no subordinate IDs from /etc/subuid"))
+    not_taken(B, "without subordinate numbers")
     sh(f"mv {RUN}/subuid /etc/subuid; {person(B)} systemctl --user stop {units}; {person(B)} systemctl --user start {units}")
     check("and with them again too", wait(lambda: holder_up(B) and reaches(B, FAR4, FAR_PORT)[0] == "ok", 40))
 
