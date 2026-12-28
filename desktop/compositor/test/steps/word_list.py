@@ -57,13 +57,13 @@ def step(hc, renderer, target, work):
             row = [what.split(":") for what in json.loads(a("t heard"))]
             return [part[2] if part[1] == "finished" else f"[{part[2]}]" for part in row if part[0] == "0" and part[1] in ("finished", "unfinished") and part[2]]
 
-        def told(of=piece):
+        def told():
             """The newest that the piece was told, once it has been told of what is there now."""
             now = report()
             lines = []
 
             def is_new():
-                lines[:] = [json.loads(l) for l in json.loads(of("feed"))["lines"]]
+                lines[:] = [json.loads(l) for l in json.loads(piece("feed"))["lines"]]
                 said = [l["words"] for l in lines if "words" in l]
                 return bool(said) and (said[-1] or {}).get("n") == (now["number"] if now["has_words"] else None)
 

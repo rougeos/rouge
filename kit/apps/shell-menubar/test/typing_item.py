@@ -233,7 +233,7 @@ def run(work):
             time.sleep(0.1)
         first, at = words(), listed()
         check("typing-item.words", first == [(f"AAA{n}", n == 1) for n in range(1, 10)] and at["shows"] == 1 and is_drawn(),
-              {"words": first, "list": at, "ms from a letter to its list": took})
+              {"ms from a letter to its list": took, "list": at, "words": first})
         key(DOWN)
         wait_for(lambda: is_drawn() and (words() + [(None, False)] * 2)[1][1], 5)
         marked = [word for word, is_marked in words() if is_marked]
