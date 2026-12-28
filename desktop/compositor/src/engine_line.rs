@@ -4,7 +4,10 @@
 //!
 //! - **fcitx5 speaks D-Bus and looks for a bus.** The compositor answers the few questions that it asks of
 //!   one (`is_asked`), and nobody else is on it. It opens two connections, and a third is refused.
-//! - **We make seven calls** (`begins`, `makes`, `asks`, `forgets`), and wait for the answers of three.
+//! - **We make seven calls** (`begins`, `makes`, `asked`), and wait for the answers of three.
+//! - **Once it is ready it hears of nothing but the keys that it is asked about.** What else it has to know
+//!   (that a word is over, that a field is sensitive) goes with the next of them. A word may end by the first
+//!   key of a password, and that is not told when it is pressed.
 //! - **What it sends is not trusted.** A message's length is judged before anything of that length is
 //!   kept, the kind of a value before it is used, and what can't be read ends the program. What nobody
 //!   asked for is read and dropped, up to `UNASKED_MAX`.
@@ -105,6 +108,8 @@ pub struct Line {
     open: Option<(u32, Question)>,
     /// Whether the field was said to be a sensitive one.
     is_sensitive: bool,
+    /// Its word is over, which it has not been told yet.
+    is_over: bool,
     /// The word as it is now. It says so only when that changes.
     unfinished: String,
     marked: Option<Range<usize>>,
@@ -127,6 +132,7 @@ impl Line {
             waits: None,
             open: None,
             is_sensitive: false,
+            is_over: false,
             unfinished: String::new(),
             marked: None,
             unasked: 0,
@@ -294,6 +300,9 @@ impl Line {
         };
         let field = field.clone();
         self.unasked = 0;
+        if std::mem::replace(&mut self.is_over, question.is_over) {
+            self.calls(&field, CONTEXT, "Reset", &(), false)?;
+        }
         if question.is_sensitive != self.is_sensitive {
             self.is_sensitive = question.is_sensitive;
             let capable = CAPABLE | if self.is_sensitive { SENSITIVE } else { 0 };
@@ -303,20 +312,17 @@ impl Line {
         let state = (u32::from(key.is_shifted) * SHIFT) | (u32::from(key.is_caps) * CAPS);
         let asked = (key.sym.raw(), key.code.raw(), state, false, key.time.millis());
         let call = self.calls(&field, CONTEXT, "ProcessKeyEventBatch", &asked, true)?;
-        let is_over = question.is_over;
         self.open = Some((call, question));
-        if is_over { self.forgets() } else { Ok(()) }
+        Ok(())
     }
 
     /// The word is over, and finished without it: nothing of it is to come any more.
-    pub fn forgets(&mut self) -> Result<(), Why> {
+    pub fn forgets(&mut self) {
         self.has_nothing_unfinished();
+        self.is_over = true;
         if let Some(question) = self.waits.as_mut().or(self.open.as_mut().map(|(_, q)| q)) {
             question.is_over = true;
         }
-        let At::Ready(field) = &self.at else { return Ok(()) };
-        let field = field.clone();
-        self.calls(&field, CONTEXT, "Reset", &(), false).map(|_| ())
     }
 
     fn has_nothing_unfinished(&mut self) {
@@ -719,7 +725,7 @@ mod tests {
         assert!(sent > 100 && line.unsent(0).len() <= UNSENT_MAX && line.unsent(0).len() > UNSENT_MAX - 512);
         // What did not go is not made up for by what goes later.
         line.unsent(0).clear();
-        assert!(line.asks(1, key('g'), false).is_err() && line.forgets().is_err());
+        assert!(line.asks(1, key('g'), false).is_err());
     }
 
     #[test]
@@ -745,10 +751,15 @@ mod tests {
     fn a_word_that_is_over_stays_over() {
         let mut line = ready();
         let call = asks(&mut line, 1, 'g');
-        line.forgets().unwrap();
-        assert_eq!(names(&taken(&mut line, 0)), ["Reset"]);
+        line.forgets();
+        // It hears of that with the next key, and of nothing before.
+        assert!(line.unsent(0).is_empty());
         line.hears(0, &typed(call, "", Some((vec![("\u{314e}", MARKED)], 3)), true)).unwrap();
-        let call = asks(&mut line, 2, 'k');
+        assert!(line.unsent(0).is_empty());
+        line.asks(2, key('k'), false).unwrap();
+        let asked = taken(&mut line, 0);
+        assert_eq!(names(&asked), ["Reset", "ProcessKeyEventBatch"]);
+        let call = asked[1].serial.get();
         assert_eq!(texts(&answered(line.hears(0, &typed(call, "", None, false)).unwrap())), ("", "", None, false));
     }
 
@@ -759,13 +770,16 @@ mod tests {
             let (mut line, call) = turning();
             line.asks(5, key('g'), false).unwrap();
             if is_over {
-                line.forgets().unwrap();
+                line.forgets();
             }
             assert!(line.unsent(0).is_empty());
             assert!(matches!(line.hears(0, &answer(call, &())).unwrap()[..], [Told::Ready]));
             let asked = taken(&mut line, 0);
-            assert_eq!(names(&asked), ["ProcessKeyEventBatch", "Reset"][..1 + usize::from(is_over)]);
-            assert_eq!(answered(line.hears(0, &typed(asked[0].serial.get(), "", None, true)).unwrap()).number, 5);
+            let last = asked.last().unwrap();
+            assert_eq!(answered(line.hears(0, &typed(last.serial.get(), "", None, true)).unwrap()).number, 5);
+            // Its word is over for the next key.
+            line.asks(6, key('g'), false).unwrap();
+            assert_eq!(names(&taken(&mut line, 0)), ["Reset", "ProcessKeyEventBatch"][usize::from(!is_over)..]);
         }
     }
 
