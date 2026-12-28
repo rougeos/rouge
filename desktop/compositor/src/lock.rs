@@ -316,6 +316,9 @@ pub struct Lock {
     /// Whether what is over the cover in it may stay on the screen while nobody
     /// draws (lock_program.rs).
     calm: Frames,
+    /// Whether it is the cover alone, with no program's picture over it. That may stay, but where the
+    /// program is still waited for.
+    bare: Frames,
     /// Whether the log has it that this lock was seen.
     was_said: bool,
     /// Whether the login service is to think that we are locked, and who tells
@@ -501,6 +504,7 @@ impl Lock {
             away: 0,
             covered: Frames::default(),
             calm: Frames::default(),
+            bare: Frames::default(),
             was_said: false,
             is_hinted: false,
             tell: None,
@@ -608,16 +612,21 @@ impl Lock {
     /// A screen is gone, or dark: there is nothing on it to wait for.
     pub fn screen_goes(&mut self, screen: ScreenId) {
         self.there &= !screen.bit();
-        self.covered.forgets(screen.bit());
-        self.calm.forgets(screen.bit());
+        self.forgets(screen.bit());
         self.say();
     }
 
     /// A screen is added: it has shown nothing yet.
     pub fn screen_comes(&mut self, screen: ScreenId) {
         self.there |= screen.bit();
-        self.covered.forgets(screen.bit());
-        self.calm.forgets(screen.bit());
+        self.forgets(screen.bit());
+    }
+
+    /// Nothing of ours is seen there.
+    fn forgets(&mut self, screens: u8) {
+        for f in [&mut self.covered, &mut self.calm, &mut self.bare] {
+            f.forgets(screens);
+        }
     }
 
     /// Whether the test tool may open it: only where nothing else could.
@@ -682,8 +691,8 @@ impl Lock {
     }
 
     /// The scene is made: the cover as it is now, for `scale` pixels to a point.
-    /// `is_calm`: what is over it may stay on the screen while nobody draws.
-    pub fn prepare(&mut self, scale: f64, is_calm: bool) {
+    /// `is_bare`: nothing is over it; `is_calm`: what is may stay on the screen while nobody draws.
+    pub fn prepare(&mut self, scale: f64, is_bare: bool, is_calm: bool) {
         let strength = self.strength(Instant::now()) as f32;
         let c = &mut self.cover;
         if c.strength != strength {
@@ -723,6 +732,7 @@ impl Lock {
         }
         self.covered.made = strength >= 1.0;
         self.calm.made = self.covered.made && is_calm;
+        self.bare.made = self.covered.made && is_bare;
     }
 
     pub fn cover(&self, scale: f64) -> Option<CoverDraw<'_>> {
@@ -753,31 +763,42 @@ impl Lock {
     /// anything of the desktop ends what was seen there now: an order that comes
     /// before it is on the screen is not yet a locked screen.
     pub fn queued(&mut self, screen: ScreenId) {
-        self.covered.queued(screen);
-        self.calm.queued(screen);
+        for f in [&mut self.covered, &mut self.calm, &mut self.bare] {
+            f.queued(screen);
+        }
     }
 
     /// The scene made last is what `screen` shows already. A frame before it may
     /// still be on its way: for these few milliseconds what is seen can have an
     /// older time on it, and nothing of the desktop.
     pub fn unchanged(&mut self, screen: ScreenId) {
-        self.calm.queued(screen);
-        self.calm.on_screen(screen);
+        for f in [&mut self.calm, &mut self.bare] {
+            f.queued(screen);
+            f.on_screen(screen);
+        }
         self.say();
     }
 
     /// The frame handed over last to `screen` is on it.
     pub fn on_screen(&mut self, screen: ScreenId) {
-        self.covered.on_screen(screen);
-        self.calm.on_screen(screen);
+        for f in [&mut self.covered, &mut self.calm, &mut self.bare] {
+            f.on_screen(screen);
+        }
         self.has_frame = true;
+        self.say();
+    }
+
+    /// The program is waited for no more: where the cover alone is on a screen it may stay there, and no
+    /// other frame is waited for.
+    pub fn bare_may_stay(&mut self) {
+        self.calm.queued |= self.bare.queued;
+        self.calm.seen |= self.bare.seen;
         self.say();
     }
 
     /// The screens are not ours any more.
     fn off_screen(&mut self) {
-        self.covered.forgets(u8::MAX);
-        self.calm.forgets(u8::MAX);
+        self.forgets(u8::MAX);
         self.has_frame = false;
     }
 
@@ -917,7 +938,7 @@ impl Comp {
             tracing::info!("the lock: {} to {} ({by})", was.name(), is.name());
             match (was, is) {
                 (_, Stage::Open) => self.lock_program_opened(),
-                (Stage::Open | Stage::Opening, Stage::Locked) => self.lock_program_in_place(),
+                (_, Stage::Locked) => self.lock_program_in_place(),
                 _ => {}
             }
         }
@@ -1003,10 +1024,11 @@ impl Comp {
     }
 
     /// The program that draws the screen has `SETTLES` to come to rest. (With no
-    /// timer the sleep, or the dark, waits as long as it does for the cover.)
+    /// timer the sleep, or the dark, waits as long as it does for the cover.) A time that runs already ends
+    /// sooner, and stays: the dark that comes on a sleep's way gives it no more. (`sleep_coming` has a new one.)
     pub fn lock_settles_soon(&mut self) {
-        if let Some(t) = self.lock.settle_clock.take() {
-            self.handle.remove(t);
+        if self.lock.settle_clock.is_some() {
+            return;
         }
         self.lock.settle_clock = self.after(SETTLES, |state| {
             state.lock.settle_clock = None;
@@ -1592,12 +1614,12 @@ mod tests {
     fn locked_is_said_once_the_cover_was_seen() {
         let mut l = at(Stage::Open, Start::Locked);
         // A frame of the desktop is on the screen.
-        l.prepare(1.0, true);
+        l.prepare(1.0, true, true);
         l.queued(ScreenId::FIRST);
         l.on_screen(ScreenId::FIRST);
         l.on(Event::Sleep, Instant::now(), SEC);
         assert!(!l.is_said());
-        l.prepare(1.0, true);
+        l.prepare(1.0, true, true);
         assert!(!l.is_said(), "it is only made");
         l.queued(ScreenId::FIRST);
         assert!(!l.is_said(), "it is only on its way");
@@ -1617,7 +1639,7 @@ mod tests {
             let mut l = at(Stage::Open, Start::Locked);
             let t0 = Instant::now();
             l.on(Event::Sleep, t0, SEC);
-            l.prepare(1.0, true);
+            l.prepare(1.0, true, true);
             l.queued(ScreenId::FIRST);
             l.on_screen(ScreenId::FIRST);
             assert!(l.is_said());
@@ -1625,13 +1647,13 @@ mod tests {
             // half its time ago: the cover is not whole.)
             l.on(Event::Right, t0, SEC);
             l.since = t0.checked_sub(l.way.unwrap().length() / 2).unwrap();
-            l.prepare(1.0, true);
+            l.prepare(1.0, true, true);
             l.queued(ScreenId::FIRST);
             l.on(event, Instant::now(), SEC);
             assert!(!l.is_said(), "that frame is still to come: {event:?}");
             l.on_screen(ScreenId::FIRST);
             assert!(!l.is_said(), "and it is on the screen: {event:?}");
-            l.prepare(1.0, true);
+            l.prepare(1.0, true, true);
             l.queued(ScreenId::FIRST);
             assert!(!l.is_said(), "{event:?}");
             l.on_screen(ScreenId::FIRST);
@@ -1644,14 +1666,14 @@ mod tests {
         let (first, second) = (ScreenId::FIRST, ScreenId::SECOND);
         let mut l = at(Stage::Open, Start::Locked);
         l.on(Event::Sleep, Instant::now(), SEC);
-        l.prepare(1.0, true);
+        l.prepare(1.0, true, true);
         l.queued(first);
         l.on_screen(first);
         assert!(l.is_said());
         // One that comes while locked has shown nothing yet.
         l.screen_comes(second);
         assert!(!l.is_said());
-        l.prepare(2.0, true);
+        l.prepare(2.0, true, true);
         l.queued(second);
         assert!(!l.is_said(), "it is only on its way");
         l.on_screen(second);
@@ -1661,11 +1683,11 @@ mod tests {
         l.off_screen();
         l.on(Event::Front, Instant::now(), SEC);
         l.on(Event::Sleep, Instant::now(), SEC);
-        l.prepare(2.0, true);
+        l.prepare(2.0, true, true);
         l.queued(second);
         l.on_screen(second);
         assert!(!l.is_said(), "the first has not");
-        l.prepare(1.0, true);
+        l.prepare(1.0, true, true);
         l.queued(first);
         l.on_screen(first);
         assert!(l.is_said());
@@ -1745,7 +1767,7 @@ mod tests {
         let mut l = at(Stage::Open, Start::Locked);
         l.screen_comes(second);
         l.on(Event::Sleep, Instant::now(), SEC);
-        l.prepare(1.0, true);
+        l.prepare(1.0, true, true);
         l.queued(first);
         l.on_screen(first);
         assert!(!l.is_said(), "the second has not shown it");
@@ -1767,7 +1789,7 @@ mod tests {
         l.screen_comes(second);
         l.on(Event::Sleep, Instant::now(), SEC);
         for (screen, is_calm) in [(first, false), (second, false), (first, true)] {
-            l.prepare(1.0, is_calm);
+            l.prepare(1.0, false, is_calm);
             l.queued(screen);
             l.on_screen(screen);
         }
@@ -1777,6 +1799,16 @@ mod tests {
         assert!(l.is_calm() && l.held.is_none(), "away, it holds no sleep up");
         l.screens_away(0);
         assert!(!l.is_calm(), "and back it is waited for again");
+        // The second has the program's picture on it, which may not stay; and then the cover alone, which
+        // may, once the program is not waited for: no other frame has to come.
+        l.bare_may_stay();
+        assert!(!l.is_calm(), "what is over the cover does not stay");
+        l.prepare(1.0, true, false);
+        l.queued(second);
+        l.on_screen(second);
+        assert!(!l.is_calm(), "the program is waited for");
+        l.bare_may_stay();
+        assert!(l.is_calm(), "and now it is not");
     }
 
     #[test]

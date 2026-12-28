@@ -305,7 +305,8 @@ macro_rules! scene_input {
         $c.painter_frame(screen);
         $c.screens[screen].redrawn.clear();
         let is_calm = $c.lock_program.is_calm(&$c.screens[screen].output, $c.lock.stage());
-        $c.lock.prepare($c.screens[screen].output.current_scale().fractional_scale(), is_calm);
+        let is_bare = $c.lock_program.shown(&$c.screens[screen].output, $c.lock.stage()).is_none();
+        $c.lock.prepare($c.screens[screen].output.current_scale().fractional_scale(), is_bare, is_calm);
         $c.unused.prepare($c.reduced_motion);
         $crate::render::SceneInput {
             space: &$c.space,

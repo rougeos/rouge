@@ -8,9 +8,10 @@ import math
 import os
 import select
 import signal
+import threading
 import time
 
-SECONDS = (60, 62)
+SECONDS = (66, 66)
 
 SIZE, BLUR = 0.94, 8.0  # lock_move.rs, of the whole lock: the desktop's size, and its blur in points
 REDUCED_S, TURNED_S = 0.18, 0.6
@@ -278,6 +279,7 @@ def step(hc, renderer, target, work):
         beside = [hc.beside_cover(c.look(output=name), scale) for name, scale in ((main, 1), (both, 2))]
         say(ok and beside == [None, None], f"and locked is said with the cover on both: {beside}")
         opens(c)
+        say(wait_for(lambda: state(c)["move_pictures"] == 0, 2, 0.05), f"open, nothing is held for a move on either: {state(c)['move_pictures']}")
         told_to(c.ctl, {"cmd": "lock"})
         time.sleep(0.3)
         t0 = time.monotonic()
@@ -374,10 +376,31 @@ def step(hc, renderer, target, work):
 
     # Where a sleep locks the screen there is no move, and the picture that the program has ready is the first of one:
     # not in its place. (With no card there is no such picture: the step lock_line.)
-    if not is_card:
-        return
     bus, note, env = hc.as_session(rt)
     BLUE = (32, 64, 160)
+    if not is_card:
+        # The time that the program has is not longer for the dark that comes while the machine goes to sleep.
+        # (A locked screen is dark after 60 seconds, of 50 ms here. Nothing of it depends on the renderer.)
+        with hc.lock_draws(renderer, target, rt, "wayland-lock-moves-dark", "right", {**env, "ROUGE_COMPOSITOR_TEST_SCREEN_SECOND_MS": "50"}) as (c, born):
+            assert wait_for(lambda: bus.sleep_lines, 5), "the line on a sleep"
+            d = born()
+            d.up()
+            told_to(c.ctl, {"cmd": "lock"})
+            assert wait_for(lambda: d.answers().get("stage") == "locked" and state(c)["lock"]["shown"], 5)
+            told_to(c.ctl, {"cmd": "test_motion", "x": 1, "y": H - 1})
+            t0, is_dark = time.monotonic(), lambda: ask(c.ctl, {"cmd": "test_idle"})["screen"]["is_off"]
+            d.answers()
+            time.sleep(2.76 - (time.monotonic() - t0))
+            is_lit, t0 = not d.told()["rests"], time.monotonic()
+            bus.sleeps(True)
+            gone = bool(select.select([bus.sleep_lines[-1]], [], [], 2.5)[0])
+            took = time.monotonic() - t0
+            if is_lit and wait_for(is_dark, 0.15, 0.01):
+                say(gone and 0.25 <= took <= 0.44, f"the dark that comes while the machine goes to sleep gives a program that does not come to rest no more time: {took:.2f} s")
+            else:
+                print(f"UNJUDGED {renderer}: the screen was not to go dark in the time that the sleep gives: {is_lit}, {took:.2f} s", flush=True)
+        note.close()
+        return
     with hc.lock_draws(renderer, target, rt, "wayland-lock-moves-sleep", "right", env) as (c, born):
         told_to(c.ctl, {"cmd": "test_motion", "x": 1, "y": H - 1})
         assert wait_for(lambda: bus.sleep_lines, 5), "the line on a sleep"
@@ -405,4 +428,38 @@ def step(hc, renderer, target, work):
         bus.sleeps(True)
         gone, took = let_go(2.5), time.monotonic() - t0
         say(gone and 0.25 <= took <= 0.8 and is_cover(), f"which does not come: after {took:.2f} s the line goes, with the cover on the screen: {c.program()}")
+
+        def opened_again():
+            n = len(bus.sleep_lines)
+            bus.sleeps(False)
+            assert wait_for(lambda: len(bus.sleep_lines) > n, 3), "the line on the next sleep"
+            told_to(c.ctl, {"cmd": "unlock"})
+            assert wait_for(lambda: d.answers().get("stage") == "open", 5)
+            assert wait_for(lambda: c.stage() == "open", 5)
+
+        # The cover is on the screen by then, and no other frame is waited for: here none can be drawn.
+        opened_again()
+        t0 = time.monotonic()
+        bus.sleeps(True)
+        shown = wait_for(lambda: state(c)["lock"]["shown"], 0.25, 0.01)
+        told_to(c.ctl, {"cmd": "test_fail_renders", "n": 100000})
+        gone, took = let_go(2.5), time.monotonic() - t0
+        told_to(c.ctl, {"cmd": "test_fail_renders", "n": 0})
+        say(shown and gone and 0.25 <= took <= 0.8, f"nor is a frame waited for, where the cover is on the screen already: {bool(shown)}, after {took:.2f} s")
+
+        # The order and the word of the sleep in one turn: the program has not heard of the lock before it is over.
+        opened_again()
+        told = len(d.lines())
+        busy = threading.Thread(target=ask, args=(c.ctl, {"cmd": "test_stall", "ms": 400}))
+        busy.start()
+        time.sleep(0.15)
+        bus.says_of_session("Lock")
+        bus.sleeps(True)
+        busy.join()
+        ok = bool(wait_for(lambda: d.told()["stage"] == "locked", 1, 0.01)) and d.told()["rests"]
+        early, before = let_go(0.02), is_its()
+        stages = [l["stage"] for l in d.lines()[told:] if "stage" in l]
+        d.answers()
+        say(ok and stages == ["locked"] and not early and not before and let_go(0.2) and is_its(),
+            f"an order and a sleep in one turn: nor is its picture of before shown then: {ok}, {stages}, {early}, {before}, {c.program()}")
     note.close()

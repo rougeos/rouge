@@ -641,7 +641,8 @@ shares no build with the renderer.
       ends in the middle uncovers nothing. That program is told the stage and whether there is a move, and moves what
       is in its picture by itself.
     - Where the screen locks with no move, no picture that the program drew for one is seen: the cover is, until the
-      program has drawn itself in its place (`lock_program_in_place`).
+      program has drawn itself in its place (`lock_program_in_place`). A sleep and the dark wait 0.3 s for that at the
+      most, once for both, and then for no other frame: the cover that is on the screen stays.
     - What takes a picture of the screen may have the whole cover, from the order on until the screen is open again
       (`Lock::cover_captured`). Nothing but the test tool can take one today.
     - What a frame of it costs: `test/blur-trial.py --headless --move`.

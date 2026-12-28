@@ -868,8 +868,9 @@ impl Comp {
         if !self.lock.is_calm() {
             tracing::warn!("the program that draws the locked screen does not come to rest: the cover is shown");
             self.lock_program.is_put_away = true;
-            // Also where the cover was shown already, and only a frame says that it may stay.
-            self.schedule_redraw();
+            // (Where its picture is seen, the end of this turn has the screen drawn without it.)
+            self.lock.bare_may_stay();
+            self.unused_shown();
         }
     }
 
@@ -894,11 +895,14 @@ impl Comp {
         self.lock_program.is_stale = true;
     }
 
-    /// The screen is locked with no move. What the program has drawn is a picture of one, not in its
-    /// place and blurred, but where there are none. (Said before the first pass, as above.)
+    /// The screen is locked. Where the program was told last that it is open, or opens, what it has drawn
+    /// is a picture of a move, not in its place and blurred, but where there are none: it has not heard of
+    /// this lock, as a sleep came with no move, or in one turn with the order. (Said before the first pass,
+    /// as above.)
     pub fn lock_program_in_place(&mut self) {
         let p = &mut self.lock_program;
-        if p.line.as_ref().and_then(|l| l.told.as_ref()).is_some_and(|t| t.moves) {
+        let told = p.line.as_ref().and_then(|l| l.told.as_ref());
+        if told.is_some_and(|t| t.moves && matches!(t.stage, Stage::Open | Stage::Opening)) {
             (p.is_stale, p.is_misplaced) = (true, true);
         }
     }
