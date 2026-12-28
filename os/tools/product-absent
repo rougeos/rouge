@@ -10,8 +10,9 @@
 #   os/tools/product-absent image [ROOT]
 #       the finished product image (task T1915; ROOT, default /, so this runs
 #       inside the image, with no git): no path of the list is there, and no
-#       unit, drop-in, environment file or script uses a test option. It
-#       fails on what it cannot read.
+#       unit, drop-in, environment file or script uses a test option. One
+#       with the microphone's rule (T2299) has a sound server of 1.6.12 or
+#       newer: its next version comes first. It fails on what it cannot read.
 #   os/tools/product-absent program FILE
 #       the compositor's stripped release program holds no name of a test
 #       option or variable (T1915, T1995). `image` asks the same of a
@@ -185,6 +186,20 @@ for path in (p for top in ("usr", "etc") for p in walk(top)):
     if any(fnmatch.fnmatchcase("/" + path, pattern) for pattern in listed):
         bad.append(f"/{path} is there, and only a test or development image may have it")
 
+# The microphone's rule needs the sound server's next version (T2299). The
+# library's file has the version's number: 1.6.12 is libpipewire-0.3.so.0.1612.0.
+RULE, SERVER = "usr/share/wireplumber/scripts/client/rouge-microphone.lua", (1, 6, 12)
+if os.path.lexists(os.path.join(root, RULE)):
+    found = [m.group(1) for top in ("usr/lib", "usr/lib64") for path in walk(top)
+             if (m := re.fullmatch(r"libpipewire-0\.3\.so\.0\.(\d+)\.\d+", os.path.basename(path)))]
+    needed = SERVER[0] * 1000 + SERVER[1] * 100 + SERVER[2]
+    if not found:
+        cannot("the sound server's version, which the microphone's rule needs")
+    for number in found:
+        if int(number) < needed:
+            bad.append(f"the microphone's rule is there with a sound server older than {'.'.join(map(str, SERVER))} "
+                       f"(libpipewire {number}): the sound server's next version comes first")
+
 for tops, patterns, script in ((CONFIG, COMPOSITOR + ONLY_CONFIG, False), (SCRIPTS, COMPOSITOR, True)):
     for path in (p for top in tops for p in walk(top)):
         content = text(path, script)
@@ -278,6 +293,14 @@ self_test_image() {
   is "no file" 1 "$t/missing"
   one "the test build in an image" fail "mkdir -p usr/libexec && cp '$t/hooked' usr/libexec/rouge-compositor"
   one "the people's build in an image" pass "mkdir -p usr/libexec && cp '$t/people' usr/libexec/rouge-compositor"
+  # The microphone's rule, and the sound server's versions.
+  local rule="mkdir -p usr/share/wireplumber/scripts/client usr/lib/a && : > usr/share/wireplumber/scripts/client/rouge-microphone.lua"
+  one "the microphone's rule with 1.6.12" pass "$rule && : > usr/lib/a/libpipewire-0.3.so.0.1612.0"
+  one "the microphone's rule with 1.8.0" pass "$rule && : > usr/lib/a/libpipewire-0.3.so.0.1800.0"
+  one "the microphone's rule with 1.6.11" fail "$rule && : > usr/lib/a/libpipewire-0.3.so.0.1611.0"
+  one "the microphone's rule with a second, older server" fail "$rule && : > usr/lib/a/libpipewire-0.3.so.0.1612.0 && : > usr/lib/libpipewire-0.3.so.0.1611.0"
+  one "the microphone's rule with a server it cannot tell" fail "$rule && : > usr/lib/a/libpipewire-0.3.so.0"
+  one "an older server without the rule" pass "mkdir usr/lib/a && : > usr/lib/a/libpipewire-0.3.so.0.1611.0"
   one "not an image's root" fail "rm -r usr/lib/systemd"
   # The real list's path lines are read, and a list without one is a failure.
   printf 'a/listed.bst\n' > "$t/paths"
