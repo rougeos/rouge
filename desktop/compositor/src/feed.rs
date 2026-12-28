@@ -30,6 +30,8 @@
 //!   shown (activation.rs).
 //!   While an app is chosen with Command-Tab, the piece that draws the row of them is told
 //!   `"switcher"`, and says what it drew and what was pressed on (switcher_row.rs).
+//!   In the same way the piece that draws the words of a typing method is told `"words"`, and it
+//!   alone: they are what the person is typing (word_list.rs).
 //!   The piece that shows the dock alone is told of the person's windows, `"windows"`, and brings one
 //!   forward at their press (dock.rs).
 //! - **Whose window it is** (T2065): of an app in a sandbox, `app_id` is the id
@@ -449,6 +451,8 @@ struct Conn {
     launcher: bool,
     /// Its file gives a `switcher`.
     switcher: bool,
+    /// Its file gives `words`.
+    words: bool,
     /// Its file gives a `dock`.
     dock: bool,
     /// Its file gives an `area`.
@@ -484,6 +488,7 @@ struct Kind {
     apps: bool,
     ends: bool,
     switcher: bool,
+    words: bool,
     dock: bool,
     questions: bool,
 }
@@ -501,6 +506,7 @@ impl Conn {
             apps: self.apps,
             ends: self.ends,
             switcher: self.switcher,
+            words: self.words,
             dock: self.dock,
             questions: self.questions,
         }
@@ -519,6 +525,7 @@ impl Conn {
                     Said::Awake(_) => self.awake,
                     Said::Launcher(_) => self.launcher,
                     Said::Switcher(_) => self.switcher,
+                    Said::Words(_) => self.words,
                     Said::Dock(_) => self.dock,
                     Said::Apps(_) => self.apps,
                     Said::Restore(_) => self.restores,
@@ -730,6 +737,8 @@ enum Said {
     Launcher(Ask),
     /// Of the piece that shows the apps while one is chosen (switcher_row.rs).
     Switcher(RowSaid),
+    /// Of the piece that shows the words to choose from (word_list.rs).
+    Words(WordsSaid),
     /// Of the piece that shows the person's windows (dock.rs).
     Dock(crate::dock::Say),
     /// Of a piece with `apps = yes` (apps.rs).
@@ -802,6 +811,15 @@ enum Now {
 #[serde(deny_unknown_fields)]
 struct RowSaid {
     switcher: RowWord,
+    n: u64,
+    at: Option<usize>,
+}
+
+/// `{"words":"drawn","n":N}` and `{"words":"choose","n":N,"at":I}` (word_list.rs).
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WordsSaid {
+    words: RowWord,
     n: u64,
     at: Option<usize>,
 }
@@ -938,10 +956,11 @@ impl Comp {
             apps: p.apps,
             ends: p.may_end,
             switcher: p.switcher.is_some(),
+            words: p.words.is_some(),
             dock: p.dock.is_some(),
             questions: p.questions.is_some(),
         };
-        let Kind { keys, awake, launcher, restores, app_menus, may_lock, area, apps, ends, switcher, dock, questions } = kind;
+        let Kind { keys, awake, launcher, restores, app_menus, may_lock, area, apps, ends, switcher, words, dock, questions } = kind;
         if apps {
             self.launches_look();
         }
@@ -950,9 +969,9 @@ impl Comp {
         }
         let queue = Queue::new(self.feed_line(kind));
         let levels = self.lock.is_shut();
-        let conn = Conn { stream, queue, watch: None, generation, keys, awake, launcher, restores, app_menus, may_lock, area, apps, ends, switcher, dock, questions, is_heard: false, heard: Vec::new(), is_current: false, unread_since: None, levels };
+        let conn = Conn { stream, queue, watch: None, generation, keys, awake, launcher, restores, app_menus, may_lock, area, apps, ends, switcher, words, dock, questions, is_heard: false, heard: Vec::new(), is_current: false, unread_since: None, levels };
         self.feed.conns.insert(i, conn);
-        if keys || awake || launcher || restores || app_menus || may_lock || area || apps || ends || switcher || dock || questions {
+        if keys || awake || launcher || restores || app_menus || may_lock || area || apps || ends || switcher || words || dock || questions {
             self.feed_listen(i);
         }
         self.feed_flush(i);
@@ -993,10 +1012,12 @@ impl Comp {
                         Said::Awake(s) => awake.push(s),
                         Said::Launcher(Ask { opening: Some(n), .. }) => self.launcher_asked(n),
                         Said::Launcher(_) => self.feed_launcher_opens(i),
-                        Said::Switcher(RowSaid { switcher: RowWord::Drawn, n, at: None }) => self.switcher_row_drawn(n),
+                        Said::Switcher(RowSaid { switcher: RowWord::Drawn, n, at: None }) => self.switcher_row.kept.draws(n),
                         Said::Switcher(RowSaid { switcher: RowWord::Choose, n, at: Some(at) }) => self.switcher_row_chosen(n, at),
+                        Said::Words(WordsSaid { words: RowWord::Drawn, n, at: None }) => self.word_list.kept.draws(n),
+                        Said::Words(WordsSaid { words: RowWord::Choose, n, at: Some(at) }) => self.word_list_chosen(n, at),
                         // (A word with what it does not take says nothing.)
-                        Said::Switcher(_) => {}
+                        Said::Switcher(_) | Said::Words(_) => {}
                         Said::Dock(s) => self.dock_said(i, s),
                         Said::Apps(s) => _ = apps.insert(s),
                         Said::Restore(s) => restore.push(s),
@@ -1150,7 +1171,7 @@ impl Comp {
         for s in said {
             match s {
                 Said::Awake(s) => awake.push(s),
-                Said::Level(_) | Said::Launcher(_) | Said::Switcher(_) | Said::Dock(_) | Said::AppMenu(_) | Said::Area(_) | Said::Desktop(_) | Said::Method(_) | Said::Question(_) => {}
+                Said::Level(_) | Said::Launcher(_) | Said::Switcher(_) | Said::Words(_) | Said::Dock(_) | Said::AppMenu(_) | Said::Area(_) | Said::Desktop(_) | Said::Method(_) | Said::Question(_) => {}
                 Said::Motion(m) => self.motion_said(m.motion == Motion::Reduced),
                 Said::Apps(s) => _ = apps.insert(s),
                 Said::Restore(s) => restore.push(s),
@@ -1335,6 +1356,13 @@ impl Comp {
     /// The choice of an app began, changed or ended (switcher_row.rs).
     pub fn feed_switcher(&mut self) {
         if self.feed.conns.values().any(|c| c.switcher) {
+            self.feed_update();
+        }
+    }
+
+    /// The words to choose from changed (word_list.rs).
+    pub fn feed_words(&mut self) {
+        if self.feed.conns.values().any(|c| c.words) {
             self.feed_update();
         }
     }
@@ -1602,7 +1630,7 @@ impl Comp {
 
     /// The state line of a piece of that kind.
     fn feed_line(&self, kind: Kind) -> String {
-        let Kind { keys, awake, launcher, restores, app_menus, may_lock, area, apps, ends, switcher, dock, questions } = kind;
+        let Kind { keys, awake, launcher, restores, app_menus, may_lock, area, apps, ends, switcher, words, dock, questions } = kind;
         let mut v = match self.feed_focused() {
             Some(s) => serde_json::json!({"focus": {"app_id": app_told(s).unwrap_or_default(), "title": claims(s).1}}),
             None => serde_json::json!({"focus": null}),
@@ -1646,6 +1674,10 @@ impl Comp {
         }
         if switcher {
             v["switcher"] = self.switcher_row.told();
+        }
+        // What the person is typing: this piece's alone.
+        if words {
+            v["words"] = self.typing_offers().map_or(serde_json::Value::Null, |_| self.word_list.told());
         }
         // What the person's windows are called stays behind the lock.
         if dock && !self.lock.is_shut() && let Some(windows) = self.dock.told() {
@@ -1822,14 +1854,14 @@ mod tests {
 
     #[test]
     fn only_the_piece_that_may_say_a_word_is_heard_on_it() {
-        // T1516, T1731, T2390, and T2219.
+        // T1516, T1731, T2390, T2219, and T1922.
         let level = b"{\"level\":\"volume\",\"at\":5,\"muted\":false}\n";
-        for (may_lock, area, dock, keys) in [(true, true, true, true), (false, true, true, true), (true, false, true, true), (true, true, false, true), (true, true, true, false)] {
-            for (line, is_its) in [(&b"{\"lock\":\"now\"}\n"[..], may_lock), (b"{\"area\":\"back\"}\n", area), (b"{\"motion\":\"full\"}\n", area), (b"{\"bring\":3}\n", dock), (level, keys)] {
+        for (may_lock, area, dock, keys, words) in [(true, true, true, true, true), (false, true, true, true, true), (true, false, true, true, true), (true, true, false, true, true), (true, true, true, false, true), (true, true, true, true, false)] {
+            for (line, is_its) in [(&b"{\"lock\":\"now\"}\n"[..], may_lock), (b"{\"area\":\"back\"}\n", area), (b"{\"motion\":\"full\"}\n", area), (b"{\"bring\":3}\n", dock), (level, keys), (b"{\"words\":\"choose\",\"n\":3,\"at\":1}\n", words)] {
                 let (stream, theirs) = pair(true).unwrap();
                 UnixStream::from(theirs).write_all(&[b"{\"apps\":\"ask\"}\n", line].concat()).unwrap();
                 let queue = Queue::new(String::new());
-                let mut c = Conn { stream, queue, watch: None, generation: 0, keys, awake: true, apps: true, restores: true, app_menus: true, may_lock, ends: true, launcher: true, switcher: true, dock, area, questions: true, is_heard: true, heard: Vec::new(), is_current: false, unread_since: None, levels: false };
+                let mut c = Conn { stream, queue, watch: None, generation: 0, keys, awake: true, apps: true, restores: true, app_menus: true, may_lock, ends: true, launcher: true, switcher: true, words, dock, area, questions: true, is_heard: true, heard: Vec::new(), is_current: false, unread_since: None, levels: false };
                 assert_eq!(c.hear().map(|said| said.len()), if is_its { Ok(2) } else { Err(NOT_KNOWN) });
             }
         }

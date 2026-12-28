@@ -1,9 +1,10 @@
 #!/usr/bin/python3 -I
 """Stands in for bubblewrap and fcitx5 in the step `engine` (T1922, piece 2; test/steps/engine.py), which
 puts it in bubblewrap's place: the same arguments, no walls, and a child that speaks as fcitx5 does and types
-as the checks' small method does (src/small_method.rs). What it is to do wrong is in the file `how` beside
-it, by the step: {"start": ..., "keys": ...}. It writes there what it was started with (`starts`) and each
-call that it heard with the time (`heard`), a line each."""
+as the checks' small method does (src/small_method.rs), or as pinyin, with a list of words. What it is to do
+wrong is in the file `how` beside it, by the step: {"start": ..., "keys": ...}. It writes there what it was
+started with (`starts`), each call that it heard with the time (`heard`), and that it ended for want of its line
+(`ended`), a line each."""
 import ctypes
 import json
 import os
@@ -120,6 +121,8 @@ class Conn:
     def hears(self):
         got = self.socket.recv(1 << 16)
         if not got:
+            time.sleep(0.03)  # fcitx5 writes down what it learned
+            note("ended", os.getpid())
             os._exit(0)  # as fcitx5 without its bus
         self.heard += got
 
@@ -161,6 +164,47 @@ class Conn:
         self.says(RETURN, [(5, ("u", serial))], sig, *values)
 
 
+class Pinyin:
+    """`ni` has the words NI1 to NI9, and on two more pages NI10 to NI27."""
+
+    def __init__(self):
+        self.word, self.at = "", 0
+
+    def rows(self):
+        if self.word == "\u3010":
+            return ["\u3010", "\u300c"]
+        return [f"{self.word.upper()}{n + 1}" for n in range(27)] if self.word else []
+
+    def hears(self, sym):
+        """The text that is finished, and whether the key is taken."""
+        rows, begin = self.rows(), self.at - self.at % 9
+        if ord("a") <= sym <= ord("z"):
+            self.word, self.at = self.word + chr(sym), 0
+        elif not rows and sym == ord("["):
+            self.word = "\u3010"
+        elif not rows:
+            return "", False
+        elif sym in (0xFF52, 0xFF54):  # Up and Down, on and on
+            self.at = (self.at + (1 if sym == 0xFF54 else -1)) % len(rows)
+        elif sym in (ord("-"), ord("=")):
+            self.at = min(max(begin + (9 if sym == ord("=") else -9), 0), 18)
+        elif sym == ord(" ") or ord("1") <= sym <= ord("9"):
+            text = rows[self.at if sym == ord(" ") else begin + sym - ord("1")]
+            self.word, self.at = "", 0
+            return text, True
+        elif sym == 0xFF1B:
+            self.word, self.at = "", 0
+        else:
+            text, self.word, self.at = rows[0], "", 0
+            return text, False
+        return "", True
+
+    def panel(self):
+        rows, begin = self.rows(), self.at - self.at % 9
+        page = [(f"{n + 1}. ", row) for n, row in enumerate(rows[begin:begin + 9])]
+        return [], -1, [("a line of its own", 0)], [], page, self.at % 9, 0, begin > 0, begin + 9 < len(rows)
+
+
 def third():
     try:
         Conn()
@@ -180,7 +224,7 @@ def types():
     line.asks("RequestName", "su", "org.fcitx.Fcitx5", 3)
     other = Conn()
     other.asks("RequestName", "su", "org.freedesktop.portal.Fcitx", 3)
-    word = ""
+    word, pinyin = "", None
     if start == "third":
         time.sleep(0.05)
         note("starts", {"third": third(), "is_there": os.path.exists(LINE)})
@@ -193,9 +237,15 @@ def types():
         if member == "CreateInputContext":
             line.answers(serial, "oay", "/field/1", bytes(16))
         elif member == "SetCurrentIM":
+            pinyin = Pinyin() if values == ["pinyin"] else None
             line.answers(serial)
         elif member == "Reset":
-            word = ""
+            word, pinyin = "", pinyin and Pinyin()
+        elif member == "ProcessKeyEventBatch" and pinyin:
+            finished, is_taken = pinyin.hears(values[0])
+            line.says(SIGNAL, [(1, ("o", "/field/1")), (2, ("s", "org.fcitx.Fcitx.InputContext1")), (3, ("s", "UpdateClientSideUI"))], "a(si)ia(si)a(si)a(ss)iibb", *pinyin.panel())
+            shown = [(pinyin.word, 8)] if pinyin.word else []
+            line.answers(serial, "a(uv)b", [(0, ("s", finished)), (1, ("(a(si)i)", (shown, len(pinyin.word.encode()))))], is_taken)
         elif member == "ProcessKeyEventBatch":
             does, _, more = how("keys").partition(" ")
             if does == "nothing":

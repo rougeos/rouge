@@ -57,6 +57,7 @@ mod grips;
 mod grips_show;
 mod held_screens;
 mod idle;
+mod kept;
 mod launched;
 mod launcher;
 mod letters;
@@ -127,6 +128,7 @@ mod unused;
 mod udev;
 mod waiting;
 mod wallpaper;
+mod word_list;
 
 use std::{path::PathBuf, time::Instant};
 
@@ -766,6 +768,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
                 state.lock_program_turn();
                 state.between_turn();
                 state.switcher_row_turn();
+                state.word_list_turn();
                 state.menu_takes_pointer_back();
                 state.keyboard_follow();
                 state.pointer_follow();

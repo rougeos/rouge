@@ -4,10 +4,13 @@
 //!
 //! - **fcitx5 speaks D-Bus and looks for a bus.** The compositor answers the few questions that it asks of
 //!   one (`is_asked`), and nobody else is on it. It opens two connections, and a third is refused.
-//! - **We make seven calls** (`begins`, `makes`, `asked`), and wait for the answers of three.
-//! - **Once it is ready it hears of nothing but the keys that it is asked about.** What else it has to know
-//!   (that a word is over, that a field is sensitive) goes with the next of them. A word may end by the first
-//!   key of a password, and that is not told when it is pressed.
+//! - **We make eight calls** (`begins`, `makes`, `turns`, `saves`, `asked`), and wait for the answers of three.
+//! - **Once it is ready it hears of nothing but the keys that it is asked about,** a switch to another of its
+//!   methods, and that it is to save. What else it has to know (that a word is over, that a field is sensitive)
+//!   goes with the next key. A word may end by the first key of a password, and that is not told when it is
+//!   pressed.
+//! - **The words to choose from come before the answer to the key that changed them,** each time. So they are
+//!   part of that answer, and never of another key's.
 //! - **What it sends is not trusted.** A message's length is judged before anything of that length is
 //!   kept, the kind of a value before it is used, and what can't be read ends the program. What nobody
 //!   asked for is read and dropped, up to `UNASKED_MAX`.
@@ -23,7 +26,7 @@ use zbus::{
     zvariant::{DynamicType, Endian, OwnedObjectPath, Signature, Type, Value, serialized::{Context, Data}},
 };
 
-use crate::typing::{Answer, Key};
+use crate::typing::{Answer, Key, Words};
 
 /// The longest message, with its head.
 const MESSAGE_MAX: usize = 64 << 10;
@@ -31,6 +34,9 @@ const MESSAGE_MAX: usize = 64 << 10;
 const UNSENT_MAX: usize = 64 << 10;
 /// The longest text, finished or not: a message to an app holds 4,096 bytes in all.
 const TEXT_MAX: usize = 4000;
+/// The most words at a time, and the longest one. Pinyin has nine, and the longest seen was 108 bytes.
+const ROWS_MAX: usize = 10;
+const ROW_MAX: usize = 256;
 /// How much it may say with nothing asked of it. One that says more is not a method that types.
 const UNASKED_MAX: usize = 1 << 20;
 /// The part of a message that every one has: its kind, and how long the rest is.
@@ -59,10 +65,20 @@ const CAPS: u32 = 1 << 1;
 const MARKED: i32 = 1 << 4;
 
 const CONTEXT: &str = "org.fcitx.Fcitx.InputContext1";
+/// The part of it that is not a field's.
+const CONTROLLER: (&str, &str) = ("/controller", "org.fcitx.Fcitx.Controller1");
+const NO_METHOD: &str = "it does not have that method";
 const UNREADABLE: &str = "it sent what can't be read";
 const TOO_LONG: &str = "it sent more than it may";
 
 type Why = &'static str;
+
+/// A text in parts, each with its look.
+type Looks = Vec<(String, i32)>;
+/// What a program with a panel of its own draws: the unfinished text with its caret, a line of help above and
+/// one below, the words with their numbers, which one is marked, which way they go, and whether there are
+/// some before and after them.
+type Panel = (Looks, i32, Looks, Looks, Vec<(String, String)>, i32, i32, bool, bool);
 
 /// What comes of what it said.
 pub enum Told {
@@ -96,8 +112,10 @@ enum At {
 
 /// One start of the program.
 pub struct Line {
-    /// What the program calls the method.
+    /// What the program calls the method that it is to type with.
     method: &'static str,
+    /// The call for that, once it types, whose answer is only looked at for a refusal.
+    turns: Option<u32>,
     conns: Vec<Conn>,
     /// Which connection has each of `NAMES`.
     owners: [Option<usize>; Self::CONNECTIONS],
@@ -113,6 +131,7 @@ pub struct Line {
     /// The word as it is now. It says so only when that changes.
     unfinished: String,
     marked: Option<Range<usize>>,
+    words: Words,
     /// What it has said since it was last asked something.
     unasked: usize,
     /// Something did not go to it for want of room: from then on it would answer to half of what is said.
@@ -126,6 +145,7 @@ impl Line {
     pub fn new(method: &'static str) -> Line {
         Line {
             method,
+            turns: None,
             conns: Vec::new(),
             owners: [None; 2],
             at: At::Starts,
@@ -135,6 +155,7 @@ impl Line {
             is_over: false,
             unfinished: String::new(),
             marked: None,
+            words: Words::default(),
             unasked: 0,
             is_deaf: false,
         }
@@ -181,8 +202,7 @@ impl Line {
             match said.kind {
                 CALL => self.is_asked(conn, &said)?,
                 RETURN | ERROR => told.extend(self.is_answered(conn, &said)?),
-                // It says a good deal that a program with its own panel would draw.
-                SIGNAL => {}
+                SIGNAL => self.shows(conn, &said)?,
                 _ => return Err(UNREADABLE),
             }
         }
@@ -225,10 +245,23 @@ impl Line {
         }
     }
 
+    /// It says a good deal that a program with its own panel would draw. Of that the words count, and only
+    /// while it is asked about a key: what it says besides is of a word that is over.
+    fn shows(&mut self, conn: usize, said: &Said) -> Result<(), Why> {
+        let is_panel = (said.interface.as_deref(), said.member.as_deref()) == (Some(CONTEXT), Some("UpdateClientSideUI"));
+        if is_panel && self.open.is_some() && self.owners[0] == Some(conn) {
+            self.words = words(said.body()?)?;
+        }
+        Ok(())
+    }
+
     fn is_answered(&mut self, conn: usize, said: &Said) -> Result<Option<Told>, Why> {
         // Only the connection that we ask on answers us.
         let Some(to) = said.reply_to.filter(|_| self.owners[0] == Some(conn)) else { return Ok(None) };
         let is_error = said.kind == ERROR;
+        if self.turns.take_if(|call| *call == to).is_some() && is_error {
+            return Err(NO_METHOD);
+        }
         match &self.at {
             At::Makes(call) if *call == to => {
                 if is_error {
@@ -239,7 +272,7 @@ impl Line {
             }
             At::Turns(call, field) if *call == to => {
                 if is_error {
-                    return Err("it does not have that method");
+                    return Err(NO_METHOD);
                 }
                 said.body::<()>()?;
                 self.at = At::Ready(field.clone());
@@ -267,7 +300,7 @@ impl Line {
                 return Err(TOO_LONG);
             }
         }
-        let answer = Answer { number: question.number, is_taken, finished, unfinished: self.unfinished.clone(), marked: self.marked.clone() };
+        let answer = Answer { number: question.number, is_taken, finished, unfinished: self.unfinished.clone(), marked: self.marked.clone(), words: self.words.clone() };
         if question.is_over {
             self.has_nothing_unfinished();
         }
@@ -286,8 +319,44 @@ impl Line {
         self.calls(&field, CONTEXT, "SetCapability", &CAPABLE, false)?;
         self.calls(&field, CONTEXT, "FocusIn", &(), false)?;
         let method = self.method;
-        let call = self.calls("/controller", "org.fcitx.Fcitx.Controller1", "SetCurrentIM", &method, true)?;
+        let call = self.calls(CONTROLLER.0, CONTROLLER.1, "SetCurrentIM", &method, true)?;
         self.at = At::Turns(call, field);
+        Ok(())
+    }
+
+    /// It types with another of its methods from the next key on. The word before was forgotten
+    /// (`forgets`), or it would finish that by itself.
+    pub fn turns(&mut self, method: &'static str) -> Result<(), Why> {
+        self.method = method;
+        match &self.at {
+            At::Starts | At::Makes(_) => Ok(()),
+            At::Turns(_, field) => {
+                let field = field.clone();
+                let call = self.calls(CONTROLLER.0, CONTROLLER.1, "SetCurrentIM", &method, true)?;
+                self.at = At::Turns(call, field);
+                Ok(())
+            }
+            At::Ready(field) => {
+                let field = field.clone();
+                self.is_told_over(&field)?;
+                self.turns = Some(self.calls(CONTROLLER.0, CONTROLLER.1, "SetCurrentIM", &method, true)?);
+                Ok(())
+            }
+        }
+    }
+
+    /// It writes down what it has learned. By itself it does so every half hour.
+    pub fn saves(&mut self) -> Result<(), Why> {
+        if self.is_ready() {
+            self.calls(CONTROLLER.0, CONTROLLER.1, "Save", &(), false)?;
+        }
+        Ok(())
+    }
+
+    fn is_told_over(&mut self, field: &OwnedObjectPath) -> Result<(), Why> {
+        if std::mem::take(&mut self.is_over) {
+            self.calls(field, CONTEXT, "Reset", &(), false)?;
+        }
         Ok(())
     }
 
@@ -303,9 +372,8 @@ impl Line {
         };
         let field = field.clone();
         self.unasked = 0;
-        if std::mem::replace(&mut self.is_over, question.is_over) {
-            self.calls(&field, CONTEXT, "Reset", &(), false)?;
-        }
+        self.is_told_over(&field)?;
+        self.is_over = question.is_over;
         if question.is_sensitive != self.is_sensitive {
             self.is_sensitive = question.is_sensitive;
             let capable = CAPABLE | if self.is_sensitive { SENSITIVE } else { 0 };
@@ -331,6 +399,7 @@ impl Line {
     fn has_nothing_unfinished(&mut self) {
         self.unfinished.clear();
         self.marked = None;
+        self.words = Words::default();
     }
 
     /// Calls the program, by the number that its answer will have.
@@ -377,7 +446,7 @@ impl Line {
 /// The unfinished text, and its mark as fcitx5 shows it by itself: from the caret to the end of the one
 /// part that looks marked, if that begins there. With no caret, one at the end.
 fn unfinished(value: Value) -> Result<(String, Option<Range<usize>>), Why> {
-    type Parts = (Vec<(String, i32)>, i32);
+    type Parts = (Looks, i32);
     // (The library takes it for granted that a value has as many parts as are asked for, and panics.)
     if value.value_signature() != Parts::SIGNATURE {
         return Err(UNREADABLE);
@@ -401,6 +470,16 @@ fn unfinished(value: Value) -> Result<(String, Option<Range<usize>>), Why> {
         _ => caret,
     };
     Ok((text, Some(caret..end)))
+}
+
+/// The words of a panel. Their numbers are their places, and its lines of help are never shown.
+fn words(panel: Panel) -> Result<Words, Why> {
+    let (.., rows, marked, _, has_before, has_after) = panel;
+    if rows.len() > ROWS_MAX || rows.iter().any(|(_, word)| word.len() > ROW_MAX) {
+        return Err(TOO_LONG);
+    }
+    let marked = usize::try_from(marked).ok().filter(|at| *at < rows.len());
+    Ok(Words { rows: rows.into_iter().map(|(_, word)| word).collect(), marked, has_before, has_after })
 }
 
 // The kinds of message.
@@ -489,8 +568,6 @@ mod tests {
 
     use super::*;
 
-    type Looks = Vec<(&'static str, i32)>;
-
     impl Line {
         fn told(&mut self, conn: usize, bytes: &[u8]) -> Result<Vec<Told>, Why> {
             let mut told = Vec::new();
@@ -499,7 +576,7 @@ mod tests {
     }
 
     fn key(letter: char) -> Key {
-        Key { code: Keycode::new(38), sym: Keysym::from_char(letter), time: InputTime::from_millis(7), is_shifted: letter.is_uppercase(), is_caps: false }
+        Key { code: Keycode::new(38), sym: Keysym::from_char(letter), time: InputTime::from_millis(7), is_shifted: letter.is_uppercase(), is_caps: false, is_of_list: false }
     }
 
     /// A call of the program's, as bytes.
@@ -578,10 +655,17 @@ mod tests {
     }
 
     /// An answer about a key: what was finished, what is unfinished, whether the key was taken.
-    fn typed(to: u32, finished: &str, unfinished: Option<(Looks, i32)>, is_taken: bool) -> Vec<u8> {
+    fn typed(to: u32, finished: &str, unfinished: Option<(Vec<(&'static str, i32)>, i32)>, is_taken: bool) -> Vec<u8> {
         let mut events = vec![(0u32, Value::from(finished))];
         events.extend(unfinished.map(|parts| (1, Value::from(parts))));
         answer(to, &(events, is_taken))
+    }
+
+    /// The panel with these words, the second marked.
+    fn panel(words: &[&str]) -> Vec<u8> {
+        let none = Vec::<(&str, i32)>::new;
+        let rows: Vec<(String, &str)> = words.iter().enumerate().map(|(i, word)| (format!("{}. ", i + 1), *word)).collect();
+        signal(&(none(), -1i32, none(), vec![("help", 0i32)], rows, 1i32, 0i32, false, true))
     }
 
     fn answered(told: Vec<Told>) -> Answer {
@@ -647,9 +731,79 @@ mod tests {
         assert_eq!(texts(&answered(told)), ("\u{314e}", "", Some(0..0), false));
     }
 
+    /// They are part of the next answer, stay until it says others, and go with their word.
+    #[test]
+    fn words_come_with_the_answer() {
+        let mut line = ready();
+        let two = || Words { rows: vec!["ab".into(), "c".into()], marked: Some(1), has_before: false, has_after: true };
+        let nihao = || Some((vec![("ni", 8)], 2));
+        // Of no key.
+        assert!(line.told(0, &panel(&["ab"])).unwrap().is_empty());
+        let call = asks(&mut line, 1, 'n');
+        // Not on the line that we ask on.
+        line.told(1, &panel(&["ab"])).unwrap();
+        assert!(line.told(0, &panel(&["ab", "c"])).unwrap().is_empty());
+        assert!(answered(line.told(0, &typed(call, "", nihao(), true)).unwrap()).words == two());
+        let call = asks(&mut line, 2, 'i');
+        assert!(answered(line.told(0, &typed(call, "", None, true)).unwrap()).words == two());
+        let call = asks(&mut line, 3, '2');
+        line.told(0, &panel(&[])).unwrap();
+        assert!(answered(line.told(0, &typed(call, "c", Some((vec![], 0)), true)).unwrap()).words == Words { has_after: true, ..Words::default() });
+        // The word ends while the question is open.
+        let call = asks(&mut line, 4, 'n');
+        line.forgets();
+        line.told(0, &panel(&["ab", "c"])).unwrap();
+        line.told(0, &typed(call, "", nihao(), true)).unwrap();
+        let call = asks(&mut line, 5, 'n');
+        assert!(answered(line.told(0, &typed(call, "", None, false)).unwrap()).words == Words::default());
+    }
+
+    #[test]
+    fn a_list_has_a_longest() {
+        let long = "x".repeat(ROW_MAX + 1);
+        for (words, is_taken) in [(vec!["a"; ROWS_MAX], true), (vec!["a"; ROWS_MAX + 1], false), (vec![&long[1..]], true), (vec![&long[..]], false)] {
+            let mut line = ready();
+            asks(&mut line, 1, 'n');
+            assert_eq!(line.told(0, &panel(&words)).is_ok(), is_taken);
+        }
+    }
+
+    /// Another method is told at once, and whenever that is, it is the last one that it types with.
+    #[test]
+    fn it_turns_to_another_method() {
+        let turned = |line: &mut Line| {
+            let asked = taken(line, 0);
+            let methods = asked.iter().filter(|said| said.member.as_deref() == Some("SetCurrentIM")).map(|said| said.body::<String>().unwrap()).collect::<Vec<_>>();
+            (names(&asked).join(" "), methods, asked.last().map_or(0, |said| said.serial.get()))
+        };
+        let (mut line, call) = named();
+        line.turns("pinyin").unwrap();
+        let field = (OwnedObjectPath::try_from("/field/1").unwrap(), vec![7u8; 16]);
+        line.told(0, &answer(call, &field)).unwrap();
+        assert_eq!(turned(&mut line).1, ["pinyin"]);
+
+        let (mut line, first) = turning();
+        line.turns("pinyin").unwrap();
+        let (_, methods, second) = turned(&mut line);
+        assert_eq!(methods, ["pinyin"]);
+        assert!(line.told(0, &answer(first, &())).unwrap().is_empty() && !line.is_ready());
+        assert!(matches!(line.told(0, &answer(second, &())).unwrap()[..], [Told::Ready]));
+
+        // Once it types nobody waits for that, and the word before is over first.
+        let call = asks(&mut line, 1, 'n');
+        line.told(0, &typed(call, "", Some((vec![("n", 8)], 1)), true)).unwrap();
+        line.forgets();
+        line.turns("hangul").unwrap();
+        let (said, methods, call) = turned(&mut line);
+        assert_eq!((said.as_str(), &methods[..]), ("Reset SetCurrentIM", &["hangul".to_owned()][..]));
+        line.asks(2, key('g'), false).unwrap();
+        assert_eq!(turned(&mut line).0, "ProcessKeyEventBatch");
+        assert!(line.told(0, &error(call)).is_err());
+    }
+
     #[test]
     fn a_mark_is_one_part_that_begins_at_the_caret() {
-        let marked = |parts: Looks, caret: i32| unfinished(Value::from((parts, caret))).unwrap().1.unwrap();
+        let marked = |parts: Vec<(&'static str, i32)>, caret: i32| unfinished(Value::from((parts, caret))).unwrap().1.unwrap();
         assert_eq!(marked(vec![("ab", MARKED), ("c", MARKED | 8), ("d", 8)], 0), 0..3);
         assert_eq!(marked(vec![("ab", 8), ("cd", MARKED)], 2), 2..4);
         assert_eq!(marked(vec![("ab", 8), ("cd", MARKED)], 4), 4..4);
@@ -878,14 +1032,13 @@ mod tests {
     fn no_bytes_end_this_program() {
         let mut dice = Dice(0x2545_f491_4f6c_dd1d);
         let word = |to| typed(to, "\u{d55c}", Some((vec![("\u{ae00}", MARKED), ("ab", 8)], 3)), true);
-        let list = (vec![("a", 1i32)], 1i32, vec![("b", 1i32)], vec![("c", 2i32)], vec![("1", "d")], 0i32, 0i32, false, true);
         let whole = [
             call(1, "RequestName", &(NAMES[0], 3u32)),
             call(1, "AddMatch", &"type='signal'"),
             answer(5, &(OwnedObjectPath::try_from("/field/1").unwrap(), vec![7u8; 16])),
             word(5),
             error(5),
-            signal(&list),
+            panel(&["\u{4f60}\u{597d}", "b", "c"]),
         ];
         for _ in 0..400_000 {
             let mut heard = dice.change(&whole[dice.0 as usize % whole.len()]);
@@ -893,6 +1046,7 @@ mod tests {
                 let _ = said.body::<(String, u32)>();
                 let _ = said.body::<String>();
                 let _ = said.body::<(OwnedObjectPath, Vec<u8>)>();
+                let _ = said.body().map(words);
                 for (_, value) in said.body::<(Vec<(u32, Value)>, bool)>().map(|(events, _)| events).unwrap_or_default() {
                     let _ = unfinished(value);
                 }

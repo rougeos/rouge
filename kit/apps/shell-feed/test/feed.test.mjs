@@ -72,6 +72,19 @@ if (process.argv[2] === "area") {
   }).now ?? null);
   // Before any line: nothing is said.
   askForTyping({ typing: "korean" });
+} else if (process.argv[2] === "words") {
+  globalThis.__kitShellFeed = 3;
+  const { chooseWord, sayWordsDrawn, watchWords } = await import("../src/index.ts");
+  const say = (...what) => process.stdout.write(`SAW ${JSON.stringify(what)}\n`);
+  say("at first", watchWords((words) => {
+    say(words ?? null);
+    if (words) {
+      sayWordsDrawn(words.number);
+      chooseWord(words.number, 1);
+    }
+  }).now ?? null);
+  // With no words there is nothing to say.
+  sayWordsDrawn(1);
 } else if (process.argv[2] === "awake") {
   globalThis.__kitShellFeed = 3;
   const { askToStayAwake, sayOfAwakeApp, watchAwake } = await import("../src/index.ts");
@@ -343,6 +356,17 @@ if (process.argv[2] === "area") {
       saw: [["at first", null], [{ methods, on: 0 }], [{ methods, on: 1, plain: "app" }], [{ methods, on: 1 }], [null], [{ methods, on: 1, plain: "field" }], [null]],
       back: '{"method":{"typing":"korean"}}\n{"method":{"layout":"us"}}\n',
     });
+  });
+
+  test("the words of a typing method are told as they change, and one is asked for by its place in them (T1922)", async () => {
+    const line = (words) => `${JSON.stringify({ focus: null, words })}\n`;
+    const page = { n: 1, rows: ["ni", "in"], marked: 0, before: false, after: true };
+    const lines = ['{"feed":1}\n', line(null), line(page), line(page), line({ ...page, n: 2, rows: ["ni"], marked: null, after: false, text: "ni" }), line({ n: 3, rows: "ni" }), line({ ...page, n: 4 }), line(null)];
+    const first = { number: 1, rows: ["ni", "in"], marked: 0, hasBefore: false, hasAfter: true };
+    const { saw, back } = await seen(lines, "words");
+    // (One that is not understood is none.)
+    assert.deepEqual(saw, [["at first", null], [first], [{ number: 2, rows: ["ni"], hasBefore: false, hasAfter: false, text: "ni" }], [null], [{ ...first, number: 4 }], [null]]);
+    assert.equal(back, [1, 2, 4].map((n) => `{"words":"drawn","n":${n}}\n{"words":"choose","n":${n},"at":1}\n`).join(""));
   });
 
   test("the desktop's edge is told as the compositor says it, and only a compositor that says it is told anything (T1732)", async () => {

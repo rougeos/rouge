@@ -11,7 +11,7 @@ import socket
 import threading
 import time
 
-SECONDS = (14, 14)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (18, 18)  # pixman and gles on a hosted runner, as the check prints them
 
 A, B, C, D, SPACE, BACKSPACE = 30, 48, 46, 32, 57, 14
 NORMAL, PASSWORD, PIN, HIDDEN, SENSITIVE = 0, 8, 9, 64, 128
@@ -143,7 +143,7 @@ def step(hc, renderer, target, work):
         words = os.path.join(data, "fcitx5")
         binds = [one["args"][i + 1] for i, arg in enumerate(one["args"]) if arg == "--bind"]
         say(binds == [words] and os.stat(words).st_mode & 0o777 == 0o700, f"the one folder that it can write to is the learned words': {[os.path.relpath(b, rt) for b in binds]}")
-        say(len(one["files"]) == 3 and all(one["files"].values()), f"its settings are given to it: {sorted(one['files'])}")
+        say(len(one["files"]) == 5 and all(one["files"].values()), f"its settings are given to it: {sorted(one['files'])}")
         say(not os.path.exists(line), "the socket is gone once both its connections are there")
 
         # Passwords, after a word that was not finished. An app that leaves its accents to us has its keys written

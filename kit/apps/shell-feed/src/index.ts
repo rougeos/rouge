@@ -71,6 +71,13 @@
 //   `{"switcher":"drawn","n":7}` once its picture of that is with the compositor, and
 //   `{"switcher":"choose","n":7,"at":2}` for a press on an app.
 //
+// - For the piece that has the list of words (`wordsSurface`, `words = …`; T1922), the state line
+//   says `"words":null`, or while a typing method offers some
+//   `{"n":7,"rows":["…"],"marked":0,"before":false,"after":true}`, with `"text"` in an app that does not
+//   say where its caret is. The program says `{"words":"drawn","n":7}` once its picture of that is with
+//   the compositor, and `{"words":"choose","n":7,"at":2}` for a press on a word. **It is what the person
+//   is typing: no line of a log here has it.**
+//
 // - For the piece that shows the dock (`dockSurface`, `dock = …`; T2390), the state line also says
 //   `"windows":[{"window":12,"id":"…","title":"…","front":true}]` (`program` in place of `id` for what is no
 //   app): the person's windows on every desktop, the one used last first, dialogs left out, 64 at most. The program
@@ -205,6 +212,20 @@ export interface SwitcherState {
   readonly apps: readonly { readonly id: string; readonly isStuck: boolean; readonly isAsking: boolean }[];
 }
 
+/** The words that a typing method offers for what the person is typing: private, as that is. */
+export interface WordsState {
+  /** Which state of them: what is said back names it. */
+  readonly number: number;
+  /** A page of them, nine at most. The person's key for each is its place, from 1. */
+  readonly rows: readonly string[];
+  /** The place of the one that Space takes. */
+  readonly marked: number | undefined;
+  readonly hasBefore: boolean;
+  readonly hasAfter: boolean;
+  /** What is typed so far, where the app may not show it. */
+  readonly text: string | undefined;
+}
+
 /** What became of it, or that its key found none ready. */
 export type LauncherEvent = LauncherState | "wanted";
 
@@ -288,6 +309,8 @@ const restoreListeners = new Set<(start: readonly string[]) => void>();
 let appsToStart: readonly string[] = [];
 const switcherListeners = new Set<(state: SwitcherState | undefined) => void>();
 let switcher: SwitcherState | undefined;
+const wordsListeners = new Set<(state: WordsState | undefined) => void>();
+let words: WordsState | undefined;
 const offerListeners = new Set<(offer: readonly string[]) => void>();
 let appsOffered: readonly string[] = [];
 let area: DesktopArea | undefined;
@@ -480,6 +503,23 @@ function switcherOf(value: unknown): SwitcherState | undefined {
   };
 }
 
+function publishWords(next: WordsState | undefined): void {
+  if (next?.number === words?.number) {
+    return;
+  }
+  words = next;
+  wordsListeners.forEach((listener) => listener(next));
+}
+
+/** The words a line has, or undefined for one that has none or is not understood. */
+function wordsOf(value: unknown): WordsState | undefined {
+  const { n, rows, marked, before, after, text } = (value !== null && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  if (typeof n !== "number" || !Array.isArray(rows) || !rows.every((row) => typeof row === "string")) {
+    return undefined;
+  }
+  return { number: n, rows, marked: typeof marked === "number" ? marked : undefined, hasBefore: before === true, hasAfter: after === true, text: typeof text === "string" ? text : undefined };
+}
+
 /** The desktops a line names, or undefined for one that is not understood. */
 function desktopsOf(value: unknown): DesktopRow | undefined {
   const { all, inSight } = (value !== null && typeof value === "object" ? value : {}) as { all?: unknown; inSight?: unknown };
@@ -656,6 +696,9 @@ function openFeed(): void {
     if ("switcher" in message) {
       publishSwitcher(switcherOf(message.switcher));
     }
+    if ("words" in message) {
+      publishWords(wordsOf(message.words));
+    }
     if ("question" in message) {
       publishQuestion(questionOf(message.question));
     }
@@ -702,6 +745,7 @@ function openFeed(): void {
     areLevelsWanted = false;
     publishEnding({ canEnd: false, left: undefined });
     publishSwitcher(undefined);
+    publishWords(undefined);
     publishApps(undefined, "");
     publishWindows(undefined);
     publishQuestion(undefined);
@@ -901,6 +945,37 @@ export function saySwitcherDrawn(number: number): void {
 /** The app at `index` of the state `number` was pressed on. */
 export function chooseSwitched(number: number, index: number): void {
   sayOfSwitcher({ switcher: "choose", n: number, at: index });
+}
+
+/** The words that a typing method offers now (undefined: none), and each change of them; returns the way
+ *  to stop. */
+export function watchWords(listener: (state: WordsState | undefined) => void): { readonly now: WordsState | undefined; readonly stop: () => void } {
+  openFeed();
+  wordsListeners.add(listener);
+  return { now: words, stop: () => wordsListeners.delete(listener) };
+}
+
+/** Says a line about the list of words, while there are some. */
+function sayOfWords(line: object): void {
+  const fd = shellFeed();
+  if (fd === undefined || words === undefined) {
+    return;
+  }
+  try {
+    writeSync(fd, `${JSON.stringify(line)}\n`);
+  } catch (e) {
+    log(`[shell-feed] the compositor could not be told of the list of words: ${(e as Error).message}`);
+  }
+}
+
+/** The picture of the words `number` is with the compositor. */
+export function sayWordsDrawn(number: number): void {
+  sayOfWords({ words: "drawn", n: number });
+}
+
+/** The word at `index` of the words `number` was pressed on. */
+export function chooseWord(number: number, index: number): void {
+  sayOfWords({ words: "choose", n: number, at: index });
 }
 
 /** The desktop's end edge now (undefined: the compositor cannot move it), and each change of it;
