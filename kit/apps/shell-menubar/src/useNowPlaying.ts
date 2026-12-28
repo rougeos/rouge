@@ -11,8 +11,8 @@
 //   press the player says it cannot do is not sent. Play is pause while it plays. What is shown is
 //   what the player then reports: a press that waits, is refused, is unavailable (a player that
 //   does not answer in 2 s) or is superseded (another player is shown by then) shows nothing.
-// - A place in the track cannot be asked for yet: the system's value takes no seek, so the line
-//   takes no press in the running bar. The design is shown over fakes in the canvas (T555).
+// - A place in the track is asked of the player shown, naming it and its song, where it says it
+//   can go to one (`canSeek`; T837). A song that has gone since is not moved.
 // - The track's length and position are the system's (T610); where either is not known (a stream,
 //   a player that does not say), the panel's lower row says the app's name.
 import { useEffect, useMemo, useRef } from "react";
@@ -55,7 +55,8 @@ const nowPlayingOf = (p: MediaPlayer, app: string | undefined): NowPlaying | und
     canPause: p.canPause,
     canGoNext: p.canGoNext,
     canGoPrevious: p.canGoPrevious,
-    canSeek: false,
+    canSeek: p.canSeek,
+    track: p.track,
     length: p.length,
     position: p.position,
   };
@@ -104,6 +105,11 @@ export const useNowPlaying = controller(function useNowPlaying(): NowPlayingCont
     onPlayPause: () => press("playPause"),
     onNext: () => press("next"),
     onPrevious: () => press("previous"),
-    onSeek: () => {},
+    onSeek: seconds => {
+      const { shown: p, set } = latest.current;
+      if (p?.player !== undefined && p.track !== undefined && p.canSeek) {
+        set({ action: "seek", player: p.player, track: p.track, seconds });
+      }
+    },
   };
 });
