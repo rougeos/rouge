@@ -576,7 +576,7 @@ mod tests {
     }
 
     fn key(letter: char) -> Key {
-        Key { code: Keycode::new(38), sym: Keysym::from_char(letter), time: InputTime::from_millis(7), is_shifted: letter.is_uppercase(), is_caps: false }
+        Key { code: Keycode::new(38), sym: Keysym::from_char(letter), time: InputTime::from_millis(7), is_shifted: letter.is_uppercase(), is_caps: false, is_of_list: false }
     }
 
     /// A call of the program's, as bytes.

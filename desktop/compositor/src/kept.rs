@@ -1,5 +1,5 @@
 //! A surface that a piece of the desktop draws and the compositor alone puts on the screen: the row of apps
-//! (switcher_row.rs). The launcher's panel is older, waits for its piece and has a copy of its own of some of
+//! (switcher_row.rs) and the list of words (word_list.rs). The launcher's panel is older, waits for its piece and has a copy of its own of some of
 //! this (launcher.rs).
 //!
 //! - **Which surface**: the one whose namespace the piece's file gives (pieces.rs), made by that piece's
@@ -38,9 +38,10 @@ use crate::{
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Whose {
     Row,
+    Words,
 }
 
-const ALL: [Whose; 1] = [Whose::Row];
+const ALL: [Whose; 2] = [Whose::Row, Whose::Words];
 
 #[derive(Default)]
 pub struct Kept {
@@ -112,12 +113,14 @@ impl Comp {
     fn kept(&self, whose: Whose) -> &Kept {
         match whose {
             Whose::Row => &self.switcher_row.kept,
+            Whose::Words => &self.word_list.kept,
         }
     }
 
     fn kept_mut(&mut self, whose: Whose) -> &mut Kept {
         match whose {
             Whose::Row => &mut self.switcher_row.kept,
+            Whose::Words => &mut self.word_list.kept,
         }
     }
 
@@ -125,6 +128,7 @@ impl Comp {
     fn kept_name(&self, whose: Whose, i: usize) -> Option<&str> {
         match whose {
             Whose::Row => self.shell[i].switcher.as_deref(),
+            Whose::Words => self.shell[i].words.as_deref(),
         }
     }
 
@@ -136,22 +140,30 @@ impl Comp {
     fn kept_screen(&self, whose: Whose) -> ScreenId {
         match whose {
             Whose::Row => self.main_screen(),
+            Whose::Words => self.word_list_screen(),
         }
     }
 
     fn kept_size(&self, whose: Whose) -> Size<i32, Logical> {
         let room = match whose {
             Whose::Row => self.output_rect(self.kept_screen(whose)).size,
+            Whose::Words => self.usable_rect(self.kept_screen(whose)).size,
         };
         fitted(self.kept(whose).asked, room)
     }
 
-    fn kept_place(&self, whose: Whose, surface: &WlSurface) {
+    /// It stands where it belongs now. Whether that is another place than before.
+    fn kept_place(&mut self, whose: Whose, surface: &WlSurface) -> bool {
         let size = self.kept_size(whose);
-        match whose {
-            Whose::Row => in_the_middle(surface, size),
-        }
+        let moves = match whose {
+            Whose::Row => {
+                in_the_middle(surface, size);
+                false
+            }
+            Whose::Words => self.word_list_place(surface, size),
+        };
         with_states(surface, |states| states.cached_state.get::<LayerSurfaceCachedState>().current().keyboard_interactivity = KeyboardInteractivity::None);
+        moves
     }
 
     /// At the end of a turn of the loop: what the piece says it has drawn counts once its commits are done.
@@ -178,6 +190,21 @@ impl Comp {
         kept.is_shown = true;
         kept.shows += 1;
         self.layers_changed();
+    }
+
+    /// It is on the screen, and may belong somewhere else by now.
+    pub fn kept_follow(&mut self, whose: Whose) {
+        let Some(l) = self.kept(whose).surface.clone().filter(IsAlive::alive) else { return };
+        let output = self.screens[self.kept_screen(whose)].output.clone();
+        if !layer_map_for_output(&output).layers().any(|other| *other == l) {
+            self.kept_hide(whose);
+            return self.kept_show(whose);
+        }
+        if self.kept_place(whose, l.wl_surface()) {
+            layer_map_for_output(&output).arrange();
+            self.pointer_recheck = true;
+            self.schedule_redraw();
+        }
     }
 
     pub fn kept_hide(&mut self, whose: Whose) {
@@ -278,7 +305,7 @@ impl Comp {
 
     /// Those that are off the screen, with the screen that they would come to.
     pub fn kept_off_screen(&self) -> impl Iterator<Item = (&LayerSurface, ScreenId)> {
-        ALL.into_iter().filter_map(|whose| Some((self.kept(whose).off_screen()?, self.kept_screen(whose))))
+        ALL.into_iter().filter_map(move |whose| Some((self.kept(whose).off_screen()?, self.kept_screen(whose))))
     }
 
     /// What it is owed while it is off the screen (launcher.rs, `launcher_call`).

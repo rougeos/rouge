@@ -405,6 +405,8 @@ pub struct Comp {
     pub switcher: crate::switcher::Switcher,
     /// The row of apps that goes with it (switcher_row.rs).
     pub switcher_row: crate::switcher_row::SwitcherRow,
+    /// The words to choose from that a typing method offers (word_list.rs).
+    pub word_list: crate::word_list::WordList,
     /// What the dock was last told of the windows (dock.rs).
     pub dock: crate::dock::Dock,
     /// Whether windows can be minimized now (minimize.rs).
@@ -700,6 +702,7 @@ impl Comp {
             key_repeat: None,
             switcher: Default::default(),
             switcher_row: Default::default(),
+            word_list: Default::default(),
             dock: Default::default(),
             minimizing: Default::default(),
             repeat_limit: REPEAT_LIMIT,
@@ -2065,7 +2068,7 @@ impl Comp {
                 dropped = Some(sym == keysyms::KEY_Escape);
                 KeyFate::Dropped
             } else if modifier == Some(false) && field.is_some() && !(held.ctrl || held.alt || held.logo) {
-                asked = Some(crate::typing::Key { code, sym: keysym.modified_sym(), time, is_shifted: held.shift, is_caps: held.caps_lock });
+                asked = Some(crate::typing::Key { code, sym: keysym.modified_sym(), time, is_shifted: held.shift, is_caps: held.caps_lock, is_of_list: false });
                 KeyFate::Typed
             } else {
                 if modifier == Some(false) {
@@ -2423,9 +2426,14 @@ impl Comp {
         // Another button held when this one is pressed (none of the shape's
         // own handling starts then).
         let others_held = self.buttons_down.iter().any(|b| *b != button);
+        let mut is_on_words = false;
         if state == smithay::backend::input::ButtonState::Pressed {
             self.glide_end();
-            self.typing_breaks_off();
+            // (A press on the words to choose from goes on with the word, and with what it is typed in.)
+            is_on_words = self.word_list_press(pos);
+            if !is_on_words {
+                self.typing_breaks_off();
+            }
             // (Before anything is looked for under it.)
             self.rows_rest();
             self.button_is_down(button);
@@ -2461,14 +2469,14 @@ impl Comp {
         }
         // A press outside the open launcher closes it and does nothing else
         // (launcher.rs).
-        if state == smithay::backend::input::ButtonState::Pressed && self.launcher_press_outside(pos) {
+        if state == smithay::backend::input::ButtonState::Pressed && !is_on_words && self.launcher_press_outside(pos) {
             self.press_kept(button);
             return;
         }
         // With the desktop's edge in, a press on the desktop gives it back and
         // does nothing else, and one beside it that is on nothing does nothing
         // (edge.rs).
-        if state == smithay::backend::input::ButtonState::Pressed && self.edge_press(pos) {
+        if state == smithay::backend::input::ButtonState::Pressed && !is_on_words && self.edge_press(pos) {
             self.press_kept(button);
             return;
         }
