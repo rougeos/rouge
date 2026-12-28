@@ -48,7 +48,13 @@ At the sign-in screen, and only there, a state has four more (T2326):
 | `step` | Of a sign-in that runs, once the service has said it: `checking`, `starting` (the password was right, the desktop starts), `showing`. Else null |
 | `why` | Beside `cannot` and `wait`, where there is a reason: the service's (`memory`, `space`, `closing`, `image`, `repair`, `account`, `error`, `request`), or `desktop` for one that did not start. Else null |
 
-`check` keeps its five words there. The whole list is in each state, so a hundred people make a state of 10 KB.
+`check` keeps its five words there.
+
+**The whole list is in each state,** and each key that is typed makes one. An ordinary name takes some 100 bytes, so a
+hundred people make a state of 10 KB, and the thousand that a computer can have make 100 KB. The longest names there can
+be make 1.2 MB. The compositor waits for nothing here: what the program's socket does not take at once ends the program,
+and the cover has the screen. The socket holds some 200 KB with the kernel's own setting (calculated, not measured). So
+the program reads each state as it comes, before it draws, and takes only the newest.
 
 While the screen is open, nothing that is typed is in it, so typing in an app sends no line.
 
