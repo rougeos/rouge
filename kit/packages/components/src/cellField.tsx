@@ -1,4 +1,5 @@
-// The field that edits one cell of a table in its row (table.tsx, `edit`): a file's name.
+// The field that edits one name in place (a file's): a cell of a table (table.tsx, `edit`), an
+// item of a grid of icons (iconGrid.tsx) and a row of a list (list.tsx).
 //
 // The text stays where the cell shows it: the field is the text's own line with 4 pt and a 1 pt
 // border on each side, drawn over the cell's padding, as wide as its text and never wider than the
@@ -19,8 +20,46 @@ import { FieldReason } from "./fieldReason.tsx";
 import { fieldInset, type ControlMetrics } from "./scale.ts";
 
 //
+// Types.
+//
+
+/** What an app gives of an edit, whatever is edited (`TableEdit`, `ItemEdit`). */
+export interface FieldEdit {
+  /** The field's accessible name. */
+  readonly label: Text;
+  /** What the field opens with, whatever is drawn there (a file's full name). Read as the edit
+   *  starts, with `initialSelection`; the field keeps the draft from there. */
+  readonly text: string;
+  /** The part of the text selected as the field opens, as a text field's `initialSelection`. */
+  readonly initialSelection?: { readonly start: number; readonly end: number };
+  /** Why the draft cannot be used: "Name already in use." The field is marked and the reason is
+   *  drawn under it, over what is below, and said by assistive technology; nothing moves. It stays
+   *  as long as the app gives it: take it away in `onChange`, since only the app knows a name that
+   *  can be used. */
+  readonly error?: Text;
+  readonly onChange?: (text: string) => void;
+  /** Return, or the focus left the field (a press elsewhere, Tab). The app ends the edit by giving
+   *  none; while it gives it, the field keeps its draft, its caret and the focus. */
+  readonly onCommit: (text: string) => void;
+  /** Escape. */
+  readonly onCancel: () => void;
+}
+
+/** One name being edited in a grid of icons or a list, for as long as the app gives it (`edit`). */
+export interface ItemEdit extends FieldEdit {
+  /** The item's key (a list item's `id`). The edit belongs to that item: it moves with it, and no
+   *  other item ever takes it. An item that is not there has no field. */
+  readonly item: string;
+}
+
+//
 // Constants.
 //
+
+/** The keys of the control around the field while it edits, one the field takes first. A press
+ *  focuses what takes keys: with none, the press that ends the edit would leave nothing focused for
+ *  a frame, and the selection gray in it. */
+export const EDITING_KEYS = ["Escape"];
 
 // Beside the text, inside the 1 pt border: the field's 5 pt (its negative margin) are over the
 // cell's padding. Its corners are inside the selection's 8 pt ones, 2 pt from the row's edge.
@@ -31,13 +70,9 @@ const RADIUS = 5;
 // Props.
 //
 
-export interface CellFieldProps {
-  readonly label: Text;
-  /** What the field opens with, and the part of it that is selected: read once. */
-  readonly text: string;
-  readonly initialSelection?: { readonly start: number; readonly end: number };
-  /** Why the draft cannot be used. */
-  readonly error?: Text;
+export interface CellFieldProps extends FieldEdit {
+  /** Where the reason sits under the field: at its start, or centered (under a centered name). */
+  readonly reasonAlign: "start" | "center";
   /** The field's row is out of view: its reason hides with it. */
   readonly isAway: boolean;
   /** Drawn as focused, without taking the focus (a table drawn as focused in a preview). */
@@ -46,11 +81,6 @@ export interface CellFieldProps {
   readonly height: number;
   /** Also the key that the reason is placed by. */
   readonly testID: string;
-  readonly onChange?: (text: string) => void;
-  /** Return, or the focus left the field. */
-  readonly onCommit: (text: string) => void;
-  /** Escape. */
-  readonly onCancel: () => void;
   /** The field is gone, and it had the focus. */
   readonly onFocusLost: () => void;
 }
@@ -87,7 +117,7 @@ const Field = tiwi.input`
 //
 
 export const CellField: FC<CellFieldProps> = props => {
-  const { label, text, initialSelection, error, isAway, isPreview, metrics, height, testID, onChange, onCommit, onCancel, onFocusLost } = props;
+  const { label, text, initialSelection, error, reasonAlign, isAway, isPreview, metrics, height, testID, onChange, onCommit, onCancel, onFocusLost } = props;
   const field = useRef<HostNode>(null);
   const draft = useRef(text);
   const hasFocus = useRef(false);
@@ -157,7 +187,7 @@ export const CellField: FC<CellFieldProps> = props => {
           setTries(n => n + 1);
         }}
       />
-      {error !== undefined ? <FieldReason anchor={testID} text={error} metrics={metrics} said={tries + 1} isShown={!isAway} /> : undefined}
+      {error !== undefined ? <FieldReason anchor={testID} text={error} metrics={metrics} said={tries + 1} isShown={!isAway} align={reasonAlign} /> : undefined}
     </>
   );
 };
