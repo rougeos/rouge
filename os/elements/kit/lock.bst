@@ -15,8 +15,9 @@
 # What the session offers it: its display connection and its line from the
 # compositor, the session bus (the accessibility bus, light or dark, reduced
 # motion), files that it only reads (the person's name, whether there is a
-# network, the battery) and a Vulkan device (lavapipe is enough). The sign-in
-# screen's compositor starts without the shell's folders and keeps the cover.
+# network, the battery) and a Vulkan device (lavapipe is enough). At the
+# sign-in screen it is the only piece that runs, as that screen's user, and
+# draws the people and who is chosen (T2398).
 # License texts: none. Our app; the framework's npm packages and the icons its bundle holds have their texts from kit/launcher.bst, which it needs.
 kind: manual
 
