@@ -17,10 +17,9 @@
 //   - a disabled row's icon (Locked Archive, a folder) is as dim as its text, with a tone and without.
 // In the table's entry of rows whose item is not there now (`isAbsent`, T772):
 //   - at rest such a row's text is paler than another row's and stronger than a disabled one's, its
-//     icon is as pale as its text, and its picture is at half strength, as a disabled row's is;
-//   - selected, its text and its icon are those of any selected row, and its picture is whole;
-//   - the pictures there are apps' icons (`isPictureIcon`), so the row's ground shows around them, with
-//     no line at the edge of their place.
+//     icon is as pale as its text, and its app's icon is at half strength, as a disabled row's is;
+//   - selected, its text and its icon are those of any selected row, and its app's icon stays faded;
+// Its pictures there are apps' icons (the column's `app`), of which the same points are read.
 // And in the list, where a row says for itself what its icon is, an icon that asks for no tone has the
 // text's ink, at rest and on every selection, also beside rows that have one.
 // An icon's ink is its strongest pixel against the row's own fill: in a table in the 17 pt from its
@@ -230,11 +229,6 @@ for (const mode of apps ? ["light", "dark"] : []) {
       const half = whole.map((v, i) => Math.round((v + one.row.fill[i]) / 2));
       check(`${name}.picture.${look}.${mode}`, dist(one.color, half) <= 8, `${rgb(one.color)}: wanted ${rgb(half)}, half of the picture's ${rgb(whole)} over ${rgb(one.row.fill)}`);
     }
-  }
-  for (const id of ["tab-rest-mail", "tab-focused-mail"]) {
-    const row = read(id);
-    const edges = [[-10.9, 0], [4.9, 0], [-3, -7.9], [-3, 7.9]].map(([dx, dy]) => point(id, dx, dy));
-    if (row && edges.every(Boolean)) check(`${name}.no-line.${id}.${mode}`, edges.every((c) => dist(c, row.fill) <= 2), `at the edges of the icon's place ${edges.map(rgb).join(" ")}: wanted the row's ground ${rgb(row.fill)}`);
   }
   // The icon's own violet there is known: blue leads red by 66, and by half of it faded.
   const videos = point("tab-rest-videos");

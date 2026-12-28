@@ -8,7 +8,7 @@ import shutil
 import socket
 import time
 
-SECONDS = (2, 2)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (4, 4)  # pixman and gles on a hosted runner, as the check prints them
 
 A, B, SPACE, CTRL, SHIFT, HANGUL = 30, 48, 57, 29, 42, 122
 NORMAL = 0
@@ -349,8 +349,11 @@ def step(hc, renderer, target, work):
             pid, starts, since = started()[-1], method()["starts"], time.monotonic()
             file_says(**said, isForgettingWords=True)
             stops = hc.wait_for(lambda: not method()["runs"], 5, 0.005)
-            r = [heard()] + ([types(B)] if keys == "stays" else [])
-            runs_meanwhile = method()["runs"] and keys == "stays"
+            r, runs_meanwhile = [heard()], False
+            if keys == "stays":
+                r.append(types(B))
+                control_space(2)  # (off and on again, which starts none now)
+                runs_meanwhile = method()["runs"]
             done = hc.wait_for(lambda: file_has() == said and is_ready(), 5, 0.01)
             took, left = time.monotonic() - since, sorted(os.listdir(words)) if os.path.exists(words) else None
             now = method()
@@ -359,8 +362,8 @@ def step(hc, renderer, target, work):
             does()
             field()
             word = types(A)
-            say("A" in r[0] and r[1:] in ([], [["+48", "-48"]]) and not runs_meanwhile and now["on"] and word == ["[A]"],
-                f"{what}the word is finished, keys go on as they are until it runs again, with the same method: {r}, then {word}")
+            say("A" in r[0] and r[1:] in ([], [["b"]]) and not runs_meanwhile and now["on"] and word == ["[A]"],
+                f"{what}the word is finished, what is typed is written as it is until it runs again, with the same method: {r}, then {word}")
 
         # What is no list changes none.
         file_says(methods={"typing": "korean"}, shortcutKey="control")

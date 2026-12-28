@@ -398,7 +398,7 @@ Pinyin and zhuyin learn what a person picks. Korean learns nothing [S].
 - **At its end:** when nobody needs it any more (the last method is taken away, or another person comes to the front), its line is closed. It saves and ends by itself within 7 ms [M]. One that has not after 1 s is killed. At sign-out it ends with the compositor, so what was learned in the last minute may be lost.
 - **Clearing them:** "Forget Learned Words…" in Settings, one button for all engines. The compositor ends fcitx5, removes the folder and starts it: everything was as new [M].
   - It is asked for in the person's file, as the list is (`"isForgettingWords": true` in `keyboard.json`, which Settings writes with `keyboard.settings`), and the compositor takes that out once it is done. So it is not lost with a session that ends meanwhile, and names no folder.
-  - One that has not ended after 1 s is killed, and the folder goes then. Until it runs again, the keys go to the app as they are.
+  - One that has not ended after 1 s is killed, and the folder goes then. Until it runs again, what is typed is written as it is.
 
 ## 12. The Chinese word list
 

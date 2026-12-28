@@ -11,6 +11,8 @@
 //!   compositor reads it.
 //! - `network.settings`, `network.json`: whether the desktop looks for sign-in pages (T2160). A
 //!   file of this one that cannot be taken is told as not known, never as nothing set.
+//! - `wallpaper.settings`, `wallpaper.json`: the desktop's picture (T1528). The compositor reads it.
+//!   What a write of it names is a file to make a copy of first: wallpaper.rs.
 //!
 //! A write is made under a lock on the folder: the file is read again there, one key is changed, and
 //! a new file is renamed over the old one. So two writers lose nothing of each other's, and a disk
@@ -32,7 +34,7 @@ use rustix::time::{TimerfdClockId, TimerfdFlags, timerfd_create};
 use serde_json::{Map, Value as Json, json};
 
 use crate::storage::Watch;
-use crate::{input, lines};
+use crate::{input, lines, wallpaper};
 
 /// One family: its file, its source, and what each key takes.
 pub struct Kind {
@@ -44,12 +46,16 @@ pub struct Kind {
     /// A file that is there and cannot be taken, or a key of ours in it with a value it does not
     /// take, is told as not known: "nothing set" would mean a choice the person may not have made.
     is_unknown_when_bad: bool,
+    /// What is told of the keys that are set, in this folder.
+    told: fn(&Path, &Map<String, Json>) -> Map<String, Json>,
 }
 
-pub const APPEARANCE: Kind = Kind { family: "appearance", source: "appearance.settings", file: "appearance.json", takes: appearance, is_unknown_when_bad: false };
-pub const KEYBOARD: Kind = Kind { family: "keyboard", source: "keyboard.settings", file: "keyboard.json", takes: keyboard, is_unknown_when_bad: false };
-pub const SCREEN: Kind = Kind { family: "screen", source: "screen.settings", file: "screen.json", takes: screen, is_unknown_when_bad: false };
-pub const NETWORK: Kind = Kind { family: "network", source: "network.settings", file: "network.json", takes: network, is_unknown_when_bad: true };
+pub const APPEARANCE: Kind = Kind { family: "appearance", source: "appearance.settings", file: "appearance.json", takes: appearance, is_unknown_when_bad: false, told: as_set };
+pub const KEYBOARD: Kind = Kind { family: "keyboard", source: "keyboard.settings", file: "keyboard.json", takes: keyboard, is_unknown_when_bad: false, told: as_set };
+pub const SCREEN: Kind = Kind { family: "screen", source: "screen.settings", file: "screen.json", takes: screen, is_unknown_when_bad: false, told: as_set };
+pub const NETWORK: Kind = Kind { family: "network", source: "network.settings", file: "network.json", takes: network, is_unknown_when_bad: true, told: as_set };
+pub const WALLPAPER: Kind =
+    Kind { family: "wallpaper", source: "wallpaper.settings", file: "wallpaper.json", takes: wallpaper::takes, is_unknown_when_bad: false, told: wallpaper::told };
 
 /// The portal service takes no larger file.
 const MAX: u64 = 16 * 1024;
@@ -67,6 +73,11 @@ fn folder() -> Option<PathBuf> {
 }
 
 pub fn run(kind: &'static Kind) -> ExitCode {
+    run_with(kind, |folder, line| write_line(kind, folder, &line), || std::process::exit(0))
+}
+
+/// The same with what is done with each line of the input, and at its end.
+pub fn run_with(kind: &'static Kind, mut on_line: impl FnMut(&Path, Vec<u8>) + Send + 'static, on_end: impl FnOnce() + Send + 'static) -> ExitCode {
     let family = kind.family;
     let Some(folder) = folder() else {
         eprintln!("kit-system: {family}: no HOME, so no file to read");
@@ -79,10 +90,10 @@ pub fn run(kind: &'static Kind) -> ExitCode {
     let written = folder.clone();
     input::spawn(
         move |line| {
-            write_line(kind, &written, &line);
+            on_line(&written, line);
             true
         },
-        || std::process::exit(0),
+        on_end,
     );
     let Err(e) = follow(kind, &folder);
     eprintln!("kit-system: {family}: cannot watch {}: {e}", folder.display());
@@ -127,7 +138,7 @@ fn follow(kind: &Kind, folder: &Path) -> Result<std::convert::Infallible, Errno>
         }
         said = why;
         let line = if is_known {
-            json!({ "source": kind.source, "state": "value", "value": set })
+            json!({ "source": kind.source, "state": "value", "value": (kind.told)(folder, &set) })
         } else {
             json!({ "source": kind.source, "state": "unknown" })
         };
@@ -141,8 +152,12 @@ fn follow(kind: &Kind, folder: &Path) -> Result<std::convert::Infallible, Errno>
     }
 }
 
+fn as_set(_: &Path, set: &Map<String, Json>) -> Map<String, Json> {
+    set.clone()
+}
+
 /// What is in the file's place.
-enum Found {
+pub enum Found {
     None,
     /// No file, because something in its path is not a folder.
     NoFolder,
@@ -151,6 +166,13 @@ enum Found {
     Broken(String),
     /// Something that may be whole: a write leaves it alone.
     Unread(String),
+}
+
+impl Kind {
+    /// What `folder` has of this family.
+    pub fn read(&self, folder: &Path) -> Found {
+        read(&folder.join(self.file))
+    }
 }
 
 fn read(path: &Path) -> Found {
@@ -236,50 +258,66 @@ fn understood(kind: &Kind, object: &Map<String, Json>) -> Map<String, Json> {
 
 /// One line of the input: `{"write":SOURCE,"id":N,"value":{KEY:VALUE}}`.
 fn write_line(kind: &Kind, folder: &Path, line: &[u8]) {
-    let Ok(message) = serde_json::from_slice::<Json>(line) else {
+    let Some((id, change)) = asked(kind, line) else {
         return;
     };
-    let (Some(source), Some(id)) = (message["write"].as_str(), message["id"].as_u64()) else {
-        return;
-    };
-    if source != kind.source {
-        return;
-    }
-    // One key, ours, with a value it takes or null for the default.
-    let change = message["value"].as_object().filter(|value| value.len() == 1).and_then(|value| value.iter().next());
     let change = change.filter(|(key, value)| (kind.takes)(key, value).is_some_and(|fits| fits || value.is_null()));
-    let (result, detail) = match change {
-        None => ("invalid", None),
-        Some((key, value)) => match write(kind, folder, key, value) {
-            Ok(()) => ("done", None),
-            Err((result, detail)) => (result, Some(detail)),
-        },
+    answer(kind, id, change.map(|(key, value)| write(kind, folder, &key, &value)));
+}
+
+/// The number of the write that `line` asks for, and the one key it names with its value. None:
+/// the line is not a write of this source.
+pub fn asked(kind: &Kind, line: &[u8]) -> Option<(u64, Option<(String, Json)>)> {
+    let mut message = serde_json::from_slice::<Json>(line).ok()?;
+    let id = message["id"].as_u64()?;
+    if message["write"].as_str()? != kind.source {
+        return None;
+    }
+    let change = match message["value"].take() {
+        Json::Object(value) if value.len() == 1 => value.into_iter().next(),
+        _ => None,
     };
-    let mut answer = json!({ "source": source, "write": id, "result": result });
-    if let Some(detail) = detail {
+    Some((id, change))
+}
+
+/// Answers the write `id`. None: what it asked for is not one that the source takes.
+pub fn answer(kind: &Kind, id: u64, end: Option<Result<(), Failure>>) {
+    let (result, detail) = match end {
+        None => ("invalid", String::new()),
+        Some(Ok(())) => ("done", String::new()),
+        Some(Err(failure)) => failure,
+    };
+    let mut answer = json!({ "source": kind.source, "write": id, "result": result });
+    if !detail.is_empty() {
         answer["detail"] = detail.into();
     }
     lines::send(&answer);
 }
 
-type Failure = (&'static str, String);
+/// A write's result other than `done`, and its detail.
+pub type Failure = (&'static str, String);
 
-fn unavailable(e: impl std::fmt::Display) -> Failure {
+pub fn unavailable(e: impl std::fmt::Display) -> Failure {
     ("unavailable", e.to_string())
 }
 
-fn refused(e: impl std::fmt::Display) -> Failure {
+pub fn refused(e: impl std::fmt::Display) -> Failure {
     ("refused", e.to_string())
 }
 
-/// Sets `key` to `value`, or takes it out of the file with null.
-fn write(kind: &Kind, folder: &Path, key: &str, value: &Json) -> Result<(), Failure> {
-    let Kind { family, file: name, .. } = *kind;
-    // `~/config` is the base system's to make.
+/// Makes `folder` where there is none. The one it is in is not made: `~/config` is the base
+/// system's to make.
+pub fn make_folder(folder: &Path) -> Result<(), Failure> {
     match fs::create_dir(folder) {
-        Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(unavailable(format!("no folder for the file: {e}"))),
-        _ => {}
+        Err(e) if e.kind() != io::ErrorKind::AlreadyExists => Err(unavailable(format!("no folder for the file: {e}"))),
+        _ => Ok(()),
     }
+}
+
+/// Sets `key` to `value`, or takes it out of the file with null.
+pub fn write(kind: &Kind, folder: &Path, key: &str, value: &Json) -> Result<(), Failure> {
+    let Kind { family, file: name, .. } = *kind;
+    make_folder(folder)?;
     let held = lock(folder)?;
     let file = folder.join(name);
     let (mut object, broken) = match read(&file) {
@@ -339,7 +377,7 @@ fn make(path: &Path, text: &[u8]) -> io::Result<()> {
 
 /// The lock every writer takes: on the folder, so that nothing is made for it. Dropping the folder
 /// gives it back. Only this family's writes wait for it: each family is a process of its own.
-fn lock(folder: &Path) -> Result<File, Failure> {
+pub fn lock(folder: &Path) -> Result<File, Failure> {
     // Opened as a folder only: a pipe in its place would hold the thread until somebody wrote to it.
     let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC;
     let held = File::from(open(folder, flags, Mode::empty()).map_err(unavailable)?);

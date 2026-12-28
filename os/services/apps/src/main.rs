@@ -2,17 +2,21 @@
 //! updates and removes them (os/docs/apps-service.md). A user unit, started by
 //! its socket.
 //!
-//! It serves the person's own unsandboxed programs and nobody else.
+//! It serves the person's own unsandboxed programs and, for what only reads,
+//! Software in its sandbox (callers.rs); nobody else.
 //! Varlink, one call per connection. The accept path is rouge_peer::serve:
 //! the caller is checked and takes a slot before anything of it is read. This
 //! process reads the call and sends the answer; what is between them is done
-//! by a process of its own for each call (worker.rs). What changes an app is a
+//! by a process of its own for each call (worker.rs), but for the files of a
+//! catalogue, which it hands out itself (catalogue.rs). What changes an app is a
 //! job (jobs.rs), done in units beside this one (halves.rs), as is the
 //! question of what an app gets on this computer (rules.rs) and what is asked
 //! of the buses (bus.rs).
 
 mod apps;
 mod bus;
+mod callers;
+mod catalogue;
 mod changed;
 mod failure;
 mod flatpak;
@@ -37,6 +41,8 @@ mod wire;
 mod worker;
 
 use apps::Apps;
+use callers::{Callers, Who};
+use catalogue::Times;
 use flatpak::Half;
 use halves::Halves;
 use jobs::Jobs;
@@ -57,8 +63,6 @@ const READ_TIME: Duration = Duration::from_secs(10);
 const WRITE_TIME: Duration = Duration::from_secs(5);
 /// Only one person calls: as many connections for them as in all.
 const CONNECTIONS: usize = 16;
-/// How many of them may be a `Watch`, which stays for as long as its caller.
-const WATCHES: usize = 8;
 /// A caller of `Refresh` or `Watch` with `more` hears something at least every ten
 /// seconds: this, the second below and the write are less.
 const REPEAT: Duration = Duration::from_secs(7);
@@ -67,6 +71,8 @@ struct Service {
     worker: Arc<Worker>,
     refreshes: Arc<Refreshes>,
     jobs: Arc<Jobs>,
+    callers: Callers,
+    /// How many there are of `Watch`, which stays for as long as its caller.
     watches: AtomicUsize,
     /// Of the apps that are open, for `Watch`.
     marks: Marks,
@@ -75,6 +81,7 @@ struct Service {
     /// Whose service this is.
     uid: u32,
     repeat: Duration,
+    times: Times,
 }
 
 /// A line for the first of a kind and one in a hundred after it: what a
@@ -90,16 +97,30 @@ impl Service {
     /// One checked caller holding a slot, on its own thread.
     fn handle(&self, mut s: UnixStream, c: Caller) {
         static REFUSED: AtomicU64 = AtomicU64::new(0);
-        if !(c.is_user_unsandboxed() && c.uid() == self.uid) {
-            sparingly(&REFUSED, &format!("uid {} ({}) refused", c.uid(), c.class()));
-            let _ = write_message(&mut s, &wire::error(wire::INTERFACE, Reason::NotAllowed), WRITE_TIME);
-            return;
+        match self.callers.who(c.kind()).filter(|_| c.uid() == self.uid) {
+            Some(who) => self.admit(&mut s, who),
+            None => {
+                sparingly(&REFUSED, &format!("uid {} ({}) refused", c.uid(), c.class()));
+                let _ = write_message(&mut s, &wire::error(wire::INTERFACE, Reason::NotAllowed), WRITE_TIME);
+            }
         }
-        self.answer(&mut s);
+    }
+
+    /// One that may call. Its place is taken before anything of it is read: one
+    /// that says nothing holds it all the same.
+    fn admit(&self, s: &mut UnixStream, who: Who) {
+        static OVER: AtomicU64 = AtomicU64::new(0);
+        match self.callers.room(who).calls.take() {
+            Some(_seat) => self.answer(s, who),
+            None => {
+                sparingly(&OVER, "too many calls at once");
+                let _ = write_message(s, &wire::error(wire::INTERFACE, Reason::Busy), WRITE_TIME);
+            }
+        }
     }
 
     /// Reads a call and answers it.
-    fn answer(&self, s: &mut UnixStream) {
+    fn answer(&self, s: &mut UnixStream, who: Who) {
         static UNREAD: AtomicU64 = AtomicU64::new(0);
         static BAD: AtomicU64 = AtomicU64::new(0);
         let message = match read_message(s, wire::CALL_MAX, READ_TIME) {
@@ -108,8 +129,11 @@ impl Service {
         };
         let (name, call) = wire::parse(&message);
         let result = match call {
+            Ok(call) if !who.may(&call) => Err(Reason::NotAllowed),
+            Ok(Call::Text(of)) => return self.text(s, name, who, &of),
+            Ok(Call::Art { size, of }) => return self.art(s, name, who, size, &of),
             Ok(Call::Refresh { source, more }) => return self.refresh(s, name, source, more),
-            Ok(Call::Watch { more }) => return self.watch(s, name, more),
+            Ok(Call::Watch { more }) => return self.watch(s, name, who, more),
             Ok(Call::Change(ask)) => self.jobs.ask(ask, By::Person).and_then(|job| wire::answer(&Started { job }, false)),
             Ok(Call::Cancel { job }) => self.jobs.cancel(&job).and_then(|()| wire::answer(&Empty {}, false)),
             Ok(Call::Settings) => wire::answer(&self.jobs.setting(), false),
@@ -140,14 +164,12 @@ impl Service {
 
     /// The whole list of jobs and the marks of the open apps and of the
     /// sources, once, or with `more` each time that any is another one.
-    fn watch(&self, s: &mut UnixStream, name: &str, more: bool) {
-        let before = self.watches.fetch_add(1, Ordering::SeqCst);
-        if before >= WATCHES {
-            self.watches.fetch_sub(1, Ordering::SeqCst);
+    fn watch(&self, s: &mut UnixStream, name: &str, who: Who, more: bool) {
+        let Some(_seat) = self.callers.room(who).watches.take() else {
             return drop(write_message(s, &wire::error(name, Reason::Busy), WRITE_TIME));
-        }
+        };
         // Nobody was looking: what was seen then may be long past.
-        if before == 0 {
+        if self.watches.fetch_add(1, Ordering::SeqCst) == 0 {
             self.marks.forget();
             self.sources.forget();
         }
@@ -265,7 +287,8 @@ fn main() {
     let halves = Halves { pull: sockets.join("pull"), place: sockets.join("place"), limits: Limits { silence: s(300), total: s(12 * 3600) }, place_time: s(3700) };
     let jobs = Arc::new(Jobs::new(worker.clone(), halves, sockets.join("bus"), state));
     jobs.begin(uid).unwrap_or_else(|e| die("its threads", e));
-    let service = Service { worker, refreshes: Arc::default(), jobs, watches: AtomicUsize::new(0), marks: Marks::of_session(), sources, uid, repeat: REPEAT };
+    let callers = Callers::of_image();
+    let service = Service { worker, refreshes: Arc::default(), jobs, callers, watches: AtomicUsize::new(0), marks: Marks::of_session(), sources, uid, repeat: REPEAT, times: catalogue::TIMES };
     let e = rouge_peer::serve(&listener, &Slots::new(CONNECTIONS, CONNECTIONS), wire::error(wire::INTERFACE, Reason::NotAllowed), move |s, c| service.handle(s, c));
     die("accepting; stopping", e)
 }

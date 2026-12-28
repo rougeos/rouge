@@ -38,6 +38,7 @@ config:
   - install -d "%{install-root}%{unitdir}/multi-user.target.wants"
   - ln -s ../rouge-accounts.service "%{install-root}%{unitdir}/multi-user.target.wants/rouge-accounts.service"
   - install -Dm644 own/rouge-signin "%{install-root}%{sysconfdir}/pam.d/rouge-signin"
+  - install -Dm644 own/rouge-lock.conf "%{install-root}%{indep-libdir}/sysusers.d/50-rouge-lock.conf"
   # The session's variables (spec 04 section 9.3): for a sign-in through
   # PAM, and for the user's systemd manager (before Flatpak's 60-flatpak).
   - install -Dm644 own/rouge-session-env.conf "%{install-root}%{indep-libdir}/rouge/session-env.conf"

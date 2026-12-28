@@ -9,7 +9,7 @@
 //! rename over the target, fsync of the directory. A removal is an unlink and
 //! an fsync of the directory.
 
-use crate::record::Record;
+use crate::record::{Record, KIND_PASSWORD, KIND_RECOVERY};
 use crate::slow::timed;
 use serde_json::Value;
 use std::fs::{self, File, OpenOptions};
@@ -191,8 +191,9 @@ fn read_json(path: &Path) -> Res<Option<Value>> {
 /// A change in progress for one user (spec 26 section 5).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Intent {
-    /// A password change: `old` is the slot being replaced, `new` the slot
-    /// being added; `verified` is the commit point. `before` is the list of
+    /// A new password or recovery key, `kind` (a key's, as in the record): `old`
+    /// is the slot being replaced, `new` the slot being added; `verified` is the
+    /// commit point. `before` is the list of
     /// active slots and `uuid` the image's LUKS UUID when the intent was
     /// written, so that recovery never touches a slot this change did not add
     /// or replace, nor another image of the same name.
@@ -201,7 +202,10 @@ pub enum Intent {
     /// it began, named by no record: the slot of a change that was cut); an
     /// ordinary password change sweeps nothing (spec 26 section 4; final
     /// review, L4). Missing in an intent written before it existed: empty.
-    Passwd { old: u32, new: u32, verified: bool, before: Vec<u32>, uuid: String, fp: String, sweep: Vec<u32> },
+    /// Without a kind, as an earlier image writes it, it is a password's. Such an
+    /// image takes a recovery key's for one: it undoes one that is not committed
+    /// as we do, and drops the intent of one that is, touching no slot.
+    Passwd { kind: String, old: u32, new: u32, verified: bool, before: Vec<u32>, uuid: String, fp: String, sweep: Vec<u32> },
     /// A record change: the new record.
     Update { record: Record },
     /// An account being created, with its ID. `published` is set, durably,
@@ -219,8 +223,8 @@ pub enum Intent {
 impl Intent {
     pub fn to_json(&self) -> Value {
         match self {
-            Intent::Passwd { old, new, verified, before, uuid, fp, sweep } => serde_json::json!({
-                "op": "passwd", "old": old, "new": new, "phase": if *verified { "verified" } else { "adding" },
+            Intent::Passwd { kind, old, new, verified, before, uuid, fp, sweep } => serde_json::json!({
+                "op": "passwd", "kind": kind, "old": old, "new": new, "phase": if *verified { "verified" } else { "adding" },
                 "before": before, "luksUuid": uuid, "fp": fp, "sweep": sweep}),
             Intent::Update { record } => serde_json::json!({"op": "update", "record": record.to_json()}),
             Intent::Create { uid, published } => serde_json::json!({"op": "create", "uid": uid, "published": published}),
@@ -241,6 +245,10 @@ impl Intent {
         let num = |k: &str| v.get(k).and_then(Value::as_u64).map(|n| n as u32).ok_or_else(|| format!("intent: no {k}"));
         match v.get("op").and_then(Value::as_str) {
             Some("passwd") => Ok(Intent::Passwd {
+                kind: match v.get("kind").map_or(Some(KIND_PASSWORD), Value::as_str) {
+                    Some(k @ (KIND_PASSWORD | KIND_RECOVERY)) => k.to_string(),
+                    k => return Err(format!("intent: bad kind {k:?}")),
+                },
                 old: num("old")?,
                 new: num("new")?,
                 verified: match v.get("phase").and_then(Value::as_str) {
@@ -588,7 +596,12 @@ mod tests {
         let legacy = Intent::from_json(&serde_json::json!({"op": "passwd", "old": 0, "new": 2, "phase": "verified",
                                                            "before": [0, 1, 3], "luksUuid": "u", "fp": "f"})).unwrap();
         assert!(matches!(legacy, Intent::Passwd { ref sweep, .. } if sweep == &vec![0, 1, 3]), "{legacy:?}");
-        for i in [Intent::Passwd { old: 0, new: 2, verified: true, before: vec![0, 1], uuid: "u".into(), fp: "f".into(), sweep: vec![3] }, Intent::Create { uid: 1000, published: true },
+        assert!(matches!(legacy, Intent::Passwd { ref kind, .. } if kind == KIND_PASSWORD));
+        let key = Intent::Passwd { kind: KIND_RECOVERY.into(), old: 1, new: 2, verified: false, before: vec![0, 1], uuid: "u".into(), fp: String::new(), sweep: vec![] };
+        let mut other = key.to_json();
+        other["kind"] = serde_json::json!("another");
+        assert!(Intent::from_json(&other).is_err());
+        for i in [key, Intent::Passwd { kind: KIND_PASSWORD.into(), old: 0, new: 2, verified: true, before: vec![0, 1], uuid: "u".into(), fp: "f".into(), sweep: vec![3] }, Intent::Create { uid: 1000, published: true },
                   Intent::Wipe { uuid: "u".into(), vk_check: "a".repeat(64) }] {
             a.write_intent("u1", &i).unwrap();
             assert_eq!(a.read_intent("u1").unwrap(), Some(i));

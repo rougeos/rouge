@@ -1,0 +1,16 @@
+# The socket of rouge-bluetooth (os/docs/bluetooth-service.md). Open to every
+# local process: the service checks each caller (rouge-peer) before it reads
+# anything, and then whether that person is the one at the screen.
+[Unit]
+Description=The computer's Bluetooth (socket)
+
+[Socket]
+ListenStream=/run/rouge-bluetooth/socket
+SocketMode=0666
+DirectoryMode=0755
+# One service for all connections; it threads them itself.
+Accept=no
+TriggerLimitIntervalSec=0
+
+[Install]
+WantedBy=sockets.target
