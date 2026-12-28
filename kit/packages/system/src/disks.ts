@@ -474,30 +474,33 @@ export function disksAt({ file, socket, isMountRoot = isRootOfMount }: DisksPlac
       closed = Promise.all([closed, kept.folder.close()]);
       kept = undefined;
     };
-    const consider = () => {
-      if (ending.signal.aborted || kept || taking || !latest) return;
-      const found = volumeOf(latest.state, id);
-      if (!found || found.volume.state !== "open" || found.volume.rest === "other") return;
+    /** The opening and the ejects so far, where the volume can be held now. */
+    const now = () => {
+      const found = latest && volumeOf(latest.state, id);
+      if (!found || found.disk.closing || found.volume.state !== "open" || found.volume.rest === "other"
+        || !isIn(latest!.folders.get(id))) return undefined;
       const { opening } = found.volume;
-      const key = `${opening} ${ejectOf(latest.state, found.disk.attachment)?.eject ?? 0}`;
+      return { opening: opening!, key: `${opening} ${ejectOf(latest!.state, found.disk.attachment)?.eject ?? 0}` };
+    };
+    /** Lets go and takes up as the last state says. It alone decides, from this one watch: the held
+     *  folder's own signals come from another, which can see what this one does not. */
+    const settle = () => {
+      const next = now();
+      if (kept && next?.key !== tried) drop();
+      if (ending.signal.aborted || kept || taking || !next || next.key === tried) return;
       // A newer word holds back what is not a use of the person's: only the first try is one.
-      if (key === tried || (tried !== undefined && newerRests.has(opening!)) || !isIn(latest.folders.get(id))) return;
-      tried = key;
+      if (tried !== undefined && newerRests.has(next.opening)) return;
+      tried = next.key;
       taking = take().finally(() => {
         taking = undefined;
-        consider();
+        settle();
       });
     };
     const take = async () => {
       const result = await open(id, { canRest: true, signal: ending.signal });
       if (result.kind !== "opened") return;
-      const signal = result.untilClosing();
-      if (ending.signal.aborted || signal.aborted) return result.folder.close();
+      if (ending.signal.aborted || result.untilClosing().aborted) return result.folder.close();
       kept = result;
-      signal.addEventListener("abort", () => {
-        drop();
-        consider();
-      }, { once: true });
     };
 
     const start = async (): Promise<DocumentHold> => {
@@ -509,11 +512,10 @@ export function disksAt({ file, socket, isMountRoot = isRootOfMount }: DisksPlac
       if (volume === undefined || ending.signal.aborted) return { kind: "notNeeded" };
       id = volume;
       latest = first.value;
-      consider();
+      settle();
       followed = followStateFile(stateFile, (file) => {
         latest = file;
-        if (volumeOf(file.state, id)?.volume.rest === "other") drop();
-        consider();
+        settle();
       }, lost, lost);
       following.add(followed);
       await taking;
@@ -521,9 +523,9 @@ export function disksAt({ file, socket, isMountRoot = isRootOfMount }: DisksPlac
     };
     const lost = () => {
       latest = undefined;
-      // What is read next is tried again.
-      if (tried !== undefined) tried = "";
+      // Let go, and what is read next is tried again.
       drop();
+      if (tried !== undefined) tried = "";
     };
     const held = start();
 
