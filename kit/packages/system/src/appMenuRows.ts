@@ -21,14 +21,26 @@ export interface AppMenuRow {
   readonly items: readonly AppMenuRow[] | undefined;
 }
 
-/** The rows in a reader's line, in their order. What is no row is left out. */
+/** An item's number, as the protocol of such menus has it: 32 bits and a sign. */
+const isNumber = (id: unknown): id is number => typeof id === "number" && (id | 0) === id;
+
+/** The rows in a reader's line, in their order. What is no row is left out, and one whose number another has: it
+ *  could not be told from it. */
 export function readAppMenuRows(json: unknown): readonly AppMenuRow[] {
+  return rowsIn(json, new Set());
+}
+
+function rowsIn(json: unknown, ids: Set<number>): readonly AppMenuRow[] {
   return (Array.isArray(json) ? json : []).flatMap((row: unknown): AppMenuRow[] => {
     if (typeof row !== "object" || row === null) {
       return [];
     }
     const { id, title, isSeparator, isDisabled, mark, isMarked, shortcut, isMenu, items } = row as Record<string, unknown>;
-    return typeof id !== "number" ? [] : [{
+    if (!isNumber(id) || ids.has(id)) {
+      return [];
+    }
+    ids.add(id);
+    return [{
       id,
       title: typeof title === "string" ? title : "",
       isSeparator: isSeparator === true,
@@ -37,7 +49,7 @@ export function readAppMenuRows(json: unknown): readonly AppMenuRow[] {
       isMarked: typeof isMarked === "boolean" ? isMarked : undefined,
       shortcut: Array.isArray(shortcut) && shortcut.every((key) => typeof key === "string") ? shortcut : undefined,
       isMenu: isMenu === true,
-      items: Array.isArray(items) ? readAppMenuRows(items) : undefined,
+      items: Array.isArray(items) ? rowsIn(items, ids) : undefined,
     }];
   });
 }

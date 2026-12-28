@@ -4,16 +4,17 @@ desktop's one program under our compositor, `rouge-menus` as it ships, a bus of 
 (packages/components/test/app/exportedMenus.tsx) whose windows say what has run in them.
 
 - `commands.piece-file`: the program asks to be told where the menus are.
-- `.found`: what is typed finds a command by its name, after the apps, with its place, its keys and its check. One that
-  cannot run now is not there.
+- `.found`: what is typed finds a command by its name, after the apps, with whose it is, its place, its keys and its
+  check. One that cannot run now is not there.
 - `.runs`: Return runs it once, in the window that has the keyboard again, and the panel is away. `.a-press`: so does the
   pointer.
 - `.apps-first`: an app that the same letters find is before the commands, and is the one selected. `.return-opens-the-app`:
   so Return opens it, and runs no command.
 - `.of-the-window-in-front`: with two windows, the commands are of the one in front and run in it.
-- `.changed-in-front`: the window went while its commands were shown, and another is in front: nothing runs, in neither.
-  `.another-app-in-front`: nor where that is another app's, whose items have the same numbers.
-  `.another-comes-forward`: nor in another app's window that comes over it meanwhile.
+- `.changed-in-front`: the window went while its commands were shown, and another is in front: they go at once, the apps
+  over them stay as they are, and nothing is selected if one of them was. Return does nothing then.
+  `.another-app-in-front`: so too where that is another app's, whose items have the same numbers.
+  `.another-comes-forward`: nor does one run in another app's window that comes over it meanwhile.
 - `.as-it-opens`: what the app changed since is there at the next opening. `.held`: and not before.
 - `.the-field`: what is done in the field with the focus is found, and works, while the panel has the keyboard.
 - `.none`: a window with no menus has none, and nothing of the one before.
@@ -35,7 +36,7 @@ for folder in (HERE, os.path.join(KIT, "tests", "lib"), os.path.join(KIT, "packa
     sys.path.insert(0, folder)
 from kitapp import App, line_call  # noqa: E402
 from checks import check, failures  # noqa: E402
-from launcher import BUNDLE, COMPOSITOR, ENTER, ESC, HELPER, SCREEN, Desktop  # noqa: E402
+from launcher import BUNDLE, COMPOSITOR, DOWN, ENTER, ESC, HELPER, SCREEN, Desktop  # noqa: E402
 from painter import ask, wait_for  # noqa: E402
 
 APP = os.path.join(KIT, "packages", "components", "test", "app", "dist", "exportedMenus.mjs")
@@ -161,7 +162,7 @@ def from_the_menus(d):
         d.clears()
         d.type("erase")
         without = wait_for(lambda: d.node("launcher-none"), 3, 0.02)
-        check("commands.found", found and rows[0][2] == "On, Text, ⌘B" and "selected" in rows[0][3] and bool(without),
+        check("commands.found", found and rows[0][2] == "On, In Writer, Text, ⌘B" and "selected" in rows[0][3] and bool(without),
               {"rows": rows, "cannot run": d.names() if not without else "not there"})
         d.clears()
         d.type("on")
@@ -217,19 +218,20 @@ def from_the_menus(d):
         check("commands.held", before == held and still, {"before": before, "after": held, "erase": still})
         check("commands.as-it-opens", bool(gone), {"listed": d.names()})
 
-        # The window in front goes.
+        # The window in front goes, with one of its commands selected.
         since = len(w.ran())
-        d.opens("bold")
-        d.lists("Bold")
-        shown = d.rows()
+        d.opens("on")
+        d.lists(ONCE, "One")
+        d.key(DOWN)
+        chosen = wait_for(lambda: "selected" in d.rows()[1][3], 3, 0.02)
         w.set({"key": "a"})
-        wait_for(lambda: len(ask(d.ctl, {"cmd": "windows"})["windows"]) == 1, 5, 0.02)
-        time.sleep(QUIET_S)
-        stays = d.rows()
+        left = d.lists(ONCE)
+        rows = d.rows()
         d.key(ENTER)
-        d.is_closed()
         time.sleep(1.5)
-        check("commands.changed-in-front", bool(shown) and stays == shown and w.ran()[since:] == [], {"shown": shown, "after": stays, "ran": w.ran()[since:], "in front": d.in_front()})
+        stays, started = d.now()["open"], os.path.exists(d.at(f"{ONCE}.told"))
+        check("commands.changed-in-front", bool(chosen) and left and "selected" not in rows[0][3] and stays and not started and w.ran()[since:] == [],
+              {"chosen": bool(chosen), "after": rows, "open": stays, "app started": started, "ran": w.ran()[since:]})
         d.closes()
 
         # The field with the focus.
@@ -300,15 +302,15 @@ def another_app(d):
         first = d.lists("Bold") and d.rows()[0][1]
         w.a.stop()
         # (No window has the keyboard while the panel is there.)
-        gone = wait_for(lambda: len(ask(d.ctl, {"cmd": "windows"})["windows"]) == 1, 5, 0.02)
+        gone = wait_for(lambda: len(ask(d.ctl, {"cmd": "windows"})["windows"]) == 1, 5, 0.02) and d.lists()
         time.sleep(QUIET_S)
         d.key(ENTER)
-        d.is_closed()
+        d.closes()
         moved = is_first and gone and wait_for(lambda: d.in_front() == "Window z", 5, 0.02)
         time.sleep(1.5)
         none = other.ran() == []
         # Its own, by the same number.
-        d.closes()
+        settled(d)
         d.opens("bold")
         second = d.lists("Bold") and d.rows()[0][1]
         d.key(ENTER)

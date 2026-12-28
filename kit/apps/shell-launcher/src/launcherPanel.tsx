@@ -20,7 +20,9 @@
 // moved the selection, the list stays as it is until the text changes or the panel goes: an app that
 // is installed meanwhile waits, and one that is removed stays. The commands are those that the app in
 // front had said by the last letter: one that answers late is there from the next one on, and nothing waits
-// for it.
+// for it. They go at once when they can run no more, as its window is not in front or has other menus: they are the
+// last in the list, so nothing else moves. If the person had selected one of them, nothing is selected then, and
+// Return does nothing.
 import { useContext, useLayoutEffect, useMemo, useRef, useState, type FC } from "react";
 import { Tr, languageTag, t, useLocale } from "@rouge-kit/intl";
 import { Column } from "@rouge-kit/components";
@@ -33,7 +35,7 @@ import { LauncherPlate } from "./launcherPlate.tsx";
 import { LauncherResults } from "./launcherResults.tsx";
 import { NoResults } from "./noResults.tsx";
 import { PageDots } from "./pageDots.tsx";
-import { foldNames, rankNames } from "./rankNames.ts";
+import { foldNames, rankBoth } from "./rankNames.ts";
 import { answerTo, type Answer } from "./sums.ts";
 import { useAppCommands, type AppCommand, type FrontCommands } from "./useAppCommands.ts";
 import { useCopyAnswer } from "./useCopyAnswer.ts";
@@ -68,11 +70,8 @@ const START: PanelState = { text: "", page: 0, selectedId: undefined, held: unde
 const NO_APPS: readonly LauncherApp[] = [];
 const NO_COMMANDS: readonly AppCommand[] = [];
 
-/** A screenful. More is a list to read, not a choice. */
+/** A screenful. */
 const MOST_RESULTS = 11;
-const MOST_APPS = 8;
-/** An app with many commands does not take the list from the others. */
-const MOST_COMMANDS = 4;
 
 /** The list of shortcuts' own key: taken by the field, which would otherwise keep it. */
 const SHORTCUTS_KEY = "Mod+?";
@@ -147,18 +146,16 @@ export const LauncherPanel: FC<LauncherPanelProps> = props => {
   const isTyped = text.trim() !== "";
   const apps = held ?? installed ?? NO_APPS;
   const foldedApps = useMemo(() => foldNames(apps), [apps]);
-  const commands = state.front?.commands ?? NO_COMMANDS;
+  const shownFront = front && state.front;
+  const commands = shownFront?.commands ?? NO_COMMANDS;
   const foldedCommands = useMemo(() => foldNames(commands.filter(command => !command.isDisabled)), [commands]);
   // In the same picture as the letter: it is a few microseconds of reading the text.
   const answer = useMemo(() => answerTo(text, languageTag(language)), [text, language]);
-  const [foundApps, foundCommands] = useMemo(() => {
-    if (!isTyped) {
-      return [apps, []];
-    }
-    const some = rankNames(foldedCommands, text, MOST_COMMANDS);
-    // The answer and its title take the room of two rows.
-    return [rankNames(foldedApps, text, Math.min(MOST_APPS, MOST_RESULTS - some.length - (answer ? 2 : 0))), some];
-  }, [answer, apps, foldedApps, foldedCommands, isTyped, text]);
+  const [foundApps, foundCommands] = useMemo(
+    // (The answer and its title take the room of two rows.)
+    () => (isTyped ? rankBoth(foldedApps, foldedCommands, text, MOST_RESULTS - (answer ? 2 : 0)) : [apps, []]),
+    [answer, apps, foldedApps, foldedCommands, isTyped, text],
+  );
   const list = useMemo<readonly Result[]>(
     () => [
       ...foundApps.map(app => ({ id: app.id, app })),
@@ -168,7 +165,7 @@ export const LauncherPanel: FC<LauncherPanelProps> = props => {
     [answer, foundApps, foundCommands],
   );
   const found = list.findIndex(result => result.id === state.selectedId);
-  const selected = isTyped && list.length > 0 ? Math.max(0, found) : found;
+  const selected = isTyped && list.length > 0 && state.selectedId === undefined ? 0 : found;
   const page = Math.min(state.page, pageCount(list.length) - 1);
 
   // What was last drawn, for the keys.
@@ -266,7 +263,7 @@ export const LauncherPanel: FC<LauncherPanelProps> = props => {
           apps={foundApps}
           answer={answer}
           isCopied={answer !== undefined && copied === answer}
-          commandsApp={state.front?.app}
+          commandsApp={shownFront?.app}
           commands={foundCommands}
           selected={selected}
           testID={testID}
