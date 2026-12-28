@@ -42,9 +42,15 @@ pub enum What {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct By {
     pub name: String,
-    pub display_name: String,
+    /// None where they had none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_name: Option<String>,
 }
 
+/// An intent has one too, and what its change does goes by `what` (`finish_replace`):
+/// an entry that could not be read would leave a new password unmarked, and the
+/// administrators' key where it should end. So this only ever grows by fields that may
+/// be missing.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Event {
     /// A change that is finished twice writes its event once.
@@ -60,7 +66,7 @@ pub struct Event {
 
 impl Event {
     pub fn now(what: What, by: Option<&Record>) -> Res<Event> {
-        let by = by.map(|r| By { name: r.user_name.clone(), display_name: r.real_name.clone() });
+        let by = by.map(|r| By { name: r.user_name.clone(), display_name: Some(r.real_name.clone()).filter(|n| !n.is_empty()) });
         Ok(Event { id: crate::record::hex(&random(16)?), what, by, time: clock(), fp: None })
     }
 
@@ -213,6 +219,11 @@ mod tests {
         assert_eq!((is_new(&all), all.signed_in(&own)), (json!(false), false));
         // It stays, and says who.
         assert_eq!(all.told().0[0]["by"], json!({"name": "ann", "display_name": "Ann M"}));
+        // Nobody is called by an empty name.
+        let mut unnamed = Events::default();
+        unnamed.add(&Event::now(What::PasswordByAdministrator, Some(&Record { real_name: String::new(), ..sample("ann") })).unwrap());
+        assert_eq!(unnamed.told().0[0]["by"], json!({"name": "ann"}));
+        assert_eq!(Events::read(json!(unnamed).to_string().as_bytes()), Some(unnamed));
     }
 
     #[test]

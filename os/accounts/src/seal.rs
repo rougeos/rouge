@@ -9,6 +9,7 @@
 
 use crate::record::Res;
 use crate::steps::VolumeKey;
+use crate::util::zero_bytes;
 use hmac::{Hmac, KeyInit, Mac};
 use rouge_peer::SecretMemory;
 use sha2::Sha256;
@@ -131,15 +132,19 @@ pub fn public(seed: &[u8]) -> Res<[u8; HALF]> {
 
 /// The bytes that a person's own pair is made from: those of the folder's key, so
 /// that whatever opens the folder has them, and nothing else does.
-pub fn persons_seed(uuid: &str, vk: &VolumeKey) -> Res<VolumeKey> {
+pub fn persons_seed(uuid: &str, vk: &VolumeKey) -> Res<SecretMemory> {
     // HKDF (RFC 5869) for one block.
-    let mac = |key: &[u8], text: &[&[u8]]| -> Res<VolumeKey> {
+    let mac = |key: &[u8], text: &[&[u8]]| -> Res<SecretMemory> {
         let mut m = <Hmac<Sha256> as KeyInit>::new_from_slice(key).map_err(|e| e.to_string())?;
         text.iter().for_each(|t| m.update(t));
-        Ok(VolumeKey::new(m.finalize().into_bytes().to_vec()))
+        let mut secret = crate::pair::memory(HALF)?;
+        let mut out = m.finalize().into_bytes();
+        secret.copy_from_slice(&out);
+        zero_bytes(&mut out);
+        Ok(secret)
     };
     let extracted = mac(uuid.as_bytes(), &[vk.bytes()])?;
-    mac(extracted.bytes(), &[PERSON, &[1]])
+    mac(&extracted, &[PERSON, &[1]])
 }
 
 /// What a lock is bound to: each field with its length before it, so that no two
@@ -227,7 +232,7 @@ mod tests {
 
     #[test]
     fn a_persons_pair_is_of_the_folders_key_and_the_folder() {
-        let seed = |uuid: &str, k: u8| hex(persons_seed(uuid, &VolumeKey::new(vec![k; 64])).unwrap().bytes());
+        let seed = |uuid: &str, k: u8| hex(&persons_seed(uuid, &VolumeKey::new(vec![k; 64])).unwrap());
         assert_eq!(seed("u", 1), seed("u", 1));
         assert_eq!(seed("u", 1).len(), 2 * HALF);
         assert_ne!(seed("u", 1), seed("v", 1));

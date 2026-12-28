@@ -106,7 +106,7 @@ pub fn end_way_in(rec: &mut Record) {
 
 /// The public half of the pair that a folder's key makes.
 pub fn persons_public(uuid: &str, vk: &VolumeKey) -> Res<String> {
-    Ok(hex(&seal::public(seal::persons_seed(uuid, vk)?.bytes())?))
+    Ok(hex(&seal::public(&seal::persons_seed(uuid, vk)?)?))
 }
 
 /// Whether the administrator `rec` has a copy of the pair `public`.
@@ -127,6 +127,12 @@ pub fn current_in(area: &Area, key: &[u8]) -> Res<Option<String>> {
     Ok(records.iter().any(|r| has_copy(r, &public)).then_some(public))
 }
 
+/// What `open` gave, for a call that makes somebody an administrator or not: only the
+/// first needs the pair. The others go on without it.
+pub fn needed(opened: Res<Option<Pair>>, makes_administrator: bool) -> Res<Option<Pair>> {
+    opened.or_else(|e| if makes_administrator { Err(e) } else { Ok(None) })
+}
+
 /// The pair, out of the copy of the administrator `rec`, with their folder's key.
 /// None where they have none. One that gives another pair than the file names is
 /// an error: one of the two is not ours.
@@ -134,7 +140,7 @@ pub fn open(ctx: &Ctx, rec: &Record, vk: &VolumeKey) -> Res<Option<Pair>> {
     let Some(public) = ctx.area.read_pair(&ctx.key)?.filter(|p| has_copy(rec, p)) else { return Ok(None) };
     let text = rec.copy.as_ref().map_or(&[][..], |c| &c.text);
     let own = seal::persons_seed(&rec.luks_uuid, vk)?;
-    let pair = Pair::new(seal::open(own.bytes(), seal::COPY, &bound_copy(rec), text)?, rec.grant)?;
+    let pair = Pair::new(seal::open(&own, seal::COPY, &bound_copy(rec), text)?, rec.grant)?;
     (pair.public == public).then_some(Some(pair)).ok_or_else(|| format!("{}: their copy is of another pair", rec.user_name))
 }
 
@@ -185,30 +191,28 @@ pub fn give_to_all(ctx: &Ctx, pair: &Pair, locked: &dyn Fn(&str, &mut dyn FnMut(
 }
 
 /// At the service's start: a pair where there is none that anybody could open, as
-/// soon as an administrator can have a copy. Not while a record cannot be read:
-/// it may be the one with the last copy. Then the keys end that the pair does not
-/// open.
+/// soon as an administrator can have a copy. Not while a record cannot be read or a
+/// change that was cut waits for its end: either may have the last copy. Then the
+/// keys end that nobody can use.
 pub fn settle(ctx: &Ctx, locked: &dyn Fn(&str, &mut dyn FnMut())) -> Res<Vec<String>> {
     let can_have_one = |r: &Record| r.admin && r.public.is_some();
     let mut done = Vec::new();
-    if current(ctx)?.is_none() {
-        if !ctx.area.unreadable()?.is_empty() || !ctx.area.records()?.iter().any(can_have_one) {
-            return Ok(done);
-        }
+    let mut public = current(ctx)?;
+    if public.is_none() && ctx.area.unreadable()?.is_empty() && ctx.area.intents()?.is_empty() && ctx.area.records()?.iter().any(can_have_one) {
         done.push("a new pair for the administrators".to_string());
         done.extend(give_to_all(ctx, &Pair::make(ctx)?, locked)?);
+        public = current(ctx)?;
     }
-    if let Some(public) = current(ctx)? {
-        end_stale(ctx, &public, locked, &mut done)?;
-    }
+    end_stale(ctx, public.as_deref(), locked, &mut done)?;
     Ok(done)
 }
 
-/// The end of each key to a folder that the administrators of the pair `public`
-/// have no use of: its lock was lost with the record, or is of another pair. The
-/// account is then as one that its person protected.
-fn end_stale(ctx: &Ctx, public: &str, locked: &dyn Fn(&str, &mut dyn FnMut()), done: &mut Vec<String>) -> Res<()> {
-    let is_stale = |r: &Record| administrators_key(r).is_some() && !has_way_in(r, public);
+/// The end of each key to a folder that nobody can use: its box was lost with the
+/// record, or is of another pair than `public`. The account is then as one that its
+/// person protected. While there is no pair, a box stays: the copy that opens it may
+/// be in what cannot be read.
+fn end_stale(ctx: &Ctx, public: Option<&str>, locked: &dyn Fn(&str, &mut dyn FnMut()), done: &mut Vec<String>) -> Res<()> {
+    let is_stale = |r: &Record| administrators_key(r).is_some() && public.map_or(r.way_in.is_none(), |p| !has_way_in(r, p));
     for name in ctx.area.records()?.into_iter().filter(is_stale).map(|r| r.user_name) {
         locked(&name, &mut || {
             let ended = || -> Res<bool> {
@@ -261,8 +265,9 @@ fn signed(public: &str) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::steps::tests::{no_lock, one, Bed, Imgs};
-    use crate::steps::{NewAccount, NoHook};
+    use crate::steps::tests::{ann_and_ben, no_lock, one, Bed, Imgs};
+    use crate::steps::{Images, NewAccount, NoHook};
+    use crate::store::Intent;
 
     /// The pair that the account's secret gives, or the error.
     fn opened(c: &Ctx, name: &str, secret: &str) -> Res<Option<String>> {
@@ -413,5 +418,72 @@ mod tests {
             b.area.write_record(&Record { admin: false, ..with }).unwrap();
             assert_eq!(record(&b, "ben").copy, None);
         }
+    }
+
+    /// Of Ann and Eve, administrators, only Ann has a copy, which Cat gets with her
+    /// right. That change is cut, and Ann is no administrator any more.
+    #[test]
+    fn a_start_makes_no_new_pair_while_a_change_that_was_cut_may_have_the_last_copy() {
+        let b = Bed::new("pair-cut");
+        ann_and_ben(&b);
+        let images = Imgs(b.disk.clone());
+        let c = b.ctx(&images, &NoHook);
+        steps::create(&c, &one("eve", 1002)).unwrap();
+        steps::create(&c, &NewAccount { admin: false, ..one("cat", 1003) }).unwrap();
+        let (pair, cat) = (b.pair("ann", "pw"), record(&b, "cat"));
+        let mut after = Record { generation: cat.generation + 1, ..cat.clone() };
+        set_right(&mut after, true, Some(&pair)).unwrap();
+        b.area.write_intent("cat", &Intent::Update { record: after, sweep: vec![], entry: None }).unwrap();
+        b.area.write_record(&Record { admin: false, copy: None, ..record(&b, "ann") }).unwrap();
+        let ben = record(&b, "ben");
+        assert_eq!((current(&c).unwrap(), settle(&c, &no_lock).unwrap()), (None, vec![]));
+        assert_eq!((b.area.read_pair(&b.key).unwrap(), record(&b, "ben")), (Some(pair.public.clone()), ben));
+        // Finished, she has it, and Ben's box is of use again.
+        steps::recover(&c, "cat").unwrap();
+        assert_eq!(settle(&c, &no_lock).unwrap(), Vec::<String>::new());
+        assert_eq!((opened(&c, "cat", "pw"), has_way_in(&record(&b, "ben"), &pair.public)), (Ok(Some(pair.public)), true));
+    }
+
+    /// Where nobody can have a pair: a key without a box goes, and one with a box waits
+    /// for whoever may open it yet.
+    #[test]
+    fn a_key_that_lost_its_box_ends_at_a_start_without_a_pair_too() {
+        let b = Bed::new("pair-no-box");
+        ann_and_ben(&b);
+        let images = Imgs(b.disk.clone());
+        let c = b.ctx(&images, &NoHook);
+        steps::create(&c, &NewAccount { admin: false, by_another: true, ..one("cat", 1002) }).unwrap();
+        make_older(&b, "ann");
+        b.area.write_record(&Record { way_in: None, ..record(&b, "ben") }).unwrap();
+        let cat = record(&b, "cat");
+        let slots = |name: &str| images.open(name).unwrap().active_slots().unwrap().len();
+        assert_eq!(settle(&c, &no_lock).unwrap(), ["ben: an administrators' key that nobody could use is gone"]);
+        assert_eq!((record(&b, "ben").keys.len(), slots("ben")), (2, 2));
+        assert_eq!((record(&b, "cat"), slots("cat")), (cat, 3));
+        assert_eq!(settle(&c, &no_lock).unwrap(), Vec::<String>::new());
+    }
+
+    /// The box is locked for the pair in the signed file, so nobody's copy is needed.
+    #[test]
+    fn an_administrator_whose_copy_does_not_open_adds_whoever_is_none() {
+        let b = Bed::new("pair-damaged");
+        b.account("ann", "pw");
+        let images = Imgs(b.disk.clone());
+        let c = b.ctx(&images, &NoHook);
+        let public = current(&c).unwrap().unwrap();
+        let mut ann = record(&b, "ann");
+        ann.copy.as_mut().unwrap().text[40] ^= 1;
+        b.area.write_record(&ann).unwrap();
+        let of = |makes_administrator| {
+            let (ann, vk) = steps::opened(&c, "ann", b"pw").unwrap();
+            needed(open(&c, &ann, &vk), makes_administrator)
+        };
+        assert_eq!(of(true).err(), Some("a lock does not open".into()));
+        let pair = of(false).unwrap();
+        assert!(pair.is_none());
+        steps::create(&c, &NewAccount { admin: false, by_another: true, pair: pair.as_ref(), ..one("ben", 1001) }).unwrap();
+        assert!(has_way_in(&record(&b, "ben"), &public));
+        // One that opens is given on.
+        assert!([true, false].iter().all(|m| needed(Pair::make(&c).map(Some), *m).unwrap().is_some()));
     }
 }

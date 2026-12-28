@@ -946,6 +946,13 @@ pub fn confirm(ctx: &Ctx, rec: &Record, look: impl FnOnce() -> Res<()>, before: 
         if !waits(ctx, rec)? {
             return Err(GONE.into());
         }
+        // The copy was made with the account. Root's own creation of another first one,
+        // begun meanwhile and undone, leaves a new pair, which that copy does not open.
+        if let Some(copy) = &rec.copy {
+            if ctx.area.read_pair(&ctx.key)?.as_ref() != Some(&copy.pair) {
+                return Err(format!("{}: its copy is not of the administrators' pair that there is now", rec.user_name));
+            }
+        }
         before()
     };
     ready().map_err(NotDone::Undone)?;
@@ -2188,6 +2195,25 @@ pub mod tests {
         assert_eq!(confirmed(&c, &new.record), (Ok(()), true));
     }
 
+    /// While a first account waits, root begins another one and it fails.
+    #[test]
+    fn a_first_account_whose_pair_was_replaced_is_not_confirmed() {
+        let b = Bed::new("held-pair");
+        let imgs = Imgs(b.disk.clone());
+        let c = b.ctx(&imgs, &NoHook);
+        let ann = make(&c, &one("ann", 1000)).unwrap().record;
+        assert!(create(&b.ctx(&imgs, &At { op: "create", step: 4, check: None }), &one("bob", 1001)).is_err());
+        recover(&c, "bob").unwrap();
+        assert!(still_new(&c).is_ok(), "nothing else keeps it from being confirmed");
+        let said = confirm(&c, &ann, || still_new(&c), || panic!("begun"));
+        assert!(matches!(&said, Err(NotDone::Undone(e)) if e.contains("pair")), "{said:?}");
+        undo(&c, &ann).unwrap();
+        // Begun again, it is there with a pair that opens.
+        let ann = make(&c, &one("ann", 1002)).unwrap().record;
+        assert_eq!(confirm(&c, &ann, || still_new(&c), || Ok(())), Ok(()));
+        assert_eq!(Some(b.pair("ann", "pw").public), pair::current(&c).unwrap());
+    }
+
     #[test]
     fn a_failed_confirm_leaves_no_account_or_a_whole_one() {
         for step in 5..=6u32 {
@@ -2379,6 +2405,42 @@ pub mod tests {
     // Review finding 1: the area's records lost while a password change was
     // cut short; the folder is taken back in from its header, then the
     // change is finished or undone.
+    /// The entries go before the record at a wipe: a service killed between their removal
+    /// and its sync, then a power cut, brings none of them back after the next start.
+    #[test]
+    fn a_wiped_accounts_entries_do_not_come_back() {
+        let b = Bed::new("gone-entries");
+        let imgs = Imgs(b.disk.clone());
+        let c = b.ctx(&imgs, &NoHook);
+        let mut k = 0;
+        let mut left_open = false;
+        loop {
+            k += 1;
+            b.account("u1", "pw");
+            b.area.add_event("u1", &Event::now(What::NewRecoveryKey, None).unwrap()).unwrap();
+            let mut done = false;
+            killed_at(k, || done = wipe(&c, "u1").is_ok());
+            left_open |= crate::store::crash::ST.with(|s| s.borrow().pending.keys().any(|p| p.parent().is_some_and(|d| d.ends_with("events"))));
+            // The next start, which goes on with what is pending.
+            crate::store::crash::ST.with(|s| {
+                let mut s = s.borrow_mut();
+                (s.armed, s.kill_at) = (true, None);
+            });
+            reconcile(&c, &no_lock, &no_kernel).unwrap();
+            crate::store::crash::ST.with(|s| s.borrow_mut().armed = false);
+            power_cut_undoing_all();
+            if b.area.read_record("u1").unwrap().is_none() {
+                assert!(b.area.events("u1").unwrap().is_empty(), "killed at {k}");
+            } else {
+                wipe(&c, "u1").unwrap();
+            }
+            if done {
+                break;
+            }
+        }
+        assert!(left_open && k > 5, "{k}");
+    }
+
     #[test]
     fn lost_records_during_a_password_change_are_taken_back_then_recovered() {
         for cut in 1..=7u32 {

@@ -352,6 +352,7 @@ impl Area {
     pub fn settle(&self) -> Res<()> {
         self.sync_intents()?;
         self.sync_users()?;
+        fsync_dir(&self.root.join("events"))?;
         fsync_dir(&self.root)
     }
 

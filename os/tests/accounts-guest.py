@@ -7145,6 +7145,9 @@ def ac17(say):
     early, admins = asks(ACD, call("Protect")), asks(ACA, account_call("Protect", revision=list_generation(ACA), password=base64_of(S["users"][ACA]["pw"])))
     say("not while an administrator knows their password, and not for an administrator", [early["reply"], own_row(ACD)["may"], admins["reply"]],
         early["reply"] == refusal("own_password") and "advanced_protection" not in own_row(ACD)["may"] and admins["reply"] == refusal("not_allowed"))
+    tried = tries_asked(ACA)
+    off = asks(ACA, account_call("Unprotect", revision=list_generation(ACA), password=base64_of(S["users"][ACA]["rk"])))
+    say("nor off, which costs an administrator no try", [off["reply"], tried], off["reply"] == refusal("not_allowed") and tries_asked(ACA) == tried)
     own = new_password(ACD)
     asks(ACD, call("SetPassword", new_password=base64_of(own)))
     S["users"][ACD]["pw"] = own
@@ -7224,9 +7227,14 @@ def ac18(say):
         [waits, then] == ["another_administrator", None] and refused["reply"] == refusal("another_administrator"))
     asks(ACA, of_row("SetAdministrator", ACA, ACB, administrator=False))
 
-    # Whose first password and key somebody else has.
+    # Whose first password and key somebody else has. The new account's making hands a
+    # copy on as every use of the password does.
     signout(ACD)
+    fe("admin", ACB, "on")
+    waits = own_row(ACB).get("reset_waits_for")
     added(ACA, administrator=True)
+    say("adding somebody gives a copy to who has none", [waits, own_row(ACB)], waits == "another_administrator" and "reset_waits_for" not in own_row(ACB))
+    asks(ACA, of_row("SetAdministrator", ACA, ACB, administrator=False))
     row = own_row(ACD)
     say("one who was added as an administrator needs keys of their own first", row, row.get("reset_waits_for") == "own_keys"
         and "advanced_protection" not in row and len(slots_of(ACD)) == 2)

@@ -271,6 +271,16 @@ pub(crate) fn are_told() -> bool {
     }
 }
 
+/// Whether the account `name`, just changed, could be read for that. Else nobody was
+/// told of the change. What could not be read the last time is tried once more.
+fn is_told_of(name: &str) -> bool {
+    let has_read = || PEOPLE.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_none_or(|files| files.has_read(name));
+    has_read() || {
+        tell_people();
+        has_read()
+    }
+}
+
 /// The persons' keyboards again, where the last writing left something undone.
 fn keyboards_again() {
     if keyboard::due() {
@@ -938,7 +948,7 @@ fn asked_change(op: &str, caller: &UnixStream, end: Instant, name: &str, make: i
         if left || begun {
             refresh();
         }
-        said
+        said.map(|said| if begun { ask::once_written(said, || is_told_of(name)) } else { said })
     });
     let said = said.flatten().unwrap_or_else(|e| ask::not_begun(op, name, &e));
     if begun {
@@ -1007,7 +1017,8 @@ pub(crate) fn set_password(caller: &UnixStream, uid: u32, name: &str, want: ask:
 /// Advanced protection of the caller's own account off.
 pub(crate) fn unprotect(caller: &UnixStream, uid: u32, name: &str, own: ask::Own) -> ask::Said {
     let revision = own.revision;
-    own_change("unprotect", caller, name, own, false, || ask::as_seen(&svc().area, uid, name, revision).map(drop),
+    let look = || ask::may_be_unprotected(&ctx(), &ask::as_seen(&svc().area, uid, name, revision)?).map(drop);
+    own_change("unprotect", caller, name, own, false, look,
                |own, proven, begin| ask::unprotect(&ctx(), uid, name, own, proven, begin))
 }
 
@@ -1089,14 +1100,20 @@ pub(crate) fn add(caller: &UnixStream, by: (u32, &str), password: signin::Passwo
     let look = || ask::may_be_added_by(&ctx(), by, &new.name);
     first_look(caller, end, &new.name, look).map_err(refused)?;
     let one = OneKey::take(caller, end, by.0, Some(&new.name)).map_err(refused)?;
-    let pair = proven(caller, end, by.1, password, || still_administrator(by))?.map_err(refused)?;
+    let opened = proven(caller, end, by.1, password, || still_administrator(by))?;
+    let pair = pair::needed(opened, new.administrator).map_err(refused)?;
     let account = NewAccount { user: &new.name, uid: 0, real_name: &new.display_name, admin: new.administrator, by_another: true, pair: pair.as_ref(), language: None,
                                layout: None, variant: None, size: 0, password: new.first_password.bytes() };
-    let Created { record, recovery_key: key, .. } = make_held(account, || admins_by(caller, end), look).map_err(refused)?;
+    let admins = || {
+        let admins = admins_by(caller, end)?;
+        give_copies(caller, end, pair.as_ref());
+        Some(admins)
+    };
+    let Created { record, recovery_key: key, .. } = make_held(account, admins, look).map_err(refused)?;
     let (by, waits) = ((by.0, by.1.to_string()), record.clone());
     let confirm = move |caller: &UnixStream, end| {
         match confirm_made(&record, Some(caller), end, || still_administrator((by.0, &by.1))) {
-            Ok(()) => ask::Said::Confirmed(record.luks_uuid.clone(), record.generation),
+            Ok(()) => ask::once_written(ask::Said::Confirmed(record.luks_uuid.clone(), record.generation), || is_told_of(&record.user_name)),
             Err(NotDone::Undone(e)) => ask::not_begun(op, &record.user_name, &e),
             Err(NotDone::Unknown(_)) => ask::Said::NotKnown,
         }
@@ -1285,10 +1302,13 @@ pub(crate) fn set_administrator(caller: &UnixStream, by: (u32, &str), password: 
     // Of all its waits together.
     let end = Instant::now() + CHECK_WAIT;
     let look = || ask::may_be_set_by(&ctx(), by, target, administrator, false);
-    let (name, pair) = match asked_of(op, caller, end, by, password, target, look) {
-        Ok((_, Err(e))) if administrator => return ask::not_begun(op, by.1, &e),
-        Ok((name, pair)) => (name, pair.unwrap_or_default()),
+    let (name, opened) = match asked_of(op, caller, end, by, password, target, look) {
+        Ok(found) => found,
         Err(said) => return said,
+    };
+    let pair = match pair::needed(opened, administrator) {
+        Ok(pair) => pair,
+        Err(e) => return ask::not_begun(op, by.1, &e),
     };
     // The locks of `op_admin`, in its order.
     let Some(admins) = admins_by(caller, end) else { return ask::Said::Refused("busy") };

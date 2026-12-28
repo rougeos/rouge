@@ -513,38 +513,64 @@ pub fn as_seen(area: &Area, uid: u32, name: &str, revision: u64) -> Res<Record> 
     area.read_record(name)?.filter(|r| r.uid == uid && r.generation == revision).ok_or_else(|| CHANGED.into())
 }
 
-/// The administrators beside the account `name` (D131). By the records: one who has
-/// not signed in since theirs was taken back in counts too. One whose right or
-/// account a change that was cut takes away does not, nor one whose record cannot be
-/// read.
-fn other_administrators(area: &Area, name: &str) -> Res<Vec<Record>> {
-    let one = |other: String| match area.record_to_be(&other) {
+/// The administrators (D131). By the records: one who has not signed in since theirs
+/// was taken back in counts too. One whose right or account a change that was cut
+/// takes away does not, nor one whose record cannot be read, of which `said` is
+/// told.
+fn administrators(area: &Area, said: impl Fn(String)) -> Res<Vec<Record>> {
+    let one = |name: String| match area.record_to_be(&name) {
         Ok(r) => r.filter(|r| r.admin),
         Err(e) => {
-            rouge_peer::log!("whether {other:?} is an administrator: {e}");
+            said(format!("whether {name:?} is an administrator: {e}"));
             None
         }
     };
-    Ok(area.record_names()?.into_iter().filter(|other| other != name).filter_map(one).collect())
+    Ok(area.record_names()?.into_iter().filter_map(one).collect())
+}
+
+fn to_the_journal(e: String) {
+    rouge_peer::log!("{e}");
 }
 
 pub fn has_another_administrator(area: &Area, name: &str) -> Res<bool> {
-    Ok(!other_administrators(area, name)?.is_empty())
+    Ok(administrators(area, to_the_journal)?.iter().any(|r| r.user_name != name))
 }
 
-/// Whether the computer can do without the administrator `r`. Where they have a copy
-/// of the administrators' pair, so must another one: with the last copy nobody
-/// could give anybody a new password any more. `is_given`: whoever could get a copy
-/// by this call has got it.
-fn is_dispensable(ctx: &Ctx, r: &Record, is_given: bool) -> Res<()> {
+/// What the rules ask of all accounts together.
+pub struct Administrators {
+    pub who: Vec<Record>,
+    /// Their pair, where there is one that somebody can open.
+    pub pair: Option<String>,
+}
+
+impl Administrators {
+    /// `key`: the area's; `said`: as in `administrators`.
+    pub fn look(area: &Area, key: &[u8], said: impl Fn(String)) -> Res<Administrators> {
+        Ok(Administrators { who: administrators(area, said)?, pair: pair::current_in(area, key)? })
+    }
+
+    fn of(ctx: &Ctx) -> Res<Administrators> {
+        Administrators::look(ctx.area, &ctx.key, to_the_journal)
+    }
+}
+
+/// Whether the computer can do without the administrator `r`, by a call of the account
+/// `by`, theirs or another administrator's. Where they have a copy of the
+/// administrators' pair, so must another one: with the last copy nobody could give
+/// anybody a new password any more. `is_given`: whoever could get a copy by this
+/// call has got it.
+pub fn is_dispensable(all: &Administrators, by: &str, r: &Record, is_given: bool) -> Res<()> {
     if !r.admin {
         return Ok(());
     }
-    let others = other_administrators(ctx.area, &r.user_name)?;
+    let others: Vec<_> = all.who.iter().filter(|o| o.user_name != r.user_name).collect();
     let Some(other) = others.first() else { return Err(LAST.into()) };
-    let pair = pair::current(ctx)?.filter(|p| pair::has_copy(r, p));
-    if pair.is_none_or(|p| others.iter().any(|o| pair::has_copy(o, &p))) {
+    let pair = all.pair.as_ref().filter(|p| pair::has_copy(r, p));
+    if pair.is_none_or(|p| others.iter().any(|o| pair::has_copy(o, p))) {
         Ok(())
+    } else if by != r.user_name {
+        // Whoever asks has none either, so this call gives none.
+        Err(ANOTHER.into())
     } else if others.iter().all(|o| o.public.is_none()) {
         Err(format!("{NEEDS_SIGN_IN}{}", other.luks_uuid))
     } else if is_given {
@@ -554,10 +580,22 @@ fn is_dispensable(ctx: &Ctx, r: &Record, is_given: bool) -> Res<()> {
     }
 }
 
+/// Whether the right of an administrator may be given to `r`, or taken from them.
+/// `by` and `is_given`: as in `is_dispensable`.
+pub fn is_settable(all: &Administrators, by: &str, r: &Record, administrator: bool, is_given: bool) -> Res<()> {
+    if !administrator {
+        is_dispensable(all, by, r, is_given)
+    } else if !r.admin && r.public.is_none() {
+        Err(format!("{NEEDS_SIGN_IN}{}", r.luks_uuid))
+    } else {
+        Ok(())
+    }
+}
+
 /// Whether the account may be removed by its person: as they saw it, and not the
 /// last administrator's. `is_given`: as in `is_dispensable`.
 pub fn may_be_removed(ctx: &Ctx, uid: u32, name: &str, revision: u64, is_given: bool) -> Res<()> {
-    is_dispensable(ctx, &as_seen(ctx.area, uid, name, revision)?, is_given)
+    is_dispensable(&Administrators::of(ctx)?, name, &as_seen(ctx.area, uid, name, revision)?, is_given)
 }
 
 /// The name of the account that `target` is about, whatever became of it since.
@@ -598,16 +636,22 @@ pub fn reset_waits_for(r: &Record, pair: Option<&str>) -> Option<&'static str> {
     }
 }
 
+/// Whether the administrator `own` can give the person of `r` a new password. What
+/// keeps `own` from it comes first: whoever can do it for nobody is not told who is
+/// protected. `pair`: as in `reset_waits_for`.
+pub fn is_resettable(own: &Record, r: &Record, pair: Option<&str>) -> Res<()> {
+    if let Some(word) = reset_waits_for(own, pair) {
+        return Err(word.into());
+    }
+    pair.is_some_and(|p| pair::has_way_in(r, p)).then_some(()).ok_or_else(|| PROTECTED.into())
+}
+
 /// The other account whose person the administrator `by` may give a new password.
 pub fn may_be_reset_by(ctx: &Ctx, by: (u32, &str), target: &Target) -> Res<Record> {
     not_itself(ctx.area, by, target)?;
     let r = seen_by(ctx.area, by, target)?;
-    let pair = pair::current(ctx)?;
-    if !pair.as_ref().is_some_and(|p| pair::has_way_in(&r, p)) {
-        return Err(PROTECTED.into());
-    }
     let own = ctx.area.read_record(by.1)?.ok_or(NOT_ALLOWED)?;
-    reset_waits_for(&own, pair.as_deref()).map_or(Ok(r), |word| Err(word.into()))
+    is_resettable(&own, &r, pair::current(ctx)?.as_deref()).map(|()| r)
 }
 
 /// Whether the person of `r` may switch advanced protection to what it is not now.
@@ -626,6 +670,15 @@ pub fn may_switch_protection(r: &Record, pair: Option<&str>) -> Res<()> {
     }
 }
 
+/// That the person of `r` may switch advanced protection off, or find it off: the
+/// pair that their new key is locked for.
+pub fn may_be_unprotected(ctx: &Ctx, r: &Record) -> Res<String> {
+    if r.admin {
+        return Err(NOT_ALLOWED.into());
+    }
+    pair::current(ctx)?.ok_or_else(|| steps::NO_PAIR.into())
+}
+
 /// That the person of `r` may switch advanced protection on.
 pub fn may_be_protected(ctx: &Ctx, r: &Record) -> Res<()> {
     let pair = pair::current(ctx)?;
@@ -641,7 +694,7 @@ pub fn may_be_protected(ctx: &Ctx, r: &Record) -> Res<()> {
 pub fn may_be_removed_by(ctx: &Ctx, by: (u32, &str), target: &Target, signed_in: bool, state: impl Fn(&str) -> &'static str, is_given: bool) -> Res<Record> {
     not_itself(ctx.area, by, target)?;
     let r = seen_by(ctx.area, by, target)?;
-    is_dispensable(ctx, &r, is_given)?;
+    is_dispensable(&Administrators::of(ctx)?, by.1, &r, is_given)?;
     match state(&r.user_name) {
         "unknown" => Err("whether its person is signed in cannot be read".into()),
         "inactive" => Ok(r),
@@ -654,12 +707,7 @@ pub fn may_be_removed_by(ctx: &Ctx, by: (u32, &str), target: &Target, signed_in:
 /// `is_dispensable`.
 pub fn may_be_set_by(ctx: &Ctx, by: (u32, &str), target: &Target, administrator: bool, is_given: bool) -> Res<Record> {
     let r = seen_by(ctx.area, by, target)?;
-    if !administrator {
-        is_dispensable(ctx, &r, is_given)?;
-    } else if !r.admin && r.public.is_none() {
-        return Err(format!("{NEEDS_SIGN_IN}{}", r.luks_uuid));
-    }
-    Ok(r)
+    is_settable(&Administrators::of(ctx)?, by.1, &r, administrator, is_given).map(|()| r)
 }
 
 /// The account whose app data switch (D534) `by` may set to `on`: an
@@ -849,11 +897,8 @@ pub fn unprotect(ctx: &Ctx, uid: u32, name: &str, want: &mut Own, proven: impl F
     let op = "unprotect";
     let look = || {
         let r = to_change(ctx.area, uid, name, want.revision)?;
-        let pair = pair::current(ctx)?.filter(|_| !r.admin);
-        match pair {
-            Some(pair) => Ok((r, pair)),
-            None => Err(may_switch_protection(&r, None).err().unwrap_or_default()),
-        }
+        let pair = may_be_unprotected(ctx, &r)?;
+        Ok::<_, String>((r, pair))
     };
     let (before, public) = match look() {
         Ok(found) => found,
@@ -1011,7 +1056,7 @@ pub fn reply(s: &mut UnixStream, said: &Said) -> bool {
 
 /// What the caller is told: a change is done once the files say so, and where
 /// one cannot be written it is not known to be.
-fn once_written(said: Said, are_written: impl Fn() -> bool) -> Said {
+pub fn once_written(said: Said, are_written: impl Fn() -> bool) -> Said {
     match said {
         Said::Done(_) | Said::Removed | Said::Confirmed(..) if !are_written() => Said::NotKnown,
         said => said,
@@ -1999,11 +2044,12 @@ mod tests {
         assert_eq!(reset(&ctx, &pair, &ben, &target(&ben), "x"), refused("not_allowed"));
         assert_eq!(reset(&ctx, &pair, &ann, &Target { revision: 9, ..target(&ben) }, "x"), refused("changed"));
         assert_eq!(reset(&ctx, &pair, &ann, &Target { account: "another".into(), revision: 1 }, "x"), refused("changed"));
-        // Nobody could, whoever asks, and then what Ann waits for.
+        // What Ann waits for, and then that nobody could: while she waits, a protected
+        // account is to her as any other.
         for (theirs, own, why) in [
             (Record { way_in: None, ..ben.clone() }, ann.clone(), "protected"),
             (Record { admin: true, way_in: None, ..ben.clone() }, ann.clone(), "protected"),
-            (Record { way_in: None, ..ben.clone() }, Record { known: vec!["password".into()], ..ann.clone() }, "protected"),
+            (Record { way_in: None, ..ben.clone() }, Record { known: vec!["password".into()], ..ann.clone() }, "own_keys"),
             (ben.clone(), Record { known: vec!["password".into()], ..ann.clone() }, "own_keys"),
             (ben.clone(), Record { known: vec!["recovery?".into()], ..ann.clone() }, "own_keys"),
             // Her right taken and given again meanwhile.
@@ -2013,8 +2059,11 @@ mod tests {
             assert_eq!(reset(&ctx, &pair, &ann, &target(&ben), "x"), refused(why));
         }
         // Another administrator has the last copy.
-        (put(&ben), put(&Record { copy: None, ..ann.clone() }), put(&Record { user_name: "dan".into(), uid: 1009, luks_uuid: "dan".into(), ..ann.clone() }));
-        assert_eq!(reset(&ctx, &pair, &ann, &target(&ben), "x"), refused("another_administrator"));
+        (put(&Record { copy: None, ..ann.clone() }), put(&Record { user_name: "dan".into(), uid: 1009, luks_uuid: "dan".into(), ..ann.clone() }));
+        for ben in [Record { way_in: None, ..ben.clone() }, ben.clone()] {
+            put(&ben);
+            assert_eq!(reset(&ctx, &pair, &ann, &target(&ben), "x"), refused("another_administrator"));
+        }
         put(&ann);
         assert_eq!(["old-pw", "x", &key].map(|p| b.disk.opens("ben", p.as_bytes())), [true, false, true]);
         assert_eq!((record("ben"), b.area.read_intent("ben").unwrap()), (ben.clone(), None));
@@ -2078,6 +2127,8 @@ mod tests {
         // An administrator has nothing to switch, and nobody a folder that an
         // administrator could still open with the password that they typed.
         assert_eq!((protect(&ann), off(&ann, "pw")), (Said::Refused("not_allowed"), (Said::Refused("not_allowed"), false, false)));
+        // Said before a try is spent on it (own.rs).
+        assert_eq!((may_be_unprotected(&ctx, &ann), may_be_unprotected(&ctx, &ben)), (Err(NOT_ALLOWED.into()), Ok(pair.public.clone())));
         assert_eq!(protect(&ben), Said::Refused("own_password"));
         let ben = Record { known: vec!["recovery".into()], ..ben };
         b.area.write_record(&ben).unwrap();
@@ -2385,6 +2436,18 @@ mod tests {
             assert_eq!(may(false), [first.clone(), first, Ok(()), Ok(())], "{what}");
             assert_eq!(may(true), [then.clone(), then, Ok(()), Ok(())], "{what}");
         }
+        // Ben's is the only one, and Ann has none to give: his right and account stay,
+        // whatever she typed, until he used his password. His own hang on her sign-in.
+        let ann_with = |copy, public| b.area.write_record(&Record { copy, public, ..ann.clone() }).unwrap();
+        b.area.write_record(&ben).unwrap();
+        for (public, his) in [(ann.public.clone(), Ok(())), (None, Err(Said::NeedsSignIn(ann.luks_uuid.clone())))] {
+            ann_with(None, public);
+            for is_given in [false, true] {
+                assert_eq!(may(is_given), [Ok(()), Ok(()), refused("another_administrator"), refused("another_administrator")], "{is_given}");
+            }
+            assert_eq!(may_be_removed(&ctx, ben.uid, "ben", ben.generation, false).map_err(|e| not_begun("test", "x", &e)), his);
+        }
+        ann_with(ann.copy.clone(), ann.public.clone());
         // Where there is no pair, any administrator counts.
         std::fs::remove_file(b.dir.join("accounts/administrators")).unwrap();
         assert_eq!(may(true), [Ok(()), Ok(()), Ok(()), Ok(())]);

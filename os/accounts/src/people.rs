@@ -8,13 +8,13 @@
 //! alone. `look` reads the accounts as they are, `Files` writes what changed.
 
 use crate::answer;
-use crate::ask;
+use crate::ask::{self, Administrators};
 use crate::events::Events;
 use crate::pair;
 use crate::record::{Record, Res, KIND_PASSWORD, KIND_RECOVERY};
 use crate::store::Area;
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 pub const DIR: &str = "/run/rouge/accounts-list";
@@ -32,21 +32,22 @@ pub struct Person {
 /// Every account whose record can be read, by name.
 pub struct All {
     people: Vec<Person>,
-    /// Whether that is every account there is.
-    complete: bool,
-    /// The administrators' pair, where there is one that somebody can open.
-    pair: Option<String>,
+    /// The names of the others.
+    missed: Vec<String>,
+    administrators: Administrators,
 }
 
 /// The accounts as they are now. `key`: the area's.
 pub fn look(area: &Area, key: &[u8], state: impl Fn(&str) -> &'static str) -> Res<All> {
-    let mut all = All { people: Vec::new(), complete: true, pair: pair::current_in(area, key)? };
+    // Of a record that cannot be read `missed` says enough: this is asked at each
+    // change.
+    let mut all = All { people: Vec::new(), missed: Vec::new(), administrators: Administrators::look(area, key, |_| ())? };
     for name in area.record_names()? {
         match area.read_record(&name) {
             Ok(Some(record)) if record.generation <= REVISION_MAX => all.people.push(Person { record, state: state(&name), events: area.events(&name) }),
             // Wiped since the names were read.
             Ok(None) => {}
-            _ => all.complete = false,
+            _ => all.missed.push(name),
         }
     }
     Ok(all)
@@ -54,34 +55,32 @@ pub fn look(area: &Area, key: &[u8], state: impl Fn(&str) -> &'static str) -> Re
 
 /// What the file of `reader` says.
 fn list(all: &All, reader: &Record) -> Value {
-    let another = all.people.iter().any(|p| p.record.admin && p.record.user_name != reader.user_name);
-    let pair = all.pair.as_deref();
-    let resets = reader.admin && ask::reset_waits_for(reader, pair).is_none();
-    let rows = all.people.iter().filter_map(|p| {
-        let own = p.record.user_name == reader.user_name;
-        (own || reader.admin).then(|| row(p, own, another, pair, resets))
-    });
-    json!({"version": 1, "complete": all.complete || !reader.admin, "accounts": rows.collect::<Vec<_>>()})
+    let rows = all.people.iter().filter(|p| reader.admin || p.record.user_name == reader.user_name);
+    let rows: Vec<_> = rows.map(|p| row(p, reader, &all.administrators)).collect();
+    json!({"version": 1, "complete": all.missed.is_empty() || !reader.admin, "accounts": rows})
 }
 
-/// `another`: there is an administrator beside the reader; `pair`: as in `All`;
-/// `resets`: the reader could give others a new password.
-fn row(p: &Person, own: bool, another: bool, pair: Option<&str>, resets: bool) -> Value {
-    let r = &p.record;
+/// What `reader` is told of `p`: themself or, for an administrator, anybody.
+fn row(p: &Person, reader: &Record, all: &Administrators) -> Value {
+    let (r, pair) = (&p.record, all.pair.as_deref());
+    let own = r.user_name == reader.user_name;
     let has_way_in = pair.is_some_and(|p| pair::has_way_in(r, p));
-    // They cannot become an administrator before they have signed in once.
-    let needs_sign_in = !own && !r.admin && r.public.is_none();
-    let mut may = match (own, r.provisional, r.admin, another) {
-        // Only an administrator has another's row, so that one is never the last
-        // (D131).
-        (false, ..) if needs_sign_in => vec!["remove"],
-        (false, ..) => vec!["remove", "administrator"],
-        (true, true, ..) => vec![],
-        (true, false, false, _) => vec!["change", "password", "recovery_key", "remove"],
-        // The last administrator stays one (D131).
-        (true, false, true, false) => vec!["change", "password", "recovery_key"],
-        (true, false, true, true) => vec!["change", "password", "recovery_key", "remove", "administrator"],
-    };
+    // Before that they cannot become an administrator, nor take the last one's place.
+    let needs_sign_in = !own && r.public.is_none();
+    let mut may = Vec::new();
+    // What one's own call would be refused is not offered: each word goes by the rule
+    // that the call asks before it looks at the password.
+    if !own || !r.provisional {
+        if own {
+            may.extend(["change", "password", "recovery_key"]);
+        }
+        if ask::is_dispensable(all, &reader.user_name, r, false).is_ok() {
+            may.push("remove");
+        }
+        if (!own || r.admin) && ask::is_settable(all, &reader.user_name, r, !r.admin, false).is_ok() {
+            may.push("administrator");
+        }
+    }
     // Off by anybody for themselves, on by an administrator alone (D534).
     if !own || r.admin || r.app_data_changes {
         may.push("app_data_changes");
@@ -92,7 +91,7 @@ fn row(p: &Person, own: bool, another: bool, pair: Option<&str>, resets: bool) -
     if own && !r.provisional && ask::may_switch_protection(r, pair).is_ok() {
         may.push("advanced_protection");
     }
-    if !own && has_way_in && resets {
+    if !own && ask::is_resettable(reader, r, pair).is_ok() {
         may.push("reset_password");
     }
     let mut v = json!({"account": r.luks_uuid, "revision": r.generation, "own": own, "name": r.user_name, "administrator": r.admin,
@@ -153,31 +152,48 @@ fn row(p: &Person, own: bool, another: bool, pair: Option<&str>, resets: bool) -
 /// The files, in a folder of root's that anyone may list and watch.
 pub struct Files {
     dir: PathBuf,
-    /// What could not be done with them at the last try, said once.
+    /// What went wrong with them at the last try, said once.
     fault: Option<String>,
+    /// Whether every file was written then that there was a text for.
+    is_whole: bool,
+    /// The accounts of which not all could be read then.
+    missed: BTreeSet<String>,
 }
 
 impl Files {
     pub fn new(dir: &Path) -> Files {
-        Files { dir: dir.into(), fault: None }
+        Files { dir: dir.into(), fault: None, is_whole: true, missed: BTreeSet::new() }
     }
 
-    /// Whether all was done at the last try.
+    /// Whether all was written at the last try. An account that could not be read is
+    /// no matter of the others: a damaged one would leave none of their changes known.
     pub fn is_whole(&self) -> bool {
-        self.fault.is_none()
+        self.is_whole
+    }
+
+    /// Whether the account `name` was read whole then, or was not there.
+    pub fn has_read(&self, name: &str) -> bool {
+        !self.missed.contains(name)
     }
 
     /// Each signed-in account's file, where its text changed, and no other: no
     /// file says "not known", so an old one is not left where there is no new
     /// one, whatever the reason.
     pub fn write(&mut self, all: &Res<All>) {
-        let mut faults = Vec::new();
+        let (mut faults, mut unread) = (Vec::new(), Vec::new());
+        self.missed.clear();
         let files: BTreeMap<String, (u32, String)> = match all {
             Ok(all) => {
+                self.missed.extend(all.missed.iter().cloned());
+                for p in all.people.iter().filter(|p| p.state == "active") {
+                    if let Err(e) = &p.events {
+                        self.missed.insert(p.record.user_name.clone());
+                        unread.push(e.clone());
+                    }
+                }
                 // Without what happened to their keys nobody is told the rest, as if
                 // nothing had.
-                let mut is_whole = |p: &&Person| p.events.as_ref().inspect_err(|e| faults.push(e.to_string())).is_ok();
-                let readers = all.people.iter().filter(|p| p.state == "active").filter(&mut is_whole).map(|p| &p.record);
+                let readers = all.people.iter().filter(|p| p.state == "active" && p.events.is_ok()).map(|p| &p.record);
                 readers.map(|r| (format!("{}.json", r.uid), (r.gid, format!("{}\n", list(all, r))))).collect()
             }
             Err(e) => {
@@ -196,7 +212,8 @@ impl Files {
                 faults.push(format!("{name}: {e}"));
             }
         }
-        answer::say_once(&mut self.fault, "accounts", &self.dir, faults.into_iter().next());
+        self.is_whole = faults.is_empty();
+        answer::say_once(&mut self.fault, "accounts", &self.dir, faults.into_iter().chain(unread).next());
     }
 }
 
@@ -205,7 +222,10 @@ mod tests {
     use super::*;
     use crate::events::{Event, What};
     use crate::record::{sample, Key, Locked, KIND_ADMINISTRATOR};
-    use crate::store::temp_dir;
+    use crate::ask::{Said, Target};
+    use crate::steps::tests::{ann_and_ben, no_lock, one, Bed, Imgs};
+    use crate::steps::{self, NewAccount, NoHook};
+    use crate::store::{temp_dir, Intent};
     use std::os::unix::fs::{MetadataExt, PermissionsExt};
 
     fn person(uid: u32, name: &str, admin: bool, state: &'static str) -> Person {
@@ -230,9 +250,29 @@ mod tests {
         r
     }
 
-    fn everybody() -> All {
-        All { people: vec![person(1000, "ann", true, "active"), person(1001, "ben", false, "active"), person(1002, "cat", false, "active"),
-                           person(1003, "dan", true, "active"), person(1004, "eve", true, "inactive")], complete: true, pair: None }
+    fn everybody() -> Vec<Person> {
+        vec![person(1000, "ann", true, "active"), person(1001, "ben", false, "active"), person(1002, "cat", false, "active"),
+             person(1003, "dan", true, "active"), person(1004, "eve", true, "inactive")]
+    }
+
+    /// `people` as `look` would give them.
+    fn all_of(people: Vec<Person>, complete: bool, pair: Option<&str>) -> All {
+        let who = people.iter().filter(|p| p.record.admin).map(|p| p.record.clone()).collect();
+        let missed = if complete { vec![] } else { vec!["missed".into()] };
+        All { people, missed, administrators: Administrators { who, pair: pair.map(String::from) } }
+    }
+
+    /// The row of `p` for themself or for an administrator, who is there beside them
+    /// where `another` says so, and `resets` where nothing keeps them from it.
+    fn seen(p: &Person, own: bool, another: bool, pair: Option<&str>, resets: bool) -> Value {
+        let copy = pair.filter(|_| resets).map(|p| Locked { pair: p.into(), text: vec![1] });
+        let reader = Record { copy, ..person(1999, "reader", true, "active").record };
+        let who = [another.then_some(&reader), p.record.admin.then_some(&p.record)].into_iter().flatten().cloned().collect();
+        row(p, if own { &p.record } else { &reader }, &Administrators { who, pair: pair.map(String::from) })
+    }
+
+    fn copies(people: &[Person]) -> Vec<Person> {
+        people.iter().map(|p| Person { record: p.record.clone(), state: p.state, events: p.events.clone() }).collect()
     }
 
     /// The files of `dir`: each one's name, its inode and what it says.
@@ -264,7 +304,7 @@ mod tests {
             };
             // What an administrator is told of who can give a new password follows
             // from the copy and the key that each has.
-            let has_lock = |a: &Value| if a["administrator"] == true { a["reset_waits_for"] != "another_administrator" } else {
+            let has_lock = |a: &Value| if a["administrator"] == true { a["reset_waits_for"] != "another_administrator" && a["needs_sign_in"] != true } else {
                 a["advanced_protection"] == false || a["may"].as_array().unwrap().iter().any(|w| w == "reset_password")
             };
             let events = |a: &Value| {
@@ -316,11 +356,11 @@ mod tests {
             if !reader.admin {
                 people.push(person(1009, "marked", true, "active"));
             }
-            let all = All { people, complete: want["complete"] == true && reader.admin, pair: Some(PAIR.into()) };
+            let all = all_of(people, want["complete"] == true && reader.admin, Some(PAIR));
             assert_eq!(list(&all, &reader), *want, "{}", e["name"]);
             seen += 1;
         }
-        assert_eq!(seen, 24);
+        assert_eq!(seen, 25);
     }
 
     /// The interface ties the three together: no display name, and nothing is
@@ -329,12 +369,12 @@ mod tests {
     fn of_a_record_taken_back_in_nothing_is_said_that_is_not_known() {
         let mut p = person(1000, "ann", false, "active");
         (p.record.language, p.record.layout) = (Some("de_CH.UTF-8".into()), Some("ch".into()));
-        let said = |p: &Person| ["display_name", "language", "keyboard"].map(|k| row(p, true, false, None, false).get(k).is_some());
-        assert_eq!((said(&p), &row(&p, true, false, None, false)["may"]), ([true; 3], &json!(["change", "password", "recovery_key", "remove"])));
+        let said = |p: &Person| ["display_name", "language", "keyboard"].map(|k| seen(p, true, false, None, false).get(k).is_some());
+        assert_eq!((said(&p), &seen(&p, true, false, None, false)["may"]), ([true; 3], &json!(["change", "password", "recovery_key", "remove"])));
         p.record.provisional = true;
-        assert_eq!((said(&p), &row(&p, true, false, None, false)["may"]), ([false; 3], &json!([])));
+        assert_eq!((said(&p), &seen(&p, true, false, None, false)["may"]), ([false; 3], &json!([])));
         // To an administrator it is an account like the others.
-        let theirs = row(&p, false, true, None, true);
+        let theirs = seen(&p, false, true, None, true);
         assert_eq!((&theirs["may"], &theirs["name"], theirs.get("display_name")), (&json!(["remove", "administrator", "app_data_changes"]), &json!("ann"), None));
     }
 
@@ -347,7 +387,7 @@ mod tests {
             p.record.app_data_changes = on;
             for provisional in [false, true] {
                 p.record.provisional = provisional;
-                let r = row(&p, own, true, None, false);
+                let r = seen(&p, own, true, None, false);
                 assert_eq!(r["app_data_changes"], json!(on));
                 assert_eq!(r["may"].as_array().unwrap().contains(&json!("app_data_changes")), want, "{own} {admin} {on} {provisional}");
             }
@@ -360,35 +400,130 @@ mod tests {
     #[test]
     fn who_is_left_as_the_only_administrator_may_not_be_removed() {
         let two = [person(1000, "ann", true, "active"), person(1001, "ben", true, "active"), person(1002, "cat", false, "active")];
-        let mut all = All { people: two.into(), complete: true, pair: None };
-        let may = |all: &All| {
-            let rows = list(all, &all.people[0].record)["accounts"].as_array().unwrap().clone();
+        let mut people = Vec::from(two);
+        let may = |people: &[Person]| {
+            let all = all_of(copies(people), true, None);
+            let rows = list(&all, &all.people[0].record)["accounts"].as_array().unwrap().clone();
             rows.into_iter().map(|r| r["may"].clone()).collect::<Vec<_>>()
         };
         let another = json!(["remove", "administrator", "app_data_changes"]);
         for provisional in [false, true] {
-            all.people[1].record.provisional = provisional;
-            assert_eq!(may(&all), [json!(["change", "password", "recovery_key", "remove", "administrator", "app_data_changes", "add"]), another.clone(), another.clone()]);
+            people[1].record.provisional = provisional;
+            assert_eq!(may(&people), [json!(["change", "password", "recovery_key", "remove", "administrator", "app_data_changes", "add"]), another.clone(), another.clone()]);
         }
-        all.people.remove(1);
-        assert_eq!(may(&all), [json!(["change", "password", "recovery_key", "app_data_changes", "add"]), another]);
+        people.remove(1);
+        assert_eq!(may(&people), [json!(["change", "password", "recovery_key", "app_data_changes", "add"]), another]);
+    }
+
+    /// Every word of `may`, against what the call itself is refused before a password is
+    /// looked at, and after it, when the caller's copy has gone to who can have one: with each kind of other administrator, of person and of reader, with a
+    /// pair and without, and while a change that was cut waits for its end.
+    #[test]
+    fn a_word_is_there_where_its_call_is_not_refused_and_nowhere_else() {
+        let b = Bed::new("people-may");
+        ann_and_ben(&b);
+        let images = Imgs(b.disk.clone());
+        let ctx = b.ctx(&images, &NoHook);
+        steps::create(&ctx, &NewAccount { pair: Some(&b.pair("ann", "pw")), ..one("eve", 1002) }).unwrap();
+        let read = |name: &str| b.area.read_record(name).unwrap().unwrap();
+        let (ann, ben, eve) = (read("ann"), read("ben"), read("eve"));
+        let anns = [ann.clone(), Record { copy: None, ..ann.clone() }, Record { public: None, copy: None, ..ann.clone() }, Record { known: vec![KIND_RECOVERY.into()], ..ann.clone() }];
+        let bens = [ben.clone(), Record { known: vec![], ..ben.clone() }, Record { public: None, ..ben.clone() },
+                    Record { way_in: None, keys: ben.keys[..2].into(), app_data_changes: true, ..ben.clone() }];
+        let older = Record { public: None, copy: None, ..eve.clone() };
+        let eves = [Some(eve.clone()), Some(Record { copy: None, ..eve.clone() }), Some(older.clone()), Some(Record { provisional: true, ..older }),
+                    Some(Record { admin: false, copy: None, ..eve.clone() }), None];
+        let leaves = [None, Some(Intent::Wipe { uuid: eve.luks_uuid.clone(), vk_check: eve.vk_check.clone() }),
+                      Some(Intent::Update { record: Record { admin: false, copy: None, generation: 2, ..eve.clone() }, sweep: vec![], entry: None })];
+        let pair = b.area.read_pair(&b.key).unwrap().unwrap();
+        let pair_of_ann = Some(b.pair("ann", "pw"));
+        let mut some = BTreeSet::new();
+        let number = 2 * anns.len() * bens.len() * eves.len() * leaves.len();
+        for n in 0..number {
+            // The case by its digits.
+            let mut n = n;
+            let mut one_of = |m: usize| {
+                let digit = n % m;
+                n /= m;
+                digit
+            };
+            let (has_pair, ann, ben) = (one_of(2) == 1, &anns[one_of(anns.len())], &bens[one_of(bens.len())]);
+            let (eve, leaves) = (&eves[one_of(eves.len())], &leaves[one_of(leaves.len())]);
+            // The area as it is in this case. Nobody waits for a change of nobody.
+            if eve.is_none() && leaves.is_some() {
+                continue;
+            }
+            match has_pair {
+                true => b.area.write_pair(&pair, &b.key).unwrap(),
+                false => drop(std::fs::remove_file(b.dir.join("accounts/administrators"))),
+            }
+            [Some(ann), Some(ben), eve.as_ref()].into_iter().flatten().for_each(|r| b.area.write_record(r).unwrap());
+            if eve.is_none() {
+                b.area.remove_record("eve").unwrap();
+            }
+            match leaves {
+                Some(i) => b.area.write_intent("eve", i).unwrap(),
+                None => drop(b.area.remove_intent("eve").unwrap()),
+            }
+            let all = look(&b.area, &b.key, |_| "active").unwrap();
+            let mut later = Vec::new();
+            for reader in [ann, ben] {
+                let by = (reader.uid, &reader.user_name[..]);
+                for a in list(&all, reader)["accounts"].as_array().unwrap() {
+                    let r = read(a["name"].as_str().unwrap());
+                    let (own, seen) = (r.user_name == reader.user_name, || Target { account: r.luks_uuid.clone(), revision: r.generation });
+                    let remove = |is_given| if own { ask::may_be_removed(&ctx, r.uid, &r.user_name, r.generation, is_given).is_ok() } else {
+                        ask::may_be_removed_by(&ctx, by, &seen(), true, |_| "active", is_given).is_ok()
+                    };
+                    let calls = [
+                        ("remove", remove(false)), ("administrator", ask::may_be_set_by(&ctx, by, &seen(), !r.admin, false).is_ok()),
+                        ("app_data_changes", ask::may_be_switched_by(&b.area, by, &seen(), !r.app_data_changes).is_ok()),
+                        ("reset_password", ask::may_be_reset_by(&ctx, by, &seen()).is_ok()),
+                        ("add", own && ask::may_be_added_by(&ctx, by, "new").is_ok()),
+                        ("change", own), ("password", own), ("recovery_key", own),
+                    ];
+                    for (word, is_allowed) in calls {
+                        let is_there = a["may"].as_array().unwrap().iter().any(|w| w == word);
+                        assert_eq!(is_there, is_allowed, "{word} of {} for {}: pair {has_pair}, {ann:?} {ben:?} {eve:?} {leaves:?}", r.user_name, reader.user_name);
+                        some.insert((word, own, is_there));
+                        if is_there && ["remove", "administrator"].contains(&word) {
+                            later.push((word, reader, own, Target { account: r.luks_uuid.clone(), revision: r.generation }, r.admin));
+                        }
+                    }
+                }
+            }
+            if let Some(copies) = pair_of_ann.as_ref().filter(|p| has_pair && pair::has_copy(ann, &p.public)) {
+                pair::give_to_all(&ctx, copies, &no_lock).unwrap();
+            }
+            for (word, reader, own, of, admin) in later {
+                let by = (reader.uid, &reader.user_name[..]);
+                let is_done = match (word, own) {
+                    ("remove", true) => ask::may_be_removed(&ctx, by.0, by.1, of.revision, true).map(drop),
+                    ("remove", false) => ask::may_be_removed_by(&ctx, by, &of, true, |_| "active", true).map(drop),
+                    _ => ask::may_be_set_by(&ctx, by, &of, !admin, true).map(drop),
+                };
+                assert_eq!(is_done, Ok(()), "{word}, own {own}: pair {has_pair}, {ann:?} {ben:?} {eve:?} {leaves:?}");
+            }
+        }
+        // What can be refused was, and was not.
+        assert_eq!(some.len(), 23, "{some:?}");
     }
 
     /// Who added the account is told nothing of it afterwards.
     #[test]
     fn what_an_administrator_knows_is_said_on_ones_own_row_alone() {
         let mut p = person(1000, "ann", false, "active");
-        assert_eq!(row(&p, true, false, None, false).get("known_to_administrator"), None);
+        assert_eq!(seen(&p, true, false, None, false).get("known_to_administrator"), None);
         p.record.known = vec!["password".into(), KIND_RECOVERY.into()];
-        assert_eq!(row(&p, true, false, None, false)["known_to_administrator"], json!(["password", "recovery_key"]));
-        assert_eq!(row(&p, false, true, None, true).get("known_to_administrator"), None);
+        assert_eq!(seen(&p, true, false, None, false)["known_to_administrator"], json!(["password", "recovery_key"]));
+        assert_eq!(seen(&p, false, true, None, true).get("known_to_administrator"), None);
         for provisional in [false, true] {
             p.record.provisional = provisional;
             for (known, want) in [(["password?", "recovery?"], json!(["unknown"])), (["password", "recovery?"], json!(["password", "unknown"])),
                                   (["password?", "recovery"], json!(["recovery_key", "unknown"]))] {
                 p.record.known = known.map(String::from).into();
-                assert_eq!(row(&p, true, false, None, false)["known_to_administrator"], want);
-                assert_eq!(row(&p, false, true, None, true).get("known_to_administrator"), None);
+                assert_eq!(seen(&p, true, false, None, false)["known_to_administrator"], want);
+                assert_eq!(seen(&p, false, true, None, true).get("known_to_administrator"), None);
             }
         }
     }
@@ -408,11 +543,11 @@ mod tests {
             // A lock of a pair that is no more opens nothing, and without one there is nothing to switch.
             (&[], true, Some("another"), true, true), (&[], true, None, true, false)] {
             let p = ben(known, is_open);
-            let own = row(&p, true, true, pair, false);
+            let own = seen(&p, true, true, pair, false);
             assert_eq!((&own["advanced_protection"], says(&own, "advanced_protection")), (&json!(is_protected), may), "{known:?} {is_open} {pair:?}");
             assert!(!says(&own, "reset_password"));
             for resets in [true, false] {
-                let theirs = row(&p, false, true, pair, resets);
+                let theirs = seen(&p, false, true, pair, resets);
                 assert_eq!((says(&theirs, "reset_password"), theirs.get("advanced_protection")), (resets && !is_protected, None));
             }
         }
@@ -422,7 +557,7 @@ mod tests {
             ann.record.known = known.iter().map(|k| k.to_string()).collect();
             ann.record.copy = None;
             let ann = Person { record: if has_copy { open(ann.record.clone()) } else { ann.record.clone() }, state: "active", events: Ok(Events::default()) };
-            let all = All { people: vec![ann, ben(&[], true)], complete: true, pair: Some(PAIR.into()) };
+            let all = all_of(vec![ann, ben(&[], true)], true, Some(PAIR));
             let rows = list(&all, &all.people[0].record)["accounts"].clone();
             assert_eq!(rows[0].get("advanced_protection"), None);
             (rows[0]["reset_waits_for"].clone(), says(&rows[1], "reset_password"))
@@ -439,13 +574,15 @@ mod tests {
     fn who_cannot_be_told_what_happened_to_their_keys_is_told_nothing() {
         let d = temp_dir("people-events");
         let mut files = Files::new(&d.join("list"));
-        let mut all = everybody();
+        let mut people = everybody();
         let mut used = Events::default();
         used.add(&Event::now(What::RecoveryKeyUsed, None).unwrap());
-        all.people[1].events = Ok(used);
-        all.people[2].events = Err("cat: the entries: Input/output error".into());
-        files.write(&Ok(all));
+        people[1].events = Ok(used);
+        people[2].events = Err("cat: the entries: Input/output error".into());
+        files.write(&Ok(all_of(people, true, None)));
         assert_eq!(files.fault.as_deref(), Some("cat: the entries: Input/output error"));
+        // A change of hers is not known to be done, and one of Ben's is.
+        assert_eq!((files.is_whole(), files.has_read("cat"), files.has_read("ben")), (true, false, true));
         let now = says(&d.join("list"));
         assert_eq!(now.keys().collect::<Vec<_>>(), ["1000.json", "1001.json", "1003.json"]);
         assert_eq!(now["1001.json"].1["accounts"][0]["events"][0]["what"], "recovery_key_used");
@@ -457,7 +594,7 @@ mod tests {
     fn from_the_first_step_of_a_sign_in_to_the_last_of_a_sign_out() {
         for (state, want) in [("inactive", json!(false)), ("opening", json!(true)), ("active", json!(true)), ("closing", json!(true)),
                               ("unknown", Value::Null)] {
-            assert_eq!(row(&person(1000, "ann", false, state), false, false, None, false)["signed_in"], want, "{state}");
+            assert_eq!(seen(&person(1000, "ann", false, state), false, false, None, false)["signed_in"], want, "{state}");
         }
     }
 
@@ -466,14 +603,13 @@ mod tests {
         let d = temp_dir("people");
         let dir = d.join("list");
         let mut files = Files::new(&dir);
-        let mut all = everybody();
-        let mut now = |all: &All| {
-            files.write(&Ok(All { people: all.people.iter().map(|p| Person { record: p.record.clone(), state: p.state, events: p.events.clone() }).collect(),
-                                 complete: all.complete, pair: None }));
+        let mut people = everybody();
+        let mut now = |people: &[Person], complete: bool| {
+            files.write(&Ok(all_of(copies(people), complete, None)));
             assert_eq!(files.fault, None);
             says(&dir)
         };
-        let first = now(&all);
+        let first = now(&people, true);
         // Of those signed in, each their own, and an administrator all.
         assert_eq!(first.keys().collect::<Vec<_>>(), ["1000.json", "1001.json", "1002.json", "1003.json"]);
         for (name, (_, v)) in &first {
@@ -484,42 +620,40 @@ mod tests {
         let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o7777;
         assert_eq!((mode(&dir), mode(&dir.join("1001.json"))), (0o755, 0o440));
         // The same again: nothing is touched.
-        assert_eq!(now(&all), first);
+        assert_eq!(now(&people, true), first);
 
         // Ben's display name: his file, Ann's and Dan's, and not Cat's.
-        all.people[1].record.real_name = "Benjamin".into();
-        all.people[1].record.generation += 1;
-        let second = now(&all);
+        people[1].record.real_name = "Benjamin".into();
+        people[1].record.generation += 1;
+        let second = now(&people, true);
         assert_eq!(written(&first, &second), ["1000.json", "1001.json", "1003.json"]);
         assert_eq!(second["1000.json"].1["accounts"][1]["display_name"], "Benjamin");
 
         // Dan no administrator any more: he has his own row alone, and every
         // row that did not change has the revision it had.
-        all.people[3].record.admin = false;
-        all.people[3].record.generation += 1;
-        let third = now(&all);
+        people[3].record.admin = false;
+        people[3].record.generation += 1;
+        let third = now(&people, true);
         assert_eq!(written(&second, &third), ["1000.json", "1003.json"]);
-        assert_eq!(third["1003.json"].1["accounts"], json!([row(&all.people[3], true, true, None, false)]));
+        assert_eq!(third["1003.json"].1["accounts"], json!([seen(&people[3], true, true, None, false)]));
 
         // Somebody's record cannot be read: the administrators are told that
         // the list is not whole, with every revision as it was.
-        let eve = all.people.pop().unwrap();
-        all.complete = false;
-        let fourth = now(&all);
+        let eve = people.pop().unwrap();
+        let fourth = now(&people, false);
         assert_eq!(written(&third, &fourth), ["1000.json"]);
         assert_eq!((&fourth["1000.json"].1["complete"], &fourth["1003.json"].1["complete"]), (&json!(false), &json!(true)));
         // Readable again, and Cat's not, nor is she told anything.
-        all.people.push(eve);
-        let cat = all.people.remove(2);
-        let fifth = now(&all);
+        people.push(eve);
+        let cat = people.remove(2);
+        let fifth = now(&people, false);
         assert_eq!(fifth.keys().collect::<Vec<_>>(), ["1000.json", "1001.json", "1003.json"]);
         // Ben has a file only while his folder is open, and the administrator
         // is told from the first step of a sign-out to the last.
-        all.people.insert(2, cat);
-        all.complete = true;
+        people.insert(2, cat);
         for (state, signed_in) in [("closing", json!(true)), ("inactive", json!(false)), ("opening", json!(true)), ("unknown", Value::Null)] {
-            all.people[1].state = state;
-            let without = now(&all);
+            people[1].state = state;
+            let without = now(&people, true);
             assert_eq!(without.keys().collect::<Vec<_>>(), ["1000.json", "1002.json", "1003.json"], "{state}");
             assert_eq!(without["1000.json"].1["accounts"][1]["signed_in"], signed_in, "{state}");
         }
@@ -532,18 +666,18 @@ mod tests {
         let dir = d.join("list");
         let mut files = Files::new(&dir);
         let names = || says(&dir).into_keys().collect::<Vec<_>>();
-        files.write(&Ok(everybody()));
+        files.write(&Ok(all_of(everybody(), true, None)));
         // What a killed service left half written, and a stranger's.
         std::fs::write(dir.join("1000.new"), "{").unwrap();
         std::fs::write(dir.join("7.json"), "{}").unwrap();
-        files.write(&Ok(everybody()));
+        files.write(&Ok(all_of(everybody(), true, None)));
         assert_eq!((names(), &files.fault), (vec!["1000.json".into(), "1001.json".into(), "1002.json".into(), "1003.json".into()], &None));
 
         // Ben's new one cannot be written: his goes, the others' are written.
         std::fs::create_dir(dir.join("1001.new")).unwrap();
-        let mut all = everybody();
-        all.people[1].record.generation = 2;
-        files.write(&Ok(all));
+        let mut people = everybody();
+        people[1].record.generation = 2;
+        files.write(&Ok(all_of(people, true, None)));
         let left = |n: &str| dir.join(n).exists();
         assert_eq!(["1000.json", "1001.json", "1002.json", "1003.json"].map(left), [true, false, true, true]);
         let ann: Value = serde_json::from_slice(&std::fs::read(dir.join("1000.json")).unwrap()).unwrap();
@@ -551,7 +685,7 @@ mod tests {
         assert!(files.fault.is_some());
         // Tried again at the next writing.
         std::fs::remove_dir(dir.join("1001.new")).unwrap();
-        files.write(&Ok(everybody()));
+        files.write(&Ok(all_of(everybody(), true, None)));
         assert_eq!((names().len(), &files.fault), (4, &None));
 
         // It is made, but cannot be put in place, nor what is there be taken
@@ -559,12 +693,12 @@ mod tests {
         let ben = dir.join("1001.json");
         std::fs::remove_file(&ben).unwrap();
         std::fs::create_dir(&ben).unwrap();
-        files.write(&Ok(everybody()));
+        files.write(&Ok(all_of(everybody(), true, None)));
         assert!(!dir.join("1001.new").exists());
         let fault = files.fault.clone().unwrap();
         assert!(fault.starts_with("1001.json: ") && fault.contains("the old one cannot be taken away"), "{fault}");
         std::fs::remove_dir(&ben).unwrap();
-        files.write(&Ok(everybody()));
+        files.write(&Ok(all_of(everybody(), true, None)));
         assert_eq!((names().len(), &files.fault), (4, &None));
 
         // The accounts cannot be listed at all: nobody is told anything.
@@ -582,17 +716,28 @@ mod tests {
         }
         let look = || {
             let all = look(&area, &[7; 32], |_| "active").unwrap();
-            (all.people.iter().map(|p| (p.record.user_name.clone(), p.record.generation)).collect::<Vec<_>>(), all.complete)
+            (all.people.iter().map(|p| (p.record.user_name.clone(), p.record.generation)).collect::<Vec<_>>(), all.missed)
         };
         let row = |name: &str, generation| (name.to_string(), generation);
-        assert_eq!(look(), (vec![row("ann", REVISION_MAX), row("ben", 0), row("cat", 1)], true));
+        // What the caller of a change of `name` is told, once every file is written.
+        let mut files = Files::new(&d.join("list"));
+        let mut said = |name: &str| {
+            files.write(&super::look(&area, &[7; 32], |_| "inactive"));
+            ask::once_written(ask::once_written(Said::Done(8), || files.has_read(name)), || files.is_whole())
+        };
+        assert_eq!(["ann", "ben"].map(&mut said), [Said::Done(8), Said::Done(8)]);
+        assert_eq!(look(), (vec![row("ann", REVISION_MAX), row("ben", 0), row("cat", 1)], vec![]));
         // One that no reader has exactly.
         area.write_record(&Record { generation: REVISION_MAX + 1, ..sample("ann") }).unwrap();
-        assert_eq!(look(), (vec![row("ben", 0), row("cat", 1)], false));
+        assert_eq!(look(), (vec![row("ben", 0), row("cat", 1)], vec!["ann".into()]));
         std::fs::write(d.join("area/users/ben.json"), "{").unwrap();
-        assert_eq!(look(), (vec![row("cat", 1)], false));
+        assert_eq!(look(), (vec![row("cat", 1)], vec!["ann".into(), "ben".into()]));
+        // Of what was changed itself it is not known. Another's damage costs nobody else
+        // an answer, for as long as it lasts.
+        assert_eq!(["ann", "ben", "cat", "gone"].map(&mut said), [Said::NotKnown, Said::NotKnown, Said::Done(8), Said::Done(8)]);
         std::fs::remove_dir_all(d.join("area/users")).unwrap();
         assert!(super::look(&area, &[7; 32], |_| "active").is_err());
+        assert_eq!(["ben", "cat"].map(&mut said), [Said::NotKnown, Said::NotKnown]);
         std::fs::remove_dir_all(d).unwrap();
     }
 }

@@ -120,12 +120,18 @@ type Account (
   # (SetAppDataChanges): to switch it to what it is not now. On the reader's own
   # row also: add (Add), a new account; advanced_protection (Protect, Unprotect),
   # to switch that to what it is not now. On another's also: reset_password
-  # (ResetPassword). A word is there only once its call is built.
+  # (ResetPassword). A word is there only once its call is built, and only while the
+  # call would not be refused for what the accounts are now.
   may: []string,
 
   # Stage 6. true: this person has to sign in once before they can become an
-  # administrator, so `may` has no administrator. Absent: no. Never on the
-  # reader's own row.
+  # administrator, so `may` has no administrator. Where they are one: before they
+  # can take the reader's place, whose own `may` has neither remove nor
+  # administrator as long as nobody else can. Absent: no. Never on the reader's own
+  # row.
+  # Where the row of another administrator has neither remove nor administrator, only
+  # that person can give others a new password: they have to use their password in
+  # Settings, or sign in, once before.
   needs_sign_in: ?bool,
 
   # ---- Of the reader's own account only ----
@@ -182,8 +188,8 @@ type Account (
 # new_recovery_key; protection_on; protection_off. For a word that you do not
 # know, say that something about their password or recovery key changed.
 # time: seconds since 1970, by the computer's clock.
-# new: true until they have signed in five times since with a password that no
-# administrator knows. Show it without being asked as long as it is.
+# new: true through the fifth sign-in since with a password that no administrator
+# knows, and false from the sixth on. Show it without being asked as long as it is.
 # by: who did it, as they were called then. Absent: the person, or whoever had
 # their password or key.
 type Event (
@@ -239,6 +245,7 @@ method SetPassword(revision: int, password: string, new_password: string) -> (re
 
 # Stage 2. Removes the account and everything in it. The reply comes when all
 # is checked and before the session ends, so it says that the removal has begun.
+# Refused `needs_sign_in` as SetAdministrator is.
 method RemoveOwn(revision: int, password: string) -> ()
 
 # Stage 4. The key to show, once. Nothing has changed until Confirm on the same
@@ -255,7 +262,8 @@ method NewRecoveryKey(revision: int, password: string) -> (recovery_key: string)
 method Protect(revision: int, password: string) -> (recovery_key: string)
 
 # Stage 6. Advanced protection off. Where it is off already, `password` is looked
-# at all the same, and the revision stays.
+# at all the same, and the revision stays. Refused `not_allowed` for an
+# administrator, before the password is looked at.
 method Unprotect(revision: int, password: string) -> (revision: int)
 
 # Stage 4. Second on the connection of an Add, a NewRecoveryKey or a Protect:
@@ -264,7 +272,8 @@ method Unprotect(revision: int, password: string) -> (revision: int)
 # `not_allowed` for who is no administrator any more (Add). After any Refused,
 # `busy` too, nothing waits any more and the key opens nothing: begin again. The
 # service closes the connection where the whole Confirm is not there within 30
-# minutes, and nothing has changed. It may leave out `parameters`.
+# minutes, and nothing has changed. It may leave out `parameters`, and has at most
+# 256 bytes, the zero at its end not counted.
 # One key at a time for each person: a second call for one is `busy`.
 method Confirm() -> (account: string, revision: int)
 
@@ -299,12 +308,15 @@ method Add(password: string, name: string, display_name: string, first_password:
 # Stage 3. Another person's account and everything in it; the caller's own is
 # Refused `value`, `account`. signed_in: whether the page said that they are
 # signed in, and that their session ends with this.
+# Refused `another_administrator` as SetAdministrator is.
 method Remove(password: string, account: string, revision: int, signed_in: bool) -> ()
 
 # Stage 3. Of any account, the caller's own too.
 # Refused `needs_sign_in`, with `account`, where that person has to sign in once
 # before: the one who is to become an administrator, or the one who would be the
-# last.
+# last. Refused `another_administrator` where the right of the only person is taken
+# who can give others a new password: they have to use their password in Settings,
+# or sign in, once before.
 method SetAdministrator(password: string, account: string, revision: int, administrator: bool) -> (revision: int)
 
 # Stage 6. A new password for another person, who forgot theirs; the caller's own
@@ -313,8 +325,9 @@ method SetAdministrator(password: string, account: string, revision: int, admini
 # SetPassword. The administrator knows it, and known_to_administrator says so until
 # the person has set their own. They find it in their `events`, with who did it.
 # It is not said when it is the one that they had.
-# Refused `protected` where nobody can (advanced protection, or an administrator's
-# account); own_keys and another_administrator are as in reset_waits_for.
+# Refused `own_keys` or `another_administrator`, as in reset_waits_for, whoever it is
+# about; and only then `protected` where nobody can (advanced protection, or an
+# administrator's account).
 method ResetPassword(password: string, account: string, revision: int, new_password: string) -> (revision: int)
 
 
@@ -332,7 +345,9 @@ method ResetPassword(password: string, account: string, revision: int, new_passw
 #   needs_sign_in: the person of `account` has to sign in once before
 #   protected: nobody can give this person a new password (ResetPassword), or
 #     nobody could already (Protect)
-#   own_keys, another_administrator: as in reset_waits_for (ResetPassword)
+#   own_keys: as in reset_waits_for (ResetPassword)
+#   another_administrator: as in reset_waits_for (ResetPassword), or as at
+#     SetAdministrator
 #   own_password: the caller first needs a password that no administrator knows
 #     (Protect)
 #   signed_in: they are signed in, and the call said they were not
