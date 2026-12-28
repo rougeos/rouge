@@ -50,7 +50,8 @@ impl People {
                 let _ = std::fs::remove_file(left.path());
             }
         }
-        let read = |bytes: Vec<u8>| serde_json::from_slice(&bytes).map_err(io::Error::other);
+        // Not the parser's words: they can quote the file, and it holds addresses.
+        let read = |bytes: Vec<u8>| serde_json::from_slice(&bytes).map_err(|_| io::Error::other("not as it was written"));
         let kept = state::load(&place, FILE, MAX).and_then(|b| b.map_or(Ok(BTreeMap::new()), read)).unwrap_or_else(|e| {
             rouge_peer::log!("rouge-bluetooth: who paired what cannot be read, so nobody: {e}");
             BTreeMap::new()
@@ -76,6 +77,13 @@ impl People {
             Some(by) => kept.insert(pairing.to_owned(), by),
             None => kept.remove(pairing),
         };
+        self.keep(kept);
+    }
+
+    /// Keeps the pairings for which `stays` says so.
+    pub fn retain(&mut self, stays: impl Fn(&str) -> bool) {
+        let mut kept = self.kept.clone();
+        kept.retain(|pairing, _| stays(pairing));
         self.keep(kept);
     }
 

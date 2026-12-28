@@ -46,6 +46,9 @@ const SETTLE: Duration = Duration::from_millis(if cfg!(test) { 600 } else { 5000
 /// An adapter that comes on again this soon after it was switched off again
 /// is left on: nobody is fought with.
 const AGAIN: Duration = Duration::from_secs(10);
+/// Until the account of the person at the screen is asked for again, where it
+/// could not be told: the question holds up everything else.
+const ACCOUNT_RETRY: Duration = Duration::from_millis(if cfg!(test) { 300 } else { 10_000 });
 const ERROR_REJECTED: &str = "org.bluez.Error.Rejected";
 const ERROR_CANCELED: &str = "org.bluez.Error.Canceled";
 /// The one bit that the service keeps: the person switched Bluetooth off.
@@ -130,6 +133,11 @@ pub struct Core {
     people: People,
     /// The account of the person at the screen.
     person: Option<Account>,
+    /// Whose account could not be told, and when it is asked for again.
+    person_not_told: Option<(u32, Instant)>,
+    /// Each pairing that BlueZ was asked for, until its end is here: its turn,
+    /// what it is kept under, and who began it.
+    begun: Vec<(u64, String, Option<Account>)>,
     /// The devices that were paired at the last look.
     paired_paths: BTreeSet<String>,
     /// Switched off by the person, and kept.
@@ -171,6 +179,8 @@ pub async fn run(bus: Bus, hub: Arc<Hub>, folder: &Path, state_dir: PathBuf, fol
         unpairable: None,
         people,
         person: None,
+        person_not_told: None,
+        begun: Vec::new(),
         paired_paths: BTreeSet::new(),
         is_off_kept,
         is_to_be_set: true,
@@ -322,31 +332,30 @@ impl Core {
         Some(format!("{}/{}", adapter.address, device.rsplit('/').next()?))
     }
 
-    /// Who paired each device, told from the person at the screen. A device
-    /// that is not paired is nobody's, and another thing than it was.
+    /// Who paired each device, told from the person at the screen. A device of
+    /// the adapter that is neither paired nor being paired is nobody's, listed
+    /// or not; one that is not paired is another thing than it was.
     fn who_paired(&mut self) {
         match self.screen.as_ref().filter(|s| screen::is_person(s)).map(|s| s.uid) {
             None => self.person = None,
             Some(uid) if self.person.as_ref().is_some_and(|a| a.number() == uid) => {}
-            // Not told while their folder cannot be: asked at the next look.
+            Some(uid) if self.person_not_told.is_some_and(|(of, until)| of == uid && Instant::now() < until) => self.person = None,
+            // Not told while their folder cannot be: asked again later.
             Some(uid) => {
                 self.person = self.people.account(uid).ok();
+                self.person_not_told = self.person.is_none().then(|| (uid, Instant::now() + ACCOUNT_RETRY));
                 if let Some(account) = &self.person {
                     self.people.came(account);
                 }
             }
         }
         let Some(picture) = &self.picture else { return };
-        let pairing = self.add.as_ref().and_then(|a| a.pairing.as_ref()).map(|p| p.path.clone());
         let devices: Vec<(String, bool, Option<String>)> =
             picture.devices.iter().map(|d| (d.path.clone(), d.is_paired, self.pairing_of(&d.path))).collect();
         let mut by = Vec::new();
         for (path, is_paired, key) in devices {
             let Some(key) = key else { continue };
             if !is_paired {
-                if pairing.as_ref() != Some(&path) {
-                    self.people.set(&key, None);
-                }
                 if self.paired_paths.remove(&path) {
                     self.names.forget(&path);
                 }
@@ -358,6 +367,12 @@ impl Core {
                 Some(_) => PairedBy::Another,
             }));
             self.paired_paths.insert(path);
+        }
+        if let Some(adapter) = &picture.adapter {
+            let prefix = format!("{}/", adapter.address);
+            let paired: BTreeSet<String> = picture.devices.iter().filter(|d| d.is_paired).filter_map(|d| self.pairing_of(&d.path)).collect();
+            let begun = &self.begun;
+            self.people.retain(|key| !key.starts_with(&prefix) || paired.contains(key) || begun.iter().any(|(_, k, _)| k == key));
         }
         if let Some(picture) = &mut self.picture {
             for device in &mut picture.devices {
@@ -731,19 +746,24 @@ impl Core {
             return Err(Fault::Refused(Refused::NotAllowed));
         }
         let path = row.path;
-        let who_is_a_person = add.who.sees() == For::Person;
+        // Whose it will be. From the setup, or by root: nobody's. A person
+        // whose account is not known could never forget it: not begun.
+        let uid = match add.who {
+            Who::Program(uid) if add.who.sees() == For::Person => Some(uid),
+            _ => None,
+        };
+        let by = match uid {
+            Some(uid) => Some(self.person.clone().filter(|a| a.number() == uid).ok_or(Fault::Unavailable(Unavailable::Failed))?),
+            None => None,
+        };
         self.counted += 1;
         let turn = self.counted;
         let adapter = self.ready()?.to_owned();
-        // Whose it will be, written before BlueZ is asked: there is no moment
-        // at which it is paired and not noted. From the setup, or by root:
-        // nobody's.
-        let by = match self.add.as_ref().map(|a| a.who) {
-            Some(Who::Program(uid)) if who_is_a_person => self.people.account(uid).ok(),
-            _ => None,
-        };
+        // Written before BlueZ is asked: there is no moment at which it is
+        // paired and not noted.
         if let Some(key) = self.pairing_of(&path) {
-            self.people.set(&key, by);
+            self.people.set(&key, by.clone());
+            self.begun.push((turn, key, by));
         }
         if let Some(add) = &mut self.add {
             // From here on the row stays, whatever BlueZ's list loses, until
@@ -911,11 +931,14 @@ impl Core {
                 if !is_its && end.is_ok() && let Err(e) = self.bus.set_trusted(&path).await {
                     log!("rouge-bluetooth: a paired device is not trusted: {}", e.name());
                 }
-                // A pairing that failed leaves no note, unless the device
-                // is being paired again.
-                let is_again = !is_its && self.add.as_ref().and_then(|a| a.pairing.as_ref()).is_some_and(|p| p.path == path);
-                if end.is_err() && !is_again && let Some(key) = self.pairing_of(&path) {
-                    self.people.set(&key, None);
+                // The one that succeeded says whose it is, whatever was
+                // noted since. After any other end the next look drops the
+                // note, unless the device is paired or being paired.
+                if let Some(at) = self.begun.iter().position(|(t, ..)| *t == turn) {
+                    let (_, key, by) = self.begun.remove(at);
+                    if end.is_ok() {
+                        self.people.set(&key, by);
+                    }
                 }
                 self.paired_end(turn, end).await
             }

@@ -477,8 +477,8 @@ def pairs_anew(who, check):
     return device
 
 
-def known(path):
-    return path in pair.busctl("tree", "org.bluez", "--list").stdout.split()
+def is_paired(path):
+    return pair.busctl("get-property", "org.bluez", path, "org.bluez.Device1", "Paired").stdout.strip() == "b true"
 
 
 def bs13(check):
@@ -491,12 +491,12 @@ def bs13(check):
     theirs = whose("bob", "another")
     check("BS13", "another person reads another, and may not", "may" in theirs and "forget" not in theirs["may"], theirs)
     got = ask("bob", call=["Forget", {"device": theirs.get("device", "")}])
-    check("BS13", "and is refused, with nothing forgotten", error(got) == ("Refused", "not_administrator") and known(path), got)
+    check("BS13", "and is refused, with nothing forgotten", error(got) == ("Refused", "not_administrator") and is_paired(path), got)
     sh("rouge-accounts", "admin", "bob", "on", timeout=60)
     admin = whose("bob", "another")
     check("BS13", "an administrator may, from the next look on", "forget" in admin.get("may", []), admin)
     got = ask("bob", call=["Forget", {"device": admin.get("device", "")}])
-    check("BS13", "and does", "error" not in got and not known(path), got)
+    check("BS13", "and does", "error" not in got and not is_paired(path), got)
     sh("rouge-accounts", "admin", "bob", "off", timeout=60)
     device.stop()
 
@@ -509,7 +509,7 @@ def bs13(check):
     now = whose("ann", "another")
     check("BS13", "paired anew it has another name", now.get("device") not in (None, mine.get("device")), [mine, now])
     got = ask("ann", call=["Forget", {"device": mine.get("device", "")}])
-    check("BS13", "and the old one does nothing", error(got) == ("Refused", "changed") and known(path), got)
+    check("BS13", "and the old one does nothing", error(got) == ("Refused", "changed") and is_paired(path), got)
 
     # Carol's account is removed.
     sh("systemctl", "stop", "bs-carol")
