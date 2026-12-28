@@ -820,7 +820,7 @@ def after(user, want_secret, want_next):
         "SV15": ["made", "time", "order", "nothing", "total", "filler", "reclaim"],
         "SV13": ["limits", "own-limit", "service-at-limit", "account-made", "account-renamed", "account-password",
                  "room-again", "service-after", "account-wiped", "inside", "inside-removed", "full-again"] + [f"full-{n}" for n in LIMITS],
-        "SV14": ["stopped", "old-layout", "holds-state", "closed", "killed-copying", "nothing-lost-1", "stop-1",
+        "SV14": ["bluetooth-stopped", "stopped", "old-layout", "holds-state", "closed", "killed-copying", "nothing-lost-1", "stop-1",
                  "killed-exchanged", "nothing-lost-2", "stop-2", "started", "nothing-lost", "limits", "service"],
         "SV11": ["control", "stopped", "stops"] + [f"{k}-{c}" for k in "abc" for c in ("socket", "job", "refused", "nothing")]
                 + ["a-unmounted", "b-failed", "c-masked"],
@@ -1041,6 +1041,10 @@ def sv14(V):
     folders, no quotas) gets them at its next start with nothing lost, though
     that start is killed once with a copy made and once just after the
     exchange."""
+    # rouge-bluetooth before BlueZ: it asks for BlueZ again as soon as that is
+    # gone, and BlueZ, started again, holds the area (seen).
+    rc, _, err = sh("systemctl stop rouge-bluetooth.socket rouge-bluetooth.service", 60)
+    V.note("SV14", "bluetooth-stopped", rc == 0, f"rc={rc} {err[-200:]}")
     rc, _, err = sh(f"systemctl stop rouge-example.socket {UNIT} rouge-accounts.service bluetooth.service "
                     "NetworkManager.service rouge-crash-logs.service upower.service", 120)
     V.note("SV14", "stopped", rc == 0, f"rc={rc} {err[-200:]}")
@@ -1113,6 +1117,7 @@ def sv11(V, control):
     # as systemd does it: a unit still running while the area is unmounted by
     # hand would make its state folder on the in-memory /var as it ends.
     _, goes, _ = sh("systemctl show -p RequiredBy -p ConsistsOf --value rouge-machine-area.service")
+    sh("systemctl stop rouge-bluetooth.socket rouge-bluetooth.service", 60)
     rc, _, err = sh(f"systemctl stop rouge-example.socket {UNIT} {' '.join(sorted(set(goes.split())))} "
                     "rouge-accounts.service NetworkManager.service 'user@*.service'", 120)
     um = []
