@@ -1040,7 +1040,7 @@ def boot_good(efivars=None, esp=None, sync=None):
     m = COUNTED.fullmatch(parts[-1]) if parts and ".." not in parts else None
     if not m:
         raise Stop(1, f"rouge-update: the counted boot entry's name is not understood: {path[:TEXT_MAX]}")
-    folder = os.path.join(esp or esp_path(), *parts[:-1])
+    folder = os.path.join(esp or boot_path(), *parts[:-1])
     good = os.path.join(folder, m["stem"] + m["suffix"])
     bad = os.path.join(folder, f"{m['stem']}+0-{m['done'] or 0}{m['suffix']}")
     # Opened before the rename: syncfs tells an error from then on.
@@ -5935,10 +5935,15 @@ def self_test_points(check):
             with open(os.path.join(vars_, f"LoaderBootCountPath-{LOADER_GUID}"), "wb") as f:
                 f.write(b"\x07\0\0\0" + (f"\\loader\\entries\\{counted_as}\0").encode("utf-16-le"))
             seen = []
+            # The entries are beside our boot images, which a shared EFI partition has not.
+            was = {n: globals()[n] for n in ("boot_path", "esp_path")}
+            globals().update(boot_path=lambda: d, esp_path=lambda: os.path.join(d, "shared"))
             try:
-                boot_good(vars_, d, lambda fd: seen.append(sorted(os.listdir(entries))))
+                boot_good(vars_, sync=lambda fd: seen.append(sorted(os.listdir(entries))))
             except Stop as e:
                 return sorted(os.listdir(entries)), e.code
+            finally:
+                globals().update(was)
             return sorted(os.listdir(entries)), seen
 
         for what, counted_as, there, want in (

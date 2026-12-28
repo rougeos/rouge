@@ -3675,9 +3675,9 @@ def t_install_windows():
         v.run(INSECURE)
         ok, names = uncounted(v)
         kept, extra, files = theirs(v)
-        note("starts", ver == state.get("digest") and bool(ver) and fol == follow and good and kept and extra == [FOLDER, THERE]
+        note("starts", ver == state.get("digest") and bool(ver) and fol == follow and good and ok and kept and extra == [FOLDER, THERE]
              and f"FETCH=success {STICK}" in asks,
-             f"composefs digest {ver} (the installer's {state.get('digest')}); follows {fol}\n{told}\nno fallback file came: {files}\n"
+             f"composefs digest {ver} (the installer's {state.get('digest')}); follows {fol}; entries {names}\n{told}\nno fallback file came: {files}\n"
              f"{asks.strip()[-600:]}")
         t0 = time.time()
         v.poweroff()
@@ -3743,9 +3743,12 @@ def t_install_windows():
         ok, names = uncounted(v)
         x, img = image_digest(v), install_marker(v)
         good, told = mounts(v)
+        # Its entry lay counted on the boot partition, and our command took the counter off there.
+        marked = v.run("journalctl -b -u systemd-bless-boot.service -o cat --no-pager")[1].strip()
+        ok &= "rouge-update: this start is marked good" in marked
         # Where the kernel's command line names this version.
         word = v.run("tr ' ' '\\n' </proc/cmdline | grep '^composefs.digest='")[1].strip().splitlines()[-1]
-        note("update", staged and came and ok and img == "two" and x != a and good, f"image {img}, {x}; entries {names}\n{told}")
+        note("update", staged and came and ok and img == "two" and x != a and good, f"image {img}, {x}; entries {names}\n{marked[-300:]}\n{told}")
         v.poweroff()
         mm.stop()
 
