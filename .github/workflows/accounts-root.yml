@@ -3,12 +3,14 @@
 # out ("ignored"), so that the image's build
 # (os/elements/rouge/accounts.bst) runs none of them. Here they run on a
 # hosted runner, one at a time, in a private mount namespace. The space
-# manager's longest, and one that needs a newer runner (ALONE below), have a
-# job each, side by side with a job for all the others.
+# manager's longest (ALONE below) have a job each, side by side with a job
+# for all the others.
 #
 # The kernel, btrfs-progs, libcryptsetup and OpenSSL are the runner's, not the
 # image's: the booted machines of accounts.yml test the service on ours. A
-# runner without dm-crypt or btrfs fails the job; nothing is skipped.
+# runner without dm-crypt or btrfs fails the job; nothing is skipped. The
+# runner is Ubuntu 26.04 for its OpenSSL (3.5): the service seals with HPKE
+# (os/accounts/src/seal.rs), which OpenSSL has from 3.2 on, and 24.04 has 3.0.
 #
 # Started by a push that changes the service. The job is root on a machine
 # that is thrown away: read-only permission, no secret, no cache.
@@ -36,10 +38,7 @@ defaults:
 # ignored test, a new one too, is in the part `others`; a name here that is no
 # test fails every part.
 env:
-  ALONE: >-
-    two_folders_share_and_hand_back
-    a_full_partition_cannot_reach_an_open_folder
-    the_services_sign_in_that_fails_gives_its_room_back
+  ALONE: two_folders_share_and_hand_back a_full_partition_cannot_reach_an_open_folder
   # These expect btrfs to be shut down under another holder
   # (BTRFS_IOC_SHUTDOWN). A runner kernel without it (7.0 has it only as an
   # experimental feature) cannot run them: they are left out, with a warning.
@@ -61,11 +60,7 @@ jobs:
   space:
     needs: parts
     name: as root, ${{ matrix.part }} (x86_64)
-    # One test signs in as the service does, which seals with HPKE
-    # (os/accounts/src/seal.rs): OpenSSL has it from 3.2 on, 24.04 has 3.0. The
-    # others stay on 24.04: two of them, about a resize that is told to stop,
-    # fail on 26.04 (run 52394335637).
-    runs-on: ${{ matrix.part == 'the_services_sign_in_that_fails_gives_its_room_back' && 'ubuntu-26.04' || 'ubuntu-24.04' }}
+    runs-on: ubuntu-26.04
     # More than twice the longest part, 14 min with its setup.
     timeout-minutes: 36
     strategy:
@@ -88,9 +83,10 @@ jobs:
         grep -qw btrfs /proc/filesystems || missing+=(btrfs)
         sudo dmsetup targets | grep -q '^crypt ' || missing+=(dm-crypt)
         [ -e /dev/loop-control ] || missing+=(loop)
+        python3 -c 'import ctypes; ctypes.CDLL("libcrypto.so.3").OSSL_HPKE_CTX_new' || missing+=("HPKE in OpenSSL")
         uname -r; btrfs --version | head -1; dpkg-query -W libcryptsetup12; openssl version; rustc --version; nproc; df -h /var/tmp
         if [ ${#missing[@]} -gt 0 ]; then
-          echo "::error::the runner's kernel $(uname -r) lacks: ${missing[*]}"; exit 1
+          echo "::error::the runner (kernel $(uname -r)) lacks: ${missing[*]}"; exit 1
         fi
     - name: Build the test program
       id: build

@@ -4892,14 +4892,22 @@ mod root {
     /// runs first, then the real resizer. SIGTERM ends the script with the
     /// status of a cancel; `real BYTES` is the real resizer as a step of it,
     /// `hang SECONDS` a wait that SIGTERM ends.
+    ///
+    /// It starts with the stops blocked (`resizer_start`). python3 unblocks
+    /// them: not every `env --default-signal` does (uutils' only resets the
+    /// handler).
     fn stand_in(base: &std::path::Path, name: &str, what: &str) {
         use std::os::unix::fs::PermissionsExt;
+        // python3 does not start with a folder as its standard input, which
+        // waits on 3 meanwhile; the last two signals it ignores by itself.
+        const UNBLOCK: &str = "import os, signal, sys; os.dup2(3, 0); os.close(3); signal.pthread_sigmask(signal.SIG_SETMASK, []); \
+                               [signal.signal(s, signal.SIG_DFL) for s in (signal.SIGPIPE, signal.SIGXFSZ)]; os.execv(sys.argv[1], sys.argv[1:])";
         let w = base.join(name);
         let real = format!("ROUGE_TEST_RESIZE=$n {{exec}} env --block-signal=TERM,INT,HUP {t} space::root::the_resizer \
                             --exact --ignored --nocapture >/dev/null", t = std::env::current_exe().unwrap().display());
         std::fs::write(&w, format!(
             "#!/bin/sh\n\
-             [ -n \"$UNBLOCKED\" ] || exec env --default-signal=TERM,INT,HUP UNBLOCKED=1 /bin/sh \"$0\" \"$@\"\n\
+             [ -n \"$UNBLOCKED\" ] || UNBLOCKED=1 exec python3 -Ic '{UNBLOCK}' /bin/sh \"$0\" \"$@\" 3<&0 </dev/null\n\
              trap 'exit {c}' TERM\n\
              at=/proc/$$/fd/0\n\
              real() {{ n=$1; {step}; }}\n\
@@ -5867,7 +5875,10 @@ mod root {
         let lo = out(&format!("truncate -s 16M {s} && losetup -f --show {s}", s = stuck.display()));
         assert!(sh(&format!("dmsetup create acc-stuck --table '0 32768 linear {} 0'", lo.trim())));
         suspend("acc-stuck", true);
-        let flag = slow_resize(&base, "trap '' TERM; exec dd if=/dev/mapper/acc-stuck of=/dev/null bs=4096 count=1 iflag=direct 2>/dev/null");
+        // Not dd: uutils' cannot read a block device with O_DIRECT. The folder
+        // stays open in it, on 3.
+        let flag = slow_resize(&base, r#"trap '' TERM; exec python3 -Ic 'import mmap, os
+os.preadv(os.open("/dev/mapper/acc-stuck", os.O_RDONLY | os.O_DIRECT), [mmap.mmap(-1, 4096)], 0)' 3<&0 </dev/null 2>/dev/null"#);
         std::fs::write(&flag, b"").unwrap();
         set_kill_wait(Duration::from_secs(1));
         folder::set_flush_ceiling(Duration::from_secs(2));
