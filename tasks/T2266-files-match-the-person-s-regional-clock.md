@@ -5,7 +5,7 @@ status: done
 owner: apps-files-dates
 area: apps
 created: 2026-12-28
-updated: 2026-12-28T01:30Z
+updated: 2026-12-28T01:33Z
 parent: T117
 ---
 
@@ -45,6 +45,7 @@ Compare current dates and an earlier year using the public formatters. Preserve 
   - The previous year kept the month, day and year. At local midnight a December file changed from time to year and a January file from year to time on recomputation. Automatic refresh and visual fit still need a design round.
 - 2026-12-28T01:30Z checked: Show where the existing column and Kit agree or differ for at least two combinations of language and region. Include a change of year and the clock.
 - 2026-12-28T01:30Z done
+- 2026-12-28T01:33Z Kit took the Tasks clock follow-up. The planned change uses formatTime with the existing UTC shift. The candidate still used the earlier clock at 66271a527.
 
 ## Result
 
