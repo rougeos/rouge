@@ -129,12 +129,13 @@ def item(id, label, children=None, **more):
 
 
 class Program(Lines):
-    """rouge-menus. `binding` is the last one of each window, and `table` what the shell would keep."""
+    """rouge-menus. `binding` is the last one of each window, `table` what the shell would keep, and `unknown` who was said to
+    have gone and was not in it."""
 
     def __init__(self, on=None):
         with open(log, "a") as err:
             super().__init__([os.path.join(target, "kit-system-fake-menus")], (on or bus).env, err)
-        self.first, self.binding, self.table = self.next(), {}, {}
+        self.first, self.binding, self.table, self.unknown = self.next(), {}, {}, []
 
     def line(self, timeout):
         line = self.next(timeout)
@@ -144,7 +145,8 @@ class Program(Lines):
         if "press" not in line and "binding" in line:
             self.binding[line["window"]] = line["binding"]
         if of := line.get("registered"):
-            self.table.pop(of["name"], None)
+            if self.table.pop(of["name"], None) is None and not of["menus"]:
+                self.unknown.append(of["name"])
             if of["menus"]:
                 self.table[of["name"]] = {m["window"]: m["path"] for m in of["menus"]}
         return line
@@ -559,10 +561,13 @@ def one_at_a_time(desk, a, b, boxed):
     # Connections that register and go at once.
     c = App([item(1, "First")])
     c.tell({"register": [1, "/menu/1"]})
+    desk.unknown.clear()
     c.tell({"comeAndGo": 50})
     is_so = desk.keeps(before | {c.name: {1: "/menu/1"}}, 10)
     desk.rest(1.3)
-    report(is_so and desk.table == before | {c.name: {1: "/menu/1"}}, "gone-before-its-answer", [n for n in desk.table if n not in before])
+    # (The shell hears of one only if it was told that it has a menu.)
+    report(is_so and desk.table == before | {c.name: {1: "/menu/1"}} and not desk.unknown, "gone-before-its-answer",
+           f"{[n for n in desk.table if n not in before]}, said to be gone and never told of: {len(desk.unknown)}")
     # One of its two connections goes: which menu is its window's is known again.
     got = desk.front(91, is_process(c))
     c.tell({"register": [1, "/menu/2"], "connections": 1})
