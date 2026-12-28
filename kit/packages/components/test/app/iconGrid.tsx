@@ -31,11 +31,11 @@ type Count = "few" | "base" | "many";
 const KEYMAP = defineShortcuts([ShowQuickLook], { "file.quickLook": STANDARD_SHORTCUTS["file.quickLook"] });
 const SPECIAL: Record<number, Omit<Item, "id" | "icon"> & { readonly icon?: IconData }> = {
   3: { name: "Quarterly Figures and Forecast for the Northern Region, Final Version 3.xlsx" },
-  4: { name: "Quarterly Figures and Forecast for the Northern Region, Final Version 4.xlsx" },
   7: { name: "Locked", isLocked: true },
   8: { name: "Harbor.png", icon: fileImage, picture: "drawn" },
   9: { name: "Lost.png", icon: fileImage, picture: "missing" },
   11: { name: "Read me.txt", isFile: true },
+  13: { name: "Quarterly Figures and Forecast for the Northern Region, Final Version 4.xlsx" },
   21: { name: "Meadow" },
 };
 
