@@ -794,7 +794,7 @@ def strip():
                   {"window": window, "dock": [x, x + width], "name_and_heard_by_the_window": got})
         looks("", FILES)
 
-        d.press("launcher", RIGHT, at=(d.place("launcher")[0], edge))
+        d.press("launcher", RIGHT)
         wait_for(lambda: d.node("dock-launcher-place-menu-hide"), 5, 0.02)
         d.press("launcher-place-menu-hide")
         d.over(600, 200)
