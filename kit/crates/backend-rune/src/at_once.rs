@@ -5,8 +5,11 @@
 //! motion gives it (`Tx::animated`). So in such a frame an element that a change is to land on is told so
 //! itself. That holds for what is in it too, but for one that moves, which is told that.
 //!
-//! What was told is built again by the next view. So only those are told that differ from what they are
+//! What was told is built again by the next commit. So only those are told that differ from what they are
 //! in: of a table whose rows all land, its rows, and not each cell.
+//!
+//! The renderer runs the view as often as a commit needs: again when a list turns out to show more rows,
+//! or a place that was read has moved, and before it, to measure. It draws what the last run built.
 //!
 //! In a frame where nothing asks for motion the renderer lands everything, and nothing is told here.
 
@@ -20,31 +23,42 @@ use rune::{Anim, El, Transition};
 
 use crate::host::Host;
 
-/// Of the elements that the view draws which runs now. Empty in most.
+/// What the commit draws that the view runs for.
 #[derive(Default)]
 pub(crate) struct State {
-    /// How each changed.
+    /// How each node changed.
     changes: RefCell<HashMap<NodeId, Change>>,
-    /// Those that are told.
-    told: RefCell<HashSet<NodeId>>,
-    /// They, and what they are in: built again by the next view, which tells them nothing.
-    path: RefCell<HashSet<NodeId>>,
+    /// Something moves in it, and something lands: elements are told. Not so in most.
     is_mixed: Cell<bool>,
+    /// The nodes whose elements are.
+    told: RefCell<HashSet<NodeId>>,
+    /// They, and what they are in: built again by the next commit, which tells them nothing.
+    path: RefCell<HashSet<NodeId>>,
 }
 
-/// The view of `h` begins. `is_moving`: a batch asked for motion since the last one.
-pub(crate) fn before_view(h: &Host, is_moving: bool) {
-    let changes = h.tree_mut().take_changes(|tree, id| tree.root_of(id).is_none_or(|root| h.draws(root)));
+/// The view of `h` begins. `is_moving`: a batch asked for motion in what this commit draws. `is_again`:
+/// the view ran for the same commit before. What it drew then is gone, and what was told holds for this
+/// one.
+pub(crate) fn before_view(h: &Host, is_moving: bool, is_again: bool) {
+    let state = &h.at_once;
+    let new = h.tree_mut().take_changes(|tree, id| tree.root_of(id).is_none_or(|root| h.draws(root)));
+    let mut changes = state.changes.borrow_mut();
+    if !is_again {
+        changes.clear();
+    }
+    changes.extend(new);
     let is_mixed = is_moving && changes.values().any(|c| c.lands || c.comes_at_once || c.loses_at_once);
-    if !is_mixed && !h.at_once.is_mixed.get() {
+    if !state.is_mixed.replace(is_mixed) && !is_mixed {
         return;
     }
-    h.at_once.is_mixed.set(is_mixed);
-    let changes = if is_mixed { changes } else { HashMap::new() };
-    let told = told(&h.tree(), &changes);
-    *h.at_once.path.borrow_mut() = path(&h.tree(), &told);
-    *h.at_once.told.borrow_mut() = told;
-    *h.at_once.changes.borrow_mut() = changes;
+    let told = if is_mixed { told(&h.tree(), &changes) } else { HashSet::new() };
+    *state.path.borrow_mut() = path(&h.tree(), &told);
+    *state.told.borrow_mut() = told;
+}
+
+/// How node `id` changed, in a frame where that is not the same for all.
+fn change(h: &Host, id: NodeId) -> Option<Change> {
+    h.at_once.is_mixed.get().then(|| h.at_once.changes.borrow().get(&id).copied()).flatten()
 }
 
 /// Of what changed in a frame, the elements that are told: where what lands begins, and what moves inside
@@ -95,17 +109,17 @@ pub(crate) fn version(h: &Host, id: NodeId) -> u64 {
 /// The curve that what is beside a node follows (`kit_core::motion::flow`), from the one it asks for: none
 /// from one that lands.
 pub(crate) fn curve(h: &Host, id: NodeId, n: &Node, own: impl Fn(&Node) -> Option<Curve>) -> Option<Curve> {
-    if h.at_once.changes.borrow().get(&id).is_some_and(|c| c.lands) { None } else { own(n) }
+    if lands(h, id) { None } else { own(n) }
 }
 
 /// Whether a change lands on the element of node `id` in the view that runs now.
 pub(crate) fn lands(h: &Host, id: NodeId) -> bool {
-    h.at_once.changes.borrow().get(&id).is_some_and(|c| c.lands)
+    change(h, id).is_some_and(|c| c.lands)
 }
 
 /// The plan of the element of node `id`: one that was put there at once does not enter.
 pub(crate) fn plan(h: &Host, id: NodeId, mut plan: Plan) -> Plan {
-    if h.at_once.changes.borrow().get(&id).is_some_and(|c| c.comes_at_once) {
+    if change(h, id).is_some_and(|c| c.comes_at_once) {
         plan.enter = None;
         plan.enter_delay = 0.0;
     }
@@ -117,8 +131,7 @@ pub(crate) fn element(h: &Host, id: NodeId, mut e: El) -> El {
     if !h.at_once.told.borrow().contains(&id) {
         return e;
     }
-    let changes = h.at_once.changes.borrow();
-    let Some(c) = changes.get(&id) else { return e };
+    let Some(c) = change(h, id) else { return e };
     if c.lands {
         e = e.instant_changes();
     } else if c.moves {
