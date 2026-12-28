@@ -1606,9 +1606,16 @@ fn main() {
         }
         let Some(line) = read_line(input_fd.as_raw_fd()) else { break };
         let a: Vec<&str> = line.split_whitespace().collect();
-        // What answers from the events heard reads first what was sent before the command (T2437): the
-        // control socket answers a check before the events of that turn are on their way here.
-        if !frozen && matches!(a.first(), Some(&"token" | &"pings")) {
+        // What answers from the events heard, or sends back what it heard (a serial), reads first what
+        // was sent before the command (T2437): the control socket answers a check before the events
+        // of that turn are on their way here. Not while frozen, when nothing is to be read.
+        let hears_first = a.first().is_some_and(|c| {
+            matches!(*c, "token" | "pings" | "maximize" | "unmaximize" | "toggle-maximize" | "fullscreen")
+                || matches!(*c, "decoration" | "decoration-toggle")
+                || matches!(*c, "cursor" | "cursor-shape" | "cursor-xcursor" | "cursor-hot" | "cursor-hide" | "cursor-tree")
+                || matches!(*c, "copy" | "copy-own" | "copy-none" | "copy-picture" | "keep-offers")
+        });
+        if !frozen && hears_first {
             let _ = cx.queue.roundtrip(&mut cx.state);
         }
         let answer = match a.as_slice() {
