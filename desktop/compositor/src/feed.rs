@@ -199,6 +199,9 @@
 //!   order to lock does, only when the person's last press went to that piece and
 //!   once for each press (`feed_is_pressed`). `"launcherOnPress":true` in its state
 //!   line says that this compositor knows the word (T780).
+//!   `"launcherView":"apps"`, or `"shortcuts"`, is what the panel is to show (T741): it
+//!   becomes another before the panel is shown, and while it is. The panel's own button for
+//!   the other one says `{"launcher":"open","view":"shortcuts"}`, by the same rules.
 //!   And it can say `{"launcher":"open","opening":3}`, once it has read that the panel is
 //!   closed, when an app that was started from it did not open; the number is
 //!   the `launcherOpenings` at which it was started. The panel comes back only
@@ -260,7 +263,9 @@ use crate::{
     apps::{self, Which},
     awake::{Say, id_of},
     dock::LIST_EVERY,
-    edge, restore,
+    edge,
+    launcher::View,
+    restore,
     state::{ClientState, Comp, WinData, win_id},
 };
 
@@ -808,13 +813,14 @@ enum RowWord {
 
 /// `{"launcher":"open"}`: its panel is asked for, for a press on the piece. With
 /// `"opening":N` it is asked for again, for an app that was started from it at
-/// its opening N (`launcherOpenings`).
+/// its opening N (`launcherOpenings`). With a `"view"` it is to show that, open or not.
 #[derive(Debug, PartialEq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Ask {
     #[serde(rename = "launcher")]
     _open: Open,
     opening: Option<u64>,
+    view: Option<View>,
 }
 
 #[derive(Debug, PartialEq, serde::Deserialize)]
@@ -985,7 +991,7 @@ impl Comp {
                         Said::Level(l) => self.lock_program_level(&l),
                         Said::Awake(s) => awake.push(s),
                         Said::Launcher(Ask { opening: Some(n), .. }) => self.launcher_asked(n),
-                        Said::Launcher(_) => self.feed_launcher_opens(i),
+                        Said::Launcher(Ask { view, .. }) => self.feed_launcher_opens(i, view),
                         Said::Switcher(RowSaid { switcher: RowWord::Drawn, n, at: None }) => self.switcher_row_drawn(n),
                         Said::Switcher(RowSaid { switcher: RowWord::Choose, n, at: Some(at) }) => self.switcher_row_chosen(n, at),
                         // (A word with what it does not take says nothing.)
@@ -1175,10 +1181,14 @@ impl Comp {
         is_pressed
     }
 
-    /// The piece's order to open the launcher's panel (the dock's button): as its key.
-    fn feed_launcher_opens(&mut self, i: usize) {
+    /// The piece's order to open the launcher's panel (the dock's button): as its key. With a
+    /// `view`, that of the panel's own button, which goes to the other one.
+    fn feed_launcher_opens(&mut self, i: usize, view: Option<View>) {
         if self.feed_is_pressed(i, "the launcher") {
-            self.launcher_key(InputTime::now());
+            match view {
+                Some(view) => self.launcher_goes_to(view, InputTime::now()),
+                None => self.launcher_key(View::Apps, InputTime::now()),
+            }
         }
     }
 
@@ -1633,8 +1643,9 @@ impl Comp {
             }
         }
         if launcher {
-            let (now, openings) = self.launcher.told();
+            let (now, openings, view) = self.launcher.told();
             (v["launcher"], v["launcherOpenings"], v["launcherOnPress"]) = (now.into(), openings.into(), true.into());
+            v["launcherView"] = serde_json::json!(view);
         }
         if switcher {
             v["switcher"] = self.switcher_row.told();
@@ -1764,12 +1775,14 @@ mod tests {
         assert_eq!(heard(b"{\"apps\":\"end\"}\n", CHUNK), (0, Err("a line that is not known")));
         // The launcher's word, and nothing like it.
         assert_eq!(heard(b"{\"launcher\":\"open\",\"opening\":3}\n{\"launcher\":\"open\"}\n", CHUNK), (2, Ok(())));
+        assert_eq!(heard(b"{\"launcher\":\"open\",\"view\":\"shortcuts\"}\n{\"launcher\":\"open\",\"view\":\"apps\"}\n", CHUNK), (2, Ok(())));
         for bad in [
             &br#"{"launcher":"close"}"#[..],
             br#"{"launcher":"close","opening":3}"#,
             br#"{"launcher":true,"opening":3}"#,
             br#"{"launcher":"open","opening":-3}"#,
             br#"{"launcher":"open","opening":3,"id":"org.a.A"}"#,
+            br#"{"launcher":"open","view":"all"}"#,
         ] {
             assert_eq!(heard(&[bad, b"\n"].concat(), CHUNK), (0, Err(NOT_KNOWN)));
         }

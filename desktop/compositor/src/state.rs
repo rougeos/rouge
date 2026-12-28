@@ -1988,6 +1988,10 @@ impl Comp {
         if pressed && self.is_menu_key(code) {
             self.menu_key_pressed();
         }
+        // The panel that waits for its picture has this key.
+        if pressed {
+            self.launcher_turned();
+        }
         self.keyboard_follow();
         let kb = self.seat.get_keyboard().unwrap();
         let focus = kb.current_focus();
@@ -1999,7 +2003,8 @@ impl Comp {
         let mut modifier = None;
         // And whether it may be typing (`Presses::pressed`).
         let mut stroke = Stroke::Command;
-        let mut is_launcher = false;
+        // What the launcher's key asks for.
+        let mut launcher = None;
         let mut desktop = None;
         // What the key that switches apps asks (switcher.rs).
         let mut switch = None;
@@ -2040,8 +2045,8 @@ impl Comp {
                 KeyFate::Dropped
             } else if (keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12).contains(&sym) {
                 KeyFate::Vt
-            } else if !is_locked && crate::launcher::is_key(first, held) && data.launcher_key_kept() {
-                is_launcher = true;
+            } else if let Some(view) = crate::launcher::view_of_key(first, sym, held).filter(|_| !is_locked && data.launcher_key_kept()) {
+                launcher = Some(view);
                 KeyFate::Launcher
             } else if let Some(way) = crate::desktops::way_of_key(first, held).filter(|_| !is_locked) {
                 desktop = Some(way);
@@ -2147,7 +2152,7 @@ impl Comp {
         let to = keyed.filter(|_| kept.is_none() && modifier.is_some());
         // The first press of a choice of app or window is the person's, as the launcher's key is.
         let is_switch = self.switching().is_none() && matches!(switch, Some(crate::switcher::Act::Tab(..) | crate::switcher::Act::Window(..)));
-        if pressed && modifier == Some(false) && !is_locked && (kept != Some(0) || is_launcher || is_switch || asked.is_some()) {
+        if pressed && modifier == Some(false) && !is_locked && (kept != Some(0) || launcher.is_some() || is_switch || asked.is_some()) {
             let now = std::time::Instant::now();
             self.activation.presses.pressed(now, crate::launched::step_now(), stroke);
             if let Some(c) = to {
@@ -2158,7 +2163,7 @@ impl Comp {
                 }
             }
             self.question_press_look();
-            if !is_launcher {
+            if launcher.is_none() {
                 self.opening_over("another press");
                 self.launcher_forget();
             }
@@ -2182,9 +2187,9 @@ impl Comp {
         }
         self.lock_typed(typed);
         // Last: they may move the keyboard, which the next key then follows.
-        if is_launcher {
+        if let Some(view) = launcher {
             self.switcher_cancel();
-            self.launcher_key(time);
+            self.launcher_key(view, time);
         }
         if let Some(act) = switch {
             self.switcher_act(act, number);

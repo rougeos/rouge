@@ -57,6 +57,13 @@
 //!   which says why, or `PICTURE` later if it has that. The piece asks once it
 //!   has read that the panel is `closed`: the feed and the display's connection
 //!   are two, and which is read first is not said.
+//! - **It shows one of two** (`View`, T741): the apps at Command-Space, and the list of
+//!   shortcuts at Command-?. The feed says which (`"launcherView"`), and the piece
+//!   draws it. Each key goes to its own from the other one, and puts its own away;
+//!   the piece's button goes to the other: `{"launcher":"open","view":"shortcuts"}`.
+//!   Kept, the panel is always drawn with the apps. So at Command-? it is shown with
+//!   its next picture, or `PICTURE` later as it is. A key meanwhile is the panel's: it
+//!   is shown before the key goes on.
 //! - **A timer that cannot be set:** the key does not wait then, and the kept
 //!   panel's callbacks come with its next commit. Both are said in the log.
 
@@ -99,10 +106,27 @@ const PICTURE: Duration = Duration::from_millis(50);
 /// The openings whose times are kept.
 const SHOWN_MAX: usize = 64;
 
-/// The launcher's key: Command-Space, until the owner has chosen it. `first` is
-/// the key's first-level symbol, as for the system keys.
-pub fn is_key(first: Option<u32>, held: &ModifiersState) -> bool {
-    first == Some(keysyms::KEY_space) && held.logo && !(held.ctrl || held.alt || held.shift)
+/// What the panel shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum View {
+    #[default]
+    Apps,
+    Shortcuts,
+}
+
+/// What a key asks the panel for: Command-Space, until the owner has chosen it, the
+/// apps, and Command-? the list of shortcuts. `first` is the key's first-level symbol,
+/// as for the system keys, and `typed` the one it types: the question mark has another
+/// place on each layout, with Shift on most.
+pub fn view_of_key(first: Option<u32>, typed: u32, held: &ModifiersState) -> Option<View> {
+    if !held.logo || held.ctrl || held.alt {
+        None
+    } else if first == Some(keysyms::KEY_space) && !held.shift {
+        Some(View::Apps)
+    } else {
+        (typed == keysyms::KEY_question).then_some(View::Shortcuts)
+    }
 }
 
 /// A press of the key that waits for the panel.
@@ -116,6 +140,14 @@ pub struct Waits {
     /// buttons that were held.
     from: Instant,
     /// Wakes when the wait is over, one way or the other.
+    timer: RegistrationToken,
+}
+
+/// The key found the panel ready and with the other view: shown with its next picture.
+#[derive(Debug)]
+struct Turns {
+    key_us: u64,
+    /// Wakes when that is waited for no longer.
     timer: RegistrationToken,
 }
 
@@ -209,6 +241,11 @@ pub struct Launcher {
     is_open: bool,
     /// How often it was, since the compositor started.
     openings: u64,
+    /// What it shows or is to show: the apps, while it is kept and no key waits.
+    view: View,
+    /// It has drawn nothing since that became another.
+    is_stale: bool,
+    turns: Option<Turns>,
     /// What its last commit asked for and had.
     asked: Size<i32, Logical>,
     had_buffer: bool,
@@ -241,6 +278,9 @@ impl Default for Launcher {
             surface: None,
             is_open: false,
             openings: 0,
+            view: View::Apps,
+            is_stale: false,
+            turns: None,
             asked: Size::default(),
             had_buffer: false,
             called: None,
@@ -270,11 +310,11 @@ impl Launcher {
         self.kept().is_some_and(|l| l.layer_surface() == surface)
     }
 
-    /// How the feed says it: whether the panel is on the screen, and how often
-    /// it came there. (A state that was over before its line was sent is seen
-    /// in the count.)
-    pub fn told(&self) -> (&'static str, u64) {
-        (if self.is_open { "opened" } else { "closed" }, self.openings)
+    /// How the feed says it: whether the panel is on the screen, how often it
+    /// came there, and what it is to show. (A state that was over before its line
+    /// was sent is seen in the count.)
+    pub fn told(&self) -> (&'static str, u64, View) {
+        (if self.is_open { "opened" } else { "closed" }, self.openings, self.view)
     }
 
     /// Which opening of the panel this is, while it is on the screen.
@@ -331,7 +371,7 @@ impl Comp {
         let l = &self.launcher;
         serde_json::json!({
             "surface": l.surface.is_some(), "ready": self.launcher_is_ready(), "open": l.is_open, "waits": l.waits.is_some(),
-            "ended": l.was_ended, "shown_us": l.shown_us, "openings": l.openings,
+            "ended": l.was_ended, "shown_us": l.shown_us, "openings": l.openings, "view": l.view, "turns": l.turns.is_some(),
         })
     }
 
@@ -405,6 +445,7 @@ impl Comp {
         let has = has_buffer(surface);
         let had = std::mem::replace(&mut self.launcher.had_buffer, has);
         self.launcher.asked = l.cached_state().size;
+        self.launcher.is_stale = false;
         if self.launcher.is_open {
             if self.launcher_is_ready() {
                 in_the_middle(surface, self.launcher_size());
@@ -426,7 +467,7 @@ impl Comp {
             crate::shell::layer_committed(self, i, l.namespace(), first, has, None);
         }
         self.opening_pictured();
-        if !self.launcher_answer() && !self.launcher_comes_back() {
+        if !self.launcher_turned() && !self.launcher_answer() && !self.launcher_comes_back() {
             self.launcher_call();
         }
         true
@@ -437,8 +478,9 @@ impl Comp {
         if !self.buttons_down.is_empty() || !self.launcher_is_ready() {
             return false;
         }
-        let Some(w) = self.launcher_forget() else { return false };
+        let Some(w) = self.launcher_waits_no_more() else { return false };
         if self.launcher_is_kept_out() {
+            self.launcher_is_to_show(View::Apps);
             return false;
         }
         tracing::info!("the launcher opens {} ms after its key", w.since.elapsed().as_millis());
@@ -524,15 +566,36 @@ impl Comp {
         }
     }
 
-    /// Its key, once the keyboard is done with it (state.rs, `key_input`), or a press
-    /// on the piece's own button for it (feed.rs).
-    pub fn launcher_key(&mut self, time: InputTime) {
+    /// What the panel shows, or is to show: the piece is told, and draws it.
+    fn launcher_is_to_show(&mut self, view: View) {
+        if std::mem::replace(&mut self.launcher.view, view) != view {
+            self.launcher.is_stale = true;
+            self.feed_launcher();
+        }
+    }
+
+    /// The panel's own button for `view`: the open panel stays, whatever it shows.
+    pub fn launcher_goes_to(&mut self, view: View, time: InputTime) {
         if self.launcher.is_open {
+            self.launcher_is_to_show(view);
+        } else {
+            self.launcher_key(view, time);
+        }
+    }
+
+    /// The key of a view, once the keyboard is done with it (state.rs, `key_input`), or a
+    /// press on the piece's own button for the panel (feed.rs).
+    pub fn launcher_key(&mut self, view: View, time: InputTime) {
+        let is_its = self.launcher.view == view;
+        if self.launcher.is_open {
+            if !is_its {
+                return self.launcher_is_to_show(view);
+            }
             self.opening_ends();
             return self.launcher_close("its key");
         }
         // Pressed again while it waits, it is taken back.
-        let was_waiting = self.launcher_forget().is_some();
+        let was_waiting = self.launcher_forget().is_some() && is_its;
         if self.launcher_is_kept_out() {
             tracing::debug!("the launcher's key does nothing: another surface has the keyboard");
             return;
@@ -540,15 +603,51 @@ impl Comp {
         let (now, is_ready) = (Instant::now(), self.launcher_is_ready());
         // Before the keyboard is given back: it is the panel's next.
         if !was_waiting && is_ready && self.buttons_down.is_empty() {
-            return self.launcher_open(Some(time.micros()));
+            self.launcher_is_to_show(view);
+            return if self.launcher.is_stale { self.launcher_turns(time.micros()) } else { self.launcher_open(Some(time.micros())) };
         }
         self.opening_over("the launcher's key");
         if was_waiting {
             return;
         }
+        self.launcher_is_to_show(view);
         self.launcher_wait(time.micros(), now, now);
         if !is_ready {
             self.feed_launcher_wanted();
+        }
+    }
+
+    /// The panel is shown with its next picture, or `PICTURE` later as it is.
+    fn launcher_turns(&mut self, key_us: u64) {
+        let timer = self.handle.insert_source(Timer::from_duration(self.launcher.picture), |_, _, state| {
+            // (This timer ends by itself.)
+            if let Some(t) = state.launcher.turns.take() {
+                state.launcher_open_turned(t.key_us);
+            }
+            TimeoutAction::Drop
+        });
+        match timer {
+            Ok(timer) => self.launcher.turns = Some(Turns { key_us, timer }),
+            Err(e) => {
+                tracing::warn!("the launcher does not wait for its picture: no timer ({e})");
+                self.launcher_open(Some(key_us));
+            }
+        }
+    }
+
+    /// Its picture is there, or a key comes that is the panel's: whether it waited for that.
+    pub fn launcher_turned(&mut self) -> bool {
+        let Some(t) = self.launcher.turns.take() else { return false };
+        self.handle.remove(t.timer);
+        self.launcher_open_turned(t.key_us);
+        true
+    }
+
+    fn launcher_open_turned(&mut self, key_us: u64) {
+        if self.launcher_is_ready() && !self.launcher_is_kept_out() {
+            self.launcher_open(Some(key_us));
+        } else {
+            self.launcher_is_to_show(View::Apps);
         }
     }
 
@@ -582,6 +681,8 @@ impl Comp {
         tracing::debug!("the launcher closes: {by}");
         let s = &mut self.launcher;
         (s.is_open, s.key_us, s.is_queued, s.frames) = (false, None, false, 0);
+        // (Told with the rest, below.)
+        s.is_stale |= std::mem::take(&mut s.view) != View::Apps;
         self.end_menus_of(l.wl_surface());
         // The ones with no grab: nothing else ends them.
         let popups: Vec<_> = PopupManager::popups_for_surface(l.wl_surface()).map(|(p, _)| p).collect();
@@ -615,7 +716,7 @@ impl Comp {
     /// The key waits, from `from` on for a panel. Nothing waits without its
     /// timer: a key that opened something long after would be a surprise.
     fn launcher_wait(&mut self, key_us: u64, since: Instant, from: Instant) {
-        self.launcher_forget();
+        self.launcher_waits_no_more();
         let over = since + self.launcher.given_up;
         // Not while a button is held: the panel may be ready, and is not looked at.
         let drew = self.launcher_piece().and_then(|i| self.shell[i].drew).filter(|_| self.buttons_down.is_empty());
@@ -633,15 +734,27 @@ impl Comp {
     }
 
     /// The wait is over, whatever became of it.
-    pub fn launcher_forget(&mut self) -> Option<Waits> {
+    fn launcher_waits_no_more(&mut self) -> Option<Waits> {
         let w = self.launcher.waits.take()?;
         self.handle.remove(w.timer);
         Some(w)
     }
 
+    /// The key that waits, for a panel or its picture, opens nothing any more.
+    pub fn launcher_forget(&mut self) -> Option<Waits> {
+        if let Some(t) = self.launcher.turns.take() {
+            self.handle.remove(t.timer);
+        }
+        let w = self.launcher_waits_no_more();
+        if !self.launcher.is_open {
+            self.launcher_is_to_show(View::Apps);
+        }
+        w
+    }
+
     /// The wait goes on, with its times looked at again.
     fn launcher_wait_on(&mut self, from: Option<Instant>) {
-        if let Some(w) = self.launcher_forget() {
+        if let Some(w) = self.launcher_waits_no_more() {
             self.launcher_wait(w.key_us, w.since, from.unwrap_or(w.from));
         }
     }
@@ -694,17 +807,31 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_key_is_command_space_alone() {
-        let space = Some(keysyms::KEY_space);
+    fn the_keys_are_command_space_alone_and_command_question_mark() {
+        const SPACE: (Option<u32>, u32) = (Some(keysyms::KEY_space), keysyms::KEY_space);
+        const QUESTION: (Option<u32>, u32) = (Some(keysyms::KEY_slash), keysyms::KEY_question);
+        let of = |(first, typed), held: &ModifiersState| view_of_key(first, typed, held);
         let logo = ModifiersState { logo: true, ..Default::default() };
-        assert!(is_key(space, &logo));
+        let shifted = ModifiersState { shift: true, ..logo };
+        assert_eq!(of(SPACE, &logo), Some(View::Apps));
+        assert_eq!(of(QUESTION, &shifted), Some(View::Shortcuts));
+        // A layout that has it without Shift.
+        assert_eq!(of((Some(keysyms::KEY_question), keysyms::KEY_question), &logo), Some(View::Shortcuts));
         // Caps Lock changes nothing.
-        assert!(is_key(space, &ModifiersState { caps_lock: true, ..logo }));
-        assert!(!is_key(space, &ModifiersState::default()));
-        assert!(!is_key(Some(keysyms::KEY_a), &logo));
-        assert!(!is_key(None, &logo));
-        for held in [ModifiersState { ctrl: true, ..logo }, ModifiersState { alt: true, ..logo }, ModifiersState { shift: true, ..logo }] {
-            assert!(!is_key(space, &held), "{held:?}");
+        assert_eq!(of(SPACE, &ModifiersState { caps_lock: true, ..logo }), Some(View::Apps));
+        assert_eq!(of(QUESTION, &ModifiersState { caps_lock: true, ..shifted }), Some(View::Shortcuts));
+        for (key, held) in [
+            (SPACE, ModifiersState::default()),
+            (SPACE, shifted),
+            ((Some(keysyms::KEY_a), keysyms::KEY_a), logo),
+            ((Some(keysyms::KEY_slash), keysyms::KEY_slash), logo),
+            ((None, keysyms::KEY_NoSymbol), logo),
+            (QUESTION, ModifiersState { shift: true, ..Default::default() }),
+        ] {
+            assert_eq!(of(key, &held), None, "{key:?} {held:?}");
+        }
+        for held in [ModifiersState { ctrl: true, ..logo }, ModifiersState { alt: true, ..logo }] {
+            assert_eq!((of(SPACE, &held), of(QUESTION, &ModifiersState { shift: true, ..held })), (None, None), "{held:?}");
         }
     }
 
