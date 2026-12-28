@@ -570,6 +570,15 @@ export async function startFakeAccounts(
       });
     }
     const row = rows.find((one) => (given.account === undefined ? one.own === true : one.account === given.account));
+    if (call.method === "SetDevMode") {
+      if (row?.administrator !== true) return refuse("not_allowed");
+      // Off takes any revision.
+      if (given.dev_mode === true && row.revision !== given.revision) return refuse("changed");
+      if ((row.dev_mode ?? false) === given.dev_mode) return answer({ revision: row.revision });
+      const revision = (row.revision as number) + 1;
+      await put(rows.map((one) => (one === row ? { ...row, revision, dev_mode: given.dev_mode } : one)));
+      return answer({ revision });
+    }
     if (call.method === "SetAppDataChanges") {
       const admin = rows.some((one) => one.own && one.administrator);
       const on = given.app_data_changes;
@@ -627,7 +636,10 @@ export async function startFakeAccounts(
       const left = known.filter((word) => word === "recovery_key");
       Object.assign(next, noted(next, "own_password"), { known_to_administrator: left.length ? left : undefined });
     }
-    if (call.method === "SetAdministrator") next.administrator = given.administrator;
+    if (call.method === "SetAdministrator") {
+      next.administrator = given.administrator;
+      if (given.administrator === false) delete next.dev_mode;
+    }
     if (call.method === "Change") {
       const { display_name: displayName, language, more_languages: moreLanguages, formats, keyboard } = given as {
         display_name?: string; language?: string; more_languages?: readonly string[]; formats?: string; keyboard?: { layout: string };
