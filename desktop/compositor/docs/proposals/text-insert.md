@@ -124,6 +124,9 @@ A toolkit nobody tried may do the same. So the offer goes only to what was tried
 | Anything with GTK 4 (`libgtk-4`), SDL (`libSDL`) or `libdecor` in it, whatever else is there | nothing: a copy (section 7) |
 | Anything else, and an app whose files can't be read or not in time | nothing: a copy |
 
+GTK 4 is offered text input once the person has added a typing method: from then on the compositor makes its accents
+([input methods](input-methods.md), section 5).
+
 - **How it is known:** the files its process has mapped, read as it connects. The touchpad's scroll finds the toolkit the
   same way (T755), at the app's first window. Here it must be known before the app is told what there is: of the
   toolkits tried, only Qt takes an offer that comes later.

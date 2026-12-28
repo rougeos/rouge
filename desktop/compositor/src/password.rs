@@ -120,6 +120,11 @@ impl Password {
         Password { block, compose: system_compose() }
     }
 
+    /// The sequences, for the fields that keys are written in as text (accents.rs).
+    pub fn sequences(&self) -> Option<compose::Table> {
+        self.compose.as_ref().map(compose::State::compose_table)
+    }
+
     /// Whether one can be typed at all.
     pub fn is_there(&self) -> bool {
         self.block.is_some()

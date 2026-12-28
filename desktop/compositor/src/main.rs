@@ -7,6 +7,7 @@
 // lints, still says what nothing at all reaches.
 #![cfg_attr(not(feature = "test-hooks"), allow(dead_code))]
 
+mod accents;
 mod accounts_line;
 mod activation;
 mod app_scale;
@@ -100,7 +101,10 @@ mod state;
 mod swipe;
 mod switcher;
 mod switcher_row;
+mod text_input;
+mod typing;
 mod test_hooks;
+mod small_method;
 mod toolkit;
 mod touchpad;
 mod translate;
@@ -584,6 +588,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     }
     // Read once: whose screen this is.
     state.lock.is_greeter = std::env::var_os("XDG_SESSION_CLASS").is_some_and(|c| c == "greeter");
+    state.typing.accents = password.sequences().map(|s| accents::Accents::new(&s)).unwrap_or_default();
     state.password = password;
     // Headless there is nobody to ask, but for the check's own stand-in.
     let service = match args.headless {
@@ -708,6 +713,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     } else {
         event_loop
             .run(None, &mut state, |state| {
+                state.typing_goes_on();
                 state.activation_follow();
                 state.drag_follow();
                 state.drag_recheck();

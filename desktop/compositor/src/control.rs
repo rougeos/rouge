@@ -138,7 +138,9 @@
 //! window's corner radius, until the shape protocol), `test_focus` (the
 //! keyboard on a window, mapped or not: the feed's check), `test_ping` (its
 //! client asked whether it answers, mapped or not), `test_keys_held`
-//! (the keyboard held by something that is no menu, T890), `test_lock` (what
+//! (the keyboard held by something that is no menu, T890), `test_text` (the
+//! field of the app with the keyboard, and text put in it: text_input.rs),
+//! `test_lock` (what
 //! else happens to the lock: a sleep, another session in front, ours again;
 //! T1360), `test_lookup`
 //! (what is under the pointer found the quick way and the long one, over the
@@ -299,6 +301,14 @@ enum Request {
     Lock,
     Unlock,
     LockState,
+    /// For the check: the app with the keyboard asked for its field, or no more (`ask`); a text put
+    /// in the field of a number (text_input.rs, `Put`); and what that answers, with the field in use.
+    TestText { ask: Option<bool>, field: Option<u64>, #[serde(default)] finished: String, #[serde(default)] unfinished: String, marked: Option<[usize; 2]> },
+    /// A typing method added for the person (`Typing::is_added`); a small one (small_method.rs) turned
+    /// on or off, and what it does with the next questions; `without_sequences`: from now on as on a
+    /// system that has none of dead keys. Answers how many were started and asked, what waits, and what
+    /// it still owes.
+    TestTyping { added: Option<bool>, #[serde(default)] without_sequences: bool, on: Option<bool>, how: Option<crate::small_method::How> },
     /// For the check: `event` sleep, away or front.
     TestLock { event: String },
     /// Test input, refused unless the check turned it on (headless only).
@@ -1197,6 +1207,8 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             | Request::TestShadow { .. }
             | Request::TestLookup { .. }
             | Request::TestQuietOver
+            | Request::TestText { .. }
+            | Request::TestTyping { .. }
             | Request::TestLock { .. }
             | Request::TestStall { .. }
             | Request::TestRadius { .. }
@@ -1275,6 +1287,32 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         Request::TestLookup { step } => {
             let c = state.lookup_check(step.max(1));
             json!({"ok": true, "points": c.points, "hits": c.hits, "passed": c.passed, "misplaced": c.misplaced, "differ": c.wrong.len(), "wrong": c.wrong.iter().take(5).collect::<Vec<_>>()})
+        }
+        Request::TestText { ask, field, finished, unfinished, marked } => {
+            if let Some(ask) = ask {
+                state.text_ask(ask);
+            }
+            let put = crate::text_input::Put { finished: &finished, unfinished: &unfinished, marked: marked.map(|[from, to]| from..to), is_typed: false };
+            let is_put = field.map(|f| state.text_put(f, &put));
+            let field = state.text_field().map(|f| {
+                json!({"number": f.number, "secret": f.kind.is_secret, "sensitive": f.kind.is_sensitive, "refuses_emoji": f.kind.refuses_emoji,
+                       "caret": f.caret.map(|c| [c.loc.x, c.loc.y, c.size.w, c.size.h])})
+            });
+            json!({"ok": true, "put": is_put, "field": field, "inputs": state.text.count()})
+        }
+        Request::TestTyping { added, without_sequences, on, how } => {
+            state.typing.is_added = added.unwrap_or(state.typing.is_added);
+            if without_sequences {
+                state.typing.accents = Default::default();
+            }
+            if let Some(on) = on {
+                state.typing_turns(on);
+            }
+            if let (Some(how), Some(method)) = (how, state.typing.method.as_mut()) {
+                method.how = how;
+            }
+            let t = &state.typing;
+            json!({"ok": true, "on": t.is_on(), "starts": t.starts, "asked": t.asked, "waiting": t.waiting(), "is_busy": t.is_busy(), "is_late": t.is_late()})
         }
         Request::TestLock { event } => {
             let event = match event.as_str() {
