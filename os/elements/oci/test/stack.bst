@@ -124,6 +124,8 @@ depends:
 # framework it runs on (os/files/product-absent).
 - apps/files.bst
 - apps/system-apps.bst
+# Settings (T2387), made as Files is; it runs only while it has a window.
+- apps/settings.bst
 # The account service with its test hook (spec 26 section 6.8), for the
 # accounts tests.
 - test/accounts-test-hook.bst
