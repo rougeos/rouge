@@ -3957,9 +3957,9 @@ def t_trial_nothing():
 
 
 def t_trial_default():
-    """G8: a default that names a version which fails at every start. The loader
+    """G9: a default that names a version which fails at every start. The loader
     starts it again after its three tries too, so the count of restarts ends it."""
-    tid = "G8"
+    tid = "G9"
     ev, ok = [], True
     m = Machine(tid, overlay(tid))
     # As text, on the serial line: the screen of a computer that cannot start.
@@ -4514,7 +4514,7 @@ def main():
                          "Needs the tag ours in the layout")
     ap.add_argument("--seed", type=int, default=None, help="for the cuts' moments (default: from the clock, printed)")
     ap.add_argument("--trial", default="", choices=["", "good", "failed", "panic", "never"],
-                    help="G: a version on trial (task T054). good: G1; failed: G4 to G8 (tag two); panic: G2 (tags two, "
+                    help="G: a version on trial (task T054). good: G1; failed: G4 to G7 and G9 (tag two); panic: G2 (tags two, "
                          "panic); never: G3 (tag stall)")
     ap.add_argument("--between", default="", metavar="BETWEEN,NEWEST,LATER",
                     help="ST1 to ST3: a version that may not be skipped (task T1489), on a disk that follows the tag "

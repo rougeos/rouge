@@ -97,7 +97,7 @@ The QR code is made when the screen is shown, since the code differs: about 150 
 | C6 | The installation's words, as text and drawn; "Turn off" |
 | C7 | A version with a try left: the loader takes it, not the screen |
 
-Updates test G8 (`os/tests/updates.py --trial failed`, part GF) starts an installed system whose default names a version that fails at every start: six starts, then the screen.
+Updates test G9 (`os/tests/updates.py --trial failed`, part GF) starts an installed system whose default names a version that fails at every start: six starts, then the screen.
 
 ## Limits
 
