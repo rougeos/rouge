@@ -108,7 +108,7 @@ use smithay::{
     backend::{
         allocator::Fourcc,
         renderer::{
-            Bind, Color32F, Frame, FrameContext, ImportMem, Offscreen, Renderer, Texture, TextureFilter,
+            Bind, Color32F, ExportMem, Frame, FrameContext, ImportMem, Offscreen, Renderer, Texture, TextureFilter,
             damage::OutputDamageTracker,
             element::{Element, Id, Kind, RenderElement, RenderElementStates, UnderlyingStorage},
             gles::{Capability, GlesFrame, GlesRenderer, GlesTexProgram, GlesTexture, Uniform, UniformName, UniformType, ffi},
@@ -571,6 +571,8 @@ struct CutOf {
 struct Cut<T> {
     tex: T,
     of: CutOf,
+    /// pixman: the share at each of its pixels, which stays while only what is behind changes.
+    shares: Vec<u8>,
 }
 
 /// The blur's share, in 255ths, where a surface's own pixel has the opacity `a`, with a tint of
@@ -1914,7 +1916,7 @@ pub fn prepass_gles(r: &mut GlesRenderer, elems: &mut [OutElem<GlesRenderer>], s
             blur_gles(r, behind, job, &mut scratch.gles_chain, &mut scratch.queue, old, stats)
         },
         |r, scratch, stats, elems| flush(r, elems, scale, scratch, stats),
-        |r, job, old| cut_gles(r, job, old),
+        |r, job, old| cut_gles(r, job, old.map(|c| c.tex)).map(|tex| Cut { tex, of: job.of.clone(), shares: Vec::new() }),
     );
     share(elems, scale);
 }
@@ -1923,7 +1925,7 @@ pub fn prepass_gles(r: &mut GlesRenderer, elems: &mut [OutElem<GlesRenderer>], s
 pub fn prepass_pixman(r: &mut PixmanRenderer, elems: &mut [OutElem<PixmanRenderer>], scale: f64, out: Size<i32, Physical>, cache: &mut Cache<PixmanTexture>) {
     share(elems, scale);
     let fill = |r: &mut PixmanRenderer, elems: &mut [OutElem<PixmanRenderer>], fills: &mut _| crate::fill::prepass_pixman(r, elems, scale, out, fills);
-    prepass(r, elems, scale, out, cache, true, fill, |r, scratch, _, stats, behind, job| blur_pixman(r, behind, job, &mut scratch.pixman, stats), |_, _, _, _| Vec::new(), |r, job, _| cut_pixman(r, job));
+    prepass(r, elems, scale, out, cache, true, fill, |r, scratch, _, stats, behind, job| blur_pixman(r, behind, job, &mut scratch.pixman, stats), |_, _, _, _| Vec::new(), cut_pixman);
     share(elems, scale);
 }
 
@@ -1983,7 +1985,7 @@ fn prepass<R, F, S, C>(
     // none, and why.
     S: FnMut(&mut R, &mut Scratch, &mut Stats, &[OutElem<R>]) -> Vec<(usize, String)>,
     // Given the picture kept before (to be written again): a followed blur cut by its surface.
-    C: FnMut(&mut R, &CutJob<'_, R>, Option<R::TextureId>) -> Result<R::TextureId, String>,
+    C: FnMut(&mut R, &CutJob<'_, R>, Option<Cut<R::TextureId>>) -> Result<Cut<R::TextureId>, String>,
     F: FnMut(&mut R, &mut Scratch, Option<R::TextureId>, &mut Stats, &[OutElem<R>], &Job<'_>) -> Result<(R::TextureId, Rect), String>,
 {
     fill(r, elems, &mut cache.fills);
@@ -2228,11 +2230,11 @@ fn prepass<R, F, S, C>(
             let back = Point::from((at.loc.x.saturating_neg(), at.loc.y.saturating_neg()));
             let of = surface.map(|e| CutOf { at, tint: f.tint, commit: e.current_commit(), surface: shift(e.geometry(Scale::from(scale)), back) });
             if blurred || entry.cut.as_ref().map(|c| &c.of) != of.as_ref() {
-                let old = entry.cut.take().map(|c| c.tex);
+                let old = entry.cut.take();
                 if let (Some(blurred), Some(surface), Some(of)) = (&entry.tex, surface, of) {
                     let covers = if masked { at } else { entry.covers };
                     match cut(r, &CutJob { blurred, covers, surface, parts: &o.parts, of: &of, scale }, old) {
-                        Ok(tex) => entry.cut = Some(Cut { tex, of }),
+                        Ok(c) => entry.cut = Some(c),
                         Err(e) => {
                             failed = true;
                             cache.stats.failed = cache.stats.failed.saturating_add(1);
@@ -3506,26 +3508,27 @@ fn blur_pixman(
     Ok((tex, at))
 }
 
-/// A followed blur cut on the CPU (`share_of`): the surface alone and the blur's picture, each drawn
-/// into a picture of the box and read back.
-fn cut_pixman(r: &mut PixmanRenderer, job: &CutJob<'_, PixmanRenderer>) -> Result<PixmanTexture, String> {
+/// A followed blur cut on the CPU (`share_of`), by the surface drawn alone. With only the blur new since
+/// `old`, by the shares that has.
+fn cut_pixman(r: &mut PixmanRenderer, job: &CutJob<'_, PixmanRenderer>, old: Option<Cut<PixmanTexture>>) -> Result<Cut<PixmanTexture>, String> {
     let (at, size) = (job.of.at, job.of.at.size);
-    let whole = Rectangle::from_size(size);
-    let mut img = Offscreen::<smithay::reexports::pixman::Image<'static, 'static>>::create_buffer(r, Fourcc::Abgr8888, (size.w, size.h).into()).map_err(|e| format!("{e:?}"))?;
-    let mut target = r.bind(&mut img).map_err(|e| format!("{e:?}"))?;
-    draw_onto::<PixmanRenderer>(r, &mut target, std::slice::from_ref(job.surface), at, job.scale, [0.0; 4])?;
-    let surface = crate::render::read_back(r, &target, size)?;
-    let back = Point::from((at.loc.x.saturating_neg(), at.loc.y.saturating_neg()));
-    let mut frame = r.render(&mut target, size, Transform::Normal).map_err(|e| format!("{e:?}"))?;
-    let drawn = frame.clear(Color32F::TRANSPARENT, &[whole]).and_then(|()| {
-        let src = Rectangle::from_size(job.blurred.size().to_f64());
-        frame.render_texture_from_to(job.blurred, src, shift(job.covers, back), &[whole], &[], Transform::Normal, 1.0)
-    });
-    frame.finish().map_err(|e| format!("{e:?}"))?;
-    drawn.map_err(|e| format!("{e:?}"))?;
-    let mut pic = crate::render::read_back(r, &target, size)?;
-    cpu::cut(&mut pic, &surface, &std::array::from_fn(|a| share_of(a as u8, job.of.tint)));
-    r.import_memory(&pic, Fourcc::Abgr8888, (size.w, size.h).into(), false).map_err(|e| format!("{e:?}"))
+    let whole = Rectangle::<i32, BufferCoords>::from_size((size.w, size.h).into());
+    let shares = match old {
+        Some(c) if c.of == *job.of => c.shares,
+        _ => {
+            let mut img = Offscreen::<smithay::reexports::pixman::Image<'static, 'static>>::create_buffer(r, Fourcc::Abgr8888, whole.size).map_err(|e| format!("{e:?}"))?;
+            let mut target = r.bind(&mut img).map_err(|e| format!("{e:?}"))?;
+            draw_onto::<PixmanRenderer>(r, &mut target, std::slice::from_ref(job.surface), at, job.scale, [0.0; 4])?;
+            let surface = r.copy_framebuffer(&target, whole, Fourcc::Abgr8888).map_err(|e| format!("{e:?}"))?;
+            let share: [u8; 256] = std::array::from_fn(|a| share_of(a as u8, job.of.tint));
+            r.map_texture(&surface).map_err(|e| format!("{e:?}"))?.as_chunks::<4>().0.iter().map(|p| share[usize::from(p[3])]).collect()
+        }
+    };
+    // (The blur's picture is of the box here, `blur_pixman`.)
+    let blurred = r.copy_texture(job.blurred, whole, Fourcc::Abgr8888).map_err(|e| format!("{e:?}"))?;
+    let pic = cpu::cut(r.map_texture(&blurred).map_err(|e| format!("{e:?}"))?, &shares);
+    let tex = r.import_memory(&pic, Fourcc::Abgr8888, whole.size, false).map_err(|e| format!("{e:?}"))?;
+    Ok(Cut { tex, of: job.of.clone(), shares })
 }
 
 /// The blur on the CPU, for pixman: plain functions over RGBA8 rows.
@@ -3721,12 +3724,18 @@ pub mod cpu {
         }
     }
 
-    /// Each pixel of `pic` multiplied by the share (in 255ths) of the opacity that `surface` has there.
-    pub fn cut(pic: &mut [u8], surface: &[u8], shares: &[u8; 256]) {
-        for (p, s) in pic.as_chunks_mut::<4>().0.iter_mut().zip(surface.as_chunks::<4>().0) {
-            let share = u32::from(shares[usize::from(s[3])]);
-            *p = p.map(|v| ((u32::from(v) * share + 127) / 255) as u8);
+    /// `pic` with each pixel multiplied by its share, in 255ths.
+    pub fn cut(pic: &[u8], shares: &[u8]) -> Vec<u8> {
+        // Rounded to the nearest, in 16 bits, so that several are done at once. No sum is past them.
+        let part = |v: u8, share: u8| {
+            let t = u16::from(v).wrapping_mul(u16::from(share)).wrapping_add(128);
+            (t.wrapping_add(t >> 8) >> 8) as u8
+        };
+        let mut out = vec![0; pic.len()];
+        for ((o, p), share) in out.as_chunks_mut::<4>().0.iter_mut().zip(pic.as_chunks::<4>().0).zip(shares) {
+            *o = p.map(|v| part(v, *share));
         }
+        out
     }
 
     /// The coverage rule (the module's): the parts, the outline, and where
@@ -4021,11 +4030,14 @@ mod tests {
     }
 
     #[test]
-    fn a_picture_is_cut_by_the_surfaces_opacity() {
-        let shares = std::array::from_fn(|a| share_of(a as u8, NonZeroU8::new(214).unwrap()));
-        let mut pic = [[200, 100, 50, 255]; 3].concat();
-        cpu::cut(&mut pic, &[[9, 9, 9, 214], [0, 0, 0, 0], [7, 7, 7, 107]].concat(), &shares);
-        assert_eq!(pic, [[200, 100, 50, 255], [0; 4], [27, 14, 7, 35]].concat());
+    fn a_picture_is_cut_by_its_shares() {
+        let cut = cpu::cut(&[[200, 100, 50, 255]; 3].concat(), &[255, 0, 35]);
+        assert_eq!(cut, [[200, 100, 50, 255], [0; 4], [27, 14, 7, 35]].concat());
+        for share in 0..=255u8 {
+            let all: Vec<u8> = (0..=255).collect();
+            let nearest = |v: &u8| ((f64::from(*v) * f64::from(share)) / 255.0).round() as u8;
+            assert_eq!(cpu::cut(&all, &[share; 64]), all.iter().map(nearest).collect::<Vec<_>>());
+        }
     }
 
     #[test]
