@@ -263,7 +263,7 @@
     "4M97H7Gj": {
       "source": "Go to it with Tab, then press Space.",
       "where": [
-        "src/questions.tsx:64"
+        "src/questions.tsx:71"
       ],
       "state": "draft",
       "translation": "Allez-y avec Tab, puis appuyez sur Espace."
@@ -271,10 +271,18 @@
     "MFSInBWJ": {
       "source": "Only a click answers this.",
       "where": [
-        "src/questions.tsx:64"
+        "src/questions.tsx:71"
       ],
       "state": "draft",
       "translation": "Seul un clic permet d’y répondre."
+    },
+    "2uq3pJ7c": {
+      "source": "A question is waiting.",
+      "where": [
+        "src/questions.tsx:76"
+      ],
+      "state": "draft",
+      "translation": "Une question attend une réponse."
     },
     "WD58TDgr": {
       "source": "The publisher of this app isn’t confirmed.",
