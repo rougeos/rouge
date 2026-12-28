@@ -159,6 +159,8 @@ export interface NativeHost {
   /** An error that nothing caught took the app's whole tree down. Ends the process, saying `error`,
    *  when no window of the app is on screen; else returns (absent from older modules). */
   appFailed?(error: string, hasDrawn: boolean): void;
+  /** Ends the process at once, from any thread, with nothing run after it. */
+  exitNow?(status: number): void;
   /** Marks a descriptor close-on-exec; false when it is not open (absent from older modules). */
   closeOnExec?(fd: number): boolean;
   /** The app has reached the backend's `ping` numbered `seq` (absent from older modules). */
@@ -430,6 +432,13 @@ export function isWindowlessStart(): boolean {
  */
 export function shellFeed(): number | undefined {
   const given = isMainThread ? (globalThis as any).__kitShellFeed : (workerData as { shellFeed?: unknown } | null)?.shellFeed;
+  return typeof given === "number" ? given : undefined;
+}
+
+/** The descriptor of the compositor's line to the piece that draws the locked screen (T2218), for an
+ *  app that declares `drawsLock`: as `shellFeed`, and undefined in every other. */
+export function shellLock(): number | undefined {
+  const given = isMainThread ? (globalThis as any).__kitShellLock : (workerData as { shellLock?: unknown } | null)?.shellLock;
   return typeof given === "number" ? given : undefined;
 }
 

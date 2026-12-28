@@ -598,8 +598,13 @@ impl Host {
             crate::closing::tree_emptied();
         }
         let (programs, effects) = self.program.take_effects();
+        let mut handed = Vec::new();
         for effect in programs {
-            self.effect(effect, tx);
+            match effect {
+                // Asked of the surfaces once each has its share.
+                Effect::Handed(ask) => handed.push(ask),
+                effect => self.effect(effect, tx),
+            }
         }
         let touched = self.program.tree.borrow_mut().take_touched();
         let left = Left { effects, touched, is_animated: b.animate, landing: landing.clone(), presenting: b.notify.then(|| Rc::new(Presenting::new(b.seq))) };
@@ -610,6 +615,7 @@ impl Host {
             crate::shell::after_batch(&self.program, left);
             false
         };
+        handed.into_iter().for_each(crate::shell::tell_once_handed);
         let us = t0.elapsed().as_secs_f64() * 1e6;
         let mut s = STATS.lock().unwrap();
         s.batches += 1;
@@ -861,6 +867,8 @@ impl Host {
             }
             // Taken above, with the batch's other askers.
             Effect::AutoFocusCreated(_) => {}
+            // Asked once each surface has its share (`apply_batch`).
+            Effect::Handed(_) => {}
             // What is bound to the value follows in this frame, laid out again with no view run
             // (a table's column widths during a resize, bound by every row).
             Effect::Value(name, v) => shared().set_value(&name, v, true),

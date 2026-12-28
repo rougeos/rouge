@@ -60,6 +60,7 @@ export const SecretField: FC<SecretFieldProps> = props => {
         isSecure
         isInvalid={check === "refused"}
         isDisabled={isClosed}
+        forceState={["focus"]}
         shouldAutoFocus
         trailing={<IconButton label={strings.submit} icon={arrowRight} size="small" isRound isDisabled={isClosed || check === "checking" || value === ""} testID="lock-submit" onPress={onSubmit} />}
         testID="lock-field"
