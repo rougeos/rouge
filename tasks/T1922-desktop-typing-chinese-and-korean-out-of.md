@@ -5,7 +5,7 @@ status: in-progress
 owner: t1922-typing-build
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T06:29Z
+updated: 2026-12-28T07:04Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T193
@@ -112,3 +112,12 @@ Lean: 1
 - 2026-12-28T06:29Z 1a builds and does what it should: hosted run gh-52238621444. Unit tests 510 passed, 7 of them new; clippy clean with and without the check's hooks; plain-check 14 passed, so the program for people holds nothing of it.
   - Of the new step's 28 lines on each renderer, one was red: my expectation was wrong, not the compositor (an app that closes a window is told that text input leaves it, and I had left that out). Corrected.
   - Running now: nine faults put back one by one (gh-52239738250), and the throwaway trial of finished and unfinished text in GTK 3, GTK 4, Qt 6 and our own field (gh-52239745812), and in Firefox, Chromium and Electron (gh-52239753527).
+- 2026-12-28T06:45Z Piece 1a, the first round read. The step: 29 lines clean; 8 of 9 faults seen red.
+  - The ninth (the look at the end of each turn of the loop) was not seen: the compositor already says by hand when the keyboard goes to nobody, so that look did nothing. It is taken out, and the text input follows the keyboard in one place.
+  - Real apps with text put in: GTK 4 12 of 12, Electron 12 of 12, GTK 3, Qt 6 and ours 11 of 12.
+  - Firefox and Chromium show and finish the text, and say where their caret is only with the first unfinished letter. My script took that for a fault and stopped; it is corrected.
+  - Running again: the step, the two faults of the keyboard's moves, and Firefox, Chromium and ours.
+- 2026-12-28T07:04Z Piece 1a stands on both renderers (29 lines each, 0 red), with the keyboard's moves told in one place each.
+  - Real apps with text from our compositor: Firefox 12 of 13, Chromium 13 of 13, ours 13 of 13, Electron 12 of 12, GTK 4 12 of 12, GTK 3 and Qt 6 11 of 12.
+  - What is wrong there is one thing: a Return with the next letter sent in the same instant. Qt 6 and GTK 3 write that letter first, Firefox loses the Return. None at 5 and 40 ms.
+  - Piece 1b (src/typing.rs, step typing) is written; its first run was green on both renderers but for two notes of clippy, since corrected. Running: the clean checks again, and 22 faults in three jobs.

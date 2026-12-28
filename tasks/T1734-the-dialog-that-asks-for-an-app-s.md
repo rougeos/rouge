@@ -5,11 +5,12 @@ status: in-progress
 owner: t1734-first-dialog
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T14:34Z
+updated: 2026-12-28T07:04Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T1733
 preview: canvas kit/t1734-first-dialog: App's first dialog
+priority: high
 ---
 
 ## Goal
@@ -71,3 +72,4 @@ Lean: 1
   - With the arming taken out, the two 'at once' checks went red (gh-52123314096, which then broke off).
 - 2026-12-27T14:34Z preview: canvas kit/t1734-first-dialog: App's first dialog
 - 2026-12-27T14:34Z asked: Which look for the dialog? (1: A: the warning stands with the app, before the switches; 2: B: the icon at the right, the warning just above the buttons; 3: Neither yet, I say what to change)
+- 2026-12-28T07:04Z priority: high

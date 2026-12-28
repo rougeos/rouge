@@ -5,9 +5,8 @@ status: in-progress
 owner: t2200-system-menu
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T06:25Z
+updated: 2026-12-28T07:13Z
 preview: canvas kit/t2200-menu: System menu and the end of a session
-priority: high
 ---
 
 ## Goal
@@ -123,3 +122,6 @@ Lean: 1
   - Entry "System menu and the end of a session" (Desktop/Menu bar), kit/t2200-menu at d7a7cc086.
   - The design only: nothing on an image does this yet, and no checks of the menu are written.
 - 2026-12-28T06:25Z First hand-in begun on kit/t2200-menu: main merged (9b2ec1e0b); the menu offers Sleep and Lock Screen by the desktop's own calls (aaa4c6750). About This Computer is left out: Settings has no window yet. A refused sleep says nothing until the dialog of the second hand-in. Check job gh-52239191020 runs.
+- 2026-12-28T07:04Z priority: cleared
+- 2026-12-28T07:10Z The menu's Sleep and Lock Screen are checked in a headless session (gh-52244453796: rows and the lock's order pass; with a fault put back both turn red). Draft translations in seven languages. Next: Control-Escape in the compositor.
+- 2026-12-28T07:13Z Control-Escape written (c76207901): desktop/compositor/src/menu_key.rs gives the bar the keyboard and then the key, back after 250 ms with no menu; piece line `menu =`. Check job gh-52245878317 (compositor only, with two faults); not yet tried with the real bar.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t807-apps-service
 area: os
 created: 2026-12-28
-updated: 2026-12-28T06:58Z
+updated: 2026-12-28T07:58Z
 parent: T1910
 ---
 
@@ -53,3 +53,18 @@ Apps does the other half: the question before an app is removed with its data sa
   - F3 failed in that run too, by a fault of the new test: its clean-up removed a folder that F3 needs later. Repaired; the next run has to show F3 green.
   - The image with the patch is still being built.
 - 2026-12-28T06:58Z The image with the patch is built (run 52234076097, all green). The tests on it run now: all account tests with F29 and F3, and the groups memory and play (run 52243716687).
+- 2026-12-28T07:39Z Read whole by the coordinator; its own test F29 is green in all twelve checks (run 52243716687). Two older tests found a trap that is repaired before it lands:
+  - After one start with the person's files, an empty folder named `user` stays in the app's Home. A later start without them could save there, and the next yes would hide that document from the app.
+  - Nothing of the person's files is reached by it.
+- 2026-12-28T07:44Z Run 52243716687: F29 passes in all twelve checks and F3 passes again. RP4, RP5 and G7 are red.
+  - G7 is a fault of the test itself, repaired in base/joint-17 since: this branch takes it by a merge.
+  - RP4 and RP5 are right: a start with the person's files leaves the empty name user in home/. A later start without them finds an ordinary folder there and writes into it, where the write used to fail.
+  - Tried: a name removed or renamed from outside takes the mount from a copy of the app that still runs with it. So the name stays, and gets an empty folder over it that cannot be written.
+  - A folder of that name with the app's own files is set aside when the person's comes to stand there, and only while no other copy runs.
+- 2026-12-28T07:58Z Repaired in 3b577169b, and base/joint-17 (a7491d434) merged: the head is 53732420e, run 52252209322 (image, account tests, memory and play).
+  - An empty folder that cannot be written now lies over user in home/ at a start without the person's files. The name stays on the disk.
+  - Files of the app's own under that name are renamed to user.set-aside when the person's folder comes there, and only while no other copy of the app runs.
+  - F29 has three new checks. By hand, all three fail on the patch as it was, and all fifteen pass with the repair. What an app sees in its Home is otherwise the same as before the change.
+  - Still to come: the run, and the new checks seen red on an image of the earlier patch.
+- 2026-12-28T07:58Z Correction: the merge took base/joint-17 at 91626d29a, not a7491d434, which is in it.
+  - Part FP also runs by hand with the new checks on the image of run 52243716687, which has the patch as it was. That is the red run for the three new checks.
