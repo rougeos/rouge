@@ -2,9 +2,11 @@
 // owner (the selection's look, where the focus ring goes).
 import { useMemo, useState, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
-import { decodedImage, type DecodedImage } from "@rouge-kit/react";
+import { decodedImage, Fakes, type DecodedImage, type DecodedPixels } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { appWindow, file, fileImage, fileMusic, fileSpreadsheet, fileText, folder, image, music, video, type Icon as IconData } from "@rouge-kit/icons";
+import type { AppIconFile } from "@rouge-kit/system";
+import { approvedIconFakes, approvedIconFile } from "../canvas/approvedIcons.ts";
+import { appWindow, clock, file, fileImage, fileMusic, fileSpreadsheet, fileText, folder, image, music, video, type Icon as IconData } from "@rouge-kit/icons";
 import { Table, type TableColumn, type TableSort } from "./table.tsx";
 import type { ForcedState } from "./preview.tsx";
 import { Button } from "./button.tsx";
@@ -24,6 +26,8 @@ type Item = { id: string; name: string; kind: string; size: string; icon: IconDa
 /** A pixel's red, green, blue and alpha (0 to 255) at `x`, `y`, each from 0 to 1 across the picture. */
 type Paint = (x: number, y: number) => readonly [number, number, number, number];
 type Sample = { id: string; name: string; kind: string; size: string; pixels?: { width: number; height: number; paint: Paint; isCut?: boolean } };
+
+type AppRow = { id: string; name: string; memory: string; app?: { icon: AppIconFile | undefined } };
 
 //
 // Constants.
@@ -477,6 +481,14 @@ const IconNote = tiwi(Note)`
 `;
 
 // As tall as the samples' rows at the large size, with their inset.
+const AppsBox = tiwi.view`
+  flex
+  flex-col
+  w-[340px]
+  h-[210px]
+  bg-surface-1
+`;
+
 const PictureBox = tiwi.view`
   flex
   flex-col
@@ -835,6 +847,33 @@ export const TablePictures = entry("Table: pictures in rows", () => (
       ))}
     </Row4>
   </Stack3>
+), { group: "Components/List and Table", size: "content", padding: 24 });
+
+const flatSquare: DecodedPixels = { width: 32, height: 32, rgba: new Uint8Array(32 * 32 * 4).map((_, i) => [40, 120, 90, 255][i % 4]!) };
+const disc: DecodedPixels = { width: 32, height: 32, rgba: new Uint8Array(32 * 32 * 4).map((_, i) => [190, 80, 50, Math.hypot((Math.floor(i / 4) % 32) - 15.5, Math.floor(i / 128) - 15.5) < 14 ? 255 : 0][i % 4]!) };
+const APP_ROWS: readonly AppRow[] = [
+  { id: "files", name: "Files", memory: "182 MB", app: { icon: approvedIconFile("Files") } },
+  { id: "terminal", name: "Terminal", memory: "96 MB", app: { icon: approvedIconFile("Terminal") } },
+  { id: "square", name: "Full Square", memory: "310 MB", app: { icon: { folder: "made", file: "square", stamp: "1" } } },
+  { id: "disc", name: "Round", memory: "54 MB", app: { icon: { folder: "made", file: "disc", stamp: "1" } } },
+  { id: "bare", name: "An App With No Icon", memory: "12 MB", app: { icon: undefined } },
+  { id: "launch", name: "Opening Text Editor\u2026", memory: "" },
+];
+const APP_COLUMNS: TableColumn<AppRow>[] = [
+  { id: "name", title: "Name", value: (r) => r.name, app: (r) => r.app, icon: () => clock },
+  { id: "memory", title: "Memory", value: (r) => r.memory, width: 90, isNumeric: true },
+];
+
+export const TableApps = entry("Table: apps' icons", () => (
+  <Fakes fakes={approvedIconFakes({ square: flatSquare, disc })}>
+    <Row4>
+      {(["light", "dark"] as const).map((appearance) => (
+        <AppsBox key={appearance} appearance={appearance}>
+          <Table className="grow" testID={`tap-${appearance}`} label="Apps" rows={APP_ROWS} rowKey={(r) => r.id} columns={APP_COLUMNS} defaultSelected={["terminal"]} forceState={["focus"]} />
+        </AppsBox>
+      ))}
+    </Row4>
+  </Fakes>
 ), { group: "Components/List and Table", size: "content", padding: 24 });
 
 export const ListsSelection = entry("Lists: the selection follows the focus", () => (
