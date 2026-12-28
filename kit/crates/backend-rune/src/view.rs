@@ -45,7 +45,7 @@ fn curve_hash(c: Option<Curve>) -> u64 {
 
 /// The curve a node asks for itself, from its props and its style before resolution (enough to
 /// tell its siblings what to follow; kit_core::motion::flow).
-fn own_curve(n: &kit_core::tree::Node) -> Option<Curve> {
+pub(crate) fn own_curve(n: &kit_core::tree::Node) -> Option<Curve> {
     let p = &n.props;
     let mut st = Style::default();
     for s in [&p.tw, &p.style].into_iter().flatten() {
@@ -872,7 +872,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         e = crate::group_press::group(e, id);
     }
     if matches!(n.kind, Kind::View | Kind::Scroll | Kind::ShellSurface | Kind::Window | Kind::Image) {
-        let flow = kit_core::motion::flow(&plan, n.children.iter().map(|c| tree.nodes.get(c).and_then(|n| crate::at_once::curve(h, *c, n, own_curve))));
+        let flow = kit_core::motion::flow(&plan, n.children.iter().map(|c| tree.nodes.get(c).and_then(|n| crate::at_once::curve(h, *c, n))));
         if group {
             crate::group_press::enter(id, p.forced().press);
             crate::group_focus::enter(&n.key, p.forced().focus, p.focusable == Some(true), p.selected);
@@ -1021,7 +1021,7 @@ fn child(h: &Host, parent: El, c: NodeId, inh: &Inherited, env: Env, flow: Optio
 fn content(h: &Host, mut parent: El, env: Env) -> El {
     let tree = h.tree();
     let inh = Inherited::default();
-    let flow = kit_core::motion::flow(&Default::default(), tree.drawn_in(h.root).map(|c| tree.nodes.get(&c).and_then(|n| crate::at_once::curve(h, c, n, own_curve))));
+    let flow = kit_core::motion::flow(&Default::default(), tree.drawn_in(h.root).map(|c| tree.nodes.get(&c).and_then(|n| crate::at_once::curve(h, c, n))));
     for c in tree.drawn_in(h.root) {
         parent = child(h, parent, c, &inh, env, flow)
     }
