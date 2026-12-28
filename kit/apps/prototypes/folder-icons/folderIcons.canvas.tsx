@@ -5,6 +5,7 @@ import { entry, knob, useKnobs } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { Column, Row } from "@rouge-kit/components";
 import type { Accent, Look } from "./folder-choices.ts";
+import { FolderBars } from "./folderBars.tsx";
 import { FolderDocks } from "./folderDocks.tsx";
 import { FolderFiles } from "./folderFiles.tsx";
 import { FolderSizes } from "./folderSizes.tsx";
@@ -57,6 +58,11 @@ const FolderIcons: FC<FolderIconsProps> = props => {
   );
 };
 
+const DownloadBar: FC = () => {
+  const { look } = useKnobs({ look: knob<Look>("front-tab", ["front-tab", "front-tab-green", "pocket"]) });
+  return <Page><FolderBars look={look} /></Page>;
+};
+
 //
 // Entries.
 //
@@ -68,3 +74,5 @@ export const FrontTabColors = entry("Folder icons: 1 Front tab, a color for each
 export const FrontTabGreen = entry("Folder icons: 1 Front tab, green", () => <FolderIcons look="front-tab-green" />, PAGE);
 
 export const Pocket = entry("Folder icons: 2 Pocket", () => <FolderIcons look="pocket" />, PAGE);
+
+export const Download = entry("Folder icons: a download under way", () => <DownloadBar />, { ...PAGE, size: [1120, 592] });
