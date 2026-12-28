@@ -8,7 +8,7 @@ import signal
 import socket
 import time
 
-SECONDS = (4, 4)
+SECONDS = (7, 7)
 
 ONE, TWO, N, I, DOWN, ESCAPE = 2, 3, 49, 23, 108, 1
 NS = "org.rouge.Shell.words"
@@ -235,7 +235,7 @@ def step(hc, renderer, target, work):
         there, (x, y) = draws(), report()["at"]
         written()
         n = len(json.loads(piece("feed"))["lines"])
-        c.orders()
+        ask("lock")
         locked = until(lambda: c.stage() != "open")
         until(lambda: not shown())
         says(words="drawn", n=report()["number"])
