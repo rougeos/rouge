@@ -29,7 +29,7 @@ const Ground = tiwi.view`
 //
 
 export const MemoryQuestion: FC = () => {
-  const { question, isFailed, end, resume } = useMemoryQuestion();
+  const { question, isFailed, drawing, drawn, end, resume } = useMemoryQuestion();
   // Only what the compositor saw a person press is an order. The question has the keyboard as it stands.
   const key = t`Go to it with Tab, then press Space.`;
   const isAsking = question !== undefined;
@@ -38,6 +38,19 @@ export const MemoryQuestion: FC = () => {
     setIsDrawn(false);
     return isAsking ? whenHanded(() => setIsDrawn(true)) : undefined;
   }, [isAsking]);
+  // A state that the next has overtaken is answered too. Else a program that draws slower than they come
+  // would answer none, and the compositor ends one that does not answer.
+  const [waits] = useState(() => new Set<() => void>());
+  useEffect(() => {
+    if (drawing !== undefined) {
+      const stop = whenHanded(() => {
+        waits.delete(stop);
+        drawn(drawing);
+      });
+      waits.add(stop);
+    }
+  }, [drawing]);
+  useEffect(() => () => waits.forEach(stop => stop()), []);
 
   return (
     <ShellSurface name="memory" level="aboveAll" edge="top" align="center" offset={56} keyboard={isAsking && isDrawn ? "whileShown" : "never"} pointer={isAsking ? "all" : "none"} testID="memory-surface">

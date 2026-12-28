@@ -79,14 +79,16 @@ if (process.argv[2] === "area") {
   askForTyping({ typing: "korean" });
 } else if (process.argv[2] === "memory") {
   globalThis.__kitShellFeed = 3;
-  const { onMemoryOrderRefused, orderOfMemory, watchPausedMemory } = await import("../src/index.ts");
+  const { onMemoryOrderRefused, orderOfMemory, sayMemoryDrawn, watchPausedMemory } = await import("../src/index.ts");
   const say = (...what) => process.stdout.write(`SAW ${JSON.stringify(what)}\n`);
   // Before any line: nothing is paused, so nothing is ordered.
   say("sent", orderOfMemory("goOn"));
   onMemoryOrderRefused(() => say("refused"));
   say("at first", watchPausedMemory((paused) => {
     say(paused ?? null);
-    if (paused?.units.length === 2) {
+    if (paused?.number !== undefined) {
+      sayMemoryDrawn(paused.number);
+    } else if (paused?.units.length === 2) {
       orderOfMemory({ end: ["1", "3"] });
     } else if (paused?.units.length === 3) {
       // More than a line has room for.
@@ -448,6 +450,15 @@ if (process.argv[2] === "area") {
     assert.deepEqual(await seen(lines, "memory"), {
       saw: [["sent", false], ["at first", null], [{ units: [drawn, boxed], otherBytes: 700, isEnough: true }], ["refused"], [null], [{ units: [{ ...drawn, isEnding: true }], otherBytes: 0, isEnough: false }], [null]],
       back: '{"memory":"end","ids":["1","3"]}\n{"memory":"goOn"}\n',
+    });
+  });
+
+  test("a state with a number is told again where only that changed, and its picture is said by it (T2487)", async () => {
+    const line = (n) => `${JSON.stringify({ focus: null, memory: { n, enough: true, units: [] } })}\n`;
+    const of = (number) => [{ units: [], otherBytes: 0, isEnough: true, number }];
+    assert.deepEqual(await seen(['{"feed":1}\n', line(7), line(7), line(8)], "memory"), {
+      saw: [["sent", false], ["at first", null], of(7), of(8), [null]],
+      back: '{"memory":"drawn","n":7}\n{"memory":"drawn","n":8}\n',
     });
   });
 
