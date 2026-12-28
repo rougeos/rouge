@@ -48,6 +48,10 @@ Whether a network wants a sign-in page, and whether the internet is there (T751)
 
 The saved networks and their passwords are in NetworkManager's folder in the machine area. A profile in memory that no join of this process made is of one before it: joined, it is saved; else it is taken away. So is one that could not be saved, once the computer is off that network. One of a join that was given up is never saved, also when it is joined all the same.
 
+## What the cables cost at rest
+
+Only where the cables are networkd's. While a card has a carrier it is looked at every 10 s, since networkd says nothing when an address takes the place of one of the same kind: 360 wake-ups an hour of the service, and on the bus 4 messages a look with one card (1,440 an hour) and 2 more for each further card. With no carrier on any card, none: everything that can change is told. The links of containers are not asked about; what they say still wakes the service when they come and go.
+
 ## Whose the switch and the networks are
 
 A network is saved for the whole computer: everybody at the screen may join it, and change whether it is joined by itself ([D462](../../../decisions/D462-who-forgets-a-network-and-whose-wifi-switch.md)). Two things belong to a person.

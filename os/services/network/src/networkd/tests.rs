@@ -2,6 +2,10 @@
 //! What is taken of what networkd says, of the files, and of the program.
 
 use std::os::unix::net::UnixListener;
+use std::sync::{Arc, Mutex};
+
+use futures_lite::StreamExt;
+use zbus::MessageStream;
 
 use super::*;
 
@@ -12,18 +16,103 @@ const WIRED: &str = r#"{"Index":2,"Name":"enp1s0","Type":"ether","CarrierState":
 
 #[test]
 fn a_wired_card_and_what_is_none() {
-    let read = card(2, WIRED).unwrap();
+    let read = card(2, WIRED).unwrap().unwrap();
     assert_eq!((read.number, read.name.as_str(), read.has_carrier), (2, "enp1s0", true));
     assert_eq!(read.addresses, ["10.0.0.5".parse::<IpAddr>().unwrap(), "fd00::5".parse().unwrap()]);
-    let is_card = |from: &str, to: &str| card(2, &WIRED.replace(from, to)).is_some();
-    assert!(!is_card(r#""ether""#, r#""wlan""#));
-    assert!(!is_card(r#""Type":"ether""#, r#""Type":"ether","Kind":"bridge""#));
-    for name in ["", "en p", "a*", "!eth0", "0123456789012345", "a\\n"] {
-        assert!(!is_card(r#""enp1s0""#, &format!(r#""{name}""#)), "{name}");
+    let other = |from: &str, to: &str| card(2, &WIRED.replace(from, to)).unwrap();
+    assert!(other(r#""ether""#, r#""wlan""#).is_none());
+    assert!(other(r#""Type":"ether""#, r#""Type":"ether","Kind":"bridge""#).is_none());
+    for name in ["", "en p", "a*", "!eth0", "0123456789012345", "a\\n", "..", "a/b"] {
+        assert!(other(r#""enp1s0""#, &format!(r#""{name}""#)).is_none(), "{name}");
     }
-    assert!(card(2, "not json").is_none());
-    assert!(card(2, &format!("{}{}", WIRED, " ".repeat(MOST))).is_none());
-    assert!(!card(2, &WIRED.replace(r#""CarrierState":"carrier""#, r#""CarrierState":"no-carrier""#)).unwrap().has_carrier);
+    assert!(card(2, "not json").is_err());
+    assert!(card(2, &format!("{}{}", WIRED, " ".repeat(MOST))).is_err());
+    assert!(!other(r#""CarrierState":"carrier""#, r#""CarrierState":"no-carrier""#).unwrap().has_carrier);
+}
+
+/// A networkd of the test's own, over a connection without a bus: the links of
+/// `names`, numbered from 2. `answers`: what is said of a link; None: nothing.
+async fn networkd(names: &'static [&'static str], answers: Arc<Mutex<Vec<(i32, Option<Result<String, &'static str>>)>>>) -> Connection {
+    let (ours, its) = tokio::net::UnixStream::pair().unwrap();
+    let server = zbus::connection::Builder::unix_stream(its).server(zbus::Guid::generate()).unwrap().p2p().build();
+    let client = zbus::connection::Builder::unix_stream(ours).p2p().build();
+    let (server, client) = tokio::join!(server, client);
+    let (server, client) = (server.unwrap(), client.unwrap());
+    tokio::spawn(async move {
+        let mut calls = MessageStream::from(&server);
+        while let Some(Ok(call)) = calls.next().await {
+            let header = call.header();
+            match header.member().unwrap().as_str() {
+                "ListLinks" => {
+                    let path = zbus::zvariant::OwnedObjectPath::try_from("/a").unwrap();
+                    let links: Vec<_> = names.iter().enumerate().map(|(i, n)| (i as i32 + 2, *n, path.clone())).collect();
+                    server.reply(&header, &(links,)).await.unwrap();
+                }
+                _ => {
+                    let number: i32 = call.body().deserialize().unwrap();
+                    let said = answers.lock().unwrap().iter().find(|a| a.0 == number).and_then(|a| a.1.clone());
+                    match said {
+                        Some(Ok(text)) => server.reply(&header, &text).await.unwrap(),
+                        Some(Err(name)) => server.reply_error(&header, name, &"no").await.unwrap(),
+                        None => {}
+                    }
+                }
+            }
+        }
+    });
+    client
+}
+
+fn described(name: &str) -> Option<Result<String, &'static str>> {
+    Some(Ok(WIRED.replace("enp1s0", name)))
+}
+
+fn runtime() -> tokio::runtime::Runtime {
+    tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap()
+}
+
+#[test]
+fn a_link_that_does_not_answer_takes_no_card_its_place() {
+    runtime().block_on(async {
+        let answers = Arc::new(Mutex::new(vec![(2, described("enp1")), (3, described("enp2"))]));
+        let bus = networkd(&["enp1", "enp2"], answers.clone()).await;
+        let look = || cards(&bus, Path::new("/none"), true);
+        let mut cables = Cables::default();
+        let slots = [Some("enp1".to_string()), Some("enp2".to_string()), None, None, None, None, None, None];
+        let now = Instant::now();
+        let first = look().await.unwrap();
+        let (asks, _) = cables.step(now, &first, &slots, &HashSet::new());
+        for what in asks {
+            cables.answered(now, what, true, &first);
+        }
+        // It says nothing, it says no, or what it says cannot be read.
+        for answer in [None, Some(Err("org.freedesktop.DBus.Error.Failed")), Some(Ok("junk".into())), Some(Ok(" ".repeat(MOST + 1)))] {
+            answers.lock().unwrap()[1].1 = answer;
+            assert!(look().await.is_none());
+        }
+        answers.lock().unwrap()[1].1 = described("enp2");
+        let next = look().await.unwrap();
+        assert_eq!(cables.step(now, &next, &slots, &HashSet::new()).0, []);
+        // Gone is what networkd says is gone.
+        answers.lock().unwrap()[1].1 = Some(Err("org.freedesktop.resolve1.NoSuchLink"));
+        let last = look().await.unwrap();
+        assert_eq!(cables.step(now, &last, &slots, &HashSet::new()).0, [Ask::Free { slot: 2 }]);
+    });
+}
+
+#[test]
+fn only_a_link_with_a_device_is_asked_about() {
+    let sys = std::env::temp_dir().join(format!("rouge-network-sys-{}", std::process::id()));
+    std::fs::create_dir_all(sys.join("usb0/device")).unwrap();
+    std::fs::create_dir_all(sys.join("veth0")).unwrap();
+    runtime().block_on(async {
+        // The other one would not answer, if it were asked.
+        let answers = Arc::new(Mutex::new(vec![(3, described("usb0"))]));
+        let bus = networkd(&["veth0", "usb0"], answers).await;
+        let got = cards(&bus, &sys, false).await.unwrap();
+        assert_eq!(got.iter().map(|c| c.number).collect::<Vec<_>>(), [3]);
+    });
+    std::fs::remove_dir_all(sys).unwrap();
 }
 
 #[test]

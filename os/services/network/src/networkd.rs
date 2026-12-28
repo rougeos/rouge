@@ -31,10 +31,13 @@ const MANAGER: &str = "org.freedesktop.network1.Manager";
 const TIME: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 5 });
 /// Longest description of a link that is read.
 const MOST: usize = 1 << 20;
-/// Most links that are looked at, so that a flood of them costs a little only.
-const LINKS: usize = 64;
-/// Looked at again though nothing is heard: networkd says nothing when an
-/// address takes the place of one of the same kind.
+/// Where the kernel says which links have a device behind them.
+const SYS: &str = "/sys/class/net";
+/// Most cards that are looked at.
+const CARDS: usize = 64;
+/// Looked at again though nothing is heard, while a card has a carrier:
+/// networkd says nothing when an address takes the place of one of the same
+/// kind. With no carrier there is nothing that is not told.
 const POLL: Duration = Duration::from_secs(10);
 /// What happens at once is several messages.
 const GATHER: Duration = Duration::from_millis(200);
@@ -70,38 +73,64 @@ fn is_far(address: IpAddr) -> bool {
     !(is_local || address.is_loopback() || address.is_multicast() || address.is_unspecified())
 }
 
-/// None: not a wired card, or a name that no file can have.
-fn card(number: u32, described: &str) -> Option<Card> {
-    let link: Link = serde_json::from_str(described).ok().filter(|_| described.len() <= MOST)?;
-    let is_name = (1..=15).contains(&link.name.len()) && link.name.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b));
-    if link.r#type != "ether" || link.kind.as_deref().is_some_and(|k| !is_test_card(k)) || !is_name {
-        return None;
+/// Whether a name is one that a file and a folder of /sys can have.
+fn is_name(name: &str) -> bool {
+    (1..=15).contains(&name.len()) && name != "." && name != ".." && name.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+}
+
+/// Ok(None): not a wired card. Err: it cannot be read.
+fn card(number: u32, described: &str) -> Result<Option<Card>, ()> {
+    if described.len() > MOST {
+        return Err(());
+    }
+    let link: Link = serde_json::from_str(described).map_err(drop)?;
+    if link.r#type != "ether" || link.kind.as_deref().is_some_and(|k| !is_test_card(k)) || !is_name(&link.name) {
+        return Ok(None);
     }
     let address = |a: &Address| <[u8; 4]>::try_from(&a.address[..]).map(IpAddr::from).or_else(|_| <[u8; 16]>::try_from(&a.address[..]).map(IpAddr::from)).ok();
     let mut addresses: Vec<_> = link.addresses.iter().filter_map(address).filter(|a| is_far(*a)).collect();
     addresses.sort();
     let has_carrier = matches!(link.carrier_state.as_str(), "carrier" | "degraded-carrier" | "enslaved");
-    Some(Card { number, name: link.name, has_carrier, addresses })
+    Ok(Some(Card { number, name: link.name, has_carrier, addresses }))
 }
 
-async fn call<B: serde::Serialize + zbus::zvariant::DynamicType>(bus: &Connection, method: &str, body: &B) -> Option<zbus::Message> {
-    tokio::time::timeout(TIME, bus.call_method(Some(NAME), PATH, Some(MANAGER), method, body)).await.ok()?.ok()
+/// Why a call of networkd's brought nothing.
+enum Fault {
+    /// It says that there is no such link.
+    Gone,
+    /// Anything else: how things are is not known.
+    Unknown,
 }
 
-/// The wired cards, in the order of their numbers. None: networkd does not say.
-pub async fn cards(bus: &Connection) -> Option<Vec<Card>> {
-    let links = call(bus, "ListLinks", &()).await?;
+async fn call<B: serde::Serialize + zbus::zvariant::DynamicType>(bus: &Connection, method: &str, body: &B) -> Result<zbus::Message, Fault> {
+    match tokio::time::timeout(TIME, bus.call_method(Some(NAME), PATH, Some(MANAGER), method, body)).await {
+        Ok(Ok(reply)) => Ok(reply),
+        // networkd names it with resolved's error.
+        Ok(Err(zbus::Error::MethodError(name, ..))) if name.ends_with(".NoSuchLink") => Err(Fault::Gone),
+        _ => Err(Fault::Unknown),
+    }
+}
+
+/// The wired cards, in the order of their numbers. None: networkd does not say
+/// how each of them is, so nothing may be taken from any of them.
+///
+/// Only a link with a device behind it is asked about, so that the links of
+/// containers cost nothing. `is_test`: the veth ends of the tests too.
+pub async fn cards(bus: &Connection, sys: &Path, is_test: bool) -> Option<Vec<Card>> {
+    let links = call(bus, "ListLinks", &()).await.ok()?;
     let mut links: Vec<(i32, String, zbus::zvariant::OwnedObjectPath)> = links.body().deserialize().ok()?;
+    links.retain(|(_, name, _)| is_name(name) && name != "lo" && (is_test || sys.join(name).join("device").exists()));
     links.sort_by_key(|(number, ..)| *number);
     let mut cards = Vec::new();
-    for (number, name, _) in links.into_iter().take(LINKS) {
-        if name == "lo" {
-            continue;
+    for (number, ..) in links.into_iter().take(CARDS) {
+        match call(bus, "DescribeLink", &(number,)).await {
+            Ok(reply) => {
+                let described = reply.body().deserialize::<String>().ok()?;
+                cards.extend(card(number.try_into().ok()?, &described).ok()?);
+            }
+            Err(Fault::Gone) => {}
+            Err(Fault::Unknown) => return None,
         }
-        // One that is gone by now is no card.
-        let Some(reply) = call(bus, "DescribeLink", &(number,)).await else { continue };
-        let Ok(described) = reply.body().deserialize::<String>() else { continue };
-        cards.extend(card(number.try_into().ok()?, &described));
     }
     Some(cards)
 }
@@ -145,8 +174,9 @@ async fn watch(bus: Connection, files: PathBuf, program: PathBuf, mut heard: Opt
     let silent = HashSet::new();
     let mut is_told = false;
     loop {
-        let mut wake = Instant::now() + POLL;
-        match cards(&bus).await {
+        // None: until something is heard.
+        let mut wake = heard.is_none().then(|| Instant::now() + POLL);
+        match cards(&bus, Path::new(SYS), std::env::var_os("ROUGE_CABLE_TEST").is_some()).await {
             Some(cards) => {
                 is_told = false;
                 let (asks, at) = cables.step(Instant::now(), &cards, &slots(&files), &silent);
@@ -154,16 +184,19 @@ async fn watch(bus: Connection, files: PathBuf, program: PathBuf, mut heard: Opt
                     let is_done = ask(&program, what).await;
                     cables.answered(Instant::now(), what, is_done, &cards);
                 }
-                wake = at.map_or(wake, |at| at.min(wake));
+                let poll = cards.iter().any(|c| c.has_carrier).then(|| Instant::now() + POLL);
+                wake = [wake, at, poll].into_iter().flatten().min();
             }
-            None if !is_told => {
-                is_told = true;
-                rouge_peer::log!("rouge-network: networkd does not say how the cables are");
+            None => {
+                wake = Some(Instant::now() + POLL);
+                if !is_told {
+                    is_told = true;
+                    rouge_peer::log!("rouge-network: networkd does not say how the cables are");
+                }
             }
-            None => {}
         }
         // Never at once: whatever is late is tried a little later again.
-        let wake = wake.max(Instant::now() + GATHER);
+        let wake = wake.map(|at| at.max(Instant::now() + GATHER));
         let message = async {
             match &mut heard {
                 Some(stream) => stream.next().await.is_some(),
@@ -183,7 +216,7 @@ async fn watch(bus: Connection, files: PathBuf, program: PathBuf, mut heard: Opt
                     }
                 }
             }
-            () = tokio::time::sleep_until(wake) => {}
+            () = tokio::time::sleep_until(wake.unwrap_or_else(Instant::now)), if wake.is_some() => {}
         }
     }
 }
