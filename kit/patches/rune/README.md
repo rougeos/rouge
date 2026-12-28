@@ -415,6 +415,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | A cell of a virtual grid has a row and a column for a reader (`virtual-grid-cell-places.patch`, `d0c59187`, in the pin from `6dc0e9b9`) | behaviour `icon-grid` (`icon-grid.reader`), red without it | T2395 |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`, in the pin from `f17fb003`): a long name over two lines is cut in the second | behaviour `truncate-middle`, its cases of two lines: the first line whole, the cut in the second | T861 |
 | A clamp with a kept tail breaks its earlier lines at words (`middle-tail-clamp-breaks-at-words.patch`): the cut is on the last line | behaviour `truncate-middle` (`tm.*.words.*`), red without it | T1603 |
+| A text color moves on its element's own spring (`text-color-on-its-own-spring.patch`) | behaviour `color-motion`, red without it | T2346 |
 | A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`, in the pin from `f17fb003`): a press held still is told on time with nothing else moving | behaviour `long-press`, on both painters | T872 |
 | A press under a text area's last line goes to the end of the text (`press-under-the-text.patch`, `443d4036`, in the pin from `f17fb003`) | behaviour `text-foot.*` | T901 |
 | A centered caret at a line's start hangs into the field's padding (`caret-into-padding.patch`, `6ae5ec77`, in the pin from `f17fb003`): it stands on its insertion point there too | behaviour `caret-place.*`, which fails at every line's start without it | T821 |
@@ -555,6 +556,7 @@ This is the renderer's part of the running list of patches that their own projec
 | A cell of a virtual grid has a row and a column for a reader (`virtual-grid-cell-places.patch`, `d0c59187`) | yes | a grid's cells have no place for a reader today |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`) | yes | a search that takes for granted what does not hold; no change of interface |
 | A clamp with a kept tail breaks its earlier lines at words (`middle-tail-clamp-breaks-at-words.patch`) | yes | the longest beginning can end a line with the ellipsis; no change of interface |
+| A text color moves on its element's own spring (`text-color-on-its-own-spring.patch`) | yes, with the rule stated | its half duration is meant for theme crossfades and caught every change |
 | A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`) | yes | a plain fault: a hold or a key sequence's timeout does not fire in a window at rest |
 | The caret stays in view when its viewport gets shorter (`caret-in-view-when-shorter.patch`, `da108480`) | yes | a case its own rule leaves out |
 | A press under the last line goes to the end of the text (`press-under-the-text.patch`, `443d4036`) | yes, with the rule stated | a choice of behaviour, as most text areas do |
@@ -3659,3 +3661,18 @@ size.
 - **Tests**: none in the renderer. Behaviour `truncate-middle`, `tm.*.words.*`.
 - **Upstream**: a candidate, with the clamp patch before it.
 - **In the pin** since 2026-12-28: `59caf08a` (tag `pin-2026-12-28h`), on `91a69c6a`.
+
+### Motion: a text color moves on its element's own spring (T2346)
+
+- **What**: `text-color-on-its-own-spring.patch`, a few lines of `commit/apply.rs`. A text color
+  takes its element's spring; it runs on half that duration only where the commit asks for a color
+  crossfade (`Tx::color_motion`), which nothing in kit does.
+- **Why**: on one motion class the letters were 77 percent done in lightness when a box was at 42
+  percent of its way (the segmented control's letters ran ahead of its pill).
+- **Contrast on the way**: the segmented control is the one place in kit where a text color and what
+  is behind it move together. Its ink lies between the two it rests in and its ground is the track
+  or the pill, so it is never under the resting worst, 3.4 to 1 (dark, a quiet label on the pill).
+- **Tests**: none in the renderer. Behaviour `color-motion`, red without it.
+- **Upstream**: a candidate, as a rule to agree on.
+- **In the pin**: not yet (the fork's branch `kit/t2346-text-spring`, on `pin-2026-12-28h`).
+
