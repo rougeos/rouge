@@ -448,6 +448,11 @@ pub fn whole(scale: f64) -> i32 {
     (scale.ceil() as i32).max(1)
 }
 
+fn has_picture(data: &SurfaceData) -> bool {
+    let state = data.data_map.get::<smithay::backend::renderer::utils::RendererSurfaceStateUserData>();
+    state.is_some_and(|s| s.lock().unwrap().buffer().is_some())
+}
+
 /// Every surface the compositor knows of, with its data and the scale it
 /// is drawn at (`Comp::scale_for`), which is its own screen's: windows (shown
 /// or waiting for their first buffer, their subsurfaces and popups), layer
@@ -568,7 +573,7 @@ impl Comp {
             w.set(Way::Exact, Some(format!("the shrink way failed when drawing: {why}")));
         }
         self.refresh_factors();
-        each_surface(self, |s, d, scale| self.tell_scale(s, d, scale));
+        self.tell_scales();
         self.send_now();
         self.backend.redraw_all();
     }
@@ -584,7 +589,12 @@ impl Comp {
     /// preferred buffer scale (the next whole number) and its fractional
     /// scale. Each is sent only when it changes, so this is cheap at every
     /// commit.
+    ///
+    /// One with a picture whose app is paused is told as the app goes on (paused.rs).
     pub fn tell_scale(&self, surface: &WlSurface, data: &SurfaceData, scale: f64) {
+        if crate::paused::is_paused(surface) && has_picture(data) {
+            return;
+        }
         send_surface_state(surface, data, whole(scale), smithay::utils::Transform::Normal);
         with_fractional_scale(data, |fs| fs.set_preferred_scale(scale));
     }
@@ -614,6 +624,11 @@ impl Comp {
             }
         }
         self.draw_scale(screen) * crate::app_scale::of(surface)
+    }
+
+    /// `tell_scale` for all there are.
+    pub fn tell_scales(&self) {
+        each_surface(self, |s, d, scale| self.tell_scale(s, d, scale));
     }
 
     /// `tell_scale` for one surface, at its scale.
@@ -706,7 +721,7 @@ impl Comp {
     pub(crate) fn lay_out_again(&mut self, screen: ScreenId, placed: Vec<(Window, bool)>, before: Rectangle<i32, Logical>) {
         // Every surface told its scale before any configure.
         self.refresh_factors();
-        each_surface(self, |s, d, scale| self.tell_scale(s, d, scale));
+        self.tell_scales();
 
         // The shell's layer surfaces laid out on the new size (each told its
         // new size); every toplevel's bounds; then the usable area, and
@@ -840,7 +855,7 @@ impl Comp {
             w.set(way, None);
         }
         self.refresh_factors();
-        each_surface(self, |s, d, scale| self.tell_scale(s, d, scale));
+        self.tell_scales();
         self.send_now();
         tracing::info!("the output's scale {} drawn the {} way", self.scale(screen), way.name());
         self.backend.redraw_all();

@@ -86,6 +86,9 @@ pub struct Hiding {
     /// Its size and its scale, and until when its program draws at the screen's pace for them.
     laid: Option<(Size<i32, Logical>, f64)>,
     settles_until: Option<Instant>,
+    /// Another surface that is off the screen: the question's about the paused apps, with nothing in it
+    /// (paused.rs).
+    pub resting: Option<WlSurface>,
 }
 
 impl Hiding {
@@ -114,6 +117,9 @@ impl Hiding {
     /// How far below its place in the layer map a layer surface is drawn and reached, in points: 0 for every
     /// other one. None: it is off the screen.
     pub fn of(&self, surface: &WlSurface) -> Option<f64> {
+        if self.resting.as_ref() == Some(surface) {
+            return None;
+        }
         if !self.is_it(surface) {
             return Some(0.0);
         }
