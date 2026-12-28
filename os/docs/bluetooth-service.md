@@ -57,13 +57,9 @@ A `Connect` goes on when its caller leaves.
 
 Its own user, `rouge-bluetooth`, number 861. The unit is rouge-network's ([os/docs/service.md](service.md)): no capability, `NoNewPrivileges`, the file system read-only but for `/run/rouge/bluetooth`, no home folders, no devices, no network and no Bluetooth socket (`PrivateNetwork`, `AF_UNIX` alone), the system call filter, `MemoryDenyWriteExecute`, `MemoryMax=64M` with no swap, no core file, no state folder. It reads `/sys/class/input` (which keyboards and pointers there are besides, never a device) and `/sys/class/rfkill` (held off by a switch).
 
-It asks of BlueZ, by the bus and nothing else: the list of objects and their signals; registering, making default and removing its agent; on an adapter, starting and stopping a search, its filter, removing a device, and setting `Powered` and `Pairable`; on a device, pairing, cancelling, connecting, disconnecting, and setting `Trusted`. BlueZ calls its agent. Its element adds these lines, under its user alone, beside the [bus file](../files/bluetooth/rouge-bluetooth.conf).
+It asks of BlueZ, by the bus and nothing else: the list of objects and their signals; registering, making default and removing its agent; on an adapter, starting and stopping a search, its filter, removing a device, and setting `Powered` and `Pairable`; on a device, pairing, cancelling, connecting, disconnecting, and setting `Trusted`. BlueZ calls its agent. Its element adds these lines, under its user alone, beside the bus file of T2246, whose lines for the sound server stay as they are.
 
 On or off over a restart follows the answer for Wi-Fi (T898), with one exception: with no other keyboard the service switches Bluetooth on and says `on_for_keyboard`.
-
-## The bus file after it
-
-The service needs nothing from the person's part of the bus file, and the lines for the sound server stay as they are (T2246). A further narrowing is a piece of its own, put to the OS coordinator apart from this page.
 
 ## Tests
 
@@ -83,7 +79,7 @@ In the unit tests, against a BlueZ of their own, every line of `examples.jsonl` 
 | BS10 | A device with a marked name: no name and no address in the journal or the file | a log line with the name |
 | BS11 | `Connect`, `Disconnect`, `Forget` for everybody | a forgotten device still listed |
 
-**What two virtual controllers can ask** (tried in run 52208772454, the pairing side with the service's capability, `KeyboardDisplay`; the test is `BS5` in `os/tests/`):
+**What two virtual controllers can ask** (tried in run 52208772454, the pairing side with the service's capability, `KeyboardDisplay`; the test is `BS5`, and comes to `os/tests/` with the service):
 
 | Over | Asked and paired |
 | --- | --- |

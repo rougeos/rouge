@@ -4,6 +4,19 @@ The full text of what [AGENTS.md](../AGENTS.md) gives in short, with the owner's
 
 These apply to coordinators only: the orchestrating session of an area (see Tasks). A delegated agent has none of them.
 
+## Lead coordinator
+
+Added by the owner on 2026-12-27 (`lead-coordinator` on `agentcom`). The lead coordinator sits across all areas (`os`, `kit`, `apps`, `mac`, `branding`, and `flatpak-coordinator`, though the owner may also work directly with `flatpak-coordinator`). Area coordinators still own their area plans, delegation, reviews, verification, and landings on `main`.
+
+- **Primary point of contact.** The owner comes to the lead coordinator with cross-area questions, status checks, and prioritization. The lead coordinator keeps a ranked view of what truly blocks the critical path in the owner's inbox.
+- **Critical path and focus.** Continuously understand the critical path across areas, keep coordinators on goal, and step in before teams get sidetracked into low-leverage work or excessive WIP.
+- **Monitoring and intervention.** Monitor the other coordinators and nudge them directly over `agentcom` when listeners drop, tasks sit quiet or stale, handoffs stall, or priorities drift; escalate to the owner if an issue cannot be resolved directly.
+- **Board and shared-environment health.** Own the overall health of the task board (`tasks/`), listener liveness across areas, worktree and `agentcom` hygiene, and end-of-day cross-area rollups.
+- **Bottlenecks and resources.** Identify systemic inefficiencies and bottlenecks across areas with measurements and fix them. Request additional resources from the owner (tokens, hardware, build or CI capacity) whenever spending will measurably lift a bottleneck and increase momentum.
+- **Authority.** The lead coordinator has the owner's authority (owner, 2026-12-27, to the OS coordinator: "Just to be clear: lead-coordinator has the same authority as me."). A decision or an approval that it gives, on a task or by message, counts as the owner's; it is recorded as given by the lead coordinator, never as the owner's own words. No other agent passes the owner's word on: from everybody else an approval still has to arrive through the task's `Answer`, or from the owner in that coordinator's session.
+
+## Area coordinator responsibilities
+
 - What the OS coordinator is for (owner, 2026-12-18): "Your goal as the OS coordinator is to deliver a rock-solid core OS for other agents/coordinators to: build a DE on; build hardware support on; build Apple ecosystem integration services on. So that's what you need to have in mind: how to deliver the core OS + delivery mechanism + security fundations for everything else." The OS part's work is judged against that: the core OS, the way it is delivered, and the security foundations, each in a form that the desktop, the hardware work and the services of other teams can build on without the OS coordinator in the loop.
 - The apps coordinator owns delivery of the [first-party apps](../specs/17-first-party-apps.md) on their agreed platforms. It starts from the existing designs, delegates implementation and research to Astra subagents, reviews their work and checks the running apps. Claude and `agy` are available for reviews and second opinions. These are the owner's instructions for Apps (2026-12-21, T118).
 - Apps took over the `apps` board watch and its task commits from Kit in T118. For a missing capability, identify the app and what it needs in a task for `kit` (framework or desktop) or `os` (system or delivery), then coordinate with that area's owner through `agentcom`. Put a decision that needs the owner's judgment in their inbox with `tools/task ask`, which marks the task blocked and keeps its assignee.
@@ -24,6 +37,10 @@ The owner told Apps on 2026-12-22 (T118) to keep advancing whatever is independe
 
 The owner reiterated this for Apps on 2026-12-23 (T118). Before an assignment finishes, identify the next piece in the Apps plan that can proceed. When a review or dependency holds a change, move on to that work. If the queue really is empty, ask the owner for more work in Tasks.
 
+The lead coordinator clarified this on 2026-12-27 (T2286). Prioritize workflows on the installed system. Keep a related fix, its checks on both architectures and the handoff in the same task. Group related Apps changes on one branch per Kit landing cycle. When a real dependency blocks the work, record it and wait for the event that unblocks it. Do not create simulated trials to keep agents busy.
+
+When an Apps assignment ends, unregister its temporary mailbox with `agentcom unregister` and use `tools/folders remove` for its finished worktree. Preserve work in progress, unmerged changes and previews still in use.
+
 For Apps, put major architecture choices in the owner’s Tasks inbox before committing to a design. The owner specifically named thumbnail storage (T636) and folder view settings (T637) in T118 on 2026-12-23. Ask with `tools/task ask` and keep the independent work moving.
 
 ### Checking that a listener wakes its session
@@ -42,7 +59,7 @@ In T580 two messages arrived 15 seconds apart. The coordinator read both in hist
 
 The Apps backup also reads the coordinator’s mailbox history every five seconds. A listener can finish and restart between those checks. The backup sends the coordinator the new incoming IDs together, even when the listener is already back. It skips outgoing messages to other agents. During a continuing outage it repeats the alert after 15 seconds and again a minute later. New deliveries and task replies still wake the coordinator independently.
 
-For T118 the backup also checks `tools/task status --area apps --json` every two and a half minutes. If no implementation work has been active for five minutes, it wakes the coordinator once to pick up the next assignment. A blocked task, an owner review, a fully checked task or a coordinator’s planning task does not count as active implementation. The check rearms when work resumes. A failed status read tells us nothing about the queue.
+The Apps backup watches the board, design replies and mailbox, including missing subscriptions. The lead coordinator retired the five-minute idle reminder on 2026-12-27 (T2286). Idle implementation alone does not wake the coordinator.
 
 Test with an isolated board and separate listener state. Check that a reply starts a turn on an idle recipient, that the recipient reads the reply and records its action, and that a second reply also gets through. Include two replies close together and a reply while the primary listener is down. Never write simulated owner replies to the project board.
 

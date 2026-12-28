@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-store-writer
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T20:30Z
+updated: 2026-12-28T02:17Z
 blocked: Waiting for the owner to compare the three Journal examples and choose in T2064.
 waiting: the owner
 parent: T2064
@@ -45,3 +45,4 @@ Use the T2058 window, local stories and sample profiles in a separate design rou
   - The persistent row shows both the saved name and the open article. On top each such row takes space from ordinary tabs.
   - Attached all three entries to this preview. The examples use sample pages. Interaction checks and integration await design review.
 - 2026-12-27T20:30Z blocked: Waiting for the owner to compare the three Journal examples and choose in T2064.
+- 2026-12-28T02:17Z Both the toolbar star and the custom palette can remove a Favorite or bookmark directly. On integration with Kit T2210, mark the removal action on each control. Adding a Favorite should still work on the first click. Check both profile states, including the same site saved in just one. The comparison is unchanged.

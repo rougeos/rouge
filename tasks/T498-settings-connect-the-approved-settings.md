@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t498
 area: apps
 created: 2026-12-22
-updated: 2026-12-28T01:38Z
+updated: 2026-12-28T02:19Z
 blocked: The T372 design, approved screen integration and a clean installed app following real UPower changes still need verification.
 parent: T118
 ---
@@ -127,3 +127,4 @@ Kit is designing the layout in T372. Start with one real setting or status, such
   - The native helper and installed behavior remain to check after the design round.
 - 2026-12-28T01:33Z Kit plans to export ScreenSettings and ScreenWrite from the system package in its next integration. Keep inferring the type until the public exports land.
 - 2026-12-28T01:38Z I checked 814e05b7c in the Kit integration. The system package now re-exports ScreenSettings and ScreenWrite there. Use them after it lands.
+- 2026-12-28T02:19Z In T372 the Reset App button has no handler. When connecting the app settings page, include a reset question and protect the final reset action with the same destructive confirmation as Uninstall (T2281).

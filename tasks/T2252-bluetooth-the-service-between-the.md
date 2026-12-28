@@ -1,11 +1,11 @@
 ---
 id: T2252
 title: Bluetooth: the service between the desktop and BlueZ
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T23:57Z
+updated: 2026-12-28T02:39Z
 parent: T193
 ---
 
@@ -24,3 +24,20 @@ The interface file and its examples come first. Kit reads them before anything i
 - [ ] No name and no address of a device in the journal or in a file that everybody reads
 - [ ] Both outside readers have read it, and their points are repaired
 - [ ] Headphones, a mouse and a keyboard on a real machine
+
+## Log
+
+- 2026-12-28T01:56Z started
+- 2026-12-28T01:56Z Step 1 pushed to base/bluetooth-service: the interface file (varlinkctl 257 validate-idl passes), 65 examples, os/docs/bluetooth-service.md. Nothing is built. The two questions for the owner stay open in the text with their leans.
+- 2026-12-28T02:01Z The interface and its examples are written (base/bluetooth-service), and both the coordinator and the desktop's side have read them. Eight small points go in, the ones a person would notice:
+  - a device whose pairing failed stays in the list, so that the same row can be pressed again;
+  - switching Bluetooth off says beforehand when the computer would be left with no keyboard, also with two of them;
+  - two devices with one name are told apart by a number;
+  - searching again keeps the list as it is.
+  - Next: a trial of the four kinds of pairing question with virtual controllers, then the file goes on main by itself and the service is begun.
+- 2026-12-28T02:36Z Step 1 with Kit's four points and the coordinator's four is pushed.
+  - BS5 passes on two virtual controllers (run 52208772454): over Low Energy every kind of question; over classic only an old code and a 000000 comparison.
+  - A classic keyboard's typed number needs a real device. Nothing of the trial changes the interface.
+- 2026-12-28T02:39Z The interface, its examples and the page are read and go to main by themselves, so that the desktop's side can begin. The service is being written now.
+  - The trial with two virtual devices: every question that a new device can put comes as expected; "no" pairs nothing, and a question left alone ends by itself.
+  - Three cases take a real device: a number typed on an ordinary Bluetooth keyboard, the digits typed so far, and a code for an old keyboard.

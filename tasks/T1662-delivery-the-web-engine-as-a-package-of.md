@@ -5,7 +5,7 @@ status: in-progress
 owner: t1662-web-engine
 area: os
 created: 2026-12-26
-updated: 2026-12-28T01:41Z
+updated: 2026-12-28T02:25Z
 parent: T1656
 ---
 
@@ -38,3 +38,13 @@ Its branch is the number of the interface between the framework and the engine, 
 - 2026-12-28T01:40Z started
 - 2026-12-28T01:40Z Step 1, the design. Tried with Flatpak 1.18.6: an extension that is updated in place under an open app leaves that app an empty folder, unless the extension ships a file at files/<its directory>/.ref. With it the old files stay, and the app sees a mark that a newer one is installed.
 - 2026-12-28T01:41Z The design is on base/web-engine, os/docs/web-engine-delivery.md. Waiting for the OS coordinator to read it before anything is built.
+- 2026-12-28T01:46Z The design is read and accepted by the coordinator (os/docs/web-engine-delivery.md on base/web-engine). Building begins: the two elements first, then the packaging and the first test.
+  - Found by a trial: an open app would lose the engine's files at an update in place, for want of one empty file in the package. It is in the design, and the framework's package gets it too.
+  - Kit and Apps are told of two words of the apps service that get a wider meaning.
+  - For the owner, before the browser is public and not now: whether an engine repair is installed while apps are open (recommended: yes, with a quiet notice).
+- 2026-12-28T01:49Z Step 2 begun: packaging tool change and elements. Added condition for the service part (from Apps, via the OS coordinator): List and Watch marks move for an extension-only repair and for another app that shares the engine; unit tests with a fault each.
+- 2026-12-28T01:54Z Pushed to base/web-engine (bbf785a77): elements (ready-made CEF source element, web engine extension, TEST web app, their repository), a workflow of its own and the ci-plan word [web-engine]. First run building them started on GitHub.
+- 2026-12-28T02:01Z Kit's packaging change is one commit, 8cf9dc960389 (local branch web-engine-kit, on origin/main): three files, its tests each seen red on a planted fault.
+- 2026-12-28T02:19Z Apps service and publisher done on base/web-engine (af1b2f8b4): engine is vital, update/restart follow it, the open mark tells which engine each start took; app-publish refuses ready-made files and a missing engine. 139 service tests pass locally but for one that needs our patched Flatpak; six faults red.
+- 2026-12-28T02:22Z The packaging of an app with a web view is written and given to Kit (one commit). The wider words for "there is something to fetch" and "a restart uses the new version" are agreed and sent to Kit and Apps before they land.
+- 2026-12-28T02:25Z Held by the service's test now: Update of one app brings a newer engine and leaves neither app with anything to fetch (seen red without related pieces). DL6 written; pushed after the first build run ends.
