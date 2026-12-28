@@ -187,11 +187,12 @@ side.
 ## Build order
 
 1. **Trial:** done outside a sandbox (above). In a sandbox: on an image (T2367).
-2. **Kit:** stable item numbers, what changed between two publications, and running an item by its number.
+2. **Kit:** stable item numbers, and running an item by its number. Written, on a branch of its own.
 3. **Compositor:** the global, the address on the feed, the hand-over.
 4. **`rouge-menus`:** registrar (Qt 5 and Electron come only by it), checks, reading, limits. Both outside readers
    before it merges.
-5. **Framework export**, with the sender check and addressed signals. Both outside readers.
+5. **Framework export**, with what changed between two publications, the sender check and addressed signals. Both
+   outside readers. A window's menus are fixed when it opens, so what changes is only gray, ticks and titles.
 6. **Launcher:** the front app's commands (the round-2 design).
 7. **Bar:** menus that open and follow changes (D80).
 8. Menus in Files and Preview (apps).
