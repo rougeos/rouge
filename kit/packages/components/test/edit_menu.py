@@ -95,7 +95,7 @@ class SwayHand:
 class OursHand:
     """Our compositor's test input, at the points of the window at `corner`."""
     # Evdev's codes.
-    KEYS = {"a": 30, "b": 48, "c": 46, "e": 18, "f": 33, "h": 35, "n": 49, "o": 24, "r": 19, "t": 20, "u": 22, "v": 47, "w": 17, "x": 45}
+    KEYS = {"a": 30, "b": 48, "c": 46, "e": 18, "f": 33, "h": 35, "l": 38, "n": 49, "p": 25, " ": 57, "o": 24, "r": 19, "t": 20, "u": 22, "v": 47, "w": 17, "x": 45}
     ESCAPE, CTRL, LOGO, RIGHT = 1, 29, 125, 0x111
 
     def __init__(self, ask, corner):

@@ -134,8 +134,13 @@ class OursDesk(Desk):
             raise RuntimeError(f"the windows cover each other: {a} {b}")
 
     def click(self, name, x, y, times):
+        hand = self.hand(name)
         for _ in range(times):
-            self.hand(name).press(x, y)
+            # Held for a moment, as a hand does it: with the release on the wire behind the press, the app
+            # may read the keyboard's coming, which the release brings, before the press.
+            for state in ("press", "release"):
+                self.request({"cmd": "test_button", "state": state, **hand.at(x, y)})
+                time.sleep(0.06)
 
     def menu_is_open(self):
         return self.has("ctx-menu")
