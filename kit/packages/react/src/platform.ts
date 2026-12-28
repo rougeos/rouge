@@ -253,9 +253,7 @@ export interface NativeHost {
     readonly areFolders: boolean;
     readonly mayBeNew: boolean;
   }, holds: readonly (NativeHold | undefined)[], places: readonly number[]): Promise<{
-    readonly kind:
-      | "pinned" | "changed" | "noAnswer" | "folderUnavailable" | "notAllowed" | "superseded"
-      | "nameRefused" | "noRoom" | "roomUnknown";
+    readonly kind: "pinned" | "changed" | "noAnswer" | "folderUnavailable" | "notAllowed" | "superseded" | "nameRefused" | "noRoom" | "roomUnknown";
     readonly items?: readonly number[];
     readonly attempt?: number;
   }>;
