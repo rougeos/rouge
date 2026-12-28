@@ -5,7 +5,7 @@ status: in-progress
 owner: t-settings-image
 area: os
 created: 2026-12-22
-updated: 2026-12-28T18:54Z
+updated: 2026-12-28T20:52Z
 ---
 
 ## Goal
@@ -68,3 +68,6 @@ It waits for a first app of ours that exists as a Flatpak, and for where apps ar
 - 2026-12-28T16:15Z The second run stopped because the element lacked the list of kept ids; with it, the installation must be made at its own path. The element is now a script element, built here in BuildStream with stand-ins for the Platform and the app repository, and pushed again.
 - 2026-12-28T17:14Z The image run 52339330723 stopped before its tests: the image's own seal does not match after import on x86_64, and a check of what the image must not have trips over a file of the apps' runtime on aarch64. Both are being repaired.
 - 2026-12-28T18:54Z Its image is being built since 18:42Z (run 52360606186), on the state that lands tonight.
+- 2026-12-28T20:23Z In the twenty-second joint branch, whose full run is 52378108775 since 20:22Z. Its rows are read when that run's tests have ended.
+- 2026-12-28T20:27Z On the first image with the core apps in it, all rows of G34 are right but one, and that one is the test's own fault: it ran the app with a home folder that nobody can write to. The repair is on the branch and runs again on the same image.
+- 2026-12-28T20:52Z Stage 2 green on the image: base/core-apps 7c211ffd0a. Images of run 52366986088 green; G7 by hand (52378960584) 20 results, none failed, G34 whole; DL1 to DL5 by hand (52377302880) green. Not yet: merged to main (it goes through the twenty-second), x86_64 lint, the launcher check with the sample's icon and its picture.
