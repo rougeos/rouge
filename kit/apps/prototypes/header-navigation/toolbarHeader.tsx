@@ -15,7 +15,8 @@
 // the title moves.
 //
 // A new page's title takes the old one's place with the library's blur cross-fade (CrossFade, D214). Its
-// box takes the new width at once, so that nothing beside it slides.
+// box takes the new width at once, so that nothing beside it slides, and both titles stay about the same
+// center throughout (align).
 import type { FC, ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { barMetrics, CrossFade, IconButton, Row, SearchField, Toolbar, TOOLBAR_INSET, useMetrics } from "@rouge-kit/components";

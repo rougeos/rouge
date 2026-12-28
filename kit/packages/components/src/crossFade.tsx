@@ -243,7 +243,7 @@ export const CrossFade: FC<CrossFadeProps> = props => {
           <Lead $align={align} role="none" />
           <Anchor $align={align} role="none">
             {layer}
-            {align === "end" && <Lead $align="end" role="none" />}
+            {align === "end" ? <Lead $align="end" role="none" /> : undefined}
           </Anchor>
         </>
       )}
