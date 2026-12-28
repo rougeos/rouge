@@ -354,9 +354,15 @@ def change():
         closed(p.A)
         n, m, _, number = asks(a, b)
         came = number and wait(lambda: front() == b.tty(), 10)
+        t = clock()
         sh(f"systemctl stop {p.unit(p.A)}")
+        comes = wait(g.greeter_front, 25)
+        took, seat = round(clock() - t, 1), out("loginctl show-seat seat0 -p ActiveSession --value")
+        whose = " ".join(out(f"loginctl show-session {seat} -p Id -p Name -p Class -p VTNr").split()) if seat else "no session"
         check("change: the one who asked ends for good while the other shows nothing: the sign-in screen comes",
-              came and wait(g.greeter_front, 25) and p.running(p.B), said(a, n, b, m))
+              came and comes and p.running(p.B),
+              f"{'in front' if comes else 'not in front'} after {took} s; in front now: {whose}; "
+              f"the other came forward before: {bool(came)}; {said(a, n, b, m)}")
     else:
         check("change: the one who asked ends for good while the other shows nothing: the sign-in screen comes", False,
               f"not signed in: {where()}")
