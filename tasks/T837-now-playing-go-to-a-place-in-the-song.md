@@ -1,11 +1,11 @@
 ---
 id: T837
 title: Now playing: go to a place in the song from the bar
-status: in-progress
-owner: t194-overlays, after T719
+status: queued
+owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T19:34Z
+updated: 2026-12-28T01:38Z
 ---
 
 ## Goal
@@ -60,3 +60,4 @@ It goes on top of T719, which changes the same files.
 - 2026-12-23T19:34Z checked: Checks with the stand-in player: a seek, one past the end, one on a song that has changed, a player that refuses or does not answer
 - 2026-12-23T19:34Z checked: The package's README, the helper's README and changes.md say it
 - 2026-12-23T19:34Z On main in a4427ec7c: canSeek and the seek write. Left: the bar's own line, with the owner's answer on T555.
+- 2026-12-28T01:38Z Back in the queue: the calls are on main, and the panel with what plays too (T555). Left is the panel's line, which takes a press and a drag where the player can go to a place.

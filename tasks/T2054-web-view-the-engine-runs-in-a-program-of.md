@@ -5,7 +5,7 @@ status: in-progress
 owner: t2054-engine-program
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T00:14Z
+updated: 2026-12-28T01:21Z
 ---
 
 ## Goal
@@ -142,3 +142,7 @@ Nothing of Chromium is compiled here. If pictures or keys arrive clearly later t
 - 2026-12-28T00:14Z From the apps' trial (T2253, hosted job gh-52192225822, arm64): the first time the component itself ran over the real engine on Linux.
   - One view with a fixed address, two local pages: both were fetched, both titles and addresses arrived, and Back and Forward were right before the link, after it and after going back.
   - After the check the cleanup of the test session printed twelve lines about processes it may not read; nothing failed by them.
+- 2026-12-28T01:21Z The macOS half: every one of 44 faults put back was seen by a check (runs 52186473771, 52197729053, 52199316693).
+  - The real engine on a hosted Mac, in the app's process and in its program: both measured, 14 checks of pages passed, no engine left (run 52199316693).
+  - Two checks that waited for a state which the next one can overtake are repaired, in a commit of their own that went to the coordinator (run 52196633955).
+  - Main with the forty-seventh is merged. The whole run on both processors and a Mac is under way; the hand-in follows it.

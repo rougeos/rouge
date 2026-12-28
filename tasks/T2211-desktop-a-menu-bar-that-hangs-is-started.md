@@ -5,7 +5,7 @@ status: in-progress
 owner: t2211-hung-bar
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T01:14Z
+updated: 2026-12-28T01:35Z
 ---
 
 ## Goal
@@ -32,3 +32,4 @@ The step is written and not built: `kit/docs/proposals/desktop-program.md`, "The
 - 2026-12-28T00:18Z First hosted run of the new check: 9 rows pass; 3 broke off only because the job had not built the test window's bundle. Now: the clean run gh-52193886162, faults gh-52193896567 (never ends; app not asked; counts clock time) and gh-52193907076 (limit 7.5 s; start limit 10 s; needs a frame).
 - 2026-12-28T00:46Z The faults found a fault in the check: its hold could begin inside the start's question (60 s), so the 8 s rows proved nothing; and the 1 s timer slack stretched each tick to about 3.5 s. Both mended at 70b789b42 (slack at rest only, holds of 9 s). Rerun: clean gh-52197338308, faults gh-52197348419 and gh-52197358709.
 - 2026-12-28T01:14Z Each of the six faults turned its own row red (gh-52197348419, gh-52197358709); clean 12 of 12 (gh-52197338308). Main merged; the whole kit run with x86_64 pushed at d4e8b8d1a.
+- 2026-12-28T01:35Z Read whole by the coordinator and accepted. Before it lands its check gets shorter: with it, one of the ten shards takes minutes longer than all others, and nearly all of that is waiting.

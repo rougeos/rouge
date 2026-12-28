@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-cancel-save
 area: apps
 created: 2026-12-28
-updated: 2026-12-28T01:14Z
+updated: 2026-12-28T01:33Z
 blocked: Waiting for the combined Kit run and landing after T2259. The native disk handoff remains separate in T2031.
 parent: T2031
 ---
@@ -42,3 +42,4 @@ Remove the copy from the queue straight away. Never reclaim it, delay Stop or ch
   - The cancellation remains effective even if a second lock or shutdown prevents the history update.
 - 2026-12-28T01:03Z blocked: Waiting for the combined Kit run and landing after T2259. The native disk handoff remains separate in T2031.
 - 2026-12-28T01:14Z Kit confirmed the order for the next combined run. T2258, T2259 and T2262 follow the landed T2249.
+- 2026-12-28T01:33Z I checked the three integrations in sequence. The last one, 66271a527, matches 463dbf36c across Files including the tests. It remains outside main pending the combined run.
