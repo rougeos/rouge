@@ -58,6 +58,147 @@
       "state": "draft",
       "translation": "“{$reason}”"
     },
+    "rgmciOxW": {
+      "source": "Everything is paused, and nothing is lost. Only the other people who are signed in can quit what takes up the memory.",
+      "where": [
+        "src/memoryQuestionDialog.tsx:58"
+      ],
+      "state": "draft",
+      "translation": "Tutto è in pausa e nulla è andato perso. Solo le altre persone che hanno effettuato l’accesso possono chiudere ciò che occupa la memoria."
+    },
+    "pkj3YOIX": {
+      "source": "That was not enough. Force quit one more app to make room. What you have not saved in it will be lost.",
+      "where": [
+        "src/memoryQuestionDialog.tsx:60"
+      ],
+      "state": "draft",
+      "translation": "Non è bastato. Forza l’uscita da un’altra app per liberare memoria. Ciò che non hai salvato al suo interno andrà perso."
+    },
+    "tNVCsSor": {
+      "source": "There is room again. Resume, or force quit one more app. What you have not saved in it will be lost.",
+      "where": [
+        "src/memoryQuestionDialog.tsx:62"
+      ],
+      "state": "draft",
+      "translation": "C’è di nuovo memoria. Riprendi o forza l’uscita da un’altra app. Ciò che non hai salvato al suo interno andrà perso."
+    },
+    "tclnygJU": {
+      "source": "Everything is paused, and nothing is lost. Force quit an app to make room. What you have not saved in it will be lost.",
+      "where": [
+        "src/memoryQuestionDialog.tsx:64"
+      ],
+      "state": "draft",
+      "translation": "Tutto è in pausa e nulla è andato perso. Forza l’uscita da un’app per liberare memoria. Ciò che non hai salvato al suo interno andrà perso."
+    },
+    "2tZi7uqd": {
+      "source": "Your Computer Is Out of Memory",
+      "where": [
+        "src/memoryQuestionDialog.tsx:68"
+      ],
+      "state": "draft",
+      "translation": "La memoria del computer è esaurita"
+    },
+    "v39wLoyT": {
+      "source": "Resume",
+      "where": [
+        "src/memoryQuestionDialog.tsx:68"
+      ],
+      "state": "draft",
+      "translation": "Riprendi"
+    },
+    "wRGlSCzP": {
+      "source": "Other People’s Apps",
+      "where": [
+        "src/memoryQuestionDialog.tsx:77"
+      ],
+      "state": "draft",
+      "translation": "App di altre persone"
+    },
+    "FNg0Ra4j": {
+      "source": "Only they can quit them.",
+      "where": [
+        "src/memoryQuestionDialog.tsx:77"
+      ],
+      "state": "draft",
+      "translation": "Solo loro possono chiuderle."
+    },
+    "OJhdWWEF": {
+      "source": "That did not work. Try again.",
+      "where": [
+        "src/memoryQuestionDialog.tsx:80"
+      ],
+      "state": "draft",
+      "translation": "Non ha funzionato. Riprova."
+    },
+    "0TPEBZqF": {
+      "source": {
+        "match": [
+          "windowCount"
+        ],
+        "one": "{$windowCount} window",
+        "other": "{$windowCount} windows"
+      },
+      "where": [
+        "src/pausedAppRow.tsx:41"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "windowCount"
+        ],
+        "one": "{$windowCount} finestra",
+        "many": "{$windowCount} finestre",
+        "other": "{$windowCount} finestre"
+      }
+    },
+    "Jsx3fZup": {
+      "source": "In the background",
+      "where": [
+        "src/pausedAppRow.tsx:41"
+      ],
+      "state": "draft",
+      "translation": "In background"
+    },
+    "6rfFGff3": {
+      "source": "Quitting…",
+      "where": [
+        "src/pausedAppRow.tsx:42"
+      ],
+      "state": "draft",
+      "translation": "Chiusura…"
+    },
+    "5gOw-DZl": {
+      "source": "Force Quit {$name}",
+      "where": [
+        "src/pausedAppRow.tsx:47"
+      ],
+      "state": "draft",
+      "translation": "Uscita forzata da {$name}"
+    },
+    "h3wZdcxK": {
+      "source": "Force Quit",
+      "where": [
+        "src/pausedAppRow.tsx:47"
+      ],
+      "state": "draft",
+      "translation": "Uscita forzata"
+    },
+    "TF9o5oN0": {
+      "source": "Development Environment",
+      "where": [
+        "src/pausedApps.ts:56"
+      ],
+      "state": "draft",
+      "translation": "Ambiente di sviluppo"
+    },
+    "H_JjlGvy": {
+      "source": "Background Task",
+      "where": [
+        "src/pausedApps.ts:56"
+      ],
+      "state": "draft",
+      "translation": "Attività in background"
+    },
     "qbBDg1Zo": {
       "source": "Not saved. Try again.",
       "where": [
