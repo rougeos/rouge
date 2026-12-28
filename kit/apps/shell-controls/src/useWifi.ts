@@ -16,14 +16,18 @@ export type WifiFailure =
   | { readonly kind: "join"; readonly name: string }
   | { readonly kind: "switch"; readonly isOn: boolean };
 
+/** The last try's password was not the network's, or none was typed. */
+export type WifiRefusal = "wrong" | "empty";
+
 /** A network's password, asked for. */
 export interface WifiQuestion {
   /** The network's, as it is shown. */
   readonly name: string;
   readonly password: Password;
   readonly isJoining: boolean;
-  /** The last try's password was not the network's. */
-  readonly isWrong: boolean;
+  /** Why the field as it stood could not be used: it says so while it is empty. */
+  readonly refusal: WifiRefusal | undefined;
+  /** With an empty field, nothing is sent and the field says what is missing. */
   readonly join: () => void;
   /** Closes the question, and gives up a join that is under way. */
   readonly cancel: () => void;
@@ -47,7 +51,7 @@ export interface WifiController {
 interface Asked {
   readonly row: WifiRow;
   readonly isJoining: boolean;
-  readonly isWrong: boolean;
+  readonly refusal: WifiRefusal | undefined;
 }
 
 //
@@ -106,7 +110,7 @@ export const useWifi = controller(function useWifi(isMenuOpen: boolean): WifiCon
     const press = ++latest.current;
     setFailure(undefined);
     setAsked(undefined);
-    setQuestion(needsPassword(row) ? { row, isJoining: false, isWrong: false } : undefined);
+    setQuestion(needsPassword(row) ? { row, isJoining: false, refusal: undefined } : undefined);
     if (needsPassword(row)) {
       // What was typed for another network is not this one's.
       password.clear();
@@ -121,19 +125,24 @@ export const useWifi = controller(function useWifi(isMenuOpen: boolean): WifiCon
   }, [fail, password]);
 
   const joinAsked = () => {
-    if (!question || question.isJoining || password.isEmpty) return;
+    if (!question || question.isJoining) return;
     const { row } = question;
+    const ask = (refusal: WifiRefusal) => {
+      setQuestion({ row, isJoining: false, refusal });
+      password.focus();
+    };
+    if (password.isEmpty) return ask("empty");
     const press = ++latest.current;
     setFailure(undefined);
-    setQuestion({ row, isJoining: true, isWrong: false });
+    setQuestion({ row, isJoining: true, refusal: undefined });
     void network.joinWithPassword(row, password).then((result) => {
       if (press !== latest.current) return;
-      const isWrong = result.kind === "notJoined" && result.reason === "wrongPassword";
-      if (isWrong || result.kind === "needsPassword") {
-        setQuestion({ row, isJoining: false, isWrong });
-        password.focus();
-        return;
+      if (result.kind === "notJoined" && result.reason === "wrongPassword") {
+        // Emptied: the next try is typed anew, and the field says why until then.
+        password.clear();
+        return ask("wrong");
       }
+      if (result.kind === "needsPassword") return ask("empty");
       setQuestion(undefined);
       // Not known: the state says what is so.
       if (result.kind !== "done" && result.kind !== "notKnown" && !(result.kind === "notJoined" && SILENT.includes(result.reason))) fail(row);
@@ -156,7 +165,7 @@ export const useWifi = controller(function useWifi(isMenuOpen: boolean): WifiCon
       name: question.row.name.text,
       password,
       isJoining: question.isJoining,
-      isWrong: question.isWrong,
+      refusal: question.refusal,
       join: joinAsked,
       cancel,
     },

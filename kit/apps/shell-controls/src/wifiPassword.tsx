@@ -47,8 +47,8 @@ const Buttons = tiwi.view`
 
 export const WifiPassword: FC<WifiPasswordProps> = props => {
   const { question, anchor, testID } = props;
-  const { name, password, isJoining, isWrong, join, cancel } = question;
-  const isReady = !password.isEmpty && !isJoining;
+  const { name, password, isJoining, refusal, join, cancel } = question;
+  const reason = refusal === "wrong" ? t`The password is wrong.` : t`Enter the password.`;
 
   return (
     <Popover label={t`Wi-Fi Password`} anchor={anchor} align="end" testID={testID} onClose={isJoining ? () => undefined : cancel}>
@@ -58,16 +58,15 @@ export const WifiPassword: FC<WifiPasswordProps> = props => {
           label={t`Password`}
           password={password}
           placeholder={t`Password`}
-          isInvalid={isWrong}
+          error={refusal !== undefined && password.isEmpty ? reason : undefined}
           shouldAutoFocus
           testID={`${testID}-field`}
-          onSubmit={isReady ? join : undefined}
+          onSubmit={join}
           onCancel={cancel}
         />
-        {isWrong ? <Text $tone="danger"><Tr>The password is wrong.</Tr></Text> : undefined}
         <Buttons>
           <Button onPress={cancel}><Tr>Cancel</Tr></Button>
-          <Button variant="primary" isDisabled={!isReady} onPress={join}>{isJoining ? t.string`Joining…` : t.string`Join`}</Button>
+          <Button variant="primary" isDisabled={isJoining} onPress={join}>{isJoining ? t.string`Joining…` : t.string`Join`}</Button>
         </Buttons>
       </Form>
     </Popover>

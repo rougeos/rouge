@@ -319,6 +319,22 @@
       "state": "draft",
       "translation": "Wi-Fi"
     },
+    "uEEHCrcM": {
+      "source": "The password is wrong.",
+      "where": [
+        "src/wifiPassword.tsx:51"
+      ],
+      "state": "draft",
+      "translation": "密码错误。"
+    },
+    "mTcxW54f": {
+      "source": "Enter the password.",
+      "where": [
+        "src/wifiPassword.tsx:51"
+      ],
+      "state": "draft",
+      "translation": "请输入密码。"
+    },
     "3c5NVJp3": {
       "source": "Wi-Fi Password",
       "where": [
@@ -344,18 +360,10 @@
       "state": "draft",
       "translation": "密码"
     },
-    "uEEHCrcM": {
-      "source": "The password is wrong.",
-      "where": [
-        "src/wifiPassword.tsx:67"
-      ],
-      "state": "draft",
-      "translation": "密码错误。"
-    },
     "dEgA5A3C": {
       "source": "Cancel",
       "where": [
-        "src/wifiPassword.tsx:69"
+        "src/wifiPassword.tsx:68"
       ],
       "state": "draft",
       "translation": "取消"
@@ -363,7 +371,7 @@
     "t8Lc2Xqq": {
       "source": "Joining…",
       "where": [
-        "src/wifiPassword.tsx:70"
+        "src/wifiPassword.tsx:69"
       ],
       "state": "draft",
       "translation": "正在加入…"
@@ -371,7 +379,7 @@
     "0wdd7XGK": {
       "source": "Join",
       "where": [
-        "src/wifiPassword.tsx:70"
+        "src/wifiPassword.tsx:69"
       ],
       "state": "draft",
       "translation": "加入"

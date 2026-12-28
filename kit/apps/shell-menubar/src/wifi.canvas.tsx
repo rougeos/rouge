@@ -59,7 +59,7 @@ interface CaseProps {
 
 interface AskedProps {
   readonly isJoining: boolean;
-  readonly isWrong: boolean;
+  readonly refusal: "wrong" | "empty" | undefined;
 }
 
 //
@@ -116,9 +116,9 @@ const Case: FC<CaseProps> = props => {
 
 // The question for a password at the bar's item, its menu gone.
 const Asked: FC<AskedProps> = props => {
-  const { isJoining, isWrong } = props;
+  const { isJoining, refusal } = props;
   const password = usePassword();
-  const question = { name: "Neighbors", password, isJoining, isWrong, join: () => undefined, cancel: () => undefined };
+  const question = { name: "Neighbors", password, isJoining, refusal, join: () => undefined, cancel: () => undefined };
   return (
     <Preview>
       <Fakes fakes={[fake(useWifi, () => ({ ...NOT_JOINED, question }))]}>
@@ -160,8 +160,8 @@ export const Unknown = entry("Status not known, no item", () => <Case controller
 
 const ASKED = { ...OPTIONS, size: [420, 320] as [number, number] };
 
-export const Asking = entry("Password", () => <Asked isJoining={false} isWrong={false} />, ASKED);
+export const Asking = entry("Password", () => <Asked isJoining={false} refusal={undefined} />, ASKED);
 
-export const AskedJoining = entry("Password, joining", () => <Asked isJoining isWrong={false} />, ASKED);
+export const AskedJoining = entry("Password, joining", () => <Asked isJoining refusal={undefined} />, ASKED);
 
-export const AskedWrong = entry("Password, wrong", () => <Asked isJoining={false} isWrong />, ASKED);
+export const AskedWrong = entry("Password, wrong", () => <Asked isJoining={false} refusal="wrong" />, ASKED);

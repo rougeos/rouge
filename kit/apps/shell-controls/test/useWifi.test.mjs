@@ -81,7 +81,9 @@ test("a network whose password is needed is asked about, and nothing is sent unt
   await it.does(() => it.now().join(row("Studio")));
   assert.equal(it.now().question.name, "Studio");
   await it.does(() => it.now().question.join());
-  assert.deepEqual(it.wifi.asked, []);
+  assert.deepEqual(it.wifi.asked, ["focus"]);
+  assert.equal(it.now().question.refusal, "empty");
+  it.wifi.asked.length = 0;
   it.wifi.password.isEmpty = false;
   await it.does(() => it.now().question.join());
   await it.does(() => it.now().question.join());
@@ -98,7 +100,7 @@ test("a wrong password stays asked, with the keyboard back in its field", async 
   it.wifi.password.isEmpty = false;
   await it.does(() => it.now().question.join());
   await it.ends({ kind: "notJoined", reason: "wrongPassword" });
-  assert.deepEqual([it.now().question.isWrong, it.now().question.isJoining, it.wifi.told], [true, false, []]);
+  assert.deepEqual([it.now().question.refusal, it.now().question.isJoining, it.wifi.told, it.wifi.password.isEmpty], ["wrong", false, [], true]);
   assert.deepEqual(it.wifi.asked, ["typed Old Office", "focus"]);
 });
 
