@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-transfer-claim
 area: apps
 created: 2026-12-28
-updated: 2026-12-28T02:14Z
+updated: 2026-12-28T02:25Z
 blocked: Waiting for the combined Kit run and landing after T2258. Both hosted trials passed.
 parent: T856
 ---
@@ -42,3 +42,4 @@ Ask the host again and require the same live request and a successful claim befo
 - 2026-12-28T00:57Z blocked: Waiting for the combined Kit run and landing after T2258. Both hosted trials passed.
 - 2026-12-28T01:33Z The Kit integration now carries a00adb1b7 after T2258. I compared the Files tree and patch with fdb536717 and found no difference. Awaiting the combined checks and main landing.
 - 2026-12-28T02:14Z The Files source and test tree in Kit’s combined run 48 at ef933b95a matches 66271a527, including all three transfer changes. Waiting for the workflow results and landing.
+- 2026-12-28T02:25Z Kit run 52206645922 at ef933b95a passed the Linux unit jobs on arm64 and x86_64. The combined run and landing remain pending.

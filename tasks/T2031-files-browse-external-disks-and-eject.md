@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-28T02:04Z
+updated: 2026-12-28T02:25Z
 blocked: Awaiting the sidebar review (T2032), mounting and access choices (T2036 and T2034) and Kit’s connection to the disk service (T2035).
 parent: T117
 ---
@@ -161,3 +161,4 @@ Start with a focused design round and the interface with the system. Check the i
   - Keep uncertain writes distinct from confirmed ones. A busy result needs a fresh signal for each surviving opening. The proposal still needs checking on the installed system.
 - 2026-12-28T02:02Z Kit accepted the closing signal as a call on the opened volume. Read it anew for each hold. Check the current disk list again when drawing any safe removal notice. A completed eject alone cannot say whether the disk is safe now.
 - 2026-12-28T02:04Z Kit confirmed that each numbered outcome and record will carry its eject number. Disk and volume numbers stay separate for matching labels. The file list will share its localized size formatter with the disk rows.
+- 2026-12-28T02:25Z Kit’s disk calls and fake service now exist on the T2035 branch. T2282 uses them to check safe removal notices. T2283 checks the lifetime of a waiting copy’s file selection. Both use disposable data, independently of the sidebar review.
