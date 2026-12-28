@@ -1,11 +1,11 @@
 ---
 id: T2270
 title: Accounts: the stress test at full counts ends within its limit again
-status: in-progress
+status: done
 owner: t2270-full-counts
 area: os
 created: 2026-12-28
-updated: 2026-12-28T03:17Z
+updated: 2026-12-28T06:04Z
 parent: T1500
 ---
 
@@ -22,10 +22,10 @@ Nothing it had reached was wrong. But a test that cannot end proves nothing, and
 
 ## Done when
 
-- [ ] One attempt of P-power, B-power and F is timed by its steps, now and in the last full run that ended
-- [ ] Every job of the full counts ends in 50 minutes or less on an ordinary runner, and the counts together are those of spec 04 section 14.1
-- [ ] One run at full counts is green on an image of the fifteenth joint branch or later, and its results are in spec 26 section 13
-- [ ] os/docs/ci.md says when the full counts run: at least before an account change that touches how a folder is opened, closed or re-keyed lands
+- [x] One attempt of P-power, B-power and F is timed by its steps, now and in the last full run that ended
+- [x] Every job of the full counts ends in 50 minutes or less on an ordinary runner, and the counts together are those of spec 04 section 14.1
+- [x] One run at full counts is green on an image of the fifteenth joint branch or later, and its results are in spec 26 section 13
+- [x] os/docs/ci.md says when the full counts run: at least before an account change that touches how a folder is opened, closed or re-keyed lands
 
 ## Log
 
@@ -40,3 +40,18 @@ Nothing it had reached was wrong. But a test that cannot end proves nothing, and
 - 2026-12-28T03:11Z Full counts, run 52209001053: 24 jobs, the longest 45 minutes; every stress line passes with every count as in spec 04 section 14.1. The run is red on PT alone: in the 10 jobs with 40 or more starts, the 40th start stalls 37 to 52 s before the firmware loads (44 to 65 s, limit 30). No account failure. Not green, so that item stays open; results are in spec 26 section 13 on base/full-counts.
 - 2026-12-28T03:16Z Found by the coordinator: from f86e196bc the short test's P-power and P-kill rows could not start (they passed a name where a job's number is taken). Fixed, with a test that starts every row of the table up to its first machine; it is red on the old head for both rows. A short run on the new head is started.
 - 2026-12-28T03:17Z The 40th start: a probe (branch base/vars-probe, not to land) starts one machine 41 times and counts the firmware's variable store's entries by name and state after each, through accounts.yml with one job of its own.
+- 2026-12-28T03:41Z The 40th start is the test firmware's (run 52215718385, one machine started 41 times): each start appends 21 entries, 5,296 bytes, to its variable store (6 ConOut, 4 ConIn, 4 ErrOut, 4 BootOrder, the boot entries of its own shell and grub, its counter); used bytes 25,092 after start 1, 46,276 after 5, 226,340 after 39; the 40th start rewrote it to 17,340 and took 55 s against 13. Nothing of systemd-boot's or ours grows. The test now tidies the store before a machine's 31st start and every 30th after; the limit is unchanged. The ten red parts are running again.
+- 2026-12-28T03:41Z Short run 52215582529 (head 4ce0fd97f, images of 52198118399's base): green, read whole: 227 pass and 2 recorded of 229 results, 10 of 10 stress lines pass, all 43 request and person time checks pass.
+- 2026-12-28T04:07Z Merged into the sixteenth joint branch (6dd1f0161). Every definition compared after the split: the same. Full run 52221675647.
+- 2026-12-28T04:29Z The ten parts that were red are green (run 52218648761, head 5a71e305b, images of 52198118399's base): 30 of 30 results pass, every count exact, no start of the ten jobs over the limit. With the short run 52215582529 this is what the coordinator asked a green run to be. The probe branch base/vars-probe is not to land.
+- 2026-12-28T04:30Z checked: One attempt of P-power, B-power and F is timed by its steps, now and in the last full run that ended
+- 2026-12-28T04:30Z checked: Every job of the full counts ends in 50 minutes or less on an ordinary runner, and the counts together are those of spec 04 section 14.1
+- 2026-12-28T04:30Z Read by the coordinator: the ten parts' results are 30 of 30. The 24 jobs of run 52209001053 without the 40th start's stall, these ten, and the short run together are the green full counts this task asks for.
+  - Items 3 and 4 are ticked when the sixteenth is on main: spec 26 section 13 and os/docs/ci.md come with it.
+- 2026-12-28T06:04Z checked: One run at full counts is green on an image of the fifteenth joint branch or later, and its results are in spec 26 section 13
+- 2026-12-28T06:04Z checked: os/docs/ci.md says when the full counts run: at least before an account change that touches how a folder is opened, closed or re-keyed lands
+- 2026-12-28T06:04Z done
+
+## Result
+
+On main with the sixteenth joint branch. The full counts run in parts of 50 minutes or less, were green on the fifteenth's image, and the documents say when they run.

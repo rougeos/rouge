@@ -113,7 +113,12 @@
 //!                       or for the check
 //!   {"cmd":"lock_state"}  its `stage` (open, locking, locked, opening), whether
 //!                       that it is locked was `shown`, whether the session is
-//!                       `in_front`, and whether it `may_open` once by itself
+//!                       `in_front`, and whether it `may_open` once by itself.
+//!                       `program`: the program that draws it (lock_program.rs),
+//!                       whether it `runs`, on how many screens it is `shown`,
+//!                       how many `surfaces` it has, the last state it was `told`
+//!                       and has `drawn`, whether it is `late`, put `aside` or
+//!                       put `away` for a sleep, and whether it has a `menu`
 //!   {"cmd":"cursor_debug","on":true}   the cursor debug mark on or off
 //!                       (cursor.rs, docs/cursors.md "Seeing a miss");
 //!                       answers what it is now
@@ -1037,7 +1042,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             json!({"ok": true, "lock": state.lock.report()})
         }
         Request::Unlock => json!({"ok": false, "error": "not here: only a password opens it"}),
-        Request::LockState => json!({"ok": true, "lock": state.lock.report()}),
+        Request::LockState => json!({"ok": true, "lock": state.lock.report(), "program": state.lock_program.report()}),
         Request::Material => json!({
             "ok": true, "drawn": state.material_global.drawn, "stats": state.backend.material_stats(),
             "fill": state.backend.material_fills(), "tint": state.tint.by.map(|[r, g, b]| format!("#{r:02x}{g:02x}{b:02x}")),

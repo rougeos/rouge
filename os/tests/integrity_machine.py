@@ -349,6 +349,24 @@ def t_clock_stop():
     record("CK1", "The clock service stops at once when its name lookup gets no answer", crit, ok, f"results: {got}\n{out}")
 
 
+def t_idle_wakes():
+    """IW1: a computer that does nothing is not woken by services that look
+    for a folder every 4 s (os/tests/idle-wakes-guest.sh, task T2279)."""
+    crit = ("polkit, NetworkManager, udisks2 and fwupd run; every folder that one of them watches and no package brings is "
+            "there, root's and written by root alone; and over 20 s, 45 s after they were started, the thread of each that "
+            "watches files (gmain) wakes at most twice, where looking for a missing folder wakes it five times")
+    d = overlay("IW1")
+    with vm(d, "IW1") as v:
+        v.login(300)
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "idle-wakes-guest.sh"), "/run/iw1.sh")
+        _, out = v.run("bash /run/iw1.sh 2>&1", timeout=300)
+        v.poweroff()
+    got = dict(re.findall(r"^result (\S+) (yes|no)", out, re.M))
+    want = ["folders", "polkit", "NetworkManager", "udisks2", "fwupd"]
+    record("IW1", "No service wakes to look for a folder that is not there", crit,
+           all(got.get(w) == "yes" for w in want), f"results: {got}\n{out}")
+
+
 def t_keeper_hook():
     """MS2: the hook through which a hardware variant brings its keeper of
     the machine's secret (T260 stage 4), proven with a test keeper put at

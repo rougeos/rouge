@@ -7,7 +7,9 @@ here starts a machine.
 Written after the second crash-consistency review (finding 9), which
 reproduced each case below against the harness by mocking the client."""
 
+import ast
 import contextlib
+import glob
 import importlib.machinery
 import importlib.util
 import json
@@ -43,6 +45,25 @@ sys.path.insert(0, HERE)  # integrity.py imports integrity_groups from its own f
 integ = load("integrity_host", "integrity.py")
 vmtest = load("vmtest_host", "../tools/vmtest.py")
 upd = load("updates_host", "updates.py")
+
+
+class NamesOfTheHarness(unittest.TestCase):
+    """A test that names a variable like a function it calls (`record`) loses
+    its verdict at its end, after twenty minutes of a machine."""
+
+    def test_no_test_hides_a_function_that_it_calls(self):
+        for file in sorted(glob.glob(os.path.join(HERE, "integrity*.py")) + glob.glob(os.path.join(HERE, "accounts*.py"))):
+            with open(file) as f:
+                tree = ast.parse(f.read())
+            for fn in tree.body:
+                if not isinstance(fn, ast.FunctionDef):
+                    continue
+                names = [n for n in ast.walk(fn) if isinstance(n, ast.Name)]
+                made = {n.id for n in names if isinstance(n.ctx, ast.Store)}
+                text = {n.targets[0].id for n in ast.walk(fn) if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name)
+                        and isinstance(n.value, (ast.Constant, ast.JoinedStr, ast.List, ast.Dict, ast.Tuple))}
+                called = {n.func.id for n in ast.walk(fn) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
+                self.assertEqual(sorted(made & text & called), [], f"{os.path.basename(file)}: {fn.name}")
 
 
 class Replies(unittest.TestCase):

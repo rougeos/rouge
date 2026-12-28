@@ -1,0 +1,6 @@
+# The crates of the web engine's program that bring no license file of their own, read by
+# files/license-texts/collect (delivery/web-engine.bst). Each says in its Cargo.toml the license
+# given here, and its sources hold no copyright line.
+crate|cef|158.1.1+158.0.7|Apache-2.0 OR MIT|
+crate|cef-dll-sys|158.1.1+158.0.7|Apache-2.0 OR MIT|
+crate|download-cef|3.0.1|Apache-2.0 OR MIT|

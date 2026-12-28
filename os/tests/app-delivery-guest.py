@@ -154,8 +154,8 @@ def trust(*names):
         shutil.copy(f"{WORK}/{n}.gpg", f"{WORK}/trusted/{n}.gpg")
 
 
-def publish(built, *names, new=False):
-    args = " ".join(f"--key {key(n)}" for n in names) + (" --one-key" if len(names) == 1 else "") + (" --new" if new else "")
+def publish(built, *names, new=False, extra=""):
+    args = " ".join(f"--key {key(n)}" for n in names) + (" --one-key" if len(names) == 1 else "") + (" --new" if new else "") + f" {extra}"
     apps = sh(f"ostree --repo={built} refs | sed -n 's|^app/\\([^/]*\\)/.*|\\1|p'", check=True)[1]
     args += "".join(f" --release {a}={RELEASE}" for a in apps.split())
     p = f"{WORK}/app-publish"
@@ -205,6 +205,10 @@ def platform():
     arch = sh("flatpak --default-arch", check=True)[1]
     rt = f"{WORK}/platform"
     sh(PLATFORM.replace("@RT@", rt).replace("@KIT@", f"{WORK}/framework/files").replace("@SPAWN@", SPAWN), check=True)
+    # With the web engine's repository on the disk (T1662), the libraries that
+    # the engine links and the image lacks, from freedesktop-sdk too.
+    if os.path.isdir("/run/apprepo/web"):
+        sh(f"cp -a --update=none /run/apprepo/platform/usr/. {rt}/files/", check=True)
     with open(f"{rt}/metadata", "w") as f:
         f.write(f"[Runtime]\nname=org.freedesktop.Platform\nruntime=org.freedesktop.Platform/{arch}/{branch}\n"
                 f"sdk=org.freedesktop.Sdk/{arch}/{branch}\n")
