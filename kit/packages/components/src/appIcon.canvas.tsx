@@ -46,12 +46,12 @@ const inside = (outside: number) => 255 * Math.min(Math.max(0.5 - outside * SIDE
 const rounded = (x: number, y: number, half: number, radius: number) =>
   Math.hypot(Math.max(Math.abs(x) - half + radius, 0), Math.max(Math.abs(y) - half + radius, 0)) - radius;
 
-/** Other makers' icons: a disc to the box's edges, a full square with detail near its edge, a small
+/** Other makers' icons: a disc with a small margin, a full square with detail near its edge, a small
  *  tile with a wide margin, a shape with a shadow of its own, and a dark full square. */
 const OTHERS: Record<string, DecodedPixels> = {
   round: drawn((x, y) => {
     const is = Math.hypot(x, y) < 0.17;
-    return [is ? 255 : 40, is ? 255 : 150, is ? 255 : 120, inside(Math.hypot(x, y) - 0.5)];
+    return [is ? 255 : 40, is ? 255 : 150, is ? 255 : 120, inside(Math.hypot(x, y) - 0.47)];
   }),
   square: drawn((x, y) => {
     const isFrame = Math.max(Math.abs(x), Math.abs(y)) > 0.43 && Math.max(Math.abs(x), Math.abs(y)) < 0.46;

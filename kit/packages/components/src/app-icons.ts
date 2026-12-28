@@ -289,16 +289,14 @@ function shapeOf({ width, height, rgba }: DecodedPixels): IconShape {
     return "other";
   }
   const isOpaque = (pixel: number) => rgba[pixel * 4 + 3]! >= OPAQUE;
-  if ([0, width - 1, width * (height - 1), width * height - 1].every(isOpaque)) {
-    return "square";
-  }
-  // A pixel of slack at the edge: a picture drawn in our shape is soft there.
+  // Only the pixels that lie whole inside, at any side of the edge: a picture drawn in our shape is
+  // soft where a pixel lies across it.
   for (let pixel = 0; pixel < width * height; pixel++) {
-    if (!isOpaque(pixel) && outsideTile(pixel, width) <= -1) {
+    if (!isOpaque(pixel) && outsideTile(pixel, width) <= -0.75) {
       return "other";
     }
   }
-  return "tile";
+  return [0, width - 1, width * (height - 1), width * height - 1].every(isOpaque) ? "square" : "tile";
 }
 
 /** The picture without what is outside our tile. Where its own edge is ours, it is left as soft as it
