@@ -27392,6 +27392,7 @@ def lock_line(renderer, target, work):
         n = d.told()["n"]
         for state in ("press", "release"):
             button(c, state)
+        aside(c)
         d.says({"menu": "open"}, {"drawn": n})
         early, closed = let_go(0.12), {"menu": "closed"} in d.lines()[-3:]
         say(closed and not c.program()["menu"], f"a menu that it opens after the word of the sleep is closed at once: {closed}, {c.program()}")
