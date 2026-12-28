@@ -363,6 +363,10 @@ const { states, focused, ask, dismiss, end } = useAppStates();
   apps is open: they are asked whether they answer.
 - **`dismiss(row)`** takes away the mark of one that ended.
 - **`end(row)`** is Force Quit. Work that was not saved is lost, so it is for the person's own word alone.
+- **An app that is left** with neither a window nor an icon in the bar is to be asked to go, ten seconds later
+  (T486, `apps/shell/src/leftStarts.ts` and `letGoOfLeft.ts`): one in Flatpak's sandbox that had a window
+  while the desktop's program ran, and has no work under way. For now the program only writes in its log
+  which it would be (`[left]`).
 - A row's `appId` is found by the unit it runs in. A `program` has none: its `claimed` name and title are
   its own words, to be shown as text and never acted on.
 
