@@ -201,7 +201,7 @@ Other systems use the same tools and the same folders, so without a proof those 
 
 A computer that has such a partition and could not mount it is told so: `bootctl` never runs in its place.
 
-The new one is whole on the disk under its second name, and the one before is not freed until the new one has its name there: a power cut in between leaves one of the two whole.
+The new one is whole on the disk under its second name, and the one before is not freed until the new one has its name there: a power cut in between leaves one of the two whole. Not covered: a cut in the middle of a write where somebody else has put a dozen files or more into our folder. The two names can then lie in different sectors, and both can end up on the same clusters.
 
 It shuts the partition again at once, also when it is stopped. If that fails it is said. If it is killed, its unit shuts the partition (`ExecStopPost=`). Before a key is withdrawn the partition is seen to be read-only, whoever had opened it. No random seed for the loader is kept there. As on any computer, `fsck.vfat` looks at the partition at a start and writes only where it finds something.
 
@@ -367,6 +367,8 @@ While the version that runs is on trial, nothing is installed: `rouge-update` ty
 | Any other restart | Windows |
 
 `rouge-boot-restart.service` writes this at the end of a system that restarts, after `bootc` has put the new entry in its place. `rouge-boot-start.service` (early in a start) and the program that counts a failed start write it again for the next try, where this one is written down on the partition. Without a choice of Windows neither runs, and nothing is written.
+
+Both look for the choice when the system starts. Made in a running system (`bootctl set-default auto-windows`, as root), it holds at the end of that run only after `systemctl start rouge-boot-restart.service`. Without that, an update that waits gets its tries once somebody chooses our system in the list.
 
 ### After going back (task T265, D185)
 
