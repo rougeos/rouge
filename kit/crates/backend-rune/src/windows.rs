@@ -612,11 +612,14 @@ pub(crate) fn heed(h: &mut Host, tx: &mut Tx) -> bool {
         crate::shape::controls_said(may, tx);
     }
     let size = |size: &(f32, f32)| size.0 > 0.0 && size.1 > 0.0;
-    let is_drawn_again = crate::min_size::give(slot, said.min_size.filter(size), h.env.get().map(|e| (e.width, e.height)), tx);
+    let mut is_drawn_again = crate::min_size::give(slot, said.min_size.filter(size), h.env.get().map(|e| (e.width, e.height)), tx);
+    // After the minimum, which may have changed with it.
+    is_drawn_again |= crate::app_size::give(slot, said.size.filter(size), tx);
     // Its first present waits for content (first_content.rs, T590).
     let says = crate::first_content::Says {
         loading: said.loading,
         first_size: said.first_size.filter(size),
+        app_size: said.size.filter(size),
         content_size: said.content_size.filter(|c| size(&(c.width, c.height))),
         tells_late: said.tells_late_size,
     };
@@ -784,6 +787,7 @@ fn gone(h: &mut Host) {
     crate::first_content::forget(slot);
     crate::launches::forget_first_content(slot);
     crate::min_size::forget(slot);
+    crate::app_size::forget(slot);
 }
 
 /// A further window could not be made: the app is told that it closed, and the others stay. With none

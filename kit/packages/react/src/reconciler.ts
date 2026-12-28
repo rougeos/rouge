@@ -443,6 +443,7 @@ function wireWindow(w: Props): Props {
   const first = goodSize("initialSize", w.initialSize, "it is not used");
   const content = goodSize("initialContentSize", w.initialContentSize, "the window opens at the size in the package file");
   const min = goodSize("minSize", w.minSize, "it is not used");
+  const size = goodSize("size", w.size, "it is not used");
   if (w.id != null) knowWindow(w.id);
   return {
     ...(w.id != null && { id: w.id }),
@@ -451,6 +452,7 @@ function wireWindow(w: Props): Props {
     ...(w.isClosable === false && { closable: false }),
     ...(w.isMinimizable === false && { minimizable: false }),
     ...(first && { first_size: [first.width, first.height] }),
+    ...(size && { size: [size.width, size.height] }),
     ...(content && { content_size: { width: content.width, height: content.height, ...(content.isProportional && { is_proportional: true }) } }),
     // In development, one that comes after the window is shown is said by the backend, which knows.
     ...(content && process.env.NODE_ENV !== "production" && { tells_late_size: true }),
@@ -465,7 +467,7 @@ function wireWindow(w: Props): Props {
  *  desktop has of it. */
 function withAskedSize(node: HostNode, wire: Props): Props {
   if (!askedSizes.has(node) || !wire.window) return wire;
-  const { first_size: _first, content_size: _content, tells_late_size: _tells, ...rest } = wire.window;
+  const { first_size: _first, size: _size, content_size: _content, tells_late_size: _tells, ...rest } = wire.window;
   return { ...wire, window: { ...rest, restorable: false } };
 }
 
