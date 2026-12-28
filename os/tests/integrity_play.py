@@ -1633,7 +1633,7 @@ def t_play():
     crit34 = ("In the signed-in user's session: `flatpak list` names com.rougeos.TestSample in the installation \"rouge\", the "
               "image's own (task T515); `flatpak info` finds it there and says its permissions; the user cannot remove it; the Platform's C library there and /usr's are one file "
               "(one inode), and every file of the installation reads, so composefs accepts it; `flatpak run` opens the "
-              "app's window; inside it no font cache was built. Recorded: how many of the installation's files and bytes "
+              "app's window; inside it no font cache was built; its name typed in the launcher opens it again (G7-launcher-sample.png, for its icon). Recorded: how many of the installation's files and bytes "
               "are hard links.")
     checks34, ev34 = {}, []
     # G16, recorded from the same machine and session (task T897).
@@ -3592,6 +3592,34 @@ def t_play():
                           f"flatpak run --command=sh {sample} -c 'find \"$XDG_CACHE_HOME/fontconfig\" -type f 2>/dev/null | wc -l'",
                           timeout=90, lines=3)
         checks34["its first start built no font cache"] = rc_f == 0 and re.search(r"^0$", o_f, re.M) is not None
+        rcrun(f"{mgr} flatpak kill {sample}", timeout=60, lines=3)
+        # Then as a person starts it, by its name in the launcher (T2404), whose programs have no
+        # variable that names Flatpak's folders. The picture is taken with the name typed, for its
+        # icon to be looked at.
+        end = time.time() + 30
+        while time.time() < end and any(is_sample(w) for w in windows()):
+            time.sleep(1)
+
+        def panel_until(ok):
+            end = time.time() + 15
+            while True:
+                s = launcher_state().get("launcher") or {}
+                if ok(s) or time.time() >= end:
+                    return bool(ok(s))
+                time.sleep(0.25)
+
+        def keys(*names):
+            qmp_input([[{"type": "key", "data": {"down": d, "key": {"type": "qcode", "data": k}}}] for k, d in names])
+        keys(("meta_l", True), ("spc", True), ("spc", False), ("meta_l", False))
+        listed = panel_until(lambda s: s.get("open"))
+        keys(*[(k, d) for k in "sample" for d in (True, False)])
+        time.sleep(1)
+        screendump(qsock, "G7-launcher-sample")
+        keys(("ret", True), ("ret", False))
+        seen_s, ws = wait_windows({"the sample app": is_sample}, seconds=60)
+        checks34["its name typed in the launcher and Return opens it"] = listed and seen_s["the sample app"]
+        if not seen_s["the sample app"] and (launcher_state().get("launcher") or {}).get("open"):
+            keys(("esc", True), ("esc", False), ("esc", True), ("esc", False))
         rcrun(f"{mgr} flatpak kill {sample}", timeout=60, lines=3)
         ev34.append(f"--- list (rc {rc_a})\n{o_a}\n--- info (rc {rc_n})\n{o_n}\n--- its permissions (rc {rc_p})\n{o_p}\n"
                     f"--- its entry's line: {o_e}\n" + "".join(f"--- {q} (rc {rc})\n{o}\n" for q, rc, o in asked) +
