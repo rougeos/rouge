@@ -362,7 +362,7 @@ def an_open_menu(desk, a, b, twin):
     desk.ask(50, open=2)
     got = desk.until(lambda l: l.get("menu") == 2)
     calls = a.calls()
-    report(titles(got) == ["SecretOne", "More"] and calls == ["AboutToShow 2", "Event 2 opened", "GetLayout 2 1"], "a-menu-opens", f"{got}, {calls}")
+    report(titles(got) == ["SecretOne", "More"] and calls == ["AboutToShow 2", "Event 2 opened", "GetLayout 2 4"], "a-menu-opens", f"{got}, {calls}")
     desk.ask(50, open=1)
     got = desk.until(lambda l: l.get("menu") == 1)
     report(titles(got) == ["SecretOpen", "Save"] and got["items"][1].get("shortcut") == ["Control", "S"], "a-shortcut", got)
@@ -394,24 +394,36 @@ def an_open_menu(desk, a, b, twin):
     desk.ask(50, open=1)
     got = desk.until(lambda l: l.get("menu") == 1)
     report(titles(got) == ["Fresh"], "a-menu-filled-as-it-opened", got)
+    # A menu in it is there with it, and the app is not told that this one opens. While one is open, changes that go on
+    # are read now and then.
+    a.tell({"menu": [item(1, "File", [item(5, "SecretOpen"), item(8, "More", [item(9, "Deep")])]), MENU[1]], "isSaid": True})
+    got, calls = desk.until(lambda l: l.get("menu") == 1), a.calls()
+    a.tell({"signals": 12, "isPaced": True})
+    for _ in range(12):
+        a.tell({"signals": 1})
+        time.sleep(0.06)
+    readings = a.calls().count("GetLayout 1 4")
+    report(titles(got["items"][1]) == ["Deep"] and set(calls) == {"GetLayout 0 1", "GetLayout 1 4"} and 2 <= readings <= 6, "a-menu-in-one-that-is-open", f"{got}, {calls}, {readings} readings")
+    a.tell({"menu": [item(1, "File", [item(5, "Fresh")]), MENU[1]], "isSaid": True})
+    desk.rest()
     # Closed and opened again in one breath: it is another opening.
     a.calls()
     desk.ask(50, close=1), desk.ask(50, open=1)
     got, calls = desk.until(lambda l: l.get("menu") == 1), a.calls()
-    report(titles(got) == ["Fresh"] and calls == ["Event 1 closed", "AboutToShow 1", "Event 1 opened", "GetLayout 1 1"], "opened-again", f"{got}, {calls}")
+    report(titles(got) == ["Fresh"] and calls == ["Event 1 closed", "AboutToShow 1", "Event 1 opened", "GetLayout 1 4"], "opened-again", f"{got}, {calls}")
     # One that is not in what was read: the app is not asked.
     desk.ask(50, open=999)
     got, calls = desk.until(lambda l: l.get("menu") == 999), a.calls()
     a.tell({"signals": 1})
     after = a.calls()
-    report(state_of(got) == "none" and calls == [] and after == ["GetLayout 0 1", "GetLayout 1 1"], "a-menu-that-is-not-there", f"{got}, {calls}, {after}")
+    report(state_of(got) == "none" and calls == [] and after == ["GetLayout 0 1", "GetLayout 1 4"], "a-menu-that-is-not-there", f"{got}, {calls}, {after}")
     # The app answers with the items of another menu: this one is not open, it is closed in the app, and not asked for again.
     a.tell({"root": 5})
     desk.ask(50, open=2)
     got, calls = desk.until(lambda l: l.get("menu") == 2), a.calls()
     a.tell({"root": None, "menu": MENU, "isSaid": True})
     after = a.calls()
-    report(state_of(got) == "none" and calls == ["AboutToShow 2", "Event 2 opened", "GetLayout 2 1", "Event 2 closed"] and after == ["GetLayout 0 1", "GetLayout 1 1"],
+    report(state_of(got) == "none" and calls == ["AboutToShow 2", "Event 2 opened", "GetLayout 2 4", "Event 2 closed"] and after == ["GetLayout 0 1", "GetLayout 1 4"],
            "another-menus-items", f"{got}, {calls}, {after}")
     desk.ask(50, close=2), desk.ask(50, close=999)
     # Another window comes to the front: what is open is closed in the app, and nothing more is said of it.
@@ -434,7 +446,7 @@ def an_app_that_is_slow(desk, a):
     got = desk.until(lambda l: "menu" in l)
     took, calls = time.monotonic() - at, a.calls()
     report(got["menu"] == 2 and state_of(got) == "ready" and took < 0.85
-           and calls == ["AboutToShow 1", "Event 1 opened", "GetLayout 1 1", "Event 1 closed", "AboutToShow 2", "Event 2 opened", "GetLayout 2 1"],
+           and calls == ["AboutToShow 1", "Event 1 opened", "GetLayout 1 4", "Event 1 closed", "AboutToShow 2", "Event 2 opened", "GetLayout 2 4"],
            "closed-before-it-is-read", f"{got} after {took:.2f} s, {calls}")
     # What is closed again before the app has answered is asked for once at the most, and the app is not told of it.
     for _ in range(50):
@@ -445,7 +457,7 @@ def an_app_that_is_slow(desk, a):
     desk.rest()
     calls = a.calls()
     others = [c for c in calls if not c.startswith("AboutToShow")]
-    report(titles(got) == ["SecretOpen", "Save"] and others == ["Event 2 closed", "Event 1 opened", "GetLayout 1 1"] and len(calls) <= 101 + len(others),
+    report(titles(got) == ["SecretOpen", "Save"] and others == ["Event 2 closed", "Event 1 opened", "GetLayout 1 4"] and len(calls) <= 101 + len(others),
            "many-opens-and-closes", f"{others[:12]} of {len(calls)} calls")
     desk.ask(50, close=1)
     # Too slow to be read whole: what there is by then, and what the person opens does not wait for it.

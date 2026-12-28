@@ -1,6 +1,30 @@
 {
   "language": "zh-Hans",
   "messages": {
+    "Pwqkdw1v": {
+      "source": "Loading…",
+      "where": [
+        "src/appMenus.tsx:62"
+      ],
+      "state": "draft",
+      "translation": "正在载入…"
+    },
+    "CSzi3mag": {
+      "source": "No Items",
+      "where": [
+        "src/appMenus.tsx:65"
+      ],
+      "state": "draft",
+      "translation": "没有项目"
+    },
+    "n6PpTGCj": {
+      "source": "Not Answering",
+      "where": [
+        "src/appMenus.tsx:68"
+      ],
+      "state": "draft",
+      "translation": "没有响应"
+    },
     "BkLXeJvV": {
       "source": "{$title}, wants attention",
       "where": [
@@ -955,7 +979,7 @@
     "H09FjAtE": {
       "source": "Menu bar",
       "where": [
-        "src/topBar.tsx:110"
+        "src/topBar.tsx:112"
       ],
       "state": "draft",
       "translation": "菜单栏"
@@ -963,7 +987,7 @@
     "uAQUqIoZ": {
       "source": "Status",
       "where": [
-        "src/topBar.tsx:119"
+        "src/topBar.tsx:122"
       ],
       "state": "draft",
       "translation": "状态"
@@ -987,7 +1011,7 @@
     "1CXDzdf6": {
       "source": "{$appName} Can’t Take {$name}",
       "where": [
-        "src/typingStatus.tsx:55"
+        "src/typingStatus.tsx:62"
       ],
       "state": "draft",
       "translation": "{$appName}不支持输入{$name}"
@@ -995,7 +1019,7 @@
     "S1R8oScm": {
       "source": "Keyboard, {$name}",
       "where": [
-        "src/typingStatus.tsx:56"
+        "src/typingStatus.tsx:63"
       ],
       "state": "draft",
       "translation": "键盘，{$name}"

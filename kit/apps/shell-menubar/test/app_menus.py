@@ -1,0 +1,335 @@
+#!/usr/bin/env python3
+"""The menus of the app in front, in the desktop's bar (T2369; docs/proposals/app-commands-on-the-desktop.md): the
+desktop's one program under our compositor, `rouge-menus` as it ships, a bus of the check's own, and first an app of
+ours whose windows say what has run in them (packages/components/test/app/exportedMenus.tsx), then Files itself.
+
+- `app-menus.titles`: the titles are in the bar after the app's name, in the app's order.
+- `.opens`: a press opens a menu under its title, with its keys, its check, what cannot run now and the menu in it.
+  `.keeps-the-front`: the window is still the one in front meanwhile.
+- `.runs`: a press on a row runs it once, in the window that has the keyboard again, and the menu is away.
+  `.cannot-run`: one that cannot run now does nothing, and the menu stays.
+- `.changes-while-open`: what the app changes meanwhile is there at once.
+- `.keys`: from the system menu Right goes on to the app's, title by title, and to what is after them; Return runs the
+  row that is chosen. `.escape`: the window has the keyboard again, and nothing ran.
+- `.of-the-window-in-front`: with two windows the menus are of the one in front, and run in it.
+- `.another-in-front`: another window comes to the front while a menu is open: it closes, and nothing runs.
+  `.window-went`: so too where the window itself goes.
+- `.none`: a window without menus has its app's name alone.
+- `.slow`: the app does not answer: the menu that was open stays for a moment, then the next one says so, and it is
+  whole at its next opening.
+- `files.new-window`: Files with two windows in two folders. New Window in the bar's File menu opens the folder of the
+  window in front, whichever it is, as the shortcut does. `files.a-question`: while Files asks something in a window,
+  its New Window cannot be chosen, and by the keys it does nothing. `files.closed`: with the window in front closed,
+  the menu is the other one's.
+
+The desktop is the launcher's commands' (apps/shell-launcher/test/commands.py), and so is what is needed for it. Linux:
+
+    python3 apps/shell-menubar/test/app_menus.py
+
+Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
+import json, os, re, signal, sys, tempfile, time
+from pathlib import Path
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+FILES = os.path.join(KIT, "..", "apps", "files")
+sys.path.insert(0, os.path.join(KIT, "apps", "shell-launcher", "test"))
+from commands import QUIET_S, Commands, Writer, missing_for_commands, settled  # noqa: E402 (it sets the paths to the rest)
+from checks import check, failures  # noqa: E402
+from kitapp import App, find  # noqa: E402
+from launcher import ENTER, ESC, LOGO, ask_ok  # noqa: E402
+from painter import ask, wait_for  # noqa: E402
+
+CTRL, KEY_N, LEFT, RIGHT, UP, DOWN = 29, 49, 105, 106, 103, 108
+SYSTEM = "menu-bar-system"
+TITLE = re.compile(r"^menu-bar-app-menu-(-?\d+)$")
+ROW = re.compile(r"^(menu-bar-app-menu--?\d+-menu)-row:-?\d+$")
+
+
+def walk(node):
+    yield node
+    for child in node.get("children") or []:
+        yield from walk(child)
+
+
+class Bar(Commands):
+    """The desktop, and its bar's part at the start."""
+
+    def titles(self, tree=None):
+        """The titles in their order, each with its id."""
+        return [(n.get("label"), n["id"]) for n in walk(tree or self.tree()) if TITLE.match(n.get("id") or "")]
+
+    def has(self, *titles, timeout=5):
+        return bool(wait_for(lambda: [title for title, _ in self.titles()] == list(titles), timeout, 0.01))
+
+    def title(self, name):
+        return next((id for title, id in self.titles() if title == name), None)
+
+    def open(self, tree=None):
+        """The titles whose menus are open."""
+        tree = tree or self.tree()
+        return [title for title, id in self.titles(tree) if find(tree, f"{id}-menu")]
+
+    def rows(self):
+        """The rows of the open menu: each one's words, and its states."""
+        return [(n.get("label"), n.get("states") or []) for n in walk(self.tree()) if (n.get("role") or "") == "menuitem" and "menu-bar-app-menu" in (n.get("id") or "")]
+
+    def row(self, name):
+        return next((n for n in walk(self.tree()) if n.get("label") == name and ROW.match(n.get("id") or "")), None)
+
+    def click(self, node):
+        """(The bar's surface begins at the screen's corner: its points are the screen's.)"""
+        x, y, w, h = node["bounds"]
+        ask_ok(self.ctl, {"cmd": "test_click", "x": round(x + w / 2), "y": round(y + h / 2)})
+
+    def opens_menu(self, name, row=None):
+        """A press on this title: whether its menu comes, with this row in it."""
+        id = self.title(name)
+        if id is None:
+            return False
+        self.click(self.node(id))
+        return bool(wait_for(lambda: self.open() == [name] and (row is None or self.row(row)), 5, 0.005))
+
+    def is_shut(self, title):
+        """No menu is open, and this window has the keyboard."""
+        return bool(wait_for(lambda: self.open() == [] and self.in_front() == title, 5, 0.01))
+
+    def from_the_keys(self):
+        """The system menu, by the key to the bar."""
+        self.key(CTRL, "press")
+        self.key(ESC)
+        self.key(CTRL, "release")
+        return bool(wait_for(lambda: self.node(f"{SYSTEM}-menu"), 5, 0.01))
+
+    def windows(self):
+        return ask(self.ctl, {"cmd": "windows"})["windows"]
+
+
+def an_app(d):
+    w = Writer(d, d.address, {"key": "a", "isBold": True, "canErase": False}, {"key": "b"})
+    try:
+        ready = d.opened(2) and d.front("Window a") and d.has("Text", "Edit", timeout=30)
+        tree = d.tree()
+        name = find(tree, "menu-bar-app-name") or {}
+        places = [find(tree, id)["bounds"] for _, id in d.titles(tree)]
+        after = name.get("bounds", [0, 0, 0, 0])
+        check("app-menus.titles", ready and name.get("label") == "Writer" and after[0] + after[2] <= places[0][0] < places[1][0],
+              {"titles": d.titles(tree), "name": name, "places": places})
+        if not ready:
+            print(d.text()[-3000:], flush=True)
+            return
+
+        settled(d)
+        start = time.monotonic()
+        came = d.opens_menu("Text", "Bold")
+        took = round((time.monotonic() - start) * 1000)
+        rows, bold = d.rows(), d.row("Bold")
+        at = d.node(d.title("Text"))["bounds"]
+        check("app-menus.opens", came and [r[0] for r in rows] == ["Bold", "Recent"] and "checked" in rows[0][1] and "disabled" not in rows[0][1]
+              and bold["bounds"][1] >= at[1] + at[3] and abs(bold["bounds"][0] - at[0]) < 16, {"rows": rows, "row": bold, "title": at, "ms": took})
+        print(f"MEASURE app-menus: from the press to its rows in the tree: {took} ms", flush=True)
+        check("app-menus.keeps-the-front", d.has("Text", "Edit", timeout=0.1) and d.node("menu-bar-app-name").get("label") == "Writer", {"titles": d.titles()})
+        d.click(d.row("Bold"))
+        shut = d.is_shut("Window a")
+        wait_for(w.ran, 5, 0.02)
+        time.sleep(QUIET_S)
+        check("app-menus.runs", shut and w.ran() == ["a bold"], {"shut": shut, "ran": w.ran(), "in front": d.in_front()})
+
+        d.opens_menu("Edit", "Erase_All")
+        gray = d.row("Erase_All")
+        d.click(gray)
+        time.sleep(QUIET_S)
+        still = d.open()
+        check("app-menus.cannot-run", "disabled" in gray["states"] and still == ["Edit"] and w.ran() == ["a bold"], {"row": gray, "open": still, "ran": w.ran()})
+        w.set({"key": "a", "isBold": True, "canErase": True}, {"key": "b"})
+        lit = wait_for(lambda: "disabled" not in (d.row("Erase_All") or {"states": ["disabled"]}).get("states", []), 3, 0.01)
+        d.click(d.row("Erase_All"))
+        d.is_shut("Window a")
+        ran = wait_for(lambda: len(w.ran()) == 2, 5, 0.02)
+        check("app-menus.changes-while-open", bool(lit) and bool(ran) and w.ran()[1:] == ["a erase"], {"lit": bool(lit), "ran": w.ran()})
+
+        # The keys. (A row in a menu of the menu is told by Right, and Left goes back.)
+        walked, chosen = [d.from_the_keys()], []
+        for name in ("Text", "Edit"):
+            d.key(RIGHT)
+            walked.append(bool(wait_for(lambda: d.open() == [name] and not d.node(f"{SYSTEM}-menu"), 5, 0.01)))
+        d.key(LEFT)
+        walked.append(bool(wait_for(lambda: d.open() == ["Text"] and any("selected" in s or "focused" in s for _, s in d.rows()), 5, 0.01)))
+        chosen = d.rows()
+        d.key(ENTER)
+        shut = d.is_shut("Window a")
+        wait_for(lambda: len(w.ran()) == 3, 5, 0.02)
+        check("app-menus.keys", all(walked) and shut and w.ran()[2:] == ["a bold"], {"walked": walked, "rows": chosen, "shut": shut, "ran": w.ran()})
+        d.from_the_keys()
+        d.key(RIGHT)
+        wait_for(lambda: d.open() == ["Text"], 5, 0.01)
+        d.key(ESC)
+        shut = d.is_shut("Window a")
+        time.sleep(QUIET_S)
+        check("app-menus.escape", shut and len(w.ran()) == 3, {"shut": shut, "ran": w.ran()})
+
+        d.front("Window b")
+        settled(d)
+        d.opens_menu("Text", "Bold")
+        rows = d.rows()
+        d.click(d.row("Bold"))
+        d.is_shut("Window b")
+        wait_for(lambda: len(w.ran()) == 4, 5, 0.02)
+        time.sleep(QUIET_S)
+        check("app-menus.of-the-window-in-front", "checked" not in rows[0][1] and w.ran()[3:] == ["b bold"], {"rows": rows, "ran": w.ran()})
+
+        # Another in front, with a menu of the first open: its row is pressed where it was, at once and later.
+        d.opens_menu("Text", "Bold")
+        where = d.row("Bold")
+        d.front("Window a")
+        d.click(where)
+        away = wait_for(lambda: d.open() == [], 5, 0.01)
+        d.key(ENTER)
+        time.sleep(1)
+        check("app-menus.another-in-front", bool(away) and w.ran()[4:] == [] and d.has("Text", "Edit"), {"open": d.open(), "ran": w.ran()[4:], "titles": d.titles()})
+        d.front("Window b")
+        settled(d)
+        d.opens_menu("Text", "Bold")
+        w.set({"key": "a", "isBold": True})
+        away = wait_for(lambda: d.open() == [], 5, 0.01)
+        d.key(ENTER)
+        time.sleep(1)
+        mine = d.is_shut("Window a") and d.has("Text", "Edit")
+        ran = w.ran()[4:]
+        settled(d)
+        d.opens_menu("Text", "Bold")
+        its = d.rows()
+        d.key(ESC)
+        check("app-menus.window-went", bool(away) and mine and ran == [] and "checked" in its[0][1], {"away": bool(away), "in front": d.in_front(), "ran": ran, "rows": its})
+
+        # An app that does not answer: the menu before stays for a moment, and the next one says so in the end.
+        d.is_shut("Window a")
+        d.opens_menu("Text", "Bold")
+        os.kill(w.a.p.pid, signal.SIGSTOP)
+        said, start = [], time.monotonic()
+        try:
+            x, y, width, height = d.node(d.title("Edit"))["bounds"]
+            ask(d.ctl, {"cmd": "test_motion", "x": x + width / 2, "y": y + height / 2})
+            while time.monotonic() < start + 2:
+                tree = d.tree()
+                now = [*d.open(tree), *(n.get("label") for n in walk(tree) if (n.get("role") or "") == "menuitem" and "app-menu" in (n.get("id") or ""))]
+                if not said or said[-1] != now:
+                    said.append(now)
+                time.sleep(0.005)
+        finally:
+            os.kill(w.a.p.pid, signal.SIGCONT)
+        d.key(ESC)
+        d.is_shut("Window a")
+        settled(d)
+        again = d.opens_menu("Edit", "Erase_All")
+        d.key(ESC)
+        check("app-menus.slow", said == [["Text", "Bold", "Recent"], ["Edit", "Loading…"], ["Edit", "Not Answering"]] and again, {"said": said, "then": again})
+
+        w.set({"key": "none", "hasMenus": False})
+        wait_for(lambda: d.in_front() == "Window none", 5, 0.02) or d.front("Window none")
+        check("app-menus.none", d.has() and (d.node("menu-bar-app-name") or {}).get("label") == "Writer", {"titles": d.titles(), "name": d.node("menu-bar-app-name")})
+    finally:
+        w.a.stop()
+
+
+def folders(root):
+    """The folders of Files' windows, in the order that they were opened in."""
+    from reopen import opened
+    try:
+        return [row[1] for row in opened(root)]
+    except Exception:  # noqa: BLE001  (No window was saved yet.)
+        return []
+
+
+def files_itself(d):
+    sys.path[:0] = [os.path.join(FILES, "test")]
+    from check import MANIFEST, launch_env
+    root = Path(tempfile.mkdtemp(prefix="files-", dir=d.stand))
+    for name in ("Letters", "Plans"):
+        (root / name).mkdir()
+        (root / name / "first.txt").touch()
+    app = App(bundle=os.path.join(FILES, "dist", "app.mjs"), cwd=FILES, size=None, args=("--open", str(root / "Letters")),
+              env={**launch_env(root), **d.ours, "XDG_CURRENT_DESKTOP": "Rouge", "DBUS_SESSION_BUS_ADDRESS": d.address, "KIT_APP_ID": MANIFEST["kit"]["id"]})
+    try:
+        app.wait_sockets()
+        there = lambda *paths: bool(wait_for(lambda: sorted(folders(root)) == sorted(paths) and len(d.windows()) == len(paths), 10, 0.05))
+        # The second window, by the shortcut, and then up to the folder that holds both.
+        first = there("Letters") and d.has("File", timeout=20)
+        d.hold(LOGO, KEY_N)
+        by_key = there("Letters", "Letters")
+        d.hold(LOGO, UP)
+        apart = there("Letters", "") and d.has("File")
+        settled(d)
+        came = d.opens_menu("File", "New Window")
+        rows = d.rows()
+        d.click(d.row("New Window"))
+        of_the_second = there("Letters", "", "")
+        # The one in Letters, which is behind the two others.
+        letters = next((w["title"] for w in d.windows() if w["title"] == "Letters"), None)
+        d.front("Letters")
+        d.has("File")
+        settled(d)
+        d.opens_menu("File", "New Window")
+        d.click(d.row("New Window"))
+        of_the_first = there("Letters", "", "", "Letters")
+        check("files.new-window", first and by_key and apart and came and of_the_second and bool(letters) and of_the_first,
+              {"by the key": by_key, "apart": apart, "rows": rows, "of the second": of_the_second, "of the first": of_the_first, "folders": folders(root),
+               "windows": [(w["title"], w["focused"]) for w in d.windows()]})
+
+        # A question in the window in front: New Folder asks for a name.
+        settled(d)
+        before = folders(root)
+        d.opens_menu("File", "New Folder")
+        d.click(d.row("New Folder"))
+        asked = wait_for(lambda: any((n.get("role") or "") in ("dialog", "alertdialog") for n in walk(app.tree())), 5, 0.02)
+        settled(d)
+        d.opens_menu("File", "New Window")
+        gray = d.row("New Window") or {}
+        if gray:
+            d.click(gray)
+        time.sleep(QUIET_S)
+        d.key(ESC)
+        d.hold(LOGO, KEY_N)
+        time.sleep(1)
+        check("files.a-question", bool(asked) and "disabled" in gray.get("states", []) and folders(root) == before, {"asked": bool(asked), "row": gray, "before": before, "after": folders(root)})
+        d.key(ESC)
+        time.sleep(QUIET_S)
+
+        # The window in front closes while its menu is open.
+        in_front = d.in_front()
+        d.opens_menu("File", "Close Window")
+        d.click(d.row("Close Window"))
+        closed = wait_for(lambda: len(d.windows()) == len(before) - 1, 5, 0.02)
+        d.has("File")
+        settled(d)
+        left = folders(root)
+        now = d.in_front()
+        d.opens_menu("File", "New Window")
+        d.click(d.row("New Window"))
+        more = wait_for(lambda: len(folders(root)) == len(left) + 1, 10, 0.05)
+        opened = folders(root)[-1] if more else None
+        check("files.closed", in_front == "Letters" and bool(closed) and opened == ("Letters" if now == "Letters" else ""), {"closed": in_front, "then": now, "opened": opened, "folders": folders(root)})
+    finally:
+        if failures:
+            print(json.dumps(d.titles()), d.text()[-2000:], flush=True)
+        app.stop()
+
+
+def main():
+    if missing_for_commands("app-menus"):
+        return len(failures)
+    for name, step in (("an-app", an_app), ("files", files_itself)):
+        d = Bar()
+        try:
+            wait_for(lambda: d.node("menu-bar"), 30, 0.05)
+            step(d)
+        except Exception as e:  # noqa: BLE001: a step that got stuck is a failure of its own
+            check(f"app-menus.{name}.ran-to-its-end", False, repr(e))
+            print(d.text()[-3000:], flush=True)
+        finally:
+            d.stop(f"app-menus-{name}")
+    return len(failures)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -13,12 +13,31 @@ import { fileURLToPath } from "node:url";
 
 if (process.argv[2] === "program") {
   globalThis.__kitShellFeed = 3;
-  const { chooseInAppMenu, readFrontMenus, watchAppMenus } = await import("../src/appMenus.ts");
+  const { chooseInAppMenu, openInAppMenu, readFrontMenus, watchAppMenuBar, watchAppMenus } = await import("../src/appMenus.ts");
   const reads = [];
+  const bars = [];
   let stop = () => {};
+  let shut = () => {};
+  const print = (line) => process.stdout.write(`${JSON.stringify(line)}\n`);
+  const saysBar = (bar) => {
+    if (bar) bars.push(bar);
+    print({ bar: bar ? { window: bar.menu.window, titles: bar.titles.map(({ title }) => title) } : null });
+  };
   watchAppMenus();
   createInterface({ input: process.stdin }).on("line", (text) => {
-    const { read, choose, from } = JSON.parse(text);
+    const { read, choose, from, follow, open, close } = JSON.parse(text);
+    if (follow) {
+      saysBar(watchAppMenuBar(saysBar).now);
+      return;
+    }
+    if (open) {
+      shut = openInAppMenu(bars.at(from).menu, open, ({ state, rows }) => print({ open, state, rows: rows.map(({ title }) => title) }));
+      return;
+    }
+    if (close) {
+      shut();
+      return;
+    }
     if (read === true) {
       stop = readFrontMenus((menus) => {
         if (menus) reads.push(menus);
@@ -228,6 +247,67 @@ if (process.argv[2] === "program") {
     does({ read: true });
     await reads(menusOf(2));
     await isTold(all(2, 1, 2));
+  }));
+
+  const bar = (window, ...titles) => ({ bar: { window, titles } });
+
+  test("the bar follows the titles; with another window in front those of the one before stay for a moment", () => running(async ({ feed, front, does, reads }) => {
+    does({ follow: true });
+    await reads({ bar: null });
+    front(2, "/menus");
+    await reads(bar(2, "File"));
+    // The next one's come at once, and there is nothing between.
+    front(3, "/menus");
+    await reads(bar(3, "File"));
+    // An app that takes its time, one that does not answer, one without menus, and no window at all.
+    front(4, "/slow");
+    await reads({ bar: null }, bar(4, "File"));
+    front(5, "/silent");
+    await reads({ bar: null });
+    front(6, "/menus");
+    await reads(bar(6, "File"));
+    front(7);
+    await reads({ bar: null });
+    front(8, "/menus");
+    await reads(bar(8, "File"));
+    feed({ focus: null });
+    await reads({ bar: null });
+  }));
+
+  test("a menu that is opened: its items, then each change, until it is closed", () => running(async ({ front, does, reads, isTold }) => {
+    does({ follow: true });
+    front(2, "/grows");
+    await reads({ bar: null }, bar(2, "File"));
+    does({ open: 1, from: -1 });
+    await reads({ open: 1, state: "ready", rows: ["New"] }, bar(2, "File", "Edit"), { open: 1, state: "ready", rows: ["New", "Close"] });
+    does({ close: true });
+    await isTold({ window: 2, binding: 1, open: 1 }, { window: 2, binding: 1, close: 1 });
+    // One that the app has no more.
+    does({ open: 4, from: -1 });
+    await isTold({ window: 2, binding: 1, open: 4 });
+    await reads({ open: 4, state: "none", rows: [] }, bar(2, "File", "Edit"), { open: 4, state: "ready", rows: ["New", "Close"] });
+    // Closed twice is closed once.
+    does({ close: true });
+    does({ close: true });
+    await isTold({ window: 2, binding: 1, open: 4 }, { window: 2, binding: 1, close: 4 });
+  }));
+
+  test("another window in front closes the menu that is open, and one of the window before cannot be opened", () => running(async ({ front, does, reads, isTold, told }) => {
+    does({ follow: true });
+    front(2, "/menus");
+    await reads({ bar: null }, bar(2, "File"));
+    does({ open: 1, from: -1 });
+    await reads({ open: 1, state: "ready", rows: ["New"] });
+    front(3, "/menus");
+    await reads({ open: 1, state: "none", rows: [] }, bar(3, "File"));
+    // (The reader has closed it by itself.)
+    does({ close: true });
+    does({ open: 1, from: 0 });
+    await reads({ open: 1, state: "none", rows: [] });
+    assert.deepEqual(told().filter((line) => line.open || line.close), [{ window: 2, binding: 1, open: 1 }]);
+    does({ open: 1, from: -1 });
+    await reads({ open: 1, state: "ready", rows: ["New"] });
+    await isTold({ window: 3, binding: 2, open: 1 });
   }));
 
   test("an item that is chosen: the compositor is asked for its window first, and the reader is told only after its word", () => running(async ({ feed, front, does, reads, isTold, told, back, logged }) => {

@@ -13,7 +13,7 @@
 import { useEffect, useRef, useState, type FC } from "react";
 import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
 import { volume2 } from "@rouge-kit/icons";
-import { Button, Icon, SegmentedControl } from "@rouge-kit/components";
+import { Button, Icon, Preview, SegmentedControl } from "@rouge-kit/components";
 import { fake, Fakes, type Fake } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { BarCenter } from "./barCenter.tsx";
@@ -23,6 +23,7 @@ import { Clock } from "./clock.tsx";
 import { BAR_SURFACE_HEIGHT, VOLUME_STEPS, overlayBoxes, type SystemChange } from "./overlay.ts";
 import { TopBar } from "./topBar.tsx";
 import { useDoNotDisturb, useHasNewNotices } from "@rouge-kit/shell-notices";
+import { useAppMenus, type OpenAppMenu } from "./useAppMenus.ts";
 import { useAppName } from "./useAppName.ts";
 import { useAppStatusIcons } from "./useAppStatusIcons.ts";
 import { useBarCenter } from "./useBarCenter.ts";
@@ -32,6 +33,7 @@ import { useClock } from "./useClock.ts";
 import { useDesktops } from "./useDesktops.ts";
 import { useFocusedApp, type FocusedApp } from "./useFocusedApp.ts";
 import { useWifi } from "@rouge-kit/shell-controls/useWifi";
+import { readAppMenuRows } from "@rouge-kit/system";
 import { bluetoothFixture, fixtureHeadphones } from "@rouge-kit/shell-controls/bluetoothFixture";
 import { useBluetooth } from "@rouge-kit/shell-controls/useBluetooth";
 import { soundFixture } from "@rouge-kit/shell-controls/soundFixture";
@@ -66,6 +68,19 @@ interface State {
   readonly label: string;
   readonly app: FocusedApp | undefined;
   readonly battery: KnownBattery | undefined;
+  /** The titles of the app's menus. */
+  readonly menus?: readonly string[];
+  readonly openMenu?: { readonly title: string; readonly state: OpenAppMenu["state"] };
+}
+
+/** A case of the app's menus: which is open, if one is, and what is known of it. */
+interface MenusCase {
+  readonly label: string;
+  readonly app: "Files" | "Writer";
+  readonly menus: readonly string[];
+  readonly open?: string;
+  readonly state?: OpenAppMenu["state"];
+  readonly playing?: Playing;
 }
 
 //
@@ -102,8 +117,29 @@ const OUTLINES = [
 const NOW = Date.UTC(2026, 0, 15, 16, 40);
 
 const TASKS: FocusedApp = { appId: "com.rougeos.Tasks", title: "Tasks" };
-/** The one app installed here; any other id shows as itself. */
-const INSTALLED = new Map([[TASKS.appId, "Tasks"]]);
+/** The apps installed here; any other id shows as itself. */
+const INSTALLED = new Map([[TASKS.appId, "Tasks"], ["org.example.Files", "Files"], ["org.example.Writer", "Writer"]]);
+
+/** What Files has in its File menu, as the reader of the menus tells it, and some more kinds of rows. */
+const MENU_ROWS = readAppMenuRows([
+  { id: 11, title: "New Window", shortcut: ["Super", "N"] },
+  { id: 12, title: "New Folder", shortcut: ["Shift", "Super", "N"] },
+  { id: 13, title: "Rename", shortcut: ["Enter"], isDisabled: true },
+  { id: 14, isSeparator: true },
+  { id: 15, title: "Show Hidden Files", mark: "checkmark", isMarked: true },
+  { id: 16, title: "Open Recent", isMenu: true, items: [{ id: 17, title: "Harbor Plans" }, { id: 18, title: "Letters" }] },
+  { id: 19, isSeparator: true },
+  { id: 20, title: "Close Window", shortcut: ["Super", "W"] },
+]);
+const WRITER_MENUS = ["File", "Edit", "View", "Insert", "Format", "Styles", "Table", "Form", "Tools", "Window", "Help"];
+const MENUS_CASES: readonly MenusCase[] = [
+  { label: "Files: its one menu", app: "Files", menus: ["File"] },
+  { label: "Its menu open", app: "Files", menus: ["File"], open: "File", state: "ready" },
+  { label: "An app with many", app: "Writer", menus: WRITER_MENUS, open: "Insert", state: "ready" },
+  { label: "Many, and something plays", app: "Writer", menus: WRITER_MENUS, playing: "playing" },
+  { label: "An app that takes longer than a person takes for at once", app: "Writer", menus: WRITER_MENUS.slice(0, 4), open: "File", state: "late" },
+  { label: "An app that does not answer", app: "Writer", menus: WRITER_MENUS.slice(0, 4), open: "File", state: "silent" },
+];
 
 const charge = (percentage: number, state: KnownBattery["state"]): KnownBattery => ({ percentage, state, timeToEmpty: undefined, timeToFull: undefined });
 
@@ -211,6 +247,13 @@ const PLAYING_LABELS: Readonly<Record<Playing, string>> = {
 const fakesOf = (state: State, center: Center, player: NowPlayingController, desktops = 1, inSight = 1, levels: readonly number[] = VISUALIZERS.middle): readonly Fake[] => [
   fake(useDesktops, () => ({ row: { all: Array.from({ length: desktops }, (_, i) => i + 1), inSight }, go: () => undefined })),
   fake(useFocusedApp, () => ({ app: state.app })),
+  fake(useAppMenus, () => ({
+    id: "canvas",
+    titles: readAppMenuRows((state.menus ?? []).map((title, i) => ({ id: i + 1, title, isMenu: true }))),
+    open: state.openMenu && { title: (state.menus ?? []).indexOf(state.openMenu.title) + 1, state: state.openMenu.state, rows: MENU_ROWS },
+    onOpenChange: () => undefined,
+    choose: () => undefined,
+  })),
   fake(useAppName, (appId) => ({ name: appId && (INSTALLED.get(appId) ?? appId) })),
   fake(useClock, () => ({ now: NOW, offset: 0 })),
   fake(useBattery, () => ({ battery: state.battery })),
@@ -488,7 +531,7 @@ const Screen: FC<ScreenProps> = props => {
   return (
     <ScreenBox role="none" style={{ h: height }}>
       <Fakes fakes={fakesOf(state, center, player, desktops, inSight)}>
-        <TopBar shape={PLAIN_BAR} status={extras} />
+        <TopBar shape={PLAIN_BAR} status={extras} openAppMenu={state.openMenu?.title} />
         <Area role="none" $wallpaper={wallpaper} />
         <BarCenter shape={PLAIN_BAR} />
       </Fakes>
@@ -593,6 +636,27 @@ export const States = entry("Menu bar: every case", () => (
     ])}
   </Page>
 ), { group: GROUP, size: [SCREEN[0] + 48, EVERY_CASE.length * (18 + 2 * 64 + 3 * 12) + 48], padding: 24, background: "sunken" });
+
+export const AppMenus = entry("Menu bar: the app's menus", () => (
+  <Page>
+    {MENUS_CASES.map(({ label, app, menus, open, state = "ready", playing = "none" }) => (
+      <Preview key={label}>
+        <Label>{label}</Label>
+        <Screen
+          state={{ label, app: { appId: `org.example.${app}`, title: "" }, battery: CASES.tasks.battery, menus, openMenu: open === undefined ? undefined : { title: open, state } }}
+          wallpaper="dark"
+          height={open === undefined ? 64 : state === "ready" ? 250 : 100}
+          hasExtras={false}
+          center="rest"
+          playing={playing}
+        />
+      </Preview>
+    ))}
+    <Note>
+      The menus of the app in front, after its name, as the Desktop prototype's black bar has them. An app with no menus has its name alone. The last titles have no place yet where something plays.
+    </Note>
+  </Page>
+), { group: GROUP, size: [SCREEN[0] + 48, 1100], padding: 24, background: "sunken" });
 
 /** One desktop, which shows nothing; then the first, a middle one and the last of several. */
 const ROWS: readonly (readonly [desktops: number, inSight: number])[] = [[1, 1], [2, 1], [3, 2], [8, 8]];

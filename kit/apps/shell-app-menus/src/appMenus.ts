@@ -7,6 +7,8 @@
 //   What is said of an older one than the last is passed over, and what is chosen in it goes nowhere.
 // - Whoever asks for the menus gets them once. When they count no more, that is said, and nothing else is read until
 //   somebody asks again: an app that has other menus all the time is not read all the time.
+// - The bar follows the titles of the menus, and has the items of one while the person has it open. The app is told
+//   that it is open, and as it closes.
 // - A press goes to the window it was shown for and to no other: the compositor refuses one for a window that is
 //   not in front any more.
 // - What an app calls its items is private: no log here has it.
@@ -30,7 +32,27 @@ export interface ReadAppMenu {
   readonly rows: readonly AppMenuRow[];
 }
 
+/** The titles of the menus of the window in front, as they are now: each opens a menu (`openInAppMenu`). */
+export interface AppMenuBar {
+  readonly menu: AppMenu;
+  readonly titles: readonly AppMenuRow[];
+}
+
+/** What is in a menu that is open: nothing if the app does not answer (`silent`), or has no such menu any more. */
+export interface OpenedAppMenu {
+  readonly state: "ready" | "silent" | "none";
+  readonly rows: readonly AppMenuRow[];
+}
+
 type Listener = (read: ReadAppMenu | undefined) => void;
+type BarListener = (bar: AppMenuBar | undefined) => void;
+
+/** A menu that a person has open. */
+interface Opening {
+  readonly menu: AppMenu;
+  readonly item: number;
+  readonly listener: (read: OpenedAppMenu) => void;
+}
 
 /** One who asked for the menus. */
 interface Reading {
@@ -39,7 +61,15 @@ interface Reading {
   asked: { readonly menu: AppMenu; readonly n: number } | undefined;
 }
 
+/** So long the titles of the window that was in front stay while those of the next one are on their way: an app
+ *  answers in a few milliseconds, and the bar would be empty for a frame. Nothing opens in them then. */
+const TITLES_STAY_MS = 100;
+
+const NOTHING: OpenedAppMenu = { state: "none", rows: [] };
+
 const readings = new Set<Reading>();
+const barListeners = new Set<BarListener>();
+const openings = new Set<Opening>();
 let requests = 0;
 let isWatching = false;
 let reader: MenusReader | undefined;
@@ -49,6 +79,9 @@ let last = 0;
 let front: FrontWindow | undefined;
 /** The menus of the window in front, once they can be read. */
 let present: AppMenu | undefined;
+/** Its titles, as they were told last: those of the window before for a moment. */
+let bar: AppMenuBar | undefined;
+let barEnds: ReturnType<typeof setTimeout> | undefined;
 
 /** Watches the window in front from now on, so that its menus are known when they are asked for. */
 export function watchAppMenus(): void {
@@ -71,6 +104,29 @@ export function readFrontMenus(listener: Listener): () => void {
   return () => readings.delete(reading);
 }
 
+/** Follows the titles of the menus of the window in front. `listener` is told each change, and `undefined` when it has
+ *  none, or none that can be read. */
+export function watchAppMenuBar(listener: BarListener): { readonly now: AppMenuBar | undefined; readonly stop: () => void } {
+  watchAppMenus();
+  barListeners.add(listener);
+  return { now: bar, stop: () => void barListeners.delete(listener) };
+}
+
+/** The person opened a menu: the app is told, and asked for what is in it. `listener` is told that, and each change of
+ *  it, until the way to close it that this returns is taken. Never before this has returned. */
+export function openInAppMenu(menu: AppMenu, item: number, listener: Opening["listener"]): () => void {
+  const opening: Opening = { menu, item, listener };
+  openings.add(opening);
+  if (!isPresent(menu) || !reader?.say({ window: menu.window, binding: menu.binding, open: item })) {
+    queueMicrotask(() => endOpening(opening));
+  }
+  return () => {
+    if (openings.delete(opening) && isPresent(menu)) {
+      reader?.say({ window: menu.window, binding: menu.binding, close: item });
+    }
+  };
+}
+
 /** The person chose this item, with a press on this program. It runs in its app, or nowhere. */
 export async function chooseInAppMenu(menu: AppMenu, item: number): Promise<void> {
   if (!(await handOverTo(menu.window))) {
@@ -86,7 +142,7 @@ function follow(next: FrontWindow | undefined): void {
   front = next;
   // (The program goes on with the menus that it has.)
   if (!isSame) {
-    setPresent(undefined);
+    setPresent(undefined, next?.menus !== undefined);
   }
   if (reader) {
     sayFront();
@@ -114,8 +170,21 @@ function sayFront(): void {
   reader?.say({ front: front ? { window: front.window, isOnly: front.isOnly, client: front.client, menus: front.menus } : null });
 }
 
-function setPresent(menu: AppMenu | undefined): void {
+const isPresent = (menu: AppMenu): boolean => menu.binding === present?.binding && menu.run === present.run;
+
+/** `areOthersComing`: the titles of the next menus are on their way. */
+function setPresent(menu: AppMenu | undefined, areOthersComing = false): void {
   present = menu;
+  if (!menu && !areOthersComing) {
+    setBar(undefined);
+  } else if (!menu && bar) {
+    barEnds ??= setTimeout(() => setBar(undefined), TITLES_STAY_MS);
+  }
+  for (const opening of openings) {
+    if (!isPresent(opening.menu)) {
+      endOpening(opening);
+    }
+  }
   for (const reading of readings) {
     if (reading.asked) {
       readings.delete(reading);
@@ -123,6 +192,21 @@ function setPresent(menu: AppMenu | undefined): void {
     }
   }
   readAll();
+}
+
+function setBar(next: AppMenuBar | undefined): void {
+  clearTimeout(barEnds);
+  barEnds = undefined;
+  if (next !== bar) {
+    bar = next;
+    barListeners.forEach((listener) => listener(next));
+  }
+}
+
+function endOpening(opening: Opening): void {
+  if (openings.delete(opening)) {
+    opening.listener(NOTHING);
+  }
 }
 
 /** Asks for all of the present menus, for those who wait for some. */
@@ -161,7 +245,21 @@ function hear(line: Record<string, unknown>): void {
         listener(rows && { menu: asked.menu, appId, rows });
       }
     }
-  } else if (line.menu === undefined && (state === "ready" ? present?.binding !== binding : present !== undefined)) {
-    setPresent(state === "ready" ? { window: front.window, binding, run } : undefined);
+  } else if (typeof line.menu === "number") {
+    const read: OpenedAppMenu = state === "ready" || state === "silent" ? { state, rows: readAppMenuRows(items) } : NOTHING;
+    for (const { menu, item, listener } of openings) {
+      if (isPresent(menu) && menu.binding === binding && item === line.menu) {
+        listener(read);
+      }
+    }
+  } else if (state !== "ready") {
+    setPresent(undefined);
+  } else {
+    if (present?.binding !== binding) {
+      setPresent({ window: front.window, binding, run }, true);
+    }
+    if (present) {
+      setBar({ menu: present, titles: readAppMenuRows(items) });
+    }
   }
 }

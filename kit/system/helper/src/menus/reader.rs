@@ -24,8 +24,8 @@ const WAITING: usize = 16;
 const OPEN: usize = 64;
 /// Changes that come together are read once.
 const GATHER: Duration = Duration::from_millis(50);
-/// Between two readings of a menu that is read whole ([`Begins::Open`]): each is a line of up to some hundred KB,
-/// for a program that draws in the thread that takes it.
+/// Between two readings of a menu that is open, which is read whole: each is a line of up to some hundred KB, for a
+/// program that draws in the thread that takes it.
 const BETWEEN: Duration = Duration::from_millis(250);
 /// The signals heard in a second. Past them the app is not listened to for a second, then read once.
 const SIGNALS: u32 = 20;
@@ -216,6 +216,12 @@ impl App {
         }
     }
 
+    /// The items of the menu `id`, itself `depth` menus deep, with all that is in them: a menu in it opens at once,
+    /// and the app is not told that it does.
+    async fn whole(&self, id: i32, depth: usize, until: Instant) -> Items {
+        self.layout(id, depth, menu::DEPTH.saturating_sub(depth).max(1), until).await
+    }
+
     /// The items of the menu `id`, itself `depth` menus deep, and of `levels` under it.
     async fn layout(&self, id: i32, depth: usize, levels: usize, until: Instant) -> Items {
         let reply = self.call("GetLayout", &(id, levels as i32, menu::PROPERTIES.as_slice()), until).await?;
@@ -237,7 +243,7 @@ impl App {
     async fn all(&self) -> Items {
         let until = Instant::now() + ALL;
         let mut asked = BTreeSet::new();
-        let mut items = self.layout(0, 0, menu::DEPTH, until).await?;
+        let mut items = self.whole(0, 0, until).await?;
         for round in 0..menu::DEPTH {
             let mut ids = if round == 0 { menu::menus(&items) } else { menu::unfilled(&items) };
             ids.retain(|id| asked.len() < FILLED && asked.insert(*id));
@@ -248,7 +254,7 @@ impl App {
             for id in ids {
                 is_slow = is_slow || self.about_to_show(id, until - ANSWER).await.is_err();
             }
-            match self.layout(0, 0, menu::DEPTH, until).await {
+            match self.whole(0, 0, until).await {
                 Ok(more) => items = more,
                 Err(_) => break,
             }
@@ -349,7 +355,8 @@ impl Reader {
                     None => {}
                     Some(true) => {
                         (pauses, due) = (PAUSES.iter(), None);
-                        rest = if self.begins == Begins::Open { BETWEEN } else { Duration::ZERO };
+                        let is_any_open = self.begins == Begins::Open || self.seen.iter().any(|seen| seen.is_open);
+                        rest = if is_any_open { BETWEEN } else { Duration::ZERO };
                     }
                     Some(false) => {
                         due = pauses.next().map(|pause| Instant::now() + *pause);
@@ -380,7 +387,7 @@ impl Reader {
             if self.seen[i].is_open {
                 let id = self.seen[i].open.id;
                 let (depth, items) = match self.depth(id) {
-                    Some(depth) => (depth, unless(asked(&self.wants), self.app.layout(id, depth, 1, until)).await?),
+                    Some(depth) => (depth, unless(asked(&self.wants), self.app.whole(id, depth, until)).await?),
                     None => (0, Err(Nothing::None)),
                 };
                 self.tell_open(i, items, depth);
@@ -404,7 +411,7 @@ impl Reader {
                 return Some(Err(Nothing::None));
             }
         }
-        let items = unless(asked(&self.wants), self.app.layout(0, 0, menu::DEPTH, until)).await?;
+        let items = unless(asked(&self.wants), self.app.whole(0, 0, until)).await?;
         if items.is_err() {
             let is_closed = self.app.event(0, "closed").await;
             self.is_open.store(!is_closed, Relaxed);
@@ -435,7 +442,7 @@ impl Reader {
             Some(Ok(())) => {
                 // Before it is read: an app may tell of changes only while it knows that it is open.
                 self.seen[i].is_open = self.app.event(open.id, "opened").await;
-                match unless(closed(), self.app.layout(open.id, depth, 1, until)).await {
+                match unless(closed(), self.app.whole(open.id, depth, until)).await {
                     None => return,
                     Some(_) if !self.seen[i].is_open => Err(Nothing::None),
                     Some(items) => items,

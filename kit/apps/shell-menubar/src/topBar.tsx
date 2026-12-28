@@ -1,14 +1,12 @@
 // The menu bar's band (T430), as the Desktop prototype's black bar draws it (T133;
 // apps/prototypes/desktop/desktop.tsx, `TopBar` with the `black` look): 28 pt of black, the
-// system menu's mark and the focused app's name at the start, how the person types (for one who has several ways),
-// Bluetooth, Wi-Fi, sound, the battery and the clock at the end, in the dark appearance's primary ink (white at 90%). Its first and last ink stand 16 pt
-// from the screen's edges: the band's 8 pt of padding and each end item's own 8. Before the status, a
+// system menu's mark, the focused app's name and its menus at the start, how the person types (for one who has
+// several ways), Bluetooth, Wi-Fi, sound, the battery and the clock at the end, in the dark appearance's primary
+// ink (white at 90%). Its first and last ink stand 16 pt from the screen's edges: the band's 8 pt of padding and each end item's own 8. Before the status, a
 // dot for each desktop while there are several (T629).
 //
-// Early: only what is true. Not yet, and absent rather than drawn: the app's menus (after its
-// name, once the command system publishes them, T094) and what the system menu holds.
-// The clock opens the Control Center (apps/shell-controls), where the compositor can make room. The
-// two rows are laid out to take them.
+// Only what is true is drawn: an app whose menus are not known has its name alone. The clock opens the Control
+// Center (apps/shell-controls), where the compositor can make room.
 //
 // With one of its menus open, Left and Right go along them, the clock's Control Center among them, and
 // round at the ends (T1790). What opens nothing is passed by.
@@ -19,6 +17,7 @@ import { addKeyListener, SurfaceContext } from "@rouge-kit/react";
 import { useDesktopEdge } from "@rouge-kit/shell-controls/edge";
 import { useDoNotDisturb, useHasNewNotices } from "@rouge-kit/shell-notices";
 import { tiwi } from "@rouge-kit/style";
+import { AppMenus } from "./appMenus.tsx";
 import { AppStatusItems } from "./appStatusItems.tsx";
 import { PLAIN_BAR, type BarShape } from "./barShape.ts";
 import { BatteryStatus } from "./batteryStatus.tsx";
@@ -52,6 +51,8 @@ interface TopBarProps {
   readonly status?: ReactNode;
   /** Previews only: the system menu drawn open. */
   readonly isSystemMenuOpen?: boolean;
+  /** Previews only: the menu of the app with this title drawn open. */
+  readonly openAppMenu?: string;
   /** The key into the bar (T1790): each new number above 0 opens or closes the system menu. */
   readonly systemMenuRequest?: number;
 }
@@ -67,11 +68,12 @@ const Band = tiwi(Row)`
   bg-black
 `;
 
-// The app's name, and its menus after it when they come. It gives way first when the bar is
-// short of room: the name is cut, the end is not.
+// The app's name, and its menus after it. It gives way first when the bar is short of room: the name is cut, then
+// the last menus, and the end is not.
 const Start = tiwi(Row)`
   items-center
   shrink
+  overflow-hidden
 `;
 
 const Spacer = tiwi.view`
@@ -92,7 +94,7 @@ const End = tiwi(Row)`
 //
 
 export const TopBar: FC<TopBarProps> = props => {
-  const { shape, status, isSystemMenuOpen, systemMenuRequest } = props;
+  const { shape, status, isSystemMenuOpen, openAppMenu, systemMenuRequest } = props;
   const { isAvailable, isWanted, toggle, openFrom, leave } = useDesktopEdge();
   const { isOn: isDoNotDisturb } = useDoNotDisturb();
   const hasNewNotices = useHasNewNotices();
@@ -112,6 +114,7 @@ export const TopBar: FC<TopBarProps> = props => {
         <Start role="none">
           <SystemMenu isInitiallyOpen={isSystemMenuOpen} openRequest={systemMenuRequest ?? keyRequest} />
           <FocusedAppName />
+          <AppMenus initiallyOpen={openAppMenu} />
         </Start>
         <Spacer role="none" />
         <SessionWaitingItem />
