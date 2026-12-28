@@ -229,8 +229,9 @@ const Row = tiwi.view`
     tone: {
       normal: "",
       danger: "text-danger",
+      // A disabled line that warns: not faded as what cannot be used.
+      warning: "disabled:opacity-100",
     },
-    isWarning: "disabled:opacity-100",
   }}
 `;
 
@@ -626,8 +627,7 @@ export const MenuList: FC<MenuListProps> = props => {
             return (
               <Row
                 key={e.value}
-                $tone={e.isDestructive ? "danger" : "normal"}
-                $isWarning={!!e.isWarning}
+                $tone={e.isWarning ? "warning" : e.isDestructive ? "danger" : "normal"}
                 role={isSwitch(e) ? "switch" : role === "menu" ? "menuitem" : "option"}
                 aria-label={e.label}
                 aria-description={e.detail ?? headings.get(e.value)}
