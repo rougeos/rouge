@@ -74,17 +74,25 @@ def shoot(a, folder, name="ring"):
 
 
 def read(path, box):
-    """(pieces, start, sweep) of the strong ink on the ring of the spinner at `box`."""
+    """(pieces, start, sweep) of the strong ink on the ring of the spinner at `box`. Each degree's ink is
+    taken between the four pixels around its point. The one pixel under it lies a step further out at 90
+    and at 180 degrees than at the degrees beside them, so that where the arc ended there, a whole one
+    read as two (T2466)."""
     x, y, w, h = box
     width, _, rows = png.read(path)
     scale = width / 640
     cx, cy, r = (x + w / 2) * scale, (y + h / 2) * scale, 12 * scale
     background = rows[int(y * scale)][int(x * scale)]
+    ink = lambda column, row: sum(abs(p - q) for p, q in zip(rows[row][column], background))
     strong = []
     for degree in range(360):
         t = math.radians(degree)
-        pixel = rows[int(cy - r * math.cos(t))][int(cx + r * math.sin(t))]
-        strong.append(sum(abs(p - q) for p, q in zip(pixel, background)) > 300)
+        # From the middle of the first pixel.
+        across, down = cx + r * math.sin(t) - 0.5, cy - r * math.cos(t) - 0.5
+        left, top = int(across), int(down)
+        right, low = across - left, down - top
+        strong.append((ink(left, top) * (1 - right) + ink(left + 1, top) * right) * (1 - low)
+                      + (ink(left, top + 1) * (1 - right) + ink(left + 1, top + 1) * right) * low > 300)
     if all(strong):
         return (1, 0, 360)
     starts = [d for d in range(360) if strong[d] and not strong[d - 1]]
