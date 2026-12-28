@@ -107,7 +107,7 @@ answer (see [What the checks cover](#what-the-checks-cover)).
 
 ## For the apps
 
-66. A change that someone writing an app must act on, or would want to use (a prop, a control's behavior, the template, the commands, the lock file), has its entry in the same commit. [changes](changes.md)
+66. A change that someone writing an app must act on, or would want to use (a prop, a control's behavior, the template, the commands, the lock file), has its entry, a file of its own in `changes/`, in the same commit. [changes](changes.md)
 
 ## Shell pieces
 
