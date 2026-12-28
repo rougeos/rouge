@@ -2,9 +2,10 @@
 // goes as it is turned, and a note right under it has no icon while the rows after the separator
 // have one. A Switch of its own stands beside the menu, for what the row is compared with. An open
 // menu is modal and hides the page from the inspect tree, so the menu's last row says what the page
-// says. With MENU_SWITCH_HELD the row's switch is disabled. With MENU_DETAIL the menu is instead the
-// rows a status menu has beside its switch: a line that warns, a faded one, a row with a detail and a
-// checked row that opens a submenu (T2224).
+// says. The trigger stands in the middle, with room for the menu to either side, so that the edge
+// it hangs from is the menu's own choice. With MENU_SWITCH_HELD the row's switch is disabled. With
+// MENU_DETAIL the menu is instead the rows a status menu has beside its switch: a line that warns, a
+// faded one, a row with a detail and a checked row that opens a submenu (T2224).
 import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
 import { wifi } from "@rouge-kit/icons";
@@ -31,7 +32,7 @@ const DETAILS: MenuEntry[] | undefined = process.env.MENU_DETAIL ? [
 const Page = tiwi.view`
   flex
   flex-col
-  items-end
+  items-center
   gap-3
   p-4
 `;
