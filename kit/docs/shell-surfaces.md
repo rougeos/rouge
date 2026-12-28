@@ -457,7 +457,7 @@ surface that shows them; its piece file then says `dock = <the app's id>.<name>`
 - With the feed gone there are none, and a press on an app starts it, as before.
 - **It hides while it keeps no room** (T780): with `isSpaceReserved` off, the compositor has the surface off the
   screen until the pointer is at the edge under its `takesPointer` part, and moves it by itself. The program
-  is not told, and has nothing to do for it. `showDock()` has it shown for a few seconds, for what is to be
+  has nothing to do for it. A screen reader is told that what is in it is there and not showing. `showDock()` has it shown for a few seconds, for what is to be
   seen there at once: the dock says it as an app gets its mark. (desktop/compositor/README.md, "A dock that hides")
 
 The dock reads them by its own hook, `useDockWindows` (apps/shell-dock), and shows the minimized ones after

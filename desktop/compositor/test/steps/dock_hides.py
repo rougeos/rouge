@@ -229,7 +229,7 @@ def step(hc, renderer, target, work):
 
         # What its program is told of it (T2450).
         told_of = lambda: pieces["dock"]("output-told")
-        first = told_of()  # (It binds the screen here, while the dock is away.)
+        first = told_of()
         pieces["dock"]("scale-order")
         out()
         came = told_of()
@@ -243,6 +243,12 @@ def step(hc, renderer, target, work):
         else_ = pieces["dock"]("scale-order")
         say((first, came, stayed, went, still) == ("enter 1 leave 1", "enter 2 leave 1", "enter 2 leave 1", "enter 2 leave 2", "enter 2 leave 2") and else_ == "none",
             f"its program is told that it left the screen, and that it is on it again, once each, and of no scale: {first}; {came}; {stayed}; {went}; {still}; {else_}")
+        late = pieces["dock"]("output-told 0")
+        out()
+        came = told_of()
+        away()
+        went = told_of()
+        say((late, came, went) == ("enter 3 leave 3", "enter 5 leave 3", "enter 5 leave 5"), f"a screen that the program asks for once more while it is away is one it is not on: {late}; {came}; {went}")
 
         # Its program's word.
         write("dock", {"dock": "look"})
@@ -358,6 +364,7 @@ def step(hc, renderer, target, work):
         b("frame 500")
         room_kept = top(), told_of()
         pieces["dock"](f"layer-zone {DOCK} 0")
+        b("frame 500")
         away()
         went = told_of()
         say((first, room_kept, went) == ("enter 1 leave 1", (REST, "enter 2 leave 1"), "enter 2 leave 2"), f"one that keeps its room again while it is away is told that it is on the screen: {first}, {room_kept}, {went}")

@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), and two for emoji, meant for one pin: their size by their text's (`emoji-by-text-size.patch`) and a sharper filter (`emoji-sharper-downscale.patch`), both against `918b033e`, their notes at the end.
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), and two for emoji, meant for one pin: their size by their text's (`emoji-by-text-size.patch`) and a sharper filter (`emoji-sharper-downscale.patch`), both against `918b033e`, their notes at the end; and a layer surface that says when it is on no screen (`layer-surface-off-screen.patch`, for `6dc0e9b9`, its note at the end).
 
 ## Building with a proposed patch
 
@@ -3552,3 +3552,18 @@ size.
   (`launcher.paste.*`), red without it.
 - **Upstream**: a candidate, not reported.
 - **In the pin** since 2026-12-28: `6dc0e9b9` (in `6dc0e9b9`, tag `pin-2026-12-28e`), on `11461fd3`.
+
+### A layer surface that is on no screen says so (T2450)
+
+- **What**: `proposed/layer-surface-off-screen.patch`, in `rune-host` (`platform/layer_shell`, `overlay/any_host.rs`,
+  `a11y_host`) and `rune-a11y`. As the compositor says that a layer surface left its last output
+  (`wl_surface.leave`), nothing in its accessibility tree is `Showing` any more, and all that was hears so
+  (`StateChanged`); as it enters one, it is again. The tree stays, answers, and can be pressed.
+- **Why**: the desktop's dock hides below the screen's edge by the compositor's hand, with its program drawing
+  nothing for it. A screen reader was told that its items were showing all the time.
+- **Unchanged**: windows, popups, other systems, and a surface that no output was named for yet. The surface keeps
+  its size, its scale and its buffers, and no frame is asked for.
+- **Tests**: none in the renderer. In the framework: behaviour `dock`
+  (`dock.a-screen-reader-is-told-that-it-is-away`), red without it.
+- **Upstream**: a candidate, not reported.
+- **Not in the pin.** The dock's check waits for it: it goes to `main` with the pin that carries the patch.

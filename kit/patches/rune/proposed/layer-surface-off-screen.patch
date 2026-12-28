@@ -10,7 +10,7 @@ surface's size, scale and buffers are not touched, and no frame is asked for.
  crates/rune-a11y/src/linux/adapter.rs              | 42 +++++++++++++++++++++-
  crates/rune-a11y/src/linux/context.rs              |  6 ++++
  crates/rune-a11y/src/linux/handler.rs              | 15 +++++++-
- crates/rune-a11y/src/tree.rs                       | 23 ++++++++++++
+ crates/rune-a11y/src/tree.rs                       | 24 +++++++++++++
  crates/rune-host/src/a11y_host/adapter.rs          | 15 ++++++++
  crates/rune-host/src/a11y_host/unix.rs             | 21 +++++++++++
  crates/rune-host/src/a11y_host/worker.rs           |  7 ++++
@@ -19,7 +19,7 @@ surface's size, scale and buffers are not touched, and no frame is asked for.
  crates/rune-host/src/platform/layer_shell/role.rs  |  1 +
  .../rune-host/src/platform/layer_shell/surface.rs  |  4 +++
  .../src/platform/layer_shell_machine/output.rs     | 27 ++++++++++++++
- 14 files changed, 177 insertions(+), 4 deletions(-)
+ 14 files changed, 178 insertions(+), 4 deletions(-)
 
 diff --git a/changelog/unreleased/2026-12-28-linux-layer-surface-off-screen.md b/changelog/unreleased/2026-12-28-linux-layer-surface-off-screen.md
 new file mode 100644
@@ -247,7 +247,7 @@ index 35e504a15..b1e9e232c 100644
          self.add_node(node);
          for child in node.filtered_children(&filter) {
 diff --git a/crates/rune-a11y/src/tree.rs b/crates/rune-a11y/src/tree.rs
-index 02404bb04..a2334f439 100644
+index 02404bb04..b06b473e8 100644
 --- a/crates/rune-a11y/src/tree.rs
 +++ b/crates/rune-a11y/src/tree.rs
 @@ -186,6 +186,7 @@ pub struct A11yTree {
@@ -301,6 +301,14 @@ index 02404bb04..a2334f439 100644
      #[inline]
      pub fn node_count(&self) -> usize {
          self.nodes.len()
+@@ -626,6 +649,7 @@ impl A11yTree {
+             root_id: self.root_id,
+             focus_id: self.focus_id,
+             is_host_focused: self.is_host_focused,
++            is_host_off_screen: self.is_host_off_screen,
+             tree_info: self.tree_info,
+             tree_id: self.tree_id,
+             tx: tx::TxScratch::default(),
 diff --git a/crates/rune-host/src/a11y_host/adapter.rs b/crates/rune-host/src/a11y_host/adapter.rs
 index 27fca724f..f94d53251 100644
 --- a/crates/rune-host/src/a11y_host/adapter.rs
@@ -406,7 +414,7 @@ index 69f28380c..81d6cded4 100644
          #[cfg(target_os = "windows")]
          UrgentA11yOp::NotifyStructure { .. } => {}
 diff --git a/crates/rune-host/src/overlay/any_host.rs b/crates/rune-host/src/overlay/any_host.rs
-index 523f87644..6c53e8370 100644
+index 59ffe8a06..9f95433d0 100644
 --- a/crates/rune-host/src/overlay/any_host.rs
 +++ b/crates/rune-host/src/overlay/any_host.rs
 @@ -16,11 +16,20 @@ impl OverlayCore {
@@ -474,7 +482,7 @@ index 57d6320a8..997a51c2f 100644
              surface: Some(surface.clone()),
              want_overlay_pointer,
 diff --git a/crates/rune-host/src/platform/layer_shell/surface.rs b/crates/rune-host/src/platform/layer_shell/surface.rs
-index 194b7e8bb..281dd1b58 100644
+index 5106230e4..b207a5d56 100644
 --- a/crates/rune-host/src/platform/layer_shell/surface.rs
 +++ b/crates/rune-host/src/platform/layer_shell/surface.rs
 @@ -97,6 +97,7 @@ impl LayerSurface {
@@ -485,7 +493,7 @@ index 194b7e8bb..281dd1b58 100644
              released_outputs: Some(globals.released_outputs()),
              surface: Some(surface.clone()),
              want_overlay_pointer,
-@@ -568,6 +569,9 @@ impl LayerSurface {
+@@ -562,6 +563,9 @@ impl LayerSurface {
      /// True while the surface has not been closed by the compositor or a fatal display error.
      pub fn is_live(&self) -> bool { !self.state.readiness.closed() }
  
