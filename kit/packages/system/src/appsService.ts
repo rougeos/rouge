@@ -234,8 +234,8 @@ export interface OfferedApp {
   /** What the person will be asked at the first start here, in order. What belongs to such a word is
    *  in `refused` too, as nobody has said yes yet, and is not refused for good. An empty list means
    *  every refusal stands, also for an app that declares words on a system that asks no such
-   *  question (unlike `InstalledAccess.asks`). It does not mean the app is asked nothing: a system
-   *  that asks also asks about an app whose publisher nobody confirmed. */
+   *  question (unlike `InstalledAccess.asks`): no permission is asked about. Whether the publisher is
+   *  confirmed is a question of its own and may still come. */
   readonly asks: Given<readonly string[], "not-given" | "not-readable">;
 }
 
