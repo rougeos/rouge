@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-24
-updated: 2026-12-27T00:07Z
+updated: 2026-12-27T22:52Z
 blocked: T662: the common way in which the desktop asks an app to quit. T1148 is settled: D541 has both scopes.
 parent: T506
 ---
@@ -31,3 +31,5 @@ Example. Two copies are running. The person picks a target, then one copy exits 
   - Capture the original start IDs with the choice. On a later press, recheck those exact launches, never substitute the new one or wait for a changed total. Scope in T1148 stays open.
 - 2026-12-25T10:25Z From the OS side, tried three times on the test PC with Chromium: an app is ended by stopping its unit or scope through the person's service manager, not with `flatpak kill`. After `flatpak kill` a helper process and its scope stay (about 25 MB, no window, not listed by `flatpak ps`), which would look like an app that still runs. An app can have more than one scope.
 - 2026-12-27T00:07Z blocked: T662: the common way in which the desktop asks an app to quit. T1148 is settled: D541 has both scopes.
+- 2026-12-27T22:52Z Wish of the apps' coordinator (from T2233): an app is still running when another version with another name is installed under the same id. Its row then takes the new name.
+  - To build with this task: each running copy says which installation it was started from and whether that is still the installed one, and keeps the name from the moment the desktop saw it start. A copy whose start nobody saw has the id alone.

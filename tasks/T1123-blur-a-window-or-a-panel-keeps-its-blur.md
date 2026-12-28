@@ -1,11 +1,11 @@
 ---
 id: T1123
 title: Blur: a window or a panel keeps its blur while it fades, tilts or grows (lost at the renderer's move)
-status: in-progress
-owner: t530-blur
+status: queued
+owner: kit-coordinator
 area: kit
 created: 2026-12-24
-updated: 2026-12-27T21:40Z
+updated: 2026-12-27T23:20Z
 parent: T146
 ---
 
@@ -142,3 +142,5 @@ The software painter never had it. On our desktop the blur behind a window is th
 - 2026-12-24T09:25Z blocked: T1116's canvas page, the last item here, which waits for the owner's word on the look of a window that leaves
 - 2026-12-27T21:40Z unblocked
 - 2026-12-27T21:40Z Can go on: windows' entrance is settled (D254). Left: item 4, the design's page held against what is built.
+- 2026-12-27T23:20Z assigned: kit-coordinator
+- 2026-12-27T23:20Z Back in the queue: it can go on since today, and nobody is at work on it yet.
