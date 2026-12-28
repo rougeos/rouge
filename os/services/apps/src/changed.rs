@@ -9,6 +9,7 @@
 //! watches.
 
 use crate::flatpak::{self, KeyFile};
+use crate::lock;
 use crate::open::note;
 use crate::sources::Source;
 use crate::wire::Or;
@@ -17,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::Path;
+use std::time::Duration;
 
 /// The bytes of the account's configuration and of a source's keys.
 const CONFIG_MAX: u64 = 256 << 10;
@@ -115,6 +117,11 @@ fn there(active: &Path) -> Or<There> {
 /// service's own state folder.
 const NOTES: &str = "catalogues";
 const NOTES_MAX: usize = 16 << 10;
+/// Held while the notes are read and written again, and how long it is waited
+/// for. Each refresh is by itself: without it, two that end together would
+/// each write what it had read, and one's note would be lost.
+const NOTES_LOCK: &str = "catalogues.lock";
+const NOTES_WAIT: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Serialize, Deserialize)]
 struct Note {
@@ -145,6 +152,10 @@ pub fn fetched(account: &Path, state: &Path, known: &Source, before: Or<String>)
     if before != source || state.as_os_str().is_empty() {
         return;
     }
+    let _held = match lock::take(&state.join(NOTES_LOCK), true, NOTES_WAIT) {
+        Ok(held) => held,
+        Err(e) => return rouge_peer::log!("rouge-apps: which source supplied the catalogue of {} is not noted: {e}", known.name),
+    };
     let mut all = notes(state);
     all.insert(known.name.clone(), Note { source, catalogue: there.mark });
     let saved = serde_json::to_vec(&all).map_err(|e| e.to_string()).and_then(|b| state::save(state, NOTES, &b, NOTES_MAX).map_err(|e| e.to_string()));
@@ -192,6 +203,38 @@ mod tests {
     fn a_digest_is_of_its_texts_alone() {
         assert_eq!(digest(&[b"a", b"bc"]), "9a8acca1b6c6c0befd3fbc756aed625d");
         assert_ne!(digest(&[b"a", b"bc"]), digest(&[b"ab", b"c"]));
+    }
+
+    #[test]
+    fn fetches_that_end_together_each_keep_their_note() {
+        let root = std::env::temp_dir().join(format!("rouge-apps-notes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (account, state) = (root.join("account"), root.join("state"));
+        std::fs::create_dir_all(account.join("repo")).unwrap();
+        std::fs::create_dir_all(&state).unwrap();
+        let known: Vec<Source> = (0..8).map(|n| Source { name: format!("s{n}"), title: String::new(), our_url: None }).collect();
+        let mut config = String::new();
+        for k in &known {
+            config += &format!("[remote \"{0}\"]\nurl=https://example.org/{0}\n", k.name);
+            let dir = account.join("appstream").join(&k.name).join(flatpak::arch());
+            std::fs::create_dir_all(dir.join("c1")).unwrap();
+            std::os::unix::fs::symlink("c1", dir.join("active")).unwrap();
+        }
+        std::fs::write(account.join("repo/config"), config).unwrap();
+        for _ in 0..50 {
+            let _ = std::fs::remove_file(state.join(NOTES));
+            std::thread::scope(|all| {
+                for k in &known {
+                    let (account, state) = (&account, &state);
+                    all.spawn(move || {
+                        let before = look(account, state, std::slice::from_ref(k)).sources.pop().unwrap().mark;
+                        fetched(account, state, k, before);
+                    });
+                }
+            });
+            assert_eq!(notes(&state).len(), known.len());
+        }
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

@@ -31,7 +31,7 @@ KEPT = os.path.join(HERE, "flatpak-kept-guest.py")
 KEPT_CHECKS = 13  # as the next
 APPS_SOFTWARE = os.path.join(HERE, "apps-software-guest.py")
 APPS_CHECKS = 83  # so that one that is not reached fails
-SOFTWARE_CHECKS = 11
+SOFTWARE_CHECKS = 12
 
 
 def judge_would_get(lo):
