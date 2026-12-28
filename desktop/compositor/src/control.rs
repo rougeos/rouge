@@ -138,7 +138,9 @@
 //! window's corner radius, until the shape protocol), `test_focus` (the
 //! keyboard on a window, mapped or not: the feed's check), `test_ping` (its
 //! client asked whether it answers, mapped or not), `test_keys_held`
-//! (the keyboard held by something that is no menu, T890), `test_lock` (what
+//! (the keyboard held by something that is no menu, T890), `test_text` (the
+//! field of the app with the keyboard, and text put in it: text_input.rs),
+//! `test_lock` (what
 //! else happens to the lock: a sleep, another session in front, ours again;
 //! T1360), `test_lookup`
 //! (what is under the pointer found the quick way and the long one, over the
@@ -297,6 +299,9 @@ enum Request {
     Lock,
     Unlock,
     LockState,
+    /// For the check: the app with the keyboard asked for its field, or no more (`ask`); a text put
+    /// in the field of a number (text_input.rs, `Put`); and what that answers, with the field in use.
+    TestText { ask: Option<bool>, field: Option<u64>, #[serde(default)] finished: String, #[serde(default)] unfinished: String, marked: Option<[usize; 2]> },
     /// For the check: `event` sleep, away or front.
     TestLock { event: String },
     /// Test input, refused unless the check turned it on (headless only).
@@ -1193,6 +1198,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             | Request::TestShadow { .. }
             | Request::TestLookup { .. }
             | Request::TestQuietOver
+            | Request::TestText { .. }
             | Request::TestLock { .. }
             | Request::TestStall { .. }
             | Request::TestRadius { .. }
@@ -1271,6 +1277,18 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         Request::TestLookup { step } => {
             let c = state.lookup_check(step.max(1));
             json!({"ok": true, "points": c.points, "hits": c.hits, "passed": c.passed, "misplaced": c.misplaced, "differ": c.wrong.len(), "wrong": c.wrong.iter().take(5).collect::<Vec<_>>()})
+        }
+        Request::TestText { ask, field, finished, unfinished, marked } => {
+            if let Some(ask) = ask {
+                state.text_ask(ask);
+            }
+            let put = crate::text_input::Put { finished: &finished, unfinished: &unfinished, marked: marked.map(|[from, to]| from..to) };
+            let is_put = field.map(|f| state.text_put(f, &put));
+            let field = state.text_field().map(|f| {
+                json!({"number": f.number, "secret": f.kind.is_secret, "sensitive": f.kind.is_sensitive, "refuses_emoji": f.kind.refuses_emoji,
+                       "caret": f.caret.map(|c| [c.loc.x, c.loc.y, c.size.w, c.size.h])})
+            });
+            json!({"ok": true, "put": is_put, "field": field, "inputs": state.text.count()})
         }
         Request::TestLock { event } => {
             let event = match event.as_str() {

@@ -5,7 +5,7 @@ status: in-progress
 owner: our-apps agent
 area: os
 created: 2026-12-22
-updated: 2026-12-28T04:12Z
+updated: 2026-12-28T04:46Z
 ---
 
 ## Goal
@@ -118,3 +118,4 @@ To design and build, with the delivery work (T245, T515) because 'our source' mu
 - 2026-12-28T04:12Z unblocked
 - 2026-12-28T04:12Z The lead coordinator has reviewed the last open point and decided it: the patch holds with one change, a stricter check of the files that an app brings along, with tests. In work; then the branch is brought up to date once the sixteenth joint branch is on main.
 - 2026-12-28T04:12Z Work goes on: the files that an app brings along are checked strictly, and a service file is written anew. In Flatpak's patch 0007, with its tests; not pushed until the split of the test files is on main.
+- 2026-12-28T04:46Z One change is being finished; the coordinator says when the branch goes on.

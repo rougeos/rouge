@@ -438,7 +438,7 @@ Sources: [TPM2 PCR measurements](https://systemd.io/TPM2_PCR_MEASUREMENTS/) and 
 
 ### 3.4 Should a user's folder be bound to the TPM as well as the password?
 
-**Today's design (D28)** opens each folder with the password alone, through systemd-homed. **The question (Q25):** require the password *and* this machine's TPM, under our signed policy.
+**The design when this was written (D28)** opened each folder with the password alone, through systemd-homed; since D134 our own service opens folders ([26](26-account-service.md)). **The question (Q25):** require the password *and* this machine's TPM, under our signed policy.
 
 **What binding adds:**
 
@@ -462,7 +462,7 @@ The third row is the decisive one. **Without binding, the integrity guarantee pr
 | homed has no TPM support | Cannot be done with homed as it is: homed supports password, PKCS#11, FIDO2 and a recovery key; the feature request is open since 2023 ([homectl](https://www.freedesktop.org/software/systemd/man/latest/homectl.html), [systemd#30339](https://github.com/systemd/systemd/issues/30339)) | See below |
 | Backups | Unaffected: [20](20-backup.md) keys backups by password and recovery key, not by the TPM | — |
 
-**How to build it without forking homed** (to prove, on top of the account service of D114):
+**How to build it without forking homed** (written before D134; homed is no longer used):
 
 - Our sign-in screen does not pass the typed password to homed directly. It passes `K = HMAC(TPM-resident key, password)`. That is the same TPM-resident key, usable only under our signed policy, that already derives the machine area's key ([04](04-state-model.md) section 8.4).
 - homed stores K's keyslot as if K were the password. A recovery-key keyslot stays beside it.

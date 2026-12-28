@@ -193,7 +193,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D542](D542-preview-document-windows.md) | Open another document in a new Preview window | decided | 2026-12-26 |
 | [D543](D543-notes-defer-recovery-file.md) | Defer a second recovery file for Notes | decided | 2026-12-26 |
 | [D544](D544-standalone-apps.md) | Publish Cosmos and Apple ecosystem support as standalone apps | decided | 2026-12-26 |
-| [D545](D545-refuse-temporary-home-writes.md) | Start by refusing writes at the top of a temporary Home | decided | 2026-12-27 |
+| [D545](D545-refuse-temporary-home-writes.md) | Start by refusing writes at the top of a temporary Home | superseded | 2026-12-27 |
 | [D546](D546-files-folder-sort.md) | Remember a folder’s sort order for future visits | decided | 2026-12-27 |
 | [D547](D547-quick-look-pdf-pages.md) | Read every page of a PDF in Files Quick Look | decided | 2026-12-27 |
 | [D548](D548-files-verified-move.md) | Remove the unchanged original after a verified move to another disk | decided | 2026-12-27 |
@@ -286,6 +286,10 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D445](D445-our-chromium-opens-a-macs-video-decoder.md) | Our build of Chromium decodes video in hardware on a Mac, and the change is offered to the Chromium project | decided | 2026-12-27 |
 | [D446](D446-our-store-switches-hardware-decoding-on.md) | Our store switches hardware decoding on where an app's makers left it off | decided | 2026-12-27 |
 | [D447](D447-the-development-image-has-offline-root-keys-of-its-own.md) | The development image has two offline root keys of its own, and its signing keys are made afresh | decided | 2026-12-27 |
+| [D448](D448-every-app-has-a-home-of-its-own.md) | Every app has a Home folder of its own on the disk, from the start | decided | 2026-12-27 |
+| [D449](D449-an-image-name-for-each-kind-of-computer.md) | Each kind of computer has an image name of its own | decided | 2026-12-27 |
+| [D450](D450-a-package-names-the-microphone-in-a-section-of-ours.md) | A package says that its app records in a section of ours, which other systems pass over | decided | 2026-12-27 |
+| [D451](D451-the-list-of-what-a-sandboxed-app-may-reach.md) | The full list of what an app in a sandbox may reach on the session bus is approved | decided | 2026-12-27 |
 
 ### App state and integrations
 
@@ -476,3 +480,5 @@ Most of the desktop's and the UI framework's decisions are D40 to D99 and D200 t
 | [D261](D261-a-persons-settings-are-one-readable-file.md) | A person's settings are one readable file with what they changed | decided | 2026-12-27 |
 | [D262](D262-the-languages-of-the-first-release.md) | The languages of the first release | decided | 2026-12-27 |
 | [D263](D263-chinese-and-korean-are-typed-with-fcitx5-in-our-look.md) | Chinese and Korean are typed with fcitx5, in our look, and Control-Space switches | decided | 2026-12-28 |
+| [D264](D264-a-row-of-icons-switches-between-apps.md) | A row of icons switches between apps, and a second key between one app's windows | decided | 2026-12-28 |
+| [D265](D265-the-sound-of-a-desktop-behind-stops.md) | The sound of a desktop behind stops, and an administrator may sign its person out | decided | 2026-12-28 |

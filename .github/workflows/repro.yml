@@ -104,7 +104,7 @@ jobs:
         grep -m1 'model name' /proc/cpuinfo || true
         # base.yml's names for main's cache entries, at main's commit.
         ( cd main-tree
-          echo "OWN_KEY=own-$ARCH-rouge-own-$(git ls-files -s os | sha256sum | cut -c1-20)"
+          echo "OWN_KEY=own-$ARCH-rouge-$(git ls-files -s os | sha256sum | cut -c1-20)"
           os/tools/ci-keys "$ARCH" ) >> "$GITHUB_ENV"
         CLEANUP=background os/tools/ci-prepare
         sudo os/tools/disk-sampler start /tmp/disk

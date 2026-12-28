@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfer design agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T03:32Z
+updated: 2026-12-28T06:07Z
 blocked: Waiting for T797 review before checking the shared transfer window and last browser handoff with the live queue.
 parent: T797
 ---
@@ -149,3 +149,5 @@ Use the existing queue. Keep the production lifecycle and the generated T797 des
 - 2026-12-28T03:10Z T2258 and T2259 landed at 32df31c7e and 497e0468e. T2262 at a9276989f also covers cancellation during the wait. Kit run 52210602832 passed with this Files tree on both Linux architectures and macOS.
   - Check Finish with a pending result and the last browser closing in the installed app. External shutdown still needs a separate trial.
 - 2026-12-28T03:32Z The fifteenth image adds a session end request to apps. Its desktop 45 Files queue stops at 609d4ebb6. Check Finish and external shutdown on an image that also includes T2258, T2259 and T2262.
+- 2026-12-28T06:07Z The sixteenth base merge 8277486f4 gives apps time to finish writes during restart. Its desktop 47 still predates T2258, T2259 and T2262. Verified that desktop 49 at daccc5323 includes all three.
+  - On an image with those fixes, compare Finish with an external restart during the wait to save. Check the destination and saved result after sign-in and confirm the transfer does not restart.

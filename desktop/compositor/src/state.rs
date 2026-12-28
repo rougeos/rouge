@@ -457,6 +457,8 @@ pub struct Comp {
     /// Who tells that the session ends (ending.rs).
     pub callers: crate::ending::Callers,
     _waiting: smithay::reexports::wayland_server::backend::GlobalId,
+    /// The fields that the desktop can put text in (text_input.rs).
+    pub text: crate::text_input::TextInputs,
     /// rouge_material_v1's global (material.rs), and whether materials are
     /// drawn.
     pub material_global: crate::material::MaterialGlobal,
@@ -547,6 +549,7 @@ impl Comp {
         let contexts = crate::sandbox::Contexts::new(&dh);
         let idle = crate::idle::Idle::new(&dh);
         let awake = crate::awake::Awake::new(&dh);
+        let text = crate::text_input::TextInputs::new(&dh);
 
         let mut seat_state = SeatState::new();
         let mut seat: Seat<Self> = seat_state.new_wl_seat(&dh, "seat0");
@@ -688,6 +691,7 @@ impl Comp {
             restore: Default::default(),
             callers: Default::default(),
             _waiting: waiting,
+            text,
             material_global,
             tint: Default::default(),
             leaving,
@@ -2947,6 +2951,7 @@ impl CompositorHandler for Comp {
         }
         self.popups.commit(surface);
         self.finished_commit(surface);
+        self.text_drawn(surface);
         self.popup_answers(surface);
         self.edge_commit(surface);
         // After an unmap the client commits again to ask for its initial
@@ -4154,6 +4159,7 @@ impl SeatHandler for Comp {
         if let Some(f) = focused {
             crate::behind::keep_more(&self.dh, f);
         }
+        self.text_came();
         // A window with the keyboard has the attention it asked for.
         if let Some(w) = focused.and_then(|f| self.window_of(f))
             && let Some(d) = w.user_data().get::<RefCell<WinData>>()

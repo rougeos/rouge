@@ -398,6 +398,8 @@ static LAST_POOL: std::sync::Mutex<Option<std::fs::File>> = std::sync::Mutex::ne
 
 #[path = "probe/card.rs"]
 mod card;
+#[path = "probe/text.rs"]
+mod text;
 
 #[allow(non_upper_case_globals, non_camel_case_types, dead_code, unused_imports, clippy::all)]
 mod shape_proto {
@@ -741,6 +743,8 @@ struct State {
     /// 64 kept.
     order: Vec<&'static str>,
     activated: bool,
+    /// What its text inputs were told, each by its number (`t ...`).
+    texts: Vec<(usize, wayland_protocols::wp::text_input::zv3::client::zwp_text_input_v3::Event)>,
     /// What the sessions and the windows in them were told (`s ...`).
     sessions_told: Vec<String>,
     /// Each notice (`idle-ask`): when it was asked for, and what it was told.
@@ -1526,6 +1530,7 @@ fn main() {
     // Windows by name, and windows' handles (`d ...`).
     let mut dialogs = Dialogs::default();
     let mut sessions = Sessions::default();
+    let mut texts = text::Texts::default();
     // The card, once opened for drawing (`card`).
     let mut card: Option<card::Card> = None;
     // Drags started (`drag`): their sources and devices, kept alive.
@@ -1639,6 +1644,7 @@ fn main() {
             }
             ["d", rest @ ..] => dialogs.command(&mut cx, win.as_ref(), rest),
             ["s", rest @ ..] => sessions.command(&mut cx, rest),
+            ["t", rest @ ..] => texts.command(&mut cx, win.as_ref(), rest),
             ["drag-left"] => {
                 cx.dispatch_for(Duration::from_millis(100));
                 format!("left {}", cx.state.drag_left)

@@ -8,7 +8,10 @@
 
 use smithay::reexports::wayland_server::Client;
 
-use crate::{clients, shell};
+use crate::{
+    clients, shell,
+    test_hooks::{self, Hook},
+};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Rule {
@@ -18,6 +21,8 @@ enum Rule {
     NotApps,
     /// The shell's own pieces.
     Shell,
+    /// The check's clients, and nobody else yet.
+    Check,
 }
 use Rule::*;
 
@@ -78,6 +83,9 @@ const TABLE: &[(&str, Rule)] = &[
     // How long a person has been away is private (D184; idle.rs). It has no
     // cap on what one client asks for, because only our own pieces can.
     ("ext_idle_notifier_v1", Shell),
+    // Text put into its fields (text_input.rs). It will go by the app's toolkit, known as it connects
+    // (T1922, piece 1c), and to those of a person who added a typing method.
+    ("zwp_text_input_manager_v3", Check),
 ];
 
 /// All that the piece that draws the locked screen is offered (lock_program.rs): a surface, what is in
@@ -112,6 +120,7 @@ pub fn offered(interface: &str, client: &Client) -> bool {
         All => true,
         NotApps => clients::app_of(client).is_none(),
         Shell => shell::is_shell(client),
+        Check => test_hooks::is_one(Hook::TextInput),
     }
 }
 

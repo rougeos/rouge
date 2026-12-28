@@ -53,6 +53,13 @@ pub struct Disk {
     /// Part of something of the computer's own, such as a RAID, or opened by
     /// somebody who is no person.
     pub is_machines: bool,
+    /// What is on it is known: it was looked at since it was put in, and every
+    /// partition that the kernel has found is there. That comes a moment after the
+    /// disk; until then it looks like one with nothing to read.
+    pub is_whole: bool,
+    /// What is said here is of the disk that was in its place before. An event is
+    /// still to come that ends this.
+    pub is_of_last: bool,
     /// In the order of their places. Never empty.
     pub volumes: Vec<Volume>,
 }
@@ -127,7 +134,8 @@ pub struct People {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Errors {
-    /// Nothing was opened that can be written to, so nothing can be lost.
+    /// Nothing was opened that can be written to since the last eject that ended
+    /// `done`, so nothing can be lost.
     NotWritten,
     /// What it answered with an error, and what it did not answer in time.
     Counted(u64, u64),

@@ -5,10 +5,11 @@ status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-27
-updated: 2026-12-28T04:20Z
+updated: 2026-12-28T06:04Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2031
+priority: high
 ---
 
 ## Goal
@@ -303,3 +304,9 @@ Lean: 1
 - 2026-12-28T04:20Z Kit's trial is bundled from main at daccc5323, and Kit's arm64 module of the same day is at hand (run 52211272587; nothing that this client uses has changed between the two).
   - It runs on a local aarch64 machine of the sixteenth's image, with one virtual stick, as the person at the screen.
   - Waiting for that image: the job began at 04:07Z and usually takes a good hour.
+- 2026-12-28T05:15Z Kit's trial of its client passed against the real service, all four checks, on a stick with FAT and on one with exFAT.
+  - The image is the sixteenth's (run 52221675647, aarch64) on a local machine, the client is main's daccc5323, the native module is of run 52211272587.
+  - The file that the trial wrote was whole on the exFAT stick after the eject.
+  - It stays a check by hand: it needs a bundle and a module that the repository does not hold. How it is run is in os/docs/external-disks.md, on base/disks-gone.
+- 2026-12-28T06:04Z priority: high
+- 2026-12-28T06:04Z On main with the sixteenth joint branch: a disk appears once its partitions are known, and a disk that is pulled out while open is told as such.
