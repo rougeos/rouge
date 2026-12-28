@@ -163,7 +163,10 @@ impl Bus {
                 }
             }
             log!("rouge-bluetooth: the bus is gone");
-            std::process::exit(1);
+            // A test's own bus ends with its test, and the process goes on.
+            if !cfg!(test) {
+                std::process::exit(1);
+            }
         });
         Ok(me)
     }
