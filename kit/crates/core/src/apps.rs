@@ -412,6 +412,25 @@ impl Drop for UnderWay {
     }
 }
 
+/// The writes of the app's databases that are under way, or wait for another's lock, on any of its
+/// threads (@rouge-kit/live-query, around each). A process that is ending waits for them
+/// (the backend's closing).
+static WRITES: AtomicUsize = AtomicUsize::new(0);
+
+/// A write begins (`true`), or one that began is over, however it went.
+pub fn writing(begins: bool) {
+    if begins {
+        WRITES.fetch_add(1, Ordering::SeqCst);
+    } else {
+        WRITES.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// Whether a write is under way.
+pub fn is_writing() -> bool {
+    WRITES.load(Ordering::SeqCst) > 0
+}
+
 /// A request's state, file by file, shared with the caller that may give it up: for each file,
 /// whichever comes first, the handing over or the giving up, decides, once.
 #[derive(Clone)]

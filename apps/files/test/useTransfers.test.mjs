@@ -411,6 +411,48 @@ test("a busy conflict save restores both readers during Finish without repeating
   assert.equal(reopened.read()[0].request.attempt, 2);
 });
 
+for (const outcome of [{ kind: "copied", completedBytes: 12, isShared: false }, { kind: "failed", code: "EIO" }]) {
+  const copy = outcome.kind === "copied" ? "a successful copy" : "a failed copy";
+  for (const first of [0, 1]) {
+    test("a busy pair saves " + copy + (first ? " before" : " after") + " a conflict", async t => {
+      const path = join(dir, t.name + ".db");
+      const db = await database(t, path);
+      const writer = await LiveDb.open(path);
+      t.after(() => writer.raw.close());
+      const store = new TransferRequests(db);
+      const writes = t.mock.method(store, "answer");
+      const f = fixture(t, store);
+      f.start("note");
+      f.start("other");
+      f.calls[1].write(3, 12);
+      await f.show({ left: undefined, right: undefined });
+      t.mock.timers.enable({ apis: ["setTimeout"] });
+      db.raw.exec("PRAGMA busy_timeout = 0");
+      writer.raw.exec("BEGIN IMMEDIATE");
+      const results = [{ kind: "exists", sizes: { incoming: 5, existing: 3 } }, outcome];
+      for (const index of [first, 1 - first]) {
+        await act(async () => f.calls[index].finish(results[index]));
+      }
+      writer.raw.exec("ROLLBACK");
+      for (const view of Object.values(f.views)) {
+        assert.deepEqual(view.evidence.map(row => row.status), ["uncertain", "uncertain"]);
+        assert.equal(view.evidence[1].progress.completedBytes, 3);
+      }
+      await act(() => { t.mock.timers.tick(1000); });
+      for (const view of Object.values(f.views)) {
+        assert.deepEqual(view.transfers.map(row => row.result), results);
+        assert.equal(view.evidence, undefined);
+      }
+      assert.equal(f.views.left.transfers[0].conflict, f.views.right.transfers[0].conflict);
+      assert.deepEqual(writes.mock.calls.map(call => call.result), ["busy", "busy", "matched", "matched"]);
+      const reopened = new TransferRequests(await database(t, path)).read();
+      assert.deepEqual(reopened.map(row => row.result), results);
+      assert.ok(reopened.every(row => !row.isCurrentSession));
+      assert.equal(f.calls.length, 2);
+    });
+  }
+}
+
 test("a retry answered at admission never disappears from the live reading", async t => {
   const f = fixture(t, new TransferRequests(await database(t)));
   const source = transferReadings(f.queue);

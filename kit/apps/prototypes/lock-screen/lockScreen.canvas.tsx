@@ -12,28 +12,25 @@ import { native, notifyOnNextCommit, type HostNode } from "@rouge-kit/react";
 import { entry, isSnapshot, knob, useKnobs } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { Button, Column, Row, SegmentedControl, Select } from "@rouge-kit/components";
+import { DesktopTransition, GoldBackground, LockClock, LockDay, SIGN_IN, TIME_LOOK, type BackgroundDensity, type GoldLight } from "@rouge-kit/lock-look";
 import { LockScreen, type LockDesign, type SessionPlace } from "./lockScreen.tsx";
 import { LockBackground, isOwnWallpaper, type LockBackgroundKind } from "./lockBackground.tsx";
 import { PersonWallpaper } from "./personWallpaper.tsx";
 import { DustBackground } from "./dustBackground.tsx";
-import { GoldBackground, type GoldLight, type TimeLook } from "./goldBackground.tsx";
-import type { BackgroundDensity } from "./bandsBackground.tsx";
 import { SecretField, type SecretCheck } from "./secretField.tsx";
 import { UserTile } from "./userTile.tsx";
 import { LockControls, type LockMachine } from "./lockControls.tsx";
-import { LOCK_MINUTES, LockClock } from "./lockClock.tsx";
-import { LockDay } from "./lockDay.tsx";
 import { BarPeople } from "./barPeople.tsx";
 import { ScreenMask } from "../desktop/screenMask.tsx";
 import { Desktop } from "../desktop/desktop.tsx";
 import { DESKTOP_BAR } from "../desktop/desktop.canvas.tsx";
 import { barFrame } from "../desktop/screen-corners.ts";
-import { Frost, isZoomable, percent } from "../frost.ts";
 import { FIXTURE as FILES, NOW } from "../files/fixture.ts";
 import { FIXTURE as MESSAGES } from "../messages/fixture.ts";
 
 /** The desktop's apps' data, for the desktop shown after signing in. */
 const DESKTOP_DB = `${FILES}\n${MESSAGES}`;
+import { LOCK_MINUTES, strings } from "./strings.ts";
 import { USERS, usersOf, type LockUser } from "./users.ts";
 
 //
@@ -123,10 +120,7 @@ const LIGHTS: { value: GoldLight; label: string }[] = [
 ];
 const SHINE: Record<string, number> = { matte: 0, soft: 0.5, designed: 1, glittering: 2 };
 
-/** How the gold lights the time (T310), tuned in the live entry's knobs. T232's look was tint 0.28,
- *  shade 0.3, light 0.95, glow 0.6, contrast 4.5: the contrast floor lifted the whole time to near
- *  white, so the shafts and the flakes barely showed on it. */
-const TIME_LOOK: TimeLook = { tint: 0.6, shade: 0.1, light: 0.7, glow: 2, contrast: 1.5 };
+/** How the gold lights the time (T310), tuned in the live entry's knobs. */
 const TIME_TINT = [0, 0.15, 0.28, 0.45, 0.6, 0.8, 1];
 const TIME_SHADE = [0.03, 0.06, 0.1, 0.15, 0.2, 0.3];
 const TIME_LIGHT = [0.25, 0.5, 0.7, 0.95, 1.4, 2];
@@ -136,13 +130,13 @@ const TIME_CONTRAST = [1, 1.5, 2, 3, 4.5];
 /** Signing in (T232): the move's length, the camera's travel through the flakes, the scale the
  *  desktop starts from (it settles to 1), and a moment to hold the move at, for looking at it. */
 /** T310: "Let's try slightly shorter timing for the animation." (12:12Z, after 1.2 s.) */
-const SIGN_IN_LENGTH: Record<string, number> = { "0.8 s": 0.8, "0.9 s": 0.9, "1 s": 1, "1.1 s": 1.1, "1.2 s (before)": 1.2 };
+const SIGN_IN_LENGTH: Record<string, number> = { "0.8 s": 0.8, "0.9 s": 0.9, "1 s": SIGN_IN.length, "1.1 s": 1.1, "1.2 s (before)": 1.2 };
 /** How far the camera travels through the flakes. T310: "the flakes animation is too dramatic"
  *  (11:37Z), then, with the streaks gone, "increase the Z distances, to give a feeling of
  *  acceleration" (11:47Z): 1.6 is the default; 1 was the first design, 0.4 the gentle one. */
-const TRAVEL: Record<string, number> = { "0.4": 0.4, "1": 1, "1.6": 1.6, "2.4": 2.4, "3.2": 3.2 };
+const TRAVEL: Record<string, number> = { "0.4": 0.4, "1": 1, "1.6": SIGN_IN.travel, "2.4": 2.4, "3.2": 3.2 };
 /** T310: "The flake get distorted during the animation. Could we not?" */
-const STREAKS: Record<string, number> = { "keep their shape": 0, "streak (before)": 1 };
+const STREAKS: Record<string, number> = { "keep their shape": SIGN_IN.streak, "streak (before)": 1 };
 /** Locking (T310, 16:34Z): "the problem is the animation curve of the zoom. I want it to be way
  *  softer ending." Locking takes its own curve and length; the screen, the desktop, the blur and
  *  the flakes all take them. */
@@ -150,7 +144,7 @@ const LOCK_CURVES: Record<string, readonly [number, number, number, number]> = {
   "long glide": [0.2, 0, 0, 1],
   "softer landing": [0.4, 0, 0, 1],
   "even": [0.3, 0, 0.3, 1],
-  "as signing in (before)": [0.5, 0, 0.1, 1],
+  "as signing in (before)": SIGN_IN.curve,
 };
 const LOCK_LENGTH: Record<string, number> = { "1 s": 1, "1.2 s": 1.2, "1.4 s": 1.4, "1.8 s (before)": 1.8 };
 /** T310, 16:41Z: "Long glide is fine, but again, the curve needs to be steeper at the end. I want a
@@ -169,16 +163,16 @@ const LENS_FADES: Record<string, number> = { "fade in": 0.6, "fade in slowly": 1
  *  quart in-out (both ends very soft, a quicker middle), CSS's ease-in-out (0.42, 0, 0.58, 1,
  *  the platform default on Apple's and the web's), and the sine in-out of iteration 17. */
 const CURVES: Record<string, readonly [number, number, number, number] | undefined> = {
-  "soft landing": [0.5, 0, 0.1, 1],
+  "soft landing": SIGN_IN.curve,
   "quart in-out": [0.76, 0, 0.24, 1],
   "CSS ease-in-out": [0.42, 0, 0.58, 1],
   "sine in-out": [0.37, 0, 0.63, 1],
 };
-const DESKTOP_FROM: Record<string, number> = { smaller: 0.94, larger: 1.06, none: 1 };
+const DESKTOP_FROM: Record<string, number> = { smaller: SIGN_IN.from, larger: 1.06, none: 1 };
 /** T310: the scale the whole lock screen grows to as it leaves, and the blur, in points, that it
  *  fades out with and that the desktop fades in from. */
-const ZOOM: Record<string, number> = { none: 1, "1.05": 1.05, "1.1": 1.1, "1.2": 1.2, "1.4": 1.4 };
-const LEAVE_BLUR: Record<string, number> = { none: 0, "4 pt": 4, "8 pt": 8, "12 pt": 12, "20 pt": 20 };
+const ZOOM: Record<string, number> = { none: 1, "1.05": 1.05, "1.1": SIGN_IN.zoom, "1.2": 1.2, "1.4": 1.4 };
+const LEAVE_BLUR: Record<string, number> = { none: 0, "4 pt": 4, "8 pt": SIGN_IN.blur, "12 pt": 12, "20 pt": 20 };
 const HOLD_AT: Record<string, number | undefined> = { off: undefined, "0": 0, "0.25": 0.25, "0.5": 0.5, "0.75": 0.75, "1": 1 };
 
 type Phase = "locked" | "leaving" | "in" | "locking";
@@ -322,16 +316,6 @@ const Cell = tiwi(Column)`
 const Caption = tiwi.text`
   text-xs
   text-secondary
-`;
-
-const Stage = tiwi.view`
-  relative
-  overflow-hidden
-  bg-black
-`;
-
-const Behind = tiwi.view`
-  absolute
 `;
 
 const Box = tiwi.view`
@@ -486,11 +470,7 @@ const Live: FC<LiveProps> = props => {
     const t = setInterval(() => setMinutes(m => m + 1), tick);
     return () => clearInterval(t);
   }, [tick]);
-  // Signing in: the desktop is mounted at its start scale, then (the next commit) set to 1 on the
-  // move's own curve; the lock screen fades on it and is removed when it has. Held, both stand
-  // at that point of the move. Reduced motion: the fade alone.
   const [phase, setPhase] = useState<Phase>("locked");
-  const [hasArrived, setHasArrived] = useState(false);
   // Locking has its own curve and length (T310, 16:34Z).
   const isLocking = phase === "locking";
   const signInLength = SIGN_IN_LENGTH[lengthName] ?? 1;
@@ -499,12 +479,6 @@ const Live: FC<LiveProps> = props => {
   const length = isLocking ? lockLength : signInLength;
   const curve = isLocking ? LOCK_CURVES[lockCurveName] : CURVES[curveName];
   const holdAt = HOLD_AT[k.holdAt];
-  useEffect(() => {
-    if (phase !== "leaving" || holdAt !== undefined) return;
-    setHasArrived(true);
-    const t = setTimeout(() => setPhase("in"), signInLength * 1000 + 150);
-    return () => clearTimeout(t);
-  }, [phase, holdAt, signInLength]);
   // Locking again (T310): the sign-in's move backward. The lock screen comes in from grown and
   // blurred over the desktop, which shrinks back and blurs; then the desktop is removed. The same
   // while the sign-in still moves; held part way, it is locked at once. Each lock is a new lock
@@ -513,18 +487,7 @@ const Live: FC<LiveProps> = props => {
   const lockAgain = () => {
     setLockCount(n => n + 1);
     setPhase(phase === "leaving" && holdAt !== undefined ? "locked" : "locking");
-    setHasArrived(false);
   };
-  // Locking: once the screen's own move is done (the flakes glide on), the desktop behind it is
-  // removed. It is covered by then, and while it is there it keeps the keyboard focus, so the
-  // password field could not take it (T310, 16:43Z: "don't wait so long to focus the password
-  // again. It should be as soon as the UI animation is done, not the full animation.").
-  const [isLockScreenIn, setIsLockScreenIn] = useState(false);
-  useEffect(() => {
-    if (phase !== "locking") { setIsLockScreenIn(false); return; }
-    const t = setTimeout(() => setIsLockScreenIn(true), lockLength * 1000 + 100);
-    return () => clearTimeout(t);
-  }, [phase, lockLength]);
   useEffect(() => {
     if (phase !== "locking") return;
     // A second after the flakes' move, so that a move whose first frames came late is never cut
@@ -541,73 +504,72 @@ const Live: FC<LiveProps> = props => {
   // Over the person's own wallpaper the wallpaper and the bar stay; the windows zoom as over the
   // gold, and the bar comes down as a crop (12:19Z: "the windows should have the same zoom
   // animation as in the gold case (and without moving down with the bar appearing").
-  const from = k.reduceMotion ? 1 : DESKTOP_FROM[k.desktopFrom] ?? 1;
-  const zoomed = holdAt !== undefined ? from + (1 - from) * holdAt : hasArrived ? 1 : from;
-  const desktopScale = isOwn ? 1 : zoomed;
-  const windowsScale = zoomed;
-  const leaveBlur = k.reduceMotion ? 0 : LEAVE_BLUR[k.blur] ?? 0;
-  const desktopBlur = background === "own" ? 0 : background === "ownBlurred" ? 40 : leaveBlur;
-  // Over the gold the desktop appears and leaves as one drawing, on the renderer's own zoom, when
-  // that can play the move (T310: "There are still slowdowns during signin/signout"). Locking, it
-  // leaves once its frost is off and the lock screen's field is there: the keyboard focus it had
-  // goes to that field, and would go elsewhere if it left first.
-  const isDesktopDrawnOnce = !isOwn && !!curve && holdAt === undefined && from !== 1 && isZoomable(from, desktopBlur);
-  const [isDesktopLeft, setIsDesktopLeft] = useState(false);
-  useEffect(() => { if (phase !== "locking") setIsDesktopLeft(false); }, [phase]);
-  const desktopPlace = { abs: [0, 0] as [number, number], w, h };
-  const desktopMotion = curve ? { motion: { d: length, e: [...curve] } } : {};
-  const screen = (
-    <LockScreen
-      key={`${design}-${people}-${lockCount}`}
-      design={design}
-      users={users}
-      w={w}
-      h={h}
-      background={background}
-      fadeLength={fadeName === "300" ? 300 : 600}
-      color={COLORS[k.color]}
-      speed={speed === 0 ? 1 : speed}
-      density={k.density}
-      isFrozen={speed === 0 || isSnapshot()}
-      hasGlows={k.glows}
-      focus={FOCUS[k.focus]}
-      brightness={BRIGHTNESS[k.brightness]}
-      rays={RAYS[k.rays]}
-      light={k.light}
-      shine={SHINE[k.shine]}
-      colorLength={k.colorChange}
-      isTimeLit={timeName === "lit"}
-      timeLook={{ tint: k.timeTint, shade: k.timeShade, light: k.timeLight, glow: k.timeGlow, contrast: k.timeContrast }}
-      cornerRadius={k.corners}
-      isCapsLockOn={k.capsLock}
-      initialChosen={chosen}
-      isInitiallyAtRest={design === "b"}
-      onUnlock={() => setPhase("leaving")}
-      onArrive={() => setIsDesktopLeft(true)}
-      onChoose={u => setPersonID(u.id)}
-      sessionPlace={sessionPlace}
-      minutes={minutes}
-      machine={machine}
-      leaving={phase === "leaving" ? { length, travel: TRAVEL[travelName] ?? 1.6, streak: STREAKS[streakName] ?? 0, zoom: ZOOM[k.zoom] ?? 1, blur: leaveBlur, curve, at: holdAt, isReduced: k.reduceMotion } : phase === "locking" ? { length, travel: TRAVEL[travelName] ?? 1.6, streak: STREAKS[streakName] ?? 0, zoom: ZOOM[k.zoom] ?? 1, blur: leaveBlur, curve, isReduced: k.reduceMotion, isArriving: true, lensFade: LENS_FADES[lensFadeName] ?? 0, sceneLength: lockFlakes } : undefined}
-    />
-  );
   const corner = k.corners === 16 ? "r16" : k.corners === 22 ? "r22" : "square";
   const stage = (
-    <Stage style={{ w, h }}>
-      {phase === "locked" || isLockScreenIn || (isDesktopDrawnOnce && isDesktopLeft) ? null : (
-        <Frost.Provider value={!isDesktopDrawnOnce || phase === "in"}>
-          <Behind
-            role="none"
-            spring={curve ? undefined : [length, 0]}
-            style={isDesktopDrawnOnce ? { ...desktopPlace, enter: `zoom-${percent(from)}`, exit: `scale-${percent(from)}`, blur_fade: desktopBlur, ...desktopMotion } : { ...desktopPlace, scale: desktopScale, ...desktopMotion }}
-            bind={desktopBlur > 0 && !isDesktopDrawnOnce ? [{ p: "blur", src: "lock-leave", i: [0, 1], o: [desktopBlur, 0] }] : undefined}
-          >
-            <Desktop layout="bar-and-dock" barFrame={barFrame(corner, "black", DESKTOP_BAR)} wallpaper={isOwn ? <PersonWallpaper user={person} w={w} h={h} /> : undefined} isBarHidden={isOwn && holdAt === undefined && !hasArrived && !k.reduceMotion} windowsScale={isOwn ? windowsScale : 1} barMotion={curve ? { d: length, e: curve } : undefined} testID="lock-desktop" />
-          </Behind>
-        </Frost.Provider>
+    <DesktopTransition
+      w={w}
+      h={h}
+      testID="lock"
+      isLeaving={phase === "leaving" || phase === "in"}
+      isReduced={k.reduceMotion}
+      at={holdAt}
+      move={{
+        length, curve, travel: TRAVEL[travelName] ?? SIGN_IN.travel, streak: STREAKS[streakName] ?? SIGN_IN.streak,
+        zoom: ZOOM[k.zoom] ?? 1, blur: LEAVE_BLUR[k.blur] ?? 0, isArriving: isLocking,
+        lensFade: isLocking ? LENS_FADES[lensFadeName] ?? 0 : undefined,
+        sceneLength: isLocking ? lockFlakes : undefined,
+      }}
+      from={DESKTOP_FROM[k.desktopFrom] ?? 1}
+      wallpaper={isOwn ? background : undefined}
+      desktop={({ isBarHidden, windowsScale, barMotion }) => (
+        <Desktop
+          layout="bar-and-dock"
+          barFrame={barFrame(corner, "black", DESKTOP_BAR)}
+          wallpaper={isOwn ? <PersonWallpaper user={person} w={w} h={h} /> : undefined}
+          isBarHidden={isBarHidden}
+          windowsScale={windowsScale}
+          barMotion={barMotion}
+          testID="lock-desktop"
+        />
       )}
-      {phase === "in" ? null : screen}
-    </Stage>
+      onFinish={() => setPhase("in")}
+    >
+      {(leaving, onArrive) => (
+        <LockScreen
+          key={`${design}-${people}-${lockCount}`}
+          design={design}
+          users={users}
+          w={w}
+          h={h}
+          background={background}
+          fadeLength={fadeName === "300" ? 300 : 600}
+          color={COLORS[k.color]}
+          speed={speed === 0 ? 1 : speed}
+          density={k.density}
+          isFrozen={speed === 0 || isSnapshot()}
+          hasGlows={k.glows}
+          focus={FOCUS[k.focus]}
+          brightness={BRIGHTNESS[k.brightness]}
+          rays={RAYS[k.rays]}
+          light={k.light}
+          shine={SHINE[k.shine]}
+          colorLength={k.colorChange}
+          isTimeLit={timeName === "lit"}
+          timeLook={{ tint: k.timeTint, shade: k.timeShade, light: k.timeLight, glow: k.timeGlow, contrast: k.timeContrast }}
+          cornerRadius={k.corners}
+          isCapsLockOn={k.capsLock}
+          initialChosen={chosen}
+          isInitiallyAtRest={design === "b"}
+          onUnlock={() => setPhase("leaving")}
+          onArrive={onArrive}
+          onChoose={u => setPersonID(u.id)}
+          sessionPlace={sessionPlace}
+          minutes={minutes}
+          machine={machine}
+          leaving={leaving}
+        />
+      )}
+    </DesktopTransition>
   );
 
   const masked = k.corners === 0 ? stage : <ScreenMask corner={k.corners === 16 ? "r16" : "r22"} w={w} h={h}>{stage}</ScreenMask>;
@@ -888,8 +850,8 @@ export const LockScreenGoldClock = entry("Lock screen: the clock in the light, a
                   <LockBackground kind="gold" w={W} h={H} color={USERS[0]!.color} speed={1} density="medium" isFrozen time={m.t} light="shafts" shapeOf={`lock-clock-${m.t}-time`} />
                 </Inner>
                 <ClockLine role="none" style={{ abs: [-CLOCK_CROP.x, Math.round(H * 0.3) - CLOCK_CROP.y], w: W }}>
-                  <LockClock timeID={`lock-clock-${m.t}-time`} minutes={LOCK_MINUTES} isLarge />
-                  <LockDay isLarge />
+                  <LockClock label={`${strings.time(LOCK_MINUTES)}, ${strings.date}`} timeID={`lock-clock-${m.t}-time`} minutes={LOCK_MINUTES} isLarge />
+                  <LockDay date={strings.date} isLarge />
                 </ClockLine>
                 <Inner role="none" style={{ abs: [-CLOCK_CROP.x, -CLOCK_CROP.y], w: W, h: H }}>
                   <GoldBackground w={W} h={H} color={USERS[0]!.color} speed={1} density="medium" isFrozen time={m.t} light="shafts" shapeOf={`lock-clock-${m.t}-time`} layer="front" />
@@ -937,11 +899,17 @@ export const LockScreenSignIn = entry("Lock screen: signing in over the gold, he
           <Shrunk key={at} scale={0.5} caption={`Signing in, ${at * 100}% of the move`}>
             {/* The design the owner settled (T310): D over the gold, its time lit by the scene, 16 pt corners, the move on the soft landing. */}
             <ScreenMask corner="r16" w={W} h={H}>
-              <Behind role="none" style={{ abs: [0, 0], w: W, h: H, scale: DESKTOP_FROM.smaller! + (1 - DESKTOP_FROM.smaller!) * at }} bind={[{ p: "blur", src: `lock-${at}-leave`, i: [0, 1], o: [8, 0] }]}>
-                {/* The Files window alone: Messages' thread settles its scroll after it opens, so a held picture with it would not be still from its first frame. */}
-                <Desktop layout="bar-and-dock" barFrame={barFrame("r16", "black", DESKTOP_BAR)} initialFocus="files" showsFocusedOnly testID={`lock-desktop-${at}`} />
-              </Behind>
-              <LockScreen design="d" users={usersOf(3)} w={W} h={H} background="gold" color={undefined} speed={1} density="medium" isFrozen cornerRadius={16} initialChosen={0} machine="laptop" sessionPlace="field" leaving={{ length: 1, travel: 1.6, streak: 0, zoom: 1.1, blur: 8, curve: CURVES["soft landing"], at }} testID={`lock-${at}`} />
+              <DesktopTransition
+                w={W}
+                h={H}
+                testID={`lock-${at}`}
+                isLeaving
+                at={at}
+                // The Files window alone: Messages' thread settles its scroll after it opens, so a held picture with it would not be still from its first frame.
+                desktop={<Desktop layout="bar-and-dock" barFrame={barFrame("r16", "black", DESKTOP_BAR)} initialFocus="files" showsFocusedOnly testID={`lock-desktop-${at}`} />}
+              >
+                {leaving => <LockScreen design="d" users={usersOf(3)} w={W} h={H} background="gold" color={undefined} speed={1} density="medium" isFrozen cornerRadius={16} initialChosen={0} machine="laptop" sessionPlace="field" leaving={leaving} testID={`lock-${at}`} />}
+              </DesktopTransition>
             </ScreenMask>
           </Shrunk>
         ))}

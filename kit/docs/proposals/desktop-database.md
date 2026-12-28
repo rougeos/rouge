@@ -1,6 +1,6 @@
 # The desktop's one database (T1864)
 
-**State: step 1 is built** (the package and the notices); the live values are not moved. [D258](../../../decisions/D258-the-desktop-draws-from-one-database.md) decides that the desktop's program draws from one database in memory, with two files behind it, and that the compositor stays outside. This page says what is in it.
+**State: built are** the package, the notices and the first live value, the sound output; the other values are not moved. [D258](../../../decisions/D258-the-desktop-draws-from-one-database.md) decides that the desktop's program draws from one database in memory, with two files behind it, and that the compositor stays outside. This page says what is in it.
 
 ## How it works
 
@@ -22,13 +22,14 @@
 
 The second file is made when the first table that needs it lands. None does yet: the dock, the layout and the launcher's history are not built. The first of them to be built makes it.
 
-## The tables now (step 1)
+## The tables now
 
 | Table | Columns | Writer | File |
 | --- | --- | --- | --- |
 | `notices` | `id`, `kind`, `app`, `appKey`, `title`, `body`, `actions`, `picture`, `data`, `posted`, `isSeen` | the notices' rules | notices |
 | `told` | `id`, `value` | the notices' rules | notices |
 | `settings` | `id`, `value` (Do Not Disturb) | the notices' rules | notices |
+| `soundOutput` | `id`, `kind` (what `useSystemValue` would say), `isPresent`, `name`, `volume`, `isMuted` | `useSoundOutput.ts` | none |
 
 The file that people have today is read as it is: nothing in it changes.
 
@@ -47,11 +48,11 @@ T2072 takes it for `notices` (`ALTER TABLE notices ADD COLUMN …`, the file to 
 
 The system's service stays the source of truth. A change is a request to it (`useSystemWrite`), and the table shows what comes back. One writer follows the value and writes its table.
 
-**Before the first value** the table has no row: **not known**. A row with `isService = 0` says there is no service to ask. A row with `isPresent = 0` says there is **none** (no output, no battery). A list has a one-row table beside it, written with it, so that an empty list is told apart from one not known. When a helper ends, its value is not known again and the row goes.
+A table of one value has its row from before the first read on, and `kind` says which it is: **not known** (`unknown`), no service to ask (`noService`), or a `value`, where `isPresent = 0` says there is **none** (no output, no battery). No reader makes a value of its own from a missing row. A list has a one-row table beside it, written with it, so that an empty list is told apart from one not known. When a helper ends, its value is not known again, and the row says so.
 
 | Value | Read today by | In? |
 | --- | --- | --- |
-| Sound output | column, volume bar, the bar's middle, the levels | **step 2** |
+| Sound output | column, volume bar, the bar's middle, the levels | **in** |
 | Battery (power service) | column, tile, notices | later: see below |
 | Battery (kernel files) | the bar | later: see below |
 | Appearance settings | the tiles, column, levels | later; the settings file stays the truth |
@@ -70,6 +71,23 @@ The system's service stays the source of truth. A change is a request to it (`us
 | The time | the clock | no |
 
 **The battery has two readers.** The bar reads the kernel's files (`/sys/class/power_supply`), once a minute; the tile, the column and the notices ask the power service. Without that service the bar still shows the battery, and the column has no tile and no notice comes. One writer comes with the battery's own step, which decides between them.
+
+## What the first live value costs
+
+The sound output through the database, against the same program reading the helper directly. One hosted arm64 runner, headless, a stand-in for the helper that says a new volume every 300 ms; the two "main" columns are the same program measured twice (run gh-52171768721).
+
+| | main | main again | through the database |
+| --- | --- | --- | --- |
+| Helper's line to commit, median / 95th, ms | 1.21 / 1.82 | 1.20 / 1.82 | 1.37 / 2.12 |
+| The same, worst, ms (392, 392, 400 changes) | 2.12 | 2.89 | **5.08** |
+| Start to the first shown frame, median, ms (40 starts) | 2574 | 2591 | 2568 |
+| Resident memory, median, MB | 411.9 | 412.2 | 412.4 |
+
+- **The first change of the volume after the program starts costs about 2 ms more**: 3.84 ms in the middle and 4.75 at worst over 12 starts, against 1.86 to 1.91 and 3.64 on main. Every later change costs about 0.2 ms more, and **one in about 300 costs 3 ms more**: 5.07 ms against 2.15 at worst on main (run gh-52180700339). Taking the path once after the first frame did not help, so it is not done.
+- To the shown frame the medians are 27 to 30 ms in all three. The headless compositor's own timing spreads this figure up to 1.6 s on main itself, so it cannot tell 1 ms apart.
+- Not measured: a real key, sound service or screen, and x86_64.
+
+This is accepted: both figures are less than the 8.3 ms of one frame at 120 a second, and nothing moves while the volume changes.
 
 ## Never written
 

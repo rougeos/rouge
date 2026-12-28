@@ -20,6 +20,11 @@
 //!   password.rs, and checked by the account service (check.rs).
 //! - **A person's order needs a check** (`Comp::lock_order`): the screen is not
 //!   locked by hand where nothing could open it again.
+//! - **A sleep** (`Comp::sleep_coming`; login.rs) locks at once. Our line on it
+//!   is let go when nothing of the desktop is on a screen (`Lock::is_said`), and
+//!   after `HELD` all the same: by then it is locked, and only the cover is drawn.
+//!   With the line gone and the cover seen, nothing is drawn until the machine is
+//!   awake or somebody does something.
 //!
 //! Nothing here opens the lock but `Event::Right`: the service's answer to a
 //! check of this very stretch, or the test tool where there is no other way
@@ -55,6 +60,7 @@ use smithay::{
     },
     utils::{Physical, Point, Rectangle, SERIAL_COUNTER, Size, Transform},
 };
+use zbus::zvariant::OwnedFd;
 
 use crate::{
     password::Did,
@@ -88,6 +94,12 @@ const DOTS_MAX: usize = 13;
 /// How long what was typed is kept with no key after it.
 pub const TYPED_LIFE: Duration = Duration::from_secs(60);
 
+/// How long the line on a sleep is held for the locked screen: the login
+/// service gives 5 s for all lines together.
+const HELD: Duration = Duration::from_secs(2);
+/// How long a right password waits, after a sleep, for the next line.
+const OPENS_AFTER: Duration = Duration::from_secs(1);
+
 /// A permission further ahead than this is a mistake of whoever wrote it.
 const PERMIT_MAX: Duration = Duration::from_secs(60);
 
@@ -107,8 +119,10 @@ pub enum Stage {
 pub enum Event {
     /// Somebody asks for the lock.
     Order,
-    /// The machine is about to sleep. (Only the check says so yet: step 6 of the page.)
+    /// The machine is about to sleep.
     Sleep,
+    /// Nobody used it for the person's time (unused.rs).
+    Unused,
     /// Another session comes to the front.
     Away,
     /// Ours comes to the front, at its start or again: the next frame is the
@@ -129,7 +143,7 @@ impl Stage {
             // No move back: the cover is there at once.
             (Opening, Order) => Locked,
             (Locking | Locked, Order) => self,
-            (_, Sleep | Away) => Locked,
+            (_, Sleep | Away | Unused) => Locked,
             // The screen's first frame is the cover.
             (Locking, Front) => Locked,
             (Open | Locked | Opening, Front) => self,
@@ -174,8 +188,8 @@ pub fn is_key(letter: impl FnOnce() -> Option<char>, held: &ModifiersState) -> b
 pub enum Start {
     /// Locked, but for the permission. The rule on a screen.
     Locked,
-    /// Open, and locked by an order alone: not by a sleep, nor by another
-    /// session in front. For the checks, and for a session that nobody signed in
+    /// Open, and locked by an order, or by a sleep where the password can be
+    /// checked then: never by another session in front. For the checks, and for a session that nobody signed in
     /// to: nothing writes the permission yet (T1306), so a locked start would
     /// ask for a password at once.
     Open,
@@ -283,6 +297,16 @@ pub struct Lock {
     /// `TYPED_LIFE`, or the check's (main.rs), and its end.
     pub typed_life: Duration,
     typed_clock: Option<RegistrationToken>,
+    /// A sleep was told, and neither that the machine is awake nor anything of
+    /// the person's since.
+    is_sleeping: bool,
+    /// Our line on that sleep, and the end of the time it is held.
+    held: Option<OwnedFd>,
+    held_clock: Option<RegistrationToken>,
+    /// A sleep was told and no line for the next one is held yet; and the right
+    /// password that waits for that.
+    is_unheld: bool,
+    opens: Option<RegistrationToken>,
 }
 
 /// What the password's field shows: so many characters, and the sign; or that
@@ -364,6 +388,11 @@ impl Lock {
             is_greeter: false,
             typed_life: TYPED_LIFE,
             typed_clock: None,
+            is_sleeping: false,
+            held: None,
+            held_clock: None,
+            is_unheld: false,
+            opens: None,
         }
     }
 
@@ -376,6 +405,12 @@ impl Lock {
     /// Whether the next frame differs from this one by the cover.
     pub fn moves(&self) -> bool {
         matches!(self.stage, Stage::Locking | Stage::Opening)
+    }
+
+    /// Whether nothing is to be drawn: the machine may be asleep, and what is
+    /// on the screens stays as it is.
+    pub fn is_quiet(&self) -> bool {
+        self.is_sleeping && self.held.is_none() && self.is_said()
     }
 
     /// Whether it may be said that the screen is locked: nothing of the desktop
@@ -414,13 +449,12 @@ impl Lock {
         // Another session in front counts once ours has been there: one that
         // starts behind the sign-in screen keeps its permission.
         let counts = match event {
-            Event::Sleep => self.start == Start::Locked,
             Event::Away => self.start == Start::Locked && self.was_in_front,
             _ => true,
         };
         let mut may_open = false;
         match event {
-            Event::Order | Event::Sleep => self.permit = None,
+            Event::Order | Event::Sleep | Event::Unused => self.permit = None,
             Event::Front => {
                 may_open = !self.was_in_front && self.permit.take().is_some_and(|p| p.is_good(boot));
                 (self.was_in_front, self.is_in_front) = (true, true);
@@ -525,10 +559,16 @@ impl Lock {
         (self.queued, self.seen) = (0, 0);
     }
 
-    /// The log's line, once for each lock.
+    /// The log's line, once for each lock; and the line on a sleep is let go.
     fn say(&mut self) {
-        if self.is_said() && !std::mem::replace(&mut self.was_said, true) {
+        if !self.is_said() {
+            return;
+        }
+        if !std::mem::replace(&mut self.was_said, true) {
             tracing::info!("locked: {}", if self.is_seen() { "the cover is on the screen" } else { "the session has no screen now" });
+        }
+        if self.held.take().is_some() {
+            tracing::info!("the computer may sleep: nothing of the desktop is on a screen");
         }
     }
 
@@ -574,6 +614,32 @@ impl Comp {
     /// Something happens to the lock. Never from inside a grab, or while a key is
     /// looked at (state.rs, `key_input`).
     pub fn lock_on(&mut self, event: Event, by: &str) {
+        // A session that started open locks at a sleep where it could be opened again.
+        if event == Event::Sleep && self.lock.start == Start::Open && !self.lock.is_shut() && !self.can_lock() {
+            tracing::warn!("the screen stays open at a sleep: the password cannot be checked now, so nothing could open it again");
+            return;
+        }
+        // After a sleep it opens once the next one cannot pass it by.
+        if event == Event::Right && self.lock.is_unheld && self.lock.is_shut() {
+            if self.lock.opens.is_none() {
+                self.lock.opens = self.after(OPENS_AFTER, |state| {
+                    state.lock.opens = None;
+                    state.lock.is_unheld = false;
+                    tracing::warn!("opened with no line for the next sleep");
+                    state.lock_on(Event::Right, "the right password");
+                });
+                if self.lock.opens.is_some() {
+                    return;
+                }
+            } else {
+                return;
+            }
+        }
+        if matches!(event, Event::Sleep | Event::Away)
+            && let Some(t) = self.lock.opens.take()
+        {
+            self.handle.remove(t);
+        }
         // Before anything is taken: who has the keyboard now has it again after.
         let had = self.keyboard_had();
         let (was_shut, since) = (self.lock.is_shut(), self.lock.since);
@@ -602,8 +668,79 @@ impl Comp {
             self.lock_field();
         }
         self.lock.say();
+        if was_shut != self.lock.is_shut() {
+            self.unused_lock_moved();
+        }
         if was != is || self.lock.moves() {
             self.schedule_redraw();
+        }
+    }
+
+    /// `work` once, `after` from now. None: there is no such timer.
+    pub fn after(&mut self, after: Duration, work: fn(&mut Comp)) -> Option<RegistrationToken> {
+        let timer = self.handle.insert_source(Timer::from_duration(after), move |_, _, state| {
+            work(state);
+            TimeoutAction::Drop
+        });
+        timer.inspect_err(|e| tracing::warn!("no timer for the lock: {e}")).ok()
+    }
+
+    /// The machine is about to sleep, and `line` holds it up.
+    pub fn sleep_coming(&mut self, line: Option<OwnedFd>) {
+        if let Some(t) = self.lock.held_clock.take() {
+            self.handle.remove(t);
+        }
+        (self.lock.is_sleeping, self.lock.is_unheld, self.lock.held) = (true, true, line);
+        self.lock_on(Event::Sleep, "the computer is about to sleep");
+        // Where it stays open there is nothing to wait for.
+        if !self.lock.is_shut() {
+            self.lock.held = None;
+        }
+        if self.lock.held.is_some() {
+            self.lock.held_clock = self.after(HELD, |state| {
+                state.lock.held_clock = None;
+                if state.lock.held.take().is_some() {
+                    tracing::warn!("the computer may sleep, though the locked screen has not been shown: it is drawn as soon as it can be");
+                }
+            });
+            if self.lock.held_clock.is_none() {
+                self.lock.held = None;
+            }
+        }
+    }
+
+    /// The machine is awake again, or its sleep was called off.
+    pub fn sleep_over(&mut self) {
+        // (The timer stood still in the sleep, and is for that one.)
+        if let Some(t) = self.lock.held_clock.take() {
+            self.handle.remove(t);
+        }
+        self.lock.held = None;
+        // Also where the person's input ended the quiet before: what was drawn
+        // then may be gone from the card after the sleep.
+        self.lock.is_sleeping = false;
+        self.backend.redraw_all();
+        self.schedule_redraw();
+        self.unused_wake();
+        self.away_woke();
+    }
+
+    /// Drawing again, if a sleep was coming, at the first thing the person does:
+    /// it may come before the word that the machine is awake (`sleep_over`). So
+    /// a sleep that was called off leaves no still picture.
+    pub fn sleep_draws(&mut self) {
+        if std::mem::take(&mut self.lock.is_sleeping) {
+            self.backend.redraw_all();
+            self.schedule_redraw();
+        }
+    }
+
+    /// A line for the next sleep is held.
+    pub fn sleep_held(&mut self) {
+        self.lock.is_unheld = false;
+        if let Some(t) = self.lock.opens.take() {
+            self.handle.remove(t);
+            self.lock_on(Event::Right, "the right password");
         }
     }
 
@@ -935,9 +1072,13 @@ mod tests {
     #[test]
     fn started_open_it_is_locked_by_an_order_alone() {
         let mut l = Lock::new(Start::Open, None);
-        for e in [Event::Front, Event::Away, Event::Front, Event::Sleep] {
+        for e in [Event::Front, Event::Away, Event::Front] {
             assert_eq!(l.on(e, Instant::now(), SEC).1, Stage::Open, "{e:?}");
         }
+        // (A sleep that nothing could open it from never gets here: `lock_on`.)
+        assert_eq!(l.on(Event::Sleep, Instant::now(), SEC).1, Stage::Locked);
+        l.on(Event::Right, Instant::now(), SEC);
+        l.on(Event::MoveOver, Instant::now(), SEC);
         assert_eq!(l.on(Event::Order, Instant::now(), SEC).1, Stage::Locking);
         assert!(l.opens_by_tool());
         assert!(!Lock::new(Start::Locked, None).opens_by_tool());
