@@ -989,6 +989,10 @@ static CHANGING: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::ne
 #[cfg(test)]
 thread_local!(static COMMITS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) });
 
+/// The root tests have this thread's nth reading of the partition fail.
+#[cfg(test)]
+thread_local!(static FAIL_READ: std::cell::Cell<u32> = const { std::cell::Cell::new(0) });
+
 /// One of them, until dropped.
 struct Changing;
 
@@ -2154,6 +2158,13 @@ pub fn partition() -> Res<(u64, u64)> {
 /// The figures of `dir`'s file system, or why its commit failed: they would
 /// not be the ones asked for.
 fn read_committed(dir: &str) -> Res<(u64, u64)> {
+    #[cfg(test)]
+    if FAIL_READ.get() > 0 {
+        FAIL_READ.set(FAIL_READ.get() - 1);
+        if FAIL_READ.get() == 0 {
+            return Err("the read failed (made by the test)".into());
+        }
+    }
     commit_at(dir)?;
     statfs_path(dir)
 }
@@ -2982,14 +2993,18 @@ pub fn before_mount(user: &str, image: &File, dev: &str) -> Res<Plan> {
     if need_short(&fl, holes_now, need, pfree) > 0 {
         let others = listed(Some(user));
         let names: Vec<String> = others.iter().map(|(u, _)| u.clone()).collect();
+        let mut unread = None;
         let p = take_back_passes(
             &names,
             keep,
-            &mut || partition().map(|(_, f)| need_short(&fl, holes_now, need, f)),
+            &mut || partition().inspect_err(|e| unread = Some(e.clone())).map(|(_, f)| need_short(&fl, holes_now, need, f)),
             &mut |i| measured(&others[i].0, others[i].1),
             &mut |i, to| take_back_shrink(&others[i].0, others[i].1, to, keep, &|| settings().shrink_budget),
             &|| false,
         );
+        if let Some(e) = unread {
+            return Err(format!("{user}: the partition cannot be read: {e}"));
+        }
         taken_back.extend(p.taken.into_iter().map(|t| format!("{t} (for what {user}'s folder needs)")));
         pfree = partition()?.1;
     }
@@ -2999,6 +3014,10 @@ pub fn before_mount(user: &str, image: &File, dev: &str) -> Res<Plan> {
     // exactly what was a hole before it. Nothing is mounted, so nothing can
     // have written there since. From the mount on, nothing is given back.
     let before = holes(image, DATA_OFFSET, file_len(image)?)?;
+    #[cfg(test)]
+    if let Some(f) = BEFORE_ALLOCATING.lock().unwrap_or_else(|e| e.into_inner()).take() {
+        f();
+    }
     let set_aside = (|| -> Res<()> {
         // Setting aside the folder's own file system, as it was at its last
         // sign-out, and what it needs to be usable may draw on up to half the
@@ -3087,6 +3106,10 @@ fn filled_meanwhile() -> bool {
     #[cfg(not(test))]
     false
 }
+
+/// Run by the root tests between a sign-in's plan and its allocation.
+#[cfg(test)]
+static BEFORE_ALLOCATING: Mutex<Option<fn()>> = Mutex::new(None);
 
 #[cfg(test)]
 static FILLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -6411,6 +6434,50 @@ mod root {
         sign_in("fb", &vk).unwrap();
         rule_holds("fb");
         sign_out("fb");
+    }
+
+    // Task T178: a need pass that could not read the partition is no pass.
+    #[test]
+    #[ignore = "root, private mount namespace, dm-crypt and btrfs, a few GiB"]
+    fn a_sign_in_whose_need_pass_cannot_read_the_partition_fails() {
+        let base = setup("t178-read", "8G");
+        let _torn = Torn(base.clone());
+        let vk = create("fc", 4 << 30);
+        // A folder smaller than it may be, full, and left uncut.
+        fill_nearly_all();
+        sign_in("fc", &vk).unwrap();
+        sh(&format!("cd {}/user && dd if=/dev/urandom of=big bs=1M 2>/dev/null; sync -f .", folder::home_of("fc")));
+        folder::close("fc").unwrap();
+        unfill();
+        leave_free(reserve(partition().unwrap().0) / 2 + 64 * M);
+        // The second reading is the need pass's first.
+        FAIL_READ.set(2);
+        let e = sign_in("fc", &vk).unwrap_err();
+        assert!(e.contains("cannot be read"), "{e}");
+        assert_eq!(FAIL_READ.get(), 0);
+        sign_in("fc", &vk).unwrap();
+        unfill();
+        sign_out("fc");
+    }
+
+    // Task T178: where the partition gives part of the room a growth was
+    // planned with, the folder grows by that part.
+    #[test]
+    #[ignore = "root, private mount namespace, dm-crypt and btrfs, a few GiB"]
+    fn a_growth_that_gets_part_of_its_room_grows_by_that_part() {
+        let base = setup("t178-part", "8G");
+        let _torn = Torn(base.clone());
+        let vk = create("fd", 6 << 30);
+        sign_in("fd", &vk).unwrap();
+        sign_out("fd");
+        *BEFORE_ALLOCATING.lock().unwrap() = Some(|| leave_free(200 * M));
+        let plan = sign_in("fd", &vk).unwrap();
+        let size = dev_info(&opened("fd").dir).unwrap().0;
+        rouge_peer::log!("MEASURE part: {} -> {} MiB, planned {}", plan.found >> 20, size >> 20, plan.grow_to >> 20);
+        assert!(size > plan.found && size < plan.found + 256 * M, "{} MiB from {} MiB", size >> 20, plan.found >> 20);
+        rule_holds("fd");
+        unfill();
+        sign_out("fd");
     }
 
     /// A growth that a request stops while its room is being set aside grows
