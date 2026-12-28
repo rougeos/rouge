@@ -8,7 +8,7 @@ import shutil
 import socket
 import time
 
-SECONDS = (9, 9)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (2, 2)  # pixman and gles on a hosted runner, as the check prints them
 
 A, B, SPACE, CTRL, SHIFT, HANGUL = 30, 48, 57, 29, 42, 122
 NORMAL = 0

@@ -73,16 +73,18 @@ Anything else ends fcitx5, as a crash would. That is judged as a message is read
 My pick is the desktop's, `~/config/desktop/keyboard.json`: the compositor already follows it, and it holds the person's shortcut key. fcitx5 is told its part at each start, so there is one truth.
 
 - **The first method is always the account's own layout.** It is not written a second time. Sign-in and the lock use it.
-- **Others follow, layouts and engines in one list:** French, Korean, Pinyin.
+- **Others follow, layouts and engines in one list:** French, Korean, Pinyin. As `"methods"`: `[{"layout": "fr"}, {"typing": "korean"}]`. What the compositor does not know it passes over, so a file of a later version does no harm. Layouts are passed over too until there can be several (T1797).
 - **Each method has a layout under it.** Korean and zhuyin go by the place of the keys, so they use the American one. Pinyin goes by letters, so it uses the person's own [J].
 
 **Who acts on Control-Space: the compositor,** before any app, where it handles the launcher's key.
 
-- It acts only with two or more methods. With one, the key goes to the app as today.
+- It acts only with two or more methods. With one, Control-Space and the key 한/영 go to the app as today, to a terminal say.
 - One press goes to the method used before. Held Control and more presses go on through the list, so three methods are all in reach [J].
 - The method is one for the whole desktop, not one a window [J].
 - **With Control as the shortcut key** ([D257](../../../../kit/docs/proposals/command-key.md)) it still switches. It is read before shortcuts are translated.
-- A switch in the middle of a word finishes the word as it is shown: 한, nihao, 你好 [M].
+- A switch in the middle of a word finishes the word as it is shown: 한, nihao, 你好 [M]. One that is pressed while a key waits for its answer comes after that key, and before the next one.
+- **The key 한/영** goes to the method used before, like one press of Control-Space. It is known by what the layout says of it, so a Korean layout that has it on the right Option key works too.
+- **A switch starts nothing.** fcitx5 runs from the time that a method is in the list, on or not ([section 10](#10-what-it-may-do-and-what-it-costs)).
 - Apps that use Control-Space themselves lose it, for who has two methods (D263).
 
 **Caps Lock stays as it is.** Korean comes out right with it on [M].
@@ -103,7 +105,7 @@ So in a game, a list or a menu no question is asked, and a key costs what it cos
 | --- | --- |
 | The lock | The word is finished as the screen locks. fcitx5 is asked nothing until the unlock |
 | Sign-in and first setup | Another compositor, for nobody yet. It never starts fcitx5 |
-| An administrator's question | Refused for that window as a whole, whatever its field says (piece 3; until then by its field alone, and nobody can turn a method on) |
+| The system's question, an administrator's password in it | Refused for that surface as a whole, whatever its field says |
 | A field marked as sensitive, but not hidden (a private browser window) | Typing works, and nothing is learned [M] |
 | A password asked for in a terminal | Not marked by anyone, so the keys do go through (D263) |
 | The launcher and the emoji picker | Fields like any other: a search in Korean works |
@@ -139,6 +141,8 @@ An app is offered text input **only if the person has added a method of fcitx5's
 **What we say where it does not work.** While such an app is in front, the item in the menu bar is dimmed, and the first line of its menu says "*App* can't take Korean". The keys type the layout under the method.
 
 **Used only while a method of fcitx5's is on,** so that typing English is what it is today. GTK 4 is the exception, below.
+
+**The desktop's own surfaces,** the launcher among them, are offered it always. Their programs start before the person's list is read, and hear nothing of it until a method is on.
 
 **An app that was open before.** Most apps learn what a desktop offers only as they start; of those tried only Qt takes it later [M]. So when the first method is added, Settings names the open apps that have to be opened again.
 
@@ -407,7 +411,8 @@ I built fcitx5's two files from it with fcitx5's own tools. It works [M]:
 | 1 | Text input in the compositor, with a small engine of ours for the test; accents for those who need them | In GTK 3, GTK 4, Qt 6, Firefox, Chromium and our own field: unfinished and finished text, order at three speeds, password fields, accents as before | large |
 | 2 | fcitx5 on its line, in its limits | Stopped, killed and sending nonsense in the middle of a word; the limits seen from inside; nothing typed in any log | medium |
 | 2b | Text after a Return waits for the app, 1 s at the most, and for none after a click, Escape or a shortcut (section 6) | A trial in the real apps, with the time from a key to its text, with and without; an app that is busy, and one that never answers; each early end | small |
-| 3 | Korean: Control-Space and the key marked 한/영, the item, the menu; an administrator's question is refused as a whole window (section 4), which the compositor does not know yet | A person's day: apps, lock, a password, a game, two people | medium |
+| 3a | The person's list, Control-Space and the key marked 한/영; the system's question is refused as a whole (section 4) | With a choice and with none; keys that wait; a switch between two people; three ends in a minute | medium |
+| 3b | Korean: the item, the menu | A person's day: apps, lock, a password, a game, two people | small |
 | 4 | The list of words, after its design round; pinyin | Its place at each edge, on two screens at two scales, with no caret given; an old list pressed; read aloud by the screen reader | large |
 | 5 | Settings and first setup | Add, remove, switch, forget learned words | medium |
 | 6 | Zhuyin, and Traditional from pinyin | As 4, with these | small |

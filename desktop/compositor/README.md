@@ -2178,13 +2178,24 @@ What a client can and cannot do today:
 - **Text that the desktop puts in an app's field** (T1922, `src/text_input.rs`;
   [docs/proposals/input-methods.md](docs/proposals/input-methods.md)), for typing Chinese and Korean and for
   the emoji picker: `zwp_text_input_v3` version 2, our own handling and not Smithay's (step `text_input`).
-  - It is offered to an app only for a person who has added a typing method, which nobody can yet, and only if
-    the app's toolkit was tried with it (`src/toolkit.rs`, `comes`; step `text_offer`). On a system without
-    sequences of dead keys nobody is offered it, for accents would be lost.
+  - It is offered to an app only for a person who has added a typing method, and only if the app's toolkit was
+    tried with it (`src/toolkit.rs`, `comes`; step `text_offer`). The desktop's own pieces are offered it always:
+    they start before the person's list is read. On a system without sequences of dead keys nobody is offered it,
+    for accents would be lost.
   - That is read from the app's process as it connects. The connection waits for it, 100 ms at most.
-- **The keys while a typing method is on** (T1922, `src/typing.rs`; the same page, sections 4, 6 and 9).
-  Nobody can turn one on yet: a check does, with a small one of its own (`src/small_method.rs`, `test_typing`;
-  step `typing`) or with fcitx5's Korean.
+- **The person's typing methods** (T1922, `src/typing.rs`; the same page, section 3): `"methods"` in
+  `~/config/desktop/keyboard.json`, after the account's own layout, which is not said there. Korean is
+  `[{"typing": "korean"}]`. An entry that is not known here is passed over, a layout (`{"layout": "ru"}`, T1797)
+  among them. Settings has no row for it yet (step `switching`).
+  - Control-Space and the key 한/영 go to the method used before. With Control held each further press goes on
+    through the list. With no method in it both keys are the app's.
+  - fcitx5 runs while there is one in the list, on or not, so a switch waits for nothing, and only while this
+    session is in front: as another person's comes, it is ended at once, and started again as this one is back.
+    The method itself stays on.
+  - After three ends within a minute it stays off until the person switches to it again.
+  - Nothing is asked in the system's question (`src/questions.rs`), whatever its field says.
+- **The keys while a typing method is on** (T1922, `src/typing.rs`; the same page, sections 4, 6 and 9). The
+  checks have a small one of their own too (`src/small_method.rs`, `test_typing`; step `typing`).
   - It is asked about a key only in a field that is no password's. Keys and buttons that come while a question
     is open wait behind it.
   - A character that it does not take goes to the app as text, and any other key as a key.
@@ -2196,7 +2207,7 @@ What a client can and cannot do today:
     With no method on nothing waits so, but in an app of GTK 4 (below) while the person has a method.
   - The compositor finishes the word itself, as it is shown: before a shortcut, a press of a button, another
     window and the lock, and after 250 ms with no answer. The method is started again after 2 s without one,
-    after three late ones in a row, and after one that can't be used. After three ends in a minute it stays off.
+    after three late ones in a row, and after one that can't be used.
   - Dead keys and Compose are put together here in such a field (`src/accents.rs`), from the sequences that the
     lock uses. A dead key that waits for its letter is not shown. What becomes of the method does not touch a
     sequence that has begun; a shortcut, a click, another window and the lock end it. So does Escape, which the
