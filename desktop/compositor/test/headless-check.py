@@ -35020,8 +35020,9 @@ def row_moves(renderer, target, work):
             say(on_the_way and took < 0.8 and k.picture() == pictures[others[0]], f"the change is seen, in {len(on_the_way)} of {len(ways)} pictures, is over in {took} s, and leaves the desktop as at rest")
             if reduced:
                 # Nothing travels: where both are plain there is no other color, and the windows' place has some of both.
+                # (Not near a corner of the screen: the desktop's round ones are there.)
                 p = lambda rows, xy: tuple(rows[xy[1]][4 * xy[0]:4 * xy[0] + 3])
-                plain, spot = (5, H - 5), (at["b"][0] + 150, at["b"][1] + 100)
+                plain, spot = (40, H - 5), (at["b"][0] + 150, at["b"][1] + 100)
                 ends = {p(pictures[d], spot) for d in (one, others[0])}
                 near = all(abs(a - b) <= 2 for w in ways for a, b in zip(p(w, plain), p(pictures[one], plain)))
                 say(near and {p(w, spot) for w in on_the_way} - ends, f"with reduced motion nothing travels, and one is seen through the other: {[p(w, spot) for w in on_the_way]}")
