@@ -237,9 +237,10 @@ window.
 
 ## Asked of the compositor
 
-**Later, with the dock: wait for every surface that reserves space.** `reserves = yes` lets the
-session start at the first such surface. With a bar and a dock in one process the dock's space
-could come after the first windows, and move them.
+**Wait for every surface that reserves space** (T780). `reserves = yes` alone lets the session start
+at the first such surface. With a bar and a dock in one process the dock's space could come after the
+first windows, and move them. So the piece's file names those surfaces (`zones`), and the start waits
+for the space of each.
 
 Its limit of three restarts in a minute goes (above; on `kit/t809-exit`). Its first restart after
 100 ms and the space it holds meanwhile stay as they are.

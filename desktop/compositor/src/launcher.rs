@@ -48,6 +48,8 @@
 //! - **The feed** (feed.rs) tells that piece whether its panel is `opened` or
 //!   `closed` and how often it was opened, in its state line, and
 //!   `{"launcher":"wanted"}` at a key that found no panel ready.
+//! - **The piece's own button** opens it as the key does: `{"launcher":"open"}` on
+//!   the feed, which counts once for a press on that piece (feed.rs).
 //! - **It comes back** when the piece asks, `{"launcher":"open","opening":N}`,
 //!   because an app that was started from it did not open: only for the app that
 //!   was started at that opening of it, while nobody has the keyboard for that
@@ -411,7 +413,7 @@ impl Comp {
         }
         if let Some(i) = self.launcher_piece() {
             // No zone: a panel reserves nothing.
-            crate::shell::layer_committed(self, i, first, has, None);
+            crate::shell::layer_committed(self, i, l.namespace(), first, has, None);
         }
         self.opening_pictured();
         if !self.launcher_answer() && !self.launcher_comes_back() {
@@ -512,7 +514,8 @@ impl Comp {
         }
     }
 
-    /// Its key, once the keyboard is done with it (state.rs, `key_input`).
+    /// Its key, once the keyboard is done with it (state.rs, `key_input`), or a press
+    /// on the piece's own button for it (feed.rs).
     pub fn launcher_key(&mut self, time: InputTime) {
         if self.launcher.is_open {
             self.opening_ends();

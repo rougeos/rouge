@@ -217,6 +217,9 @@ def types():
                 continue
             if does == "ends":
                 os._exit(0)
+            if does == "deaf":  # What we are asked next can't be sent to us.
+                line.socket.shutdown(socket.SHUT_RD)
+                time.sleep(int(more) / 1000)
             if does == "after":
                 time.sleep(int(more) / 1000)
             if does == "long":

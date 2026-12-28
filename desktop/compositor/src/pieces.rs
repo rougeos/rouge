@@ -77,6 +77,11 @@ pub struct Decl {
     /// `reserves = yes`: the piece keeps space from windows (an exclusive
     /// zone), so READY=1 waits for that zone (shell.rs; T351).
     pub reserves: bool,
+    /// `zones = com.example.Shell.menu-bar com.example.Shell.dock`: the
+    /// namespaces of the layer surfaces of its that keep that space, so
+    /// READY=1 waits for the zone of each (shell.rs; T780). Empty: the file
+    /// does not say which, and the first zone counts. Needs `reserves = yes`.
+    pub zones: Vec<String>,
     /// `shows = no`: the piece makes no surface (a service that only
     /// listens), so READY=1 does not wait for it (shell.rs; T1505). Cannot be
     /// with `reserves = yes` or a `launcher`, which are surfaces of its.
@@ -147,8 +152,8 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
     if text.chars().all(|c| is_blank(c) || c == '\n') {
         return Ok(None);
     }
-    let (mut command, mut order, mut reserves, mut shows, mut feed, mut keys, mut awake, mut apps, mut restores, mut may_lock, mut launcher, mut switcher, mut area, mut questions, mut menu, mut lock, mut ends) =
-        (None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None);
+    let (mut command, mut order, mut reserves, mut shows, mut feed, mut keys, mut awake, mut apps, mut restores, mut may_lock, mut launcher, mut switcher, mut area, mut questions, mut menu, mut lock, mut ends, mut zones) =
+        (None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None);
     for (n, line) in text.split('\n').enumerate() {
         let line = line.trim_matches(is_blank);
         if line.is_empty() || line.starts_with('#') {
@@ -162,6 +167,7 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
             "command" => &mut command,
             "order" => &mut order,
             "reserves" => &mut reserves,
+            "zones" => &mut zones,
             "shows" => &mut shows,
             "feed" => &mut feed,
             "keys" => &mut keys,
@@ -205,6 +211,15 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
         Some("no") => false,
         Some(s) => return Err(format!("`shows` must be `yes` or `no`, not `{s}`")),
     };
+    let zones: Vec<String> = match &zones {
+        None => Vec::new(),
+        Some(_) if !reserves => return Err("`zones` names the surfaces that keep space, so it needs `reserves = yes`".into()),
+        Some(z) if z.is_empty() => return Err("`zones` names no surface".into()),
+        Some(z) => z.split(is_blank).filter(|n| !n.is_empty()).map(str::to_string).collect(),
+    };
+    for name in &zones {
+        check_namespace("zones", name)?;
+    }
     if reserves && !shows {
         return Err("`reserves = yes` keeps space with a surface, so it cannot be `shows = no`".into());
     }
@@ -321,7 +336,7 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
             return Err("`menu`, `launcher`, `switcher` and `area` are different surfaces, so they need different names".into());
         }
     }
-    Ok(Some(Decl { order, argv, reserves, shows, feed, keys, awake, apps, restores, may_lock, launcher, switcher, area, questions, menu, lock, ends }))
+    Ok(Some(Decl { order, argv, reserves, zones, shows, feed, keys, awake, apps, restores, may_lock, launcher, switcher, area, questions, menu, lock, ends }))
 }
 
 /// The program, resolved and checked; the resolved path is what runs.
@@ -585,7 +600,7 @@ mod tests {
     }
 
     fn decl(order: u32, argv: &[&str]) -> Option<Decl> {
-        Some(Decl { order, argv: argv.iter().map(|a| a.to_string()).collect(), reserves: false, shows: true, feed: false, keys: false, awake: false, apps: false, restores: false, may_lock: false, launcher: None, switcher: None, area: None, questions: None, menu: None, lock: false, ends: false })
+        Some(Decl { order, argv: argv.iter().map(|a| a.to_string()).collect(), reserves: false, zones: Vec::new(), shows: true, feed: false, keys: false, awake: false, apps: false, restores: false, may_lock: false, launcher: None, switcher: None, area: None, questions: None, menu: None, lock: false, ends: false })
     }
 
     #[test]
@@ -712,7 +727,7 @@ mod tests {
 
     #[test]
     fn only_the_first_piece_that_asks_has_the_keys() {
-        let keyed = |order| Decl { order, argv: vec!["/a".into()], reserves: false, shows: true, feed: true, keys: true, awake: order != 10, apps: order != 20, restores: order != 10, may_lock: order > 20, launcher: (order > 20).then(|| "a.b".into()), switcher: None, area: (order != 10).then(|| "a.c".into()), questions: None, menu: None, lock: order > 10, ends: false };
+        let keyed = |order| Decl { order, argv: vec!["/a".into()], reserves: false, zones: Vec::new(), shows: true, feed: true, keys: true, awake: order != 10, apps: order != 20, restores: order != 10, may_lock: order > 20, launcher: (order > 20).then(|| "a.b".into()), switcher: None, area: (order != 10).then(|| "a.c".into()), questions: None, menu: None, lock: order > 10, ends: false };
         let mut list = vec![(10, "bar".to_string(), keyed(10)), (20, "plain".to_string(), Decl { keys: false, ..keyed(20) }), (30, "late".to_string(), keyed(30)), (40, "later".to_string(), keyed(40))];
         assert_eq!(one_with(|d| &mut d.keys, &mut list), ["late", "later"]);
         assert_eq!(list.iter().map(|(_, _, d)| d.keys).collect::<Vec<_>>(), [true, false, false, false]);
@@ -751,6 +766,22 @@ mod tests {
             assert!(parse_text(&format!("command = /a\nreserves = {bad}\n")).is_err(), "{bad}");
         }
         assert_eq!(parse_text("command = /a\nreserves = yes\nreserves = yes\n").unwrap_err(), "line 3: `reserves` given twice");
+    }
+
+    #[test]
+    fn zones_are_surfaces_of_a_piece_that_reserves() {
+        // T780.
+        let of = |value: &str| parse_text(&format!("command = /a\nreserves = yes\nzones = {value}\n")).map(|d| d.unwrap().zones);
+        assert_eq!(of("a.b.menu-bar").unwrap(), ["a.b.menu-bar"]);
+        assert_eq!(of("a.b.menu-bar \t a.b.dock").unwrap(), ["a.b.menu-bar", "a.b.dock"]);
+        assert!(parse_text("command = /a\nreserves = yes\n").unwrap().unwrap().zones.is_empty());
+        for bad in ["a.b/dock", "a.b.menu-bar, a.b.dock", "a".repeat(MAX_NAMESPACE + 1).as_str()] {
+            assert!(of(bad).unwrap_err().starts_with("`zones` must be a surface's namespace"), "{bad}");
+        }
+        assert_eq!(of("").unwrap_err(), "`zones` names no surface");
+        for without in ["", "reserves = no\n"] {
+            assert_eq!(parse_text(&format!("command = /a\n{without}zones = a.b\n")).unwrap_err(), "`zones` names the surfaces that keep space, so it needs `reserves = yes`");
+        }
     }
 
     #[test]
