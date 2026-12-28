@@ -10,28 +10,20 @@ import { Column, Dialog, Icon, Row, Section, SectionRow } from "@rouge-kit/compo
 import { users } from "@rouge-kit/icons";
 import { formatSize, t } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
-import { PausedAppRow, type PausedApp } from "./pausedAppRow.tsx";
-
-//
-// Types.
-//
-
-export interface MemoryQuestion {
-  /** The person's own, the largest first. */
-  readonly apps: readonly PausedApp[];
-  /** What the apps of other people hold together; 0 where they have none. */
-  readonly otherBytes: number;
-  /** One was ended, and there is still too little. */
-  readonly needsMore: boolean;
-}
+import { PausedAppRow } from "./pausedAppRow.tsx";
+import type { MemoryQuestionView, PausedApp } from "./pausedApps.ts";
 
 //
 // Props.
 //
 
 interface MemoryQuestionDialogProps {
-  readonly question: MemoryQuestion;
-  readonly onEnd: (id: string) => void;
+  readonly question: MemoryQuestionView;
+  /** The last order was not taken. */
+  readonly isFailed: boolean;
+  /** It stands in a surface of its own, over a screen that the compositor dims. */
+  readonly hasOwnSurface: boolean;
+  readonly onEnd: (app: PausedApp) => void;
   readonly onResume: () => void;
 }
 
@@ -50,24 +42,32 @@ const Glyph = tiwi(Row)`
   text-secondary
 `;
 
+const Failed = tiwi.text`
+  text-xs
+  text-danger
+  whitespace-normal
+`;
+
 //
 // Component.
 //
 
 export const MemoryQuestionDialog: FC<MemoryQuestionDialogProps> = props => {
-  const { question, onEnd, onResume } = props;
-  const { apps, otherBytes, needsMore } = question;
+  const { question, isFailed, hasOwnSurface, onEnd, onResume } = props;
+  const { apps, otherBytes, stage } = question;
   let description;
   if (apps.length === 0) {
     description = t`Everything is paused, and nothing is lost. Only the other people who are signed in can quit what takes up the memory.`;
-  } else if (needsMore) {
+  } else if (stage === "notEnough") {
     description = t`That was not enough. Force quit one more app to make room. What you have not saved in it will be lost.`;
+  } else if (stage === "roomAgain") {
+    description = t`There is room again. Resume, or force quit one more app. What you have not saved in it will be lost.`;
   } else {
     description = t`Everything is paused, and nothing is lost. Force quit an app to make room. What you have not saved in it will be lost.`;
   }
 
   return (
-    <Dialog title={t`Your Computer Is Out of Memory`} description={description} confirmLabel={t`Resume`} isWide shouldFocusButtons testID="memory-question" onConfirm={onResume}>
+    <Dialog title={t`Your Computer Is Out of Memory`} description={description} confirmLabel={t`Resume`} isWide shouldFocusButtons hasOwnSurface={hasOwnSurface} testID="memory-question" onConfirm={onResume}>
       <Lists role="none">
         {apps.length > 0 ? (
           <Section testID="memory-apps">
@@ -79,6 +79,7 @@ export const MemoryQuestionDialog: FC<MemoryQuestionDialogProps> = props => {
             <SectionRow label={t`Other People’s Apps`} detail={t`Only they can quit them.`} value={formatSize(otherBytes)} isAlignedNumber picture={<Glyph role="none"><Icon icon={users} size={20} /></Glyph>} />
           </Section>
         ) : undefined}
+        {isFailed ? <Failed role="alert" testID="memory-failed">{t`That did not work. Try again.`}</Failed> : undefined}
       </Lists>
     </Dialog>
   );

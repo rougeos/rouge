@@ -13,6 +13,7 @@ import { Launcher } from "@rouge-kit/shell-launcher";
 import { MenuBar } from "@rouge-kit/shell-menubar";
 import { NoticeBanners } from "@rouge-kit/shell-notices";
 import { Questions } from "@rouge-kit/shell-questions";
+import { MemoryQuestion } from "@rouge-kit/shell-questions/memory";
 import { Switcher } from "@rouge-kit/shell-switcher";
 import { onLauncherWanted } from "./onLauncherWanted.ts";
 import { startAppsAgain } from "./startAppsAgain.ts";
@@ -26,6 +27,7 @@ render(
     <Part name="control-center"><ControlCenter /></Part>
     <Part name="notices"><NoticeBanners /></Part>
     <Part name="questions"><Questions /></Part>
+    <Part name="memory"><MemoryQuestion /></Part>
     <Part name="switcher"><Switcher /></Part>
   </>,
 );

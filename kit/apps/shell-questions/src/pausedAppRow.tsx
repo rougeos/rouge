@@ -3,25 +3,9 @@
 import type { FC } from "react";
 import { AppIcon, Button, Icon, Row, SectionRow } from "@rouge-kit/components";
 import { container } from "@rouge-kit/icons";
-import { formatSize, plural, t, type Text } from "@rouge-kit/intl";
+import { formatSize, plural, t } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
-import type { AppIconFile } from "@rouge-kit/system";
-
-//
-// Types.
-//
-
-export interface PausedApp {
-  readonly id: string;
-  readonly name: Text;
-  /** Undefined for one with no icon. */
-  readonly icon: AppIconFile | undefined;
-  readonly isEnvironment: boolean;
-  readonly windowCount: number;
-  readonly bytes: number;
-  /** It was told to end, and is not gone yet. */
-  readonly isEnding: boolean;
-}
+import type { PausedApp } from "./pausedApps.ts";
 
 //
 // Props.
@@ -29,7 +13,7 @@ export interface PausedApp {
 
 interface PausedAppRowProps {
   readonly app: PausedApp;
-  readonly onEnd: (id: string) => void;
+  readonly onEnd: (app: PausedApp) => void;
 }
 
 //
@@ -60,7 +44,7 @@ export const PausedAppRow: FC<PausedAppRowProps> = props => {
       picture={isEnvironment ? <Glyph role="none"><Icon icon={container} size={20} /></Glyph> : <AppIcon icon={icon} size={28} />}
       testID={`memory-app-${id}`}
     >
-      <Button label={t`Force Quit ${name}`} isDisabled={isEnding} testID={`memory-end-${id}`} onPress={() => onEnd(id)}>{t`Force Quit`}</Button>
+      <Button label={t`Force Quit ${name}`} isDisabled={isEnding} testID={`memory-end-${id}`} onPress={() => onEnd(app)}>{t`Force Quit`}</Button>
     </SectionRow>
   );
 };

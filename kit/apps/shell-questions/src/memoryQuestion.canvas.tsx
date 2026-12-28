@@ -6,14 +6,14 @@ import { Button, Column, Preview, Row, SegmentedControl } from "@rouge-kit/compo
 import { approvedIconFakes, approvedIconFile, type ApprovedApp } from "@rouge-kit/components/canvas-icons";
 import { Fakes } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { MemoryQuestionDialog, type MemoryQuestion } from "./memoryQuestionDialog.tsx";
-import type { PausedApp } from "./pausedAppRow.tsx";
+import { MemoryQuestionDialog } from "./memoryQuestionDialog.tsx";
+import type { MemoryQuestionView, PausedApp } from "./pausedApps.ts";
 
 //
 // Types.
 //
 
-type Case = "two" | "twelve" | "someoneElse" | "onlyOthers" | "longName" | "ending" | "notEnough";
+type Case = "two" | "twelve" | "someoneElse" | "onlyOthers" | "longName" | "ending" | "notEnough" | "roomAgain";
 
 //
 // Constants.
@@ -27,22 +27,23 @@ const CASES: Readonly<Record<Case, string>> = {
   longName: "A long name",
   ending: "One is quitting",
   notEnough: "Not enough yet",
+  roomAgain: "Room again",
 };
 const CASE_ORDER = Object.keys(CASES) as Case[];
 
 const GB = 1e9;
 
 const ours = (name: ApprovedApp, windowCount: number, gigabytes: number): PausedApp => ({
-  id: name, name, icon: approvedIconFile(name), isEnvironment: false, windowCount, bytes: gigabytes * GB, isEnding: false,
+  id: name, name, icon: approvedIconFile(name), isEnvironment: false, windowCount, bytes: gigabytes * GB, isEnding: false, unitIds: [],
 });
 const other = (name: string, windowCount: number, gigabytes: number, isEnvironment = false): PausedApp => ({
-  id: name, name, icon: undefined, isEnvironment, windowCount, bytes: gigabytes * GB, isEnding: false,
+  id: name, name, icon: undefined, isEnvironment, windowCount, bytes: gigabytes * GB, isEnding: false, unitIds: [],
 });
 
 const BROWSER = ours("Browser", 5, 6.4);
 const VIDEOS = ours("Videos", 1, 2.1);
-const TWO: MemoryQuestion = { apps: [BROWSER, VIDEOS], otherBytes: 0, needsMore: false };
-const QUESTIONS: Readonly<Record<Case, MemoryQuestion>> = {
+const TWO: MemoryQuestionView = { apps: [BROWSER, VIDEOS], otherBytes: 0, stage: "asking" };
+const QUESTIONS: Readonly<Record<Case, MemoryQuestionView>> = {
   two: TWO,
   twelve: {
     ...TWO,
@@ -55,7 +56,8 @@ const QUESTIONS: Readonly<Record<Case, MemoryQuestion>> = {
   onlyOthers: { ...TWO, apps: [], otherBytes: 9.7 * GB },
   longName: { ...TWO, apps: [other("Adventures in the Kingdom of the Seven Painted Mountains: Definitive Anniversary Edition", 1, 11.3), ...TWO.apps] },
   ending: { ...TWO, apps: [{ ...BROWSER, isEnding: true }, VIDEOS] },
-  notEnough: { ...TWO, apps: [VIDEOS, ours("Photos", 1, 1.2)], needsMore: true },
+  notEnough: { ...TWO, apps: [VIDEOS, ours("Photos", 1, 1.2)], stage: "notEnough" },
+  roomAgain: { ...TWO, apps: [VIDEOS], stage: "roomAgain" },
 };
 
 //
@@ -93,18 +95,21 @@ const Controls = tiwi(Row)`
 
 const Desk: FC<{ readonly kind: Case }> = props => {
   const { kind } = props;
-  const [question, setQuestion] = useState<MemoryQuestion | undefined>(QUESTIONS[kind]);
+  const [question, setQuestion] = useState<MemoryQuestionView | undefined>(QUESTIONS[kind]);
   const change = (next: (apps: readonly PausedApp[]) => readonly PausedApp[]) => setQuestion(q => q && { ...q, apps: next(q.apps) });
-  const end = (id: string) => {
+  const end = ({ id }: PausedApp) => {
     change(apps => apps.map(app => app.id === id ? { ...app, isEnding: true } : app));
-    setTimeout(() => change(apps => apps.filter(app => app.id !== id)), 900);
+    setTimeout(() => {
+      change(apps => apps.filter(app => app.id !== id));
+      setQuestion(q => q && { ...q, stage: "roomAgain" });
+    }, 900);
   };
 
   return (
     <Screen role="none">
       <Fakes fakes={approvedIconFakes()}>
         {question ? (
-          <MemoryQuestionDialog question={question} onEnd={end} onResume={() => setQuestion(undefined)} />
+          <MemoryQuestionDialog question={question} isFailed={false} hasOwnSurface={false} onEnd={end} onResume={() => setQuestion(undefined)} />
         ) : <Button onPress={() => setQuestion(QUESTIONS[kind])}>Ask Again</Button>}
       </Fakes>
     </Screen>
