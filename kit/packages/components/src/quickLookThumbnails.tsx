@@ -8,7 +8,7 @@ import { tiwi } from "@rouge-kit/style";
 import { useLayoutEffect, useRef, type FC } from "react";
 import { Column } from "./column.tsx";
 import { Pressable } from "./pressable.tsx";
-import { THUMBNAILS_WIDTH, thumbnailSize } from "./quickLookSize.ts";
+import { THUMBNAILS_WIDTH, thumbnailSize, type QuickLookLook } from "./quickLookSize.ts";
 import type { QuickLookPageRange, QuickLookPagesController } from "./useQuickLookPages.ts";
 
 //
@@ -32,6 +32,7 @@ const FIRST: QuickLookPageRange = { first: 1, last: 1 };
 //
 
 interface QuickLookThumbnailsProps {
+  readonly look: QuickLookLook;
   readonly pages: QuickLookPagesController;
   /** The page in view. */
   readonly page: number;
@@ -50,6 +51,14 @@ interface QuickLookThumbnailsProps {
 
 const Scroller = tiwi.scroll`
   shrink-0
+
+  ${{
+    look: {
+      // The panel is as white as the paper there.
+      flush: "bg-surface-3",
+      inset: "",
+    },
+  }}
 `;
 
 const All = tiwi.view`
@@ -65,6 +74,12 @@ const Place = tiwi(Pressable)`
   flex
   flex-col
   items-center
+`;
+
+// As tall for every page: one of another shape than the first is in the middle of it.
+const Slot = tiwi(Column)`
+  items-center
+  justify-center
 `;
 
 const Edge = tiwi(Column)`
@@ -106,10 +121,9 @@ const PageNumber = tiwi.text`
 //
 
 export const QuickLookThumbnails: FC<QuickLookThumbnailsProps> = props => {
-  const { pages, page: current, inView, height, testID, onLook, onChoose } = props;
+  const { look: panelLook, pages, page: current, inView, height, testID, onLook, onChoose } = props;
   const count = pages.count ?? 0;
   const size = thumbnailSize(pages.shape ?? { width: 1, height: 1 });
-  const box = { w: size.width, h: size.height };
   const place = size.height + 2 * EDGE + NUMBER_HEIGHT + GAP;
   const scrollerRef = useRef<HostNode>(null);
   const top = useRef(0);
@@ -138,15 +152,19 @@ export const QuickLookThumbnails: FC<QuickLookThumbnailsProps> = props => {
     mounted.push(page);
   }
   return (
-    <Scroller ref={scrollerRef} role="group" aria-label={t`Thumbnails`} initialScroll="start" style={{ w: THUMBNAILS_WIDTH }} testID={testID && `${testID}-thumbnails`} onScroll={({ y }) => look(y)}>
+    <Scroller ref={scrollerRef} $look={panelLook} role="group" aria-label={t`Thumbnails`} initialScroll="start" style={{ w: THUMBNAILS_WIDTH }} testID={testID && `${testID}-thumbnails`} onScroll={({ y }) => look(y)}>
       <All role="none" style={{ h: count * place - GAP }}>
         {mounted.map(page => {
           const pixels = pages.thumbnails.get(page);
+          const own = pixels ? thumbnailSize(pixels) : size;
+          const box = { w: own.width, h: Math.min(own.height, size.height) };
           return (
             <Place key={page} label={t`Page ${page}`} isSelected={page === current} isFocusable={false} style={{ abs: [0, (page - 1) * place] }} testID={testID && `${testID}-thumbnail-${page}`} onPress={() => onChoose(page)}>
-              <Edge $current={page === current} role="none">
-                {pixels ? <Picture source={{ pixels }} fit="contain" isDecorative style={box} /> : <Sheet role="none" style={box} />}
-              </Edge>
+              <Slot role="none" style={{ h: size.height + 2 * EDGE }}>
+                <Edge $current={page === current} role="none">
+                  {pixels ? <Picture source={{ pixels }} fit="contain" isDecorative style={box} /> : <Sheet role="none" style={box} />}
+                </Edge>
+              </Slot>
               <PageNumber $current={page === current ? "yes" : "no"}><Tr>{page}</Tr></PageNumber>
             </Place>
           );

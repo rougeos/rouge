@@ -220,6 +220,7 @@ export const QuickLookContent: FC<QuickLookContentProps> = props => {
         {areThumbnailsShown && pages ? (
           <QuickLookThumbnails
             key={shown.item.id}
+            look={look}
             pages={pages}
             page={inView.page}
             inView={thumbnailsInView}
