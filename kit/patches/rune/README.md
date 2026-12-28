@@ -3455,14 +3455,23 @@ size.
 
 ### A surface that comes says what is live in it (T2431)
 
-- **What**: `surface-says-what-is-live-as-it-comes.patch`, in `rune-a11y`'s Linux adapter. As a layer
-  surface or a popup comes while an assistive client is there, the live regions of its first tree are
-  announced, each once, by its outermost element (`TreeAdapter::say_live_regions`).
+- **What**: `surface-says-what-is-live-as-it-comes.patch`, in `rune-a11y`'s Linux adapter and `rune-host`'s
+  overlays. The live regions that a layer surface comes with are announced, each once, by its outermost
+  element (`TreeAdapter::say_live_regions`), when it has stood for a second (`STANDS`). Until then nothing
+  live in it is announced, and then all as it is by then.
 - **Why**: only what was added to a tree later was announced. A surface that is shown for what it says, as
-  the first notification is, came with it and was never heard.
-- **Unchanged**: a window, which a client reads as it opens. And a client that starts while the surface
-  stands: it is told nothing by itself.
-- **Tests**: none in the renderer. `notices.heard.the-first`, `questions.heard.one-that-comes-by-itself` and
-  `.nothing-as-a-reader-comes-later`, `description.window-opens`.
+  the first notification is, came with it and was never heard. The second is for one that goes at once: its
+  words would be heard after it.
+- **Not again**: an overlay keeps when its content came (`OverlayCore::came`), until the app hides it. A
+  surface that takes its place meanwhile, as on another display, waits only for what is left of the
+  second, and says nothing after it.
+- **Unchanged**: a window, which a client reads as it opens; a popup; and a client that starts while the
+  surface stands, which is told nothing by itself.
+- **macOS**: unchanged, as the code is Linux's alone. By reading, the adapter there announces no live
+  region of a first tree either.
+- **Tests**: `adapter_tests::what_a_surface_comes_with_is_announced_once_it_has_stood` in the renderer, never
+  compiled here. `notices.heard.the-first`, `questions.heard.one-that-comes-by-itself`, `.once`,
+  `.nothing-of-one-that-goes-at-once` and `.nothing-as-a-reader-comes-later`,
+  `several.display.its-words-once`, `description.window-opens`.
 - **Upstream**: not reported.
 - **Status**: proposed, not in the pin. Written on `6dc0e9b9`; it applies to `d4f2f2dd` too.

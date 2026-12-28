@@ -1,15 +1,25 @@
 diff --git a/changelog/unreleased/2026-12-28-linux-surface-says-what-is-live-as-it-comes.md b/changelog/unreleased/2026-12-28-linux-surface-says-what-is-live-as-it-comes.md
 new file mode 100644
-index 0000000..52ad889
+index 0000000..4b89ae1
 --- /dev/null
 +++ b/changelog/unreleased/2026-12-28-linux-surface-says-what-is-live-as-it-comes.md
 @@ -0,0 +1 @@
-+- **Accessibility on Linux: a layer surface or a popup announces the live regions it comes with.** Only those added to it later were announced, so the first message of a surface shown for that message was never heard. A window's are not announced as it opens, and nothing is when a client is started later.
++- **Accessibility on Linux: a layer surface announces the live regions it comes with**, once it has stood for a second. Only those added to it later were announced, so the first message of a surface shown for that message was never heard. One that goes sooner says nothing, and neither does one that takes another's place on another display. A window's and a popup's are not announced as it opens, and nothing is when a client is started later.
 diff --git a/crates/rune-a11y/src/linux/adapter.rs b/crates/rune-a11y/src/linux/adapter.rs
-index 921b38c..0bc2691 100644
+index 921b38c..42b1d22 100644
 --- a/crates/rune-a11y/src/linux/adapter.rs
 +++ b/crates/rune-a11y/src/linux/adapter.rs
-@@ -26,8 +26,8 @@ use super::node::PlatformNode;
+@@ -4,7 +4,9 @@ use core::fmt::{self, Debug, Formatter};
+ use std::borrow::Cow;
+ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+ use std::sync::{Arc, Mutex, RwLock};
++use std::time::Duration;
+ 
++use rune_core::time::{Instant, now};
+ use rune_dbus::WakeSender;
+ 
+ use crate::filter::common_filter as filter;
+@@ -26,11 +28,14 @@ use super::node::PlatformNode;
  #[cfg(test)]
  use super::node::PlatformRoot;
  use super::wire::{
@@ -20,43 +30,73 @@ index 921b38c..0bc2691 100644
  };
  use super::wrapper::NodeWrapper;
  
-@@ -256,6 +256,7 @@ impl TreeAdapter {
++/// How long a layer surface stands before what it came with is announced.
++const STANDS: Duration = Duration::from_secs(1);
++
+ static NEXT_ADAPTER_ID: AtomicUsize = AtomicUsize::new(0);
+ 
+ pub(crate) fn next_adapter_id() -> usize {
+@@ -184,6 +189,8 @@ pub(crate) struct TreeAdapter {
+     pub(super) id: usize,
+     sink: EventSink,
+     pub(super) context: Arc<AdapterContext>,
++    /// Its surface has just come: what is live in it is announced once it has stood ([`STANDS`]).
++    holds_live: bool,
+ }
+ 
+ impl Debug for TreeAdapter {
+@@ -232,7 +239,7 @@ impl TreeAdapter {
+             root_window_bounds,
+         );
+         context.write_app_context().push_adapter(id, &context);
+-        let adapter = Self { id, sink, context };
++        let adapter = Self { id, sink, context, holds_live: false };
+         adapter.register_tree();
+         if let Some(focus_id) = focus_id {
+             let activated = {
+@@ -256,6 +263,7 @@ impl TreeAdapter {
          shared: SharedA11yTree,
          root_window_bounds: WindowBounds,
          action_handler: Arc<dyn ActionDispatch>,
-+        says_first: bool,
++        says_at: Option<Instant>,
      ) -> (Self, Vec<Message>) {
          let mut adapter = Self::from_shared(
              id,
-@@ -265,6 +266,9 @@ impl TreeAdapter {
+@@ -265,13 +273,43 @@ impl TreeAdapter {
              root_window_bounds,
              action_handler,
          );
-+        if says_first {
-+            adapter.say_live_regions();
-+        }
-         let queued = match core::mem::replace(&mut adapter.sink, EventSink::Channel(messages)) {
+-        let queued = match core::mem::replace(&mut adapter.sink, EventSink::Channel(messages)) {
++        adapter.holds_live = says_at.is_some();
++        let mut queued = match core::mem::replace(&mut adapter.sink, EventSink::Channel(messages)) {
              EventSink::Buffer(buf) => buf.into_inner().unwrap_or_else(|e| e.into_inner()),
              _ => Vec::new(),
-@@ -272,6 +276,28 @@ impl TreeAdapter {
+         };
++        queued.extend(says_at.map(|at| Message::SayLive { adapter_id: id, at }));
          (adapter, queued)
      }
  
++    /// Nothing is announced until [`Self::say_live_regions`].
++    pub(super) fn hold_live(&mut self) {
++        self.holds_live = true;
++    }
++
 +    /// Announces the live regions of the tree as it stands, each by its outermost element: what a
-+    /// surface that has just come says. (Later ones are announced as they are added.)
-+    pub(super) fn say_live_regions(&self) {
++    /// surface that has just come says. (Those of later are announced as they are added.)
++    pub(super) fn say_live_regions(&mut self) {
 +        fn collect(node: NodeRef<'_>, said: &mut Vec<(NodeId, ObjectEvent)>) {
 +            for child in node.filtered_children(&filter) {
 +                let wrapper = NodeWrapper(&child);
 +                let live = wrapper.live();
 +                match wrapper.name() {
-+                    Some(name) if live != Politeness::None => {
++                    Some(name) if live != Politeness::None && !name.is_empty() => {
 +                        said.push((child.id(), ObjectEvent::Announcement(name, live)));
 +                    }
 +                    _ => collect(child, said),
 +                }
 +            }
 +        }
++        self.holds_live = false;
 +        let mut said = Vec::new();
 +        collect(self.context.read_tree().root(), &mut said);
 +        for (id, event) in said {
@@ -67,104 +107,212 @@ index 921b38c..0bc2691 100644
      fn register_tree(&self) {
          fn add_children(node: NodeRef<'_>, to_add: &mut Vec<(NodeId, InterfaceSet)>) {
              for child in node.filtered_children(&filter) {
-@@ -502,6 +528,8 @@ pub(crate) enum AdapterState {
+@@ -319,6 +357,9 @@ impl TreeAdapter {
+         self.sink.unregister_interfaces(self, id, old_interfaces);
+     }
+     pub(crate) fn emit_object_event(&self, target: NodeId, event: ObjectEvent) {
++        if self.holds_live && matches!(event, ObjectEvent::Announcement(..)) {
++            return;
++        }
+         self.sink.emit_event(
+             self,
+             Event::Object {
+@@ -502,6 +543,9 @@ pub(crate) enum AdapterState {
          is_window_focused: bool,
          root_window_bounds: WindowBounds,
          action_handler: Arc<dyn ActionDispatch>,
-+        /// The first tree's live regions are announced: a surface that came while a client was there.
-+        says_first: bool,
++        /// When the first tree's live regions are announced: of a surface that came while a client
++        /// was there.
++        says_at: Option<Instant>,
      },
      Active(TreeAdapter),
  }
-@@ -577,10 +605,13 @@ pub struct Adapter {
+@@ -577,10 +621,15 @@ pub struct Adapter {
  }
  
  impl Adapter {
-+    /// `is_window`: a client reads a window as it opens. Any other surface (a layer surface, a popup)
-+    /// may come with no focus, so what is live in it is announced then.
++    /// `stood`: a layer surface, and for how long what it shows has stood. A client reads a window as
++    /// it opens, but a layer surface may come with no focus: what is live in it is announced once it
++    /// has stood for a second, so that one that goes at once leaves no words behind. One that
++    /// takes another's place later (on another display) says nothing again.
      pub fn new(
          activation_handler: impl ActivationHandler + Send + 'static,
          action_handler: impl ActionHandler + Send + 'static,
          deactivation_handler: impl DeactivationHandler + Send + 'static,
-+        is_window: bool,
++        stood: Option<Duration>,
      ) -> Self {
          let id = next_adapter_id();
          let messages = get_or_init_messages();
-@@ -599,6 +630,7 @@ impl Adapter {
+@@ -599,6 +648,7 @@ impl Adapter {
              activation_handler: Box::new(activation_handler),
              deactivation_handler: Box::new(deactivation_handler),
              state,
-+            says_first: !is_window,
++            says_at: stood.and_then(|stood| STANDS.checked_sub(stood)).map(|rest| now() + rest),
          }));
          adapter
      }
-@@ -638,6 +670,7 @@ impl Adapter {
+@@ -638,6 +688,7 @@ impl Adapter {
                  is_window_focused,
                  root_window_bounds,
                  action_handler,
-+                says_first,
++                says_at,
              } => {
                  let update = update_factory();
                  if update.tree.is_none() {
-@@ -651,6 +684,7 @@ impl Adapter {
+@@ -651,6 +702,7 @@ impl Adapter {
                      shared,
                      *root_window_bounds,
                      Arc::clone(action_handler),
-+                    *says_first,
++                    *says_at,
                  );
                  *state = AdapterState::Active(active);
                  queued
-@@ -678,6 +712,7 @@ impl Adapter {
+@@ -678,6 +730,7 @@ impl Adapter {
                  is_window_focused,
                  root_window_bounds,
                  action_handler,
-+                says_first,
++                says_at,
              } => {
                  {
                      let mut tree = shared.write();
-@@ -691,6 +726,7 @@ impl Adapter {
+@@ -691,6 +744,7 @@ impl Adapter {
                      shared.clone(),
                      *root_window_bounds,
                      Arc::clone(action_handler),
-+                    *says_first,
++                    *says_at,
                  );
                  *state = AdapterState::Active(active);
                  queued
-@@ -774,6 +810,7 @@ impl Adapter {
+@@ -774,6 +828,7 @@ impl Adapter {
              is_window_focused: false,
              root_window_bounds: WindowBounds::default(),
              action_handler: Arc::new(ActionHandlerMutex::new(action_handler)),
-+            says_first: false,
++            says_at: None,
          }));
          (Self { messages, id, state }, rx)
      }
+diff --git a/crates/rune-a11y/src/linux/adapter_tests.rs b/crates/rune-a11y/src/linux/adapter_tests.rs
+index d681361..f099d2b 100644
+--- a/crates/rune-a11y/src/linux/adapter_tests.rs
++++ b/crates/rune-a11y/src/linux/adapter_tests.rs
+@@ -10,7 +10,7 @@ use rune_dbus::{
+ 
+ use crate::geometry::Rect;
+ use crate::model::{Node, NodeId, TreeId, TreeInfo, TreeUpdate, UpdateKind};
+-use crate::roles::{ActionHandler, ActionRequest, Role};
++use crate::roles::{ActionHandler, ActionRequest, Live, Role};
+ 
+ use super::adapter::{Adapter, EventSink, TestSignal, TreeAdapter, next_adapter_id};
+ use super::context::{ActionHandlerMutex, AppContext, Message as ContextMessage};
+@@ -620,6 +620,55 @@ fn pending_adapter_ignores_incremental_update_until_initial_tree() {
+     assert!(saw_cache_add, "active adapter must emit cache add for incremental child");
+ }
+ 
++fn live(label: &str) -> Node {
++    let mut node = Node::new(Role::Status);
++    node.set_label(label);
++    node.set_live(Live::Polite);
++    node
++}
++
++fn announced(log: &Arc<Mutex<Vec<TestSignal>>>) -> Vec<String> {
++    log.lock()
++        .unwrap()
++        .iter()
++        .filter_map(|signal| match signal {
++            TestSignal::Event(Event::Object {
++                event: ObjectEvent::Announcement(name, _), ..
++            }) => Some(name.clone()),
++            _ => None,
++        })
++        .collect()
++}
++
++#[test]
++fn what_a_surface_comes_with_is_announced_once_it_has_stood() {
++    let mut banner = live("Mail: Ben");
++    banner.set_children(vec![NodeId(2)]);
++    let (mut adapter, log) = build_adapter(TreeUpdate {
++        nodes: vec![
++            (NodeId(0), with_children(Role::Window, &[NodeId(1), NodeId(3)])),
++            (NodeId(1), banner),
++            (NodeId(2), live("Ben")),
++            (NodeId(3), live("")),
++        ],
++        tree: Some(TreeInfo::new(NodeId(0))),
++        tree_id: TreeId::ROOT,
++        focus: NodeId(0),
++        kind: UpdateKind::Full,
++    });
++    adapter.hold_live();
++    adapter.update(update(vec![(NodeId(3), live("Saving"))]));
++    adapter.update(update(vec![(NodeId(3), live("Saved"))]));
++    assert!(announced(&log).is_empty(), "not before it has stood");
++
++    // By its outermost element, and as it is by then.
++    adapter.say_live_regions();
++    assert_eq!(announced(&log), ["Mail: Ben", "Saved"]);
++
++    adapter.update(update(vec![(NodeId(3), live("Sent"))]));
++    assert_eq!(announced(&log), ["Mail: Ben", "Saved", "Sent"], "from then on as it changes");
++}
++
+ fn bounded(role: Role, y0: f64, y1: f64) -> Node {
+     let mut node = Node::new(role);
+     node.set_bounds(Rect::new(0.0, y0, 100.0, y1));
 diff --git a/crates/rune-a11y/src/linux/context.rs b/crates/rune-a11y/src/linux/context.rs
-index b4f0986..1becb2c 100644
+index b4f0986..09f0a66 100644
 --- a/crates/rune-a11y/src/linux/context.rs
 +++ b/crates/rune-a11y/src/linux/context.rs
-@@ -143,6 +143,7 @@ pub(crate) enum Message {
+@@ -5,6 +5,7 @@ use core::fmt::{self, Debug, Formatter};
+ use std::sync::{Arc, Mutex, OnceLock, RwLock, RwLockReadGuard, RwLockWriteGuard};
+ use std::thread;
+ 
++use rune_core::time::{Instant, now};
+ use rune_dbus::{
+     Connection, MatchRule, PollSource, TryRecv, Value, VarDict, WakeReceiver, WakeSender,
+     poll_until, wake_channel,
+@@ -143,6 +144,12 @@ pub(crate) enum Message {
          activation_handler: Box<dyn ActivationHandler + Send>,
          deactivation_handler: Box<dyn DeactivationHandler + Send>,
          state: Arc<Mutex<AdapterState>>,
-+        says_first: bool,
++        says_at: Option<Instant>,
++    },
++    /// The live regions of `adapter_id` are announced at `at`, if it is still there.
++    SayLive {
++        adapter_id: usize,
++        at: Instant,
      },
      RemoveAdapter {
          id: usize,
-@@ -219,7 +220,7 @@ struct AdapterEntry {
+@@ -217,9 +224,10 @@ struct AdapterEntry {
+     activation_handler: Box<dyn ActivationHandler + Send>,
+     deactivation_handler: Box<dyn DeactivationHandler + Send>,
      state: Arc<Mutex<AdapterState>>,
++    says_at: Option<Instant>,
  }
  
 -fn activate_adapter(entry: &mut AdapterEntry) {
-+fn activate_adapter(entry: &mut AdapterEntry, says_first: bool) {
++fn activate_adapter(entry: &mut AdapterEntry, says_at: Option<Instant>) {
      let mut state = entry.state.lock().unwrap();
      if let AdapterState::Inactive {
          is_window_focused,
-@@ -238,12 +239,16 @@ fn activate_adapter(entry: &mut AdapterEntry) {
+@@ -229,7 +237,7 @@ fn activate_adapter(entry: &mut AdapterEntry) {
+     {
+         *state = match entry.activation_handler.request_initial_tree() {
+             Some(initial_state) => {
+-                let active = TreeAdapter::new(
++                let mut active = TreeAdapter::new(
+                     entry.id,
+                     get_or_init_app_context(),
+                     EventSink::Channel(get_or_init_messages()),
+@@ -238,18 +246,24 @@ fn activate_adapter(entry: &mut AdapterEntry) {
                      *root_window_bounds,
                      Arc::clone(action_handler),
                  );
-+                if says_first {
-+                    active.say_live_regions();
++                if says_at.is_some() {
++                    active.hold_live();
++                    entry.says_at = says_at;
 +                }
                  AdapterState::Active(active)
              }
@@ -172,11 +320,18 @@ index b4f0986..1becb2c 100644
                  is_window_focused: *is_window_focused,
                  root_window_bounds: *root_window_bounds,
                  action_handler: Arc::clone(action_handler),
-+                says_first,
++                says_at,
              },
          };
      }
-@@ -257,6 +262,7 @@ fn deactivate_adapter(entry: &mut AdapterEntry) {
+ }
+ 
+ fn deactivate_adapter(entry: &mut AdapterEntry) {
++    entry.says_at = None;
+     let mut state = entry.state.lock().unwrap();
+     match &*state {
+         AdapterState::Inactive { .. } => (),
+@@ -257,6 +271,7 @@ fn deactivate_adapter(entry: &mut AdapterEntry) {
              is_window_focused,
              root_window_bounds,
              action_handler,
@@ -184,35 +339,81 @@ index b4f0986..1becb2c 100644
          } => {
              *state = AdapterState::Inactive {
                  is_window_focused: *is_window_focused,
-@@ -292,7 +298,8 @@ fn sync_adapters(adapters: &mut [AdapterEntry], atspi_bus: &Option<Bus>) {
+@@ -292,13 +307,27 @@ fn sync_adapters(adapters: &mut [AdapterEntry], atspi_bus: &Option<Bus>) {
      let active = atspi_bus.is_some();
      for entry in adapters {
          if active {
 -            activate_adapter(entry);
 +            // A client came to what stands already: it reads that when it is asked to.
-+            activate_adapter(entry, false);
++            activate_adapter(entry, None);
          } else {
              deactivate_adapter(entry);
          }
-@@ -408,6 +415,7 @@ fn process_adapter_message(
+     }
+ }
+ 
++/// What a surface came with is announced once it has stood; one that went is no longer here.
++fn say_what_is_due(adapters: &mut [AdapterEntry]) {
++    let now = now();
++    for entry in adapters {
++        if entry.says_at.is_some_and(|at| at <= now) {
++            entry.says_at = None;
++            if let AdapterState::Active(active) = &mut *entry.state.lock().unwrap() {
++                active.say_live_regions();
++            }
++        }
++    }
++}
++
+ fn read_is_enabled(session_bus: &Connection) -> Option<bool> {
+     session_bus
+         .get_property::<bool>(
+@@ -371,6 +400,8 @@ fn run_event_loop(session_bus: Connection, rx: WakeReceiver<Message>) -> rune_db
+             }
+         }
+ 
++        say_what_is_due(&mut adapters);
++
+         // 3. Sleep in `poll(2)` across `[rx, session_bus, optional atspi_bus]` with 0% idle CPU.
+         let (session_ready, atspi_ready) = {
+             let mut sources = [
+@@ -378,7 +409,7 @@ fn run_event_loop(session_bus: Connection, rx: WakeReceiver<Message>) -> rune_db
+                 PollSource::optional_read(status_open.then(|| session_bus.as_fd())),
+                 PollSource::optional_read(atspi_bus.as_ref().map(|b| b.conn().as_fd())),
+             ];
+-            poll_until(&mut sources, None)?;
++            poll_until(&mut sources, adapters.iter().filter_map(|entry| entry.says_at).min())?;
+             (sources[1].is_readable(), sources[2].is_readable())
+         };
+ 
+@@ -408,6 +439,7 @@ fn process_adapter_message(
              activation_handler,
              deactivation_handler,
              state,
-+            says_first,
++            says_at,
          } => {
              let index = adapters
                  .binary_search_by(|entry| entry.id.cmp(&id))
-@@ -422,7 +430,7 @@ fn process_adapter_message(
+@@ -419,10 +451,16 @@ fn process_adapter_message(
+                     activation_handler,
+                     deactivation_handler,
+                     state,
++                    says_at: None,
                  },
              );
              if atspi_bus.is_some() {
 -                activate_adapter(&mut adapters[index]);
-+                activate_adapter(&mut adapters[index], says_first);
++                activate_adapter(&mut adapters[index], says_at);
++            }
++        }
++        Message::SayLive { adapter_id, at } => {
++            if let Ok(index) = adapters.binary_search_by(|entry| entry.id.cmp(&adapter_id)) {
++                adapters[index].says_at = Some(at);
              }
          }
          Message::RemoveAdapter { id } => {
 diff --git a/crates/rune-host/src/a11y_host/adapter.rs b/crates/rune-host/src/a11y_host/adapter.rs
-index 27fca72..c01a8c9 100644
+index 27fca72..40c6a63 100644
 --- a/crates/rune-host/src/a11y_host/adapter.rs
 +++ b/crates/rune-host/src/a11y_host/adapter.rs
 @@ -74,7 +74,7 @@ impl Adapter {
@@ -220,31 +421,50 @@ index 27fca72..c01a8c9 100644
              });
          #[cfg(target_os = "linux")]
 -        return Self::surface(link);
-+        return Self::surface(link, true);
++        return Self::surface(link, None);
      }
  
      /// An adapter for the view of a popup's panel, waking its host with `wake`.
-@@ -106,15 +106,15 @@ impl Adapter {
+@@ -106,15 +106,26 @@ impl Adapter {
      #[doc(hidden)] pub fn windowless_gated(wake: crate::Waker, env_disabled: bool) -> Option<Self> {
          if env_disabled { return None; }
          #[cfg(target_os = "linux")]
 -        return Self::surface(AccessibilityLink::with_wake(wake));
-+        return Self::surface(AccessibilityLink::with_wake(wake), false);
++        return Self::surface(AccessibilityLink::with_wake(wake), None);
++        #[cfg(not(target_os = "linux"))]
++        None
++    }
++
++    /// As [`Self::windowless`], for a layer surface whose content has stood for `stood`: what is live
++    /// in it is announced as it comes.
++    #[allow(unused_variables, dead_code)]
++    #[doc(hidden)] pub fn layer(wake: crate::Waker, stood: std::time::Duration) -> Option<Self> {
++        if env_a11y_disabled() { return None; }
++        #[cfg(target_os = "linux")]
++        return Self::surface(AccessibilityLink::with_wake(wake), Some(stood));
          #[cfg(not(target_os = "linux"))]
          None
      }
  
      #[cfg(target_os = "linux")]
 -    fn surface(link: AccessibilityLink) -> Option<Self> {
-+    fn surface(link: AccessibilityLink, is_window: bool) -> Option<Self> {
++    fn surface(link: AccessibilityLink, stood: Option<std::time::Duration>) -> Option<Self> {
          let shared = &link.shared;
 -        let inner = unix::Adapter::new(Activation(shared.clone()), Actions(shared.clone()), Deactivation(shared.clone()));
-+        let inner = unix::Adapter::new(Activation(shared.clone()), Actions(shared.clone()), Deactivation(shared.clone()), is_window);
++        let inner = unix::Adapter::new(Activation(shared.clone()), Actions(shared.clone()), Deactivation(shared.clone()), stood);
          Some(Adapter {
              worker: A11yWorkerHandle::new(),
              link,
+@@ -442,6 +453,7 @@ impl Adapter {
+     #[inline(always)] #[doc(hidden)] pub fn for_popup(_view: &rune_objc::Retained<rune_objc::app_kit::NSView>, _wake: crate::Waker) -> Option<Self> { None }
+     #[inline(always)] #[doc(hidden)] pub fn windowless(_wake: crate::Waker) -> Option<Self> { None }
+     #[inline(always)] #[doc(hidden)] pub fn windowless_gated(_wake: crate::Waker, _env_disabled: bool) -> Option<Self> { None }
++    #[inline(always)] #[doc(hidden)] pub fn layer(_wake: crate::Waker, _stood: std::time::Duration) -> Option<Self> { None }
+     #[inline(always)] #[doc(hidden)] pub fn focus(&mut self, _focused: bool) { match *self {} }
+     #[inline(always)] #[doc(hidden)] pub fn bounds(&mut self, _outer: [f64; 4], _inner: [f64; 4]) { match *self {} }
+     #[inline(always)] #[doc(hidden)] pub fn service_core(&mut self, _rt: &mut crate::runtime::RuntimeCore, _name: &str) -> bool { match *self {} }
 diff --git a/crates/rune-host/src/a11y_host/unix.rs b/crates/rune-host/src/a11y_host/unix.rs
-index 252d96d..2872dec 100644
+index 252d96d..1cb20a3 100644
 --- a/crates/rune-host/src/a11y_host/unix.rs
 +++ b/crates/rune-host/src/a11y_host/unix.rs
 @@ -151,7 +151,7 @@ impl WorkerTarget for UnixWorkerTarget {
@@ -252,7 +472,7 @@ index 252d96d..2872dec 100644
  
  impl Adapter {
 -    #[doc(hidden)] pub fn new(activation: Activation, actions: Actions, deactivation: Deactivation) -> Self {
-+    #[doc(hidden)] pub fn new(activation: Activation, actions: Actions, deactivation: Deactivation, is_window: bool) -> Self {
++    #[doc(hidden)] pub fn new(activation: Activation, actions: Actions, deactivation: Deactivation, stood: Option<std::time::Duration>) -> Self {
          #[cfg(feature = "dbus")]
          status::watch(&activation.0);
          Adapter {
@@ -260,7 +480,76 @@ index 252d96d..2872dec 100644
                  activation,
                  actions,
                  deactivation,
-+                is_window,
++                stood,
              ))),
          }
      }
+diff --git a/crates/rune-host/src/overlay.rs b/crates/rune-host/src/overlay.rs
+index 25146ff..eccdc90 100644
+--- a/crates/rune-host/src/overlay.rs
++++ b/crates/rune-host/src/overlay.rs
+@@ -513,6 +513,10 @@ impl Backing {
+     /// Set when the live accessibility adapter's waker fires so `a11y_turn` probes
+     /// `system_screen_reader_active()` only after an actual accessibility wake or attach.
+     #[doc(hidden)] pub a11y_woken: Option<Arc<AtomicBool>>,
++    /// When what a layer surface shows came, until the app hides it: another surface that takes its
++    /// place meanwhile, as on another display, does not come anew to an assistive client.
++    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
++    #[doc(hidden)] pub came: Option<crate::time::Instant>,
+     #[cfg(any(target_os = "macos", target_os = "windows"))]
+     #[doc(hidden)] pub frame_wake: Option<Waker>,
+     /// Windows: asks the loop for the frame whose swap chain has room (`WakeEvent::FrameSlot`).
+diff --git a/crates/rune-host/src/overlay/file_dialog.rs b/crates/rune-host/src/overlay/file_dialog.rs
+index fddb202..7d262f0 100644
+--- a/crates/rune-host/src/overlay/file_dialog.rs
++++ b/crates/rune-host/src/overlay/file_dialog.rs
+@@ -184,6 +184,8 @@ impl OverlayCore {
+     /// Clears dialog suspension and cancels any in-flight file dialog owned by this overlay on an
+     /// explicit hide, close, or termination.
+     #[doc(hidden)] pub fn on_explicit_hide(&mut self, app: &mut dyn OverlayApp) {
++        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
++        { self.came = None; }
+         let _ = step(&mut self.dialog_suspend, DialogSuspendEvent::ExplicitHide);
+         app.file_dialog_cancel(&mut self.file_dialog);
+     }
+diff --git a/crates/rune-host/src/overlay/init.rs b/crates/rune-host/src/overlay/init.rs
+index d8a774f..fb52a83 100644
+--- a/crates/rune-host/src/overlay/init.rs
++++ b/crates/rune-host/src/overlay/init.rs
+@@ -130,6 +130,8 @@ impl OverlayCore {
+             a11y_woken: None,
+             #[cfg(any(target_os = "macos", target_os = "windows"))]
+             frame_wake: None,
++            #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
++            came: None,
+             #[cfg(target_os = "windows")]
+             slot_wake: None,
+             meter,
+diff --git a/crates/rune-host/src/overlay/surface/attach.rs b/crates/rune-host/src/overlay/surface/attach.rs
+index 3e4da16..5e292f6 100644
+--- a/crates/rune-host/src/overlay/surface/attach.rs
++++ b/crates/rune-host/src/overlay/surface/attach.rs
+@@ -18,6 +18,14 @@ impl OverlayCore {
+             *crate::sync::lock_unpoisoned(&self.shared.popup_parent) = Some(layer.popup_parent.clone());
+         }
+         app.rt_mut().a11y_deactivate();
++        // One made before it is shown has nothing to say yet.
++        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
++        let stood = if self.presence.shown() {
++            let now = crate::time::now();
++            now.saturating_duration_since(*self.came.get_or_insert(now))
++        } else {
++            std::time::Duration::MAX
++        };
+         // First, before the surface binds the view (macOS may observe it).
+         let a11y = if crate::a11y::env_a11y_disabled() {
+             None
+@@ -28,7 +36,7 @@ impl OverlayCore {
+                 match &backing {
+                     Backing::Window(window) => crate::a11y_host::Adapter::new(window, wake),
+                     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+-                    Backing::Layer(_) => crate::a11y_host::Adapter::windowless(wake),
++                    Backing::Layer(_) => crate::a11y_host::Adapter::layer(wake, stood),
+                     #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android")), feature = "x11"))]
+                     Backing::Xwayland(_) => crate::a11y_host::Adapter::windowless(wake),
+                 }

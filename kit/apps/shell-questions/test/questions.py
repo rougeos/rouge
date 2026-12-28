@@ -13,8 +13,8 @@ for com.rougeos.Permissions:
 - what assistive technology asks of the card or the notice, a press or the focus, leaves all as it is, and
   a sentence says which key does it, or that a click does where no key leads; the next key goes where the
   person's own focus was;
-- a question that comes by itself is said once, with no word of the app's, one that takes the keyboard is not,
-  and a reader that starts later is told nothing by itself;
+- a question that comes by itself is said once, a second after it came, with no word of the app's: not one
+  that takes the keyboard, nor one that goes sooner; and a reader that starts later is told nothing by itself;
 - a screen reader is told whose question it is, what the card says with the app's own words last, and of
   each control as it gets the keyboard;
 - one thing asked alone takes no keyboard, and Don't Allow is a no that is sent;
@@ -36,7 +36,7 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 for folder in (("tests", "lib"), ("packages", "components", "test"), ("apps", "shell-launcher", "test")):
     sys.path.insert(0, os.path.join(KIT, *folder))
 from atspi import Announced, Client, said  # noqa: E402
-from checks import check, failures  # noqa: E402
+from checks import check, failures, not_judged  # noqa: E402
 from painter import COMPOSITOR, ask, wait_for  # noqa: E402
 from shell import window  # noqa: E402
 import launcher  # noqa: E402
@@ -523,14 +523,29 @@ def without_the_keyboard():
                 time.sleep(1.5)
             return came, said(e.lines)
 
+        def elsewhere():
+            at = next(w for w in q.windows() if w["id"] == mine[0])
+            q.click(at["x"] + at["width"] // 2, at["y"] + at["height"] - 20)
+
         asked = told("0", q.token())
+        # Pressed elsewhere, it has another surface from then on, with no keyboard by itself.
+        with reader.events() as e:
+            elsewhere()
+            left = bool(wait_for(lambda: q.focused() == mine, 5))
+            time.sleep(1.5)
+        put_aside = said(e.lines)
         q.service.ask(None)
         q.goes()
         stale = q.token()
-        at = next(w for w in q.windows() if w["id"] == mine[0])
-        q.click(at["x"] + at["width"] // 2, at["y"] + at["height"] - 20)
+        elsewhere()
         by_itself = told("1", stale)
         came = by_itself[0]
+        # The same one asks something else.
+        with reader.events() as e:
+            q.service.ask(question("1", stale, running=True))
+            time.sleep(2)
+        check("questions.heard.once", asked[0] and left and came and put_aside == [] and said(e.lines) == [],
+              {"pressed elsewhere": left, "said then": put_aside, "said as it asks something else": said(e.lines)})
         first, had = pressed("Open"), q.focused()
         # A click on its title gives it the keyboard.
         x, y, w, h = q.d.node("question-card")["bounds"]
@@ -565,6 +580,23 @@ def without_the_keyboard():
         words = pressed("Allow")
         ends = [c[:2] for c in q.service.calls if c[0] in ("Answer", "Close")]
         check("questions.what-an-aid-asks-of-the-notice", came and words == ["Only a click answers this."] and not ends and q.surface() is not None, {"said": words, "ends": ends})
+        q.service.ask(None)
+        q.goes()
+
+        # One that goes within the second leaves no words behind.
+        token = q.token()
+        with reader.events() as e:
+            since = time.monotonic()
+            q.service.ask(question("3", token, kind="alone", risks=[], permissions=[{"word": "microphone", "on": False, "reason": "For calls"}]))
+            came = q.comes()
+            q.service.ask(None)
+            gone = q.goes()
+            stood = round(time.monotonic() - since, 2)
+            time.sleep(1.5)
+        if came and gone and stood >= 1:
+            not_judged("questions.heard.nothing-of-one-that-goes-at-once", "it took a second to come and go here", {"s": stood})
+        else:
+            check("questions.heard.nothing-of-one-that-goes-at-once", came and gone and said(e.lines) == [], {"came": came, "gone": gone, "s": stood, "said": said(e.lines)})
     except (LookupError, RuntimeError, StopIteration) as e:
         check("questions.without-the-keyboard.run", False, {"error": repr(e)})
     finally:

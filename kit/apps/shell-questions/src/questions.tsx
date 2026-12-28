@@ -73,7 +73,7 @@ export const Questions: FC = () => {
   return view ? (
     <ShellSurface name="question" level="aboveAll" keyboard={view.isAsked ? "whileShown" : "onPress"} pointer="regions" testID="question-surface">
       {/* One that has the keyboard is read as it takes it. No word of the app's is in this. */}
-      {view.isAsked ? undefined : <Said key={`said-${view.question.number}`} role="status" aria-label={t`A question is waiting.`} />}
+      {view.isSaid ? <Said key={`said-${view.question.number}`} role="status" aria-label={t`A question is waiting.`} /> : undefined}
       {view.question.kind === "alone" ? (
         <Corner role="none" assistiveRefusal={refusal}>
           <QuestionNotice key={view.question.number} view={view} onAnswer={() => answer(inputBegan())} onRefuse={() => refuse(inputBegan())} onClose={() => close(inputBegan())} />

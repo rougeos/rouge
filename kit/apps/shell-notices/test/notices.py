@@ -626,7 +626,8 @@ def heard():
             with reader.events() as e:
                 n.receiver.send(CHAT, id, title, body)
                 came = bool(n.says(body))
-                time.sleep(1.0)
+                wait_for(lambda: said(e.lines), 5)
+                time.sleep(0.5)
             told.append((came, said(e.lines)))
         check("notices.heard.the-first", up and told[0] == (True, ["Chat: Mia"]), {"told": told[0]})
         check("notices.heard.the-next", told[1][0] and told[1][1][:1] == ["Chat: Ben"], {"told": told[1]})

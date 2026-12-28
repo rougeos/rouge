@@ -4,7 +4,7 @@
 //   bar         along the top, 28 high, which it reserves (#c02040): a button that counts presses
 //               (bar-press, "pressed N"), and with `isSpinning` a mark that turns without end
 //   dock        300 by 60 at the bottom's middle, 8 from it (#c0a020), with a field (dock-field);
-//               its `name`, `keyboard` and `display` are the state's
+//               and words for a screen reader; its `name`, `keyboard` and `display` are the state's
 //   panel       320 wide, 100 under the bar's space in the middle, over everything, with the
 //               keyboard while it is shown: a field that takes it (panel-field), and `boxes` boxes
 //               that change color with each `round`
@@ -77,6 +77,12 @@ const Dock = tiwi.view`
   h-[60px]
   p-4
   bg-[#c0a020]
+`;
+
+const Words = tiwi.view`
+  absolute
+  w-px
+  h-px
 `;
 
 const Panel = tiwi.view`
@@ -184,6 +190,7 @@ const App: FC = () => {
       {has("dock") && (
         <ShellSurface name={dockName} level="aboveWindows" edge="bottom" align="center" offset={8} keyboard={dockKeyboard} display={dockDisplay} onClose={() => say("dock closed")}>
           <Told of="dock" />
+          <Words role="status" aria-label="The dock is here" />
           <Dock>
             <Field testID="dock-field" />
             {menus.dock !== undefined && <Menu key={menus.dock} testID={`dock-menu-${menus.dock}`} role="menu" aria-label="Dock" overlay={{}} />}
