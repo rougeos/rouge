@@ -62,8 +62,13 @@ const Surface = tiwi.view`
   border-line-1
   dark:border-line-2
   shadow-menu
-  enter-standard
-  exit-standard
+
+  ${{
+    popover: `
+      enter-standard
+      exit-standard
+    `,
+  }}
 `;
 
 // As wide as its tiles, and the card's own 8 on each side. The title starts where the names do; the
@@ -193,6 +198,7 @@ export const DockFolderPanel: FC<DockFolderPanelProps> = props => {
 
   return (
     <Surface
+      $popover={anchor != null}
       role="dialog"
       aria-label={name}
       overlay={anchor ? { anchor, side: "top", align: "center", gap: 4, modal: !isPreview } : undefined}

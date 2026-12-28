@@ -30,7 +30,7 @@ const SCREEN = { group: GROUP, size: [SCREEN_W + 48, SCREEN_H + 112] as [number,
 
 export const DockChooseEntry = entry("Dock: choose", () => <DockChoose />, SCREEN);
 
-export const DockStatesEntry = entry("Dock: what an icon can say", () => <DockStates />, { group: GROUP, size: [1168, 500], padding: 24 });
+export const DockStatesEntry = entry("Dock: what an icon can say", () => <DockStates />, { group: GROUP, size: [1168, 500], padding: 24, moving: true });
 
 export const DockFolderFewEntry = entry("Dock: the folder card with few files", () => <DockFolderCards page={FEW} />, { group: GROUP, size: cardsSize(FEW), padding: 24 });
 
@@ -40,9 +40,9 @@ export const DockFolderEndEntry = entry("Dock: the folder card, scrolled down", 
 
 export const DockWallpapersEntry = entry("Dock: over every wallpaper", () => <DockWallpapers />, { group: GROUP, size: WALLPAPERS_SIZE, padding: 24 });
 
-export const DockFolderGrid = entry("Dock, held: a folder as a grid", () => <Preview><DockChoose initialFolder="downloads" /></Preview>, SCREEN);
+export const DockFolderGrid = entry("Dock, held: a folder as a grid", () => <Preview><DockChoose initialFolder="downloads" /></Preview>, { ...SCREEN, moving: ["dock-panel-downloads"] });
 
-export const DockFolderSingle = entry("Dock, held: a folder with one file", () => <Preview><DockChoose initialFolder="invoices" /></Preview>, SCREEN);
+export const DockFolderSingle = entry("Dock, held: a folder with one file", () => <Preview><DockChoose initialFolder="invoices" /></Preview>, { ...SCREEN, moving: ["dock-panel-invoices"] });
 
 export const DockFolderList = entry("Dock, held: a folder as a list", () => <Preview><DockChoose initial={{ folder: "list" }} initialFolder="downloads" /></Preview>, SCREEN);
 
