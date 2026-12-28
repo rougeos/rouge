@@ -1,6 +1,7 @@
-// The bar's keys (T2219). The compositor has the keyboard and says which key was pressed once Tab has gone from
-// the field to the bar: Tab and the arrows go from stop to stop, Return presses one, and past the last the
-// keys are the field's again. A menu that is open has them all.
+// The bar's keys (T2219), and those of a question for an administrator, whose buttons are its bar (T2380). The
+// compositor has the keyboard and says which key was pressed once Tab has gone from the field to the bar: Tab
+// and the arrows go from stop to stop, Return presses one, and past the last the keys are the field's again. A
+// menu that is open has them all.
 import { useLayoutEffect, useRef, useState } from "react";
 import type { LockBarKeys } from "@rouge-kit/lock-look";
 import { controller } from "@rouge-kit/react";
@@ -26,17 +27,15 @@ export interface BarKeysController {
 // Constants.
 //
 
-/** The `testID` of the screen's own element, which has all the others in it. */
-export const SCREEN = "lock";
-
 const MENU_KEYS = { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight", tab: "Tab", backtab: "Tab", return: "Enter" } as const satisfies Partial<Record<LockKey, string>>;
 
 //
 // Controller.
 //
 
-/** `stops`: in the order Tab takes them. `isAsking`: a question on the screen has the keys. */
-export const useBarKeys = controller(function useBarKeys(stops: readonly BarStop[], isAsking: boolean): BarKeysController {
+/** `stops`: in the order Tab takes them. `isAsking`: a question on the screen has the keys. `room`: the `testID` of
+ *  the element that has all of them in it. */
+export const useBarKeys = controller(function useBarKeys(stops: readonly BarStop[], isAsking: boolean, room: string): BarKeysController {
   const [stop, setStop] = useState<string>();
   const [request, setRequest] = useState<LockBarKeys["request"]>();
   const [hasMenu, setHasMenu] = useState(false);
@@ -101,5 +100,5 @@ export const useBarKeys = controller(function useBarKeys(stops: readonly BarStop
     sayMenu(isOpen);
   };
 
-  return { keys: { stop, request, menuKeys, room: SCREEN, onOpenChange }, hasMenu };
+  return { keys: { stop, request, menuKeys, room, onOpenChange }, hasMenu };
 });

@@ -18,6 +18,9 @@ import { useNetwork, type Connection } from "./useNetwork.ts";
 // Constants.
 //
 
+/** The `testID` of the screen's own element, which has all the others in it. */
+export const SCREEN = "lock";
+
 const BARS: Record<1 | 2 | 3, Icon> = { 1: wifiLow, 2: wifiHigh, 3: wifi };
 
 function batteryItem({ level, state }: BatteryCharge): LockBarItem {
@@ -66,7 +69,7 @@ const Outside = tiwi.view`
 
 export const LockStatus: FC<LockStatusProps> = props => {
   const { inset, battery, state, onChoose } = props;
-  const { between, isResting, layout, leave, signIn } = state;
+  const { between, isResting, layout, leave, question, signIn } = state;
   const { connection } = useNetwork(!isResting);
   const items = [
     ...(battery ? [batteryItem(battery)] : []),
@@ -88,7 +91,7 @@ export const LockStatus: FC<LockStatusProps> = props => {
   const { keys, hasMenu } = useBarKeys([
     ...(hasOther && !isChanging ? [{ id: SOMEBODY_ELSE, onPress: chooseOther }] : []),
     ...items.filter(i => i.kind !== "status").map(i => ({ id: i.testID })),
-  ], leave?.is === "asks");
+  ], leave?.is === "asks" || question !== undefined, SCREEN);
 
   return (
     <>

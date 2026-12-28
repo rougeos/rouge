@@ -1,5 +1,6 @@
 // What the locked screen offers without the password, by the keys that the compositor tells of (T2219): the
-// bar's signs and its one menu, the question before a restart, and what is said of one that came to nothing.
+// bar's signs and its one menu, the question before a restart, and what is said of one that came to nothing;
+// and the question for an administrator (T2380).
 // The compositor's line is a stand-in here: which keys come is the test's, and what the program says is kept.
 // The sources are compiled as the app is built, and rendered with react-test-renderer: no native host.
 import { test } from "node:test";
@@ -30,11 +31,15 @@ const LINE = `
   export const sayMenu = isOpen => said.push(isOpen ? "menu opens" : "menu closes");
   export const leaveBar = () => said.push("bar is left");
   export const askToStart = what => said.push("start " + what);
+  export const askForAdministrator = place => said.push("administrator " + place);
   export const answer = isYes => said.push(isYes ? "yes" : "no");`;
 await build({
   stdin: {
     contents: `
       export { LockScreen } from "./src/lockScreen.tsx";
+      export { AdministratorQuestion } from "./src/administratorQuestion.tsx";
+      export { useSlowCheck } from "./src/useSlowCheck.ts";
+      export { useWait } from "./src/useWait.ts";
       export { useBattery } from "./src/useBattery.ts";
       export { useNetwork } from "./src/useNetwork.ts";
       export { usePerson } from "./src/usePerson.ts";
@@ -64,8 +69,8 @@ function Drawn({ children }) {
   return children;
 }
 
-/** The main display's picture, and what a test does with it. */
-function screen(t, { state = {}, connection = { kind: "wifi", bars: 3 } } = {}) {
+/** A picture, by what it is told, and what a test does with it. */
+function view(t, page, state) {
   t.mock.method(m.native, "hasSystemMenus", () => false);
   t.mock.method(m.native, "rect", () => null);
   t.mock.method(m.native, "setValue", () => {});
@@ -73,8 +78,6 @@ function screen(t, { state = {}, connection = { kind: "wifi", bars: 3 } } = {}) 
   const waiting = [];
   t.mock.method(m.native, "afterDrawn", (_, then) => waiting.push(then));
   m.said.length = 0;
-  const fakes = [m.fake(m.usePerson, () => ({ person: { name: "Ada", color: "#3b82c4" } })), m.fake(m.useBattery, () => ({ battery: { level: 82, state: "discharging" } })), m.fake(m.useNetwork, () => ({ connection }))];
-  const page = next => h(m.Fakes, { fakes }, h(Drawn, {}, h(m.LockScreen, { w: 1440, h: 900, state: { ...LOCKED, ...next }, isMain: true, onSubmit() {}, onChoose: user => m.said.push(`choose ${user ?? "somebody else"}`) })));
   let r;
   act(() => { r = create(page(state), { createNodeMock: () => ({}) }); });
   t.after(() => act(() => r.unmount()));
@@ -98,9 +101,35 @@ function screen(t, { state = {}, connection = { kind: "wifi", bars: 3 } } = {}) 
     ringed: () => all(p => p.role === "button" && p.forceState?.includes("focus")).map(n => n.props.testID),
     entries: () => all(p => p.role === "menuitem").map(n => text(n)),
     lit: () => all(p => p.role === "menuitem" && p.highlighted).map(n => text(n)),
+    /** Everything that is read aloud, as one text: what stands in something with no role is not. */
+    spoken: () => {
+      const said = n => typeof n === "string" ? [n]
+        : typeof n.type !== "string" ? n.children.flatMap(said)
+        : [...[n.props["aria-label"], n.props.value, n.props.placeholder].map(v => String(v ?? "")), ...n.children.flatMap(c => typeof c === "string" && n.props.role === "none" ? [] : said(c))];
+      return said(r.root).filter(c => c !== "").join(" | ");
+    },
     /** Everything that is drawn or read aloud, as one text. */
     words: () => all(() => true).flatMap(n => [String(n.props["aria-label"] ?? ""), ...n.children]).filter(c => typeof c === "string" && c !== "").join(" | "),
   };
+}
+
+/** The main display's. */
+function screen(t, { state = {}, connection = { kind: "wifi", bars: 3 } } = {}) {
+  const fakes = [m.fake(m.usePerson, () => ({ person: { name: "Ada", color: "#3b82c4" } })), m.fake(m.useBattery, () => ({ battery: { level: 82, state: "discharging" } })), m.fake(m.useNetwork, () => ({ connection }))];
+  const page = next => h(m.Fakes, { fakes }, h(Drawn, {}, h(m.LockScreen, { w: 1440, h: 900, state: { ...LOCKED, ...next }, isMain: true, onSubmit() {}, onChoose: user => m.said.push(`choose ${user ?? "somebody else"}`) })));
+  return view(t, page, state);
+}
+
+const [ADA, TOM] = [{ user: "ada", name: "Ada", isNameShared: false }, { user: "tom", name: "Tom", isNameShared: false }];
+const RESTART = {
+  number: "7", screen: "eDP-1", what: "restart", thing: undefined, people: [TOM], morePeople: 0, administrators: [ADA], moreAdministrators: 0, chosen: 0,
+  typed: 0, isCapsLockOn: false, check: "ready", until: undefined, why: undefined,
+};
+
+/** A question for an administrator (T2380). */
+function asked(t, state = {}) {
+  const fakes = [m.fake(m.useWait, until => ({ left: until, isUnknown: false })), m.fake(m.useSlowCheck, () => ({ isSlow: false }))];
+  return view(t, next => h(m.Fakes, { fakes }, h(Drawn, {}, h(m.AdministratorQuestion, { question: { ...RESTART, ...next }, onSubmit: () => m.said.push("submit") }))), state);
 }
 
 test("the bar says the battery, that there is a network and what the keyboard types with", t => {
@@ -284,4 +313,76 @@ test("what came to nothing is said with no app and nobody named, and that apps m
   }
   s.now({ leave: { what: "sleep", is: "goes", hasClosed: false } });
   assert.equal(s.host("lock-leave"), undefined);
+});
+
+test("a question for an administrator says who is signed in, whose password it wants and who else can do it", t => {
+  const s = asked(t, { people: [TOM, { user: "tom2", name: "Tom", isNameShared: true }], morePeople: 1, moreAdministrators: 2 });
+  const words = s.words();
+  for (const want of ["Restart the Computer?", "Tom, Tom (tom2) and 1 more person are signed in.", "Password for Ada", "2 more administrators can do this from their own account."]) {
+    assert.ok(words.includes(want), `${want} in ${words}`);
+  }
+  s.now({ what: "forgetNetwork", thing: "Home", people: [] });
+  assert.ok(s.words().includes("Somebody else saved “Home”. Forgetting it needs an administrator’s password."), s.words());
+});
+
+test("its field has nothing of what is typed but that something is", t => {
+  const s = asked(t);
+  assert.deepEqual([s.host("question-field").value, s.host("question-field").secure, s.host("question-confirm").disabled], ["", true, true]);
+  const said = s.spoken();
+  s.now({ typed: 7 });
+  assert.equal(s.words().split("•").length - 1, 7);
+  assert.deepEqual([s.host("question-field").value, s.host("question-confirm").disabled ?? false], ["", false]);
+  assert.ok(!s.spoken().includes("•"), s.spoken());
+  // Nor does another count change it.
+  const seven = s.spoken();
+  s.now({ typed: 8 });
+  assert.equal(s.spoken(), seven);
+  assert.ok(said.includes("Password for Ada"), said);
+});
+
+test("Tab goes to its buttons, and Restart is one once something is typed", t => {
+  const s = asked(t);
+  s.key("tab");
+  assert.deepEqual(s.ringed(), ["question-cancel"]);
+  s.key("tab");
+  assert.deepEqual([s.ringed(), s.said()], [[], ["bar is left"]]);
+  s.now({ typed: 3 });
+  s.key("tab", "tab");
+  assert.deepEqual(s.ringed(), ["question-confirm"]);
+  s.key("return");
+  assert.deepEqual(s.said(), ["submit"]);
+  s.key("backtab", "return");
+  assert.deepEqual(s.said(), ["no"]);
+});
+
+test("another administrator is chosen from its menu, and none while a password is checked", t => {
+  const s = asked(t, { administrators: [ADA, TOM] });
+  s.key("tab");
+  assert.deepEqual(s.ringed(), ["question-administrator"]);
+  s.key("return");
+  assert.deepEqual([s.entries(), s.said()], [["Ada", "Tom"], ["menu opens"]]);
+  s.key("down", "return", "menuClosed", "barClosed");
+  s.drawn();
+  assert.deepEqual(s.said().toSorted(), ["administrator 1", "menu closes"]);
+  s.now({ administrators: [ADA, TOM], chosen: 1, typed: 3, check: "checking" });
+  s.key("tab");
+  assert.deepEqual(s.ringed(), ["question-cancel"]);
+  assert.ok(s.words().includes("Password for Tom") && s.words().includes("Checking…"), s.words());
+});
+
+test("it says why a password was not taken", t => {
+  const s = asked(t);
+  for (const [state, want] of [
+    [{ check: "wrong" }, "Incorrect password. Try again."],
+    [{ check: "wrong", until: 42 }, "Too many attempts. Try again in 42 seconds."],
+    [{ check: "wait" }, "Another check is going on. Try again in a moment."],
+    [{ check: "cannot", why: "memory" }, "There is not enough memory to check the password. Close something and try again."],
+    [{ check: "cannot", why: "image" }, "The account of Ada cannot be checked (image)."],
+    [{ check: "cannot", why: "not_administrator" }, "Ada is no longer an administrator."],
+    [{ check: "cannot", why: "error" }, "The password cannot be checked now."],
+    [{ isCapsLockOn: true }, "Caps Lock is on"],
+  ]) {
+    s.now(state);
+    assert.ok(s.host("question-message")["aria-label"] === want, `${want}: ${s.host("question-message")["aria-label"]}`);
+  }
 });

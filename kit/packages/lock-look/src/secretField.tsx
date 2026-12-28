@@ -1,0 +1,74 @@
+// The password's field at a question over the desktop (T2380), where the compositor takes the password: the
+// library's own field, drawn with the focus, with as many dots as it is told. It has no keyboard and knows no
+// letter: whoever draws it has only the count.
+//
+// The dots are drawn alone. What the field says of itself is that it is one for a password, and whose.
+//
+// No caret, as in the lock's own (lockField.tsx).
+import type { FC } from "react";
+import { Preview, TextInput, useMetrics, type ControlSize } from "@rouge-kit/components";
+import type { Text } from "@rouge-kit/intl";
+import { tiwi } from "@rouge-kit/style";
+
+//
+// Props.
+//
+
+interface SecretFieldProps {
+  /** Whose password it is: "Password for Ada". */
+  readonly label: Text;
+  readonly placeholder: Text;
+  readonly size: ControlSize;
+  /** How many characters are typed. */
+  readonly typed: number;
+  readonly isInvalid: boolean;
+  /** Nothing can be typed now. */
+  readonly isClosed: boolean;
+  readonly testID: string;
+}
+
+//
+// Style.
+//
+
+const Layout = tiwi.view`
+  relative
+  w-full
+`;
+
+const Dots = tiwi.text`
+  absolute
+  text-primary-solid
+`;
+
+//
+// Component.
+//
+
+export const SecretField: FC<SecretFieldProps> = props => {
+  const { label, placeholder, size, typed, isInvalid, isClosed, testID } = props;
+  const { height, line, lower, pad, text } = useMetrics(size);
+
+  // `Preview`: the field is shown focused, and has no focus. `abs`: start, top, end, bottom; the dots stand
+  // where the field has its text.
+  return (
+    <Layout role="none">
+      <Preview>
+        <TextInput
+          label={label}
+          value=""
+          placeholder={typed > 0 ? undefined : placeholder}
+          size={size}
+          isSecure
+          isInvalid={isInvalid}
+          isDisabled={isClosed}
+          forceState={isClosed ? undefined : ["focus"]}
+          testID={testID}
+        />
+      </Preview>
+      {typed > 0 ? (
+        <Dots role="none" style={{ size: text, lh: line, abs: [pad, (height - line) / 2 + lower, pad, null] }}>{"•".repeat(typed)}</Dots>
+      ) : undefined}
+    </Layout>
+  );
+};
