@@ -5,7 +5,7 @@ import { App } from "./app";
 import { migrate } from "./db";
 
 const path = resolve(process.env.DEMO_DB ?? "demo.db");
-const db = await LiveDb.open(path);
+const db = await LiveDb.open(path, { isShared: true }); // the checks write to it from another process
 migrate(db);
 setDb(db);
 db.watchExternal(path);

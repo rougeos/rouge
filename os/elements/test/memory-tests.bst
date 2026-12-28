@@ -2,6 +2,7 @@
 # booted image (integrity test M1): a memory filler with a realistic mix of
 # content, a stand-in for the desktop's own process that measures how late
 # it runs, and a fork bomb.
+# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:

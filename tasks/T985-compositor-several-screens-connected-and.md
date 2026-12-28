@@ -5,7 +5,8 @@ status: in-progress
 owner: t985-real-screens
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T08:28Z
+updated: 2026-12-27T00:25Z
+blocked: Waits for the trial with two real screens: someone has to plug and pull monitors on the test machine. The pack is ready.
 ---
 
 ## Goal
@@ -159,3 +160,31 @@ The owner, 2026-12-18 (D171): "For multi-monitor support, it should be as much a
 - 2026-12-26T07:46Z Step 3: part A accepted by the coordinator, with three small repairs, made. Part B (monitors that come and go) is written; its check and faults are running on a hosted runner (gh-51917429670).
 - 2026-12-26T08:06Z Step 3, part B (monitors that come and go): the screens' check is clean on a hosted runner, 120 of 120, and four faults are red on their own lines (gh-51918123153). The whole desktop run on the branch's head is started.
 - 2026-12-26T08:28Z Step 3, part B: the whole desktop run is green on the branch (51919867243: screens 134 of 134, planes 40 of 40, 371 unit tests). Both faults that had not been seen are answered (gh-51919864836).
+- 2026-12-26T09:31Z Step 3, part C1 (the monitors are asked on a thread of its own): the whole desktop run is green (51926587681: screens 130 of 130, planes 40 of 40, 372 unit tests); three faults red (gh-51925392996).
+- 2026-12-26T09:51Z For step 5, from the owner's answer on T423 (D245): a window comes back on its display when that display returns, always where it can be reached. A window that was maximized or full screen and moved to another display while it was: the place it goes back to is carried over to that display, whole inside it.
+- 2026-12-26T10:10Z Step 3, part C2 (a thread lights each new screen): the whole desktop run is green (51930713722: screens 138 of 138, planes 40 of 40, 373 unit tests); five faults red (gh-51930730699).
+- 2026-12-26T10:51Z Step 3, part C3 (a refused screen is tried with less; a thread is given up after 10 s): the whole desktop run is green (51935347242: screens 162 of 162, planes 40 of 40, 374 unit tests); four faults red (gh-51933220596). Sent to the coordinator for reading; part D is next.
+- 2026-12-26T12:31Z Step 3, parts A to C are with the coordinator for reading (head of kit/t985-step-3); waiting on its answer before part D.
+- 2026-12-26T12:35Z Step 3, A to C accepted by the coordinator. Today's main merged into kit/t985-step-3 (6e4ac3239) and its whole desktop run started; part D begins.
+- 2026-12-26T12:53Z Step 3: the head with today's main, 6e4ac3239, is green on its whole desktop run (51948555569: screens 162/0, scanout 40/0, 377 unit tests). Part D is at 0da93c5b9, its desktop run started; on a hosted trial screens 162/0, scanout 40/0, 378 unit tests, clippy clean after one fix, the new unit rule seen to fail.
+- 2026-12-26T13:11Z Step 3, part D is green on its whole desktop run (51950507249 at 0da93c5b9: screens 162/0, scanout 40/0, 378 unit tests). D2 (a gone screen switched off by the thread) is written; its hosted trial passed 166/0 with both faults seen to fail; one clippy fix is being checked.
+- 2026-12-26T13:14Z Step 3, D2 is one commit on top of D on kit/t985-step-3; trial 166/0 (gh-51950764341), clippy and 378 unit tests clean (gh-51952317567).
+- 2026-12-26T14:14Z Step 3, A to C is on main in 49a01ff0a, behind a switch that is off: a real screen that is connected, taken away or refused is followed. D and D2 (a gone screen is switched off without holding up the others) are read and accepted, and go into the twenty-eighth. Then a trial on a real machine with two screens.
+- 2026-12-26T15:26Z Step 3, D and D2 are on main in 4d1679ffb, behind the same switch, which is off: one screen that goes is switched off without holding up the others.
+  - Next: a short pack for a trial with two real screens.
+- 2026-12-26T15:27Z The short pack for a trial with two real screens is written (a script and steps, from main 4d1679ffb; never run on a machine) and handed to the coordinator by message.
+- 2026-12-26T17:07Z Step 3: nothing running; what is left of it waits for T1516. The trial pack is with the coordinator.
+- 2026-12-26T18:47Z Step 3: still waiting on T1516 for its remainder; nothing running.
+- 2026-12-26T18:48Z Step 3: what is left is listed to the coordinator (two small pieces of work on virtual cards, and the trial with two real screens); waiting on which goes in.
+- 2026-12-26T18:48Z Step 3, the two pieces the coordinator chose: branch kit/t985-lock-and-asks from main; first the display query that reads connectors while the screens' thread works, then a check of the lock on connectors that come and go.
+- 2026-12-26T18:51Z Step 3: the display query waits for the screens' thread (a59c61835). The check of the lock on connectors that come and go is written on kit/t985-lock-and-asks; its hosted trial runs. Not checkable on a virtual card: typing a password (keys can only be planted headless); the test tool opens it instead.
+- 2026-12-26T19:21Z Step 3, both pieces are on kit/t985-lock-and-asks (03ca7c64c): screens 208/0, scanout 40/0, clippy and 450 unit tests clean on a hosted runner (gh-51995200394); three faults seen to fail (gh-51992622955). No fault found in the lock. The whole desktop run comes after T1731 is merged.
+- 2026-12-26T19:21Z The coordinator read kit/t985-lock-and-asks at 03ca7c64c and accepted it: the display query waits while the screens are being read or set, and the check that a new screen starts covered while the desktop is locked. Trial gh-51995200394: 208 lines for the screens and 40 for the direct way, none red; the three planted faults were each seen red before (gh-51992622955).
+  - It goes into the build after the thirty-first. Left after it: the trial with two real screens, for which somebody has to be there to move the cables. It stays switched off until then.
+- 2026-12-26T20:25Z Step 3: the thirty-first build's main is merged into kit/t985-lock-and-asks (f54c0ee34, no conflict); a trial of the meeting steps runs on both processor types (gh-52003903327, gh-52003911627).
+- 2026-12-26T20:37Z Step 3: on the merged head f54c0ee34, screens 208/0 and scanout 40/0 on both processor types; the trial's script died before the edge and lock steps, which the coordinator's whole run of the next tree covers. My second jobs are cancelled.
+- 2026-12-26T20:37Z In the tree of the next build, whose whole desktop run has started. On f54c0ee34 the screens gave 208 lines and the direct way 40 on each processor type, none red (52003903327, 52003911627); both jobs then stopped at a mistake in their script, before the edge and the lock, which the whole run has.
+  - The workflow runs the screens on arm64 alone, so the x86_64 count is from this trial.
+- 2026-12-26T21:05Z The lock's check on screens that come and go is on main (29a9b5617), and nothing waits for a slow monitor any more. Several screens stay switched off until the trial with two real ones, for which the pack is ready.
+- 2026-12-26T22:45Z Step 3: nothing of mine running; what is left is the trial with two real screens, which needs someone to move cables.
+- 2026-12-27T00:25Z blocked: Waits for the trial with two real screens: someone has to plug and pull monitors on the test machine. The pack is ready.

@@ -21,7 +21,9 @@
 #                     the choice. anvil, and a scale for ours, are a drop-in
 #                     of rouge-session@USER.service under /run, which this
 #                     tool writes at a start and removes at the next start
-#                     and at a stop (T240)
+#                     and at a stop (T240). With ours the screen does not
+#                     lock by itself, unless the person's
+#                     ~/config/desktop/screen.json says when
 #   rouge-session status USER
 #                     the session as logind shows it, its unit, the
 #                     compositor's processes, cgroup and socket
@@ -134,6 +136,10 @@ cmd_start() {
   if [ "$comp" = rouge ]; then
     echo "rouge-session: our compositor ($OURS), for $user's session"
     soft=""
+    # A test stands longer without a key pressed than the ten minutes after which
+    # the screen locks and goes dark (T2205). What the person chose stays.
+    as_user sh -c 'cd "/home/$1/config/desktop" && { [ -e screen.json ] || echo "{\"lockAfter\":\"never\"}" > screen.json; }' sh "$user" ||
+      echo "rouge-session: the screen will lock after ten minutes: no screen.json in $user's settings"
   else
     echo "rouge-session: the TEST compositor (anvil), for $user's session"
   fi
@@ -163,7 +169,8 @@ cmd_start() {
   if [ "$comp" = anvil ] || [ -n "$scale" ]; then
     mkdir -p "$dropin_dir" || die "cannot write $dropin"
     if [ "$comp" = anvil ]; then
-      printf '[Service]\nEnvironmentFile=-/run/rouge-test-session/compositor.env\nExecStart=\nExecStart=%s\n' "$ANVIL"
+      # For anvil only, a TEST compositor that cannot start behind another: it opens the card in front.
+      printf '[Service]\nEnvironmentFile=-/run/rouge-test-session/compositor.env\nExecStartPre=+/usr/bin/chvt 8\nExecStart=\nExecStart=%s\n' "$ANVIL"
     else
       printf '[Service]\nExecStart=\nExecStart=%s --control --start open --cursor-theme /usr/share/icons/rouge --scale %s\n' "$OURS" "$scale"
     fi > "$dropin"
@@ -185,6 +192,8 @@ cmd_start() {
     sleep 0.5; i=$((i + 1))
   done
   [ "$st" = active ] || die "the compositor did not report ready in 60 s"
+  # The unit starts it behind whatever is in front: brought forward once ready.
+  loginctl activate "$(loginctl show-user "$uid" -p Display --value)" || die "cannot bring the session forward"
   cmd_status
 }
 

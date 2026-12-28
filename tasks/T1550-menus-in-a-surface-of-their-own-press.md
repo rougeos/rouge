@@ -5,7 +5,8 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-25
-updated: 2026-12-26T01:15Z
+updated: 2026-12-28T01:38Z
+blocked: T1543: it lands with the long menus, whose second round is with the owner.
 parent: T535
 ---
 
@@ -117,3 +118,4 @@ It matters now, because the menus of the menu bar always open in a surface of th
 - 2026-12-26T01:15Z Accepted at 8be3cd626. Its last job (gh-51873773188): the menus' surfaces 85 of 85, long menus 102 of 102, the bar's menus 37 of 37, clippy clean.
   - It lands with T1543 and T1553, after the owner's answer on long menus. The entry in kit/docs/changes.md is written with that landing.
   - Known and left: a press made a few milliseconds after a held opening click is dropped.
+- 2026-12-28T01:38Z blocked: T1543: it lands with the long menus, whose second round is with the owner.

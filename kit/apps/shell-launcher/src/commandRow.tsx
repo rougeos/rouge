@@ -4,7 +4,7 @@
 // At its end is its shortcut, always: both places teach it. In the launcher one that is on has its
 // check before the shortcut: a menu never shows both on a row (menuList.tsx), but this row has the room.
 //
-// One that cannot run now takes the one color of what cannot be used, the first ink at 40% (T862),
+// One that cannot run now takes the one color of what cannot be used (T862),
 // its name and its keys alike.
 import type { FC, RefObject } from "react";
 import { AppIcon, Icon } from "@rouge-kit/components";
@@ -41,7 +41,7 @@ const Name = tiwi.text`
   truncate
 
   ${{
-    disabled: "text-primary/40",
+    disabled: "text-disabled",
   }}
 `;
 
@@ -49,7 +49,7 @@ const Place = tiwi.text`
   grow
   w-0
   text-sm
-  text-secondary
+  text-secondary-material
   truncate
 
   ${{
@@ -60,11 +60,11 @@ const Place = tiwi.text`
 const Keys = tiwi.text`
   shrink-0
   text-sm
-  text-secondary
+  text-secondary-material
 
   ${{
     selected: "text-accent-ink",
-    disabled: "text-primary/40",
+    disabled: "text-disabled",
   }}
 `;
 

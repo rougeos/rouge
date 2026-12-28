@@ -18,7 +18,13 @@ rows, as the person sees them.
 - `long`: Undo and Paste in a long text that is scrolled away from its caret bring the caret into view;
 - `focus-moved`: a command that moves the focus leaves it there, and the edits go to that field;
 - `windows` (Linux): with two windows open, of the same ids, Edit's items are those of the field in its
-  own window, and an edit goes to that field and never to the other window's.
+  own window, and an edit goes to that field and never to the other window's;
+- `pointer-leaves` (our compositor): Copy pressed in the menu bar's menu and the pointer moved off
+  the menu at once: the text is pasted in the app's other window. The menu carries the Copy out only
+  once it has gone, by when its surface has no pointer (T2293);
+- `another-app` (our compositor): what one app copies is pasted in another, by the keys, from the menu
+  bar and from a context menu, and in a secure field: the compositor gives an app what is copied right
+  after a press in it alone (T781).
 
 On Linux twice: on sway, menus drawn in the window (`edit-menu.window.…`), and on our compositor, in
 surfaces of their own (`edit-menu.surface.…`; UNJUDGED without its binary, except where the run must
@@ -92,7 +98,7 @@ class SwayHand:
 class OursHand:
     """Our compositor's test input, at the points of the window at `corner`."""
     # Evdev's codes.
-    KEYS = {"a": 30, "b": 48, "c": 46, "e": 18, "f": 33, "h": 35, "n": 49, "o": 24, "r": 19, "t": 20, "u": 22, "w": 17, "x": 45}
+    KEYS = {"a": 30, "b": 48, "c": 46, "e": 18, "f": 33, "h": 35, "l": 38, "n": 49, "p": 25, " ": 57, "o": 24, "r": 19, "t": 20, "u": 22, "v": 47, "w": 17, "x": 45}
     ESCAPE, CTRL, LOGO, RIGHT = 1, 29, 125, 0x111
 
     def __init__(self, ask, corner):
@@ -127,6 +133,9 @@ class OursHand:
 
     def copy_key(self):
         self.key(self.KEYS["c"], self.CTRL)
+
+    def paste_key(self):
+        self.key(self.KEYS["v"], self.CTRL)
 
     def move_to(self, x, y):
         """Moves the window by a drag anywhere in it, with Control and the logo key held."""
@@ -419,8 +428,14 @@ def windows(app, side):
     a, b = (Person(OneOf(app, name[-1]), hand) for name, hand in zip(names, side.apart(app, names)))
     texts = lambda want: a.until(lambda: [a.text("first"), b.text("first")], want)
 
+    # The press that brings a window forward puts no caret in its field (D213): the field takes the
+    # focus from the next one.
+    b.do("press", "first")
+    b.app.inspect.idle(5)
     b.focus("first")
     b.hand.type("two")
+    a.do("press", "first")
+    a.app.inspect.idle(5)
     a.focus("first")
     a.hand.type("one")
     got = [texts(["one", "two"])]
@@ -471,23 +486,90 @@ class Place:
         return [self.hand(found[name]) for name in names]
 
 
+def started(place, size, env):
+    app = App(bundle=BUNDLE, size=size, cwd=KIT, env={**place.env, **env})
+    app.wait_first_frame(30)
+    app.wait_sockets()
+    return app
+
+
+def pointer_leaves(place, request):
+    """What `pointer-leaves` sees, and what it must."""
+    names = ("Window a", "Window b")
+    app = started(place, None, {"EDIT_MENU_WINDOWS": "a,b"})
+    try:
+        a, b = (Person(OneOf(app, name[-1]), hand) for name, hand in zip(names, place.apart(app, names)))
+        # As in `windows`: the press that brings a window forward puts no caret in its field (D213).
+        for p, text in ((b, "two"), (a, "one")):
+            p.do("press", "first")
+            p.app.inspect.idle(5)
+            p.focus("first")
+            p.hand.type(text)
+        got = [a.until(lambda: [a.text("first"), b.text("first")], ["one", "two"])]
+        a.edit("selectAll")
+        menu = a.open("bar-edit")
+        x, y, w, h = a.node(f"{menu}-edit.copy")["bounds"]
+        # A point of the window that the menu does not cover.
+        width, height = place.all(app, 2)["Window a"]["size"]
+        away = (width - 30, height - 30)
+        mx, my, mw, mh = a.node(menu)["bounds"]
+        assert not (mx <= away[0] <= mx + mw and my <= away[1] <= my + mh), (away, (mx, my, mw, mh))
+        a.hand.press(x + w / 2, y + h / 2)
+        a.hand.over(*away)
+        a.closed(menu)
+        b.pick(b.open("bar-edit"), "paste")
+        got.append(b.until(lambda: b.text("first"), "twoone"))
+        # What the app says of a copy that was not made (field_edits.rs).
+        with open(app.err_path, errors="replace") as said:
+            got.append(sum("was not put on the clipboard" in line for line in said))
+        return got, [["one", "two"], "twoone", 0]
+    finally:
+        app.stop()
+
+
+def another_app(place, request):
+    """What `another-app` sees, and what it must."""
+    apps = []
+    shown = lambda: [w for w in request({"cmd": "windows"})["windows"] if w["mapped"]]
+    try:
+        apps.append(started(place, SIZE, {}))
+        a = Person(apps[0], place.one(apps[0]))
+        a.focus("first")
+        a.hand.type("one")
+        a.edit("selectAll")
+        a.hand.copy_key()
+        a.app.inspect.idle(5)
+        # (With a token, as one the person opens: in front.)
+        own = [w["id"] for w in shown()]
+        apps.append(started(place, SIZE, {"KIT_NEW_INSTANCE": "1", "XDG_ACTIVATION_TOKEN": request({"cmd": "test_token"})["token"]}))
+        b = Person(apps[1], place.hand(next(w for w in shown() if w["id"] not in own)))
+        b.focus("first")
+        b.hand.paste_key()
+        got = [b.until(lambda: b.text("first"), "one")]
+        b.edit("paste")
+        got.append(b.until(lambda: b.text("first"), "oneone"))
+        b.pick(b.open("area", by="secondary"), "paste")
+        got.append(b.until(lambda: b.text("first"), "oneoneone"))
+        b.focus("secret")
+        b.hand.paste_key()
+        got.append(b.until(lambda: out(b.app, "secret"), "3"))
+        return got, ["one", "oneone", "oneoneone", "3"]
+    finally:
+        for app in apps:
+            app.stop()
+
+
 def judged(place):
     """Every check in one place."""
     from checks import check
 
-    def started(size, env):
-        app = App(bundle=BUNDLE, size=size, cwd=KIT, env={**place.env, **env})
-        app.wait_first_frame(30)
-        app.wait_sockets()
-        return app
-
-    app = started(SIZE, {})
+    app = started(place, SIZE, {})
     try:
         app.inspect.idle(5)
         ask(Person(app, place.one(app)), lambda name, ok, seen: check(f"edit-menu.{place.path}.{name}", ok, seen))
     finally:
         app.stop()
-    app = started(None, {"EDIT_MENU_WINDOWS": "a,b"})
+    app = started(place, None, {"EDIT_MENU_WINDOWS": "a,b"})
     try:
         got, want = windows(app, place)
         check(f"edit-menu.{place.path}.windows", got == want, {"got": got, "want": want} if got != want else got)
@@ -509,8 +591,20 @@ def linux():
         os.makedirs(os.path.join(KIT, "build"), exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="em-", dir=os.path.join(KIT, "build")) as work:
             side = Ours(work)
+            asked = lambda req: request(side.ctl, req)
+            place = Place(side, "surface", "1", lambda corner: OursHand(asked, corner))
             try:
-                judged(Place(side, "surface", "1", lambda corner: OursHand(lambda req: request(side.ctl, req), corner)))
+                judged(place)
+                try:
+                    got, want = pointer_leaves(place, asked)
+                    check("edit-menu.surface.pointer-leaves", got == want, {"got": got, "want": want} if got != want else got)
+                except Stuck as e:
+                    check("edit-menu.surface.pointer-leaves", False, {"stopped": str(e)})
+                try:
+                    got, want = another_app(place, asked)
+                    check("edit-menu.surface.another-app", got == want, {"got": got, "want": want} if got != want else got)
+                except Stuck as e:
+                    check("edit-menu.surface.another-app", False, {"stopped": str(e)})
             finally:
                 side.end()
     elif os.path.exists(os.path.join(KIT, "target", "compositor", "required")):

@@ -12,6 +12,23 @@ disks (D189, task T214).
                                                its digest kept
   os/tools/dev-publish index REF SHA           the index REF:SHA of REF:SHA-x86_64
                                                and REF:SHA-aarch64; prints its digest
+  os/tools/dev-publish sign REF SHA KEY PASSPHRASE X86_64 AARCH64
+                                               sign the index REF:SHA and each of
+                                               its images with the sigstore private
+                                               key in the file KEY, only when those
+                                               images are these two digests (the
+                                               ones this run built; task T1546)
+  os/tools/dev-publish sign REF TAG KEY PASSPHRASE DIGEST
+                                               the same for one image of a
+                                               hardware variant, REF:TAG, only
+                                               when it is this digest
+  os/tools/dev-publish verify REF INDEX [--keys DIR]
+                                               read back what REF holds at INDEX,
+                                               the index and each image (or the
+                                               one image a digest is), with the
+                                               policy inside each image (needs
+                                               root and podman); DIR: public keys
+                                               that stand in for the image's own
   os/tools/dev-publish release SHA INDEX DIR VERSION
                                                replace the rolling Release rouge-dev
                                                with the files in DIR, move its git
@@ -19,8 +36,25 @@ disks (D189, task T214).
                                                VERSION (plan: print only)
   os/tools/dev-publish prune REF               delete what is older than 30 days
                                                (plan: print only)
+  os/tools/dev-publish steps REF SHA [PUBLISHED]
+                                               before `latest` moves: the versions
+                                               that REF:SHA says no computer may
+                                               skip are those of the checkout, all
+                                               of them published in PUBLISHED (REF
+                                               when not given), and none of what
+                                               `latest` there lists was dropped
+  os/tools/dev-publish variant-steps REF NAME  before the tag NAME moves: every
+                                               version that no computer may skip
+                                               is published as REF:NAME-VERSION
   os/tools/dev-publish check-size FILE         fail when FILE is too large for a Release
   os/tools/dev-publish self-test               the decisions, without a registry
+
+The signature (task T1546, spec 21 section 8). The image asks for one of what
+it pulls from ghcr.io/rougeos/rouge-dev (os/files/image-policy). base.yml signs
+on main (job dev-sign) after the index is written and before `latest` or the
+version tag moves; `verify` then asks of the registry what a computer will ask,
+with the policy and keys taken out of the images, and any failure stops the run.
+A rehearsal does the same against its own registry with keys made in the job.
 
 Where it writes. A registry on this machine (localhost or 127.0.0.1) always:
 that is the rehearsal of a work branch. ghcr.io and the repository's Release
@@ -39,6 +73,11 @@ files are replaced only after `latest` moved (base.yml's dev-tag job), so that
 what is downloaded is always an image every test of its run passed; its git
 tag is moved to the commit of the files, so that its source archive matches.
 
+A hardware variant's development image (task T1877) is one aarch64 image in
+the same package, under tags of its own: REF:SHA-apple, the moving tag
+REF:apple (os/tools/lab-tag --profile apple) and REF:apple-VERSION. It is
+signed and read back as the index is, and pruned by the same rules.
+
 What is pruned. A version of the package is deleted only when every one of
 its tags is a commit tag (SHA, SHA-x86_64 or SHA-aarch64) of a commit older
 than 30 days in main's history, or a version tag beside such a commit tag
@@ -46,6 +85,13 @@ than 30 days in main's history, or a version tag beside such a commit tag
 one of that index's images; untagged versions are never touched; at most 20 a
 run. A commit missing from the history, or a date that cannot be read, keeps
 the version.
+
+Versions no computer may skip (task T1489; os/files/update/steps, and
+os/docs/ci.md, "Versions that may not be skipped"). Every version that the
+checkout's list or an image of `latest` names is kept for ever: its version
+tag, its index and both its images. When one of them, or what `latest` lists,
+cannot be read, `prune` deletes nothing and `steps` fails: neither goes on
+without it. Only a `latest` that does not exist lists nothing.
 
 Needs skopeo, git, and for the Release and the package's versions gh; the
 token in GH_TOKEN (packages: write to push, contents: write for the Release).
@@ -55,27 +101,45 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "files", "update"))
+import rouge_version  # noqa: E402
+
+STEPS_FILE = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "files", "update", "steps")
+VERSION_LABEL, STEPS_LABEL = rouge_version.LABEL, rouge_version.STEPS_LABEL
+VARIANT_LABEL = "org.opencontainers.image.variant"
+
 REPO = os.environ.get("GITHUB_REPOSITORY", "rougeos/rouge")
 RELEASE = "rouge-dev"
+# The name the image's policy asks a signature of.
+PUBLISHED = "ghcr.io/rougeos/rouge-dev"
 MOVING = "latest"
+# The hardware variants whose development image is published beside the generic
+# one, each under tags of its own: SHA-NAME, NAME and NAME-VERSION.
+VARIANT_TAGS = ("apple",)
 KEEP_DAYS = 30
 PRUNE_MAX = 20
 ARCHES = {"x86_64": "amd64", "aarch64": "arm64"}
 OCI_INDEX = "application/vnd.oci.image.index.v1+json"
 OCI_MANIFEST = "application/vnd.oci.image.manifest.v1+json"
 DOCKER_MANIFEST = "application/vnd.docker.distribution.manifest.v2+json"
-COMMIT_TAG = re.compile(r"^([0-9a-f]{40})(?:-(x86_64|aarch64))?$")
+COMMIT_TAG = re.compile(r"^([0-9a-f]{40})(?:-(x86_64|aarch64|%s))?$" % "|".join(VARIANT_TAGS))
 # A version tag (D194, task T325; os/files/update/rouge_version.py).
-VERSION_TAG = re.compile(r"^1\.\d{8}\.[1-9]\d{0,9}$")
+VERSION_TAG = re.compile(r"^(?:(?:%s)-)?1\.\d{8}\.[1-9]\d{0,9}$" % "|".join(VARIANT_TAGS))
 # Each file of a Release must be under 2 GiB (GitHub's documentation); the
 # disk job fails above this, before it is anywhere near.
 RELEASE_FILE_MAX = int(1.9 * 2**30)
+# A disk goes up in a minute or two. A try that has not ended by then stands
+# still (seen on 2026-12-26, 20 minutes, with main's next run waiting for it).
+UPLOAD_SECONDS = 360
+UPLOAD_TRIES = 3
 
 
 class Fault(Exception):
@@ -157,32 +221,42 @@ def sha(b):
 
 
 def make_index(children):
-    """The index of CHILDREN, [(arch, media type, digest, size)], in a fixed
-    order and form: the same children give the same bytes."""
+    """The index of CHILDREN, [(arch, media type, digest, size, whether its
+    layers are zstd)], in a fixed order and form: the same children give the
+    same bytes.
+
+    An entry with zstd layers says so. skopeo adds that to an index it copies,
+    and refuses where it is told to keep the digests, as `sign` does (main's
+    run 52099913886)."""
     order = list(ARCHES)
-    entries = [{"mediaType": mt, "digest": d, "size": n, "platform": {"architecture": ARCHES[a], "os": "linux"}}
-               for a, mt, d, n in sorted(children, key=lambda c: order.index(c[0]))]
+    entries = [{"mediaType": mt, "digest": d, "size": n, "platform": {"architecture": ARCHES[a], "os": "linux"},
+                **({"annotations": {"io.github.containers.compression.zstd": "true"}} if zstd else {})}
+               for a, mt, d, n, zstd in sorted(children, key=lambda c: order.index(c[0]))]
     return json.dumps({"schemaVersion": 2, "mediaType": OCI_INDEX, "manifests": entries},
                       separators=(",", ":"), sort_keys=True).encode()
 
 
-def read_back(get, want, name, tries=6, sleep=time.sleep):
-    """What was just written, read again: GET() gives the bytes or raises.
-    A registry may answer 404 for a few seconds after it accepted the write
-    (seen on main, run 50959883138), so a 404 is asked again, 3 s longer
-    each time (45 s in all); other bytes, or any other refusal, is a fault
-    at once."""
+def after_write(get, tries=6, sleep=time.sleep):
+    """GET()'s answer for what was just written. A registry may answer 404
+    for a few seconds after it accepted the write (seen on main, run
+    50959883138), so a 404 is asked again, 3 s longer each time (45 s in
+    all); any other refusal is a fault at once."""
     for attempt in range(tries):
         try:
-            back = get()
+            return get()
         except Fault as e:
             if "HTTP 404" not in str(e) or attempt == tries - 1:
                 raise
             sleep(3 * (attempt + 1))
-            continue
-        if sha(back) != sha(want):
-            raise Fault(f"{name} reads back as {sha(back)}, not {sha(want)}")
-        return sha(back)
+
+
+def read_back(get, want, name, tries=6, sleep=time.sleep):
+    """What was just written, read again: GET() gives the bytes or raises;
+    other bytes than WANT are a fault at once."""
+    back = after_write(get, tries, sleep)
+    if sha(back) != sha(want):
+        raise Fault(f"{name} reads back as {sha(back)}, not {sha(want)}")
+    return sha(back)
 
 
 def index(ref, commit):
@@ -198,7 +272,7 @@ def index(ref, commit):
             raise Fault(f"{ref}:{commit}-{arch} is {cfg.get('os')}/{cfg.get('architecture')}, not linux/{goarch}")
         if (cfg.get("config", {}).get("Labels") or {}).get("containers.bootc") != "1":
             raise Fault(f"{ref}:{commit}-{arch} has no containers.bootc label")
-        children.append((arch, mt, sha(body), len(body)))
+        children.append((arch, mt, sha(body), len(body), not not_zstd(m)))
         print(f"{ref}:{commit}-{arch} @ {sha(body)} ({len(body)} bytes, linux/{goarch})")
     body = make_index(children)
     if not may_publish(ref, os.environ.get("GITHUB_REF", "")):
@@ -209,7 +283,380 @@ def index(ref, commit):
     return sha(body)
 
 
+# -- the signature (task T1546) --------------------------------------------------
+
+def attachments(ref):
+    """registries.d for REF: its signatures are kept beside it."""
+    return f"docker:\n  {ref}:\n    use-sigstore-attachments: true\n"
+
+
+def turns_on(text, ref):
+    """Whether a registries.d file's TEXT does that for REF. Without it a
+    computer never fetches a signature."""
+    return re.search(rf"^  {re.escape(ref)}:\n    use-sigstore-attachments: true$", text, re.M) is not None
+
+
+def localized_policies(policy, ref, keys):
+    """An image's policy made into those of a read-back: what it asks of
+    PUBLISHED, asked of REF (the same name on main), with the key files at
+    hand (KEYS: {file name in the policy: path}), and nothing else accepted.
+    One policy for each key, and a signature has to satisfy one of them: the
+    image lists its keys under `keyPaths`, which the runner's skopeo (1.13)
+    does not know. A Fault when it asks no signature of PUBLISHED, or anything
+    that this does not carry over."""
+    entries = ((policy.get("transports") or {}).get("docker") or {}).get(PUBLISHED) or []
+    if len(entries) != 1 or entries[0].get("type") != "sigstoreSigned" or not entries[0].get("keyPaths") \
+            or set(entries[0]) - {"type", "keyPaths", "signedIdentity"}:
+        raise Fault(f"the image's policy does not ask for one of a list of keys for {PUBLISHED}")
+    made = []
+    for p in entries[0]["keyPaths"]:
+        name = os.path.basename(p)
+        if name not in keys:
+            raise Fault(f"the image's policy names a key it does not hold: {p}")
+        asked = {k: v for k, v in entries[0].items() if k != "keyPaths"}
+        asked["keyPath"] = keys[name]
+        made.append({"default": [{"type": "reject"}], "transports": {"docker": {ref: [asked]}}})
+    return made
+
+
+def taken(policies, conf, path, args, what):
+    """skopeo copy ARGS under the first of POLICIES (files at PATH) that takes
+    it; the first one's words when none does."""
+    said = []
+    for policy in policies:
+        with open(path, "w") as f:
+            json.dump(policy, f)
+        try:
+            done("skopeo", "--policy", path, "--registries.d", conf, "copy", "-q", "--retry-times", "3",
+                 *args, what=what)
+            return
+        except Fault as e:
+            said.append(e)
+    raise said[0]
+
+
+def done(*cmd, what):
+    r = subprocess.run(list(cmd), text=True, capture_output=True, stdin=subprocess.DEVNULL)
+    if r.returncode:
+        raise Fault(f"{what}: {r.stderr.strip()[-600:]}")
+    return r.stdout
+
+
+def only_these(index_doc, digests, ref):
+    """A signature says that main published an image, and a tag can be written
+    by others than the job that signs: the index must hold exactly the images
+    this run built, DIGESTS in the order of ARCHES."""
+    got = [m.get("digest") for m in index_doc.get("manifests", [])]
+    if got != list(digests):
+        raise Fault(f"{ref} holds {got}, and this run built {list(digests)}: nothing is signed")
+
+
+def only_this(got, doc, digest, ref):
+    """only_these, for one image."""
+    if "manifests" in doc or got != digest:
+        raise Fault(f"{ref} is {'an index' if 'manifests' in doc else got}, and this run built {digest}: nothing is signed")
+
+
+def sign(ref, commit, key, passphrase, digests):
+    if not may_publish(ref, os.environ.get("GITHUB_REF", "")):
+        raise Fault(f"not a run of main: {ref} is not signed")
+    body, doc = Registry(ref).manifest(commit)
+    before = sha(body)
+    if len(digests) == 1:
+        only_this(before, doc, digests[0], f"{ref}:{commit}")
+    else:
+        only_these(doc, digests, f"{ref}:{commit}")
+    host = ref.split("/", 1)[0]
+    with tempfile.TemporaryDirectory() as d:
+        with open(os.path.join(d, "sign.yaml"), "w") as f:
+            f.write(attachments(ref))
+        tls = ["--src-tls-verify=false", "--dest-tls-verify=false"] if local(ref) else []
+        if not local(ref):
+            login(host)
+        try:
+            # From the digest just checked onto its own name: whatever the tag
+            # holds meanwhile, only this is signed. Nothing is uploaded but the
+            # signatures.
+            done("skopeo", "--registries.d", d, "copy", "-q", "--retry-times", "3", "--all", "--preserve-digests",
+                 *tls, "--sign-by-sigstore-private-key", key, "--sign-passphrase-file", passphrase,
+                 f"docker://{ref}@{before}", f"docker://{ref}:{commit}", what=f"signing {ref}:{commit}")
+        finally:
+            if not local(ref):
+                subprocess.run(["skopeo", "logout", host], capture_output=True)
+    after = read_back(lambda: Registry(ref).manifest(commit)[0], Registry(ref).manifest(before)[0], f"{ref}:{commit}")
+    print(f"signed {ref}:{commit} @ {after}" + ("" if len(digests) == 1 else ", the index and its images"))
+
+
+def from_image(image, folder):
+    """The policy, the registries.d files and the keys out of IMAGE, into
+    FOLDER."""
+    cid = done("podman", "create", "--pull=never", image, "/nothing", what="podman create").strip()
+    try:
+        for path in ("/etc/containers/policy.json", "/etc/containers/registries.d", "/usr/lib/rouge/keys"):
+            done("podman", "cp", f"{cid}:{path}", folder, what=f"the image has no {path}")
+    finally:
+        subprocess.run(["podman", "rm", "-f", cid], capture_output=True)
+
+
+def signed_for(payload, ref, digest):
+    """Whether a signature's PAYLOAD (the signed bytes) is about DIGEST under
+    REF's name."""
+    said = json.loads(payload)["critical"]
+    identity = said["identity"]["docker-reference"]
+    name = identity.rsplit(":", 1)[0] if ":" in identity.rsplit("/", 1)[-1] else identity
+    return said["image"]["docker-manifest-digest"] == digest and name == ref
+
+
+def index_signed(ref, digest, keys, folder):
+    """Raises unless the registry holds a signature of the index DIGEST by one
+    of the public KEYS. skopeo cannot be asked: once the images are signed it
+    takes a tag of the index for their signatures, and `copy --multi-arch
+    index-only` asks the policy nothing."""
+    tls = ["--src-tls-verify=false"] if local(ref) else []
+    out = os.path.join(folder, "index-signature")
+    done("skopeo", "--insecure-policy", "copy", "-q", "--retry-times", "3", *tls,
+         f"docker://{ref}:{digest.replace(':', '-')}.sig", f"dir:{out}",
+         what=f"{ref}@{digest} (the index) has no signature")
+    with open(os.path.join(out, "manifest.json")) as f:
+        layers = json.load(f)["layers"]
+    for layer in layers:
+        payload = os.path.join(out, layer["digest"].split(":", 1)[1])
+        signature = os.path.join(out, "signature")
+        with open(signature, "wb") as f:
+            f.write(base64.b64decode(layer["annotations"]["dev.cosignproject.cosign/signature"]))
+        for key in keys:
+            r = subprocess.run(["openssl", "dgst", "-sha256", "-verify", key, "-signature", signature, payload],
+                               capture_output=True)
+            with open(payload, "rb") as f:
+                if r.returncode == 0 and signed_for(f.read(), ref, digest):
+                    return
+    raise Fault(f"{ref}@{digest} (the index) has no signature by these keys")
+
+
+def verify(ref, digest, stand_in=None):
+    """The index at DIGEST and each of its images (or the one image DIGEST is,
+    a hardware variant's), taken only as a computer with that image would take
+    them."""
+    reg = Registry(ref)
+    top = reg.manifest(digest)[1]
+    one_image = "manifests" not in top
+    children = [digest] if one_image else [m["digest"] for m in top["manifests"]]
+    if not one_image and len(children) != len(ARCHES):
+        raise Fault(f"{ref}@{digest} is not an index of {len(ARCHES)} images")
+    tls = ["--src-tls-verify=false"] if local(ref) else []
+    read, checked = "localhost/dev-verify:read", "localhost/dev-verify:checked"
+    with tempfile.TemporaryDirectory() as d:
+        conf = os.path.join(d, "registries.d")
+        os.mkdir(conf)
+        with open(os.path.join(conf, "verify.yaml"), "w") as f:
+            f.write(attachments(ref))
+        policy = os.path.join(d, "policy.json")
+        for n, child in enumerate(children):
+            out = os.path.join(d, str(n))
+            os.mkdir(out)
+            pull(f"{ref}@{child}", f"containers-storage:{read}")
+            try:
+                from_image(read, out)
+                texts = []
+                for name in os.listdir(os.path.join(out, "registries.d")):
+                    with open(os.path.join(out, "registries.d", name)) as f:
+                        texts.append(f.read())
+                if not any(turns_on(t, PUBLISHED) for t in texts):
+                    raise Fault(f"the image does not fetch signatures for {PUBLISHED}")
+                keys = stand_in or os.path.join(out, "keys")
+                with open(os.path.join(out, "policy.json")) as f:
+                    asked = json.load(f)
+                if stand_in:
+                    for e in asked["transports"]["docker"].get(PUBLISHED, []):
+                        e["keyPaths"] = sorted(n for n in os.listdir(stand_in) if n.endswith(".pub"))
+                made = localized_policies(asked, ref, {n: os.path.join(keys, n) for n in os.listdir(keys)})
+                taken(made, conf, policy, ["--preserve-digests", *tls, f"docker://{ref}@{child}",
+                                           f"containers-storage:{checked}"], f"{ref}@{child} is refused")
+                print(f"{ref}@{child}: taken with the image's policy")
+                if n == 0 and not one_image:
+                    index_signed(ref, digest, [m["transports"]["docker"][ref][0]["keyPath"] for m in made], out)
+                    print(f"{ref}@{digest}: the index is signed with one of the image's keys")
+            finally:
+                subprocess.run(["podman", "rmi", "-f", read, checked], capture_output=True)
+
+
+# -- the versions no computer may skip (task T1489) ------------------------------
+
+def listed_here():
+    return rouge_version.read_steps_file(STEPS_FILE)
+
+
+def image_at(reg, ref):
+    """(digests, {arch: labels}) of REF, an index or one image; None when the
+    registry says there is no such thing. Any other failure is a Fault. In an
+    index the architecture is the one its entry's platform names, which is
+    what a computer picks by; entries for no linux (attestations) are not
+    images of ours."""
+    try:
+        body, m = reg.manifest(ref)
+    except Fault as e:
+        if "HTTP 404" in str(e):
+            return None
+        raise
+    digests, labels = {sha(body)}, {}
+    for child in m.get("manifests", [None]):
+        one, arch = m, None
+        if child is not None:
+            digests.add(child["digest"])
+            platform = child.get("platform") or {}
+            if platform.get("os") != "linux":
+                continue
+            arch = platform.get("architecture")
+            if not arch or arch in labels:
+                raise Fault(f"{ref}: its index names {arch or 'no architecture'} twice or not at all")
+            one = reg.manifest(child["digest"])[1]
+        cfg = json.loads(reg.blob(one["config"]["digest"]))
+        if arch is not None and cfg.get("architecture") != arch:
+            raise Fault(f"{ref}: the image its index names for {arch} says it is for {cfg.get('architecture')}")
+        labels[cfg.get("architecture")] = cfg.get("config", {}).get("Labels") or {}
+    return digests, labels
+
+
+def lists_of(labels):
+    """The lists that an image's architectures carry."""
+    try:
+        return [rouge_version.label_steps(x.get(STEPS_LABEL)) for x in labels.values()]
+    except ValueError as e:
+        raise Fault(f"a published list cannot be read: {e}")
+
+
+def dropped(old, new):
+    """The versions of the list `old` that `new` neither has nor replaces: a
+    replacement is a version `old` did not have, later than the one that goes
+    and earlier than the next of `old` that stays; one for each."""
+    added = [v for v in new if v not in old]
+    out = []
+    for i, v in enumerate(old):
+        if v in new:
+            continue
+        stays = next((x for x in old[i + 1:] if x in new), None)
+        take = next((a for a in added if rouge_version.compare(a, v) > 0
+                     and (stays is None or rouge_version.compare(a, stays) < 0)), None)
+        if take is None:
+            out.append(v)
+        else:
+            added.remove(take)
+    return out
+
+
+def steps_faults(steps, new, latest, held):
+    """Why the image `new` may not become `latest`; [] when it may.
+
+    steps    the checkout's list
+    new      {arch: labels} of the image to be published
+    latest   {arch: labels} of what `latest` holds, None if there is none
+    held     {version of the list: {arch: labels} under its tag, or None}"""
+    faults = [f"the image has no {arch} image" for arch in sorted(set(ARCHES.values()) - set(new))]
+    for what, label in (("version", VERSION_LABEL), ("variant", VARIANT_LABEL)):
+        if len({x.get(label) for x in new.values()}) > 1:
+            faults.append(f"the image's architectures are not of one {what}")
+    faults += [f"{arch}: the image has no variant" for arch, x in sorted(new.items()) if not x.get(VARIANT_LABEL)]
+    for arch, labels in sorted(new.items()):
+        version = labels.get(VERSION_LABEL)
+        try:
+            if rouge_version.label_steps(labels.get(STEPS_LABEL), version) != steps:
+                faults.append(f"{arch}: the image lists {labels.get(STEPS_LABEL) or 'nothing'}, the checkout "
+                              f"{','.join(steps) or 'nothing'}")
+            rouge_version.check_steps(steps, version)
+        except ValueError as e:
+            faults.append(f"{arch}: {e}")
+        if steps and rouge_version.parse(version) is None:
+            faults.append(f"{arch}: the image has no version")
+    for v in steps:
+        there = held.get(v)
+        if there is None:
+            faults.append(f"{v}: not published (no version tag)")
+            continue
+        for arch in sorted(ARCHES.values()):
+            if arch not in there:
+                faults.append(f"{v}: no {arch} image")
+            elif there[arch].get(VERSION_LABEL) != v:
+                faults.append(f"{v}: its {arch} image says it is {there[arch].get(VERSION_LABEL)}")
+            elif arch in new and there[arch].get(VARIANT_LABEL) != new[arch].get(VARIANT_LABEL):
+                faults.append(f"{v}: its {arch} image is of another variant")
+    # A listed one is installed by its own number alone: what it lists itself
+    # must be listed here too.
+    for v in steps:
+        for arch, labels in sorted((held.get(v) or {}).items()):
+            try:
+                own = rouge_version.label_steps(labels.get(STEPS_LABEL), v)
+            except ValueError as e:
+                faults.append(f"{v}: its {arch} image's list is wrong ({e})")
+                continue
+            faults += [f"{v}: its {arch} image lists {w}, which this list does not" for w in own if w not in steps]
+    for old in lists_of(latest or {}):
+        for v in dropped(old, steps):
+            faults.append(f"latest lists {v}, which was dropped (a listed version only goes when a later one, before "
+                          f"the next that stays, takes its place)")
+    return faults
+
+
+def check_steps(ref, commit, published):
+    steps = listed_here()
+    new = image_at(Registry(ref), commit)
+    if new is None:
+        raise Fault(f"{ref}:{commit} is not there")
+    reg = Registry(published)
+    latest = image_at(reg, MOVING)
+    held = {}
+    for v in steps:
+        there = image_at(reg, v)
+        held[v] = there and there[1]
+    faults = steps_faults(steps, new[1], latest and latest[1], held)
+    if faults:
+        raise Fault("; ".join(faults))
+    print(f"steps: {','.join(steps) or 'none'}" + ("" if latest else f" ({published}:{MOVING} does not exist yet)"))
+
+
+def check_variant_steps(ref, name):
+    """Before the variant's tag NAME moves: its computers look for a version
+    they may not skip as REF:NAME-VERSION, and one that is not there stops
+    them for good."""
+    reg = Registry(ref)
+    for version in listed_here():
+        there = image_at(reg, f"{name}-{version}")
+        labels = (there[1] if there else {}).get(ARCHES["aarch64"]) or {}
+        if (labels.get(VERSION_LABEL), labels.get(VARIANT_LABEL)) != (version, f"test-{name}"):
+            raise Fault(f"{version} is listed as not to be skipped and {ref}:{name}-{version} is not that version of "
+                        "the variant")
+        print(f"{ref}:{name}-{version} is published")
+    print(f"variant-steps: {name} has every listed version")
+
+
+def kept_for_ever(reg, steps, latest):
+    """The digests `prune` never deletes: every listed version's index and
+    images. `latest`: image_at's answer for it."""
+    versions = set(steps)
+    for listed in lists_of(latest[1] if latest else {}):
+        versions.update(listed)
+    out = set()
+    for v in sorted(versions):
+        there = image_at(reg, v)
+        if there is None:
+            raise Fault(f"{v} is listed as not to be skipped and has no version tag: nothing is pruned")
+        out |= there[0]
+        for name in VARIANT_TAGS:
+            there = image_at(reg, f"{name}-{v}")
+            out |= there[0] if there else set()
+    return out
+
+
 # -- push ------------------------------------------------------------------------
+
+# Published layers are zstd (task T1571). The level is skopeo's own scale.
+ZSTD = ["--dest-compress-format", "zstd", "--dest-compress-level", "9"]
+
+
+def not_zstd(manifest):
+    """The media types of MANIFEST's layers that are not zstd ([None] when it
+    lists none)."""
+    types = [x.get("mediaType") for x in manifest.get("layers") or [{}]]
+    return [t for t in types if not str(t).endswith("+zstd")]
 
 def push(src, dest):
     if not may_publish(dest, os.environ.get("GITHUB_REF", "")):
@@ -219,7 +666,7 @@ def push(src, dest):
         tls.append("--src-tls-verify=false")
     # From a registry or an OCI archive the manifest is kept as it is (its
     # digest with it); from local storage skopeo compresses and writes a new one.
-    keep = ["--preserve-digests"] if src.startswith(("docker://", "oci-archive:", "oci:")) else []
+    keep = ["--preserve-digests"] if src.startswith(("docker://", "oci-archive:", "oci:")) else ZSTD
     host = dest.split("/", 1)[0]
     logged = False
     if not local(dest):
@@ -241,6 +688,11 @@ def push(src, dest):
         raise Fault(f"no digest from the push: {d!r}")
     if src.startswith("docker://") and "@sha256:" in src and src.rsplit("@", 1)[1] != d:
         raise Fault(f"the copy changed the digest: {src.rsplit('@', 1)[1]} became {d}")
+    # What the registry holds: skopeo may take a layer it finds there already,
+    # compressed as it was.
+    other = not_zstd(after_write(lambda: Registry(dest.rsplit(":", 1)[0]).manifest(d))[1])
+    if other:
+        raise Fault(f"{dest} @ {d}: {len(other)} layers are not zstd ({other[0]})")
     print(f"{dest} @ {d}")
     return d
 
@@ -287,6 +739,22 @@ def gh(*args, inp=None, ok404=False):
             return None
         raise Fault(f"gh {' '.join(args[:3])}: {r.stderr.strip()[-300:]}")
     return r.stdout
+
+
+def upload(path, run=subprocess.run):
+    """PATH becomes a file of the Release; the number of tries it took. Each
+    try has an end, and replaces what the one before it left there."""
+    for n in range(1, UPLOAD_TRIES + 1):
+        try:
+            r = run(["gh", "release", "upload", RELEASE, path, "--repo", REPO, "--clobber"],
+                    text=True, capture_output=True, timeout=UPLOAD_SECONDS)
+            why = r.stderr.strip()[-300:]
+            if r.returncode == 0:
+                return n
+        except subprocess.TimeoutExpired:
+            why = f"no end after {UPLOAD_SECONDS} s"
+        print(f"upload of {os.path.basename(path)}, try {n} of {UPLOAD_TRIES}: {why}", flush=True)
+    raise Fault(f"{os.path.basename(path)} did not go up in {UPLOAD_TRIES} tries")
 
 
 def release_files(d):
@@ -370,7 +838,7 @@ def release(commit, idx, d, version, apply):
         tmp = os.path.join(d, n + ".new")
         if not os.path.exists(tmp):
             os.link(os.path.join(d, n), tmp)
-        gh("release", "upload", RELEASE, tmp, "--repo", REPO)
+        upload(tmp)
     rel = json.loads(gh("api", f"repos/{REPO}/releases/tags/{RELEASE}"))
     by = {a["name"]: a for a in rel["assets"]}
     for n, size in files:
@@ -413,13 +881,14 @@ def check_size(path):
 
 # -- pruning ---------------------------------------------------------------------
 
-def prune_plan(versions, latest, latest_children, commit_time, now, days=KEEP_DAYS, limit=PRUNE_MAX):
+def prune_plan(versions, latest, latest_children, commit_time, now, days=KEEP_DAYS, limit=PRUNE_MAX, steps=()):
     """[(version, reason)] to delete and [(version, reason)] kept.
 
     versions         [{id, name (digest), tags}] of the package
     latest           the digest `latest` holds (None if no tag)
     latest_children  the digests of the images in that index
-    commit_time      commit -> seconds since the epoch, or None if unknown"""
+    commit_time      commit -> seconds since the epoch, or None if unknown
+    steps            the digests kept for ever (kept_for_ever)"""
     cut = now - days * 86400
     delete, keep = [], []
     for v in versions:
@@ -429,6 +898,13 @@ def prune_plan(versions, latest, latest_children, commit_time, now, days=KEEP_DA
             continue
         if MOVING in tags or v["name"] == latest or v["name"] in latest_children:
             keep.append((v, f"held by {MOVING}"))
+            continue
+        held = [t for t in VARIANT_TAGS if t in tags]
+        if held:
+            keep.append((v, f"held by {held[0]}"))
+            continue
+        if v["name"] in steps:
+            keep.append((v, "a version no computer may skip"))
             continue
         why = None
         if not any(COMMIT_TAG.match(t) for t in tags):
@@ -483,7 +959,8 @@ def prune(ref, apply):
         if "HTTP 404" not in str(e):
             raise
         latest, children = None, set()
-    delete, keep = prune_plan(versions, latest, children, git_commit_time, time.time())
+    steps = kept_for_ever(reg, listed_here(), image_at(reg, MOVING))
+    delete, keep = prune_plan(versions, latest, children, git_commit_time, time.time(), steps=steps)
     print(f"prune: {len(versions)} versions, {len(delete)} to delete, {len(keep)} kept")
     for v, why in delete:
         print(f"  delete {v['name'][:19]} {','.join(v['tags'])[:90]} ({why})")
@@ -496,6 +973,41 @@ def prune(ref, apply):
 
 
 # -- self-test -------------------------------------------------------------------
+
+def copied_index(pack, ending):
+    """(digest after, digest before) of an index of ours over two small images,
+    their layers made by the command PACK, copied as `sign` copies one."""
+    with tempfile.TemporaryDirectory() as d:
+        blobs = os.path.join(d, "in", "blobs", "sha256")
+        os.makedirs(blobs)
+
+        def put(b):
+            with open(os.path.join(blobs, sha(b)[7:]), "wb") as f:
+                f.write(b)
+            return {"digest": sha(b), "size": len(b)}
+        children = []
+        for arch, goarch in ARCHES.items():
+            layer = arch.encode() + bytes(10240)
+            config = json.dumps({"architecture": goarch, "os": "linux", "rootfs": {"type": "layers", "diff_ids": [sha(layer)]}})
+            packed = subprocess.run([*pack, "-c"], input=layer, stdout=subprocess.PIPE, check=True).stdout
+            m = {"schemaVersion": 2,
+                 "config": {"mediaType": "application/vnd.oci.image.config.v1+json", **put(config.encode())},
+                 "layers": [{"mediaType": f"application/vnd.oci.image.layer.v1.tar+{ending}", **put(packed)}]}
+            body = json.dumps(m).encode()
+            children.append((arch, OCI_MANIFEST, put(body)["digest"], len(body), not not_zstd(m)))
+        index = put(make_index(children))
+        for name, doc in (("index.json", {"schemaVersion": 2, "manifests": [{"mediaType": OCI_INDEX, **index}]}),
+                          ("oci-layout", {"imageLayoutVersion": "1.0.0"})):
+            with open(os.path.join(d, "in", name), "w") as f:
+                json.dump(doc, f)
+        try:
+            done("skopeo", "--insecure-policy", "copy", "-q", "--all", "--preserve-digests", f"oci:{d}/in", f"dir:{d}/out",
+                 what="the copy")
+            with open(os.path.join(d, "out", "manifest.json"), "rb") as f:
+                return sha(f.read()), index["digest"]
+        except Fault as e:
+            return str(e), index["digest"]
+
 
 def self_test():
     fails = 0
@@ -516,14 +1028,74 @@ def self_test():
     for n, want in ((1_999_351_527, True), (2_100_000_000, False), (1_874_783_853, True), (int(1.9 * 2**30) - 1, True),
                     (int(1.9 * 2**30), False), (2**31, False)):
         check(f"a Release file of {n} bytes passes", size_fault(n) is None, want)
+
+    def tries(*ends):
+        left = list(ends)
+
+        def run(cmd, **kw):
+            end = left.pop(0)
+            if end is None:
+                raise subprocess.TimeoutExpired(cmd, kw["timeout"])
+            return subprocess.CompletedProcess(cmd, end, "", "refused" if end else "")
+        try:
+            return upload("out/x.new", run)
+        except Fault:
+            return "fault"
+    check("an upload that ends at once", tries(0), 1)
+    check("an upload that stands still, is refused, then ends", tries(None, 1, 0), 3)
+    check("an upload that never ends", tries(None, None, None), "fault")
     D = lambda n: "sha256:" + f"{n:064x}"
-    a = make_index([("aarch64", OCI_MANIFEST, D(2), 20), ("x86_64", OCI_MANIFEST, D(1), 10)])
-    b = make_index([("x86_64", OCI_MANIFEST, D(1), 10), ("aarch64", OCI_MANIFEST, D(2), 20)])
+    a = make_index([("aarch64", OCI_MANIFEST, D(2), 20, True), ("x86_64", OCI_MANIFEST, D(1), 10, True)])
+    b = make_index([("x86_64", OCI_MANIFEST, D(1), 10, True), ("aarch64", OCI_MANIFEST, D(2), 20, True)])
     check("the index does not depend on the children's order", a, b)
     i = json.loads(a)
     check("the index's platforms", [(m["platform"]["os"], m["platform"]["architecture"]) for m in i["manifests"]],
           [("linux", "amd64"), ("linux", "arm64")])
     check("the index's type", i["mediaType"], OCI_INDEX)
+    # The signature (T1546): what the read-back asks, from an image's policy.
+    mine = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "files", "image-policy")
+    with open(os.path.join(mine, "policy.json")) as f:
+        asked = json.load(f)
+    with open(os.path.join(mine, "40-rouge-TEST-dev.yaml")) as f:
+        conf = f.read()
+    keys = {n: f"/k/{n}" for n in os.listdir(mine) if n.endswith(".pub")}
+    made = localized_policies(asked, "localhost:5000/rouge-dev", keys)
+    check("read-back: nothing but the name read is accepted",
+          [(m["default"], list(m["transports"]["docker"])) for m in made],
+          [([{"type": "reject"}], ["localhost:5000/rouge-dev"])] * 2)
+    check("read-back: each of the image's two keys, from the files at hand",
+          [m["transports"]["docker"]["localhost:5000/rouge-dev"][0]["keyPath"] for m in made],
+          ["/k/TEST-dev-1.pub", "/k/TEST-dev-2.pub"])
+    check("the image's registries.d fetches signatures for the published name", turns_on(conf, PUBLISHED), True)
+    check("but not for another", turns_on(conf, "ghcr.io/rougeos/rouge-lab"), False)
+
+    def faults(policy, have=keys):
+        try:
+            localized_policies(policy, "localhost:5000/rouge-dev", have)
+            return False
+        except Fault:
+            return True
+    check("read-back: a policy that accepts anything is a fault",
+          faults({"default": [{"type": "insecureAcceptAnything"}]}), True)
+    check("read-back: a key the image does not hold is a fault", faults(asked, {}), True)
+    said = json.dumps({"critical": {"identity": {"docker-reference": "localhost:5000/rouge-dev:abc"},
+                                    "image": {"docker-manifest-digest": "sha256:aa"}}})
+    check("index signature: about this digest under this name",
+          signed_for(said, "localhost:5000/rouge-dev", "sha256:aa"), True)
+    check("index signature: of another digest, or of another name",
+          (signed_for(said, "localhost:5000/rouge-dev", "sha256:bb"),
+           signed_for(said, "localhost:5000/rouge-lab", "sha256:aa")), (False, False))
+    two = {"manifests": [{"digest": "sha256:aa"}, {"digest": "sha256:bb"}]}
+
+    def signs(digests):
+        try:
+            only_these(two, digests, "r:s")
+            return True
+        except Fault:
+            return False
+    check("signed: only the two images this run built",
+          [signs(d) for d in (["sha256:aa", "sha256:bb"], ["sha256:aa", "sha256:cc"], ["sha256:bb", "sha256:aa"],
+                              ["", ""])], [True, False, False, False])
     # The read-back after the index is written: the registry may answer 404
     # for a few seconds after its own 201 (main's run 50959883138).
     def getter(answers):
@@ -537,6 +1109,15 @@ def self_test():
         return get
     nf = Fault("GET manifests/x: HTTP 404 b'manifest unknown'")
     slept = []
+    z, g = ({"mediaType": f"application/vnd.oci.image.layer.v1.tar+{c}"} for c in ("zstd", "gzip"))
+    check("a published image's layers are all zstd", not_zstd({"layers": [z, z]}), [])
+    check("... one gzip layer is told", not_zstd({"layers": [z, g]}), [g["mediaType"]])
+    check("... and no layers", not_zstd({}), [None])
+    if shutil.which("skopeo"):
+        for name, pack, ending in (("gzip", ["gzip", "-n"], "gzip"), ("zstd", ["zstd", "-q"], "zstd")):
+            check(f"skopeo copies our index of {name} images as it is", *copied_index(pack, ending))
+    else:
+        print("skip skopeo copies our index as it is: no skopeo here")
     check("a read-back that is 404 twice, then right, passes", read_back(getter([nf, nf, b"I"]), b"I", "r:x", sleep=slept.append), sha(b"I"))
     check("it waited between the tries", slept, [3, 6])
     for name, answers, part, waits in (
@@ -587,6 +1168,125 @@ def self_test():
     why = {v["id"]: r for v, r in keep}
     check("prune: a version tag alone keeps it", "no commit tag" in why.get(12, ""), True)
     check("prune: a young commit's index with its version tag is kept", "younger" in why.get(13, ""), True)
+    # A hardware variant's tags (T1877).
+    mt = [{"id": 21, "name": D(21), "tags": [f"{A}-apple", "apple-1.20261101.2000"]},
+          {"id": 22, "name": D(22), "tags": [f"{A}-apple", "apple"]},
+          {"id": 23, "name": D(23), "tags": [f"{B}-apple", "apple-1.20261219.2500"]},
+          {"id": 24, "name": D(24), "tags": ["apple-1.20261101.2001"]},
+          {"id": 25, "name": D(25), "tags": [f"{A}-other"]}]
+    delete, keep = prune_plan(mt, None, set(), ct, now)
+    check("prune: only a variant's old image that no moving tag holds is deleted",
+          sorted(v["id"] for v, _ in delete), [21])
+    check("prune: what `apple` holds is said", dict((v["id"], r) for v, r in keep).get(22), "held by apple")
+    one = {"config": {}, "layers": []}
+
+    def signs_one(got, doc, digest):
+        try:
+            only_this(got, doc, digest, "r:s")
+            return True
+        except Fault:
+            return False
+    check("signed: only the one image this run built",
+          [signs_one("sha256:aa", one, "sha256:aa"), signs_one("sha256:bb", one, "sha256:aa"),
+           signs_one("sha256:aa", {"manifests": []}, "sha256:aa")], [True, False, False])
+    # Versions no computer may skip (T1489).
+    s1, s2, s3, now_v = "1.20261101.2000", "1.20261201.2500", "1.20261210.2600", "1.20261224.3000"
+    img = lambda ver, steps=None, variant="test": {a: dict({VERSION_LABEL: ver, VARIANT_LABEL: variant},  # noqa: E731
+                                                           **({STEPS_LABEL: steps} if steps else {}))
+                                                   for a in ARCHES.values()}
+    for name, args, part in (
+            ("none listed", ([], img(now_v), img(s3), {}), None),
+            ("none listed, before the first publish", ([], img(now_v), None, {}), None),
+            ("one listed and published", ([s1], img(now_v, s1), img(s3), {s1: img(s1)}), None),
+            ("one more than latest", ([s1, s2], img(now_v, f"{s1},{s2}"), img(s3, s1), {s1: img(s1), s2: img(s2)}), None),
+            ("one replaced by a later one", ([s2], img(now_v, s2), img(s3, s1), {s2: img(s2)}), None),
+            ("the image lists another", ([s1], img(now_v), img(s3), {s1: img(s1)}), "the image lists nothing"),
+            ("not older than the image", ([now_v], img(now_v, now_v), img(s3), {now_v: img(now_v)}), "not older"),
+            ("not published", ([s1], img(now_v, s1), img(s3), {s1: None}), "not published"),
+            ("one architecture only", ([s1], img(now_v, s1), img(s3), {s1: {"amd64": img(s1)["amd64"]}}), "no arm64 image"),
+            ("another version under the tag", ([s1], img(now_v, s1), img(s3), {s1: img(s2)}), "says it is"),
+            ("of another variant", ([s1], img(now_v, s1), img(s3), {s1: img(s1, variant="apple")}), "another variant"),
+            ("dropped", ([], img(now_v), img(s3, s1), {}), "was dropped"),
+            ("the older of two dropped", ([s2], img(now_v, s2), img(s3, f"{s1},{s2}"), {s2: img(s2)}), "was dropped"),
+            ("moved back", ([s1], img(now_v, s1), img(s3, s2), {s1: img(s1)}), "was dropped"),
+            ("dropped and another appended", ([s2, s3], img(now_v, f"{s2},{s3}"), img(s3, f"{s1},{s2}"),
+                                              {s2: img(s2), s3: img(s3)}), "was dropped"),
+            ("one inserted", ([s1, s2, s3], img(now_v, f"{s1},{s2},{s3}"), img(s3, f"{s1},{s3}"),
+                              {s1: img(s1), s2: img(s2), s3: img(s3)}), None),
+            ("replaced before one that stays", ([s2, s3], img(now_v, f"{s2},{s3}"), img(s3, f"{s1},{s3}"),
+                                                {s2: img(s2), s3: img(s3)}), None),
+            ("a listed one lists one that is not", ([s2], img(now_v, s2), None, {s2: img(s2, s1)}), "lists " + s1),
+            ("... in the replacement of one", ([s2], img(now_v, s2), img(s3, s1), {s2: img(s2, s1)}), "lists " + s1),
+            ("a listed one lists one that is too", ([s1, s2], img(now_v, f"{s1},{s2}"), None,
+                                                    {s1: img(s1), s2: img(s2, s1)}), None),
+            ("a listed one's list is not one", ([s2], img(now_v, s2), None, {s2: img(s2, "x")}), f"{s2}: its"),
+            ("an image of one architecture", ([], {"amd64": img(now_v)["amd64"]}, None, {}), "no arm64 image"),
+            ("two versions in one image", ([], dict(img(now_v), arm64=img(s3)["arm64"]), None, {}), "one version"),
+            ("two variants in one image", ([], dict(img(now_v), arm64=img(now_v, variant="x")["arm64"]), None, {}),
+             "one variant"),
+            ("no variant", ([s1], img(now_v, s1, variant=""), None, {s1: img(s1, variant="")}), "no variant"),
+            ("an image without a version", ([s1], img("0.1", s1), None, {s1: img(s1)}), "has no version")):
+        got = steps_faults(*args)
+        check(f"not to be skipped: {name}", not got if part is None else any(part in f for f in got), True)
+
+    class Held:
+        def __init__(self, at, broken=()):
+            self.at, self.broken = at, broken
+
+        def manifest(self, ref):
+            if ref in self.broken:
+                raise Fault(f"GET manifests/{ref}: HTTP 500")
+            if ref not in self.at:
+                raise Fault(f"GET manifests/{ref}: HTTP 404")
+            body = json.dumps(self.at[ref]).encode()
+            return body, self.at[ref]
+
+        def blob(self, digest):
+            return json.dumps({"architecture": self.says.get(digest, "amd64"),
+                               "config": {"Labels": {VERSION_LABEL: s1}}}).encode()
+
+        says = {D(52): "arm64"}
+
+    one = {"config": {"digest": D(50)}}
+    on = lambda d, arch, system="linux": {"digest": d, "platform": {"os": system, "architecture": arch}}  # noqa: E731
+    attested = on(D(53), "unknown", "unknown")
+    tree = {s1: {"manifests": [on(D(51), "amd64"), attested]}, D(51): one}
+    got = image_at(Held(tree), s1)
+    check("an index is read with its images", (D(51) in got[0], D(53) in got[0], len(got[0]), got[1]), (True, True, 3, {"amd64": {VERSION_LABEL: s1}}))
+    for name, entries in (("a config that says another architecture", [on(D(54), "amd64")]),
+                          ("an architecture named twice", [on(D(51), "amd64"), on(D(55), "amd64")])):
+        there = {s1: {"manifests": entries}, D(51): one, D(54): {"config": {"digest": D(52)}}, D(55): one}
+        try:
+            image_at(Held(there), s1)
+            read = "read"
+        except Fault:
+            read = "refused"
+        check(f"refused: {name}", read, "refused")
+    check("a tag that is not there is none", image_at(Held(tree), s2), None)
+    kept = kept_for_ever(Held(tree), [s1], None)
+    check("a listed version keeps its index and its images", kept, got[0])
+    old = [{"id": 20, "name": sorted(kept)[0], "tags": [A, s1]}, {"id": 21, "name": sorted(kept)[1], "tags": [f"{A}-x86_64"]},
+           {"id": 22, "name": D(22), "tags": [A]}]
+    delete, _ = prune_plan(old, None, set(), ct, now, steps=kept)
+    check("prune keeps a listed version and its images, however old", [v["id"] for v, _ in delete], [22])
+    latest = (set(), {"amd64": {STEPS_LABEL: s1}})
+    check("what only latest lists is kept too", kept_for_ever(Held(tree), [], latest), got[0])
+    for name, reg, steps in (("a listed version with no tag", Held(tree), [s2]),
+                             ("a listed version that cannot be read", Held(tree, broken=(s1,)), [s1]),
+                             ("an image of it that cannot be read", Held(tree, broken=(D(51),)), [s1])):
+        try:
+            kept_for_ever(reg, steps, None)
+            got = "went on"
+        except Fault:
+            got = "stopped"
+        check(f"prune stops: {name}", got, "stopped")
+    for name, reg in (("latest that cannot be read", Held(tree, broken=(MOVING,))),):
+        try:
+            image_at(reg, MOVING)
+            got = "went on"
+        except Fault:
+            got = "stopped"
+        check(f"stops: {name}", got, "stopped")
     check("the Release's title", title("1.20261222.2787"), "rouge-dev 2026-12-22.2787")
     try:
         title("0.1")
@@ -614,14 +1314,24 @@ def main():
             check_size(a[1])
         elif len(a) == 3 and a[0] == "index":
             index(a[1], a[2])
+        elif len(a) in (6, 7) and a[0] == "sign":
+            sign(a[1], a[2], a[3], a[4], a[5:])
+        elif len(a) == 3 and a[0] == "variant-steps":
+            check_variant_steps(a[1], a[2])
+        elif len(a) == 3 and a[0] == "verify":
+            verify(a[1], a[2])
+        elif len(a) == 5 and a[0] == "verify" and a[3] == "--keys":
+            verify(a[1], a[2], os.path.abspath(a[4]))
         elif len(a) == 5 and a[0] == "release":
             release(a[1], a[2], a[3], a[4], apply)
         elif len(a) == 2 and a[0] == "prune":
             prune(a[1], apply)
+        elif len(a) in (3, 4) and a[0] == "steps":
+            check_steps(a[1], a[2], a[3] if len(a) == 4 else a[1])
         else:
             print(__doc__.split("\n\n")[1], file=sys.stderr)
             return 2
-    except Fault as e:
+    except (Fault, ValueError) as e:
         print(f"::error title=dev-publish::{e}")
         return 1
     return 0

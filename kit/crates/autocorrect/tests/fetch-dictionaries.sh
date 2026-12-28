@@ -13,8 +13,8 @@ mkdir -p "$dir"
 while read -r sum path; do
   out="$dir/${path##*/}"
   if ! { [ -f "$out" ] && echo "$sum  $out" | sha256sum -c --quiet - 2>/dev/null; }; then
-    # Two minutes a try, one retry.
-    curl -fsSL --max-time 120 --retry 1 --retry-all-errors -o "$out" \
+    # Two minutes a try, and four more, 15 s apart: the server at times answers "unavailable" for a moment.
+    curl -fsSL --max-time 120 --retry 4 --retry-delay 15 --retry-all-errors -o "$out" \
       "https://raw.githubusercontent.com/LibreOffice/dictionaries/$commit/$path"
     echo "$sum  $out" | sha256sum -c --quiet - || { echo "FAIL $path: not the pinned file"; exit 1; }
   fi

@@ -1,0 +1,21 @@
+{
+  "name": "@rouge-kit/lock-look",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "The look of the lock screen and of the way from it into the desktop, shared by the lock program, the first-start setup and the prototypes",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@rouge-kit/components": "*",
+    "@rouge-kit/icons": "*",
+    "@rouge-kit/intl": "*",
+    "@rouge-kit/react": "*",
+    "@rouge-kit/style": "*"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  }
+}

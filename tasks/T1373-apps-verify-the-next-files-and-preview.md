@@ -1,12 +1,11 @@
 ---
 id: T1373
 title: Apps — Verify the next Files and Preview changes together with Kit window restoration
-status: in-progress
+status: done
 owner: Apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T12:38Z
-blocked: All four Files changes landed on main in 6f1f9640f through T1426. Only T1367 remains. Preview needs the T426 window interface that Kit tested with us.
+updated: 2026-12-26T13:25Z
 parent: T118
 ---
 
@@ -19,7 +18,7 @@ Check for changes to the tested sources as Kit brings them together. Keep the re
 ## Done when
 
 - [x] Compare each signed change with the Kit candidate. Exercise the affected controllers on Linux arm64 in combination and confirm that the picture placement and launch records remain intact.
-- [ ] Read the joint jobs on both targets for the final revision. Check the individual cases, record failures or omissions and compare the accepted tree with main before closing the five tasks.
+- [x] Read the joint jobs on both targets for the final revision. Check the individual cases, record failures or omissions and compare the accepted tree with main before closing the five tasks.
 
 ## Log
 
@@ -50,3 +49,10 @@ Check for changes to the tested sources as Kit brings them together. Keep the re
 - 2026-12-24T12:21Z T1388 has now passed with all five changes on 59361cc84. T1426 can deliver the four Files changes on the existing framework pending its x86_64 result. Only Preview needs Kit T426.
 - 2026-12-24T12:38Z unblocked
 - 2026-12-24T12:38Z blocked: All four Files changes landed on main in 6f1f9640f through T1426. Only T1367 remains. Preview needs the T426 window interface that Kit tested with us.
+- 2026-12-26T13:25Z The remaining Preview change matched the reviewed request in 604d05e9f. I compared it with the two-target run 51946648963 and current main. The four independent Files changes landed in T1426. Both targets passed 65 Files checks and each showed three correct first frames.
+- 2026-12-26T13:25Z checked: Read the joint jobs on both targets for the final revision. Check the individual cases, record failures or omissions and compare the accepted tree with main before closing the five tasks.
+- 2026-12-26T13:25Z done
+
+## Result
+
+All five changes are on main. Kit’s window interface is present and Preview opts out of saved placement for a new picture. No full desktop restart was tested here.

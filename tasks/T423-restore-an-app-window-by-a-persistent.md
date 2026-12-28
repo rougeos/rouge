@@ -5,9 +5,7 @@ status: queued
 owner: kit coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-25T22:34Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-26T12:35Z
 parent: T112
 ---
 
@@ -35,6 +33,10 @@ Either way, what was open at a restart comes back as it was, as you decided befo
 
 Lean: 1
 
+## Answer
+
+- 2026-12-26T09:44Z option 1: Yes, always back where it was; Unless the app explicitly requests a special positioning. But yes, always in a place where it can be reached, so that logic has to be display aware. You can look at [the reference app] for some logic examples.
+
 ## Done when
 
 - [ ] Define trusted app identity plus window key, placement before the first live frame and behavior when a display is absent or changes.
@@ -52,3 +54,9 @@ Lean: 1
   - It looked at the file while it was still being written: the compositor told it that nothing was due as soon as the write was handed on. Red by that twice, on 24 and 25 December, two lines each time.
   - Now nothing is due only once it is on the disk. With a disk made slow by 150 ms the step is green in 5 of 5; as it was, it stops at that same line in 5 of 5. What the desktop keeps, and when, is unchanged.
 - 2026-12-25T22:34Z On main in 5d55b5004: the compositor's report says that windows' places are still due until they are on the disk, so the check no longer takes a slow disk for a second write.
+- 2026-12-26T09:44Z answered: option 1 (Yes, always back where it was); Unless the app explicitly requests a special positioning. But yes, always in a place where it can be reached, so that logic has to be display aware. You can look at [the reference app] for some logic examples.
+- 2026-12-26T09:51Z The coordinator, on the owner's answer: a window that is opened again is where it was, on the same display, and always where it can be reached (decision D245, in the next build).
+  - Built for one display and for our own apps with one window. Files follows with T1490, which is free to start.
+  - The reference app's logic is read, as the owner suggested. Ours does the same and also remembers which display it was. One case of theirs is still ours to do: a window that was maximized on one display and moved to another keeps the place it goes back to, carried over. It belongs to the return of displays (T985, step 5).
+  - An app can already ask for a new place each time, or for one over its window. More comes with the first app that needs it.
+- 2026-12-26T12:35Z The owner's answer is recorded as D245 (7f00d6db1): a window opens where it was, unless the app asks for something else, and always where it can be reached.

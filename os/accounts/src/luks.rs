@@ -416,6 +416,7 @@ impl Device {
         if r < 0 {
             return Err(pass_err(&format!("open {}", self.path), r));
         }
+        self.unlock_loop();
         Ok(r as u32)
     }
 
@@ -430,7 +431,15 @@ impl Device {
         if r < 0 {
             return Err(err(&format!("open {}", self.path), r));
         }
+        self.unlock_loop();
         Ok(())
+    }
+
+    /// The volume is open and holds the loop device: udev may probe it.
+    fn unlock_loop(&self) {
+        if let Some(dev) = &self._loop {
+            crate::sys::unlock_loop(dev);
+        }
     }
 
     /// The turn for one derivation that takes much memory (turns.rs), for the
@@ -563,6 +572,9 @@ impl Keys for Device {
         if len == 0 || len > (16 << 20) {
             return Err(format!("key slot {slot}: area of {len} bytes"));
         }
+        // Every caller holds the account's lock, as every change of a slot
+        // does, through whichever loop device; a direct write drops the
+        // cached pages it replaces.
         let mut area = vec![0u8; len as usize];
         self.image.read_exact_at(&mut area, off).map_err(|e| format!("read key slot {slot}: {e}"))?;
         let mut h = Sha256::new();
@@ -903,19 +915,19 @@ mod tests {
         let area = crate::store::Area::open(&d.join("accounts")).unwrap();
         let (path, vk, dev) = image(&d);
         dev.add(0, &vk, b"pw-old", &BEFORE).unwrap();
-        dev.add_slot(1, &vk, b"recovery", Kdf::Recovery).unwrap();
+        dev.add_slot(1, &vk, b"cbdefghi-jklnrtuv-cbdefghi-jklnrtuv-cbdefghi-jklnrtuv-cbdefghi-jklnrtuv", Kdf::Recovery).unwrap();
         drop(dev);
         older_digest(&path, &vk);
         let dev = Device::open_path(&path).unwrap();
         let key = |slot, kind: &str| Key { slot, kind: kind.into(), fp: dev.fingerprint(slot).unwrap() };
         area.write_record(&Record {
-            user_name: "u1".into(), uid: 1000, gid: 1000, real_name: "U".into(), admin: true, luks_uuid: dev.uuid(),
+            user_name: "u1".into(), uid: 1000, gid: 1000, real_name: "U".into(), admin: true, app_data_changes: false, language: None, more_languages: Vec::new(), formats: None, layout: None, variant: None, luks_uuid: dev.uuid(),
             vk_check: vk_check(&dev.uuid(), &VolumeKey::new(vk.clone())), keys: vec![key(0, KIND_PASSWORD), key(1, KIND_RECOVERY)],
             generation: 1, provisional: false,
         }).unwrap();
         drop(dev);
         let images = OneImage(path.clone());
-        let ctx = Ctx { area: &area, images: &images, hook: &NoHook, key: area.key().unwrap() };
+        let ctx = Ctx { area: &area, images: &images, hook: &NoHook, key: area.key().unwrap(), ended: &|_, _| () };
         let record = || area.read_record("u1").unwrap().unwrap();
         let signs_in = |secret: &[u8]| {
             let dev = Device::open_path(&path).unwrap();
@@ -940,7 +952,7 @@ mod tests {
         assert_eq!(digest(&dev), before, "the volume key's digest is as it was made");
         drop(dev);
         assert_eq!(signs_in(b"pw-new").unwrap(), (2, true));
-        assert_eq!(signs_in(b"recovery").unwrap(), (1, true));
+        assert_eq!(signs_in(b"cbdefghi-jklnrtuv-cbdefghi-jklnrtuv-cbdefghi-jklnrtuv-cbdefghi-jklnrtuv").unwrap(), (1, true));
         assert!(signs_in(b"pw-old").unwrap_err().starts_with(BAD_PASSWORD));
         std::fs::remove_dir_all(&d).unwrap();
     }

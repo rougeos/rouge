@@ -75,6 +75,11 @@ pub fn new_handle() -> Option<String> {
     Some(handle)
 }
 
+/// Whether it could be one of ours.
+pub fn is_handle(s: &str) -> bool {
+    s.len() == LENGTH && s.bytes().all(|b| LETTERS.contains(&b))
+}
+
 /// A window whose handle is given out.
 struct Given {
     window: ToplevelSurface,

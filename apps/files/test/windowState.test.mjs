@@ -28,6 +28,7 @@ await build({
       export { LiveDb } from "@rouge-kit/live-query";
       export { FilesWindows, visibleSelection } from "./src/windowState.ts";
       export { openFilesDb } from "./src/openFilesDb.ts";
+      export { NewerFilesDatabase } from "./src/writeFilesDb.ts";
       export { FolderCacheContext, useFolder } from "./src/useFolder.ts";
       export { FilesWindowContext, useWindowState } from "./src/useWindowState.ts";
     `,
@@ -42,7 +43,7 @@ await build({
   banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
 });
 const liveUrl = pathToFileURL(bundle).href;
-const { LiveDb, FilesWindows, visibleSelection, openFilesDb, FilesWindowContext, useWindowState, FolderCacheContext, useFolder } = await import(liveUrl);
+const { LiveDb, FilesWindows, visibleSelection, openFilesDb, NewerFilesDatabase, FilesWindowContext, useWindowState, FolderCacheContext, useFolder } = await import(liveUrl);
 const left = { path: "work", selected: [".draft", "gone"], direction: "descending" };
 const right = { path: "work", selected: ["second"], direction: "ascending" };
 
@@ -71,6 +72,123 @@ test("a quit keeps two views of one folder, a close retires just its own key", a
   assert.equal(windows.get(a), undefined);
   assert.deepEqual(windows.get(b), right);
   db.raw.close();
+});
+
+for (const reverse of [false, true]) {
+  test("only the first new window reuses the last place, reverse close order " + reverse, async t => {
+    const path = join(dir, "placement-" + reverse + ".db");
+    let db = await LiveDb.open(path);
+    let windows = new FilesWindows(db);
+    const pair = [windows.open(), windows.open()];
+    const [earlier, last] = reverse ? pair.reverse() : pair;
+    last.update(left);
+    last.sidebar.resize(330);
+    last.sidebar.setCollapsed(true);
+    windows.resize(last.key, { width: 845, height: 740 });
+    earlier.finish("closed");
+    const extra = windows.open();
+    assert.equal(extra.id, extra.key);
+    assert.notEqual(extra.id, earlier.id);
+    assert.notEqual(extra.id, last.id);
+    extra.finish("closed");
+    last.finish("closed");
+    windows.retire(earlier.key); // A duplicate close cannot replace the last one.
+    assert.deepEqual(windows.keys(), []);
+    db.raw.close();
+
+    db = await LiveDb.open(path);
+    t.after(() => db.raw.close());
+    windows = new FilesWindows(db);
+    const first = windows.open();
+    assert.equal(first.id, last.id);
+    assert.notEqual(first.key, last.key);
+    assert.deepEqual(first.get(), { path: "", selected: [], direction: "ascending" });
+    assert.deepEqual(first.sidebar.get(), { width: 200, isCollapsed: false });
+    assert.equal(windows.size(first.key), undefined);
+    const second = windows.open();
+    assert.notEqual(second.id, first.id);
+    assert.equal(second.id, second.key);
+    first.finish("quit");
+    second.finish("ended");
+
+    // Restores by lifetime key can arrive out of order. Another fresh
+    // start before those offers must not borrow their placements.
+    const fresh = windows.open();
+    assert.equal(fresh.id, fresh.key);
+    const b = windows.open(second.key);
+    const a = windows.open(first.key);
+    assert.equal(b.id, second.id);
+    assert.equal(a.id, last.id);
+    assert.equal(new Set([fresh.id, b.id, a.id]).size, 3);
+    fresh.finish("closed");
+    b.finish("closed");
+    a.finish("closed");
+    assert.equal(windows.nextPlacement(), last.id);
+  });
+}
+
+test("a late restore keeps its own place beside the newly opened browser", async t => {
+  const db = await LiveDb.open(":memory:");
+  t.after(() => db.raw.close());
+  const windows = new FilesWindows(db);
+  const dormant = windows.open();
+  dormant.update(left);
+  dormant.finish("ended");
+  const last = windows.open();
+  last.finish("closed");
+  const fresh = windows.open();
+  assert.equal(fresh.id, last.id);
+  assert.equal(fresh.get().path, "");
+  const restore = windows.open(dormant.key);
+  assert.equal(restore.id, dormant.id);
+  assert.notEqual(fresh.id, restore.id);
+  assert.deepEqual(windows.get(restore.key), left);
+  assert.deepEqual(windows.keys(), [dormant.key, fresh.key]);
+  restore.finish("closed");
+  fresh.finish("closed");
+});
+
+test("a stale controller cannot change or retire the new row at its old place", async t => {
+  const db = await LiveDb.open(":memory:");
+  t.after(() => db.raw.close());
+  const windows = new FilesWindows(db);
+  const first = windows.open();
+  const stale = new FilesWindows(db).open(first.key);
+  first.finish("closed");
+  const next = windows.open();
+  assert.equal(next.id, stale.id);
+  assert.notEqual(next.key, stale.key);
+  next.update(right);
+  next.activate();
+  next.view.set("columns");
+  stale.activate();
+  stale.view.set("icons");
+  stale.update({ direction: "descending" });
+  stale.sidebar.resize(310);
+  stale.sidebar.setCollapsed(true);
+  windows.resize(stale.key, { width: 720, height: 580 });
+  assert.throws(() => windows.save(stale.key, left), /no longer open/);
+  stale.finish("closed");
+  assert.deepEqual(windows.keys(), [next.key]);
+  assert.deepEqual(windows.get(next.key), right);
+  assert.deepEqual(next.sidebar.get(), { width: 200, isCollapsed: false });
+  assert.equal(windows.size(next.key), undefined);
+  const fresh = windows.open();
+  assert.equal(fresh.view.get(), "columns");
+  fresh.finish("closed");
+  next.finish("closed");
+});
+
+test("recording a place and retiring the row fail together", async t => {
+  const db = await LiveDb.open(":memory:");
+  t.after(() => db.raw.close());
+  const windows = new FilesWindows(db);
+  const key = windows.create("work");
+  db.raw.exec(`CREATE TEMP TRIGGER reject_place BEFORE INSERT ON last_closed_window
+    BEGIN SELECT RAISE(ABORT, 'full'); END`);
+  assert.throws(() => windows.retire(key), /full/);
+  assert.equal(windows.get(key).path, "work");
+  assert.equal(windows.nextPlacement(), undefined);
 });
 
 test("a failing sidebar reader cannot hide a resize from another reader", async t => {
@@ -161,6 +279,112 @@ test("sidebar choices survive restart by window key without changing navigation"
   second.finish("ended");
   db.raw.close();
 });
+
+test("view and preferred width follow focus, independently of visits and background writes", async t => {
+  const db = await LiveDb.open(":memory:");
+  t.after(() => db.raw.close());
+  const windows = new FilesWindows(db);
+  const a = windows.open();
+  a.update(left);
+  const original = a.get();
+  const changes = [];
+  a.view.subscribe(() => changes.push(a.view.get()));
+  a.activate();
+  a.view.set("icons");
+  a.view.set("icons");
+  a.sidebar.resize(280);
+  a.sidebar.setCollapsed(true);
+  assert.equal(a.get(), original);
+  assert.throws(() => db.transaction(() => {
+    a.view.set("list");
+    a.sidebar.resize(160);
+    throw new Error("undo");
+  }), /undo/);
+  assert.deepEqual(changes, ["icons"]);
+  a.update({ path: "next" });
+  a.update(left);
+  const b = windows.open();
+  assert.equal(b.view.get(), "icons");
+  assert.deepEqual(b.sidebar.get(), { width: 280, isCollapsed: false });
+  assert.deepEqual(b.get(), { path: "", selected: [], direction: "ascending" });
+  b.view.set("columns");
+  b.sidebar.resize(250);
+  b.update(right);
+  assert.throws(() => db.transaction(() => {
+    b.activate();
+    windows.retire(b.key);
+    throw new Error("undo");
+  }), /undo/);
+  const c = windows.open();
+  assert.equal(c.view.get(), "icons");
+  assert.equal(c.sidebar.get().width, 280);
+  assert.deepEqual(a.get(), left);
+  b.activate();
+  a.view.set("list");
+  a.sidebar.resize(300);
+  const d = windows.open(windows.create("chosen"));
+  assert.equal(d.get().path, "chosen");
+  assert.equal(d.view.get(), "columns");
+  assert.equal(d.sidebar.get().width, 250);
+  assert.deepEqual(changes, ["icons", "list"]);
+  for (const browser of [a, b, c, d]) browser.finish("ended");
+});
+
+for (const reverseFocus of [false, true]) {
+  for (const reverseClose of [false, true]) {
+    test(`restart and reopen with reverse focus ${reverseFocus}, reverse close ${reverseClose}`, async t => {
+      const file = join(dir, `layout-${reverseFocus}-${reverseClose}.db`);
+      let db = await LiveDb.open(file);
+      let windows = new FilesWindows(db);
+      const a = windows.open();
+      const b = windows.open();
+      a.view.set("icons");
+      a.sidebar.resize(265);
+      b.view.set("columns");
+      b.sidebar.resize(180);
+      const [other, last] = reverseFocus ? [b, a] : [a, b];
+      other.activate();
+      last.activate();
+      const expected = [last.view.get(), last.sidebar.get().width];
+      const choices = window => [window.view.get(), window.sidebar.get().width];
+      a.finish("ended");
+      b.finish("ended");
+      db.raw.close();
+
+      db = await LiveDb.open(file);
+      windows = new FilesWindows(db);
+      const second = windows.open(b.key);
+      const first = windows.open(a.key);
+      assert.deepEqual(choices(second), ["columns", 180]);
+      assert.deepEqual(choices(first), ["icons", 265]);
+      const fresh = windows.open();
+      assert.deepEqual(choices(fresh), expected);
+      fresh.finish("closed");
+      const [earlier, later] = reverseClose ? [second, first] : [first, second];
+      earlier.finish("closed");
+      later.finish("closed");
+      db.raw.close();
+
+      db = await LiveDb.open(file);
+      t.after(() => db.raw.close());
+      windows = new FilesWindows(db);
+      const next = windows.open();
+      assert.equal(next.id, later.id);
+      assert.notEqual(next.key, later.key);
+      assert.deepEqual(choices(next), expected);
+      next.activate();
+      next.view.set("list");
+      next.sidebar.resize(210);
+      later.activate();
+      later.view.set("icons");
+      later.sidebar.resize(270);
+      const again = windows.open();
+      assert.deepEqual(choices(again), ["list", 210]);
+      next.finish("closed");
+      again.finish("closed");
+    });
+  }
+}
 
 test("commit publishes both windows together and rollback never publishes", async t => {
   const db = await LiveDb.open(":memory:");
@@ -268,8 +492,58 @@ test("saved names keep exact text and byte keys and reject an unpaired surrogate
   }
 });
 
+const newer = error => error instanceof NewerFilesDatabase && error.found === 8;
+
+for (const mode of ["DELETE", "WAL"]) {
+  test("Files refuses a newer database before changing its journal in " + mode, async t => {
+    if (mode === "WAL") {
+      try {
+        process.env.KIT_ADDON ??= addonPath();
+      } catch (error) {
+        if (process.env.CI) throw error;
+        return t.skip("leaving the log intact needs the Kit native module");
+      }
+    }
+    const data = await provisionData(join(dir, "newer-" + mode));
+    const path = join(data, "windows.sqlite");
+    // Stop the WAL writer after commit, before SQLite checkpoints version 8 on close.
+    const child = spawnSync(process.execPath, ["--input-type=module"], {
+      input: `
+        import { openFilesDb, FilesWindows } from ${JSON.stringify(liveUrl)};
+        const db = await openFilesDb();
+        const windows = new FilesWindows(db);
+        db.raw.exec("PRAGMA journal_mode = ${mode}; PRAGMA wal_checkpoint(TRUNCATE)");
+        windows.create("Saved");
+        db.raw.exec("PRAGMA user_version = 8");
+        ${mode === "WAL" ? 'process.kill(process.pid, "SIGKILL")' : "db.raw.close()"};
+      `,
+      encoding: "utf8", timeout: 5000,
+    });
+    if (mode === "WAL") {
+      assert.equal(child.signal, "SIGKILL", child.stderr);
+      assert.equal((await readFile(path)).readUInt32BE(60), 7, "only the log knows version 8");
+      assert.ok((await stat(path + "-wal")).size > 0);
+    } else {
+      assert.equal(child.status, 0, child.stderr);
+      assert.equal((await readFile(path))[18], 1, "rollback journal format");
+    }
+    const snapshot = async () => Promise.all((await readdir(data)).sort().map(async name =>
+      [name, await readFile(join(data, name))]));
+    const before = await snapshot();
+    await assert.rejects(openFilesDb(), newer);
+    assert.deepEqual(await snapshot(), before);
+  });
+}
+
+test("Files keeps the SQLite error from a damaged database", async () => {
+  const data = await provisionData(join(dir, "damaged"));
+  await writeFile(join(data, "windows.sqlite"), Buffer.alloc(1536, 97));
+  await assert.rejects(openFilesDb(), { errcode: 26 });
+});
+
 test("an interrupted migration rolls back and a newer version is left intact", async t => {
-  const db = await LiveDb.open(join(dir, "versions.db"));
+  const data = await provisionData(join(dir, "versions"));
+  const db = await openFilesDb();
   t.after(() => db.raw.close());
   assert.throws(() => db.transaction(() => {
     new FilesWindows(db);
@@ -279,10 +553,15 @@ test("an interrupted migration rolls back and a newer version is left intact", a
   const windows = new FilesWindows(db);
   const key = windows.create();
   windows.save(key, left);
-  db.raw.exec("PRAGMA user_version = 5");
-  assert.throws(() => new FilesWindows(db), /Unsupported/);
-  assert.equal(db.get("PRAGMA user_version").user_version, 5);
-  assert.equal(db.get("SELECT path FROM open_windows").path, left.path);
+  const peer = await LiveDb.open(join(data, "windows.sqlite"));
+  t.after(() => peer.raw.close());
+  peer.raw.exec("PRAGMA user_version = -1");
+  assert.throws(() => new FilesWindows(db), error => error.constructor === Error);
+  peer.raw.exec("PRAGMA user_version = 8");
+  assert.throws(() => new FilesWindows(db), newer);
+  assert.throws(() => windows.save(key, right), newer);
+  assert.equal(db.get("PRAGMA user_version").user_version, 8);
+  assert.deepEqual(windows.get(key), left);
 });
 
 test("a killed process recovers exactly its last committed window edit", async () => {
@@ -1529,7 +1808,7 @@ test("a v1 upgrade preserves names, other windows and unrelated tables but resto
   }), /interrupt/);
   assert.equal(db.get("PRAGMA user_version").user_version, 1);
   const windows = new FilesWindows(db);
-  assert.equal(db.get("PRAGMA user_version").user_version, 4);
+  assert.equal(db.get("PRAGMA user_version").user_version, 7);
   assert.deepEqual(windows.keys(), ["a", "b"]);
   const observe = t.mock.fn();
   const window = windows.open("a", observe);
@@ -1559,7 +1838,7 @@ test("window sizes migrate from v3, survive restart by key and leave navigation 
   }), /interrupt/);
   assert.equal(db.get("PRAGMA user_version").user_version, 3);
   let windows = new FilesWindows(db);
-  assert.equal(db.get("PRAGMA user_version").user_version, 4);
+  assert.equal(db.get("PRAGMA user_version").user_version, 7);
   assert.equal(windows.size("a"), undefined);
   const view = windows.open("a");
   const state = view.get();
@@ -1812,17 +2091,19 @@ test("a legacy connection cannot carry proof through A to B to A or attach a lat
   assert.throws(() => old.raw.exec("INSERT INTO open_windows VALUES ('b', '', '[]', 'ascending')"));
   view.update(right);
   const before = proof(db, "a");
-  old.raw.exec("PRAGMA user_version = 5");
+  old.raw.exec("PRAGMA user_version = 8");
   pending.shift()(ids);
   await settled();
   assert.equal(proof(db, "a"), before);
-  assert.throws(() => view.update(left), /Unsupported/);
-  assert.throws(() => view.update({ direction: "ascending" }), /Unsupported/);
-  assert.throws(() => view.sidebar.resize(245), /Unsupported/);
-  assert.throws(() => view.sidebar.setCollapsed(true), /Unsupported/);
-  assert.throws(() => windows.resize("a", { width: 950, height: 600 }), /Unsupported/);
-  assert.throws(() => windows.create(), /Unsupported/);
-  assert.throws(() => windows.retire("a"), /Unsupported/);
+  assert.throws(() => view.update(left), newer);
+  assert.throws(() => view.update({ direction: "ascending" }), newer);
+  assert.throws(() => view.activate(), newer);
+  assert.throws(() => view.view.set("columns"), newer);
+  assert.throws(() => view.sidebar.resize(245), newer);
+  assert.throws(() => view.sidebar.setCollapsed(true), newer);
+  assert.throws(() => windows.resize("a", { width: 950, height: 600 }), newer);
+  assert.throws(() => windows.create(), newer);
+  assert.throws(() => windows.retire("a"), newer);
   assert.deepEqual(windows.get("a"), right);
   view.finish("ended");
 });

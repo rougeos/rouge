@@ -2,10 +2,11 @@
 id: T863
 title: First run before any account: the base's half
 status: in-progress
-owner: first-run agent
+owner: t863-first-account
 area: os
 created: 2026-12-23
-updated: 2026-12-26T10:13Z
+updated: 2026-12-27T16:15Z
+blocked: On main: the first account and what the computer remembers. What is left is in T1757 (the setup starts by itself) and T1776 (the keyboard at the sign-in screen).
 ---
 
 ## Goal
@@ -52,8 +53,8 @@ The building starts the same way for both answers.
 ## Done when
 
 - [ ] A page agreed with the apps and desktop coordinators: the steps, which come before the account and which after, and who draws them
-- [ ] Where the answers from before the account are kept: each one in the place it belongs to, so that a restart in the middle asks only what is missing
-- [ ] The one narrow way in which the setup screen creates the first account, closed for good once one exists
+- [x] Where the answers from before the account are kept: each one in the place it belongs to, so that a restart in the middle asks only what is missing
+- [x] The one narrow way in which the setup screen creates the first account, closed for good once one exists
 - [ ] Language, keyboard and time zone that hold after a restart, for the computer and for each person
 
 ## Log
@@ -135,3 +136,68 @@ The building starts the same way for both answers.
   - In G7 the Tasks window opened, and Tasks ended before its first picture. The test does not keep Tasks' own words, so the reason is not known.
   - The run before passed G7 with the same desktop. Since then only the units that act when the machine area closes have changed, and G7 never closes it.
   - The failed job runs again (second attempt of the same run).
+- 2026-12-26T10:15Z main is merged into the branch (its twenty-fifth desktop among it), and G7 now says why Tasks or the demo is missing: that app's journal, its core dumps, its service's result and exit status.
+  - The reading is the one G8 has for Files, made one function for both; tried in a container with services that end in three ways.
+  - Not pushed yet: main's own run has to finish its two images first, so that this branch does not build the same kernel and desktop again.
+  - The change to spec 04 for the landing is remade on main's text of today.
+- 2026-12-26T10:25Z The second attempt of the red job in run 51929058946 is green, G7 with it, so every job of that run has passed once.
+  - Why Tasks ended in the first attempt is still not known: seen once in three G7 runs on this branch, all with the twenty-third desktop.
+  - The run to land on is the next one, with main merged. It is pushed once main's own images are built.
+- 2026-12-26T11:53Z Pushed (b9f75a64c, with main and its twenty-fifth desktop): the full run to land on is 51943733127.
+- 2026-12-26T13:15Z Run 51943733127: every job that has ended is green, but one still runs: integrity boot.
+  - It has stood in "Seal (sign) the images" since 12:56 UTC. The eight other parts of integrity needed 1.3 to 3.1 minutes for that step, and none of its tests has started.
+  - Its limit is 90 minutes, so by itself it ends at about 14:24 UTC. Asked the coordinator whether to end it and run that job again.
+- 2026-12-26T13:22Z The coordinator ends the hanging job and runs again what did not pass. The second attempt of 51943733127 is watched, one question every four minutes, with a word at once if the same step hangs again.
+- 2026-12-26T13:35Z The landing run is green: 51943733127 on b9f75a64c, second attempt. 43 jobs passed, 6 skipped, none failed.
+  - CA1, CA2 and CA3 pass, MS1 and MS2 too, G7 and G8 with the twenty-fifth desktop.
+  - Of the 83 integrity results 79 pass; the other 4 are of the kind that only records a number.
+  - The first attempt's one open job hung before its tests, while signing the images. The second needed 3.2 minutes for that step.
+- 2026-12-26T13:37Z checked: Where the answers from before the account are kept: each one in the place it belongs to, so that a restart in the middle asks only what is missing
+- 2026-12-26T13:37Z The first stage is landing on main: its full run is green (51943733127, 264 tests pass, none fail), and both outside readings were done on 2026-12-23.
+  - Next: the page with the steps, agreed with the apps and the desktop, and the one narrow way in which the setup creates the first account.
+- 2026-12-26T13:38Z checked: Where the answers from before the account are kept: each one in the place it belongs to, so that a restart in the middle asks only what is missing
+- 2026-12-26T15:19Z OS coordinator: stages 3 and 4 begin, on the account service as it stands in the joint branch: the setup's own way to make the first account, with the recovery key shown before the account exists.
+  - The page with the steps comes after it, with the apps and the desktop.
+- 2026-12-26T15:22Z assigned: t863-first-account
+- 2026-12-26T15:22Z started
+- 2026-12-26T15:22Z Begun: the first account (stages 3 and 4), on base/first-account from base/joint-1. The design and the code of today are read.
+- 2026-12-26T16:06Z The first account's way in works on the real service, on a private stand in the build machine; not yet on an image.
+  - Unit tests: 239 pass (230 before). The two searches also run a creation that waits for its person: 1704 and 7241 states, no violation. Seven broken variants of the steps are each caught.
+  - End to end (FA1 to FA4): all pass, with real encrypted folders.
+  - Next: one more run after small changes, then the commit.
+- 2026-12-26T16:17Z Stages 3 and 4 are built and committed on base/first-account (c782b6df4), not pushed.
+  - Unit tests: 239 pass. End to end, FA1 to FA4: pass four times out of four on a private stand of the real service in the build machine. An earlier run failed there because that machine makes no device nodes for mappings; the stand now has the kernel's own.
+  - Not verified: an image, a real power cut, the 30 minutes at their full length, x86_64.
+  - The registry line of rouge-setup fails service-check until the installer's element is merged with it.
+  - Three points for the coordinator are in the report.
+- 2026-12-26T16:17Z blocked: The first account (base/first-account, c782b6df4) waits for the OS coordinator's review and three rulings, which are in the agent's report.
+- 2026-12-26T16:29Z started
+- 2026-12-26T16:33Z The first account's code is read by the OS coordinator and by both outside readers. The design stays; one list of review points is with its author.
+- 2026-12-26T16:43Z Review points repaired in the worktree, not committed yet.
+  - 243 unit tests pass (239 before); the two searches now run three ways of making the account, 21,897 states, none wrong.
+  - Next: deliberate breaks, the end-to-end test, the 65 root tests.
+- 2026-12-26T17:11Z All 18 deliberate breaks are caught by the unit tests; FA1 to FA4 pass once on the private stand.
+  - The root tests run now, then three more end-to-end repeats.
+  - A first root run was stopped: it shared its scratch folder with a leftover run of my own. Each has its own folder now.
+- 2026-12-26T17:21Z The review points are repaired and committed on base/first-account, local (03131e05c).
+  - 243 unit tests pass, and all 65 root tests.
+  - The searches run 21,897 states, none wrong; 18 of 18 deliberate breaks are caught.
+  - FA1 to FA4 pass 4 of 4 times on the private stand.
+  - Not run: an image, x86_64, a real power cut, the full 30 minutes.
+- 2026-12-26T17:21Z blocked: The repaired first account (base/first-account, 03131e05c) waits for the OS coordinator, who takes it into the joint branch with T1307 and T1621.
+- 2026-12-26T17:54Z blocked: The repaired first account is in the third joint branch with T1307 and T1621, whose account tests are running. It lands with the next full run.
+- 2026-12-26T18:07Z started
+- 2026-12-26T18:07Z The watch of the computer's answers (stage 1): a change is not to be lost for good when it comes while the program ends. Branch base/computer-watch, from main.
+- 2026-12-26T18:11Z On main, test CA1 was red once (run 51980147880): of four settings changed one right after the other, three were kept but applied only at the next start. The cause is found, the repair is being made, with a test that brings the case about on purpose.
+- 2026-12-26T18:23Z The watch of the computer's answers is repaired on base/computer-watch, local.
+  - A small unit now stands between the watch and the program, so a change that comes while the program ends is applied right after it.
+  - On a real systemd (259), with the program held at its end: before 3 of 3 changes were lost, now none. In random bursts under load: before 12 of 60, now 0 of 260.
+  - CA4 is new and does the same on the image; it has not run yet, since the Mac's memory allows no machine now.
+- 2026-12-26T18:23Z blocked: Two branches wait for the OS coordinator: base/first-account (in the joint branch) and base/computer-watch (the watch of the computer's answers, with CA4 to run on an image).
+- 2026-12-26T18:27Z Read and accepted: base/computer-watch (a change that comes while the last one is being finished). In the fourth joint branch, base/joint-4, with CA1 to CA4 running on an image now.
+- 2026-12-26T19:51Z The repair of the change that could be lost while the program ended: the image builds with it and CA1 to CA4 pass on x86_64 (51989779103).
+- 2026-12-26T20:38Z checked: The one narrow way in which the setup screen creates the first account, closed for good once one exists
+- 2026-12-26T20:38Z The first account can be made by the setup's own user, once, on a computer that has none: on main, four tests pass. A person's own language and keyboard in their session are T1776.
+- 2026-12-26T20:40Z blocked: On main: the first account and what the computer remembers. A small repair (a change that came while the last one was being finished) lands with the fifth joint branch. What is left is in T1757 (the setup starts by itself), T1775 and T1776 (a person's own keyboard and language).
+- 2026-12-26T22:29Z On main: a change of the computer's settings that comes while the last one is being finished is applied too. The same fault turned one test red in two other runs today; this is its repair.
+- 2026-12-27T16:15Z blocked: On main: the first account and what the computer remembers. What is left is in T1757 (the setup starts by itself) and T1776 (the keyboard at the sign-in screen).

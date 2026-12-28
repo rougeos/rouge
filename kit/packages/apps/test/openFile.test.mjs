@@ -228,6 +228,24 @@ test("a program gets the session's folders where this app has its own, and the p
   assert.equal(readFileSync(at("bin/chosen.folders"), "utf8"), `${at("data")} ${at("cache")} ${at("config")} none none\n`);
 });
 
+test("an installed app's entry is the one of its id, whatever the person's own folder has", options, async () => {
+  const id = "org.example.Both";
+  const only = "org.example.Persons";
+  const written = (folder, of, name, program_) =>
+    put(at(folder, `${of}.desktop`), `[Desktop Entry]\nType=Application\nName=${name}\nExec=${program_} %f\nMimeType=${KIND};\n`);
+  written("installed/applications", id, "Installed", program("installed-one", 'echo >"$0.ran"'));
+  written("data/applications", id, "The Person's", program("persons-one", 'echo >"$0.ran"'));
+  written("data/applications", only, "Theirs Alone", program("theirs-alone", 'echo >"$0.ran"'));
+  const path = file("both.kit");
+  const { apps } = await appsForFile(path);
+  assert.deepEqual(apps, [{ id, name: "Installed" }, { id: only, name: "Theirs Alone" }]);
+  assert.deepEqual(await openFileWith(path, id), { kind: "delivered", app: { id, name: "Installed" } });
+  await until(() => existsSync(at("bin/installed-one.ran")), "start of the installed app");
+  assert.ok(!existsSync(at("bin/persons-one.ran")));
+  assert.deepEqual(await openFileWith(path, only), { kind: "delivered", app: { id: only, name: "Theirs Alone" } });
+  await until(() => existsSync(at("bin/theirs-alone.ran")), "start of the person's own app");
+});
+
 test("a started program goes on when the app that started it ends", options, async () => {
   entry("org.example.Exec", `Exec=${program("outlives", 'sleep 1; echo >"$0.done"')} %f`);
   const code = `import { openFile } from ${JSON.stringify(new URL("../src/index.ts", import.meta.url).href)};

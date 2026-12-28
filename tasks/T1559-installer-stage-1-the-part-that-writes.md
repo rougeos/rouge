@@ -1,12 +1,11 @@
 ---
 id: T1559
 title: Installer, stage 1: the part that writes the disk
-status: in-progress
+status: done
 owner: t1558-installer
 area: os
 created: 2026-12-25
-updated: 2026-12-26T02:34Z
-blocked: Ready. Lands after the joint branch (T1521), which waits for the second outside reader (T1487).
+updated: 2026-12-27T00:21Z
 parent: T1558
 ---
 
@@ -66,3 +65,14 @@ It is the first stage of the installer's design (T1558). It waits for nobody.
 - 2026-12-25T20:21Z Corrections read and accepted (6f4988fbf). The chip is now asked through the installed system's own program, under the same lock. Ready; waits for base/joint-1, then one full run.
 - 2026-12-25T20:21Z blocked: Ready. Lands after the joint branch (T1521), which waits for the second outside reader (T1487).
 - 2026-12-26T02:34Z The first outside reading is done; its points are repaired on base/installer-stick (T1561), and the two land together.
+- 2026-12-26T11:30Z The size of the swap partition is decided (D426): as large as the computer's memory, between 8 and 32 GB, none on disks under 128 GB. It is added to the branch before the outside reading.
+- 2026-12-26T14:02Z The repairs of the outside reading are done and green (run 51952886517 on e030e3156: all update parts). It lands after the joint branch, with a full run then.
+- 2026-12-26T14:02Z The coordinator has read the repairs whole (e030e3156) and accepts them.
+- 2026-12-26T19:04Z unblocked
+- 2026-12-26T20:44Z blocked: Built, read and accepted. It lands in the joint branch with the signature rule and the desktop's thirty-first build; no agent is on it now.
+- 2026-12-26T21:09Z blocked: The joint branch base/joint-6 (installer, signature rule, the desktop's thirty-second build) is in its full run, 52009046582.
+- 2026-12-27T00:21Z done
+
+## Result
+
+The part that writes the disk is on `main`. The full run before it, 52017867956, passed every test, the cut installations among them.

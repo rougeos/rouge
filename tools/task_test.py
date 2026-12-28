@@ -1009,6 +1009,55 @@ class TaskToolTest(unittest.TestCase):
         self.assertEqual(self.read(path), before)
         self.assertFalse(os.path.exists(self.store()))
 
+    def test_preview_web(self):
+        import json
+        tid, path = self.new()
+        self.ok("preview", tid, "--page", "P", "--url", "https://example.com/p")
+        self.ok("preview", tid, "--branch", "branding/t1645-home", "--route", "/a/b_c~d.e-f")
+        self.assertIn("preview: web branding/t1645-home: /a/b_c~d.e-f\n", self.read(path))
+        with open(self.store()) as f:
+            self.assertEqual(json.load(f), {})
+        self.ok("validate")
+        r = self.ok("preview", tid, "--print")
+        self.assertEqual(json.loads(r.stdout), {"id": tid, "title": "Scroll bar insets", "kind": "web",
+                                                "branch": "branding/t1645-home", "route": "/a/b_c~d.e-f"})
+        # The canvas's rule is not asked: with a main to compare with and no such branch here, a
+        # canvas round would be refused.
+        for args in (["init", "-q", "-b", "main"], ["commit", "-q", "--allow-empty", "-m", "main"]):
+            subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", *args],
+                           cwd=self.dir, check=True, capture_output=True)
+        self.ok("thread", "iteration", tid, "first look")
+        self.ok("preview", tid, "--clear")
+        self.assertNotIn("preview:", self.read(path).split("## Log")[0])
+
+    def test_preview_web_refusals(self):
+        tid, path = self.new()
+        before = self.read(path)
+        for route in ("", "a", "//a", "/a//b", "/../a", "/a/..", "/a b", "/a;b", "/a?q=1", "/a#f", "/a\n", "/$(x)", "/\u00e9"):
+            self.fails("preview", tid, "--branch", "kit/x", "--route", route)
+        for branch in ("kit/../x", "kit//x", "kit/x/", "kit/x.lock", "kit/x\n", "-x"):
+            self.fails("preview", tid, "--branch=" + branch, "--route", "/")
+        for args in (["--branch", "kit/x", "--route", "/", "--entry", "A"],
+                     ["--branch", "kit/x", "--route", "/", "--url", "https://a.b"],
+                     ["--page", "P", "--url", "https://a.b", "--route", "/"],
+                     ["--clear", "--route", "/"],
+                     ["--print", "--route", "/"]):
+            self.fails("preview", tid, *args)
+        self.assertEqual(self.read(path), before)
+
+    def test_validate_a_bad_web_preview(self):
+        head = "---\nid: {id}\ntitle: t\nstatus: queued\nowner: an agent\narea: kit\ncreated: 2026-12-01\n" \
+               "updated: 2026-12-01T10:00Z\npreview: {preview}\n---\n\n## Goal\n\ng\n"
+        previews = ["web kit/a: /", "web kit/a: /../x", "web kit/a: /a b", "web kit/a: /a;b", "web kit/a: a", "web kit/../a: /"]
+        os.makedirs(self.tasks)
+        for n, preview in enumerate(previews, 1):
+            with open(os.path.join(self.tasks, f"T00{n}-x.md"), "w") as f:
+                f.write(head.format(id=f"T00{n}", preview=preview))
+        out = run(self.tasks, "validate").stdout
+        self.assertNotIn("T001", out)
+        for n in range(2, len(previews) + 1):
+            self.assertIn(f"T00{n}-x.md: preview", out)
+
     def test_validate_a_bad_preview_and_thread(self):
         head = "---\nid: {id}\ntitle: t\nstatus: in-progress\nowner: an agent\narea: kit\ncreated: 2026-12-01\n" \
                "updated: 2026-12-01T10:00Z\n{extra}---\n\n## Goal\n\ng\n"
@@ -1542,6 +1591,29 @@ class ListenTest(unittest.TestCase):
         self.assertRegex(who, r"one  area kit  not listening: exited \S+ \(told 1 event\(s\)\)")
         self.assertEqual(self.lines(self.listen("--as", "one", "--area", "kit")), [])
 
+    def test_a_finished_task_reopened_under_a_running_listener(self):
+        # A listener keeps the fields alone of a finished task (T2010); what is told after the task
+        # is open again is in its text.
+        a = self.new("Rows")
+        self.ok("ask", a, "How tall?")
+        self.ok("answer", a, "--text", "24 pt")
+        self.ok("log", a, "24 pt it is")
+        self.ok("done", a, "--by", "coordinator")
+        for scope in (["--area", "kit"], ["--task", a], ["--area", "kit", "--task", a]):
+            name = " ".join(scope)
+            self.listen("--as", name, *scope)
+            p = self.start("--as", name, *scope)
+            time.sleep(1.5)
+            self.assertIsNone(p.poll(), name)
+            self.ok("start", a)
+            time.sleep(1.5)
+            self.assertIsNone(p.poll(), name)  # the answer given before is not news
+            self.ok("ask", a, f"And now, {name}?")
+            self.ok("answer", a, "--text", f"28 pt, {name}")
+            code, out, _ = self.finish(p)
+            self.assertEqual((code, out), (0, f"{a} answered: Rows: 28 pt, {name}\n"))
+            self.ok("done", a, "--by", "coordinator")
+
     def test_a_second_listener_under_one_name_replaces_the_first(self):
         p1 = self.start("--as", "same", "--area", "kit")
         time.sleep(1.2)
@@ -1572,6 +1644,27 @@ class ListenTest(unittest.TestCase):
             fh.write(whole)
         code, out, err = self.finish(p)
         self.assertEqual((code, out), (0, "T090 new: Written in two goes (unassigned, nobody has it yet)\n"), err)
+
+    def test_a_listener_of_named_tasks_reads_no_other_file(self):
+        a, b = self.new("Rows"), self.new("Bars")
+        # Whoever opens this one stands still: nobody writes to the pipe.
+        os.mkfifo(os.path.join(self.tasks, "T900-other.md"))
+        p = self.start("--as", "rows agent", "--task", a, "--task", f"{b}:90")
+        self.assertTrue(self.until(lambda: f"task {a}" in self.ok("listen", "--who").stdout))
+        path = self.ok("path", b).stdout.strip()
+        os.rename(path, os.path.join(self.tasks, f"{b}-bars-renamed.md"))
+        time.sleep(1.5)
+        self.assertIsNone(p.poll())
+        self.ok("done", b, "--by", "coordinator")
+        code, out, _ = self.finish(p)
+        self.assertEqual((code, out), (0, f"{b} done: Bars\n"))
+        # with an area beside the task the whole board is read, so a new task is news
+        os.unlink(os.path.join(self.tasks, "T900-other.md"))
+        p = self.start("--as", "kit coordinator", "--task", a, "--area", "kit")
+        self.assertTrue(self.until(lambda: "area kit, task " + a in self.ok("listen", "--who").stdout))
+        time.sleep(1.5)
+        c = self.new("Lists", owner="unassigned")
+        self.assertEqual(self.finish(p)[1], f"{c} new: Lists (unassigned, nobody has it yet)\n")
 
     def test_an_event_while_nobody_listens_is_told_at_the_next_run_once(self):
         self.listen("--as", "k", "--area", "kit")
@@ -1619,6 +1712,94 @@ class ListenTest(unittest.TestCase):
         self.assertEqual([l.split()[0] for l in stale], [b, c])
         self.assertRegex(stale[1], r"^T021  kit agent  items 1/2  last entry 2h1[01]m ago  quiet; only the last item open  Last open$")
         self.assertEqual([r["id"] for r in json.loads(self.ok("status", "--owner", "Kit Coordinator", "--json").stdout)], ["T022"])
+
+
+class PriorityTest(unittest.TestCase):
+    """priority (T2285): the lead coordinator's flag for a task on the critical path."""
+
+    setUp, tearDown = TaskToolTest.setUp, TaskToolTest.tearDown
+    ok, fails, new, read, fields = (TaskToolTest.ok, TaskToolTest.fails, TaskToolTest.new,
+                                    TaskToolTest.read, TaskToolTest.fields)
+    LEAD = ("--by", "lead-coordinator")
+
+    def test_only_the_lead_coordinator_sets_and_clears_it(self):
+        tid, path = self.new()
+        before = self.read(path)
+        for by in ((), ("--by", "coordinator"), ("--by", "kit-coordinator")):
+            r = self.fails("priority", tid, *by)
+            self.assertIn("ask lead-coordinator", r.stderr)
+            self.fails("priority", tid, "--clear", *by)
+        self.assertEqual(self.read(path), before)
+        self.assertEqual(self.ok("priority", tid, "--clear", *self.LEAD).stdout, f"{tid} has no priority; nothing written\n")
+        self.assertEqual(self.read(path), before)
+        self.assertEqual(self.ok("priority", tid, *self.LEAD).stdout, f"{tid} priority high\n")
+        text = self.read(path)
+        self.assertEqual(self.fields(text)[-1], ("priority", "high"))
+        self.assertRegex(text, r"\n- \d{4}-\d\d-\d\dT\d\d:\d\dZ priority: high\n")
+        self.assertEqual(self.ok("priority", tid, *self.LEAD).stdout, f"{tid} already has priority; nothing written\n")
+        self.assertEqual(self.read(path), text)
+        self.assertEqual(self.ok("priority", tid, "--clear", *self.LEAD).stdout, f"{tid} priority cleared\n")
+        text = self.read(path)
+        self.assertNotIn("priority", dict(self.fields(text)))
+        self.assertIn(" priority: cleared\n", text)
+
+    def test_every_other_write_keeps_the_field_last(self):
+        tid, path = self.new("Rows", "--done-when", "one")
+        self.ok("priority", tid, *self.LEAD)
+        self.ok("start", tid, "--owner", "kit agent")
+        self.ok("block", tid, "waiting for a run")
+        self.ok("ask", tid, "How tall?")
+        self.ok("preview", tid, "--branch", "kit/rows", "--entry", "Rows")
+        self.assertEqual(self.fields(self.read(path))[-1], ("priority", "high"))
+        self.ok("validate")
+        self.ok("answer", tid, "--text", "28 pt")
+        self.ok("check", tid, "1")
+        self.ok("done", tid, "Built.", "--by", "coordinator")
+        self.assertEqual(self.fields(self.read(path))[-1], ("priority", "high"))
+        self.ok("validate")
+
+    def test_validate_refuses_another_value(self):
+        tid, path = self.new()
+        self.ok("priority", tid, *self.LEAD)
+        for bad in ("low", ""):
+            text = re.sub(r"\npriority:.*\n", f"\npriority: {bad}\n", self.read(path))
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text)
+            r = run(self.tasks, "validate")
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn(f"priority '{bad}' is not 'high'", r.stdout + r.stderr)
+
+    def test_the_inbox_and_the_list_put_it_first(self):
+        ids = [self.new(title)[0] for title in ("A", "B", "C", "D", "E")]
+        for tid in ids:
+            self.ok("ask", tid, "Which?")
+        normal = [r["id"] for r in json.loads(self.ok("inbox", "--json").stdout)]
+        self.assertEqual(normal, ids)
+        for tid in (ids[3], ids[1], ids[4]):
+            self.ok("priority", tid, *self.LEAD)
+        self.ok("done", ids[4], "--by", "coordinator")  # done: with the others again
+        rows = json.loads(self.ok("inbox", "--json").stdout)
+        self.assertEqual([(r["id"], r["priority"]) for r in rows],
+                         [(ids[1], "high"), (ids[3], "high"), (ids[0], None), (ids[2], None)])
+        self.assertRegex(self.ok("inbox").stdout.splitlines()[0], rf"^{ids[1]}  kit  \S+  \(priority\) B: Which\?$")
+        self.assertEqual(self.ok("inbox").stdout, self.ok("list", "--waiting").stdout)
+        lines = self.ok("list").stdout.splitlines()
+        self.assertEqual([l.split()[0] for l in lines], [ids[1], ids[3], ids[0], ids[2], ids[4]])
+        self.assertTrue(lines[0].endswith("  (priority) B"), lines[0])
+        self.assertTrue(lines[4].endswith("  E"), lines[4])
+
+    def test_the_flag_is_not_work_nor_an_answer_seen(self):
+        tid, path = self.new()
+        self.ok("start", tid)
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        text = re.sub(r"\n- \S+ started\n", "\n- 2026-01-01T00:00Z answered: 28 pt\n", text)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        self.ok("priority", tid, *self.LEAD)
+        row = json.loads(self.ok("status", "--json").stdout)[0]
+        self.assertEqual(row["last_activity"], "2026-01-01T00:00Z")
+        self.assertEqual(self.ok("watch", "--area", "kit", "--once").stdout.split()[:2], [tid, "answered"])
 
 
 class DayTest(unittest.TestCase):

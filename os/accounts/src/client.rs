@@ -17,18 +17,17 @@ const USAGE: &str = "usage: rouge-accounts COMMAND [ARGS]
 
   list                         every account, its state and whether it is an administrator
   status USER                  one account: its record, state, mounts, lock
-  create USER [--real-name NAME] [--admin] [--size SIZE] [--recovery-key]
+  create USER [--real-name NAME] [--admin] [--size SIZE]
                                new account; password from $NEWPASSWORD; prints its recovery
-                               key (always made; the homed variant only with --recovery-key)
+                               key (always made)
   signin USER                  open the folder; password from $PASSWORD
   signout USER                 end the user's programs and close the folder
-  signout-all                  sign every signed-in user out (the service's stop)
-  passwd USER                  change password from $PASSWORD to $NEWPASSWORD (the homed
-                               variant also needs the recovery key in $RECOVERYKEY)
+  signout-all [stop]           sign every signed-in user out; `stop` (the unit's stop):
+                               the service opens nothing more until it ends
+  passwd USER                  change password from $PASSWORD to $NEWPASSWORD
   repair USER                  an account in NeedsRepair: new password from $NEWPASSWORD,
                                with the recovery key in $RECOVERYKEY
-  update USER --real-name NAME change the display name (the homed variant needs $PASSWORD
-                               for a signed-out folder)
+  update USER --real-name NAME change the display name
   admin USER on|off            mark or unmark an administrator
   wipe USER                    remove the account and all its data (D128)
   space                        the partition, its reserve, and per open folder: its size, free
@@ -38,6 +37,7 @@ const USAGE: &str = "usage: rouge-accounts COMMAND [ARGS]
                                this command closes it at once, so it only shows the answer (an
                                update holds it through rouge-update; task T262)
   reconcile                    finish interrupted changes, lock signed-in folders, take folders back in
+  computer-state               new, not-new (there is an account) or no-account (neither), for the screen rules
   ping                         check that the service answers
   pam                          for pam_exec: PAM_TYPE auth (password on standard input) or account
 
@@ -55,25 +55,20 @@ fn build(args: &[String]) -> Result<Value, String> {
     let pw = || env("PASSWORD").ok_or("PASSWORD is not set".to_string());
     let newpw = || env("NEWPASSWORD").ok_or("NEWPASSWORD is not set".to_string());
     Ok(match cmd {
-        "list" | "reconcile" | "ping" | "signout-all" | "space" => json!({"op": cmd}),
+        "list" | "reconcile" | "ping" | "space" | "computer-state" => json!({"op": cmd}),
+        "signout-all" => json!({"op": cmd, "stop": args.get(1).is_some_and(|a| a == "stop")}),
         "status" | "signout" | "wipe" => json!({"op": cmd, "user": user()?}),
         "room" => {
             let b = args.get(1).ok_or_else(|| format!("room: BYTES missing\n\n{USAGE}"))?;
             json!({"op": "room", "bytes": b.parse::<u64>().map_err(|_| format!("room: not a number of bytes: {b:?}"))?})
         }
         "signin" => json!({"op": "signin", "user": user()?, "password": pw()?}),
-        "passwd" => {
-            let mut v = json!({"op": "passwd", "user": user()?, "password": pw()?, "new_password": newpw()?});
-            if let Some(rk) = env("RECOVERYKEY") {
-                v["recovery_key"] = json!(rk);
-            }
-            v
-        }
+        "passwd" => json!({"op": "passwd", "user": user()?, "password": pw()?, "new_password": newpw()?}),
         "repair" => json!({"op": "repair", "user": user()?, "new_password": newpw()?,
                            "recovery_key": env("RECOVERYKEY").ok_or("RECOVERYKEY is not set")?}),
         "create" => {
             let mut v = json!({"op": "create", "user": user()?, "password": newpw()?,
-                               "admin": has("--admin"), "recovery_key": has("--recovery-key")});
+                               "admin": has("--admin")});
             if let Some(n) = opt("--real-name") {
                 v["real_name"] = json!(n);
             }
@@ -82,25 +77,15 @@ fn build(args: &[String]) -> Result<Value, String> {
             }
             v
         }
-        "update" => {
-            let mut v = json!({"op": "update", "user": user()?,
-                               "real_name": opt("--real-name").ok_or("update: --real-name missing")?});
-            if let Some(p) = env("PASSWORD") {
-                v["password"] = json!(p);
-            }
-            v
-        }
+        "update" => json!({"op": "update", "user": user()?,
+                           "real_name": opt("--real-name").ok_or("update: --real-name missing")?}),
         "admin" => {
             let on = match args.get(2).map(String::as_str) {
                 Some("on") => true,
                 Some("off") => false,
                 _ => return Err(format!("admin USER on|off\n\n{USAGE}")),
             };
-            let mut v = json!({"op": "admin", "user": user()?, "admin": on});
-            if let Some(p) = env("PASSWORD") {
-                v["password"] = json!(p);
-            }
-            v
+            json!({"op": "admin", "user": user()?, "admin": on})
         }
         "help" | "--help" | "-h" => return Err(USAGE.to_string()),
         _ => return Err(format!("unknown command {cmd:?}\n\n{USAGE}")),
@@ -114,7 +99,7 @@ pub fn run(args: &[String]) -> i32 {
     let mut req = match build(args) {
         Ok(r) => r,
         Err(e) => {
-            eprintln!("{e}");
+            rouge_peer::log!("{e}");
             return 2;
         }
     };
@@ -131,14 +116,14 @@ pub fn run(args: &[String]) -> i32 {
             }
         }
     }
-    print!("{line}");
+    _ = std::io::Write::write_all(&mut std::io::stdout(), line.as_bytes());
     // Succeeded, but data may have been lost (a sign-out of a folder held by
     // another user's processes: spec 26 section 6.6): said on standard
     // error, and a distinct exit status.
     let lost = ok && serde_json::from_str::<Value>(line.trim()).is_ok_and(|v| v["data_may_be_lost"] == json!(true));
     if lost {
         let w = serde_json::from_str::<Value>(line.trim()).ok().and_then(|v| v["warning"].as_str().map(String::from));
-        eprintln!("warning: {}", w.unwrap_or_else(|| "data may be lost".into()));
+        rouge_peer::log!("warning: {}", w.unwrap_or_else(|| "data may be lost".into()));
     }
     crate::util::zero(&mut line);
     if lost { 3 } else if ok { 0 } else { 1 }
@@ -184,7 +169,7 @@ fn pam() -> i32 {
     // SAFETY: prctl with integer arguments.
     unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0) };
     let (Some(user), Some(ty)) = (env("PAM_USER"), env("PAM_TYPE")) else {
-        eprintln!("rouge-accounts pam: PAM_USER and PAM_TYPE are set by pam_exec");
+        rouge_peer::log!("rouge-accounts pam: PAM_USER and PAM_TYPE are set by pam_exec");
         return 1;
     };
     let mut req = match ty.as_str() {
@@ -226,7 +211,7 @@ fn pam() -> i32 {
     }
     if !ok {
         let err = refused.or_else(|| serde_json::from_str::<Value>(line.trim()).ok().and_then(|v| v["error"].as_str().map(String::from)));
-        eprintln!("rouge-accounts pam {ty} {user}: {}", err.unwrap_or_default());
+        rouge_peer::log!("rouge-accounts pam {ty} {user}: {}", err.unwrap_or_default());
     }
     if ok { 0 } else { 1 }
 }

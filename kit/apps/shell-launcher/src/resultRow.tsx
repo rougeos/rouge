@@ -46,15 +46,6 @@ const Layout = tiwi(Row)`
   }}
 `;
 
-// What is brought into view with the selected row: the row, and above and under it as much as the
-// panel has around its rows, so that a scroll by the keys leaves that room.
-const Margin = tiwi.view`
-  absolute
-  inset-x-0
-  -top-1.5
-  -bottom-1.5
-`;
-
 //
 // Component.
 //
@@ -64,6 +55,7 @@ export const ResultRow: FC<ResultRowProps> = props => {
 
   return (
     <Layout
+      ref={rowRef}
       role="option"
       aria-label={label}
       aria-selected={isSelected}
@@ -75,7 +67,6 @@ export const ResultRow: FC<ResultRowProps> = props => {
       onPress={onPress}
     >
       {children}
-      {rowRef ? <Margin ref={rowRef} role="none" /> : null}
     </Layout>
   );
 };

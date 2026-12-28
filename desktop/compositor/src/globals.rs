@@ -32,8 +32,8 @@ const TABLE: &[(&str, Rule)] = &[
     // The owner, T511: every app may ask to come forward, and only the
     // person's last press lets it (activation.rs).
     ("xdg_activation_v1", All),
-    // Asked back by the owner (T609): what is copied is to be given at a
-    // paste only, a task of its own.
+    // The owner, T781: every app is told that something is copied, and what it
+    // is only right after the person's press in it (pasted.rs).
     ("wl_data_device_manager", All),
     // The owner, T609. (What is only selected is given to nobody: there is
     // no primary selection here.)
@@ -51,16 +51,20 @@ const TABLE: &[(&str, Rule)] = &[
     // An app names its windows, and finds each where it was (T423; sessions.rs).
     // It learns nothing of another app, and what is kept for it has a bound.
     ("xdg_session_manager_v1", All),
-    // A window says that it is a dialog, and modal (T664; dialogs.rs).
+    // An app asks which of its windows are to come back (T426; waiting.rs). It
+    // learns of its own ones only. Whether another maker's app may is open
+    // (kit/docs/proposals/restoring-apps.md, "Open"): without it, it is started as ever.
+    ("rouge_restore_manager_v1", NotApps),
+    // The owner, T1541, D246: a window says that it is a dialog, and modal
+    // (T664; dialogs.rs).
     ("xdg_wm_dialog_v1", All),
-    // A window's handle, for the portal to put a dialog above it (T664;
-    // foreign.rs). An app in a sandbox gives its own out and uses none: it has
+    // The owner, T1541, D246: a window's handle, for the portal to put a
+    // dialog above it (T664; foreign.rs). An app in a sandbox gives its own out and uses none: it has
     // nothing to put above another app's window.
     ("zxdg_exporter_v2", All),
     ("zxdg_importer_v2", NotApps),
-    // How its own popup leaves the screen (T769; leaving.rs). An app in a
-    // sandbox is not offered it until the owner says so: its popups go at once.
-    ("rouge_popup_exit_manager_v1", NotApps),
+    // How its own popup leaves the screen (leaving.rs). The owner, T769, D244.
+    ("rouge_popup_exit_manager_v1", All),
     // An app in a sandbox makes no sandbox: the protocol's own rule.
     ("wp_security_context_manager_v1", NotApps),
     // The owner, T764, D241: while the app is seen, with its name in the menu
@@ -76,12 +80,34 @@ const TABLE: &[(&str, Rule)] = &[
     ("ext_idle_notifier_v1", Shell),
 ];
 
+/// All that the piece that draws the locked screen is offered (lock_program.rs): a surface, what is in
+/// it, and the pointer. Nothing of what is copied, of the person's being there, or of the other apps.
+const OF_LOCK: &[&str] = &[
+    "wl_compositor",
+    "wl_subcompositor",
+    "wl_shm",
+    "wl_seat",
+    "zwp_linux_dmabuf_v1",
+    "wp_presentation",
+    "wl_output",
+    "zxdg_output_manager_v1",
+    "wp_fractional_scale_manager_v1",
+    "wp_viewporter",
+    "wp_cursor_shape_manager_v1",
+    "zwlr_layer_shell_v1",
+    // Our framework does not start without it. A window of it ends the program.
+    "xdg_wm_base",
+];
+
 fn rule(interface: &str) -> Rule {
     TABLE.iter().find(|(name, _)| *name == interface).map_or(Shell, |(_, r)| *r)
 }
 
 /// Whether the client is offered the global of this interface.
 pub fn offered(interface: &str, client: &Client) -> bool {
+    if shell::draws_lock(client) {
+        return OF_LOCK.contains(&interface);
+    }
     match rule(interface) {
         All => true,
         NotApps => clients::app_of(client).is_none(),
@@ -97,6 +123,9 @@ mod tests {
     fn each_global_is_listed_once_and_an_unknown_one_is_the_shells() {
         for (i, (name, _)) in TABLE.iter().enumerate() {
             assert!(!TABLE[..i].iter().any(|(n, _)| n == name), "{name} is listed twice");
+        }
+        for name in OF_LOCK {
+            assert!(TABLE.iter().any(|(n, _)| n == name), "{name} is no global of ours");
         }
         assert_eq!(rule("not_a_global_of_ours"), Shell);
         assert_eq!(rule("zwlr_layer_shell_v1"), Shell);

@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T07:44Z
+updated: 2026-12-28T02:40Z
 blocked: Waits for the owner's trial on the laptop, the one open item. Everything else is on main; no agent is working on it.
 ---
 
@@ -147,3 +147,4 @@ The engine takes its input from one small type, so that our own reading of the t
   - Qt's web pages (a sixth of the distance, with our glide) are a later step, with the KDE apps written in QML: T1267.
 - 2026-12-24T06:36Z 76124e4c2 is read and merged by the coordinator. Qt's web pages go to T1267 with the QML apps. Nothing of this part is open.
 - 2026-12-24T07:44Z KDE's apps of widgets and Dolphin are on main in 6fda0017b and 67e50127c; kit run 51534947132 and desktop run 51534951840, read job by job. Left: the owner's trial on the laptop.
+- 2026-12-28T02:40Z From the Mac work: slow and exact movements of the pointer may feel faster here than on a Mac. To be compared by hand when the touchpad is next tried on the laptop.

@@ -40,6 +40,8 @@ export const NOT_HELD = [
   [/desktop--desktop-now-playing-in-the-black-bar-every-state-compare (light|dark) button "[^"]+" #np-still-held-item @.*: label -?[\d.]+ pt off centre vertically/, "the now-playing item in the bar held part way through the panel's growth (T313, the stills with the test id np-still-held): its mover scales it and moves it toward the panel's middle while it fades with a blur, so its ink is no longer where the tree's box (its place at rest) says; the item at rest (np-still) is held in the same entry's first stills"],
   [/desktop--lock-screen-signing-in-over-the-gold-held-at-four-moments-compare (light|dark) /, "signing in held part way (T232): each picture is the desktop scaled to 94% to 98% under the lock screen at 75% to 25% opacity, so every control is measured through the other screen's controls and the scene: what the check reads is the blend of two screens, not a control. The screens are checked whole in their own entries"],
   [/desktop--lock-screen-each-person-s-own-wallpaper-sharp-and-blurred-compare (light|dark) /, "nine whole screens drawn at 30% of their size (T310), to compare the wallpapers: a control is 7 to 14 pt tall and its label 2 to 4, so half a device pixel reads as a label off its centre or an uneven ring. The bar, the menu bar and the dock are measured at full size in their own entries"],
+  [/list-and-table--table-(a-name-edited-in-its-row (light|dark) row "[^"]+" #ten-still-refused-(packing|garden)|why-a-name-is-refused (light|dark) row "[^"]+" #ter-(books|minutes|desktop)-[a-z]+) @.*: text -?[\d.]+ pt off centre vertically/, "rows with a refused name's field in them, and the rows its reason lies over (T887): the field's red ring and edge, and the reason's edge, shadow and words, are read as the row's text, and the tree has no place for what lies over a row. The same rows with nothing over them are held in the tables beside them, in the same two entries"],
+  [/list-and-table--table-a-menu-for-its-rows (light|dark) row "[^"]+" #row-menu-(one|several)-files-[a-z]+ @.*: text -?[\d.]+ pt off centre vertically/, "rows under an open menu (T1670): the menu's edge, shadow and words lie over them and are read as the row's text, and the tree has no place for what lies over a row. The same rows with nothing over them are held in the table above, in the same entry"],
 ];
 /** Icons drawn symmetric on their grid: only these must centre exactly (others carry their drawing's own offset, reported). */
 export const SYMMETRIC = new Set(["Settings", "Add", "Clear", "Close", "More", "Search"]);
@@ -180,14 +182,15 @@ const ROLES = new Set(["button", "switch", "checkbox", "radio", "textbox", "slid
 /** A slider's knob (`box`) against its track: the track's drawn rows, read in a column 4 pt past
  *  the knob's end (or before its start, where the knob is at the end), centred on the knob's
  *  centre line. `dy` is the track's centre less the knob's, in points; null if no track shows
- *  (a disabled slider's faint track). */
-export function sliderCentring(pic, box, bg) {
+ *  (a disabled slider's faint track). What the track stands on is read 2 pt above the knob in the
+ *  same column, not from the page: a panel has a color of its own (T1604). */
+export function sliderCentring(pic, box) {
   const s = pic.scale, y0 = Math.round(box[1] * s), y1 = Math.round((box[1] + box[3]) * s);
   for (const x of [box[0] + box[2] + 4, box[0] - 4]) {
     const px = Math.round(x * s);
     if (px < 0 || px >= pic.w) continue;
-    const rows = [];
-    for (let y = y0; y < y1; y++) if (dist(at(pic, px, y), bg) > 12) rows.push(y);
+    const rows = [], ground = at(pic, px, Math.max(0, y0 - Math.round(2 * s)));
+    for (let y = y0; y < y1; y++) if (dist(at(pic, px, y), ground) > 12) rows.push(y);
     if (rows.length) return { dy: round((rows[0] + rows[rows.length - 1] + 1) / 2 / s - (box[1] + box[3] / 2)), rows: rows.length };
   }
   return null;
@@ -564,7 +567,7 @@ export function checkFolder(dir) {
           // The library's slider: a 4 pt track under a knob, never 30 pt tall. A taller slider is
           // a level bar drawn as one thick track with no knob of the library's (the Control
           // Center's brightness and volume, T203), not held to these.
-          const c = sliderCentring(pic, box, under);
+          const c = sliderCentring(pic, box);
           if (c) {
             row.track = c;
             if (Math.abs(c.dy) > TOL.centre) failures.push(`${what}: knob ${c.dy} pt off the track's centre line`);
@@ -586,10 +589,14 @@ export function checkFolder(dir) {
         // In a row, the ring is over the row's fill, which on a selected row is close enough to the
         // ring over the background to be counted as more of it (the name edited in a table, T754).
         const inRow = controls.rowOf.get(n)?.bounds;
-        const ringColour = ringOver(inRow ? besideIn(pic, [inRow[0] - ox, inRow[1] - oy, inRow[2], inRow[3]], box) : under);
+        const ground = inRow ? besideIn(pic, [inRow[0] - ox, inRow[1] - oy, inRow[2], inRow[3]], box) : under;
+        const ringColour = ringOver(ground);
         const [ix0, iy0, , iy1] = devBox(pic, box);
         const onRingFill = dist(at(pic, ix0 + 2 * scale, Math.round((iy0 + iy1) / 2)), ringColour) <= 60;
-        const ring = n.role === "slider" || onRingFill ? null : ringWidths(pic, box, ringColour);
+        // On a row in the accent, the ring, the accent at half strength, is the row's own color: there
+        // is nothing to measure, and the row itself says where the focus is (T642).
+        const isRingUnseen = dist(ground, ringColour) <= 4;
+        const ring = n.role === "slider" || onRingFill || isRingUnseen ? null : ringWidths(pic, box, ringColour);
         if (ring) {
           row.ring = ring;
           if (Math.max(...ring) - Math.min(...ring) > TOL.ring) failures.push(`${what}: ring uneven ${ring.join(" / ")}`);

@@ -59,7 +59,8 @@ export interface StorageReadings extends AppStorageReading {
     readonly growth: Amount;
     readonly files: Amount;
   }) | undefined;
-  readonly files: readonly PersonalFile[];
+  // A plain list is a whole reading. A scan still in progress supplies coverage.
+  readonly files: readonly PersonalFile[] | Coverage<readonly PersonalFile[]> | undefined;
   readonly system: Amount;
   readonly reserve: Amount;
   // Only the totals T803 already authorized. No other account’s files.
@@ -212,6 +213,21 @@ function accountUsage({ account, diskCapacity }: StorageReadings) {
   };
 }
 
+function largeFiles(input: StorageReadings["files"], limit: number) {
+  const reading = input ?? { kind: "unavailable" as const, reason: "not-known" };
+  const source = "kind" in reading ? reading : { kind: "whole" as const, value: reading };
+  const rows = source.kind === "unavailable" ? [] : source.value;
+  // Count first. Even an invalid size leaves another row with that ID ambiguous.
+  const counts = new Map<string, number>();
+  for (const { id } of rows) counts.set(id, (counts.get(id) ?? 0) + 1);
+  const files = rows.filter(file => counts.get(file.id) === 1 && measured(file.bytes, limit) !== undefined
+    && measured(file.logicalSize) !== undefined).sort(largest);
+  const fileCoverage: Missing | { readonly kind: "whole" } = source.kind !== "whole"
+    ? { kind: source.kind, reason: source.reason }
+    : files.length === rows.length ? { kind: "whole" } : { kind: "partial", reason: "invalid-rows" };
+  return { files, fileCoverage };
+}
+
 export function storageReport(input: StorageReadings | undefined) {
   if (!input || !measured(input.diskCapacity)) return undefined;
   const { diskCapacity, files, others } = input;
@@ -227,8 +243,7 @@ export function storageReport(input: StorageReadings | undefined) {
     account: account && { ...account, reclaimableCache: usage.reclaimableCache },
     programs: usage.programs, apps: usage.apps, split: usage.split,
     detailReason: usage.detailReason,
-    files: unique(files) ? files.filter(file => measured(file.bytes, account?.used ?? diskCapacity) !== undefined
-      && measured(file.logicalSize) !== undefined).sort(largest) : [],
+    ...largeFiles(files, account?.used ?? diskCapacity),
     sharedRuntimes: usage.sharedRuntimes,
     system: measured(input.system, diskCapacity),
     reserve: measured(input.reserve, diskCapacity),

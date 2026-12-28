@@ -229,7 +229,7 @@ impl<S: BrightnessSink> LogindWriter<S> {
                 if !self.inactive_logged {
                     self.inactive_logged = true;
                     self.log_lines += 1;
-                    eprintln!(
+                    log!(
                         "rouge-power: session is not foreground ({msg}); waiting for Active=true"
                     );
                 }
@@ -405,18 +405,32 @@ pub fn spawn_logind_writer_task(
         let conn = match tokio::time::timeout(CALL_TIMEOUT, Connection::system()).await {
             Ok(Ok(c)) => c,
             Ok(Err(e)) => {
-                eprintln!("rouge-power: system bus unavailable ({e}); logind writer stopped");
+                log!("rouge-power: system bus unavailable ({e}); logind writer stopped");
                 return;
             }
             Err(_) => {
-                eprintln!("rouge-power: system bus connect timed out; logind writer stopped");
+                log!("rouge-power: system bus connect timed out; logind writer stopped");
+                return;
+            }
+        };
+        let listen_conn = match tokio::time::timeout(CALL_TIMEOUT, Connection::system()).await {
+            Ok(Ok(c)) => c,
+            Ok(Err(e)) => {
+                log!("rouge-power: system bus listen unavailable ({e}); logind writer stopped");
+                return;
+            }
+            Err(_) => {
+                log!(
+                    "rouge-power: system bus listen connect timed out; logind writer stopped"
+                );
                 return;
             }
         };
         if let Err(e) =
-            run_logind_writer_with_conn(conn, desired_rx, events_tx, shutdown_rx).await
+            run_logind_writer_with_conns(conn, listen_conn, desired_rx, events_tx, shutdown_rx)
+                .await
         {
-            eprintln!("rouge-power: logind writer stopped ({e})");
+            log!("rouge-power: logind writer stopped ({e})");
         }
     });
 }
@@ -431,6 +445,18 @@ struct AttachedSession {
 /// without `login1`, restart recovery, and sender verification).
 pub async fn run_logind_writer_with_conn(
     conn: Connection,
+    desired_rx: watch::Receiver<DesiredHardwareTargets>,
+    events_tx: mpsc::Sender<LogindEvent>,
+    shutdown_rx: watch::Receiver<bool>,
+) -> Result<(), String> {
+    run_logind_writer_with_conns(conn.clone(), conn, desired_rx, events_tx, shutdown_rx).await
+}
+
+/// Run the live `org.freedesktop.login1` writer and watcher with method calls
+/// on `conn` and signal streams on `listen_conn`.
+pub async fn run_logind_writer_with_conns(
+    conn: Connection,
+    listen_conn: Connection,
     mut desired_rx: watch::Receiver<DesiredHardwareTargets>,
     events_tx: mpsc::Sender<LogindEvent>,
     mut shutdown_rx: watch::Receiver<bool>,
@@ -462,7 +488,7 @@ pub async fn run_logind_writer_with_conn(
 
     let mut owner_stream = tokio::time::timeout(
         CALL_TIMEOUT,
-        MessageStream::for_match_rule(owner_rule, &conn, Some(8)),
+        MessageStream::for_match_rule(owner_rule, &listen_conn, Some(8)),
     )
     .await
     .map_err(|_| "subscribe logind NameOwnerChanged timed out".to_string())?
@@ -470,7 +496,7 @@ pub async fn run_logind_writer_with_conn(
 
     let mut manager_stream = tokio::time::timeout(
         CALL_TIMEOUT,
-        MessageStream::for_match_rule(manager_rule, &conn, Some(32)),
+        MessageStream::for_match_rule(manager_rule, &listen_conn, Some(32)),
     )
     .await
     .map_err(|_| "subscribe manager PropertiesChanged timed out".to_string())?
@@ -484,6 +510,7 @@ pub async fn run_logind_writer_with_conn(
     if current_owner.is_some() {
         attached = attach_session(
             &conn,
+            &listen_conn,
             &mut desired_rx,
             &events_tx,
             &mut disp_state,
@@ -491,7 +518,7 @@ pub async fn run_logind_writer_with_conn(
         )
         .await;
     } else {
-        eprintln!(
+        log!(
             "rouge-power: org.freedesktop.login1 not present at startup; watching NameOwnerChanged"
         );
     }
@@ -512,6 +539,7 @@ pub async fn run_logind_writer_with_conn(
         // signals so rapid slider drags never starve D-Bus events (B4).
         let wake = tokio::select! {
             _ = shutdown_rx.changed() => Wake::Shutdown,
+            () = conn.closed() => Wake::OwnerMsg(None),
             msg = owner_stream.next() => Wake::OwnerMsg(msg),
             msg = manager_stream.next() => Wake::ManagerMsg(msg),
             msg = async {
@@ -550,6 +578,7 @@ pub async fn run_logind_writer_with_conn(
                     if current_owner.is_some() {
                         attached = attach_session(
                             &conn,
+                            &listen_conn,
                             &mut desired_rx,
                             &events_tx,
                             &mut disp_state,
@@ -582,6 +611,7 @@ pub async fn run_logind_writer_with_conn(
                         OwnerChange::Appeared => {
                             attached = attach_session(
                                 &conn,
+                                &listen_conn,
                                 &mut desired_rx,
                                 &events_tx,
                                 &mut disp_state,
@@ -642,6 +672,7 @@ pub async fn run_logind_writer_with_conn(
 
 async fn attach_session(
     conn: &Connection,
+    listen_conn: &Connection,
     desired_rx: &mut watch::Receiver<DesiredHardwareTargets>,
     events_tx: &mpsc::Sender<LogindEvent>,
     disp_state: &mut ChannelApplyState,
@@ -650,7 +681,7 @@ async fn attach_session(
     let session_path = match discover_session_path(conn).await {
         Ok(p) => p,
         Err(e) => {
-            eprintln!("rouge-power: logind session discovery failed ({e}); waiting for owner change");
+            log!("rouge-power: logind session discovery failed ({e}); waiting for owner change");
             return None;
         }
     };
@@ -667,17 +698,17 @@ async fn attach_session(
         .build();
     let session_stream = match tokio::time::timeout(
         CALL_TIMEOUT,
-        MessageStream::for_match_rule(session_rule, conn, Some(32)),
+        MessageStream::for_match_rule(session_rule, listen_conn, Some(32)),
     )
     .await
     {
         Ok(Ok(s)) => s,
         Ok(Err(e)) => {
-            eprintln!("rouge-power: failed to subscribe session PropertiesChanged: {e}");
+            log!("rouge-power: failed to subscribe session PropertiesChanged: {e}");
             return None;
         }
         Err(_) => {
-            eprintln!("rouge-power: subscribe session PropertiesChanged timed out");
+            log!("rouge-power: subscribe session PropertiesChanged timed out");
             return None;
         }
     };

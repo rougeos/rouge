@@ -16,9 +16,10 @@
 // writes, if any (serviceSource.ts).
 //
 // A write is a line on the helper's input, {"write":source,"id":N,"value":…}; its answer is a line
-// with the same id and a result (done, refused with the service's words, unavailable, invalid,
-// superseded). A source served on demand (HelperSource) is served once a line says that it is
-// watched, {"watch":[source,…]}: the whole list, each time it changes. A helper that ends answers nothing more: its writes in flight are unavailable.
+// with the same id and a result (WriteResult). A source served on demand (HelperSource) is served
+// once a line says that it is watched, {"watch":[source,…]}: the whole list, each time it changes.
+// A helper that ends answers nothing more: its writes in flight end unknown, as it may have handed
+// them on, and unavailable only if it never ran.
 import type { Source, SystemValue, WritableSource } from "./sources.ts";
 
 /** A write's answer. `refused` carries the service's own words; the value shown after a write
@@ -28,7 +29,14 @@ export type WriteResult =
   | { readonly kind: "refused"; readonly detail: string }
   | { readonly kind: "unavailable"; readonly detail?: string }
   | { readonly kind: "invalid" }
-  | { readonly kind: "superseded" };
+  | { readonly kind: "superseded" }
+  /** Of what the computer remembers only: the service answered, and what is on the disk still says
+   *  something else. */
+  | { readonly kind: "notKept" }
+  /** It may or may not have happened: it was handed on and its end was not heard. Nothing is tried
+   *  again by itself; the value read back says what is so. `unavailable`, in contrast, says that
+   *  nothing was sent. */
+  | { readonly kind: "unknown"; readonly detail?: string };
 
 const PROTOCOL = 1;
 /** The longest line taken from a helper. */
@@ -43,6 +51,8 @@ const NO_SERVICE: SystemValue<never> = { kind: "noService" };
 interface Helper {
   readonly end: () => void;
   readonly send: (line: string) => void;
+  /** A process of it was started, so that what was sent may have been read. */
+  readonly hasRun: boolean;
 }
 
 interface Family {
@@ -66,12 +76,14 @@ interface Family {
 
 let nextWrite = 1;
 const UNAVAILABLE: WriteResult = { kind: "unavailable" };
-const RESULTS = new Set(["done", "refused", "unavailable", "invalid", "superseded"]);
+const RESULTS = new Set(["done", "refused", "unavailable", "invalid", "superseded", "notKept", "unknown"]);
 
-function answerAll(family: Family, result: WriteResult): void {
+/** Ends every write that the helper has not answered and will not: it is going, or gone. It may
+ *  have handed each on, unless it never ran. */
+function answerAll(family: Family, hasRun: boolean): void {
   const all = [...family.pending.values()];
   family.pending.clear();
-  for (const resolve of all) resolve(result);
+  for (const resolve of all) resolve(hasRun ? { kind: "unknown" } : UNAVAILABLE);
 }
 
 const families = new Map<string, Family>();
@@ -127,10 +139,10 @@ function onLine(family: Family, line: string): void {
     const resolve = family.pending.get(o.write);
     if (resolve === undefined) return;
     family.pending.delete(o.write);
-    const kind = typeof o.result === "string" && RESULTS.has(o.result) ? o.result : "unavailable";
+    const kind = typeof o.result === "string" && RESULTS.has(o.result) ? o.result : "unknown";
     const detail = typeof o.detail === "string" ? o.detail.slice(0, 400) : undefined;
     resolve(kind === "refused" ? { kind, detail: detail ?? "" }
-      : kind === "unavailable" && detail !== undefined ? { kind, detail }
+      : (kind === "unavailable" || kind === "unknown") && detail !== undefined ? { kind, detail }
       : { kind } as WriteResult);
     return;
   }
@@ -233,7 +245,7 @@ function start(family: Family): void {
   const over = (why: string) => {
     if (!isOurs()) return;
     family.helper = undefined;
-    answerAll(family, UNAVAILABLE);
+    answerAll(family, helper.hasRun);
     setAll(family, UNKNOWN);
     if (!family.isRefused) {
       family.pauseMs = performance.now() - startedAt > STEADY_MS ? FIRST_PAUSE_MS : family.pauseMs;
@@ -250,7 +262,8 @@ function start(family: Family): void {
     over(`could not start (${e.message})`);
   });
   child.on("exit", (code, signal) => over(signal ? `ended by ${signal}` : `ended with ${code}`));
-  const helper: Helper = { end: () => child.stdin.end(), send: (line) => child.stdin.write(line) };
+  // (No number: it could not be started.)
+  const helper: Helper = { end: () => child.stdin.end(), send: (line) => child.stdin.write(line), hasRun: child.pid !== undefined };
   family.helper = helper;
   // A helper serves none of them until it is told.
   if ([...family.watchers.keys()].some((name) => isOnDemand(family.sources.get(name)))) tellWatched(family);
@@ -288,7 +301,7 @@ export function watch<T>(source: Source<T>, onChange: () => void): () => void {
     if ("observe" in source) {
       const end = source.observe(
         (value) => set(f, source.name, { kind: "value", value }), () => set(f, source.name, NO_SERVICE), () => set(f, source.name, UNKNOWN));
-      f.helper = { end, send: () => {} };
+      f.helper = { end, send: () => {}, hasRun: false };
     } else {
       start(f);
     }
@@ -313,7 +326,7 @@ export function watch<T>(source: Source<T>, onChange: () => void): () => void {
     const helper = f.helper;
     f.helper = undefined;
     helper?.end();
-    answerAll(f, UNAVAILABLE);
+    answerAll(f, helper?.hasRun === true);
     setAll(f, UNKNOWN);
     f.pauseMs = FIRST_PAUSE_MS;
   };

@@ -178,12 +178,23 @@ def main(user, app):
         seen["windows.json"] = [oct(file.st_mode), file.st_uid, raw[:1500].decode(errors="replace")]
         checks["a window that is named has its place kept, in a file of the person's alone"] = (
             said.startswith("shown ") and stat.S_ISREG(file.st_mode) and stat.S_IMODE(file.st_mode) == 0o600
-            and file.st_uid == lent.UID and kept.get("version") == 1 and NAME in [p.get("name") for p in kept["places"]])
+            and file.st_uid == lent.UID and kept.get("version") == 2 and NAME in [p.get("name") for p in kept["places"]])
         checks["it holds ids, names and numbers, and no title"] = (
-            TITLE.encode() not in raw and set(kept) == {"version", "places"}
-            and all(set(p) == {"app", "session", "name", "used", "place"} for p in kept["places"]))
-        names = seen["the folder, after"] = sorted(os.listdir(folder))
-        checks["nothing but windows.json is in the folder"] = names == ["windows.json"]
+            TITLE.encode() not in raw and set(kept) == {"version", "is_on", "entries", "places"} and kept["is_on"] is True
+            and all(set(p) == {"app", "session", "name", "used", "place"} for p in kept["places"])
+            and all(set(e) == {"app", "name", "place", "had_keyboard", "aside"} for e in kept["entries"]))
+        # The mark of a session that came back, or did not (T426).
+        guard = os.path.join(folder, "guard.json")
+        with open(guard, "rb") as f:
+            marks, file = json.loads(f.read()), os.fstat(f.fileno())
+        seen["guard.json"] = [oct(file.st_mode), file.st_uid, marks]
+        checks["the guard beside it is the person's alone and holds two marks and times"] = (
+            stat.S_ISREG(file.st_mode) and stat.S_IMODE(file.st_mode) == 0o600 and file.st_uid == lent.UID
+            and set(marks) == {"version", "is_restoring", "is_running", "faults"} and marks["is_running"] is True
+            and all(type(t) is int for t in marks["faults"]))
+        # One that is being written has its name with .new for a moment.
+        names = seen["the folder, after"] = sorted(n for n in os.listdir(folder) if n not in ("guard.json.new", "windows.json.new"))
+        checks["nothing but the two is in the folder"] = names == ["guard.json", "windows.json"]
     except Exception:  # noqa: BLE001
         checks["it ran to its end"] = False
         seen["stopped"] = traceback.format_exc()[-1500:]

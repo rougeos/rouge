@@ -1,6 +1,7 @@
 # TEST IMAGE ONLY: root is logged in automatically on the serial console
 # and on the virtual consoles (the screen), and the lab desktop's wired card
 # wakes on a magic packet.
+# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:

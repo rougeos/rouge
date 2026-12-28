@@ -1,0 +1,15 @@
+[Unit]
+Description=The deadline of a version on trial
+ConditionPathExists=/sys/firmware/efi/efivars/LoaderBootCountPath-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
+# Early: a start that hangs before the usual timers must be caught too.
+DefaultDependencies=no
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Timer]
+# From the kernel's start.
+OnBootSec=5min
+AccuracySec=1s
+
+[Install]
+WantedBy=sysinit.target

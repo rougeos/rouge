@@ -1,0 +1,25 @@
+{
+  "name": "@rouge-kit/website-shots",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "MIT",
+  "description": "Marketing canvas entries rendering real apps and components for the public website",
+  "kit": {
+    "isListedInCanvas": false
+  },
+  "dependencies": {
+    "@rouge-kit/apps": "*",
+    "@rouge-kit/canvas": "*",
+    "@rouge-kit/commands": "*",
+    "@rouge-kit/components": "*",
+    "@rouge-kit/fs": "*",
+    "@rouge-kit/icons": "*",
+    "@rouge-kit/intl": "*",
+    "@rouge-kit/live-query": "*",
+    "@rouge-kit/pictures": "*",
+    "@rouge-kit/react": "*",
+    "@rouge-kit/style": "*",
+    "@rouge-kit/system": "*"
+  }
+}

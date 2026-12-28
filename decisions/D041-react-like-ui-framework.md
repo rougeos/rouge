@@ -6,7 +6,7 @@ date: 2026-12-10
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: [D43, D44, D45, D48, D501]
+refined_by: [D43, D44, D45, D48, D258, D259, D501]
 specs:
   - specs/10-reactive-data.md
   - specs/02-desktop-environment.md

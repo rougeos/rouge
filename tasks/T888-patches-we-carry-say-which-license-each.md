@@ -1,11 +1,11 @@
 ---
 id: T888
 title: Patches we carry: say which license each one is under
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-26T08:52Z
+updated: 2026-12-26T12:09Z
 ---
 
 ## Goal
@@ -39,7 +39,7 @@ I recommend the first: nothing moves, and each folder says plainly what is not M
 ## Done when
 
 - [x] The owner has said how patches of projects under the LGPL or the MPL are kept
-- [ ] Every folder with patches has a notice with the project, its license and what we changed
+- [x] Every folder with patches has a notice with the project, its license and what we changed
 - [x] The decision record says what it refines in D122, and AGENTS.md no longer says less than it
 
 ## Log
@@ -53,3 +53,9 @@ I recommend the first: nothing moves, and each folder says plainly what is not M
   - Notices are written for Flatpak (LGPL 2.1 or later, with the license's text), bootc (MIT or Apache 2.0) and the test compositor (MIT).
   - Left: the notice beside the patches to the renderer, which is the desktop's coordinator's folder.
   - It does not cover projects under the GPL. The power modes' program is one, and has its own question (T1186).
+- 2026-12-26T12:09Z checked: Every folder with patches has a notice with the project, its license and what we changed
+- 2026-12-26T12:09Z done
+
+## Result
+
+Every folder with patches names its project, its license and what we changed. The last one, the renderer's, got its notice on main on 2026-12-26 (1da35fb22).

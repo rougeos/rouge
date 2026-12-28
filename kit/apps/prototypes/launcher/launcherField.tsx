@@ -74,7 +74,7 @@ const Input = tiwi.input`
   border-0
   outline-none
   text-primary
-  placeholder:text-placeholder
+  placeholder:text-secondary
   selection:bg-selection
 
   ${{

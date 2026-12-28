@@ -2,9 +2,9 @@
 <protocol name="rouge_popup_exit_v1">
   <copyright>SPDX-License-Identifier: MIT</copyright>
 
-  <interface name="rouge_popup_exit_manager_v1" version="1">
+  <interface name="rouge_popup_exit_manager_v1" version="2">
     <description summary="how a popup leaves once it has gone">
-      Offered to every client but an app in a sandbox, whose popups go at once.
+      Offered to every client.
       A popup that is destroyed is off the screen in the next frame. A client
       that asks here has the compositor show its last picture for a moment more,
       leaving by the desktop's standard exit.
@@ -24,7 +24,9 @@
         the window and goes with it.
       - Make the compositor draw and hold pictures: in any quarter of a second
         at most 16, and together at most one output's worth of pixels, whatever
-        becomes of its windows. A popup past that goes at once.
+        becomes of its windows. Three quarters of both are kept for the window
+        with the keyboard, and all the others share the last. A popup past that
+        goes at once.
     </description>
     <enum name="error">
       <entry name="bad_exit" value="0" summary="an exit that is not in the enum"/>
@@ -55,6 +57,29 @@
       </description>
       <arg name="surface" type="object" interface="wl_surface"/>
       <arg name="exit" type="uint" enum="exit"/>
+    </request>
+    <request name="finish" since="2">
+      <description summary="this popup has done its work">
+        For a popup of the grab the client holds, or one that opened from it.
+        The chain is finished from the lowest popup the grab was given to:
+        that one and all that opened from it. The grab ends and the keyboard
+        and the next press go where they would without these popups, with no
+        popup_done. They stay on the screen, and may be drawn again, until the
+        client destroys them: a menu shows the row that was chosen for a
+        moment more.
+
+        A finished popup gets no input, and takes no new place in its parent
+        and no new size: one whose surfaces come to cover another rectangle
+        than the one they had, or whose place in its parent or window geometry
+        changes, is dismissed. A popup asked for from
+        it is dismissed as it is made. The compositor dismisses it
+        (popup_done) a second after this at the latest, and before that
+        whenever it dismisses popups, or when any client is given a popup
+        grab. Dismissed or destroyed, it leaves as set_exit asked.
+
+        For any other popup, and asked again, it does nothing.
+      </description>
+      <arg name="surface" type="object" interface="wl_surface"/>
     </request>
   </interface>
 </protocol>

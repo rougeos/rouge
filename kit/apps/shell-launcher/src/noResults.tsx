@@ -25,7 +25,7 @@ const Layout = tiwi(Column)`
 
 const Label = tiwi.text`
   text-sm
-  text-tertiary
+  text-secondary-material
 `;
 
 //

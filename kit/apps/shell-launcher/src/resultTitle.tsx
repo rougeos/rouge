@@ -20,7 +20,7 @@ const Layout = tiwi.text`
   pt-1.5
   text-xs
   font-semibold
-  text-secondary
+  text-secondary-material
 `;
 
 //

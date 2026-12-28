@@ -3,7 +3,7 @@
 // value is in files alone, reads it in the app's own process; the list grows by need, and is never
 // a general binding to the bus.
 import type { WriteResult } from "./family.ts";
-import { automaticBrightness } from "./powerService.ts";
+import { automaticBrightness, displayBrightness } from "./powerService.ts";
 import { observeRunningApps, type RunningApp } from "./runningApps.ts";
 import { observeStandardFolders, type StandardFolders } from "./standardFolders.ts";
 
@@ -70,7 +70,14 @@ export interface Battery {
   /** The battery's capacity now against its design, 0 to 100, where the hardware says it. */
   readonly health: number | undefined;
   readonly chargeCycles: number | undefined;
+  /** How low the power service itself says the battery is, by its own settings: `action` is when it
+   *  is about to act (to suspend, to shut down). */
+  readonly warning: BatteryWarning | undefined;
 }
+
+export type BatteryWarning = "none" | "low" | "critical" | "action";
+
+const WARNINGS: readonly BatteryWarning[] = ["none", "low", "critical", "action"];
 
 const STATES: readonly BatteryState[] = ["charging", "discharging", "empty", "full", "notCharging"];
 
@@ -89,6 +96,7 @@ function readBattery(json: unknown): Battery {
     timeToFull: numberOf(o.timeToFull),
     health: numberOf(o.health),
     chargeCycles: numberOf(o.chargeCycles),
+    warning: WARNINGS.find((w) => w === o.warning),
   };
 }
 
@@ -128,8 +136,17 @@ const output: WritableSource<SoundOutput, SoundOutputWrite> = {
   write: (value) => ("volume" in value ? { volume: value.volume } : { isMuted: value.isMuted }),
 };
 
-/** The sound family: the default output. */
-export const sound = { output } as const;
+function readLevels(json: unknown): readonly number[] {
+  const bands: unknown = (typeof json === "object" && json !== null ? (json as Record<string, unknown>) : {}).bands;
+  return Array.isArray(bands) ? bands.map((band) => numberOf(band) ?? 0) : [];
+}
+
+// Served only while watched: the helper records what the output plays for as long as it is.
+const levels: HelperSource<readonly number[]> = { family: "sound", name: "sound.levels.4", read: readLevels, isOnDemand: true };
+
+/** The sound family: the default output, and `levels`, what it plays now as four numbers from 0 to
+ *  1, low frequencies to high, some twenty times a second. */
+export const sound = { output, levels } as const;
 
 /** The file of an app's icon, an SVG or a PNG by its name. It comes from an app, so it is opened with
  *  `openRegularFile` and decoded with `readPicture`, never otherwise. */
@@ -159,6 +176,9 @@ export interface AppNames {
   readonly names: ReadonlyMap<string, string>;
   /** Each app's icon by the same ids, of the apps that have one. */
   readonly icons: ReadonlyMap<string, AppIconFile>;
+  /** Every place apps are installed in was read. While it is false, as in the first value, an app that is
+   *  not there may be installed all the same. */
+  readonly isWhole: boolean;
 }
 
 function readAppNames(json: unknown): AppNames {
@@ -182,7 +202,7 @@ function readAppNames(json: unknown): AppNames {
       icons.set(id, { folder, file, stamp });
     }
   }
-  return { apps: installed, names, icons };
+  return { apps: installed, names, icons, isWhole: o.isWhole === true };
 }
 
 const names: HelperSource<AppNames> = { family: "apps", name: "apps.names", read: readAppNames };
@@ -338,8 +358,9 @@ export const folders = { standard } as const;
 
 const running: OwnSource<readonly RunningApp[]> = { family: "running", name: "apps.running", observe: (onValue, onNoService) => observeRunningApps(onValue, onNoService) };
 
-/** The brightness family: whether the light around the computer sets it. */
-export const brightness = { automatic: automaticBrightness } as const;
+/** The brightness family: the built-in screen's light, and whether the light around the computer
+ *  sets it. */
+export const brightness = { automatic: automaticBrightness, display: displayBrightness } as const;
 
 /** One start of an app that is not over. An app has several while a copy runs beside it, or where it
  *  runs in a sandbox that has a unit of its own. */
@@ -367,6 +388,40 @@ export interface AppRuns {
   /** Those seen to end while this was watched, each until its app's next start. */
   readonly ends: readonly AppEnd[];
 }
+
+/** Apps of this person that have work under way, which a sign-out, a restart or a shutdown would
+ *  cut short (`setUnfinishedWork`). */
+export interface SessionWork {
+  /** Each app once. Its id is found from its process, by the name of its unit: to be shown, never
+   *  trusted. Each summary is what the app says it is doing, one line, plain text; none where it says
+   *  nothing. */
+  readonly apps: readonly { readonly app: string; readonly summaries: readonly string[] }[];
+  /** A program that is no app has a line too. What it says is not passed on. */
+  readonly hasOthers: boolean;
+}
+
+function readSessionWork(json: unknown): SessionWork {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  const rows = (Array.isArray(o.apps) ? o.apps : []) as readonly (Record<string, unknown> | null)[];
+  const apps = rows.flatMap((row) =>
+    typeof row?.app === "string" && Array.isArray(row.summaries)
+      ? [{ app: row.app, summaries: row.summaries.filter((s): s is string => typeof s === "string") }]
+      : []);
+  return { apps, hasOthers: o.hasOthers === true };
+}
+
+const unfinishedWork: HelperSource<SessionWork> = {
+  family: "session", name: "session.unfinishedWork", read: readSessionWork, isOnDemand: true, isAbsentWithoutHelper: true,
+};
+
+// Its value is what holds the computer awake, said before the answer of a sleep that was refused
+// (`suspendComputer`).
+const sleep: WritableSource<SessionWork, true> = {
+  family: "session", name: "session.sleep", read: readSessionWork, write: (value) => value,
+};
+
+/** The session family: the work under way, and sleep. */
+export const loginSession = { unfinishedWork, sleep } as const;
 
 const RUN_STATES: readonly AppRun["state"][] = ["starting", "running", "ending"];
 
@@ -470,3 +525,202 @@ const report: HelperSource<StorageReport> = { family: "storage", name: "storage.
  *  ever there (a Mac, a Linux without the service, a sandbox), it is gone (the service stopped),
  *  it is too old (over 30 s), or it is not understood. Drop what was shown before. */
 export const storage = { report } as const;
+
+/** What the person has set for how the system looks and moves. Undefined is not set: the default. */
+export interface AppearanceSettings {
+  readonly colorScheme: "dark" | "light" | undefined;
+  /** `#rrggbb`. */
+  readonly accentColor: string | undefined;
+  readonly contrast: "high" | "normal" | undefined;
+  readonly isMotionReduced: boolean | undefined;
+}
+
+/** A write changes one setting; undefined puts it back to the default. */
+export type AppearanceWrite =
+  | { readonly colorScheme: AppearanceSettings["colorScheme"] }
+  | { readonly accentColor: AppearanceSettings["accentColor"] }
+  | { readonly contrast: AppearanceSettings["contrast"] }
+  | { readonly isMotionReduced: AppearanceSettings["isMotionReduced"] };
+
+function readAppearance(json: unknown): AppearanceSettings {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  return {
+    colorScheme: o.colorScheme === "dark" || o.colorScheme === "light" ? o.colorScheme : undefined,
+    accentColor: typeof o.accentColor === "string" ? o.accentColor : undefined,
+    contrast: o.contrast === "high" || o.contrast === "normal" ? o.contrast : undefined,
+    isMotionReduced: typeof o.isMotionReduced === "boolean" ? o.isMotionReduced : undefined,
+  };
+}
+
+const settings: WritableSource<AppearanceSettings, AppearanceWrite> = {
+  family: "appearance",
+  name: "appearance.settings",
+  read: readAppearance,
+  // Null is the helper's word for the default: a line of JSON has no undefined.
+  write: (value) => Object.fromEntries(Object.entries(value).map(([key, set]) => [key, set ?? null])),
+  isAbsentWithoutHelper: true,
+};
+
+/** The appearance family: Dark Mode, the accent, contrast and motion. A change reaches every app by
+ *  the settings portal. `noService` where there is no helper: in a sandbox, and on a Mac. */
+export const appearance = { settings } as const;
+
+/** The key the person has chosen for shortcuts (D257). Undefined is not set: the default, Command. */
+export interface KeyboardSettings {
+  readonly shortcutKey: "command" | "control" | undefined;
+}
+
+/** Undefined puts it back to the default. */
+export interface KeyboardWrite {
+  readonly shortcutKey: KeyboardSettings["shortcutKey"];
+}
+
+function readShortcutKey(json: unknown): KeyboardSettings {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  return { shortcutKey: o.shortcutKey === "command" || o.shortcutKey === "control" ? o.shortcutKey : undefined };
+}
+
+const keyboardSettings: WritableSource<KeyboardSettings, KeyboardWrite> = {
+  family: "keyboard",
+  name: "keyboard.settings",
+  read: readShortcutKey,
+  write: (value) => ({ shortcutKey: value.shortcutKey ?? null }),
+  isAbsentWithoutHelper: true,
+};
+
+/** The keyboard family: which key is for shortcuts. `noService` where there is no helper: in a
+ *  sandbox, and on a Mac. */
+export const keyboard = { settings: keyboardSettings } as const;
+
+/** How long with no input until the screen locks, in seconds, or never. Undefined is not set: ten
+ *  minutes. */
+export interface ScreenSettings {
+  readonly lockAfter: number | "never" | undefined;
+}
+
+/** Undefined puts it back to the default. */
+export interface ScreenWrite {
+  readonly lockAfter: ScreenSettings["lockAfter"];
+}
+
+function readScreenSettings(json: unknown): ScreenSettings {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  return { lockAfter: o.lockAfter === "never" || typeof o.lockAfter === "number" ? o.lockAfter : undefined };
+}
+
+const screenFile: WritableSource<ScreenSettings, ScreenWrite> = {
+  family: "screen",
+  name: "screen.settings",
+  read: readScreenSettings,
+  write: (value) => ({ lockAfter: value.lockAfter ?? null }),
+  isAbsentWithoutHelper: true,
+};
+
+/** The screen family: when it locks by itself. `noService` where there is no helper: in a sandbox,
+ *  and on a Mac. */
+export const screenLock = { settings: screenFile } as const;
+
+/** Whether the desktop looks for a sign-in page after joining a network. */
+export interface NetworkSettings {
+  readonly isSignInCheckOn: boolean;
+}
+
+export type NetworkSettingsWrite = NetworkSettings;
+
+// With no choice made it is on. A choice that cannot be read is not a value at all: the helper says
+// `unknown`.
+function readNetworkSettings(json: unknown): NetworkSettings {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  return { isSignInCheckOn: o.isSignInCheckOn !== false };
+}
+
+/** The person's choice about sign-in pages: what a network itself says is `network`. Ask a network
+ *  only on a `value` that is on; `unknown` also means that the choice cannot be read. `noService`
+ *  where there is no helper: in a sandbox, and on a Mac. */
+export const networkSettings: WritableSource<NetworkSettings, NetworkSettingsWrite> = {
+  family: "network",
+  name: "network.settings",
+  read: readNetworkSettings,
+  write: (value) => ({ isSignInCheckOn: value.isSignInCheckOn }),
+  isAbsentWithoutHelper: true,
+};
+
+/** What is kept on the disk of one question. `unknown`: there is no list to read, so wait.
+ *  `unanswered`: the list has no such question yet, so ask it. `answered` with no `value`: it was
+ *  answered and the list does not say with what, so no change can be confirmed. */
+export type Kept<T> =
+  | { readonly kind: "unknown" }
+  | { readonly kind: "unanswered" }
+  | { readonly kind: "answered"; readonly value: T | undefined };
+
+/** One thing the computer remembers: what is in force, and what is kept. They can differ. */
+export interface Remembered<T> {
+  /** What the computer goes by now; undefined where its service does not say (no service, or a
+   *  language nobody has chosen). It proves nothing about the disk. */
+  readonly inForce: T | undefined;
+  readonly kept: Kept<T>;
+}
+
+/** The computer's own keyboard, as the X keyboard database names it. Several layouts are one list
+ *  with commas (`us,ch`), and so are their variants (`,fr`). `variant` is `""` for none. A person's
+ *  own keyboard is not this. */
+export interface ComputerKeyboard {
+  readonly layout: string;
+  readonly variant: string;
+}
+
+function readKeyboard(json: unknown): ComputerKeyboard | undefined {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  return typeof o.layout === "string" && typeof o.variant === "string" ? { layout: o.layout, variant: o.variant } : undefined;
+}
+
+function readName(json: unknown): string | undefined {
+  return typeof json === "string" && json !== "" ? json : undefined;
+}
+
+function remembered<T>(name: string, read: (json: unknown) => T | undefined): WritableSource<Remembered<T>, T> {
+  return {
+    family: "computer",
+    name,
+    read: (json) => {
+      const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+      const kept = (typeof o.kept === "object" && o.kept !== null ? o.kept : {}) as Record<string, unknown>;
+      return {
+        inForce: read(o.inForce),
+        kept: kept.kind === "answered" ? { kind: "answered", value: read(kept.value) }
+          : { kind: kept.kind === "unanswered" ? "unanswered" : "unknown" },
+      };
+    },
+    write: (value) => value,
+    isAbsentWithoutHelper: true,
+  };
+}
+
+/** The computer family: the computer's keyboard, language (a locale name, `fr_CH.UTF-8`) and time
+ *  zone (`Europe/Zurich`; offer and send `Etc/UTC`, never `UTC`). A write is `done` once the choice
+ *  is on the disk, else `refused`, `unavailable` (not sent), `invalid`, `notKept` or `unknown`. */
+export const computer = {
+  keyboard: remembered("computer.keyboard", readKeyboard),
+  language: remembered("computer.language", readName),
+  timeZone: remembered("computer.timeZone", readName),
+} as const;
+
+/** What the account service says to a session at its start (T1621). */
+export interface SessionNotices {
+  /** The computer stopped without shutting down, and what was changed in the last moments before
+   *  may be missing. */
+  readonly lastChangesLost: boolean;
+  /** Another text at the next sign-in; the same while this session's word stands. */
+  readonly stamp: string;
+}
+
+function readSessionNotices(json: unknown): SessionNotices {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  return { lastChangesLost: o.lastChangesLost === true, stamp: typeof o.stamp === "string" ? o.stamp : "" };
+}
+
+const session: HelperSource<SessionNotices> = { family: "notices", name: "notices.session", read: readSessionNotices, isAbsentWithoutHelper: true };
+
+/** The notices family: what is said to a session at its start, read once. `noService` where
+ *  nothing is said. */
+export const notices = { session } as const;

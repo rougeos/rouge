@@ -34,7 +34,7 @@ const Readout = tiwi.text`
   start-2
   bottom-2
   text-xs
-  text-tertiary
+  text-secondary
 `;
 
 const Readout2 = tiwi(Readout)`

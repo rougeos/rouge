@@ -2,11 +2,14 @@
 // look and where the chevron shows).
 import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
+import { t } from "@rouge-kit/intl";
 import {
-  archive, clock, cloud, download, ellipsis, fileText, folder, hardDrive, house, inbox, plus, send, star, trash,
+  archive, clock, cloud, download, eject, ellipsis, fileText, folder, hardDrive, house, inbox, plus, send, star, trash,
 } from "@rouge-kit/icons";
-import { Sidebar, type SidebarAction, type SidebarProps, type SidebarSection } from "./sidebar.tsx";
+import { Sidebar, type SidebarAction, type SidebarItem, type SidebarProps, type SidebarSection } from "./sidebar.tsx";
 import { Preview } from "./preview.tsx";
+import { ContextMenu } from "./contextMenu.tsx";
+import type { MenuEntry } from "./menu-entry.ts";
 
 
 //
@@ -41,12 +44,29 @@ export const SECTIONS: SidebarSection[] = [
 
 const ACTIONS: SidebarAction[] = [{ id: "more", label: "More", icon: ellipsis }];
 
+// One action for every disk, named for each (the button's accessible name; only its icon shows).
+// Two disks under one name are told apart by their badges, and `badgeLabel` says them aloud.
+const DISKS: SidebarSection[] = [{ id: "disks", title: "Disks", items: [
+  { id: "ssd", label: "Atlas 7", icon: hardDrive, badge: "Disk 1", badgeLabel: t`Disk 1` },
+  { id: "usb", label: "Atlas 7", icon: hardDrive, badge: "Disk 2", badgeLabel: t`Disk 2` },
+] }];
+const EJECT: SidebarAction[] = [{ id: "eject", label: (item: SidebarItem) => t`Eject ${item.label}, ${item.badgeLabel}`, icon: eject }];
+
 const states: [string, Partial<SidebarProps>, boolean][] = [
   ["Selected", {}, false],
   ["Keyboard Focus", { forceState: ["focus"] }, false],
   ["Inactive Window", {}, true],
   ["Actions Always Shown", { actionsShown: "always", actions: [{ id: "add", label: "Add", icon: plus }, ...ACTIONS] }, false],
 ];
+
+// Favorites with a disk that is away: it opens nothing and keeps its menu.
+const FAVORITES: SidebarSection[] = [{ id: "favorites", title: "Favorites", items: [
+  { id: "home", label: "Home", icon: house },
+  { id: "documents", label: "Documents", icon: fileText },
+  { id: "downloads", label: "Downloads", icon: download },
+  { id: "backup", label: "Backup", icon: hardDrive, isOpenable: false, badge: "Away", badgeLabel: t`Not connected` },
+] }];
+const rowEntries = (rows: readonly string[]): MenuEntry[] => (rows.length === 0 ? [] : [{ value: "remove", label: t`Remove from Favorites` }]);
 
 // A long sidebar: 2,000 rows scroll with no JavaScript work, the scroll bar on.
 const LONG: SidebarSection[] = Array.from({ length: 20 }, (_, s) => ({
@@ -60,7 +80,7 @@ const LONG: SidebarSection[] = Array.from({ length: 20 }, (_, s) => ({
 
 const Note = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
   whitespace-normal
 `;
 
@@ -92,6 +112,14 @@ const StatePane = tiwi(Pane)`
 
 const ComparePane = tiwi(Pane)`
   h-[300px]
+`;
+
+const DiskPane = tiwi(Pane)`
+  h-[120px]
+`;
+
+const MenuPane = tiwi(Pane)`
+  h-[220px]
 `;
 
 const LongPane = tiwi(Pane)`
@@ -141,8 +169,9 @@ export const Sidebars = entry("Sidebar", () => (
   <Overview>
     <TallPane><Sidebar label="Sidebar" sections={SECTIONS} defaultSelected="inbox" defaultExpanded={["documents"]} actions={ACTIONS} /></TallPane>
     <Notes>
-      <Note>Click a row to select it; Up and Down move, Home and End go to the ends, typing selects by label; Right expands a row or enters it, Left collapses it or goes to its parent. A row that expands shows a chevron button after its label while the pointer is over it or while it is the keyboard's row; it expands and collapses without selecting. The More button shows on the selected row only (never on hover); the badge is a count in tertiary ink. Archive is disabled: it cannot be selected and the keys pass over it.</Note>
-      <Note>Measured on macOS (AppKit's source list and Finder): rows 24, 32 or 40 pt by sidebar size; 13 pt more indent per level; the selection inset 10 pt from both sides and as tall as the row; the selection gray while the list is not focused (white 17% in dark, black 8% in light), fainter in an inactive window. Ours: the 28 pt row with a 22 pt icon column, 3 pt inside the selection and the 13 pt label, as the reference app's; the selection fill-3 with primary ink (fill-2 in an inactive window); rows at rest in secondary ink; the 8 pt continuous corner; headers 13 pt semibold in tertiary ink at the bottom of a full row; the icons start where the headers' text does (16 pt in), with no column kept for disclosure (the owner); the focus ring (keyboard only) on the selected row, inside its shape, never around the list (the owner).</Note>
+      <Note>Click a row to select it; Up and Down move, Home and End go to the ends, typing selects by label; Right expands a row or enters it, Left collapses it or goes to its parent. A row that expands shows a chevron button after its label while the pointer is over it or while it is the keyboard's row; it expands and collapses without selecting. The More button shows on the selected row only (never on hover); the badge is a count in secondary ink. Archive is disabled: it cannot be selected and the keys pass over it.</Note>
+      <DiskPane><Sidebar label="Disks" sections={DISKS} actions={EJECT} actionsShown="always" /></DiskPane>
+      <Note>Measured on macOS (AppKit's source list and Finder): rows 24, 32 or 40 pt by sidebar size; 13 pt more indent per level; the selection inset 10 pt from both sides and as tall as the row; the selection gray while the list is not focused (white 17% in dark, black 8% in light), fainter in an inactive window. Ours: the 28 pt row with a 22 pt icon column, 3 pt inside the selection and the 13 pt label, as the reference app's; the selection fill-3 with primary ink (fill-2 in an inactive window); rows at rest in primary ink, secondary in an inactive window; the 8 pt continuous corner; headers 13 pt semibold in secondary ink at the bottom of a full row; the icons start where the headers' text does (16 pt in), with no column kept for disclosure (the owner); the focus ring (keyboard only) on the selected row, inside its shape, never around the list (the owner).</Note>
     </Notes>
   </Overview>
 ), { group: "Components/Sidebar", size: [640, 600] });
@@ -197,6 +226,16 @@ export const SidebarChevrons = entry("Sidebar: where the chevron shows (compare)
     </Stack>
   </Preview>
 ), { group: "Components/Sidebar", size: [960, 500] });
+
+export const SidebarRowMenu = entry("Sidebar: the menu of a row", () => (
+  <Preview>
+    <MenuPane>
+      <ContextMenu label="Favorite" entries={rowEntries} onAction={() => {}} defaultAt={[60, 160]} defaultRows={["backup"]} shouldFill testID="sb-menu">
+        <Sidebar label="Favorites" sections={FAVORITES} defaultSelected="home" testID="sb-favorites" />
+      </ContextMenu>
+    </MenuPane>
+  </Preview>
+), { group: "Components/Sidebar", size: [360, 300] });
 
 export const SidebarLong = entry("Sidebar: 2,000 rows", () => (
   <LongPane><Sidebar label="Projects" sections={LONG} defaultSelected="s0-3" testID="sb-long" /></LongPane>

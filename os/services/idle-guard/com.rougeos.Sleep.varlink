@@ -1,0 +1,43 @@
+# When an idle computer sleeps (D430). Socket: /run/rouge-idle-guard/socket,
+# one call a connection.
+#
+# A time is the seconds without input until the computer sleeps; 0 is never by
+# itself, but for a wake that nobody follows.
+# battery is for a computer on its battery, plugged for one on mains, and for
+# one that has no battery.
+interface com.rougeos.Sleep
+
+# The times now in force, and whether this caller may set them. Anyone may
+# ask.
+# What is in force may be more than SetTimes takes, here and in Watch: the
+# image's own file may say 1 to 604800, or 0, on battery too, and both are 0
+# where the saved setting cannot be used. A reader does not hold what it reads
+# to the bounds of SetTimes.
+method GetTimes() -> (battery: int, plugged: int, may_set: bool)
+
+# One time or both; the one not named stays as it is (where the saved setting
+# cannot be used, it becomes the image's). From 180 to 86400; 0 for
+# plugged, not for battery. An administrator may, outside a sandbox. Who is one
+# is asked anew at each call.
+method SetTimes(battery: ?int, plugged: ?int) -> ()
+
+# The times now, then again when they change (must be called with more: true).
+# may_set is as at that moment. When it alone changes there is no message.
+# A watcher gets the newest times, not each value in between, and keeps its
+# sending side open: closing it, or sending more, ends the watch.
+method Watch() -> (battery: int, plugged: int, may_set: bool)
+
+error NotAllowed ()
+
+# Not one message of this interface's, or one over 4096 bytes.
+error BadRequest ()
+
+# No time named, one out of range, a parameter on a method that takes none, or
+# `more` wrong.
+error InvalidParameter ()
+
+# Eight watchers are there already.
+error TooManyWatchers ()
+
+# The setting could not be saved; the old one holds.
+error Failed ()

@@ -1,0 +1,131 @@
+---
+id: T1619
+title: Installer: beside the system a person already has
+status: in-progress
+owner: t1876-into
+area: os
+created: 2026-12-26
+updated: 2026-12-28T12:47Z
+parent: T1558
+---
+
+## Goal
+
+A person installs the system beside the one they have, and keeps both.
+
+The owner in T1558, 2026-12-26, about the first version erasing the whole disk: "Ok, but I think we'll quickly need to support partitioning. Especially on mac where people will pretty much need to install side by side."
+
+On a PC it means: make room beside Windows without losing anything, even when its disk is encrypted; a place for our boot files beside Windows' own; and start-up keys that let both systems start.
+
+On a Mac the place is made from macOS, and the engine takes the partitions it is given. That part is the Mac area's.
+
+It follows the first installer (T1559, T1561), and what is built there must not stand in its way.
+
+## Choice
+
+How should our installer put Rouge beside Windows, on a PC that keeps both?
+
+You said that we will quickly need this. The design is written and nothing is built. In every case Windows stays as it is, and a short menu at the start of the computer lets people choose. Three things are yours to decide.
+
+One thing to know first: new PCs encrypt Windows. When something about the start of the computer changes, Windows may ask for a recovery key of 48 digits. Many people do not know that they have one. So our page first helps them find that key and pause the encryption, in Windows, before anything is changed.
+
+a) Who makes room on the disk?
+- Recommended: Windows does, with its own disk tool. Our page shows each step. Later, our app that makes the USB stick can do the steps for them. Example: Ana frees 100 GB in Windows, restarts with our stick, and it finds the free room.
+- Or our installer does it all. That is one step less for Ana. But it cannot do it on an encrypted disk, and in our trial it did not notice that Windows was only asleep, which can damage that Windows.
+
+b) Which one starts when nobody presses a key?
+- Recommended: Rouge, after a list of five seconds with Windows in it. Ana can turn that round in Settings.
+- Or Windows. Nothing changes for others in the house, but many people would not find Rouge again.
+
+c) How much free room do we ask for at least?
+- Recommended: 40 GB, and we suggest 100. A laptop with 60 GB free can take part. With 40 GB, about 19 are left for Ana's own files, and the screen says so before anything starts.
+- Or 64 GB, as when Rouge has the whole disk. That is more comfortable, but this laptop is refused.
+
+None of this has been tried with a real Windows yet. Before anybody gets it, we need one session with a person beside a PC that has a fresh Windows and nothing to lose on it.
+
+1. All three as recommended: Windows makes the room, Rouge starts after a five-second list, 40 GB at least
+2. I answer point by point
+3. Not now: first finish the installer that takes the whole disk
+
+Lean: 1
+
+## Answer
+
+- 2026-12-28T09:57Z option 1: All three as recommended: Windows makes the room, Rouge starts after a five-second list, 40 GB at least; We will have boot options in settings to choose the default and choose the delay. We will also make it possible to install on a dedicated disk. 40GB can be the min, but let's show warnings under 100GB.
+
+## Done when
+
+- [x] A design on one page: how room is made beside Windows, encrypted or not, what can go wrong at each step, and what is checked before anything is written
+- [ ] The engine installs into partitions it is given, on a disk that holds another system, and a test shows that nothing of the other system changed
+- [ ] Both systems start after it, with protection at start-up on
+- [ ] The Mac's installation uses the same engine
+
+## Log
+
+- 2026-12-26T11:48Z The Mac area has read the first installer's engine: nothing in it stands in the way. For installing into given partitions it will need:
+  - disks with 4096-byte sectors, which it refuses today;
+  - partitions taken by what they are and not by their number, with checks on those partitions only and the rest of the disk left as it is;
+  - more than one start-up partition on the disk, and one that already holds files that must stay;
+  - a computer whose own secret comes from another part than a security chip of a PC;
+  - a swap partition that is already there.
+- 2026-12-27T05:21Z From T1876: a boot image that another system put directly into EFI/Linux stays there beside ours and would show in our start menu. To be decided with this task: hide it, or show it with that system's name.
+- 2026-12-27T06:44Z From T1876: after an installation into given partitions, the start-up partition's fallback loader is ours. A computer that loses its firmware's list of what to start may then start our system instead of the other one, so the page for people should say how to pick the other system again.
+- 2026-12-27T19:30Z assigned: t1876-into
+- 2026-12-27T19:30Z The page starts now: the engine that writes into given partitions is on main (T1876), so what is missing is how the room is made and what a person has to do first. The page comes to the coordinator, then its choices to the owner. Nothing is built before.
+- 2026-12-27T19:31Z started
+- 2026-12-27T19:37Z The sources for the page are read: Microsoft's documents on encryption, shrinking and start-up partitions, the UEFI and chip specifications, the boot loader's and the updater's source.
+  - One finding changes the plan: Windows does not support two start-up partitions on one disk, and the updater already knows a separate partition for the boot images beside a small shared one.
+  - Next: small trials with made-up disks.
+- 2026-12-27T19:55Z The design page is written and with the coordinator. Nothing is built.
+  - It recommends that Windows makes the room itself, that its start-up partition is shared and gets only our small loader, and that our boot images go on a boot partition of our own.
+  - Tried with made-up disks and a stand-in for Windows' start program: our loader on a start-up partition of 100 MB starts an image from the boot partition, and its menu starts the other system directly.
+  - Also tried: the usual tool for shrinking a Windows partition from outside does not notice a hibernated system. That is why the page rules it out.
+  - Not verified: anything on a real PC with Windows.
+- 2026-12-27T20:07Z asked: How should installing beside Windows work? The design is written, nothing is built. Three points are yours. How it works, in short. The person makes free room on the disk, our installer puts the system into that room, and afterwards a small menu at the start lets them choose. Windows stays as it was. The delicate part is that new PCs encrypt Windows by default and tie the key to how the computer starts. We change that, so Windows could ask for a 48-digit recovery key. That is why the page has the person look up that key and pause the encryption, in Windows, before anything else. a) Who makes the room? - Windows does it, with its own disk tool, led by a page of ours. Later our app that makes the USB stick presses those buttons for them. Example: Ana opens Windows' disk tool, takes 100 GB from C:, restarts with our stick, and it finds the free room. - Or our installer does all of it. One step less for Ana, but it cannot work on an encrypted disk. On the others we saw it shrink a disk without a warning although Windows was only asleep, which can damage that Windows. My recommendation: Windows does it. b) What starts when nobody presses a key? - Ours, after a list of five seconds with Windows in it. Ana can turn it round in Settings. - Or Windows, until she changes it. Nothing changes for others in the house, but many people would not find our system again. My recommendation: ours, after the list. Choosing Windows restarts the computer straight into it, so that its encryption notices nothing of us. c) How much room do we ask for at least? - 40 GB, with 100 suggested. A laptop with a 256 GB disk and 60 GB free can take part. About 19 GB are left for Ana's own files, and the screen says so before anything starts. - Or 64 GB, as for a whole disk. More comfortable, but that laptop is refused. My recommendation: 40 GB. What you should know: none of it was tried on a real Windows. Before anyone gets it we need one session on a PC with a fresh Windows and nothing to lose on it, with a person beside it. (1: All three as recommended: Windows makes the room, ours starts after a five-second list, 40 GB at least; 2: Point by point, in my answer; 3: Not now: first finish the installer for a whole disk)
+- 2026-12-27T20:07Z checked: A design on one page: how room is made beside Windows, encrypted or not, what can go wrong at each step, and what is checked before anything is written
+- 2026-12-27T20:15Z Read and tried for the page: our system never needs the chip's lockout password. On a made-up chip with an unknown one, our key stays the same, even while the chip is locked out.
+- 2026-12-28T09:32Z reworded: How should our installer put Rouge beside Windows, on a PC that keeps both? You said that we will quickly need this. The design is written and nothing is built. In every case Windows stays as it is, and a short menu at the start of the computer lets people choose. Three things are yours to decide. One thing to know first: new PCs encrypt Windows. When something about the start of the computer changes, Windows may ask for a recovery key of 48 digits. Many people do not know that they have one. So our page first helps them find that key and pause the encryption, in Windows, before anything is changed. a) Who makes room on the disk? - Recommended: Windows does, with its own disk tool. Our page shows each step. Later, our app that makes the USB stick can do the steps for them. Example: Ana frees 100 GB in Windows, restarts with our stick, and it finds the free room. - Or our installer does it all. That is one step less for Ana. But it cannot do it on an encrypted disk, and in our trial it did not notice that Windows was only asleep, which can damage that Windows. b) Which one starts when nobody presses a key? - Recommended: Rouge, after a list of five seconds with Windows in it. Ana can turn that round in Settings. - Or Windows. Nothing changes for others in the house, but many people would not find Rouge again. c) How much free room do we ask for at least? - Recommended: 40 GB, and we suggest 100. A laptop with 60 GB free can take part. With 40 GB, about 19 are left for Ana's own files, and the screen says so before anything starts. - Or 64 GB, as when Rouge has the whole disk. That is more comfortable, but this laptop is refused. None of this has been tried with a real Windows yet. Before anybody gets it, we need one session with a person beside a PC that has a fresh Windows and nothing to lose on it. (1: All three as recommended: Windows makes the room, Rouge starts after a five-second list, 40 GB at least; 2: I answer point by point; 3: Not now: first finish the installer that takes the whole disk)
+- 2026-12-28T09:50Z priority: high
+- 2026-12-28T09:57Z answered: option 1 (All three as recommended: Windows makes the room, Rouge starts after a five-second list, 40 GB at least); We will have boot options in settings to choose the default and choose the delay. We will also make it possible to install on a dedicated disk. 40GB can be the min, but let's show warnings under 100GB.
+- 2026-12-28T10:04Z priority: cleared
+- 2026-12-28T10:04Z Answered by the owner, and recorded as D463. It is built now, in this order:
+  - The engine's part: a boot partition of our own, partitions made in the freed room, Windows' files left alone, both sets of start-up keys, and every check before the first write.
+  - The way back and the removal, in the same stage.
+  - The list at the start with Windows in it, five seconds, ours first. The choice in Settings is T2351.
+  - A disk of its own beside one with Windows works already with the whole-disk installer; new is that the list shows that Windows too.
+  - The least room is 40 GB. Under 100 GB the installer warns, also for a whole disk.
+- 2026-12-28T10:10Z Stage 1 starts with a page for the coordinator: the pieces in the order they would land, each with its tests, and the new words that the installer's screens need. No code before it is read.
+- 2026-12-28T10:12Z The page with the pieces of stage 1 and the draft words for the installer's screens are with the coordinator. No code yet.
+  - Two findings:
+  - The installer writes no start entry today. Beside Windows it must, also on a disk of its own, or the list may never be seen.
+  - The part of the installer that writes start-up keys is not built. Without it, a computer with both systems works with Secure Boot off only.
+- 2026-12-28T10:20Z The page is accepted. Pieces 1 and 2 are being built now, as one first push:
+  - The image and the updater learn a separate partition for our boot images.
+  - The installer's command learns to install beside a start-up partition that belongs to another system.
+  - The warning under 100 GB comes with them, as a change of its own. The part that writes keys is a task of its own, T2361.
+- 2026-12-28T11:07Z Pieces 0, 1 and 2 are written; not pushed yet.
+  - The other system's start-up partition is mounted read-only on the installed computer: measured on a test image, not one bit of it changes then, while an ordinary mount marks and changes it.
+  - The warning under 100 GB is in the installer's service, its stand-in and the command.
+  - Test I19 (beside a stand-in for Windows) is written and gets a job of its own in the updates tests; it has not run yet.
+  - The unit tests and all 34 source checks pass. Trials on disk images are waiting for the shared build machine.
+- 2026-12-28T11:34Z The installer's engine was tried on a disk image with the real tools (only bootc's own part was played), beside made-up files of another system.
+  - A power cut before every command, 180 in all: each time the other system's files are whole or put back by the first step of the next run, and nothing outside our partitions changes.
+  - In the seconds around the loader's installation the file that the firmware falls back to is ours; the other system still starts from the firmware's list then.
+  - Three commits are ready for reading; not pushed.
+- 2026-12-28T11:38Z The first pieces are written and read by the coordinator: the image and the updater know a start partition of our own beside the shared one, and the installer's engine can use it (for tests only).
+  - Before an image run three things are repaired: how rarely Windows' partition is opened for writing, a damaged partition that has to stay shut, and the room for swap in the warning about small disks.
+- 2026-12-28T11:56Z Review points repaired, and the first push is made to base/beside-windows (03512b7d3): the x86_64 image is being built.
+  - When it is there, the parts IW, IG and I of the updates tests are started on it by hand.
+  - The other system's start-up partition is now opened for writing only where the boot loader's own tool would write; compared with that tool in 15 states on a test image.
+- 2026-12-28T11:59Z The three repairs are read and good. The shared start-up partition is now opened only where a newer boot loader of ours is really written. Both outside readers have the installer's engine; its first test with a stand-in for Windows starts when the image is built.
+- 2026-12-28T12:10Z Two outside readers have read the installer's engine. Both came to the same point, and the design gets simpler for it.
+  - Until now the boot loader's own installer replaced Windows' fallback start file, and ours put it back afterwards. A power cut at a bad moment could have lost that file.
+  - From now on no program of ours writes to a file of Windows' at all, neither at the installation nor at an update. Only our own loader and its settings are added.
+  - Most of the recovery code goes away with it. The changed part is read once more by both.
+- 2026-12-28T12:10Z The image's build stopped at its last step: the base already brings an empty /efi.
+  - It is now cleared and made again beside /boot; every image so far had it, empty.
+  - The build runs again; the three tests on it follow.
+- 2026-12-28T12:21Z A simpler rule for the other system's start-up partition, after the review: one file of ours goes there and nothing else is ever written.
+  - So nothing has to be copied or put back any more. The code is being made smaller for it.
+- 2026-12-28T12:31Z The image with the installer's part beside another system is built. Its three installer tests are started on it by hand (IW beside a stand-in for Windows, IG, I).
+- 2026-12-28T12:47Z The test beside a stand-in for Windows passes on the built image in its first form (14.5 min); the two other installer tests are still running. Review points repaired in a local commit, not pushed: its trial on loop disks and the new form of the test have not run yet.

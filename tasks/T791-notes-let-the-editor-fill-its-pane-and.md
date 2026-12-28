@@ -5,9 +5,10 @@ status: in-progress
 owner: t317-spell
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T08:37Z
+updated: 2026-12-27T03:10Z
+waiting: the owner
 parent: T496
-preview: canvas kit/t791-document-text: Components/Document/Document title and text (compare)
+preview: canvas kit/t791-editor: Components/Document/Document editor; Components/Document/Lists; Components/Document/Empty; Components/Document/Long title
 ---
 
 ## Goal
@@ -29,6 +30,28 @@ The Notes sample in T496 uses TextArea with a fixed maximum line count. At 860 √
   - Also, new note can just be an icon. We'll need a search bar.
 - 2026-12-26T08:34Z agent, state: seen
 - 2026-12-26T08:37Z agent, state: Read. The page becomes one editor whose first paragraph is the title. Working on it, with lists on dash and on numbers
+- 2026-12-26T09:56Z agent, state: needs a rebuild, about half an hour: the lists, the task button and the one editor are ready
+- 2026-12-26T10:32Z agent, state: ready: the new build is there, nothing to wait for (the half hour I gave was wrong)
+- 2026-12-26T10:32Z agent, iteration 2: The page is now one editor, and its first line is the title: 24 for the title, 14 for the text, with the macOS line. Open Preview opens it at once.
+  - Lists: type "- " or "1. " at the start of a line. Return goes on with the list, Return in an empty item leaves it, Tab and Shift+Tab nest. A dash is drawn as a round bullet.
+  - If you did not want a list, one undo gives you back what you typed, and it stays text. A line such as "-5" stays text by itself.
+  - Tasks: the button beside New Note starts a task list, and so does "[] " at the start of a line. Press a box to turn it: the caret stays where you were typing.
+  - New Note is an icon and the save warning is gone. The search field only shows where it will be: searching is the app's part. The look of the sidebar's rows is worked on in its own task, T1593.
+  - Tested on Linux with a real keyboard and pointer: lists, tasks, undo, cut, copy and paste. On the Mac I have checked pictures only, so tell me if something feels wrong as you type.
+  - your turn: do the lists feel right? Is a round bullet right for a dash? And is the caret alone enough to show that you are in the note? I recommend yes for both: a bullet is what other notes apps draw, and a page has no edge to put a ring around.
+- 2026-12-27T02:07Z owner: Yeah that's much better. For numbered lists: allow them to start at other numbers than 1.
+- 2026-12-27T02:07Z agent, state: seen
+- 2026-12-27T02:08Z agent, state: Read. A numbered list will start at any number you type: working on it
+- 2026-12-27T02:18Z agent, state: needs a rebuild: numbered lists that start at any number are written and being tested. Open Preview will not start until iteration 3 is posted; a preview that is already open keeps working
+- 2026-12-27T02:53Z agent, state: rebuilding now, about 7 minutes: iteration 3 follows when it is there
+- 2026-12-27T03:01Z agent, iteration 3: A numbered list now starts at the number you type. Type "5. " at the start of a line and the next item is 6.
+  - If you delete the first item, the next one takes its number. When two numbered lists meet, the lower one goes on from the upper one.
+  - This works for any number up to 999. "2024. " stays text, so a line can begin with a year. "24. December" does become a list item, and one undo gives you the text back.
+  - You can see it in the note "Repair caf√©": after the heading "Once they are open", the list goes on at 4.
+  - A dash is still drawn as a round bullet, and the caret alone still shows the focus. You did not ask to change either, so I am keeping both.
+  - Tested on Linux with a real keyboard. On the Mac I have checked pictures only, so tell me if something feels wrong as you type.
+  - This is a new build: close the preview and open it again.
+  - your turn: is the editor right now, or is there something else to change before I finish it?
 
 ## Done when
 
@@ -174,3 +197,82 @@ The Notes sample in T496 uses TextArea with a fixed maximum line count. At 860 √
   - Read in the renderer's source, not tried: its editor already holds a kind for each line (heading, bullet, number), goes on with a list on Return, ends it on a second Return, nests with Tab and renumbers.
   - Missing there: a list that starts when a dash or a number is typed, a task list, and a heading of exactly 24 (its largest is 1.5 times the text, 21).
   - Not answered yet: whether the caret alone may show the focus.
+- 2026-12-26T08:54Z The renderer's two patches, the backend and DocumentEditor are written on kit/t791-editor; the first build of all of it runs (gh-51924342009).
+  - The patches are against pin-2026-12-26r: title-line.patch (a title line, and a table of the headings' sizes from the field, today's as the default) and task-items.patch (a task as a third kind of item, its box pressed without moving the caret).
+  - Paste: a line that carries a mark (`- `, `1. `, `[ ] `) becomes an item, also inside an item; one undo gives the pasted characters back. Copy: whole lines of a list go out with their marks, a part of one line as its text alone.
+  - Not in the patches yet: a checkbox for each task in the accessibility tree.
+- 2026-12-26T09:41Z The first run of the lists' check: 29 pass, 6 fail, and it stopped at the reader's part. The causes, each repaired; the next run is going.
+  - An emptied title above other lines was as low as the text: the field dropped the empty heading's span before the layout read it. Repaired in the first renderer patch.
+  - After a press on the toolbar's task button the person could not type on, since the button had the focus. The edit `taskList` now gives the document the focus back.
+  - The press on a task's box: the check pressed beside the window (its place on the display was not counted). The check is corrected; whether the press works is for this run to say.
+  - The reader's part: the check started the app without assistive technology on.
+  - What the coordinator settled (message #10787): one DocumentEditor whose first line is the title; the caller gives the headings' sizes; the task is a kind of its own beside bullet and number, a checkbox for a reader, its box pressed without moving the caret; `- ` and `1. ` start a list only with the space and never in the title; Backspace gives the plain line back, undo the typed characters; the caret alone shows the focus, asked again in the next iteration.
+- 2026-12-26T09:52Z Hosted run gh-51929699315 (arm64) is green: the document's lists (40 checks with a real keyboard and pointer), the field's caret (34) and the Edit menu (16).
+  - Lists on `- `, `* `, `1. ` and `1) `, tasks on `[] `; Return, Tab, Backspace, undo, cut, copy and paste.
+  - A press on a task's box turns it and leaves the caret; the toolbar's button starts a task and the person types on.
+  - An emptied title keeps its height. A task is a checkbox for a reader, who can press it.
+  - The pictures of the four entries, light and dark, at both scales, are as intended.
+  - The three renderer patches are handed to the coordinator for the fork. Next: the branch takes that commit, the preview's module is built for macOS, and iteration 2 is posted.
+  - Not checked yet: macOS and x86_64.
+- 2026-12-26T09:56Z The coordinator put the three renderer patches on the fork (54f3a7e3, over pin-2026-12-26r); this branch pins that commit, main's pin moves at the landing.
+  - Running now, on the branch's head 2a1475b4e: the full run with macOS, which makes the preview's module, and a hosted run of the lists' checks.
+  - The checks have the coordinator's two requests: a reader's press on a task behind one of several lines and an empty one, with a title and without; an emptied title over empty lines, at scale 1 and 1.5.
+  - The interface now says that a document's saved string is the editor's own to read, and not Markdown.
+- 2026-12-26T10:21Z The full run on 2a1475b4e (51931216480): macOS builds and its checks pass, conformance, units and five of the six behaviour shards pass. Three things failed, each mended in 437b37a51:
+  - One lint in the document's code.
+  - The emptied title at scale 1.5: no line under it moves, but its caret ends one pixel off, by the rounding to the display's pixels. The check now asks exactly that.
+  - A picture check of the growing text area, which my own change to that check had switched off. It is on again.
+  - The coordinator's two requests hold: a reader's press turns the right task behind one of several lines and an empty one, and an emptied title moves nothing under it.
+  - The coordinator allows one compile of the preview's module on the Mac. It follows the hosted run going now (gh-51934011550), which reads the lints of the rest of our Rust, so that it is one compile and not two. Then iteration 2.
+- 2026-12-26T10:29Z Hosted run gh-51934011550 on 437b37a51 is green: 101 checks of the lists, the caret and the Edit menu, the lints of our Rust, and the pictures, which did not change. The checks on macOS 27 passed on the head before it.
+  - The one compile of the preview's module on the Mac is running now, at low priority, as the coordinator allowed.
+- 2026-12-26T10:32Z preview: canvas kit/t791-editor: Components/Document/Document editor; Components/Document/Lists; Components/Document/Empty; Components/Document/Long title
+- 2026-12-26T10:33Z What the owner settled in the thread on 2026-12-26 (08:34Z), in their words:
+  - "Title 24 is good."
+  - "Text 14 with our standard (macOS) line height is good."
+  - "Let's make sure to have robust auto-lists on dash and on numbers. It's frustrating when these don't work well. Also a button to start a task list."
+  - "Also, new note can just be an icon. We'll need a search bar."
+  - On "couldn't save": "\"failed to save\": isn't really a failure mode." The app is local first, so the warning is gone.
+  - And in T496: "I don't want multiple field, just one big editor panel: where we can write directly in it. The title will be the first paragraph."
+  - Iteration 2 is posted, from kit/t791-editor (437b37a51). The module was compiled once on the Mac, in 196 s, and it is the right one for the branch, so Open Preview opens without a build. The four entries were drawn off screen with it and looked at.
+  - Open, asked in the iteration: whether the lists feel right, the round bullet for a dash, and the caret alone as the sign of the focus.
+- 2026-12-26T12:01Z The apps coordinator agrees to try one string for a note, its title the first paragraph. The list syntax stays a proposal until literal characters and round trips are checked with them.
+  - A new test reads back 111,111 short lines made of the marks' own characters, as text and as each kind of item: all are the same (hosted run gh-51944513769, head of kit/t791-editor).
+  - Not kept: a list's own numbers, which are counted from 1.
+  - Asked of Apps: whether they want a function that gives a document's title and plain text, for their list and search.
+- 2026-12-26T12:06Z Apps and the kit coordinator agree: kit gives a note's title and lines, so that nobody else reads the marks.
+  - `readDocument(value)` gives `{ title, text, lines }`. Each line is `text`, `bullet`, `number` or `task` with its text; items have a level, a task has `isDone`.
+  - Its test and the core's read one file of cases, with every short line of a mark's characters (111,111). The TypeScript side passes; the core's runs on a hosted job now.
+  - The canvas entry's sidebar uses it. The preview's module still matches.
+- 2026-12-26T12:10Z readDocument is checked: the core and the TypeScript side read all the shared cases alike (hosted job gh-51945546565, 13 core tests, 2 of the function's, lints clean).
+  - Branch head `d8a2607a8`. Apps and the kit coordinator are told how to use it.
+  - Still waiting for the owner's answer to iteration 2.
+- 2026-12-27T02:08Z Owner, in the thread (2026-12-27T02:07Z), on iteration 2: "Yeah that's much better. For numbered lists: allow them to start at other numbers than 1."
+  - Next: iteration 3, where the number typed is the number the list starts at. It needs a change in the renderer's editor, which counts every list from 1 today.
+- 2026-12-27T02:18Z A numbered list starts at the number typed (`13e45ce1a`), with one more patch for the renderer, `list-numbers.patch`, under `proposed/`.
+  - Up to 999: a line that opens with a year stays text. One undo gives the typed characters back, as for every list.
+  - The next item takes the number when the first one is deleted. Two lists that meet go on from the upper one (the coordinator's pick).
+  - A pasted list keeps its numbers, and `readDocument` gives each item's number.
+  - A trial with the patch runs on a hosted job: gh-52043362416. Until the patch is pinned the branch does not compile without it, and Open Preview does not start; the thread says so.
+- 2026-12-27T02:30Z The trial with the patch passes on Linux (hosted job gh-52043592015): the core's tests and 116 checks with real keys, the new number cases among them. Pictures looked at, up to 999.
+  - Not checked yet: the lints with the patch.
+  - The patch is with the coordinator, for the renderer's fork. Then: the pin, main merged in, one compile on the Mac, and iteration 3.
+- 2026-12-27T02:41Z The renderer's fork has the four commits on main's next pin, and the branch pins them (`74800a0f`) with main merged in: `f98021ff1`.
+  - The full hosted check of the merged branch runs: gh-52045783097 (core, module, lists, pictures, lints).
+  - The compile on the Mac waits for two things: that check, and memory. The Mac's memory pressure is at level 2, and the coordinator's condition is 1. The build tool expects about 7 minutes.
+  - For the landing: the license index under `os/` names the renderer's commit, so it moves with main's pin.
+- 2026-12-27T03:01Z Iteration 3 is posted: a numbered list starts at the number typed. Branch head `139f83403`, on the renderer's `74800a0f`.
+  - Checked on Linux, on the pin: 116 checks with real keys, the core's tests, the lints (hosted job gh-52045783097).
+  - On the Mac: the module compiled once (444 s) and four entries drawn off screen, two looked at. Nobody has typed in it on macOS.
+  - Left until the owner says the design is right: the Tab checks, the components' README, the entry in changes.md, the ci.md rows, one full run on both architectures.
+  - Waiting: the owner.
+- 2026-12-27T03:07Z plainDocument({ title, text }): a title and a text of an app's own become a document's string (98d674a59), as Apps asked and the coordinator agreed.
+  - Each line stays text: one that looks like an item gets the backslash that the editor writes, and readDocument gives the same two strings back.
+  - Checked: Apps' cases (a dash, a number with a dot, checkbox marks, backslashes, an empty title, empty lines at the end) and all 111,111 short lines of a mark's characters, as a title and as a text. 199 component tests and the type check pass.
+  - A line break in a title becomes a space, since a title is one line.
+  - The core's test of the same cases runs in gh-52048451605. What the owner opens is unchanged.
+- 2026-12-27T03:09Z The core writes the same strings as plainDocument: 16 document tests and their lints pass on Linux (gh-52048451605). Told Apps and the coordinator.
+  - Waiting: the owner's answer to iteration 3; Apps' word on the string's syntax.
+- 2026-12-27T03:10Z Apps agree with the string's syntax and with plainDocument and readDocument, for their trial in Notes.
+  - They convert only the old plain strings, keep the editor's output as it is, and guard a title with a line break on their side.
+  - Waiting: the owner's answer to iteration 3.

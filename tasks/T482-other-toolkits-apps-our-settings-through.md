@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T05:23Z
+updated: 2026-12-26T23:30Z
 ---
 
 ## Goal
@@ -40,3 +40,5 @@ Queued behind the size study, whose answer may change how settings such as the f
   - A list of our three names cures that in GTK and Qt, but Firefox then loses Inter in its interface.
   - A way for later: one font file of ours that carries the name itself. It would change D232's form.
   - Qt apps take no font from the portal at all: KCalc draws in DejaVu Sans in its sandbox. That needs the file that Qt reads.
+- 2026-12-26T23:30Z Seen by the base's side on a real machine, with a sound recorder from Flathub built on GTK 3 (through wxWidgets): its closed drop-down lists cut their text at the bottom, and everything else in the window looks right.
+  - Not known whether it is ours. Its bars give the lists a height of their own, and our font or its size may need more than they give. First step: the same app with the toolkit's own font, and with ours.

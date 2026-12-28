@@ -226,6 +226,8 @@ node packages/canvas/node/cli.mjs snapshot ~/code/my-app/src --out /tmp/shots --
 node packages/canvas/node/cli.mjs list apps/canvas     # the entry files found
 ```
 
+A package with `"isListedInCanvas": false` in its `kit` block stays out of a search from a folder above it (the default list, `list`, a snapshot of `apps/`). Name its own folder to see its entries; a task's focused preview finds them by title.
+
 `snapshot` works like this:
 
 - It bundles the canvas with the entry files, starts a headless sway of its own (nothing is shown on any screen), and drives the canvas through the inspect interface.
@@ -247,6 +249,7 @@ Tests:
 - `tests/conformance/run.sh --only canvas` runs the snapshot over these entries (none may fail), and over a fixture that throws (it must fail).
 - `apps/canvas/test/worker.sh` (Linux, the build machine): the canvas keeps answering through a hot update of the stage and switches between entries with fixture databases, and a built app whose worker ends or is stuck says so in its log and is drawn busy (docs/threads.md, "Busy state"). `restart.sh` and `switches.sh` beside it check the kept state and the switch recorder.
 - `apps/canvas/test/display-scale.mjs` (in the picture suite, `packages/components/test/snapshots.sh`): in a snapshot at scale 2 of the "Lab/Display scale" entries, every picture is drawn on whole device pixels at half its pixel size in points, and its region equals the picture byte for byte, light and dark (T289). The pictures are made by `tests/tools/display-scale-pictures.mjs` from the entries' hidden fixtures.
+- `apps/canvas/test/small-blurs.mjs` (in the picture suite too): in a snapshot of "Small blurs, at rest", text blurred by 0.1, 0.25 and 0.5 points is sharper than text blurred by 1 point and no sharper than text without a blur, at scale 1 and 2, light and dark (T1791).
 - `apps/canvas/test/pan.py` (part `canvas-pan` of the components' behaviour suite): on a code example page in a window of 1567 by 935 points, two fingers move the page from over a margin, the live result and a code view, both ways; a long line scrolls inside its code view, and a swipe toward a code view's start while it is at its start moves the page; the whole page can be reached (T159).
 - `apps/canvas/test/zoom.py` (part `canvas-zoom` of the same suite): a page of each kind (a fixed size, sized to its content, filling the stage), zoomed to 200% and 400% with the toolbar's buttons, scrolls until each of its four edges is in the stage; Control with the wheel keeps the point under the pointer; a swipe during or right after a zoom is not undone (T674).
 
@@ -260,6 +263,8 @@ kit/apps/canvas/dev/open-mac path/to/src       # or the entries under these fold
 kit/apps/canvas/dev/stop-mac
 kit/apps/canvas/dev/snapshot-mac [options]     # kit-canvas snapshot, headless, scale 2 by default
 ```
+
+`snapshot-mac` never compiles the native module unasked (T2014). It takes one that is kept and was made from the same inputs; where there is none, it names the files that differ and ends, and `snapshot-mac --build` compiles one (minutes, and gigabytes). Of `kit/design/theme.css` only the values the core reads are inputs (`dev/addon-inputs`, `THEME_READS`), so a change of any other value is drawn with a kept module.
 
 `open-mac` builds what is stale (`dev/build-mac`), then starts the canvas in dev mode on this checkout, with no copying. Saves reload directly.
 

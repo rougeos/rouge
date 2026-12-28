@@ -27,6 +27,7 @@ NoNewPrivileges=yes
 # PrivateDevices=yes is omitted because this service accesses /dev/sep-bio;
 # DevicePolicy=closed restricts device access strictly to /dev/sep-bio.
 ProtectSystem=strict
+ReadOnlyPaths=/run
 ProtectHome=yes
 PrivateTmp=yes
 DevicePolicy=closed

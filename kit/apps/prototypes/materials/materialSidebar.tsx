@@ -1,5 +1,5 @@
 // The Materials entry's sidebar (T061), in the material: a window's sidebar over its content (a picture, and a
-// conversation's lines of text running behind it), its heading in tertiary ink, its rows in
+// conversation's lines of text running behind it), its heading in secondary ink, its rows in
 // primary and their counts in secondary.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
@@ -67,7 +67,7 @@ const Heading = tiwi.text`
   pb-1
   text-xs
   font-semibold
-  text-tertiary
+  text-secondary
 `;
 
 const Place = tiwi(Row)`

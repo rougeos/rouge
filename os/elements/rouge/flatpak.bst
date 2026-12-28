@@ -6,13 +6,21 @@
 # 0003, a ceiling on what any app may be granted, read from the image
 # (os/docs/flatpak-ceiling.md, task T277); 0004, no start of an app that
 # got no scope of its own (os/docs/service.md, task T686); 0005, an app sees
-# only its own folders of apps/<id>, with cache and tmp as subvolumes that
-# a snapshot leaves out (os/docs/apps.md, task T756); 0006, what an app
+# only its own folders of apps/<id>, with cache, tmp and reserved as
+# subvolumes that a snapshot leaves out (os/docs/apps.md, tasks T756 and
+# T2062); 0006, what an app
 # would get here, told before it is installed (os/docs/flatpak-ceiling.md,
 # task T782); 0008, the folder around a single file of the config directory
 # made in the app's own, so that the two GTK style files reach a new app
 # (os/docs/flatpak-ceiling.md, task T1188); 0009, an app is not shown the
-# person's own font cache and makes its own (task T1176). Replaces
+# person's own font cache and makes its own (task T1176); 0010, the sound
+# permission gives the server's socket and no device (task T1740); 0011, a
+# running app's build can be set aside a second time (task T1916); 0012, an
+# app that is given ~/user is told where the standard folders are (task
+# T1958); 0013, an app that may use the graphics card is given the video
+# decoder's files too (task T1737, decision D442); 0014, a start waits for the
+# person's answer about what the app may do, where the image's ceiling asks for
+# one (os/docs/flatpak-ceiling.md, task T1733). Replaces
 # freedesktop-sdk's components/flatpak.bst in the image; nothing of ours or
 # of the image's other freedesktop-sdk elements depends on that one (its
 # portal frontend comes from rouge/xdg-desktop-portal.bst).

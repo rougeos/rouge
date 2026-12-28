@@ -9,7 +9,8 @@
 # minutes, the job that most often ended a run last.
 #   packages/components/test/snapshots.sh [out folder] [resvg binary]
 # The pictures go to <out folder>/scale-1 and <out folder>/scale-2, the prototypes' to
-# <out folder>/prototypes/scale-2, the Tasks app's to <out folder>/tasks/scale-1 and scale-2.
+# <out folder>/prototypes/scale-2, the Tasks app's to <out folder>/tasks/scale-1 and scale-2, the
+# locked screen's to <out folder>/lock/scale-2.
 set -euo pipefail
 kit=$(cd "$(dirname "$0")/../../.." && pwd)
 out=${1:-$kit/tests/results/components}
@@ -34,6 +35,8 @@ for scale in 1 2; do
   limited 60 node packages/components/test/clipped-shadow.mjs "$out/scale-$scale" "$scale"
   # The window shadow against macOS's, measured (T155).
   limited 60 node packages/components/test/shadows-window-macos.mjs "$out/scale-$scale" "$scale"
+  # A drawn window has its shadow, outside it only: none under its material (T490).
+  limited 60 node packages/components/test/window-shadow.mjs "$out/scale-$scale" "$scale"
   # Every gradient direction against a browser's drawing of the same CSS (T151).
   limited 60 node packages/components/test/gradients.mjs "$out/scale-$scale" "$scale"
   limited 60 node packages/components/test/inline-text.mjs "$out/scale-$scale" "$scale"
@@ -60,6 +63,10 @@ for scale in 1 2; do
     limited 60 node packages/components/test/blur.mjs "$out/prototypes/scale-$scale" "$scale" dark
     # Buttons and the segmented control on a window's material, against their tokens (T185).
     limited 60 node packages/components/test/material-buttons.mjs "$out/prototypes/scale-$scale" "$scale"
+    # The locked screen as its program draws it, against the approved design in the prototypes (T2218).
+    limited 300 node packages/canvas/node/cli.mjs snapshot apps/lock --out "$out/lock/scale-$scale" --scale "$scale"
+    limited 120 node packages/components/test/checks.mjs "$out/lock/scale-$scale"
+    limited 120 node apps/lock/test/pictures.mjs "$out/lock/scale-$scale" "$out/prototypes/scale-$scale" "$scale"
   fi
   limited 900 node packages/canvas/node/cli.mjs snapshot apps/tasks --out "$out/tasks/scale-$scale" --scale "$scale"
   limited 120 node packages/components/test/checks.mjs "$out/tasks/scale-$scale"
@@ -86,9 +93,11 @@ limited 300 node packages/canvas/node/cli.mjs snapshot apps/canvas --only "Lab/D
 limited 60 node apps/canvas/test/display-scale.mjs "$out/display-scale"
 # The bar's black pills keep their longer end and today's pill its own, and the liquid scene's pill
 # is the element's at the hand-over, at scale 1 and 2 (T347; test/pill-ends.mjs). At scale 2 the
-# stills are the prototypes' pictures above.
+# stills are the prototypes' pictures above. The same start draws the entry "Small blurs, at rest":
+# a blur of half a point and less is drawn that small (T1791; apps/canvas/test/small-blurs.mjs).
 for scale in 1 2; do
-  limited 300 node packages/canvas/node/cli.mjs snapshot apps/canvas --only "Foundations/Shapes/Pill ends (compare)" --out "$out/pill-ends/scale-$scale" --scale "$scale"
+  limited 300 node packages/canvas/node/cli.mjs snapshot apps/canvas --only "Foundations/Shapes/Pill ends (compare),Foundations/Motion/Small blurs*" --out "$out/pill-ends/scale-$scale" --scale "$scale"
+  limited 60 node apps/canvas/test/small-blurs.mjs "$out/pill-ends/scale-$scale" "$scale"
   stills=$out/prototypes/scale-$scale
   if [ "$scale" = 1 ]; then
     stills=$out/pill-ends/stills-1

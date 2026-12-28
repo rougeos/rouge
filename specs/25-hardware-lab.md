@@ -38,7 +38,7 @@ Scripts in `lab/`, run from the owner's Mac:
 4. Installs it with `os/tools/make-disk-subvol` into a 12 GB raw disk in the D101 layout.
 5. Publishes two things:
    - The disk, compressed with zstd: artifact `lab-disk-x86_64`, kept 7 days, with the db certificate as PEM, DER and an EFI signature list.
-   - The same sealed image in the registry as `ghcr.io/rougeos/rouge-lab`, tagged by commit as soon as it exists, and with the moving tag `lab`. The moving tag is moved by the run's last job, to the very image the run pushed, only when every image, lint, integrity, updates, accounts and lab job of a run of `main` has passed (a skipped or cancelled job is not a pass), and only when every commit that holds the tag is older in `main`'s history; anything that cannot be read for certain stops the job and moves nothing (`os/tools/lab-tag`, with a self-test in the lint job; T214). A disk made by the lab job follows a name it can pull from its first start: the moving tag on `main`, its own commit's tag on a work branch. It is never published under the product name.
+   - The same sealed image in the registry as `ghcr.io/rougeos/rouge-lab`, tagged by commit as soon as it exists. It has no moving tag: the lab machine follows the public signed image, `rouge-dev:latest` (section 6.3), so nothing reads a tag `lab`, and the job that moved one was removed (T1571). A disk made by the lab job follows a name it can pull from its first start: on `main` the TEST/dev image's moving tag, `rouge-dev:latest`, whose x86_64 image is this one, signed (section 6.3); on a work branch its own commit's tag under `rouge-lab`. It is never published under the product name.
 
 `lab.yml` is the only job that names the `lab-signing` environment; the integrity and repro jobs keep their per-run throwaway keys.
 
@@ -159,7 +159,7 @@ What was verified with Secure Boot off is in section 12.
 
 ### 6.1 How it works
 
-- CI publishes the lab-signed TEST image as `ghcr.io/rougeos/rouge-lab`. The tags are the commit and the moving tag `lab`, which points only at an image whose run passed every test (section 2.1). The package is public, so the machine pulls it with no credential, and no token is put on the machine.
+- CI publishes the lab-signed TEST image as `ghcr.io/rougeos/rouge-lab`, and the same image as the x86_64 half of `ghcr.io/rougeos/rouge-dev`, which `lab/update.sh` takes unless told otherwise. `rouge-lab` is for a build tried by hand before it is on `main`. The tags of `rouge-lab` are commits. Both packages are public, so the machine pulls it with no credential, and no token is put on the machine.
 - `lab/update.sh [IMAGE]` runs from the Mac over SSH:
   1. Reports what runs: image, digest, composefs digest, boot entry, Secure Boot state, kernel, and the signers of the UKI and systemd-boot.
   2. `bootc switch IMAGE` the first time, `bootc upgrade` afterwards. Records the bytes received on the wired link, and the time.
@@ -181,7 +181,7 @@ Both scripts can be rehearsed against the same image in QEMU. Set `LAB_HOST`, `L
 
 ### 6.3 What is not checked on this path
 
-**No signature of ours is checked before an image is staged.** Spec 21 section 8 designs that check and it is not built. Today the lab relies on:
+**A signature is checked for `rouge-dev` only** (spec 21 section 8, T1546): a machine whose image holds that policy stages from it only what is signed with a TEST image key. The first update to such an image is not checked, and nothing under `rouge-lab` is. For those the lab relies on:
 - TLS to ghcr.io, and the registry's access control on who can push `rouge-lab`. Only the lab job, through its own `GITHUB_TOKEN`, can push.
 - The image's own seal, at boot:
   - With Secure Boot on, the firmware would refuse a UKI not signed by a key in db.
@@ -230,7 +230,7 @@ How it is built (T325):
 - **The label is set at sealing.** `os/tools/seal-image` takes it as `SEAL_VERSION` and writes it as `org.opencontainers.image.version` (the label bootc 1.17.6 reads for `bootc status`), after the sealed layers are written: `os/tools/oci-labels` rewrites the config, the manifest and `index.json` of the sealed layout, and reads no layer. So the image's files and its composefs digest do not depend on the version, BuildStream's cache keys do not move with each commit, and sealing twice with one version gives the same config and manifest (the lab job seals twice and compares both). Sealing is where every published image takes its final form: the lab job's image (`rouge-lab`, and the x86_64 half of `rouge-dev`, copied registry to registry under one digest), the aarch64 dev image, and a hardware variant's. The images the tests seal for themselves carry no version, except the update tests' parts MS and R, which give made-up ones.
 - **The boot entry, too (T568).** Sealing also puts `VERSION_ID=<version>` into the `os-release` inside the signed boot image, so the boot menu names each version; the image's own `os-release` names none (spec 08 section 2.1). Test R1 checks that the boot entry of what runs, `bootc status` and `rouge-update status` show one version.
 - **The files' digest, too.** Every sealed image also carries `org.rouge.composefs.digest`, the digest signed into its UKI. With a version per commit, a commit that changes no file of the image publishes a new manifest with the same files, and bootc refuses to stage it ("Target image has the same fs-verity digest as the existing Booted deployment"). `rouge-update` reads the update's config, and takes a version with the files of one on the disk as that one: there is nothing to update, it says so with both numbers, and asks no room.
-- **The tags.** `os/tools/lab-tag` gets the version in the jobs `lab tag` and `dev tag`. When the run may move the moving tag (a run of `main` with every job passed), it first checks that the image's label (each architecture's, for the dev index) is the version, then tags `rouge-lab:<version>` (or `rouge-dev:<version>`, the index), before the moving tag moves, and whether or not it then moves: a build that a newer commit's run overtook is still published. A version tag is never changed: one that already names another image (another run of the same commit) is kept. `check` prints what would be pushed, and the dev rehearsal of a `[dev]` branch writes it to the runner's registry.
+- **The tags.** `os/tools/lab-tag` gets the version in the job `dev tag`. When the run may move the moving tag (a run of `main` with every job passed), it first checks that the image's label (each architecture's, for the dev index) is the version, then tags `rouge-dev:<version>` (the index), before the moving tag moves, and whether or not it then moves: a build that a newer commit's run overtook is still published. A version tag is never changed: one that already names another image (another run of the same commit) is kept. `check` prints what would be pushed, and the dev rehearsal of a `[dev]` branch writes it to the runner's registry.
 - **The Release.** `os/tools/dev-publish release` titles the rolling Release `rouge-dev YYYY-MM-DD.N` and names the version and its tag in the notes. The dev package's pruning treats a version tag beside an old commit's tag as that commit's.
 - **The updater.** `rouge-update` shows each version as its number and the start of its digest (`1.20261222.2787 (sha256:1e6751c3…)`), or "unversioned", in its status, staging, `back`, `--again` and the notices. It orders versions by number where a rule needs it (T265, second stage): no update moves a machine to an older version under the name it follows, and an unversioned image is older than every version. The lab's update script names a branch's image by hand, which is not ordered by number (D185), and it stops with the command's own words when an image it named is not staged.
 
@@ -349,7 +349,7 @@ The KVM's keyboard has stayed up across every restart that our OS started. Acros
 ## 10. Choices made on the owner's behalf
 
 - **Secure Boot was turned off** for the first boots (milestones 2 to 4). Without the lab certificate in db the firmware refuses our boot loader, and enrolling it needs the firmware's own key manager (section 5).
-- **The lab image is published from the job that signs it**, as a second package (`rouge-lab`), tagged by commit and `lab`. Its two layers were the build's single layer plus the sealing layer; since 2026-12-15 the image is cut into layers by layerkeep, 93 when first built ([29](29-image-layers.md)).
+- **The lab image is published from the job that signs it**, as a second package (`rouge-lab`), tagged by commit (and at first by a moving tag `lab`). Its two layers were the build's single layer plus the sealing layer; since 2026-12-15 the image is cut into layers by layerkeep, 93 when first built ([29](29-image-layers.md)).
 - **`lab/update.sh` tries a new image once and falls back to the previous one, without `bootc rollback`.**
   - Before restarting, it pins the running entry as systemd-boot's default (`LoaderEntryDefault`) and sets the new one as a one-shot (`LoaderEntryOneShot`).
   - A new image that does not come up is left behind by a power cycle. Once our OS runs again, the pin is cleared, so bootc's own order applies.
@@ -366,7 +366,7 @@ The KVM's keyboard has stayed up across every restart that our OS started. Acros
 2. **Finishing milestone 5 on the lab machine.** It needs a site visit: someone at the machine's own keyboard for about a minute after the append. The firmware's Security Manager screens do not read the KVM's keyboard (section 9.3).
 3. **The TPM lockout counter and power cuts** (section 8). Is a count of one per power cut acceptable? Or should systemd's NvPCRs, the only objects that are not `noda`, be avoided or changed?
 4. **pcrlock's state** (section 8). Where should it live: in memory (today), on the ESP, or in the machine area? Or should pcrlock be left off until spec 21's key list is built? Today each boot from a new disk leaks a TPM NV index.
-5. **Wi-Fi.** Which tool should join a network (iwd or NetworkManager)? Asked as Q400 (T197). The driver and firmware already work.
+5. **Wi-Fi.** NetworkManager joins networks, behind a service of ours (D411, T897, T898). The driver and firmware already work.
 6. **The serial console in the product's command line.** `console=ttyS0` is harmless here only because the TEST image now skips the login. Should the product image name it at all?
 7. **The 512 KiB kernel log buffer** (section 10). Keep it on `main`, or drop it after the test?
 

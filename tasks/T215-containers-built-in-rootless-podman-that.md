@@ -5,7 +5,8 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-22T22:29Z
+updated: 2026-12-28T11:19Z
+blocked: Left is the socket for an editor that is linked to an environment. It is part of T826, which is being built in pieces.
 ---
 
 ## Goal
@@ -70,7 +71,7 @@ What starts without waiting for you: every account gets its own subordinate ID r
 - [x] Every account has its own subordinate ID ranges, kept across restarts; real images run rootless (a package install inside, several users inside)
 - [x] A container part in the VM suite of every build: run, build, network and published ports, a folder of the user shared in, limits, sign-out with containers running, storage inside the user's folder only
 - [ ] The per-user API socket and what a sandboxed editor needs to reach it, without host commands
-- [ ] The graphics card in a container on the lab desktop (Nvidia)
+- [x] The graphics card in a container on the lab desktop (Nvidia)
 
 ## Log
 
@@ -197,3 +198,6 @@ What starts without waiting for you: every account gets its own subordinate ID r
 - 2026-12-22T14:29Z Coordinator: nothing running on this task now. Its trial of containers for sandboxed apps (T475) has its answer with the owner; what is left here is the graphics card's device description (C4) and removing root's API socket from the presets, both batched with the next change to the image
 - 2026-12-22T18:29Z Coordinator: root's API socket is out of the presets since the desktop pin's merge (65d8a8a5, main's run in flight). Left: the per-user socket for sandboxed apps (the owner's answer on T475) and the graphics card. Read on the lab PC today for the card: Podman looks for device descriptions in /etc/cdi and /var/run/cdi and neither exists; the image has the driver's nvidia-smi, its GL, EGL and management libraries and the device nodes, but no tool that writes a description. So C4 is a small generator of ours that writes one at start on a machine with the driver, from the image's own list of the driver's files; not started, it waits behind the bricks
 - 2026-12-22T22:29Z OS coordinator: no work on it today since the morning. Where it stands: the per-user socket waits for the owner's answer on containers for sandboxed apps (T475, in the inbox); the one piece that waits for nobody is the description of the Nvidia devices for containers (a small generator of ours: the image has the driver's tools and libraries but no generator and no description folder, read on the lab PC). It is next after tonight's three landings and Files, as a trial on the lab PC first
+- 2026-12-26T10:17Z blocked: Both open items have a task of their own. The socket for an app linked to an environment is part of T826, which has a question with the owner. The graphics card in a container is T1562: built and tested, it waits for its second outside reading (T1487).
+- 2026-12-28T11:19Z checked: The graphics card in a container on the lab desktop (Nvidia)
+- 2026-12-28T11:19Z blocked: Left is the socket for an editor that is linked to an environment. It is part of T826, which is being built in pieces.

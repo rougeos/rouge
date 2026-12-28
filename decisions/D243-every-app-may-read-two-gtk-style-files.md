@@ -19,7 +19,7 @@ Every sandboxed app may read two small files of the account's settings, `gtk-4.0
 
 With it, the owner confirmed the look of D235 after seeing it: GTK 4 and GTK 3 apps are both shown at three quarters of their size.
 
-**Status:** decided on 2026-12-24 by the owner, on task T761. The permission is on `main` (T1188). The scale itself is built and switched off until it has been seen once in an image.
+**Status:** decided on 2026-12-24 by the owner, on task T761. The permission is on `main` (T1188). The scale itself was seen on a real machine and switched on the same day (T761).
 
 ## Context
 

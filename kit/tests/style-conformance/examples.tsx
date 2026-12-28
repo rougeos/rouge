@@ -358,7 +358,7 @@ Object.assign(exampleCases, (() => {
     text-primary
 
     ${{
-      disabled: `text-tertiary`,
+      disabled: `text-disabled`,
     }}
   `;
   const Detail = tiwi.text`

@@ -7,6 +7,7 @@ interface FolderRows {
 }
 
 const ORDER = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+const shortened = new WeakMap<FolderSnapshot, ReadonlyMap<string, FolderEntry>>();
 
 // Keep only the last unfiltered order of a completed listing. Neither a
 // search nor an idle index should extend the lifetime of the snapshot.
@@ -23,6 +24,55 @@ function indexNames(entries: readonly FolderEntry[]) {
   const byName = new Map<string, FolderEntry>();
   for (const row of entries) byName.set(row.name, row);
   return byName;
+}
+
+function foldFor(collator: Intl.Collator) {
+  // Only capital I can need special casing in an entirely ASCII name.
+  const language = new Intl.Locale(collator.resolvedOptions().locale).language;
+  const usesPlainI = "I".toLocaleLowerCase(language) === "i";
+  return (text: string) => (usesPlainI || !text.includes("I")) && !/\P{ASCII}/u.test(text)
+    ? text.toLowerCase()
+    : text.normalize("NFC").toLocaleLowerCase(language).normalize("NFC");
+}
+
+// Normalize only for comparison. Two spellings can name different files.
+export function searchMatch(search: string, collator = ORDER) {
+  const fold = foldFor(collator);
+  const needle = fold(search);
+  return (name: string) => fold(name).includes(needle);
+}
+
+// Only the Home list and its editor use these labels. Keep a separate row
+// for a shortened name: Table caches cell text by row identity, and a sibling
+// arriving in the next listing may make a previously hidden ending necessary.
+export function shortenedRows(snapshot: FolderSnapshot | undefined) {
+  if (!snapshot || snapshot.error !== undefined) return undefined;
+  const existing = shortened.get(snapshot);
+  if (existing) return existing;
+
+  const fold = foldFor(ORDER);
+  const candidates = new Map<string, FolderEntry | undefined>();
+  for (const row of snapshot.entries) {
+    if (row.kind !== "file" || row.name.startsWith("\0") || row.label && row.label !== row.name) continue;
+    const simple = /^([^.]+)\.(jpg|pdf|txt|png)$/i.exec(row.name);
+    if (!simple) continue;
+    const key = fold(simple[1]);
+    candidates.set(key, candidates.has(key) ? undefined : { ...row, label: simple[1] });
+  }
+  // A short name never contains a dot. A bare name, including a directory
+  // or escaped byte label, reserves that spelling even outside the search.
+  if (candidates.size) {
+    for (const row of snapshot.entries) {
+      const name = row.label ?? row.name;
+      if (!name.includes(".")) candidates.delete(fold(name));
+    }
+  }
+  const result = new Map<string, FolderEntry>();
+  for (const row of candidates.values()) {
+    if (row) result.set(row.name, row);
+  }
+  shortened.set(snapshot, result);
+  return result;
 }
 
 // A restore can check names before any view needs the folder in order.
@@ -48,8 +98,13 @@ export function folderRows(
     return previous.result;
   }
 
-  const needle = search.toLocaleLowerCase();
-  const rows = snapshot?.entries.filter(entry => !needle || (entry.label ?? entry.name).toLocaleLowerCase().includes(needle)) ?? [];
+  let rows: FolderEntry[];
+  if (snapshot && search) {
+    const matches = searchMatch(search, collator);
+    rows = snapshot.entries.filter(entry => matches(entry.label ?? entry.name));
+  } else {
+    rows = snapshot?.entries.slice() ?? [];
+  }
   const sign = direction === "ascending" ? 1 : -1;
   rows.sort((a, b) => {
     const isFolderA = a.kind === "directory";

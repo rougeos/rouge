@@ -113,12 +113,12 @@ const Empty = tiwi(Column)`
 const EmptyTitle = tiwi.text`
   text-sm
   font-semibold
-  text-tertiary
+  text-secondary
 `;
 
 const EmptyText = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
   whitespace-normal
   text-center
 `;
