@@ -166,7 +166,7 @@ export function observeCopies(
     const rows = new Map(read.map((row) => [row.unit, row]));
     for (const [unit, life] of lives) {
       // The first reading after a start is told may have been taken before it, of the unit's last life.
-      // A scope is named after its process, so its name is not another's from before.
+      // A scope is named after its sandbox (by number), so its name is not another's from before.
       life.use = life.readings++ > 0 || isScope(unit) ? rows.get(unit) : undefined;
     }
     tell();
