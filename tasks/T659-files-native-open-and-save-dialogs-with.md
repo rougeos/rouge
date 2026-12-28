@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T07:52Z
+updated: 2026-12-28T08:26Z
 blocked: Waiting for review of access iteration 8, Kit sizing fixes (T2309, T2324) and an installed caller trial. The sandboxed route also needs T1701 and T935.
 waiting: the owner
 parent: T651
@@ -364,3 +364,12 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-28T07:52Z Both unit-rust jobs in Kit 52 run 52245872965 passed. The T1614 audio fall took 0.41 s in x86_64 job 161576704778 and arm64 job 161575896313. Both produced the same ten readings as the earlier failure at 0.24 s.
   - Neither the meter nor its timing check changed between those runs. This agrees with Kit’s finding about the recording simulator. Their change to the test will be checked separately in T2322. No retry of 52241466661.
 - 2026-12-28T07:52Z blocked: Waiting for review of access iteration 8, Kit sizing fixes (T2309, T2324) and an installed caller trial. The sandboxed route also needs T1701 and T935.
+- 2026-12-28T07:56Z The clean install on branch run 52249657768 drew all 86 entries on each architecture. Each screen job passed 74 component and two conformance checks with zero unjudged cases and no waits.
+  - Verified on origin/main that the production entry point supplies only serveShowRequests. The file request listener still requires an explicit test caller. The exact reviewed Files tree is present, and iteration 8 is absent.
+- 2026-12-28T08:02Z Desktop 52 run 52245872965 completed successfully at 08:01:12 UTC. All 38 jobs that ran passed and ten skipped. This includes both T1614 audio checks before Kit’s change for T2322.
+  - The full run 52250656173 for the Quick Look merge started its first build at 08:01:13 UTC after 14m47s in the main queue. The watch remains attached.
+- 2026-12-28T08:07Z Kit’s short-window branch T2324 exposed a test dependency on the former Quick Look overlay in 52251251509. Reviewed its proposed change at 28dff50e0. The test now follows the element that receives dismissal and removal. The file, selection, Escape and save assertions stay. Requested a combined Kit landing after verification. The main run for bad9cdfec does not include that branch.
+- 2026-12-28T08:14Z The desktop 53 change in 4646f0429 replaces the audio test’s minimum wall time with a check on each step. Run 52250656173 tests the earlier chooser merge. Kit 53 main run 52253806882 is separate. The T2324 test adjustment is now in branch run 52254016209.
+- 2026-12-28T08:20Z T2322 is done. Kit verified the repair in 52249504200 on both architectures, including a control that failed for a genuine fall at twice the expected speed. Both unit and unit-rust jobs passed in the chooser merge run 52250656173 as well.
+- 2026-12-28T08:26Z Final verdict for main 52250656173 on bad9cdfec at 08:25:48 UTC was success. All 38 jobs that ran passed. Ten skipped. The checks took 24m35s after leaving the queue. The Files tree on origin/main still matches fac25cde4. Iteration 8 stays separate at 474a3ccb8 and production registration stays off.
+  - The separate T2324 run 52254016209 includes 28dff50e0 and its arm64 unit job passed. Kit owns the remaining checks. The installed caller and portal trials are still open.

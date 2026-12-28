@@ -38,7 +38,16 @@ Downloads starts as a removable favorite for the account’s standard Downloads 
 
 ## External disks
 
-**Requested on 27 December 2026 (T2031).** The owner asked Files to manage external disks. Today the browser starts at Home. The base can detect a USB disk on demand (T322). The following interaction is under review in T2032. The [comparison of five systems and user reports](files-comparison.md#when-can-i-unplug-a-drive) informs the open choice in T2036.
+**Access and scope ([D456](../decisions/D456-two-people-use-an-external-disk-together.md), T2034).** The owner chose four rules on 28 December 2026.
+
+1. Two people signed in at once can use the same disk. Each must first click to open it at the computer. Until then, that person’s apps cannot read it, even if someone else has already opened it. If the other person is still using the disk, the desktop refuses to eject it, names that person and leaves their work alone.
+2. Open a disk even if someone else owns files on it. Respect the permissions on the disk and never change file ownership.
+3. In the first version, a person can give an app a file or a folder on a drive. They cannot grant access to the whole drive.
+4. The first version of Files leaves out erasing and formatting disks.
+
+The current service gives the disk to the first person who opens it. Shared use awaits T2305. Test by switching accounts with a document open. Check that the second person must open the drive independently, that both can use it together and that the first person can still save after a refused eject.
+
+**Sidebar and dialogs under review (T2031, T2032).** The [comparison of five systems and user reports](files-comparison.md#when-can-i-unplug-a-drive) informs the removal and wake choices in T2036.
 
 - **Connect.** Show the disk in the sidebar and let the person open its volumes. For example, Photos and Archive can share one drive. Distinguish another drive called Photos. Keep Home and Favorites usable while a volume opens or fails. Explain a locked, unsupported or read-only volume and offer only actions it supports.
 - **Use a file.** Use the same volume in Files and the Open and Save dialogs. A sandboxed editor receives the chosen document through the existing handoff ([D239](../decisions/D239-a-file-given-to-an-app.md), D521). A read-only volume can be a copy source. Never offer it as a writable destination.
@@ -52,6 +61,7 @@ Downloads starts as a removable favorite for the account’s standard Downloads 
 | The drive is open | Show that it needs ejecting. Being open alone tells us nothing about a particular app. |
 | A copy or write is in progress | Identify the work. Keep “Finishing writes” visible after the last byte until the write completes. Let the person ask to eject when it finishes. |
 | Something still holds the drive | Show which app in the desktop’s own dialog. Keep the disk connected while the person decides. |
+| Another person still uses the drive | Name the person in the desktop’s dialog. Leave the drive connected and offer no action to quit their apps. |
 | The system confirms the whole drive can come out | Say “Safe to unplug”. Withdraw it before another use. |
 | The service is unavailable, an eject failed or the outcome is unknown | Explain what is uncertain and offer a check or a retry. Keep any warning about earlier writes separate from the current status. |
 
@@ -61,7 +71,7 @@ Downloads starts as a removable favorite for the account’s standard Downloads 
 
 Clear the label when Files asks to open a volume. Discard stale replies and refresh the state on resuming a session. For an open from another app, measure the delay from the service changing its report to Files redrawing the sidebar. A disk that leaves the list still needs its own matching eject result.
 
-**Idle close trial (T2031, T2035, T2036, T2305, T2325).** OS, Kit and Apps agreed to try closing an idle volume after five seconds if every opener opted in. This is a separate question from when to open a newly connected drive or one that lost power during sleep (Q542). The trial has three steps.
+**Idle close trial (T2031, T2035, T2036, T2305, T2325).** OS, Kit and Apps agreed to try closing an idle volume after five seconds if every opener opted in. The trial has three steps.
 
 1. When an open volume reports `rest: soon`, release its idle folder handles, watchers and previews. Other volumes stay usable. Active copies, document grants and pending handoffs keep the volume open. An idle close never asks an app to quit.
 2. If the service abandons the close, `rest` clears and the volume stays open with the same opening and folder. Kit can reacquire the root once with `again()`. Check the attachment, volume, opening and folder before and after. Create a fresh reader. Skip the service’s `Open` call.
@@ -149,7 +159,9 @@ When `isDuringSleep` is true, skip the unexpected disconnect warning. Still expl
 - In T2085 the old Size and Modified results stayed out of the replacement listing, but all four trials that kept the old selection selected a same-named file on the new disk. A fresh visit with a cleared selection prevented that in all four comparisons. The second disk stayed usable. A deliberately delayed lookup held one folder handle past a second on eject, sign-out and shutdown.
 - Count a pending read through the last child folder’s close (T2139). In the T2215 Linux arm64 trial the idle reader had no open descriptors or watches by 0.496 ms. When the trial held a completed metadata reply for 1.25 seconds, the root closed in 0.086 ms but a child folder was still open at one second. The last scan confirmed release 0.2 ms after delivery. This measures a delayed reply on tmpfs. The installed trial still needs service delivery and a blocked device read.
 
-**Open.** [Q542](open-questions.md) covers when to mount an unlocked volume, including after USB power loss during sleep (T2036). Q541 covers dragging between disks. Trash on other volumes and the folder cache policy for removable media (Q206) remain open. The launcher initially skips removable drives ([D175](../decisions/D175-file-search-names-first.md)).
+**Open.** Try the first click on an installed system before revisiting it with the owner. [Q542](open-questions.md) asks whether a previously used volume should reopen automatically after USB power loss during sleep (T2036). [Q402](open-questions.md) covers how an app asks for a drive, what access survives reconnection and how an agent might use one without a click (T2332).
+
+Q541 covers dragging between disks. Trash on other volumes and the folder cache policy for removable media (Q206) remain open. The launcher initially skips removable drives ([D175](../decisions/D175-file-search-names-first.md)).
 
 ## Quick Look and native file dialogs
 
