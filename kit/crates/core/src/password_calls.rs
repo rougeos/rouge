@@ -436,16 +436,23 @@ mod tests {
         parameter == "password" || parameter.ends_with("_password")
     }
 
-    /// The methods of an interface that take a password, each with its passwords in order.
-    fn password_methods(interface: &str) -> Vec<(String, Vec<String>)> {
+    /// The methods of an interface, each with the names of its parameters in order.
+    fn methods(interface: &str) -> Vec<(String, Vec<String>)> {
         let text = interface.lines().map(|line| line.split('#').next().unwrap_or_default()).collect::<Vec<_>>().join(" ");
         let of = |method: &str| {
             let (name, rest) = method.split_once('(').unwrap();
             let parameters = rest.split("->").next().unwrap().split([',', '(', ')']);
             let names = parameters.filter_map(|p| Some(p.split_once(':')?.0.trim().to_owned()));
-            (name.trim().to_owned(), names.filter(|name| is_password(name)).collect::<Vec<_>>())
+            (name.trim().to_owned(), names.collect::<Vec<_>>())
         };
-        text.split("method ").skip(1).map(of).filter(|(_, passwords)| !passwords.is_empty()).collect()
+        text.split("method ").skip(1).map(of).collect()
+    }
+
+    /// Those that take a password, each with its passwords. A password under another name, or inside a
+    /// named type, is what each file's own rule forbids.
+    fn password_methods(interface: &str) -> Vec<(String, Vec<String>)> {
+        let passwords = |(method, names): (String, Vec<String>)| (method, names.into_iter().filter(|name| is_password(name)).collect::<Vec<_>>());
+        methods(interface).into_iter().map(passwords).filter(|(_, passwords)| !passwords.is_empty()).collect()
     }
 
     fn sorted(mut methods: Vec<(String, Vec<String>)>) -> Vec<(String, Vec<String>)> {
@@ -466,8 +473,9 @@ mod tests {
             assert_eq!(sorted(ours.collect()), sorted(password_methods(file)), "{interface}");
         }
         assert!(CALLS.iter().all(|l| SERVICES.iter().any(|(interface, ..)| l.interface == *interface)));
-        // The files call one that there is already `password`. Any other is new.
-        assert!(CALLS.iter().flat_map(|l| l.passwords).all(|p| p.is_twice == (p.name != "password")));
+        // The accounts' file calls the one that the service knows `password`. Any other there is new.
+        let accounts = CALLS.iter().filter(|l| l.interface == "com.rougeos.Accounts");
+        assert!(accounts.flat_map(|l| l.passwords).all(|p| p.is_twice == (p.name != "password")));
     }
 
     #[test]
@@ -494,19 +502,23 @@ mod tests {
     #[test]
     fn a_call_is_the_services_own_example() {
         let mut made = std::collections::BTreeSet::new();
-        for line in SERVICES.iter().flat_map(|(_, _, examples)| examples.lines()) {
+        for (interface, file, line) in SERVICES.iter().flat_map(|&(interface, file, examples)| examples.lines().map(move |line| (interface, file, line))) {
             let example: Value = serde_json::from_str(line).unwrap();
             let Some(request) = example.get("request") else { continue };
             let method = request["method"].as_str().unwrap();
+            let short = method.strip_prefix(interface).and_then(|m| m.strip_prefix('.')).unwrap_or_else(|| panic!("{method} among {interface}'s examples"));
             let (passwords, others): (Map<_, _>, Map<_, _>) = request["parameters"].as_object().unwrap().clone().into_iter().partition(|(name, _)| is_password(name));
             let typed: Vec<(String, String)> = passwords.into_iter().map(|(name, value)| (name, decoded(value.as_str().unwrap()))).collect();
             let fields = typed.iter().zip(1..).map(|((name, _), id)| (name.clone(), Some(vec![Field { id, key: 9 }]))).collect();
-            let call = PasswordCall::new(method, &Value::Object(others).to_string(), &fields);
+            let call = PasswordCall::new(method, &Value::Object(others.clone()).to_string(), &fields);
             if typed.is_empty() {
                 assert!(call.is_err(), "{method}");
                 continue;
             }
             let call = call.unwrap();
+            // The other parameters are the file's too: the example alone would keep an old name.
+            let (_, known) = methods(file).into_iter().find(|(name, _)| name == short).unwrap();
+            assert!(others.keys().all(|name| known.contains(name)), "{method}: {known:?}");
             let texts: Vec<_> = call.fields.iter().map(|(p, alike)| (p.name, typed[alike[0].id as usize - 1].1.as_str())).collect();
             let mut block = [0; MAX_CALL_BYTES + 1];
             let length = call.write(&texts, &mut block).unwrap();
