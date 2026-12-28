@@ -190,7 +190,7 @@ impl Said {
         }
         let sent = std::mem::take(&mut self.sent);
         match sent.enables {
-            Some(true) => self.field = Some(Kept { number: next(), ..Kept::default() }),
+            Some(true) => self.field = Some(Kept { number: next(), kind: sent.kind.unwrap_or_default(), ..Kept::default() }),
             Some(false) => self.field = None,
             None => {}
         }
@@ -406,7 +406,7 @@ mod tests {
         assert!(said.field.is_some_and(|f| f.kind.is_secret && f.number == 2));
         let said = after(false, [Enable, Commit, kind(ContentHint::HiddenText, ContentPurpose::Normal), Commit, Commit, kind(ContentHint::NoEmoji, ContentPurpose::Normal), Commit]);
         assert!(said.field.is_some_and(|f| !f.kind.is_secret && f.number == 3));
-        assert_eq!(said.commits, 2);
+        assert_eq!(said.commits, 4);
     }
 
     #[test]
