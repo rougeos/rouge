@@ -4040,6 +4040,41 @@ fn a_new_process_finds_what_everybody_has_open() {
     });
 }
 
+/// What udisks made has gone first, and Ann comes back while Bob goes on. The process can end
+/// in between, and the next one finds a view alone.
+#[test]
+fn a_view_stays_when_what_udisks_made_is_gone() {
+    trial(|| async {
+        for ends in [false, true] {
+            let mut t = Trial::together(&["HOLIDAY"], &[ANN, BOB]).await;
+            let bobs = t.file(BOB).disks[0].volumes[0].folder.clone().unwrap();
+            t.signs_out(ANN).await;
+            sleep(Duration::from_secs(1)).await;
+            assert_eq!((t.asked(), t.others(BOB)), (names(&["close sda1"]), vec![]));
+            if ends {
+                let kept = t.fake.world.borrow().kept.clone();
+                t = t.starts_with(kept).await;
+                assert_eq!((t.states(BOB), t.file(BOB).disks[0].volumes[0].folder.as_ref()), (vec![VolumeState::Open], Some(&bobs)));
+            }
+            t.signs_in(ANN, "ann").await;
+            t.change(|w| w.people.at_screen = Some(ANN)).await;
+            t.done();
+            let (_, anns) = opened(t.open(ANN, HOLIDAY).await);
+            assert!(anns.starts_with("/run/media/ann/boot-41-p1-v"), "{anns}");
+            assert_eq!((t.asked(), t.others(ANN)), (names(&["view sda1 for ann"]), names(&["bob"])));
+            // Both are closed as views, and udisks is asked for none.
+            let end = t.eject(ANN, "boot-41").await;
+            assert_eq!(t.asked(), ["close sda1 of ann", "close sda1 of bob", "flush sda"], "{ends}");
+            assert_eq!(t.fake.world.borrow().disks[0].volumes[0].mounts, [], "{ends}");
+            // A process that finds one of several closed does not know how that ended, and says
+            // `failed` once.
+            assert_eq!((is_done(&end), has_failed(&end)), (!ends, ends), "{end:?}");
+            opened(t.open(ANN, HOLIDAY).await);
+            assert!(is_done(&t.eject(ANN, "boot-41").await), "{ends}");
+        }
+    });
+}
+
 /// Lost before the second one opened it, too short a time ago to be seen by a look.
 #[test]
 fn a_second_persons_opening_begins_no_new_account() {

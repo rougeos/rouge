@@ -49,7 +49,7 @@ One thing cannot be read again: whether everything that was written is on a disk
 
 **A count begins anew only where nothing can be untold:** from `clean`, `told` and `read`, and from `closing` without a count.
 
-**The next process takes `closing` with a count for `lost`.** It does not know how far the one before it had come, and the kernel says once that it could not write something, and not again. So after a process that ended in the middle of an opening or a closing, or after an eject that has failed because something used the disk, an eject can say `failed` once though nothing is missing. One `failed` too many is better than one too few.
+**The next process takes `closing` with a count for `lost`.** It does not know how far the one before it had come, and the kernel says once that it could not write something, and not again. So after a process that ended in the middle of an opening or a closing, or after an eject that has failed because something used the disk, or while something was still open and something else had been closed before (another volume at rest, or what one of several people had open, at their sign-out), an eject can say `failed` once though nothing is missing. One `failed` too many is better than one too few.
 
 One place in the code says that everything is on a disk, at the end of a closing that has the disk's turn still. A closing whose disk was off the list meanwhile says nothing good of it any more.
 
