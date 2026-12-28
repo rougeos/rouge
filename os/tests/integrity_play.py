@@ -1229,7 +1229,8 @@ def t_play():
             "with the keyboard each time, its unit app-com.rougeos.Settings.service active in app.slice and its main process "
             "owning its name; it asks for this machine's power readings (kit-system power among the unit's processes) and "
             "Control with W leaves neither window nor process. G7-settings.png is kept, to be looked at: the machine has no "
-            "battery, and the picture must show that it is absent, with no made-up reading. Recorded: the time from that key to the panel's first frame; pictures G7-launcher.png, G7-launcher-typed.png, G7-launcher-quagga.png, G7-launcher-zebra.png, G7-play.png, G7-fitted.png, G7-spelling.png, G7-japanese.png, G7-before-tall.png, G7-cursor-*.png, G7-opened.png and G7-return.png, the journal's 'could not paint' lines, and "
+            "battery, so its page is titled Power and says 'No battery detected', with no charge level and no made-up "
+            "reading. Recorded: the time from that key to the panel's first frame; pictures G7-launcher.png, G7-launcher-typed.png, G7-launcher-quagga.png, G7-launcher-zebra.png, G7-play.png, G7-fitted.png, G7-spelling.png, G7-japanese.png, G7-before-tall.png, G7-cursor-*.png, G7-opened.png and G7-return.png, the journal's 'could not paint' lines, and "
             "ours' lines on the session's pause and return. The locked screen's program (kit/apps/lock, T2296) is a piece "
             "of the shell, ours' child; on the control socket it runs and has drawn, and is seen on no screen while the "
             "screen is open; after `lock` it is seen on the one screen (G7-locked.png); ended, the screen stays locked "
@@ -3378,7 +3379,7 @@ def t_play():
         # T2387: Settings, an app of the image that lives only while it has a window: opened by
         # its name in the launcher and by its name on the session's bus, each time in its own
         # unit, and gone with that window. Its picture is for a person to look at: nothing here
-        # reads the words on it.
+        # reads the words on it. On a machine with no battery the page says "No battery detected".
         t_set = time.time()
         set_id, set_unit = "com.rougeos.Settings", "app-com.rougeos.Settings.service"
 
