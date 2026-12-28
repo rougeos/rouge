@@ -18,6 +18,8 @@ interface Item {
   readonly icon: IconData;
   readonly picture?: "drawn" | "missing";
   readonly isLocked?: boolean;
+  /** A plain file beside folders: it opens nothing. */
+  readonly isFile?: boolean;
 }
 
 type Count = "few" | "base" | "many";
@@ -33,6 +35,7 @@ const SPECIAL: Record<number, Omit<Item, "id" | "icon"> & { readonly icon?: Icon
   7: { name: "Locked", isLocked: true },
   8: { name: "Harbor.png", icon: fileImage, picture: "drawn" },
   9: { name: "Lost.png", icon: fileImage, picture: "missing" },
+  11: { name: "Read me.txt", isFile: true },
   21: { name: "Meadow" },
 };
 
@@ -45,6 +48,7 @@ const keyOf = (f: Item) => f.id;
 const nameOf = (f: Item) => f.name;
 const iconOf = (f: Item) => f.icon;
 const isLocked = (f: Item) => !!f.isLocked;
+const isFolder = (f: Item) => !f.isFile;
 
 //
 // Props.
@@ -128,7 +132,7 @@ const App: FC = () => {
           <Out id="out-looks" value={String(looks)} />
           <Out id="out-view" value={`${inView.length}:${inView[0] ?? ""}`} />
         </Bar>
-        <IconGrid key={count} label="Files" items={SETS[count]} itemKey={keyOf} title={nameOf} icon={iconOf} picture={picture} isDisabled={isLocked}
+        <IconGrid key={count} label="Files" items={SETS[count]} itemKey={keyOf} title={nameOf} icon={iconOf} picture={picture} isDisabled={isLocked} isOpenable={isFolder}
           selected={selected} shouldAutoFocus testID="grid" onSelectionChange={setSelected}
           onOpen={keys => setOpened(o => [...o, ...keys])} onItemsInView={setInView} />
       </Page>

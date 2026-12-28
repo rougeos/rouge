@@ -6,7 +6,7 @@ keyboard, in test/app/iconGrid.tsx. Command is the logo key there.
   over a disabled item and keep the keyboard's item in view; Shift extends, Command adds;
 - typing selects by name, a space typed with it; Space alone goes on to the window's command;
   Home, End and the page keys scroll and leave the selection;
-- a press selects, a second opens, a press on a disabled item does nothing; a press on the empty
+- a press selects, a second opens what `isOpenable` allows, a press on a disabled item does nothing; a press on the empty
   ground clears, unless Command is held, and gives the grid the focus;
 - a window made narrower or wider shows the same items in other lines, with the keyboard's item,
   or else the first one shown, still in view;
@@ -277,6 +277,10 @@ def presses(p):
     p.click(3, times=2)
     wait_for(lambda: p.opened() == [3], 3)
     check("icon-grid.press.twice-opens", p.opened() == [3] and p.selected() == [3], [p.opened(), p.selected()])
+    p.click(11, times=2)
+    p.is_selected("press.twice-on-one-that-opens-nothing-selects", 11)
+    check("icon-grid.press.twice-on-one-that-opens-nothing", p.opened() == [3], p.opened())
+    p.click(3)
     p.click(7)
     p.is_selected("press.a-disabled-item-does-nothing", 3)
     a, b = p.rect(f"grid-{key_of(1)}"), p.rect(f"grid-{key_of(2)}")
@@ -398,6 +402,8 @@ def reader(p):
     check("icon-grid.reader.a-grid-of-named-cells", bool(grid and one and two) and "table" in grid["role"] and "cell" in one["role"], said)
     check("icon-grid.reader.selected-is-said", bool(one and two) and SELECTED in two["states"] and SELECTED not in one["states"], said)
     check("icon-grid.reader.a-disabled-one-is-said", bool(locked and one) and ENABLED not in locked["states"] and ENABLED in one["states"], said)
+    plain = cell("Read me.txt")
+    check("icon-grid.reader.open-is-not-offered-for-what-opens-nothing", bool(plain) and "Open" not in names(plain), plain and names(plain))
     offered = names(one) if one else []
     check("icon-grid.reader.open-is-offered", "Open" in offered, offered)
     if "Open" in offered:

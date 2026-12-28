@@ -62,6 +62,8 @@ interface Cell {
   readonly isSelected: boolean;
   /** The keyboard's item, when it draws the focus ring. */
   readonly isCursor: boolean;
+  /** It opens nothing (`isOpenable`). */
+  readonly isShut: boolean;
 }
 
 // A line's record, as the template's row reads it: `p` is whether its width has the place, and the
@@ -74,7 +76,7 @@ type Line = { readonly key: string }
   & { readonly [P in `i${Place}`]: Ink }
   & { readonly [P in `m${Place}`]: DecodedImage | null }
   & { readonly [P in `s${Place}`]: Sel }
-  & { readonly [P in `o${Place}` | `c${Place}` | `f${Place}`]: boolean };
+  & { readonly [P in `o${Place}` | `c${Place}` | `f${Place}` | `x${Place}`]: boolean };
 
 //
 // Constants.
@@ -118,6 +120,9 @@ export interface IconGridProps<T> {
   readonly picture?: (item: T) => DecodedImage | undefined;
   /** Items that cannot be selected. */
   readonly isDisabled?: (item: T) => boolean;
+  /** As the table's: the items `onOpen` can do something with; every item, when left out. A double
+   *  press on another only selects it, and assistive technology is not offered Open there. */
+  readonly isOpenable?: (item: T) => boolean;
   /** The icon's box, in points. Fixed for the grid's life. */
   readonly iconSize?: IconGridSize;
   readonly selectionMode?: SelectionMode;
@@ -363,7 +368,7 @@ const Empty = tiwi.text`
 
 export function IconGrid<T>(props: IconGridProps<T>) {
   const {
-    label, items, itemKey, title, icon, isIconFilled = false, iconTone, picture, isDisabled, iconSize = 64, selectionMode = "multiple",
+    label, items, itemKey, title, icon, isIconFilled = false, iconTone, picture, isDisabled, isOpenable, iconSize = 64, selectionMode = "multiple",
     selected, defaultSelected, look: ownLook = "accent", emptyText = t`No Items`, shouldAutoFocus, reveal, contentKey,
     forceState, className, testID = "grid", onSelectionChange, onOpen, onKeyDown, onItemsInView,
   } = props;
@@ -379,6 +384,7 @@ export function IconGrid<T>(props: IconGridProps<T>) {
 
   const order = useMemo(() => items.map(itemKey), [items, itemKey]);
   const disabled = useMemo(() => new Set(isDisabled ? items.filter(isDisabled).map(itemKey) : []), [items, itemKey, isDisabled]);
+  const shut = useMemo(() => new Set(isOpenable ? items.filter((item) => !isOpenable(item)).map(itemKey) : []), [items, itemKey, isOpenable]);
   const places = useMemo(() => new Map(order.map((k, i) => [k, i])), [order]);
   const lineOf = (key: string) => `l${Math.floor((places.get(key) ?? 0) / columns)}`;
   const s = useSelectable({
@@ -392,8 +398,12 @@ export function IconGrid<T>(props: IconGridProps<T>) {
   const family = selectionFamily(look, isFocused);
 
   // The template's handlers are captured once: they reach the current props through this.
-  const open = useRef(onOpen);
-  open.current = onOpen;
+  const open = useRef((_key: string) => {});
+  open.current = (key) => {
+    if (!shut.has(key)) {
+      onOpen?.([key]);
+    }
+  };
   const onKey = (e: KeyDownEvent) => {
     if (onKeyDown?.(e) === true) {
       return;
@@ -481,9 +491,10 @@ export function IconGrid<T>(props: IconGridProps<T>) {
           sel: disabled.has(k) ? "off" : isSelected ? family : "rest",
           ink: iconTone?.(item) ?? "secondary",
           isCursor: s.state.cursor === k && !(isSelected && selectionShowsFocus(look)),
+          isShut: shut.has(k),
         };
       });
-      const sources = [columns, ...cells.flatMap((c) => [c.item, c.picture, c.sel, c.isCursor])];
+      const sources = [columns, ...cells.flatMap((c) => [c.item, c.picture, c.sel, c.isCursor, c.isShut])];
       const old = cache.current.get(key);
       if (old && old.sources.length === sources.length && old.sources.every((v, i) => v === sources[i])) {
         next.set(key, old);
@@ -496,7 +507,7 @@ export function IconGrid<T>(props: IconGridProps<T>) {
         if (c) {
           Object.assign(fields, {
             [`k${i}`]: c.key, [`t${i}`]: c.title, [`g${i}`]: c.icon, [`i${i}`]: c.ink, [`m${i}`]: c.picture,
-            [`s${i}`]: c.sel, [`o${i}`]: c.isSelected, [`c${i}`]: c.isCursor,
+            [`s${i}`]: c.sel, [`o${i}`]: c.isSelected, [`c${i}`]: c.isCursor, [`x${i}`]: c.isShut,
             // A disabled item fades whole, as a list's row does.
             [`f${i}`]: c.sel === "off",
           });
@@ -508,7 +519,7 @@ export function IconGrid<T>(props: IconGridProps<T>) {
     });
     cache.current = next;
     return out;
-  }, [items, order, columns, s.state.selected, s.state.cursor, disabled, family, look, title, icon, iconTone, pictures]);
+  }, [items, order, columns, s.state.selected, s.state.cursor, disabled, family, look, title, icon, iconTone, pictures, shut]);
 
   const text = { size: m.text, lh: m.line };
   // Selected or not, so that a selection moves nothing.
@@ -566,13 +577,13 @@ export function IconGrid<T>(props: IconGridProps<T>) {
                             s.live.current(key, { shift: e.shift, cmd: e.cmd, alt: e.alt });
                             // The second press of a double press opens what the first selected.
                             if (e.count >= 2 && !e.shift && !e.cmd) {
-                              open.current?.([key]);
+                              open.current(key);
                             }
                           }}
-                          accessibleActions={onOpen ? [{ name: t`Open`, onInvoke: () => {
+                          accessibleActions={onOpen ? [{ name: t`Open`, isDisabled: r[`x${i}`], onInvoke: () => {
                             const key = String(r[`k${i}`]);
                             s.live.current(key, { shift: false, cmd: false, alt: false });
-                            open.current?.([key]);
+                            open.current(key);
                           } }] : undefined}
                         >
                           <Cursor role="none" $cur={r[`c${i}`]} />
