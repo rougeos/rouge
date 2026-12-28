@@ -736,7 +736,8 @@ compositor and no program it starts has it; a kernel that refuses is named once 
 its short turns (T1577), on a kernel that has them. And a dragged window and a row of pictures never stand
 still for more than 100 ms by the compositor's own doing (T2411): what the kernel counts as waiting for a
 core, no more of it than other programs ran, and what the host took, is taken away first, and only a time
-that this brings under the limit is UNJUDGED. In `stuck`, a
+that this brings under the limit is UNJUDGED. On a busy machine that is the most that can be the machine's:
+a stop by computing is red there too, a stop by sleeping can be UNJUDGED. In `stuck`, a
 translucent rounded window's corners and a rounded window smaller than the spinner.
 
 Then the first click (T275's C1, D213, `first_click`): a press on an inactive window reaches its

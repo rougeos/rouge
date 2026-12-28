@@ -9360,29 +9360,28 @@ STOP_MS = 100
 
 
 def kept_from(pid):
-    """What the machine has kept from the process PID and from this check so far, in ms (Linux
-    /proc): the wait for a core of each of the process's threads, that of this thread, what the host
-    took of all cores together, and how long other programs than these two ran."""
-    def counted(stat):
-        with open(stat) as f:
-            return [int(v) / 1e6 for v in f.read().split()[:2]]
+    """What `kept_between` compares, in ms so far (Linux /proc): how long the thread that draws ran
+    (the first of the process PID), the wait for a core of each thread of the process and of this
+    one, what the host took of all cores together, and how long other programs than these two ran."""
     with open("/proc/stat") as f:
         user, nice, system, _idle, _io, irq, softirq, host = (1000 * int(v) / os.sysconf("SC_CLK_TCK") for v in f.readline().split()[1:9])
-    ran, waited = counted("/proc/thread-self/schedstat")
-    threads = {}
-    for t in os.listdir(f"/proc/{pid}/task"):
-        with contextlib.suppress(OSError):
-            its, threads[t] = counted(f"/proc/{pid}/task/{t}/schedstat")
-            ran += its
-    return threads, waited, host, user + nice + system + irq + softirq - ran
+    ran, waits = {}, {}
+    for t in (*(f"/proc/{pid}/task/{t}" for t in os.listdir(f"/proc/{pid}/task")), "/proc/thread-self"):
+        with contextlib.suppress(OSError), open(f"{t}/schedstat") as f:
+            ran[t], waits[t] = (int(v) / 1e6 for v in f.read().split()[:2])
+    return ran[f"/proc/{pid}/task/{pid}"], waits, host, user + nice + system + irq + softirq - sum(ran.values())
 
 
-def kept_between(a, b):
-    """The machine's part, in ms, of the time between two answers of `kept_from`. The process's
-    threads wait side by side: the one that waited longest counts. And a wait is the machine's no
-    longer than other programs ran: the rest was behind the process's own threads."""
-    waited = max((ms - a[0].get(t, 0.0) for t, ms in b[0].items()), default=0.0) + b[1] - a[1]
-    return min(waited, max(0.0, b[3] - a[3])) + b[2] - a[2]
+def kept_between(ms, a, b):
+    """The machine's part of `ms`, the time between two answers of `kept_from`: the waits for a core
+    and what the host took. The thread that draws sleeps while the others work, many times in one
+    picture, so on a busy core the waits come one after another and are added up.
+
+    What that thread ran is never the machine's, and the waits are no more so than other programs
+    ran: the rest was behind the compositor's own threads. On a busy machine this is the most that
+    can be the machine's: a sleep of the compositor's own can then be UNJUDGED."""
+    waited = sum(w - a[1].get(t, 0.0) for t, w in b[1].items())
+    return min(min(waited, max(0.0, b[3] - a[3])) + b[2] - a[2], ms - (b[0] - a[0]))
 
 
 def stop_verdict(ms, machines):
@@ -9470,10 +9469,11 @@ def frame_rule(_target):
         judge_stops("example", "a drag", [(400, 390), (150, 0)])
     line, failures[:] = out.getvalue().strip(), before
     check(line.startswith("FAIL ") and "at most 150 ms" in line, f"a longer stop of the machine's hides none of the compositor's: {line.lower()!r} (T2411)")
-    a = ({"1": 10.0, "2": 5.0}, 1.0, 100.0, 1000.0)
-    for what, want, others_ms in (("the thread that waited longest, the check's own wait and the host's", 42.0, 500.0),
-                                  ("no more of the waits than other programs ran", 15.0, 5.0)):
-        got = kept_between(a, ({"1": 40.0, "2": 25.0, "3": 7.0}, 3.0, 110.0, 1000.0 + others_ms))
+    a = (50.0, {"draws": 10.0, "works": 5.0, "check": 1.0}, 100.0, 1000.0)
+    for what, want, ran, others_ms in (("every wait, one after another, and the host's", 69.0, 3.0, 500.0),
+                                       ("no more of the waits than other programs ran", 15.0, 3.0, 5.0),
+                                       ("nothing of what the thread that draws ran", 20.0, 280.0, 500.0)):
+        got = kept_between(300.0, a, (50.0 + ran, {"draws": 40.0, "works": 25.0, "new": 7.0, "check": 3.0}, 110.0, 1000.0 + others_ms))
         check(got == want, f"the machine's part of a stop: {what}: {got} ms, wanted {want} (T2411)")
 
 
@@ -15548,7 +15548,8 @@ def speed_moves(name, target, ctl, cenv, pid, asked, turn):
         while time.monotonic() - start_at < seconds:
             (during or move)(len(gaps))
             at, now_kept = time.monotonic(), kept_from(pid)
-            gaps.append((1000 * (at - last), kept_between(kept, now_kept)))
+            ms = 1000 * (at - last)
+            gaps.append((ms, kept_between(ms, kept, now_kept)))
             last, kept = at, now_kept
             if half is None and at - start_at > seconds / 2:
                 half = (asked(), now())
