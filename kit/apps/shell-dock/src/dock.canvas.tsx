@@ -27,6 +27,7 @@ const app = (name: ApprovedApp, condition: DockCondition = "closed"): DockApp =>
   isKept: true,
   isInFront: false,
   state: undefined,
+  windows: [],
 });
 
 const USUAL: readonly DockApp[] = [
@@ -80,7 +81,7 @@ const Shown: FC<ShownProps> = props => {
   const nothing = () => {};
 
   return (
-    <Fakes fakes={[...approvedIconFakes(), fake(useDockApps, () => ({ apps, onLauncher: nothing, onPress: nothing, onAsk: nothing, onKeep: nothing, onForceQuit: nothing }))]}>
+    <Fakes fakes={[...approvedIconFakes(), fake(useDockApps, () => ({ apps, onLauncher: nothing, onPress: nothing, onAsk: nothing, onBring: nothing, onKeep: nothing, onForceQuit: nothing }))]}>
       <Screen role="none" style={{ w: WIDTH, h: height }}>
         <Wallpaper role="none" style={{ abs: [0, height - AREA] }}><WallpaperField wallpaper={WALLPAPERS.warm} w={WIDTH} h={AREA} /></Wallpaper>
         <Bottom role="none"><DockBar size={size} testID="dock" /></Bottom>
