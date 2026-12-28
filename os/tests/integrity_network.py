@@ -384,6 +384,17 @@ def t_cable_slow():
                    "three; within 10 s of the server's 40 s, and within 70 s of its 3 min. No address is made up before", checks, said, "late", "slow")
 
 
+def t_cable_away():
+    """NC12: the service's half with its units, on a cable whose router is away
+    for 3 minutes (T2345)."""
+    with vm(overlay("NC12"), "NC12") as v:
+        v.login(300)
+        checks, said = cable_parts(v, "away")
+        v.poweroff()
+    network_record("NC12", "A router that is away for 3 minutes, beside a second computer", "The card keeps its address and the second computer is reached without a gap; pages open "
+                   "again when the router is back. The word that gives networkd the cables starts and stops the watch while the computer runs", checks, said, "away")
+
+
 def t_cable_late(tid):
     """C1A to C1D: five of the 20 late ports that C1 asks for before the cable
     is the default. Run only by name, the four side by side."""

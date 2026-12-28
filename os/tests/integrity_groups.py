@@ -268,6 +268,10 @@ GROUPS = {
         # load (records NC4, NC10b and NC11): one start.
         "NC4",
     ],
+    "network-cable-away": [
+        # A router away for 3 minutes, with the service's own units: one start.
+        "NC12",
+    ],
     # C1 asks for 20 late ports before the cable is the default: four starts of
     # five, side by side (T2345). By name only, as [integrity:C1A,C1B,C1C,C1D].
     "network-cable-late-a": [

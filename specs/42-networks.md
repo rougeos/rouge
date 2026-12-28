@@ -70,7 +70,7 @@ Two limits belong to the first command:
 
 On the cable, networkd answers root, `rouge-cable-write` (three calls) and `rouge-network` (reading only); the Wi-Fi helper answers `rouge-network` and root.
 
-**What a network sets on the computer:** an address, a gateway, further routes, and endings of names with the server that answers for them (`UseDomains=yes`). The present manager takes the same, as far as its manual says. In stage 1 it stays so. From stage 2 only the first network adds further routes and name endings, and every other link gets its gateway only; our manager is not switched on by default in any image before that is in and tested. A VPN's own rules come before all of it.
+**What a network sets on the computer:** an address, a gateway, further routes, and endings of names with the server that answers for them (`UseDomains=yes`). The present manager takes the same, as far as its manual says. In stage 1 it stays so. From stage 2 only the first network adds further routes and name endings, and every other link gets its gateway only; our manager is not switched on by default in any image before that is in and tested ([D472](../decisions/D472-first-network-only-adds-routes-and-name-endings.md)). A VPN's own rules come before all of it.
 
 ### 2.3 Saved networks and passwords
 
@@ -191,7 +191,7 @@ It needs a store that does not exist yet: an account with a list of its computer
 | --- | --- | --- |
 | 0. The trial | Nothing. It showed that the design holds (section 8). **Done** | Small |
 | **1. The cable** (T2345) | At a switch that opens its port late, online a few seconds after it opens. Two cables, or a dock, used in a sensible order. NetworkManager keeps Wi-Fi | Small: settings files, one part of our service |
-| **2. Wi-Fi as today** | The same as now, and the ten rules. **After it NetworkManager may go** | The largest |
+| **2. Wi-Fi as today** (T2460) | The same as now, and the ten rules. **After it NetworkManager may go** | The largest |
 | **3. Away from home** | Phones, the rest of hotel Wi-Fi, this computer as a hotspot | Medium |
 | **4. Organizations** | 4a by hand, 4b by the organization | Medium; 4b waits for others |
 | **5. Synchronized networks** | The same networks on all of a person's computers | Small here; waits for the store |

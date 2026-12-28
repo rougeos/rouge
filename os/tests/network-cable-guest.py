@@ -21,6 +21,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import threading
@@ -592,7 +593,127 @@ def part_others():
         d.kill()
 
 
-PARTS = {"files": part_files, "late": part_late, "late-of-five": lambda: part_late(5), "slow": part_slow, "odd": part_odd, "taken": part_taken, "renewal": part_renewal, "families": part_families,
+# ---- The service's own half ----
+
+WORD = "/run/rouge/network-cable"
+SOCKETS = ("rouge-cable-write-ask.socket", "rouge-online-router.socket")
+NEIGHBOUR = "10.78.1.50"
+
+
+def the_word(is_there):
+    """What the program that writes the word does (spec 42, "Two managers in one
+    image"): it is not written yet, so the test does it in its place."""
+    if is_there:
+        for unit in ("rouge-network.service", "rouge-cable-write-ask@.service"):
+            # The test's cables are veth, which the two take for no cards.
+            write(f"/run/systemd/system/{unit}.d/90-test.conf", "[Service]\nEnvironment=ROUGE_CABLE_TEST=1\n")
+        for n in range(1, 9):
+            write(f"{RUN}/50-rouge-cable-{n}.network.d/00-test.conf", "[Match]\nType=\nKind=\n")
+        os.makedirs("/run/rouge", exist_ok=True)
+        open(WORD, "w").close()
+        sh("systemd-tmpfiles", "--create", "rouge-cable-write.conf")
+        sh("systemctl", "daemon-reload")
+        sh("systemctl", "unmask", "--runtime", "rouge-network.socket", "rouge-network.service")
+        sh("systemctl", "start", *SOCKETS)
+    else:
+        sh("systemctl", "stop", *SOCKETS)
+        os.remove(WORD)
+    sh("systemctl", "restart", "rouge-network.service")
+
+
+def slot_file():
+    try:
+        with open(f"{RUN}/50-rouge-cable-1.network.d/10-rouge.conf") as f:
+            return f.read()
+    except FileNotFoundError:
+        return ""
+
+
+def a_neighbour():
+    """A second computer on network 1's cable, which sends back what it gets."""
+    sh("ip", "netns", "add", "rouge-test-netpc")
+    sh("ip", "link", "add", "toit", "netns", "rouge-test-net1", "type", "veth", "peer", "name", "eth0", "netns", "rouge-test-netpc")
+    nets.inside(1, "ip", "link", "set", "toit", "master", "br0", "up")
+    for argv in (("link", "set", "lo", "up"), ("address", "add", f"{NEIGHBOUR}/24", "dev", "eth0"), ("link", "set", "eth0", "up")):
+        sh("ip", "netns", "exec", "rouge-test-netpc", "ip", *argv)
+    echo = ("import socket\ns = socket.create_server(('', 7))\nwhile True:\n c = s.accept()[0]\n"
+            " while got := c.recv(64):\n  c.sendall(got)\n")
+    sh("systemd-run", "--quiet", "--collect", "--unit=rouge-test-netpc", "ip", "netns", "exec", "rouge-test-netpc", sys.executable, "-I", "-c", echo)
+
+
+def part_away():
+    """A router that is away for 3 minutes, with a second computer on the cable
+    that is being talked to all the while; and the word coming and going."""
+    c = lambda *a, **k: check("away", *a, **k)
+    begin()
+    nets.plug(1, 1)
+    c("a cable is joined", joined(1, 15))
+    the_word(True)
+    began = now()
+    written = until("", lambda: "From=10.78.1." in slot_file() and now() - began, 15, 0.1)
+    c("the word comes while the computer runs: both sockets listen and the card's place is written within 5 s",
+      written and written < 5 and sh("systemctl", "is-active", *SOCKETS, check=False).split() == ["active", "active"], written)
+    a_neighbour()
+    to = until("", lambda: socket_to(NEIGHBOUR), 15, 0.2)
+    gaps, over = [0.0], threading.Event()
+
+    def talks():
+        last = now()
+        while not over.is_set():
+            try:
+                to.sendall(b".")
+                if not to.recv(1):
+                    raise OSError("closed")
+            except OSError:
+                gaps.append(float("inf"))
+                return
+            gaps.append(now() - last)
+            last = now()
+            time.sleep(0.2)
+
+    talking = threading.Thread(target=talks, daemon=True)
+    talking.start()
+    had = addresses("cable1", 4)
+    wall = time.time()
+    nets.tell(1, dhcp="no", routers=[])
+    nets.inside(1, "ip", "address", "flush", "dev", "br0", "scope", "global")
+    away, others = now(), []
+    while now() - away < 180:
+        # Traffic to the router: the kernel looks for it only then.
+        page(seconds=2)
+        if addresses("cable1", 4) != had:
+            others.append((round(now() - away), addresses("cable1", 4)))
+        time.sleep(1)
+    asked = sh("journalctl", "--since", f"@{wall:.0f}", "--no-pager", "-o", "cat", "-u", "systemd-networkd", check=False).count("Reconfiguring with")
+    c("while the router is away the card keeps its address", had and not others, others[:3])
+    c("and is asked again, once or twice", 1 <= asked <= 2, asked)
+    nets.tell(1)
+    for a in ("10.78.1.1/24", "fd78:0:0:1::1/64", "10.66.6.1/32"):
+        nets.inside(1, "ip", "address", "add", a, "dev", "br0", *(["nodad"] if ":" in a else []))
+    back = joined(1, 90)
+    c("the router comes back and pages open", back, back)
+    time.sleep(2)
+    over.set()
+    talking.join(10)
+    c("the second computer was reached all the while, over one connection, with no gap of 2 s", max(gaps) < 2 and len(gaps) > 500,
+      f"{max(gaps):.2f} s longest of {len(gaps)}")
+    the_word(False)
+    state = sh("systemctl", "is-active", *SOCKETS, check=False).split()
+    before = os.stat(f"{RUN}/50-rouge-cable-1.network.d/10-rouge.conf").st_mtime
+    again()
+    time.sleep(5)
+    c("the word goes: both sockets are closed and the card's file is left alone",
+      state == ["inactive", "inactive"] and os.stat(f"{RUN}/50-rouge-cable-1.network.d/10-rouge.conf").st_mtime == before, state)
+
+
+def socket_to(address):
+    try:
+        return socket.create_connection((address, 7), timeout=10)
+    except OSError:
+        return None
+
+
+PARTS = {"away": part_away, "files": part_files, "late": part_late, "late-of-five": lambda: part_late(5), "slow": part_slow, "odd": part_odd, "taken": part_taken, "renewal": part_renewal, "families": part_families,
          "changes": part_changes, "names": part_names, "two": part_two, "unsaid": part_unsaid, "others": part_others}
 
 if __name__ == "__main__":
