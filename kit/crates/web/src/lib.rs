@@ -8,6 +8,7 @@
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub mod engine;
+pub mod focus;
 #[cfg(unix)]
 pub mod folder;
 pub mod line;

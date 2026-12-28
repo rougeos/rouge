@@ -61,6 +61,8 @@ struct Log {
     pixels: [Option<(u32, u32, Vec<u8>)>; 2],
     /// Where the page last said its list is, in points of the view.
     popup: Option<[f32; 4]>,
+    /// Where text goes in the page, as it last said.
+    caret: Option<ks::Caret>,
 }
 
 struct Tap {
@@ -121,8 +123,10 @@ impl SurfaceHold for TapHold {
     fn focus_next(&self, forward: bool) {
         self.inner.focus_next(forward)
     }
-    fn caret(&self, rect: Option<[f32; 4]>) {
-        self.inner.caret(rect)
+    fn caret(&self, caret: Option<ks::Caret>) {
+        self.log.0.lock().unwrap().caret = caret;
+        self.log.1.notify_all();
+        self.inner.caret(caret)
     }
     fn clear(&self) {
         self.inner.clear()

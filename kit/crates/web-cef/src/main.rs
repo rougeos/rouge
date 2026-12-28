@@ -22,6 +22,7 @@
 mod keys;
 #[cfg(target_os = "macos")]
 mod mac;
+mod page;
 mod view;
 
 use std::cell::RefCell;
@@ -30,7 +31,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use cef::*;
-use kit_core::surface::{Cursor, Frame as Picture, FrameHandle, Layer, SurfaceSize, UiTask};
+use kit_core::surface::{Caret, Cursor, Frame as Picture, FrameHandle, Layer, SurfaceSize, UiTask};
 use kit_web::line::message::{Life, ToApp, ToEngine};
 #[cfg(target_os = "macos")]
 use kit_web::line::Surface;
@@ -64,7 +65,7 @@ fn main() {
     }
     let _ = api_hash(sys::CEF_API_VERSION_LAST, 0);
     let args = args::Args::new();
-    let code = execute_process(Some(args.as_main_args()), None::<&mut App>, std::ptr::null_mut());
+    let code = execute_process(Some(args.as_main_args()), Some(&mut page::PageApp::new()), std::ptr::null_mut());
     if code >= 0 {
         std::process::exit(code);
     }
@@ -152,6 +153,11 @@ fn wake() {
     if !IS_POSTED.swap(true, Ordering::AcqRel) && !on_ui(Box::new(hear)) {
         IS_POSTED.store(false, Ordering::Release);
     }
+}
+
+/// What the framework gives as a text of its own.
+fn string(s: &CefStringUserfree) -> String {
+    CefString::from(s).to_string()
 }
 
 fn say(message: ToApp) {
@@ -293,8 +299,8 @@ impl Sent {
         say(ToApp::FocusLeaves { page: self.page, forward });
     }
 
-    fn caret(&self, place: Option<[f32; 4]>) {
-        say(ToApp::Caret { page: self.page, place });
+    fn caret(&self, caret: Option<Caret>) {
+        say(ToApp::Caret { page: self.page, place: caret.map(|c| c.place), is_secret: caret.is_some_and(|c| c.is_secret) });
     }
 
     fn done(&self, picture: u64) -> Option<Layer> {

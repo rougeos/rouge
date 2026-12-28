@@ -82,7 +82,23 @@ they type) and focus, and hands them to the producer through `SurfaceClient::inp
 drawing thread. Our scrolling physics are not applied: wheel deltas go to the page, which
 scrolls itself. Tab is the page's while it has focus; when the page gives focus up
 (`focus_next`), focus moves to our next or previous element, unless it is somewhere else by then. The page's
-cursor is shown over the element. The caret rectangle for input methods is placed where the page says, within the element.
+cursor is shown over the element.
+
+**Input methods** (accents, Japanese, Chinese, a panel of emoji). The engine tells the app where text goes in the
+page, or that it goes nowhere, and whether the field is a password's. While it goes somewhere and the view has the
+keyboard, the page gets what an input method makes: the text that is being composed, with its parts and the one that
+is chosen (`Input::Compose`), and the text that is written (`Input::Commit`).
+
+- The method's list is at the field's lower left corner until the first letter, and at the text from then on. In a
+  page that is one large editor that corner is far from the text. A field whose place is not found has its list in the
+  view's lower left corner: one in a frame of another site, when more than one frame has that frame's address, or the
+  document around it has more than 50,000 nodes.
+- A password's field has no input method. On Linux the desktop is told that it is one; on macOS there is no method
+  while such a field has the focus, and a dead key there waits for T1979. A field that was a password's once stays one
+  until the focus moves, and one whose kind is not known has no method.
+- What a page says of its field is asked at each letter and whenever the selection changes (`crates/web/src/focus.rs`),
+  and it only ever makes this stricter. A page that turns a field into a password's with no input at all is seen at
+  the next letter, which has then gone to the method. A page that does not answer costs no key.
 
 **Whose the pixels are.** A producer that lends a frame for longer than the call gives a `Lent`
 with it (`present(layer, frame, lent)`). It is dropped when nothing reads the pixels any more: after
@@ -418,7 +434,7 @@ machine. A check that takes a picture waits for the picture: the demo writes "fi
 - **Accessibility.** The page's accessibility tree is not delivered to ours.
 - **Drag and drop, context menus, file choosers, dialogs (`alert`), permissions, downloads,
   new windows** (one that a person's press opens is the same view's next page for now).
-- **Input methods.** The engine takes composed and committed text (`web-probe states`), but the app's surface element
-  sends neither yet: only keys (T2303).
+- **Input methods.** Text that is written already is not taken back to be composed again (T2303). A script in a page
+  sees the composition and the input, and no key press for them, where a browser tells it of one.
 - **Frame pacing.** The engine draws at the rate we set (60 by default), not in step with our
   display; external begin frames would tie the two.

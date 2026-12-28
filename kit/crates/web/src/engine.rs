@@ -26,11 +26,11 @@ use std::time::{Duration, Instant};
 
 #[cfg(target_os = "linux")]
 use kit_core::surface::DmabufPlane;
-use kit_core::surface::{Alpha, Cursor, Frame, FrameHandle, Input, Layer, SurfaceClient, SurfaceHold, SurfaceHost, SurfaceSize};
+use kit_core::surface::{Alpha, Caret, Cursor, Frame, FrameHandle, Input, Layer, SurfaceClient, SurfaceHold, SurfaceHost, SurfaceSize};
 
 use crate::ViewOptions;
 use crate::folder::{self, Folder};
-use crate::line::message::{ADDRESS, Answer, Asks, Command as Do, Life, TYPED, ToApp, ToEngine, fitting, lets_go, written};
+use crate::line::message::{ADDRESS, Answer, Asks, Command as Do, LIST, Life, TYPED, ToApp, ToEngine, fitting, lets_go, written};
 use crate::line::closing::is_held_up;
 use crate::line::{Arrived, End, Ledger, Line, NUMBER, Picture, Room, UNSEEN, Verdict, WAITING_BYTES, within};
 #[cfg(target_os = "linux")]
@@ -570,10 +570,12 @@ fn in_parts(input: Input, mut say: impl FnMut(Input)) {
                 }
             }
         }
-        Input::Compose { mut text, cursor } => {
+        Input::Compose { mut text, cursor, mut parts } => {
             text.truncate(fitting(&text, TYPED).len());
-            let cursor = cursor.min(text.chars().count());
-            say(Input::Compose { text, cursor });
+            let end = text.chars().count();
+            parts.retain(|p| p.from < p.to && p.to <= end);
+            parts.truncate(LIST);
+            say(Input::Compose { text, cursor: cursor.min(end), parts });
         }
         input => say(input),
     }
@@ -921,7 +923,7 @@ impl Shared {
             ToApp::Picture(p) => return self.present(number, &*surface, &p, files, room),
             ToApp::Popup { place, .. } => surface.popup(place),
             ToApp::Cursor { cursor, .. } => surface.cursor(cursor),
-            ToApp::Caret { place, .. } => surface.caret(place),
+            ToApp::Caret { place, is_secret, .. } => surface.caret(place.map(|place| Caret { place, is_secret })),
             ToApp::FocusLeaves { forward, .. } => surface.focus_next(forward),
             _ => {}
         }

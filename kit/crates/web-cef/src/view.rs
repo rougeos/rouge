@@ -6,12 +6,13 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use cef::*;
-use kit_core::surface::{self as ks, Alpha, Frame as Picture, FrameHandle, Input, Layer, SurfaceSize};
+use kit_core::surface::{self as ks, Alpha, Caret, Frame as Picture, FrameHandle, Input, Layer, SurfaceSize};
 use kit_web::ViewOptions;
+use kit_web::focus::{Ask, Focus};
 use kit_web::line::message::Command as Do;
 use kit_web::line::within;
 
-use crate::{Sent, keys};
+use crate::{Sent, keys, page, string};
 
 /// The platform's cursor handle in `on_cursor_change` (unused: we map the cursor type).
 #[cfg(target_os = "macos")]
@@ -48,11 +49,13 @@ pub struct CefView {
     size: Mutex<SurfaceSize>,
     /// Mouse buttons held, as the framework's event flags (moves carry them).
     buttons: Mutex<u32>,
+    /// Where text goes in the page, and what the app was told of it.
+    focus: Mutex<(Focus, Option<Caret>)>,
 }
 
 impl CefView {
     pub fn new(surface: Sent, size: SurfaceSize, events: Events) -> CefView {
-        CefView { surface, events, size: Mutex::new(within(size)), buttons: Mutex::new(0) }
+        CefView { surface, events, size: Mutex::new(within(size)), buttons: Mutex::new(0), focus: Mutex::default() }
     }
 
     fn with(&self, f: impl FnOnce(&Browser)) {
@@ -84,6 +87,7 @@ impl CefView {
             KitFocus::new(self.clone()),
             KitLife::new(self.clone()),
             KitRequest::new(self.clone()),
+            self.clone(),
         );
         let url = CefString::from(o.url.as_str());
         match browser_host_create_browser_sync(Some(&info), Some(&mut client), Some(&url), Some(&settings), None, None) {
@@ -96,6 +100,47 @@ impl CefView {
                 false
             }
         }
+    }
+
+    /// Something is known of where text goes, or may have changed: the app is told, and a page's process asked.
+    fn update_focus(&self, browser: &Browser, change: impl FnOnce(&mut Focus) -> Option<Ask>) {
+        let size = *self.size.lock().unwrap();
+        let (ask, news) = {
+            let mut focus = self.focus.lock().unwrap();
+            let ask = change(&mut focus.0);
+            let caret = focus.0.caret(size);
+            (ask, (std::mem::replace(&mut focus.1, caret) != caret).then_some(caret))
+        };
+        if let Some(caret) = news {
+            self.surface.caret(caret);
+        }
+        let frame = |id: &str| browser.frame_by_identifier(Some(&id.into()));
+        match ask {
+            Some(Ask::Element { frame: id, focus }) => _ = frame(&id).map(|f| page::send(&f, ProcessId::RENDERER, "element", focus, |_| {})),
+            Some(Ask::Frames { of, focus }) => {
+                _ = frame(&of).and_then(|f| f.parent()).map(|f| page::send(&f, ProcessId::RENDERER, "frames", focus, |list| _ = list.set_string(1, Some(&of.as_str().into()))));
+            }
+            None => {}
+        }
+    }
+
+    /// What a page's process says (page.rs).
+    fn hears(&self, browser: &Browser, frame: &Frame, message: &ProcessMessage) {
+        let Some(said) = message.argument_list() else { return };
+        let (id, focus) = (string(&frame.identifier()), said.int(0) as u32);
+        self.update_focus(browser, |f| match string(&message.name()).as_str() {
+            "takes" => f.takes(&id, page::element(&said)?),
+            "is" => f.is(&id, focus, page::element(&said)),
+            "holds" => {
+                let (of, within, frames) = page::holds(&said);
+                let address = string(&browser.frame_by_identifier(Some(&of.as_str().into()))?.url());
+                f.holds(focus, &address, &frames, within)
+            }
+            _ => {
+                f.leaves(&id);
+                None
+            }
+        });
     }
 
     fn mouse(&self, x: f32, y: f32, mods: ks::Mods) -> MouseEvent {
@@ -134,6 +179,7 @@ wrap_client! {
         focus: FocusHandler,
         life: LifeSpanHandler,
         request: RequestHandler,
+        view: Arc<CefView>,
     }
     impl Client {
         fn render_handler(&self) -> Option<RenderHandler> { Some(self.render.clone()) }
@@ -142,6 +188,12 @@ wrap_client! {
         fn focus_handler(&self) -> Option<FocusHandler> { Some(self.focus.clone()) }
         fn life_span_handler(&self) -> Option<LifeSpanHandler> { Some(self.life.clone()) }
         fn request_handler(&self) -> Option<RequestHandler> { Some(self.request.clone()) }
+        fn frame_handler(&self) -> Option<FrameHandler> { Some(KitFrames::new(self.view.clone())) }
+        fn on_process_message_received(&self, browser: Option<&mut Browser>, frame: Option<&mut Frame>, _source: ProcessId, message: Option<&mut ProcessMessage>) -> ::std::os::raw::c_int {
+            let (Some(browser), Some(frame), Some(message)) = (browser, frame, message) else { return 0 };
+            self.view.hears(browser, frame, message);
+            1
+        }
     }
 }
 
@@ -193,10 +245,20 @@ wrap_render_handler! {
             let picture = Picture { handle: FrameHandle::Bgra { data, stride: width as u32 * 4 }, width: width as u32, height: height as u32, alpha: Alpha::Premultiplied };
             self.view.surface.present(layer, picture);
         }
-        fn on_ime_composition_range_changed(&self, _browser: Option<&mut Browser>, _range: Option<&Range>, bounds: Option<&[Rect]>) {
-            if let Some(r) = bounds.and_then(|b| b.last()) {
-                self.view.surface.caret(Some([(r.x + r.width) as f32, r.y as f32, 1.0, r.height as f32]))
-            }
+        fn on_ime_composition_range_changed(&self, browser: Option<&mut Browser>, _range: Option<&Range>, bounds: Option<&[Rect]>) {
+            let (Some(browser), Some(r)) = (browser, bounds.and_then(|b| b.last())) else { return };
+            self.view.update_focus(browser, |f| {
+                f.word([(r.x + r.width) as f32, r.y as f32, 1.0, r.height as f32]);
+                None
+            });
+        }
+
+        fn on_text_selection_changed(&self, browser: Option<&mut Browser>, _text: Option<&CefString>, _range: Option<&Range>) {
+            browser.iter().for_each(|b| self.view.update_focus(b, Focus::ask));
+        }
+
+        fn on_virtual_keyboard_requested(&self, browser: Option<&mut Browser>, _mode: TextInputMode) {
+            browser.iter().for_each(|b| self.view.update_focus(b, Focus::ask));
         }
     }
 }
@@ -245,8 +307,28 @@ wrap_focus_handler! {
 wrap_request_handler! {
     struct KitRequest { view: Arc<CefView> }
     impl RequestHandler {
-        fn on_render_process_terminated(&self, _browser: Option<&mut Browser>, _status: TerminationStatus, _code: ::std::os::raw::c_int, _error: Option<&CefString>) {
+        fn on_render_process_terminated(&self, browser: Option<&mut Browser>, _status: TerminationStatus, _code: ::std::os::raw::c_int, _error: Option<&CefString>) {
+            if let Some(browser) = browser {
+                self.view.update_focus(browser, |f| {
+                    f.ends();
+                    None
+                });
+            }
             (self.view.events)(Event::Crashed)
+        }
+    }
+}
+
+wrap_frame_handler! {
+    struct KitFrames { view: Arc<CefView> }
+    impl FrameHandler {
+        // Its process says nothing of it any more, also when the page goes to another address.
+        fn on_frame_detached(&self, browser: Option<&mut Browser>, frame: Option<&mut Frame>) {
+            let (Some(browser), Some(frame)) = (browser, frame) else { return };
+            self.view.update_focus(browser, |f| {
+                f.leaves(&string(&frame.identifier()));
+                None
+            });
         }
     }
 }
@@ -340,6 +422,24 @@ impl CefView {
     }
 
     pub fn input(&self, input: Input) {
+        let writes = match &input {
+            Input::Compose { text, .. } => Some(!text.is_empty()),
+            Input::Key { down: true, .. } | Input::Commit { .. } => Some(false),
+            _ => None,
+        };
+        self.give(input);
+        if let Some(is_composing) = writes {
+            // What the page does with it may change the field.
+            self.with(|b| {
+                self.update_focus(b, |f| {
+                    f.composes(is_composing);
+                    f.ask()
+                })
+            });
+        }
+    }
+
+    fn give(&self, input: Input) {
         match input {
             Input::PointerMove { x, y, mods } => {
                 let e = self.mouse(x, y, mods);
@@ -424,9 +524,15 @@ impl CefView {
             }
             Input::Commit { text } => self.with_host(|h| h.ime_commit_text(Some(&CefString::from(text.as_str())), Some(&AT_THE_CARET), 0)),
             Input::Compose { text, .. } if text.is_empty() => self.with_host(|h| h.ime_cancel_composition()),
-            Input::Compose { text, cursor } => {
-                let sel = Range { from: cursor as u32, to: cursor as u32 };
-                self.with_host(|h| h.ime_set_composition(Some(&CefString::from(text.as_str())), None, Some(&AT_THE_CARET), Some(&sel)));
+            Input::Compose { text, cursor, parts } => {
+                // Chromium counts as a script does.
+                let at = |characters: usize| text.chars().take(characters).map(|c| c.len_utf16() as u32).sum();
+                let line = |p: &ks::Part| CompositionUnderline { range: Range { from: at(p.from), to: at(p.to) }, thick: p.is_chosen as i32, ..Default::default() };
+                let lines: Vec<_> = parts.iter().map(line).collect();
+                let sel = Range { from: at(cursor), to: at(cursor) };
+                // Without parts it draws a line of its own under the whole.
+                let lines = Some(&*lines).filter(|l| !l.is_empty());
+                self.with_host(|h| h.ime_set_composition(Some(&CefString::from(text.as_str())), lines, Some(&AT_THE_CARET), Some(&sel)));
             }
             Input::Focus { on } => self.with_host(|h| h.set_focus(on as i32)),
         }

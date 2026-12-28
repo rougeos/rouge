@@ -8,7 +8,7 @@ use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
-use kit_core::surface::{Button, Input, Layer, Mods};
+use kit_core::surface::{Button, Caret, Input, Key, Layer, Mods};
 
 use super::{Log, Probe, Said};
 
@@ -17,7 +17,7 @@ const LIMIT: Duration = Duration::from_secs(20);
 /// A site of this machine's own. Each page's title is its path and how often it was asked for. `/slow`
 /// is asked for and never answers, and `/half` sends its beginning and no more, the first time. `/frames`
 /// has one frame all over, which opens a window by itself, one of no site for a press, and one of this site
-/// for a press after that.
+/// for a press after that. `/fields` has places for text, the last in a frame in a frame of another site.
 struct Site {
     address: String,
     asked: Arc<(Mutex<HashMap<String, u32>>, Condvar)>,
@@ -29,10 +29,11 @@ impl Site {
         let address = format!("http://{}", listener.local_addr().expect("its address"));
         let asked: Arc<(Mutex<HashMap<String, u32>>, Condvar)> = Arc::default();
         let counts = asked.clone();
+        let port = listener.local_addr().expect("its address").port();
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
                 let counts = counts.clone();
-                std::thread::spawn(move || answer(stream, &counts));
+                std::thread::spawn(move || answer(stream, port, &counts));
             }
         });
         Site { address, asked }
@@ -48,7 +49,7 @@ impl Site {
     }
 }
 
-fn answer(mut stream: TcpStream, asked: &(Mutex<HashMap<String, u32>>, Condvar)) {
+fn answer(mut stream: TcpStream, port: u16, asked: &(Mutex<HashMap<String, u32>>, Condvar)) {
     let mut lines = BufReader::new(stream.try_clone().expect("a copy")).lines();
     let Some(Ok(first)) = lines.next() else { return };
     let path = first.split(' ').nth(1).unwrap_or_default().to_string();
@@ -67,7 +68,17 @@ fn answer(mut stream: TcpStream, asked: &(Mutex<HashMap<String, u32>>, Condvar))
         return;
     }
     // Longer than a browser waits for before it shows a beginning.
+    let fields = format!(
+        "{PLACED}<input id=text style='top:20px'><input id=password type=password style='top:60px'><input id=read readonly style='top:270px'><div id=box tabindex=0 style='top:100px'></div>
+        <iframe id=frame src=http://localhost:{port}/outer style='top:140px;width:300px;height:120px'></iframe>"
+    );
+    let outer = format!("{PLACED}<iframe src=http://127.0.0.1:{port}/inner style='top:30px;width:200px;height:80px'></iframe>");
+    let inner = format!("{PLACED}<input style='top:10px'>");
     let body: &str = match &*path {
+        "/fields" => &fields,
+        "/outer" => &outer,
+        "/inner" => &inner,
+        "/editor" => "<style>p { margin: 0 }</style><body contenteditable style='margin:0;height:100px'><script>document.body.focus()</script>",
         "/frames" => "<iframe src=/frame style='position:fixed;inset:0;width:100%;height:100%;border:0'></iframe>",
         "/frame" => "<body style='height:100vh;margin:0'><script>
             const says = what => parent.document.title = what;
@@ -77,7 +88,7 @@ fn answer(mut stream: TcpStream, asked: &(Mutex<HashMap<String, u32>>, Condvar))
             const stays = () => { isStill = true; says('still here after a press'); };
             onclick = () => { if (isStill) open('/by-a-press'); else { open('about:blank'); setTimeout(stays, 500); } };
             </script>",
-        "/text" => "<input id=field><script>field.focus(); setInterval(() => document.title = `field:${field.value}.`, 50)</script>",
+        "/text" => "<input id=field><script>field.focus(); setInterval(() => document.title = `field:${field.value}:${field.selectionStart}.`, 50)</script>",
         _ => &path,
     };
     let page = format!("<!doctype html><title>{path} {times}</title><p>{body}</p><!--{}-->", "x".repeat(8192));
@@ -88,6 +99,9 @@ fn answer(mut stream: TcpStream, asked: &(Mutex<HashMap<String, u32>>, Condvar))
         lines.next();
     }
 }
+
+/// Everything in a page of fields is at its place, 20 points from the left.
+const PLACED: &str = "<style>input, div, iframe { position: fixed; left: 20px; width: 160px; height: 24px; margin: 0; border: 0; box-sizing: border-box }</style>";
 
 fn check(name: &str, ok: bool, seen: impl std::fmt::Debug) {
     println!("{} {name}: {seen:?}", if ok { "PASS" } else { "FAIL" });
@@ -183,19 +197,23 @@ pub fn states(p: &mut Probe) {
         check("states.a-long-view-is-drawn", is_drawn, is_drawn);
     }
 
-    // What an input method makes: in the field while it is made, gone when given up, there to stay when kept.
+    // What an input method makes: in the field while it is made, gone when given up, there to stay when kept. With
+    // the place of its cursor, which a page counts in another way than we do.
     let holds = |p: &Probe, since: Instant, text: &str| p.title_since(v, since, &format!("field:{text}."), LIMIT).is_some();
     p.inject(v, Input::Focus { on: true });
     let since = Instant::now();
     p.views[v].1.go(&format!("{}/text", site.address));
-    let mut held = vec![holds(p, since, "")];
-    let compose = |text: &str| Input::Compose { text: text.into(), cursor: text.chars().count() };
-    for (input, text) in [(compose("né"), "né"), (compose(""), ""), (Input::Commit { text: "è!".into() }, "è!")] {
+    let mut held = vec![holds(p, since, ":0")];
+    let compose = |text: &str| Input::Compose { text: text.into(), cursor: text.chars().count(), parts: vec![] };
+    let before_its_end = Input::Compose { text: "😀a".into(), cursor: 1, parts: vec![] };
+    for (input, text) in [(compose("né"), "né:2"), (compose(""), ":0"), (Input::Commit { text: "è!".into() }, "è!:2"), (before_its_end, "è!😀a:4")] {
         let since = Instant::now();
         p.inject(v, input);
         held.push(holds(p, since, text));
     }
-    check("states.composed-text-is-in-the-page", held == [true; 4], held);
+    check("states.composed-text-is-in-the-page", held == [true; 5], held);
+
+    where_text_goes(p, v, &site);
 
     // Windows that a frame of a page opens: they are the view's next page, for a press and a site only.
     let since = Instant::now();
@@ -219,4 +237,77 @@ pub fn states(p: &mut Probe) {
     let is_open = hears(p, "/by-a-press");
     check("states.a-window-is-the-next-page-for-a-press", is_open, is_open);
     check("states.a-window-by-itself-is-not", site.times("/by-itself") == 0, site.times("/by-itself"));
+}
+
+/// What the app is told of the place where text goes: which kind of field, and where its list is.
+fn where_text_goes(p: &Probe, v: usize, site: &Site) {
+    let caret = |p: &Probe| p.log(v).0.lock().unwrap().caret;
+    let corner = |x: f32, y: f32, is_secret: bool| Some(Caret { place: [x, y, 1.0, 0.0], is_secret });
+    // Told in the end: a page's processes say it one after the other.
+    let is = |p: &Probe, wanted: Option<Caret>, limit: Duration| p.wait(v, limit, |l| l.caret == wanted);
+    // The browser drops a press on a page, or a frame, that it has not shown yet.
+    let press = |p: &Probe, x: f32, y: f32, wanted: Option<Caret>| {
+        let end = Instant::now() + LIMIT;
+        while !is(p, wanted, Duration::from_secs(1)) && Instant::now() < end {
+            for down in [true, false] {
+                p.inject(v, Input::Button { x, y, button: Button::Primary, down, clicks: 1, mods: Mods::default() });
+            }
+        }
+        caret(p) == wanted
+    };
+    let letter = |p: &Probe| {
+        for down in [true, false] {
+            p.inject(v, Input::Key { key: Key::Text("a".into()), down, repeat: false, mods: Mods::default(), native: 0, text: down.then(|| "a".into()) });
+        }
+    };
+    let compose = |text: &str| Input::Compose { text: text.into(), cursor: text.chars().count(), parts: vec![] };
+
+    p.views[v].1.go(&format!("{}/fields", site.address));
+    let is_text = press(p, 30.0, 30.0, corner(20.0, 44.0, false));
+    check("states.a-field-has-its-list-at-its-corner", is_text, caret(p));
+    // At the text itself while it is composed: inside the field, and with a line's height.
+    let is_at = |c: Option<Caret>, [left, top, right, bottom]: [f32; 4]| c.is_some_and(|c| c.place[0] > left && c.place[0] < right && c.place[1] >= top && c.place[1] + c.place[3] <= bottom && c.place[3] > 5.0);
+    p.inject(v, compose("né"));
+    let is_word = p.wait(v, LIMIT, |l| is_at(l.caret, [20.0, 20.0, 180.0, 44.0]));
+    let word = caret(p);
+    p.inject(v, compose(""));
+    let is_back = is(p, corner(20.0, 44.0, false), LIMIT);
+    check("states.composed-text-has-its-list-with-it", is_word && is_back, (word, caret(p)));
+    p.views[v].1.script("text.type = 'password'");
+    letter(p);
+    check("states.a-field-is-asked-for-its-kind-at-a-letter", is(p, corner(20.0, 44.0, true), LIMIT), caret(p));
+    check("states.a-passwords-field-is-told-as-one", press(p, 30.0, 70.0, corner(20.0, 84.0, true)), caret(p));
+    let is_none = press(p, 30.0, 280.0, None) && press(p, 30.0, 70.0, corner(20.0, 84.0, true)) && press(p, 30.0, 110.0, None);
+    check("states.what-is-only-read-and-a-box-are-none", is_none, caret(p));
+    p.views[v].1.script("box.contentEditable = true");
+    letter(p);
+    check("states.a-box-that-is-made-one-is", is(p, corner(20.0, 124.0, false), LIMIT), caret(p));
+
+    // 20 and 140 to the first frame, 20 and 30 to the one in it, 20 and 10 to the field.
+    let is_inner = press(p, 70.0, 190.0, corner(60.0, 204.0, false));
+    let seen = caret(p);
+    p.inject(v, compose("né"));
+    let is_word = p.wait(v, LIMIT, |l| is_at(l.caret, [60.0, 180.0, 220.0, 204.0]));
+    check("states.a-field-in-frames-of-other-sites-has-its-place", is_inner && is_word, (seen, caret(p)));
+    p.inject(v, compose(""));
+    is(p, corner(60.0, 204.0, false), LIMIT);
+    p.views[v].1.script("frame.remove()");
+    check("states.a-frame-that-is-gone-has-no-field", is(p, None, LIMIT), caret(p));
+
+    let is_text = press(p, 30.0, 70.0, corner(20.0, 84.0, true));
+    p.views[v].1.go(&format!("{}/editor", site.address));
+    check("states.a-page-of-text-has-its-list-below-it", is_text && is(p, corner(0.0, 100.0, false), LIMIT), (is_text, caret(p)));
+    let since = Instant::now();
+    p.views[v].1.go(&format!("{}/b", site.address));
+    check("states.a-page-that-is-gone-has-no-field", is(p, None, LIMIT), caret(p));
+
+    let is_loaded = p.title_since(v, since, "/b ", LIMIT).is_some();
+    p.views[v].1.script("onfocus = onblur = e => document.title = 'keyboard: ' + e.type; document.title = 'keyboard: listens'");
+    let listens = is_loaded && p.title_since(v, since, "keyboard: listens", LIMIT).is_some();
+    let hears = [(false, "keyboard: blur"), (true, "keyboard: focus")].map(|(on, title)| {
+        let since = Instant::now();
+        p.inject(v, Input::Focus { on });
+        p.title_since(v, since, title, LIMIT).is_some()
+    });
+    check("states.a-page-knows-whether-it-has-the-keyboard", listens && hears == [true; 2], (listens, hears));
 }

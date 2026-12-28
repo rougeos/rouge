@@ -56,7 +56,7 @@ fn what_does_not_fit_is_made_to_or_left_out() {
     };
     assert_eq!(title(&"\"".repeat(WORDS)), "\"".repeat(WORDS / 2));
     assert_eq!(title(&"\u{1}".repeat(WORDS)), "\u{1}".repeat(WORDS / 6));
-    let caret = |place: [f32; 4]| fit(ToApp::Caret { page: 1, place: Some(place) });
+    let caret = |place: [f32; 4]| fit(ToApp::Caret { page: 1, place: Some(place), is_secret: false });
     assert!(caret([1.0, 1.0, 0.0, 9.0]).is_some() && caret([0.0, 0.0, -1.0, 0.0]).is_none() && caret([f32::INFINITY, 0.0, 0.0, 0.0]).is_none());
     let asks = |origin: String| ToApp::Question { page: 1, question: 1, asks: crate::line::message::Asks::Permission { wants: vec![], origin, top: String::new() } };
     assert!(fit(asks("https://a.example".into())).is_some());
