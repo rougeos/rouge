@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-28T12:24Z
+updated: 2026-12-28T12:32Z
 ---
 
 ## Goal
@@ -115,3 +115,4 @@ Lean: 1
   - F30: 13 of 13 checks. F14: 83 of 83, all judged. DL1 to DL5 pass. The lint reads FlatPort's key: it has no end.
   - The time limits of the same part, read on the runner: an account's creation 3.7 s (limit 7), a sign-in 1.8 s at most (limit 5), a start 15.6 s (limit 30).
   - The repairs of the two readings are written; their unit tests pass (151). They are tried whole on this Mac before anything is pushed.
+- 2026-12-28T12:32Z The full run at 02d234b56 is green on every job. The eight repairs from both readings are written and accepted: a fault in the image's order of sources means that no source of others' is used, and a source that gives apps only never gives an app the runtime it runs on. One more run on an image, then it goes into the eighteenth.

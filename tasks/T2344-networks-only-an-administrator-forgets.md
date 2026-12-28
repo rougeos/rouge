@@ -5,7 +5,7 @@ status: in-progress
 owner: t-network-service
 area: os
 created: 2026-12-28
-updated: 2026-12-28T11:50Z
+updated: 2026-12-28T12:40Z
 parent: T197
 ---
 
@@ -23,9 +23,9 @@ The fourth rule, that only the person at the screen changes networks, is built.
 
 ## Done when
 
-- [ ] A person who is no administrator cannot forget a network by any call, and an administrator can; who is one is asked anew at each call
-- [ ] Two people with different choices each find Wi-Fi as they left it, after a sign-out, a switch and a restart, and a removed account leaves nothing behind
-- [ ] Two networks see two addresses, neither of them the card's own, and one network sees the same one again after a restart
+- [x] A person who neither saved a network nor is an administrator cannot forget it by any call; whoever saved it first can, and an administrator can forget any (D465). Who is one is asked anew at each call
+- [x] Two people with different choices each find Wi-Fi as they left it, after a sign-out, a switch and a restart, and a removed account leaves nothing behind
+- [x] Two networks see two addresses, neither of them the card's own, and one network sees the same one again after a restart
 - [ ] Kit and Apps have the changed words of the interface before they are on main, with an example of each
 
 ## Log
@@ -50,3 +50,12 @@ The fourth rule, that only the person at the screen changes networks, is built.
 - 2026-12-28T11:45Z Nine faults were put into the code one at a time, and each turned its test red: among them the note about who saved a network written after the network, anybody allowed to forget, and an old state of the list accepted.
   - The image run is under way.
 - 2026-12-28T11:50Z The first image run stopped in the build after 8 minutes: the step that looks at NetworkManager's start line used a tool that is not there in the build. It is written with the shell alone now, tried here with four different units, and pushed again.
+- 2026-12-28T12:32Z checked: Two people with different choices each find Wi-Fi as they left it, after a sign-out, a switch and a restart, and a removed account leaves nothing behind
+- 2026-12-28T12:32Z checked: Two networks see two addresses, neither of them the card's own, and one network sees the same one again after a restart
+- 2026-12-28T12:32Z Run 52288867122 is green: NW26 passes with its 45 checks (208 s), and so do NW1 to NW10, NW13, NW14, NW16 to NW18 and NW24, on x86_64.
+  - In the 25 s after NetworkManager starts with Wi-Fi left off, the radio was never up, with a saved network near.
+  - One check was added afterwards and has not run on the image: that the test sees the radio up while Wi-Fi is on.
+  - The change is ready for both outside readings.
+- 2026-12-28T12:40Z The image run is green: the calls for the saved networks, who may forget one, each person's own Wi-Fi switch, and an address of its own for each network (45 checks). The code is read; both outside readings are under way.
+- 2026-12-28T12:40Z reworded item 1 of 'Done when'; it was: A person who is no administrator cannot forget a network by any call, and an administrator can; who is one is asked anew at each call
+- 2026-12-28T12:40Z checked: A person who neither saved a network nor is an administrator cannot forget it by any call; whoever saved it first can, and an administrator can forget any (D465). Who is one is asked anew at each call
