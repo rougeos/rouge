@@ -780,6 +780,9 @@ def sums():
         pasted = wait_for(lambda: of_third() == "from a window", 5, 0.05)
         check("launcher.copy.from-an-apps-window", bool(taken and pasted), {"its_answer": its("sh-copied").get("label"), "pasted": of_third()})
 
+        d.is_ready()
+        d.chord()
+        wait_for(lambda: d.now()["open"], 5, 0.02)
         enter_text("100%")
         wait_for(lambda: d.node("launcher-answer"), 5, 0.02)
         order = []
