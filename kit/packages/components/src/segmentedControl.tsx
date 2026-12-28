@@ -15,6 +15,13 @@ import { useControlled } from "./useControlled.ts";
 import type { Text } from "@rouge-kit/intl";
 
 //
+// Constants.
+//
+
+/** The track's inset round its segments (SegTrack's p-0.5). */
+const TRACK = 2;
+
+//
 // Props.
 //
 
@@ -183,9 +190,12 @@ function SegmentItem<V extends string>(props: SegmentItemProps<V>) {
   const host = usePressable({ label: option.label, role: "radio", isDisabled, forceState: force, onPress: onPick, testID });
   const m = useMetrics(size);
   const isOnMaterial = useOnMaterial();
+  // The label stands the scale's side padding from the control's edge, the track's inset counted
+  // (T454).
+  const side = m.pad - TRACK;
 
   return (
-    <Segment style={{ ...controlStyle(m), h: undefined, radius: m.radius - 2 }} $equal={hasEqualSegments} $dim={!isInToolbar ? undefined : isOnMaterial ? "material" : "chrome"} $material={isOnMaterial} $off={isOff} {...host} aria-checked={isSelected} aria-selected={isSelected}>
+    <Segment style={{ ...controlStyle(m), h: undefined, radius: m.radius - TRACK, pl: side, pr: side }} $equal={hasEqualSegments} $dim={!isInToolbar ? undefined : isOnMaterial ? "material" : "chrome"} $material={isOnMaterial} $off={isOff} {...host} aria-checked={isSelected} aria-selected={isSelected}>
       {option.icon ? <Icon icon={option.icon} size={m.icon} /> : undefined}
       {option.isIconOnly && option.icon ? undefined : <Label style={labelStyle(m)}>{option.label}</Label>}
     </Segment>

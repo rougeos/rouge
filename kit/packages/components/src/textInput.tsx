@@ -18,6 +18,12 @@ import { useInToolbar } from "./toolbar-context.ts";
 import { t, type Text } from "@rouge-kit/intl";
 
 //
+// Constants.
+//
+
+const BORDER = 1;
+
+//
 // Props.
 //
 
@@ -200,14 +206,16 @@ const ClearDisc = tiwi.view`
 // Component.
 //
 
-// Side padding from the scale; vertical padding centres the line in the field, inside its
-// 1 pt border (borders take room in layout, as in CSS). The line is the size's (`line`, the
+// The text stands the scale's side padding from the field's edge, as a button's label does, so
+// its padding is that less the 1 pt border (borders take room in layout, as in CSS; T454).
+// Vertical padding centres the line in the field, inside the border. The line is the size's (`line`, the
 // font's own: as tall as the caret and the selection's highlight); centred, the baseline stays
 // where a label's line would put it.
 function fieldStyle(m: ReturnType<typeof useMetrics>, hasLeading: boolean, hasTrailing: boolean) {
   // The text is lowered where the scale says (`lower`, scale.ts), as a label is.
   const s = controlStyle(m, { gap: false });
-  return { ...s, lh: m.line, ...fieldInset(m), pl: hasLeading ? m.pad + m.icon + m.gap : m.pad, pr: hasTrailing ? m.height : m.pad };
+  const side = m.pad - BORDER;
+  return { ...s, lh: m.line, ...fieldInset(m), pl: hasLeading ? side + m.icon + m.gap : side, pr: hasTrailing ? m.height : side };
 }
 
 // The keys the field takes before its own editing: Escape for a cancel, the arrows while empty.
@@ -233,8 +241,8 @@ export const TextInput: FC<TextInputProps> = props => {
   ) : trailingGiven;
 
   const style = fieldStyle(m, !!leading, !!trailing || !!isClearable);
-  // The field's side padding and its 1 pt border, without its height.
-  const placeholderWidthStyle = { size: m.text, lh: m.line, pl: style.pl + 1, pr: style.pr + 1 };
+  // The field's side padding and its border, without its height.
+  const placeholderWidthStyle = { size: m.text, lh: m.line, pl: style.pl + BORDER, pr: style.pr + BORDER };
 
   return (
     <Layout>
