@@ -617,8 +617,21 @@ one icon.
   of the last as a whole, and goes with the session. A line has the connection the icon is on and its address,
   and nothing the app said. It is only a hint: it is looked up and read as a registration is, so that
   whoever writes one gets no more by it than by asking. One that is over 600 bytes is dropped, not cut.
-- **`isWhole`** is true from 10 seconds after the last of those was looked up. Before that, an app that is not told
-  may still have an icon, and nothing may be decided by its absence.
+  - They are looked up before all that apps ask for, and are not counted with it. Each keeps its place, whether
+    the app has registered it anew by then or not.
+  - One whose lookup the bus does not answer in 5 seconds is looked up once more, 2 seconds later; one that is
+    answered with no is gone at once. A write that fails is tried again at the next change.
+  - How often the file is written has no limit of its own: that of the registrations holds, and the folder is in
+    memory. A program of the person's outside a sandbox can write any line into it, as it can ask for anything
+    in the person's name, and an icon is still only shown as its sandbox's.
+- **`isWhole`** is true once 10 seconds have gone since the last of those was looked up, and each was read or
+  registered anew. Before that, an app that is not told may still have an icon, and nothing may be decided
+  by its absence. It comes whatever an app does, at most half a minute after the last lookup:
+  - An icon is read twice at most, 2 seconds each and 2 between, and the four of an app one after the other:
+    4 × 2 × 2 + 2 = 18 s. 32 icons, 16 at once, share the places: 32 × 2 × 2 / 16 = 8 s. They go before
+    all other reads, one of which may be under way as they begin and as they are read again: 2 × 2 = 4 s.
+  - The lookups take as long as the bus does: some milliseconds. With a bus that answers as late as it may, 32
+    lines, 16 at once, each twice with 6 answers of 5 s and 2 s between, are 2 × (2 × 6 × 5 + 2) = 124 s.
 - **The lines go out in turn with the rest.** A reader that stops reading them stops the family. It is the bar's
   program, and without that there is no bar.
 
@@ -633,6 +646,7 @@ one icon.
 | Reads | four a second for an icon, 16 at once |
 | Lines to the bar | ten a second |
 | What is kept | 32 lines, of 600 bytes each |
+| Calls before the name is had | 32 wait, of 2 KB each |
 
 What one app sends holds up another's registration, and does not have it refused: for that more than 1,024
 connections have to wait at once, each with its first. An icon that is there stays. What each connection has sent is

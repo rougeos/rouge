@@ -8,14 +8,16 @@ are written as Flatpak writes them. Prints one PASS or FAIL line a case, and exi
 FAIL. The cases: the name taken by another and given back; whose an icon is (by its sandbox, by a
 name, by two connections of one instance, never another's, never a program's outside a sandbox), and
 that an app does not learn from the answers who else runs;
-what is kept over a restart of the desktop, and that a kept line gets nobody more than asking does;
+what is kept over a restart of the desktop, and that a kept line gets nobody more than asking does; that none
+of these is lost by a long name, a write that fails, a call that comes early or a bus that does not answer;
+when they are whole, with 32 icons whose apps do not answer;
 what is shown of it (title, state, picture) and what is not; when it goes; what an app is told of the
 others; an app that never answers, one that falls silent, one that speaks without end, one that
 registers and lets go without end, one that registers from hundreds of connections at once; what must
 not lose an icon; the limits of icons, texts, calls and pictures, with the helper's memory at its peak;
 the helper at rest; and a bus that follows no more icons.
 """
-import base64, json, os, select, signal, subprocess, sys, tempfile, time
+import base64, json, os, re, select, signal, socket, subprocess, sys, tempfile, threading, time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tests", "lib"))
 from threads import threads_of  # noqa: E402
@@ -128,9 +130,81 @@ def pixmap(*sent):
     return {"pictures": [list(one) for one in sent]}
 
 
+class Between:
+    """Between a helper and the bus. The first time the helper says `word`, that goes no further until `go`, so
+    that it has no answer; with `is_all`, nor does anything after it."""
+
+    def __init__(self, word=None):
+        self.said, self.heard, self.is_held, self.may_go = b"", b"", threading.Event(), threading.Event()
+        self.word, self.is_all, self.aside = word, False, None
+        place = os.path.join(state, f"between-{time.monotonic_ns()}")
+        door = socket.socket(socket.AF_UNIX)
+        door.bind(place)
+        door.listen(1)
+        self.address = f"unix:path={place}"
+        threading.Thread(target=self.run, args=(door,), daemon=True).start()
+
+    def run(self, door):
+        its, _ = door.accept()
+        self.bus = socket.socket(socket.AF_UNIX)
+        self.bus.connect(f"{state}/bus")
+        threading.Thread(target=self.pass_on, args=(self.bus, its), daemon=True).start()
+        self.pass_on(its, self.bus)
+
+    def pass_on(self, one, other):
+        try:
+            while True:
+                data, fds, _, _ = socket.recv_fds(one, 1 << 16, 64)
+                if not data:
+                    break
+                if other is self.bus:
+                    self.said += data
+                    if self.word and self.word in data:
+                        self.word = None
+                        self.aside = None if self.is_all else data
+                        self.is_held.set()
+                        if not self.is_all:
+                            continue
+                        self.may_go.wait()
+                else:
+                    self.heard += data
+                sent = socket.send_fds(other, [data], fds)
+                other.sendall(data[sent:])
+                for fd in fds:
+                    os.close(fd)
+        except OSError:
+            pass
+        # (Closing one would not end the other thread's wait on it, and the bus would go on to see the helper.)
+        for end in (one, other):
+            try:
+                end.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+    def hold_all(self, word):
+        self.is_all, self.word = True, word
+
+    def go(self):
+        if self.aside:
+            self.bus.sendall(self.aside)
+        self.may_go.set()
+
+    def name(self):
+        """The helper's own on the bus, which is the first that it hears."""
+        return re.search(rb":1\.\d+", self.heard)[0].decode()
+
+
+def comes(is_right, timeout=3.0):
+    end = time.monotonic() + timeout
+    while not is_right() and time.monotonic() < end:
+        time.sleep(0.02)
+    return is_right()
+
+
 class Helper(Lines):
-    def __init__(self):
-        super().__init__([os.path.join(target, "kit-system-fake-helper"), "statusIcons"], env, stderr=log)
+    def __init__(self, between=None):
+        its = dict(env, DBUS_SESSION_BUS_ADDRESS=between.address) if between else env
+        super().__init__([os.path.join(target, "kit-system-fake-helper"), "statusIcons"], its, stderr=log)
         self.lines, self.icons = [], None
         report(json.loads(self.next()) == {"protocol": 1, "family": "statusIcons"}, "first-line")
 
@@ -153,6 +227,10 @@ class Helper(Lines):
             if left <= 0 or self.read(left) is None:
                 return None
         return time.monotonic() - begun
+
+    def end(self):
+        self.proc.stdin.close()
+        self.proc.wait(5)
 
     def quiet(self, seconds):
         """The lines of so many seconds."""
@@ -246,8 +324,7 @@ try:
     report(lines == stay + [f"{gone.names[0]} /StatusNotifierItem"] and mode == "0o600", "each-icon-is-kept-for-the-account-alone", (lines, mode))
     took = helper.until(lambda _: helper.is_whole, 15)
     report(took is not None, "with-nothing-kept-they-are-whole-too", took)
-    helper.proc.stdin.close()
-    helper.proc.wait(5)
+    helper.end()
     gone.quit()
     # (Lines that nobody's icon made: a program's outside a sandbox, another app's by the chat app, and none.)
     with open(kept_file, "ab") as f:
@@ -268,6 +345,123 @@ try:
     helper.until(shows(its))
     report(kept() == stay[:2], "one-that-went-is-kept-no-more", kept())
     shy.quit()
+
+    # What could not be written, and names of which some are too long to be written with the usual path.
+    fresh, long, byname = App("Fresh"), App("Long"), App("ByName")
+    for app in (fresh, long, byname):
+        app.icon("/StatusNotifierItem", Title=app.id)
+    os.chmod(state, 0o500)
+    fresh.do(register=fresh.names[0])
+    helper.until(shows(fresh, fresh.id))
+    meanwhile = kept()
+    os.chmod(state, 0o700)
+    fresh.do(register=fresh.names[0])
+    now = stay[:2] + [f"{fresh.names[0]} /StatusNotifierItem"]
+    report(comes(lambda: kept() == now) and meanwhile == stay[:2], "what-could-not-be-written-is-at-the-next-change", (meanwhile, kept()))
+    long.do(connect=2)
+    said = [long.do(**{"from": at}, take=name, register=name) for at, name in enumerate(f"org.example.{'n' * (length - 12)}" for length in (236, 237, 255))]
+    shown = helper.until(shows(long, *[long.id] * 3))
+    byname.do(take="org.example.ByName", register="org.example.ByName")
+    helper.until(shows(byname, byname.id))
+    helper.end()
+    helper = Helper()
+    took = helper.until(lambda icons: isinstance(icons, list) and len(icons) >= 7, 5)
+    back = [icon["app"] for icon in helper.icons]
+    report(said == [["taken", "done"]] * 3 and shown is not None and back == [chat.id, sync.id, fresh.id] + [long.id] * 3 + [byname.id],
+           "an-icon-by-the-longest-name-is-back-too", (said, back, took))
+    long.quit()
+    helper.until(shows(long))
+
+    # One that asks before the helper has read what was kept.
+    before = kept()
+    helper.end()
+    between = Between(b"RequestName")
+    helper = Helper(between)
+    between.is_held.wait(10)
+    soon = App("Soon")
+    soon.icon(Title=soon.id)
+    soon.begin({"register": "/a", "at": between.name()})
+    early, meanwhile = soon.next(1.5), kept()
+    between.go()
+    said = [early, soon.next(5), soon.next(5)]
+    helper.until(lambda icons: isinstance(icons, list) and len(icons) >= 5, 5)
+    back = [icon["app"] for icon in helper.icons]
+    order = [chat.id, sync.id, fresh.id, byname.id, soon.id]
+    report(said == [None, "done", "set"] and meanwhile == before and back == order, "one-that-asks-early-waits-for-those-that-were-kept", (said, back))
+
+    # A bus that does not answer where a name is.
+    before = kept()
+    helper.end()
+    helper = Helper(Between(b"GetNameOwner"))
+    begun = time.monotonic()
+    first = helper.until(lambda icons: isinstance(icons, list) and len(icons) >= 4, 5)
+    others = [icon["app"] for icon in helper.icons]
+    helper.until(shows(byname, byname.id), 12)
+    took = time.monotonic() - begun
+    back = [icon["app"] for icon in helper.icons]
+    report(first is not None and byname.id not in others and back == order and 6.5 < took < 10 and kept() == before,
+           "one-that-the-bus-did-not-answer-for-is-looked-up-once-more", (others, back, round(took, 1), kept() == before))
+
+    # Whole only once each was read: with 32 icons whose apps do not answer, or late, or that there is none yet,
+    # or that speak without end.
+    mutes = [App(f"Mute{n}") for n in range(6)]
+    slow, loudly = App("Slow"), App("Loudly")
+    for app, paths in [*((mute, "abcd") for mute in mutes[:5]), (mutes[5], "ab"), (slow, "abcd"), (loudly, "a")]:
+        for path in paths:
+            app.icon(f"/{path}", Title=path)
+            app.do(register=f"/{path}")
+    all_there = helper.until(lambda icons: len(icons) == 32 and all(icon["title"] for icon in icons))
+    for mute in mutes:
+        mute.do(hold=True)
+    for app, paths in ((slow, "abcd"), (loudly, "a")):
+        for path in paths:
+            app.do(icon=f"/{path}", says=None)
+        app.do(slow=1800, sayReads=True)
+    helper.end()
+    between = Between()
+    helper = Helper(between)
+    helper.until(lambda icons: isinstance(icons, list), 5)
+    begun = time.monotonic()
+    loudly.is_read([])
+    loudly.do(signal="NewTitle", icon="/a", times=300)
+    loudly.do(slow=0)
+    loudly.icon(Title="Loudly")
+    reads = set()
+    while len(reads) < 4:
+        reads.add(slow.next(15))
+    for path in "abcd":
+        slow.icon(f"/{path}", Title=path)
+    helper.until(shows(loudly, "Loudly"), 15)
+    loud = time.monotonic() - begun
+    loudly.icon(Title="Meanwhile")
+    helper.until(lambda _: helper.is_whole, 35)
+    took = time.monotonic() - begun
+    there = len(helper.icons)
+    report(all_there is not None and helper.is_whole and there == 32 and 13 < took < 31, "they-are-whole-once-each-of-32-was-read", (there, round(took, 1), sorted(reads)))
+    report(loud < 8, "a-first-read-is-not-put-off", round(loud, 1))
+    report(helper.until(shows(loudly, "Meanwhile"), 5) is not None, "and-what-it-said-meanwhile-is-read-too", titles(loudly)(helper.icons))
+    for app in (*mutes, slow, loudly, fresh, byname, soon):
+        app.quit()
+    helper.until(lambda icons: len(icons) == 2)
+
+    # What the bus is asked to send and did not answer for is taken back.
+    late = App("LateRule")
+    late.icon(Title="Late")
+    between.hold_all(b"AddMatch")
+    late.begin({"register": "/a"})
+    is_held = between.is_held.wait(5)
+    time.sleep(2.3)
+    between.go()
+    said = [late.next(5), late.next(5)]
+    rule = f"arg0='{late.names[0]}'".encode()
+    comes(lambda: between.said.count(rule) >= 2)
+    after = between.said[between.said.find(rule) + len(rule):]
+    report(is_held and said == [LIMITS, "set"] and between.said.count(rule) == 2 and 0 <= after.find(b"RemoveMatch") < after.find(rule),
+           "a-rule-with-no-answer-is-taken-back", (said, between.said.count(rule)))
+    late.quit()
+    helper.end()
+    helper = Helper()
+    helper.until(lambda icons: isinstance(icons, list) and len(icons) == 2, 5)
 
     # (Each is refused by what it is: the icon is there, and would be shown.)
     said = chat.do(register=sync.names[1]) + chat.do(register=f"{sync.names[1]}/StatusNotifierItem") + chat.do(register=WATCHER)
