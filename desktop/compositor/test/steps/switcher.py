@@ -69,12 +69,14 @@ def kept(hc, renderer, target, work):
             got = seen, d.focused()["id"] == here
             say(got == (2, True), f"under a question of the system it does nothing, and the question sees Command alone: {got}")
 
+            c.click_menu()
             c.orders()
-            time.sleep(0.5)
+            is_locked = hc.stage_is(c.ctl, "locked")
+            before = [w["id"] for w in d.windows()]
             d.chord(META, TAB)
             d.chord(META, GRAVE)
-            got = d.focused() and d.focused()["id"]
-            say(got is None, f"under the lock it does nothing: {got}")
+            got = is_locked, d.focused(), [w["id"] for w in d.windows()] == before
+            say(got == (True, None, True), f"under the lock it does nothing: {got}")
         finally:
             other.close()
             prompt.close()
