@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-28T08:48Z
+updated: 2026-12-28T10:42Z
 parent: T277
 ---
 
@@ -256,3 +256,4 @@ Lean: 1
   - The desktop's half is in an image when `/usr/share/rouge/shell.d/shell.shell` has a line that begins with `questions = `. The switch is refused without it, so that no image asks with nobody to answer.
   - An app that comes back by itself after a restart is never asked about: it is started with ROUGE_START_WITHOUT_QUESTIONS=1, and stays closed if something is still open.
   - One small gap: an app that the message bus starts at such a return does not get that word, and its dialog would show. It asks nothing it was not going to ask, so it holds nothing up.
+- 2026-12-28T10:42Z Nothing in work here: my part is done, and the switch-on waits for the desktop's dialog. The work goes on in T2299.

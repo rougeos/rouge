@@ -5,7 +5,7 @@ status: in-progress
 owner: t1954-32bit
 area: os
 created: 2026-12-27
-updated: 2026-12-28T09:20Z
+updated: 2026-12-28T11:16Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T1668
@@ -23,29 +23,29 @@ It also asks how real the risk is, and whether Wine's newer way (32-bit Windows 
 
 ## Choice
 
-Steam does not run on our system today. May we try to run it inside a small virtual machine?
+Steam does not run on our system today. May we try whether its games run well enough in a virtual machine?
 
-You decide only about a trial. You see its numbers before anything is built for people.
+This is only about a trial. You see the results before anything is built for people.
 
-The problem: Linux has an old way in for 32-bit programs. It has had at least 20 known security holes that could be reached no other way, so our system closes it for all apps. You said that this rule stays. Steam still needs it, because a small helper that starts every game is a 32-bit program. So no Steam game starts, and Valve, who make Steam, give no date for a change.
+Why Steam does not run: it starts every game with a small 32-bit program. For 32-bit programs, Linux keeps a second, old set of about 450 system functions. At least 20 security holes were found in it over ten years, so we switch that old set off for all apps. On 27 December you said about this rule: "No, we won't change the rule." Valve, who make Steam, name no date for a change on their side.
 
-You asked whether a virtual machine could avoid this. It can: Steam and its games would run in a small computer inside yours. The old way in is open in there, and stays closed on your real system.
+You also asked whether a virtual machine gets around the problem. By our research it does; with Steam itself nobody here has tried it. Steam and its games would run in a second, small Linux inside a window. There the old functions are on. On your real system they stay off.
 
-What it would cost if we build it:
+What it would cost if we build it later:
 - Months of work.
-- Games run slower. On Apple laptops it is about 20 %. For ordinary PCs we found no figure, and the trial would give us one.
-- Nvidia cards lose the most, probably also features such as DLSS.
+- Slower games than on the same computer without a virtual machine. On Apple laptops about 20 %. For PCs nobody has published a figure, so the trial measures it.
+- Computers with an Nvidia card lose the most: speed, and probably features such as DLSS.
 - With 8 GB of memory, big new games will hardly fit.
 - Some online games will probably refuse to start.
 
-The trial: on the test PC, which has an Nvidia card, with free games. No Steam, no account and no terms to accept.
+The trial runs free games on the test PC, which has an Nvidia card. No Steam, no account and no terms to accept. So it shows how fast games are in there, not yet that Steam works. Good enough would be, in my view, a game that loses no more than a fifth of its speed.
 
-Old Windows games outside Steam are an easier case. The program that runs them, Wine, needs only two of the old way's 450 or so requests. We could let those two through and keep the rest closed. A small test program ran that way.
+A second, smaller thing that you can decide apart: old Windows games without Steam. Wine, the program that runs them on Linux, needs only two of the 450 old functions. We could switch on those two, only for apps that run Windows games, and leave the rest off. We tried that with a small Windows program, and it ran. The risk is small but not zero: three holes were found around these two over the years.
 
-1. Try the virtual machine and bring me the numbers, and prepare the two requests for old Windows games
-2. Only the two requests for old Windows games; Steam waits until Valve changes its helper
-3. Open the old way in for Steam alone, after asking the person
-4. Leave all of it until after the first release
+1. Both: try the virtual machine, and switch on the two functions for old Windows games
+2. Only the trial of the virtual machine
+3. Only the two functions for old Windows games. Steam waits until Valve changes its program
+4. Leave both until after the first release
 
 Lean: 1
 
@@ -76,3 +76,4 @@ Lean: 1
   - Recommendation: the two-request slot for Wine games, a small virtual machine for Steam after a trial. Not committed, not done.
 - 2026-12-27T05:34Z asked: 32-bit programs and Steam: may we try a small virtual machine, and keep the old way in closed for every app? You asked whether a virtual machine or an emulator could avoid the problem. Partly, yes. This is what the research found. How it works. The core of the system has a normal way in, which today's programs use, and an old second one for 32-bit programs, with about 450 requests of its own. At least 20 known faults in Linux could only be reached through the old one, so it is closed for apps. Old Windows games are nearly free of it. In its newer mode, Wine (the program that runs Windows games on Linux) needs only two of those 450 requests. We could let just these two through. In our trial a small 32-bit Windows program then ran, and every other old request we tried was still stopped. The game launchers do not use the newer mode by default, so we would switch it on for them; that part is not tried yet. Steam is the hard case. Steam itself is a 64-bit program since November, but a small helper that starts every game is still 32-bit. So today no Steam game starts on our system, not even a 64-bit one. Valve says that this is as intended, and gives no date for a change. A small virtual machine would solve that. Steam and its games would run in a small computer inside yours, where the old way in is open, and your own stays closed. What it costs: - Months of work. - Some speed and memory. The only good figure is from Apple laptops: about 20 % slower. For ordinary PCs we found none. - Nvidia is the weak point: graphics go through a slower path, and features such as DLSS are probably lost. - With 8 GB of memory, big new games will hardly fit. - Some online games will probably refuse to start there. An example. Marie installs a Windows game from 2008 with a game launcher: it should start, and she is asked nothing. She installs Steam: it opens in its own small computer, and her games there run somewhat slower. What the trial would be: the test PC has an Nvidia card, so it shows the hardest case first. Free games only, no Steam, no account and no terms to accept. We measure speed, memory and start time, and you see the numbers before anything is built. Emulating the old requests without a virtual machine is not usable on ordinary PCs today: we found nothing finished. (1: Try the small virtual machine on the test PC and bring me the numbers; prepare the opening for the two requests; no app gets the whole old way in (Recommended); 2: Only the opening for the two requests, for old Windows games; Steam waits until Valve changes its helper; 3: Give Steam alone the whole old way in, after a question to the person; 4: Leave all of it for later, after the first release)
 - 2026-12-28T09:20Z reworded: Steam does not run on our system today. May we try to run it inside a small virtual machine? You decide only about a trial. You see its numbers before anything is built for people. The problem: Linux has an old way in for 32-bit programs. It has had at least 20 known security holes that could be reached no other way, so our system closes it for all apps. You said that this rule stays. Steam still needs it, because a small helper that starts every game is a 32-bit program. So no Steam game starts, and Valve, who make Steam, give no date for a change. You asked whether a virtual machine could avoid this. It can: Steam and its games would run in a small computer inside yours. The old way in is open in there, and stays closed on your real system. What it would cost if we build it: - Months of work. - Games run slower. On Apple laptops it is about 20 %. For ordinary PCs we found no figure, and the trial would give us one. - Nvidia cards lose the most, probably also features such as DLSS. - With 8 GB of memory, big new games will hardly fit. - Some online games will probably refuse to start. The trial: on the test PC, which has an Nvidia card, with free games. No Steam, no account and no terms to accept. Old Windows games outside Steam are an easier case. The program that runs them, Wine, needs only two of the old way's 450 or so requests. We could let those two through and keep the rest closed. A small test program ran that way. (1: Try the virtual machine and bring me the numbers, and prepare the two requests for old Windows games; 2: Only the two requests for old Windows games; Steam waits until Valve changes its helper; 3: Open the old way in for Steam alone, after asking the person; 4: Leave all of it until after the first release)
+- 2026-12-28T11:16Z reworded: Steam does not run on our system today. May we try whether its games run well enough in a virtual machine? This is only about a trial. You see the results before anything is built for people. Why Steam does not run: it starts every game with a small 32-bit program. For 32-bit programs, Linux keeps a second, old set of about 450 system functions. At least 20 security holes were found in it over ten years, so we switch that old set off for all apps. On 27 December you said about this rule: "No, we won't change the rule." Valve, who make Steam, name no date for a change on their side. You also asked whether a virtual machine gets around the problem. By our research it does; with Steam itself nobody here has tried it. Steam and its games would run in a second, small Linux inside a window. There the old functions are on. On your real system they stay off. What it would cost if we build it later: - Months of work. - Slower games than on the same computer without a virtual machine. On Apple laptops about 20 %. For PCs nobody has published a figure, so the trial measures it. - Computers with an Nvidia card lose the most: speed, and probably features such as DLSS. - With 8 GB of memory, big new games will hardly fit. - Some online games will probably refuse to start. The trial runs free games on the test PC, which has an Nvidia card. No Steam, no account and no terms to accept. So it shows how fast games are in there, not yet that Steam works. Good enough would be, in my view, a game that loses no more than a fifth of its speed. A second, smaller thing that you can decide apart: old Windows games without Steam. Wine, the program that runs them on Linux, needs only two of the 450 old functions. We could switch on those two, only for apps that run Windows games, and leave the rest off. We tried that with a small Windows program, and it ran. The risk is small but not zero: three holes were found around these two over the years. (1: Both: try the virtual machine, and switch on the two functions for old Windows games; 2: Only the trial of the virtual machine; 3: Only the two functions for old Windows games. Steam waits until Valve changes its program; 4: Leave both until after the first release)

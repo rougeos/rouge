@@ -5,7 +5,7 @@ status: in-progress
 owner: t1733-answers
 area: os
 created: 2026-12-28
-updated: 2026-12-28T10:18Z
+updated: 2026-12-28T11:22Z
 parent: T1733
 ---
 
@@ -103,3 +103,13 @@ First a trial, since two things are only read and not tried: what well-known app
   - Red, a row of the test: it waited for the answers' service to be starting, and nothing had called it. The test has to call it.
   - Red, a small fault of the rule: a program outside a sandbox sees the silent stand-in for some milliseconds after it connects. In the lab 43 % of single listings showed it. The real microphones were never seen through the apps' socket, in 142 tries.
   - A setting that lets those programs wait for the session manager's word hides it from the first moment. I am measuring what it costs.
+- 2026-12-28T10:42Z Going on after a pause (usage limit). In work: G34's two red rows. Both repairs are written and not committed yet; the lab is being read, then G34's group runs again on the finished image.
+- 2026-12-28T10:54Z Both red rows of G34 are repaired, joint-17 is merged in, and 7906480f0 is pushed with G3's machine as its only test: run 52279937034.
+  - The stand-in: programs on the usual sound socket now wait until the session manager looked at them, about 5 ms. In the lab none of 142 listings showed it, before that 58 of 142.
+  - The test calls the answers' service itself, so that it is starting and silent while the row is judged.
+  - This changes a file of the image, so the finished image could not show it and a new one is built.
+  - The lab with the played answers: 19 of 19 with the sound server's next version; with today's, only the known row on 'refused'.
+- 2026-12-28T10:54Z Correction to the entry before: without the repair 60 of 142 listings showed the stand-in, not 58.
+- 2026-12-28T11:19Z All of it is written, and the image test passed 17 of its 19 rows on the finished image; both others are repaired, and a run tests them. The outside readings have begun.
+- 2026-12-28T11:22Z Both outside readings are in and judged by the coordinator. I read them now and make the repairs in one go: the rule, its plugin, the two services, the tests and the pages.
+  - Run 52279937034 may finish on the commit before; it is read for what it still says. No push before the coordinator has seen the diff.

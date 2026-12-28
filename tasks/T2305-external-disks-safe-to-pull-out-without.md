@@ -5,7 +5,7 @@ status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-28
-updated: 2026-12-28T10:07Z
+updated: 2026-12-28T11:30Z
 parent: T2034
 ---
 
@@ -126,3 +126,12 @@ First a design with a trial, at most one page: when a drive at rest can honestly
   - It is the fourth piece of T2325. Drives do not rest by themselves until it is on main and the joint trial has passed again with it.
 - 2026-12-28T10:07Z The run of the repairs has ended green, with the image test for external disks (31 min)
   - The branch with the rest, the kept name (T2331) and the limit for slow sticks (T2323) is pushed, and its run is under way
+- 2026-12-28T11:24Z Two people at one disk (D456): the design is written, nothing of it is built. Tried on small image files:
+  - A second person gets a folder of their own on the same volume. On FAT every file in it is theirs, and the first person's programs cannot get in
+  - The first person signs out and comes back while the second goes on: their folder can be made again
+  - On ext4 and Btrfs, disks that keep owners, a plain second folder gives each person what the rights on the disk allow, and nothing private of the other's
+  - Next: the coordinator reads the design. It changes the interface, so Files and Kit are asked before anything is built
+- 2026-12-28T11:27Z G29 passes in the image with the rest, on f42562693 (run 52272058346): nothing closes without the desktop's word or while a program holds the volume; else the disk is safe, and whole when it is pulled out. The outside readings of 40ed32a20..f42562693 can start
+  - Nothing rests for anybody yet. That waits for Kit's hold on files that were given to an app
+- 2026-12-28T11:30Z Two people at one disk, decided by the coordinator: on ext4 and Btrfs the rights on the disk decide for both people. Either may eject the disk as long as nothing of the other's holds it, and the other can read who did
+  - Files and Kit have the design. Nothing of it is built before both have agreed
