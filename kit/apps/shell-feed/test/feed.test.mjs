@@ -85,6 +85,17 @@ if (process.argv[2] === "area") {
     process.stdout.write(`SAW ${JSON.stringify(isOn ?? null)}\n`);
     openLauncher();
   });
+} else if (process.argv[2] === "launcherView") {
+  globalThis.__kitShellFeed = 3;
+  const { goToLauncherView, watchLauncher, watchLauncherView } = await import("../src/index.ts");
+  // Before any line: nothing is said.
+  goToLauncherView("shortcuts");
+  const say = (what) => process.stdout.write(`SAW ${JSON.stringify(what)}\n`);
+  watchLauncher(say);
+  watchLauncherView((view) => {
+    say(view);
+    if (view === "shortcuts") goToLauncherView("apps");
+  });
 } else if (process.argv[2] === "apps") {
   globalThis.__kitShellFeed = 3;
   const { askApps, endProgram, watchApps } = await import("../src/index.ts");
@@ -242,6 +253,16 @@ if (process.argv[2] === "area") {
     assert.equal(await back({}), "");
     // (The first change comes as the first line is read, before the word is known.)
     assert.equal(await back({ launcherOnPress: true }), '{"launcher":"open"}\n');
+  });
+
+  test("what the launcher is to show comes before it is there, and the program can ask for the other (T741)", async () => {
+    const line = (launcher, launcherView) => `${JSON.stringify({ focus: null, launcher, launcherOpenings: 0, launcherView })}\n`;
+    const { saw, back } = await seen(
+      ['{"feed":1}\n', line("closed", "apps"), line("closed", "shortcuts"), line("opened", "shortcuts"), line("closed", "apps"), line("opened", "shortcuts"), line("opened", "else")],
+      "launcherView",
+    );
+    assert.deepEqual(saw, ["apps", "closed", "shortcuts", "opened", "apps", "closed", "shortcuts", "opened"]);
+    assert.equal(back, '{"launcher":"open","view":"apps"}\n'.repeat(2));
   });
 
   test("how each app is comes whole at each change, and the program can ask and end (T662)", async () => {

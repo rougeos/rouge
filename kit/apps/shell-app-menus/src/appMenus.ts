@@ -46,6 +46,9 @@ export function watchAppMenus(): void {
   }
 }
 
+/** Whether the window in front has menus that can be read, as far as is known now. */
+export const hasFrontMenus = (): boolean => present !== undefined;
+
 /** Reads all menus of the window in front now, and again when another is, or has others: `listener` gets them
  *  each time, and `undefined` as soon as they count no more. Returns the way to stop. */
 export function readFrontMenus(listener: Listener): () => void {

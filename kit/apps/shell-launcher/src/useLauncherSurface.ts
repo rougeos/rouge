@@ -1,5 +1,5 @@
-// Whether the compositor shows the launcher, and having it put away: the launcher surface's
-// controller (kit/docs/app-structure.md).
+// Whether the compositor shows the launcher and what it is to show, and having it put away: the launcher
+// surface's controller (kit/docs/app-structure.md).
 //
 // The compositor shows the panel and says so on its feed after the fact. The launcher can only ask
 // for it to go: its surface asks for no keyboard, on the same connection as everything else it asks,
@@ -9,9 +9,14 @@
 // One thread draws all of the program's surfaces, and a first picture can take most of a second
 // where the graphics driver has nothing kept (T1046). So the panel, which nobody sees yet, is made
 // once the program's first frame is on the screen: the bar's.
+//
+// At the key of the list of shortcuts the compositor shows the panel with its next picture, or 50 ms later as
+// it is. So the list is drawn once the menus it is made of are read, and an app that is slow to say them is not
+// waited for.
 import { useCallback, useEffect, useState } from "react";
 import { controller, notifyOnNextCommit } from "@rouge-kit/react";
-import { watchLauncher, type LauncherEvent } from "@rouge-kit/shell-feed";
+import { goToLauncherView, watchLauncher, watchLauncherView, type LauncherEvent, type LauncherView } from "@rouge-kit/shell-feed";
+import { onceFrontIsRead } from "./frontMenus.ts";
 
 //
 // Types.
@@ -22,8 +27,18 @@ export interface LauncherSurfaceController {
   readonly isKept: boolean;
   /** The panel may be shown. */
   readonly isReady: boolean;
+  readonly view: LauncherView;
   readonly close: () => void;
+  /** Has the panel show this. Undefined where the compositor knows of the apps only. */
+  readonly goTo: ((view: LauncherView) => void) | undefined;
 }
+
+//
+// Constants.
+//
+
+/** How long the list waits for the menus of the app in front, in milliseconds. */
+const READ_WITHIN = 20;
 
 //
 // The program's first frame.
@@ -64,7 +79,28 @@ export const useLauncherSurface = controller(function useLauncherSurface(): Laun
     };
   }, []);
 
+  const [view, setView] = useState<LauncherView | undefined>(undefined);
+  useEffect(() => {
+    let stopWaiting = () => {};
+    const see = (next: LauncherView) => {
+      stopWaiting();
+      if (next === "shortcuts") {
+        stopWaiting = onceFrontIsRead(READ_WITHIN, () => setView(next));
+      } else {
+        setView(next);
+      }
+    };
+    const { now, stop } = watchLauncherView(see);
+    if (now !== undefined) {
+      see(now);
+    }
+    return () => {
+      stopWaiting();
+      stop();
+    };
+  }, []);
+
   const close = useCallback(() => setIsReady(false), []);
 
-  return { isKept, isReady, close };
+  return { isKept, isReady, view: view ?? "apps", close, goTo: view === undefined ? undefined : goToLauncherView };
 });

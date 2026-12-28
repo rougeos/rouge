@@ -48,7 +48,8 @@
       "where": [
         "src/launcherField.tsx:96",
         "src/shortcutsList.tsx:104",
-        "src/shortcutsPanel.tsx:122"
+        "src/shortcutsPanel.tsx:125",
+        "src/useAppCommands.ts:97"
       ],
       "state": "draft",
       "translation": "Atajos de teclado"
@@ -56,7 +57,8 @@
     "UHqhrpbK": {
       "source": "Launcher",
       "where": [
-        "src/launcherPanel.tsx:232"
+        "src/launcherPanel.tsx:232",
+        "src/useAppCommands.ts:96"
       ],
       "state": "draft",
       "unsure": "The panel of apps and search: no settled name.",
@@ -146,10 +148,18 @@
     "ZRYFoRHc": {
       "source": "Search Shortcuts",
       "where": [
-        "src/shortcutsPanel.tsx:126"
+        "src/shortcutsPanel.tsx:129"
       ],
       "state": "draft",
       "translation": "Buscar atajos de teclado"
+    },
+    "TVjQaWt2": {
+      "source": "Lock Screen",
+      "where": [
+        "src/useAppCommands.ts:98"
+      ],
+      "state": "draft",
+      "translation": "Bloquear pantalla"
     }
   }
 }

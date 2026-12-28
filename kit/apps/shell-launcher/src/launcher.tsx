@@ -1,5 +1,5 @@
 // The launcher (T972, D99): one panel in the middle of the display, with the installed apps under a
-// large search field. A part of the desktop's one program (apps/shell, T809). How it is built is in
+// large search field, or the list of shortcuts in their place (T741). A part of the desktop's one program (apps/shell, T809). How it is built is in
 // kit/docs/proposals/launcher.md.
 //
 // The panel is always mounted and always drawn. The compositor keeps it off the screen, and shows it
@@ -13,6 +13,7 @@
 import type { FC } from "react";
 import { ShellSurface } from "@rouge-kit/react";
 import { LauncherPanel } from "./launcherPanel.tsx";
+import { ShortcutsPanel } from "./shortcutsPanel.tsx";
 import { useLauncherSurface } from "./useLauncherSurface.ts";
 
 //
@@ -20,11 +21,15 @@ import { useLauncherSurface } from "./useLauncherSurface.ts";
 //
 
 export const Launcher: FC = () => {
-  const { isKept, isReady, close } = useLauncherSurface();
+  const { isKept, isReady, view, close, goTo } = useLauncherSurface();
 
   return isKept ? (
     <ShellSurface name="launcher" level="aboveAll" edge="top" align="center" keyboard={isReady ? "whileShown" : "never"} pointer="regions">
-      <LauncherPanel testID="launcher" onClose={close} />
+      {view === "shortcuts" && goTo ? (
+        <ShortcutsPanel testID="shortcuts" onClose={close} onSwitch={() => goTo("apps")} />
+      ) : (
+        <LauncherPanel testID="launcher" onClose={close} onSwitch={goTo && (() => goTo("shortcuts"))} />
+      )}
     </ShellSurface>
   ) : null;
 };

@@ -28,6 +28,9 @@
 //   its own, when the key found no panel ready. The program can say
 //   `{"launcher":"open","opening":3}` (`askForLauncher`), and only once it has read `"closed"`; and
 //   to a compositor whose line has `"launcherOnPress":true`, `{"launcher":"open"}` (`openLauncher`).
+//   `"launcherView":"apps"` or `"shortcuts"` is what the panel is to show (T741): it changes before the
+//   panel is shown, and while it is. The program says `{"launcher":"open","view":"shortcuts"}` for a
+//   press on the panel's button for the other (`goToLauncherView`).
 // - For the piece that is told how each app is (`readsAppStates`, `apps = yes`; T662), the state line
 //   also has `"apps"` and `"programs"`, and the focus names one of them (desktop/compositor/README.md,
 //   "How each app is"). It can say two things back: ask them whether they answer (`askApps`), and end
@@ -141,6 +144,9 @@ export type QuestionLine =
 
 /** How the launcher's panel stands: on the screen or off it. */
 export type LauncherState = "opened" | "closed";
+
+/** What the launcher's panel shows: the apps, or the list of shortcuts. */
+export type LauncherView = "apps" | "shortcuts";
 
 /** An app that keeps the screen on, or would if the person had not stopped it. */
 export interface AwakeApp {
@@ -281,6 +287,7 @@ const focusListeners = new Set<(app: FocusedApp | undefined) => void>();
 const capsLockListeners = new Set<(isOn: boolean | undefined) => void>();
 const keyListeners = new Set<(key: SystemKey, isRepeat: boolean) => void>();
 const launcherListeners = new Set<(event: LauncherEvent) => void>();
+const launcherViewListeners = new Set<(view: LauncherView) => void>();
 const areaListeners = new Set<(area: DesktopArea | undefined) => void>();
 const restoreListeners = new Set<(start: readonly string[]) => void>();
 let appsToStart: readonly string[] = [];
@@ -309,6 +316,7 @@ let capsLock: boolean | undefined;
 let launcher: LauncherState | undefined;
 let launcherOpenings: number | undefined;
 let opensLauncherOnPress = false;
+let launcherView: LauncherView | undefined;
 let toldApps: ToldApps | undefined;
 let toldAppsLine = "";
 const frontListeners = new Set<(front: FrontWindow | undefined) => void>();
@@ -362,6 +370,13 @@ function publishLauncher(state: LauncherState, openings: number | undefined): vo
   launcher = state;
   launcherOpenings = openings;
   events.forEach((event) => launcherListeners.forEach((listener) => listener(event)));
+}
+
+function publishLauncherView(view: unknown): void {
+  if ((view === "apps" || view === "shortcuts") && view !== launcherView) {
+    launcherView = view;
+    launcherViewListeners.forEach((listener) => listener(view));
+  }
 }
 
 const isSameList = (one: readonly string[], other: readonly string[]) => one.length === other.length && one.every((id, i) => id === other[i]);
@@ -676,6 +691,8 @@ function openFeed(): void {
       launcherListeners.forEach((listener) => listener("wanted"));
     } else if (message.launcher === "opened" || message.launcher === "closed") {
       opensLauncherOnPress = message.launcherOnPress === true;
+      // (Before "opened": what is shown then.)
+      publishLauncherView(message.launcherView);
       publishLauncher(message.launcher, typeof message.launcherOpenings === "number" ? message.launcherOpenings : undefined);
     }
   };
@@ -792,6 +809,22 @@ export function launcherOpening(): number | undefined {
 export function openLauncher(): void {
   if (opensLauncherOnPress) {
     sayBack("the launcher could not be opened", { launcher: "open" });
+  }
+}
+
+/** What the launcher's panel is to show (undefined: the compositor knows of one view only), and each change of
+ *  it, which can come before the panel is shown; returns the way to stop. */
+export function watchLauncherView(listener: (view: LauncherView) => void): { readonly now: LauncherView | undefined; readonly stop: () => void } {
+  openFeed();
+  launcherViewListeners.add(listener);
+  return { now: launcherView, stop: () => launcherViewListeners.delete(listener) };
+}
+
+/** Has the panel show this, for a press of the person's on this program, each good for one. It opens if it is
+ *  not there. `watchLauncherView` says when it is so. */
+export function goToLauncherView(view: LauncherView): void {
+  if (launcherView !== undefined) {
+    sayBack("the launcher could not be turned", { launcher: "open", view });
   }
 }
 

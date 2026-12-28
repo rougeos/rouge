@@ -8,7 +8,8 @@
 //   Up and Down move between those that can run; Left, Right, Home and End are the caret's. Return or a press runs the one, and the panel goes.
 //   Escape takes the text away, then the panel.
 //
-// The launcher's key turns the panel into the launcher. Its own key puts it away, as it opened it.
+// The launcher's key turns the panel into the launcher. Its own key puts it away, as it opened it. On our
+// desktop both are the compositor's.
 //
 // A command that cannot run now is there too, dimmed: the list is what the keys are, not what they do
 // this moment. One that has no shortcut is found by the launcher.
@@ -21,7 +22,7 @@ import { NoResults } from "./noResults.tsx";
 import { filterNames, foldNames } from "./rankNames.ts";
 import { moveInSheet, sheetOf, type SheetKey } from "./sheetKeys.ts";
 import { ShortcutsList } from "./shortcutsList.tsx";
-import { useAppCommands, type AppCommand } from "./useAppCommands.ts";
+import { LAUNCHER_COMMAND, useAppCommands, type AppCommand } from "./useAppCommands.ts";
 
 //
 // Types.
@@ -86,7 +87,9 @@ export const ShortcutsPanel: FC<ShortcutsPanelProps> = props => {
   });
 
   const runCommand = (command: AppCommand) => {
-    onClose();
+    if (command.id !== LAUNCHER_COMMAND) {
+      onClose();
+    }
     run(command);
   };
 
