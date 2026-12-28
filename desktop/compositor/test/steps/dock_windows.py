@@ -219,8 +219,8 @@ def locked(hc, renderer, target, work, say):
             for state in ("press", "release"):
                 hc.told_to(c.ctl, {"cmd": "test_button", "x": hc.SIZE[0] // 2, "y": hc.SIZE[1] - 30, "state": state})
             pressed = int(dock("pointer").split()[3])
-            c.click_menu()
-            c.orders()
+            # (By no press, so that the dock's is still the last one.)
+            hc.told_to(c.ctl, {"cmd": "lock"})
             is_locked = hc.stage_is(c.ctl, "locked")
             dock("feed-write " + (json.dumps({"bring": before[0]}) + "\n").encode().hex())
             time.sleep(0.4)

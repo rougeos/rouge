@@ -94,6 +94,12 @@ test("the declaration is read and checked", () => {
   assert.throws(() => withApp({ ...area, readsShellFeed: false }, readDeclaration), /needs kit.readsShellFeed/);
   assert.throws(() => withApp({ ...area, id: undefined }, readDeclaration), /needs kit.id/);
   assert.throws(() => withApp({ ...area, areaSurface: "the column" }, readDeclaration), /areaSurface must/);
+  // The dock's surface, for the piece that is told of the person's windows (T2390).
+  const dock = { ...launcher, launcherSurface: undefined, dockSurface: "dock" };
+  assert.equal(withApp(dock, readDeclaration).dockSurface, "dock");
+  assert.throws(() => withApp({ ...dock, readsShellFeed: false }, readDeclaration), /needs kit.readsShellFeed/);
+  assert.throws(() => withApp({ ...dock, id: undefined }, readDeclaration), /needs kit.id/);
+  for (const name of ["", "the dock", true]) assert.throws(() => withApp({ ...dock, dockSurface: name }, readDeclaration), /dockSurface must/);
   // The surfaces that keep space from windows, which the session's start waits for (T780).
   const reserving = { id: "com.rougeos.Shell", hasWindow: false, reservingSurfaces: ["menu-bar", "dock"] };
   assert.deepEqual(withApp(reserving, readDeclaration).reservingSurfaces, ["menu-bar", "dock"]);
