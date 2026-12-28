@@ -32,6 +32,8 @@
 //   launcher's panel, which the compositor itself shows at the launcher's key (T972;
 //   docs/shell-surfaces.md, "The launcher's panel"): `kit-react shell-piece` writes
 //   `launcher = <id>.<name>`. One piece only.
+// - `switcherSurface`: with `readsShellFeed`, the name of the piece's shell surface that shows the
+//   apps while one is chosen with Command-Tab (the compositor keeps it off the screen until then).
 // - `areaSurface`: with `readsShellFeed`, the name of the piece's shell surface that the compositor
 //   shows beside the desktop's end edge as it moves that edge in (T1731; docs/shell-surfaces.md):
 //   `kit-react shell-piece` writes `area = <id>.<name>`. One piece only.
@@ -104,7 +106,7 @@ export const APP_ID_NAMESPACE = "com.rougeos";
 
 /** Every field of the declaration. A package and an app's files in the image refuse any other
  *  (refuseUnknownFields): a new field is added here and in readDeclaration. */
-export const DECLARED_FIELDS = ["id", "name", "summary", "description", "icon", "hasWindow", "hasSurfaces", "readsShellFeed", "takesSystemKeys", "locksScreen", "drawsLock", "restoresApps", "showsAwakeApps", "launcherSurface", "areaSurface", "minSize", "size", "titleBar", "isListedInCanvas", "languages", "runsWithoutWindow", "endsWhenHung", "actions", "opens", "opensWithin", "links", "opensReadOnly", "helper"];
+export const DECLARED_FIELDS = ["id", "name", "summary", "description", "icon", "hasWindow", "hasSurfaces", "readsShellFeed", "takesSystemKeys", "locksScreen", "drawsLock", "restoresApps", "showsAwakeApps", "launcherSurface", "areaSurface", "switcherSurface", "minSize", "size", "titleBar", "isListedInCanvas", "languages", "runsWithoutWindow", "endsWhenHung", "actions", "opens", "opensWithin", "links", "opensReadOnly", "helper"];
 
 /** Where the helper `name` lies in the folder of an installed app. */
 export const helperPath = (name) => `bin/${name}`;
@@ -238,6 +240,11 @@ export function readDeclaration(dir = process.cwd()) {
     if (kit.readsShellFeed !== true) throw new Error(`${file}: kit.launcherSurface is told on the compositor's feed what became of it, so it needs kit.readsShellFeed`);
     if (kit.id === undefined) throw new Error(`${file}: kit.launcherSurface is known to the compositor by the app's id and its name, so it needs kit.id`);
   }
+  if (kit.switcherSurface !== undefined) {
+    if (typeof kit.switcherSurface !== "string" || !/^[A-Za-z0-9-]{1,64}$/.test(kit.switcherSurface)) throw new Error(`${file}: kit.switcherSurface must be a shell surface's name (letters, digits and -, at most 64)`);
+    if (kit.readsShellFeed !== true) throw new Error(`${file}: kit.switcherSurface is told of a choice on the compositor's feed, so it needs kit.readsShellFeed`);
+    if (kit.id === undefined) throw new Error(`${file}: kit.switcherSurface is known to the compositor by the app's id and its name, so it needs kit.id`);
+  }
   if (kit.areaSurface !== undefined) {
     if (typeof kit.areaSurface !== "string" || !/^[A-Za-z0-9-]{1,64}$/.test(kit.areaSurface)) throw new Error(`${file}: kit.areaSurface must be a shell surface's name (letters, digits and -, at most 64)`);
     if (kit.readsShellFeed !== true) throw new Error(`${file}: kit.areaSurface is asked for on the compositor's feed, so it needs kit.readsShellFeed`);
@@ -325,6 +332,7 @@ export function readDeclaration(dir = process.cwd()) {
     ...(kit.restoresApps ? { restoresApps: true } : {}),
     ...(kit.showsAwakeApps ? { showsAwakeApps: true } : {}),
     ...(kit.launcherSurface ? { launcherSurface: kit.launcherSurface } : {}),
+    ...(kit.switcherSurface ? { switcherSurface: kit.switcherSurface } : {}),
     ...(kit.areaSurface ? { areaSurface: kit.areaSurface } : {}),
     ...(kit.summary ? { summary: kit.summary } : {}),
     ...(kit.description ? { description: kit.description } : {}),
