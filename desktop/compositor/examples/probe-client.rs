@@ -3762,6 +3762,18 @@ fn main() {
                 cx.roundtrip();
                 "ok".into()
             }
+            // So many addresses, one after the other, the last `/flood/N`.
+            ["app-menus", "flood", n, count] => {
+                let one = &menus[n.parse::<usize>().unwrap()];
+                for i in 1..=count.parse::<u32>().unwrap() {
+                    one.set_address(":1.7".to_string(), format!("/flood/{i}"));
+                    if i % 100 == 0 {
+                        cx.roundtrip();
+                    }
+                }
+                cx.roundtrip();
+                "ok".into()
+            }
             ["app-menus", "drop", n] => {
                 menus.remove(n.parse().unwrap()).release();
                 cx.roundtrip();
