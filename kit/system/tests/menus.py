@@ -691,9 +691,10 @@ def the_bus_says_nothing(on, c):
     report(said[2] == ["done"] and table(new.name) == {1: "/menu/1"} and [state_of(top) for top in is_front] == ["none"] * 2, "new-while-the-bus-says-nothing", f"{said[2]}, {is_front}")
     # It answers again, and is asked again.
     relay.go_on()
-    top = desk.top(2, 20)
-    report(titles(top) == ["New"] and titles(desk.front(1, is_process(c))) == ["Heard"] and table(":1.99999") is None and len(desk.table) == 4,
-           "known-later", f"{top}, {desk.table}")
+    top, front = desk.top(2, 20), desk.front(1, is_process(c))
+    desk.rest(1.3)
+    report(titles(top) == ["New"] and titles(front) == ["Heard"] and table(":1.99999") is None and len(desk.table) == 4,
+           "known-later", f"{top}, {front}, {desk.table}")
     desk.end(), more.end(), back.end(), new.end()
 
 
@@ -833,9 +834,13 @@ try:
     a_name_that_is_late(narrow)
     # Both names are another program's.
     c.tell({"take": READER}), c.tell({"take": REGISTRAR})
-    other = Program(narrow)
-    with open(log) as f:
-        said = f.read().splitlines()[-1]
+    other, said = Program(narrow), ""
+    for _ in range(50):
+        with open(log) as f:
+            said = f.read().splitlines()[-1]
+        if READER in said:
+            break
+        time.sleep(0.1)
     report(end == 0 and READER in said, "anothers-reader", said)
     other.say({"own": True})
     got = other.until(lambda l: "registrar" in l)
