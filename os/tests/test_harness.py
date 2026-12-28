@@ -455,6 +455,21 @@ class ZonesAtTop(unittest.TestCase):
                                     ("shell", "Exclusive(28)", "0,28 1280x739")), {"shell": True, "dev-strip": False})
 
 
+class CoverParts(unittest.TestCase):
+    """The sign-in screen's cover (G20) on 1280x800: the middle is at 640, 400."""
+
+    def parts(self, *lit):
+        return {k: n for k, n in integ.cover_parts(lit, 1280, 800).items() if n}
+
+    def test_the_sign_the_name_and_the_field(self):
+        self.assertEqual(self.parts((640, 378), (655, 420)), {"middle": 2})
+        self.assertEqual(self.parts((598, 429), (681, 446), (430, 440)), {"name": 3})
+        self.assertEqual(self.parts((520, 456), (759, 491)), {"field": 2})
+
+    def test_what_is_none_of_the_covers(self):
+        self.assertEqual(self.parts((10, 10), (640, 520), (300, 440), (500, 470)), {"rest": 4})
+
+
 class StripIn(unittest.TestCase):
     """Where the development strip lies in a picture (G7): 33 rows, its top one a line."""
 

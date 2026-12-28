@@ -42,6 +42,18 @@ def network_rights(out):
         return {f"an answer from the guest ({e!r})": False}
 
 
+def cover_parts(lit, w, h):
+    """The lit pixels of the sign-in screen's cover (desktop/compositor/src/lock.rs) by where they stand: the lock's sign
+    in the middle; under it the chosen person's sign-in name (letters 12 points apart, up to 35 with the marks beside it,
+    rows 29 to 46) and the password's field (240 x 36 points). And the rest, which is none of the cover's."""
+    parts = {"middle": 0, "name": 0, "field": 0, "rest": 0}
+    for x, y in lit:
+        across, down = abs(x - w // 2), y - h // 2
+        parts["middle" if across < 40 and abs(down) < 29 else "name" if across <= 212 and 28 <= down <= 48 else
+              "field" if across <= 121 and 55 <= down <= 93 else "middle" if across < 40 and abs(down) < 40 else "rest"] += 1
+    return parts
+
+
 def t_greeter():
     """G20 (task T1306): the TEST image's sign-in screen and the base's half of
     it, in a VM with a virtio display that asks for it: the greeter is what the
@@ -70,19 +82,17 @@ def t_greeter():
 
     def cover(name, limit):
         """Whether the screen is the sign-in screen's cover: one dark ground
-        with the lock's sign in its middle and nothing else lit, but for what
-        stands in the password's field under it (240 x 36 points, desktop/
-        compositor/src/lock.rs)."""
+        with the lock's sign in its middle and nothing else lit, but for the
+        chosen person's name and the password's field under it."""
         end = time.time() + limit
         while True:
             w, h, px = screendump(qsock, name)
             lit = [(i % w, i // w) for i in range(w * h) if px[3 * i + 1] > 0x80]
-            middle = [p for p in lit if abs(p[0] - w // 2) < 40 and abs(p[1] - h // 2) < 40]
-            field = [p for p in lit if abs(p[0] - w // 2) <= 120 and abs(p[1] - h // 2 - 74) <= 18]
-            if len(middle) > 100 and len(middle) + len(field) == len(lit):
+            parts = cover_parts(lit, w, h)
+            if parts["middle"] > 100 and not parts["rest"]:
                 return True
             if time.time() > end:
-                ev.append(f"--- {name}: {w}x{h}, {len(lit)} lit pixels, {len(middle)} of them in the middle, {len(field)} in the field")
+                ev.append(f"--- {name}: {w}x{h}, lit pixels {parts}")
                 return False
             time.sleep(1)
 
