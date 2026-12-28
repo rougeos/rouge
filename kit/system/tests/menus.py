@@ -399,18 +399,20 @@ def an_open_menu(desk, a, b, twin):
     desk.ask(50, close=1), desk.ask(50, open=1)
     got, calls = desk.until(lambda l: l.get("menu") == 1), a.calls()
     report(titles(got) == ["Fresh"] and calls == ["Event 1 closed", "AboutToShow 1", "Event 1 opened", "GetLayout 1 1"], "opened-again", f"{got}, {calls}")
-    # One that there is not is not open: it is closed in the app, and not asked for again.
+    # One that is not in what was read: the app is not asked.
     desk.ask(50, open=999)
     got, calls = desk.until(lambda l: l.get("menu") == 999), a.calls()
     a.tell({"signals": 1})
     after = a.calls()
-    report(state_of(got) == "none" and calls[-1:] == ["Event 999 closed"] and after == ["GetLayout 0 1", "GetLayout 1 1"], "a-menu-that-is-not-there", f"{got}, {calls}, {after}")
-    # The app answers with the items of another menu.
+    report(state_of(got) == "none" and calls == [] and after == ["GetLayout 0 1", "GetLayout 1 1"], "a-menu-that-is-not-there", f"{got}, {calls}, {after}")
+    # The app answers with the items of another menu: this one is not open, it is closed in the app, and not asked for again.
     a.tell({"root": 5})
     desk.ask(50, open=2)
-    got = desk.until(lambda l: l.get("menu") == 2)
+    got, calls = desk.until(lambda l: l.get("menu") == 2), a.calls()
     a.tell({"root": None, "menu": MENU, "isSaid": True})
-    report(state_of(got) == "none", "another-menus-items", got)
+    after = a.calls()
+    report(state_of(got) == "none" and calls == ["AboutToShow 2", "Event 2 opened", "GetLayout 2 1", "Event 2 closed"] and after == ["GetLayout 0 1", "GetLayout 1 1"],
+           "another-menus-items", f"{got}, {calls}, {after}")
     desk.ask(50, close=2), desk.ask(50, close=999)
     # Another window comes to the front: what is open is closed in the app, and nothing more is said of it.
     desk.rest(), a.calls()
