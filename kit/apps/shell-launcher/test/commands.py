@@ -13,6 +13,7 @@ desktop's one program under our compositor, `rouge-menus` as it ships, a bus of 
 - `.of-the-window-in-front`: with two windows, the commands are of the one in front and run in it.
 - `.changed-in-front`: the window went while its commands were shown, and another is in front: nothing runs, in neither.
   `.another-app-in-front`: nor where that is another app's, whose items have the same numbers.
+  `.another-comes-forward`: nor in another app's window that comes over it meanwhile.
 - `.as-it-opens`: what the app changed since is there at the next opening. `.held`: and not before.
 - `.the-field`: what is done in the field with the focus is found, and works, while the panel has the keyboard.
 - `.none`: a window with no menus has none, and nothing of the one before.
@@ -282,6 +283,18 @@ def another_app(d):
         # (It opens behind: nobody asked for it.)
         wait_for(lambda: len(ask(d.ctl, {"cmd": "windows"})["windows"]) == 2, 10, 0.05)
         is_first = d.front("Window a")
+        settled(d)
+        # Another comes forward over it while the panel is there: the item is for the window that was named, or for none.
+        d.opens("bold")
+        d.lists("Bold")
+        z = next(o["id"] for o in ask(d.ctl, {"cmd": "windows"})["windows"] if o["title"] == "Window z")
+        ask(d.ctl, {"cmd": "test_focus", "id": z})
+        time.sleep(QUIET_S)
+        d.key(ENTER)
+        d.is_closed()
+        time.sleep(1.5)
+        check("commands.another-comes-forward", is_first and other.ran() == [] and w.ran() in ([], ["a bold"]), {"ran": [w.ran(), other.ran()], "in front": d.in_front()})
+        d.front("Window a")
         settled(d)
         d.opens("bold")
         first = d.lists("Bold") and d.rows()[0][1]
