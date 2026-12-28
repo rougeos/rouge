@@ -693,10 +693,18 @@ lines, in and out, are at the top of `menus/src/lib.rs`.
 - **A binding** is one window brought together with one menu, and has a number in every line, both ways. Another
   address, another owner of the name or another window in front is another binding. What the shell says of an older
   one is not done, and a press is answered `refused`: the same item's number may mean another command there.
+- **Two connections, two names.** Menus are read and pressed on the connection that has `com.rougeos.Menus`, from the start of the
+  program. Our own apps answer its owner alone. It refuses every call, from whomever: only Flatpak's proxy keeps a sandboxed app from
+  calling it, by the rights in that app's manifest. The registrar has the other connection, so that
+  a program which calls it without end holds up no menu.
 - **The registrar** (`menus/src/registrar.rs`), `com.canonical.AppMenu.Registrar`, by which Qt 5 and Electron say that
-  they have a menu. It is taken only when the shell asks, since those apps then take the menu out of their windows, and
-  nobody can take it over. A caller touches only its own entries, and nobody can read any. The calls of a connection are
-  taken in their order, and each is answered once it is certain whether it counts.
+  they have a menu. It is taken only when the shell asks, since those apps then take the menu out of their windows.
+  A caller touches only its own entries, and nobody can read any. It is one task that takes one message at a time, in the
+  bus's order: it finds out whose connection it is, does what is asked, and answers, before it reads the next. Nothing of a message is
+  kept, and no call is refused for another program's.
+- **What is trusted:** the bus itself, and the person's own programs. A program outside a sandbox can take either name before this one does,
+  as with every name on this bus. Then the log says so: without the first there are no menus of our own apps, and without the
+  second none of Qt 5's and Electron's. Once taken, nobody can take one over.
 - **What a program may register:** 32 menus on each of 8 connections, however many it has. One that finds no room gets an
   error, keeps nobody else out, and can come again when its program gives up a place.
 - **Which window a registered menu is for** nobody says: the number an app gives is its own count. So it is used only while
@@ -715,6 +723,8 @@ lines, in and out, are at the top of `menus/src/lib.rs`.
 - **A press** is sent once, to the window in front only, and never again. One that surely was not sent is answered `refused`.
 - **It ends** with its input, and with the bus. What a connection has registered is told to the shell within a second of a
   change, a line for each connection, and the shell gives those lines to the program it starts next, since Qt 5 registers only once.
+  They are in before the first call is read. Only the bus's word that a connection has gone deletes one: while the bus says nothing it is asked
+  again, and in the end the line stays with the shell.
 
 `fake-menus/` is the same program with stand-in control groups, and a stand-in app with menus. Neither is ever shipped.
 `tests/menus.py` checks each point above, with a window that names another program's menu first.
