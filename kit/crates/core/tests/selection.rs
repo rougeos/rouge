@@ -1,10 +1,11 @@
 //! The highlight of selectable text, as the core reads it from the design tokens (kit/docs/caret.md,
 //! "Selection").
 
+use kit_core::accent::Part;
 use kit_core::style::{Color, ColorValue};
 use kit_core::theme::{selection, selection_from};
 
-const ACCENT: ColorValue = ColorValue::LightDark { l: Color { r: 240, g: 177, b: 0, a: 89 }, d: Color { r: 208, g: 135, b: 0, a: 89 } };
+const ACCENT: ColorValue = ColorValue::Chosen { part: Part::Selection, l: Color { r: 240, g: 177, b: 0, a: 89 }, d: Color { r: 208, g: 135, b: 0, a: 89 } };
 
 #[test]
 fn the_theme_gives_the_accent_at_35_percent() {
