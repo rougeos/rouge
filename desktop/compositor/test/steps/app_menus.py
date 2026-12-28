@@ -4,7 +4,7 @@ import os
 import socket
 import time
 
-SECONDS = (2, 2)  # pixman and gles on a hosted runner
+SECONDS = (3, 3)  # pixman and gles on a hosted runner
 
 BAR = "org.rouge.Shell.menu-bar"
 KDE = "org_kde_kwin_appmenu_manager"
@@ -41,6 +41,12 @@ def step(hc, renderer, target, work):
     def becomes(want):
         return hc.wait_for(lambda: menus() == want, 3)
 
+    def press_window(but):
+        """A press at the edge of the window that is not so wide."""
+        w = next(w for w in hc.ask(ctl, {"cmd": "windows"})["windows"] if w["width"] != but)
+        for s in ("press", "release"):
+            hc.told_to(ctl, {"cmd": "test_button", "x": w["x"] + 5, "y": w["y"] + w["height"] - 5, "state": s})
+
     def window(more="", env=cenv):
         p = hc.Probe(target, env)
         probes.append(p)
@@ -68,6 +74,11 @@ def step(hc, renderer, target, work):
         say(becomes(None), f"what is no address is none: {menus()}")
         a("app-menus set 0 :1.7 /MenuBar/3")
         say(becomes((":1.7", "/MenuBar/3")), f"and a good one after it counts: {menus()}")
+        a("app-menus give :1.7 no-path")
+        say(becomes(None), f"what is no address, from another object, is none too: {menus()}")
+        a("app-menus drop 1")
+        a("app-menus set 0 :1.7 /MenuBar/3")
+        say(becomes((":1.7", "/MenuBar/3")), f"until a good one: {menus()}")
         # An app that says another address without end: the piece hears of some 60 a second, and of the last.
         n, start = len(lines(bar)), time.monotonic()
         a("app-menus flood 0 20000")
@@ -86,9 +97,16 @@ def step(hc, renderer, target, work):
         say(len(lines(bar)) == n, f"nothing is said of a window behind: {lines(bar)[n:]}")
         b.close()
         say(becomes((":1.7", "/behind")), f"it comes forward, and its menus are known: {menus()}")
+        say(focus().get("isOnly") is True, f"it is its program's only window: {focus()}")
+        a("extra 1 150 80 33aa55 child")
+        ok = hc.wait_for(lambda: focus().get("isOnly") is False, 3)
+        press_window(150)
+        say(ok and hc.wait_for(lambda: focus().get("isOnly") is True and menus() == (":1.7", "/behind"), 3),
+            f"a dialog in front is not that, and the window under it still is: {focus()}")
         a("extra 1 200 100 aa3355")
         a("app-menus give :1.7 /second extra")
         say(becomes((":1.7", "/second")), f"each window of an app has its own: {menus()}")
+        say(focus().get("isOnly") is False, f"and none of the two is the only one: {focus()}")
 
         # An app in a sandbox is not offered the interface. Whose window it is comes from its sandbox.
         box = hc.Sandbox(rt, "app.sock", os.path.join(rt, name), app="org.example.Boxed", instance="77")
