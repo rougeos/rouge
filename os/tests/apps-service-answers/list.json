@@ -25,6 +25,15 @@
       "shared_disk": 24908800,
       "sources": [
         {
+          "name": "flatport",
+          "title": "FlatPort",
+          "ours": false,
+          "state": "on",
+          "branch_missing": "not-given",
+          "catalogue_missing": "never-fetched",
+          "mark": "0123456789abcdef0123456789abcdef"
+        },
+        {
           "name": "flathub",
           "title": "Flathub",
           "ours": false,

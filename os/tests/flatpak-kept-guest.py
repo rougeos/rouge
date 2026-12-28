@@ -1,0 +1,262 @@
+#!/usr/bin/env python3
+"""F30: another maker's source that the image keeps in every account (T1600,
+os/docs/app-delivery.md), inside the booted TEST image, as root, after F14,
+whose helpers it uses (flatpak-guest.py as fg.py, apps-service-guest.py and
+jobs.py, beside this file) with the signed repository of the same part
+(/run/fg/repo-dir).
+
+    flatpak-kept-guest.py USER PASSWORD
+
+First the image's own such source, FlatPort, as the sign-in gave it to USER's
+account. Its server is not asked for anything: the machine has no network, and
+its name leads to the machine itself. Then a made-up one, `made`, with throwaway
+keys, in the image's place: a bind mount over the files that name the sources.
+It has the tests' app and a runtime, which another source has as well.
+
+Its last line is JSON: {"checks": {name: bool}, "evidence": text}.
+"""
+import importlib.util
+import json
+import os
+import re
+import shutil
+import sys
+import time
+import traceback
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import fg  # noqa: E402
+import jobs  # noqa: E402
+
+spec = importlib.util.spec_from_file_location("f14", f"{HERE}/apps-service-guest.py")
+f14 = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(f14)
+note, evidence = f14.note, f14.evidence
+
+WORK, SHARE = "/run/kept", "/usr/share/rouge/flatpak"
+MADE, OTHER, PORT = "made", "rouge-test", 8014
+URL = f"http://127.0.0.1:{PORT}"
+# Its runtime is not its own: that is one of other apps too.
+APP, PLATFORM = f14.OTHER, "org.rouge.Test.Platform"
+# An app whose runtime only the made-up source has, by an id that all apps
+# share.
+WANTS, SHARED = "org.rouge.Test.Wants", "org.freedesktop.Platform"
+UNIT = "rouge-flatpak-remotes.service"
+FLATPORT = ["063AD7F436CD97661C14999D4BEAF18326829ECE", "5EF1C77CF421BDF8BC505952A8B81074D21AECA6"]
+KEYS = {}
+# The two that are signed with at first, and the two that replace both.
+OLD, NEW = ("a1", "a2"), ("b1", "b2")
+SOURCE = r"""
+d=$1/wants; mkdir -p "$d/files" "$d/export" "$1/shared/files"; arch=$(flatpak --default-arch)
+printf '[Application]\nname=%s\nruntime=%s/%s/99\nsdk=%s/%s/99\ncommand=x\n' "$2" "$3" "$arch" "$3" "$arch" > "$d/metadata"
+printf '[Runtime]\nname=%s\nruntime=%s/%s/99\nsdk=%s/%s/99\n' "$3" "$3" "$arch" "$3" "$arch" > "$1/shared/metadata"
+echo x > "$1/shared/files/x"
+ostree init --repo="$1/built" --mode=archive-z2; ostree init --repo="$1/www/made" --mode=archive-z2
+flatpak build-export --disable-sandbox "$1/built" "$d" stable; flatpak build-export --runtime --files=files "$1/built" "$1/shared" 99
+"""
+
+
+def must(cmd, timeout=300):
+    rc, out = fg.sh(cmd, timeout=timeout)
+    if rc != 0:
+        raise RuntimeError(f"{cmd}: {rc}: {out[-1500:]}")
+    return out
+
+
+def publish(names):
+    """A new build of all that the made-up source has, and its list, signed
+    with these keys and no others."""
+    arch = must("flatpak --default-arch")
+    sign = f"--gpg-homedir={WORK}/gnupg " + " ".join(f"--gpg-sign={KEYS[n]}" for n in names)
+    for src, refs in ((f"{f14.REPO}/repo", [f"app/{APP}/{arch}/stable", f"runtime/{PLATFORM}/{arch}/1"]),
+                      (f"{WORK}/built", [f"app/{WANTS}/{arch}/stable", f"runtime/{SHARED}/{arch}/99"])):
+        must(f"flatpak build-commit-from --force --no-update-summary {sign} --src-repo={src} {WORK}/www/made {' '.join(refs)}")
+    # Without the last catalogue, which is kept with its old signature while the apps are the same.
+    must(f"rm -rf {WORK}/www/made/summary* {WORK}/www/made/refs/heads/appstream*; flatpak build-update-repo {sign} {WORK}/www/made; chmod -R a+rX {WORK}/www/made")
+    return must(f"ostree --repo={WORK}/www/made rev-parse app/{APP}/{arch}/stable")
+
+
+def image_has(names):
+    """The image's files name the made-up source with these keys, as the build
+    makes them."""
+    must(f"cat {' '.join(f'{WORK}/{n}.gpg' for n in names)} > {WORK}/image/keys/{MADE}.gpg")
+    key = must(f"base64 -w0 {WORK}/image/keys/{MADE}.gpg")
+    with open(f"{WORK}/image/remotes/{MADE}.flatpakrepo", "w") as f:
+        f.write(f"[Flatpak Repo]\nTitle=Made up\nUrl={URL}/made/\nGPGKey={key}\n")
+
+
+def fingerprints(path):
+    out = fg.sh(f"GNUPGHOME={WORK}/gnupg gpg --batch --no-autostart --show-keys --with-colons {path} 2>&1")[1]
+    return sorted(re.findall(r"^pub:.*\n(?:(?!pub:|fpr:).*\n)*fpr:+([0-9A-F]+):", out + "\n", re.M))
+
+
+class Account:
+    def __init__(self, user, password):
+        self.user, self.password, self.repo = user, password, f"/home/{user}/config/flatpak/repo"
+        self.s = f14.Service(user)
+
+    def has(self, name):
+        """What the account has of a source, and whose keys."""
+        out = fg.as_user(self.user, f"sed -n '/^\\[remote \"{name}\"\\]/,/^\\[/p' {self.repo}/config")[1]
+        return dict(line.split("=", 1) for line in out.splitlines() if "=" in line), fingerprints(f"{self.repo}/{name}.trustedkeys.gpg")
+
+    def sign_out(self):
+        return fg.fe("signout", self.user)
+
+    def sign_in(self):
+        """In a new session, once its step for the sources is done."""
+        rc, said = fg.fe("signin", self.user, pw=self.password)
+        started = fg.sh(f"systemctl start user@{self.s.uid}.service")
+        for _ in range(180):
+            state = fg.as_user(self.user, f"systemctl --user show -P ActiveState -P Result -P ExecMainExitTimestampMonotonic {UNIT}")[1].split()
+            if len(state) == 3 and state[0] in ("inactive", "failed") and state[2] != "0":
+                break
+            time.sleep(1)
+        self.s.restart()
+        return rc, said.get("ok"), started[0], state
+
+    def source(self, name):
+        return next((x for x in self.s.one("List")[0].get("sources", []) if x["name"] == name), {})
+
+    def app(self, id):
+        return next((a for a in self.s.one("List")[0].get("apps", []) if a["id"] == id), {})
+
+    def job(self, method, parameters):
+        """How a job ends, or why none began."""
+        answer, error = self.s.one(method, parameters)
+        if error:
+            return error
+        out = fg.as_user(self.user, f"python3 -I {WORK}/watch {self.s.socket} {answer['job']} done,failed,cancelled", timeout=180)
+        row = self.s.read(out).get("row", {})
+        return row.get("error") or row.get("step") or out
+
+    def install(self, id):
+        look, error = self.s.one("Look", {"id": id, "source": MADE})
+        return error or self.job("Install", {"id": id, "source": MADE, "commit": look["commit"]})
+
+    def from_where(self):
+        out = fg.as_user(self.user, "flatpak list --user --columns=application,origin")[1]
+        return dict(line.split("\t") for line in out.splitlines() if "\t" in line)
+
+
+def flatport(a):
+    """The image's own, before anything stands in for its files."""
+    config, keys = a.has("flatport")
+    with open(f"{SHARE}/order") as f:
+        order = [line.split() for line in f.read().splitlines()[1:] if line and not line.startswith("#")]
+    note("the image prefers its own source, then FlatPort, then Flathub", order == [["rouge"], ["flatport", "confirmed", "apps-only"], ["flathub"]], order)
+    want = {"url": "https://dl.flatport.org/repo/", "gpg-verify": "true", "gpg-verify-summary": "true", "url-is-set": "true", "xa.nodeps": "true", "xa.title": "FlatPort"}
+    same = fg.sh(f"cmp {SHARE}/keys/flatport.gpg {a.repo}/flatport.trustedkeys.gpg; stat -c '%U %F' {a.repo}/flatport.trustedkeys.gpg")
+    note("an account has FlatPort at its address, checked by its two keys alone", want.items() <= config.items() and "gpgkeypath" not in config
+         and keys == sorted(FLATPORT) and same[1] == f"{a.user} regular file", (config, keys, same))
+    listed = a.s.one("List")[0].get("sources", [])
+    note("List has FlatPort before Flathub", [(x["name"], x["state"], x.get("catalogue_missing")) for x in listed]
+         == [("flatport", "on", "never-fetched"), ("flathub", "on", "never-fetched")] and all(x.get("mark") for x in listed), listed)
+
+
+def set_up(a):
+    must(f"mkdir -p {WORK}/www {WORK}/image && cp -r {SHARE}/remotes {SHARE}/keys {SHARE}/order {WORK}/image/ && ln -s {f14.REPO}/repo {WORK}/www/other")
+    for n in OLD + NEW:
+        must(f"gpg --homedir {WORK}/gnupg --batch --quiet --passphrase '' --quick-gen-key '{n} <{n}@invalid>' ed25519 sign never")
+        KEYS[n] = re.search(r"^fpr:+([0-9A-F]+):", must(f"gpg --homedir {WORK}/gnupg --batch --with-colons --list-keys {n}@invalid"), re.M)[1]
+        must(f"gpg --homedir {WORK}/gnupg --batch --export {KEYS[n]} > {WORK}/{n}.gpg")
+    for name, text in (("source", SOURCE), ("watch", jobs.WATCH)):
+        with open(f"{WORK}/{name}", "w") as f:
+            f.write(text)
+    must(f"bash -euo pipefail {WORK}/source {WORK} {WANTS} {SHARED}")
+    with open(f"{WORK}/image/order", "w") as f:
+        f.write(f"rouge-sources 1\n{MADE} confirmed apps-only\n{OTHER}\nflatport confirmed apps-only\nflathub\n")
+    with open(f"{WORK}/image/remotes/{OTHER}.flatpakrepo", "w") as f:
+        f.write(f"[Flatpak Repo]\nTitle=The test\nUrl={URL}/other/\nGPGKey={must(f'base64 -w0 {f14.REPO}/key.gpg')}\n")
+    image_has(OLD)
+    must(f"systemd-run --unit=kept-web python3 -m http.server {PORT} --bind 127.0.0.1 -d {WORK}/www")
+    # Nothing answers for the two real ones.
+    must(f"touch /etc/hosts; cp -a /etc/hosts {WORK}/hosts; echo 127.0.0.1 dl.flathub.org dl.flatport.org >> /etc/hosts")
+    for name in ("remotes", "keys", "order"):
+        must(f"mount --bind {WORK}/image/{name} {SHARE}/{name}")
+
+
+def run(user, password):
+    os.makedirs(f14.WORK, exist_ok=True)
+    os.makedirs(WORK)
+    os.mkdir(f"{WORK}/gnupg", 0o700)
+    a = Account(user, password)
+    with open(f"{f14.WORK}/client.py", "w") as f:
+        f.write(f14.CLIENT)
+    flatport(a)
+
+    a.sign_out()
+    set_up(a)
+    first = publish(OLD)
+    # Its own updates would come in between.
+    signed_in = a.sign_in()
+    off = a.s.one("SetUpdates", {"on": False})
+    config, keys = a.has(MADE)
+    note("a source that is new in the image is there after the sign-in", keys == sorted(KEYS[n] for n in OLD) and config.get("xa.nodeps") == "true"
+         and [x["name"] for x in a.s.one("List")[0].get("sources", [])] == [MADE, OTHER, "flatport", "flathub"], (signed_in, off, config, keys))
+
+    ended, here = a.install(APP), a.from_where()
+    note("its app comes from it, and the runtime from another source though it has that too", ended == "done"
+         and here.get(APP) == MADE and here.get(PLATFORM) == OTHER and a.app(APP).get("commit") == first, (ended, here, first))
+    about = a.s.one("About", {"id": APP})[0]
+    note("the image confirms its app, and names no address for that", about.get("maker") == "confirmed" and "publisher" not in about, about)
+    # Flathub may have it, but cannot be asked here: that is the answer.
+    look, command = a.s.one("Look", {"id": WANTS, "source": MADE}), fg.as_user(user, f"flatpak install --user -y --noninteractive {MADE} {WANTS}", timeout=300)
+    by_hand = fg.as_user(user, f"flatpak remote-ls --user --runtime --columns=application {MADE}")
+    note("a runtime that apps share is not taken from it, though its list has one", look[1] in ("com.rougeos.Apps.SourceDown", "com.rougeos.Apps.Offline") and command[0] != 0
+         and SHARED in by_hand[1].split() and not {SHARED, WANTS} & set(a.from_where()), (look, command, by_hand))
+
+    fetched, before = a.s.one("Refresh", {"source": MADE}), a.source(MADE)
+    # A system update replaces both keys while nobody is signed in, and the
+    # source signs with the new two alone from then on.
+    a.sign_out()
+    image_has(NEW)
+    second = publish(NEW)
+    signed_in = a.sign_in()
+    (config, keys), after = a.has(MADE), a.source(MADE)
+    note("both keys replaced while the person was signed out: the account has the new two alone", keys == sorted(KEYS[n] for n in NEW), (signed_in, config, keys))
+    note("it is the same source, and its catalogue is gone until the next refresh", before.get("mark") and before["mark"] == after.get("mark")
+         and "catalogue" in before and after.get("catalogue_missing") == "never-fetched", (fetched, before, after))
+    ended, app, again = a.job("Update", {"id": APP}), a.app(APP), a.s.one("Refresh", {"source": MADE})
+    note("its app is updated with the new keys, and stays with it", ended == "done" and app.get("commit") == second != first and app.get("source") == MADE
+         and again[1] is None and "catalogue" in a.source(MADE), (ended, app, second, again))
+    publish(OLD)
+    refused = a.s.one("Look", {"id": APP, "source": MADE})[1], a.job("Update", {"id": APP}), a.app(APP).get("commit")
+    note("what the old two sign is refused", refused == ("com.rougeos.Apps.BadSignature", "BadSignature", second), refused)
+
+    # The same again for a source that the person switched off.
+    switched = fg.as_user(user, f"flatpak remote-modify --user --disable {MADE}")
+    a.sign_out()
+    image_has(OLD)
+    signed_in = a.sign_in()
+    (config, keys), listed = a.has(MADE), a.source(MADE)
+    note("both keys replaced while it is off: it has them, and stays off", switched[0] == 0 and keys == sorted(KEYS[n] for n in OLD)
+         and config.get("xa.disable") == "true" and listed.get("state") == "off", (switched, signed_in, config, keys, listed))
+    third = publish(OLD)
+    fg.as_user(user, f"flatpak remote-modify --user --enable {MADE}")
+    ended, app = a.job("Update", {"id": APP}), a.app(APP)
+    note("switched on by the person, it updates its app", ended == "done" and app.get("commit") == third and app.get("source") == MADE, (ended, app, third))
+    evidence.append("--- the step's own words (recorded, not judged)\n" + fg.sh(f"journalctl -q -b -o cat _UID={a.s.uid} -t rouge-flatpak-remotes -t flatpak-remotes | tail -20")[1])
+
+
+def leave(user):
+    evidence.append("--- left as it was\n" + str([
+        f14.Service(user).one("SetUpdates", {"on": True}),
+        fg.as_user(user, f"flatpak uninstall --user -y --noninteractive --delete-data {APP}; flatpak uninstall --user -y --noninteractive --unused; "
+                         f"flatpak remote-delete --user --force {MADE}; flatpak remote-delete --user --force {OTHER}; systemctl --user stop rouge-apps.service"),
+        fg.sh(f"for n in remotes keys order; do umount {SHARE}/$n; done; cat {WORK}/hosts > /etc/hosts; systemctl stop kept-web")]))
+    shutil.rmtree(WORK, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    try:
+        run(*sys.argv[1:3])
+    except (Exception, KeyboardInterrupt) as e:  # noqa: BLE001 - a check not reached is a failure, with its reason; the second is accounts.py's, when it takes too long
+        at = [f"line {f.lineno}" for f in traceback.extract_tb(e.__traceback__) if f.filename == os.path.abspath(__file__)]
+        note("the test ran to its end", False, f"{traceback.format_exc()}\nit was at: {at}")
+    try:
+        leave(sys.argv[1])
+    finally:
+        evidence.sort(key=lambda e: ": NOT AS IT MUST BE" not in e.split("\n")[0])
+        print(json.dumps({"checks": f14.checks, "evidence": "\n".join(evidence)[:14000]}))

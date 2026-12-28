@@ -348,7 +348,7 @@ def t_delivery():
                 "Each of seven faults (a check off, both off or unset, another address, another key named, a key file in the "
                 "account) is put right by the sign-in's unit; a source the user disabled stays disabled; the script killed at "
                 "24 moments of its run leaves the source absent or checked, never unchecked; a .flatpakrepo with no key is "
-                "not added; the only key file in the account is Flathub's"),
+                "not added; the only key files in the account are Flathub's and FlatPort's"),
         "DL4": ("An app of ours that needs no folder does not get the person's, and reads the one file it is given",
                 "The image links an override of its own for the TEST app (os/files/flatpak/no-folders.list): from inside it, "
                 "~/user is not there and nothing can be written to it, and its seven folders in ~/apps/<id> (data, config, "

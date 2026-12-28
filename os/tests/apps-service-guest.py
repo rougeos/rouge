@@ -593,8 +593,8 @@ def run(user):
     note("a call starts it when it is not there", before == "inactive" and s.show("ActiveState") == "active" and first[1] is None and os.listdir(MACHINE) == ["overrides"],
          (before, first, os.listdir(MACHINE)))
     sources = {x["name"]: x for x in first[0].get("sources", [])}
-    note("List names the image's sources", sources.get("flathub", {}).get("state") == "on"
-         and sources["flathub"].get("catalogue_missing") == "never-fetched" and first[0].get("shared_disk") == 0, first)
+    note("List names the image's sources, FlatPort before Flathub", list(sources) == ["flatport", "flathub"]
+         and all(x.get("state") == "on" and x.get("catalogue_missing") == "never-fetched" for x in sources.values()) and first[0].get("shared_disk") == 0, first)
 
     # What it sees of the person's: Flatpak's folder, which it may write, and
     # the one that names the open apps.
@@ -639,7 +639,7 @@ def run(user):
     # Flatpak asks every source of the account for what an app needs, and in the
     # test's machine nothing answers for Flathub's name: each install would wait
     # four minutes. Until the checks that are about it, nobody is there at once.
-    fg.sh(f"touch /etc/hosts; cp -a /etc/hosts {WORK}/hosts; echo 127.0.0.1 dl.flathub.org >> /etc/hosts; sleep 3")
+    fg.sh(f"touch /etc/hosts; cp -a /etc/hosts {WORK}/hosts; echo 127.0.0.1 dl.flathub.org dl.flatport.org >> /etc/hosts; sleep 3")
     web = fg.sh(f"systemd-run --unit=as-web python3 -m http.server {PORT} --bind 127.0.0.1 -d {REPO}/repo && mount --bind {WORK}/remotes {REMOTES}")
     s.restart()
     added = fg.as_user(user, f"flatpak remote-add --user --gpg-import={REPO}/key.gpg {SOURCE} http://127.0.0.1:{PORT}/")

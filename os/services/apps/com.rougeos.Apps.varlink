@@ -181,7 +181,7 @@ type Source (
   # mark that your copy is of: that its source_mark was this one is not enough.
   mark: ?string,
   # not-known: it cannot be told, or the account does not have the source, or
-  # not yet with the image's keys: the sign-in puts that right
+  # not yet with the image's keys: signing in puts that right
   mark_missing: ?string
 )
 
