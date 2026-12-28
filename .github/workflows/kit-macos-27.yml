@@ -1,0 +1,102 @@
+# The framework's checks on macOS 27, after a run of main (T1034, T2365): the steps of the action
+# kit-mac-checks, with the native module and the check programs that run built. In a workflow of its
+# own, so that main's next run does not wait for them: they decide nothing. A red run here is a red
+# check of macOS 27; `kit/tests/tools/ci status main` names it. A branch gets them inside kit.yml.
+#
+# Only for main, and it must stay so. A workflow_run run has main's scope, whatever it checks out: a
+# branch's code run here could write main's Actions cache, although its token only reads. So only a
+# run of main of this repository, by push or by hand, is taken (the job `look` asks GitHub), never a
+# fork's or a pull request's, and no secret is used.
+#
+# To have the comparison again, within the three days the artifact is kept:
+#     gh workflow run kit-macos-27.yml -f run=ID        # ID: the kit run of main
+name: kit-macos-27
+
+# `ci status` finds the comparison of a kit run by these words.
+run-name: macOS 27 of kit run ${{ inputs.run || github.event.workflow_run.id }}
+
+on:
+  workflow_run:
+    workflows: [kit]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      run:
+        description: The id of a kit run of main whose module is judged
+        required: true
+
+permissions:
+  contents: read
+  # To read the kit run and take its artifact.
+  actions: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  KIT_CI_LOGS: ${{ github.workspace }}/build/ci-logs
+
+jobs:
+  # Is there something to judge? A run whose macOS build was red or never ended has no artifact, and
+  # then no macOS runner is taken.
+  look:
+    name: what the run built
+    if: github.repository == 'rougeos/rouge' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.look.outputs.sha }}
+    steps:
+    - id: look
+      env:
+        GH_TOKEN: ${{ github.token }}
+        RUN: ${{ inputs.run || github.event.workflow_run.id }}
+      run: |
+        [[ $RUN =~ ^[0-9]+$ ]] || { echo "not a run's id: $RUN"; exit 1; }
+        # One line when the run is one of main of this repository that may be run here, none otherwise.
+        sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" --jq 'select(.path == ".github/workflows/kit.yml"
+          and .head_repository.full_name == .repository.full_name and .head_branch == "main"
+          and (.event == "push" or .event == "workflow_dispatch")) | .head_sha')
+        if [ -z "$sha" ]; then echo "run $RUN is not a kit run of main of this repository: nothing is run" | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; fi
+        n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/artifacts?name=kit-mac-checks" --jq '[.artifacts[] | select(.expired | not)] | length')
+        if [ "$n" = 0 ]; then
+          echo "macOS 27: not checked. Run $RUN of ${sha:0:10} has no module to judge (its macOS build was red or did not end, or the artifact's three days are over)." | tee -a "$GITHUB_STEP_SUMMARY"
+        else
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"; echo "run $RUN of ${sha:0:10}: to be checked on macOS 27" | tee -a "$GITHUB_STEP_SUMMARY"
+        fi
+
+  # The label follows Xcode and not the system, so the action says what it ran on, and fails when that
+  # is not macOS 27.
+  macos-27:
+    name: macos-27 (arm64)
+    needs: look
+    if: needs.look.outputs.sha != ''
+    runs-on: xcode-27
+    timeout-minutes: 45
+    # One at a time, and never cancelled once it runs; at most one waits. On the job and not the
+    # workflow, so that a run with nothing to judge does not take the waiting place.
+    concurrency:
+      group: kit-macos-27
+      cancel-in-progress: false
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        ref: ${{ needs.look.outputs.sha }}
+        persist-credentials: false
+    - name: Node, the version we ship
+      run: kit/tests/ci/node-mac "$RUNNER_TEMP/node"
+    - name: The checks on macOS 27
+      uses: ./.github/actions/kit-mac-checks
+      with:
+        system: '27'
+        ready: ${{ job.status == 'success' }}
+        run: ${{ inputs.run || github.event.workflow_run.id }}
+    - name: Upload logs
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: kit-logs-macos-27-${{ runner.arch }}
+        path: build/ci-logs
+        retention-days: 14
