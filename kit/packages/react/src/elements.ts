@@ -501,6 +501,9 @@ export interface TListProps extends BaseProps {
   template: object;
   keyField?: string;
   countedField?: string;
+  /** The record fields by which rows are dragged into another order (TemplateList's `reorder`). */
+  reorder?: { readonly block: string; readonly group: string; readonly movable: string };
+  onReorder?: (key: string, before: string | null) => void;
   items: readonly unknown[];
   estimate: number;
   /** Where it shows from when it is built, before its first frame is drawn: its start, its end,
@@ -583,7 +586,8 @@ export interface Intrinsics {
   shell_surface: ShellSurfaceElementProps;
   window: WindowElementProps;
   image: ImageElementProps;
-  view: BaseProps;
+  /** `slot`: which part of its list a child of a <tlist> is (TemplateList's lift). */
+  view: BaseProps & { slot?: string };
   text: TextProps;
   input: InputProps;
   scroll: ScrollProps;

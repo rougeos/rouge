@@ -907,6 +907,7 @@ export function toWire(type: string, p: Props, share = false): Props {
     if (p.template) w.template = p.template;
     if (p.keyField) w.key = String(p.keyField);
     if (p.countedField) w.counted = String(p.countedField);
+    if (p.reorder) w.reorder = p.reorder;
   }
   if (p.layout) w.layout = true;
   if (p.horizontal) w.horizontal = true;
@@ -1210,7 +1211,7 @@ function dispatch(json: string) {
   const m = JSON.parse(json);
   // When a drag's input reached this thread, for the drags' delay (docs/protocol.md, "Drag
   // delay").
-  if (m.t === "track" || m.t === "drag") m.received = clock();
+  if (m.t === "track" || m.t === "drag" || m.t === "reorder") m.received = clock();
   const k = mergeKey(m);
   if (k) {
     if (tracing) log(JSON.stringify({ event: "trace-in", t: m.t, id: m.id, at: wall() }));
@@ -1441,6 +1442,10 @@ function handle(m: any, traced = false) {
         break;
       case "drag":
         p.onDrag?.({ phase: m.phase, placed: m.placed, room: m.room, isCanceled: !!m.canceled });
+        answerInput(m);
+        break;
+      case "reorder":
+        p.onReorder?.(m.key, m.before ?? null);
         answerInput(m);
         break;
       case "row": p.onRowAction?.(m.key, m.action, { shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, count: m.count ?? 1, isActivating: !!m.activating }, m.at && { x: m.at[0], y: m.at[1] }); break;

@@ -437,7 +437,7 @@ impl Tree {
                     raw.remove("tw");
                 }
                 let classes = classes.unwrap_or(was_classes);
-                let template_changed = ["template", "key", "counted"].iter().any(|k| changes.contains_key(*k));
+                let template_changed = ["template", "key", "counted", "reorder"].iter().any(|k| changes.contains_key(*k));
                 for (k, v) in changes {
                     if v.is_null() {
                         raw.remove(&k);
@@ -661,6 +661,7 @@ impl Tree {
         l.template = template;
         l.key_field = raw.get("key").and_then(Value::as_str).map(str::to_string);
         l.counted_field = raw.get("counted").and_then(Value::as_str).map(str::to_string);
+        l.reorder_fields = raw.get("reorder").and_then(|v| serde::Deserialize::deserialize(v).ok());
         l.version += 1;
         let v = l.version;
         l.changed.iter_mut().for_each(|c| *c = v);

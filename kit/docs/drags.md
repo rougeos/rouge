@@ -209,6 +209,25 @@ With the translucent window, the rest is the frame's own cost: about 42 ms to en
   `table.resize.at-the-pointer-with-a-late-app` (header and rows together, no frame behind or going
   back) and `table.resize.escape-restores`.
 
+## Rows in another order
+
+A template list's rows are dragged into another order (`TemplateList`'s `reorder`; `Sidebar`'s
+`onReorder` and `isMovable`; T2060). It is not a `draggable`: rows are recycled while the list
+scrolls, so the gesture is on what holds the rows and takes the press from a row once it has
+travelled 4 pt in any direction (two boxes, one for each axis the renderer claims by), after which the row is not pressed and the selection stays.
+
+All that is seen is drawn on the interface thread: the row's copy raised under the pointer, following
+up and down only; the rows under it closed; and the other rows moved aside, so that the room is where
+it would go (the spring of a place that changes in a layout, at once with Reduce Motion). The list scrolls while the row is held near its top or bottom, with the renderer's own edge
+scrolling. The app hears once, at the release (`onReorder(key, before)`), and gives its items in the
+new order; the room and the copy stay until that batch. Nothing is asked on Escape, on a release more
+than 40 pt beside the list, or on the row's own place.
+
+A row moves with the rows under it (a sidebar row's children) and only among the movable rows of its
+group (a sidebar's section). Where it would go is `kit_core::reorder`, which knows nothing of a
+sidebar. The rows are of one height. A keyboard and a screen reader have what the app puts in the
+row's menu (Move Up, Move Down).
+
 ## What it does not cover
 
 - **Neighbors making room** (reordering a list, a tab strip, the dock): they move when the app

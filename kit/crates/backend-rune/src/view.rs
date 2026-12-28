@@ -128,6 +128,8 @@ pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Optio
         ver = mix(ver, crate::scene::revision());
         // A picture settled or was asked for again (image.rs).
         ver = mix(ver, crate::image::revision());
+        // A list's rows are being dragged (reorder.rs).
+        ver = mix(ver, crate::reorder::revision());
         // What was drawn unseen under Reduce Motion has been let in (motion_reduced.rs).
         ver = mix(ver, crate::motion_reduced::revision(h));
         ver = mix(ver, row_root as u64);
@@ -922,6 +924,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             crate::scroll_bar::attach(e, &n.key, dark, n.kind == Kind::Scroll && p.horizontal, &st)
         };
         e = motion::presence_timing(e, &plan)
+    }
+    if n.kind == Kind::TList {
+        e = crate::template::draggable_rows(h, e, crate::scroll_bar::wraps(n), id, &inh2, env);
     }
     if let Some((outer, _)) = boxed {
         e = reports_scroll(multiline_box(e, &n.key, &outer, forced_ring, &plan, p.matched.is_some(), dark), id, p)

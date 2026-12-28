@@ -153,10 +153,18 @@
       "state": "draft",
       "translation": "{$detail}, {$value}"
     },
+    "q4VEJjOs": {
+      "source": "{$name}, {$at} of {$of}",
+      "where": [
+        "src/sidebar.tsx:575"
+      ],
+      "state": "draft",
+      "translation": "{$name}, {$at} sur {$of}"
+    },
     "9KhsGCcg": {
       "source": "Collapse {$name}",
       "where": [
-        "src/sidebar.tsx:574",
+        "src/sidebar.tsx:625",
         "src/table.tsx:1177"
       ],
       "state": "draft",
@@ -165,7 +173,7 @@
     "D8kJDDim": {
       "source": "Expand {$name}",
       "where": [
-        "src/sidebar.tsx:574",
+        "src/sidebar.tsx:625",
         "src/table.tsx:1177"
       ],
       "state": "draft",
