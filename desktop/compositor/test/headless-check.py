@@ -31120,9 +31120,9 @@ def material_move(renderer, target, work):
             gone(pr)
             # Locked before the wide picture goes: no material is drawn under
             # the cover, and nothing asks for a frame. A lock takes longer to
-            # close than the picture stays, but for one that was just opening,
-            # which is whole at once (lock.rs, `after`): so the window is
-            # dragged while the lock opens.
+            # close than the picture stays, but for one that is whole at once,
+            # as where our session comes to the front (lock.rs, `after`). The
+            # window is dragged while the lock opens: as it closes nobody can.
             pr, wid = window(LARGE, (40, 40))
             stage = lambda cmd: ask(ctl, {"cmd": cmd})["lock"]["stage"]
             stage("lock")
@@ -31131,13 +31131,14 @@ def material_move(renderer, target, work):
             hand = Held(wid, step, wait=0)
             there = hand.to((100, 80))
             hand.release()
-            wide, locked = stats()["wide"], stage("lock")
+            wide, closes = stats()["wide"], stage("lock")
+            locked = ask(ctl, {"cmd": "test_lock", "event": "front"})["lock"]["stage"]
             time.sleep(4 * REST)
             f0 = passes()
             time.sleep(2 * REST)
             f1, still = passes(), stats()["wide"]
-            check((opens, there, wide, locked, still) == ("opening", True, 1, "locked", 1) and f1 == f0,
-                  f"{name}: the lock {opens}, a window dragged {there}, {wide} wide picture, then the lock at once {locked}: two seconds after, {f1 - f0} passes "
+            check((opens, there, wide, closes, locked, still) == ("opening", True, 1, "locking", "locked", 1) and f1 == f0,
+                  f"{name}: the lock {opens}, a window dragged {there}, {wide} wide picture, then the lock {closes} and at once {locked}: two seconds after, {f1 - f0} passes "
                   f"in a second (want none), {still} wide picture kept (locked)")
         finally:
             for pr in probes:
