@@ -395,30 +395,47 @@ nohup python3 -c 'import os, sys; os.setsid(); os.closerange(3, 256); os.execv(s
   "$electron_bin" "${electron_args[@]}" > "$log_file" 2>&1 < /dev/null &
 electron_pid=$!
 
-# Wait for Electron + Vite to reach `open` (or fail / exit early).
-opened=false
-for _ in $(seq 450); do
-  cur_state=$(field "$status" state)
-  cur_pid=$(field "$status" pid)
-  if [[ $cur_state == open && $cur_pid == "$electron_pid" ]]; then
-    opened=true
-    break
-  fi
-  if [[ $cur_state == failed ]]; then
+# Leave 60 seconds beyond Electron's two-minute Vite budget for the window.
+# Read each status once in a single process, even during a long cold start.
+startup=$(python3 - "$status" "$electron_pid" <<'PYTHON'
+import json, os, sys, time
+path, pid = sys.argv[1], int(sys.argv[2])
+deadline = time.monotonic() + 180
+while True:
+    try:
+        with open(path) as f:
+            record = json.load(f)
+    except (OSError, ValueError):
+        record = {}
+    state = record.get("state")
+    if state == "failed" or (state == "open" and record.get("pid") == pid):
+        print(state)
+        break
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        print("exited")
+        break
+    if time.monotonic() >= deadline:
+        print("timeout")
+        break
+    time.sleep(0.1)
+PYTHON
+)
+
+case $startup in
+  open) ;;
+  failed)
     trap - ERR
     reason=$(field "$status" reason)
     die "${reason:-web preview failed to start}"
-  fi
-  if ! alive "$electron_pid"; then
-    put_failed "preview window exited at start (build/preview/$tid/preview.log)"
-  fi
-  sleep 0.1
-done
-
-if ! $opened; then
-  stop_pid "$electron_pid"
-  put_failed "timed out waiting for web preview to open (build/preview/$tid/preview.log)"
-fi
+    ;;
+  exited) put_failed "preview window exited at start (build/preview/$tid/preview.log)" ;;
+  *)
+    stop_pid "$electron_pid"
+    put_failed "timed out waiting for web preview to open (build/preview/$tid/preview.log)"
+    ;;
+esac
 
 trap - ERR
 

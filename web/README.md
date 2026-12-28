@@ -37,6 +37,13 @@ Keep the directory and URL out of the task. Setting a new address with
 `tools/task preview --page` replaces the private entry, including any `devServer`.
 Run `node web/dev/test-page-preview.mjs` from the repository root for the
 off-screen lifecycle check with a temporary board and an offline HTTPS fixture.
+Add `--slow-start` to exercise a 44-second startup followed by a 3-second render.
+
+Local previews give Vite two minutes for the first page response. The launcher
+allows three minutes in total after starting Electron. If opening a page takes a
+long time, check `build/preview/<task>/preview.log` for the time to connect to
+Vite and the time to receive its first response. Both are measured from the
+start of the readiness check.
 
 ## Architecture & Conventions
 
