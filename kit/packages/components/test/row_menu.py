@@ -24,7 +24,7 @@ Linux, in the shard's session:
 
     python3 packages/components/test/row_menu.py
 """
-import os, sys, tempfile, time
+import os, re, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -347,6 +347,25 @@ def plain(a):
     dismiss(a)
 
 
+def offered(c, one):
+    """The names of the actions an assistive client is offered on an object."""
+    return re.findall(r"\('([^']*)', '[^']*', '[^']*'\)", c.call(one["path"], "org.a11y.atspi.Action.GetActions"))
+
+
+def menu_by_client(a, c, one, element):
+    """A screen reader's own command for a menu, on the row it is on: what was offered, the rows the
+    menu is about, and whether it opened under that row. The menu is dismissed."""
+    names = offered(c, one) if one else []
+    if "show menu" not in names:
+        return {"offered": names}
+    row = bounds(a, element)
+    c.call(one["path"], "org.a11y.atspi.Action.DoAction", str(names.index("show menu")))
+    seen, menu = opened(a), bounds(a, MENU)
+    if seen:
+        dismiss(a)
+    return {"offered": names, "about": seen, "under": is_under(menu, row), "menu": menu, "row": row}
+
+
 def client(a):
     c = Client(a.p.pid)
     time.sleep(1.0)
@@ -368,6 +387,15 @@ def client(a):
 
     files, others = first_row("Files"), first_row("Others")
     check("row-menu.client.the-same-rows", files is not None and files == others, {"with the menu": files, "without": others})
+
+    row = lambda name: next((n for n in objects if n["name"] == name and n["role"] == "90"), None)
+    held = out(a, "selected")
+    got = menu_by_client(a, c, row("File 5"), "t-r5")
+    check("row-menu.client.show-menu.about-that-row", got.get("about") == "r5" and out(a, "selected") == held, got)
+    check("row-menu.client.show-menu.under-that-row", got.get("under") is True, got)
+    disabled = row("File 2")
+    names = offered(c, disabled) if disabled else None
+    check("row-menu.client.show-menu.not-on-a-disabled-row", names is not None and "show menu" not in names, names)
 
 
 def main():
