@@ -1902,7 +1902,7 @@ impl Comp {
                 dropped = Some(sym == keysyms::KEY_Escape);
                 KeyFate::Dropped
             } else if modifier == Some(false) && field.is_some() && !(held.ctrl || held.alt || held.logo) {
-                asked = Some(crate::typing::Key { code, sym: keysym.modified_sym(), time });
+                asked = Some(crate::typing::Key { code, sym: keysym.modified_sym(), time, is_shifted: held.shift, is_caps: held.caps_lock });
                 KeyFate::Typed
             } else {
                 if modifier == Some(false) {

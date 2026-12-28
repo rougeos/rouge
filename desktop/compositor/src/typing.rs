@@ -62,6 +62,9 @@ pub struct Key {
     pub code: Keycode,
     pub sym: Keysym,
     pub time: InputTime,
+    /// What was held, or on, with it.
+    pub is_shifted: bool,
+    pub is_caps: bool,
 }
 
 impl Key {
