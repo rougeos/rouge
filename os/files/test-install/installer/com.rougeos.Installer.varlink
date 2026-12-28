@@ -47,6 +47,11 @@ type Note (code: string, names: [string]string, sentence: string)
 #     recovery key: if Windows asks for one, nobody can open the drive.
 #   windows_unknown (disk, model, serial, size_bytes): whether there is such a
 #     drive on it, or whether its protection is on, cannot be read.
+# What to show before the last question (InstallPlan.warnings); it stops nothing:
+#   little_room (size_bytes, left_bytes, suggested_bytes): the disk is smaller
+#     than suggested (100 GB: 100000000000). left_bytes is about what is left for
+#     the person's own files once the system, its next version and the core apps
+#     are there.
 # Why a call failed:
 #   cannot_check (): the computer or the disk could not be checked.
 #   source (): the system on the stick cannot be read (Plan; and Watch, where
@@ -123,7 +128,10 @@ type InstallPlan (
   # names the disk; without it Start is refused.
   windows: []Note,
   # Whether a paused drive is on a disk that stays.
-  start_windows: bool
+  start_windows: bool,
+  # In the order to show them; a code that a screen does not know is shown by its
+  # sentence.
+  warnings: []Note
 )
 
 # What the person told the stick, for the installed computer's setup to start

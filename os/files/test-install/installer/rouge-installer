@@ -493,7 +493,8 @@ class Service:
             sent = {"plan": secrets.token_hex(16), "disk": d, "swap_bytes": ri.swap_for(machine["memory_bytes"], t["size"]),
                     "system_version": system_version(),
                     "follows": follows, "note": d["note"], "windows": windows_locks(everything, windows, disk),
-                    "start_windows": paused(windows, disk)}
+                    "start_windows": paused(windows, disk),
+                    "warnings": [note(why.code, str(why), **why.names) for why in [ri.little_room(t["size"])] if why]}
             self.plan = (sent, t, image, machine["start_windows"], ri.windows_asked(windows, disk))
             return {"plan": sent}
 

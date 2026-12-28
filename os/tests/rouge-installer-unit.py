@@ -403,6 +403,14 @@ with open(tmp + "/job") as f:
     check("the child gets the answers that are known", json.load(f)["answers"] == {"timeZone": "Europe/Berlin"})
 check("a second Start once it ended: UnknownPlan", error(call(address, "Start", with_answers)) == "UnknownPlan")
 
+# Little room (D463): told under 100 GB, as disks are sold, and stops nothing.
+for size, want in ((64 * 10 ** 9, 43 * 10 ** 9), (100 * 10 ** 9 - 512, 79 * 10 ** 9 - 512), (100 * 10 ** 9, None)):
+    kept_size, disks["sdb"]["size"] = disks["sdb"]["size"], size
+    got = call(address, "Plan", {"disk": 7})["parameters"]["plan"]["warnings"]
+    check(f"little room on {size} bytes: {want}", [(n["code"], n["names"]) for n in got] == ([] if want is None else [
+        ("little_room", {"size_bytes": str(size), "left_bytes": str(want), "suggested_bytes": "100000000000"})]), got)
+    disks["sdb"]["size"] = kept_size
+
 # The plan's swap: from the computer's memory and the disk's size, and the run
 # is told the same.
 kept_size, disks["sdb"]["size"] = disks["sdb"]["size"], 512 * 10 ** 9
@@ -1286,6 +1294,18 @@ for which, want in (("both", ["15", "16"]), ("second", ["16"])):
     finally:
         standin.kill()
         standin.wait()
+
+# A disk of 64 GB, and one that is large enough.
+at = os.path.join(tmp, "standin-small")
+standin = subprocess.Popen([sys.executable, STANDIN, at, "--small-disk", "--seconds", "0.5"], stderr=subprocess.DEVNULL)
+try:
+    there = eventually(lambda: answers(at)) and call(at, "Probe")
+    plans = [call(at, "Plan", {"disk": n})["parameters"] for n in (17, 11)] if there else []
+    check("stand-in, a small disk: its plan warns, another's does not", there and all(fits(p, replies["Plan"]) for p in plans)
+          and [[n["code"] for n in p["plan"]["warnings"]] for p in plans] == [["little_room"], []], plans)
+finally:
+    standin.kill()
+    standin.wait()
 
 # Nothing on the stick puts a computer to sleep: logind's targets need these
 # services, which the mask leaves off while they are not listed.

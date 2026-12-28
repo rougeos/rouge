@@ -119,7 +119,12 @@ import uuid
 # reserve 23/8 GiB, about 2.87 GiB. Until T262 gives the reserve a floor that
 # follows the image, a smaller disk cannot update.
 MIN_BYTES = 24 << 30
-
+# Under this a person is told how little is left for their own files (D463).
+ROOMY_BYTES = 100 * 10 ** 9
+# What is not left for them: the start-up partition, the file system's own and
+# the room that updates keep free (9.8 GB), and two versions of the system with
+# the core apps of each at their worst (11.3 GB, task T1759).
+SYSTEM_TAKES = 21 * 10 ** 9
 # The least memory, as MemTotal, to install with: a computer of 1 GiB
 # installed (in the stick's mode, its temporary files on the target disk;
 # measured 2026-12-25, without the installer's screens, which are not built).
@@ -1066,6 +1071,17 @@ def swap_for(memory, disk):
     low, high = SWAP_AUTO_GIB
     size = min(max(-(-memory // (1 << 30)), low), high) << 30
     return size if MIN_BYTES + size <= disk else 0
+
+
+def little_room(size):
+    """What a person is told before the last question where our system gets
+    less than 100 GB, a whole disk or a part of one; it stops nothing (D463)."""
+    if size >= ROOMY_BYTES:
+        return None
+    left = max(0, size - SYSTEM_TAKES)
+    return Why("little_room", f"This is less than {ROOMY_BYTES // 10 ** 9} GB: about {left // 10 ** 9} GB are left for your own files "
+                              "once the system, its next version and its apps are there. It works, and fills up sooner.",
+               size_bytes=size, left_bytes=left, suggested_bytes=ROOMY_BYTES)
 
 
 def plan_table(arch, swap=0, root_name=UNFINISHED):
@@ -2052,6 +2068,9 @@ def show(t, image, follow, keys, swap=0):
     print(f"  the installed machine follows: {follow}")
     if keys:
         print(f"  SSH public keys for its root and dev: {len(keys)}")
+    little = little_room(given["root"]["size"] + ESP_BYTES if given else t["size"])
+    if little:
+        print(f"  NOTE:     {little}")
     print()
 
 

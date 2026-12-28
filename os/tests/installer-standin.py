@@ -25,6 +25,8 @@ until it is confirmed) or paused ("start Windows once" at the end).
 With --unnamed both|second there are two more disks (15 and 16), of one size and
 without a model or a serial. Of both, or of the second alone, it cannot be read
 whether Windows encrypted a drive there: only Disk.id tells which.
+With --small-disk there is one more disk (17), of 64 GB: its plan warns that
+little room is left (little_room).
 With --slow-stick the others wait for the stick too: the reading stops at 40
 percent and goes on after Start.
 
@@ -171,6 +173,7 @@ def main():
     p.add_argument("--slow-stick", action="store_true")
     p.add_argument("--windows", choices=ri.WINDOWS_STATES)
     p.add_argument("--unnamed", choices=("both", "second"))
+    p.add_argument("--small-disk", action="store_true")
     p.add_argument("--run", action="store_true", help=argparse.SUPPRESS)
     p.add_argument("--check", action="store_true", help=argparse.SUPPRESS)
     a = p.parse_args()
@@ -183,6 +186,8 @@ def main():
     if a.unnamed:
         DISKS["sdd"], DISKS["sde"] = (disk(name, seq, 256, "", "erase_named", ("unknown",), serial="", windows=states) for name, seq, states
                                       in (("sdd", 15, ["unknown"] if a.unnamed == "both" else []), ("sde", 16, ["unknown"])))
+    if a.small_disk:
+        DISKS["sdf"] = disk("sdf", 17, 60, "Small disk")
     try:
         serve(a.socket, a.ending, a.seconds, slow)
     except KeyboardInterrupt:
