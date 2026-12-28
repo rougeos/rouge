@@ -1,11 +1,11 @@
 ---
 id: T492
 title: Who cancelled every branch run at 13:25 UTC?
-status: in-progress
+status: done
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T03:46Z
+updated: 2026-12-28T01:37Z
 ---
 
 ## Goal
@@ -41,8 +41,8 @@ Could you look at the enterprise's settings for Actions (the budget, and the hos
 ## Done when
 
 - [x] Known who or what cancelled the runs, or the owner has said to carry on.
-- [ ] If an agent or a tool did it: what, and the change that stops it happening again.
-- [ ] The cancelled jobs run again (only those: a run's finished jobs are kept) and each branch is read and landed on its own result.
+- [x] If an agent or a tool did it: what, and the change that stops it happening again.
+- [x] The cancelled jobs run again (only those: a run's finished jobs are kept) and each branch is read and landed on its own result.
 
 ## Log
 
@@ -99,3 +99,11 @@ Could you look at the enterprise's settings for Actions (the budget, and the hos
   - Measured at 03:46Z on 2026-12-23, from GitHub's own times for each job (created to started) on the four kit and compositor runs of the last hour: 65 jobs, the median wait 4 to 5 s, the longest 7 s, none over a minute.
   - At that moment four runs were going at once (three of the base system's, one of kit's).
   - So no job waited for a runner in that hour. The landing discipline of this task still holds the load down (a branch's run, then landings without a run of their own), so this says the queue is fine at today's load, not what the account's limit now is.
+- 2026-12-28T01:37Z checked: If an agent or a tool did it: what, and the change that stops it happening again.
+- 2026-12-28T01:37Z checked: The cancelled jobs run again (only those: a run's finished jobs are kept) and each branch is read and landed on its own result.
+- 2026-12-28T01:37Z done
+
+## Result
+
+Nobody cancelled the runs by hand: they ended in the minute in which the repository was moved.
+They were started again, and every branch of that day has since been read and landed on a run of its own.

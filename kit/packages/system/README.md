@@ -725,10 +725,33 @@ A result says first whether the service may have acted:
 - **The limits are the method's own** (`timeoutMs`, `maxBytes`): 10 s for one answer, 30 s of silence
   between two when followed, 1 MiB an answer.
 
-`appsService` is the apps service, for every app that asks it: it reads (`list`, `look`, `access`,
+`appsService` is the apps service, for every app that asks it: it reads (`list`, `look`, `access`, `about`,
 `refresh`), changes apps by jobs (`install`, `update`, `updateAll`, `remove`, `cancel`, `watch`) and has the
 switch for updates (`setUpdates`). `appsServiceError` turns a result's `error` into one of its own names. A field that the service could
 not give is a `Given`: its value, or the reason there is none.
+
+**The first permission question for an installed app.** `appsService.access` gives three independent readings.
+
+- `access` is the permission report for the installed build. Keep it when the first start is unknown.
+- `isFirstStart` says whether the first permission question is still pending for this installation.
+  Reinstalling can make this true again even if the person kept their data. A start at sign-in can
+  skip questions, and an image that never asks always gives false.
+- `asks` lists the permission names declared for that question, in order. An empty list means none.
+  An older service can leave either new reading unknown.
+
+Show a pending question only for a known true `isFirstStart` and a known, nonempty `asks`. While
+the reading is pending or unknown, keep earlier answers out of the switches. When `watch` prompts a new `list`
+and the installation changes, discard outstanding reads and read again, even for the same build.
+The installation in `list` identifies a branch. The first start applies to the whole app folder.
+
+**Who an installed app is from.** Ask `appsService.about` with `{ id }`. When `name` has a value,
+keep its `text` and `from` together. Only `from: "source"` identifies a name from the signed
+catalogue. An app can give itself any name. The source's own title is in `title`.
+
+- `maker` is `ours`, `confirmed` or `not_confirmed`. An unfamiliar value counts as `not_confirmed`.
+  A confirmed maker may have a `publisher`, the website or account that the source checked.
+- Reading the local catalogue can take 20 seconds. The call allows 25 seconds. Cancel it with
+  `signal` when leaving the page.
 
 **Changing an app is a job** (the service's page is [os/docs/apps-service.md](../../../os/docs/apps-service.md)).
 

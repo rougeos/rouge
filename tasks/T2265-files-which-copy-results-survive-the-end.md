@@ -5,7 +5,7 @@ status: done
 owner: apps-files-closing
 area: apps
 created: 2026-12-28
-updated: 2026-12-28T01:18Z
+updated: 2026-12-28T01:20Z
 parent: T856
 ---
 
@@ -36,6 +36,7 @@ Use a private fixture with disposable data. Keep immediate shutdown distinct fro
 - 2026-12-28T01:18Z Reviewed the closing handler, transaction boundary, zero busy timeout and saved results from all 20 fresh opens. The two revisions use the same Kit. The longer lock waits used an explicit test setting.
   - A separate coordinator replay deferred for memory pressure. The installed check still needs a real session exit and inspection after login.
 - 2026-12-28T01:18Z done
+- 2026-12-28T01:20Z Memory pressure returned to normal. The independent coordinator replay also found zero restarted transfers across 20 fresh opens. The candidate saved the result on Finish and reopened uncertain after external shutdown during the wait.
 
 ## Result
 

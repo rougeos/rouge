@@ -22,7 +22,8 @@ const USAGE: &str = "usage: rouge-accounts COMMAND [ARGS]
                                key (always made; the homed variant only with --recovery-key)
   signin USER                  open the folder; password from $PASSWORD
   signout USER                 end the user's programs and close the folder
-  signout-all                  sign every signed-in user out (the service's stop)
+  signout-all [stop]           sign every signed-in user out; `stop` (the unit's stop):
+                               the service opens nothing more until it ends
   passwd USER                  change password from $PASSWORD to $NEWPASSWORD (the homed
                                variant also needs the recovery key in $RECOVERYKEY)
   repair USER                  an account in NeedsRepair: new password from $NEWPASSWORD,
@@ -56,7 +57,8 @@ fn build(args: &[String]) -> Result<Value, String> {
     let pw = || env("PASSWORD").ok_or("PASSWORD is not set".to_string());
     let newpw = || env("NEWPASSWORD").ok_or("NEWPASSWORD is not set".to_string());
     Ok(match cmd {
-        "list" | "reconcile" | "ping" | "signout-all" | "space" | "computer-state" => json!({"op": cmd}),
+        "list" | "reconcile" | "ping" | "space" | "computer-state" => json!({"op": cmd}),
+        "signout-all" => json!({"op": cmd, "stop": args.get(1).is_some_and(|a| a == "stop")}),
         "status" | "signout" | "wipe" => json!({"op": cmd, "user": user()?}),
         "room" => {
             let b = args.get(1).ok_or_else(|| format!("room: BYTES missing\n\n{USAGE}"))?;
