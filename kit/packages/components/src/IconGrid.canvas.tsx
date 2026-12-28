@@ -4,12 +4,14 @@ import { useCallback, useMemo, useState, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { decodedImage, type DecodedImage } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { appWindow, file, fileImage, fileMusic, fileSpreadsheet, fileText, folder, type Icon as IconData } from "@rouge-kit/icons";
+import { appWindow, file, fileImage, fileMusic, fileSpreadsheet, fileText, folder, folderLock, folderOpen, searchX, type Icon as IconData } from "@rouge-kit/icons";
 import { Column } from "./column.tsx";
 import { IconGrid, type IconGridSize } from "./iconGrid.tsx";
 import { Preview, type ForcedState } from "./preview.tsx";
 import { Row } from "./row.tsx";
 import { SegmentedControl } from "./segmentedControl.tsx";
+import { Button } from "./button.tsx";
+import { EmptyState } from "./emptyState.tsx";
 
 //
 // Types.
@@ -147,6 +149,18 @@ const Pane = tiwi(Column)`
   overflow-hidden
 `;
 
+const EmptyBox = tiwi(Column)`
+  w-[344px]
+  h-[260px]
+  border-hairline
+  border-line-1
+  bg-surface-1
+`;
+
+const Empties = tiwi(Row)`
+  gap-4
+`;
+
 //
 // Component.
 //
@@ -273,3 +287,26 @@ export const Widths = entry("Icon grid: widths and long names", () => (
     ))}
   </Cases>
 ), { group: "Components/Icon Grid", size: "content" });
+
+// The three cases of a folder (T2440): empty, a search with no matches, one that could not be read.
+export const GridEmpty = entry("Icon grid: empty, no matches, failed", () => (
+  <Empties>
+    <EmptyBox>
+      <IconGrid label="Receipts" items={[] as FileItem[]} itemKey={f => f.id} title={f => f.name} icon={f => f.icon} emptyContent={<EmptyState title="This Folder Is Empty" icon={folderOpen} />} />
+    </EmptyBox>
+    <EmptyBox>
+      <IconGrid label="Results" items={[] as FileItem[]} itemKey={f => f.id} title={f => f.name} icon={f => f.icon} emptyContent={
+        <EmptyState title="No Matching Items" icon={searchX}>
+          <Button onPress={() => {}}>Clear Search</Button>
+        </EmptyState>
+      } />
+    </EmptyBox>
+    <EmptyBox>
+      <IconGrid label="Documents" items={[] as FileItem[]} itemKey={f => f.id} title={f => f.name} icon={f => f.icon} emptyContent={
+        <EmptyState title="Can’t Open This Folder" description="You don’t have permission to open this folder." icon={folderLock}>
+          <Button variant="primary" onPress={() => {}}>Try Again</Button>
+        </EmptyState>
+      } />
+    </EmptyBox>
+  </Empties>
+), { group: "Components/Icon Grid", size: [1112, 308], padding: 24 });
