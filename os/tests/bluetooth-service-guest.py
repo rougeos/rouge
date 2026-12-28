@@ -8,7 +8,8 @@ as root after btvirt:
 
 The computer is the first virtual controller, the device to pair with the
 second, over Low Energy, with a bluetoothctl of the test's as its agent. The
-last line printed by `run` is {"BS1": {check: bool}, ...}."""
+last line printed by `run` is {"BS1": {check: bool}, ...}, for BS1, BS3, BS4 and BS7
+to BS12."""
 import importlib.util
 import json
 import os
