@@ -221,45 +221,30 @@ fn said(input: &ZwpTextInputV3) -> MutexGuard<'_, Said> {
 impl Comp {
     /// Whether the app with the keyboard is asked for its field, from now on.
     pub fn text_ask(&mut self, asks: bool) {
-        self.text.asks = asks;
-        self.text_follow();
+        if asks != self.text.asks {
+            self.text.asks = asks;
+            self.text_moves();
+        }
     }
 
-    /// The keyboard came to a surface (`focus_changed`), maybe to the one it had just left: the app
-    /// was told both, and is told both here.
-    pub fn text_came(&mut self) {
-        self.text_left();
-        self.text_follow();
-    }
-
-    /// The app that is asked is the one with the keyboard. Also at the end of each turn of the loop:
-    /// the library says when the keyboard comes to a surface, and not when it only goes.
-    pub fn text_follow(&mut self) {
-        if !self.text.asks && self.text.on.is_none() {
-            return;
+    /// The keyboard has come to a surface or gone from all (`focus_changed`). It may have come to the
+    /// one it had just left: that app was told both, and is told both here.
+    pub fn text_moves(&mut self) {
+        if let Some((surface, client)) = self.text.on.take() {
+            for input in self.text.of(&client) {
+                said(input).begins(false);
+                // (One that is gone can't be named.)
+                if surface.is_alive() {
+                    input.leave(&surface);
+                }
+            }
         }
         let focus = self.seat.text_input().focus().filter(|_| self.text.asks);
-        let on = focus.and_then(|s| s.client().map(|c| (s, c.id())));
-        if on == self.text.on {
-            return;
-        }
-        self.text_left();
-        if let Some((surface, client)) = &on {
+        self.text.on = focus.and_then(|s| s.client().map(|c| (s, c.id())));
+        if let Some((surface, client)) = &self.text.on {
             for input in self.text.of(client) {
                 said(input).begins(true);
                 input.enter(surface);
-            }
-        }
-        self.text.on = on;
-    }
-
-    fn text_left(&mut self) {
-        let Some((surface, client)) = self.text.on.take() else { return };
-        for input in self.text.of(&client) {
-            said(input).begins(false);
-            // (One that is gone can't be named.)
-            if surface.is_alive() {
-                input.leave(&surface);
             }
         }
     }
@@ -268,7 +253,7 @@ impl Comp {
     /// None too when the app has two: nobody guesses between them.
     fn text_in_use(&self) -> Option<(&WlSurface, &ZwpTextInputV3, u32, Kept)> {
         let (surface, client) = self.text.on.as_ref()?;
-        // (The keyboard may have gone in this very turn.)
+        // (The library tells of the keyboard's going to nobody only through `keyboard_to_nobody`.)
         if self.seat.text_input().focus().as_ref() != Some(surface) {
             return None;
         }
