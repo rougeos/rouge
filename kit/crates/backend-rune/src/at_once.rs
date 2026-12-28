@@ -2,8 +2,11 @@
 //!
 //! A change lands at once or moves by the batch it came in (`Batch::animate`, `Op::Animate`), and two
 //! batches can reach one frame. The renderer has one word for a whole frame, and a batch that asks for
-//! motion gives it (`Tx::animated`). So in such a frame each element that a change is to land on is told
-//! so itself, with what is in it, and one inside it that moves is told that.
+//! motion gives it (`Tx::animated`). So in such a frame an element that a change is to land on is told so
+//! itself. That holds for what is in it too, but for one that moves, which is told that.
+//!
+//! What was told is built again by the next view. So only those are told that differ from what they are
+//! in: of a table whose rows all land, its rows, and not each cell.
 //!
 //! In a frame where nothing asks for motion the renderer lands everything, and nothing is told here.
 
@@ -17,11 +20,14 @@ use rune::{Anim, El, Transition};
 
 use crate::host::Host;
 
-/// What the view that runs now is told, of the elements it draws. Empty in most.
+/// Of the elements that the view draws which runs now. Empty in most.
 #[derive(Default)]
 pub(crate) struct State {
+    /// How each changed.
     changes: RefCell<HashMap<NodeId, Change>>,
-    /// Those elements, and what they are in: built again by the next view, which tells them nothing.
+    /// Those that are told.
+    told: RefCell<HashSet<NodeId>>,
+    /// They, and what they are in: built again by the next view, which tells them nothing.
     path: RefCell<HashSet<NodeId>>,
     is_mixed: Cell<bool>,
 }
@@ -34,16 +40,34 @@ pub(crate) fn before_view(h: &Host, is_moving: bool) {
         return;
     }
     h.at_once.is_mixed.set(is_mixed);
-    let changes = if is_mixed { told(&h.tree(), &changes) } else { HashMap::new() };
-    *h.at_once.path.borrow_mut() = path(&h.tree(), changes.keys());
+    let changes = if is_mixed { changes } else { HashMap::new() };
+    let told = told(&h.tree(), &changes);
+    *h.at_once.path.borrow_mut() = path(&h.tree(), &told);
+    *h.at_once.told.borrow_mut() = told;
     *h.at_once.changes.borrow_mut() = changes;
 }
 
-/// Of the changes of a frame, those an element is told of: what lands, and what moves inside that.
-fn told(tree: &Tree, changes: &HashMap<NodeId, Change>) -> HashMap<NodeId, Change> {
-    let is_in_one = |id: NodeId| above(tree, id).skip(1).any(|id| changes.get(&id).is_some_and(|c| c.lands));
-    let is_told = |id: NodeId, c: &Change| c.lands || c.comes_at_once || c.loses_at_once || (c.moves && is_in_one(id));
-    changes.iter().filter(|(id, c)| is_told(**id, c)).map(|(id, c)| (*id, *c)).collect()
+/// Of what changed in a frame, the elements that are told: where what lands begins, and what moves inside
+/// that.
+fn told(tree: &Tree, changes: &HashMap<NodeId, Change>) -> HashSet<NodeId> {
+    let is_told = |id: NodeId, c: &Change| c.loses_at_once || ((c.lands || c.moves) && is_in_one_that_lands(tree, changes, id) != Some(c.lands));
+    changes.iter().filter(|(id, c)| is_told(**id, c)).map(|(id, _)| *id).collect()
+}
+
+/// Whether the element of node `id` is in one that lands, by the nearest that changed itself. None: it is
+/// in what opens over the window, which is drawn in a layer of its own and takes nothing from where it is
+/// in the tree.
+fn is_in_one_that_lands(tree: &Tree, changes: &HashMap<NodeId, Change>, mut id: NodeId) -> Option<bool> {
+    loop {
+        let n = tree.nodes.get(&id).filter(|n| n.props.overlay.is_none())?;
+        if n.parent == ROOT {
+            return Some(false);
+        }
+        id = n.parent;
+        if let Some(c) = changes.get(&id).filter(|c| c.lands || c.moves) {
+            return Some(c.lands);
+        }
+    }
 }
 
 /// A node, and what it is in.
@@ -51,7 +75,7 @@ fn above(tree: &Tree, id: NodeId) -> impl Iterator<Item = NodeId> {
     std::iter::successors(Some(id), move |id| tree.nodes.get(id).map(|n| n.parent)).take_while(|id| *id != ROOT)
 }
 
-fn path<'a>(tree: &Tree, ids: impl Iterator<Item = &'a NodeId>) -> HashSet<NodeId> {
+fn path(tree: &Tree, ids: &HashSet<NodeId>) -> HashSet<NodeId> {
     let mut path = HashSet::new();
     for id in ids {
         for id in above(tree, *id) {
@@ -90,6 +114,9 @@ pub(crate) fn plan(h: &Host, id: NodeId, mut plan: Plan) -> Plan {
 
 /// `e`, the element of node `id`, told what lands on it, or that it moves in one that something does.
 pub(crate) fn element(h: &Host, id: NodeId, mut e: El) -> El {
+    if !h.at_once.told.borrow().contains(&id) {
+        return e;
+    }
     let changes = h.at_once.changes.borrow();
     let Some(c) = changes.get(&id) else { return e };
     if c.lands {
@@ -125,7 +152,7 @@ mod tests {
         let mut tree = tree();
         apply(&mut tree, ops);
         let changes = tree.take_changes(|_, _| true);
-        let mut told: Vec<_> = told(&tree, &changes).into_iter().map(|(id, c)| (id, c.lands)).collect();
+        let mut told: Vec<_> = told(&tree, &changes).into_iter().map(|id| (id, changes[&id].lands)).collect();
         told.sort();
         told
     }
@@ -137,11 +164,32 @@ mod tests {
         // What holds something that lands is not told.
         assert_eq!(told_of(r#"["an",true],["u",1,{"label":"a"}],["an",false],["u",3,{"label":"a"}]"#), [(3, true)]);
         assert_eq!(told_of(r#"["an",true],["u",1,{"label":"a"}],["u",3,{"label":"a"}]"#), []);
+        // Of what lands in something that lands, only the outermost; with one that moves between them,
+        // each is told its own.
+        assert_eq!(told_of(r#"["u",1,{"label":"a"}],["u",2,{"label":"a"}],["u",3,{"label":"a"}],["an",true],["u",4,{"label":"a"}]"#), [(1, true)]);
+        assert_eq!(told_of(r#"["u",1,{"label":"a"}],["u",3,{"label":"a"}],["an",true],["u",2,{"label":"a"}]"#), [(1, true), (2, false), (3, true)]);
+    }
+
+    #[test]
+    fn what_opens_over_the_window_is_told_its_own() {
+        let mut tree = tree();
+        apply(&mut tree, r#"["u",2,{"overlay":{"anchor":"n1"}}]"#);
+        tree.take_changes(|_, _| true);
+        let mut told_of = |ops: &str| {
+            apply(&mut tree, ops);
+            let changes = tree.take_changes(|_, _| true);
+            let mut told: Vec<_> = told(&tree, &changes).into_iter().collect();
+            told.sort();
+            told
+        };
+        // 2 opens over the window, from in 1.
+        assert_eq!(told_of(r#"["u",1,{"label":"a"}],["u",2,{"label":"a"}],["u",3,{"label":"a"}],["an",true],["u",4,{"label":"a"}]"#), [1, 2]);
+        assert_eq!(told_of(r#"["u",1,{"label":"b"}],["u",3,{"label":"b"}],["an",true],["u",4,{"label":"b"}]"#), [1, 3]);
     }
 
     #[test]
     fn what_holds_a_told_element_is_built_again() {
-        let mut held: Vec<_> = path(&tree(), [3].iter()).into_iter().collect();
+        let mut held: Vec<_> = path(&tree(), &HashSet::from([3])).into_iter().collect();
         held.sort();
         assert_eq!(held, [1, 2, 3]);
     }
