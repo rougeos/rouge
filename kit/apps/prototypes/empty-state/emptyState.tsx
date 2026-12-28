@@ -1,6 +1,7 @@
 // What a pane shows when it has nothing in it (T951): an icon, a title, and where they help one
 // sentence and an action. One quiet style for every app, and for a folder that could not be opened
-// too (the owner). The icon's ink is still being chosen; the one chosen stays, and `iconInk` goes.
+// too (the owner). How strong the icon and the texts are is still being chosen: the step chosen
+// stays, and `strength` goes.
 import type { FC, ReactNode } from "react";
 import { Column, Icon } from "@rouge-kit/components";
 import type { Text } from "@rouge-kit/intl";
@@ -12,7 +13,8 @@ import { PaneLoading } from "./paneLoading.tsx";
 // Types.
 //
 
-export type EmptyStateIconInk = "before" | "now" | "stronger";
+/** A step of the scale: 1 is iteration 4's strengths, 6 is all at 100%. */
+export type EmptyStateStrength = "1" | "2" | "3" | "4" | "5" | "6";
 
 //
 // Constants.
@@ -26,7 +28,7 @@ const ICON_STROKE = 1.25;
 //
 
 interface EmptyStateProps {
-  readonly iconInk?: EmptyStateIconInk;
+  readonly strength?: EmptyStateStrength;
   readonly title: Text;
   /** One sentence: what will be here, how to get something here, or what went wrong. */
   readonly description?: Text;
@@ -59,15 +61,30 @@ const Glyph = tiwi.view`
   mb-3
 
   ${{
-    ink: {
-      before: `text-tertiary`,
-      now: `
+    strength: {
+      "1": `
         text-black/42
         dark:text-white/42
       `,
-      stronger: `
-        text-black/50
-        dark:text-white/50
+      "2": `
+        text-black/54
+        dark:text-white/54
+      `,
+      "3": `
+        text-black/65
+        dark:text-white/65
+      `,
+      "4": `
+        text-black/77
+        dark:text-white/77
+      `,
+      "5": `
+        text-black/88
+        dark:text-white/88
+      `,
+      "6": `
+        text-black
+        dark:text-white
       `,
     },
   }}
@@ -77,18 +94,68 @@ const Title = tiwi.text`
   max-w-[300px]
   text-sm
   font-semibold
-  text-secondary
   text-center
   whitespace-normal
+
+  ${{
+    strength: {
+      "1": `text-secondary`,
+      "2": `
+        text-black/66
+        dark:text-white/66
+      `,
+      "3": `
+        text-black/75
+        dark:text-white/75
+      `,
+      "4": `
+        text-black/83
+        dark:text-white/83
+      `,
+      "5": `
+        text-black/92
+        dark:text-white/92
+      `,
+      "6": `
+        text-black
+        dark:text-white
+      `,
+    },
+  }}
 `;
 
 const Description = tiwi.text`
   max-w-[300px]
   mt-1.5
   text-xs
-  text-secondary
   text-center
   whitespace-normal
+
+  ${{
+    strength: {
+      "1": `text-secondary`,
+      "2": `
+        text-black/66
+        dark:text-white/66
+      `,
+      "3": `
+        text-black/75
+        dark:text-white/75
+      `,
+      "4": `
+        text-black/83
+        dark:text-white/83
+      `,
+      "5": `
+        text-black/92
+        dark:text-white/92
+      `,
+      "6": `
+        text-black
+        dark:text-white
+      `,
+    },
+  }}
 `;
 
 const Action = tiwi.view`
@@ -101,7 +168,7 @@ const Action = tiwi.view`
 //
 
 export const EmptyState: FC<EmptyStateProps> = props => {
-  const { iconInk = "now", title, description, balancedWidth, icon, isLoading, testID, children } = props;
+  const { strength = "1", title, description, balancedWidth, icon, isLoading, testID, children } = props;
 
   if (isLoading) {
     return <PaneLoading shouldWait testID={`${testID}-loading`} />;
@@ -109,11 +176,11 @@ export const EmptyState: FC<EmptyStateProps> = props => {
   return (
     <Layout role="status" aria-label={title} testID={testID}>
       {icon !== undefined && (
-        <Glyph role="none" $ink={iconInk}><Icon icon={icon} size={ICON_SIZE} stroke={ICON_STROKE} /></Glyph>
+        <Glyph role="none" $strength={strength}><Icon icon={icon} size={ICON_SIZE} stroke={ICON_STROKE} /></Glyph>
       )}
-      <Title testID={`${testID}-title`}>{title}</Title>
+      <Title $strength={strength} testID={`${testID}-title`}>{title}</Title>
       {description !== undefined && (
-        <Description style={balancedWidth === undefined ? undefined : { w: balancedWidth }} testID={`${testID}-description`}>
+        <Description $strength={strength} style={balancedWidth === undefined ? undefined : { w: balancedWidth }} testID={`${testID}-description`}>
           {description}
         </Description>
       )}

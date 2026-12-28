@@ -1,11 +1,12 @@
-// A pane with nothing in it (T951): the quiet style in Notes, Messages and Files, the icon's ink in
-// three strengths, narrow panes with long German words, and what a pane shows while it is loading.
+// A pane with nothing in it (T951): the icon and the texts at rising strengths, the quiet style in
+// Notes, Messages and Files, narrow panes with long German words, and what a pane shows while it is
+// loading.
 import { useEffect, useState, type FC, type ReactNode } from "react";
 import { Button, Column, Row, Table, WindowContent, WindowFrame, type TableColumn } from "@rouge-kit/components";
 import { entry } from "@rouge-kit/canvas";
 import { folderLock, folderOpen, history, messagesSquare, notebookPen, searchX, type Icon as IconData } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
-import { EmptyState, type EmptyStateIconInk } from "./emptyState.tsx";
+import { EmptyState, type EmptyStateStrength } from "./emptyState.tsx";
 import { PaneLoading } from "./paneLoading.tsx";
 
 //
@@ -47,10 +48,18 @@ const EMPTY: Example = { id: "empty", window: "Receipts", icon: folderOpen, titl
 
 const SEARCH: Example = { id: "search", window: "Documents", icon: searchX, title: "No Matching Items", description: undefined, balancedWidth: undefined, actions: ["Clear Search"], isInTable: true };
 
-const INKS: readonly { readonly ink: EmptyStateIconInk; readonly caption: string }[] = [
-  { ink: "before", caption: "Before: 30%" },
-  { ink: "now", caption: "Now: 42%" },
-  { ink: "stronger", caption: "Stronger still: 50%" },
+// Three steps to a row, read from left to right.
+const SCALE: readonly (readonly { readonly strength: EmptyStateStrength; readonly caption: string }[])[] = [
+  [
+    { strength: "1", caption: "Icon 42%, text 58% (iteration 4)" },
+    { strength: "2", caption: "Icon 54%, text 66%" },
+    { strength: "3", caption: "Icon 65%, text 75%" },
+  ],
+  [
+    { strength: "4", caption: "Icon 77%, text 83%" },
+    { strength: "5", caption: "Icon 88%, text 92%" },
+    { strength: "6", caption: "Icon 100%, text 100%" },
+  ],
 ];
 
 // The first title holds a soft hyphen, where a translator would allow its long word to be cut.
@@ -78,7 +87,7 @@ const NARROW = { w: 220, h: 340 };
 //
 
 interface PaneProps {
-  readonly iconInk?: EmptyStateIconInk;
+  readonly strength?: EmptyStateStrength;
   readonly example: Example;
   readonly size: { readonly w: number; readonly h: number };
   readonly testID: string;
@@ -133,10 +142,10 @@ const Note = tiwi.text`
 //
 
 const Pane: FC<PaneProps> = props => {
-  const { iconInk, example, size, testID } = props;
+  const { strength, example, size, testID } = props;
   const { window, icon, title, description, balancedWidth, actions, isInTable } = example;
   const state: ReactNode = (
-    <EmptyState iconInk={iconInk} title={title} description={description} balancedWidth={balancedWidth} icon={icon} testID={testID}>
+    <EmptyState strength={strength} title={title} description={description} balancedWidth={balancedWidth} icon={icon} testID={testID}>
       {actions.length > 0 ? (
         <Buttons role="none">
           {actions.map((label, i) => <Button key={label} variant={i > 0 ? "primary" : "base"} onPress={() => {}}>{label}</Button>)}
@@ -174,17 +183,21 @@ const Apps: FC = () => (
   </Pair>
 );
 
-const Inks: FC = () => (
-  <Pair>
-    {INKS.map(({ ink, caption }) => (
-      <Stack key={ink}>
-        <Caption>{caption}</Caption>
-        <Panes>
-          {[NOTES, DENIED].map((example) => <Pane key={example.id} iconInk={ink} example={example} size={WIDE} testID={`esi-${ink}-${example.id}`} />)}
-        </Panes>
-      </Stack>
+const Scale: FC = () => (
+  <Page>
+    {SCALE.map((steps) => (
+      <Pair key={steps[0]?.strength}>
+        {steps.map(({ strength, caption }) => (
+          <Stack key={strength}>
+            <Caption>{caption}</Caption>
+            <Panes>
+              {[NOTES, DENIED].map((example) => <Pane key={example.id} strength={strength} example={example} size={WIDE} testID={`ess-${strength}-${example.id}`} />)}
+            </Panes>
+          </Stack>
+        ))}
+      </Pair>
     ))}
-  </Pair>
+  </Page>
 );
 
 const Narrow: FC = () => (
@@ -240,7 +253,7 @@ const Loading: FC = () => {
   );
 };
 
+export const EmptyStatesScale = entry("Empty state: the scale", () => <Scale />, { group: GROUP, size: [1416, 1400], padding: 24 });
 export const EmptyStates = entry("Empty state", () => <Apps />, { group: GROUP, size: [952, 1064], padding: 24 });
-export const EmptyStatesIcon = entry("Empty state: the icon (compare)", () => <Inks />, { group: GROUP, size: [1416, 760], padding: 24 });
 export const EmptyStatesNarrow = entry("Empty state: narrow, long words", () => <Narrow />, { group: GROUP, size: [756, 440] });
 export const EmptyStatesLoading = entry("Empty state: while loading", () => <Loading />, { group: GROUP, size: [936, 460], padding: 24, moving: true });
