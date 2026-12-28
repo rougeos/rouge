@@ -208,13 +208,16 @@ def person(hc, renderer, target, rt, say):
         types()
         say(ok and hc.stage_is(c.ctl, "locked") and shows((2, None)), f"locked by the person: keys count at once: {c.seen()}")
 
-        # A word that is not read yet as the password goes out.
+        # A word that is not read yet as the password goes out. (The key's connection has had
+        # an answer before: a new one is accepted first, and the word would be read by then.)
         clear()
         c.type(right)
         came = a.came
-        c.comp.send_signal(signal.SIGSTOP)
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
             s.connect(c.ctl)
+            s.sendall(b'{"cmd": "lock_state"}\n')
+            assert s.makefile("rb").readline(), "no answer"
+            c.comp.send_signal(signal.SIGSTOP)
             s.sendall(json.dumps({"cmd": "test_key", "code": hc.ENTER}).encode() + b"\n")
             a.say(say="get_ready", change=12)
             n = len(a.words)
