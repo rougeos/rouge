@@ -5,7 +5,7 @@ status: in-progress
 owner: t2386-drawn-icons
 area: kit
 created: 2026-12-26
-updated: 2026-12-28T17:13Z
+updated: 2026-12-28T17:31Z
 ---
 
 ## Goal
@@ -40,3 +40,15 @@ Either the check is too strict for a slow machine, or a person now and then sees
   - Plain tests: components and the two parts 277 of 277; each of five faults is caught, the old single list among them.
   - Trials on hosted runners: gh-52344177183 (the cause, both orders) and gh-52344790629 (the repair, both orders, and four faults).
   - The two reds of 24 to 26 December are older than the switcher and need causes of their own: a sweep of the check's two fixed waits is next.
+- 2026-12-28T17:24Z gh-52344177183 (c1ff2dc00, before the repair, Linux arm64), the switcher's call moved in time: as it is, green 4 of 4 on this runner; never, green 4 of 4; a second later, red 4 of 4 in one line; before the launcher's, red 3 of 3 in two lines.
+  - So the switcher's reading does turn the check red, and without it nothing does. It is not the whole proof: in all 15 runs the launcher had read its own 60 in time, so this is not yet the stop seen on the private machine, and my script did not name the red lines.
+  - Next: the switcher's call made straight after the launcher's, by order and not by time, with every red line named. The branch stands on the 64th (642944739).
+- 2026-12-28T17:30Z The repair, tried on a hosted runner (gh-52344790629, arm64, the repair as a patch on c1ff2dc00): green in both orders.
+  - The switcher's call first: 4 of 4. The launcher's first, the switcher's 3 s after its start: 4 of 4. As it is: 4 of 4. Each run 7 passed, 0 failed, with 61 icons read at 48 px and 61 at 96 px.
+  - With a fault put in, the check is red each time (one run a fault):
+  - one list for all, the switcher first: its icons end at 40 of 60 (`the-row-of-apps-has-its-own-too`), and the launcher's are read anew;
+  - one list for all, the launcher first: 0 of 60 at 96 px;
+  - the launcher reads none ahead: 5 lines red (17 of 60 read);
+  - the switcher reads none ahead: 2 lines red.
+  - Still running: the cause without the repair, both orders, with every red line named (gh-52347947767), and the check's own waits (gh-52346894295).
+- 2026-12-28T17:31Z Kit coordinator: the repair is read and accepted for the 65th build. The cause: two parts of one program read icons ahead through one list, and each call let go of the other's.

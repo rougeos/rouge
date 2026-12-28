@@ -103,10 +103,9 @@ test("the fields read are those of the base's interface", { skip: !existsSync(IN
     assert.deepEqual(Object.keys(types.Who.fields), ["name", "display_name"]);
     assert.deepEqual(Object.keys(types.EventCount.fields), ["what", "count", "last"]);
   }
-  // known_to_administrator is read too, and is in the base's file once that branch is on main.
-  assert.deepEqual(Object.keys(types.Account.fields).filter((name) => !ahead.includes(name) && name !== "known_to_administrator"), [
+  assert.deepEqual(Object.keys(types.Account.fields).filter((name) => !ahead.includes(name)), [
     "account", "revision", "own", "name", "display_name", "administrator", "app_data_changes", "signed_in", "may",
-    "language", "more_languages", "formats", "keyboard", ...(has.length ? [] : ["recovery_key_seen"]),
+    "language", "more_languages", "formats", "keyboard", "known_to_administrator",
   ]);
   assert.equal(types.Account.fields.app_data_changes.name, "bool");
   assert.deepEqual(types.Account.fields.more_languages.optional, { list: { name: "string" } });
@@ -116,7 +115,7 @@ test("the fields read are those of the base's interface", { skip: !existsSync(IN
 
 test("every list of the examples is read, and no word of theirs is dropped", () => {
   assert.ok(Object.keys(LISTS).length >= 18);
-  assert.equal(Object.keys(NEXT_LISTS).length, 8);
+  assert.equal(Object.keys(NEXT_LISTS).length, 9);
   for (const [name, list] of Object.entries({ ...LISTS, ...NEXT_LISTS })) {
     const { own, others, canAdd, isComplete } = readList(list);
     assert.equal(others.length, list.accounts.length - 1, name);
@@ -147,7 +146,6 @@ test("a list as an app gets it", () => {
     hasAppDataChanges: false, maySwitchAppDataChanges: true, isSignedIn: true,
     may: ["change", "setPassword", "newRecoveryKey", "remove", "setAdministrator", "setAppDataChanges"],
     language: undefined, moreLanguages: [], formats: undefined, keyboard: undefined,
-    isRecoveryKeySeen: true,
     isPasswordKnownToAdministrator: false, isRecoveryKeyKnownToAdministrator: false,
     needsSignIn: false, hasAdvancedProtection: undefined, events: [], eventCounts: [], resetWaitsFor: undefined,
   });
@@ -158,7 +156,7 @@ test("a list as an app gets it", () => {
   });
   assert.equal(isComplete, true);
   assert.equal(canAdd, true);
-  assert.equal(readList(ADMINISTRATOR).canAdd, false);
+  assert.equal(readList(LISTS["list-own"]).canAdd, false);
 
   const saved = readList(LISTS["list-own"]).own;
   assert.equal(saved.language, "fr_CH.UTF-8");
@@ -224,6 +222,12 @@ test("a reset that was not finished and protection that a repair turned on are t
   assert.deepEqual(own.events.map((event) => [event.what, event.by]),
     [["protectionByRepair", undefined], ["passwordByAdministratorBegun", eve]]);
   assert.deepEqual(own.eventCounts.map((count) => count.what), ["passwordByAdministratorBegun", "protectionByRepair"]);
+});
+
+test("a password of one's own in the place of one that an administrator had is told", () => {
+  const { own } = readList(NEXT_LISTS["list-own-password-of-ones-own"]);
+  assert.deepEqual(own.events[0], { what: "ownPassword", time: 1798462800, isNew: true, by: undefined });
+  assert.deepEqual(own.eventCounts[1], { what: "ownPassword", count: 1, time: 1798462800 });
 });
 
 test("an administrator whose own keys another knows may make nobody an administrator", () => {

@@ -882,6 +882,7 @@ fn send_ready(state: &mut Comp, why: &str) {
             u.size.h
         );
     }
+    state.alive_start();
 }
 
 #[cfg(test)]

@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-28T17:18Z
-blocked: Waiting for the remaining Kit 64 checks on both architectures and the installed image. Compare the folder and document icons and file types in each view.
+updated: 2026-12-28T19:13Z
+blocked: Waiting for image 21 on the test PC to compare folder and document drawings and file types in each Files view.
 parent: T775
 ---
 
@@ -105,3 +105,8 @@ Draw original scalable artwork for the file types that Folder Views actually sho
   - Reran the three Large Icons tests on this revision. All passed with no skips. Kit is checking the merged grid on hosted runners. The Kit 64 landing is still pending.
 - 2026-12-28T17:18Z Kit 64 landed at 642944739. The complete Files tree matches 66c56df9c. Main run 52345559535 is in progress. OS plans to include this desktop in image 21.
 - 2026-12-28T17:18Z blocked: Waiting for the remaining Kit 64 checks on both architectures and the installed image. Compare the folder and document icons and file types in each view.
+- 2026-12-28T17:40Z Main at 642944739 passed the complete Kit run 52345559535 and desktop run 52345565233 on arm64 and x86_64. The Files and launcher jobs passed on both. Image 21 still needs an installed review.
+- 2026-12-28T17:40Z blocked: Waiting for image 21 on the test PC to compare folder and document drawings and file types in each Files view.
+- 2026-12-28T18:19Z The Files element in the image 21 candidate pins Kit 64 at 642944739. Reviewed the next grid branch at 3c09335fe. It retains the folder and document artwork checks and gives the updated empty state to the grid. Check again when T2395 joins Kit 65.
+- 2026-12-28T19:13Z Rechecked T2395 in Kit 65 at f866c4471. The grid and Files icon test match the tested 20ecc0d83. The new check reads one entry per item. It still distinguishes folder and document drawings, keeps selection by key, and rejects stale thumbnails.
+  - Image 21 with Kit 64 remains the first installed comparison. Kit 65 will also need the resize check.

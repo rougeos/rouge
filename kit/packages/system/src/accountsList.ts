@@ -52,11 +52,12 @@ export interface AccountKeyboard {
   readonly variant: string;
 }
 
-/** What happened to an account's password or recovery key. `unknown`: something that this app does not
+/** What happened to an account's password or recovery key. `ownPassword`: a password of one's own was set,
+ *  with the one before, in the place of one that an administrator had or may have had. `unknown`: something that this app does not
  *  know, to say as "Something about your password or recovery key changed." */
 export type AccountEventKind =
   | "passwordByAdministrator" | "passwordByAdministratorBegun" | "passwordByRecoveryKey" | "passwordByRepair"
-  | "recoveryKeyUsed" | "newRecoveryKey" | "protectionOn" | "protectionOff" | "protectionByRepair" | "unknown";
+  | "ownPassword" | "recoveryKeyUsed" | "newRecoveryKey" | "protectionOn" | "protectionOff" | "protectionByRepair" | "unknown";
 
 /** Somebody else, as they were called then: to show as plain text. Without `displayName`, show
  *  `signInName`. */
@@ -94,8 +95,6 @@ export interface OwnAccount extends Account {
   readonly formats: string | undefined;
   /** What is saved. Undefined: the computer's holds. */
   readonly keyboard: AccountKeyboard | undefined;
-  /** False: nobody has confirmed yet that they have the recovery key. Undefined: not said. */
-  readonly isRecoveryKeySeen: boolean | undefined;
   /** An administrator typed this account's password, or was shown it, and it is the password still.
    *  Undefined: the computer cannot say, which is not "no". */
   readonly isPasswordKnownToAdministrator: boolean | undefined;
@@ -137,7 +136,7 @@ const ACTIONS: Readonly<Record<string, AccountAction>> = {
 const EVENTS: Readonly<Record<string, AccountEventKind>> = {
   password_by_administrator: "passwordByAdministrator", password_by_recovery_key: "passwordByRecoveryKey",
   password_by_administrator_begun: "passwordByAdministratorBegun", protection_by_repair: "protectionByRepair",
-  password_by_repair: "passwordByRepair", recovery_key_used: "recoveryKeyUsed", new_recovery_key: "newRecoveryKey",
+  password_by_repair: "passwordByRepair", own_password: "ownPassword", recovery_key_used: "recoveryKeyUsed", new_recovery_key: "newRecoveryKey",
   protection_on: "protectionOn", protection_off: "protectionOff",
 };
 
@@ -232,7 +231,6 @@ export function readAccountList(text: string): AccountList {
       moreLanguages: optional(own.o.more_languages, (value) => listOf(value, textOf)) ?? [],
       formats: optional(own.o.formats, textOf),
       keyboard: optional(own.o.keyboard, readKeyboard),
-      isRecoveryKeySeen: optional(own.o.recovery_key_seen, truthOf),
       ...readKnownToAdministrator(own.o.known_to_administrator),
       hasAdvancedProtection: optional(own.o.advanced_protection, truthOf),
       events: optional(own.o.events, (value) => listOf(value, readEvent).flat()) ?? [],

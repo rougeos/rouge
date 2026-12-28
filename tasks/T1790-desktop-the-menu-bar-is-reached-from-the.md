@@ -5,7 +5,7 @@ status: in-progress
 owner: t2200-system-menu
 area: kit
 created: 2026-12-26
-updated: 2026-12-28T16:56Z
+updated: 2026-12-28T17:26Z
 ---
 
 ## Goal
@@ -61,3 +61,9 @@ On a Mac it is Control-F2 for the menus and Control-F8 for the status items. Whi
   - The repair is a patch for the renderer: `kit/t1790-older-press` e56faa226, on T2427's head. Asked of the coordinator for tonight's pin. Not proven yet: gh-52341939847 runs with it.
   - New line of the check: `bar-walk.after-a-press` (`kit/t1790-bar-keys` 8c87e5195).
   - The column's key listener is taken out. With it and without it, a key 10 to 80 ms after the arrow is heard; one sent in the same moment as the arrow is lost either way.
+- 2026-12-28T17:26Z The renderer's patch is proven and goes into tonight's pin (`kit/t1790-older-press` e56faa226). Run gh-52341939847, arm64:
+  - Without the patches `bar-walk.after-a-press` is red: after an old press on the bar, Right opens nothing. With them it is green.
+  - The neighbours are green with them: shell-menus 30, wifi-question-stays 44, menus 50, menu-key 6, system-menu-key 9, menubar 61, column 35, sound-menu 12.
+  - Still red: `bar-walk.reader`, for one thing. At the Control Center a screen reader is told the name, the place and that it is open, but not that it has the focus. T2430's patch for the renderer is being tried on it.
+  - Main at the 64th is merged in (f3823d445). The battery's menu and the icons of apps from the store take their place in the row by themselves; `app-icons.arrows` checks the icons (9c548c731). The battery's is not checked.
+  - Now running: gh-52347419840 (ten parts on the merged head) and gh-52342796492 (the faults).
