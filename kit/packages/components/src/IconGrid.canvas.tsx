@@ -302,8 +302,8 @@ const EditTrial: FC = () => {
   return (
     <CommandWindow registry={registry}>
       <RenameKey isEnabled={selected.length === 1 && !edit} onRename={() => setEditing(selected[0])} />
-      <Labeled role="none">
-        <Caption>Select One and Press Return. Travel Is Taken.</Caption>
+      <Labeled role="group">
+        <Caption>Select One and Press Return</Caption>
         <Pane role="none" style={{ w: 560, h: 430 }}>
           <FileGrid items={items} selected={selected} edit={edit} testID="ige" onSelectionChange={setSelected} />
         </Pane>
@@ -316,10 +316,10 @@ const EditStill: FC<EditStillProps> = props => {
   const { caption, edit } = props;
 
   return (
-    <Labeled role="none">
+    <Labeled role="group">
       <Caption>{caption}</Caption>
-      <Pane role="none" style={{ w: 272, h: 200 }}>
-        <FileGrid items={FILES.slice(4, 8)} selected={[edit.item]} edit={edit} forceState={["focus"]} testID={`ige-${caption}`} />
+      <Pane role="none" style={{ w: 300, h: 180 }}>
+        <FileGrid items={[FILES.find(({ id }) => id === edit.item)!, FILES[9]!]} selected={[edit.item]} edit={edit} forceState={["focus"]} testID={`ige-${caption}`} />
       </Pane>
     </Labeled>
   );
@@ -379,13 +379,13 @@ export const Editing = entry("Icon grid: a name being edited", () => (
   <Cases role="none">
     <EditTrial />
     <Preview>
-      <Cases role="none" className="w-[560px]">
+      <Cases role="none" className="w-[616px]">
         <EditStill caption="Open" edit={stillEdit("lighthouse", "Lighthouse.png")} />
         <EditStill caption="Refused" edit={stillEdit("lighthouse", "Harbor at Dusk.jpg", "Name already in use.")} />
         <EditStill caption="A Long Name" edit={stillEdit("panorama", "Valley Panorama, Stitched.tiff")} />
-        <Labeled role="none">
+        <Labeled role="group">
           <Caption>A List Row</Caption>
-          <Pane role="none" style={{ w: 272, h: 200 }}>
+          <Pane role="none" style={{ w: 300, h: 180 }}>
             <List label="Files" testID="ige-rows" selected={["b"]} forceState={["focus"]} edit={stillEdit("b", "Garden plan.pdf")}
               items={[{ id: "a", title: "Book list.txt", icon: fileText }, { id: "b", title: "Garden plan.pdf", icon: fileText }, { id: "c", title: "Packing.txt", icon: fileText }]} />
           </Pane>
