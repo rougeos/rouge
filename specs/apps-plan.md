@@ -29,7 +29,7 @@ After T1709, review the [choice between a temporary window and Retry](16-files-a
 
 The owner approved [Task Manager](17-first-party-apps.md#task-manager) iteration 6 (T506). Connect the expandable rows (T1661) and app icons (T2337) to the launches behind each total (T1151). Check that collapsing a selected child clears the action and that a replacement launch stays open if the original exits during confirmation. Verify Quit with unsaved work (T662). Once the app, entry and icon land, check the installed window with OS on a clean image, including a second signed-in account (T853).
 
-The owner approved [Software](17-first-party-apps.md#browsing-software) iteration 7 for v1 (T508). First connect the catalog and icon calls (T516, T2377). Check the signed package on both architectures, including cancellation during import and reopening the last complete catalog (T2069).
+The owner approved [Software](17-first-party-apps.md#browsing-software) iteration 7 for v1 (T508). Kit 63 includes Software and its catalog reader (T2377). Check the signed package and the installed service grant on both architectures (T2397, T515, T516). Try cancelling an import and reopening the last complete catalog (T2069).
 
 For a new install, follow the system’s source order ([D459](../decisions/D459-three-sources-of-apps-in-one-order.md), T1600, T851). On consumer machines that means Rouge, FlatPort, then Flathub. Keep updates on the installed source. Refresh the catalog and verify the chosen source before installing. Carry the FlatPort hardware test details through the reader and search index. Check them against the matching system catalog and bundle on both architectures (T2069).
 
@@ -51,7 +51,7 @@ Use the [short CI path](../kit/docs/ci.md#a-change-to-our-apps-alone) for eligib
 
 Image 19 includes the Files changes from image 18 and pins Files and Settings to Kit 62 (T2391). Open Files from the launcher. In a generated Home, check that creating a folder and renaming one item leave the selection on the right row (T635, T1187). Try a conflicting name and a change of extension ([D560](../decisions/D560-files-rename-visible-name.md)), then move up one row with the keyboard.
 
-Connect the approved Files sidebar to Kit 63’s SplitView (T875, T822). Check that each window keeps its width after a drag and a restart, and that narrowing a window or cancelling a drag leaves that preference alone. Check keyboard focus when hiding and showing the sidebar in each view.
+Check the Files sidebar and drawings together in Kit 64 (T875, T822, T1126). Check that each window keeps its width after a drag and a restart, and that narrowing a window or cancelling a drag leaves that preference alone. In Columns, hide the sidebar with the keyboard and check that Down still selects in the current folder (T2426).
 
 Keep the live transfer window, sidebar, stopping a copy, skipped conflicts and completed warnings together in T797 and T856. Revisit interrupted transfers there (T1689). Keep shortcut menus and reordering together in T1690 with T2060. Open With stays in T644.
 
