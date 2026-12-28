@@ -499,6 +499,9 @@ pub struct Props {
     pub text: Option<String>,
     /// A password field.
     pub secure: bool,
+    /// The password field draws its letters in the place of dots, and keeps all else that a secure
+    /// field has. Only of an input that asks for a `password`.
+    pub revealed: bool,
     pub multiline: bool,
     /// A multi-line field where Return submits and Shift+Return or Option+Return starts a new
     /// line (a message's compose field), instead of Return starting a line.

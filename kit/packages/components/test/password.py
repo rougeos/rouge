@@ -15,6 +15,8 @@
   never as a JavaScript string, and nowhere once it has closed. The control, in each search: it finds a
   word typed in an ordinary field, which the app keeps, as a JavaScript string;
 - `dumps`: the limit for a core dump is zero while something is typed, and what it was afterwards;
+- `revealed`: a field that shows its letters draws them, and the tree, the clipboard and the app's keys have no
+  more of them than before; `revealed_memory`: what drawing them leaves in memory;
 - `expires`: with nobody touching it, a field is emptied after its time (here 3 s) and says so once, when
   the one that repeats it is not the same any more; one that is typed in stays; so is each of two.
 
@@ -274,6 +276,78 @@ def memory(a, before_limit):
         check("password.dumps.as-before-afterwards", core_limit(pid) == before_limit, (before_limit, core_limit(pid)))
 
 
+def picture(a, name, letters):
+    """The window with `letters` in the first field, the keyboard off it: no caret to blink."""
+    clear(a)
+    click(a, "first")
+    typed(letters)
+    is_out(a, "first", "filled")
+    click(a, "out-open")
+    a.inspect.idle(5)
+    path = os.path.join(os.environ.get("TMPDIR", "/tmp"), f"password-{os.getpid()}-{name}.png")
+    a.inspect.snapshot(path)
+    with open(path, "rb") as f:
+        data = f.read()
+    os.remove(path)
+    return data
+
+
+def reveal(a, want):
+    a.inspect.act("do-reveal")
+    is_out(a, "revealed", want)
+    a.inspect.idle(5)
+
+
+def revealed(a):
+    """The letters are drawn, and nothing else of the field's secrecy goes."""
+    dots = [picture(a, f"dots{n}", word) for n, word in enumerate((PLAIN, SECRET))]
+    check("password.revealed.control-dots-tell-nothing", dots[0] == dots[1], [len(d) for d in dots])
+    reveal(a, "yes")
+    letters = [picture(a, f"letters{n}", word) for n, word in enumerate((PLAIN, SECRET))]
+    check("password.revealed.the-letters-are-drawn", letters[0] != letters[1] and dots[1] != letters[1], [len(d) for d in letters])
+    tree = json.dumps(a.tree())
+    check("password.revealed.the-tree-has-no-text", SECRET[:6] not in tree and "filled" in (node(a, "first").get("states") or []), node(a, "first").get("states"))
+    copied(a, 1023)
+    click(a, "first")
+    key("ctrl+a", "ctrl+c", "ctrl+x")
+    a.inspect.act("do-fill-1025")
+    is_out(a, "plain", "1025")
+    click(a, "plain")
+    key("ctrl+a", "ctrl+v")
+    ok = is_out(a, "plain", "1023")
+    check("password.revealed.nothing-is-copied-or-cut", ok and out(a, "first") == "filled", (out(a, "plain"), out(a, "first")))
+    forget(a)
+    click(a, "first")
+    key("End")
+    typed("a")
+    key("BackSpace", "Left")
+    a.inspect.idle(5)
+    check("password.revealed.keys-heard-by-nobody", heard(a) == [], heard(a))
+    reveal(a, "no")
+    check("password.revealed.dots-again", picture(a, "again", SECRET) == dots[1], "")
+
+
+def revealed_memory(a, before_limit):
+    """What shaping the letters leaves behind once the field is gone: measured, since the renderer promises
+    nothing of the shaping library's scratch memory."""
+    pid = a.p.pid
+    reveal(a, "yes")
+    click(a, "first")
+    typed(SECRET)
+    is_out(a, "first", "filled")
+    a.inspect.idle(5)
+    if before_limit != "0":
+        check("password.revealed.no-dumps-while-shown", core_limit(pid) == "0", core_limit(pid))
+    found, _ = scan(pid)
+    check("password.revealed.memory-never-javascript", found["secret js"] == 0, found)
+    a.inspect.act("do-close")
+    is_out(a, "open", "no")
+    a.inspect.idle(5)
+    found, size = scan(pid)
+    print(f"password.revealed: copies of the first six letters once closed: {found['secret']} (in {size >> 20} MB)")
+    check("password.revealed.memory-nowhere-once-closed", found["secret"] == 0, found)
+
+
 def expires(a):
     click(a, "first")
     for letter in SECRET:
@@ -300,12 +374,12 @@ def expires(a):
 def main():
     hard = resource.getrlimit(resource.RLIMIT_CORE)[1]
     resource.setrlimit(resource.RLIMIT_CORE, (hard, hard))
-    steps = [(0, {}, (told, keys, limit, disabled)), (1, {}, (memory,)), (2, {"KIT_PASSWORD_LIFE": "3000"}, (expires,))]
+    steps = [(0, {}, (told, keys, limit, disabled)), (1, {}, (memory,)), (2, {"KIT_PASSWORD_LIFE": "3000"}, (expires,)), (3, {}, (revealed,)), (4, {}, (revealed_memory,))]
     for n, env, parts in steps:
         a = start(n, **env)
         try:
             for part in parts:
-                part(a, core_limit(a.p.pid)) if part is memory else part(a)
+                part(a, core_limit(a.p.pid)) if part in (memory, revealed_memory) else part(a)
         except Exception as e:  # noqa: BLE001: a step that got stuck is a failure of its own
             check(f"password.{part.__name__}.ran-to-its-end", False, repr(e))
         finally:

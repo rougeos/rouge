@@ -46,6 +46,8 @@ export interface TextInputProps {
   readonly isSecure?: boolean;
   /** `PasswordInput`'s: the password the field asks for. */
   readonly password?: Password;
+  /** `PasswordInput`'s: the field draws its letters. */
+  readonly isRevealed?: boolean;
   /** What the field does with misspelled words, with the platform's spell checker (D216):
    *  nothing (`off`), mark them (`check`, the default), or also correct a typing slip when the
    *  correction is near certain (`correct`, for a one-line field of prose such as a subject).
@@ -222,7 +224,7 @@ function keysOf(hasCancel: boolean, hasArrows: boolean): string[] | undefined {
 }
 
 export const TextInput: FC<TextInputProps> = props => {
-  const { label, value, defaultValue, placeholder, variant, size: sizeGiven, error, isInvalid = error !== undefined, isDisabled, isSecure, password, spelling = "check", initialSelection, shouldAutoFocus, leading, trailing: trailingGiven, isClearable, clearLabel, shouldClearOnCancel, forceState, testID, onChange, onSubmit, onCancel, onEmptyArrow } = props;
+  const { label, value, defaultValue, placeholder, variant, size: sizeGiven, error, isInvalid = error !== undefined, isDisabled, isSecure, password, isRevealed, spelling = "check", initialSelection, shouldAutoFocus, leading, trailing: trailingGiven, isClearable, clearLabel, shouldClearOnCancel, forceState, testID, onChange, onSubmit, onCancel, onEmptyArrow } = props;
   const forced = useForced(forceState);
   const isInToolbar = useInToolbar();
   const hasMaterial = useOnMaterial() && variant === "light";
@@ -281,6 +283,7 @@ export const TextInput: FC<TextInputProps> = props => {
         disabled={isDisabled}
         secure={isSecure}
         password={password}
+        revealed={isRevealed}
         spelling={spelling}
         initialSelection={initialSelection}
         autoFocus={shouldAutoFocus}

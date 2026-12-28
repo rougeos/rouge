@@ -877,6 +877,7 @@ export function toWire(type: string, p: Props, share = false): Props {
       w.password = wirePassword(p.password);
       w.secure = true;
     }
+    if (p.revealed) w.revealed = true;
     if (p.multiline) w.multiline = true;
     if (p.returnSubmits) w.return_submits = true;
     if (p.spelling === "check" || p.spelling === "correct") w.spelling = p.spelling;

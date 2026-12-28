@@ -175,6 +175,20 @@ fn input_configuration_changes_are_reported() {
     assert_eq!(t.take_effects(), vec![Effect::InputConfigured(1)]);
 }
 
+// Only a field that asks for a password shows its letters (`revealed`, T1897).
+#[test]
+fn only_a_password_field_is_revealed() {
+    let mut t = Tree::default();
+    apply(&mut t, r#"[["c",1,"input",{"password":{"key":7},"revealed":true}],["c",2,"input",{"secure":true,"revealed":true}]]"#);
+    assert!(t.inputs[&1].secure && t.inputs[&1].revealed);
+    assert!(!t.nodes[&2].props.revealed && !t.inputs[&2].revealed);
+    assert_eq!(t.take_warnings().len(), 1);
+    t.take_effects();
+    t.apply(Op::Patch { id: 1, changes: props(json!({"revealed": null})), classes: None }).unwrap();
+    assert!(!t.inputs[&1].revealed && t.inputs[&1].secure);
+    assert_eq!(t.take_effects(), vec![Effect::InputConfigured(1)]);
+}
+
 // A password field (`password`, D248): secure and of one line whatever else it says, its text never in
 // the tree, and what the interface knows of it told once.
 #[test]
