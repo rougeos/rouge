@@ -225,7 +225,7 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, sides: f32, inh: &Inherit
         Some(width) => {
             let rows = rows.justify_around().virtual_grid(count, (width, est), slot_keys(id), build_row);
             match tree.nodes.get(&id).and_then(|n| n.props.kept_key.as_deref()) {
-                Some(kept) => rows.virtual_grid_kept_item(row_key(id, kept)),
+                Some(kept) => rows.virtual_grid_kept_item(record_key(h, id, kept)),
                 None => rows,
             }
         }
@@ -335,6 +335,16 @@ pub(crate) fn slot_key(h: &Host, list: NodeId, i: usize) -> String {
         Some(c) => format!("r{c}"),
         None => format!("t{list}-{}", tree.lists.get(&list).map(|d| d.key(i)).unwrap_or_default()),
     }
+}
+
+/// The slot's key of the record keyed `k`, for a place to show: a row the interface draws itself
+/// has its element's key, not the record's (`slot_key`).
+pub(crate) fn record_key(h: &Host, list: NodeId, k: &str) -> String {
+    let tree = h.tree();
+    let drawn = tree.lists.get(&list).zip(tree.nodes.get(&list)).and_then(|(data, n)| {
+        n.children.iter().find(|c| tree.nodes.get(c).and_then(|c| c.props.index).is_some_and(|i| data.key(i) == k))
+    });
+    drawn.map_or_else(|| row_key(list, k), |c| format!("r{c}"))
 }
 
 /// Builds row `i` of template list `list` from its record.

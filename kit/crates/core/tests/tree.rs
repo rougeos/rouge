@@ -452,6 +452,11 @@ fn a_grid_of_items_side_by_side_is_an_outline_on_macos() {
     let around = [3, 5].map(|list| t.mac_list_around(list));
     assert_eq!(around, [Some(Role::Tree), None]);
 
+    // One the interface draws itself, while its name is edited, is told as the others are.
+    apply(&mut t, r#"[["c",6,"view",{"index":0}],["c",7,"view",{"role":"gridcell"}],["a",3,6,0],["a",6,7,0],
+        ["c",8,"view",{"index":0}],["c",9,"view",{"role":"gridcell"}],["a",5,8,0],["a",8,9,0]]"#);
+    assert_eq!([7, 9].map(|id| t.mac_role(id)), [Some(Role::TreeItem), Some(Role::Cell)]);
+
     // An item says its label, and nothing inside it is told. A table's cell stays one.
     let mut rows = Tree::default();
     apply(&mut rows, r#"[["c",1,"view",{"role":"gridcell","label":"Meadow"}],["c",2,"text",{}],["a",0,1,0],["a",1,2,0]]"#);

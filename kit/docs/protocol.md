@@ -647,6 +647,7 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 | `activationtoken` | `req` and `environment`, the variables that the started program is given, by name (none where the desktop gives no token): the answer to the request of the same number (`{"op":"activationToken"}`). A secret for a few seconds: never written to a log |
 | `heldwindows` | `req`, and `windows`, the `id`s of the app's windows that the desktop may still ask it to bring back: the answer to the request of the same number (`{"op":"heldWindows"}`). Without `windows` nobody knows, which is never the same as none (T1771) |
 | `cuttext` | `req`, and `text` (the whole of it) and `rect` (`[x, y, w, h]` in window points) unless no text is drawn cut there: the answer to the request of the same number (`{"op":"cutText"}`) |
+| `copied` | `req` and `taken`, whether the clipboard took the text: the answer to the request of the same number (`{"op":"copy"}`) |
 | `closing` | `reason` (`closed`, `quit`, `ended`): the process is about to end; answer with `closingDone()` when the app's handlers have settled, or it ends at the bound (200 ms; docs/app-structure.md, "When the process ends") |
 
 ### An input that came too early
@@ -719,6 +720,7 @@ The host does not merge: a client in another language receives every event.
 | `{"op":"activationToken","req":N}` | Asks for what lets a program the app starts now bring its window forward, for the press the app is answering (T511; desktop/compositor/docs/activation.md). Returns `true`; the answer is one `activationtoken` event with the same number, with no variable where the desktop has no token. `launchEnvironment()` in the React client. |
 | `{"op":"heldWindows","req":N}` | Asks which windows of the app the desktop may still ask it to bring back, now or after a later start (T1771). Returns `true`; the answer is one `heldwindows` event with the same number, after 6 s at the most. `forgottenWindows()` in the React client, which also leaves out what this run of the app has opened or was told to bring back. |
 | `{"op":"cutText","req":N,"id":N,"at":[x,y]}` | Asks whether the text under a point (window points), inside the node `id`, is drawn cut: an ellipsis, a fade, or a clamp that does not hold every line (T861). Returns `true`; the answer is one `cuttext` event with the same number, read from the last frame. For a pointer at rest, not for every move. Nothing is found in a popup drawn on a surface of its own. `native.cutText` in the React client. |
+| `{"op":"copy","req":N,"text":"…"}` | Puts plain text on the clipboard. It is for the answer to a press or a key: the system may refuse it at any other time. Returns `true`; the answer is one `copied` event with the same number. `native.copy` in the React client. |
 
 ### A menu shown by the system
 

@@ -77,7 +77,7 @@ async function mount(t, cache) {
       createElement(Fakes, { fakes }, createElement(FolderCacheContext.Provider, { value: cache },
         createElement(FilesIcons, {
           rows, byName: new Map(rows.map(entry => [entry.name, entry])), selected, isBusy,
-          path: "Pictures", contentKey: "/2/Pictures", title: "Pictures", emptyText: "Empty",
+          path: "Pictures", contentKey: "/2/Pictures", title: "Pictures", emptyContent: undefined,
           snapshot: { entries: rows }, sort: { column: "size", direction: "descending" }, testID: "icons",
           onOpen: name => opened.push(name), onSelect: keys => selections.push(keys),
         }))))));

@@ -196,7 +196,7 @@ class Person:
                         wrong.append({"item": i + 1, "at": items.get(i, [None] * 2)[:2], "and not": [round(x, 1), round(y, 1)]})
             if not seen:
                 wrong.append("no item in view")
-            out.append({"width": w, "columns": columns, "seen": seen, "wrong": wrong})
+            out.append({"width": w, "columns": columns, "seen": seen, "wrong": wrong, "field": nodes.get("grid-edit", {}).get("rect"), "items": items})
         return out
 
     def line(self):
@@ -447,6 +447,25 @@ def width(p):
     p.resize(260)
 
 
+def edited(p):
+    p.reset()
+    line = p.line()
+    p.reset("few")
+    opened = p.frames(lambda: p.app.inspect.act("do-edit"), 38, line, is_new=True)
+    check_frames("edit.first-frame", opened, 1, 1)
+    narrower = p.frames(lambda: p.resize(-260), 38, line)
+    check_frames("edit.narrower.each-frame-has-its-own-lines", narrower, 8, 8)
+
+    def has_field(f):
+        item, field = f["items"].get(13), f["field"]
+        return 14 in f["seen"] and bool(item and field) and all(item[i] - 4 <= field[i] and field[i] + field[i + 2] <= item[i] + item[i + 2] + 4 for i in (0, 1))
+
+    for name, frames in (("first-frame", opened), ("narrower", narrower)):
+        without = [[f["width"], f["items"].get(13), f["field"]] for f in frames if not has_field(f)]
+        check(f"icon-grid.edit.{name}.the-field-is-in-its-item-in-view", bool(frames) and not without, {"frames": len(frames), "not so": len(without), "first": without[:1]})
+    p.resize(260)
+
+
 def names_and_pictures(p):
     p.reset()
     p.point(2, 2)
@@ -550,10 +569,9 @@ def reader(p):
     # AT-SPI's numbers for a table and a table's cell.
     check("icon-grid.reader.a-grid-of-named-cells", bool(grid and one and two) and [grid["role"], one["role"]] == ["55", "56"], said)
     # The line and the place in it, from nothing: the thirteenth of lines of five is the third of the third.
-    def places():
-        n, cols = 13, p.columns()
-        thirteenth = cell(p.app_name(n))
-        said = thirteenth and [int(v) for v in re.findall(r"-?\d+", c.prop(thirteenth["path"], "TableCell", "Position"))]
+    def places(n=13):
+        cols, of = p.columns(), cell(p.app_name(n))
+        said = of and [int(v) for v in re.findall(r"-?\d+", c.prop(of["path"], "TableCell", "Position"))]
         return said == [(n - 1) // cols, (n - 1) % cols], {"said": said, "columns": cols}
 
     check("icon-grid.reader.a-cell-says-its-line-and-its-place", *places())
@@ -572,6 +590,9 @@ def reader(p):
         c.call(one["path"], f"{ACTION}.DoAction", str(offered.index("Open")))
     wait_for(lambda: p.opened() == [1], 3)
     check("icon-grid.reader.open-opens-and-selects", p.opened() == [1] and p.selected() == [1], [p.opened(), p.selected()])
+    p.app.inspect.act("do-edit")
+    p.settle()
+    check("icon-grid.reader.one-whose-name-is-edited-says-its-place-too", *places(14))
 
 
 def main():
@@ -602,10 +623,10 @@ def main():
         os.makedirs(locales, exist_ok=True)
         with open(os.path.join(locales, "ar.json"), "w") as f:
             f.write('{"messages":{}}')
-        for language, parts in (("en", (arrows, modifiers, typing, scrolling, presses, first_frame, narrow, width, names_and_pictures, large, reader)), ("ar", (right_to_left,))):
+        for language, parts in (("en", (arrows, modifiers, typing, scrolling, presses, first_frame, narrow, width, edited, names_and_pictures, large, reader)), ("ar", (right_to_left,))):
             app = App(bundle=BUNDLE, size="700x560", n=0, painter="cpu", cwd=KIT,
                       env={"XDG_RUNTIME_DIR": place, "WAYLAND_DISPLAY": "icon-grid", "XDG_CURRENT_DESKTOP": "Rouge", "KIT_LANG": language,
-                           "KIT_WATCH_DRAWN": "grid-list,grid-n*"})
+                           "KIT_WATCH_DRAWN": "grid-list,grid-n*,grid-edit"})
             app.wait_first_frame(30)
             app.wait_sockets()
             app.inspect.idle(5)

@@ -1,12 +1,12 @@
 // The icon grid, for test/icon_grid.py (T777): a grid that fills its window over made-up files, of
-// six, thirty-eight or ten thousand, or in a room narrower than one item, with long names, a picture, a missing one and a disabled item,
+// six, thirty-eight or ten thousand, in a room narrower than one item, or with a name's field open, with long names, a picture, a missing one and a disabled item,
 // a window command on Space, and readouts of what the grid told its app.
 import { useCallback, useMemo, useState, type FC } from "react";
 import { CommandWindow, defineShortcuts, ShowQuickLook, STANDARD_SHORTCUTS, useCommandHandler, useCommandRegistry } from "@rouge-kit/commands";
 import { fileImage, fileText, type Icon as IconData } from "@rouge-kit/icons";
 import { decodedImage, render, type DecodedImage } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { Button, Column, IconGrid, Row } from "../../src/index.ts";
+import { Button, Column, IconGrid, Row, type ItemEdit } from "../../src/index.ts";
 
 //
 // Types.
@@ -22,7 +22,7 @@ interface Item {
   readonly isFile?: boolean;
 }
 
-type Count = "few" | "base" | "many" | "narrow";
+type Count = "few" | "base" | "many" | "narrow" | "edit";
 
 //
 // Constants.
@@ -42,7 +42,9 @@ const SPECIAL: Record<number, Omit<Item, "id" | "icon"> & { readonly icon?: Icon
 const files = (n: number): readonly Item[] => Array.from({ length: n }, (_, i) => ({
   id: `n${String(i + 1).padStart(5, "0")}`, icon: fileText, ...(SPECIAL[i + 1] ?? { name: `Item ${i + 1}` }),
 }));
-const SETS: Record<Count, readonly Item[]> = { few: files(6), base: files(38), many: files(10_000), narrow: files(6) };
+const SETS: Record<Count, readonly Item[]> = { few: files(6), base: files(38), many: files(10_000), narrow: files(6), edit: files(38) };
+/** Open from the grid's first frame, on an item the keyboard is not at. */
+const EDIT: ItemEdit = { item: "n00014", label: "Name", text: "Item 14", onCommit: () => {}, onCancel: () => {} };
 
 const keyOf = (f: Item) => f.id;
 const nameOf = (f: Item) => f.name;
@@ -138,6 +140,7 @@ const App: FC = () => {
           <Button testID="do-base" onPress={() => show("base")}>Base</Button>
           <Button testID="do-many" onPress={() => show("many")}>Many</Button>
           <Button testID="do-narrow" onPress={() => show("narrow")}>Narrow</Button>
+          <Button testID="do-edit" onPress={() => show("edit")}>Edit</Button>
           <Out id="out-selected" value={selected.join(",")} />
           <Out id="out-opened" value={opened.join(",")} />
           <Out id="out-looks" value={String(looks)} />
@@ -145,7 +148,7 @@ const App: FC = () => {
         </Bar>
         <Room role="none" $narrow={count === "narrow"}>
           <IconGrid key={count} label="Files" items={SETS[count]} itemKey={keyOf} title={nameOf} icon={iconOf} picture={picture} isDisabled={isLocked} isOpenable={isFolder}
-            selected={selected} shouldAutoFocus testID="grid" onSelectionChange={setSelected}
+            selected={selected} edit={count === "edit" ? EDIT : undefined} shouldAutoFocus testID="grid" onSelectionChange={setSelected}
             onOpen={keys => setOpened(o => [...o, ...keys])} onItemsInView={setInView} />
         </Room>
       </Page>

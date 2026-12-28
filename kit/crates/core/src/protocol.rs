@@ -867,6 +867,9 @@ pub enum Event {
     /// token. A secret for a few seconds: never written to a log.
     #[serde(rename = "activationtoken")]
     ActivationToken { req: u64, environment: BTreeMap<&'static str, String> },
+    /// The answer to [`Request::Copy`], once for each: whether the clipboard took the text.
+    #[serde(rename = "copied")]
+    Copied { req: u64, taken: bool },
     /// The answer to [`Request::HeldWindows`], once for each: the `id`s of the app's windows that the
     /// desktop may still ask it to bring back. Without `windows` nobody knows which they are, which is
     /// never the same as none.
@@ -1080,6 +1083,10 @@ pub enum Request {
     /// press the app is answering (T511): `{"op":"activationToken","req":1}`. Answered by one
     /// [`Event::ActivationToken`] with the same number.
     ActivationToken { req: u64 },
+    /// Puts plain text on the clipboard, for the person's press or key that the app is answering
+    /// (T143): `{"op":"copy","req":1,"text":"84"}`. The system may refuse it at any other time.
+    /// Answered by one [`Event::Copied`] with the same number.
+    Copy { req: u64, text: String },
     /// Which windows of the app the desktop may still ask it to bring back (`forgottenWindows`,
     /// T1771): `{"op":"heldWindows","req":1}`. Answered by one [`Event::HeldWindows`] with the same
     /// number, a few seconds later at the most.
@@ -1142,6 +1149,10 @@ impl Request {
             "drags" => Request::Drags,
             "window" => Request::Window {
                 open: v.get("open").and_then(Value::as_bool).ok_or("window: `open` must be true or false")?,
+            },
+            "copy" => Request::Copy {
+                req: v.get("req").and_then(Value::as_u64).ok_or("copy: `req` must be a number")?,
+                text: v.get("text").and_then(Value::as_str).ok_or("copy: `text` must be a string")?.to_string(),
             },
             "cutText" => Request::CutText {
                 req: v.get("req").and_then(Value::as_u64).ok_or("cutText: `req` must be a number")?,

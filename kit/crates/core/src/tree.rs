@@ -1064,7 +1064,8 @@ impl Tree {
                 })
             }
             Some(Role::Grid) if self.lists.keys().any(|list| self.item_grid_around(*list) == Some(id)) => Some(Role::Tree),
-            Some(Role::Cell) if self.rows_of == Some(Role::Tree) => Some(Role::TreeItem),
+            // An item the interface draws itself is in this tree, not in the one of the list's rows.
+            Some(Role::Cell) if self.rows_of == Some(Role::Tree) || self.is_item_of_grid(id) => Some(Role::TreeItem),
             role => role,
         }
     }
@@ -1104,9 +1105,18 @@ impl Tree {
         self.nearest_around(list, Role::Grid)
     }
 
+    fn is_item_of_grid(&self, id: NodeId) -> bool {
+        self.around(id).find(|id| self.lists.contains_key(id)).is_some_and(|list| self.item_grid_around(list).is_some())
+    }
+
     fn nearest_around(&self, id: NodeId, role: Role) -> Option<NodeId> {
+        self.around(id).find(|id| self.nodes.get(id).is_some_and(|n| n.props.role == Some(role)))
+    }
+
+    /// The nodes around `id`, the nearest first.
+    fn around(&self, id: NodeId) -> impl Iterator<Item = NodeId> + '_ {
         let above = |id: NodeId| self.nodes.get(&id).map(|n| n.parent);
-        std::iter::successors(above(id), |id| above(*id)).find(|id| self.nodes.get(id).is_some_and(|n| n.props.role == Some(role)))
+        std::iter::successors(above(id), move |id| above(*id))
     }
 
     /// The node with this key, if any (keys are unique when the interface gives unique ids). In an app

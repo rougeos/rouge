@@ -17,7 +17,9 @@ service manager (kit/system/fake-units).
 - `app-icons.quit-ends-every-start-of-that-app-alone`: of two starts of an app both are over, and its
   icon is gone; another's stays;
 - `app-icons.one-that-ignores-the-stop-is-killed`: it is told to stop, killed after that, and gone;
-- `app-icons.eight-at-most`;
+- `app-icons.eight-at-most`: of eleven, with an item that says that there are three more;
+- `app-icons.one-with-no-place-is-brought-in`: picked in that item's menu, it is in the bar, and there are
+  three more still;
 - `app-icons.open-starts-the-app`: Open runs the app's own command, with a token to come in front.
 
 The service manager's stand-in only says what it is told. What the real one does then (the process ends,
@@ -300,9 +302,22 @@ def icons():
         for app in (b.app(CHAT), b.app("org.example.Third")):
             for path in ("/a", "/b", "/c", "/d"):
                 b.icon(app, path=path)
-        many = wait_for(lambda: len(b.items()) >= 8, 8, 0.05) and not wait_for(lambda: len(b.items()) > 8, 1, 0.05)
-        check("app-icons.eight-at-most", bool(many), {"items": len(b.items())})
+        more = lambda: (b.d.node("menu-bar-app-rest") or {}).get("label")
+        many = wait_for(lambda: more() == "3 more apps", 8, 0.05)
+        names = lambda: [i.get("label") for i in b.items()]
+        before = names()
+        check("app-icons.eight-at-most", bool(many) and len(before) == 8 and "Sync" not in before, {"items": before, "more": more()})
+        b.press(b.d.node("menu-bar-app-rest"))
+        listed = lambda: [n for n in walk(b.d.node("menu-bar-app-rest-menu") or {}) if n.get("role") == "menuitem"]
+        wait_for(listed, 5, 0.05)
         b.keep("eight")
+        rows = listed()
+        if rows:
+            b.d.app.act(rows[-1]["id"], surface="menu-bar")
+        came = wait_for(lambda: names()[:1] == ["Sync"], 5, 0.05)
+        check("app-icons.one-with-no-place-is-brought-in", [r.get("label") for r in rows] == ["Sync"] * 3 and bool(came) and len(names()) == 8
+              and more() == "3 more apps", {"rows": [r.get("label") for r in rows], "items": names(), "more": more()})
+        b.keep("brought-in")
 
         # The manager's stand-in starts nothing: with none there the desktop starts the app itself.
         b.manage({"leaves": True})
