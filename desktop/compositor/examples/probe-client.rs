@@ -155,6 +155,7 @@
 //!                                                the order they came ("-": none)
 //!   pointer                                      "enter E buttons B at X Y" seen so far (X Y: the last
 //!                                                enter or motion, surface-local)
+//!   pointer exact                                "X Y": the same place, not rounded
 //!   leaves                                       "leaves L": pointer leaves seen so far
 //!   first-configure                              how many ms the last window mapped waited for its first
 //!                                                configure
@@ -3088,6 +3089,10 @@ fn main() {
                 cx.dispatch_for(Duration::from_millis(100));
                 let (x, y) = cx.state.pointer_at;
                 format!("enter {} buttons {} at {} {}", cx.state.enters, cx.state.buttons, x.round(), y.round())
+            }
+            ["pointer", "exact"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                format!("{} {}", cx.state.pointer_at.0, cx.state.pointer_at.1)
             }
             ["leaves"] => {
                 cx.dispatch_for(Duration::from_millis(100));
