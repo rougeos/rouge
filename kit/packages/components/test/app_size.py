@@ -255,9 +255,13 @@ def dialog(folder, session):
         check("app-size.untold", w.told() == [], {"told": w.told()})
         resize((40, 30))
         theirs = w.settled()
+        # A new object of the same value, and then another change to the window, which tells the
+        # backend all that the app says of it again, the unchanged size included.
         w.press("same")
         same = w.settled()
-        check("app-size.same-value", theirs != COMPACT and same == theirs and w.told() == [theirs], {"theirs": theirs, "after": same, "told": w.told()})
+        w.press("rename")
+        renamed = w.settled()
+        check("app-size.same-value", theirs != COMPACT and same == theirs and renamed == theirs and w.told() == [theirs], {"theirs": theirs, "after": same, "renamed": renamed, "told": w.told()})
         w.press("browse")
         w.settled(BROWSE)
         resize((60, 40))

@@ -63,6 +63,7 @@ const App: FC = () => {
   const [browse, setBrowse] = useState(BROWSE);
   const [given, setGiven] = useState<WindowSize | undefined>(undefined);
   const [isGiven, setIsGiven] = useState(true);
+  const [isRenamed, setIsRenamed] = useState(false);
 
   useEffect(() => say("mounted"), []);
 
@@ -79,7 +80,7 @@ const App: FC = () => {
 
   return (
     <Window parent={PARENT ? { handle: PARENT } : undefined} isModal={PARENT !== undefined} isRestorable={false}
-      size={isGiven ? size : undefined} minSize={form === "browse" ? { width: 600, height: 360 } : { width: 440, height: 120 }}
+      title={isRenamed ? "Renamed" : "Sizes"} size={isGiven ? size : undefined} minSize={form === "browse" ? { width: 600, height: 360 } : { width: 440, height: 120 }}
       onClose={() => process.exit(0)} onResizeEnd={keep}>
       <Page testID="as-page" $form={form}>
         <Buttons>
@@ -88,6 +89,7 @@ const App: FC = () => {
           <Button testID="as-browse" onPress={() => show("browse")} />
           <Button testID="as-twice" onPress={() => { show("browse"); show("error"); }} />
           <Button testID="as-same" onPress={() => setGiven({ ...size })} />
+          <Button testID="as-rename" onPress={() => setIsRenamed(true)} />
           <Button testID="as-screen" onPress={() => setGiven(SCREEN)} />
           <Button testID="as-none" onPress={() => setIsGiven(false)} />
         </Buttons>
