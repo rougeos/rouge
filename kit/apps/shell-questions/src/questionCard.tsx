@@ -183,7 +183,7 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
               : <Tr>Open this app only if you trust it.</Tr>}
           </RiskWarning>
         ) : undefined}
-        {isAlone && reason !== undefined ? <Said><Tr>The app says: “{reason}”</Tr></Said> : undefined}
+        {isAlone && reason !== undefined ? <Said><Tr>“{reason}”</Tr></Said> : undefined}
         {!isAlone && permissions.length ? (
           <Middle testID="question-middle">
             <AskedList permissions={permissions} allowed={allowed} onChange={onChange} />
