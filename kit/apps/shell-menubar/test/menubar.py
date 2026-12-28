@@ -769,14 +769,16 @@ def battery_checks(bar, utc, upower, image):
         monitor = subprocess.Popen(["dbus-monitor", "--session", "destination='com.rougeos.Settings'"], stdout=heard)
     entry(image, "com.rougeos.Settings", "Settings", "Exec=true\nDBusActivatable=true\nMimeType=x-scheme-handler/rouge-settings;\n")
     want = menu("57%", on_battery, settings=("Battery Settings…", None))
-    got = rows_once(want)
-    if "settings" in got:
-        bar.action("menu-bar-battery-menu-settings")
-    end = time.time() + 10
-    while "rouge-settings:battery" not in open(calls).read() and time.time() < end:
-        time.sleep(0.1)
-    monitor.kill()
-    monitor.wait()
+    try:  # the monitor left running would hold the whole run open
+        got = rows_once(want)
+        if "settings" in got:
+            bar.inspect.act(find(bar.tree(), "menu-bar-battery-menu-settings")["id"], surface="menu-bar")
+        end = time.time() + 10
+        while "rouge-settings:battery" not in open(calls).read() and time.time() < end:
+            time.sleep(0.1)
+    finally:
+        monitor.kill()
+        monitor.wait()
     asked = open(calls).read()
     closed = rows_once({})
     check("menubar.battery-settings", got == want and "rouge-settings:battery" in asked and closed == {},
