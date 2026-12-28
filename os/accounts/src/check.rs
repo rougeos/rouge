@@ -23,7 +23,7 @@
 //! The compositor connects when the session starts and keeps the connection,
 //! so it knows before it locks that the check exists.
 
-use crate::between::{Out, Sessions, Spoke, Word};
+use crate::between::{Out, Sessions, Word};
 use crate::form;
 use crate::tries::{self, Refused, Said};
 use serde_json::{json, Value};
@@ -211,8 +211,8 @@ pub(crate) fn awaited(s: RawFd, leader: RawFd, end: Option<Instant>) -> Option<(
 enum Request {
     /// The password's bytes follow, this many.
     Check(usize),
-    /// The compositor takes words.
-    People,
+    /// The compositor takes words: those of this version of the line.
+    People(u64),
     /// Somebody else is to be brought forward: this account, or the greeter.
     Change(Option<String>),
     /// An answer to a word, with the change's number.
@@ -225,7 +225,7 @@ impl Request {
         let v: Value = serde_json::from_slice(line).ok()?;
         match v["op"].as_str()? {
             "check" => v["length"].as_u64().filter(|l| (1..=form::MAX as u64).contains(l)).map(|l| Request::Check(l as usize)),
-            "people" => (v["version"].as_u64()? >= 1 && v["shown"].is_boolean()).then_some(Request::People),
+            "people" => v["version"].as_u64().filter(|n| *n >= 1 && v["shown"].is_boolean()).map(Request::People),
             "change" => (v["user"].is_null() || v["user"].is_string()).then(|| Request::Change(v["user"].as_str().map(String::from))),
             op => Some(Request::Said(Word::of(op)?, v["change"].as_u64()?)),
         }
@@ -301,13 +301,14 @@ fn requests(s: &mut UnixStream, leader: RawFd, block: &mut Block, arrive: Durati
         };
         let length = match request {
             Request::Check(length) => length,
-            Request::People => {
+            Request::People(version) => {
                 is_people = true;
-                sessions.spoke(session, name, out);
+                // What both know: ours is the first.
+                sessions.spoke(session, name, version.min(1), out);
                 continue;
             }
             Request::Change(user) if is_people => {
-                let from = Spoke { session: session.into(), name: name.into(), out: out.clone() };
+                let Some(from) = sessions.of(session) else { return };
                 sessions.change(from, user.as_deref());
                 continue;
             }
@@ -654,13 +655,22 @@ mod tests {
 
     /// A connection served by `serve`; what `check` was given, in order.
     fn served(arrive: Duration) -> (UnixStream, std::sync::mpsc::Receiver<Vec<u8>>, std::thread::JoinHandle<Vec<u8>>) {
+        let ((near, _), seen, t) = served_by(arrive);
+        (near, seen, t)
+    }
+
+    /// `served`, with the sessions it serves among.
+    #[allow(clippy::type_complexity)]
+    fn served_by(arrive: Duration) -> ((UnixStream, Arc<Sessions>), std::sync::mpsc::Receiver<Vec<u8>>, std::thread::JoinHandle<Vec<u8>>) {
+        let sessions = Arc::new(Sessions::default());
+        let theirs = sessions.clone();
         let (near, far) = UnixStream::pair().unwrap();
         let (got, seen) = std::sync::mpsc::channel();
         let t = std::thread::spawn(move || {
             let mut block = Block::new().unwrap();
             // This process stands for the leader.
             let leader = pidfd(std::process::id());
-            serve(far, leader.as_raw_fd(), &mut block, arrive, &Arc::default(), ("1", "ann"), &|_, pw| {
+            serve(far, leader.as_raw_fd(), &mut block, arrive, &theirs, ("1", "ann"), &|_, pw| {
                 got.send(pw.to_vec()).unwrap();
                 if pw == b"right" { Answer::Right } else { Answer::Wrong(0) }
             });
@@ -668,7 +678,7 @@ mod tests {
         });
         near.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
         told_ready(&near);
-        (near, seen, t)
+        ((near, sessions), seen, t)
     }
 
     const READY: &[u8] = b"{\"answer\":\"ready\",\"people\":1}\n";
@@ -834,6 +844,21 @@ mod tests {
         near.shutdown(std::net::Shutdown::Write).unwrap();
         t.join().unwrap();
         assert!(!sessions.say("1", "{}"), "one that is gone");
+    }
+
+    #[test]
+    fn the_version_both_know_is_kept_with_the_connection() {
+        for (said, kept) in [(1, 1), (7, 1)] {
+            let ((s, sessions), _seen, t) = served_by(ARRIVE);
+            (&s).write_all(format!("{{\"op\":\"people\",\"version\":{said},\"shown\":false}}\n").as_bytes()).unwrap();
+            let end = Instant::now() + Duration::from_secs(5);
+            while sessions.of("1").is_none() && Instant::now() < end {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            assert_eq!(sessions.of("1").map(|s| s.version), Some(kept));
+            s.shutdown(std::net::Shutdown::Write).unwrap();
+            t.join().unwrap();
+        }
     }
 
     #[test]
