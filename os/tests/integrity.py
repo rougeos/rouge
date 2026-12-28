@@ -316,12 +316,11 @@ REPRO_CASES = [
 
 def push_file(v, src, dst):
     """Copy a small file into the guest through the serial console."""
-    import base64
-    data = base64.b64encode(open(src, "rb").read()).decode()
+    data, unpack = vmtest.packed(open(src, "rb").read(), dst)
     v.run(f": > {dst}.b64")
     for i in range(0, len(data), 3000):
         v.run(f"printf '%s' '{data[i:i + 3000]}' >> {dst}.b64")
-    v.run(f"base64 -d {dst}.b64 > {dst} && rm {dst}.b64", check=True)
+    v.run(unpack, check=True)
 
 
 def t_verity_repro():

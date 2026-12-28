@@ -10,7 +10,10 @@ Firmware (x86_64): OVMF from Ubuntu's ovmf package. With secure_boot=True
 the Secure Boot build (needs SMM) and a variable store with our test keys
 enrolled are used.
 """
+import base64
 import glob
+import gzip
+import hashlib
 import json
 import os
 import re
@@ -395,6 +398,32 @@ class VM:
         while time.time() < end and self.alive():
             time.sleep(0.5)
         self.stop()
+
+
+# What unpacks a file that was sent over the console, in the guest: FILE.b64
+# holds the gzipped file; FILE is written only if what comes out has the
+# sha256 the host names.
+UNPACK = """import base64, gzip, hashlib, sys
+src, dst, want = sys.argv[1:]
+try:
+    raw = gzip.decompress(base64.b64decode(open(src, "rb").read()))
+except Exception as e:
+    sys.exit("push: " + dst + " cannot be unpacked: " + repr(e))
+got = hashlib.sha256(raw).hexdigest()
+if got != want:
+    sys.exit("push: " + dst + " is not what the host sent: sha256 " + got + ", not " + want)
+open(dst, "wb").write(raw)
+"""
+
+
+def packed(raw, dst):
+    """A file's bytes to send over the console: the text to append to
+    DST.b64, in pieces, and the command that then makes DST of it. Gzipped,
+    because every character costs the console time, and a test types its
+    scripts in after every boot (task T2270)."""
+    text = base64.b64encode(gzip.compress(raw, 9, mtime=0)).decode()
+    want = hashlib.sha256(raw).hexdigest()
+    return text, f"python3 -I -c '{UNPACK}' {dst}.b64 {dst} {want} && rm {dst}.b64"
 
 
 def answer(text, tag):

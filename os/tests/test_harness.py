@@ -111,6 +111,51 @@ class ShellVM(vmtest.VM):
         os.close(self.fd)
 
 
+class Pushes(unittest.TestCase):
+    """A file sent over the console arrives gzipped and is checked (T2270),
+    by both ways of pushing; the console here is a shell of this computer."""
+
+    def setUp(self):
+        self.shell = ShellVM()
+        self.addCleanup(self.shell.stop)
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.box = host.Box.__new__(host.Box)
+        self.box.v = self.shell
+        # A terminal here may take lines of 1,024 bytes at most (macOS); the
+        # guest's serial console takes a push's commands whole.
+        self.shell.send("stty -icanon\n")
+        # Every byte, and more than one command's worth after gzip.
+        self.raw = bytes(range(256)) * 4 + os.urandom(12000)
+        self.src = os.path.join(self.dir.name, "src")
+        with open(self.src, "wb") as f:
+            f.write(self.raw)
+
+    def arrived(self, dst):
+        with open(dst, "rb") as f:
+            self.assertEqual(f.read(), self.raw)
+        self.assertFalse(os.path.exists(dst + ".b64"))
+
+    def test_both_ways_bring_the_file(self):
+        a, b = os.path.join(self.dir.name, "a"), os.path.join(self.dir.name, "b")
+        self.box.push(self.src, a)
+        self.arrived(a)
+        integ.push_file(self.shell, self.src, b)
+        self.arrived(b)
+
+    def test_another_file_than_the_named_one_is_refused(self):
+        dst = os.path.join(self.dir.name, "c")
+        text, unpack = vmtest.packed(self.raw, dst)
+        for sent, said in ((vmtest.packed(self.raw + b"x", dst)[0], "is not what the host sent"),
+                           (text[:-400], "cannot be unpacked")):
+            with open(dst + ".b64", "w") as f:
+                f.write(sent)
+            rc, out = self.shell.run(unpack, timeout=30)
+            self.assertNotEqual(rc, 0)
+            self.assertIn(f"push: {dst} {said}", out)
+            self.assertFalse(os.path.exists(dst))
+
+
 class Answers(unittest.TestCase):
     """How a command's answer is cut out of the console (VM.run, answer)."""
 

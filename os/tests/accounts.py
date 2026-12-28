@@ -43,7 +43,6 @@ result is not a pass.
 """
 import argparse
 import atexit
-import base64
 import functools
 import glob
 import json
@@ -227,11 +226,11 @@ class Box:
 
     def push(self, src, dst, data=None):
         raw = data if data is not None else open(src, "rb").read()
-        b = base64.b64encode(raw).decode()
+        b, unpack = vmtest.packed(raw, dst)
         self.run(f": > {dst}.b64", check=True)
         for i in range(0, len(b), 3500):
             self.run(f"printf '%s' '{b[i:i + 3500]}' >> {dst}.b64", check=True)
-        self.run(f"base64 -d {dst}.b64 > {dst} && rm {dst}.b64", check=True)
+        self.run(unpack, check=True)
 
     def run(self, cmd, timeout=300, check=False):
         rc, out = self.v.run(cmd, timeout=timeout)
