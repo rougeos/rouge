@@ -1721,13 +1721,17 @@ def t_network_helper():
         more, rest = network_parts(v, "slept")
         checks.update(more)
         _, log = v.run("journalctl -b -u wpa_supplicant -o short-monotonic --no-pager | cut -c1-200 | tail -80")
+        # A radio that came later was once not found, and nothing said why
+        # (run 52188814174). It is among the first lines.
+        _, manager = v.run("journalctl -b -u NetworkManager -o short-monotonic --no-pager | cut -c1-200 | head -120")
         v.poweroff()
     network_record("NW24", "The Wi-Fi helper works under its own user",
                    "The program that does the handshake (wpa_supplicant) is one process under the user rouge-wifi, with two rights and no more. The "
                    "computer is on its network again by itself after that program was started again, killed, or stopped and started by NetworkManager, "
                    "after NetworkManager alone was, after the radio was off and on, and after a real sleep; and on it with a radio that came after both. "
                    "Without its user the program's unit fails, and the cable stays as it is. Nothing that the program tried was refused, by its own log",
-                   checks, f"{said}\n[after a sleep]\n{rest}\n[the helper's log]\n{log}", "no-radio", "prepare", "helper", "slept")
+                   checks, f"{said}\n[after a sleep]\n{rest}\n[the helper's log]\n{log}\n[NetworkManager's log, its start]\n{manager}",
+                   "no-radio", "prepare", "helper", "slept")
 
 
 def t_network_quiet():
