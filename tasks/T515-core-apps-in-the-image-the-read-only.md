@@ -2,10 +2,10 @@
 id: T515
 title: Core apps in the image: the read-only installation and the step at sign-in that removes an older copy
 status: in-progress
-owner: our-apps agent
+owner: t-settings-image
 area: os
 created: 2026-12-22
-updated: 2026-12-28T14:18Z
+updated: 2026-12-28T20:52Z
 ---
 
 ## Goal
@@ -57,3 +57,17 @@ It waits for a first app of ours that exists as a Flatpak, and for where apps ar
 - 2026-12-28T13:56Z unblocked
 - 2026-12-28T13:56Z Its first stage (T527) is on main with the seventeenth joint branch. The second stage, the image's own installation, can start.
 - 2026-12-28T14:18Z started
+- 2026-12-28T14:41Z assigned: t-settings-image
+- 2026-12-28T14:41Z Second stage, first measurements.
+  - The public cache has none of the Platform's three image elements at our pin, for either architecture. Their inputs are all in the image already, so building them is assembly only; not timed.
+  - Flathub's Platform 26.08 is built from our very pin. Against the published arm64 image, 93% of its bytes are files the image has, and all of its translations. With hard links the extra download would be about 80 MiB at most, not 380.
+  - The launcher and the other shell programs would not list apps from an installation of the image: they get no XDG_DATA_DIRS, and the framework's list of app folders does not name it. It needs a small change in Kit.
+- 2026-12-28T14:53Z Built the element and checks on base/core-apps (not pushed): delivery/core.bst, hard links into the image, G34, U1. Not run: nothing was built yet, it needs a CI run.
+- 2026-12-28T14:58Z Pushed base/core-apps (11b47e07f) for its first run: the image with the app installation, both architectures, G7 and U1, DL1 to DL5.
+- 2026-12-28T15:23Z The first run stopped where the element called grep, which its sandbox lacks (find too). Both replaced by the shell, the commands run in a root holding only the build dependencies' tools, and pushed again.
+- 2026-12-28T16:15Z The second run stopped because the element lacked the list of kept ids; with it, the installation must be made at its own path. The element is now a script element, built here in BuildStream with stand-ins for the Platform and the app repository, and pushed again.
+- 2026-12-28T17:14Z The image run 52339330723 stopped before its tests: the image's own seal does not match after import on x86_64, and a check of what the image must not have trips over a file of the apps' runtime on aarch64. Both are being repaired.
+- 2026-12-28T18:54Z Its image is being built since 18:42Z (run 52360606186), on the state that lands tonight.
+- 2026-12-28T20:23Z In the twenty-second joint branch, whose full run is 52378108775 since 20:22Z. Its rows are read when that run's tests have ended.
+- 2026-12-28T20:27Z On the first image with the core apps in it, all rows of G34 are right but one, and that one is the test's own fault: it ran the app with a home folder that nobody can write to. The repair is on the branch and runs again on the same image.
+- 2026-12-28T20:52Z Stage 2 green on the image: base/core-apps 7c211ffd0a. Images of run 52366986088 green; G7 by hand (52378960584) 20 results, none failed, G34 whole; DL1 to DL5 by hand (52377302880) green. Not yet: merged to main (it goes through the twenty-second), x86_64 lint, the launcher check with the sample's icon and its picture.

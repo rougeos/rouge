@@ -50,13 +50,29 @@ rouge_boot_failed() {
 
     version=
     counted=
+    seen=
+    # Whether the loader counted this start, by its own word, and whether it left
+    # a try. It moves the counter of a version without tries too (+0-4), which
+    # only a default or a person starts: the variable counts then, or a default
+    # would never end.
+    moved=
     tries=
+    case $(text LoaderBootCountPath) in
+        '' | *+0-[!0-3]*.conf | *+0-[0-3][0-9]*.conf) ;;
+        *+0-*) moved=yes ;;
+        *) moved=yes tries=yes ;;
+    esac
     where=${ROUGE_TEST_ESP:-/run/rouge-boot-failed}
     # The partition the boot image came from, which holds the entries too. Every
     # one of ours says it; the loader's own may be another system's (T1619).
     uuid=$(text StubDevicePartUUID | tr 'A-F' 'a-f')
-    if [ -n "${ROUGE_TEST_ESP:-}" ] || { [ -n "$uuid" ] && mkdir -p "$where" &&
-        mount -t vfat -o nodev,nosuid,noexec "/dev/disk/by-partuuid/$uuid" "$where"; }; then
+    # A copy of this disk has the same ids, and the link below leads to either of
+    # the two. So nothing is mounted unless one partition alone has this id.
+    same=$(cat "${ROUGE_TEST_BLOCK:-/sys/class/block}"/*/uevent 2>/dev/null |
+        while read -r line; do [ "$line" != "PARTUUID=$uuid" ] || printf x; done)
+    if [ "$same" = x ] && { [ -n "${ROUGE_TEST_ESP:-}" ] || { mkdir -p "$where" &&
+        mount -t vfat -o nodev,nosuid,noexec "/dev/disk/by-partuuid/$uuid" "$where"; }; }; then
+        seen=yes
         entries=$where/loader/entries
         for f in "$entries/$base.conf" "$entries/$base+"*.conf; do
             [ -f "$f" ] || continue
@@ -66,20 +82,19 @@ rouge_boot_failed() {
             if [ "$f" = "$entries/$base.conf" ]; then
                 # Written out here: /boot may have the partition mounted too,
                 # and then the umount below writes nothing.
+                tries=
                 mv "$f" "$entries/$base+2-1.conf" && sync -f "$where" && counted=yes && tries=yes
-            elif [ -e "$vars/LoaderBootCountPath-$loader" ]; then
-                # The loader counted this start itself. Where it could not
-                # rename the entry it starts it all the same, and says nothing.
-                counted=yes
-                case $f in *+0-*.conf) ;; "$entries/$base+"*-*.conf) tries=yes ;; esac
             else
-                # No try left, and started all the same: a person's choice.
-                case $f in *+0.conf | *+0-*.conf) counted=yes ;; esac
+                # Where the loader could not rename the entry it starts it all
+                # the same, and says nothing.
+                counted=$moved
+                case $f in "$entries/$base+"*-*.conf) ;; *) tries= ;; esac
             fi
             break
         done
         [ -n "${ROUGE_TEST_ESP:-}" ] || umount "$where"
     fi
+    [ -n "$seen" ] || counted=$moved
 
     # NAME GUID TEXT [FORMAT]: a variable, in one write, attributes first.
     write() {

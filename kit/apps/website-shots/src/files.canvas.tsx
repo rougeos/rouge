@@ -56,6 +56,7 @@ const FAKES = [
   fake(useFolder, path => ({
     snapshot: { entries: FOLDERS.get(path) ?? [] },
     preload: () => {},
+    retry: () => {},
   })),
 ];
 

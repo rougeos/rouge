@@ -1,12 +1,28 @@
 {
   "language": "it",
   "messages": {
+    "i0CaXTKH": {
+      "source": "{$asked} equals {$shown}",
+      "where": [
+        "src/answerRow.tsx:67"
+      ],
+      "state": "new",
+      "translation": "{$asked} è uguale a {$shown}"
+    },
+    "6V3Ea3Zk": {
+      "source": "Copied",
+      "where": [
+        "src/answerRow.tsx:72"
+      ],
+      "state": "new",
+      "translation": "Copiato"
+    },
     "VDvaN2bU": {
       "source": "Apps",
       "where": [
         "src/appGrid.tsx:53",
         "src/launcherField.tsx:96",
-        "src/launcherResults.tsx:55"
+        "src/launcherResults.tsx:63"
       ],
       "state": "draft",
       "translation": "Applicazioni"
@@ -24,7 +40,7 @@
     "UHqhrpbK": {
       "source": "Launcher",
       "where": [
-        "src/launcherPanel.tsx:208"
+        "src/launcherPanel.tsx:226"
       ],
       "state": "draft",
       "unsure": "The panel of apps and search: no settled name.",
@@ -33,7 +49,7 @@
     "A1taO8QU": {
       "source": "Search",
       "where": [
-        "src/launcherPanel.tsx:212"
+        "src/launcherPanel.tsx:230"
       ],
       "state": "draft",
       "translation": "Cerca"
@@ -41,7 +57,7 @@
     "Lfkmi8xb": {
       "source": "{$name} could not be opened.",
       "where": [
-        "src/launcherPanel.tsx:226"
+        "src/launcherPanel.tsx:244"
       ],
       "state": "draft",
       "translation": "Impossibile aprire {$name}."
@@ -49,15 +65,31 @@
     "kx0s-nyQ": {
       "source": "Results",
       "where": [
-        "src/launcherResults.tsx:54"
+        "src/launcherResults.tsx:62"
       ],
       "state": "draft",
       "translation": "Risultati"
     },
+    "ZP-RTaLY": {
+      "source": "Calculation",
+      "where": [
+        "src/launcherResults.tsx:70"
+      ],
+      "state": "new",
+      "translation": "Calcolo"
+    },
+    "GEMAvONT": {
+      "source": "Conversion",
+      "where": [
+        "src/launcherResults.tsx:70"
+      ],
+      "state": "new",
+      "translation": "Conversione"
+    },
     "WtWFJ-Mv": {
       "source": "In {$name}",
       "where": [
-        "src/launcherResults.tsx:62"
+        "src/launcherResults.tsx:72"
       ],
       "state": "draft",
       "translation": "In {$name}"

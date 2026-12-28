@@ -73,7 +73,7 @@ with open({started!r}, "a") as f:
     f.write(json.dumps(dict(pid=os.getpid(), args=sys.argv[1:], env=sorted(os.environ), seals=seals,
                             fds=fds, size=os.fstat(0).st_size)) + "\\n")
 word = given.split(b" ")[0].decode()
-line = dict(protocol=1, kind="png", width={SIDE}, height={SIDE})
+line = dict(protocol=1, kind="png", width={SIDE}, height={SIDE}, color="srgb")
 pixels = bytes([given[-1]]) * ({SIDE} * {SIDE} * 4)
 if word == "error":
     line, pixels = dict(protocol=1, error="damaged"), b""

@@ -5,7 +5,7 @@ status: in-progress
 owner: t-network-service
 area: os
 created: 2026-12-23
-updated: 2026-12-28T13:01Z
+updated: 2026-12-28T19:13Z
 blocked: Ready. It lands with the eighteenth joint branch; where the real server runs waits for the owner (T2329).
 ---
 
@@ -134,3 +134,5 @@ Lean: 1
 - 2026-12-28T11:19Z The repairs after the outside readings are read and accepted, and their run is green on x86_64. Waits for the eighteenth joint branch.
 - 2026-12-28T13:01Z The repair of the second stage (a question to a server) is green and ready on base/online-server. It lands with the eighteenth image.
 - 2026-12-28T13:01Z blocked: Ready. It lands with the eighteenth joint branch; where the real server runs waits for the owner (T2329).
+- 2026-12-28T18:50Z In tonight's landing. Its full run is in its tests since 18:37Z; it goes to main once the red rows, all of them faults of tests, are green with their repairs on the same image.
+- 2026-12-28T19:13Z On main with the eighteenth joint branch (run 52346729081): a network that wants a sign-in page is noticed, and the setup of a new computer may ask too. Left: T2329 runs, and one computer asks it.

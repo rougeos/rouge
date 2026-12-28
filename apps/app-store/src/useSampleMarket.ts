@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useCatalog } from "./useCatalog.ts";
-import { ICONS } from "./storeArt.ts";
+import { sampleIcon } from "./sampleIcon.ts";
 
 import type { Action, Examples, Listing, MarketController, MarketState } from "./useMarket.ts";
 
@@ -19,7 +19,7 @@ export function useSampleMarket(sample?: Examples): MarketController {
       isSystem: app.source === "system",
       requests: app.source !== "system" ? app.requests : undefined,
       category: app.source === "system" ? 7 : 3,
-      icon: ICONS[app.source === "system" ? 10 : 9],
+      icon: sampleIcon(app.source === "system" ? 10 : 9),
     }));
     return [...(sample?.items ?? []), ...originals];
   }, [local.apps, sample]);

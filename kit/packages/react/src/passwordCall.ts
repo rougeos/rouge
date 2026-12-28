@@ -7,7 +7,8 @@ import { loadHost, type PasswordCallAnswer, type PasswordFieldName } from "./pla
 
 export interface PasswordCallSent extends PasswordCallAnswer {
   /** The call is done: the fields it took are emptied, and those that repeat them. Another that has come for
-   *  the same password since is not. */
+   *  the same password since is not. After a refusal they keep what was typed, on purpose: the person corrects
+   *  one letter. */
   readonly clear: () => void;
 }
 
