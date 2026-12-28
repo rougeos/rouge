@@ -4882,9 +4882,9 @@ class LoginBus:
 def machine_sleeps(renderer, target, work):
     """T1552: the login service is told that nobody is there (away.rs): after the
     time in the base system's file, at once after a wake that nobody follows, and
-    never while something keeps the screen on; and our unit is watched in that time
-    alone. How long a real sleep was is the check's word. Nothing of it depends on
-    the renderer."""
+    never while something keeps the screen on. How long a real sleep was is the
+    check's word. And T2425: our unit is watched all the while (alive.rs), and longer
+    in that time. Nothing of it depends on the renderer."""
     if renderer != "pixman":
         return
     rt = os.path.join(work, renderer + "-machine-sleeps")
@@ -4916,12 +4916,19 @@ def machine_sleeps(renderer, target, work):
     def says(ok, what):
         return check(ok, f"{renderer}: {what} (T1552)")
 
-    def watched():
+    def signs():
         return [d for _, d in unit if "WATCHDOG" in d]
 
+    def times():
+        """How long the service manager was to wait, each time it was told."""
+        return [d for d in signs() if "USEC" in d]
+
+    def alive():
+        return ask(ctl, {"cmd": "info"})["alive"]
+
     piece = f"{os.path.join(target, 'examples', 'probe-client')} --connect {os.path.join(rt, 'probe.sock')}"
-    ON, OFF = "WATCHDOG=1\nWATCHDOG_USEC=300000000", "WATCHDOG_USEC=0"
-    put("1\n")
+    SHORT, LONG = "WATCHDOG=1\nWATCHDOG_USEC=30000000", "WATCHDOG=1\nWATCHDOG_USEC=300000000"
+    put("3\n")  # (longer than READY=1 may take)
     # (The login service is there after the compositor.)
     bus = LoginBus(os.path.join(rt, "bus"), owner="")
     env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_ALIVE_MS": "300", "NOTIFY_SOCKET": note.getsockname(), "ROUGE_IDLE_AFTER_FILE": file,
@@ -4953,18 +4960,23 @@ def machine_sleeps(renderer, target, work):
     try:
         r = comes([False, True])
         gap = bus.hints[1][0] - bus.hints[0][0] if len(bus.hints) > 1 else 0
-        says(r == [False, True] and gap >= 0.8, f"it says at its start that someone is there, and that nobody is after the second in the file: {r}, {gap:.2f} s")
-        n = len(watched())
-        wait_for(lambda: len(watched()) >= n + 3, 5)
-        r = watched()
-        says(r[0] == ON and len(r) >= 4 and set(r[1:]) == {"WATCHDOG=1"}, f"its unit is watched from then on, and hears a sign of life each time: {r[:4]}")
+        says(r == [False, True] and gap >= 2.8, f"it says at its start that someone is there, and that nobody is after the time in the file: {r}, {gap:.2f} s")
+        n = len(signs())
+        more = wait_for(lambda: len(signs()) >= n + 3, 5)
+        r = [d for _, d in unit]
+        ready = next((i for i, d in enumerate(r) if "READY=1" in d.split("\n")), len(r))
+        says(times() == [SHORT, LONG] and SHORT in r[ready:] and more and set(signs()) == {SHORT, LONG, "WATCHDOG=1"},
+             f"its unit is watched from READY=1 on, for 30 s, and for 5 minutes once nobody is there, with signs of life all the while: {times()}, {len(signs())} signs (T2425)")
+        put("1\n")
+        time.sleep(0.2)
         t0 = time.monotonic()
         someone()
         r = comes([False, True, False])
-        off = wait_for(lambda: OFF in watched(), 2)
+        back = wait_for(lambda: times()[:3] == [SHORT, LONG, SHORT], 2)
         r2 = comes([False, True, False, True])
         gap = bus.hints[-1][0] - t0
-        says(r == [False, True, False] and off and r2 == [False, True, False, True] and gap >= 1, f"an input takes it back, and the watch ends; it says it again {gap:.2f} s after")
+        says(r == [False, True, False] and back and r2 == [False, True, False, True] and gap >= 1,
+             f"an input takes it back, and the time is 30 s again: {times()[:3]}; it says it again {gap:.2f} s after")
 
         # The file.
         put("never\n")
@@ -4972,9 +4984,29 @@ def machine_sleeps(renderer, target, work):
         someone()
         r = comes([False, True, False, True, False])
         # (The unit's word comes on a socket of its own, a moment later.)
-        wait_for(lambda: watched()[-1] == OFF, 2)
-        n = len(watched())
-        says(kept and r[-1] is False and stays(r, 2.5) and len(watched()) == n, f"never: what was said stays until somebody comes, and then it is not said again: {hints()}")
+        wait_for(lambda: times()[-1] == SHORT, 2)
+        n = len(times())
+        says(kept and r[-1] is False and stays(r, 2.5) and len(times()) == n, f"never: what was said stays until somebody comes, and then it is not said again: {hints()}")
+
+        # T2425, with somebody there. Each sign wakes a loop that rests; one that turns gives it along.
+        was = alive()
+        time.sleep(2)
+        rests = alive()
+        for n in range(40):
+            someone()
+            time.sleep(0.05)
+        turns = alive()
+        r = [(b["signs"] - a["signs"], b["woken"] - a["woken"]) for a, b in ((was, rests), (rests, turns))]
+        says(times()[-1] == SHORT and r[0][0] >= 4 and r[0][1] >= r[0][0] - 1 and r[1][0] >= 4 and r[1][1] <= 1,
+             f"signs in 2 s, and those that a timer woke it for: at rest {r[0]}, with the pointer moving {r[1]} (T2425)")
+        # It hangs: no sign.
+        comp.send_signal(signal.SIGSTOP)
+        time.sleep(0.2)
+        n = len(signs())
+        time.sleep(1.5)
+        r = len(signs()) - n
+        comp.send_signal(signal.SIGCONT)
+        says(r == 0 and wait_for(lambda: len(signs()) > n, 2), f"a loop that stands still gives no sign for 1.5 s, and gives one as it goes on: {r} (T2425)")
         t0 = time.monotonic()
         put("2\n")
         r = comes([False, True, False, True, False, True])
@@ -5061,8 +5093,10 @@ def machine_sleeps(renderer, target, work):
             n = f.read().count("does not take from us whether nobody is there")
         bus.goes()
         ok = someone()
-        wait_for(lambda: OFF in watched()[-1:], 3)
-        says(n == 1 and ok and watched()[-1] == OFF and comp.poll() is None, f"refused twice it is one line in the log ({n}); with the bus gone the desktop goes on")
+        wait_for(lambda: times()[-1] == SHORT, 3)
+        n2 = len(signs())
+        says(n == 1 and ok and times()[-1] == SHORT and wait_for(lambda: len(signs()) > n2, 2) and comp.poll() is None,
+             f"refused twice it is one line in the log ({n}); with the bus gone the desktop goes on, and so do its signs of life")
     finally:
         film.close()
         stop(comp, log)
