@@ -5,7 +5,7 @@ status: in-progress
 owner: t2218-lock-program
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T00:35Z
+updated: 2026-12-28T01:02Z
 parent: T1276
 ---
 
@@ -81,3 +81,10 @@ The shared pieces of the lock screen's look come from the setup's draft (T1945).
 - 2026-12-28T00:35Z Hand-in 2, the line between the compositor and the program, is with the coordinator to read: 080f512a8.
   - The desktop's whole workflow is green on both types, 8 of 8 parts each (run 52194033388, at 8585b18e4, which has T2209's piece of the compositor too).
   - All 19 planted faults are seen (gh-52194009581 the last).
+- 2026-12-28T00:58Z The coordinator's reading of the line is worked in, at 4810ffda1 (the line alone) and da82f8b67 (with the program).
+  - The page and the README say what the control socket of a test build tells, and that no program the lock's program starts has its socket.
+  - New steps: a touchpad's fingers and two drags over the locked screen move nothing under it; the socket's end in a child; the accessibility bus is there while the wakes are counted. Their faults are running (gh-52198454322, gh-52198780987, gh-52198786599).
+  - Correction of an earlier entry: an error in a timer always ended the program, by the framework's own rule. What was repaired is an error in a render.
+  - The program's check was red once on a clean build (gh-52197644172): it began to count frames 1.5 s after the minute's turn, and the move of the digits took longer on that runner. It now waits until the new minute is drawn and at rest.
+- 2026-12-28T01:02Z The first part, the look as a package, is on main with 1df86d3c0. The whole run 52196525433 was read job by job on both processor types and macOS, with none red; the desktop's own run 52194160182 too.
+  - The second, the line between the compositor and the program, is with readers who did not write it.

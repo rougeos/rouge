@@ -5,7 +5,7 @@ status: in-progress
 owner: t2165-seen-windows
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T00:53Z
+updated: 2026-12-28T01:02Z
 parent: T486
 ---
 
@@ -49,3 +49,5 @@ The cause is in how they are started. The end of the session first stops what be
 - 2026-12-28T00:24Z G8's counter-check was red in the joint branch's full run, as it had to be: it took the session's two lines out of Files' unit alone, and the base gives them to every app now. It takes out both. Being run on the same images.
 - 2026-12-28T00:53Z The fifteenth joint branch's first full run (52185682085): G8 was red, and right to be. It takes the two lines away from Files' own unit and expects that Files then no longer follows the desktop. Since the base gives those lines to every app, taking them from one place changes nothing.
   - The test now takes them away in both places; green on the same images (run 52195306806), and without them Files stays down as it should. X2 waits for the closed socket instead of one try.
+- 2026-12-28T01:02Z The framework's half is on main with 1df86d3c0: a database write under way is finished before the process ends, 4 s at most, and an app at rest ends as quickly as before. The whole run 52196525433 was read job by job on both processor types and macOS, with none red; the desktop's own run 52194160182 too.
+  - Left are the image's looks: a restart, a shutdown and a sign-out with ours, a program of the image and an app from the store.

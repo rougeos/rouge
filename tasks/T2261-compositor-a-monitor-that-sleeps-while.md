@@ -1,11 +1,11 @@
 ---
 id: T2261
 title: Compositor: a monitor that sleeps while the screen is dark is not taken for an unplugged one
-status: queued
+status: in-progress
 owner: t2204-when-it-locks
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T00:54Z
+updated: 2026-12-28T01:13Z
 parent: T2205
 ---
 
@@ -24,3 +24,8 @@ Found by the agent of T2205 when reading; not seen on a real monitor yet.
 - [ ] A monitor that is gone from the bus while the screens are dark, and back within the time agreed, finds every window where it was.
 - [ ] A monitor that is really unplugged while dark is treated as unplugged once the screens are lit.
 - [ ] Both are seen in a check of the compositor, red without the change, and once on a real monitor.
+
+## Log
+
+- 2026-12-28T01:12Z started
+- 2026-12-28T01:13Z Read the code; plan sent to kit-coordinator. Branch kit/t2261-monitor-gone-dark, from the forty-seventh.
