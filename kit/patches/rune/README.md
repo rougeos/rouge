@@ -3600,7 +3600,7 @@ size.
   surface that takes its place meanwhile, as on another display, waits only for what is left of the
   second, and says nothing after it.
 - **Off the screen** by then (`layer-surface-off-screen.patch`): it does not say what it came with, then or later,
-  and says what is new as always. Known by reading alone: no check sees it yet.
+  and says what is new as always (`several.off-the-screen.only-what-is-new`).
 - **Unchanged**: a window, which a client reads as it opens; a popup; and a client that starts while the
   surface stands, which is told nothing by itself.
 - **macOS**: unchanged, as the code is Linux's alone. By reading, the adapter there announces no live

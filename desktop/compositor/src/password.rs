@@ -33,7 +33,7 @@ use crate::greet::Way;
 /// The longest password, in bytes: what the service takes (spec 26, 18.4).
 const TEXT: usize = 1024;
 /// The room before it for the request's line: a sign-in's, with the longest name.
-const LINE: usize = 72;
+pub const LINE: usize = 72;
 
 /// The request: its line, up to `LINE`, and then the text, up to the first zero.
 /// One byte more is for the zero that xkbcommon writes after a text.

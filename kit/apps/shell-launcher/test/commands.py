@@ -42,7 +42,7 @@ from painter import ask, wait_for  # noqa: E402
 APP = os.path.join(KIT, "packages", "components", "test", "app", "dist", "exportedMenus.mjs")
 READER = next((p for p in (os.path.join(KIT, "target", "addon", "rouge-menus"), os.path.join(KIT, "system", "target", "release", "rouge-menus")) if os.access(p, os.X_OK)), None)
 WRITER, ONCE = "org.example.Writer", "org.example.Once"
-APPS = ["org.example.Files", ONCE, "org.example.Settings", "org.example.TaskManager", WRITER]
+APPS = ["org.example.Files", "org.example.Settings", "org.example.TaskManager", ONCE, WRITER]
 END = 107
 # How long something that must not come is waited for.
 QUIET_S = 0.5
@@ -69,6 +69,8 @@ class Writer:
 class Commands(Desktop):
     """The desktop with the reader of the menus, on a bus of its own."""
 
+    compositor = {"XDG_CURRENT_DESKTOP": "Rouge"}
+
     def __init__(self):
         self.stand = tempfile.mkdtemp(prefix="t741-", dir="/tmp")
         # (The program looks for the reader beside the helper.)
@@ -78,7 +80,7 @@ class Commands(Desktop):
         self.bus = int(subprocess.run(["dbus-daemon", "--session", "--fork", "--print-pid=1", f"--address={self.address}"],
                                       capture_output=True, text=True, check=True).stdout.split()[0])
         super().__init__(BUNDLE, {"DBUS_SESSION_BUS_ADDRESS": self.address, "KIT_SYSTEM_HELPER": os.path.join(self.stand, "kit-system")},
-                         prepare=lambda d: (d.install(WRITER, "Writer"), d.install(ONCE, "Once", d.marks(ONCE)[0])), compositor_env={"XDG_CURRENT_DESKTOP": "Rouge"})
+                         prepare=lambda d: (d.install(WRITER, "Writer"), d.install(ONCE, "Once", d.marks(ONCE)[0])), compositor_env=self.compositor)
 
     def stop(self, name):
         super().stop(name)
@@ -406,16 +408,22 @@ def that_do_not_answer(d):
         w.a.stop()
 
 
-def main():
-    missing = [name for name, there in (("bundle", os.path.exists(BUNDLE) and os.path.exists(APP)), ("system helper", HELPER), ("rouge-menus", READER)) if not there]
+def missing_for_commands(name):
+    """What is not there to run these checks with: said, and whether that is the end of them."""
+    missing = [what for what, there in (("bundle", os.path.exists(BUNDLE) and os.path.exists(APP)), ("system helper", HELPER), ("rouge-menus", READER)) if not there]
     if not os.access(COMPOSITOR, os.X_OK):
         if os.path.exists(os.path.join(KIT, "target", "compositor", "required")):
-            check("commands.compositor", False, f"no compositor at {os.path.relpath(COMPOSITOR, KIT)}, and this run must have one")
+            check(f"{name}.compositor", False, f"no compositor at {os.path.relpath(COMPOSITOR, KIT)}, and this run must have one")
         else:
-            print(f"UNJUDGED commands: SKIPPED, no compositor at {os.path.relpath(COMPOSITOR, KIT)} (KIT_COMPOSITOR)", flush=True)
-        return len(failures)
+            print(f"UNJUDGED {name}: SKIPPED, no compositor at {os.path.relpath(COMPOSITOR, KIT)} (KIT_COMPOSITOR)", flush=True)
+        return True
     if missing:
-        check("commands.stand", False, "missing: " + ", ".join(missing) + " (behaviour.sh builds them)")
+        check(f"{name}.stand", False, "missing: " + ", ".join(missing) + " (behaviour.sh builds them)")
+    return bool(missing)
+
+
+def main():
+    if missing_for_commands("commands"):
         return len(failures)
     d = Commands()
     try:

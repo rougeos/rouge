@@ -28,6 +28,11 @@
 //   its own, when the key found no panel ready. The program can say
 //   `{"launcher":"open","opening":3}` (`askForLauncher`), and only once it has read `"closed"`; and
 //   to a compositor whose line has `"launcherOnPress":true`, `{"launcher":"open"}` (`openLauncher`).
+//   `"launcherView":"apps"` or `"shortcuts"` is what the panel is to show (T741): it changes before the
+//   panel is shown, and while it is. The program says `{"launcher":"open","view":"shortcuts"}` for a
+//   press on the panel's button for the other (`goToLauncherView`). `"launcherViews":4` beside it is new at
+//   each change, and the program says `{"launcher":"drawn","n":4}` once its picture of that is with the
+//   compositor (`sayLauncherDrawn`), which shows the panel then.
 // - For the piece that is told how each app is (`readsAppStates`, `apps = yes`; T662), the state line
 //   also has `"apps"` and `"programs"`, and the focus names one of them (desktop/compositor/README.md,
 //   "How each app is"). It can say two things back: ask them whether they answer (`askApps`), and end
@@ -60,6 +65,10 @@
 //   `hidden` counts how often that began, so that one that was over before the line came is heard
 //   of too. With one up it also has `"up":"7"` and `"asked"`: whether the person's own press started the app. The program
 //   says `{"question":"up","number":"7","app":"…","token":"…"}`, then `"answered"` or `"down"`.
+//
+// - For the piece that shows notifications as they come (`bannerSurface`, `banners = …`; T2431), a line of
+//   its own each time the key that goes to what waits is pressed, Control-Command-N:
+//   `{"waiting":"question"}` or `"banner"`, whose surface has the keyboard then, or `"nothing"`.
 //
 // - For the piece with `awake = yes` (`showsAwakeApps`; T868), the state line also says
 //   `"awake":[{"id":"org.example.Video","stopped":false}]`, the apps that keep the screen on or would
@@ -155,8 +164,20 @@ export type QuestionLine =
   /** `saved`: the person's yes is kept, and the app opens. */
   | { readonly question: "down"; readonly number: string; readonly saved?: true };
 
+/** Where the key that goes to what waits led: the surface has the keyboard, or nothing waits. */
+export type WaitingPlace = "question" | "banner" | "nothing";
+
 /** How the launcher's panel stands: on the screen or off it. */
 export type LauncherState = "opened" | "closed";
+
+/** What the launcher's panel shows: the apps, or the list of shortcuts. */
+export type LauncherView = "apps" | "shortcuts";
+
+/** What the launcher's panel is to show, and the number of it: another at each change. */
+export interface ToldLauncherView {
+  readonly view: LauncherView;
+  readonly number: number;
+}
 
 /** An app that keeps the screen on, or would if the person had not stopped it. */
 export interface AwakeApp {
@@ -354,7 +375,9 @@ const MOST_PENDING = 256 * 1024;
 const focusListeners = new Set<(app: FocusedApp | undefined) => void>();
 const capsLockListeners = new Set<(isOn: boolean | undefined) => void>();
 const keyListeners = new Set<(key: SystemKey, isRepeat: boolean) => void>();
+const waitingListeners = new Set<(place: WaitingPlace) => void>();
 const launcherListeners = new Set<(event: LauncherEvent) => void>();
+const launcherViewListeners = new Set<(told: ToldLauncherView) => void>();
 const areaListeners = new Set<(area: DesktopArea | undefined) => void>();
 const restoreListeners = new Set<(start: readonly string[]) => void>();
 let appsToStart: readonly string[] = [];
@@ -393,6 +416,7 @@ let capsLock: boolean | undefined;
 let launcher: LauncherState | undefined;
 let launcherOpenings: number | undefined;
 let opensLauncherOnPress = false;
+let launcherView: ToldLauncherView | undefined;
 let toldApps: ToldApps | undefined;
 let toldAppsLine = "";
 const frontListeners = new Set<(front: FrontWindow | undefined) => void>();
@@ -446,6 +470,14 @@ function publishLauncher(state: LauncherState, openings: number | undefined): vo
   launcher = state;
   launcherOpenings = openings;
   events.forEach((event) => launcherListeners.forEach((listener) => listener(event)));
+}
+
+function publishLauncherView(view: unknown, number: unknown): void {
+  if ((view === "apps" || view === "shortcuts") && typeof number === "number" && number !== launcherView?.number) {
+    const told: ToldLauncherView = { view, number };
+    launcherView = told;
+    launcherViewListeners.forEach((listener) => listener(told));
+  }
 }
 
 const isSameList = (one: readonly string[], other: readonly string[]) => one.length === other.length && one.every((id, i) => id === other[i]);
@@ -796,6 +828,10 @@ function openFeed(): void {
       const isRepeat = message.repeat === true;
       keyListeners.forEach((listener) => listener(key, isRepeat));
     }
+    if (message.waiting === "question" || message.waiting === "banner" || message.waiting === "nothing") {
+      const place = message.waiting;
+      waitingListeners.forEach((listener) => listener(place));
+    }
     if (typeof message.app_menu === "string" && typeof message.n === "number") {
       endHandOver(message.n, message.app_menu === "now");
     }
@@ -844,6 +880,8 @@ function openFeed(): void {
       launcherListeners.forEach((listener) => listener("wanted"));
     } else if (message.launcher === "opened" || message.launcher === "closed") {
       opensLauncherOnPress = message.launcherOnPress === true;
+      // (Before "opened": what is shown then.)
+      publishLauncherView(message.launcherView, message.launcherViews);
       publishLauncher(message.launcher, typeof message.launcherOpenings === "number" ? message.launcherOpenings : undefined);
     }
   };
@@ -942,6 +980,15 @@ export function sayLevel({ kind, level, isMuted }: SystemLevel): void {
   }
 }
 
+/** Each press of the key that goes to what waits, Control-Command-N (an event, not a state): put the
+ *  focus on the first control there, or show where notifications stay. Not told as the key gives the
+ *  keyboard back. Returns the way to stop. */
+export function watchWaitingKey(listener: (place: WaitingPlace) => void): () => void {
+  openFeed();
+  waitingListeners.add(listener);
+  return () => waitingListeners.delete(listener);
+}
+
 /** How the launcher's panel stands (undefined: the compositor does not show one), and each thing that
  *  becomes of it, in order; returns the way to stop. */
 export function watchLauncher(listener: (event: LauncherEvent) => void): { readonly now: LauncherState | undefined; readonly stop: () => void } {
@@ -962,6 +1009,28 @@ export function launcherOpening(): number | undefined {
 export function openLauncher(): void {
   if (opensLauncherOnPress) {
     sayBack("the launcher could not be opened", { launcher: "open" });
+  }
+}
+
+/** What the launcher's panel is to show (undefined: the compositor knows of one view only), and each change of
+ *  it, which can come before the panel is shown; returns the way to stop. */
+export function watchLauncherView(listener: (told: ToldLauncherView) => void): { readonly now: ToldLauncherView | undefined; readonly stop: () => void } {
+  openFeed();
+  launcherViewListeners.add(listener);
+  return { now: launcherView, stop: () => launcherViewListeners.delete(listener) };
+}
+
+/** The panel's picture of what it was told with this `number` is with the compositor, which may have the panel
+ *  wait for it, off the screen. */
+export function sayLauncherDrawn(number: number): void {
+  sayBack("what the launcher has drawn could not be told", { launcher: "drawn", n: number });
+}
+
+/** Has the panel show this, for a press of the person's on this program, each good for one. It opens if it is
+ *  not there. `watchLauncherView` says when it is so. */
+export function goToLauncherView(view: LauncherView): void {
+  if (launcherView !== undefined) {
+    sayBack("the launcher could not be turned", { launcher: "open", view });
   }
 }
 

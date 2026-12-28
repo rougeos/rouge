@@ -224,6 +224,8 @@ pub struct SceneInput<'a> {
     pub edge: Option<&'a crate::edge::Edge>,
     /// Where the dock is while it hides (hiding.rs).
     pub hiding: &'a crate::hiding::Hiding,
+    /// The question about the paused apps, if it is seen, and the scrim under it (paused.rs).
+    pub paused: &'a crate::paused::Paused,
     /// The small pictures of the minimized windows (pictures.rs).
     pub pictures: &'a crate::pictures::WindowPictures,
     /// The grips' tints, when shown (grips_show.rs).
@@ -335,6 +337,7 @@ macro_rules! scene_input {
             corners_top: $c.corners_top(screen),
             edge: Some(&$c.edge).filter(|e| e.is_drawn() && screen == $c.main_screen()),
             hiding: &$c.hiding,
+            paused: &$c.paused,
             pictures: &$c.window_pictures,
             grip_tints: &$c.screens[screen].grip_tints,
             // Off for a failure, the materials stay in the scene, drawn as nothing, so that a
@@ -2312,7 +2315,18 @@ where
     // beside the desktop's edge has its own place, whichever it asks for.
     let (overlay, top): (Vec<&LayerSurface>, Vec<&LayerSurface>) =
         upper.into_iter().filter(|l| s.edge.is_none_or(|e| !e.is_it(l.wl_surface()))).partition(|l| l.layer() == Layer::Overlay);
-    layers(r, &mut out, s, &map, &overlay, scale);
+    // Under the question about the paused apps, which is over all others, the color that says so. On
+    // every screen.
+    let mut overlay = overlay.as_slice();
+    if let (Some(question), Some(px)) = (s.paused.question(), pass_size(s.output, scale, s.max_side)) {
+        if let Some((l, rest)) = overlay.split_first().filter(|(l, _)| l.wl_surface() == question) {
+            layers(r, &mut out, s, &map, &[*l], scale);
+            overlay = rest;
+        }
+        let scrim = SolidColorRenderElement::new(s.paused.scrim.clone(), Rectangle::from_size(px), CommitCounter::default(), crate::paused::SCRIM, Kind::Unspecified);
+        out.push(OutElems::Solid(scrim));
+    }
+    layers(r, &mut out, s, &map, overlay, scale);
     if !cards.is_empty() {
         let (bar, rest): (Vec<&LayerSurface>, Vec<&LayerSurface>) = top.iter().copied().partition(|l| crate::corners::reserves_top(&l.cached_state()));
         layers(r, &mut out, s, &map, &bar, scale);
