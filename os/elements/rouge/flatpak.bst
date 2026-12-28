@@ -23,7 +23,8 @@
 # person's answer about what the app may do, where the image's ceiling asks for
 # one (os/docs/flatpak-ceiling.md, task T1733); 0015, the app's bus proxy
 # ignores SIGTERM, so that a stop of the scope does not end it before the app
-# (task T2292). Replaces
+# (task T2292); 0016, an app's Home is a folder of its own on the disk
+# (os/docs/apps.md, task T2297, decision D448). Replaces
 # freedesktop-sdk's components/flatpak.bst in the image; nothing of ours or
 # of the image's other freedesktop-sdk elements depends on that one (its
 # portal frontend comes from rouge/xdg-desktop-portal.bst).

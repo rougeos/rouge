@@ -5,8 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T16:57Z
-blocked: Waiting for installed checks of focus, live folders and two different views after sign-in with T776 and T786 on image 19. T650 covers Quick Look.
+updated: 2026-12-28T19:16Z
+blocked: Waiting for the combined image through 21 to check keyboard focus, live folders and two saved views after sign-in with T776 and T786. T650 covers Quick Look.
 parent: T117
 preview: canvas kit/t775-files-art: Folder Views
 ---
@@ -196,3 +196,8 @@ Use the same folder, selection and search across three views. Large icons follow
 - 2026-12-28T15:34Z Kit confirmed that a selected item outside the visible rows must scroll into view when Rename starts. T2382 is fixing this in the shared control for both Grid and Table. Files needs no additional scroll action. Wait for the checked revision.
 - 2026-12-28T16:57Z Reviewed the x86_64 image 19 Files capture in G7 from 52330790450. It shows List selected, Large Icons and Columns available, and two file names including a color emoji. The launcher focused Files and Control-W closed its window.
   - The job failed two other checks. Switching views, focus after editing and restoration of two different views still need the installed PC.
+- 2026-12-28T17:56Z Reviewed Kit 65’s Files test changes at f30e4cb42 for T2382. They check focus on the name field separately from its pane and still check the draft after Cancel.
+  - Kit reports all 19 edit tests passed. Across Files, 733 of 734 passed. The new-account folders test timed out and passed three times alone. Check it in the hosted run alongside the live focus checks.
+- 2026-12-28T18:08Z T2382 reports 107 of 107 editing checks passed on x86_64 at 6fbcadac6 in run 52351742189. The control brings an offscreen item into view and returns to a refused name without changing selection. Files needs no extra scroll step.
+  - Verified that the Kit 65 branch uses the shared focus handling in IconGrid, List and Table. This checks the controls. Files still needs the integrated checks and the installed trial.
+- 2026-12-28T19:16Z blocked: Waiting for the combined image through 21 to check keyboard focus, live folders and two saved views after sign-in with T776 and T786. T650 covers Quick Look.

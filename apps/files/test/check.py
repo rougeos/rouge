@@ -40,6 +40,93 @@ def rows(app):
     return [item["id"].removeprefix("files-table-") for item in walk(listing) if item.get("role") == "row"]
 
 
+def capture(app, name):
+    # Keep the generated Home's tree beside its picture for focus and selection checks.
+    folder = KIT.parent / "build" / "ci-logs" / "files-home"
+    folder.mkdir(parents=True, exist_ok=True)
+    app.inspect.idle(5)
+    app.inspect.present()
+    app.inspect.snapshot(str(folder / f"{name}.png"))
+    (folder / f"{name}.json").write_text(json.dumps(app.tree(), indent=2))
+
+
+def recovery(app, home, documents):
+    """Start with the matching search in Documents and finish in Home (T866)."""
+    table = "files-table"
+    denied = "You don’t have permission to open this folder."
+
+    def resize(size):
+        app.inspect.call("resize", width=size[0], height=size[1])
+        check(f"files-home.resize-{size[0]}", wait_for(lambda: app.inspect.call("layout")["window"] == size),
+              app.inspect.call("layout")["window"])
+
+    def state(name, pane, title, **actions):
+        empty = pane + "-empty"
+        status = wait_for(lambda: node(app, empty))
+        buttons = [n.get("label") for n in walk(status) if n.get("role") == "button"]
+        check("files-home." + name, status.get("role") == "status" and status.get("label") == title
+              and buttons == list(actions.values()) and ("retry" not in actions or status.get("description") == denied),
+              [status.get("label"), status.get("description"), buttons])
+        if pane == table:
+            headers = [n.get("label") for n in walk(node(app, table + "-header")) if n.get("role") == "columnheader"]
+            check(f"files-home.{name}.headers", "Name" in headers and "Kind" in headers, headers)
+        app.action(pane, "focus")
+        wait_for(lambda: focused(app) == [pane])
+        for action in actions:
+            key("Tab")
+            target = f"{empty}-{action}"
+            check(f"files-home.{name}.tab-{action}", wait_for(lambda: focused(app) == [target])
+                  and in_view(app, pane, target)[0], focused(app))
+        for dark in (True, False):
+            app.inspect.call("appearance", dark=dark)
+            capture(app, name + ("-dark" if dark else "-light"))
+
+    typed("x")
+    resize(MANIFEST["kit"]["minSize"])
+    state("no-matches", table, "No Matching Items", clear="Clear Search")
+    key("space")
+    check("files-home.clear-search", wait_for(lambda: rows(app) == documents and focused(app) == [table]),
+          [rows(app), focused(app)])
+    click(app, "files-toolbar-back")
+    click(app, "files-table-Music")
+    key("ctrl+o")
+    state("empty-folder", table, "This Folder Is Empty", parent="Go Up")
+    key("space")
+    check("files-home.up-empty", wait_for(lambda: "selected" in node(app, "files-table-Music").get("states", [])
+          and focused(app) == [table]), [rows(app), focused(app)])
+
+    # The hosted session runs unprivileged. Restoring permissions leaves the
+    # name alone, so Home's watcher won't retry the listing for us.
+    pictures = home / "Pictures"
+    (pictures / "Recovered.md").touch()
+    pictures.chmod(0)
+    try:
+        click(app, "files-table-Pictures")
+        key("ctrl+o")
+        for view, pane in (("icons", "files-icons"), ("columns", "files-columns-1"), ("list", table)):
+            click(app, "files-toolbar-view-" + view)
+            state("denied-" + view, pane, "Can’t Open This Folder", parent="Go Up", retry="Retry")
+        key("space")
+        check("files-home.retry-still-denied", wait_for(lambda: node(app, table + "-empty").get("description") == denied
+              and bool(node(app, table + "-empty-retry"))), focused(app))
+        click(app, table + "-empty-parent")
+        check("files-home.up-denied", wait_for(lambda: "selected" in node(app, "files-table-Pictures").get("states", [])),
+              rows(app))
+        click(app, "files-toolbar-back")
+        app.action(table, "focus")
+        wait_for(lambda: focused(app) == [table] and node(app, table + "-empty-retry"))
+        key("Tab", "Tab")
+        check("files-home.back-denied", focused(app) == [table + "-empty-retry"], focused(app))
+    finally:
+        pictures.chmod(0o700)
+    key("space")
+    # A fresh visit started a read. Check before the cache's two-second retry.
+    check("files-home.retry", wait_for(lambda: rows(app) == ["Recovered.md"] and focused(app) == [table], tries=5),
+          [rows(app), focused(app)])
+    resize(SIZE)
+    click(app, "files-toolbar-back")
+
+
 def exercise(app, home):
     app.wait_first_frame()
     app.wait_sockets()
@@ -156,10 +243,10 @@ def exercise(app, home):
     click(app, "files-toolbar-search")
     typed("guide")
     check("files-home.search", rows(app) == ["Guide.md"], rows(app))
+    recovery(app, home, child)
 
     # Linux permits names with undecodable bytes. Identify the rendered
     # rows by their labels, independently of the app's internal key format.
-    click(app, "files-toolbar-back")
     names = [
         (b"Note-\xff", r"Note-\xFF ⟨/FF⟩"),
         (b"Note-\xfe", r"Note-\xFE"),
@@ -200,16 +287,6 @@ def exercise(app, home):
 
 def edits(app, home):
     """Drive the Home window and check both the selected row and the actual directory."""
-    def capture(name):
-        # Only the generated Home is in this window. Keep its tree beside
-        # the picture so the selected key can be read even with a hidden suffix.
-        folder = KIT.parent / "build" / "ci-logs" / "files-home"
-        folder.mkdir(parents=True, exist_ok=True)
-        app.inspect.idle(5)
-        app.inspect.present()
-        app.inspect.snapshot(str(folder / f"{name}.png"))
-        (folder / f"{name}.json").write_text(json.dumps(app.tree(), indent=2))
-
     def selected(name):
         return "selected" in node(app, "files-table-" + name).get("states", [])
 
@@ -219,7 +296,7 @@ def edits(app, home):
     click(app, "files-toolbar-new-folder")
     check("files-home.folder-dialog", bool(wait_for(lambda: node(app, "files-name-field"))), focused(app))
     typed("Travel")
-    capture("new-folder")
+    capture(app, "new-folder")
     click(app, "files-name-confirm")
     check("files-home.created", wait_for(lambda: selected("Travel")) and (home / "Travel").is_dir(), rows(app))
     key("Up")
@@ -233,7 +310,7 @@ def edits(app, home):
     key("Return")
     check("files-home.conflict", draft() == "Z" and focused(app) == ["files-table-edit"]
           and source.read_bytes() == b"first" and taken.read_bytes() == b"last", [draft(), focused(app)])
-    capture("conflict")
+    capture(app, "conflict")
     key("Escape")
     check("files-home.cancel", wait_for(lambda: draft() is None and selected("A.txt")), rows(app))
 
@@ -253,7 +330,7 @@ def edits(app, home):
     key("Return")
     check("files-home.extension-choice", bool(wait_for(lambda: node(app, "files-extension-alternate")))
           and taken.read_bytes() == b"last", focused(app))
-    capture("extension")
+    capture(app, "extension")
     key("Escape")
     check("files-home.keep-draft", wait_for(lambda: draft() == "Map.png" and focused(app) == ["files-table-edit"])
           and taken.exists(), [draft(), focused(app)])
@@ -262,7 +339,7 @@ def edits(app, home):
         click(app, "files-extension-confirm")
     check("files-home.change-extension", wait_for(lambda: selected("Map.png")) and not taken.exists()
           and (home / "Map.png").read_bytes() == b"last" and not (home / "Map.png.txt").exists(), rows(app))
-    capture("renamed")
+    capture(app, "renamed")
     key("Up")
     check("files-home.after-extension", wait_for(lambda: selected("Lake.txt")), focused(app))
 
@@ -379,7 +456,7 @@ def main():
         (home / "Z.txt").write_bytes(b"last")
         app = App(bundle=bundle, cwd=APP, size=None,
                   args=args[args.index("--bundle") + 2:],
-                  env={**launch_env(root), "KIT_WATCH_DRAWN": "files-table-*"})
+                  env={**launch_env(root), "KIT_LANG": "en", "KIT_WATCH_DRAWN": "files-table-*"})
         try:
             exercise(app, home)
             edits(app, home)

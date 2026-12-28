@@ -12,6 +12,7 @@
 
 use crate::record::{Key, Record, KIND_PASSWORD, KIND_RECOVERY};
 use crate::store::{random, Area, Intent};
+use rouge_peer::SecretMemory;
 
 pub type Res<T> = Result<T, String>;
 
@@ -77,13 +78,13 @@ fn zero(b: &mut [u8]) {
 
 /// The record's check of a volume key: SHA-256 over "rouge-account vk v1\n",
 /// the LUKS UUID, "\n" and the key, hex.
-pub fn vk_check(uuid: &str, vk: &VolumeKey) -> String {
+pub fn vk_check(uuid: &str, vk: &[u8]) -> String {
     use sha2::{Digest, Sha256};
     let mut h = Sha256::new();
     h.update(b"rouge-account vk v1\n");
     h.update(uuid.as_bytes());
     h.update(b"\n");
-    h.update(vk.bytes());
+    h.update(vk);
     crate::record::hex(&h.finalize())
 }
 
@@ -91,7 +92,7 @@ pub fn vk_check(uuid: &str, vk: &VolumeKey) -> String {
 /// check and the slot's fingerprint both equal the record's, and the slot is
 /// a password or recovery slot of the record.
 fn binds(rec: &Record, keys: &dyn Keys, slot: u32, vk: &VolumeKey) -> Res<bool> {
-    if rec.vk_check.is_empty() || vk_check(&keys.uuid(), vk) != rec.vk_check {
+    if rec.vk_check.is_empty() || vk_check(&keys.uuid(), vk.bytes()) != rec.vk_check {
         return Ok(false);
     }
     let Some(k) = rec.keys.iter().find(|k| k.slot == slot && (k.kind == KIND_PASSWORD || k.kind == KIND_RECOVERY)) else {
@@ -101,13 +102,13 @@ fn binds(rec: &Record, keys: &dyn Keys, slot: u32, vk: &VolumeKey) -> Res<bool> 
 }
 
 /// The full check of a secret (spec 26 section 18.1), for every sign-in and
-/// every password check: tried on the record's recovery slot, then its
-/// password slot, never on a slot the record does not name; the image must
-/// be this account's. Returns the slot and the volume key.
+/// every password check: tried on the record's slot of its own kind, never on
+/// one the record does not name; the image must be this account's. Returns the
+/// slot and the volume key.
 ///
-/// Which one is asked goes by the secret's form (T1135, T1307): a recovery key
-/// does not wait for a password's derivation, nor need its 512 MiB, and a slot
-/// that cannot be tried does not change what the other kind of secret is told.
+/// Its kind goes by the secret's form (T1135, T1307): a recovery key does not
+/// wait for a password's derivation, nor need its 512 MiB, and a slot that
+/// cannot be tried does not change what the other kind of secret is told.
 pub fn authenticate(rec: &Record, keys: &dyn Keys, secret: &[u8]) -> Res<(u32, VolumeKey)> {
     let active = keys.active_slots()?;
     let mut failed = None;
@@ -134,10 +135,15 @@ pub fn authenticate(rec: &Record, keys: &dyn Keys, secret: &[u8]) -> Res<(u32, V
 /// opened or recovered. A secret that no slot accepts while the password slot
 /// is gone or changed is NeedsRepair: no password can be checked there.
 pub fn check(ctx: &Ctx, user: &str, secret: &[u8]) -> Res<()> {
+    opened(ctx, user, secret).map(drop)
+}
+
+/// The same, for who goes on with the volume key.
+pub fn opened(ctx: &Ctx, user: &str, secret: &[u8]) -> Res<(Record, VolumeKey)> {
     let rec = record_of(ctx, user)?;
     let keys = ctx.images.open_to_read(user)?;
     match authenticate(&rec, &*keys, secret) {
-        Ok(_) => Ok(()),
+        Ok((_, vk)) => Ok((rec, vk)),
         Err(e) if e.starts_with(BAD_PASSWORD) && !password_intact(&rec, &*keys)? => Err(NEEDS_REPAIR.to_string()),
         Err(e) => Err(e),
     }
@@ -285,6 +291,16 @@ pub fn new_recovery_key() -> Res<RecoveryKey> {
         out.push(MODHEX[(x & 15) as usize] as char);
     }
     crate::util::zero_bytes(&mut b);
+    #[cfg(test)]
+    {
+        // A test may fix the key, so that runs of the same operation reach
+        // equal states.
+        let fixed = tests::FIXED_RK.with_borrow(String::clone);
+        if !fixed.is_empty() {
+            out = fixed;
+        }
+        tests::LAST_RK.with_borrow_mut(|l| l.clone_from(&out));
+    }
     Ok(RecoveryKey(out))
 }
 
@@ -318,12 +334,12 @@ fn write_copies(ctx: &Ctx, keys: &dyn Keys, r: &Record, op: &str, first_step: u3
 /// Change the password from `old` to `new`. The recovery key is not needed
 /// and its slot is not touched.
 pub fn passwd(ctx: &Ctx, user: &str, old: &[u8], new: &[u8]) -> Res<()> {
-    passwd_proven(ctx, user, old, new, || {})
+    passwd_proven(ctx, user, old, new, || Ok(()))
 }
 
 /// The same. `proven` is called when `old` was found right, before anything is
-/// written.
-pub fn passwd_proven(ctx: &Ctx, user: &str, old: &[u8], new: &[u8], proven: impl FnOnce()) -> Res<()> {
+/// written, and can still refuse.
+pub fn passwd_proven(ctx: &Ctx, user: &str, old: &[u8], new: &[u8], proven: impl FnOnce() -> Res<()>) -> Res<()> {
     no_change_in_progress(ctx, user)?;
     let rec = record_of(ctx, user)?;
     let keys = ctx.images.open(user)?;
@@ -334,42 +350,126 @@ pub fn passwd_proven(ctx: &Ctx, user: &str, old: &[u8], new: &[u8], proven: impl
     if !binds(&rec, &*keys, m, &vk)? {
         return Err(IMAGE_MISMATCH.to_string());
     }
-    proven();
-    let active = keys.active_slots()?;
-    let n = (0..32u32)
-        .find(|s| !active.contains(s) && !rec.keys.iter().any(|k| k.slot == *s))
-        .ok_or("no free key slot")?;
-    let uuid = keys.uuid();
+    proven()?;
     // An ordinary change sweeps no slot (spec 26 section 4): a slot the
     // record does not name is left as it is (final review, L4).
-    let intent = |verified, fp: &str| Intent::Passwd { old: m, new: n, verified, before: active.clone(), uuid: uuid.clone(),
-                                                        fp: fp.to_string(), sweep: Vec::new() };
+    replace(ctx, &*keys, &rec, "passwd", KIND_PASSWORD, (vk, new), Vec::new())
+}
+
+/// What it takes to replace a key: the volume key, and the new secret.
+trait Secrets {
+    fn both(&self) -> (&[u8], &[u8]);
+}
+
+impl Secrets for (VolumeKey, &[u8]) {
+    fn both(&self) -> (&[u8], &[u8]) {
+        (self.0.bytes(), self.1)
+    }
+}
+
+/// The key of this `kind` replaced by a new one in a slot of its own, spec 26
+/// section 6.1. `secrets` go as soon as the slot is known to be good. `sweep`:
+/// the slots that go too.
+fn replace(ctx: &Ctx, keys: &dyn Keys, rec: &Record, op: &str, kind: &str, secrets: impl Secrets, sweep: Vec<u32>) -> Res<()> {
+    let user = &rec.user_name;
+    let m = rec.slot_of(kind)?;
+    // `before` names the old slot even when it is gone, so that the commit
+    // point is recognised by recovery as this change's.
+    let mut before = keys.active_slots()?;
+    if !before.contains(&m) {
+        before.push(m);
+        before.sort();
+    }
+    let n = (0..32u32)
+        .find(|s| !before.contains(s) && !rec.keys.iter().any(|k| k.slot == *s))
+        .ok_or("no free key slot")?;
+    let uuid = keys.uuid();
+    let intent = |verified, fp: &str| Intent::Passwd { kind: kind.to_string(), old: m, new: n, verified, before: before.clone(), uuid: uuid.clone(),
+                                                        fp: fp.to_string(), sweep: sweep.clone() };
     ctx.area.write_intent(user, &intent(false, ""))?;
-    ctx.hook.at("passwd", user, 1)?;
-    keys.add_slot(n, vk.bytes(), new, Kdf::Password)?;
+    ctx.hook.at(op, user, 1)?;
+    let (vk, secret) = secrets.both();
+    keys.add_slot(n, vk, secret, if kind == KIND_RECOVERY { Kdf::Recovery } else { Kdf::Password })?;
     keys.sync()?;
-    ctx.hook.at("passwd", user, 2)?;
-    // The new slot opens with the new password and gives the same volume
+    ctx.hook.at(op, user, 2)?;
+    // The new slot opens with the new secret and gives the same volume
     // key; its fingerprint is what the record will hold.
-    let check = keys.volume_key(n, new)?;
-    if check.bytes() != vk.bytes() {
+    let check = keys.volume_key(n, secret)?;
+    if check.bytes() != vk {
         return Err(format!("{user}: the new key slot {n} does not give the volume key"));
     }
-    drop((vk, check));
+    drop((secrets, check));
     let fp = keys.fingerprint(n)?;
-    ctx.hook.at("passwd", user, 3)?;
+    ctx.hook.at(op, user, 3)?;
     // The commit point: from here the change is finished, never undone.
     ctx.area.write_intent(user, &intent(true, &fp))?;
-    ctx.hook.at("passwd", user, 4)?;
-    finish_passwd(ctx, &*keys, user, m, n, &fp, &[], "passwd", 5)
+    ctx.hook.at(op, user, 4)?;
+    finish_replace(ctx, keys, user, kind, m, n, &fp, &sweep, op, 5)
+}
+
+// --- a new recovery key (spec 26 section 6.1) -----------------------------------
+
+/// A recovery key that its person is to keep before it counts. Nothing is
+/// written meanwhile: a slot on the disk would open the folder to whoever has
+/// the key, and any other request for the account would first undo it. So what
+/// it takes to add one is here, in memory of its own that is wiped.
+pub struct NewKey {
+    /// The volume key, then the recovery key.
+    secrets: SecretMemory,
+    volume_key: usize,
+}
+
+impl Secrets for NewKey {
+    fn both(&self) -> (&[u8], &[u8]) {
+        self.secrets.split_at(self.volume_key)
+    }
+}
+
+impl NewKey {
+    /// One for the account of this volume key, and the same to show.
+    pub fn new(vk: &VolumeKey) -> Res<(NewKey, RecoveryKey)> {
+        let key = new_recovery_key()?;
+        let volume_key = vk.bytes().len();
+        let mut secrets = SecretMemory::new(volume_key + key.len()).map_err(|e| {
+            rouge_peer::log!("a new recovery key's memory: {e}");
+            crate::turns::NO_MEMORY
+        })?;
+        secrets[..volume_key].copy_from_slice(vk.bytes());
+        secrets[volume_key..].copy_from_slice(key.as_bytes());
+        Ok((NewKey { secrets, volume_key }, key))
+    }
+}
+
+/// `new` made the recovery key of the account `rec`, and the one before opens
+/// nothing any more. The caller has seen that the account is as it was when `new`
+/// was made. `begin` is called before anything is written.
+pub fn set_recovery_key(ctx: &Ctx, rec: &Record, new: NewKey, begin: impl FnOnce()) -> Res<()> {
+    no_change_in_progress(ctx, &rec.user_name)?;
+    let keys = ctx.images.open(&rec.user_name)?;
+    // Another image may stand at the name by now.
+    if vk_check(&keys.uuid(), new.both().0) != rec.vk_check {
+        return Err(IMAGE_MISMATCH.to_string());
+    }
+    begin();
+    replace(ctx, &*keys, rec, "recovery-key", KIND_RECOVERY, new, Vec::new())
 }
 
 /// Whether the record's password slot is on the image as the record names
 /// it: listed, and with the fingerprint the record holds.
 pub fn password_intact(rec: &Record, keys: &dyn Keys) -> Res<bool> {
-    let m = rec.password_slot()?;
-    let fp = rec.keys.iter().find(|k| k.slot == m).map(|k| k.fp.clone()).unwrap_or_default();
-    Ok(keys.active_slots()?.contains(&m) && !fp.is_empty() && keys.fingerprint(m)? == fp)
+    intact(rec, keys, rec.password_slot()?)
+}
+
+/// The same for any slot of the record. The fingerprint covers the slot's key
+/// material, so a slot whose material was wiped no longer matches.
+fn intact(rec: &Record, keys: &dyn Keys, slot: u32) -> Res<bool> {
+    let fp = rec.keys.iter().find(|k| k.slot == slot).map_or("", |k| &k.fp);
+    Ok(keys.active_slots()?.contains(&slot) && !fp.is_empty() && keys.fingerprint(slot)? == fp)
+}
+
+/// A key of this `kind`, in the logs.
+fn called(kind: &str) -> &str {
+    if kind == KIND_RECOVERY { "recovery key" } else { kind }
 }
 
 /// Whether `user` is in need of repair (spec 26 section 6.1): the record's
@@ -440,53 +540,28 @@ pub fn repair(ctx: &Ctx, user: &str, recovery_key: &[u8], new: &[u8]) -> Res<()>
         }
     }
     let vk = vk.ok_or_else(|| format!("{BAD_PASSWORD}: no recovery slot of {user} accepts it"))?;
-    // `before` names the password slot even when it is gone, so that the
-    // commit point is recognised by recovery as this change's.
-    let mut before = active.clone();
-    if !before.contains(&m) {
-        before.push(m);
-        before.sort();
-    }
-    let n = (0..32u32)
-        .find(|s| !before.contains(s) && !rec.keys.iter().any(|k| k.slot == *s))
-        .ok_or("no free key slot")?;
     // What the repair clears once committed: the active slots no record
     // names (the slot of the change that was cut). Never a named slot.
     let sweep: Vec<u32> = active.iter().copied().filter(|s| *s != m && !rec.keys.iter().any(|k| k.slot == *s)).collect();
-    let uuid = keys.uuid();
-    let intent = |verified, fp: &str| Intent::Passwd { old: m, new: n, verified, before: before.clone(), uuid: uuid.clone(),
-                                                        fp: fp.to_string(), sweep: sweep.clone() };
-    // Replaces the intent of the change that was cut. Until the commit point
-    // the account stays in need of repair: recovery refuses to undo while
+    // Its intent replaces that of the change that was cut. Until the commit
+    // point the account stays in need of repair: recovery refuses to undo while
     // the password slot is not intact, and the recovery key opens it.
-    ctx.area.write_intent(user, &intent(false, ""))?;
-    ctx.hook.at("repair", user, 1)?;
-    keys.add_slot(n, vk.bytes(), new, Kdf::Password)?;
-    keys.sync()?;
-    ctx.hook.at("repair", user, 2)?;
-    let check = keys.volume_key(n, new)?;
-    if check.bytes() != vk.bytes() {
-        return Err(format!("{user}: the new key slot {n} does not give the volume key"));
-    }
-    drop((vk, check));
-    let fp = keys.fingerprint(n)?;
-    ctx.hook.at("repair", user, 3)?;
-    ctx.area.write_intent(user, &intent(true, &fp))?;
-    ctx.hook.at("repair", user, 4)?;
-    finish_passwd(ctx, &*keys, user, m, n, &fp, &sweep, "repair", 5)
+    replace(ctx, &*keys, &rec, "repair", KIND_PASSWORD, (vk, new), sweep)
 }
 
-/// Steps 5 to 8: both copies name slot `n`, slot `m` destroyed, intent gone.
+/// Steps 5 to 8: both copies name slot `n` for the `kind`, slot `m` destroyed,
+/// intent gone.
 /// Idempotent, so recovery runs the same code. Slot `m` is destroyed only
 /// while it is no longer named by the record: a slot of another kind, or
-/// one a later change made the password slot, is never touched.
+/// one a later change made the account's again, is never touched.
 /// Then, for a repair only, each slot in `sweep` that no record names (left
 /// by a change that was cut) is destroyed too; an ordinary change passes
 /// none, and leaves every slot it did not replace alone (spec 26 section 4).
-fn finish_passwd(ctx: &Ctx, keys: &dyn Keys, user: &str, m: u32, n: u32, fp: &str, sweep: &[u32], op: &str, step: u32) -> Res<()> {
+#[allow(clippy::too_many_arguments)]
+fn finish_replace(ctx: &Ctx, keys: &dyn Keys, user: &str, kind: &str, m: u32, n: u32, fp: &str, sweep: &[u32], op: &str, step: u32) -> Res<()> {
     let mut rec = record_of(ctx, user)?;
-    if rec.password_slot()? == m {
-        rec = rec.with_password_slot(m, n, fp);
+    if rec.slot_of(kind)? == m {
+        rec = rec.with_slot(kind, m, n, fp);
         write_copies(ctx, keys, &rec, op, step)?;
     }
     // The record that names n, read or just written, is made durable before
@@ -507,7 +582,9 @@ fn finish_passwd(ctx: &Ctx, keys: &dyn Keys, user: &str, m: u32, n: u32, fp: &st
     // done (by a service killed before its own sync) makes it durable before
     // the intent goes.
     keys.sync()?;
-    (ctx.ended)(user, Ended::NewPassword);
+    if kind == KIND_PASSWORD {
+        (ctx.ended)(user, Ended::NewPassword);
+    }
     ctx.hook.at(op, user, step + 2)?;
     ctx.area.remove_intent(user)?;
     Ok(())
@@ -550,6 +627,9 @@ pub struct NewAccount<'a> {
     pub uid: u32,
     pub real_name: &'a str,
     pub admin: bool,
+    /// Added by an administrator, who types the password and is shown the
+    /// recovery key.
+    pub by_another: bool,
     pub language: Option<&'a str>,
     pub layout: Option<&'a str>,
     pub variant: Option<&'a str>,
@@ -569,11 +649,17 @@ pub fn create(ctx: &Ctx, a: &NewAccount) -> Res<Created> {
     Ok(made)
 }
 
+/// Whether an account has the name `user`, or had it and left its folder. A
+/// record that cannot be read has it too.
+pub fn is_taken(ctx: &Ctx, user: &str) -> Res<bool> {
+    Ok(ctx.area.record_names()?.iter().any(|n| n == user) || ctx.images.exists(user)?)
+}
+
 /// Steps 1 to 4: the folder, whole and closed, under its unfinished name. No
 /// account exists: whatever recovers this user next removes it.
 pub fn make(ctx: &Ctx, a: &NewAccount) -> Res<Created> {
     let user = a.user;
-    if ctx.area.read_record(user)?.is_some() || ctx.images.exists(user)? {
+    if is_taken(ctx, user)? {
         return Err(format!("{user} already exists"));
     }
     no_change_in_progress(ctx, user)?;
@@ -586,18 +672,7 @@ pub fn make(ctx: &Ctx, a: &NewAccount) -> Res<Created> {
     let r = (|| -> Res<(Record, RecoveryKey)> {
         let keys = ctx.images.format(user, vk.bytes())?;
         keys.add_slot(0, vk.bytes(), a.password, Kdf::Password)?;
-        #[allow(unused_mut)]
-        let mut rk = new_recovery_key()?;
-        #[cfg(test)]
-        {
-            // A test may fix the key, so that runs of the same creation
-            // reach equal states.
-            let fixed = tests::FIXED_RK.with(|f| f.borrow().clone());
-            if !fixed.is_empty() {
-                rk = RecoveryKey(fixed);
-            }
-            tests::LAST_RK.with(|l| *l.borrow_mut() = rk.to_string());
-        }
+        let rk = new_recovery_key()?;
         keys.add_slot(1, vk.bytes(), rk.as_bytes(), Kdf::Recovery)?;
         let slots = vec![Key { slot: 0, kind: KIND_PASSWORD.into(), fp: keys.fingerprint(0)? },
                          Key { slot: 1, kind: KIND_RECOVERY.into(), fp: keys.fingerprint(1)? }];
@@ -608,13 +683,14 @@ pub fn make(ctx: &Ctx, a: &NewAccount) -> Res<Created> {
             real_name: a.real_name.to_string(),
             admin: a.admin,
             app_data_changes: false,
+            known: if a.by_another { vec![KIND_PASSWORD.into(), KIND_RECOVERY.into()] } else { Vec::new() },
             language: a.language.map(String::from),
             more_languages: Vec::new(),
             formats: None,
             layout: a.layout.map(String::from),
             variant: a.variant.map(String::from),
             luks_uuid: keys.uuid(),
-            vk_check: vk_check(&keys.uuid(), &vk),
+            vk_check: vk_check(&keys.uuid(), vk.bytes()),
             keys: slots,
             generation: 1,
             provisional: false,
@@ -648,7 +724,7 @@ fn publish(ctx: &Ctx, rec: &Record) -> Res<()> {
     Ok(())
 }
 
-// --- the first account (spec 26 section 6.9) --------------------------------------
+// --- an account that waits for its recovery key to be kept (sections 6.9, 18.4) ---
 
 pub const NOT_NEW: &str = "this computer has an account, or had one";
 
@@ -660,10 +736,15 @@ pub fn is_new(ctx: &Ctx) -> Res<bool> {
     Ok(ctx.area.record_names()?.is_empty() && ctx.area.revoked()?.is_empty() && ctx.images.names()?.is_empty())
 }
 
+/// That it is, or the error that says otherwise.
+pub fn still_new(ctx: &Ctx) -> Res<()> {
+    is_new(ctx)?.then_some(()).ok_or_else(|| NOT_NEW.to_string())
+}
+
 /// Why `confirm` cannot say that the account is there.
 #[derive(Debug, PartialEq)]
 pub enum NotDone {
-    /// It is certainly not, and will not be.
+    /// It is certainly not, and will not be. `undo` leaves nothing of it.
     Undone(String),
     /// It may be: it was being published, and what became of that cannot be
     /// read.
@@ -691,30 +772,25 @@ fn is_there(ctx: &Ctx, rec: &Record) -> Res<bool> {
     Ok(there)
 }
 
-/// Publish the first account, which `make` made and which waited, with no lock
-/// held, for its person to keep the recovery key. `before`: what has to be in
-/// place before an account is; not done for a creation that no longer waits.
-pub fn confirm(ctx: &Ctx, rec: &Record, before: impl FnOnce() -> Res<()>) -> Result<(), NotDone> {
-    let user = &rec.user_name;
+/// The creation that waited is no more.
+pub const GONE: &str = "the creation was undone meanwhile";
+
+/// Publish the account which `make` made and which waited, with no lock held,
+/// for somebody to keep the recovery key. `look`: whether it may still be.
+/// `before`: what has to be in place before an account is; not done for a
+/// creation that no longer waits.
+pub fn confirm(ctx: &Ctx, rec: &Record, look: impl FnOnce() -> Res<()>, before: impl FnOnce() -> Res<()>) -> Result<(), NotDone> {
     let ready = || -> Res<()> {
-        if !is_new(ctx)? {
-            return Err(NOT_NEW.into());
-        }
+        look()?;
         if !waits(ctx, rec)? {
-            return Err(format!("{user}: the creation was undone meanwhile"));
+            return Err(GONE.into());
         }
         before()
     };
-    if let Err(e) = ready() {
-        // No account, whether or not its folder can be removed now.
-        if let Err(u) = undo(ctx, rec) {
-            rouge_peer::log!("{user}: undoing the first account: {u}");
-        }
-        return Err(NotDone::Undone(e));
-    }
+    ready().map_err(NotDone::Undone)?;
     let Err(e) = publish(ctx, rec) else { return Ok(()) };
     // It had begun: recovery does what it can, then the record decides.
-    let recovered = recover(ctx, user);
+    let recovered = recover(ctx, &rec.user_name);
     match (is_there(ctx, rec), recovered) {
         (Ok(true), _) => Ok(()),
         (Ok(false), Ok(_)) => Err(NotDone::Undone(e)),
@@ -944,13 +1020,13 @@ pub fn recover(ctx: &Ctx, user: &str) -> Res<Option<Recovered>> {
     ctx.area.sync_intents()?;
     let same_image = |uuid: &str| -> Res<bool> { Ok(ctx.images.exists(user)? && ctx.images.open(user)?.uuid() == uuid) };
     let (did, done) = match intent {
-        Intent::Passwd { uuid, .. } if !same_image(&uuid)? => {
+        Intent::Passwd { kind, uuid, .. } if !same_image(&uuid)? => {
             // The image this change was about is gone or was replaced: there
             // is nothing of it to finish or undo.
             ctx.area.remove_intent(user)?;
-            (Did::Dropped, "password change about another image dropped".to_string())
+            (Did::Dropped, format!("{} change about another image dropped", called(&kind)))
         }
-        Intent::Passwd { old, new, verified: false, before, .. } => {
+        Intent::Passwd { kind, old, new, verified: false, before, .. } => {
             let keys = ctx.images.open(user)?;
             let rec = record_of(ctx, user)?;
             // Only the slot this change added: active now, free before it
@@ -960,14 +1036,11 @@ pub fn recover(ctx: &Ctx, user: &str) -> Res<Option<Recovered>> {
                 // Second line of defence: slot `new` is destroyed only while
                 // slot `old` is there, untouched, as the record names it. If
                 // not, the intent and both slots stay and the account needs
-                // repair (spec 26 section 6.1).
-                let m_fp = rec.keys.iter().find(|k| k.slot == old).map(|k| k.fp.clone()).unwrap_or_default();
-                // The fingerprint covers the slot's key material, so a slot
-                // whose material was wiped no longer matches.
-                let intact = keys.active_slots()?.contains(&old) && !m_fp.is_empty() && keys.fingerprint(old)? == m_fp;
-                if !intact {
-                    return Err(format!("{NEEDS_REPAIR}: undoing the password change would leave no password slot \
-                                        (slot {old} is gone or changed, slot {new} is kept)"));
+                // repair (spec 26 section 6.1). A recovery key's goes also where
+                // the password's slot is there: the person has that.
+                if !intact(&rec, &*keys, old)? && !(kind == KIND_RECOVERY && password_intact(&rec, &*keys)?) {
+                    return Err(format!("{NEEDS_REPAIR}: undoing the {} change would leave no {kind} slot \
+                                        (slot {old} is gone or changed, slot {new} is kept)", called(&kind)));
                 }
                 ctx.area.sync_users()?;
                 keys.destroy_slot(new)?;
@@ -982,31 +1055,32 @@ pub fn recover(ctx: &Ctx, user: &str) -> Res<Option<Recovered>> {
             keys.sync()?;
             ctx.hook.at("recover", user, 1)?;
             ctx.area.remove_intent(user)?;
+            let what = called(&kind);
             (if kept { Did::Undone } else { Did::NeedsRepair }, match (ours, kept) {
-                (true, _) => format!("password change undone (slot {new} removed, slot {old} kept)"),
-                (false, true) => format!("password change undone (slot {new} was not added; slot {old} kept)"),
-                (false, false) => format!("password change undone (slot {new} was not added); slot {old} is gone or changed: \
-                                           {NEEDS_REPAIR}, repair with the recovery key"),
+                (true, true) => format!("{what} change undone (slot {new} removed, slot {old} kept)"),
+                (false, true) => format!("{what} change undone (slot {new} was not added; slot {old} kept)"),
+                (_, false) => format!("{what} change undone (slot {new} {}); the password's slot is gone or changed: \
+                                       {NEEDS_REPAIR}, repair with the recovery key", if ours { "removed" } else { "was not added" }),
             })
         }
-        Intent::Passwd { old, new, verified: true, before, fp, sweep, .. } => {
+        Intent::Passwd { kind, old, new, verified: true, before, fp, sweep, .. } => {
             let keys = ctx.images.open(user)?;
             let listed = keys.active_slots()?.contains(&old);
             let active = keys.active_slots()?;
-            let pw = record_of(ctx, user)?.password_slot()?;
+            let now = record_of(ctx, user)?.slot_of(&kind)?;
             // The commit point is written only once `new` is on disk, opens
             // with the new password and has the fingerprint the intent holds;
             // an intent for which that does not hold (or whose record has moved
             // on) is stale and changes nothing.
-            if !before.contains(&old) || !active.contains(&new) || before.contains(&new) || (pw != old && pw != new)
+            if !before.contains(&old) || !active.contains(&new) || before.contains(&new) || (now != old && now != new)
                 || fp.is_empty() || keys.fingerprint(new)? != fp
             {
                 ctx.area.remove_intent(user)?;
-                return Ok(Some(Recovered { did: Did::Dropped, text: format!("{user}: stale password-change intent dropped (old {old}, \
-                    new {new}, active {active:?}, password slot {pw}); no slot touched") }));
+                return Ok(Some(Recovered { did: Did::Dropped, text: format!("{user}: stale {}-change intent dropped (old {old}, \
+                    new {new}, active {active:?}, {kind} slot {now}); no slot touched", called(&kind)) }));
             }
-            finish_passwd(ctx, &*keys, user, old, new, &fp, &sweep, "recover", 1)?;
-            (Did::Finished, format!("password change finished (slot {new} kept, slot {old} removed; it was {} at the start of recovery)",
+            finish_replace(ctx, &*keys, user, &kind, old, new, &fp, &sweep, "recover", 1)?;
+            (Did::Finished, format!("{} change finished (slot {new} kept, slot {old} removed; it was {} at the start of recovery)", called(&kind),
                                     if listed { "still listed" } else { "already gone" }))
         }
         Intent::Update { record } => {
@@ -1528,7 +1602,7 @@ pub mod tests {
         pub fn account(&self, user: &str, pw: &str) -> String {
             let imgs = Imgs(self.disk.clone());
             let c = self.ctx(&imgs, &NoHook);
-            let made = create(&c, &NewAccount { user, uid: 1000, real_name: user, admin: true, language: None, layout: None, variant: None, size: 1 << 30,
+            let made = create(&c, &NewAccount { user, uid: 1000, real_name: user, admin: true, by_another: false, language: None, layout: None, variant: None, size: 1 << 30,
                                                   password: pw.as_bytes() }).unwrap();
             made.recovery_key.take()
         }
@@ -1726,24 +1800,24 @@ pub mod tests {
         let uuid = imgs.open("u1").unwrap().uuid();
         // An intent naming the recovery slot as the new one (as if slot 1
         // had been free when the change began): slot 1 must survive.
-        b.area.write_intent("u1", &Intent::Passwd { old: 0, new: 1, verified: false, before: vec![0], uuid: uuid.clone(), fp: String::new(), sweep: vec![] }).unwrap();
+        b.area.write_intent("u1", &Intent::Passwd { kind: KIND_PASSWORD.into(), old: 0, new: 1, verified: false, before: vec![0], uuid: uuid.clone(), fp: String::new(), sweep: vec![] }).unwrap();
         recover(&c, "u1").unwrap();
         assert!(b.disk.opens("u1", rk.as_bytes()) && b.disk.opens("u1", b"pw1"));
         // A stale intent from an earlier change whose new slot a later,
         // finished change now uses as the password slot.
         passwd(&c, "u1", b"pw1", b"pw2").unwrap();
         let n = b.area.read_record("u1").unwrap().unwrap().password_slot().unwrap();
-        b.area.write_intent("u1", &Intent::Passwd { old: 0, new: n, verified: false, before: vec![0, 1], uuid: uuid.clone(), fp: String::new(), sweep: vec![] }).unwrap();
+        b.area.write_intent("u1", &Intent::Passwd { kind: KIND_PASSWORD.into(), old: 0, new: n, verified: false, before: vec![0, 1], uuid: uuid.clone(), fp: String::new(), sweep: vec![] }).unwrap();
         recover(&c, "u1").unwrap();
         assert!(b.disk.opens("u1", b"pw2"), "the current password's slot was destroyed");
         // The same, committed: the slot it would destroy is the password slot.
-        b.area.write_intent("u1", &Intent::Passwd { old: n, new: 0, verified: true, before: vec![0, 1, n], uuid: uuid.clone(), fp: String::new(), sweep: vec![] }).unwrap();
+        b.area.write_intent("u1", &Intent::Passwd { kind: KIND_PASSWORD.into(), old: n, new: 0, verified: true, before: vec![0, 1, n], uuid: uuid.clone(), fp: String::new(), sweep: vec![] }).unwrap();
         let _ = recover(&c, "u1");
         assert!(b.disk.opens("u1", b"pw2") || b.disk.opens("u1", b"pw1"));
         assert!(b.disk.opens("u1", rk.as_bytes()));
         // An intent about another image of the same name: dropped untouched.
         let slots = b.disk.imgs.borrow()["u1"].slots.clone();
-        b.area.write_intent("u1", &Intent::Passwd { old: n, new: 1, verified: false, before: vec![n], uuid: "other".into(), fp: String::new(), sweep: vec![] }).unwrap();
+        b.area.write_intent("u1", &Intent::Passwd { kind: KIND_PASSWORD.into(), old: n, new: 1, verified: false, before: vec![n], uuid: "other".into(), fp: String::new(), sweep: vec![] }).unwrap();
         recover(&c, "u1").unwrap();
         assert_eq!(b.disk.imgs.borrow()["u1"].slots, slots);
         assert_eq!(b.area.read_intent("u1").unwrap(), None);
@@ -1796,7 +1870,7 @@ pub mod tests {
             let b = Bed::new(&format!("cr{cut}"));
             let imgs = Imgs(b.disk.clone());
             let r = create(&b.ctx(&imgs, &At { op: "create", step: cut, check: None }),
-                           &NewAccount { user: "u2", uid: 1001, real_name: "Two", admin: false, language: None, layout: None, variant: None, size: 1 << 30,
+                           &NewAccount { user: "u2", uid: 1001, real_name: "Two", admin: false, by_another: false, language: None, layout: None, variant: None, size: 1 << 30,
                                          password: b"pw" });
             assert_eq!(r.is_ok(), cut == 7);
             recover(&b.ctx(&imgs, &NoHook), "u2").unwrap();
@@ -1809,7 +1883,7 @@ pub mod tests {
                 assert!(b.disk.imgs.borrow().get("u2").is_none(), "cut {cut}: image left");
                 assert_eq!(b.area.read_intent("u2").unwrap(), None);
                 // And it can be made again.
-                create(&b.ctx(&imgs, &NoHook), &NewAccount { user: "u2", uid: 1001, real_name: "Two", admin: false, language: None, layout: None, variant: None,
+                create(&b.ctx(&imgs, &NoHook), &NewAccount { user: "u2", uid: 1001, real_name: "Two", admin: false, by_another: false, language: None, layout: None, variant: None,
                                                              size: 1 << 30, password: b"pw" }).unwrap();
                 consistent(&b, "u2", "pw");
             }
@@ -1817,17 +1891,25 @@ pub mod tests {
     }
 
     fn one(user: &str, uid: u32) -> NewAccount<'_> {
-        NewAccount { user, uid, real_name: "One", admin: true, language: Some("fr_CH.UTF-8"), layout: Some("ch"), variant: Some("fr"),
+        NewAccount { user, uid, real_name: "One", admin: true, by_another: false, language: Some("fr_CH.UTF-8"), layout: Some("ch"), variant: Some("fr"),
                      size: 1 << 30, password: b"pw" }
+    }
+
+    /// What is done with `confirm`'s answer: only its caller undoes.
+    fn or_undone(c: &Ctx, rec: &Record, r: Result<(), NotDone>) -> Result<(), NotDone> {
+        if matches!(r, Err(NotDone::Undone(_))) {
+            let _ = undo(c, rec);
+        }
+        r
     }
 
     /// `confirm`, and whether the two files of subordinate IDs were asked for.
     fn confirmed(c: &Ctx, rec: &Record) -> (Result<(), NotDone>, bool) {
         let asked = Cell::new(false);
-        let r = confirm(c, rec, || {
+        let r = or_undone(c, rec, confirm(c, rec, || still_new(c), || {
             asked.set(true);
             Ok(())
-        });
+        }));
         (r, asked.get())
     }
 
@@ -1898,7 +1980,8 @@ pub mod tests {
         let imgs = Imgs(b.disk.clone());
         let c = b.ctx(&imgs, &NoHook);
         let made = make(&c, &one("u1", 1000)).unwrap();
-        assert_eq!(confirm(&c, &made.record, || Err("no room".into())), Err(NotDone::Undone("no room".into())));
+        let r = confirm(&c, &made.record, || still_new(&c), || Err("no room".into()));
+        assert_eq!(or_undone(&c, &made.record, r), Err(NotDone::Undone("no room".into())));
         nothing_of(&b, "u1").unwrap();
     }
 
@@ -2167,7 +2250,7 @@ pub mod tests {
         let b = Bed::new("du-create");
         let imgs = Imgs(b.disk.clone());
         let _ = create(&b.ctx(&imgs, &At { op: "create", step: 6, check: None }),
-                       &NewAccount { user: "u1", uid: 1001, real_name: "One", admin: false, language: None, layout: None, variant: None, size: 1 << 30, password: b"pw" });
+                       &NewAccount { user: "u1", uid: 1001, real_name: "One", admin: false, by_another: false, language: None, layout: None, variant: None, size: 1 << 30, password: b"pw" });
         crate::store::LOG.with(|l| l.borrow_mut().clear());
         recover(&b.ctx(&imgs, &NoHook), "u1").unwrap();
         check("create cut 6", &["fsync users"]);
@@ -2203,7 +2286,7 @@ pub mod tests {
             let imgs = Imgs(b.disk.clone());
             b.disk.fail_at.set(Some(fail));
             let r = create(&b.ctx(&imgs, &NoHook),
-                           &NewAccount { user: "u2", uid: 1001, real_name: "Two", admin: false, language: None, layout: None, variant: None, size: 1 << 30, password: b"pw" });
+                           &NewAccount { user: "u2", uid: 1001, real_name: "Two", admin: false, by_another: false, language: None, layout: None, variant: None, size: 1 << 30, password: b"pw" });
             b.disk.fail_at.set(None);
             hit += b.disk.open_devs.borrow().contains("u2") as u32;
             reconcile(&b.ctx(&imgs, &NoHook), &no_lock, &no_kernel).unwrap();
@@ -2239,7 +2322,7 @@ pub mod tests {
         let b = Bed::new("rk");
         let imgs = Imgs(b.disk.clone());
         let made = create(&b.ctx(&imgs, &NoHook),
-                          &NewAccount { user: "u1", uid: 1001, real_name: "One", admin: false, language: None, layout: None, variant: None, size: 1 << 30, password: b"pw" }).unwrap();
+                          &NewAccount { user: "u1", uid: 1001, real_name: "One", admin: false, by_another: false, language: None, layout: None, variant: None, size: 1 << 30, password: b"pw" }).unwrap();
         assert!(b.disk.opens("u1", made.recovery_key.as_bytes()));
         assert_eq!(b.area.read_record("u1").unwrap().unwrap().slot(KIND_RECOVERY), Some(1));
     }
@@ -2299,7 +2382,7 @@ pub mod tests {
             let imgs = Imgs(b.disk.clone());
             LAST_RK.with(|l| l.borrow_mut().clear());
             let _ = create(&b.ctx(&imgs, &At { op: "create", step: cut, check: None }),
-                           &NewAccount { user: "u2", uid: 1001, real_name: "Two", admin: false, language: None, layout: None, variant: None, size: 1 << 30, password: b"pw" });
+                           &NewAccount { user: "u2", uid: 1001, real_name: "Two", admin: false, by_another: false, language: None, layout: None, variant: None, size: 1 << 30, password: b"pw" });
             // The key the creation made, whatever it returned.
             let rk = LAST_RK.with(|l| l.borrow().clone());
             recover(&b.ctx(&imgs, &NoHook), "u2").unwrap();
@@ -2829,7 +2912,7 @@ pub mod tests {
             return;
         }
         std::fs::write(said(b), b"").unwrap();
-        let _ = confirm(c, &made.record, || Ok(()));
+        let _ = or_undone(c, &made.record, confirm(c, &made.record, || still_new(c), || Ok(())));
     }
 
     fn said(b: &Bed) -> std::path::PathBuf {
@@ -2996,7 +3079,7 @@ pub mod tests {
     fn account_as(b: &Bed, user: &str, uid: u32, pw: &str) -> String {
         let imgs = Imgs(b.disk.clone());
         let c = b.ctx(&imgs, &NoHook);
-        create(&c, &NewAccount { user, uid, real_name: user, admin: false, language: None, layout: None, variant: None, size: 1 << 30, password: pw.as_bytes() })
+        create(&c, &NewAccount { user, uid, real_name: user, admin: false, by_another: false, language: None, layout: None, variant: None, size: 1 << 30, password: pw.as_bytes() })
             .unwrap()
             .recovery_key
             .take()
@@ -3058,7 +3141,7 @@ pub mod tests {
     fn a_creation_intent_brought_back_after_use_never_removes_the_image() {
         let b = Bed::new("f4");
         let imgs = Imgs(b.disk.clone());
-        let new = || NewAccount { user: "u2", uid: 1001, real_name: "Two", admin: false, language: None, layout: None, variant: None, size: 1 << 30, password: b"pw" };
+        let new = || NewAccount { user: "u2", uid: 1001, real_name: "Two", admin: false, by_another: false, language: None, layout: None, variant: None, size: 1 << 30, password: b"pw" };
         let probe = Bed::new("f4-probe");
         let pimgs = Imgs(probe.disk.clone());
         let n = points(|| {
@@ -3196,6 +3279,216 @@ pub mod tests {
             assert!(b.area.read_intent("u1").unwrap().is_some(), "the intent was dropped");
             assert!(full(&b, "u1", &rk).is_ok(), "the recovery key does not sign in");
         }
+    }
+
+    const NEW_KEY: &str = "cccccccc-dddddddd-eeeeeeee-ffffffff-gggggggg-hhhhhhhh-iiiiiiii-jjjjjjjj";
+
+    /// An account that another added: its password is "pw". Its recovery key.
+    fn added(b: &Bed, user: &str) -> String {
+        let imgs = Imgs(b.disk.clone());
+        create(&b.ctx(&imgs, &NoHook), &NewAccount { admin: false, by_another: true, ..one(user, 1000) }).unwrap().recovery_key.take()
+    }
+
+    fn new_key(c: &Ctx, user: &str, password: &[u8]) -> Res<()> {
+        let (rec, vk) = opened(c, user, password)?;
+        let (new, _) = NewKey::new(&vk)?;
+        drop(vk);
+        set_recovery_key(c, &rec, new, || {})
+    }
+
+    #[test]
+    fn every_reachable_state_of_a_new_recovery_key_keeps_one() {
+        let b = Bed::new("x-key");
+        let rk = added(&b, "u1");
+        FIXED_RK.with_borrow_mut(|f| *f = NEW_KEY.into());
+        let op = |c: &Ctx| {
+            let _ = new_key(c, "u1", b"pw");
+        };
+        let instant = |b: &Bed| -> Res<()> {
+            if pass(b, "u1", "pw")? != Some(true) {
+                return Err("the password does not pass".into());
+            }
+            if pass(b, "u1", &rk)? != Some(true) && pass(b, "u1", NEW_KEY)? != Some(true) {
+                return Err("neither recovery key passes".into());
+            }
+            Ok(())
+        };
+        let ends = RefCell::new(std::collections::BTreeSet::new());
+        let after = |b: &Bed| -> Res<()> {
+            instant(b)?;
+            let is_new = pass(b, "u1", NEW_KEY)? == Some(true);
+            if (pass(b, "u1", &rk)? == Some(true)) == is_new || b.disk.opens("u1", rk.as_bytes()) == is_new {
+                return Err("both recovery keys open it after recovery".into());
+            }
+            if b.area.read_intent("u1")?.is_some() {
+                return Err("an intent is left after recovery".into());
+            }
+            let known = b.area.read_record("u1")?.ok_or("no record")?.known;
+            if known != [KIND_PASSWORD, KIND_RECOVERY][..if is_new { 1 } else { 2 }] {
+                return Err(format!("known to another: {known:?}"));
+            }
+            ends.borrow_mut().insert(is_new);
+            settled(b, "u1", "pw")
+        };
+        let (n, bad) = explore(&b, "u1", &op, &instant, &after);
+        FIXED_RK.with_borrow_mut(String::clear);
+        report("new recovery key", n, &bad);
+        assert_eq!(ends.into_inner().len(), 2, "one of the two ends was never met");
+    }
+
+    /// Nothing is on the disk while the key waits, and an old one is not made to
+    /// count for another image at the name.
+    #[test]
+    fn a_recovery_key_that_waits_is_nowhere_but_in_memory() {
+        let b = Bed::new("key-waits");
+        let rk = added(&b, "u1");
+        let imgs = Imgs(b.disk.clone());
+        let c = b.ctx(&imgs, &NoHook);
+        let before = snap(&b).key();
+        let (rec, vk) = opened(&c, "u1", b"pw").unwrap();
+        let (new, shown) = NewKey::new(&vk).unwrap();
+        assert_eq!(snap(&b).key(), before);
+        assert!(!b.disk.opens("u1", shown.as_bytes()));
+        ENDED.take();
+        // It needs no password's derivation, nor its turn.
+        b.disk.no_turn.set(Some(crate::turns::NO_MEMORY));
+        set_recovery_key(&c, &rec, new, || {}).unwrap();
+        b.disk.no_turn.set(None);
+        assert_eq!([full(&b, "u1", &shown).is_ok(), full(&b, "u1", &rk).is_ok(), b.disk.opens("u1", rk.as_bytes())], [true, false, false]);
+        assert_eq!(ENDED.take(), [], "the counts of wrong passwords have nothing to do with it");
+        b.disk.replace("u1");
+        let before = snap(&b).key();
+        let rec = b.area.read_record("u1").unwrap().unwrap();
+        assert_eq!(set_recovery_key(&c, &rec, NewKey::new(&vk).unwrap().0, || panic!("begun")), Err(IMAGE_MISMATCH.into()));
+        assert_eq!(snap(&b).key(), before);
+    }
+
+    /// Cut, and then an image from before there were such changes starts. It reads
+    /// no kind and takes the change for a password's.
+    #[test]
+    fn a_new_recovery_key_that_an_earlier_image_recovers_costs_neither_the_password_nor_the_old_one() {
+        for step in 1..=7 {
+            let b = Bed::new(&format!("key-earlier{step}"));
+            let rk = added(&b, "u1");
+            let imgs = Imgs(b.disk.clone());
+            assert!(new_key(&b.ctx(&imgs, &At { op: "recovery-key", step, check: None }), "u1", b"pw").is_err());
+            let shown = LAST_RK.with_borrow(String::clone);
+            let Some(Intent::Passwd { old, new, verified, before, uuid, fp, sweep, .. }) = b.area.read_intent("u1").unwrap() else { panic!("{step}") };
+            b.area.write_intent("u1", &Intent::Passwd { kind: KIND_PASSWORD.into(), old, new, verified, before, uuid, fp, sweep }).unwrap();
+            recover(&b.ctx(&imgs, &NoHook), "u1").unwrap();
+            assert_eq!(b.area.read_intent("u1").unwrap(), None, "{step}");
+            // From step 6 the record names the new one.
+            let passes = ["pw", &rk, &shown].map(|s| full(&b, "u1", s).is_ok());
+            assert_eq!(passes, [true, step < 6, step >= 6], "{step}");
+        }
+    }
+
+    /// The undoing takes the new slot away while the account keeps a way in, and
+    /// where it would keep none, leaves it.
+    #[test]
+    fn a_damaged_slot_does_not_make_the_undoing_of_a_new_recovery_key_take_the_last_way_in() {
+        for (password, old_key) in [(true, true), (true, false), (false, true), (false, false)] {
+            let b = Bed::new(&format!("key-guard-{password}-{old_key}"));
+            added(&b, "u1");
+            let imgs = Imgs(b.disk.clone());
+            assert!(new_key(&b.ctx(&imgs, &At { op: "recovery-key", step: 2, check: None }), "u1", b"pw").is_err());
+            let shown = LAST_RK.with_borrow(String::clone);
+            b.disk.with("u1", |i| {
+                for (slot, whole) in [(0, password), (1, old_key)] {
+                    if !whole {
+                        i.slots.insert(slot, Vec::new());
+                    }
+                }
+            });
+            let r = recover(&b.ctx(&imgs, &NoHook), "u1").map(|r| r.unwrap().did);
+            let kept = !password && !old_key;
+            assert_eq!(b.disk.opens("u1", shown.as_bytes()), kept, "{r:?}");
+            match r {
+                Ok(did) => assert_eq!((did, kept), (if password { Did::Undone } else { Did::NeedsRepair }, false)),
+                Err(e) => assert!(kept && e.starts_with(NEEDS_REPAIR), "{e}"),
+            }
+        }
+    }
+
+    /// A recovery slot that is gone or damaged is no hindrance: this is its way
+    /// back.
+    #[test]
+    fn a_new_recovery_key_takes_the_place_of_a_damaged_one() {
+        for gone in [true, false] {
+            let b = Bed::new(&format!("key-damaged-{gone}"));
+            added(&b, "u1");
+            if gone {
+                b.disk.lose_slot("u1", 1);
+            } else {
+                b.disk.with("u1", |i| i.slots.insert(1, Vec::new()));
+            }
+            let imgs = Imgs(b.disk.clone());
+            for step in [4, 9] {
+                let r = new_key(&b.ctx(&imgs, &At { op: "recovery-key", step, check: None }), "u1", b"pw");
+                assert_eq!(r.is_ok(), step == 9, "{r:?}");
+                let did = recover(&b.ctx(&imgs, &NoHook), "u1").unwrap().map(|r| r.did);
+                assert_eq!(did, (step == 4).then_some(Did::Finished));
+                assert!(full(&b, "u1", &LAST_RK.with_borrow(String::clone)).is_ok(), "{gone} {step}");
+                settled(&b, "u1", "pw").unwrap();
+            }
+        }
+    }
+
+    /// What another person knows ends with each key's own change, and is not known
+    /// of an account taken back in, whatever the folder's copy says.
+    #[test]
+    fn what_another_knows_of_an_account_ends_as_each_key_is_replaced() {
+        let b = Bed::new("known");
+        added(&b, "u1");
+        let imgs = Imgs(b.disk.clone());
+        let c = b.ctx(&imgs, &NoHook);
+        let known = || b.area.read_record("u1").unwrap().unwrap().known;
+        assert_eq!(known(), [KIND_PASSWORD, KIND_RECOVERY]);
+        update(&c, "u1", |r| r.real_name = "Another".into()).unwrap();
+        let folder = b.area.read_record("u1").unwrap().unwrap();
+        let header = || Record::from_token(&imgs.open("u1").unwrap().read_token().unwrap().unwrap(), &b.key, &folder.luks_uuid, "u1").unwrap();
+        for back in [false, true] {
+            if back {
+                b.area.write_record(&header()).unwrap();
+                assert_eq!(settle_provisional(&c, "u1", &folder).unwrap().real_name, "Another");
+                assert_eq!(known(), ["password?", "recovery?"]);
+            }
+            passwd(&c, "u1", b"pw", b"next").unwrap();
+            assert_eq!(known(), [if back { "recovery?" } else { KIND_RECOVERY }]);
+            new_key(&c, "u1", b"next").unwrap();
+            assert_eq!(known(), Vec::<String>::new());
+            passwd(&c, "u1", b"next", b"pw").unwrap();
+        }
+        // Whoever makes their own account knows it alone.
+        let b = Bed::new("known-own");
+        b.account("u1", "pw");
+        assert_eq!(b.area.read_record("u1").unwrap().unwrap().known, Vec::<String>::new());
+    }
+
+    /// An account that an administrator adds, on a computer that has some.
+    #[test]
+    fn an_added_account_that_waits_is_there_only_where_it_still_may_be() {
+        let b = Bed::new("added");
+        b.account("u1", "other");
+        let imgs = Imgs(b.disk.clone());
+        let c = b.ctx(&imgs, &NoHook);
+        let add = || make(&c, &NewAccount { admin: false, by_another: true, ..one("u2", 1001) }).unwrap().record;
+        let rec = add();
+        assert_eq!((is_taken(&c, "u1"), is_taken(&c, "u2")), (Ok(true), Ok(false)));
+        let r = confirm(&c, &rec, || Err("no".into()), || panic!("lines"));
+        assert_eq!(or_undone(&c, &rec, r), Err(NotDone::Undone("no".into())));
+        nothing_of(&b, "u2").unwrap();
+        assert_eq!(confirm(&c, &rec, || Ok(()), || panic!("lines")), Err(NotDone::Undone(GONE.into())));
+        let rec = add();
+        assert_eq!(confirm(&c, &rec, || Ok(()), || Ok(())), Ok(()));
+        settled(&b, "u2", "pw").unwrap();
+        assert_eq!((is_taken(&c, "u2"), b.area.read_record("u2").unwrap().unwrap().known.len()), (Ok(true), 2));
+        // Its record lost, or not to be read, the name is still an account's.
+        std::fs::write(b.dir.join("accounts/users/u2.json"), "{").unwrap();
+        assert_eq!(is_taken(&c, "u2"), Ok(true));
+        b.area.remove_record("u2").unwrap();
+        assert_eq!(is_taken(&c, "u2"), Ok(true));
+        assert!(make(&c, &one("u2", 1002)).is_err());
     }
 
     // A record that cannot be read is wiped like any other.
@@ -3515,7 +3808,7 @@ pub mod tests {
         let imgs = Imgs(b.disk.clone());
         let c = b.ctx(&imgs, &NoHook);
         b.disk.no_turn.set(Some(crate::turns::BUSY));
-        let r = create(&c, &NewAccount { user: "u2", uid: 1001, real_name: "Two", admin: false, language: None, layout: None, variant: None, size: 1 << 30, password: b"pw" });
+        let r = create(&c, &NewAccount { user: "u2", uid: 1001, real_name: "Two", admin: false, by_another: false, language: None, layout: None, variant: None, size: 1 << 30, password: b"pw" });
         assert_eq!(r.map(|_| ()), Err(crate::turns::BUSY.to_string()));
         recover(&c, "u2").unwrap();
         assert!(b.disk.imgs.borrow().get("u2").is_none() && b.disk.open_devs.borrow().is_empty());

@@ -396,3 +396,6 @@ SND_XEN_FRONTEND
 # AMD Cryptographic Coprocessor (x86/server SoC)
 CRYPTO_DEV_CCP
 CRYPTO_DEV_CCP_DD
+
+# Host-to-host Thunderbolt IP networking (T1917 parity; fdsdk-config.sh enables module USB4_NET)
+USB4_NET

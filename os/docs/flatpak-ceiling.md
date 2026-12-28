@@ -39,7 +39,15 @@ and read-only. An app's grant file is
 that one app beyond the ceiling. Both paths are compiled into Flatpak; no
 environment variable or option moves them.
 
-The grant file is for the whole computer, and no dialog writes it. What a
+The grant file is for the whole computer, and no dialog writes it. The image
+brings one, put into the folder anew at each start of the computer, so that the image's file wins over what was there: Software's, for
+the socket of `rouge-apps` (`os/files/flatpak/software-grant`, T516). Like any
+grant file it counts only where the image has a ceiling: without one nothing is
+granted, this included, and a product image has none yet. A grant only raises
+the limit: the override for every app resets the folders an app asks for, so
+the image also gives Software the socket in an override of its own
+(`/usr/share/rouge/flatpak/overrides/com.rougeos.Store`), which also takes
+away the person's folder: Software gets the socket and no file of theirs. What a
 person allowed is asked of `rouge-answers` at each start, never read from a
 file. Without an answer within 5 seconds nothing is added.
 
@@ -129,19 +137,38 @@ How each is applied:
   folder is written as a literal `~/` path. `xdg-config`, `xdg-data` and
   `xdg-cache` are allowed but follow the environment
   (`XDG_CONFIG_HOME`, ...) of whoever runs `flatpak`.
-- `filesystem`, never given: `xdg-run/app` and every folder under it. Each
-  app has a folder there that only its own copies share, and a copy knows
-  another by it (T661), so no app gets another's. Nor are the two that
-  Flatpak keeps beside it: `xdg-run/.flatpak`, its record of what runs, and
-  `xdg-run/.dbus-proxy`, its bus proxies' sockets. A line that names one is
-  refused in a ceiling and in a grant file ("leads to a folder of xdg-run
-  that no app is given"), and so are the paths that lead there:
+- `filesystem`, under `xdg-run`: only the names of a short list, each with
+  what is under it (T2403). The list is compiled into Flatpak, and today
+  has one name:
+
+  | Name | What is there |
+  | --- | --- |
+  | `rouge-apps` | the sockets of the [apps service](apps-service.md), which looks at who calls and refuses an app that is not to use it |
+
+  Everything else there is given to no app: the sockets of other programs,
+  the sound system's among them; `xdg-run/app`, where each app has a folder
+  that only its own copies share, and a copy knows another by it (T661);
+  and Flatpak's own `.flatpak` and `.dbus-proxy`. A line that names such a
+  part is refused in a ceiling and in a grant file ("is, or leads to, a part
+  of xdg-run that no app is given"), and so are the paths that lead there:
   `xdg-run` alone, `/run`, `/run/user` and `/var/run` with all below them.
-  `OPEN-ANY` does not give them either. A single folder or socket of
-  `xdg-run` (`xdg-run/pipewire-0`) and a service's folder
-  (`/run/<folder>`) can be listed as before. `host` and `host-root` still
-  hold everything, under `/run/host/root`: a grant with one of them gives
-  that app the whole machine's files, and these folders with them.
+  `OPEN-ANY` does not give them either.
+
+  A name is added when a service of ours is to be reached by an app through
+  its socket and checks for itself who calls. It is added in two places,
+  `ceiling_run_names` in patch 0003 and `RUN_NAMES` in
+  `os/tools/flatpak-ceiling-lint`, whose self-test compares them.
+
+  A grant file that an image brings for an app of ours names one socket or
+  folder inside such a folder, and with `:ro`: with the folder itself, or a
+  right to write in it, the app could put a socket of its own in the
+  service's place. The lint holds our own files to that
+  (`flatpak-ceiling-lint grants os/files`); Flatpak does not.
+
+  A service's folder outside it (`/run/<folder>`) can be listed as before.
+  `host` and `host-root` still hold everything, under `/run/host/root`: a
+  grant with one of them gives that app the whole machine's files, and these
+  folders with them.
 - `device`: an app that asks for `all` is given `dri` instead when the
   ceiling has `dri` and not `all` (D190: "all devices" becomes the
   graphics card). An explicit no to `dri` (`--nodevice=dri`, the

@@ -2,9 +2,10 @@
 // behaves).
 import { native } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { useEffect, useRef, useState, type FC, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type FC, type ReactNode } from "react";
 import { isMenuItem, MENU_SIZE, type MenuEntry } from "./menu-entry.ts";
 import { isInside, useHold, type Pt } from "./menu-hold.ts";
+import { MenuRowContext, menuRowWalk, placeText, type MenuRowStop } from "./menu-row.ts";
 import { MenuList } from "./menuList.tsx";
 import { PressableContext } from "./usePressable.ts";
 import { sourceOf, type Text } from "@rouge-kit/intl";
@@ -58,7 +59,8 @@ const LiveTitle = tiwi.view`
  * menu, and a press on the title of the open menu closes it. While one is open, the pointer on
  * another title opens that title's menu at once in its place, with no press, and Left and Right
  * (when the highlighted item has no submenu to go into) move to the menu before or after,
- * wrapping at the ends, with its first item highlighted, as in AppKit. With no menu open, the
+ * wrapping at the ends, with its first item highlighted, as in AppKit. In a row with other menus
+ * (menuRow.tsx) they go on to those from its ends. With no menu open, the
  * pointer over the titles opens nothing. The titles' look is the caller's (`title`).
  *
  * How: the open menu is modal, so the titles under it take no input; while it is open, a live
@@ -88,7 +90,18 @@ export const MenuBar: FC<MenuBarProps> = props => {
     tryMeasure();
     return () => clearTimeout(timer);
   }, []);
-  const step = (by: 1 | -1) => { if (open) show((open.i + by + menus.length) % menus.length, true); };
+  const row = useContext(MenuRowContext);
+  const [ownWalk] = useState(() => menuRowWalk(native.rect));
+  const walk = row ?? ownWalk;
+  const showNow = useRef(show);
+  showNow.current = show;
+  const stops = useRef<MenuRowStop[]>([]);
+  useEffect(() => {
+    stops.current = menus.map((_, i) => ({ node: () => refs.current[i], open: () => showNow.current(i, true), close: () => setOpen(null) }));
+    const ways = stops.current.map(walk.add);
+    return () => ways.forEach((takeOut) => takeOut());
+  }, [walk, menus.length]);
+  const step = (by: 1 | -1) => { if (open) walk.step(stops.current[open.i], by); };
   const menu = open ? menus[open.i] : null;
   // A press on a title, held: its menu opens, and the held pointer moves to another title's menu
   // as the pointer does with the button up; a release on any title leaves the menu open.
@@ -116,6 +129,7 @@ export const MenuBar: FC<MenuBarProps> = props => {
           // Another menu is a new list: its highlight and submenu start afresh.
           key={`${open.i}${open.isByKeys ? "-keys" : ""}`}
           label={menu.title}
+          description={row && placeText(row.placeOf(stops.current[open.i]))}
           entries={menu.entries}
           role="menu"
           overlay={{ anchor: keyOf(open.i), side: "bottom", align: "start", gap: 2, modal: !hold.isHeld, fit: true }}

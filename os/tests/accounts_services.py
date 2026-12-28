@@ -37,7 +37,7 @@ SV_TITLES = {
     "SV8": ("The state survives a start of the machine", "the count goes on after a reboot; the secret's SHA-256, carried "
             "by the host across the reboot, is the same; owner and modes kept; the socket active"),
     "SV13": ("The machine area's folders have their limits", "shared/ 4 MiB, crash/ 6 MiB, services/ 6 MiB, "
-             "shared/bluetooth/ 2 MiB, shared/networkmanager/ 1 MiB and the skeleton's folder 1 MiB, each filled until "
+             "shared/bluetooth/ 2 MiB, shared/networkmanager/ 1 MiB, shared/networkmanager-state/ 256 KiB and the skeleton's folder 1 MiB, each filled until "
              "a write fails with 'Disk quota exceeded'; with all of them full an account is made, renamed and given a "
              "new password; a folder with room again is written and the service answers"),
     "SV14": ("An earlier image's area gets the limits with nothing lost", "the folders made plain and the quotas off, "

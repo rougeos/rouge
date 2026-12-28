@@ -1,11 +1,11 @@
 ---
 id: T2415
 title: Picture checks: one red line hides no other
-status: in-progress
+status: done
 owner: t822-split-view
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T15:28Z
+updated: 2026-12-28T17:17Z
 ---
 
 ## Goal
@@ -30,3 +30,8 @@ Today the script stops at its first red check. On 2026-12-28 the split view's en
 - 2026-12-28T15:27Z Commit 55375db58. The real script in a hosted job (gh-52323621781): it passed the red line at scale 1, ran every step, 1355 pass and 8 fail, named the two red steps and failed at its end. The 8 are the drawn icons' (T2386), which that head does not repair yet.
   - Not seen: the real script ending green, and the new test inside the workflow's own unit job. Ready for the coordinator.
 - 2026-12-28T15:28Z Read and accepted by the coordinator: 55375db58 (kit/t2415-every-picture-check), for the 64th build.
+- 2026-12-28T17:17Z done
+
+## Result
+
+On main with the 64th build (642944739). One red line of a picture check hides no other.

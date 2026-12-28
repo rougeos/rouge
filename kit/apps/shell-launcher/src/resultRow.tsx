@@ -3,6 +3,7 @@
 // field's.
 import type { ReactNode, RefObject, FC } from "react";
 import { Row } from "@rouge-kit/components";
+import type { Text } from "@rouge-kit/intl";
 import type { HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
@@ -11,7 +12,7 @@ import { tiwi } from "@rouge-kit/style";
 //
 
 interface ResultRowProps {
-  readonly label: string;
+  readonly label: Text;
   readonly size: "regular" | "compact";
   readonly isSelected: boolean;
   readonly isDisabled?: boolean;

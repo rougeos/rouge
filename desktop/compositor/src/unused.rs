@@ -203,7 +203,7 @@ impl Comp {
             return;
         }
         // Behind another session the screens are not ours.
-        if !self.backend.is_active() {
+        if self.is_behind() {
             return;
         }
         match due {

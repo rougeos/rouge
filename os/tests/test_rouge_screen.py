@@ -72,11 +72,11 @@ class Rules(unittest.TestCase):
         self.put("usr/libexec/rouge/setup-state",
                  f"#!/bin/sh\necho \"setup-state $*\" >>{self.t}/asked\n"
                  f"head -n 1 {self.t}/words\n[ \"$(wc -l <{self.t}/words)\" -le 1 ] || sed -i.bak 1d {self.t}/words\n")
-        self.put("run/credentials/@system/rouge.test.greeter", "1")
+        os.makedirs(os.path.join(self.t, "run"))
         self.put("proc/uptime", "100.0 0\n")
-        # As the TEST image: the sign-in screen only where asked for, and the
-        # text login is kept.
-        self.put("usr/libexec/rouge/session/greeter-only-when-asked", "")
+        # As the TEST image: the text login comes where it is asked for, and
+        # is kept.
+        self.put("usr/libexec/rouge/session/text-login-when-asked", "")
         self.put("usr/libexec/rouge/session/keeps-text-login", "")
         self.put("proc/self/mountinfo", "20 1 0:1 / /home rw - btrfs /dev/x rw\n")
         # The session of the screen's main process.
@@ -140,6 +140,17 @@ class Rules(unittest.TestCase):
         self.assertEqual((status, started), (0, ["getty@tty1.service"]))
         with open(os.path.join(self.t, "run/issue.d/50-rouge-no-account.issue")) as f:
             self.assertIn("does not know", f.read())
+
+    def test_a_test_machine_that_asks_for_the_text_login_has_it_and_no_sign_in_screen(self):
+        for where in ("@system", "@encrypted"):
+            self.put(f"run/credentials/{where}/rouge.test.text-login", "1")
+            self.assertEqual(self.run_rules("not-new")[:2], (0, ["getty@tty1.service"]))
+            # A product, which has not the mark, reads no such credential.
+            mark = os.path.join(self.t, "usr/libexec/rouge/session/text-login-when-asked")
+            os.unlink(mark)
+            self.assertIn("rouge-greeter.service", self.run_rules("not-new")[1])
+            self.put("usr/libexec/rouge/session/text-login-when-asked", "")
+            os.unlink(os.path.join(self.t, f"run/credentials/{where}/rouge.test.text-login"))
 
     def without_the_text_login(self):
         os.unlink(os.path.join(self.t, "usr/libexec/rouge/session/keeps-text-login"))

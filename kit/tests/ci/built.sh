@@ -15,6 +15,7 @@ arch=$1
 # toolchain, the container, and the workflow that builds.
 sources=(kit/crates kit/system kit/Cargo.toml kit/Cargo.lock kit/.cargo .cargo
   kit/design/theme.css kit/fonts/files kit/packages/style/utilities.css kit/packages/cli/node/declaration.mjs
+  kit/packages/system/test/accounts-next-examples.jsonl
   kit/tests/tools/vinput kit/tests/tools/web-probe kit/tests/tools/refusing-driver.c
   desktop/compositor/protocols os/accounts os/services/network
   kit/rust-toolchain.toml kit/tests/ci/box-base kit/tests/ci/setup-fedora.sh kit/tests/ci/box.sh

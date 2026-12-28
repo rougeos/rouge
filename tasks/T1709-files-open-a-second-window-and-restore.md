@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-28T16:57Z
-blocked: OS now plans to install image 19, which includes 18. Check New Window from the launcher and restore both windows with T1490 and T1706. T2369 covers the desktop menu separately.
+updated: 2026-12-28T19:16Z
+blocked: Waiting for OS to install the combined image through 21 and check two windows from the launcher with T1490 and T1706. T2369 covers the desktop menu.
 parent: T1490
 preview: canvas kit/t1709-new-window: Apps/Files/New Window
 ---
@@ -134,3 +134,5 @@ Keep ordinary activation and folder Open distinct from New Window. T1684 covers 
 - 2026-12-28T15:32Z blocked: OS now plans to install image 19, which includes 18. Check New Window from the launcher and restore both windows with T1490 and T1706. T2369 covers the desktop menu separately.
 - 2026-12-28T16:57Z The image 19 virtual machine in 52330790450 reopened Files in front of the other app after sign-in. Typing Files in the launcher also brought its window forward.
   - This was one window. Check independent folders, both close orders and two restored windows on Station01. The revised image at ad9aa997d5 keeps the same Files sources.
+- 2026-12-28T19:16Z OS merged images 18 through 21 at c679471ad. Files is pinned to Kit 64 at 642944739. Requested one installed trial covering two folders, two saved views, window positions, both close orders and a fresh sign-in. The title change in T2451 comes later.
+- 2026-12-28T19:16Z blocked: Waiting for OS to install the combined image through 21 and check two windows from the launcher with T1490 and T1706. T2369 covers the desktop menu.

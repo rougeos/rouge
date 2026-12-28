@@ -10,10 +10,14 @@
 // technology by what it opens, with the time after. With nothing to open (a compositor that cannot
 // make room for the column) it is text, not a button that does nothing.
 // The Do Not Disturb glyph has its place before the time, 12 pt from it as every status icon.
-import type { FC } from "react";
+//
+// In the bar's row of menus it is a stop of its own (T1790): the arrows bring what it opens, and go on.
+import { useRef, type FC } from "react";
 import { bellOff } from "@rouge-kit/icons";
-import { Icon, Pressable } from "@rouge-kit/components";
+import { Icon, Pressable, Row, useMenuRowStop } from "@rouge-kit/components";
 import { formatDate, formatTime, t } from "@rouge-kit/intl";
+import type { HostNode } from "@rouge-kit/react";
+import type { BarRow } from "@rouge-kit/shell-controls/edge";
 import { tiwi } from "@rouge-kit/style";
 import { useClock } from "./useClock.ts";
 
@@ -30,6 +34,10 @@ interface ClockProps {
   readonly isOpen?: boolean;
   /** Opens or closes it. Without it the clock is text. */
   readonly onPress?: () => void;
+  /** The arrows along the bar came to it: opens it. */
+  readonly onArrive?: (row: BarRow) => void;
+  /** They went on from it. */
+  readonly onLeave?: () => void;
 }
 
 //
@@ -42,12 +50,16 @@ const TimeBox = tiwi(Pressable)`
   items-center
   h-6
   px-2
-  -ms-2
-  -me-2
   rounded-md
   corner-continuous
   active:bg-white/12
   open:bg-white/12
+`;
+
+// The clock's place in the row, without the room its press takes beside the words.
+const Stop = tiwi(Row)`
+  -ms-2
+  -me-2
 `;
 
 const Time = tiwi.text`
@@ -60,7 +72,7 @@ const Time = tiwi.text`
 //
 
 export const Clock: FC<ClockProps> = props => {
-  const { isDoNotDisturb, hasNewNotices, isOpen, onPress } = props;
+  const { isDoNotDisturb, hasNewNotices, isOpen, onPress, onArrive, onLeave } = props;
   const { now, offset } = useClock();
   // A date whose UTC fields read as the wall clock in the session's zone.
   const wall = new Date(now + offset * 60_000);
@@ -69,13 +81,21 @@ export const Clock: FC<ClockProps> = props => {
 
   const words = t`${date}  ${time}`;
 
+  const box = useRef<HostNode>(null);
+  const row = useMenuRowStop(box, {
+    open: () => { if (row) onArrive?.({ step: row.step, place: row.place() }); },
+    close: () => onLeave?.(),
+  });
+
   return (
     <>
       {isDoNotDisturb ? <Icon icon={bellOff} label={t`Do Not Disturb is on`} testID="menu-bar-do-not-disturb" /> : null}
       {onPress ? (
-        <TimeBox label={t`Controls and Notifications`} description={hasNewNotices ? t`${words}, new notifications` : words} isOpen={isOpen} popup="dialog" testID="menu-bar-clock" onPress={onPress}>
-          <Time>{words}</Time>
-        </TimeBox>
+        <Stop ref={box} measure role="none">
+          <TimeBox label={t`Controls and Notifications`} description={hasNewNotices ? t`${words}, new notifications` : words} isOpen={isOpen} popup="dialog" testID="menu-bar-clock" onPress={onPress}>
+            <Time>{words}</Time>
+          </TimeBox>
+        </Stop>
       ) : <Time testID="menu-bar-clock">{words}</Time>}
     </>
   );

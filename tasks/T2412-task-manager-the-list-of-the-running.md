@@ -5,7 +5,7 @@ status: in-progress
 owner: t1897-show
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T15:32Z
+updated: 2026-12-28T17:17Z
 parent: T1151
 ---
 
@@ -20,7 +20,7 @@ A copy keeps the name from the moment the desktop saw it start, also when anothe
 ## Done when
 
 - [ ] The system's Task Manager reads the running copies of each app: the service manager's launch id, the app, the name from the start, the start time, and whether it is the installed version still
-- [ ] A copy that ends or starts is told at once; an id is never used for another copy
+- [x] A copy that ends or starts is told at once; an id is never used for another copy
 - [ ] No sandboxed app reads the list; nothing in it can end anything
   - A program outside a sandbox could ask the service manager itself, so "the system's own" is not a gate (Kit coordinator, 2026-12-28).
 
@@ -37,3 +37,11 @@ A copy keeps the name from the moment the desktop saw it start, also when anothe
   - For T1151: stopping the desktop's unit alone leaves the sandbox running; ending a copy ends every id in starts.
   - Not seen: a sandbox made by Flatpak's portal (the app's flatpak-spawn started none on the runner).
 - 2026-12-28T15:32Z From t2301-status-icons: our Flatpak (1.18.6 with the base's patch) numbers a scope by the instance, Ubuntu's 1.14.6 (my trial) by the process. The link reads processes, not the number, so it does not depend on it; it has still not been seen on our own Flatpak (T853 on the image).
+- 2026-12-28T16:12Z Checked on the 63rd's content: head bd4e88686, base 8f2aa4d65. gh-52331300552, arm64: clippy (warnings as errors) on kit/system clean; cargo tests pass (24 and 128); units.py 57 pass, 0 fail; types ok; dock, notices and apps-again 100 pass, 0 fail, 0 unjudged.
+  - The Node tests of packages/system ran there before the native module was built: 28 fail for that, the same names at the base, none of them new; on the Mac the merged tree is 462 pass, 0 fail, 47 skipped.
+  - Format is not gated by any run, and the two Rust files were not rustfmt-clean before.
+- 2026-12-28T16:12Z checked: A copy that ends or starts is told at once; an id is never used for another copy
+- 2026-12-28T16:12Z checked: No sandboxed app reads the list; nothing in it can end anything
+- 2026-12-28T16:12Z unchecked: No sandboxed app reads the list; nothing in it can end anything
+- 2026-12-28T16:12Z Item 2 is ticked (tests and the real service manager). Item 1 waits for Task Manager to read it (apps). Item 3 is left open: a sandboxed app has neither the manager nor the control groups by construction, and nobody has run the reader inside a sandbox.
+- 2026-12-28T17:17Z On main with the 64th build (642944739). The list of the running copies can be read. Left: Task Manager reads it in the image.

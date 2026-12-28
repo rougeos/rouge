@@ -1,9 +1,8 @@
 import type { FC } from "react";
-import { Column, Icon, Pressable, Row, Spinner } from "@rouge-kit/components";
+import { AppIcon, Column, Icon, Pressable, Row, Spinner } from "@rouge-kit/components";
 import { chevronRight } from "@rouge-kit/icons";
 import { t, type Text } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
-import { StoreIcon } from "./storeIcon.tsx";
 import type { Listing } from "./useMarket.ts";
 
 //
@@ -94,7 +93,7 @@ export const AppTile: FC<AppTileProps> = props => {
   return (
     <Tile label={rank ? t`${rank}. ${name}` : name} description={description} onPress={onPress}>
       {rank && <Rank>{rank}</Rank>}
-      <StoreIcon icon={app.icon} size={showsPublisher ? 52 : 44} />
+      <AppIcon icon={app.icon} size={showsPublisher ? 52 : 44} />
       <Copy>
         <Name>{name}</Name>
         {!!summary && <Summary>{summary}</Summary>}

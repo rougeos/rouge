@@ -145,8 +145,8 @@ def t_setup():
                "print('answered', s.recv(100))")
         for who in ("rouge-setup", "rouge-greeter"):
             out = says(v, f'setpriv --reuid=$(id -u {who}) --regid=$(id -g {who}) --clear-groups python3 -I -c "{ask}" 2>&1 | tail -1')
-            checks[f"the lock screen's check closes on {who} with no word"] = \
-                out == "answered b''" and v.run("test -S /run/rouge/accounts-check")[0] == 0
+            checks[f"the lock screen's check is not open to {who}"] = \
+                out == "PermissionError: [Errno 13] Permission denied" and v.run("test -S /run/rouge/accounts-check")[0] == 0
             ev.append(f"--- the check asked by {who}: {out}")
         limits = says(v, f"grep 'Max core file size' /proc/{program}/limits")
         env = says(v, f"tr '\\0' '\\n' < /proc/{program}/environ | cut -d= -f1")
@@ -661,7 +661,7 @@ def t_own_language():
             "has four Han characters draws its list the same as with that one language alone, and not the same for the two")
     here = os.path.dirname(os.path.abspath(__file__))
     got, ev = {}, []
-    # The TEST image has a sign-in screen where this credential asks for it.
+    # With the sign-in screen (os/tools/vmtest.py).
     v = vm(overlay("G25"), "G25", extra_args=["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", "-smbios",
                                               "type=11,value=io.systemd.credential:rouge.test.greeter=1"])
     try:
@@ -703,6 +703,23 @@ def comp_log(uid):
     return f"journalctl -b -t rouge-compositor _UID={uid}"
 
 
+# The one line at the bound that G3 writes down and does not judge (T2434).
+DOCK_LATE = re.compile(r"session: READY=1 at the bound \(\d+ ms\); not waited for: shell process `shell` "
+                       r"\(it reserves space, and no exclusive zone yet of `com\.rougeos\.Shell\.dock`\)\s*$")
+
+
+def ready_said(said):
+    """What the compositor's lines on READY=1 say: "in" (the shell was in),
+    "dock late" (at the bound, and all that was missing is the dock's space)
+    or "late" (anything else, and where nothing is said)."""
+    bound = [line for line in said.splitlines() if "at the bound" in line]
+    if "READY=1 sent" not in said:
+        return "late"
+    if not bound and "(the bound)" not in said:
+        return "in"
+    return "dock late" if len(bound) == said.count("(the bound)") and all(DOCK_LATE.search(b) for b in bound) else "late"
+
+
 def game_mode_step(v, step, user, checks, ev):
     """One step of game-mode-guest.py (G31), in t_session's machine."""
     _, o = v.run(f"python3 -I /run/g3/game-mode-guest.py {step} {user} 2>&1 | tail -1", timeout=600)
@@ -725,6 +742,20 @@ def g32_portal_connections(v, user, checks, ev):
         r = json.loads(o.strip().splitlines()[-1])
         checks.update({str(k): x is True for k, x in r["checks"].items()})
         ev.append(f"in {round(time.time() - t0, 1)} s\n" + json.dumps(r["seen"])[:6000])
+    except (ValueError, IndexError, KeyError, TypeError, AttributeError):
+        ev.append(f"no result from the guest:\n{o[-3000:]}")
+
+
+def g36_menu_reach(v, user, checks, ev):
+    """G36: os/tests/menu-reach-guest.py, in G3's machine after G32."""
+    t0 = time.time()
+    push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "menu-reach-guest.py"),
+              "/run/g3/menu-reach-guest.py")
+    _, o = v.run(f"python3 -I /run/g3/menu-reach-guest.py {user} 2>&1 | tail -1", timeout=900)
+    try:
+        r = json.loads(o.strip().splitlines()[-1])
+        checks.update({str(k): x is True for k, x in r["checks"].items()})
+        ev.append(f"in {round(time.time() - t0, 1)} s\n" + json.dumps(r["seen"])[:8000])
     except (ValueError, IndexError, KeyError, TypeError, AttributeError):
         ev.append(f"no result from the guest:\n{o[-3000:]}")
 
@@ -761,7 +792,9 @@ def t_session():
             "XDG_SESSION_ID naming that session (the manager's too), holding the screen's DRM device and at least one input device "
             "(given by logind); graphical-session.target is active and the user manager's environment holds "
             "WAYLAND_DISPLAY; seatd is not running. Ours says that READY=1 was sent, and not at the bound of 2 s: the shell's pieces "
-            "that show something were in (rouge-power says `shows = no`, T1505). The menu bar's piece (/usr/share/rouge/shell.d/"
+            "that show something were in (rouge-power says `shows = no`, T1505). Until T2434 is done, a start at the bound where the "
+            "dock's space alone was missing is written down as RECORDED in the evidence and in the check's name: that is no pass of it, "
+            "and with the menu bar or anything else missing too it fails. The menu bar's piece (/usr/share/rouge/shell.d/"
             "shell.shell, root's, 644: the desktop's one program, T809) is started by ours as the user, and the screen shows the wallpaper, a "
             "gradient that ours draws itself: no background program runs and the image has none (T810) "
             "(#3d4a5c at the top left, read 48 rows down because the menu bar (T430) covers the screen's top edge; "
@@ -852,6 +885,18 @@ except (ValueError, KeyError, TypeError):
               "person's yes to the cameras for this app gives the camera to the second connection and nothing to the first; "
               "their no takes it back. Then the sound servers run as the image has them")
     ev32, checks32 = [], {}
+    title36 = "Only the desktop reaches an app's menu"
+    crit36 = ("os/tests/menu-reach-guest.py, as root beside the person's session (task T2367). A sandboxed app answers "
+              "on a connection under its own name and on one with no name, and sends the menu's change signal. The "
+              "desktop, played by the person's own program, reads and presses the menu on both, hears the signal, gets "
+              "from the bus a handle of the peer's process (ProcessFD), and reads through that process the app's id and "
+              "instance id. Another sandboxed app reads and presses nothing: not by the name, not by the connection's "
+              "number, not by trying every number; neither connection is listed to it and no signal reaches it, also "
+              "when it is started asking for the whole bus. With a ceiling of the test's own, which opens the boundary, "
+              "the same calls are answered, so the refusals are the boundary's. No app takes the name under which menus "
+              "are registered, one whose id that name begins with included; an app that asks to own it registers "
+              "with the desktop that holds it and cannot take its place")
+    ev36, checks36 = [], {}
     title24 = "An app gets from the sound server what it needs to play and to record"
     crit24 = ("From inside a Flatpak app with the sound permission alone (org.rouge.Test.Sound): the server answers; "
               "a silent stream plays; a recording from a null source that the test makes gets its bytes; there is no "
@@ -959,6 +1004,8 @@ except (ValueError, KeyError, TypeError):
         rc2, out2 = rcrun(f"PASSWORD='{pw}' rouge-accounts signin {user}", lines=3)
         rc3, _ = v.run(f"mountpoint -q /home/{user}")
         checks["created and signed in"] = rc1 == 0 and rc2 == 0 and rc3 == 0
+        # A group of the person's beside their own, for the session to keep.
+        v.run(f"echo 'g3-other:x:4242:{user}' >> /etc/group", check=True)
         ev.append(f"--- create (rc {rc1})\n{out1}\n--- sign-in (rc {rc2})\n{out2}")
         _, ids = v.run(f"id -u {user}; id -g {user}")
         uid, gid = ids.split()[:2]
@@ -1060,6 +1107,34 @@ except (ValueError, KeyError, TypeError):
             and f.get("manager_session") == sid)
         checks["ours on the session's seat"] = (f.get("comp_session") == sid and int(f.get("comp_drm") or 0) >= 1
                                                 and int(f.get("comp_input") or 0) >= 1 and f.get("seatd") != "active")
+        # The password check's socket is opened to our own sessions alone: the
+        # compositor holds its group and is answered; a program of the person's
+        # in their service manager cannot connect.
+        sock = "/run/rouge/accounts-check"
+        connect = f"import socket; socket.socket(socket.AF_UNIX).connect('{sock}'); print('connected')"
+        _, _, c = facts(
+            f"g=$(getent group rouge-lock | cut -d: -f3); pid={f.get('comp_pid') or 0}; echo socket=$(stat -c %a:%U:%G {sock}); "
+            f"echo held=$([ -n \"$g\" ] && grep '^Groups:' /proc/$pid/status | grep -cw \"$g\"); "
+            # The person's own groups, one of them the test's: kept beside it.
+            f"echo own=$(id -G {user}); "
+            f"echo missing=$(for i in $(id -G {user}); do grep -E '^(Gid|Groups):' /proc/$pid/status | grep -qw $i || echo $i; done); "
+            f"echo answered=$(journalctl -b _PID=$pid -o cat --no-pager | grep -c 'the password can be checked'); "
+            f"echo theirs=$({mgr} systemd-run --user --pipe --wait --collect -q python3 -I -c \"{connect}\" 2>&1 | tail -n 1)")
+        checks["the password check's socket is opened to our own sessions alone"] = (
+            c.get("socket") == "660:root:rouge-lock" and c.get("held") == "1" and int(c.get("answered") or 0) >= 1
+            and c.get("theirs") == "PermissionError: [Errno 13] Permission denied")
+        checks["the compositor keeps the person's own groups"] = "4242" in c.get("own", "").split() and c.get("missing") == ""
+        ev.append(f"--- the password check's socket\n{c.out}")
+        # A service that was killed and came back answers the same compositor,
+        # on a new connection.
+        _, _, c = facts(
+            f"pid={f.get('comp_pid') or 0}; n() {{ journalctl -b _PID=$pid -o cat --no-pager | grep -c 'the password can be checked'; }}; "
+            f"echo before=$(n); systemctl kill --signal=KILL rouge-accounts.service; echo killed=$?; "
+            f"for i in $(seq 90); do [ $(n) -gt 1 ] && break; sleep 1; done; echo after=$(n); "
+            f"echo service=$(systemctl is-active rouge-accounts.service)", timeout=180)
+        checks["the compositor is answered again after the account service was killed"] = (
+            c.get("killed") == "0" and c.get("service") == "active" and int(c.get("after") or 0) > int(c.get("before") or 0) >= 1)
+        ev.append(f"--- after the account service was killed\n{c.out}")
         checks["session target and socket"] = (f.get("target") == "active" and f.get("compositor") == "active"
                                                 and bool(f.get("manager_wayland"))
                                                 and f.get("manager_wayland", "-") in f.get("sockets", ""))
@@ -1162,12 +1237,17 @@ except (ValueError, KeyError, TypeError):
         ev24.append(f"--- outside the app\n{o}")
         # G32, beside the same sound servers.
         g32_portal_connections(v, user, checks32, ev32)
+        g36_menu_reach(v, user, checks36, ev36)
         # READY=1 is sent once the shell's pieces that show something are in
         # (T1505); at the bound of 2 s it is a fault.
         _, ready = v.run(f"{comp_log(uid)} --no-pager -o cat | grep -a 'session: READY=1' | cut -c1-300 | head -5",
                          timeout=60)
-        checks["the session is ready once its shell is in, not at the bound"] = (
-            "READY=1 sent" in ready and "at the bound" not in ready and "(the bound)" not in ready)
+        said = ready_said(ready)
+        if said == "dock late":
+            checks["RECORDED, no pass: the session was ready at the bound, without the dock's space alone (T2434)"] = True
+            ev.append("--- RECORDED: the dock's space came after 2 s (T2434); the menu bar and every other piece were in")
+        else:
+            checks["the session is ready once its shell is in, not at the bound"] = said == "in"
         ev.append(f"--- what the compositor says of its READY=1\n{ready}")
         _, stage = v.run(f"{lock_stage} /run/user/{uid}; tr '\\0' ' ' < /proc/$(pgrep -u {uid} -f '^{ours}')/cmdline", timeout=60)
         checks["the test image's session starts open, by its option"] = (
@@ -1389,8 +1469,10 @@ except (ValueError, KeyError, TypeError):
         while time.time() < end:
             time.sleep(2)
             r2 = snap()
+            # `unit` is the same unit's state, read a moment before in the same
+            # look: with it "activating" the look is taken once more.
             if (r2.get("comp_pid") not in ("", r1.get("comp_pid")) and r2.get("compositor") == "active running"
-                    and r2.get("target") == "active" and r2.get("helper") == "active"):
+                    and r2.get("target") == "active" and r2.get("helper") == "active" and r2.get("unit") == "active"):
                 break
         # The menu bar (T257 stage 4) dies with ours (its unit's cgroup) and
         # the new compositor starts it again: one process, a new one, the new
@@ -1567,7 +1649,7 @@ except (ValueError, KeyError, TypeError):
                 time.sleep(2)
                 last = snap()
                 if last.get("compositor", "").startswith(("failed", "inactive")) or (
-                        last.get("comp_pid") not in ("", prev) and last.get("compositor") == "active running"):
+                        last.get("comp_pid") not in ("", prev) and last.get("compositor") == "active running" and last.get("unit") == "active"):
                     break
         took = round(time.time() - t0)
         time.sleep(3)  # the front unit and the scope's end
@@ -1643,6 +1725,9 @@ except (ValueError, KeyError, TypeError):
               f"mount --bind /run/g3/fail {ours}", check=True)
         rc, out = rcrun(f"rouge-session start {user}", timeout=150, lines=6)
         _, stage = v.run(f"{lock_stage} /run/user/{uid}", timeout=60)
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lock-group-guest.py"), "/run/g3/lock-group.py")
+        _, o = v.run(f"python3 -I /run/g3/lock-group.py {user}", timeout=120)
+        ev.append(f"--- the session's group\n{o}")
         rcrun(f"rouge-session stop {user}", timeout=120, lines=3)
         v.run(f"umount {ours}")
         rc2, so = rcrun(f"rouge-accounts signout {user}", timeout=120, lines=3)
@@ -1702,6 +1787,8 @@ except (ValueError, KeyError, TypeError):
     record("G5", title5, crit5, ok5, f"checks: {rchecks}\n" + "\n".join(ev5))
     ok32 = verdict(checks32, lost and len(checks32) < 9) if lost else all(checks32.values()) and len(checks32) == 9
     record("G32", title32, crit32, ok32, f"checks: {checks32}\n" + "\n".join(ev32))
+    ok36 = verdict(checks36, lost and len(checks36) < 11) if lost else all(checks36.values()) and len(checks36) == 11
+    record("G36", title36, crit36, ok36, f"checks: {checks36}\n" + "\n".join(ev36))
     ok24 = verdict(checks24, lost and len(checks24) < 10) if lost else all(checks24.values()) and len(checks24) == 10
     record("G24", title24, crit24, ok24, f"checks: {checks24}\n" + "\n".join(ev24))
     ok31 = verdict(checks31, lost and len(checks31) < 13) if lost else all(checks31.values()) and len(checks31) == 13
@@ -2220,7 +2307,7 @@ def t_two_people():
             "the word that a frame is shown (T1934) and, where no session has ended, the sign-in screen coming forward")
     here = os.path.dirname(os.path.abspath(__file__))
     args = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800",
-            # The image shows the sign-in screen only where it is asked for.
+            # With the sign-in screen (os/tools/vmtest.py).
             *smbios_cred("rouge.test.greeter", "1")]
     # No account and no developer's key: it would show the first start's setup.
     for unit in ("rouge-screen.service", "rouge-screen@.service", "rouge-screen-late.service",

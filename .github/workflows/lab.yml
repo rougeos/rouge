@@ -114,9 +114,7 @@ jobs:
         fi
         # Type and key only: a key's comment (often an address) is not
         # carried onto the published disk or into the report.
-        if printf '%s\n' "$LAB_SSH_AUTHORIZED_KEYS" | grep -q 'PRIVATE KEY'; then
-          echo "LAB_SSH_AUTHORIZED_KEYS must hold public keys only"; exit 1
-        fi
+        case "$LAB_SSH_AUTHORIZED_KEYS" in *'PRIVATE KEY'*) echo "LAB_SSH_AUTHORIZED_KEYS must hold public keys only"; exit 1 ;; esac
         printf '%s\n' "$LAB_SSH_AUTHORIZED_KEYS" | grep -v '^[[:space:]]*\(#\|$\)' | awk '{print $1, $2}' > "$RUNNER_TEMP/keys.pub"
         if ! ssh-keygen -l -f "$RUNNER_TEMP/keys.pub" | awk '{print $1, $2, $NF}' > out/lab-ssh-keys.txt || [ ! -s out/lab-ssh-keys.txt ]; then
           echo "LAB_SSH_AUTHORIZED_KEYS must hold public keys only, one a line"; exit 1

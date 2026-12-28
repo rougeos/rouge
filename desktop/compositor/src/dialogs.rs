@@ -349,6 +349,8 @@ impl Comp {
     fn set_over(&mut self, w: &Window, over: Option<Over>) {
         let (Some(d), Some(surface)) = (data(w), surface_of(w)) else { return };
         let before = std::mem::replace(&mut d.borrow_mut().over, over.clone());
+        // (Which windows are main ones: feed.rs, `isOnly`.)
+        self.feed_apps();
         if let Some(of) = before.as_ref().and_then(|o| data(&o.window)) {
             of.borrow_mut().dialogs.retain(|o| o != w);
         }

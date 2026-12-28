@@ -152,6 +152,7 @@ What sharing removes: a Bluetooth keyboard works at the sign-in screen; a networ
 /var/lib/rouge/shared/            the machine area's shared/ directory, root-owned, mode 0700
 ├── computer/                     locale.conf, vconsole.conf, localtime, hostname: written by localed, timedated and hostnamed (section 3.3)
 ├── networkmanager/               → /etc/NetworkManager/system-connections/ (keyfiles, mode 0600)
+├── networkmanager-state/         whether Wi-Fi is on, NetworkManager's own file (T2344)
 └── bluetooth/                    → BlueZ's state directory
 ```
 

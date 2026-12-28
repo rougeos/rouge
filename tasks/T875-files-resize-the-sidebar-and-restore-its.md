@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T16:48Z
-blocked: Waiting for Kit 64 to land 66c56df9c with T2426. Verify sidebar widths and keyboard focus from an installed Files launch on main.
+updated: 2026-12-28T18:14Z
+blocked: Waiting for the installed image with Kit 64. Verify drag, restore and collapse in two windows and keyboard focus in Columns after hiding the sidebar.
 parent: T822
 preview: canvas kit/t875-files-design: Apps/Files/Browse Home; Apps/Files/Browse Home: narrow sidebar layout; Apps/Files/Browse Home: hidden sidebar
 ---
@@ -137,3 +137,6 @@ Use the shared split view from Kit T822. A person can drag the sidebar divider, 
 - 2026-12-28T16:44Z Kit confirmed the final build 64 tree repairs the CI command test and checks both forms of the call. Awaiting that run and the installed window.
 - 2026-12-28T16:46Z Desktop 52336643063 at 26d86e948 passed eight parts on each architecture. The Files tree matches 66c56df9c. Kit 52336394829 passed Files behavior, pictures and the launcher shard on arm64. The CI command test still makes this intermediate run red.
 - 2026-12-28T16:48Z Final verdict for the intermediate 52336394829 was a single failure in the arm64 CI status test. All ten behavior shards passed. The x86_64 Kit jobs did not run after that failure. Awaiting the revised build 64.
+- 2026-12-28T17:18Z Kit 64 landed at 642944739. The complete Files tree matches 66c56df9c. Main run 52345559535 is in progress. OS plans to include this desktop in image 21.
+- 2026-12-28T17:18Z blocked: Waiting for the installed image with Kit 64. Verify drag, restore and collapse in two windows and keyboard focus in Columns after hiding the sidebar.
+- 2026-12-28T18:14Z The Files tree at 642944739 matches the reviewed 66c56df9c byte for byte. Kit 52345559535 and desktop 52345565233 passed on both architectures. T2426 is on main. The two-window check still needs image 21.

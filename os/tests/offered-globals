@@ -46,12 +46,19 @@ zxdg_exporter_v2                        | all      | D246              | always 
 zwp_idle_inhibit_manager_v1             | all      | D241              | always   | 1
 rouge_popup_exit_manager_v1             | all      | D244              | always   | 2
 
+# Offered only once a person has added a typing method (none can be added yet),
+# and only to a program whose toolkit was tried with it.
+zwp_text_input_manager_v3               | all      | D469              | optional | 2
+
 zxdg_importer_v2                        | programs | not ruled (T664)  | always   | 1
 # The protocol's own rule: an app in a sandbox makes no sandbox. Without this
 # one Flatpak gives an app the ordinary socket and says nothing.
 wp_security_context_manager_v1          | programs | not ruled (T609)  | always   | 1
 rouge_awake_manager_v1                  | programs | not ruled (T1119) | always   | 1
 rouge_restore_manager_v1                | programs | D242              | always   | 2
+# Where on the session's bus a window's menus are. An app in a sandbox is not
+# offered it until the owner has ruled on that (D184).
+org_kde_kwin_appmenu_manager            | programs | not ruled (T741)  | always   | 2
 
 zwlr_layer_shell_v1                     | shell    | not ruled         | always   | -
 rouge_painter_manager_v1                | shell    | not ruled         | always   | -

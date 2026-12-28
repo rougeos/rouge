@@ -6,7 +6,7 @@ Each file is a list of the messages that one call got, in order: several for `Re
 
 | File | The call |
 | --- | --- |
-| `list` | `List`: two sources, one installed app |
+| `list` | `List`: three sources, one installed app |
 | `list-open` | `List`: an app that is open with its old build after an update |
 | `look` | `Look`: an app that is not installed, before its source's catalogue was fetched |
 | `list-image-not-known`, `look-image-not-known` | `List`, and `Look` for an app the account does not have, while the system's own apps cannot be read |

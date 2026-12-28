@@ -64,7 +64,8 @@ test("a reader sees what the helper says, not known before it has and after it e
     drawn = create(h(Reader));
   });
   const until = async is => {
-    for (let i = 0; i < 100 && !is(); i += 1) {
+    // For a hang alone: each helper is a process that starts, which takes seconds on a busy computer.
+    for (const end = Date.now() + 20_000; Date.now() < end && !is();) {
       await act(() => sleep(50));
     }
   };

@@ -238,16 +238,16 @@ def network_link(qsock, up):
 
 
 def t_network_online():
-    """NW19 to NW23: whether a network wants a sign-in page (T751): the word,
-    when it is asked, hostile replies, and the walls around the one that asks
-    (os/tests/network-online-guest.py)."""
+    """NW19 to NW23, NW25: whether a network wants a sign-in page (T751): the
+    word, when it is asked, hostile replies, the walls around the one that asks,
+    and what a server of ours adds (os/tests/network-online-guest.py)."""
     qsock = os.path.join(tempfile.mkdtemp(prefix="nw19-"), "qmp.sock")
     with vm(overlay("NW19"), "NW19", extra_args=["-qmp", f"unix:{qsock},server=on,wait=off"]) as v:
         v.login(300)
         # The question goes out by the network that the computer uses: with a
         # cable that is the cable, and no test asks anybody but its own.
         network_link(qsock, False)
-        checks, said = network_parts(v, "unasked", "page", "sleeps", "words", "hostile", "walls", guest="network-online-guest.py",
+        checks, said = network_parts(v, "unasked", "page", "sleeps", "words", "hostile", "walls", "server", guest="network-online-guest.py",
                                      more=("unit-locks-guest.py",))
         v.poweroff()
     network_record("NW19", "A network that wants a sign-in page is noticed",
@@ -259,17 +259,23 @@ def t_network_online():
     network_record("NW20", "Each kind of reply gives its word, in time",
                    "302, 200, 511, 204, 500, silence, and nobody there: `sign_in` or `unknown`, each within 7 s. While a "
                    "check waits, another call is answered within 2 s, and the calls that come meanwhile share the one question", checks, said, "words")
-    network_record("NW21", "Nobody asks a network by itself, nor for the sign-in screen or the setup",
+    network_record("NW21", "Nobody asks a network by itself, nor for the sign-in screen; the setup of a new computer may",
                    "For 20 s after a join, with nobody signed in, no program of the computer asks the network for a page. With the sign-in screen's "
-                   "user at the screen, and with the setup's, CheckInternet is refused and nothing is asked, while the setup's other "
-                   "calls are taken; it is also refused to another service's user", checks, said, "unasked")
+                   "user at the screen CheckInternet is refused to it and to the setup's user, and it is refused to another service's; nothing is "
+                   "asked. With the setup at the screen its call is one question, and the hotel sees it", checks, said, "unasked")
     network_record("NW22", "A hostile reply is given up in time",
                    "A line without an end, a byte at a time, half a line, a status that is no number, another protocol, and bytes that are no "
                    "text: each check ends within 7 s with `unknown`, and nothing of the reply is in the log", checks, said, "hostile")
     network_record("NW23", "The one that asks can reach one address and nothing else, and rouge-network has no network",
                    "While a check waits, G22's comparison finds the locks of its unit on it. A program in its place, under the same unit, reaches "
-                   "192.0.2.1 and not the network around it, this computer, the bus or a second process, and writes nowhere. Only rouge-network may "
+                   "192.0.2.1 and not the network around it, this computer or the bus, starts no sixth process, and writes nowhere. Only rouge-network may "
                    "ask it. rouge-network has the loopback alone", checks, said, "walls")
+    network_record("NW25", "With a server of ours the computer knows whether the internet is there",
+                   "With servers of the test's that a file names, under the image's own unit: `online` only for the right certificate, or for one "
+                   "wrong by its date alone with the right plain answer. A page in its place is `sign_in`, with the server's address to open: "
+                   "within 2 s where HTTPS is dropped without a word, and never while an HTTPS connection may still answer (3 s). Both servers "
+                   "silent is `no_internet`; one alone, or one with no way to the other, is `unknown`. After the file's last day, and without the "
+                   "file, only nobody's address is asked", checks, said, "server")
 
 
 def t_network_life():
@@ -314,6 +320,29 @@ def t_network_helper():
                    "Without its user the program's unit fails, and the cable stays as it is. Nothing that the program tried was refused, by its own log",
                    checks, f"{said}\n[after a sleep]\n{rest}\n[the helper's log]\n{log}\n[NetworkManager's log, its start]\n{manager}",
                    "no-radio", "prepare", "helper", "slept")
+
+
+def t_network_rules():
+    """NW26: whose the saved networks and the switch are, and which address a
+    network sees (T2344)."""
+    t0 = time.time()
+    with vm(overlay("NW26"), "NW26") as v:
+        v.login(300)
+        checks, first = network_parts(v, "prepare", "rules", "choices")
+        mark = v.mark()
+        v.send("\nsystemctl reboot\n")
+        second = f"no login after the restart\n{tail(v)}"
+        if relogin(v, mark):
+            more, second = network_parts(v, "after-rules")
+            checks.update(more)
+            v.poweroff()
+    network_record("NW26", "A network is forgotten by whoever saved it, each person finds Wi-Fi as they left it, and each network sees an address of its own",
+                   "Of three people, none an administrator, each forgets the networks they saved first and is refused the others', also after joining "
+                   "them; an administrator forgets any. Once the account of whoever saved one is gone, nobody knows whose it is. A change of a saved "
+                   "network leaves its password and its address. Two networks see two addresses, neither the card's own, and after a restart the same. "
+                   "Wi-Fi that one person turned off is on for the other and off again for the first, over a sign-out and a restart. While it is off "
+                   "the radio is never up: when the service is killed, when NetworkManager starts anew, and at a start with a saved network near",
+                   checks, f"NW26 took {time.time() - t0:.0f} s\n{first}\n[after the restart]\n{second}", "prepare", "rules", "choices", "after-rules")
 
 
 def t_network_quiet():

@@ -1,15 +1,17 @@
-# One question to the network: does a stranger answer where nobody is
-# (os/services/online/README.md)? One line on the connection, and it is gone.
+# One round of questions to the network: does a stranger answer where nobody is,
+# and does a server of ours (os/services/online/README.md)? One line on the
+# connection, and it is gone.
 #
 # The skeleton's unit (os/docs/service.md) with a network and nothing else: it
-# reads what strangers send, so it can speak to one address, and there is
-# nothing here for them.
+# reads what strangers send, so it can speak to the addresses below alone, and
+# there is nothing here for them.
 [Unit]
 Description=Whether a network wants a sign-in page
 CollectMode=inactive-or-failed
 
 [Service]
-ExecStart=/usr/libexec/rouge-online/rouge-online
+# The file that names our servers. There is none yet: it asks nobody's address.
+ExecStart=/usr/libexec/rouge-online/rouge-online /usr/share/rouge-online/server
 # It reads nothing of whoever asks.
 StandardInput=null
 StandardOutput=socket
@@ -22,12 +24,13 @@ UMask=0077
 CapabilityBoundingSet=
 AmbientCapabilities=
 NoNewPrivileges=yes
-# The one address, which is nobody's. The kernel drops everything else that it
-# would send or be sent, whatever has become of the program.
+# Nobody's address, and each one in the file above: a test holds the two
+# together. The kernel drops everything else that it would send or be sent,
+# whatever has become of the program.
 IPAddressDeny=any
 IPAddressAllow=192.0.2.1
 # No socket of this computer's own: no bus, no name service, no program.
-RestrictAddressFamilies=AF_INET
+RestrictAddressFamilies=AF_INET AF_INET6
 # The file system: read-only; no users' folders; a /tmp of its own; no
 # devices.
 ProtectSystem=strict
@@ -63,9 +66,10 @@ SystemCallFilter=@system-service
 SystemCallFilter=~@privileged @resources @aio
 SystemCallErrorNumber=EPERM
 LimitCORE=0
-# It starts no thread and no program, and keeps one line.
+# It starts no program. A thread for each question: two servers, over HTTPS and
+# plain, and the one that waits for them.
 MemoryMax=16M
 MemorySwapMax=0
-TasksMax=1
+TasksMax=5
 # It ends by itself after 5 s, or a little more.
 RuntimeMaxSec=10

@@ -2,10 +2,14 @@
 // letters, and it alone checks them.
 import type { FC } from "react";
 import { plural, t, type Text } from "@rouge-kit/intl";
-import { LockField, LockPerson, LockPrompt, PROMPT } from "@rouge-kit/lock-look";
-import { Column } from "@rouge-kit/components";
+import { LockField, LockPerson, LockPrompt, LockSubmit, PROMPT } from "@rouge-kit/lock-look";
+import { Column, CrossFade, Row } from "@rouge-kit/components";
 import { tiwi } from "@rouge-kit/style";
+import { besideName, calledName } from "./calledName.ts";
 import type { LockState } from "./lockLine.ts";
+import type { LockedPerson } from "./usePerson.ts";
+import { useFieldHint } from "./useFieldHint.ts";
+import { PERSON_FADE_MS, usePersonFade } from "./usePersonFade.ts";
 import { useSlowCheck } from "./useSlowCheck.ts";
 import { useWait } from "./useWait.ts";
 
@@ -30,13 +34,41 @@ function waitMessage(seconds: number): Text {
     : t`Too many attempts. Try again in ${plural(hours, { one: "# hour", other: "# hours" })} ${plural(minutes, { one: "# minute", other: "# minutes" })}.`;
 }
 
+/** Why a password was not taken, or a change to another person came to nothing, by the compositor's word for
+ *  it. A word without a sentence of its own says what holds for each of them. */
+function cannotMessage({ signIn, between }: LockState, name: string): Text {
+  const why = (signIn ?? between)?.why;
+
+  switch (why) {
+    case undefined: return t`The password cannot be checked now.`;
+    // Asked for from one's own locked screen, it is the sign-in screen that did not come.
+    case "silent": return signIn ? t`${name}’s desktop does not answer.` : t`The sign-in screen does not answer.`;
+    // On one's own locked screen one desktop is open.
+    case "memory": return signIn?.people.every(p => !p.isSignedIn) ? t`There is not enough memory to open the desktop.` : t`There is not enough memory to open another desktop.`;
+    case "space": return t`There is not enough room to open this account.`;
+    // The word is the short code for whoever helps.
+    case "image":
+    case "repair":
+    case "account": return t`This account cannot be opened (${why}).`;
+    case "desktop": return t`The desktop did not start.`;
+    default: return signIn ? t`Signing in did not work.` : t`Cannot change now.`;
+  }
+}
+
+/** The quiet line, while there is no message. */
+function noteOf({ isSigningOut, hasUnsaved, isSignedIn }: LockedPerson): Text | undefined {
+  return isSigningOut ? t`Signing out…`
+    : hasUnsaved ? t`Not everything was saved at the last sign-out.`
+    : isSignedIn ? t`Signed in`
+    : undefined;
+}
+
 //
 // Props.
 //
 
 interface LockPasswordProps {
-  readonly name: string;
-  readonly color: string;
+  readonly person: LockedPerson;
   /** From the display's top. */
   readonly top: number;
   readonly state: LockState;
@@ -52,44 +84,73 @@ const Across = tiwi(Column)`
   items-center
 `;
 
+// The field's place, as tall as it is.
+const FieldPlace = tiwi(Row)`
+  w-full
+  h-7
+  items-center
+  justify-center
+`;
+
 //
 // Component.
 //
 
 export const LockPassword: FC<LockPasswordProps> = props => {
-  const { name, color, top, state, onSubmit } = props;
-  const { check, isCapsLockOn, isResting, typed, until } = state;
+  const { person, top, state, onSubmit } = props;
+  const { user, color } = person;
+  const { between, check, isCapsLockOn, isResting, signIn, typed, typings, until } = state;
+  const name = calledName(person);
   const isChecking = check === "checking";
-  const { left } = useWait(until, !isResting);
+  const hasField = (signIn ?? between)?.hasField !== false;
+  const { left, isUnknown } = useWait(until, hasField && !isResting);
   const { isSlow } = useSlowCheck(isChecking && !isResting);
-  const isCapsLock = check === "ready" && isCapsLockOn;
+  const { restKey, fadeKey } = usePersonFade(user, typings);
+  const isChanging = between?.isChanging === true;
+  const { isShown: isHintShown } = useFieldHint(!hasField && !signIn && !isChanging && !isResting);
+  const isCapsLock = hasField && check === "ready" && left === undefined && isCapsLockOn;
   // While a wait runs its time is said, also while something is typed: the recovery key is taken then too.
-  const message = isChecking ? (isSlow ? t`Still checking. This takes longer than usual.` : t`Checking…`)
-    : check === "cannot" ? t`The password cannot be checked now.`
-    : isCapsLock ? t`Caps Lock is on`
+  const message = signIn?.isStarting ? t`Signing in…`
+    : isChecking ? (isSlow ? t`Still checking. This takes longer than usual.` : t`Checking…`)
+    : isChanging ? (check === "wait" ? t`One moment…` : undefined)
+    : check === "cannot" ? cannotMessage(state, name)
     : left !== undefined ? waitMessage(left)
+    : isUnknown && check !== "ready" ? t`Too many attempts. Try again later.`
+    : isCapsLock ? t`Caps Lock is on`
     : check === "wrong" ? t`Incorrect password. Try again.`
-    : check === "wait" && until === undefined ? t`Still checking. Try again in a moment.`
+    : check === "wait" && (signIn ?? between)?.why === "closing" ? t`Still signing out. Try again in a moment.`
+    // The line has one word for another check that runs and for another change.
+    : check === "wait" && until === undefined ? (between ? t`Try again in a moment.` : t`Another check is going on. Try again in a moment.`)
+    : isHintShown ? t`Click or press Escape to enter your password.`
     : undefined;
 
-  // `abs`: start, top, end, bottom.
+  // `abs`: start, top, end, bottom. The key is on the box around the fade: with its test id the fade itself
+  // stays the same element to the renderer, and who was leaving in it goes on leaving.
   return (
     <>
-      <Across role="none" style={{ abs: [0, top, 0, null] }}>
-        <LockPerson name={name} color={color} size={AVATAR} />
+      <Across key={restKey} role="none" style={{ abs: [0, top, 0, null] }}>
+        <CrossFade contentKey={fadeKey} duration={PERSON_FADE_MS} testID="lock-person">
+          <LockPerson name={person.name} beside={besideName(person)} color={color} size={AVATAR} label={hasField ? undefined : name} />
+        </CrossFade>
       </Across>
       <Across role="none" style={{ abs: [0, top + PROMPT.person + PROMPT.gap, 0, null] }}>
-        <LockPrompt message={message} isCapsLock={isCapsLock} note={t`Signed in`}>
-          <LockField
-            label={t`Password for ${name}`}
-            placeholder={t`Password`}
-            submitLabel={t`Sign In`}
-            typed={typed}
-            isInvalid={check === "wrong" && left === undefined}
-            isClosed={left !== undefined && typed === 0 && !isChecking}
-            canSubmit={typed > 0 && !isChecking}
-            onSubmit={onSubmit}
-          />
+        <LockPrompt message={message} isCapsLock={isCapsLock} note={noteOf(person)} whose={user} isNoteFading={signIn !== undefined}>
+          {signIn?.canContinue ? (
+            <FieldPlace role="none">
+              <LockSubmit label={t`Continue as ${name}`} size="large" variant="primary" canSubmit onSubmit={onSubmit} />
+            </FieldPlace>
+          ) : !hasField ? undefined : (
+            <LockField
+              label={t`Password for ${name}`}
+              placeholder={t`Password`}
+              submitLabel={t`Sign In`}
+              typed={typed}
+              isInvalid={check === "wrong" && left === undefined}
+              isClosed={left !== undefined && typed === 0 && !isChecking}
+              canSubmit={typed > 0 && !isChecking}
+              onSubmit={onSubmit}
+            />
+          )}
         </LockPrompt>
       </Across>
     </>

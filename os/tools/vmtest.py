@@ -161,6 +161,12 @@ class VM:
         if self.usb:
             args += ["-device", "qemu-xhci,id=plug,p2=8,p3=8"]
         args += self.extra_args
+        # The TEST image shows the sign-in screen or, on a new computer, the
+        # setup. A test that wants them says so with the credential
+        # rouge.test.greeter, which images from before T2326 want for it; for
+        # every other one terminal 1 keeps the text login.
+        if not any("rouge.test.greeter=" in a for a in self.extra_args):
+            args += ["-smbios", "type=11,value=io.systemd.credential:rouge.test.text-login=1"]
         self.logf = open(self.log_path, "ab")
         self.proc = subprocess.Popen(args, stdin=subprocess.DEVNULL)
         for _ in range(100):

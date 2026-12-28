@@ -162,7 +162,7 @@ pub fn work() -> Result<(), String> {
         Call::Installed => apps.ids().map_or_else(Said::Failed, Said::Installed),
         Call::Speak { before, now } => apps.speak(before, now).map_or_else(Said::Failed, Said::Speaks),
         // Answered by the service itself.
-        Call::Cancel { .. } | Call::Watch { .. } | Call::Settings | Call::SetUpdates { .. } => Said::Failed(Reason::Failed),
+        Call::Cancel { .. } | Call::Watch { .. } | Call::Settings | Call::SetUpdates { .. } | Call::Text(_) | Call::Art { .. } => Said::Failed(Reason::Failed),
     })
 }
 

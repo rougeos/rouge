@@ -15,6 +15,10 @@ reading (tests/lib/session.sh assistive on):
   reads 70, and so does the client).
 - `assistive.focus.tab`: Tab from the Name field puts the focus on the Search field, and the
   client is told, by a focused state change on that object.
+- `assistive.opens.menu`, `.select`, `.row`: a menu's button and a select say that they open something, and
+  those and a sidebar's row with rows inside say whether they are open (T2427). As each opens and closes, the
+  client is told once each time. `assistive.opens.plain`: a button that opens nothing, and a row with nothing
+  inside, say none of it, not that they are closed.
 - `assistive.rows.list`, `.table`, `.sidebar`: test/app/longLists.tsx, 12,000 rows in the list and in
   the table, 60 in the sidebar (T1121). Only the rows near the view are told, never more than
   MOST_ROWS, and each says its true place and the true number of rows (`posinset`, `setsize`), the
@@ -66,6 +70,7 @@ from driving import click, key, typed, wait_for  # noqa: E402
 from reading import out  # noqa: E402
 
 DATA = os.path.join(KIT, "tests", "data", "a11y")
+BUTTON = 43
 RESULTS = os.path.join(KIT, "tests", "results")
 RECORD = os.environ.get("KIT_A11Y_RECORD") == "1"
 
@@ -164,6 +169,48 @@ def tables():
         compare("tables", c.tree(details=True))
     finally:
         a.stop()
+
+
+# States of AT-SPI (AtspiStateType): that something opens, that it is open, and that a popup opens from it.
+EXPANDABLE, EXPANDED, HAS_POPUP = 9, 10, 42
+
+
+def opens():
+    def says(c, n):
+        return [s for s in (EXPANDABLE, EXPANDED, HAS_POPUP) if n and s in c.node(n["path"])["states"]]
+
+    def follows(name, c, n, closed, *acts):
+        """What `n` says at first, and after it is opened and closed by `acts`, and the changes it told."""
+        said = [says(c, n)]
+        with c.events() as ev:
+            for act, is_open in zip(acts, (True, False)):
+                act()
+                wait_for(lambda: (EXPANDED in says(c, n)) == is_open)
+                said.append(says(c, n))
+        told = [int(m.group(1)) for l in ev.lines if n and l.startswith(n["path"] + ":") and (m := re.search(r"StateChanged \('expanded', (\d)", l))]
+        check(f"assistive.opens.{name}", said == [closed, sorted([*closed, EXPANDED]), closed] and told == [1, 0],
+              {"found": n, "closed, open, closed": said, "changes told": told})
+
+    plain = {}
+    for bundle, size in (("app", "720x960"), ("desktop", "900x560")):
+        a = App(bundle=os.path.join(HERE, "app", "dist", f"{bundle}.mjs"), size=size)
+        try:
+            a.wait_first_frame()
+            a.wait_sockets()
+            a.inspect.idle(5)
+            c = Client(a.p.pid)
+            time.sleep(1.0)
+            if bundle == "app":
+                follows("menu", c, c.find("Actions", role=BUTTON), [EXPANDABLE, HAS_POPUP], lambda: click(a, "menu"), lambda: key("Escape"))
+                follows("select", c, c.find("Size", role=BUTTON), [EXPANDABLE, HAS_POPUP], lambda: click(a, "sel"), lambda: key("Escape"))
+                plain["button"] = (lambda n: n and says(c, n))(c.find("Press Me"))
+            else:
+                click(a, "sb-docs")
+                follows("row", c, c.find("Documents"), [EXPANDABLE], lambda: key("Right"), lambda: key("Left"))
+                plain["row"] = (lambda n: n and says(c, n))(c.find("Home"))
+        finally:
+            a.stop()
+    check("assistive.opens.plain", plain == {"button": [], "row": []}, plain)
 
 
 # The most rows of a list that may be told at once: those in a view of 560 pt, and a few past each edge.
@@ -361,7 +408,7 @@ def count():
 def main():
     assistive(True)
     try:
-        for part in (controls, tables, rows, chosen, table, grid, count):
+        for part in (controls, tables, opens, rows, chosen, table, grid, count):
             try:
                 part()
             except Exception as e:  # noqa: BLE001

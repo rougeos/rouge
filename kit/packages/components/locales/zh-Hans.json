@@ -53,6 +53,14 @@
       "state": "draft",
       "translation": "打开"
     },
+    "G-MtI5Zn": {
+      "source": "{$at} of {$of}",
+      "where": [
+        "src/menu-row.ts:106"
+      ],
+      "state": "draft",
+      "translation": "第 {$at} 项，共 {$of} 项"
+    },
     "UxKoFfFM": {
       "source": "Navigation",
       "where": [

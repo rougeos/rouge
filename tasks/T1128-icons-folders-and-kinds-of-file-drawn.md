@@ -5,7 +5,7 @@ status: in-progress
 owner: t224-icons
 area: kit
 created: 2026-12-24
-updated: 2026-12-28T14:25Z
+updated: 2026-12-28T16:06Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T775
@@ -173,3 +173,4 @@ Lean: 1
   - I looked at two of its four pictures, light at scale 1 and dark at scale 2: the same as on the Mac.
   - Now waiting for the owner's choice of the signs' color, and for the rows that show the icons (T2386).
 - 2026-12-28T14:25Z Kit coordinator: on main in the 61st build (9b130f5b7): the kinds of file. The question of the color stays open for the owner; what is on main is the choice the task leans to.
+- 2026-12-28T16:06Z The set is on main, unchanged since c206a677b. Still waiting for the owner's choice of the signs' color; no answer yet.

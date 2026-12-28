@@ -5,7 +5,7 @@ status: in-progress
 owner: t2200-system-menu
 area: kit
 created: 2026-12-26
-updated: 2026-12-28T15:56Z
+updated: 2026-12-28T17:26Z
 ---
 
 ## Goal
@@ -44,3 +44,26 @@ On a Mac it is Control-F2 for the menus and Control-F8 for the status items. Whi
   - A row that the bar's menus join by themselves; the clock takes a place in it.
   - Plain tests pass: the order as seen, mirrored too (5), the arrows in a row's menus and in a menu alone (6), the edge given back once the keyboard has gone, or after one second at the latest (5).
   - Two hosted jobs are running: ten parts on the real programs, and the new check with ten faults, plus one for a menu alone.
+- 2026-12-28T16:13Z First run on the real programs (gh-52331061904, e106136ab): nine of the new check's ten lines pass, and the nine other parts are green (menubar 61, column 35, menus 50, wifi-question-stays 44, shell-menus 30, sound-menu 12, system-menu-key 9, commands 8, menu-key 6).
+  - Red: what a screen reader is told. Two causes, taken apart now:
+  - The renderer's bridge to the accessibility bus on Linux passes on neither 'opens a menu' nor 'is open', for any control of ours. The kit sets both.
+  - With a client reading, Right from the system menu closed it and opened nothing. A traced job (gh-52334219952) runs that step with and without a client.
+- 2026-12-28T16:33Z The faults, read line by line (gh-52331074892). The job calls all eleven red, but the reader's line was red in every turn, with no fault too, so that word proves less than it says.
+  - Seen red for their reason, eight: no way round, the slider chosen, the focus inside the column, the arrows staying the bar's, Escape, the edge given back too early, the edge never given back, a menu alone that steps.
+  - NOT seen, two: the rule for a held arrow, and the listener for keys while the edge comes in. The new check passes without either.
+  - The place in words: the reading changes with the fault, but its line was red already. To be shown once that line is green.
+  - The rule for a held arrow is taken out: the next menu is a surface of its own and gets no repeats of a key pressed before. The listener is measured next, and goes too if nothing needs it.
+  - The first trace of the reader's step failed by its own script; it runs again as gh-52337661550.
+- 2026-12-28T16:41Z The reader's step, traced (gh-52337661550): a client that reads is NOT the cause. Right opens the sound's menu in all eight variants, with a client and without, also after seven seconds.
+  - What differs in the check is the step before it: a press on the clock leaves the pointer resting on the bar. The next trace asks for that, and measures how soon a second key is heard as the edge comes in, with the listener and without.
+- 2026-12-28T16:56Z Why Right sometimes opens nothing along the bar: a fault in the renderer, found by a trace (gh-52339229284).
+  - Once something on the bar was pressed with the pointer, the next menu asks for its grab with that old press, and the compositor refuses it. Where the pointer rests and a screen reader make no difference.
+  - The repair is a patch for the renderer: `kit/t1790-older-press` e56faa226, on T2427's head. Asked of the coordinator for tonight's pin. Not proven yet: gh-52341939847 runs with it.
+  - New line of the check: `bar-walk.after-a-press` (`kit/t1790-bar-keys` 8c87e5195).
+  - The column's key listener is taken out. With it and without it, a key 10 to 80 ms after the arrow is heard; one sent in the same moment as the arrow is lost either way.
+- 2026-12-28T17:26Z The renderer's patch is proven and goes into tonight's pin (`kit/t1790-older-press` e56faa226). Run gh-52341939847, arm64:
+  - Without the patches `bar-walk.after-a-press` is red: after an old press on the bar, Right opens nothing. With them it is green.
+  - The neighbours are green with them: shell-menus 30, wifi-question-stays 44, menus 50, menu-key 6, system-menu-key 9, menubar 61, column 35, sound-menu 12.
+  - Still red: `bar-walk.reader`, for one thing. At the Control Center a screen reader is told the name, the place and that it is open, but not that it has the focus. T2430's patch for the renderer is being tried on it.
+  - Main at the 64th is merged in (f3823d445). The battery's menu and the icons of apps from the store take their place in the row by themselves; `app-icons.arrows` checks the icons (9c548c731). The battery's is not checked.
+  - Now running: gh-52347419840 (ten parts on the merged head) and gh-52342796492 (the faults).

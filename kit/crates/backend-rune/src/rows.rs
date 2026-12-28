@@ -373,6 +373,8 @@ struct ListState {
     /// The furthest the list scrolls (a template list's; 0 for others).
     max: f32,
     est: f32,
+    /// How many rows stand side by side in a line, for a list with an item's width.
+    columns: Option<usize>,
     count: usize,
     /// Rows last built as empty slots.
     empty: BTreeSet<usize>,
@@ -394,7 +396,7 @@ pub fn built(list: NodeId, i: usize, empty: bool) {
 }
 
 /// The list scrolled or was laid out (called before the frame draws).
-pub fn scrolled(list: NodeId, key: &str, offset: f32, viewport: f32, est: f32, count: usize) {
+pub fn scrolled(list: NodeId, key: &str, offset: f32, viewport: f32, est: f32, columns: Option<usize>, count: usize) {
     LISTS.with(|l| {
         let mut l = l.borrow_mut();
         let s = l.entry(list).or_default();
@@ -404,9 +406,20 @@ pub fn scrolled(list: NodeId, key: &str, offset: f32, viewport: f32, est: f32, c
         s.offset = offset;
         s.viewport = viewport;
         s.est = est;
+        s.columns = columns;
         s.count = count;
         s.empty.retain(|&i| i < count);
     });
+}
+
+/// How many of `list`'s rows fill its view.
+pub(crate) fn in_a_view(list: NodeId) -> usize {
+    LISTS.with(|l| {
+        l.borrow().get(&list).filter(|s| s.est > 0.0).map_or(0, |s| {
+            let (first, last) = visible_rows(0.0, s.viewport, s.est);
+            (last - first) * s.columns.unwrap_or(1)
+        })
+    })
 }
 
 /// How far template list `list` scrolls, as laid out for the next frame (with [`scrolled`]).
@@ -423,7 +436,8 @@ fn current() -> Vec<(NodeId, String, usize, usize, Vec<usize>, f32, f32, f32, u6
             .filter(|(_, s)| s.est > 0.0)
             .map(|(id, s)| {
                 let (first, last) = visible_rows(s.offset, s.viewport, s.est);
-                let last = last.min(s.count);
+                let columns = s.columns.unwrap_or(1);
+                let (first, last) = (first * columns, (last * columns).min(s.count));
                 (*id, s.key.clone(), first, last, s.empty.range(first..last.max(first)).copied().collect(), s.offset, s.viewport, s.max, s.keys)
             })
             .collect()
@@ -529,14 +543,17 @@ static PROBE: std::sync::LazyLock<Mutex<Probe>> = std::sync::LazyLock::new(Defau
 /// (its scroll's hook, called at every layout): tells the app the rows it shows (`range`), only
 /// when they differ from what it last told it for this list, across builds of the element. Before
 /// T471 the last range sent was kept in the element, which is made anew at every build, so each
-/// run of the view (every commit, every key) sent the app the same range again.
-pub fn report_range(list: NodeId, offset: f32, viewport: f32, est: f32, count: usize) {
-    let range = visible_range(offset, viewport, est, count);
-    if crate::live::shared().ranges.insert(list, range) == Some(range) {
+/// run of the view (every commit, every key) sent the app the same range again. With `columns` rows
+/// to a line, `est` is a line's height, and another number of them is told too.
+pub fn report_range(list: NodeId, offset: f32, viewport: f32, est: f32, columns: Option<usize>, count: usize) {
+    let in_line = columns.unwrap_or(1);
+    let (first, last) = visible_range(offset, viewport, est, count.div_ceil(in_line));
+    let (first, last) = (first * in_line, (last * in_line).min(count));
+    if crate::live::shared().ranges.insert(list, (first, last, columns)) == Some((first, last, columns)) {
         return;
     }
-    range_sent(list, range.0, range.1);
-    emit(Event::Range { id: list, first: range.0, last: range.1 });
+    range_sent(list, first, last);
+    emit(Event::Range { id: list, first, last, columns });
 }
 
 fn range_sent(list: NodeId, first: usize, last: usize) {

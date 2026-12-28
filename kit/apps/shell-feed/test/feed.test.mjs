@@ -35,6 +35,18 @@ if (process.argv[2] === "area") {
     say("canLock", canLock);
     say("sent", askForLock());
   }).now ?? null);
+} else if (process.argv[2] === "levels") {
+  globalThis.__kitShellFeed = 3;
+  const { sayLevel, watchSystemKeys } = await import("../src/index.ts");
+  const levels = {
+    volumeUp: { kind: "volume", level: 1.5, isMuted: false },
+    mute: { kind: "volume", level: 0.4375, isMuted: true },
+    brightnessDown: { kind: "brightness", level: 0.00004, isMuted: false },
+    brightnessUp: { kind: "brightness", level: 0 / 0, isMuted: false },
+  };
+  // Before any line: nothing is said.
+  sayLevel(levels.mute);
+  watchSystemKeys((key) => sayLevel(levels[key]));
 } else if (process.argv[2] === "desktops") {
   globalThis.__kitShellFeed = 3;
   const { askForDesktop, watchDesktops } = await import("../src/index.ts");
@@ -214,6 +226,14 @@ if (process.argv[2] === "area") {
     const { saw, back } = await seen(lines, "lock");
     assert.deepEqual(saw, [["sent", false], ["at first", null], ["canLock", false], ["sent", false], ["canLock", true], ["sent", true], ["canLock", false], ["sent", false]]);
     assert.equal(back, '{"lock":"now"}\n');
+  });
+
+  test("what a key made of a level is said only while the compositor asks for it, which is behind the lock (T2219)", async () => {
+    const key = (name) => ({ key: name, repeat: false });
+    const lines = [{ feed: 1 }, { focus: null }, key("mute"), { focus: null, levels: true }, key("volumeUp"), key("brightnessUp"), key("mute"), key("brightnessDown"), { focus: null }, key("mute")];
+    const { back } = await seen(lines.map((l) => `${JSON.stringify(l)}\n`), "levels");
+    // (Amplified above full is said as full, and what is no number is not said.)
+    assert.equal(back, '{"level":"volume","at":10000,"muted":false}\n{"level":"volume","at":4375,"muted":true}\n{"level":"brightness","at":0,"muted":false}\n');
   });
 
   test("the launcher is opened for a press only where the compositor says that it takes the word (T780)", async () => {

@@ -24,7 +24,25 @@ variables:
 config:
   install-commands:
   - install -Dm644 10-rouge.conf "%{install-root}%{indep-libdir}/NetworkManager/conf.d/10-rouge.conf"
-  - install -Dm644 50-rouge-network.conf "%{install-root}%{indep-libdir}/systemd/system/NetworkManager.service.d/50-rouge-network.conf"
+  # Our file starts NetworkManager by the line of its own unit and one option
+  # more. When that line is another one after an update, look at what has
+  # changed, and then write the new one here.
+  - |
+    start=
+    while IFS= read -r line; do
+      case "${line}" in ExecStart=*) start="${start}${line#ExecStart=}" ;; esac
+    done < "%{indep-libdir}/systemd/system/NetworkManager.service"
+    case "${start}" in
+      "/usr/bin/NetworkManager --no-daemon" | "/usr/sbin/NetworkManager --no-daemon") ;;
+      *) echo "NetworkManager is started by another line now: ${start}" >&2; exit 1 ;;
+    esac
+    is_put=
+    while IFS= read -r line; do
+      case "${line}" in "ExecStart=@START@ "*) line="ExecStart=${start} ${line#ExecStart=@START@ }"; is_put=1 ;; esac
+      printf '%s\n' "${line}"
+    done < 50-rouge-network.conf > ready.conf
+    [ -n "${is_put}" ]
+  - install -Dm644 ready.conf "%{install-root}%{indep-libdir}/systemd/system/NetworkManager.service.d/50-rouge-network.conf"
   - install -Dm644 50-rouge-clock.conf "%{install-root}%{indep-libdir}/systemd/timesyncd.conf.d/50-rouge-clock.conf"
   - install -Dm755 50-rouge-clock "%{install-root}%{indep-libdir}/NetworkManager/dispatcher.d/50-rouge-clock"
   # The Wi-Fi helper under its own user (T2201).
