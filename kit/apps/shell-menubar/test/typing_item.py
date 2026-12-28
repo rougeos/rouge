@@ -8,7 +8,8 @@ as a capital until a space finishes it.
 - `typing-item.switched`: Control-Space changes them, and what is typed goes to the method;
 - `typing-item.menu`: the menu lists both with a check on the one that is on; a press on the other
   turns it on, and the window has the keyboard again;
-- `typing-item.felt`: a letter is on the screen as soon with the method on as without it;
+- `typing-item.felt`: a letter is on the screen as soon with the method on as without it, also straight
+  after a Return, where it waits until the app has read that;
 - `typing-item.gone`: nothing again once their file has it no more.
 
 KIT_COMPOSITOR, or target/compositor/rouge-compositor; without one the part prints UNJUDGED.
@@ -31,7 +32,7 @@ PROGRAM = os.path.join(KIT, "apps", "shell")
 WINDOW = os.path.join(COMPONENTS_TEST, "app", "dist", "shell.mjs")
 STAND_IN = os.path.join(KIT, "..", "desktop", "compositor", "test", "engine-stand-in.py")
 SCREEN = (1000, 700)
-CTRL, SPACE, KEY_A, BACKSPACE = 29, 57, 30, 14
+CTRL, SPACE, KEY_A, BACKSPACE, ENTER = 29, 57, 30, 14, 28
 ITEM = "menu-bar-typing"
 ROUNDS = 12
 # How much later a letter may be there with the method on: less than two frames of 60 a second.
@@ -168,13 +169,17 @@ def run(work):
         def picture():
             return ask(ctl, {"cmd": "picture"})["png"]
 
-        def times():
-            """From a letter's key to a picture of the screen that is another, in ms: the median of some."""
+        def times(is_after_return):
+            """From a letter's key to a picture of the screen that is another, in ms: the median of some.
+            (A Return changes nothing in this field.)"""
             took = []
             # (The first is left out: until a letter is typed the caret blinks, which is another picture too.)
             for _ in range(ROUNDS + 1):
                 time.sleep(0.1)
-                before, since = picture(), time.monotonic()
+                before = picture()
+                if is_after_return:
+                    key(ENTER)
+                since = time.monotonic()
                 key(KEY_A)
                 if not wait_for(lambda: picture() != before, 2, 0):
                     return None
@@ -183,14 +188,15 @@ def run(work):
                 key(BACKSPACE)
             return round(statistics.median(took[1:]), 1)
 
-        without = times()
+        without = [times(False), times(True)]
         control_space()
         becomes("Keyboard, Korean")
         time.sleep(0.3)
         asked = ask(ctl, {"cmd": "test_typing"})["asked"]
-        with_it = times()
+        with_it = [times(False), times(True)]
         asked = ask(ctl, {"cmd": "test_typing"})["asked"] - asked
-        check("typing-item.felt", without is not None and with_it is not None and asked >= ROUNDS and with_it < without + LATER_MS, {"ms without": without, "ms with it": with_it, "asked": asked})
+        check("typing-item.felt", None not in without + with_it and asked >= 2 * ROUNDS and all(there < plain + LATER_MS for there, plain in zip(with_it, without)),
+              {"ms without, and after a Return": without, "ms with it": with_it, "asked": asked})
 
         file_says([])
         wait_for(lambda: label() is None, 5)
