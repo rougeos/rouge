@@ -55,8 +55,9 @@ import { t, type Text } from "@rouge-kit/intl";
 //
 
 /** Where a bar starts its content when no controls are at its start (the app's own window, whose
- *  title bar is the platform's or which is in full screen): the bar's gap. */
-const APP_BAR_START = 12;
+ *  title bar is the platform's or which is in full screen): as far as the last control is from
+ *  the end. */
+const APP_BAR_START = TOOLBAR_INSET;
 
 //
 // Props.
