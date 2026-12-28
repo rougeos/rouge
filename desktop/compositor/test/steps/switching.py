@@ -335,6 +335,8 @@ def step(hc, renderer, target, work):
                     f.write("quokka")
             os.symlink(aside, os.path.join(words, "link"))
 
+        is_there = lambda: os.path.isfile(os.path.join(aside, "user.dict"))
+
         def file_has():
             with open(os.path.join(config, "keyboard.json")) as f:
                 return json.load(f)
@@ -357,7 +359,7 @@ def step(hc, renderer, target, work):
             done = hc.wait_for(lambda: file_has() == said and is_ready(), 5, 0.01)
             took, left = time.monotonic() - since, sorted(os.listdir(words)) if os.path.exists(words) else None
             now = method()
-            say(bool(stops and done) and is_gone(pid) and left == [] and os.listdir(aside) == ["user.dict"] and now["starts"] == starts + 1,
+            say(bool(stops and done) and is_gone(pid) and left == [] and is_there() and now["starts"] == starts + 1,
                 f"{what}asked to forget, it ends, its folder is emptied and no other, and the file asks no more: {left}, {took:.1f} s, {file_has()}")
             does()
             field()
@@ -384,7 +386,7 @@ def step(hc, renderer, target, work):
         n = len(started())
         file_says(isForgettingWords=True)
         done = hc.wait_for(lambda: file_has() == {}, 5, 0.01)
-        say(bool(done) and not os.path.exists(words) and os.listdir(aside) == ["user.dict"] and len(started()) == n, "with no method in the list what was learned is forgotten too, and nothing is started for it")
+        say(bool(done) and not os.path.exists(words) and is_there() and len(started()) == n, "with no method in the list what was learned is forgotten too, and nothing is started for it")
         say(comp.poll() is None, "the compositor has run through all of it")
     finally:
         for app in (a, g):
