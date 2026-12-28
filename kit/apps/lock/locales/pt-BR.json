@@ -19,13 +19,13 @@
       "state": "draft",
       "translation": "({$user})"
     },
-    "oPoynRdL": {
-      "source": "Apps have unsaved work. Unlock the screen first.",
+    "kqX_TGv3": {
+      "source": "Some apps are still open. Unlock the screen first.",
       "where": [
         "src/lockLeave.tsx:19"
       ],
       "state": "draft",
-      "translation": "Há apps com trabalho não salvo. Desbloqueie a tela primeiro."
+      "translation": "Alguns apps ainda estão abertos. Desbloqueie a tela primeiro."
     },
     "OPRGkqKw": {
       "source": "Other people are signed in. Unlock the screen first.",
@@ -97,7 +97,7 @@
       "source": "Restart",
       "where": [
         "src/lockLeave.tsx:99",
-        "src/lockStatus.tsx:78"
+        "src/lockStatus.tsx:79"
       ],
       "state": "draft",
       "translation": "Reiniciar"
@@ -106,7 +106,7 @@
       "source": "Shut Down",
       "where": [
         "src/lockLeave.tsx:99",
-        "src/lockStatus.tsx:79"
+        "src/lockStatus.tsx:80"
       ],
       "state": "draft",
       "translation": "Desligar"
@@ -537,7 +537,7 @@
     "DmwYzpAN": {
       "source": "Keyboard Layout: {$layout}",
       "where": [
-        "src/lockStatus.tsx:73"
+        "src/lockStatus.tsx:74"
       ],
       "state": "draft",
       "translation": "Layout do Teclado: {$layout}"
@@ -545,7 +545,7 @@
     "NHfDC5II": {
       "source": "Power",
       "where": [
-        "src/lockStatus.tsx:75"
+        "src/lockStatus.tsx:76"
       ],
       "state": "draft",
       "translation": "Energia"
@@ -553,7 +553,7 @@
     "57mYwImI": {
       "source": "Sleep",
       "where": [
-        "src/lockStatus.tsx:77"
+        "src/lockStatus.tsx:78"
       ],
       "state": "draft",
       "translation": "Repouso"
@@ -561,7 +561,7 @@
     "D-NlUCFN": {
       "source": "System",
       "where": [
-        "src/lockStatus.tsx:95"
+        "src/lockStatus.tsx:96"
       ],
       "state": "draft",
       "translation": "Sistema"

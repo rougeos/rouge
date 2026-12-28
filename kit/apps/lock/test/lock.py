@@ -99,7 +99,7 @@ for line in feed.makefile():
         with open(__file__ + ".leave", "a") as f:
             f.write(said["leave"] + "\\n")
         if said["leave"] in WHY:
-            feed.sendall(b'{"leaves":"%s"}\\n' % WHY[said["leave"]].encode())
+            feed.sendall(b'{"leaves":"%s","n":%d}\\n' % (WHY[said["leave"]].encode(), said["n"]))
 """
 VOLUME_UP, TAB, DOWN = 115, 15, 108
 # What the program reads of the network (packages/system/src/network.ts), here a file of the check's.
@@ -273,7 +273,7 @@ def run(work, built):
             rows = png_rows(picture(name))
         finally:
             os.kill(pid, signal.SIGCONT)
-        saw = {"cover": is_cover(rows), "time": time_in(rows), "message": message_in(rows), "dots": cover_dots(rows) if is_cover(rows) else dots_in(rows)}
+        saw = {"cover": is_cover(rows), "time": time_in(rows), "message": message_in(rows), "dots": cover_dots(rows) if is_cover(rows) else dots_in(rows), "menu": white(rows, 76, 126, W - 120, W - 50)}
         return rested, made, is_new and saw
 
     try:
@@ -467,6 +467,21 @@ def run(work, built):
         key(ESCAPE)
         check("lock.a-press-beside-the-menu-only-closes-it", bool(opened and beside) and none_yet and asked == 0, {"opened": bool(opened), "closed": bool(beside), "started nothing": none_yet, "asked": asked})
         check("lock.the-menu-by-a-held-button", bool(held and chosen) and bare() is not None, {"opened": bool(held), "ordered": orders()[n:]})
+        # With nothing marked in it Return closes it too, and the next one is the password's again.
+        click(W - 34 - 17, 50)
+        opened = lists()
+        key(ENTER)
+        closed = bare("pointer-return")
+        typed(PASSWORD[:3])
+        key(ENTER)
+        asked = wait_for(lambda: accounts.asked == [PASSWORD[:3]], 5)
+        check("lock.return-closes-a-menu-with-nothing-marked", bool(opened) and closed is not None and bool(asked), {"opened": bool(opened), "closed": closed, "then asked": len(accounts.asked)})
+        accounts.asked.clear()
+        # One that is open as nobody sees the screen any more is not in the picture that it is seen again with.
+        key(TAB, ENTER)
+        opened = lists()
+        rested, _, first = behind("unseen-menu")
+        check("lock.no-menu-as-it-is-seen-again", bool(opened) and rested and bool(first) and not first["cover"] and first["menu"] < 20 and bare() is not None, {"opened": bool(opened), "at rest": rested, "the first after it": first})
         # None of it costs the password anything.
         typed(PASSWORD[:3])
         key(TAB)

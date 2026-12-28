@@ -1,7 +1,7 @@
 // The bar's keys (T2219). The compositor has the keyboard and says which key was pressed once Tab has gone from
 // the field to the bar: Tab and the arrows go from stop to stop, Return presses one, and past the last the
 // keys are the field's again. A menu that is open has them all.
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { LockBarKeys } from "@rouge-kit/lock-look";
 import { controller } from "@rouge-kit/react";
 import { leaveBar, sayMenu, watchKeys, type LockKey } from "./lockLine.ts";
@@ -41,12 +41,13 @@ export const useBarKeys = controller(function useBarKeys(stops: readonly BarStop
   const [request, setRequest] = useState<LockBarKeys["request"]>();
   const [hasMenu, setHasMenu] = useState(false);
   const menuKeys: LockBarKeys["menuKeys"] = useRef(null);
-  // The menu that is open, and whether Return has chosen in it, so that it closes by itself.
-  const open = useRef<{ readonly id: string; hasChosen: boolean }>(undefined);
+  // The menu that is open. Return closes it by itself, with something chosen or not, and once it has blinked.
+  const open = useRef<{ readonly id: string; hadReturn: boolean }>(undefined);
   const latest = useRef({ stops, stop, isAsking });
   latest.current = { stops, stop, isAsking };
 
-  useEffect(() => {
+  // In place as the bar is drawn.
+  useLayoutEffect(() => {
     const goTo = (id: string | undefined) => {
       latest.current.stop = id;
       setStop(id);
@@ -59,7 +60,7 @@ export const useBarKeys = controller(function useBarKeys(stops: readonly BarStop
         return goTo(undefined);
       }
       if (key === "menuClosed") {
-        if (menu && !menu.hasChosen) {
+        if (menu && !menu.hadReturn) {
           toggle(menu.id);
         }
         return;
@@ -68,7 +69,7 @@ export const useBarKeys = controller(function useBarKeys(stops: readonly BarStop
         return;
       }
       if (menu) {
-        menu.hasChosen ||= key === "return";
+        menu.hadReturn ||= key === "return";
         menuKeys.current?.({ key: MENU_KEYS[key] });
         return;
       }
@@ -95,7 +96,7 @@ export const useBarKeys = controller(function useBarKeys(stops: readonly BarStop
   }, []);
 
   const onOpenChange = (id: string, isOpen: boolean) => {
-    open.current = isOpen ? { id, hasChosen: false } : undefined;
+    open.current = isOpen ? { id, hadReturn: false } : undefined;
     setHasMenu(isOpen);
     sayMenu(isOpen);
   };

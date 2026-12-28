@@ -8,9 +8,9 @@ import os
 import socket
 import time
 
-SECONDS = (33, 0)  # pixman and gles
+SECONDS = (42, 0)  # pixman and gles
 
-TAB, RIGHT = 15, 106
+TAB, RIGHT, SHIFT = 15, 106, 42
 
 
 def step(hc, renderer, target, work):
@@ -31,6 +31,7 @@ def step(hc, renderer, target, work):
         d, desks = born(), [hc.ShellProbe(listener)]
         heard = lambda: [json.loads(l) for l in json.loads(desks[-1]("feed"))["lines"]]
         orders = lambda: [l["leave"] for l in heard() if "leave" in l]
+        number = lambda: [l["n"] for l in heard() if "leave" in l][-1]
         left = lambda: ([l for l in heard() if "focus" in l][-1].get("ending") or {}).get("left")
         refused = lambda: sum(l.get("end") == "refused" for l in heard())
         desk_says = lambda line: desks[-1]("feed-write " + (json.dumps(line) + "\n").encode().hex())
@@ -46,9 +47,10 @@ def step(hc, renderer, target, work):
             until(lambda t: t["stage"] == "locked" and c.program()["shown"] == 1, "the lock")
 
         def is_(what=None, **how):
-            """That the state comes to say this of it, and nothing else."""
+            """That the state comes to say this of it, and nothing else, and that it is on the screen."""
             want = what and {"what": what, "closed": False, **how}
-            return bool(hc.wait_for(lambda: d.answers().get("leave") == want, 2, 0.02))
+            is_drawn = lambda p: p["drawn"] == p["told"]
+            return bool(hc.wait_for(lambda: d.answers().get("leave") == want and is_drawn(c.program()), 2, 0.02))
 
         def stays(what=None, **how):
             """And that it goes on saying it."""
@@ -85,13 +87,53 @@ def step(hc, renderer, target, work):
         d.says({"answer": "yes"})
         say(stays("restart", **{"is": "asks"}) and orders() == [], f"nor does the same press count again for yes as it is let go: {d.told().get('leave')}, {orders()}")
 
+        # Nothing answers it that began before it could be read.
+        def told_of(does):
+            """Which keys the program is told of meanwhile."""
+            n = len([l for l in d.lines() if "key" in l])
+            does()
+            time.sleep(0.1)
+            return [l["key"] for l in d.lines() if "key" in l][n:]
+
+        hc.press(c.ctl, hc.ESCAPE)
+        is_()
+        hc.press(c.ctl, TAB, hc.ENTER)
+        d.says({"start": "restart"})
+        hc.wait_for(lambda: "leave" in d.told(), 1, 0.01)
+        keys = told_of(lambda: hc.press(c.ctl, hc.ENTER, TAB))
+        d.says({"answer": "yes"})
+        press("press")
+        is_drawn = is_("restart", **{"is": "asks"})
+        press("release")
+        d.says({"answer": "yes"})
+        say(is_drawn and keys == [] and stays("restart", **{"is": "asks"}) and orders() == [],
+            f"a second Return behind the first is nobody's, and a click that began before it could be read is no yes: {keys}, {d.told().get('leave')}, {orders()}")
+
         # The question is over.
-        n = len([l for l in d.lines() if "key" in l])
-        hc.press(c.ctl, TAB, RIGHT)
-        keys = [l["key"] for l in d.lines() if "key" in l][n:]
+        keys = told_of(lambda: hc.press(c.ctl, TAB, RIGHT))
         say(keys == ["tab", "right"] and is_("restart", **{"is": "asks"}) and not c.program()["bar"], f"it has the arrows and Tab: {keys}, {c.program()['bar']}")
         hc.press(c.ctl, hc.ESCAPE)
         say(is_() and orders() == [], f"Escape takes it back: {d.told().get('leave')}")
+        starts("restart")
+        is_("restart", **{"is": "asks"})
+        press()
+        hc.press(c.ctl, hc.ESCAPE)
+        d.says({"start": "sleep"})
+        say(stays() and orders() == [], f"and the press before that Escape is used up: {d.told().get('leave')}, {orders()}")
+        starts("restart")
+        is_("restart", **{"is": "asks"})
+        press()
+        d.says({"menu": "open"})
+        say(is_() and c.program()["menu"], f"a menu that opens ends it: {d.told().get('leave')}, {c.program()['menu']}")
+        hc.press(c.ctl, hc.ESCAPE)
+        c.type("a")
+        starts("restart")
+        is_("restart", **{"is": "asks"})
+        n = asked()
+        press()
+        d.says({"submit": "now"})
+        say(is_() and hc.wait_for(lambda: asked() == n + 1, 2), f"and so does a password that is checked: {d.told().get('leave')}, {asked() - n}")
+        until(lambda t: t["check"] == "wrong", "the answer")
         c.type(right[:3])
         hc.press(c.ctl, TAB, hc.ENTER)
         d.says({"start": "shutDown"})
@@ -116,19 +158,32 @@ def step(hc, renderer, target, work):
         is_("restart", **{"is": "asks"})
         time.sleep(6)
         hc.press(c.ctl, RIGHT)
+        is_("restart", **{"is": "asks"})
         time.sleep(6)
         was = is_("restart", **{"is": "asks"})
+        hc.press(c.ctl, SHIFT)
         over = hc.wait_for(lambda: "leave" not in d.answers(), 5, 0.05)
-        say(was and over and orders() == [], f"10 s without a key, and not before: {was}, {over}, {orders()}")
+        say(was and over and orders() == [], f"10 s without a key of its own, and not before: {was}, {over}, {orders()}")
+
+        # Escape three times puts the program aside whatever stands.
+        starts("restart")
+        is_("restart", **{"is": "asks"})
+        hc.press(c.ctl, hc.ESCAPE, hc.ESCAPE, hc.ESCAPE)
+        say(bool(hc.wait_for(lambda: c.program()["aside"] and "leave" not in d.answers(), 2)), f"Escape three times shows the cover, from the question too: {c.program()}, {d.told().get('leave')}")
+        c.type(right)
+        hc.press(c.ctl, hc.ENTER)
+        until(lambda t: t["stage"] == "open", "the way in")
+        lock()
 
         # Sleep needs no question.
         starts("sleep")
         say(is_("sleep", **{"is": "goes"}) and orders() == ["sleep"], f"Sleep is the desktop's program's at once: {d.told().get('leave')}, {orders()}")
         press()
-        desk_says({"end": "begins"})
+        n_sleep = number()
+        desk_says({"end": "begins", "n": n_sleep})
         time.sleep(0.3)
         say(refused() == 1 and closes() == 0, f"and closes nothing: {refused()}, {closes()}")
-        desk_says({"leaves": "failed"})
+        desk_says({"leaves": "failed", "n": n_sleep})
         say(is_("sleep", **{"is": "failed"}), f"it could not: {d.told().get('leave')}")
         c.type("a")
         say(is_() and d.told()["typed"] == 1, f"the next key ends the sentence, and is the password's: {d.told().get('leave')}, {d.told()['typed']}")
@@ -146,13 +201,20 @@ def step(hc, renderer, target, work):
         d.says({"answer": "yes"})
         say(is_("restart", **{"is": "goes"}) and orders()[1:] == ["back", "restart"] and asked() == n, f"with yes it is the desktop's program's: {d.told().get('leave')}, {orders()}, {asked() - n}")
         c.win("nopong on")
-        keys = c.keys()
-        desk_says({"end": "begins"})
+        keys, n = c.keys(), number()
+        desk_says({"leaves": "failed", "n": n_sleep})
+        desk_says({"end": "begins", "n": n_sleep})
+        say(stays("restart", **{"is": "goes"}) and closes() == 0 and refused() == 2 and n > n_sleep,
+            f"a late word of the order before this one means nothing: {d.told().get('leave')}, {closes()}, {refused()}, {n_sleep} and {n}")
+        desk_says({"end": "begins", "n": n})
         ok = hc.wait_for(lambda: closes() == 1 and left(), 2)
         say(bool(ok) and c.stage() == "locked" and c.keys() == keys, f"which may close the windows behind the lock: {closes()}, {left()}, {c.stage()}")
+        desk_says({"end": "back", "n": n_sleep})
+        time.sleep(0.2)
+        say(bool(left()), f"nor does its back end the closing: {left()}")
         starts("shutDown")
         say(stays("restart", **{"is": "goes", "closed": True}), f"nothing else is started meanwhile: {d.told().get('leave')}")
-        desk_says({"leaves": "work"})
+        desk_says({"leaves": "work", "n": n})
         say(is_("restart", **{"is": "work", "closed": True}) and hc.wait_for(lambda: left() is None, 2) is not None and left() is None,
             f"an app has work: the order is taken back, and it says that some were closed: {d.told().get('leave')}, {left()}")
         text = json.dumps(d.lines())
@@ -169,15 +231,22 @@ def step(hc, renderer, target, work):
             return is_("shutDown", **{"is": "goes"})
 
         ok = goes()
-        desk_says({"leaves": "people"})
+        desk_says({"leaves": "people", "n": number()})
         say(ok and is_("shutDown", **{"is": "people"}), f"others are signed in: {d.told().get('leave')}")
         ok, n = goes(), len(orders())
         away()
         say(ok and is_() and orders()[n:] == ["back"], f"and with one under way it is taken back: {d.told().get('leave')}, {orders()[n:]}")
         ok, n = goes(), len(orders())
-        desk_says({"end": "begins"})
+        c.win("d open dlg 120 80 cc2222 over=main")
+        c.win("kevents")
+        keys = c.keys()
+        desk_says({"end": "begins", "n": number()})
         hc.wait_for(lambda: left(), 2)
+        time.sleep(0.2)
         c.type(right)
+        events = c.win("kevents")
+        say(is_("shutDown", **{"is": "goes", "closed": True}) and d.told()["typed"] == 12 and c.keys() == keys and "enter" not in events,
+            f"an app's dialog that comes forward for it has no key, all are the password's: {d.told()['typed']}, {c.keys() - keys}, {events}")
         hc.press(c.ctl, hc.ENTER)
         until(lambda t: t["stage"] == "open", "the way in")
         say(ok and hc.wait_for(lambda: orders()[n:] == ["back"] and left() is None, 2), f"the person comes in: it is taken back: {orders()[n:]}, {left()}")

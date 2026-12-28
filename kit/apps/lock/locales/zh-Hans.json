@@ -19,13 +19,13 @@
       "state": "draft",
       "translation": "（{$user}）"
     },
-    "oPoynRdL": {
-      "source": "Apps have unsaved work. Unlock the screen first.",
+    "kqX_TGv3": {
+      "source": "Some apps are still open. Unlock the screen first.",
       "where": [
         "src/lockLeave.tsx:19"
       ],
       "state": "draft",
-      "translation": "有 App 的内容尚未存储。请先解锁屏幕。"
+      "translation": "部分 App 仍处于打开状态。请先解锁屏幕。"
     },
     "OPRGkqKw": {
       "source": "Other people are signed in. Unlock the screen first.",
@@ -97,7 +97,7 @@
       "source": "Restart",
       "where": [
         "src/lockLeave.tsx:99",
-        "src/lockStatus.tsx:78"
+        "src/lockStatus.tsx:79"
       ],
       "state": "draft",
       "translation": "重新启动"
@@ -106,7 +106,7 @@
       "source": "Shut Down",
       "where": [
         "src/lockLeave.tsx:99",
-        "src/lockStatus.tsx:79"
+        "src/lockStatus.tsx:80"
       ],
       "state": "draft",
       "translation": "关机"
@@ -523,7 +523,7 @@
     "DmwYzpAN": {
       "source": "Keyboard Layout: {$layout}",
       "where": [
-        "src/lockStatus.tsx:73"
+        "src/lockStatus.tsx:74"
       ],
       "state": "draft",
       "translation": "键盘布局：{$layout}"
@@ -531,7 +531,7 @@
     "NHfDC5II": {
       "source": "Power",
       "where": [
-        "src/lockStatus.tsx:75"
+        "src/lockStatus.tsx:76"
       ],
       "state": "draft",
       "translation": "电源"
@@ -539,7 +539,7 @@
     "57mYwImI": {
       "source": "Sleep",
       "where": [
-        "src/lockStatus.tsx:77"
+        "src/lockStatus.tsx:78"
       ],
       "state": "draft",
       "translation": "睡眠"
@@ -547,7 +547,7 @@
     "D-NlUCFN": {
       "source": "System",
       "where": [
-        "src/lockStatus.tsx:95"
+        "src/lockStatus.tsx:96"
       ],
       "state": "draft",
       "translation": "系统"

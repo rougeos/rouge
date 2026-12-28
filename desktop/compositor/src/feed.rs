@@ -762,11 +762,12 @@ enum Motion {
     Full,
 }
 
-/// `{"end":"begins"}`, `{"end":"later"}`, `{"end":"back"}`.
+/// `{"end":"begins"}`, `{"end":"later"}`, `{"end":"back"}`; with `"n":4` for what was started at the locked screen.
 #[derive(Debug, PartialEq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct EndOrder {
     end: End,
+    n: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize)]
@@ -778,11 +779,12 @@ enum End {
     Back,
 }
 
-/// `{"leaves":"work"}`, `{"leaves":"people"}`, `{"leaves":"failed"}`.
+/// `{"leaves":"work","n":4}`, `"people"`, `"failed"`.
 #[derive(Debug, PartialEq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct LeavesIs {
     leaves: crate::leave::Came,
+    n: u64,
 }
 
 /// `{"lock":"now"}`.
@@ -1004,8 +1006,8 @@ impl Comp {
                         Said::Restore(s) => restore.push(s),
                         Said::AppMenu(s) => self.app_menu_said(i, generation, &s),
                         Said::Lock(_) => locks = true,
-                        Said::End(o) => ends.push(o.end),
-                        Said::Leaves(l) => self.leave_said(i, generation, l.leaves),
+                        Said::End(o) => ends.push(o),
+                        Said::Leaves(l) => self.leave_said(crate::leave::Order { piece: i, generation, n: l.n }, l.leaves),
                         Said::Area(s) => self.edge_said(s),
                         Said::Desktop(s) => self.desktop_said(s),
                         Said::Motion(m) => self.motion_said(m.motion == Motion::Reduced),
@@ -1021,11 +1023,11 @@ impl Comp {
                 if locks {
                     self.feed_lock(i);
                 }
-                for e in ends {
-                    match e {
-                        End::Begins => self.end_begins(i, generation),
+                for EndOrder { end, n } in ends {
+                    match end {
+                        End::Begins => self.end_begins(i, generation, n),
                         End::Later => self.end_later(i, generation),
-                        End::Back => self.end_back(),
+                        End::Back => self.end_is_back(n),
                     }
                 }
                 return true;
@@ -1313,11 +1315,11 @@ impl Comp {
         }
     }
 
-    /// A line to the piece that may order an end, on what was started at the locked screen:
-    /// the piece, and which feed of its. None: there is none.
-    pub fn feed_leave(&mut self, what: serde_json::Value) -> Option<(usize, u64)> {
+    /// A line to the piece that may order an end, on what was started at the locked screen, with the order's
+    /// number: the piece, and which feed of its. None: there is none.
+    pub fn feed_leave(&mut self, what: serde_json::Value, n: u64) -> Option<(usize, u64)> {
         let (&i, c) = self.feed.conns.iter_mut().find(|(_, c)| c.ends)?;
-        c.queue.push_event(serde_json::json!({"leave": what}).to_string());
+        c.queue.push_event(serde_json::json!({"leave": what, "n": n}).to_string());
         let (generation, is_free) = (c.generation, c.watch.is_none());
         if is_free {
             self.feed_flush(i);

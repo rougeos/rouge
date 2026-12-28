@@ -70,9 +70,8 @@ use tokio::sync::mpsc::UnboundedSender;
 use zbus::zvariant::OwnedFd;
 
 use crate::{
-    leave::Leave,
     letters,
-    lock_program::SETTLES,
+    lock_program::{BACKTAB, SETTLES, TAB, named},
     login::Say,
     password::Did,
     screens::{SCREENS_MAX, ScreenId},
@@ -1031,13 +1030,16 @@ impl Comp {
     /// runs, only Escape is taken.
     pub fn lock_key(&mut self, syms: &[Keysym], held: &ModifiersState) -> Did {
         let is = |key: u32| syms == [Keysym::new(key)] && !(held.ctrl || held.alt || held.logo);
+        let name = named(syms, held);
+        self.lock_program.any_key(name);
+        if self.leave_key(syms, held) {
+            return Did::Nothing;
+        }
         // (On a dark screen it only lights it.)
-        let is_lit = !self.lock.rests() && !self.unused.rests();
-        let has_question = self.leave.as_ref().is_some_and(Leave::asks) && self.lock_program.is_seen();
-        if (is(keysyms::KEY_Tab) || is(keysyms::KEY_ISO_Left_Tab)) && is_lit && !self.lock.is_greeter && self.between.takes_keys() && !self.between.changes() && !has_question {
+        if matches!(name, Some(TAB | BACKTAB)) && !self.lock.is_greeter && self.lock_program_is_free() {
             self.lock_program.bar_opens();
         }
-        if self.leave_key(is(keysyms::KEY_Escape)) || self.lock_program.key(syms, held, has_question) {
+        if name.is_some_and(|name| self.lock_program.key(name)) {
             return Did::Nothing;
         }
         if self.between.changes() {

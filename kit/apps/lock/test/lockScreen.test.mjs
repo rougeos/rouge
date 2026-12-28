@@ -8,7 +8,7 @@ import { build } from "esbuild";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { createElement as h } from "react";
+import { createElement as h, useLayoutEffect } from "react";
 import { act, create } from "react-test-renderer";
 import { styleCompilerEsbuild } from "../../../packages/style/src/plugins.mjs";
 
@@ -53,6 +53,17 @@ const m = await import(pathToFileURL(join(dir, "lock.mjs")).href);
 
 const LOCKED = { number: 1, stage: "locked", isResting: false, screens: ["eDP-1"], typed: 0, typings: 0, isCapsLockOn: false, layout: "German", check: "ready", until: undefined, leave: undefined, signIn: undefined, between: undefined };
 
+/** What is done as a picture is drawn, once: no later work of the program's has run by then. */
+let atDrawn;
+function Drawn({ children }) {
+  useLayoutEffect(() => {
+    const then = atDrawn;
+    atDrawn = undefined;
+    then?.();
+  });
+  return children;
+}
+
 /** The main display's picture, and what a test does with it. */
 function screen(t, { state = {}, connection = { kind: "wifi", bars: 3 } } = {}) {
   t.mock.method(m.native, "hasSystemMenus", () => false);
@@ -63,7 +74,7 @@ function screen(t, { state = {}, connection = { kind: "wifi", bars: 3 } } = {}) 
   t.mock.method(m.native, "afterDrawn", (_, then) => waiting.push(then));
   m.said.length = 0;
   const fakes = [m.fake(m.usePerson, () => ({ person: { name: "Ada", color: "#3b82c4" } })), m.fake(m.useBattery, () => ({ battery: { level: 82, state: "discharging" } })), m.fake(m.useNetwork, () => ({ connection }))];
-  const page = next => h(m.Fakes, { fakes }, h(m.LockScreen, { w: 1440, h: 900, state: { ...LOCKED, ...next }, isMain: true, onSubmit() {}, onChoose: user => m.said.push(`choose ${user ?? "somebody else"}`) }));
+  const page = next => h(m.Fakes, { fakes }, h(Drawn, {}, h(m.LockScreen, { w: 1440, h: 900, state: { ...LOCKED, ...next }, isMain: true, onSubmit() {}, onChoose: user => m.said.push(`choose ${user ?? "somebody else"}`) })));
   let r;
   act(() => { r = create(page(state), { createNodeMock: () => ({}) }); });
   t.after(() => act(() => r.unmount()));
@@ -160,6 +171,18 @@ test("a click on the button opens the menu, which stays, and one on a row choose
   assert.deepEqual(s.pointer(), ["lock-controls", "lock-leave"]);
 });
 
+test("a menu opened by the pointer with nothing marked goes at Return, as its keys do", t => {
+  for (const go of ["key", "together"]) {
+    const s = screen(t);
+    act(() => s.host("lock-power").onTrack({ phase: "down", x: 5, y: 5, dx: 0, dy: 0 }));
+    act(() => s.host("lock-power").onTrack({ phase: "up", x: 5, y: 5, dx: 0, dy: 0 }));
+    assert.deepEqual([s.entries().length, s.lit(), s.said()], [3, [], ["menu opens"]]);
+    s[go]("return", "menuClosed");
+    s.drawn();
+    assert.deepEqual([s.entries(), s.said()], [[], ["menu closes"]], go);
+  }
+});
+
 test("an arrow and Return in one go choose what the arrow went to", t => {
   const s = screen(t);
   s.key("tab", "return");
@@ -217,11 +240,20 @@ test("the question asked again begins at yes, and the bar hears none of its keys
   assert.deepEqual(s.said(), ["yes"]);
 });
 
+test("the bar and the question have their keys as soon as they are drawn", t => {
+  atDrawn = () => m.key("tab");
+  const s = screen(t);
+  assert.deepEqual(s.ringed(), ["lock-power"]);
+  atDrawn = () => m.key("return");
+  s.now({ leave: { what: "restart", is: "asks", hasClosed: false } });
+  assert.deepEqual(s.said(), ["yes"]);
+});
+
 test("what came to nothing is said with no app and nobody named, and that apps may have been closed", t => {
   const s = screen(t);
   for (const [leave, want] of [
-    [{ what: "restart", is: "work", hasClosed: false }, ["Apps have unsaved work. Unlock the screen first."]],
-    [{ what: "shutDown", is: "work", hasClosed: true }, ["Apps have unsaved work. Unlock the screen first.", "Some apps may have been closed."]],
+    [{ what: "restart", is: "work", hasClosed: false }, ["Some apps are still open. Unlock the screen first."]],
+    [{ what: "shutDown", is: "work", hasClosed: true }, ["Some apps are still open. Unlock the screen first.", "Some apps may have been closed."]],
     [{ what: "restart", is: "people", hasClosed: false }, ["Other people are signed in. Unlock the screen first."]],
     [{ what: "sleep", is: "failed", hasClosed: false }, ["The computer could not go to sleep."]],
     [{ what: "restart", is: "failed", hasClosed: true }, ["The computer could not be restarted.", "Some apps may have been closed."]],

@@ -393,6 +393,8 @@ pub struct Comp {
     pub end_permit: Option<(usize, u64)>,
     /// What was started at the locked screen (leave.rs).
     pub leave: Option<crate::leave::Leave>,
+    /// How many times the desktop's program was told to do one of those: the last order's number.
+    pub leave_orders: u64,
     /// The program that draws the locked screen, over the cover (lock_program.rs).
     pub lock_program: crate::lock_program::LockProgram,
     /// The end edge of the desktop's area, and what lies beside it (edge.rs).
@@ -697,6 +699,7 @@ impl Comp {
             closing: None,
             end_permit: None,
             leave: None,
+            leave_orders: 0,
             menu_key: Default::default(),
             lock_program: Default::default(),
             edge: Default::default(),
