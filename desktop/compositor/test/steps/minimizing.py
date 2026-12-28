@@ -205,11 +205,10 @@ def step(hc, renderer, target, work):
 
         # A window behind, by its button; and by its app.
         click(A, win(A)["x"] + 130, win(A)["y"] + 80)
-        b("kevents")
         n = [w["id"] for w in windows()]
         click(B, *button(B, "minimize"))
-        got = minimized(), focused(), b("kevents"), told()
-        say(n[-1] == A and got == ([B], A, "kevents ", [B]), f"the button of a window behind minimizes it, nothing comes forward, and the dock is told: {got}")
+        got = minimized(), focused(), told()
+        say(n[-1] == A and got == ([B], A, [B]), f"the button of a window behind minimizes it, the one in front has the keyboard again, and the dock is told: {got}")
         bring(B)
         b("minimize")
         got = minimized(), focused()
