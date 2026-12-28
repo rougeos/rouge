@@ -38,15 +38,6 @@
             },
             "from": "image",
             "asked": false
-          },
-          {
-            "what": {
-              "kind": "folder",
-              "name": "~/user",
-              "level": "write"
-            },
-            "from": "app",
-            "asked": true
           }
         ],
         "refused": [
@@ -56,13 +47,7 @@
               "name": "home",
               "level": "write"
             },
-            "part": [
-              {
-                "kind": "folder",
-                "name": "~/user",
-                "level": "write"
-              }
-            ]
+            "part": []
           }
         ]
       }
