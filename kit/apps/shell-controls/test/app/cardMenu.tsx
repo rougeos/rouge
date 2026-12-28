@@ -30,7 +30,8 @@ const Swatches = tiwi.view`
   flex
   flex-row
   gap-3
-  mt-auto
+  grow
+  items-end
 `;
 
 const OnRest = tiwi.view`
