@@ -199,7 +199,7 @@ pub struct Tree {
     /// Template lists: their template and records (`template.rs`).
     pub lists: HashMap<NodeId, ListData>,
     /// In the tree of a template list's rows, which are kept apart from the list: what the list box
-    /// around it is told as on macOS ([`Tree::mac_list_around`]).
+    /// or the grid of items around it is told as on macOS ([`Tree::mac_list_around`]).
     pub rows_of: Option<Role>,
     /// Paragraphs whose content the core gives in place of the interface's words
     /// ([`crate::paragraph`], for localization).
@@ -1040,7 +1040,8 @@ impl Tree {
         None
     }
 
-    /// The role a node is told with on macOS: its own, but for list boxes and their options.
+    /// The role a node is told with on macOS: its own, but for list boxes and their options, and for
+    /// a grid of items side by side.
     ///
     /// - A list box that is an overlay (a select's list) is a menu there, and its options menu
     ///   items, as in the system's own pop-up button. Told as a list, VoiceOver's press goes to the
@@ -1049,6 +1050,8 @@ impl Tree {
     /// - One over a template list is an outline, and its options rows, as the system's own lists
     ///   are. Only the rows near the view are told, and VoiceOver finds the next of rows that come
     ///   and go by the index each states, which it asks of a table's and an outline's (T1121).
+    /// - A grid over a template list with an `item_width` is such an outline too, and its cells rows.
+    ///   VoiceOver finds a grid's cells by its rows, and here no element stands for one (T2395).
     pub fn mac_role(&self, id: NodeId) -> Option<Role> {
         match self.nodes.get(&id)?.props.role {
             Some(Role::ListBox) => Some(self.mac_list_box(id)),
@@ -1060,14 +1063,16 @@ impl Tree {
                     _ => Role::Option,
                 })
             }
+            Some(Role::Grid) if self.lists.keys().any(|list| self.item_grid_around(*list) == Some(id)) => Some(Role::Tree),
+            Some(Role::Cell) if self.rows_of == Some(Role::Tree) => Some(Role::TreeItem),
             role => role,
         }
     }
 
-    /// What the list box around template list `list` is told as on macOS, for the tree of its rows
-    /// ([`Tree::rows_of`]).
+    /// What the list box around template list `list`, or the grid of its items, is told as on macOS, for
+    /// the tree of its rows ([`Tree::rows_of`]).
     pub fn mac_list_around(&self, list: NodeId) -> Option<Role> {
-        self.list_box_around(list).map(|l| self.mac_list_box(l))
+        self.list_box_around(list).map(|l| self.mac_list_box(l)).or_else(|| self.item_grid_around(list).map(|_| Role::Tree))
     }
 
     /// Whether node `id` is inside a list's row that is told as an outline's on macOS. VoiceOver
@@ -1075,7 +1080,7 @@ impl Tree {
     /// inside it (T1121).
     pub fn is_in_mac_row(&self, id: NodeId) -> bool {
         self.rows_of == Some(Role::Tree)
-            && self.nodes.get(&id).and_then(|n| self.nodes.get(&n.parent)).is_some_and(|row| row.props.role == Some(Role::Option) && row.props.label.is_some())
+            && self.nodes.get(&id).and_then(|n| self.nodes.get(&n.parent)).is_some_and(|row| matches!(row.props.role, Some(Role::Option | Role::Cell)) && row.props.label.is_some())
     }
 
     fn mac_list_box(&self, id: NodeId) -> Role {
@@ -1090,8 +1095,18 @@ impl Tree {
 
     /// The nearest list box around node `id`.
     fn list_box_around(&self, id: NodeId) -> Option<NodeId> {
+        self.nearest_around(id, Role::ListBox)
+    }
+
+    /// The nearest grid around template list `list`, when its items stand side by side.
+    fn item_grid_around(&self, list: NodeId) -> Option<NodeId> {
+        self.nodes.get(&list)?.props.item_width?;
+        self.nearest_around(list, Role::Grid)
+    }
+
+    fn nearest_around(&self, id: NodeId, role: Role) -> Option<NodeId> {
         let above = |id: NodeId| self.nodes.get(&id).map(|n| n.parent);
-        std::iter::successors(above(id), |id| above(*id)).find(|id| self.nodes.get(id).is_some_and(|n| n.props.role == Some(Role::ListBox)))
+        std::iter::successors(above(id), |id| above(*id)).find(|id| self.nodes.get(id).is_some_and(|n| n.props.role == Some(role)))
     }
 
     /// The node with this key, if any (keys are unique when the interface gives unique ids). In an app

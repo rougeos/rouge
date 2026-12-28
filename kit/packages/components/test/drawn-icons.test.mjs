@@ -171,33 +171,23 @@ test("a row whose name is edited keeps its drawing, the pale one on the accent",
   assert.deepEqual(made, [ordinary, pale]);
 });
 
-/** The icon grid with its lines, once its width is told: `columns` places. */
-const grid = async (items, columns, props) => {
-  const element = h(IconGrid, { key: "grid", label: "Files", items, itemKey: rowKey, title: (r) => r.name, icon: (r) => r.icon, iconSize: 96, ...props });
-  const ruler = (await show(element)).find((o) => o[0] === "c" && o[2] === "tlist");
-  event({ t: "range", id: ruler[1], first: 0, last: columns + 1 });
-  await turn();
-  await turn();
-  return element;
-};
+const grid = (items, props) => h(IconGrid, { key: "grid", label: "Files", items, itemKey: rowKey, title: (r) => r.name, icon: (r) => r.icon, iconSize: 96, ...props });
 
 test("a grid's tile names its drawing, the ordinary one when it is selected too", async () => {
-  await grid(ROWS.slice(0, 5), 4, { selected: ["r1"] });
-  const [first, second] = records(batches.splice(0).flatMap((b) => b.ops));
+  const tiles = records(await show(grid(ROWS.slice(0, 5), { selected: ["r1"] })));
   const made = news();
   assert.deepEqual(made.map((d) => [d.name, d.side]), [["folder", 120], ["large documents", 120], ["large downloads", 120], ["large projects", 120]]);
-  assert.deepEqual([first.d0, first.d1, first.d2, first.d3].map((d) => d.pixels), made.map((d) => d.id));
-  assert.ok(first.s1 === "a" && second.g0 && !("d0" in second));
+  assert.deepEqual(tiles.slice(0, 4).map((t) => t.drawing.pixels), made.map((d) => d.id));
+  assert.ok(tiles[1].sel === "a" && tiles[4].glyph && !tiles[4].drawing);
 });
 
-test("every tile and every folder has its drawing in the first lines and the first frame, however long that takes", async () => {
+test("every tile and every folder has its drawing in the first frame, however long that takes", async () => {
   const names = ["folder", "large documents", "large downloads", "large projects", "folder", "large documents"];
   const six = names.map((_, i) => ({ id: `r${i}`, name: `Item ${i}`, icon: { svg: DRAWN[i % 4].svg } }));
   msPerDrawing = 50;
   try {
-    await grid(six, 6);
-    const [line] = records(batches.splice(0).flatMap((b) => b.ops));
-    assert.deepEqual([0, 1, 2, 3, 4, 5].map((i) => drawn.find((d) => d.id === line[`d${i}`]?.pixels)?.name), names);
+    const tiles = records(await show(grid(six)));
+    assert.deepEqual(tiles.map((t) => drawn.find((d) => d.id === t.drawing?.pixels)?.name), names);
     news();
     const kinds = [undefined, "documents", "downloads", "projects"];
     const ops = await show(...kinds.flatMap((kind) => [32, 80].map((size) => h(FolderIcon, { key: `${kind}${size}`, kind, size }))));

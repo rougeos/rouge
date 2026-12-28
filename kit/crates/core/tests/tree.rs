@@ -441,6 +441,28 @@ fn a_list_of_the_page_is_an_outline_on_macos() {
 }
 
 #[test]
+fn a_grid_of_items_side_by_side_is_an_outline_on_macos() {
+    use kit_core::role::Role;
+    let mut t = Tree::default();
+    // A grid of items, and one of rows, a table's.
+    apply(&mut t, r#"[["c",1,"view",{"role":"grid"}],["c",2,"view",{}],["c",3,"tlist",{"template":{"kind":"view"},"key":"id","item_width":128}],
+        ["c",4,"view",{"role":"grid"}],["c",5,"tlist",{"template":{"kind":"view"},"key":"id"}],
+        ["a",0,1,0],["a",1,2,0],["a",2,3,0],["a",0,4,1],["a",4,5,0]]"#);
+    assert_eq!([1, 4].map(|id| t.mac_role(id)), [Some(Role::Tree), Some(Role::Grid)]);
+    let around = [3, 5].map(|list| t.mac_list_around(list));
+    assert_eq!(around, [Some(Role::Tree), None]);
+
+    // An item says its label, and nothing inside it is told. A table's cell stays one.
+    let mut rows = Tree::default();
+    apply(&mut rows, r#"[["c",1,"view",{"role":"gridcell","label":"Meadow"}],["c",2,"text",{}],["a",0,1,0],["a",1,2,0]]"#);
+    for (of, told) in around.into_iter().zip([Role::TreeItem, Role::Cell]) {
+        rows.rows_of = of;
+        assert_eq!(rows.mac_role(1), Some(told));
+        assert_eq!([1, 2].map(|id| rows.is_in_mac_row(id)), [false, told == Role::TreeItem]);
+    }
+}
+
+#[test]
 fn the_first_focusable_in_a_node() {
     let none_hidden = |_| false;
     let mut t = Tree::default();

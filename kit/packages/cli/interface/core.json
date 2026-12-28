@@ -9,7 +9,7 @@
   "counts": {
     "events": 53,
     "examples": 111,
-    "fields": 313,
+    "fields": 315,
     "kinds": 13,
     "listen": 20,
     "operations": 24,
@@ -166,7 +166,8 @@
       {"t":"quitrequest"}
     ],
     "range": [
-      {"first":1,"id":7,"last":20,"t":"range"}
+      {"first":1,"id":7,"last":20,"t":"range"},
+      {"columns":4,"first":1,"id":7,"last":20,"t":"range"}
     ],
     "reorder": [
       {"before":"r2","id":7,"input":4,"key":"r1","t":"reorder"},
@@ -362,6 +363,8 @@
       "is_window_fit": "bool",
       "is_window_fit_room": "bool",
       "is_window_material": "bool",
+      "item_width": "number or null",
+      "kept_key": "text or null",
       "keys": "list of text or null",
       "label": "text or null",
       "layout": "bool",

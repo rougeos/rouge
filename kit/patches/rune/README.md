@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), and two for emoji, meant for one pin: their size by their text's (`emoji-by-text-size.patch`) and a sharper filter (`emoji-sharper-downscale.patch`), both against `918b033e`, their notes at the end.
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), and two for emoji, meant for one pin: their size by their text's (`emoji-by-text-size.patch`) and a sharper filter (`emoji-sharper-downscale.patch`), both against `918b033e`, their notes at the end, and two for a grid of items (`virtual-grid-kept-item.patch`, `virtual-grid-cell-places.patch`; T2395), against `d4f2f2dd`, their notes at the end too.
 
 ## Building with a proposed patch
 
@@ -3452,3 +3452,26 @@ size.
 - **Tests**: none in the renderer. `packages/components/test/edit_menu.py`, `pointer-leaves`.
 - **Upstream**: not reported.
 - **In the pin** since 2026-12-28: `d4f2f2dd` (tag `pin-2026-12-28c`).
+
+### A virtual grid holds the item that is named when its columns change (T2395)
+
+- **What**: `proposed/virtual-grid-kept-item.patch`. `El::virtual_grid_kept_item(key)`: when a grid comes to
+  have another number of columns, the item with this key keeps its place on screen, if it was in the viewport.
+- **Why**: a grid held the first visible item, always. The keyboard's item is further down, and a narrower
+  window has more lines above it, so it could leave the view in the frame of the change. The app cannot put
+  that right: it hears of the new columns after they are laid out.
+- **Unchanged**: a grid that names no item, or whose item is out of view; every list that is no grid.
+- **Tests**: none in the renderer. In the framework: `kit-backend-rune`,
+  `what_the_person_was_at_keeps_its_height_in_the_view`, and behaviour `icon-grid`. Without the patch kit does
+  not build (`template.rs`).
+- **Upstream**: a candidate.
+
+### A cell of a virtual grid has a row and a column for a reader (T2395)
+
+- **What**: `proposed/virtual-grid-cell-places.patch`. A `gridcell` that is an item of a virtual grid
+  states its row and its column, as the grid laid it out. Boxes of the app's own between the two are looked
+  through, as for a row (`virtual-row-places-in-slots.patch`).
+- **Why**: no element stands for a row there, so nothing said where a cell is.
+- **Unchanged**: a cell whose app says its place; a cell in a row; macOS, whose tables are read by their rows.
+- **Tests**: none in the renderer. In the framework: behaviour `icon-grid` (`icon-grid.reader`).
+- **Upstream**: a candidate.
