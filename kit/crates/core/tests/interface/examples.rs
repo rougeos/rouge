@@ -146,6 +146,8 @@ pub const TEXTS: &[(&str, &[&str])] = &[
     ("image::Source.path", &[]),
     ("overlay::Overlay.anchor", &[]),
     ("overlay::Overlay.within", &[]),
+    ("props::AssistiveRefusal.with_keyboard", &[]),
+    ("props::AssistiveRefusal.without", &[]),
     ("props::Bind.src", &[]),
     ("props::Drag.value", &[]),
     ("props::Glyph.f", &[]),
