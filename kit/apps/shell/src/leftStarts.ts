@@ -24,14 +24,11 @@ export interface LeftSeen {
 
 export interface Unseen {
   readonly run: AppRun;
-  /** Since when it has had neither a window nor an icon. */
-  readonly since: number;
+  /** It has had neither a window nor an icon for long enough. */
   readonly isLeft: boolean;
 }
 
 interface Found {
-  /** All three say something. */
-  readonly isKnown: boolean;
   readonly unseen: readonly Unseen[];
   /** After how long another is left though nobody says anything; undefined: none will be. */
   readonly againInMs: number | undefined;
@@ -69,7 +66,7 @@ export function leftStartsFinder(): (seen: LeftSeen, now: number) => Found {
     judged.filter((run) => (byId.get(run.id)?.windows ?? 0) > 0).forEach((run) => hadWindow.add(run.start));
     if (told === undefined || runs === undefined || icons === undefined || !icons.isWhole) {
       since.clear();
-      return { isKnown: false, unseen: [], againInMs: undefined };
+      return { unseen: [], againInMs: undefined };
     }
 
     const withIcon = new Set(icons.icons.filter((icon) => icon.state !== "passive").map((icon) => icon.appId));
@@ -94,8 +91,8 @@ export function leftStartsFinder(): (seen: LeftSeen, now: number) => Found {
       if (left > 0) {
         againInMs = Math.min(againInMs ?? Infinity, left);
       }
-      return [{ run, since: from, isLeft: left <= 0 }];
+      return [{ run, isLeft: left <= 0 }];
     });
-    return { isKnown: true, unseen, againInMs };
+    return { unseen, againInMs };
   };
 }

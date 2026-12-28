@@ -50,7 +50,7 @@ test("how each start of an app goes and ended, read as the helper writes it, and
   assert.deepEqual(apps.runs.read({ runs: [null, 3, { id: "a", start: "b", state: "sideways" }, { id: 3, start: "b", state: "running" }], ends: [null, { id: "a", start: "b" }] }, 0),
     { runs: [], ends: [] });
   assert.deepEqual(apps.runs.read(null, 0), { runs: [], ends: [] });
-  assert.deepEqual(apps.runs.write("a1"), { end: "a1" });
+  assert.deepEqual([apps.runs.write({ end: "a1" }), apps.runs.write({ leave: "a1" })], [{ end: "a1" }, { leave: "a1" }]);
 });
 
 test("the status icons of apps, read as the helper writes them", () => {

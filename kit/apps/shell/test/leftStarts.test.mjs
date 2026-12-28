@@ -28,7 +28,7 @@ test("an app is left ten seconds after its last window, and says when to look ag
   assert.deepEqual(left([0, WINDOW], [1000, NONE], [10_999, {}], [11_000, {}]), [[], [], [], ["a1"]]);
   const find = leftStartsFinder();
   find({ ...WINDOW, runs: runs(run()), icons: icons() }, 0);
-  assert.deepEqual(find({ ...NONE, runs: runs(run()), icons: icons() }, 1000), { isKnown: true, unseen: [{ run: run(), since: 1000, isLeft: false }], againInMs: 10_000 });
+  assert.deepEqual(find({ ...NONE, runs: runs(run()), icons: icons() }, 1000), { unseen: [{ run: run(), isLeft: false }], againInMs: 10_000 });
   assert.equal(find({ ...NONE, runs: runs(run()), icons: icons() }, 4000).againInMs, 7000);
 });
 
@@ -52,7 +52,7 @@ test("one that is on its way counts for a minute, and one that is being opened f
   assert.deepEqual(left([0, WINDOW], [1000, opens], [100_000, {}], [100_001, NONE], [110_001, {}]), [[], [], [], [], ["a1"]]);
   const find = leftStartsFinder();
   find({ ...WINDOW, runs: runs(run()), icons: icons() }, 0);
-  assert.deepEqual(find({ ...waits, runs: runs(run()), icons: icons() }, 1000), { isKnown: true, unseen: [], againInMs: 59_900 });
+  assert.deepEqual(find({ ...waits, runs: runs(run()), icons: icons() }, 1000), { unseen: [], againInMs: 59_900 });
 });
 
 test("an icon keeps it, one with nothing to show or of another app does not", () => {

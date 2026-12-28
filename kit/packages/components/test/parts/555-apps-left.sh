@@ -1,5 +1,5 @@
-# Which apps the desktop's one program finds left with neither a window nor an icon in the bar (apps/shell,
-# T486), under our compositor, with stand-ins for the apps and the service manager. UNJUDGED without
+# What the desktop's one program does with apps left with neither a window nor an icon in the bar
+# (apps/shell, T486), under our compositor, with stand-ins for the apps and the service manager. UNJUDGED without
 # the compositor's binary, which every shard fetches.
 part apps-left 10
 # (The stand-ins as for app-icons, whose part says where they are from.)

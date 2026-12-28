@@ -10,7 +10,7 @@ const told = (windows) => ({ apps: [{ id: ID, windows, answers: true, opening: u
 
 /** What the rules see and do. `work`: which apps have work under way, once somebody listens. */
 function desktop(work) {
-  const d = { seen: { told: told(1), runs: { runs: [run()], ends: [] }, icons: { icons: [], isWhole: true } }, now: 0, gone: [], back: [], isWatched: false };
+  const d = { seen: { told: told(1), runs: { runs: [run()], ends: [] }, icons: { icons: [], isWhole: true } }, now: 0, gone: [], isWatched: false };
   let timer, listener;
   const look = letGoOfLeft({
     seen: () => d.seen,
@@ -26,7 +26,6 @@ function desktop(work) {
       return () => (d.isWatched = false);
     },
     letGo: ({ start }) => d.gone.push(`${start} at ${d.now}`),
-    isBack: ({ start }, ms) => d.back.push(`${start} after ${ms}`),
   });
   d.says = (more) => {
     d.seen = { ...d.seen, ...more };
@@ -54,7 +53,7 @@ test("it is asked to go once, ten seconds after its last window", () => {
   assert.deepEqual([d.gone, d.isWatched], [[], false]);
   d.until(60_000);
   d.says({});
-  assert.deepEqual([d.gone, d.back, d.isWatched], [["a1 at 11000"], [], false]);
+  assert.deepEqual([d.gone, d.isWatched], [["a1 at 11000"], false]);
 });
 
 test("one with work under way is waited for, however long, and nothing is done while that is not known", () => {
@@ -78,19 +77,7 @@ test("a window meanwhile, and it is not asked", () => {
   d.says({ told: told(0) });
   d.until(20_000);
   d.says({ told: told(1) });
-  assert.deepEqual([d.gone, d.back, d.isWatched], [[], ["a1 after 20000"], false]);
-});
-
-test("how long one was without is told as it is seen again, and not as it ends or as nothing is known", () => {
-  const d = desktop([]);
-  for (const [from, to, more] of [[1000, 4500, { told: told(1) }], [10_000, 12_000, { told: undefined }], [20_000, 23_000, { runs: { runs: [], ends: [] } }]]) {
-    d.until(from);
-    d.says({ told: told(0), runs: { runs: [run()], ends: [] } });
-    d.until(to);
-    d.says(more);
-    d.says({ told: told(1) });
-  }
-  assert.deepEqual([d.back, d.gone], [["a1 after 3500"], []]);
+  assert.deepEqual([d.gone, d.isWatched], [[], false]);
 });
 
 test("one that was asked, stayed and was seen again is asked again", () => {
@@ -101,5 +88,5 @@ test("one that was asked, stayed and was seen again is asked again", () => {
   d.until(40_000);
   d.says({ told: told(0) });
   d.until(90_000);
-  assert.deepEqual([d.gone, d.back], [["a1 at 10000", "a1 at 50000"], ["a1 after 30000"]]);
+  assert.deepEqual(d.gone, ["a1 at 10000", "a1 at 50000"]);
 });

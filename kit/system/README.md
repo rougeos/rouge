@@ -535,6 +535,9 @@ A unit that waits to be started again runs no longer, and its next start is anot
    would start some units again.
 3. What is still there 3 s after that is given up.
 
+`{"leave":"<start>"}` is the same with 30 s in the place of the 2, for an app that no person ended (T486). An `end`
+of the same start meanwhile leaves it 2 s from then.
+
 It is answered `done` once the start is over: its run ends, the list lacks it, or the manager says that it knows no
 such start (also if it was over already). `refused` has the manager's words, or that it does not answer, or that the
 app does not end. `unknown`: the manager or the bus went, and it may have taken the word before. `unavailable`:

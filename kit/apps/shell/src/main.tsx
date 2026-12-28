@@ -31,5 +31,5 @@ render(
 );
 // The apps of the last session, which the compositor says to start (T426). It draws nothing.
 startAppsAgain();
-// Those with neither a window nor an icon (T486). It draws nothing, and for now it only says which.
+// Those with neither a window nor an icon are asked to go (T486). It draws nothing.
 watchLeftApps();

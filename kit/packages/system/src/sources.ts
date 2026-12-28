@@ -489,8 +489,8 @@ function readAppRuns(json: unknown): AppRuns {
   return { runs, ends };
 }
 
-/** Written to, it ends the start named (`forceQuit`). */
-const runs: WritableSource<AppRuns, string> = { family: "units", name: "apps.runs", read: readAppRuns, write: (start) => ({ end: start }) };
+/** Written to, it ends the start named (`forceQuit`, `askToLeave`). */
+const runs: WritableSource<AppRuns, { readonly end: string } | { readonly leave: string }> = { family: "units", name: "apps.runs", read: readAppRuns, write: (word) => word };
 
 /** The names and the icons of the apps installed, and how each start of an app goes and ended, by
  *  helpers; and the apps that run in the person's session, with what each uses, read in the app's

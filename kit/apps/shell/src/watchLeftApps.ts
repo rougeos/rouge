@@ -1,11 +1,9 @@
 // Apps that are left with neither a window nor an icon, in the desktop's program (T486): the rules
-// (letGoOfLeft.ts) with the feed, the apps' starts, their icons and their work.
-//
-// A trial for now: none is ended. The log has which would be, and how long one was without that has a window
-// again, by the app's id and the start alone.
+// (letGoOfLeft.ts) with the feed, the apps' starts, their icons and their work. The log has each that is asked
+// to go, by the app's id and the start alone. One that was asked is not called back.
 import { log } from "@rouge-kit/react";
 import { watchApps } from "@rouge-kit/shell-feed";
-import { apps, current, loginSession, statusIcons, watch, type AppRun, type Source } from "@rouge-kit/system";
+import { apps, askToLeave, current, loginSession, statusIcons, watch, type AppRun, type Source } from "@rouge-kit/system";
 import { letGoOfLeft } from "./letGoOfLeft.ts";
 
 function valueOf<T>(source: Source<T>): T | undefined {
@@ -34,8 +32,14 @@ export const watchLeftApps = (): void => {
       tell();
       return stop;
     },
-    letGo: (run) => log(`[left] ${nameOf(run)} has neither a window nor an icon: it would be ended now`),
-    isBack: (run, ms) => log(`[left] ${nameOf(run)} is seen again after ${(ms / 1000).toFixed(1)} s`),
+    letGo: (run) => {
+      log(`[left] ${nameOf(run)} has neither a window nor an icon: it is asked to go`);
+      void askToLeave(run.start).then((result) => {
+        if (result.kind !== "done") {
+          log(`[left] ${nameOf(run)} did not go: ${result.kind}`);
+        }
+      });
+    },
   });
   let told = watchApps((next) => {
     told = next;

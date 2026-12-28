@@ -12,7 +12,8 @@
 //!
 //! A write `{"end":"START"}` ends that start and no other: the manager is asked to stop its unit,
 //! which it then does not start again, and what is left 2 s after it took that word is killed. It is
-//! `done` once it is over. What was asked for is seen through, even once the app has gone.
+//! `done` once it is over. `{"leave":"START"}` is the same with 30 s, for one that is ended by no
+//! person's word. What was asked for is seen through, even once the app has gone.
 //!
 //! The manager says each change to whoever subscribed, with all that is read here in the one
 //! signal. Any program of the session can send a signal of that form, so only the manager's own
@@ -53,12 +54,13 @@ const MAX_ENDS: usize = 64;
 const MAX_WRITES: usize = 64;
 /// How long an app has to end once the manager has taken the word, and then what was killed.
 const TO_END: Duration = Duration::from_secs(2);
+const TO_LEAVE: Duration = Duration::from_secs(30);
 const TO_DIE: Duration = Duration::from_secs(3);
 /// How long the manager has to answer a word, and how often it is told one that it does not answer.
 const CALL_LIMIT: Duration = Duration::from_secs(2);
 const MAX_TRIES: u32 = 3;
 /// The longest that the helper goes on once its input has closed.
-const TO_FINISH: Duration = Duration::from_secs(30);
+const TO_FINISH: Duration = Duration::from_secs(40);
 /// The least time between two lines to the app.
 const LINE_GAP: Duration = Duration::from_millis(100);
 /// The most signals that wait for the loop.
@@ -846,6 +848,8 @@ struct Ending {
     /// The word said last, and how often.
     word: Word,
     tries: u32,
+    /// How long it has once the manager has taken the word to stop it.
+    to_end: Duration,
     /// When the next step is due: none until the manager has taken that word.
     due: Option<Instant>,
     /// It was seen among the runs: once it is there no more, it is over.
@@ -864,9 +868,9 @@ impl Endings {
         self.all.is_empty()
     }
 
-    fn begin(&mut self, start: String, write: u64, model: &mut Model) -> ToSay {
+    fn begin(&mut self, start: String, write: u64, to_end: Duration, model: &mut Model) -> ToSay {
         self.count += 1;
-        let ending = Ending { number: self.count, writes: vec![write], word: Word::Stop, tries: 1, due: None, was_run: model.has(&start) };
+        let ending = Ending { number: self.count, writes: vec![write], word: Word::Stop, tries: 1, to_end, due: None, was_run: model.has(&start) };
         self.all.insert(start.clone(), ending);
         model.ours.insert(start.clone());
         ToSay { start, ending: self.count, word: Word::Stop }
@@ -916,7 +920,7 @@ impl Endings {
         let ending = self.all.get_mut(&word.start).filter(|ending| ending.number == word.ending && ending.word == word.word)?;
         let result = match answer {
             Answer::Taken => {
-                ending.due = Some(now + if word.word == Word::Stop { TO_END } else { TO_DIE });
+                ending.due = Some(now + if word.word == Word::Stop { ending.to_end } else { TO_DIE });
                 return None;
             }
             Answer::Late if ending.tries < MAX_TRIES => {
@@ -945,6 +949,14 @@ impl Endings {
 }
 
 impl Ending {
+    /// It is asked for once more: the shorter time counts.
+    fn hurry(&mut self, to_end: Duration, now: Instant) {
+        self.to_end = self.to_end.min(to_end);
+        if self.word == Word::Stop {
+            self.due = self.due.map(|due| due.min(now + to_end));
+        }
+    }
+
     fn tell(&self, result: &Json) {
         for id in &self.writes {
             lines::send(&answer(Some(*id), result.clone()));
@@ -957,15 +969,16 @@ fn write(line: &[u8], model: &mut Model, endings: &mut Endings) -> Option<ToSay>
     let (id, result) = match parse(line) {
         Err((id, detail)) => (id, json!({ "result": "invalid", "detail": detail })),
         // It was shown, so it was there: it is over.
-        Ok((id, start)) if !model.has(&start) && model.is_complete() => (Some(id), json!({ "result": "done" })),
-        Ok((id, start)) => {
+        Ok((id, start, _)) if !model.has(&start) && model.is_complete() => (Some(id), json!({ "result": "done" })),
+        Ok((id, start, to_end)) => {
             let is_full = endings.all.len() >= MAX_WRITES;
             match endings.all.get_mut(&start) {
                 Some(ending) if ending.writes.len() < MAX_WRITES => {
                     ending.writes.push(id);
+                    ending.hurry(to_end, Instant::now());
                     return None;
                 }
-                None if !is_full => return Some(endings.begin(start, id, model)),
+                None if !is_full => return Some(endings.begin(start, id, to_end, model)),
                 _ => (Some(id), json!({ "result": "refused", "detail": "too many at once" })),
             }
         }
@@ -974,14 +987,16 @@ fn write(line: &[u8], model: &mut Model, endings: &mut Endings) -> Option<ToSay>
     None
 }
 
-fn parse(line: &[u8]) -> Result<(u64, String), (Option<u64>, &'static str)> {
+fn parse(line: &[u8]) -> Result<(u64, String, Duration), (Option<u64>, &'static str)> {
     let o: Json = serde_json::from_slice(line).map_err(|_| (None, "not a line of JSON"))?;
     let id = o["id"].as_u64().ok_or((None, "a write needs a numeric id"))?;
     if o["write"] != json!(SOURCE) {
         return Err((Some(id), "no such source in this family"));
     }
-    let start = o["value"]["end"].as_str().filter(|start| bytes_of(start).is_some());
-    Ok((id, start.ok_or((Some(id), "it names the start to end"))?.to_string()))
+    let named = |word: &str| o["value"][word].as_str().filter(|start| bytes_of(start).is_some()).map(str::to_string);
+    let asked = named("end").map(|start| (start, TO_END)).or_else(|| named("leave").map(|start| (start, TO_LEAVE)));
+    let (start, to_end) = asked.ok_or((Some(id), "it names the start to end"))?;
+    Ok((id, start, to_end))
 }
 
 fn answer(id: Option<u64>, mut result: Json) -> Json {
@@ -1338,6 +1353,29 @@ mod tests {
         endings.settle(&mut m.model);
         assert!(endings.is_empty() && m.model.ours.is_empty());
         assert_eq!((m.runs(), m.ends()), (vec![], vec![]));
+    }
+
+    #[test]
+    fn one_that_is_asked_to_leave_has_longer_unless_a_person_ends_it() {
+        let leave = |id: u64| json!({ "write": SOURCE, "id": id, "value": { "leave": hex(1) } }).to_string().into_bytes();
+        let mut m = Manager::default();
+        m.starts(PHOTOS);
+        for is_hurried in [false, true] {
+            let mut endings = Endings::default();
+            let stop = write(&leave(7), &mut m.model, &mut endings).unwrap();
+            assert_eq!(stop, word(1, 1, Word::Stop));
+            let now = Instant::now();
+            endings.told(stop, Answer::Taken, &mut m.model, now);
+            assert!(endings.due(now + TO_LEAVE - Duration::from_millis(1)).is_empty());
+            if is_hurried {
+                assert_eq!(write(&asks(8, 1), &mut m.model, &mut endings), None);
+                // And once more to leave gives it no time back.
+                assert_eq!(write(&leave(9), &mut m.model, &mut endings), None);
+                assert!(endings.next().unwrap() <= Instant::now() + TO_END);
+            } else {
+                assert_eq!(endings.due(now + TO_LEAVE), [word(1, 1, Word::Kill)]);
+            }
+        }
     }
 
     #[test]

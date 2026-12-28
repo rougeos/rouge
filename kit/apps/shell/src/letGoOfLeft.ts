@@ -17,8 +17,6 @@ export interface LetGoDoing {
    *  way to stop. */
   readonly watchWork: (listener: (apps: ReadonlySet<string> | undefined) => void) => () => void;
   readonly letGo: (run: AppRun) => void;
-  /** One that had neither has a window or an icon again, after so long. */
-  readonly isBack: (run: AppRun, ms: number) => void;
 }
 
 //
@@ -52,18 +50,11 @@ export function letGoOfLeft(doing: LetGoDoing): () => void {
 
   return function look() {
     forget?.();
-    const [seen, now] = [doing.seen(), doing.now()];
-    const found = find(seen, now);
+    const found = find(doing.seen(), doing.now());
     forget = found.againInMs === undefined ? undefined : doing.after(found.againInMs, look);
-
-    const isStill = new Set(found.unseen.map(({ run }) => run.start));
-    for (const { run, since } of unseen.filter((one) => !isStill.has(one.run.start))) {
-      asked.delete(run.start);
-      if (found.isKnown && seen.runs?.runs.some(({ start, state }) => start === run.start && state !== "ending")) {
-        doing.isBack(run, now - since);
-      }
-    }
     unseen = found.unseen;
+    const isStill = new Set(unseen.map(({ run }) => run.start));
+    [...asked].filter((start) => !isStill.has(start)).forEach((start) => asked.delete(start));
 
     if (waiting().length > 0) {
       stopWork ??= doing.watchWork((apps) => {
