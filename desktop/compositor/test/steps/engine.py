@@ -211,7 +211,9 @@ def step(hc, renderer, target, work):
         r = heard()
         time.sleep(0.8)
         later = heard()
-        say(r == ["[A]", "Ab"] and later == [] and goes_on(starts), f"one that can't be asked any more: the key is the app's, once, and is not held for ever: {r}, then {later}")
+        with open(log.name) as f:
+            is_why = "can't be written to" in f.read()
+        say(is_why and r == ["[A]", "Ab"] and later == [] and goes_on(starts), f"one that can't be asked any more: the key is the app's, once, and is not held for ever: {r}, then {later}")
         begins()
         does("nothing 60")
         key(A)
