@@ -7,7 +7,8 @@
 - the kept apps that are installed, in their order, then the others that run, each for as long;
 - a press starts an app, which gets a token; its dot is there from then on, and after 0.3 s it is said to
   be opening; a press on one that opens, or on the app in front, starts nothing; a press on one behind
-  asks it again;
+  brings its window in front where the app is reached on the bus, as ours are, and starts no second copy
+  of one that only its command line reaches (its window does not come: that is the compositor's to do);
 - one whose window waits is said to take long, one that does not answer to be so, once it was pressed on;
   their menus offer Force Quit in place of Open, and Force Quit ends the start that runs;
 - the name is over an icon at once, and away while the menu is there, which opens over the icon;
@@ -31,10 +32,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 for folder in (("tests", "lib"), ("packages", "components", "test"), ("apps", "shell-launcher", "test"), ("apps", "shell-switcher", "test")):
     sys.path.insert(0, os.path.join(KIT, *folder))
-from kitapp import find  # noqa: E402
+from kitapp import App, find  # noqa: E402
 from checks import check, failures  # noqa: E402
 from painter import COMPOSITOR, ask, near, pixel, wait_for  # noqa: E402
 from launcher import BUNDLE, SCREEN, Desktop  # noqa: E402
+from shell import BUNDLE as WINDOW  # noqa: E402
 from switcher import Window  # noqa: E402
 
 FILES, MAIL, NOTES, SETTINGS = (f"com.rougeos.{name}" for name in ("Files", "Mail", "Notes", "Settings"))
@@ -71,6 +73,11 @@ os._exit(0)
 """
 
 
+def within(node):
+    """The node and all under it."""
+    return [node, *(inner for child in node.get("children") or [] for inner in within(child))]
+
+
 class Dock(Desktop):
     """The desktop with our apps installed, and the dock's file as `rows` have it, or as `file` is."""
 
@@ -79,6 +86,8 @@ class Dock(Desktop):
             for id in KEPT:
                 command, _ = desktop.marks(id)
                 desktop.install(id, id.split(".")[-1], command, image=True)
+            with open(desktop.at("image", "share", "applications", SETTINGS + ".desktop"), "a") as f:
+                f.write("DBusActivatable=true\n")
             os.makedirs(os.path.dirname(desktop.file()))
             if file is not None:
                 with open(desktop.file(), "wb") as f:
@@ -108,9 +117,12 @@ class Dock(Desktop):
     def is_there(self):
         return bool(wait_for(lambda: self.node("dock") is not None and self.usable() > 0, 30))
 
+    def bar(self):
+        """The dock itself, in its surface, which has the same name."""
+        return next((node for node in (self.node("dock") or {}).get("children") or [] for node in within(node) if node.get("role") == "toolbar"), None)
+
     def row(self):
         """The apps' ids, from the start of the row."""
-        bar = self.node("dock")
         found = []
 
         def walk(node):
@@ -119,7 +131,7 @@ class Dock(Desktop):
                 found.append((node["bounds"][0], id.removeprefix("dock-")))
             for child in node.get("children") or []:
                 walk(child)
-        walk(bar or {})
+        walk(self.bar() or {})
         return [id for _, id in sorted(found)]
 
     def said(self, id):
@@ -154,10 +166,14 @@ class Dock(Desktop):
         os.remove(told)
         return said
 
-    def open(self, id, more=""):
-        """A window of that app: the check says which app the program is."""
+    def names(self, id):
+        """What connects from now on is that app's."""
         ask(self.ctl, {"cmd": "test_units", "entries": self.at("image", "share", "applications"),
                        "group": f"/user.slice/user-1000.slice/user@1000.service/app.slice/app-{id}@1.service"})
+
+    def open(self, id, more=""):
+        """A window of that app."""
+        self.names(id)
         window = Window(self, f"{id}{more}")
         self.windows.append(window)
         return window
@@ -176,7 +192,7 @@ class Dock(Desktop):
     def pick(self, rows, label):
         row = next((r for r in rows if r.get("label") == label), None)
         if row is not None:
-            self.app.act(row["id"])
+            self.app.act(row["id"], surface="dock")
         return row is not None
 
     def away(self, id):
@@ -203,7 +219,7 @@ def as_it_ships():
             return None
         wait_for(lambda: d.row() == KEPT, 10)
         check("dock.the-kept-apps-in-order", d.row() == KEPT, {"row": d.row()})
-        bar = d.node("dock")["bounds"]
+        bar = d.bar()["bounds"]
         tiles = [d.node(f"dock-{id}")["bounds"] for id in ("launcher", *KEPT)]
         lefts = [round(t[0] - bar[0], 1) for t in tiles]
         under = d.usable() + OVER - (bar[1] + bar[3])
@@ -255,8 +271,21 @@ def as_it_ships():
         check("dock.another-that-runs-comes-last", bool(came), {"row": d.row()})
         wait_for(lambda: d.front() == OTHER, 5)
         d.press(NOTES)
-        token = d.token(NOTES)
-        check("dock.a-press-on-one-behind-asks-for-it", bool(token), {"token_given": bool(token), "front": d.front()})
+        again = d.token(NOTES, 0.7)
+        check("dock.a-press-on-one-behind-starts-no-second-copy", again is None, {"started_again": again is not None, "front": d.front()})
+        d.names(SETTINGS)
+        reached = App(bundle=WINDOW, size="400x300", cwd=os.path.dirname(WINDOW), env={"SHELL_TEST_MODE": "window", "KIT_APP_ID": SETTINGS, **d.ours})
+        try:
+            reached.wait_first_frame(60)
+            runs = d.comes(SETTINGS, "Running")
+            ask(d.ctl, {"cmd": "test_focus", "id": next(w["id"] for w in ask(d.ctl, {"cmd": "windows"})["windows"] if w["app_id"] == OTHER)})
+            behind = wait_for(lambda: d.front() == OTHER, 5)
+            d.press(SETTINGS)
+            came = wait_for(lambda: d.front() == SETTINGS, 5)
+            check("dock.a-press-on-one-behind-brings-it", runs and bool(behind and came), {"runs": runs, "behind_first": bool(behind), "front": d.front()})
+        finally:
+            reached.stop()
+        d.comes(SETTINGS, None)
         other.close()
         went = wait_for(lambda: d.row() == KEPT, 5)
         check("dock.and-goes-as-it-ends", bool(went), {"row": d.row()})
@@ -365,7 +394,7 @@ def small():
             time.sleep(0.01)
         wait_for(lambda: d.row() == KEPT, 10)
         seen.add(d.usable())
-        bar, tile = d.node("dock")["bounds"], d.node(f"dock-{FILES}")["bounds"]
+        bar, tile = d.bar()["bounds"], d.node(f"dock-{FILES}")["bounds"]
         check("dock.small", d.usable() == 76 and bar[3] == 60 and tile[2:4] == [40, 40], {"kept": d.usable(), "bar": bar, "tile": tile})
         check("dock.the-room-is-right-from-the-first", seen <= {0, 76}, {"kept_meanwhile": sorted(seen)})
     finally:
