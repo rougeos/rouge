@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Integrity G24 (task T2477): a digital output, of which nobody knows whether anything is connected, is not
-taken while a screen is connected (os/files/sound/rouge-output-choice.lua).
+"""Integrity G24 (task T2477): the output of the machine's sound card has a name that people know
+(os/files/sound/rouge-output-names.lua), and a digital output, of which nobody knows whether anything is
+connected, is not taken while a screen is connected (os/files/sound/rouge-output-choice.lua).
 
 Run as the signed-in person in the TEST image, beside their sound servers:
 
     sound-choice-guest.py CARD       CARD is the made-up sound card (os/files/sound-card); prints one line of JSON
 
-The machine has no socket to plug into, so two cards are made up, one with a digital output and one with a
+For the names the machine has a sound card with a line out (QEMU's), as only the session manager's own monitor
+names outputs. For the choice the machine has no socket to plug into, so the machine's card is turned off for these steps and two cards are made up, one with a digital output and one with a
 screen's, and an output that gives no sound stands for each, with the numbers that the session manager gives
 such outputs, raised so that each is above any real output of the machine.
 """
@@ -18,7 +20,7 @@ import time
 
 DIGITAL, SCREEN = "g24-digital", "g24-screen"
 checks, seen = {}, {}
-cards, outputs = [], []
+cards, outputs, turned_off = [], [], []
 
 
 def run(*cmd):
@@ -60,7 +62,40 @@ def plug(card_, place, word):
     card_.stdin.flush()
 
 
+# What a kind reads as (os/files/sound/rouge-output-names.lua).
+TEXTS = {"headphones": "Headphones", "line-out": "Line Out", "speakers": "Speakers", "digital-output": "Digital Output",
+         "digital-input": "Digital Input", "microphone": "Microphone", "headset-microphone": "Headset Microphone",
+         "line-in": "Line In", "screen": "Screen", "built-in": "Built-in Audio"}
+
+
+def names():
+    """The outputs of the machine's own sound card, as the session manager's monitor made them (T2477)."""
+    end = time.monotonic() + 10
+    while True:
+        all_ = [(o.get("info") or {}).get("props") or {} for o in json.loads(run("pw-dump"))]
+        found = [p for p in all_ if p.get("media.class") == "Audio/Sink" and p.get("device.api") == "alsa"]
+        if found or time.monotonic() > end:
+            break
+        time.sleep(0.2)
+    seen["names"] = [(p.get("node.description"), p.get("rouge.sound.kind"), p.get("rouge.sound.number")) for p in found]
+    checks["the sound card's output has a name people know"] = bool(found) and all(
+        kind in TEXTS and name == (f"{TEXTS[kind]} {number}" if number else TEXTS[kind])
+        for name, kind, number in ((p.get("node.description"), p.get("rouge.sound.kind"), p.get("rouge.sound.number"))
+                                   for p in found))
+
+
+def set_aside():
+    """The machine's own card gives no output for the steps of the choice: its line out would, rightly, come
+    before a digital output."""
+    for one in json.loads(run("pactl", "-f", "json", "list", "cards")):
+        if one["name"].startswith("alsa_card."):
+            turned_off.append((one["name"], one["active_profile"]))
+            run("pactl", "set-card-profile", one["name"], "off")
+
+
 def judge():
+    names()
+    set_aside()
     board, board_id = card("g24-board", "5:spdif:unknown:0:Digital Output (S/PDIF)")
     gpu, gpu_id = card("g24-gpu", "4:hdmi:yes:5900:HDMI / DisplayPort")
     output(DIGITAL, board_id, 5, 2736)
@@ -88,6 +123,8 @@ def main():
         for p in cards:
             p.kill()
             p.wait()
+        for name, profile in turned_off:
+            run("pactl", "set-card-profile", name, profile)
     print(json.dumps({"checks": checks, "seen": seen}))
 
 

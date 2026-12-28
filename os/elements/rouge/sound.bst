@@ -7,7 +7,10 @@
 # is not taken by itself while a screen is connected (T2477): each a setting
 # and its script, checked here to be packed together.
 # Integrity tests G3, G24 and G32. Listed by rouge/system.bst.
-# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
+# Outputs and inputs have names that people know (os/docs/sound.md, T2477).
+# License texts: none. Our own files are MIT, and that text is in the image with
+# rouge/memory-guard.bst; the changed copy of one script of WirePlumber's stays
+# under its MIT licence, whose text comes with WirePlumber's own element.
 kind: manual
 
 sources:
@@ -16,6 +19,9 @@ sources:
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/runtime-gnu.bst
+- freedesktop-sdk.bst:components/patch.bst
+# Its script for sound cards, of which we make a changed copy.
+- freedesktop-sdk.bst:components/wireplumber.bst
 
 variables:
   strip-binaries: ''
@@ -33,6 +39,17 @@ config:
   - install -Dm644 -t "%{install-root}%{datadir}/wireplumber/wireplumber.conf.d" 50-rouge-portal.conf 50-rouge-outputs.conf
   - install -Dm644 -t "%{install-root}%{datadir}/wireplumber/scripts/client" rouge-portal-connections.lua
   - install -Dm644 -t "%{install-root}%{datadir}/wireplumber/scripts/default-nodes" rouge-output-choice.lua
+  # The names of outputs and inputs (T2477): a copy of WirePlumber's script for
+  # sound cards that asks our library. It lies in a folder that is looked at
+  # first (50-rouge-image-settings.conf). A patch that does not fit exactly
+  # ends the build.
+  - install -Dm644 -t "%{install-root}%{datadir}/wireplumber/scripts/lib" rouge-output-names.lua
+  - |
+    mkdir -p copy/src/scripts/monitors
+    cp "%{datadir}/wireplumber/scripts/monitors/alsa.lua" copy/src/scripts/monitors/
+    for p in patches/*.patch; do patch -d copy -p1 --fuzz=0 --no-backup-if-mismatch < "$p"; done
+    case "$(cat copy/src/scripts/monitors/alsa.lua)" in *rouge-output-names*) ;; *) echo "the patch gave no call of ours"; exit 1 ;; esac
+    install -Dm644 -t "%{install-root}%{datadir}/rouge/wireplumber/scripts/monitors" copy/src/scripts/monitors/alsa.lua
   # Neither without the other: the setting names the script as WirePlumber looks for it, and requires it.
   - |
     cd "%{install-root}%{datadir}/wireplumber"
