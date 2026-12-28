@@ -79,19 +79,15 @@ class Commands(Desktop):
         os.kill(self.bus, signal.SIGTERM)
 
     def rows(self):
-        """What is listed, in order: the apps by their ids, and each command by its name, with all that its row says."""
+        """What is listed, in order: the apps by their ids, and each command by its name, with its place, its keys and
+        its state."""
         out = []
-
-        def texts(node):
-            said = [node[k] for k in ("label", "value", "text") if node.get(k)]
-            return said + [t for child in node.get("children") or [] for t in texts(child)]
 
         def walk(node):
             id = node.get("id") or ""
-            if id.startswith("launcher-command-"):
-                out.append((node.get("label"), id, "selected" in (node.get("states") or []), texts(node)))
-            elif id.startswith("launcher-org."):
-                out.append((id[len("launcher-"):], id, "selected" in (node.get("states") or []), []))
+            if id.startswith(("launcher-command-", "launcher-org.")):
+                name = node.get("label") if id.startswith("launcher-command-") else id[len("launcher-"):]
+                out.append((name, id, node.get("description"), node.get("states") or []))
             for child in node.get("children") or []:
                 walk(child)
         walk(self.tree())
@@ -113,9 +109,10 @@ class Commands(Desktop):
         self.type(text)
 
     def closes(self):
+        """It is away, and starts afresh: a letter in that very moment comes to the old ones (launcherPanel.tsx)."""
         if self.now()["open"]:
             self.chord()
-        return self.is_closed()
+        return self.is_closed() and bool(wait_for(lambda: self.field() == "", 5, 0.01))
 
     def front(self, title):
         """Puts the window with this title in front, as a person's press does."""
@@ -151,7 +148,6 @@ def from_the_menus(d):
         d.opens("bo")
         found = d.lists("Bold")
         rows = d.rows()
-        says = rows[0][3] if rows else []
         d.key(ESC)
         d.type("erase")
         without = wait_for(lambda: d.node("launcher-none"), 3, 0.02)
@@ -159,7 +155,7 @@ def from_the_menus(d):
         d.type("w")
         d.lists(WRITER)
         app_first = d.names()
-        check("commands.found", found and rows[0][2] and {"Text", "⌘B"} <= set(says) and bool(without) and app_first == [WRITER],
+        check("commands.found", found and rows[0][2] == "Text, ⌘B" and {"selected", "checked"} <= set(rows[0][3]) and bool(without) and app_first == [WRITER],
               {"rows": rows, "cannot run": d.names() if not without else "not there", "an app": app_first})
         d.key(ESC)
         d.type("bold")
@@ -258,11 +254,11 @@ def from_the_menus(d):
 
 
 def time_to(d, letters, *names):
-    """From the first letter to these being listed, in ms."""
+    """From the first letter to these being listed, in ms: 5,000 if they never are."""
     start = time.monotonic()
     d.type(letters)
-    d.lists(*names)
-    return round((time.monotonic() - start) * 1000)
+    is_there = d.lists(*names)
+    return round((time.monotonic() - start) * 1000) if is_there else 5000
 
 
 def that_do_not_answer(d):
@@ -284,7 +280,7 @@ def that_do_not_answer(d):
                 finally:
                     os.kill(w.a.p.pid, signal.SIGCONT)
         medians = {state: statistics.median(all_) for state, all_ in took.items()}
-        check("commands.silent", medians["is silent"] < medians["answers"] + 50 and max(took["is silent"]) < 500, {"ms": took})
+        check("commands.silent", medians["is silent"] < medians["answers"] + 50 and max(took["is silent"]) < 500, {"ms": took, "field": d.field(), "listed": d.names()})
 
         settled(d)
         d.is_ready()
@@ -312,7 +308,7 @@ def that_do_not_answer(d):
             many.append(time_to(d, "eras", *["Erase_All"] * 4))
             d.key(ESC)
             d.lists("org.example.Files", "org.example.Settings", "org.example.TaskManager", WRITER)
-        check("commands.many", statistics.median(many) < medians["answers"] + 100, {"ms": many, "with few": took["answers"]})
+        check("commands.many", statistics.median(many) < medians["answers"] + 100, {"ms": many, "with few": took["answers"], "listed": d.names()})
         d.closes()
 
         [reader] = d.readers()

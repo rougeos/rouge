@@ -27,12 +27,20 @@
       "state": "draft",
       "translation": "Applications"
     },
+    "ctMUMwJF": {
+      "source": "{$place}, {$keys}",
+      "where": [
+        "src/commandRow.tsx:84"
+      ],
+      "state": "draft",
+      "translation": "{$place}, {$keys}"
+    },
     "CTqTgrf5": {
       "source": "Shortcuts",
       "where": [
         "src/launcherField.tsx:96",
         "src/shortcutsList.tsx:104",
-        "src/shortcutsPanel.tsx:119"
+        "src/shortcutsPanel.tsx:122"
       ],
       "state": "draft",
       "translation": "Raccourcis clavier"
@@ -40,7 +48,7 @@
     "UHqhrpbK": {
       "source": "Launcher",
       "where": [
-        "src/launcherPanel.tsx:226"
+        "src/launcherPanel.tsx:232"
       ],
       "state": "draft",
       "unsure": "The panel of apps and search: no settled name.",
@@ -49,7 +57,7 @@
     "A1taO8QU": {
       "source": "Search",
       "where": [
-        "src/launcherPanel.tsx:230"
+        "src/launcherPanel.tsx:236"
       ],
       "state": "draft",
       "translation": "Rechercher"
@@ -57,7 +65,7 @@
     "Lfkmi8xb": {
       "source": "{$name} could not be opened.",
       "where": [
-        "src/launcherPanel.tsx:244"
+        "src/launcherPanel.tsx:250"
       ],
       "state": "draft",
       "translation": "Impossible d’ouvrir {$name}."
@@ -130,7 +138,7 @@
     "ZRYFoRHc": {
       "source": "Search Shortcuts",
       "where": [
-        "src/shortcutsPanel.tsx:123"
+        "src/shortcutsPanel.tsx:126"
       ],
       "state": "draft",
       "translation": "Rechercher un raccourci"

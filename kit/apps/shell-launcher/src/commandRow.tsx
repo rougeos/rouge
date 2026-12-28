@@ -10,6 +10,7 @@ import type { FC, RefObject } from "react";
 import { AppIcon, Icon } from "@rouge-kit/components";
 import { formatShortcut } from "@rouge-kit/commands";
 import { check } from "@rouge-kit/icons";
+import { t } from "@rouge-kit/intl";
 import type { HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { ResultRow } from "./resultRow.tsx";
@@ -73,23 +74,27 @@ const Keys = tiwi.text`
 
 export const CommandRow: FC<CommandRowProps> = props => {
   const { command, app, isSelected, rowRef, testID, onRun } = props;
-  const { name, place, shortcut, isChecked, isDisabled } = command;
+  const { name, isChecked, isDisabled } = command;
+  const place = command.place.join(" › ");
+  const keys = command.shortcut && formatShortcut(command.shortcut);
 
   return (
     <ResultRow
       label={name}
+      description={place && keys ? t`${place}, ${keys}` : place || keys}
       size={app ? "regular" : "compact"}
       isSelected={isSelected}
       isDisabled={isDisabled}
+      isChecked={isChecked}
       rowRef={rowRef}
       testID={`${testID}-command-${command.id}`}
       onPress={() => onRun(command)}
     >
       {app ? <AppIcon icon={app.icon} size={22} /> : null}
       <Name role="none" $disabled={isDisabled}>{name}</Name>
-      <Place role="none" $selected={isSelected}>{app ? place.join(" › ") : ""}</Place>
+      <Place role="none" $selected={isSelected}>{app ? place : ""}</Place>
       {app && isChecked ? <Icon icon={check} size={16} /> : null}
-      {shortcut ? <Keys role="none" $selected={isSelected} $disabled={isDisabled}>{formatShortcut(shortcut)}</Keys> : null}
+      {keys ? <Keys role="none" $selected={isSelected} $disabled={isDisabled}>{keys}</Keys> : null}
     </ResultRow>
   );
 };
