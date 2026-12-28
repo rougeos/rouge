@@ -39,7 +39,7 @@ else:
 from compositor import wait_for  # noqa: E402
 from edit_menu import OneOf, OursHand  # noqa: E402
 from kitapp import App, find  # noqa: E402
-from reading import focused  # noqa: E402
+from reading import focused, out  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "first_click.mjs")
 NAME = "os.mac.activating-press" if IS_MAC else "first-click"
@@ -68,7 +68,7 @@ class Desk:
         return self.node(id).get("value") or ""
 
     def out(self, id):
-        return self.node(f"out-{id}").get("name", "").split("=", 1)[-1]
+        return out(self.a, id) or ""
 
     def focus(self):
         return focused(self.a)
@@ -136,6 +136,9 @@ class OursDesk(Desk):
     def click(self, name, x, y, times):
         for _ in range(times):
             self.hand(name).press(x, y)
+
+    def menu_is_open(self):
+        return self.has("ctx-menu")
 
     def secondary(self, id):
         x, y, w, h = self.node(id)["bounds"]
@@ -231,6 +234,10 @@ class MacDesk(Desk):
         x, y, w, h = self.node(id)["bounds"]
         self.post("rclick", *self.on_screen("a", x + w / 2, y + h / 2))
         self.rest()
+
+    def menu_is_open(self):
+        # A context menu on macOS is the system's: a window of ours above the others' layer.
+        return any(float(line.split()[0]) > 0 for line in self.run("own", self.app.p.pid).splitlines())
 
     def take_b(self):
         self.click("b", 200, 200, 1)
@@ -337,10 +344,10 @@ def steps(desk):
 
     desk.behind()
     desk.secondary("delete")
-    is_open = wait_for(lambda: desk.has("ctx-menu"), 3, 0.05)
+    is_open = wait_for(desk.menu_is_open, 3, 0.05)
     judge("menu", bool(is_open) and desk.out("deleted") == "1", [bool(is_open), desk.out("deleted")])
     desk.escape()
-    wait_for(lambda: not desk.has("ctx-menu"), 3, 0.05)
+    wait_for(lambda: not desk.menu_is_open(), 3, 0.05)
 
     desk.front()
     before = desk.out("deleted")
