@@ -5,7 +5,7 @@ status: in-progress
 owner: t2330-app-icon
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T09:52Z
+updated: 2026-12-28T13:08Z
 parent: T1734
 ---
 
@@ -40,3 +40,4 @@ What an app's icon looks like belongs in one place. A place that shows one says 
 - 2026-12-28T09:18Z checked: A canvas can show our approved icons as they are, from one shared set
 - 2026-12-28T09:18Z Ready for the coordinator: kit/t2330-app-icon at d20861e8e, whole arm64 run 52259037160 passed (behaviour-8 rerun once after a launchers red that passed on rerun and in the first run). Launcher 58 PASS, notices 44 PASS. x86_64 and macOS not run.
 - 2026-12-28T09:52Z kit-coordinator accepted the control. It lands after T2208's piece 2. Then: merge main, move the switcher over, one whole run with x86_64 and macOS, hand in; then T2337. A dark full square on a dark card gets no edge.
+- 2026-12-28T13:08Z started

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1922-typing-build
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T12:47Z
+updated: 2026-12-28T13:04Z
 parent: T193
 ---
 
@@ -189,3 +189,12 @@ Lean: 1
 - 2026-12-28T12:47Z Handed over: pieces 1a to 1d are on kit/t1922-piece1d, fd565df01, pushed. No job is running, and no question is open.
   - Left: the coordinator's reading, then main merged in (one conflict, two lists of module names in src/main.rs) and the checks once more on that head, then landing.
   - After it: piece 2, fcitx5 on its line and in its limits.
+- 2026-12-28T12:57Z Main (807a5e13d) is merged into piece 1: kit/t1922-piece1d, c5ba806c3. The one conflict was two lists of module names; both sides are kept.
+  - Section 15 of the page has the two runs of the eight real apps.
+  - Running on that head: the unit tests with clippy and plain-check (52299710055), the steps typing and text_offer (52299726121), and text_input and menu_key with three neighbors that main changed (52299749293).
+  - After them, if green: the whole desktop workflow on both architectures. Meanwhile: the plan of piece 2.
+- 2026-12-28T13:04Z Piece 2's plan is accepted by the coordinator: the line, the start in its limits, the checks with the real program, in that order.
+  - The limits are tried from inside in the desktop workflow's job with the virtual card, and later in the base's image test.
+  - A short filter refuses system calls that no typing method needs, built with the picture reader's code.
+  - To hold: a key typed in a password field never reaches the engine's line, seen with the fault put back; who connected is asked of the connection itself.
+  - The base's packages are on T2308, in three lots.
