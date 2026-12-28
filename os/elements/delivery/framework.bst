@@ -27,6 +27,8 @@
 #                                      of a picture (T1017, os/docs/picture-helper.md).
 #                                      The framework starts it at this path, below where
 #                                      the app mounts the extension
+#   /files/lib/kit/.ref                empty: with it an update leaves an open app
+#                                      its old files (os/docs/web-engine-delivery.md)
 #   /files/share/licenses/             the licences of all of it (Node's file holds c-ares's too)
 #   /metadata, /branch, /ref           the extension's metadata, its branch, its full name.
 #                                      Its group [Rouge Framework] says which steps of the
@@ -116,6 +118,10 @@ config:
     copy 755 %{kitdir}/kit_node_host.node kit/kit_node_host.node
     copy 644 %{kitdir}/kit-react.mjs kit/kit-react.mjs
     copy 644 %{kitdir}/source-commit kit/source-commit
+    # An empty file at the extension's own mount folder, below its files:
+    # Flatpak locks the deployed checkout only when it is there. Without it an
+    # update empties the folder under an app that is open (T1662, DL8).
+    install -Dm644 /dev/null "%{out}/lib/kit/.ref"
     n=0
     for f in %{kitdir}/fonts/*; do copy 644 "$f" "kit/fonts/${f##*/}"; n=$((n + 1)); done
     [ "$n" -eq 5 ] || { echo "$n fonts, 5 expected (kit-run names them)"; exit 1; }
