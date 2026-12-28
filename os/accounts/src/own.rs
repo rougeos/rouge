@@ -2066,12 +2066,19 @@ fn wait_closed(s: &mut UnixStream, until: Instant) -> &'static str {
 /// The longest request read (a real one is a few hundred bytes).
 const REQUEST_MAX: usize = 64 << 10;
 
+/// The longest one read of a request waits: a client writes its line as soon
+/// as it is connected, so a silent one holds its thread and nothing else.
+const REQUEST_WAIT: Duration = Duration::from_millis(if cfg!(test) { 200 } else { 10_000 });
+
 /// One request line, read straight into a buffer sized up front and zeroed
 /// by the caller: no reader's buffer keeps a copy of the password
 /// (security re-review finding 9).
 fn read_request(s: &mut UnixStream, line: &mut Vec<u8>) -> bool {
     use std::io::Read;
     let mut b = [0u8; 4096];
+    if s.set_read_timeout(Some(REQUEST_WAIT)).is_err() {
+        return false;
+    }
     let ok = loop {
         let n = match s.read(&mut b) {
             Ok(n) => n,
@@ -2211,14 +2218,20 @@ fn serve_one(mut stream: UnixStream) {
     }
 }
 
+/// A run folder's mode: who may reach the socket. What cannot be set stops
+/// the start.
+fn run_folder_mode(path: &str, mode: u32) {
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap_or_else(|e| panic!("the mode of {path}: {e}"));
+}
+
 pub fn run() {
     // No core dump and no ptrace by other users' processes: this process
     // holds passwords and volume keys (LimitCORE=0 in the unit too).
     // SAFETY: prctl with integer arguments.
     unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0) };
     std::fs::create_dir_all(RUN_DIR).expect("run directory");
-    let _ = std::fs::set_permissions("/run/rouge", std::fs::Permissions::from_mode(0o755));
-    let _ = std::fs::set_permissions(RUN_DIR, std::fs::Permissions::from_mode(0o700));
+    run_folder_mode("/run/rouge", 0o755);
+    run_folder_mode(RUN_DIR, 0o700);
     let _ = std::fs::remove_file(SOCKET);
     forget_leaving();
     #[cfg(feature = "test-hook")]
@@ -2295,6 +2308,20 @@ mod tests {
     // Task T1988: the log's reader goes away in the middle of a change, and the
     // change is finished. The service itself, built as the image builds it (a
     // panic ends it), its log a stream socket as the journal's is.
+    #[test]
+    fn a_connection_that_sends_nothing_is_dropped() {
+        let (mut ours, _silent) = UnixStream::pair().unwrap();
+        let (done, ended) = std::sync::mpsc::channel();
+        std::thread::spawn(move || done.send(read_request(&mut ours, &mut Vec::new())));
+        assert_eq!(ended.recv_timeout(Duration::from_secs(5)), Ok(false));
+    }
+
+    #[test]
+    #[should_panic(expected = "the mode of")]
+    fn a_run_folder_whose_mode_cannot_be_set_stops_the_start() {
+        run_folder_mode("/nonexistent/run", 0o700);
+    }
+
     #[test]
     #[ignore = "needs root and the program beside the tests (accounts-root.yml)"]
     fn a_change_is_finished_with_nobody_reading_the_log() {
