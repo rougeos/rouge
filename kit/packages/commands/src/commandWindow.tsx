@@ -1,11 +1,12 @@
 // A window's commands (docs/commands.md, "Scopes and dispatch"): the scope at the root of a
 // window, with its registry. While the window is active it hears the window's keys, the mouse's
-// back and forward buttons and which text field has the focus, and publishes its commands to the
-// core, where the inspect interface (and later the shell's menu bar) reads them. It draws again
+// back and forward buttons, the items of its menus that are run from outside and which text field has
+// the focus, and publishes its commands to the core, where the inspect interface (and later the
+// shell's menu bar) reads them. It draws again
 // whenever the registry changes (its children do not), and looks for conflicts then: after the commit
 // that changed the registry, never in the middle of one (D220: a conflict throws in a development
 // build).
-import { addFieldListener, addKeyListener, addNavigateListener, native, SurfaceContext, WindowActionsContext } from "@rouge-kit/react";
+import { addFieldListener, addKeyListener, addMenuItemListener, addNavigateListener, native, SurfaceContext, WindowActionsContext } from "@rouge-kit/react";
 import { useContext, useEffect, useLayoutEffect, useMemo, type FC, type ReactNode } from "react";
 import { CommandPlaceContext, useRegistryVersion } from "./hooks.ts";
 import type { CommandRegistry } from "./registry.ts";
@@ -37,6 +38,7 @@ export const CommandWindow: FC<CommandWindowProps> = props => {
   const surface = useContext(SurfaceContext);
   useEffect(() => (isActive ? addKeyListener((e) => { registry.key(e); }, surface) : undefined), [registry, isActive, surface]);
   useEffect(() => (isActive ? addNavigateListener((to) => { registry.navigate(to); }, surface) : undefined), [registry, isActive, surface]);
+  useEffect(() => (isActive ? addMenuItemListener((number) => { registry.runMenuItem(number); }, surface) : undefined), [registry, isActive, surface]);
   useEffect(() => {
     if (!isActive) {
       return undefined;

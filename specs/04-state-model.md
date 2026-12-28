@@ -124,7 +124,7 @@ The owner chose this over the macOS FileVault shape. In that shape, one data vol
 
 ### 3.1 What it holds
 
-Decided: the hostname (D33), the computer's language, keyboard and time zone (D421), every Wi-Fi network any user saves and every Bluetooth device any user pairs (D35). There is no share switch: saving a network or pairing a device puts it in shared config. It is listed in Settings under "This device", visible to every user, never with its secrets shown, and wiped by a factory reset (D30).
+Decided: the hostname (D33), the computer's language, keyboard and time zone (D421), every Wi-Fi network any user saves and every Bluetooth device any user pairs (D35). There is no share switch: saving a network or pairing a device puts it in shared config. It is listed in Settings under "This device", visible to every user, never with its secrets shown, and wiped by a factory reset (D30). Whoever saved a network or paired a device may forget it, an administrator any, and everybody else with an administrator's password (D465). Only the person at the screen changes networks (D462). Whether Wi-Fi is on is not shared: it is remembered for each account (D462).
 
 ### 3.2 What sharing everything costs (Q6, later)
 
@@ -143,8 +143,8 @@ What sharing removes: a Bluetooth keyboard works at the sign-in screen; a networ
   - This replaces the unit that was to read `shared/hostname`: since systemd takes the place of its files from its environment, hostnamed's own file can be the store.
   - A person's own language and keyboard win once that person is chosen on the sign-in screen. There is one time zone, the computer's: a person has none of their own (D421).
   - First-boot setup proposes a name and the user may change it. Who may change it later: administrators only (D112). Who may change the other three later is not decided (D421); today systemd's services ask for an administrator.
-- **VPNs are sandboxed apps** (D412): the system has none of its own, so nothing of a VPN is kept here or added to NetworkManager. The app keeps its settings in its own folder, and the interface through which it gets its tunnel is open (Q401).
-- **Wired 802.1X stays per user** (D35). At sign-in the session service adds it to NetworkManager in memory only (`AddConnection2` with `IN_MEMORY`; [NM Settings API](https://networkmanager.dev/docs/api/latest/gdbus-org.freedesktop.NetworkManager.Settings.html)), with `connection.permissions = user:alice` and secrets from Alice's keyring. NetworkManager disconnects such a connection when its user signs out: "the moment the user logs out, the connection becomes invisible and disconnects" (`nm-manager.c`, read 2026-12-10).
+- **VPNs are sandboxed apps** (D412): the system has none of its own, so nothing of a VPN is kept here or added to NetworkManager. The app keeps its settings in its own folder. Which VPN app a person has picked, whether they stay offline without it, and whether its devices may reach their programs are that person's settings ([D466](../decisions/D466-choosing-and-losing-a-vpn.md)). The interface through which the app gets its tunnel is designed (T1114).
+- **A cable with a login (802.1X) is not offered yet.** D35 has it for each person. From the first stage of our own manager, cables are systemd-networkd's; whether such a login is the computer's or the person's is open ([spec 42](42-networks.md), section 9).
 
 ### 3.4 Layout and writers
 
@@ -152,6 +152,7 @@ What sharing removes: a Bluetooth keyboard works at the sign-in screen; a networ
 /var/lib/rouge/shared/            the machine area's shared/ directory, root-owned, mode 0700
 ├── computer/                     locale.conf, vconsole.conf, localtime, hostname: written by localed, timedated and hostnamed (section 3.3)
 ├── networkmanager/               → /etc/NetworkManager/system-connections/ (keyfiles, mode 0600)
+├── networkmanager-state/         whether Wi-Fi is on, NetworkManager's own file (T2344)
 └── bluetooth/                    → BlueZ's state directory
 ```
 
@@ -286,7 +287,7 @@ Legend: **U** = in a user's folder; **S** = shared config; **C** = account cards
 | **Wi-Fi networks and passwords**, enterprise ones included | Persistent NetworkManager profiles, available to every user (D35) | S |
 | Wired network without credentials | NetworkManager's automatic default profile, generated at run time | M |
 | Wired 802.1X | Per user, added in memory at sign-in | U |
-| **VPN settings and credentials** | A VPN is a sandboxed app (D412) and keeps them in its own folder. **Strain:** routes and DNS are machine-wide, so one user's VPN for all traffic would carry the other signed-in user's too; how that is kept apart is open (Q401, point d). | U |
+| **VPN settings and credentials** | A VPN is a sandboxed app (D412) and keeps them in its own folder. It carries its own person's traffic and nobody else's ([D455](../decisions/D455-a-vpn-carries-one-persons-whole-session.md)). Routes are kept apart by person (tried in small, T1114). Name lookups are kept apart too; how is being designed with the network of each person's apps ([D454](../decisions/D454-each-persons-apps-share-a-network-of-their-own.md)). | U |
 | NetworkManager state (`secret_key`, leases, timestamps) | `secret_key` seeds stable IPv6 privacy addresses and stable MAC randomization (`nm-core-utils.c`); derived. The rest in memory. | D, M |
 | **Bluetooth pairings** | BlueZ's normal state, available to every user (D35) | S |
 | **Sign-in screen language and layout** | The computer's, in shared config (the image's before setup; D421), with on-screen switches; then the selected user's (H2) | S, C |
@@ -329,6 +330,7 @@ Legend: **U** = in a user's folder; **S** = shared config; **C** = account cards
 
 - Wi-Fi belongs to the machine (D35): a connection survives any user signing out, and every user sees every saved network.
 - VPN and DNS: see the VPN row in section 5.
+- An external disk can be used by two people at once, each after opening it at the computer ([D456](../decisions/D456-two-people-use-an-external-disk-together.md)). Until that is built, whoever opened it has it alone.
 
 ### 6.3 Shared hardware
 
@@ -559,7 +561,7 @@ The owner first sketched `documents/` and `downloads/` directly beside `apps/` a
 | One user's saved network or paired device is used by another (D35) | Accepted for now; restrictions are Q6 |
 | Each user's apps, runtimes and images fill their folder (D34) | Shown in the storage panel; `flatpak uninstall --unused`; sharing is Q58 |
 | An app damages `~/user` (D26) | Snapshots, change record, mass-change freeze, curation (section 9.1) |
-| A VPN carries the other user's traffic | Disclosure in v1; per-user routing later |
+| A VPN carries the other user's traffic | Not allowed from the first version (D455): routes and name lookups by person |
 | Offline tampering with shared config | The machine area: nothing can be planted, and an area built by someone else does not open |
 | Someone puts back an older copy of the machine area | Accepted in v1 (with D110); worst case a removed device or network trusted again. A generation-number check was proposed and not adopted. |
 | Someone replaces the TPM key and plants an area of their own | Caught at the first sign-in, when that user's secret does not open it (section 3.6.2) |

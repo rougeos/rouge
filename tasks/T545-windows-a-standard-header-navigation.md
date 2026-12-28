@@ -5,7 +5,8 @@ status: in-progress
 owner: header navigation agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-27T03:37Z
+updated: 2026-12-28T14:40Z
+blocked: waiting for the owner's answer
 waiting: the owner
 preview: canvas kit/t545-header-navigation: Header navigation (compare); Header navigation: beside Files (compare)
 ---
@@ -23,6 +24,17 @@ Wanted: one pattern, in the library, that Settings uses first and any app with p
 To settle in the round: what the header holds (back alone, back and forward, the parent's name, a path of crumbs, the page's title and where it sits), what the title does when the page changes and when the content scrolls under the header, how it sits with the window's controls and with search, and how one goes back without the pointer (keys, the mouse's back button, a swipe).
 
 For the developer: the fewest pieces to write (a header and a controller hook for where the person is), with the place kept in the app's database so that the window reopens on the same page (D501).
+
+## Choice
+
+Header navigation, iteration 9: is the design right as it is?
+The title keeps its center when it changes, and the scroll bars stay clear of rounded corners and otherwise go to the end.
+The rest is as in iteration 8: 6 pt between the toolbar's buttons, and 24 pt (Settings) or 16 pt (Messages) above and below the content.
+
+1. Yes, it is right
+2. Not yet, I say in the thread what to change
+
+Lean: 1
 
 ## Thread
 
@@ -134,6 +146,17 @@ For the developer: the fewest pieces to write (a header and a controller hook fo
   - usePagePlace, a hook in the app: which page is shown, and how to go to another, back or forward. It is kept in the app's database, one row a window, so a window reopens on the page it showed.
   - The app says once what Back and Forward do. The buttons, the keys, the menu and a mouse's buttons then all do the same, and so will the swipe.
   - your turn: is WindowHeader the right name? The other one I considered is CenteredToolbar. (my pick: WindowHeader, as it also names what it is in an app without pages, like Messages)
+- 2026-12-28T10:15Z owner: - Be careful about scrollbars. They should take into account rounded corners. When no rounded corner, they should go to the end.
+  - The crossblurfade title seems buggy when text is centered. The left edge jumps as soon as the animation starts. There should be a centered mode for text like this.
+- 2026-12-28T10:44Z agent, state: seen
+- 2026-12-28T10:44Z agent, state: On it: a centered way for the title's cross-fade, and scroll bars that follow the corners.
+- 2026-12-28T11:20Z agent, iteration 9: The title no longer jumps when it changes, and the scroll bars follow the panel's corners
+  - The title: the old text was carried along when the new one took its place. Now both fade about the same center, to a longer or a shorter title. I looked at it frame by frame in Settings and Messages, light and dark.
+  - This is in the library's cross-fade itself, so any centered text can use it. Text at the end of a row had the same fault, and it is fixed too.
+  - The scroll bars now stay clear of the panel's rounded corners by themselves. Where there is no corner, they go to the end: in Messages, down to the line above the text field.
+  - One case is left: in a narrow window, a title too long to stand in the center still shifts a little as it leaves. In the first page of the preview no title is that long.
+  - Nothing else changed. Close the preview if it is open, and open it again.
+  - your turn: is the design right as it is?
 
 ## Done when
 
@@ -270,3 +293,30 @@ For the developer: the fewest pieces to write (a header and a controller hook fo
   - Not checked: anything in a live window, so neither the keys, the mouse's buttons nor the fade in motion. No test suite and no workflow was run.
 - 2026-12-27T03:37Z The developer's side is proposed in the thread, as the brief asks: WindowHeader (or CenteredToolbar) and NavigationButtons in the library, and usePagePlace in the app, a controller hook with the place in the app's database.
   - For phase 2, not asked of the owner: the library does not export useOnMaterial, which the title needs for its color in an inactive window on the see-through material. Inside the library this solves itself.
+- 2026-12-28T10:44Z The owner answered iteration 8 (2026-12-28T10:15Z), in their words:
+  - "Be careful about scrollbars. They should take into account rounded corners. When no rounded corner, they should go to the end."
+  - "The crossblurfade title seems buggy when text is centered. The left edge jumps as soon as the animation starts. There should be a centered mode for text like this."
+  - Nothing was said against the rest: 6 pt between the buttons, the room in the panel, the names.
+  - Next: the library's cross-fade gets a centered way, with a check that is seen red first; the bars come from T2336, merged into this branch; then iteration 9.
+- 2026-12-28T10:49Z Cause of the title's jump, read in the renderer's source: a leaving element keeps its place from its parent's start edge, and its parent is the box that has just taken the new width and moved. So the old text jumps by half the difference of the widths when centered, and by the whole difference when it stands at the end.
+  - The fix goes into the library's CrossFade: its align prop (center, end) also says which point of the text stays put through a change. T2336's scroll bars are merged into the round.
+- 2026-12-28T10:56Z The centered title is fixed in the library's CrossFade and measured frame by frame on a hosted Linux runner (gh-52279556973).
+  - With main's control, the leaving title strayed 56.0 pt from the center, half of the 112 pt between the two texts; at the end of a row, 112 pt.
+  - With the change, both texts stay within 0.0 pt of the point they keep, to a longer and to a shorter text, with the box at once or on a spring.
+  - Two older checks failed in that job because the new test rows pushed theirs out of the window; the test page is changed and runs again.
+- 2026-12-28T11:05Z The whole cross-fade check passes with the change: 46 of 46 (gh-52281111785). The two failures of the job before were its own, a screen half as tall as the check needs.
+  - Films of the real Settings window's title, a frame every 25 to 30 ms, short to long and back, light and dark: both titles fade about one center, no jump. Next: the same for Messages, and the scroll bars at the panel's corners.
+- 2026-12-28T11:20Z asked: Header navigation, iteration 9: is the design right as it is? The title keeps its center when it changes, and the scroll bars stay clear of rounded corners and otherwise go to the end. The rest is as in iteration 8: 6 pt between the toolbar's buttons, and 24 pt (Settings) or 16 pt (Messages) above and below the content. (1: Yes, it is right; 2: Not yet, I say in the thread what to change)
+- 2026-12-28T11:20Z Iteration 9 posted, with the question in the inbox: is the design right as it is? Head 9c3da5131.
+  - Looked at: the title's change frame by frame in both apps, both directions, light and dark; the bars' two ends in both apps, light and dark (hosted Linux, gh-52281111785, gh-52282540639, gh-52283223866); both entries on the Mac with the branch's own module (run 52281843844), long titles and 600 pt windows included. The title stands where it did in iteration 8.
+  - Left: a title too long for the center stands aside (31 pt in an 800 pt window), so its box still moves when a short one follows, and the leaving title with it.
+  - Not checked: a live window on the Mac, and the whole kit run.
+- 2026-12-28T12:47Z Handover: branch kit/t545-header-navigation, head 9c3da5131, pushed, nothing running.
+  - Nothing is open but the owner's answer to iteration 9.
+  - Left after it, on the coordinator's go: the header as a library component, 6 pt in every toolbar, the checks, the change notes and the kit run. The CrossFade fix can land on its own.
+- 2026-12-28T13:52Z Phase 2, on kit/t545-build (from kit/joint-61a): CrossFade's align alone, with its change note, is commit 8ad2a606c. Types clean, its unit test 5 of 5 on the Mac.
+- 2026-12-28T13:58Z kit/t545-build, on kit/joint-61a: WindowHeader and NavigationButtons are 6e17165f9 (a new header prop on WindowFrame, in place of toolbar), their checks and canvas entry 0a8e543ae. Types and the structure, style and spacing tests are clean on the Mac. Hosted job gh-52310050920 runs the new part, its six faults and the pictures.
+- 2026-12-28T14:15Z Header ready on kit/t545-build, head 1147f38d2 (library 6e17165f9, checks and canvas 0a8e543ae). gh-52310050920: window-header 15 of 15, six faults each red where expected, cross-fade, shape and back-forward 127 of 127, component unit tests 233 of 233; its one red was the alignment check misreading the canvas entry's three-dot button, changed to Help: gh-52312444350 green. Pictures looked at in light and dark. Not run: a whole kit run, macOS. Not landed; the owner's answer to iteration 9 has not come.
+- 2026-12-28T14:23Z gh-52313184231: the two checks no fault had turned red are now seen red: the drawn controls not taking presses (drawn.controls), and the search field with no smallest width in a narrow window (drawn.narrow). Clean 15 of 15 before them. Nothing runs; the agent's listeners end with its report.
+- 2026-12-28T14:25Z Kit coordinator: CrossFade's centered text is on main in the 61st build (26caf9275). WindowHeader and NavigationButtons are in the 62nd, whose whole run is on. The owner's answer on the ninth iteration stays open and holds nothing back.
+- 2026-12-28T14:40Z Kit coordinator: on main in the 62nd build (cce888bf8), with the choice the task leans to. The owner can still say another; the design stays open.

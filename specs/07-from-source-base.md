@@ -480,3 +480,5 @@ On aarch64, Mesa's Vulkan drivers do not include the virtio (Venus) driver that 
 Machine code that a package would bring is built from its own source instead (the bundler from Go, the style compiler's parser from Rust). A prebuilt binary inside an element stays refused, as for Node (T231), and so does a bundle made outside the image build and taken in as a file.
 
 **Open.** Nothing here says how many such packages are acceptable; the list is six today.
+
+**One named exception (2026-12-28, [D468](../decisions/D468-zigs-one-compiled-file.md)).** Zig's official source package holds one compiled file, `stage1/zig1.wasm`, from which its compiler is first made. It may be used, pinned by hash and only while building. Nothing of it goes on an image. Another compiled file in a source is asked about again.

@@ -263,6 +263,31 @@ def crash(user):
          or (running(user) and out(f"systemctl show -P MainPID {unit(user)}") not in (pid, "0")), 30)
 
 
+def locked_mark():
+    """The login service's mark of a locked session (T2313, T2296): B's, in
+    front, is locked, then its compositor killed. The TEST image's sessions
+    start open (--start open), after a crash too. The compositor says locked
+    once the locked screen was seen, so the mark is waited for."""
+    def mark(sid):
+        return out(f"loginctl show-session {sid} -p LockedHint --value")
+    old = session(B)["Id"]
+    check("open: no mark", mark(old) == "no", mark(old))
+    sh(f"loginctl lock-session {old}")
+    check("locked: the mark", wait(lambda: mark(old) == "yes", 10), mark(old))
+    crash(B)
+    wait(lambda: session(B).get("Id") not in (None, old), 15)
+    new = session(B).get("Id")
+    left = out("loginctl list-sessions --no-legend")
+    check("a killed compositor's mark goes with its session",
+          new not in (None, old) and old not in [x.split()[0] for x in left.splitlines() if x.split()],
+          f"{old} {new} {left}")
+    time.sleep(3)
+    check("the new one starts open, as the TEST image's sessions do, and has no mark",
+          bool(new) and running(B) and mark(new) == "no", mark(new))
+    # The crash counts towards the limit that the next phase uses up.
+    sh(f"systemctl reset-failed {unit(B)}")
+
+
 def crash_front():
     """B's compositor dies in front: once, it is back in front; again and again,
     the sign-in screen comes and A stays behind."""
@@ -430,7 +455,8 @@ def hang_front():
 
 if __name__ == "__main__":
     {"setup": setup, "switch": switch, "both": both, "refusals": refusals,
-     "restart-behind": restart_behind, "crash-front": crash_front, "end-behind": end_behind,
+     "restart-behind": restart_behind, "locked-mark": locked_mark,
+     "crash-front": crash_front, "end-behind": end_behind,
      "end-front": end_front, "text-login": text_login, "another": another, "hang-front": hang_front}[sys.argv[1]](*sys.argv[2:])
     # The test takes a phase for run only with this line.
     if sys.argv[1] != "switch":

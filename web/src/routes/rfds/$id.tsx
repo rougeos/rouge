@@ -8,6 +8,7 @@ import { RfdPagination } from '../../components/rfdPagination'
 import { RfdProse } from '../../components/rfdProse'
 import { SectionContainer } from '../../components/sectionContainer'
 import { useTranslations } from '../../i18n'
+import { useRfdsTranslations } from '../../i18n/messages/rfds'
 
 //
 // Style.
@@ -83,14 +84,15 @@ const RfdDetailPage: FC = () => {
 }
 
 const RfdNotFoundView: FC = () => {
-  const t = useTranslations()
+  const shared = useTranslations()
+  const t = useRfdsTranslations()
   const { id } = Route.useParams()
 
   return (
     <SectionContainer width="narrow" spacing="hero">
       <NotFoundStack>
         <Eyebrow>{t('rfds.notFound.eyebrow')}</Eyebrow>
-        <NotFoundTitle>{t('rfds.notFound.title')}</NotFoundTitle>
+        <NotFoundTitle>{shared('rfds.notFound.title')}</NotFoundTitle>
         <NotFoundDescription>
           {t('rfds.notFound.description', { id, brand: BRAND.name })}
         </NotFoundDescription>

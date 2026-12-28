@@ -40,6 +40,16 @@ test("a piece that keeps space from windows says so (T351)", () => {
   assert.match(text, /^reserves = yes$/m);
 });
 
+test("a piece names its surfaces that keep space, each as the compositor knows it (T780)", () => {
+  const decl = { id: "com.rougeos.Shell", hasWindow: false, name: "Desktop", reservingSurfaces: ["menu-bar", "dock"] };
+  // Said by the declaration alone, and once with the flag too.
+  for (const reserves of [false, true]) {
+    const lines = shellPiece(decl, { name: "shell", installed: "/opt/shell", order: 20, reserves }).split("\n");
+    assert.deepEqual(lines.filter((l) => /^(reserves|zones) /.test(l)), ["reserves = yes", "zones = com.rougeos.Shell.menu-bar com.rougeos.Shell.dock"]);
+  }
+  assert.doesNotMatch(shellPiece({ ...decl, reservingSurfaces: undefined }, { name: "shell", installed: "/opt/shell", reserves: true }), /zones/);
+});
+
 test("a piece that reads the compositor's feed says so, and only that one (T431)", () => {
   const text = shellPiece({ hasWindow: false, name: "Menu bar", readsShellFeed: true }, { name: "menu-bar", installed: "/opt/bar", launcher: "/opt/bin/kit-react", order: 20, reserves: true });
   const keys = text.split("\n").filter((l) => l.trim() && !l.startsWith("#")).map((l) => l.split("=")[0].trim());
@@ -63,6 +73,7 @@ test("the piece whose menu locks the screen says so after its feed (T1516)", () 
   const keys = text.split("\n").filter((l) => l.trim() && !l.startsWith("#")).map((l) => l.split("=")[0].trim());
   assert.deepEqual(keys, ["command", "order", "feed", "may_lock"]);
   assert.match(text, /^may_lock = yes$/m);
+  assert.match(shellPiece({ ...decl, ordersSessionEnd: true }, { name: "shell", installed: "/opt/shell" }), /^ends = yes$/m);
   assert.doesNotMatch(shellPiece({ ...decl, locksScreen: undefined }, { name: "shell", installed: "/opt/shell" }), /lock/);
 });
 
@@ -93,6 +104,12 @@ test("the piece that shows what keeps the screen on says so (T868)", () => {
   assert.doesNotMatch(shellPiece({ ...decl, showsAwakeApps: undefined }, { name: "shell", installed: "/opt/shell" }), /awake/);
 });
 
+test("the piece that is told how each app is says so (T662)", () => {
+  const decl = { hasWindow: false, name: "Desktop", readsShellFeed: true, readsAppStates: true };
+  assert.match(shellPiece(decl, { name: "shell", installed: "/opt/shell" }), /^feed = yes\napps = yes$/m);
+  assert.doesNotMatch(shellPiece({ ...decl, readsAppStates: undefined }, { name: "shell", installed: "/opt/shell" }), /apps =/);
+});
+
 test("the piece with the launcher names its panel as the compositor knows it (T972)", () => {
   const decl = { id: "com.rougeos.Shell", hasWindow: false, name: "Desktop", readsShellFeed: true, takesSystemKeys: true, launcherSurface: "launcher", areaSurface: "column" };
   const text = shellPiece(decl, { name: "shell", installed: "/opt/shell", launcher: "/opt/bin/kit-react", order: 20, reserves: true });
@@ -101,6 +118,12 @@ test("the piece with the launcher names its panel as the compositor knows it (T9
   assert.match(text, /^area = com\.rougeos\.Shell\.column$/m);
   assert.match(text, /^launcher = com\.rougeos\.Shell\.launcher$/m);
   assert.doesNotMatch(shellPiece({ ...decl, launcherSurface: undefined }, { name: "shell", installed: "/opt/shell" }), /^launcher/m);
+});
+
+test("the piece that shows the dock names it as the compositor knows it, and no other says anything of it (T2390)", () => {
+  const decl = { id: "com.rougeos.Shell", hasWindow: false, name: "Desktop", readsShellFeed: true, dockSurface: "dock" };
+  assert.match(shellPiece(decl, { name: "shell", installed: "/opt/shell" }), /^feed = yes\ndock = com\.rougeos\.Shell\.dock$/m);
+  assert.doesNotMatch(shellPiece({ ...decl, dockSurface: undefined }, { name: "shell", installed: "/opt/shell" }), /^dock/m);
 });
 
 test("an app with a window gets no piece", () => {

@@ -25,6 +25,22 @@
       "state": "draft",
       "translation": "电池 {$level}%，已接通电源"
     },
+    "7bkZieFi": {
+      "source": "Bluetooth",
+      "where": [
+        "src/bluetoothStatus.tsx:35"
+      ],
+      "state": "draft",
+      "translation": "蓝牙"
+    },
+    "Q6nuVTSd": {
+      "source": "Bluetooth off",
+      "where": [
+        "src/bluetoothStatus.tsx:35"
+      ],
+      "state": "draft",
+      "translation": "蓝牙已关闭"
+    },
     "O_44acap": {
       "source": "{$date}  {$time}",
       "where": [
@@ -229,10 +245,545 @@
       "unsure": "Shortened for a small pill in the bar.",
       "translation": "大写锁定关"
     },
+    "JcfItAnx": {
+      "source": {
+        "match": [
+          "begun"
+        ],
+        "restart": "Restarting…",
+        "shutDown": "Shutting Down…",
+        "other": "Signing Out…"
+      },
+      "where": [
+        "src/sessionCover.tsx:36"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "begun"
+        ],
+        "restart": "正在重新启动…",
+        "shutDown": "正在关机…",
+        "other": "正在退出登录…"
+      }
+    },
+    "qcwc8u-Q": {
+      "source": "{$appName} has work that has to finish first.",
+      "where": [
+        "src/sessionQuestionDialog.tsx:42"
+      ],
+      "state": "draft",
+      "translation": "{$appName}有需要先完成的工作。"
+    },
+    "TKunsEJY": {
+      "source": "Something on this computer has to finish first.",
+      "where": [
+        "src/sessionQuestionDialog.tsx:43"
+      ],
+      "state": "draft",
+      "translation": "这台电脑上有需要先完成的事项。"
+    },
+    "_XWs6y1o": {
+      "source": "Cannot Sleep Yet",
+      "where": [
+        "src/sessionQuestionDialog.tsx:46"
+      ],
+      "state": "draft",
+      "translation": "暂时无法睡眠"
+    },
+    "qJb6G2Jg": {
+      "source": "Try Again",
+      "where": [
+        "src/sessionQuestionDialog.tsx:48",
+        "src/sessionQuestionDialog.tsx:169"
+      ],
+      "state": "draft",
+      "translation": "重试"
+    },
+    "WwNqHEeN": {
+      "source": "Sign Out {$personName}?",
+      "where": [
+        "src/sessionQuestionDialog.tsx:58"
+      ],
+      "state": "draft",
+      "translation": "要退出{$personName}的登录吗？"
+    },
+    "LQNfLlvj": {
+      "source": {
+        "match": [
+          "end"
+        ],
+        "restart": "Restart the Computer?",
+        "other": "Shut Down the Computer?"
+      },
+      "where": [
+        "src/sessionQuestionDialog.tsx:59"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "end"
+        ],
+        "restart": "要重新启动电脑吗？",
+        "other": "要关闭电脑吗？"
+      }
+    },
+    "rASZ2Tk-": {
+      "source": "Someone else’s work is not finished.",
+      "where": [
+        "src/sessionQuestionDialog.tsx:67"
+      ],
+      "state": "draft",
+      "translation": "其他人的工作尚未完成。"
+    },
+    "eb22vK_s": {
+      "source": "{$appName} is not finished yet.",
+      "where": [
+        "src/sessionQuestionDialog.tsx:69"
+      ],
+      "state": "draft",
+      "translation": "{$appName}尚未完成。"
+    },
+    "LUmgxQTm": {
+      "source": {
+        "match": [
+          "count"
+        ],
+        "one": "{$count} app is not finished yet.",
+        "other": "{$count} apps are not finished yet."
+      },
+      "where": [
+        "src/sessionQuestionDialog.tsx:71"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "count"
+        ],
+        "other": "{$count} 个应用尚未完成。"
+      }
+    },
+    "jr1AvgAV": {
+      "source": {
+        "match": [
+          "end"
+        ],
+        "restart": "The computer can wait and restart by itself.",
+        "shutDown": "The computer can wait and shut down by itself.",
+        "other": "The computer can wait and sign you out by itself."
+      },
+      "where": [
+        "src/sessionQuestionDialog.tsx:74"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "end"
+        ],
+        "restart": "电脑可以等待完成后自动重新启动。",
+        "shutDown": "电脑可以等待完成后自动关机。",
+        "other": "电脑可以等待完成后自动退出您的登录。"
+      }
+    },
+    "SGhimgzd": {
+      "source": "{$unfinished} {$wait}",
+      "where": [
+        "src/sessionQuestionDialog.tsx:82"
+      ],
+      "state": "draft",
+      "translation": "{$unfinished}{$wait}"
+    },
+    "hQOBwUd5": {
+      "source": "Wait",
+      "where": [
+        "src/sessionQuestionDialog.tsx:83"
+      ],
+      "state": "draft",
+      "translation": "等待"
+    },
+    "_W9-8Thn": {
+      "source": {
+        "match": [
+          "end"
+        ],
+        "restart": "Restart Anyway",
+        "shutDown": "Shut Down Anyway",
+        "other": "Sign Out Anyway"
+      },
+      "where": [
+        "src/sessionQuestionDialog.tsx:84",
+        "src/sessionWaitingItem.tsx:56"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "end"
+        ],
+        "restart": "仍要重新启动",
+        "shutDown": "仍要关机",
+        "other": "仍要退出登录"
+      }
+    },
+    "gfatagLc": {
+      "source": {
+        "match": [
+          "end"
+        ],
+        "restart": "Cannot Restart Yet",
+        "shutDown": "Cannot Shut Down Yet",
+        "other": "You Cannot Be Signed Out Yet"
+      },
+      "where": [
+        "src/sessionQuestionDialog.tsx:103",
+        "src/sessionQuestionDialog.tsx:144"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "end"
+        ],
+        "restart": "暂时无法重新启动",
+        "shutDown": "暂时无法关机",
+        "other": "暂时无法退出登录"
+      }
+    },
+    "FkTcdtS6": {
+      "source": {
+        "match": [
+          "count"
+        ],
+        "one": "{$names} is signed in.",
+        "other": "{$names} are signed in."
+      },
+      "where": [
+        "src/sessionQuestionDialog.tsx:104",
+        "src/sessionQuestionDialog.tsx:115"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "count"
+        ],
+        "other": "{$names}已登录。"
+      }
+    },
+    "BEzOXWHf": {
+      "source": {
+        "match": [
+          "end"
+        ],
+        "shutDown": "A shutdown needs an administrator’s password.",
+        "other": "A restart needs an administrator’s password."
+      },
+      "where": [
+        "src/sessionQuestionDialog.tsx:116"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "end"
+        ],
+        "shutDown": "关机需要管理员密码。",
+        "other": "重新启动需要管理员密码。"
+      }
+    },
+    "eVTVkT7x": {
+      "source": {
+        "match": [
+          "end"
+        ],
+        "shutDown": "The computer shuts down once the windows are closed.",
+        "other": "The computer restarts once the windows are closed."
+      },
+      "where": [
+        "src/sessionQuestionDialog.tsx:120"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "end"
+        ],
+        "shutDown": "窗口全部关闭后电脑将关机。",
+        "other": "窗口全部关闭后电脑将重新启动。"
+      }
+    },
+    "OgI3cvQv": {
+      "source": "{$signedIn} {$needed} {$then}",
+      "where": [
+        "src/sessionQuestionDialog.tsx:125"
+      ],
+      "state": "draft",
+      "translation": "{$signedIn}{$needed}{$then}"
+    },
+    "qOVbhKsg": {
+      "source": {
+        "match": [
+          "end"
+        ],
+        "shutDown": "Shut Down",
+        "other": "Restart"
+      },
+      "where": [
+        "src/sessionQuestionDialog.tsx:126"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "end"
+        ],
+        "shutDown": "关机",
+        "other": "重新启动"
+      }
+    },
+    "FaptqtOC": {
+      "source": "Administrator",
+      "where": [
+        "src/sessionQuestionDialog.tsx:132"
+      ],
+      "state": "draft",
+      "translation": "管理员"
+    },
+    "8ZsakTZc": {
+      "source": "Password",
+      "where": [
+        "src/sessionQuestionDialog.tsx:136",
+        "src/sessionQuestionDialog.tsx:136"
+      ],
+      "state": "draft",
+      "translation": "密码"
+    },
+    "b1EvaDyh": {
+      "source": "The system has to finish something first.",
+      "where": [
+        "src/sessionQuestionDialog.tsx:147"
+      ],
+      "state": "draft",
+      "translation": "系统需要先完成某项操作。"
+    },
+    "WJF0Dm9b": {
+      "source": {
+        "match": [
+          "end"
+        ],
+        "restart": "Could Not Restart",
+        "shutDown": "Could Not Shut Down",
+        "other": "You Could Not Be Signed Out"
+      },
+      "where": [
+        "src/sessionQuestionDialog.tsx:149"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "end"
+        ],
+        "restart": "无法重新启动",
+        "shutDown": "无法关机",
+        "other": "无法退出登录"
+      }
+    },
+    "ZGlxzOEy": {
+      "source": {
+        "match": [
+          "closedFor"
+        ],
+        "restart": "The restart was not done.",
+        "shutDown": "The shutdown was not done.",
+        "signOut": "You have not been signed out.",
+        "other": "Nothing has been closed."
+      },
+      "where": [
+        "src/sessionQuestionDialog.tsx:152"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "closedFor"
+        ],
+        "restart": "未执行重新启动。",
+        "shutDown": "未执行关机。",
+        "signOut": "你尚未退出登录。",
+        "other": "尚未关闭任何内容。"
+      }
+    },
+    "a05hFz9V": {
+      "source": "{$appName} was not finished. {$notDone}",
+      "where": [
+        "src/sessionQuestionDialog.tsx:160"
+      ],
+      "state": "draft",
+      "translation": "{$appName}未能完成。{$notDone}"
+    },
+    "DA8GpY1-": {
+      "source": {
+        "match": [
+          "end"
+        ],
+        "restart": "Restart is waiting for {$appName}",
+        "shutDown": "Shut Down is waiting for {$appName}",
+        "other": "Sign Out is waiting for {$appName}"
+      },
+      "where": [
+        "src/sessionWaitingItem.tsx:59"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "end"
+        ],
+        "restart": "重新启动正在等待{$appName}",
+        "shutDown": "关机正在等待{$appName}",
+        "other": "退出登录正在等待{$appName}"
+      }
+    },
+    "lQPpAW2L": {
+      "source": {
+        "match": [
+          "end"
+        ],
+        "restart": "Restart is waiting for a program",
+        "shutDown": "Shut Down is waiting for a program",
+        "other": "Sign Out is waiting for a program"
+      },
+      "where": [
+        "src/sessionWaitingItem.tsx:60"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "end"
+        ],
+        "restart": "重新启动正在等待一个程序",
+        "shutDown": "关机正在等待一个程序",
+        "other": "退出登录正在等待一个程序"
+      }
+    },
+    "dEgA5A3C": {
+      "source": "Cancel",
+      "where": [
+        "src/sessionWaitingItem.tsx:65",
+        "src/sessionWaitingItem.tsx:67"
+      ],
+      "state": "draft",
+      "translation": "取消"
+    },
+    "JpSLga79": {
+      "source": "Sound, no output",
+      "where": [
+        "src/soundStatus.tsx:33"
+      ],
+      "state": "draft",
+      "translation": "声音，无输出"
+    },
+    "UP0wnvqA": {
+      "source": "Sound, muted",
+      "where": [
+        "src/soundStatus.tsx:33"
+      ],
+      "state": "draft",
+      "translation": "声音，已静音"
+    },
+    "fx5vX_gZ": {
+      "source": "Sound",
+      "where": [
+        "src/soundStatus.tsx:33"
+      ],
+      "state": "draft",
+      "translation": "声音"
+    },
+    "yeZ7ugvo": {
+      "source": "Volume {$percent}%",
+      "where": [
+        "src/soundStatus.tsx:33"
+      ],
+      "state": "draft",
+      "translation": "音量 {$percent}%"
+    },
+    "RF3zJcpf": {
+      "source": "About This Computer",
+      "where": [
+        "src/systemMenu.tsx:57"
+      ],
+      "state": "draft",
+      "translation": "关于本机"
+    },
+    "uVbUP83i": {
+      "source": "Settings…",
+      "where": [
+        "src/systemMenu.tsx:58"
+      ],
+      "state": "draft",
+      "translation": "设置…"
+    },
+    "57mYwImI": {
+      "source": "Sleep",
+      "where": [
+        "src/systemMenu.tsx:61"
+      ],
+      "state": "draft",
+      "translation": "睡眠"
+    },
+    "syqaxr0l": {
+      "source": "Restart…",
+      "where": [
+        "src/systemMenu.tsx:62"
+      ],
+      "state": "draft",
+      "translation": "重新启动…"
+    },
+    "6z9W13KB": {
+      "source": "Restart",
+      "where": [
+        "src/systemMenu.tsx:62"
+      ],
+      "state": "draft",
+      "translation": "重新启动"
+    },
+    "GpEeA0tp": {
+      "source": "Shut Down…",
+      "where": [
+        "src/systemMenu.tsx:63"
+      ],
+      "state": "draft",
+      "translation": "关机…"
+    },
+    "ptoeFx-w": {
+      "source": "Shut Down",
+      "where": [
+        "src/systemMenu.tsx:63"
+      ],
+      "state": "draft",
+      "translation": "关机"
+    },
+    "TVjQaWt2": {
+      "source": "Lock Screen",
+      "where": [
+        "src/systemMenu.tsx:66"
+      ],
+      "state": "draft",
+      "translation": "锁定屏幕"
+    },
+    "JxM1yV0j": {
+      "source": "Sign Out {$personName}…",
+      "where": [
+        "src/systemMenu.tsx:67"
+      ],
+      "state": "draft",
+      "translation": "退出{$personName}的登录…"
+    },
+    "WU_o9Utm": {
+      "source": "Sign Out {$personName}",
+      "where": [
+        "src/systemMenu.tsx:67"
+      ],
+      "state": "draft",
+      "translation": "退出{$personName}的登录"
+    },
     "oull3baR": {
       "source": "System menu",
       "where": [
-        "src/systemMenu.tsx:33"
+        "src/systemMenu.tsx:77",
+        "src/systemMenu.tsx:83"
       ],
       "state": "draft",
       "translation": "系统菜单"
@@ -240,7 +791,7 @@
     "H09FjAtE": {
       "source": "Menu bar",
       "where": [
-        "src/topBar.tsx:89"
+        "src/topBar.tsx:105"
       ],
       "state": "draft",
       "translation": "菜单栏"
@@ -248,15 +799,23 @@
     "uAQUqIoZ": {
       "source": "Status",
       "where": [
-        "src/topBar.tsx:96"
+        "src/topBar.tsx:113"
       ],
       "state": "draft",
       "translation": "状态"
     },
+    "K6b1KSgf": {
+      "source": "Not responding. It closes without saving.",
+      "where": [
+        "src/unfinishedApp.tsx:56"
+      ],
+      "state": "draft",
+      "translation": "无响应。将不保存并关闭。"
+    },
     "v05deFvr": {
       "source": "Network: connected by cable",
       "where": [
-        "src/wifiStatus.tsx:69"
+        "src/wifiStatus.tsx:43"
       ],
       "state": "draft",
       "translation": "网络：已通过网线连接"
@@ -264,7 +823,7 @@
     "sOfJHcSj": {
       "source": "Wi-Fi off",
       "where": [
-        "src/wifiStatus.tsx:70"
+        "src/wifiStatus.tsx:44"
       ],
       "state": "draft",
       "translation": "Wi-Fi 已关闭"
@@ -272,7 +831,7 @@
     "8iyPGIh2": {
       "source": "Wi-Fi, not connected",
       "where": [
-        "src/wifiStatus.tsx:71"
+        "src/wifiStatus.tsx:45"
       ],
       "state": "draft",
       "translation": "Wi-Fi，未连接"
@@ -280,7 +839,7 @@
     "bJdN6Lfs": {
       "source": "Wi-Fi, connecting to {$name}",
       "where": [
-        "src/wifiStatus.tsx:72"
+        "src/wifiStatus.tsx:46"
       ],
       "state": "draft",
       "translation": "Wi-Fi，正在连接 {$name}"
@@ -288,7 +847,7 @@
     "EpsxGw6j": {
       "source": "Wi-Fi {$name}, no internet connection",
       "where": [
-        "src/wifiStatus.tsx:73"
+        "src/wifiStatus.tsx:47"
       ],
       "state": "draft",
       "translation": "Wi-Fi {$name}，无互联网连接"
@@ -296,7 +855,7 @@
     "LumNVG5h": {
       "source": "Wi-Fi {$name}, sign in required",
       "where": [
-        "src/wifiStatus.tsx:74"
+        "src/wifiStatus.tsx:48"
       ],
       "state": "draft",
       "translation": "Wi-Fi {$name}，需要登录"
@@ -304,7 +863,7 @@
     "GDOlnowZ": {
       "source": "Wi-Fi {$name}",
       "where": [
-        "src/wifiStatus.tsx:75"
+        "src/wifiStatus.tsx:49"
       ],
       "state": "draft",
       "translation": "Wi-Fi {$name}"

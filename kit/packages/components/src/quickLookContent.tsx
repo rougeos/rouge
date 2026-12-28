@@ -46,10 +46,10 @@ const Header = tiwi.view`
   flex
   flex-row
   items-center
-  h-11
-  ps-2.5
-  pe-2.5
-  gap-1
+  shrink-0
+  h-10
+  px-controls
+  gap-related
 `;
 
 // The bare icon button's look (iconButton.tsx) without its place in the Tab order.
@@ -83,7 +83,8 @@ const Detail = tiwi.text`
   shrink-0
 `;
 
-// Its size is what a picture is decoded for (`AREA`, useQuickLookPicture.ts).
+// Its size where there is room is what a picture is decoded for (`AREA`, useQuickLookPicture.ts); in a
+// short window it gives way, and the header does not.
 const Stage = tiwi.view`
   relative
   flex
@@ -91,6 +92,8 @@ const Stage = tiwi.view`
   items-center
   justify-center
   gap-3
+  shrink
+  min-h-0
   w-full
   h-[325px]
   text-secondary

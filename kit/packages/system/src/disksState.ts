@@ -13,10 +13,26 @@ import { StrangerName } from "./strangerName.ts";
 export type DiskKind = "stick" | "disk" | "card" | "optical";
 
 /** `opening`: under way. `closing`: let go of what is in it now. `failed`: it can be tried again. A
- *  state that is newer than this is `notReadable`. */
+ *  state that is newer than this is `notReadable`. It is no word about damage: never call such a drive
+ *  broken, and never offer to erase it because of this. */
 export type VolumeState = "closed" | "opening" | "open" | "closing" | "encrypted" | "notReadable" | "failed";
 
 export type ReadOnly = "switch" | "fileSystem" | "notClean" | "fault" | "other";
+
+/** `soon`: about to be closed because nobody uses it: who only looks lets go now. `closed`: it was
+ *  closed for that, and is opened at its next use. `other`: a word that is newer than this: let go, and
+ *  take nothing up again by yourself. Absent: it is not at rest, nor about to be. */
+export type VolumeRest = "soon" | "closed" | "other";
+
+/** Whether the disk as a whole can be taken out as it is. Only `safe` is a yes: never show `notKnown`
+ *  as one. What was said for an earlier `since` is over. */
+export interface TakingOut {
+  readonly now: "safe" | "notSafe" | "notKnown";
+  /** New at each change of `now`. Absent: not said. */
+  readonly since: number | undefined;
+  /** With `notSafe`. Absent: not known. */
+  readonly why: "writing" | "open" | undefined;
+}
 
 export type AskedBy = "person" | "signOut" | "shutdown" | "other";
 
@@ -53,6 +69,7 @@ export interface Volume {
   readonly opening: number | undefined;
   /** Of an open or closing one that cannot be written to. */
   readonly readOnly: ReadOnly | undefined;
+  readonly rest: VolumeRest | undefined;
 }
 
 export interface Closing {
@@ -75,6 +92,8 @@ export interface Disk {
   readonly volumes: readonly Volume[];
   /** While it is being ejected. */
   readonly closing: Closing | undefined;
+  /** `notKnown` with a service that does not say it. */
+  readonly takingOut: TakingOut;
 }
 
 /** A volume as it was, of a disk that was ejected or has gone. */
@@ -132,6 +151,8 @@ export interface DisksFile {
   readonly state: DisksState;
   /** By volume, of those that are open or closing. */
   readonly folders: ReadonlyMap<string, string>;
+  /** Of two readings, the one with the higher number is the newer one. */
+  readonly written: number;
 }
 
 const VERSION = 1;
@@ -151,12 +172,23 @@ const STATES: Readonly<Record<string, VolumeState>> = {
 };
 const READ_ONLY: Readonly<Record<string, ReadOnly>> = { switch: "switch", file_system: "fileSystem", not_clean: "notClean", fault: "fault" };
 const ASKED: Readonly<Record<string, AskedBy>> = { person: "person", sign_out: "signOut", shutdown: "shutdown" };
+const RESTS: Readonly<Record<string, VolumeRest>> = { soon: "soon", closed: "closed" };
+const SAFETY: Readonly<Record<string, TakingOut["now"]>> = { safe: "safe", not_safe: "notSafe", not_known: "notKnown" };
+const WHY: Readonly<Record<string, "writing" | "open">> = { writing: "writing", open: "open" };
 const ENDS: Readonly<Record<string, EjectEnd>> = { done: "done", busy: "busy", gone: "gone", failed: "failed" };
 const WRITING: Readonly<Record<string, Writing>> = { no: "no", yes: "yes", not_known: "notKnown" };
 
 function readName(v: unknown): DiskText {
   const o = fieldsOf(v);
   return new DiskText(textOf(o.text), truthOf(o.is_exact));
+}
+
+/** A field that is not there, an older service's, is not known. So is a `safe` with no number. */
+function readTakingOut(v: unknown): TakingOut {
+  const o = v === undefined ? {} : fieldsOf(v);
+  const since = optional(o.since, countOf);
+  const now = since === undefined || o.now === undefined ? "notKnown" : wordOf(SAFETY, o.now, "notKnown");
+  return { now, since, why: now === "notSafe" ? optional(o.why, (why) => wordOf(WHY, why, undefined)) : undefined };
 }
 
 /** What a disk, a volume and their former selves all say of themselves. */
@@ -216,6 +248,7 @@ export function readDisksFile(text: string): DisksFile {
       state: wordOf(STATES, volume.state, "notReadable"),
       opening: optional(volume.opening, countOf),
       readOnly: optional(volume.read_only, (word) => wordOf(READ_ONLY, word, "other")),
+      rest: optional(volume.rest, (word) => wordOf(RESTS, word, "other")),
     };
   };
   const readClosing = (v: unknown): Closing => {
@@ -231,12 +264,14 @@ export function readDisksFile(text: string): DisksFile {
       isUsedByAnother: optional(disk.used_by, textOf) !== undefined,
       volumes: listOf(disk.volumes, readVolume),
       closing: optional(disk.closing, readClosing),
+      takingOut: readTakingOut(disk.taking_out),
     };
   };
 
   return {
     state: { disks: listOf(o.disks, readDisk), ejected: listOf(o.ejected, readEjected), vanished: listOf(o.vanished, readVanished) },
     folders,
+    written: countOf(o.written),
   };
 }
 

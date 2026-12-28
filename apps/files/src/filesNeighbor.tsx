@@ -1,0 +1,54 @@
+import { useImperativeHandle, type FC, type Ref } from "react";
+import type { TableSort } from "@rouge-kit/components";
+import { t } from "@rouge-kit/intl";
+import { FilesColumn } from "./filesColumn.tsx";
+import type { FolderSnapshot } from "./folderCache.ts";
+import { useFolderColumn } from "./useFolderColumn.ts";
+import type { NavigationController } from "./useNavigation.ts";
+
+//
+// Props.
+//
+
+export interface FilesNeighborProps {
+  readonly path: string;
+  readonly parent?: { readonly path: string; readonly snapshot: FolderSnapshot | undefined };
+  readonly child?: string;
+  readonly sort: TableSort;
+  readonly testID: string;
+  readonly ref: Ref<() => void>;
+  readonly onVisit: NavigationController["go"];
+}
+
+//
+// Style.
+//
+
+// The active and neighboring panes share FilesColumn.
+
+//
+// Component.
+//
+
+export const FilesNeighbor: FC<FilesNeighborProps> = props => {
+  const { path, parent, child, sort, testID, ref, onVisit } = props;
+  const { snapshot, byteTitle, rows, byName, select } = useFolderColumn(path, sort.direction, onVisit, parent);
+  const title = byteTitle || path.split("/").at(-1) || t`Home`;
+  const selected = child && byName.get(child)?.kind === "directory" ? [child] : [];
+  const emptyText = !snapshot ? t`Opening folder…` : snapshot.error ? t`Can’t open this folder` : t`This folder is empty`;
+
+  // An arrow into a parent must validate the same listing as a row press.
+  useImperativeHandle(ref, () => () => select(selected));
+
+  return (
+    <FilesColumn
+      contentKey={`${sort.direction}/${path}`}
+      title={title}
+      rows={rows}
+      selected={selected}
+      emptyText={emptyText}
+      testID={testID}
+      onSelect={select}
+    />
+  );
+};

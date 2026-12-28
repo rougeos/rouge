@@ -110,13 +110,19 @@ test("a Files session serves the chooser without a browser or a saved window", {
   });
   const shown = root => send({ t: "windowshown", root, ms: 1, shown: "display" });
   const press = (root, id, early) => send({ t: "press", root, id, early });
+  const checkSize = (root, size, minimum = size) => {
+    const current = property(root, "window");
+    assert.deepEqual(current.size, size);
+    assert.deepEqual(current.min_size, minimum);
+    assert.equal(current.parent, parent.handle);
+    assert.equal(current.modal, true);
+  };
   await until(() => enabled("save"));
   const [saveWindow] = roots();
   const saveRoot = saveWindow[1], saveID = control("save");
   const details = saveWindow[3].window;
-  assert.deepEqual(details.first_size, [440, 175]);
-  assert.equal(details.parent, parent.handle);
-  assert.equal(details.modal, true);
+  assert.deepEqual(details.size, [440, 175]);
+  checkSize(saveRoot, [440, 175]);
   assert.equal(details.restorable, false);
   assert.ok(text("Home / Documents"), "the current Documents is distinct from the redirected shortcut");
   press(saveRoot, saveID);
@@ -125,12 +131,21 @@ test("a Files session serves the chooser without a browser or a saved window", {
   await delay(15);
   assert.equal(control("replace"), undefined);
   assert.deepEqual(pins, []);
+  const field = control("name");
+  send({ t: "input", root: saveRoot, id: field, v: "bad/name", seq: 1 });
+  await until(() => !enabled("save"));
+  checkSize(saveRoot, [440, 197]);
+  send({ t: "input", root: saveRoot, id: field, v: "Card.pdf", seq: 2 });
+  await until(() => enabled("save"));
+  checkSize(saveRoot, [440, 175]);
+  assert.equal(control("name"), field);
   const open = server.choose({ ...base, id: "two", kind: "open", picks: "files", allowsSeveral: true }, turn);
   const row = name => ops.findLast(op => op[0] === "rd" && op[4].some(item => item.key === name));
   await until(() => row("note.txt"));
   const openWindow = roots()[1];
   const openRoot = openWindow[1];
-  assert.deepEqual(openWindow[3].window.first_size, [980, 600]);
+  assert.deepEqual(openWindow[3].window.size, [980, 600]);
+  checkSize(openRoot, [980, 600], [680, 360]);
   assert.notEqual(openWindow[3].window.id, details.id);
   assert.deepEqual(server.active(), [
     { id: "one", isWaitingForPerson: true }, { id: "two", isWaitingForPerson: false },
@@ -155,6 +170,8 @@ test("a Files session serves the chooser without a browser or a saved window", {
   assert.deepEqual(pins, []);
   press(saveRoot, saveID);
   await until(() => control("replace-confirm"));
+  checkSize(saveRoot, [440, 288]);
+  checkSize(openRoot, [980, 600], [680, 360]);
   assert.ok(text("“Card.pdf” already exists in Home / Documents. Replacing it will erase its current contents."));
   const replace = control("replace-confirm");
   press(saveRoot, replace, "repeat");
@@ -183,6 +200,9 @@ test("a Files session serves the chooser without a browser or a saved window", {
   const browse = control("browse");
   press(third, browse);
   await until(() => control("toolbar-simplify") && row("Documents"));
+  checkSize(third, [980, 600], [680, 360]);
+  send({ t: "windowresized", root: third, width: 840, height: 520 });
+  await until(() => property(third, "window").size[0] === 840);
   // Save follows one selection without editing the name. Space, the
   // overlay dismissal and a lost file selection each close only the panel.
   send({ t: "row", root: third, id: row("note.txt")[1], key: "note.txt", action: 0 });
@@ -213,6 +233,16 @@ test("a Files session serves the chooser without a browser or a saved window", {
   assert.ok(text("Open Folder"));
   press(third, control("toolbar-simplify"));
   await until(() => control("browse") !== browse);
+  checkSize(third, [440, 175]);
+  // A drag on the compact form must not overwrite the person's Browse size.
+  send({ t: "windowresized", root: third, width: 500, height: 200 });
+  const compact = control("browse");
+  press(third, compact);
+  await until(() => property(third, "window").size[0] === 840);
+  checkSize(third, [840, 520], [680, 360]);
+  press(third, control("toolbar-simplify"));
+  await until(() => control("browse") !== compact);
+  checkSize(third, [440, 175]);
   assert.equal(roots().length, 3);
   assert.equal(server.active()[0].isWaitingForPerson, true);
   press(third, control("save"));
@@ -224,6 +254,7 @@ test("a Files session serves the chooser without a browser or a saved window", {
 
   const canceled = server.choose({ ...base, kind: "save", id: "four", folder: join(home, "Projects/Documents") }, turn);
   await until(() => roots().length === 4 && control("destination"));
+  checkSize(roots()[3][1], [440, 223]);
   assert.ok(text("Home / Projects / Documents"));
   press(roots()[3][1], control("cancel"), "focus");
   assert.deepEqual(await canceled, { kind: "canceled" });
@@ -261,6 +292,17 @@ test("a Files session serves the chooser without a browser or a saved window", {
   press(fifth, control("cancel"));
   assert.deepEqual(await again, { kind: "canceled" });
   assert.equal(pins.length, 3);
+  // Projects contains only a directory, so no native filter matcher is needed.
+  const filtered = server.choose({ ...base, kind: "save", id: "six", folder: join(home, "Projects"),
+    filters: [{ name: "Text", kinds: [], patterns: ["*.txt"] }] }, turn);
+  await until(() => roots().length === 6 && control("filter") && !property(roots()[5][1], "window").loading);
+  const sixth = roots()[5][1];
+  checkSize(sixth, [440, 211]);
+  send({ t: "input", root: sixth, id: control("name"), v: "Documents", seq: 1 });
+  await until(() => text("Choose a name that isn’t already in use."));
+  checkSize(sixth, [440, 233]);
+  press(sixth, control("cancel"));
+  assert.deepEqual(await filtered, { kind: "canceled" });
   send({ t: "closing", reason: "quit" });
   assert.equal(stopped, true);
 });

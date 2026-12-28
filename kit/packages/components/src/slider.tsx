@@ -74,6 +74,9 @@ export interface SliderProps {
   /** The control scale (scale.ts): the control's height and the knob's size. */
   readonly size?: ControlSize;
   readonly isDisabled?: boolean;
+  /** The slider of a row that is itself the slider, with its name, its value and its keys (a
+   *  menu's): the pointer works it, and the knob is no control of its own. */
+  readonly isDrawnInRow?: boolean;
   /** Previews only: paint the knob pressed or keyboard-focused. */
   readonly forceState?: ForcedState[];
   readonly testID?: string;
@@ -172,7 +175,7 @@ const Knob = tiwi(Draggable)`
 export const Slider: FC<SliderProps> = props => {
   const {
     label, value, defaultValue, min = 0, max = 1, step, ticks, shouldSnapToTicks, size: sizeGiven,
-    isDisabled, forceState, testID, onChange, onChangeEnd,
+    isDisabled, isDrawnInRow, forceState, testID, onChange, onChangeEnd,
   } = props;
   const m = useMetrics(useControlSize(sizeGiven));
   const forced = useForced(forceState);
@@ -263,20 +266,20 @@ export const Slider: FC<SliderProps> = props => {
           width from the start, less t of its own. */}
       <Travel style={{ abs: [0, knobTop, 0, null], h: knob }} role="none">
         <Knob
-          label={label}
-          role="slider"
+          label={isDrawnInRow ? undefined : label}
+          role={isDrawnInRow ? "none" : "slider"}
           place={[`${t * 100}%`, 0]}
           handle={catcher}
           grab="center"
           constraints={[axis("x"), ...(grid ? [stepOf(`${(grid / span) * 100}%`)] : []), within("parent")]}
           drives={{ name: ahead, at: 0 }}
-          range={{ v, min, max, ...(grid ? { step: grid } : {}) }}
+          range={isDrawnInRow ? undefined : { v, min, max, ...(grid ? { step: grid } : {}) }}
           isDisabled={isDisabled}
           forceState={knobForce}
           style={{ ml: -t * knob, w: knob, h: knob }}
           testID={testID && `${testID}-knob`}
           onDrag={onDrag}
-          onAdjust={onAdjust}
+          onAdjust={isDrawnInRow ? undefined : onAdjust}
         />
       </Travel>
       {isDisabled ? undefined : <Catcher ref={catcher} role="none" />}

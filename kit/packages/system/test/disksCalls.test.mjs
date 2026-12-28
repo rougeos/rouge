@@ -3,7 +3,7 @@
 // the root of a mount, and that what is held is let go, are tried on real mounts in disksMounts.mjs. Run with Node's type stripping.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -90,7 +90,7 @@ test("open: a volume of the file's opening, as an open folder, and no path", { s
   assert.ok(opened.folder.fd >= 0);
   assert.equal(opened.untilClosing().aborted, false);
   await until(() => state().disks[0].volumes[0].opening === opened.opening, "the opening in the state");
-  assert.deepEqual(Object.keys(opened).sort(), ["folder", "kind", "opening", "readOnly", "untilClosing"]);
+  assert.deepEqual(Object.keys(opened).sort(), ["again", "folder", "kind", "opening", "readOnly", "untilClosing", "untilRest"]);
   const again = await openOne(t, disks, `${attachment}-p1`);
   assert.equal(again.opening, opened.opening);
 });
@@ -376,4 +376,371 @@ test("two disks with one name, and the same disk again", { skip }, async (t) => 
   fake.unplug(first);
   await until(() => state().disks.length === 1, "one");
   assert.equal(state().vanished[0].wasOpen, false);
+});
+
+// Rests (T2325). The words are the base's next ones: disks-next-examples.jsonl.
+const NEXT = Object.fromEntries(readFileSync(new URL("disks-next-examples.jsonl", import.meta.url), "utf8").trim().split("\n")
+  .map((line) => {
+    const { name, ...rest } = JSON.parse(line);
+    return [name, rest];
+  }));
+const pause = () => new Promise((resolve) => setTimeout(resolve, 500));
+
+/** A volume of the stand-in, opened by one who agrees to rest. */
+async function resting(t, options) {
+  const stand = await standIn(t, options);
+  const attachment = stand.fake.plugIn();
+  const volume = `${attachment}-p1`;
+  const opened = await stand.disks.open(volume, { canRest: true });
+  assert.equal(opened.kind, "opened");
+  t.after(() => opened.folder.close());
+  return { ...stand, attachment, volume, opened };
+}
+
+test("rest: `rests` is said only by who agrees, and an older service is asked again without it", { skip }, async (t) => {
+  const sent = [];
+  const { disks } = await plain(t, (call, { write, stateOf }) => {
+    sent.push(call.parameters);
+    if (call.parameters.rests !== undefined) return said("bad-request")(call);
+    write(stateOf("state-open"));
+    call.answer({ opening: 812300417, folder: "/" });
+  });
+  await openOne(t, disks, P1);
+  const second = await disks.open(P1, { canRest: true });
+  assert.equal(second.kind, "opened");
+  t.after(() => second.folder.close());
+  assert.deepEqual(sent, [{ volume: P1 }, { volume: P1, rests: true }, { volume: P1 }]);
+
+  const { fake, opened, volume, state } = await resting(t, { isOlderService: true });
+  await until(() => state().disks[0]?.volumes[0].state === "open", "the disk");
+  assert.equal(state().disks[0].takingOut.now, "notKnown");
+  assert.equal(opened.untilRest().aborted, false);
+  assert.deepEqual(fake.calls, ["Open", "Open"]);
+  assert.throws(() => fake.setRest(volume, "soon"));
+});
+
+test("rest: `soon` lets go of who looks alone, and after it is given up `again` needs no Open", { skip }, async (t) => {
+  const { fake, disks, volume, opened } = await resting(t);
+  const work = await disks.open(volume, { canRest: true });
+  t.after(() => work.folder.close());
+  const signal = opened.untilRest();
+  fake.setRest(volume, "soon");
+  await until(() => signal.aborted, "the abort at soon");
+  assert.equal(opened.untilClosing().aborted, false);
+  assert.deepEqual(await opened.again(), { kind: "resting" });
+  await opened.folder.close();
+  // Closing the one that looks takes nothing from the one that works.
+  assert.equal(work.untilClosing().aborted, false);
+  assert.ok(work.folder.fd >= 0);
+  fake.setRest(volume, undefined);
+  const calls = fake.calls.length;
+  const next = await opened.again();
+  assert.equal(next.kind, "opened");
+  t.after(() => next.folder.close());
+  assert.equal(next.opening, opened.opening);
+  assert.ok(next.folder.fd >= 0);
+  assert.equal(next.untilRest().aborted, false);
+  assert.equal(fake.calls.length, calls);
+  // A closed one is not given signals again.
+  assert.equal(opened.untilClosing().aborted, true);
+  assert.equal(opened.untilRest().aborted, true);
+  // One that was not closed gets a new signal.
+  await until(() => !work.untilRest().aborted, "a new signal");
+});
+
+test("rest: opened while a rest is tried, the folder is a use and is not aborted for that try", { skip }, async (t) => {
+  const { fake, disks, volume } = await resting(t);
+  fake.setRest(volume, "soon");
+  const during = await disks.open(volume, { canRest: true });
+  t.after(() => during.folder.close());
+  assert.equal(during.untilRest().aborted, false);
+  fake.setRest(volume, undefined);
+  await pause();
+  fake.setRest(volume, "soon");
+  await until(() => during.untilRest().aborted, "the next try");
+});
+
+test("rest: closed for it, the reader alone is let go, and nothing takes it up by itself", { skip }, async (t) => {
+  const { fake, volume, opened } = await resting(t);
+  const signal = opened.untilRest();
+  fake.setRest(volume, "closed");
+  await until(() => signal.aborted, "the abort at closed");
+  await pause();
+  assert.equal(opened.untilClosing().aborted, false);
+  assert.deepEqual(await opened.again(), { kind: "rested" });
+  assert.equal(fake.calls.length, 1);
+});
+
+test("rest: an eject aborts both signals, and `again` says closing", { skip }, async (t) => {
+  const { fake, disks, attachment, volume, opened } = await resting(t);
+  const [rest, closing] = [opened.untilRest(), opened.untilClosing()];
+  fake.setBusy(volume, true);
+  assert.equal((await disks.eject(attachment)).kind, "busy");
+  await until(() => rest.aborted && closing.aborted, "both");
+  assert.deepEqual(await opened.again(), { kind: "refused", reason: "closing" });
+});
+
+test("again: gone, and somebody else's", { skip }, async (t) => {
+  const { fake, opened } = await resting(t);
+  fake.restart();
+  assert.deepEqual(await opened.again(), { kind: "refused", reason: "gone" });
+
+  const stand = await plain(t, (call, { write, stateOf }) => {
+    write(stateOf("state-open"));
+    call.answer({ opening: 812300417, folder: "/" });
+  });
+  const mine = await openOne(t, stand.disks, P1);
+  stand.write(stand.stateOf("state-used-by-somebody-else"));
+  assert.deepEqual(await mine.again(), { kind: "refused", reason: "inUse" });
+});
+
+test("again: a second `soon`, or an eject, while it looks", { skip }, async (t) => {
+  for (const [change, answer] of [["soon", { kind: "resting" }], ["eject", { kind: "refused", reason: "closing" }]]) {
+    let act = () => {};
+    let looked;
+    const { fake, disks, attachment, volume, opened } = await resting(t, {
+      isMountRoot: async (folder) => {
+        looked = folder;
+        await act();
+        return true;
+      },
+    });
+    let held, ended;
+    act = async () => {
+      if (change === "soon") return fake.setRest(volume, "soon");
+      held = fake.holdEject();
+      ended = disks.eject(attachment);
+      await until(() => fake.calls.length === 2, "the eject");
+      await pause();
+    };
+    assert.deepEqual(await opened.again(), answer, change);
+    assert.equal(looked.fd, -1, change);
+    held?.finish();
+    await ended;
+  }
+});
+
+test("again: an eject that begins as it returns reaches the new one", { skip }, async (t) => {
+  const { fake, disks, attachment, volume, opened } = await resting(t);
+  const next = await opened.again();
+  assert.equal(next.kind, "opened");
+  t.after(() => next.folder.close());
+  const held = fake.holdEject();
+  const ended = disks.eject(attachment);
+  await until(() => next.untilClosing().aborted && next.untilRest().aborted, "both");
+  held.finish();
+  await ended;
+});
+
+/** A volume opened over the examples, and their states written one by one. */
+async function overExamples(t) {
+  /** The opening that the next Open gives. */
+  let opening = 812300417;
+  const stand = await plain(t, (call) => {
+    write("state-open");
+    call.answer({ opening, folder: "/" });
+  });
+  const write = (name) => {
+    const state = structuredClone(NEXT[name].state);
+    for (const volume of state.disks[0].volumes) {
+      if (volume.folder === undefined) continue;
+      volume.opening = opening;
+      volume.folder = join(stand.folder, "open");
+      mkdirSync(volume.folder, { recursive: true });
+    }
+    stand.write(state);
+  };
+  const opened = await stand.disks.open(P1, { canRest: true });
+  assert.equal(opened.kind, "opened");
+  t.after(() => opened.folder.close());
+  return { ...stand, write, opened, openAnewNext: () => void (opening += 1000) };
+}
+
+test("a newer word at `rest`: let go once, and no taking up by itself until a use", { skip }, async (t) => {
+  for (const [after, isClosing] of [["state-closed-at-rest", false], ["state-open", false], ["state-open", true]]) {
+    const how = `${after}, the reader closed: ${isClosing}`;
+    const { disks, write, opened, openAnewNext } = await overExamples(t);
+    const signal = opened.untilRest();
+    write("state-open-rest-soon");
+    await until(() => signal.aborted, how);
+    if (isClosing) await opened.folder.close();
+    write("state-newer-service-rest");
+    await pause();
+    assert.equal(opened.untilRest().aborted, true, how);
+    if (!isClosing && after === "state-closed-at-rest") assert.equal(opened.untilRest(), signal, how);
+    write(after);
+    await pause();
+    assert.deepEqual(await opened.again(), { kind: "rested" }, how);
+    // The person's next use: the same opening where it stayed, a new one after it was closed.
+    if (after === "state-closed-at-rest") openAnewNext();
+    const used = await disks.open(P1, { canRest: true });
+    assert.equal(used.kind, "opened", how);
+    t.after(() => used.folder.close());
+    assert.equal(used.opening, opened.opening + (after === "state-closed-at-rest" ? 1000 : 0), how);
+    assert.equal(used.untilRest().aborted, false, how);
+    const next = await used.again();
+    assert.equal(next.kind, "opened", how);
+    t.after(() => next.folder.close());
+  }
+});
+
+// What keeps a drive from resting for an open document (keepFor). That a folder is held is read in
+// /proc: how many descriptors this process has open on it.
+const noProc = skip || (process.platform !== "linux" && "needs /proc");
+const holding = (folder) => readdirSync("/proc/self/fd").filter((fd) => {
+  try {
+    return readlinkSync(`/proc/self/fd/${fd}`) === folder;
+  } catch {
+    return false;
+  }
+}).length;
+
+/** A plugged-in volume with a document on it, open in the service and not held by this process. */
+async function withDocument(t) {
+  const { fake, disks, state } = await standIn(t);
+  const attachment = fake.plugIn();
+  const volume = `${attachment}-p1`;
+  const opened = await disks.open(volume, { canRest: true });
+  assert.equal(opened.kind, "opened");
+  const folder = join(fake.folder, `${volume}-${opened.opening}`);
+  await opened.folder.close();
+  const path = join(folder, "page.pdf");
+  writeFileSync(path, "x");
+  const keep = (at = path) => {
+    const kept = disks.keepFor(at);
+    t.after(() => kept.release());
+    return kept;
+  };
+  const inState = () => state().disks[0]?.volumes[0];
+  return { fake, disks, state, inState, attachment, volume, folder, path, keep };
+}
+
+test("keepFor: a path on no volume of an external disk holds nothing and asks nothing", { skip: noProc }, async (t) => {
+  const { fake, folder, keep } = await withDocument(t);
+  const asked = fake.calls.length;
+  for (const path of [import.meta.filename, `${folder}-other/page.pdf`, fake.folder]) {
+    assert.deepEqual(await keep(path).held, { kind: "notNeeded" }, path);
+  }
+  assert.equal(fake.calls.length, asked);
+  assert.equal(holding(folder), 0);
+});
+
+test("keepFor: a drive that rested before is not woken", { skip: noProc }, async (t) => {
+  const { fake, volume, inState, keep } = await withDocument(t);
+  fake.setRest(volume, "closed");
+  await until(() => inState().state === "closed", "the rest");
+  const asked = fake.calls.length;
+  assert.deepEqual(await keep().held, { kind: "notNeeded" });
+  assert.equal(fake.calls.length, asked);
+  assert.equal(inState().state, "closed");
+});
+
+test("keepFor: without a disk service there is nothing to hold", { skip: noProc }, async () => {
+  const disks = disksAt({ file: "/nowhere/state.json", socket: "/nowhere/disks" });
+  const kept = disks.keepFor(import.meta.filename);
+  assert.deepEqual(await kept.held, { kind: "notNeeded" });
+  await kept.release();
+});
+
+test("keepFor: one hold for each document, let go of by its own release", { skip: noProc }, async (t) => {
+  const { fake, volume, folder, keep } = await withDocument(t);
+  const first = keep();
+  assert.deepEqual(await first.held, { kind: "kept", volume });
+  const one = holding(folder);
+  assert.ok(one > 0, "nothing is held");
+  assert.equal(fake.calls.at(-1), "Open");
+  const second = keep();
+  assert.deepEqual(await second.held, { kind: "kept", volume });
+  assert.equal(holding(folder), 2 * one);
+  await first.release();
+  assert.equal(holding(folder), one);
+  await second.release();
+  assert.equal(holding(folder), 0);
+});
+
+test("keepFor: released before it is held, nothing stays held", { skip: noProc }, async (t) => {
+  const { fake, folder, keep } = await withDocument(t);
+  const { release } = fake.holdCall();
+  const asked = fake.calls.length;
+  const kept = keep();
+  await until(() => fake.calls.length > asked, "the call");
+  await kept.release();
+  release();
+  await kept.held;
+  assert.equal(holding(folder), 0);
+});
+
+test("keepFor: a rest does not take the hold, a word that is newer does", { skip: noProc }, async (t) => {
+  const { fake, disks, attachment, volume, folder, inState, keep } = await withDocument(t);
+  await keep().held;
+  fake.setRest(volume, "soon");
+  await until(() => inState().rest === "soon", "soon");
+  fake.setRest(volume, undefined);
+  await until(() => inState().rest === undefined, "given up");
+  assert.ok(holding(folder) > 0, "a rest took it");
+  const asked = fake.calls.length;
+  fake.setRest(volume, "later");
+  await until(() => holding(folder) === 0, "let go at a newer word");
+  fake.setRest(volume, undefined);
+  await until(() => inState().rest === undefined, "the word gone");
+  assert.equal(fake.calls.length, asked);
+  assert.equal(holding(folder), 0);
+  // Nor after a later eject that ends busy: only a use of the person's takes it up again.
+  const [{ volume: id }] = [inState()];
+  fake.setBusy(id, true);
+  assert.equal((await disks.eject(attachment)).kind, "busy");
+  await until(() => inState().state === "open", "open after a busy eject");
+  // Another round trip: a call that was on its way before it has arrived too.
+  await disks.eject("no-such-disk");
+  assert.deepEqual(fake.calls.slice(asked), ["Eject", "Eject"], "it was asked for again");
+  assert.equal(holding(folder), 0);
+});
+
+test("keepFor: takes the volume again when the service starts anew", { skip: noProc }, async (t) => {
+  const { fake, folder, keep } = await withDocument(t);
+  await keep().held;
+  const asked = fake.calls.length;
+  fake.restart();
+  await until(() => fake.calls.length > asked && holding(folder) > 0, "taken after the restart");
+});
+
+test("keepFor: lets go without a state and takes the volume again when its file is back", { skip: noProc }, async (t) => {
+  const { fake, attachment, folder, keep } = await withDocument(t);
+  await keep().held;
+  writeFileSync(join(fake.folder, "state.json"), "not a state");
+  await until(() => holding(folder) === 0, "let go without a state");
+  fake.setTakingOut(attachment, { now: "not_safe", why: "open" });
+  await until(() => holding(folder) > 0, "taken again");
+});
+
+test("keepFor: lets go at an eject and takes the volume again after a busy one", { skip: noProc }, async (t) => {
+  const { fake, disks, state, attachment, volume, folder, keep } = await withDocument(t);
+  await keep().held;
+  fake.setBusy(volume, true);
+  const { finish } = fake.holdEject();
+  const busy = disks.eject(attachment);
+  await until(() => holding(folder) === 0, "let go at the eject");
+  finish();
+  assert.equal((await busy).kind, "busy");
+  await until(() => holding(folder) > 0, "taken again");
+  fake.setBusy(volume, false);
+  const asked = fake.calls.length;
+  assert.equal((await disks.eject(attachment)).kind, "done");
+  await until(() => state().disks.length === 0, "the disk gone");
+  // The folder is closed on a thread of its own, a moment after it is let go.
+  await until(() => holding(folder) === 0, "let go at the eject that ends well");
+  assert.equal(fake.calls.length, asked + 1, "something was asked after the eject");
+});
+
+test("keepFor: a document opened while its drive is being ejected is kept after a busy end", { skip: noProc }, async (t) => {
+  const { fake, disks, state, attachment, volume, folder, keep } = await withDocument(t);
+  fake.setBusy(volume, true);
+  const { finish } = fake.holdEject();
+  const busy = disks.eject(attachment);
+  await until(() => state().disks[0]?.closing !== undefined, "the eject under way");
+  assert.deepEqual(await keep().held, { kind: "notKept", volume });
+  assert.equal(holding(folder), 0);
+  finish();
+  await busy;
+  await until(() => holding(folder) > 0, "taken");
 });

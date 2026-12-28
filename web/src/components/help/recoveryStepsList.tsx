@@ -1,7 +1,7 @@
 import type { FC } from 'react'
 import tiwi from 'tiwi'
 import { BRAND } from '../../brand'
-import { useTranslations } from '../../i18n'
+import { useHelpTranslations } from '../../i18n/messages/help'
 import type { RecoveryScreen } from '../../lib/recoveryCodes'
 
 //
@@ -101,7 +101,7 @@ const StepDetail = tiwi.p`
 
 export const RecoveryStepsList: FC<RecoveryStepsListProps> = props => {
   const { screen } = props
-  const t = useTranslations()
+  const t = useHelpTranslations()
 
   const steps: readonly RecoveryStep[] =
     screen === 'installation'

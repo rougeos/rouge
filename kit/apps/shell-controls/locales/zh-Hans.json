@@ -31,10 +31,11 @@
       "source": "Off",
       "where": [
         "src/accessibilityTile.tsx:36",
+        "src/bluetoothTile.tsx:44",
         "src/darkModeTile.tsx:32",
         "src/doNotDisturbTile.tsx:30",
         "src/keepAwakeTile.tsx:56",
-        "src/wifiTile.tsx:38"
+        "src/wifiTile.tsx:39"
       ],
       "state": "draft",
       "translation": "关"
@@ -114,7 +115,8 @@
     "ryZum8eM": {
       "source": "{$percent}%",
       "where": [
-        "src/batteryTile.tsx:38"
+        "src/batteryTile.tsx:38",
+        "src/bluetoothMenu.ts:46"
       ],
       "state": "draft",
       "translation": "{$percent}%"
@@ -135,6 +137,200 @@
       "state": "draft",
       "translation": "电池"
     },
+    "pBVcBjEc": {
+      "source": "Your keyboard will stop working.",
+      "where": [
+        "src/bluetoothMenu.ts:29"
+      ],
+      "state": "draft",
+      "translation": "你的键盘将无法使用。"
+    },
+    "p9KI9Dld": {
+      "source": "Your mouse or trackpad will stop working.",
+      "where": [
+        "src/bluetoothMenu.ts:31"
+      ],
+      "state": "draft",
+      "translation": "你的鼠标或触控板将无法使用。"
+    },
+    "x9SYE_R8": {
+      "source": "Your keyboard and mouse will stop working.",
+      "where": [
+        "src/bluetoothMenu.ts:33"
+      ],
+      "state": "draft",
+      "translation": "你的键盘和鼠标将无法使用。"
+    },
+    "JrFTcrSk": {
+      "source": "Connecting…",
+      "where": [
+        "src/bluetoothMenu.ts:40",
+        "src/bluetoothTile.tsx:45",
+        "src/wifiTile.tsx:40"
+      ],
+      "state": "draft",
+      "translation": "正在连接…"
+    },
+    "IjNjaIBl": {
+      "source": "Couldn’t Disconnect",
+      "where": [
+        "src/bluetoothMenu.ts:42"
+      ],
+      "state": "draft",
+      "translation": "无法断开连接"
+    },
+    "PFeGF0O0": {
+      "source": "Couldn’t Connect",
+      "where": [
+        "src/bluetoothMenu.ts:43"
+      ],
+      "state": "draft",
+      "translation": "无法连接"
+    },
+    "HHWXBp8n": {
+      "source": "Disconnect Anyway",
+      "where": [
+        "src/bluetoothMenu.ts:61"
+      ],
+      "state": "draft",
+      "translation": "仍要断开连接"
+    },
+    "EFs1Xrfa": {
+      "source": "Bluetooth Status Not Available",
+      "where": [
+        "src/bluetoothMenu.ts:70"
+      ],
+      "state": "draft",
+      "translation": "蓝牙状态不可用"
+    },
+    "cs4OtVPt": {
+      "source": "Turned Off by a Switch",
+      "where": [
+        "src/bluetoothMenu.ts:75",
+        "src/wifiMenu.ts:31"
+      ],
+      "state": "draft",
+      "translation": "已由开关关闭"
+    },
+    "QyltAcXO": {
+      "source": "No Bluetooth Adapter",
+      "where": [
+        "src/bluetoothMenu.ts:76"
+      ],
+      "state": "draft",
+      "translation": "没有蓝牙适配器"
+    },
+    "eo8cztWb": {
+      "source": "On Because No Other Keyboard Is Connected",
+      "where": [
+        "src/bluetoothMenu.ts:77"
+      ],
+      "state": "draft",
+      "translation": "已开启，因为没有连接其他键盘"
+    },
+    "tesqq5al": {
+      "source": "Turn Off Anyway",
+      "where": [
+        "src/bluetoothMenu.ts:79"
+      ],
+      "state": "draft",
+      "translation": "仍要关闭"
+    },
+    "GDzINfKd": {
+      "source": "Couldn’t Turn Bluetooth On",
+      "where": [
+        "src/bluetoothMenu.ts:82"
+      ],
+      "state": "draft",
+      "translation": "无法打开蓝牙"
+    },
+    "pmq0z-ri": {
+      "source": "Couldn’t Turn Bluetooth Off",
+      "where": [
+        "src/bluetoothMenu.ts:82"
+      ],
+      "state": "draft",
+      "translation": "无法关闭蓝牙"
+    },
+    "nqE4kXa2": {
+      "source": "No Paired Devices",
+      "where": [
+        "src/bluetoothMenu.ts:84"
+      ],
+      "state": "draft",
+      "translation": "没有已配对的设备"
+    },
+    "7bkZieFi": {
+      "source": "Bluetooth",
+      "where": [
+        "src/bluetoothMenu.ts:88",
+        "src/bluetoothTile.tsx:52"
+      ],
+      "state": "draft",
+      "translation": "蓝牙"
+    },
+    "qavm0BuY": {
+      "source": "Devices",
+      "where": [
+        "src/bluetoothMenu.ts:90"
+      ],
+      "state": "draft",
+      "translation": "设备"
+    },
+    "wFXhCE7J": {
+      "source": "Not Available",
+      "where": [
+        "src/bluetoothTile.tsx:42",
+        "src/wifiTile.tsx:37"
+      ],
+      "state": "draft",
+      "translation": "不可用"
+    },
+    "LbA4S7T-": {
+      "source": "Off by a Switch",
+      "where": [
+        "src/bluetoothTile.tsx:43",
+        "src/wifiTile.tsx:38"
+      ],
+      "state": "draft",
+      "translation": "已由开关关闭"
+    },
+    "Pf3Hup2m": {
+      "source": "Turning On…",
+      "where": [
+        "src/bluetoothTile.tsx:44",
+        "src/wifiTile.tsx:39"
+      ],
+      "state": "draft",
+      "translation": "正在开启…"
+    },
+    "pOIrSJ8-": {
+      "source": "{$count} Connected",
+      "where": [
+        "src/bluetoothTile.tsx:47"
+      ],
+      "state": "draft",
+      "translation": "已连接 {$count} 个"
+    },
+    "Z5HWHdEf": {
+      "source": "On",
+      "where": [
+        "src/bluetoothTile.tsx:48",
+        "src/darkModeTile.tsx:32",
+        "src/doNotDisturbTile.tsx:30",
+        "src/soundTile.tsx:38"
+      ],
+      "state": "draft",
+      "translation": "开"
+    },
+    "CPLh3I5D": {
+      "source": "Bluetooth Options",
+      "where": [
+        "src/bluetoothTile.tsx:56"
+      ],
+      "state": "draft",
+      "translation": "蓝牙选项"
+    },
     "w0C2AZ1P": {
       "source": "Brightness",
       "where": [
@@ -146,7 +342,7 @@
     "1dPuqti2": {
       "source": "Controls and Notifications",
       "where": [
-        "src/controlColumn.tsx:93"
+        "src/controlColumn.tsx:95"
       ],
       "state": "draft",
       "translation": "控制与通知"
@@ -154,7 +350,7 @@
     "JmlKErRc": {
       "source": "Quick Controls",
       "where": [
-        "src/controlColumn.tsx:94"
+        "src/controlColumn.tsx:96"
       ],
       "state": "draft",
       "translation": "快捷控制"
@@ -166,15 +362,6 @@
       ],
       "state": "draft",
       "translation": "深色模式"
-    },
-    "Z5HWHdEf": {
-      "source": "On",
-      "where": [
-        "src/darkModeTile.tsx:32",
-        "src/doNotDisturbTile.tsx:30"
-      ],
-      "state": "draft",
-      "translation": "开"
     },
     "rxaY-5se": {
       "source": "Do Not Disturb",
@@ -240,39 +427,137 @@
     "r9_VLNpQ": {
       "source": "{$label}, {$status}",
       "where": [
-        "src/quickTile.tsx:235"
+        "src/quickTile.tsx:239"
       ],
       "state": "draft",
       "translation": "{$label}，{$status}"
     },
+    "_RvKRCPr": {
+      "source": "Unnamed Device",
+      "where": [
+        "src/soundMenu.ts:13"
+      ],
+      "state": "draft",
+      "translation": "未命名设备"
+    },
+    "DqbwqcA7": {
+      "source": "Sound Status Not Available",
+      "where": [
+        "src/soundMenu.ts:27"
+      ],
+      "state": "draft",
+      "translation": "无法获取声音状态"
+    },
+    "WRO4DJbk": {
+      "source": "Couldn’t Switch to {$name}",
+      "where": [
+        "src/soundMenu.ts:32"
+      ],
+      "state": "draft",
+      "translation": "无法切换到 {$name}"
+    },
+    "fx5vX_gZ": {
+      "source": "Sound",
+      "where": [
+        "src/soundMenu.ts:35",
+        "src/soundTile.tsx:42"
+      ],
+      "state": "draft",
+      "translation": "声音"
+    },
+    "idNgGApC": {
+      "source": "No Volume Control",
+      "where": [
+        "src/soundMenu.ts:36"
+      ],
+      "state": "draft",
+      "translation": "无法调节音量"
+    },
     "_cF7Rs7l": {
       "source": "Volume",
       "where": [
+        "src/soundMenu.ts:36",
         "src/volumeBar.tsx:34"
       ],
       "state": "draft",
       "translation": "音量"
     },
+    "gh06VDcP": {
+      "source": "Output",
+      "where": [
+        "src/soundMenu.ts:39"
+      ],
+      "state": "draft",
+      "translation": "输出"
+    },
+    "QjCdtikl": {
+      "source": "No Output Devices",
+      "where": [
+        "src/soundMenu.ts:39"
+      ],
+      "state": "draft",
+      "translation": "没有输出设备"
+    },
+    "XU5AOgQ5": {
+      "source": "Input",
+      "where": [
+        "src/soundMenu.ts:41"
+      ],
+      "state": "draft",
+      "translation": "输入"
+    },
+    "bBMVPw0Y": {
+      "source": "No Input Devices",
+      "where": [
+        "src/soundMenu.ts:41"
+      ],
+      "state": "draft",
+      "translation": "没有输入设备"
+    },
+    "VHwky7LX": {
+      "source": "Sound Settings…",
+      "where": [
+        "src/soundMenu.ts:42"
+      ],
+      "state": "draft",
+      "translation": "声音设置…"
+    },
+    "yaTBfSqf": {
+      "source": "No Output",
+      "where": [
+        "src/soundTile.tsx:35"
+      ],
+      "state": "draft",
+      "translation": "无输出"
+    },
+    "-IJm1ZXU": {
+      "source": "Muted",
+      "where": [
+        "src/soundTile.tsx:36"
+      ],
+      "state": "draft",
+      "translation": "已静音"
+    },
+    "4ooABID9": {
+      "source": "Sound Options",
+      "where": [
+        "src/soundTile.tsx:46"
+      ],
+      "state": "draft",
+      "translation": "声音选项"
+    },
     "NtLnGEYq": {
       "source": "Network Status Not Available",
       "where": [
-        "src/wifiMenu.ts:29"
+        "src/wifiMenu.ts:27"
       ],
       "state": "draft",
       "translation": "无法获取网络状态"
     },
-    "cs4OtVPt": {
-      "source": "Turned Off by a Switch",
-      "where": [
-        "src/wifiMenu.ts:33"
-      ],
-      "state": "draft",
-      "translation": "已由开关关闭"
-    },
     "ZaDIp0z1": {
       "source": "Couldn’t Join {$name}",
       "where": [
-        "src/wifiMenu.ts:36"
+        "src/wifiMenu.ts:34"
       ],
       "state": "draft",
       "translation": "无法加入 {$name}"
@@ -280,7 +565,7 @@
     "DuOzhpvQ": {
       "source": "Couldn’t Turn Wi-Fi On",
       "where": [
-        "src/wifiMenu.ts:38"
+        "src/wifiMenu.ts:36"
       ],
       "state": "draft",
       "translation": "无法开启 Wi-Fi"
@@ -288,7 +573,7 @@
     "8uMQpwAh": {
       "source": "Couldn’t Turn Wi-Fi Off",
       "where": [
-        "src/wifiMenu.ts:38"
+        "src/wifiMenu.ts:36"
       ],
       "state": "draft",
       "translation": "无法关闭 Wi-Fi"
@@ -296,7 +581,7 @@
     "1PjTeR8p": {
       "source": "No Internet Connection",
       "where": [
-        "src/wifiMenu.ts:41"
+        "src/wifiMenu.ts:39"
       ],
       "state": "draft",
       "translation": "无互联网连接"
@@ -304,8 +589,8 @@
     "9kh4cNLY": {
       "source": "Sign In Required",
       "where": [
-        "src/wifiMenu.ts:41",
-        "src/wifiTile.tsx:42"
+        "src/wifiMenu.ts:39",
+        "src/wifiTile.tsx:43"
       ],
       "state": "draft",
       "translation": "需要登录"
@@ -313,48 +598,90 @@
     "Z1Sf1UJI": {
       "source": "Wi-Fi",
       "where": [
-        "src/wifiMenu.ts:44",
-        "src/wifiTile.tsx:47"
+        "src/wifiMenu.ts:42",
+        "src/wifiTile.tsx:49"
       ],
       "state": "draft",
       "translation": "Wi-Fi"
     },
-    "wFXhCE7J": {
-      "source": "Not Available",
+    "uEEHCrcM": {
+      "source": "The password is wrong.",
       "where": [
-        "src/wifiTile.tsx:36"
+        "src/wifiPassword.tsx:70"
       ],
       "state": "draft",
-      "translation": "不可用"
+      "translation": "密码错误。"
     },
-    "LbA4S7T-": {
-      "source": "Off by a Switch",
+    "mTcxW54f": {
+      "source": "Enter the password.",
       "where": [
-        "src/wifiTile.tsx:37"
+        "src/wifiPassword.tsx:70"
       ],
       "state": "draft",
-      "translation": "已由开关关闭"
+      "translation": "请输入密码。"
     },
-    "Pf3Hup2m": {
-      "source": "Turning On…",
+    "3c5NVJp3": {
+      "source": "Wi-Fi Password",
       "where": [
-        "src/wifiTile.tsx:38"
+        "src/wifiPassword.tsx:73"
       ],
       "state": "draft",
-      "translation": "正在开启…"
+      "translation": "Wi-Fi 密码"
     },
-    "JrFTcrSk": {
-      "source": "Connecting…",
+    "xHbgoN6o": {
+      "source": "Password for “{$name}”",
       "where": [
-        "src/wifiTile.tsx:39"
+        "src/wifiPassword.tsx:75"
       ],
       "state": "draft",
-      "translation": "正在连接…"
+      "translation": "“{$name}”的密码"
+    },
+    "8ZsakTZc": {
+      "source": "Password",
+      "where": [
+        "src/wifiPassword.tsx:77",
+        "src/wifiPassword.tsx:79"
+      ],
+      "state": "draft",
+      "translation": "密码"
+    },
+    "sqa3-Ipz": {
+      "source": "Show Password",
+      "where": [
+        "src/wifiPassword.tsx:88",
+        "src/wifiPassword.tsx:89"
+      ],
+      "state": "draft",
+      "translation": "显示密码"
+    },
+    "dEgA5A3C": {
+      "source": "Cancel",
+      "where": [
+        "src/wifiPassword.tsx:92"
+      ],
+      "state": "draft",
+      "translation": "取消"
+    },
+    "t8Lc2Xqq": {
+      "source": "Joining…",
+      "where": [
+        "src/wifiPassword.tsx:93"
+      ],
+      "state": "draft",
+      "translation": "正在加入…"
+    },
+    "0wdd7XGK": {
+      "source": "Join",
+      "where": [
+        "src/wifiPassword.tsx:93"
+      ],
+      "state": "draft",
+      "translation": "加入"
     },
     "KnidLU7G": {
       "source": "Not Connected",
       "where": [
-        "src/wifiTile.tsx:40"
+        "src/wifiTile.tsx:41"
       ],
       "state": "draft",
       "translation": "未连接"
@@ -362,7 +689,7 @@
     "sjGern1m": {
       "source": "No Internet",
       "where": [
-        "src/wifiTile.tsx:41"
+        "src/wifiTile.tsx:42"
       ],
       "state": "draft",
       "translation": "无互联网"
@@ -370,7 +697,7 @@
     "OG6ZtAL2": {
       "source": "Wi-Fi Options",
       "where": [
-        "src/wifiTile.tsx:52"
+        "src/wifiTile.tsx:54"
       ],
       "state": "draft",
       "translation": "Wi-Fi 选项"

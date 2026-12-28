@@ -30,6 +30,7 @@ text = [
     "os/services/apps/LICENSE",
     "os/services/audio-dsp/LICENSE",
     "os/services/disks/LICENSE",
+    "os/services/bluetooth/LICENSE",
     "os/services/example/LICENSE",
     "os/services/idle-guard/LICENSE",
     "os/services/leave/LICENSE",
@@ -424,7 +425,7 @@ keeper = "kit"
 lock = "kit/Cargo.lock"
 ships = true
 keeper = "kit"
-args = ["-p", "kit-node-host", "--no-default-features", "--features", "hunspell,overlay-surfaces"]
+args = ["-p", "kit-node-host", "--no-default-features", "--features", "hunspell,overlay-surfaces,web"]
 
 [[packages]]
 lock = "kit/system/Cargo.lock"
@@ -500,6 +501,11 @@ keeper = "os"
 
 [[packages]]
 lock = "os/services/leave/Cargo.lock"
+ships = true
+keeper = "os"
+
+[[packages]]
+lock = "os/services/bluetooth/Cargo.lock"
 ships = true
 keeper = "os"
 

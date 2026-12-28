@@ -99,6 +99,11 @@ GROUPS = {
         # BT4 (T2246): a person's session and BlueZ: one start, with a
         # session, 84 s in run 52201283471.
         "BT4",
+        # BS5 (T2252): the questions of a pairing between two virtual controllers:
+        # one start, ten pairings.
+        "BS5",
+        # BS1 to BS4, BS6 to BS13 (T2252): the service rouge-bluetooth.
+        "BS1",
         # NW1 to NW3 (T897): a cable works by itself from the first start, a Wi-Fi
         # network joined once is joined again after a restart with nobody signed
         # in, and the cable works without the machine area. Three starts, 75 s in
@@ -169,6 +174,7 @@ GROUPS = {
         # A signed-in user's session with ours (spec 34); records G3, G4, G5, G24 and G31.
         # And G32: what the portal's front end set for an app's connection stands
         # (T2057), beside G24's sound servers; about 5 s.
+        # And G36: only the desktop reaches an app's menu (T2367).
         "G3",
         # Anvil in a user's session, by option.
         "G6",
@@ -204,6 +210,8 @@ GROUPS = {
     "people": [
         # Two people signed in at once (T1980): one boot.
         "G27",
+        # What wakes a computer that does nothing (T2279): one boot, about 70 s of it waiting.
+        "IW1",
         # What an app of one of them can learn about the other's programs (T1983): one boot.
         "G28",
     ],
@@ -225,6 +233,11 @@ GROUPS = {
         # to DL5.
         "DL1",
     ],
+    # The web engine's extension (T1662): one boot. Needs the repository of
+    # web-engine.yml, whose job alone runs this group (half web).
+    "webengine": [
+        "DL6",
+    ],
     # The computer's networks over virtual radios (T898). Most of their time is
     # waiting, so each is a group of its own.
     "network": [
@@ -242,8 +255,13 @@ GROUPS = {
     ],
     "network-online": [
         # Whether a network wants a sign-in page (T751), against a network of
-        # the test's own (records NW19 to NW23): one start.
+        # the test's own (records NW19 to NW23, NW25): one start.
         "NW19",
+    ],
+    "network-rules": [
+        # Whose the saved networks and the switch are, over a restart (T2344):
+        # two starts, 208 s in run 52288867122.
+        "NW26",
     ],
     "network-life": [
         # The same through restarts, a sleep and a sign-out, and with special
@@ -271,7 +289,7 @@ GROUPS = {
 
 # What a test needs beyond the sealed, installed TEST disk; the job makes it
 # only when a test of its group needs it.
-NEEDS = {"P0": "product", "PN": "nvidia", "PD": "product", "PC": "product", "U1": "imageb", "U3": "imageb imageold", "DL1": "apprepo"}
+NEEDS = {"P0": "product", "PN": "nvidia", "PD": "product", "PC": "product", "U1": "imageb", "U3": "imageb imageold", "DL1": "apprepo", "DL6": "apprepo webrepo"}
 
 # Tests that run only when they are asked for by their name or their group's:
 # they measure and judge nothing, so a full run has no use for them.
@@ -279,7 +297,7 @@ BY_NAME = {"NW0"}
 
 # The results a test must give, where one that is missing would otherwise go
 # unseen: the verdict fails without it (T1308).
-RECORDS = {"MG1": ("MG1",), "DL1": ("DL1", "DL2", "DL3", "DL4", "DL5")}
+RECORDS = {"MG1": ("MG1",), "DL1": ("DL1", "DL2", "DL3", "DL4", "DL5"), "DL6": ("DL6", "DL7", "DL8")}
 
 # Tests that boot no installed TEST disk of this run: those of the product
 # images (with P0, P1 and P2; task T084), and U3, which boots main's image and
@@ -292,13 +310,16 @@ NO_TEST_DISK = {"P0", "PN", "PD", "U3"}
 # for, the first group asked for that has a TEST disk.
 ONCE = "tamper-2"
 
-HALVES = ("all", "test", "product")
+HALVES = ("all", "test", "product", "web")
 
 
 def half_of(group):
     """The half of a base run whose integrity call runs this group: product
-    when a test of it needs a product image, else test."""
+    when a test of it needs a product image; web when one needs the web
+    engine's repository (web-engine.yml); else test."""
     needs = {n for t in GROUPS[group] for n in NEEDS.get(t, "").split()}
+    if "webrepo" in needs:
+        return "web"
     return "product" if needs & {"product", "nvidia"} else "test"
 
 

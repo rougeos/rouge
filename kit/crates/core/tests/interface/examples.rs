@@ -137,6 +137,7 @@ pub const TEXTS: &[(&str, &[&str])] = &[
     ("drag::Drives.name", &[]),
     ("image::Source.path", &[]),
     ("overlay::Overlay.anchor", &[]),
+    ("overlay::Overlay.within", &[]),
     ("props::Bind.src", &[]),
     ("props::Drag.value", &[]),
     ("props::Glyph.f", &[]),
@@ -202,7 +203,7 @@ pub fn batches() -> Vec<Value> {
             ["c", 9, "surface", {}],
             ["c", 10, "scene", {}],
             ["c", 11, "shell_surface", {}],
-            ["c", 12, "window", {"window": {"id": "main", "first_size": [800.0, 600.0], "content_size": {"width": 640.0, "height": 480.0}}}],
+            ["c", 12, "window", {"window": {"id": "main", "first_size": [800.0, 600.0], "size": [440.0, 175.0], "size_content": 440.0, "content_size": {"width": 640.0, "height": 480.0}}}],
             ["c", 13, "image", {}],
         ]}),
         json!({"ops": [
@@ -212,6 +213,7 @@ pub fn batches() -> Vec<Value> {
             ["a", 0, 1, 0],
             ["a", 1, 3, 2],
             ["d", 1, 3],
+            ["an", true],
             ["f", 5],
             ["b"],
             ["s", 6, 1.5, 20.0],
@@ -301,7 +303,7 @@ pub fn templates() -> Vec<Value> {
 /// Every event, with every word a field of it may hold. The fields that are left out at times are
 /// in one example and not in another.
 pub fn events() -> Vec<Event> {
-    let mods = PressMods { shift: true, cmd: true, alt: true, count: 2, early: Some("shown"), activating: true };
+    let mods = PressMods { shift: true, cmd: true, alt: true, count: 2, early: Some("shown"), activating: true, began: Some(9), repeat: true };
     let none = PressMods { count: 1, ..PressMods::default() };
     let zoom = |phase| Event::Zoom { id: 7, scale: 1.5, x: 1.5, y: 2.5, phase, wheel: true };
     let track = |phase| Event::Track { id: 7, phase, x: 1.5, y: 2.5, w: 30.5, h: 40.5, dx: 5.5, dy: 6.5, canceled: false, input: 9, early: (phase == "up").then_some("focus"), activating: phase != "move" };
@@ -332,6 +334,8 @@ pub fn events() -> Vec<Event> {
         zoom("change"),
         zoom("end"),
         Event::Range { id: 7, first: 1, last: 20 },
+        Event::Reorder { id: 7, key: "r1".into(), before: Some("r2".into()), input: 4 },
+        Event::Reorder { id: 7, key: "r1".into(), before: None, input: 4 },
         Event::Rows { id: 7, first: 1, last: 20, req: 4 },
         Event::Row { id: 7, key: "r1".into(), action: 3, mods, at: None },
         Event::Row { id: 7, key: "r1".into(), action: 3, mods: none, at: None },
@@ -348,8 +352,10 @@ pub fn events() -> Vec<Event> {
         Event::Key { key: "a".into(), shift: true, cmd: true, alt: true, ctrl: true, repeat: true, root: Some(7), early: None },
         Event::Navigate { to: "back", root: Some(7) },
         Event::Navigate { to: "forward", root: None },
-        Event::KeyDown { id: 7, key: "Enter".into(), shift: true, cmd: true, alt: true, ctrl: true, repeat: true, early: Some("repeat") },
-        Event::KeyDown { id: 7, key: "Enter".into(), shift: true, cmd: true, alt: true, ctrl: true, repeat: true, early: None },
+        Event::MenuItem { number: 12, root: Some(7) },
+        Event::MenuItem { number: 12, root: None },
+        Event::KeyDown { id: 7, key: "Enter".into(), shift: true, cmd: true, alt: true, ctrl: true, repeat: true, early: Some("repeat"), began: Some(9) },
+        Event::KeyDown { id: 7, key: "Enter".into(), shift: true, cmd: true, alt: true, ctrl: true, repeat: true, early: None, began: None },
         Event::Closed,
         Event::WindowClosed { root: None, hold: None },
         Event::WindowClosed { root: Some(7), hold: None },

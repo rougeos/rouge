@@ -26,6 +26,8 @@ BT_PAIR = (
     "a() { busctl --timeout=3 get-property org.bluez /org/bluez/hci$1 org.bluez.Adapter1 Address | cut -d'\"' -f2; }; "
     "[ -n \"$(a 0)\" ] || { echo 'pair rc=no-bluetooth'; false; } && { "
     "d=dev_$(a 1 | tr : _); c=dev_$(a 2 | tr : _); "
+    # The service leaves the adapter not pairable (T2252); root pairs here.
+    "busctl set-property org.bluez /org/bluez/hci0 org.bluez.Adapter1 Pairable b true; "
     "for h in 1 2; do busctl set-property org.bluez /org/bluez/hci$h org.bluez.Adapter1 Alias s device-$h; "
     "busctl set-property org.bluez /org/bluez/hci$h org.bluez.Adapter1 Discoverable b true; done; "
     "systemd-run --quiet --collect --unit=rouge-test-btagent sh -c "
@@ -173,6 +175,93 @@ def t_bluetooth_sound():
     record("BT4", title, crit, all(checks.values()), "\n".join(ev))
 
 
+def t_bluetooth_questions():
+    """BS5: which questions of a pairing the virtual controllers can ask (task
+    T2252). The guest's part is in bluetooth-pair-guest.py."""
+    title = "Each question of a pairing can be asked between two virtual controllers"
+    crit = ("The first controller, with an agent as the service's (KeyboardDisplay), pairs with another that has an agent "
+            "of the test's: a number to compare, one to type on the device, one to type here and an old device's code each "
+            "come as that question and end paired; no, or no answer, pairs nothing")
+    with vm(overlay("BS5"), "BS5") as v:
+        v.login(300)
+        v.run("mkdir -p /run/bs5")
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "bluetooth-pair-guest.py"), "/run/bs5/guest.py")
+        _, up = v.run(BT_START, timeout=120)
+        _, out = v.run("python3 -I /run/bs5/guest.py 2>&1", timeout=1500)
+        v.poweroff()
+    try:
+        cases = json.loads(out.strip().splitlines()[-1])["cases"]
+    except (ValueError, IndexError, KeyError):
+        cases = {}
+    kinds = {"compare": "compare", "type-on-device": "shows-number", "type-here": "wants-number", "old-code": "wants-code"}
+    ok = all(cases.get(n, {}).get("end") == "paired"
+             and any(a[:2] == ["computer", k] for a in cases[n].get("asked", [])) for n, k in kinds.items())
+    ok = ok and all(cases.get(n, {}).get("end") not in ("paired", None)
+                    for n in ("refused", "compare-unanswered", "type-on-device-unanswered"))
+    record("BS5", title, crit, ok, f"{up}\n{out}")
+
+
+def t_bluetooth_service():
+    """BS1 to BS4, BS6 to BS13: rouge-bluetooth with the virtual controllers
+    (task T2252, os/docs/bluetooth-service.md). The guest's part is in
+    bluetooth-service-guest.py."""
+    titles = {
+        "BS1": ("The file and Watch say how the computer's Bluetooth is", "On with one adapter, the list to the person at the screen; "
+                "switched off is in the file when the call is answered"),
+        "BS2": ("Switched off stays off", "Over a restart of the service and of bluetoothd, and after another switches the adapter on; "
+                "the person switches it on again"),
+        "BS6": ("A pairing that nobody asked for is refused", "With no Add open a second virtual controller pairs with the computer, as "
+                "it is and made pairable by root: it fails and nothing is kept"),
+        "BS3": ("A pairing with a number to compare asks the person", "Nothing is paired before the answer; no pairs nothing and leaves the "
+                "row; yes pairs, trusted, and the device is in the list"),
+        "BS4": ("No, Cancel and no answer pair nothing", "After Cancel and after 30 s without an answer nothing is paired, and the "
+                "adapter is neither pairable nor searching"),
+        "BS7": ("A pairing is given up with its caller", "The caller goes away, the screen locks, another person comes, the computer sleeps, "
+                "each in the middle of a question: nothing paired, pairable or searching"),
+        "BS12": ("Nothing wakes by the clock with nobody watching", "With an adapter on and nothing under way the service gives up "
+                 "the processor at most 5 times in 10 s, and more with a Watch open"),
+        "BS11": ("Connect, Disconnect and Forget", "Each is so when it is answered; a forgotten device is in no list"),
+        "BS8": ("Only the person at the screen and root are served", "Somebody behind, a sandboxed app and a system service are refused and "
+                "change nothing"),
+        "BS13": ("A device is its pairer's to forget", "Another person is refused unless an administrator; paired anew, the old name does "
+                 "nothing; with the account gone it is nobody's"),
+        "BS9": ("The service and BlueZ may be killed and started again", "Switched off stays off; after each kill a pairing works, with "
+                "the service's agent"),
+        "BS10": ("No name and no address is written down", "After a pairing neither is in the state file or the service's log"),
+    }
+    with vm(overlay("BS1"), "BS1") as v:
+        v.login(300)
+        v.run("mkdir -p /run/bsg")
+        for f in ("bluetooth-pair-guest.py", "bluetooth-service-guest.py"):
+            push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), f), f"/run/bsg/{f}")
+        _, up = v.run(BT_START, timeout=120)
+        _, out = v.run("python3 -I /run/bsg/bluetooth-service-guest.py run 2>&1", timeout=900)
+        # The sleep in the middle of a question. A key on the serial console
+        # wakes the machine, as for SL1: its clock's alarm does not.
+        v.run("echo enabled > /sys/class/tty/ttyS0/power/wakeup 2>/dev/null; echo s2idle > /sys/power/mem_sleep; true")
+        v.run("systemd-run -q --unit=rouge-test-bs-sleep sh -c 'python3 -I /run/bsg/bluetooth-service-guest.py sleep > /run/bsg/sleep.out 2>&1'")
+        for _ in range(12):
+            time.sleep(5)
+            v.send("\n")
+        v.run("true", timeout=60)
+        _, slept = v.run("while systemctl is-active -q rouge-test-bs-sleep; do sleep 1; done; cat /run/bsg/sleep.out", timeout=200)
+        _, log = v.run("journalctl -b -u rouge-bluetooth -u bluetooth --no-pager -o short-monotonic | cut -c1-200 | tail -60")
+        v.poweroff()
+    try:
+        results = json.loads(out.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        results = {}
+    try:
+        woke = json.loads(slept.strip().splitlines()[-1])["BS7"]
+    except (ValueError, IndexError, KeyError):
+        woke = {"sleep: an answer from the guest": False}
+    results.setdefault("BS7", {}).update(woke)
+    ev = f"{up}\n{out}\n[the sleep]\n{slept}\n[the logs]\n{log}"
+    for tid, (title, crit) in titles.items():
+        checks = results.get(tid, {})
+        record(tid, title, crit, bool(checks) and all(checks.values()), ev if tid == "BS1" else "as BS1's evidence")
+
+
 def t_battery_history():
     """BH1: UPower's battery history, and its folder for the charge limit's
     choice, are in the machine area: they survive a restart and a kill, an
@@ -278,6 +367,24 @@ def t_clock_stop():
     got = dict(re.findall(r"^(control|state|stop) (\w+)", out.replace("\r", ""), re.M))
     ok = got.get("state") == "active" and int(got.get("control", 0)) >= 4000 and int(got.get("stop", 10**9)) < 1000
     record("CK1", "The clock service stops at once when its name lookup gets no answer", crit, ok, f"results: {got}\n{out}")
+
+
+def t_idle_wakes():
+    """IW1: a computer that does nothing is not woken by services that look
+    for a folder every 4 s (os/tests/idle-wakes-guest.sh, task T2279)."""
+    crit = ("polkit, NetworkManager, udisks2 and fwupd run; every folder that one of them watches and no package brings is "
+            "there, root's and written by root alone; and over 20 s, 45 s after they were started, the thread of each that "
+            "watches files (gmain) wakes at most twice, where looking for a missing folder wakes it five times")
+    d = overlay("IW1")
+    with vm(d, "IW1") as v:
+        v.login(300)
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "idle-wakes-guest.sh"), "/run/iw1.sh")
+        _, out = v.run("bash /run/iw1.sh 2>&1", timeout=300)
+        v.poweroff()
+    got = dict(re.findall(r"^result (\S+) (yes|no)", out, re.M))
+    want = ["folders", "polkit", "NetworkManager", "udisks2", "fwupd"]
+    record("IW1", "No service wakes to look for a folder that is not there", crit,
+           all(got.get(w) == "yes" for w in want), f"results: {got}\n{out}")
 
 
 def t_keeper_hook():

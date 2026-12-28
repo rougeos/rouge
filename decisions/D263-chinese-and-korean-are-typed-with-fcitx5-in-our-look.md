@@ -6,7 +6,7 @@ date: 2026-12-28
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D469]
 refines: [D262]
 specs:
   - specs/02-desktop-environment.md
@@ -64,6 +64,15 @@ The answer was "Yes, except the ones I name", and it names nothing about which C
 - Whether the condition holds in our own desktop. In a trial of 2026-12-28 everything that fcitx5 and its Korean and Chinese engines can show was either handed over as text for us to draw, or could be left out. If something it shows cannot be ours after all, the question goes back to the owner.
 - Which Chinese word list we ship. Its maker states a license (LGPL) and names no source, and an older open list under a share-alike license is in it. It is settled before anything ships. (This record first repeated a claim that the list derives from a commercial product. On a second look the page cited for it does not say so, and nothing else was found for it.)
 - Whether the key made for switching on Korean keyboards switches as well.
+
+## Refinement, 2026-12-28: the Chinese word list and the Korean key
+
+Later the same day the owner was asked two things, and took both suggestions: "Both as you picked".
+
+- **The list of Chinese words** is the one that comes with fcitx5. In a trial its first offer was right for 38 of 40 sentences. Its maker does not say where all the words come from, and an older open list is in it whole, whose license asks that anything made from it is shared on the same terms. The other was the list from Android's older Chinese keyboard, with a plain license and 31 of the same 40; newer words are missing from it. The list stays a package of its own, so that it can be changed later.
+- **The key that many Korean keyboards have** for switching between Korean and Latin letters switches too, beside Control-Space. It could also have been left to do nothing.
+
+This answers the two points on the word list and the Korean key under "What stays open". The owner gave no reason.
 
 ## Where the detail lives
 

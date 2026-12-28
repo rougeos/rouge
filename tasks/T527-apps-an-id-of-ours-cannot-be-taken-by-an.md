@@ -1,11 +1,11 @@
 ---
 id: T527
 title: Apps: an id of ours cannot be taken by an app from another source (bus name and permission grants)
-status: in-progress
+status: done
 owner: our-apps agent
 area: os
 created: 2026-12-22
-updated: 2026-12-28T07:56Z
+updated: 2026-12-28T13:56Z
 ---
 
 ## Goal
@@ -22,10 +22,10 @@ To design and build, with the delivery work (T245, T515) because 'our source' mu
 
 ## Done when
 
-- [ ] The reserved namespace and where the list lives, written into spec 03
-- [ ] An app under a reserved id from another source: refused at start by the ceiling, shown by a test on the image
-- [ ] The same app cannot take the ceiling's grants of the real one, shown by a test
-- [ ] The apps and desktop coordinators told what the store and the launcher may rely on
+- [x] The reserved namespace and where the list lives, written into spec 03
+- [x] An app under a reserved id from another source: refused at start by the ceiling, shown by a test on the image
+- [x] The same app cannot take the ceiling's grants of the real one, shown by a test
+- [x] The apps and desktop coordinators told what the store and the launcher may rely on
 
 ## Log
 
@@ -132,3 +132,17 @@ To design and build, with the delivery work (T245, T515) because 'our source' mu
   - The three checks that were red on the Mac pass there: they came from that trial's setup.
   - Still running: one job of the updates group, and the aarch64 image, which is built from scratch.
 - 2026-12-28T07:56Z In the seventeenth joint branch. The full run has no red row: 434 rows on x86_64, 429 passed and 5 only recorded; the aarch64 image is still building.
+- 2026-12-28T09:36Z blocked: Built, and in the seventeenth joint branch. Its run is green on x86_64; the ARM image of that run is still being built. Then it lands with the seventeenth.
+- 2026-12-28T11:19Z Run 52240557752: everything on x86_64 is green; the aarch64 image ran out of its time (161 minutes left for the build, after 1 h 50 min for Node and the framework). Nothing it built failed.
+  - 218 elements were built, the kernel among them, and are in the branch's cache. Mesa and the network service were under way at the end, and our other services and the images were still to come.
+  - The sentence on how our apps are updated is on the branch. Whether the aarch64 job runs again is asked of the coordinator.
+- 2026-12-28T11:22Z x86_64 is green (run 52240557752). The aarch64 image and its lint are read in the full run of the seventeenth joint branch, which takes in 988dca24c; there is no second run of this branch.
+- 2026-12-28T13:56Z checked: The reserved namespace and where the list lives, written into spec 03
+- 2026-12-28T13:56Z checked: An app under a reserved id from another source: refused at start by the ceiling, shown by a test on the image
+- 2026-12-28T13:56Z checked: The same app cannot take the ceiling's grants of the real one, shown by a test
+- 2026-12-28T13:56Z checked: The apps and desktop coordinators told what the store and the launcher may rely on
+- 2026-12-28T13:56Z done
+
+## Result
+
+On main with the seventeenth joint branch. An id of ours is refused to an app from any other source, at its install and at its start, and such an app gets none of the real one's permissions. Seen on the image (F17, F18).

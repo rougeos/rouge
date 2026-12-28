@@ -1,0 +1,88 @@
+// How each app is, from what the compositor and the service manager tell, in the orders they tell it.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { appStatesJoiner } from "../src/joinAppStates.ts";
+
+const ID = "org.example.Photos";
+const row = (more) => ({ id: ID, windows: 0, answers: true, opening: undefined, ...more });
+const opening = (since, isLate = false) => row({ opening: { since, isLate } });
+const run = (start, id = ID) => ({ id, start, state: "running" });
+const fault = (start, id = ID) => ({ id, start, how: "fault", status: 11 });
+const exited = (start, status = 0) => ({ id: ID, start, how: "exited", status });
+
+/** Tells it one thing after the other, `[now, apps, runs, ends]`; what it says of the app each time. */
+function told(...steps) {
+  const joiner = appStatesJoiner();
+  return steps.map(([now, apps, runs, ends = []]) => {
+    const { states } = joiner.join({ apps, programs: [], focus: undefined }, runs && { runs, ends }, now);
+    return states.find((s) => s.appId === ID)?.condition;
+  });
+}
+
+test("an app opens, and is open", () => {
+  assert.deepEqual(told([1000, [opening(1000)], []], [1100, [opening(1000)], [run("a")]], [1500, [row({ windows: 1 })], [run("a")]]), ["opening", "opening", "open"]);
+});
+
+test("one that takes long, one that does not answer", () => {
+  assert.deepEqual(told([11_000, [opening(1000, true)], [run("a")]], [12_000, [row({ windows: 1, answers: false })], [run("a")]]), ["takingLong", "notAnswering"]);
+});
+
+test("a launch that starts nothing goes after 2 s, and says when to look", () => {
+  assert.deepEqual(told([1000, [opening(1000)], []], [2999, [opening(1000)], []], [3000, [opening(1000)], []]), ["opening", "opening", undefined]);
+  const { againInMs } = appStatesJoiner().join({ apps: [opening(1000)], programs: [], focus: undefined }, { runs: [], ends: [] }, 1400);
+  assert.equal(againInMs, 1600);
+  // With nobody to say what started, it is as the compositor has it.
+  assert.deepEqual(told([9000, [opening(1000)], undefined]), ["opening"]);
+});
+
+test("a fault with a window: it quit unexpectedly, whichever is told first", () => {
+  const open = [5000, [row({ windows: 1 })], [run("a")]];
+  assert.deepEqual(told(open, [6000, [], [run("a")]], [6010, [], [], [fault("a")]]), ["open", undefined, "quitUnexpectedly"]);
+  assert.deepEqual(told(open, [6000, [row({ windows: 1 })], [], [fault("a")]], [6010, [], [], [fault("a")]]), ["open", "open", "quitUnexpectedly"]);
+});
+
+test("an exit after a window says nothing, whatever its status", () => {
+  assert.deepEqual(told([5000, [row({ windows: 1 })], [run("a")]], [6000, [], [], [exited("a", 1)]]), ["open", undefined]);
+});
+
+test("a kept app with no window that crashes says nothing", () => {
+  const steps = [[5000, [row({ windows: 1 })], [run("a")]], [6000, [row()], [run("a")]], [9000, [], [], [fault("a")]]];
+  assert.deepEqual(told(...steps), ["open", "open", undefined]);
+});
+
+test("asked for and gone with no window: it could not open", () => {
+  const asked = [1100, [opening(1000)], [run("a")]];
+  assert.deepEqual(told(asked, [1300, [opening(1000)], [], [exited("a")]]), ["opening", "couldNotOpen"]);
+  assert.deepEqual(told(asked, [1300, [], [], [fault("a")]]), ["opening", "couldNotOpen"]);
+  // Its launch was given up before it went.
+  assert.deepEqual(told(asked, [12_000, [row()], [run("a")]], [30_000, [], [], [exited("a", 1)]]), ["opening", "open", "couldNotOpen"]);
+  // So short that its start was never told.
+  assert.deepEqual(told([1000, [opening(1000)], []], [1100, [opening(1000)], [], [exited("a")]]), ["opening", "couldNotOpen"]);
+});
+
+test("a start that nobody asked for may go with no window", () => {
+  assert.deepEqual(told([1100, [row()], [run("a")]], [1300, [], [], [fault("a")]]), ["open", undefined]);
+});
+
+test("nothing is said while another copy runs", () => {
+  assert.deepEqual(told([1100, [opening(1000)], [run("a"), run("b")]], [1300, [opening(1000)], [run("a")], [exited("b")]]), ["opening", "opening"]);
+});
+
+test("the mark goes at the next start, at the next launch, and when it is dismissed", () => {
+  const ended = [[5000, [row({ windows: 1 })], [run("a")]], [6000, [], [], [fault("a")]]];
+  assert.deepEqual(told(...ended, [9000, [], [run("b")]]), ["open", "quitUnexpectedly", undefined]);
+  assert.deepEqual(told(...ended, [9000, [opening(8990)], [], [fault("a")]]), ["open", "quitUnexpectedly", "opening"]);
+  const joiner = appStatesJoiner();
+  const join = ([now, apps, runs, ends = []]) => joiner.join({ apps, programs: [], focus: undefined }, { runs, ends }, now).states.length;
+  assert.deepEqual(ended.map(join), [1, 1]);
+  joiner.dismiss(ID);
+  assert.equal(join([7000, [], [], [fault("a")]]), 0);
+});
+
+test("a program is a row of its own, and the focus is found among all", () => {
+  const claimed = { appId: ID, title: "Not Photos" };
+  const programs = [{ program: 3, claimed, windows: 1, answers: false }];
+  const { states, focused } = appStatesJoiner().join({ apps: [row({ windows: 1 })], programs, focus: { program: 3 } }, undefined, 0);
+  assert.deepEqual(states.map((s) => [s.appId, s.program, s.condition]), [[ID, undefined, "open"], [undefined, 3, "notAnswering"]]);
+  assert.equal(states.find((s) => s.key === focused).claimed, claimed);
+});

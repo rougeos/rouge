@@ -1,0 +1,19 @@
+{
+  "name": "@rouge-kit/shell-app-states",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "MIT",
+  "description": "How each app is, for the parts of the desktop's one program: what the compositor tells of its windows joined with how its starts went (kit/docs/proposals/app-states.md)",
+  "exports": {
+    ".": "./src/useAppStates.ts"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@rouge-kit/react": "*",
+    "@rouge-kit/shell-feed": "*",
+    "@rouge-kit/system": "*"
+  }
+}

@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router'
 import tiwi from 'tiwi'
 import { BRAND } from '../../brand'
 import { useLocale } from '../../i18n'
+import { useHelpTranslations } from '../../i18n/messages/help'
 
 //
 // Props.
@@ -102,7 +103,8 @@ const PrivacyNote = tiwi.p`
 
 export const MoreHelpCard: FC<MoreHelpCardProps> = props => {
   const { code } = props
-  const { t, localize } = useLocale()
+  const { localize } = useLocale()
+  const t = useHelpTranslations()
 
   const guidance =
     code !== undefined

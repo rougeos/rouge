@@ -1,6 +1,8 @@
 // The button that opens a task's preview (preview.ts): "Open Preview" for a canvas entry or the
 // website of a branch, "Open Page" for a web page, with one line under it saying what it opens or
 // what it is doing (being built, open, failed and why; a page's address missing on this machine).
+// A page opens in the window a website does, and says the same while it does; one on claude.ai
+// opens in the browser (preview.ts).
 // Opening, and what the preview is doing, are its controller's, useTaskPreview
 // (kit/docs/app-structure.md).
 import type { FC } from "react";
@@ -68,7 +70,7 @@ export const PreviewButton: FC<PreviewButtonProps> = props => {
     switch (status.state) {
       case "building": {
         const left = Math.ceil((status.since + status.estimate - now.getTime() / 1000) / 60);
-        if (target.kind === "web") {
+        if (target.kind !== "canvas") {
           return left >= 1
             ? t`Building the website, about ${plural(left, { one: "# minute", other: "# minutes" })} left`
             : t`Building the website, a little longer than expected`;
@@ -84,7 +86,10 @@ export const PreviewButton: FC<PreviewButtonProps> = props => {
       case "failed":
         return t`Could not open: ${status.reason}`;
       case "ready":
-        return target.kind === "page" ? t`Opens “${target.name}” on ${status.host}` : "";
+        if (target.kind !== "page") return "";
+        return status.host === undefined
+          ? t`Opens “${target.name}” from a project on this machine, in a window of its own`
+          : t`Opens “${target.name}” on ${status.host}`;
       case "missing":
         return target.kind === "page" ? t`The address of “${target.name}” is not on this machine` : "";
       default: {

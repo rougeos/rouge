@@ -777,27 +777,58 @@ echo "  103     1    1-02:00:00 lockf -k /elsewhere/.addon.lock /x/worktrees/t3/
 
 
 class BothSystems(unittest.TestCase):
-    """Every check of kit.yml's macOS job runs on macOS 27 too, as the same step (T1034)."""
+    """macOS 15 and macOS 27 run one list of checks, the action kit-mac-checks (T1034, T2365)."""
+
+    github = os.path.join(KIT, "../.github")
+
+    def read(self, name):
+        return open(os.path.join(self.github, name), encoding="utf-8").read()
+
+    def jobs(self):
+        kit = self.read("workflows/kit.yml")
+        first, second = kit[kit.index("\n  macos:\n"):].split("\n  macos-27:\n")
+        after = self.read("workflows/kit-macos-27.yml")
+        return (first, "15"), (second, "27"), (after[after.index("\n  macos-27:\n"):], "27")
 
     def test_checks_run_on_both_systems(self):
-        text = open(os.path.join(os.path.dirname(WORKFLOW), "kit.yml")).read()
-        first, second = text[text.index("\n  macos:\n"):].split("\n  macos-27:\n")
-        steps = first[first.index("- name: Hand the module"):first.index("- name: Keep the renderer build")]
-        steps = re.findall(r"^    - (.*)$", steps, re.M)
-        self.assertGreater(len(steps), 10)
-        self.assertEqual([s for s in steps if not s.startswith("&mac-")], [], "a check has no name to share it by")
-        self.assertEqual(re.findall(r"^    - \*(mac-\S+)$", second, re.M), [s[1:] for s in steps])
+        for job, system in self.jobs():
+            self.assertIn(f"      uses: ./.github/actions/kit-mac-checks\n      with:\n        system: '{system}'\n", job)
+        self.assertNotRegex("".join(job for job, _ in self.jobs()), r"os\.mac\b.*\n      run:")
+
+    def test_no_check_ends_the_ones_after_it(self):
+        steps = re.split(r"(?m)^    - (?=name: )", self.read("actions/kit-mac-checks/action.yml"))[1:]
+        self.assertGreater(len(steps), 20)
+        for step in steps:
+            self.assertIn("\n      if: ${{ !cancelled()", step, step.split("\n")[0])
+        # The two that need what came before them: the flick, and the menus after the flick.
+        self.assertEqual([s.split("\n")[0] for s in steps if "inputs.ready" in s], [s.split("\n")[0] for s in steps[3:5]])
 
     def test_both_run_the_node_we_ship(self):
-        text = open(os.path.join(os.path.dirname(WORKFLOW), "kit.yml")).read()
-        first, second = text[text.index("\n  macos:\n"):].split("\n  macos-27:\n")
-        for job, step in (first, "&node"), (second, "*node"):
-            steps = re.findall(r"^    - (.*)$", job, re.M)
-            self.assertEqual(steps[1], step, "Node comes right after the checkout, before a step that runs it")
-        ci = os.path.join(os.path.dirname(WORKFLOW), "..", "..", "kit", "tests", "ci")
+        for (job, _), step in zip(self.jobs(), ("- &node", "- *node", "- name: Node, the version we ship")):
+            self.assertEqual(re.findall(r"^    - (.*)$", job, re.M)[1], step[2:],
+                             "Node comes right after the checkout, before a step that runs it")
+        ci = os.path.join(KIT, "tests/ci")
         version = re.search(r"^node_version=(\S+)$", open(os.path.join(ci, "setup-fedora.sh")).read(), re.M).group(1)
         self.assertIn(f"node-v{version}-darwin-arm64.tar.xz", open(os.path.join(ci, "node-mac")).read(),
                       "node-mac's sha256 is another version's than the container's Node")
+
+
+class After(unittest.TestCase):
+    """kit-macos-27.yml runs in main's scope: what it takes and may do (T2365)."""
+    text = open(os.path.join(KIT, "../.github/workflows/kit-macos-27.yml"), encoding="utf-8").read()
+
+    def test_only_reads_and_uses_no_secret(self):
+        rights = re.findall(r"^ +([\w-]+): (read|write|none)$", self.text, re.M)
+        self.assertEqual(rights, [("contents", "read"), ("actions", "read")])
+        self.assertEqual(self.text.count("permissions:"), 1)
+        self.assertNotIn("secrets", self.text.replace("no secret is used", ""))
+
+    def test_takes_a_run_of_main_of_this_repository_only(self):
+        self.assertIn("    branches: [main]\n", self.text)
+        for rule in ('.head_repository.full_name == .repository.full_name', '.head_branch == "main"',
+                     '(.event == "push" or .event == "workflow_dispatch")', '.path == ".github/workflows/kit.yml"',
+                     "ref: ${{ needs.look.outputs.sha }}"):
+            self.assertIn(rule, self.text)
 
 
 class Workflow(unittest.TestCase):

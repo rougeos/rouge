@@ -13,7 +13,7 @@ from pathlib import Path
 from urllib.parse import quote_from_bytes
 
 sys.path.insert(0, str(Path(__file__).parent))
-from check import FRONT, FRONT_ENDS, GONE, NAME, PATH, SETTINGS, Bus, Gio, GLib, check, failures, refused, timed, until  # noqa: E402
+from check import FRONT, FRONT_ENDS, GONE, NAME, PATH, SETTINGS, Bus, Gio, GLib, check, failures, has_ended, refused, timed, until  # noqa: E402
 from disk import Disk  # noqa: E402
 
 CHOOSER, REQUEST = "org.freedesktop.impl.portal.FileChooser", "org.freedesktop.impl.portal.Request"
@@ -1046,20 +1046,13 @@ def stalls(desk):
     os.kill(daemon, signal.SIGSTOP)
     os.kill(pid, signal.SIGCONT)
     start = time.monotonic()
-
-    def runs():
-        try:
-            return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] != "Z"
-        except (FileNotFoundError, ProcessLookupError):  # gone, be it while it is looked at
-            return False
-
     try:
-        desk.until(lambda: not runs(), 20)
+        desk.until(lambda: has_ended(pid), 20)
         seconds = time.monotonic() - start
     finally:
         os.kill(daemon, signal.SIGCONT)
     # The next thing it has to say is the question to Files, which is at most 5 s later.
-    check("the bus stands still with a request open: the program ends", not runs() and 9 < seconds < 17, f"{seconds:.1f} s")
+    check("the bus stands still with a request open: the program ends", has_ended(pid) and 9 < seconds < 17, f"{seconds:.1f} s")
     check("and says why", "takes nothing any more" in desk.log(), desk.log()[-300:])
     check("the app does not wait on", desk.until(lambda: asked.result), asked.result)
     dialog.end("canceled")

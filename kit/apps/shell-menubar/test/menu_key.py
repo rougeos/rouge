@@ -1,0 +1,250 @@
+"""The key into the menu bar (T2200, T1790), with the desktop's program as it ships under our
+compositor, started from a piece file that names its bar (`menu = …`; desktop/compositor/src/
+menu_key.rs), and an ordinary window with a field in front (the shell part's test window):
+
+- Control-Escape in the window opens the system menu, with Sleep in it, and the window no longer has
+  the keyboard;
+- Escape closes it, the window has the keyboard again and what is typed goes to its field;
+- the same key closes it too.
+
+And the menu's Settings row, with an app installed as the image has one (launchers.py) and a stand-in
+for the user manager that runs its unit:
+
+- it is there once the system has the app, first in the menu, and not for an app that the person
+  installed under its id, which is never the one that is run;
+- it opens the app, and brings its window in front of another, with the keyboard, chosen with the
+  pointer and with the keys: one process and one window throughout. The keyboard stays there: the
+  menu's key gives it back to who had it, and must not here.
+
+KIT_COMPOSITOR, or target/compositor/rouge-compositor; without one the part prints UNJUDGED.
+
+    python3 apps/shell-menubar/test/menu_key.py   # after building the bar, test/app/shell.tsx and launches.tsx
+
+Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
+import os, shutil, signal, subprocess, sys, tempfile, time
+from unittest.mock import patch
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+COMPONENTS_TEST = os.path.join(KIT, "packages", "components", "test")
+sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
+sys.path.insert(0, COMPONENTS_TEST)
+from kitapp import CLI, NODE, RUN, App, Inspect, InspectError, find, inspect_path  # noqa: E402
+from checks import check, failures  # noqa: E402
+from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
+from launchers import Installed  # noqa: E402
+from launches import Manager, owner_pid  # noqa: E402
+
+PROGRAM = os.path.join(KIT, "apps", "shell")
+WINDOW = os.path.join(COMPONENTS_TEST, "app", "dist", "shell.mjs")
+SCREEN = (1200, 800)
+ESC, ENTER, CTRL, KEY_A, KEY_B, HOME = 1, 28, 29, 30, 48, 102
+MENU = "menu-bar-system-menu"
+SETTINGS = {"id": "com.rougeos.Settings", "name": "Settings"}
+SETTINGS_ROW = "Settings…"
+# How long nothing must have moved: past the time the key waits for a menu (menu_key.rs).
+STILL_S = 0.6
+
+
+def items(node, out=None):
+    """The menu's rows, by their labels, in their order."""
+    out = {} if out is None else out
+    if node.get("role") == "menuitem":
+        out[node.get("label")] = node
+    for child in node.get("children", []):
+        items(child, out)
+    return out
+
+
+def run(work):
+    rt, home, folder = (os.path.join(work, d) for d in ("run", "home", "shell.d"))
+    for d in (rt, home, folder):
+        os.mkdir(d, 0o700)
+    share, units, persons = (os.path.join(work, *d) for d in (("image", "share"), ("units",), ("home", ".local", "share", "applications")))
+    for d in (os.path.join(share, "applications"), units, persons):
+        os.makedirs(d)
+    inspect = inspect_path(os.path.join(RUN, "inspect-menu-key-bar.sock"))
+    addon = os.environ.get("KIT_ADDON") or os.path.join(KIT, "target", "addon", "kit_node_host.node")
+    helper = os.environ.get("KIT_SYSTEM_HELPER") or os.path.join(KIT, "target", "addon", "kit-system")
+    given = {"KIT_INSPECT": inspect, "KIT_ADDON": addon, "KIT_SYSTEM_HELPER": helper, "KIT_SYSTEM_IMAGE": os.path.dirname(share),
+             "KIT_TEST_IMAGE_SHARE": share, "KIT_TEST_IMAGE_UNITS": units, "KIT_TEST_OWNER_UNCHECKED": "1"}
+    with open(os.path.join(folder, "shell.shell"), "w") as f:
+        # A piece's program gets few variables of the compositor's (src/shell.rs, PASSED), so those
+        # this check needs are given in its command.
+        f.write(f"command = /usr/bin/env {' '.join(f'{k}={v}' for k, v in given.items())} {NODE} {CLI} start --app {PROGRAM} --bundle {PROGRAM}/dist/app.mjs\n"
+                "order = 20\nreserves = yes\nfeed = yes\nmay_lock = yes\nmenu = com.rougeos.Shell.menu-bar\nlauncher = com.rougeos.Shell.launcher\n")
+    name = "menu-key"
+    env = dict(os.environ, XDG_RUNTIME_DIR=rt, HOME=home, ROUGE_COMPOSITOR_TEST_INPUT="1")
+    env.pop("WAYLAND_DISPLAY", None)
+    env.pop("NOTIFY_SOCKET", None)
+    log_path = os.path.join(rt, "compositor.log")
+    log = open(log_path, "w")
+    comp = subprocess.Popen([COMPOSITOR, "--headless", "--size", f"{SCREEN[0]}x{SCREEN[1]}", "--scale", "1", "--renderer", "pixman",
+                             "--socket", name, "--control", "--shell-folders", folder, "--wallpaper", "none"],
+                            cwd=KIT, env=env, stdout=log, stderr=subprocess.STDOUT)
+    ctl = os.path.join(rt, name + ".control")
+    window = settings = manager = None
+    try:
+        if not wait_for(lambda: os.path.exists(ctl), 15):
+            raise RuntimeError("compositor did not start")
+        bar = Inspect(inspect)
+
+        def tree():
+            try:
+                return bar.tree()
+            except (InspectError, OSError):
+                return {}
+
+        if not wait_for(lambda: find(tree(), "menu-bar-system"), 40):
+            raise RuntimeError("the menu bar did not come")
+
+        def key(code, state=None):
+            ask(ctl, dict({"cmd": "test_key", "code": code}, **({"state": state} if state else {})))
+
+        def chord():
+            key(CTRL, "press")
+            key(ESC)
+            key(CTRL, "release")
+
+        token = ask(ctl, {"cmd": "test_token"})["token"]
+        window = App(bundle=WINDOW, size="1000x700", painter="cpu", cwd=KIT,
+                     env={"XDG_RUNTIME_DIR": rt, "WAYLAND_DISPLAY": name, "XDG_ACTIVATION_TOKEN": token})
+        window.wait_first_frame(30)
+        window.wait_sockets()
+
+        def windows():
+            return [w for w in ask(ctl, {"cmd": "windows"}).get("windows", []) if w.get("mapped")]
+
+        def focused():
+            return any(w.get("focused") for w in windows())
+
+        def typed():
+            return find(window.tree(), "sh-field").get("value") or ""
+
+        if not wait_for(focused, 10):
+            raise RuntimeError("the window did not come to the front")
+        window.action("sh-field", "focus")
+        time.sleep(0.3)
+
+        def rows():
+            menu = find(tree(), MENU)
+            return list(items(menu)) if menu else None
+
+        def opens():
+            chord()
+            return wait_for(rows, 5) or []
+
+        shown = opens()
+        check("menu-key.opens", "Sleep" in shown and not focused(), {"rows": shown, "window has the keyboard": focused(), "log": open(log_path, errors="replace").read()[-600:] if not shown else ""})
+        key(ESC)
+        gone = wait_for(lambda: rows() is None and focused(), 5)
+        key(KEY_A)
+        time.sleep(0.5)
+        check("menu-key.escape-gives-back", bool(gone) and typed().endswith("a"), {"menu": rows(), "focused": focused(), "field": typed()})
+        opens()
+        chord()
+        gone = wait_for(lambda: rows() is None and focused(), 5)
+        key(KEY_B)
+        time.sleep(0.5)
+        check("menu-key.same-key-closes", bool(gone) and typed().endswith("b"), {"menu": rows(), "focused": focused(), "field": typed()})
+
+        # A person's own app of that id. The launcher lists it, so the program has heard of it.
+        ran = os.path.join(work, "persons-own-ran")
+        with open(os.path.join(persons, SETTINGS["id"] + ".desktop"), "w") as f:
+            f.write(f"[Desktop Entry]\nType=Application\nName=Settings\nExec=touch {ran}\n")
+        listed = wait_for(lambda: find(tree(), f"launcher-{SETTINGS['id']}"), 15)
+        with_persons = opens()
+        check("menu-key.no-settings-without-the-systems", bool(listed and with_persons) and SETTINGS_ROW not in shown + with_persons,
+              {"with none": shown, "the launcher lists the person's": bool(listed), "with the person's": with_persons})
+        manager = Manager()
+        with patch.dict(os.environ, XDG_RUNTIME_DIR=rt, WAYLAND_DISPLAY=name, HOME=home):
+            settings = Installed(work, SETTINGS, share, units, manager)
+        settings.serve()
+        # The menu is open still, and gets the row.
+        wait_for(lambda: SETTINGS_ROW in (rows() or []), 15)
+        with_systems = rows() or []
+        check("menu-key.settings-row", with_systems == [SETTINGS_ROW, *with_persons], {"rows": with_systems, "before": with_persons})
+        key(ESC)
+        wait_for(lambda: rows() is None and focused(), 5)
+
+        def click(node):
+            """A press in the middle of a node of the bar's, which is at the screen's corner."""
+            x, y, w, h = node["bounds"]
+            ask(ctl, {"cmd": "test_click", "x": x + w / 2, "y": y + h / 2})
+
+        def by_pointer():
+            click(find(tree(), "menu-bar-system"))
+            wait_for(lambda: SETTINGS_ROW in (rows() or []), 5)
+            click(items(find(tree(), MENU))[SETTINGS_ROW])
+
+        def by_keys():
+            opens()
+            key(HOME)
+            key(ENTER)
+
+        def state():
+            """The apps of the windows that have the keyboard, and of the one in front (the last)."""
+            ws = windows()
+            return [w["app_id"] for w in ws if w["focused"]], ws[-1]["app_id"]
+
+        def other_in_front():
+            """The person presses the other window, in a corner that Settings leaves free."""
+            of = {w["app_id"] == SETTINGS["id"]: w for w in windows()}
+            mine, other = of.get(True), of[False]
+            corners = [(other["x"] + dx, other["y"] + dy) for dx in (20, other["width"] - 20) for dy in (other["height"] - 20, 60)]
+            x, y = next((x, y) for x, y in corners if not mine or not (mine["x"] <= x < mine["x"] + mine["width"] and mine["y"] <= y < mine["y"] + mine["height"]))
+            ask(ctl, {"cmd": "test_click", "x": x, "y": y})
+            return bool(wait_for(lambda: state() == ([other["app_id"]], other["app_id"]), 5, 0.02))
+
+        def comes(check_name, choose, starts):
+            """Settings chosen with the other window in front: it comes in front, with the keyboard, and keeps it."""
+            ready, launches = other_in_front(), len(settings.events("launch"))
+            choose()
+            came = wait_for(lambda: state() == ([SETTINGS["id"]], SETTINGS["id"]), 30, 0.02)
+            time.sleep(STILL_S)
+            seen = {"ready": ready, "came": bool(came), "keyboard and front": state(), "windows": [w["app_id"] for w in windows()], "menu": rows(),
+                    "launches": len(settings.events("launch")) - launches, "starts": len(settings.units_run), "the person's ran": os.path.exists(ran)}
+            check(check_name, seen == {"ready": True, "came": True, "keyboard and front": ([SETTINGS["id"]], SETTINGS["id"]), "windows": [seen["windows"][0], SETTINGS["id"]],
+                                       "menu": None, "launches": 1, "starts": starts, "the person's ran": False}, {**seen, "said": settings.said()})
+
+        comes("menu-key.settings-opens", by_pointer, 1)
+        comes("menu-key.settings-comes-forward", by_pointer, 1)
+        comes("menu-key.settings-comes-forward-by-the-keys", by_keys, 1)
+        settings.quit()
+        wait_for(lambda: owner_pid(SETTINGS["id"]) is None and len(windows()) == 1, 10)
+        comes("menu-key.settings-opens-by-the-keys", by_keys, 2)
+    except Exception as e:
+        check("menu-key.run", False, {"error": str(e)[:600], "log": open(log_path, errors="replace").read()[-1500:]})
+    finally:
+        if settings:
+            settings.quit()
+        if manager:
+            manager.close()
+        if window:
+            window.stop()
+        comp.send_signal(signal.SIGTERM)
+        try:
+            comp.wait(10)
+        except subprocess.TimeoutExpired:
+            comp.kill()
+        log.close()
+        saved = os.path.join(KIT, "tests", "results", "system-menu-key")
+        os.makedirs(saved, exist_ok=True)
+        shutil.copy(log_path, os.path.join(saved, "compositor.log"))
+
+
+def main():
+    if not os.access(COMPOSITOR, os.X_OK):
+        print(f"UNJUDGED menu-key: no compositor at {COMPOSITOR}")
+        sys.exit(0)
+    work = tempfile.mkdtemp(prefix="menu-key-")
+    try:
+        run(work)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    print(f"\n{len(failures)} failures" + (f": {', '.join(failures)}" if failures else ""))
+    sys.exit(len(failures))
+
+
+if __name__ == "__main__":
+    main()

@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-28T07:55Z
-blocked: The T372 design, approved screen integration and a clean installed app following real UPower changes still need verification.
+updated: 2026-12-28T15:55Z
+blocked: Waiting for the installed launcher and live service checks on image 19 with T2387. Design review remains open in T372.
 parent: T118
 ---
 
@@ -139,3 +139,64 @@ Kit is designing the layout in T372. Start with one real setting or status, such
   - In the T2299 trial check silence before answering, microphone input alone after approval and withdrawal while playback continues. No change to the review layout.
 - 2026-12-28T07:55Z Read the proposed Reasons(id) call in OS 5080a9d98 (T2299). About is unchanged. Attribute the localized line to the app. The package supplies it and the system has not verified it. The service selects one line of up to 120 characters with an English fallback.
   - Check a missing reason and a reason without a matching request. Use Access for the installed app’s requests and Answers for the saved choices. Wait for the interface on main and a matching image before the installed check.
+- 2026-12-28T08:44Z T2334 will need a per-app Settings switch for allowing devices on the home network to reach the app (D454). Kit owns the prompt. A program listening on all addresses has not given consent. The switch also covers UDP where the service cannot infer when to ask.
+  - Wait for the OS interface and the Kit design before integrating. Keep this separate from checking internet access in T2159.
+- 2026-12-28T09:55Z For later Settings screens, read D462 and T2344. Only an administrator can forget a saved network. Follow the account at the screen for Wi-Fi and the current network for its hardware address. The service changes are pending. Keep this separate from the automatic sign-in check in T2159.
+  - In the revised T826 design, Settings has no list of forwarded ports. Distinguish retrying a command after linking from reopening an app for its folder and engine access. When unlinking, explain that folder access can last until the app closes. Settings can read why a session ended after reconnecting.
+- 2026-12-28T10:07Z OS shared the revised Settings calls for T2344. Use the saved network’s available actions when drawing Forget, handle refusal if administrator status changes and show the network-specific address only when supplied.
+  - For T2351, Settings will offer the startup system and delay when two systems are installed. Wait for OS to share the interface. Track developer mode and environments with T2352, T2353 and T2357.
+- 2026-12-28T10:13Z The owner changed the saved Wi-Fi rule in T2224 at 10:09 UTC. Use the same removal rules as Bluetooth. Pairing belongs in Settings. An administrator can remove another account’s item after a warning. Other people can remove their own or obtain administrator approval for another account’s item.
+  - Asked OS and Kit how to present ownership and approval for both. Kit 55 adds network.joinWithPassword. Pass a field handle and keep passwords out of application state.
+- 2026-12-28T10:23Z Reviewed the OS drafts. D465 applies to both Wi-Fi and Bluetooth. Treat unknown ownership like another person’s item. A stale selection requires a refresh. Until the system prompt arrives, explain when an administrator is needed.
+  - For T1813 keep the pending account connection only until confirmation or leaving the screen. Asked for a system presentation of the one-time key. The person needs to see which details the administrator still knows.
+  - T2351 proposes 1–60 seconds and a default only on a two-system machine. T2352 distinguishes an unknown developer setting from off. Switching it off need not mean every environment has closed.
+- 2026-12-28T10:25Z OS clarified the T2344 reply. On changed, call ListSaved again. A new saving of the same network has its own ID. Approval will belong to the system prompt. The D465 rule is in spec 17 at 858e7846b.
+- 2026-12-28T11:13Z D466 adds a VPN page. Let the person choose one provider and decide whether to stay offline if it fails. Access from other devices to this person’s apps is a separate switch. Both switches start off. T1114 follows T2143.
+  - D467 adds location services and a manual place when disabled. App permission is still required. OS is preparing the information to show during setup.
+  - T2252 proposes paired_by and changed on a stale removal, as for Wi-Fi. T1813 requires confirmation on the original connection. If the reply is lost, refresh the list before offering to add anyone again.
+- 2026-12-28T11:23Z The T826 draft distinguishes what ends immediately on unlink from what lasts until the app closes. Commands and the engine connection stop. Explain that linked folders, including already open files, remain accessible until close. Leave closing and restarting the app to the person.
+- 2026-12-28T11:23Z Checked the proposed Add response for T1813 at 4aec6efbb. A sign-in name can be taken by an existing account or by another administrator adding it now.
+  - Say that the name is unavailable without claiming an account already exists. Check competing additions and refresh after a lost reply. This change is still on the OS branch.
+- 2026-12-28T11:36Z OS described the stage four account changes in T1813. Tell someone reusing their password to choose a different one. An unknown value for what an administrator knows should remain unknown. It does not add a sign-in step.
+  - Check display names before Add or Change. Use typographic quotation marks instead of straight double quotes and reject backslashes. When confirmation is refused, even if the service is busy, explain that the displayed recovery key cannot be used and begin again with a fresh key.
+- 2026-12-28T12:23Z OS confirmed the stage four interface in T1813. After NotKnown, reread the account list. The change can have succeeded despite a failed list write.
+  - The administrator’s knowledge stays unknown until both the password and recovery key have been replaced. The Kit examples will need to include that case when the OS change lands.
+- 2026-12-28T12:41Z OS T2344 passed its saved-network checks and awaits review for image 18. On landing, show the address if known and warn before forgetting a network unless saved_by is me. Treat unknown like another account. Never ask for an administrator password in Settings.
+  - Read may as guidance. Show a refusal if the service requires an administrator. Also recheck Wi-Fi as the account changes, even if the network revision stays the same.
+- 2026-12-28T13:35Z unblocked: The lead conveyed the owner’s direction to ship working app views for the installed desktop while design feedback stays open. Use the current T372 design with live values. Keep the review open.
+- 2026-12-28T13:35Z Asked OS for the Settings image element and launcher. Bringing up the first real pages, including Power on computers without a battery. The existing design example’s generated system state must not reach the installed app.
+- 2026-12-28T13:38Z OS T2387 targets image 19. The app launches from the dock and closes with the last window. The signed app bundle and Files will use the same Kit source revision. No sign-in launch.
+- 2026-12-28T13:39Z Reviewed T372 iteration 9 against the available system sources. Use its full-height content, titled Output group and regular controls.
+  - Only confirmed absence switches Battery to Power. The Sleep service reports both idle times and whether the current caller may change them. Sound reports the default device, volume and mute independently.
+- 2026-12-28T13:45Z Added the Settings launcher icon, staging recipe and Linux screen check to the app branch. The full Kit suite and the shorter Apps suite both include Settings. The partition check found each of 187 parts in one shard and all nine planner tests passed. The app bundle and launch still need checking.
+- 2026-12-28T13:46Z The app package declares com.rougeos.Settings, one window and no background start. Added the live battery, sound and sleep controllers and a separate window-state store.
+  - The sleep watcher uses the service’s full reading range. It suppresses edits if both timers are zero because that can mean the saved settings could not be used. A write names only the edited timer, then the app asks for both again.
+- 2026-12-28T13:48Z The Settings window and both pages pass TypeScript checking in the app worktree. Power and Sound have distinct missing-service, unknown and no-device messages. Search filters area names and settings. Sent the app to the coordinator for launch and package checks.
+- 2026-12-28T13:51Z All 67 Settings tests passed, including five new tests for real controller paths over local test inputs. The six structure tests and workspace localization check passed.
+  - The window test uses SQLite without the native WAL extension. The Linux app check covers the reserved folder. Reviewed the trial images at normal and minimum size.
+- 2026-12-28T13:51Z Staged the offline bundle, seven locale files, app-id, desktop entry, bus service, user unit and icon. The 421 KiB build had no warnings and the lockfile changed only for the Settings workspace. Reviewed offscreen Power, Battery, Sound and service loss with sample data. The Linux test will also reopen Sound from the reserved window database.
+- 2026-12-28T13:54Z Final local app checks passed. The 422 KiB bundle built without warnings. All 68 Settings tests passed, including a single replacement watch recovering both sleep timers and current permission after a service loss. Types, six structure checks and the workspace localization check passed.
+  - The revised offscreen samples show the rounded battery estimate and unavailable sleep service with Try Again. Sent the local changes to the coordinator. Installed Linux launch, real account permission and hardware checks remain open.
+- 2026-12-28T13:56Z Signed 1696c366f on top of joint 61 at 706d83c2b and handed it to Kit for 62. Local checks passed for all 68 Settings tests, TypeScript, six structure checks, localization and the 422 KiB production build.
+  - The first hosted trial requested a prebuilt module before one was available. Job 52309548484 builds it when needed, checks two starts on Linux and repeats the checks with faults.
+- 2026-12-28T14:00Z The Linux arm64 trial 52309548484 passed. Building Settings on joint 61 took 0.575 seconds and the screen checks took 1.281 seconds. All twelve checks went red with deliberate faults. The earlier job 52309391973 had no matching native module and ran no checks.
+  - The test used the production bundle and isolated helper replies. It restored Sound on a second launch and distinguished a missing battery from a service outage. Real hardware and launcher checks still belong to T2387.
+- 2026-12-28T14:06Z blocked: Kit has 1696c366f for build 62. Waiting for the joint checks on both architectures, then T2387 for an installed start from the launcher on the test PC. T372 remains open for design feedback.
+- 2026-12-28T14:17Z Kit 62 at eb12d5516 has started with Settings. Software follows in 63.
+- 2026-12-28T14:36Z Kit 62 run 52313311149 at eb12d5516 passed the arm64 build, unit and behaviour-1 jobs, including Settings. The Settings files at the intended image revision 00733f960 match 1696c366f. The other architecture and T2387 launcher checks are pending.
+- 2026-12-28T14:40Z Kit coordinator: on main in the 62nd build (c612fb1f5), and in the image that the base builds from it for the test computer.
+- 2026-12-28T14:40Z blocked: Settings landed in Kit 62. Waiting for x86_64 checks in main run 52317358443 and launch on the installed image in T2387. The design is still under review in T372.
+- 2026-12-28T14:48Z Compared T1813 stage four at c4ca93127 with image branches 18 and 19. The OS and Kit examples match in the image source. Kit’s account reader at e81b5c668 drops the old recovery marker but does not yet expose known_to_administrator. No installed Settings page reads it today.
+  - For the password page with T1825, keep unknown separate from an absent list. Only an explicit password entry prompts a change at sign-in. Check the Kit version actually built into the image before enabling this page.
+- 2026-12-28T14:49Z Kit started T2406 for the password and recovery key status in Settings. The service exposes it only on the signed-in person’s own row. Sent that scope to Kit with the interface location. Other accounts do not disclose these details.
+- 2026-12-28T15:00Z OS now targets image 20 for the saved Wi-Fi rules in T2344. Kit 63a recognizes the administrator refusal. The Settings part of T1897 still needs ListSaved, Change and Forget. T2405 covers the desktop menu.
+  - Refresh all saved rows when the list changes. The person who saved a network and the password warning can change without a new row revision. The list can stop at 300 without saying so. If a join has an unknown outcome, show the current state and never retry it automatically.
+- 2026-12-28T15:14Z On main at 00733f960, Kit 62 run 52317358443 passed all 68 Settings unit tests and 12 screen checks on arm64 and x86_64.
+  - Compared all three pictures and their accessibility trees. They match byte for byte. An unavailable battery service and a machine with no battery have different messages. Sound reopened with the right pane and showed speakers at 40 percent in the trial.
+- 2026-12-28T15:14Z blocked: Waiting for the installed launcher and live service checks on image 19 with T2387. Design review remains open in T372.
+- 2026-12-28T15:45Z Checked the image 19 candidate at 3748372c8. Files and Settings both pin Kit 62 at 00733f960 and match the reviewed sources. Installed launcher and service checks remain with T2387.
+  - Read T2341 at f2fb6c43e for Settings and sent the account display cases to Kit T2424 and OS. Use each row’s current actions, including changes without a new revision. Password history and advanced protection are private to the signed-in person. T1825 supplies password fields. Key presentation remains separate.
+- 2026-12-28T15:46Z Kit T2424 will cover the new account actions. T1984 follows it for the system to show a new recovery key once and confirm it. No approved Settings flow needs clipboard, printing or file export.
+  - Do not expose Add, New Recovery Key or turning protection on before T1984. Password changes can use the existing field without that dependency.
+- 2026-12-28T15:55Z T2352 reviewed the five proposed stage 7 examples and replied to OS and Kit. One method covers both actions in Settings.
+  - Show the switch only when allowed on the administrator’s own row. Turning it on needs the password. Turning it off omits the password and first names any environments that would end. An unavailable account list leaves state unknown.

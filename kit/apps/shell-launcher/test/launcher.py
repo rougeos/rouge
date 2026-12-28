@@ -38,7 +38,7 @@ Each check prints PASS or FAIL with what it saw; the exit status is the number o
 import glob, json, os, shutil, signal, statistics, subprocess, sys, tempfile, time
 
 # In the picture helper's place (os/docs/picture-helper.md, protocol 1): the file says of which color its
-# picture is. Each reading is noted: the file's name, the side, when it began and when it ended.
+# picture is. Its first pixel is clear, so that it is not taken for a full square: it is cut to our tile. Each reading is noted: the file's name, the side, when it began and when it ended.
 STAND_IN = """#!{python}
 import json, os, sys, time
 began = time.time()
@@ -46,7 +46,7 @@ icon = json.loads(os.pread(0, 4096, 0))
 side = int(sys.argv[sys.argv.index("--fit") + 1].split("x")[0])
 time.sleep(0.1)
 head = {{"protocol": 1, "kind": "png", "original": {{"width": 128, "height": 128, "unit": "pixels"}}, "pages": 1, "page": 1, "width": side, "height": side, "color": "srgb"}}
-sys.stdout.buffer.write(json.dumps(head, separators=(",", ":")).encode() + b"\\n" + bytes([*icon["color"], 255]) * side * side)
+sys.stdout.buffer.write(json.dumps(head, separators=(",", ":")).encode() + b"\\n" + bytes(4) + bytes([*icon["color"], 255]) * (side * side - 1))
 sys.stdout.buffer.flush()
 os.write(os.open({noted!r}, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600), (json.dumps([icon["name"], side, began, time.time()]) + "\\n").encode())
 """
@@ -74,9 +74,10 @@ BAR = (200, 14)
 
 
 class Desktop:
-    """Our compositor with the desktop's program as its one piece, and a folder of apps."""
+    """Our compositor with the desktop's program as its one piece, and a folder of apps. `through`: a
+    command that starts the program, given its words."""
 
-    def __init__(self, bundle, env=None, renderer="pixman", prepare=lambda desktop: None, compositor_env=None):
+    def __init__(self, bundle, env=None, renderer="pixman", prepare=lambda desktop: None, compositor_env=None, through=()):
         self.work = tempfile.mkdtemp(prefix="kit-launcher-", dir="/tmp")
         self.at = lambda *p: os.path.join(self.work, *p)
         self.apps = self.at("data", "applications")
@@ -101,7 +102,7 @@ class Desktop:
         given = {"KIT_INSPECT": self.at("inspect"), "KIT_ADDON": os.environ.get("KIT_ADDON") or os.path.join(KIT, "target", "addon", "kit_node_host.node"),
                  "KIT_SYSTEM_HELPER": HELPER or HELPERS[-1], "KIT_SYSTEM_IMAGE": self.at("image"),
                  "KIT_TEST_IMAGE_SHARE": self.at("image", "share"), "FLATPAK_SYSTEM_DIR": self.flatpaks["systems"], **(env or {})}
-        command = " ".join(["/usr/bin/env", *(f"{k}={v}" for k, v in given.items()), os.path.realpath(NODE), CLI, "start", "--app", SHELL, "--bundle", bundle])
+        command = " ".join(["/usr/bin/env", *(f"{k}={v}" for k, v in given.items()), *through, os.path.realpath(NODE), CLI, "start", "--app", SHELL, "--bundle", bundle])
         self.piece = [l for l in written.splitlines() if l and not l.startswith("#")]
         with open(self.at("shell.d", "desktop.shell"), "w") as f:
             f.write("\n".join(f"command = {command}" if l.startswith("command") else l for l in self.piece) + "\n")

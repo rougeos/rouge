@@ -22,14 +22,16 @@ result() { echo "result $1 $2"; }
 judge() { if "$@"; then echo yes; else echo no; fi; }
 must() { "$@" || { echo "== set-up step failed: $*"; result setup no; exit 1; }; }
 area_open() { mountpoint -q /var/lib/rouge/area && echo open || echo closed; }
-# The services that keep files in the area are stopped first: the accounts, and
-# the network's, for its saved networks (T897). Who holds the area is printed
+# The services that keep files in the area are stopped first: the accounts, the
+# network's, for its saved networks (T897), and ours for Bluetooth. Who holds the area is printed
 # before that and after, so that another holder is seen and not hidden.
 holders() { echo "== who holds the area, $1:"; python3 -I /run/area-holders.py 2>&1; }
 stop_all() {
     [ -n "${seen:-}" ] || { seen=1; holders "with every service running"; }
-    systemctl stop NetworkManager.service rouge-accounts.service || return 1
-    holders "with the two services stopped"
+    # rouge-bluetooth asks for BlueZ again as soon as that is gone, and BlueZ,
+    # started again, holds the area.
+    systemctl stop NetworkManager.service rouge-accounts.service rouge-bluetooth.socket rouge-bluetooth.service || return 1
+    holders "with these services stopped"
     systemctl stop rouge-machine-area.service && [ ! -e /dev/mapper/rouge-machine-area ]
 }
 # The journal has the last line of a program that just ended only once it was

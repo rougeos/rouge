@@ -1,6 +1,6 @@
 # An app of ours in the image
 
-How an app built on our framework gets into the image as a plain program, not a Flatpak (D203): its element, the three files the session starts it through, the list of system apps, the start at sign-in, and the checks. Files (`com.rougeos.Files`, `apps/files`) is the first, task T519. Settings comes next and follows this page.
+How an app built on our framework gets into the image as a plain program, not a Flatpak (D203): its element, the three files the session starts it through, the list of system apps, the start at sign-in, and the checks. Files (`com.rougeos.Files`, `apps/files`) is the first, task T519; Settings (T2387) is the second.
 
 Today the framework, and so every app on it, is in the TEST/dev image only (`os/files/product-absent`). An app's element goes into `os/elements/oci/test/stack.bst`; it moves to the product's stack with the framework.
 
@@ -17,7 +17,7 @@ Today the framework, and so every app on it, is in the TEST/dev image only (`os/
 
 Copy `os/elements/apps/files.bst`. What it does, in order:
 
-1. **The same commit as the framework.** Its `git_repo` source is pinned to the commit `kit/node-host.bst` is pinned to, and its first build step refuses another (the native module's `source-commit`): an app's bundle talks to the module through its protocol. So the desktop's pin is now eight elements (`kit/node-host.bst`, `launcher`, `play`, `painter`, `system`, `rouge/compositor.bst`, `delivery/test-app.bst` and each app's), moved together in one commit.
+1. **The same commit as the framework.** Its `git_repo` source is pinned to the commit `kit/node-host.bst` is pinned to, and its first build step refuses another (the native module's `source-commit`): an app's bundle talks to the module through its protocol. So the desktop's pin is now ten elements (`kit/node-host.bst`, `launcher`, `play`, `painter`, `lock`, `system`, `rouge/compositor.bst`, `delivery/test-app.bst` and each app's), moved together in one commit.
 2. **The workspace.** `os/files/kit-launcher/node-modules.mjs` links the workspace's own packages (the root `package.json`'s `workspaces`, `apps/*` among them) and the build tools' npm packages (`kit/tools/*.bst`). There is no network in the sandbox and nothing comes from npm at build time. Every folder under `apps/` needs a `package.json`; kit's unit job runs the same resolver on every commit (`kit/tests/ci/image-resolver.sh`), so a tree it refuses is red there first.
 3. **The declaration.** The app's `package.json` `kit` section is read and checked for what the element relies on: the id, a window, and `runsWithoutWindow` for an app that stays with no window.
 4. **The build**, as the app's README says it: `kit-react build` from the app's folder, with `ESBUILD_BINARY_PATH` pointing at `kit/tools/esbuild.bst`'s binary.
@@ -54,6 +54,16 @@ The unit itself says `After=` and `PartOf=graphical-session.target`, as spec 34 
 
 The same unit serves a launch through the bus and a restart after a crash. Nothing is written per person.
 
+## An app with no background life
+
+Settings (`com.rougeos.Settings`, `apps/settings`, T2387) ends with its last window. Its element is Files' with less in it:
+
+- `kit.runsWithoutWindow` is refused, and the unit's `ExecStart` must not have `--windowless`. The framework's command then writes no `After=`, `PartOf=` or `Restart=`;
+- no link in `graphical-session.target.wants`, and no line in the list of system apps;
+- it opens no kind of file (no `kit.opens`), so its entry is not `DBusActivatable`. `kit.links`, its own `rouge-settings:` links, needs nothing from the element.
+
+In the check (integrity G7) it is opened by its name in the launcher and on the session bus, and Control with W must leave neither window nor process.
+
 ## Its temporary folder
 
 An app with an `app-id` has `~/apps/<id>/tmp` in `TMPDIR`, on disk ([The folders of an app](#the-folders-of-an-app)). What follows is for every other program that runs in an `app-*.service`, and for an app whose `tmp` could not be made.
@@ -83,6 +93,8 @@ A program of the system that ends an app (a task manager, the dialog for a full 
 
 Not `flatpak kill`: with Chromium it left a helper process and its scope behind each of the three times it was tried on the test PC on 2026-12-25 (about 25 MB, no window, and `flatpak ps` does not list it), so the app still looks as if it ran. Stopping the units left nothing.
 
+A stop of a scope sends SIGTERM to all its processes at once. The one that carries a Flatpak app's bus messages (`xdg-dbus-proxy`, with the `bwrap` around it) ignores it (patch `os/patches/flatpak/0015`, T2292): the app can still use the bus while it ends, and the proxy goes by itself once the app has gone.
+
 ## Where its windows were
 
 Our compositor offers every app, sandboxed or not, `xdg_session_manager_v1` version 1 (`xdg-session-management`; T426, step 1). An app that names its windows through it gets each one back at the size, place and mode it had. It learns nothing of another app's. What is kept is ids, names and numbers, never a title or a path, in the compositor's own folder in the person's state folder (`~/config/xdg/state/rouge-compositor/windows.json`, part `G19`). The protocol, the limits and the file are in [the compositor's README](../../desktop/compositor/README.md). Our framework does not name its windows yet (T426, step 2).
@@ -91,7 +103,7 @@ Our compositor offers every app, sandboxed or not, `xdg_session_manager_v1` vers
 
 Flatpak gives each start a socket of its own through the compositor's security context (`wp_security_context_manager_v1`), so the compositor knows which app is asking and offers it only its part of what it has (the desktop's [design](../../desktop/compositor/docs/proposals/security-context.md); the table is `desktop/compositor/src/globals.rs`). The portal's sub-sandboxes get the same. A compositor without the protocol would get the ordinary socket from Flatpak, and nothing would say so.
 
-The list is [`os/tests/offered-globals`](../tests/offered-globals): each Wayland global, who is offered it (every program, every program but a sandboxed app, or the shell's own pieces), who ruled that ([D240](../../decisions/D240-what-every-app-may-do-on-the-desktop.md) for most of an app's), and the highest version looked at. Some names say "not ruled" or "open": they are offered as the table has them, and nobody has decided it.
+The list is [`os/tests/offered-globals`](../tests/offered-globals): each Wayland global, who is offered it (every program, every program but a sandboxed app, or the shell's own pieces), who ruled that ([D240](../../decisions/D240-what-every-app-may-do-on-the-desktop.md) for most of an app's), and the highest version looked at. The one for text input is offered only once a person has added a typing method ([D469](../../decisions/D469-programs-may-take-text-from-a-typing-method.md)). Some names say "not ruled" or "open": they are offered as the table has them, and nobody has decided it.
 
 Two checks hold it:
 
@@ -112,7 +124,7 @@ with the processor.
 
 ## The folders of an app
 
-An app's files are in `~/apps/<id>/` (T756, [D513](../../decisions/D513-app-data-cache-and-temporary-folders.md)). For a Flatpak, `flatpak run` makes the folders (`FLATPAK_APP_DATA_DIR=~/apps/{id}` and patch `os/patches/flatpak/0005`); for an app of the image, the launcher does (`os/files/kit-launcher/kit-react`), at each start that finds one missing.
+An app's files are in `~/apps/<id>/` (T756, [D513](../../decisions/D513-app-data-cache-and-temporary-folders.md)). For a Flatpak, `flatpak run` makes the folders (`FLATPAK_APP_DATA_DIR=~/apps/{id}` and the patches `0005` and, for `home/`, `0016` in `os/patches/flatpak/`); for an app of the image, the launcher does (`os/files/kit-launcher/kit-react`), at each start that finds one missing.
 
 | Folder | The app's variable | In history and backups | An app of the image |
 | --- | --- | --- | --- |
@@ -123,6 +135,7 @@ An app's files are in `~/apps/<id>/` (T756, [D513](../../decisions/D513-app-data
 | `config/` | `XDG_CONFIG_HOME` | yes | the session's settings folder |
 | `.local/state/` | `XDG_STATE_HOME` | yes | the session's state folder |
 | `sandbox/` | `FLATPAK_SANDBOX_DIR`, files shared with a sub-sandbox | yes | none |
+| `home/` | `HOME`: it stands where the person's Home would be | yes | none: it has the person's |
 
 ### An app of the image
 
@@ -136,7 +149,19 @@ An app's files are in `~/apps/<id>/` (T756, [D513](../../decisions/D513-app-data
 
 ### Both
 
-- **What a Flatpak sees.** Each of the seven is a mount of its own, 0700 (`reserved/` only where it is as it should be). The rest of `~/apps/<id>/` is hidden: `app.toml` (the app's record) and `.ld.so/` (Flatpak's cache of the app's library list). An app cannot replace one of the seven by a link. `/tmp` is private and in memory, as before. `--persist` keeps its folders in `data/`.
+- **What a Flatpak sees.** Each of the seven is a mount of its own, 0700 (`reserved/` only where it is as it should be). The rest of `~/apps/<id>/` is hidden: `app.toml` (the app's record) and `.ld.so/` (Flatpak's cache of the app's library list). An app cannot replace one of the seven by a link. `/tmp` is private and in memory, as before. `--persist` keeps its folders in `data/`. `home/` is shown as the app's Home alone (below).
+- **A Flatpak's own Home (`home/`, T2297, [D448](../../decisions/D448-every-app-has-a-home-of-its-own.md)).** What an app saves in its Home, by a Save dialog of its own or without asking, is there at its next start. Before, that Home was in memory and went with the app.
+  - It is an ordinary folder, 0700, opened as the others are: with a link in its place the app does not start. It is made at an app's first start after the update.
+  - The app has it as its Home only. `~/apps/<id>/home` is not there for it.
+  - The person's own Home is no more to be seen than before. What an app is given of it (`user/`) is mounted in this Home, beside `apps/` and `config/`, which hold what they always did. Those two are in memory: what an app writes directly in them goes with it, as before.
+  - On the disk each of these leaves an empty folder of its name in `home/`, and so does a folder that the app declares.
+  - An app that had `user/` at one start and not at the next finds an empty folder there that it cannot write. So it cannot take the folder for the person's and save in its own Home what it says is in theirs. The name is not removed: that would take the person's folder from a copy of the app that still runs with it.
+  - An app without `user/` may make a folder of that name itself, and its files there are kept. When the person's folder comes to stand there, the app's is renamed to `user.set-aside`, so that nothing is hidden, and the journal says so. While another copy of the app runs, that waits for the next start.
+  - A folder that an app declares (`--persist`) stays in `data/`. If the app had left a link, a file or a folder with something in it in its place in `home/`, that is renamed to `<name>.set-aside`, not followed and not deleted, and the journal says so.
+  - Flatpak leaves out a declared folder below one that the person's Home does not have, such as `.local/share/x`. Such a folder went with the app before. It is now a folder of `home/` like any other, and kept.
+  - An app that declares its whole Home (`--persist=.`) has it in `data/`, as before, and gets no `home/`.
+  - Copies of the app that run at once share it, and so does one that the app starts through the portal. One started shut off (`--sandbox`) has a Home in memory.
+  - The file portals do not know the folder: an app cannot hand a file in its Home to another app by the "open with" portal. It could not before either.
 - **The app's own secret (D418, T1536).** `~/apps/<id>/secret`, 64 bytes, made by `rouge-secrets` when the app first asks the portal for it (`os/services/secrets/`). The app does not see the file. It goes where the folder goes: deleted with `--delete-data`, back with a restore. An Electron or Chromium app does not yet use it for its own cookies and passwords, which it locks with a key built into it: what protects those is that no other app can read the folder, and the folder's encryption.
 - **Out of history.** `cache/`, `tmp/` and `reserved/` are btrfs subvolumes, which a snapshot of `apps` leaves out. The app's start makes them, as the person, if they are missing. It also repairs the empty placeholders of a restored snapshot, and replaces a plain folder by a subvolume, whose files are then lost. Off btrfs `cache/` and `tmp/` are plain folders, and there is no `reserved/`. A Flatpak's start also replaces a link or a file at one of the three by the folder; a link's target is not touched.
 - **Room set aside (`reserved/`, T2062, [D554](../../decisions/D554-window-state-reserve.md)).** For the small database that remembers windows, which has to take a small change on a full account.
@@ -151,6 +176,32 @@ An app's files are in `~/apps/<id>/` (T756, [D513](../../decisions/D513-app-data
 - **`flatpak uninstall --delete-data <id>`** deletes the whole folder, the record included. Without an id it does so for every folder in `~/apps` that holds a `data/` and is not an installed Flatpak. That takes in Files and any app that waits to be installed again after a restore, so nothing of ours runs it.
 - **An app that its maker renamed.** At the first start under the new id, Flatpak moves the old folder to the new name, `app.toml` included, and leaves a link at the old one. It does so only if the new folder does not exist yet. So the store must not write `app.toml` in the new folder before that start: the app would begin with no data of its own.
 - **A test account from before this change** starts its Flatpaks afresh. Their old files stay in `~/apps/<id>/data/` under `data/`, `config/`, `cache/` and `.local/`, and may be deleted by hand. Nothing moves them. Files' database does not move.
+
+## Nothing is installed for the whole machine
+
+A Flatpak is installed in a person's account (`~/config/flatpak`) and nowhere else. Flatpak's system helper, which installs for the whole machine, is not in the image: not its program, its unit, its bus name, its polkit actions and rule, nor its user. `os/elements/rouge/flatpak.bst` leaves it out, and `os/tools/flatpak-ceiling-lint no-helper` checks each image, for the sources too.
+
+- **`flatpak install <app>`** goes to the account.
+- **Sources** are the account's too. The image has none for the whole machine: with a second Flathub there, Flatpak asks which of the two is meant, or fails. The one that each account gets is `/usr/share/rouge/flatpak/remotes/flathub.flatpakrepo`.
+- **With `--system`** it ends in an error, for an administrator too: "No remote refs found", or "Permission denied" for a file. Test `F2` of `os/tests/accounts.py` checks it.
+- **`/var/lib/flatpak`** holds the image's overrides, which our Flatpak applies to every account's apps (D108). It is in memory, and new at every start.
+
+## The ids kept for the image's own apps
+
+An app installed as a Flatpak may not take an id of ours (T527, D227). The list is `/usr/share/rouge/flatpak/reserved-ids` (`os/files/flatpak/reserved-ids`), in every image: one name a line, today `com.rougeos`, which stands for itself and every name under it. Our Flatpak holds to it (`os/patches/flatpak/0007`).
+
+- **Where they come from.** An app, a platform or an extension under such an id is started only from the Flatpak installation the image carries, `/usr/share/rouge/flatpak/core`. That path is compiled in: no variable and no file in `/etc/flatpak/installations.d` moves it. The image has no such installation yet (T515), so today nothing under `com.rougeos` runs as a Flatpak.
+- **Their updates.** Until T2312 is built, our apps change with the system's updates only, and a copy from our own source is refused too.
+- **With what.** The app's platform, and the extensions of both, are looked for in that installation alone. `--app-path`, `--app-fd`, `--usr-path`, `--usr-fd` and the portal's forms of them are refused, an empty `/app` included.
+- **Installing.** Nothing under such an id is installed or updated anywhere else. It is refused as soon as the id is known, whether it comes from a source, a `.flatpakref`, a bundle or an image: before a source is added, and before it is downloaded.
+- **A new name.** A source can say that an app has a new name, and Flatpak then installs that one in its place and moves the data to it. It does neither for an id of ours, and downloads nothing: `~/apps/<id>/` stays with the image's app. A former id that is not a valid name is refused.
+- **What the person reads.** "com.rougeos.Notes is part of the system, and this is another copy of it, which was not started." A step at sign-in that removes the other copy is T515's, and is not built yet.
+- **If the list cannot be read,** every id counts as kept, so that only the image's apps start. It is read as strictly as the ceiling ([flatpak-ceiling.md](flatpak-ceiling.md), "The files"), and a list with no name in it is a fault. `os/tools/flatpak-ceiling-lint reserved` checks it in each image.
+- **When the list grows,** a computer may already have an app from elsewhere under the new name. Before our app takes that id, a step must remove the other copy and move its `~/apps/<id>/` aside, since ours would otherwise start on the other app's data (T515; not built).
+- **A developer.** `kit-react dev` is no Flatpak and does not change. A packaged build of one of our apps needs an id outside `com.rougeos`.
+- **A test** that installs an app of ours puts another list over the image's with a bind mount, as root (`os/tests/app-delivery-guest.py`). Test `F17` of `os/tests/accounts.py` checks the rule, with a stand-in for the image's installation.
+
+What the compositor and our services may rely on, and what they may not, is in [service.md](service.md), "An app of ours, by its id".
 
 ## The list of system apps
 
@@ -209,4 +260,4 @@ An app gets the pixels of a picture, or of a page of a PDF, from the base's pict
 
 ## Moving the pin
 
-Everything built from our repository moves together: the seven elements (point 1 above), the three of `delivery/` that have the source with them, `framework.bst`, `test-app.bst` and `files-trial.bst` ([app-delivery.md](app-delivery.md)), the portal's service (`services/portal/portal.bst`, T1292) and `rouge/desktop-fonts.bst`. `os/tools/own-elements check`, which every run does, refuses two commits among them. `os/tools/bst source fetch --deps none kit/node-host.bst kit/system.bst rouge/compositor.bst services/portal/portal.bst` after moving the refs vendors each of the four elements with Cargo sources again at the new commit, and fails with the new digest where a workspace's lock changed: write that digest as the `cargo-vendor` ref and fetch once more ([cargo-source.md](cargo-source.md), "When the ref is checked"). A change of `kit/system/Cargo.lock` comes with a change of its README's list, which the helper's build holds it to. Then read `kit/docs/changes.md` since the old pin for what the image's tests read (app ids, window flags now in package files, colours), and the app's README for a changed build command.
+Everything built from our repository moves together: the elements of point 1 above, the three of `delivery/` that have the source with them, `framework.bst`, `test-app.bst` and `files-trial.bst` ([app-delivery.md](app-delivery.md)), the portal's service (`services/portal/portal.bst`, T1292) and `rouge/desktop-fonts.bst`. `os/tools/own-elements check`, which every run does, refuses two commits among them. `os/tools/bst source fetch --deps none kit/node-host.bst kit/system.bst rouge/compositor.bst services/portal/portal.bst` after moving the refs vendors each of the four elements with Cargo sources again at the new commit, and fails with the new digest where a workspace's lock changed: write that digest as the `cargo-vendor` ref and fetch once more ([cargo-source.md](cargo-source.md), "When the ref is checked"). A change of `kit/system/Cargo.lock` comes with a change of its README's list, which the helper's build holds it to. Then read `kit/docs/changes.md` since the old pin for what the image's tests read (app ids, window flags now in package files, colours), and the app's README for a changed build command.

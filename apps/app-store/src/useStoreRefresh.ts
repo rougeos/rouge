@@ -3,7 +3,7 @@ import { controller } from "@rouge-kit/react";
 import { appsService, current, type AppSource, type followService } from "@rouge-kit/system";
 import { catalogMarks } from "./listings.ts";
 import type { StoreActionsController } from "./useStoreActions.ts";
-import type { StoreInventoryController } from "./useStoreInventory.ts";
+import type { StoreInventoryController, StoreMode } from "./useStoreInventory.ts";
 import type { StoreJobsSource } from "./useStoreJobs.ts";
 
 type Refresh = NonNullable<StoreInventoryController["refreshState"]>;
@@ -28,7 +28,7 @@ function agrees(source: AppSource, sources: readonly AppSource[]) {
 
 // One instance for the Store opening. Only List can confirm a supplier.
 // The service joins concurrent requests by name, even across an address change.
-export function storeRefreshes(jobs: StoreJobsSource, follow: typeof followService) {
+export function storeRefreshes(jobs: StoreJobsSource, follow: typeof followService, mode: StoreMode) {
   const readers = new Set<Reader>();
   const seen = new WeakSet<readonly AppSource[]>();
   const origins = new Map<string, Origin>();
@@ -44,7 +44,7 @@ export function storeRefreshes(jobs: StoreJobsSource, follow: typeof followServi
   }
 
   function start(source: string, origin: Origin) {
-    if (active.has(source)) return;
+    if (mode !== "manage" || active.has(source)) return;
     origin.hasAttempted = true;
     const request = new AbortController();
     active.set(source, { mark: origin.mark, request });

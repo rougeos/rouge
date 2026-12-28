@@ -7,5 +7,6 @@ usr/lib/systemd/system/rouge-network.service
 usr/lib/systemd/system/rouge-network.socket
 usr/lib/systemd/system/sockets.target.wants/rouge-network.socket
 usr/lib/sysusers.d/rouge-network.conf
+usr/lib/rouge/area.d/rouge-network.conf
 usr/share/rouge-network/com.rougeos.Network.varlink
 usr/share/licenses/rouge-network/**

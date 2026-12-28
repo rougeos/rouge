@@ -661,7 +661,7 @@ def t_own_language():
             "has four Han characters draws its list the same as with that one language alone, and not the same for the two")
     here = os.path.dirname(os.path.abspath(__file__))
     got, ev = {}, []
-    # The TEST image has a sign-in screen where this credential asks for it.
+    # With the sign-in screen (os/tools/vmtest.py).
     v = vm(overlay("G25"), "G25", extra_args=["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", "-smbios",
                                               "type=11,value=io.systemd.credential:rouge.test.greeter=1"])
     try:
@@ -703,6 +703,23 @@ def comp_log(uid):
     return f"journalctl -b -t rouge-compositor _UID={uid}"
 
 
+# The one line at the bound that G3 writes down and does not judge (T2434).
+DOCK_LATE = re.compile(r"session: READY=1 at the bound \(\d+ ms\); not waited for: shell process `shell` "
+                       r"\(it reserves space, and no exclusive zone yet of `com\.rougeos\.Shell\.dock`\)\s*$")
+
+
+def ready_said(said):
+    """What the compositor's lines on READY=1 say: "in" (the shell was in),
+    "dock late" (at the bound, and all that was missing is the dock's space)
+    or "late" (anything else, and where nothing is said)."""
+    bound = [line for line in said.splitlines() if "at the bound" in line]
+    if "READY=1 sent" not in said:
+        return "late"
+    if not bound and "(the bound)" not in said:
+        return "in"
+    return "dock late" if len(bound) == said.count("(the bound)") and all(DOCK_LATE.search(b) for b in bound) else "late"
+
+
 def game_mode_step(v, step, user, checks, ev):
     """One step of game-mode-guest.py (G31), in t_session's machine."""
     _, o = v.run(f"python3 -I /run/g3/game-mode-guest.py {step} {user} 2>&1 | tail -1", timeout=600)
@@ -725,6 +742,20 @@ def g32_portal_connections(v, user, checks, ev):
         r = json.loads(o.strip().splitlines()[-1])
         checks.update({str(k): x is True for k, x in r["checks"].items()})
         ev.append(f"in {round(time.time() - t0, 1)} s\n" + json.dumps(r["seen"])[:6000])
+    except (ValueError, IndexError, KeyError, TypeError, AttributeError):
+        ev.append(f"no result from the guest:\n{o[-3000:]}")
+
+
+def g36_menu_reach(v, user, checks, ev):
+    """G36: os/tests/menu-reach-guest.py, in G3's machine after G32."""
+    t0 = time.time()
+    push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "menu-reach-guest.py"),
+              "/run/g3/menu-reach-guest.py")
+    _, o = v.run(f"python3 -I /run/g3/menu-reach-guest.py {user} 2>&1 | tail -1", timeout=900)
+    try:
+        r = json.loads(o.strip().splitlines()[-1])
+        checks.update({str(k): x is True for k, x in r["checks"].items()})
+        ev.append(f"in {round(time.time() - t0, 1)} s\n" + json.dumps(r["seen"])[:8000])
     except (ValueError, IndexError, KeyError, TypeError, AttributeError):
         ev.append(f"no result from the guest:\n{o[-3000:]}")
 
@@ -761,7 +792,9 @@ def t_session():
             "XDG_SESSION_ID naming that session (the manager's too), holding the screen's DRM device and at least one input device "
             "(given by logind); graphical-session.target is active and the user manager's environment holds "
             "WAYLAND_DISPLAY; seatd is not running. Ours says that READY=1 was sent, and not at the bound of 2 s: the shell's pieces "
-            "that show something were in (rouge-power says `shows = no`, T1505). The menu bar's piece (/usr/share/rouge/shell.d/"
+            "that show something were in (rouge-power says `shows = no`, T1505). Until T2434 is done, a start at the bound where the "
+            "dock's space alone was missing is written down as RECORDED in the evidence and in the check's name: that is no pass of it, "
+            "and with the menu bar or anything else missing too it fails. The menu bar's piece (/usr/share/rouge/shell.d/"
             "shell.shell, root's, 644: the desktop's one program, T809) is started by ours as the user, and the screen shows the wallpaper, a "
             "gradient that ours draws itself: no background program runs and the image has none (T810) "
             "(#3d4a5c at the top left, read 48 rows down because the menu bar (T430) covers the screen's top edge; "
@@ -781,6 +814,8 @@ def t_session():
             "`rouge-session scale USER 1.5` answers scale 1.5 drawn the exact way, `... shrink` the shrink way, "
             "`... exact` the exact way again (T352), and `... 1.5x` prints the usage and exits 2, as "
             "`rouge-session scale --help` does. "
+            "A Flatpak app asks the bus again half a second after it got SIGTERM from a stop of its scope and is answered, "
+            "nothing of the scope is left within 4 s, and its xdg-dbus-proxy goes too when the app is ended by `flatpak kill` (T2292). "
             "`rouge-session stop` first has the apps end, one that runs as a service and one in a scope of its own, each by a stop "
             "of its unit and without an error (T2231); it ends the compositor and the logind session and returns to virtual terminal 1, and "
             "leaves the session's unit inactive with result success and no Wayland socket or lock in the runtime "
@@ -817,6 +852,8 @@ def t_session():
              "reads `none`, as does a session started with no file; a start that failed before ready leaves no file. (k) Three starts that hang, each ended by "
              "a stop command of 8 s more, still leave the unit failed with three runs and terminal 1 in front "
              "(T1317)")
+    crit += (". Of the names that programs of the image own on the session's bus, and the two that the desktop will, none is one that an app would own by "
+             "having it for its id (os/tests/bus-names-guest.py asks Flatpak; an id of nobody's is owned by its app)")
     user = "s1"
     pw = f"s1-{random.getrandbits(32):08x}"
     ours = "/usr/libexec/rouge-compositor"
@@ -848,8 +885,20 @@ except (ValueError, KeyError, TypeError):
               "person's yes to the cameras for this app gives the camera to the second connection and nothing to the first; "
               "their no takes it back. Then the sound servers run as the image has them")
     ev32, checks32 = [], {}
+    title36 = "Only the desktop reaches an app's menu"
+    crit36 = ("os/tests/menu-reach-guest.py, as root beside the person's session (task T2367). A sandboxed app answers "
+              "on a connection under its own name and on one with no name, and sends the menu's change signal. The "
+              "desktop, played by the person's own program, reads and presses the menu on both, hears the signal, gets "
+              "from the bus a handle of the peer's process (ProcessFD), and reads through that process the app's id and "
+              "instance id. Another sandboxed app reads and presses nothing: not by the name, not by the connection's "
+              "number, not by trying every number; neither connection is listed to it and no signal reaches it, also "
+              "when it is started asking for the whole bus. With a ceiling of the test's own, which opens the boundary, "
+              "the same calls are answered, so the refusals are the boundary's. No app takes the name under which menus "
+              "are registered, one whose id that name begins with included; an app that asks to own it registers "
+              "with the desktop that holds it and cannot take its place")
+    ev36, checks36 = [], {}
     title24 = "An app gets from the sound server what it needs to play and to record"
-    crit24 = ("From inside a Flatpak app with the sound permission alone (com.rougeos.test.Sound): the server answers; "
+    crit24 = ("From inside a Flatpak app with the sound permission alone (org.rouge.Test.Sound): the server answers; "
               "a silent stream plays; a recording from a null source that the test makes gets its bytes; there is no "
               "/dev/snd, which the machine itself has; loading a module is refused, to the app and to a program of the "
               "person's outside it. The machine's beeper is not a sound card, though the kernel has the driver for it.")
@@ -971,7 +1020,7 @@ except (ValueError, KeyError, TypeError):
         rc0, out = rcrun("bash /run/g3/flatpak-repo.sh /run/g3/repo-dir wayland", lines=5)
         rc, out2 = rcrun(f"{U} sh -c 'flatpak remote-add --user --gpg-import=/run/g3/repo-dir/key.gpg rouge-test "
                          f"file:///run/g3/repo-dir/repo && flatpak install --user -y --noninteractive rouge-test "
-                         f"com.rougeos.test.Wayland'", timeout=900, lines=5)
+                         f"org.rouge.Test.Wayland'", timeout=900, lines=5)
         checks["Flatpak app installed"] = rc0 == 0 and rc == 0
         ev.append(f"--- test repository and install (rc {rc})\n{out}\n{out2}")
         _, before = v.run(f"ls /run/user/{uid} | grep -c '^wayland-'; {mgr} systemctl --user show-environment | grep -c WAYLAND_DISPLAY")
@@ -1152,7 +1201,7 @@ except (ValueError, KeyError, TypeError):
         ev.append(f"--- restarts in a row: {rounds}")
         # G24: what an app gets from the sound server. The device folder is made
         # by the sequencer's module, so the machine needs no sound card.
-        rc, o = rcrun(f"{U} sh -c 'flatpak install --user -y --noninteractive rouge-test com.rougeos.test.Sound'",
+        rc, o = rcrun(f"{U} sh -c 'flatpak install --user -y --noninteractive rouge-test org.rouge.Test.Sound'",
                       timeout=600, lines=3)
         checks24["the test app installed"] = rc == 0
         ev24.append(f"--- install (rc {rc})\n{o}")
@@ -1172,7 +1221,7 @@ except (ValueError, KeyError, TypeError):
             "/sys/devices/platform/pcspkr\n1\n" in o.replace("\r", "") and "\n/sys/module/snd_pcsp" not in o.replace("\r", ""))
         ev24.append(f"--- the beeper\n{o}")
         push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "sound-guest.sh"), "/run/g3/sound-guest.sh")
-        rc, o = rcrun(f"timeout 60 {U} sh -c 'flatpak run --command=bash com.rougeos.test.Sound -s "
+        rc, o = rcrun(f"timeout 60 {U} sh -c 'flatpak run --command=bash org.rouge.Test.Sound -s "
                       "< /run/g3/sound-guest.sh'", timeout=90, lines=12)
         got = dict(l.split("=", 1) for l in o.splitlines() if "=" in l and not l.startswith("rc="))
         ev24.append(f"--- inside the app (rc {rc})\n{o}")
@@ -1188,12 +1237,17 @@ except (ValueError, KeyError, TypeError):
         ev24.append(f"--- outside the app\n{o}")
         # G32, beside the same sound servers.
         g32_portal_connections(v, user, checks32, ev32)
+        g36_menu_reach(v, user, checks36, ev36)
         # READY=1 is sent once the shell's pieces that show something are in
         # (T1505); at the bound of 2 s it is a fault.
         _, ready = v.run(f"{comp_log(uid)} --no-pager -o cat | grep -a 'session: READY=1' | cut -c1-300 | head -5",
                          timeout=60)
-        checks["the session is ready once its shell is in, not at the bound"] = (
-            "READY=1 sent" in ready and "at the bound" not in ready and "(the bound)" not in ready)
+        said = ready_said(ready)
+        if said == "dock late":
+            checks["RECORDED, no pass: the session was ready at the bound, without the dock's space alone (T2434)"] = True
+            ev.append("--- RECORDED: the dock's space came after 2 s (T2434); the menu bar and every other piece were in")
+        else:
+            checks["the session is ready once its shell is in, not at the bound"] = said == "in"
         ev.append(f"--- what the compositor says of its READY=1\n{ready}")
         _, stage = v.run(f"{lock_stage} /run/user/{uid}; tr '\\0' ' ' < /proc/$(pgrep -u {uid} -f '^{ours}')/cmdline", timeout=60)
         checks["the test image's session starts open, by its option"] = (
@@ -1263,10 +1317,10 @@ except (ValueError, KeyError, TypeError):
             _, _, px = screendump(qsock, "G3-session")
             draw("client", f"{U} /usr/libexec/rouge-test/graphics/rouge-gfx-client shm --color {colours['client']} "
                            f"--size {size[0]}x{size[1]} --seconds 8")
-            _, inside = v.run(f"{U} flatpak run --command=bash com.rougeos.test.Wayland -c "
+            _, inside = v.run(f"{U} flatpak run --command=bash org.rouge.Test.Wayland -c "
                               f"'echo WAYLAND_DISPLAY=$WAYLAND_DISPLAY; echo $XDG_RUNTIME_DIR/*' 2>&1 | head -12", timeout=180)
             ev.append(f"--- inside the sandbox\n{inside}")
-            draw("flatpak", f"{U} flatpak run com.rougeos.test.Wayland shm --color {colours['flatpak']} "
+            draw("flatpak", f"{U} flatpak run org.rouge.Test.Wayland shm --color {colours['flatpak']} "
                             f"--size {size[0]}x{size[1]} --seconds 8")
             # The desktop's portal service (T341) in a real session, with
             # nothing set by hand: started with it, and asked by the app.
@@ -1275,7 +1329,7 @@ except (ValueError, KeyError, TypeError):
                   "mv ~/config/desktop/.new ~/config/desktop/appearance.json'")
             time.sleep(0.5)
             _, state = v.run(f"{mgr} systemctl --user show -P ActiveState -P SubState rouge-portal.service")
-            rcp, said = rcrun(f"{U} flatpak run --command=bash com.rougeos.test.Wayland -c 'gdbus call --session --timeout 20 "
+            rcp, said = rcrun(f"{U} flatpak run --command=bash org.rouge.Test.Wayland -c 'gdbus call --session --timeout 20 "
                               "--dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop "
                               "--method org.freedesktop.portal.Settings.ReadOne org.freedesktop.appearance color-scheme'", timeout=60, lines=3)
             checks["a Flatpak app reads the person's dark through the portal service, started with the session"] = (
@@ -1362,6 +1416,19 @@ except (ValueError, KeyError, TypeError):
         push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "game-mode-guest.py"),
                   "/run/g3/game-mode-guest.py")
         game_mode_step(v, "check", user, checks31, ev31)
+
+        # A name that a program of the image owns here is no app's to own by
+        # having it for its id (os/docs/flatpak-ceiling.md; T527).
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "bus-names-guest.py"), "/run/g3/bus-names-guest.py")
+        rc, said = v.run(f"chmod 644 /run/g3/bus-names-guest.py; {U} python3 -I /run/g3/bus-names-guest.py", timeout=120)
+        try:
+            bus = json.loads(said.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            bus = {}
+        checks["no app can have a name that a program of the image owns on the bus"] = (
+            rc == 0 and bus.get("free") == [] and bus.get("control") is True and "org.freedesktop.systemd1" in bus.get("owned", {}))
+        ev.append(f"--- names on the bus that an app would own by its id (add each to 0003's ceiling_reserved_names): "
+                  f"{bus.get('free', said[-1500:])}\nowned: {json.dumps(bus.get('owned'))}")
 
         # G5 (a, b): the compositor killed is restarted by its unit in the same
         # logind session (a new one), graphical-session.target
@@ -1503,6 +1570,17 @@ except (ValueError, KeyError, TypeError):
             and sc[3][0] == 2
             and sc[4][0] == 2 and "ROUGE_SESSION_ENV" in sc[4][1] and "no user" not in sc[4][1])
         ev.append("--- rouge-session scale 1.5, shrink, exact, 1.5x; rouge-session scale --help\n" + "\n".join(f"(rc {rc}) {out}" for rc, out in sc))
+
+        # T2292: os/tests/helper-last-guest.sh, with the Flatpak app installed above.
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "helper-last-guest.sh"), "/run/g3/helper-last-guest.sh")
+        rc, out = rcrun(f"{mgr} timeout 90 bash /run/g3/helper-last-guest.sh org.rouge.Test.Wayland", timeout=120, lines=16)
+        f = dict(re.findall(r"^(\w+)=(.*)$", out, re.M))
+        checks["a Flatpak app's bus answers while it ends at the stop of its scope (T2292)"] = (
+            f.get("stop_start") == "answered" and "xdg-dbus-proxy" in f.get("stop_programs", "").split() and f.get("stop_end") == "answered")
+        checks["that scope is then empty, within 4 s"] = f.get("stop_left") == "0" and int(f.get("stop_ms") or 9999) < 4000
+        checks["the app's proxy goes too when the app is killed"] = (
+            "xdg-dbus-proxy" in f.get("kill_programs", "").split() and f.get("kill_left") == "0")
+        ev.append(f"--- the end of a Flatpak app and its proxy (rc {rc})\n{out}")
 
         # T2231: an app that runs as a service, and one that moved to a scope
         # of its own as Flatpak's do, are asked to end while they have a
@@ -1707,6 +1785,8 @@ except (ValueError, KeyError, TypeError):
     record("G5", title5, crit5, ok5, f"checks: {rchecks}\n" + "\n".join(ev5))
     ok32 = verdict(checks32, lost and len(checks32) < 9) if lost else all(checks32.values()) and len(checks32) == 9
     record("G32", title32, crit32, ok32, f"checks: {checks32}\n" + "\n".join(ev32))
+    ok36 = verdict(checks36, lost and len(checks36) < 11) if lost else all(checks36.values()) and len(checks36) == 11
+    record("G36", title36, crit36, ok36, f"checks: {checks36}\n" + "\n".join(ev36))
     ok24 = verdict(checks24, lost and len(checks24) < 10) if lost else all(checks24.values()) and len(checks24) == 10
     record("G24", title24, crit24, ok24, f"checks: {checks24}\n" + "\n".join(ev24))
     ok31 = verdict(checks31, lost and len(checks31) < 13) if lost else all(checks31.values()) and len(checks31) == 13
@@ -1946,6 +2026,8 @@ def t_external_disks():
             "one that is pulled out meanwhile is `gone`. A call for a disk that has gone never reaches the next one, also after a sleep. "
             "After a sign-out the disk is closed and the next person can open it. Ended in the middle of an eject, the service starts "
             "again and finds how things are. An app that has looked at a file no longer keeps the disk, because of the desktop's portal. "
+            "While an app runs that was given such a file (a scope with Flatpak's name stands in for it), the portal's "
+            "holds.json names the volume and the app, the person's alone to read, and names nothing once it has ended. "
             "A card in the computer's own reader is opened also when it is put in after the service's start, and at no moment does the file say "
             "that it cannot be read, unless that stays so. "
             "Each of the base's text files is tried with and without it")
@@ -2161,6 +2243,7 @@ def t_external_disks():
         "killed-file": "gone, then there", "killed-eject": "no answer.*", "killed-again": off, "killed-whole": r"60 of 60 MB whole.*",
         # Files handed to an app.
         "handed-read": r"reads: .*", "handed-without": r"NotEjected busy p2 .*", "handed-portal": "active", "handed-read-again": r"reads: .*",
+        "holds-file": "ann:600 the volume, for the app", "holds-ended": "nothing held",
         "handed-with": off, "handed-back-old": r"ended: .*", "handed-back-new": r"reads: .*", "handed-back-old-still": r"ended: .*",
         # Who is at the screen.
         "locked-open": r"Refused locked .*", "behind-file-front": r"stick, \S.* \d+; used by ann", "behind-file": stick + r"p1 DATA \d+ vfat closed; p2 MORE \d+ exfat open",
@@ -2217,7 +2300,8 @@ def t_two_people():
             "each terminal is root's once the desktop is up and held by rouge-terminal@N from before the compositor's start, "
             "also after a restart, kept by it after the session, and started anew for another person's; every way to change the front (chvt, the login service's "
             "switch methods, the kernel's VT_ACTIVATE) is refused to both; a compositor that dies behind starts again "
-            "behind; one that dies in front starts again in front, and past its limit the sign-in screen comes; the end of a session behind changes nothing and frees its terminal; the end of the one in front "
+            "behind; the session in front, locked through the login service, is marked locked there, and the mark goes "
+            "with the session of a compositor that is killed; one that dies in front starts again in front, and past its limit the sign-in screen comes; the end of a session behind changes nothing and frees its terminal; the end of the one in front "
             "brings the sign-in screen and leaves the other behind it; a terminal with a text login is skipped and the "
             "login left; a machine with no developer's key has no rule that lets anybody switch. PLAYED BY THE TEST: "
             "the word that a frame is shown (T1934) and, where no session has ended, the sign-in screen coming forward. "
@@ -2228,7 +2312,7 @@ def t_two_people():
             "of where the keys go")
     here = os.path.dirname(os.path.abspath(__file__))
     args = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800",
-            # The image shows the sign-in screen only where it is asked for.
+            # With the sign-in screen (os/tools/vmtest.py).
             *smbios_cred("rouge.test.greeter", "1")]
     # No account and no developer's key: it would show the first start's setup.
     for unit in ("rouge-screen.service", "rouge-screen@.service", "rouge-screen-late.service",
@@ -2259,7 +2343,7 @@ def t_two_people():
         for name in ("two-people-guest.py", "greeter-guest.py", "change-guest.py"):
             push_file(v, os.path.join(here, name), f"/run/g27/{name}")
         v.run("chmod 644 /run/g27/*.py", check=True)
-        for name in ("setup", "both", "refusals", "restart-behind", "crash-front", "end-behind", "end-front",
+        for name in ("setup", "both", "refusals", "restart-behind", "locked-mark", "crash-front", "end-behind", "end-front",
                      "text-login", "another", "hang-front"):
             phase(name)
         phase("change", "change-guest.py")

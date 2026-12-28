@@ -11,7 +11,9 @@ export interface FolderController {
 
 export type FolderPictures = Pick<FolderCache, "readThumbnail"> | Pick<VolumeFolders, "volumeOpening">;
 type FolderSource = FolderPictures & Pick<FolderCache,
-  "get" | "subscribe" | "preload" | "observeDetails" | "sortReading" | "subscribeSort">;
+  "get" | "subscribe" | "preload" | "observeDetails" | "sortReading" | "subscribeSort"> & {
+  readonly edits?: Pick<FolderCache, "prepareCreateFolder" | "prepareRename">;
+};
 export const FolderCacheContext = createContext<FolderSource | undefined>(undefined);
 
 export const useFolder = controller(function useFolder(path: string, favorites?: readonly string[]): FolderController {

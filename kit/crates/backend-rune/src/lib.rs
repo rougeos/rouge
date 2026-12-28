@@ -19,7 +19,9 @@ macro_rules! eprintln {
 }
 
 mod activation;
+mod app_size;
 mod arc;
+mod at_once;
 mod autocorrect;
 #[cfg(target_os = "linux")]
 mod bus;
@@ -29,10 +31,12 @@ mod closing;
 #[cfg(target_os = "linux")]
 mod command_token;
 mod content_size;
+mod corners;
 mod cut_text;
 mod display_scale;
 mod drags;
 mod draggable;
+mod reorder;
 mod drawers;
 mod first_content;
 mod first_rows;
@@ -56,6 +60,7 @@ mod motion;
 mod motion_reduced;
 mod multiline;
 mod overlay;
+mod own_svg;
 mod paint;
 #[cfg(target_os = "linux")]
 mod painter;
@@ -254,9 +259,6 @@ pub(crate) fn emit(e: Event) {
     let e = template::translate(e);
     rows::note_event(&e);
     probe_log::sent(&e);
-    if shell::active() {
-        shell::note_used(&e);
-    }
     let s = SINK.lock().unwrap().clone();
     if let Some(s) = s {
         let counted = busy::sent(&e);
@@ -492,11 +494,14 @@ pub(crate) fn app_for(slot: Slot) -> App<Host> {
             }
         })
         .on_window_released(move |_: &rune::WindowHandle| windows::released(slot));
+    // Text that an input method makes, where no field of ours takes it (surface.rs).
+    let app = app.on_ime(surface::composed);
     // The display server's word on whether the window is the active one (activation.rs).
     app.on_activated(activation::activated)
 }
 
 pub use graphics_drivers::keep_graphics_drivers;
+pub use own_svg::draw_own_svg;
 
 fn run_loop(w: WindowSpec) {
     // First: a start that hangs is ended too.
@@ -758,8 +763,8 @@ impl Backend for RuneBackend {
         &bus::Apps
     }
 
-    fn press_token(&self, app: Option<&str>) -> kit_core::apps::PressAsk {
-        launches::press_token(app)
+    fn press_token(&self, app: Option<&str>, is_sure: bool) -> kit_core::apps::PressAsk {
+        launches::press_token(app, is_sure)
     }
 
     fn app_gone(&self, why: &str) {

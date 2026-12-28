@@ -25,6 +25,8 @@ The others change one, or are about those that do. They are in [Installing, upda
 | `Cancel(job)` | stops a job | nothing more |
 | `Watch()` | every job, as it changes | the list, again and again |
 | `Settings()`, `SetUpdates(on)` | whether the service makes updates by itself | the setting |
+| `Text(source, marks)` | the text of a source's catalogue, for who cannot open its folder | the file, in parts |
+| `Art(size, …)` | pictures of a catalogue or of installed apps | an answer for each picture |
 
 ## Talking to it
 
@@ -44,12 +46,12 @@ From a terminal of a development image:
 varlinkctl call "unix:$XDG_RUNTIME_DIR/rouge-apps/apps" com.rougeos.Apps.List '{}'
 ```
 
-**Who may call:** programs of the person that run outside a sandbox. A sandboxed app does not see the socket, and is refused if it reaches it. The App Store as a sandboxed app gets its own line later (T516).
+**Who may call:** programs of the person that run outside a sandbox. A sandboxed app does not see the socket, and is refused if it reaches it. One is not: Software ([below](#software-in-its-sandbox)).
 
 **Limits**
 
 - A call is at most 4,096 bytes, without its zero byte. It must arrive whole within 10 seconds. Otherwise the connection is closed, or reset, without an answer.
-- Sixteen connections may be open at once. One more is closed without an answer. At most eight of them may be a `Watch`: the ninth gets `Busy`.
+- Sixteen connections may be open at once. One more is closed without an answer. At most eight of them may be a `Watch`: the ninth gets `Busy`. Software has limits of its own, below these.
 - An answer is at most 1 MiB. It can come in several pieces: read until the zero byte.
 - `Look` answers within 30 seconds: a source that has not answered by then is `SourceDown`.
 
@@ -119,13 +121,13 @@ It reads only what is on the machine, so it also answers offline.
 | `place` | the copy that runs: `account`, or `image` for one that comes with the system |
 | `in_image` | the system carries a copy, whichever copy runs. With `place: "account"`, removing the app brings that copy back |
 | `running` | whether it is open now |
-| `update` | whether the source has something to fetch for the app, **as of the last time it was asked** (`asked` below): another build, or a language of the person's that is not here yet |
+| `update` | whether the source has something to fetch for the app, **as of the last time it was asked** (`asked` below): another build, a newer build of an extension that the app declares, or a language of the person's that is not here yet |
 | `date` | when the installed build was made, in seconds since 1970. Missing: `not-given`, or `not-known` for a copy that comes with the system |
 | `installation` | tells this install from any other: see below. Missing: `not-recorded`, for a copy that comes with the system |
 | `installed` | when it was installed. Missing: `not-recorded` |
 | `others` | the app's other branches in this account, each with its `branch`, `source` and `installation`. The entry itself is the one that starts. They all use the same data. Empty for nearly every app |
 | `open` | the builds that are open, the newest first: `commit`, `version`, `date`, and in `count` how many times. Each of the first three can be missing with `not-known`. Empty when `running` is false |
-| `restart` | one of the builds in `open` is not the installed one: "the new version is used at the next start". Missing: `not-known` |
+| `restart` | an open one does not run what a next start would: a build in `open` is not the installed one, or it started with another build of an extension that the app declares (the web engine, say): "the new version is used at the next start". Missing: `not-known` |
 
 `update_missing` is one of:
 
@@ -167,6 +169,12 @@ For a reader written before this field, `can` is a field that is missing with it
 - It is counted as `disk` is, so the two can stand side by side: the sizes of the installed files, added up. A file that two versions share is on the disk once and counted twice, so the real use can be lower.
 - Missing: `not-measured`.
 
+**The sources come in an order: the one to prefer first** (D459). Where several have an app that is not installed, offer the first one's that is on. The image says the order ([os/files/flatpak/order](../files/flatpak/order)), and nothing else does: go by the list and keep none of your own. The first result of a search is not it.
+
+**Pass over a source that is off, and no other.** One that is on, and whose `mark` or `catalogue` is missing, may have the app as well: say that it is not known.
+
+An app that is installed stays with its own source, wherever that is in the list. `Look` and `Install` take any of them, so the other copies can still be offered.
+
 **A source**
 
 | Field | |
@@ -179,7 +187,7 @@ For a reader written before this field, `can` is a field that is missing with it
 | `catalogue.asked` | when the source last answered, in seconds since 1970 |
 | `catalogue.mark` | which catalogue it is: see [Results that are kept](#results-that-are-kept). Missing: `not-known` |
 | `catalogue.source_mark` | the `mark` of the source that supplied it. The catalogue is this source's only if this is there and equals `mark`. Missing: `not-known` |
-| `mark` | which source this is, under this name. Missing: `not-known` |
+| `mark` | which source this is, under this name. Missing: `not-known`, also for one whose keys the image changed, until the sign-in has put that right |
 
 `catalogue_missing` is `never-fetched`: this is the first run, call `Refresh`.
 
@@ -189,9 +197,11 @@ A store that keeps what it read, from one start to the next, has to know without
 
 | Mark | Another one when |
 | --- | --- |
-| a source's `mark` | the name leads elsewhere: another address or collection, another key of the account's, or its checks turned on or off. A source removed and added again as it was has the mark it had. On and off do not change it |
+| a source's `mark` | the name leads elsewhere: another address or collection, another key of the account's, or its checks turned on or off. Not another key of the image's: a system update can bring that for the same source. Until the sign-in has given it to the account, the mark is `not-known`. A source removed and added again as it was has the mark it had. On and off do not change it |
 | its `catalogue.mark` | the catalogue on this machine is another one. A `Refresh` that finds nothing new leaves it, though `asked` moves |
-| `sources_mark`, in `List` and `Watch` | a new `List` says something else of the sources: one turned on or off, removed or added back, its `mark`, its `catalogue.mark`, its `catalogue.source_mark`, its default `branch` or its `title` |
+| `sources_mark`, in `List` and `Watch` | a new `List` says something else of the sources: their order, one turned on or off, removed or added back, its `mark`, its `catalogue.mark`, its `catalogue.source_mark`, its default `branch` or its `title` |
+
+**When the image changes the keys of a source, its `mark` stays and its catalogue goes**, until the next `Refresh`. So show a copy of your own only while `List` names a catalogue with the `mark` that your copy is of. That its `source_mark` was this source's is not enough.
 
 **Is the catalogue this source's?** Only when `catalogue.source_mark` is there and equals the source's `mark`. Else show nothing from it, and `Refresh`: after an address was changed, what is there is still the old address's until a `Refresh` works.
 
@@ -232,6 +242,63 @@ It is AppStream's: `appstream.xml.gz` with every app's texts, and PNG icons in `
 **Nothing says which build an icon is from.** The builds of one app that use the same file name share one file, the last in the source's own order. So an icon is a picture of the app, never a sign of a build or of its commit.
 
 A refresh replaces the folder whole. Read it again after a `Refresh` that says `changed`, and open a file again if it vanished while you read.
+
+## Software in its sandbox
+
+Software is an app of this image and runs in a sandbox as every app does (T516). It reaches this one socket and may call what only reads the machine: `List`, `Watch`, `Text` and `Art`. Any other call gives it `NotAllowed`, as every call does to every other sandboxed app.
+
+- **Which app that is** stands in the image: the id in `/usr/share/rouge/flatpak/software`. It has to be one of the ids that are [kept for the image's own apps](apps.md), so that no app from a source can have it. When either file cannot be read, no sandboxed app is answered.
+- **The app asks for the socket** in its metadata, `xdg-run/rouge-apps/apps:ro`, and the image grants it to that id and gives it in an override of the app's own, without which the override for every app would take it away. That override gives it nothing of the person's folder ([flatpak-ceiling.md](flatpak-ceiling.md)).
+- **It is judged when it connects**, for as long as that connection lasts.
+- **It has eight calls at once at most**, of which two may be a `Watch`, one a `Text` and three an `Art`, and one more an `Art` for a single picture. One too many gets `Busy`. The person's own programs have places of their own for each of these. The limit of it: the service takes one of its sixteen connections before it knows who calls, so a Software that connects without end could make the others wait, or be refused, for moments; its eight are held apart from theirs once it is known. A caller that stops reading a `Watch` keeps its own place, and only that one. One program of the person's can take all sixteen: it is the person.
+- `List` gives it the same as anyone. The `path` in it leads to a folder that it cannot open: it uses the next two calls.
+
+## Text(source, source_mark, catalogue_mark)
+
+The catalogue's `appstream.xml.gz` as it is, in parts. It reads only what is on the machine, also of a source that is off, and needs `more`.
+
+```
+→ {"method": "com.rougeos.Apps.Text", "parameters": {"source": "flathub", "source_mark": "a07b…", "catalogue_mark": "4c1f…"}, "more": true}
+← {"parameters": {"size": 7340032, "bytes": "H4sI…"}, "continues": true}
+← …
+← {"parameters": {"end": "done"}}
+```
+
+- **The marks** are the `mark` of the source and that of its catalogue, from one `List`. The catalogue's `source_mark` has to equal the first. While one of the three is missing there is nothing to ask for: `Refresh` first.
+- **A part** is at most 512 KiB of the file, in base64. The whole is at most 16 MiB, and `size` says how long it is.
+- **Only `end: done` makes it a text.** It says that all of the file came and that the catalogue was this one from the first part to the last.
+
+| How it ends | What it means | What to do |
+| --- | --- | --- |
+| `end: done` | the parts are the file | use it, and keep it under its marks |
+| `end: changed` | another catalogue is there, or another source, before the answer or during it | let go of the parts, and call `List` again |
+| an error, also after some parts | `Failed`: the file is not there, is empty, too large or not a plain file. Asking again for the same marks does not help. `Busy`: ask again when another `Text` has ended | let go of the parts |
+| closed without either | the service stopped, or the caller took more than 5 seconds for a part or a minute for all | let go of the parts, and ask again |
+
+**To cancel, close the connection.** The next part is only read when the last one is taken.
+
+## Art(size, catalogue or installed)
+
+Up to 24 pictures of a catalogue, or up to 16 of installed apps, an answer for each. It needs `more`.
+
+```
+→ {"method": "com.rougeos.Apps.Art", "parameters": {"size": 64, "catalogue":
+     {"source": "flathub", "source_mark": "a07b…", "catalogue_mark": "4c1f…", "names": ["org.gnome.Maps.png", "org.example.Gone.png"]}}, "more": true}
+← {"parameters": {"picture": {"item": 0, "kind": "png", "bytes": "iVBO…"}}, "continues": true}
+← {"parameters": {"picture": {"item": 1, "bytes_missing": "unavailable"}}, "continues": true}
+← {"parameters": {"end": "done"}}
+```
+
+- **`size`** is 64 or 128, one for the whole call. A picture is only looked for under that size; ask again for the other. The service does not open the file, so what is really in it is for the reader to see.
+- **Of a catalogue**, `names` are the files' names as the entries' `<icon type="cached">` give them.
+- **Of installed apps**, `installed` has the `id`, `place` and `commit` of each, from `List`. This is the only way to a picture of an app that comes with the image. The icon is taken out of that very build: the PNG of this size that it has for its catalogue, else the one for the desktop, else its SVG, which is good for any size.
+- **`item`** is the picture's place in the list of the call. Do not count on any order.
+- **`unavailable` is about one picture**, whatever the reason: no such file, one over 512 KiB, a link, an app that was updated or removed. Show that app without it, and do not call `List` for it.
+- It ends as `Text` does, in half a minute at most. `end: changed` comes only with `catalogue`, and makes the pictures that came before it void too.
+
+What Kit and Apps test their readers with is in `os/services/apps/examples.jsonl`: whole exchanges, one a line, which this service's own tests hold to its code.
+
+**How it reads them.** The service runs as the person, and so it can read nothing that they cannot. It keeps the catalogue's folder open from the first part to the last, compares the marks before and after, and opens a name only under that folder, never by a link. It hands the bytes on without looking into them. Strangers wrote them: decode them in a sandbox.
 
 ## Look(id, source)
 
@@ -306,7 +373,7 @@ Each further language, and a language that only the formats have, costs about as
 | `AlreadyInstalled` | from this source |
 | `OtherSource` | installed, but from another source |
 | `Reserved` | the id is kept for the system's own apps, which come with the image and from no source |
-| `NoRuntime` | no source here has the runtime it needs |
+| `NoRuntime` | no source here has the runtime it needs. A source that gives [apps only](#a-source-that-gives-apps-only) is not asked |
 
 ## Access(id)
 
@@ -361,7 +428,8 @@ Who an installed app is from. `rouge-permissions` asks it for the question at a 
 
 - **`name_from`** is `source` for the name in the source's signed catalogue, `app` for the one that the app gives itself. An app can call itself anything.
 - **`maker`** is `ours` for an app of our own source, `confirmed` when the source's signed catalogue says that it checked who publishes the app, else `not_confirmed`. No catalogue here, or one that cannot be read, is `not_confirmed` too.
-- **`publisher`** is what the source confirmed them by, a website or an account, as an address. It is left out when the source does not say it, or says it in a form that is not one.
+  - **The image can confirm all the apps of a source**, by the source's name in its [order](app-delivery.md#the-order-of-the-sources): Flatport's (D443). It does so only while the account has that source as the image does.
+- **`publisher`** is what the source confirmed them by, a website or an account, as an address. It is left out when the source does not say it, or says it in a form that is not one. An app that is confirmed by the image has none.
 - **What an app says of itself never counts.** Flathub's words are read where only Flathub writes them: it takes every `flathub::` key out of an app's own `<custom>` when it publishes the app. In `<metadata>` it leaves them, so nothing is read there.
 - **`title_missing`** is `unknown-source` for a source that the image does not have.
 - **The TEST image confirms the tests' own apps itself:** `/usr/share/rouge/flatpak/confirmed`, a line for each app or family of them. `title` is then the source's name, if the image does not have the source. A product image with that file is refused (`os/files/product-absent`).
@@ -464,7 +532,7 @@ A call that changes something answers at once with a job, `{"job": "18c3d5e7a9b0
 | `step` | `waiting`, `preparing` (asks the source what is needed), `downloading` (with `percent`, which never goes down unless the job waited again in between), `installing`, `removing`, then `done`, `failed` or `cancelled` |
 | `waits_for` | with `preparing`, while another source is asked: its name. Only when the app needs a runtime that is not here and that the app's own source does not have. Say that the job waits for that source: one that is silent holds it for up to five minutes, and `Cancel` ends it at once |
 | `changed` | with `done`: whether anything is different now |
-| `restart` | with `done`: the app is open with the build from before |
+| `restart` | with `done`: the app is open with the build from before, its own or that of an extension it declares |
 | `error` | with `failed`: one of the [errors](#errors), by its name alone |
 
 - An ended job stays in the list for ten minutes. A part of an `UpdateAll` stays as long as that one runs.
@@ -475,7 +543,7 @@ A call that changes something answers at once with a job, `{"job": "18c3d5e7a9b0
 
 `Watch` also carries `open_mark`, beside `jobs`: a mark of what is open, of all apps of the account. `List` carries the same, of what its `apps` say. **If `Watch`'s is another one than your `List`'s, call `List` again.** Compare it and never read it: its form is not promised.
 
-- It is of the content, not a counter. So a build that was open for a moment, seen by your `List` and gone again before the service looked, is still told apart. It is the same after a restart of the service.
+- It is of the content, not a counter. So a build that was open for a moment, seen by your `List` and gone again before the service looked, is still told apart. It is the same after a restart of the service. It also tells which builds of the app's own extensions each start took, so that the same build of an app opened again after its web engine was replaced is another mark.
 - The service looks once a second, for all watchers together, and only while someone watches. So a change is heard within two seconds, and at most one a second comes of it.
 - An app that ends and is started again with the same build changes nothing that `List` says, and may change no mark. The same number of copies of another build does change it.
 - `open_mark_missing: "not-known"`: what is open cannot be told. It does not mean that nothing is. Keep what you have.
@@ -510,6 +578,26 @@ A job's `restart` is what was true when the job ended, and stays. What is true n
 - An app, its runtime and its extensions come together, what is needed before the app that needs it. If the app, its runtime or its framework fails, nothing is changed after it. Another extension that fails, a translation for one, does not stop the app: the journal names it, and the next update tries again.
 - **A first install writes a few settings** into the app's own `config` folder (D446), after the app is in place: the lines of `os/files/flatpak/settings` for this computer's graphics card. Only a file that is not there is written, so a person's own file, and one kept from before a removal, stay as they are. An update writes nothing. A write that fails is a line in the journal.
 - **Our apps and the framework** (T427). An app names the step of the framework it was built for, and the framework the steps it serves. They are compared before anything is downloaded, also for the installed apps when an update brings another framework. If they do not fit, the job ends with `NoFramework`, and `too_old` says which has to be made anew: `app`, or `framework` (a later try can help). One that does not say its step yet is not checked.
+
+### A source that gives apps only
+
+Such a source gives its own apps and what belongs to them (D459). It gives no app the runtime that it runs on, its own apps included, and nothing that another source's apps would use. The image says which one is so, in its [order](app-delivery.md#the-order-of-the-sources): Flatport.
+
+- An app of such a source gets its runtime from another source, as any app does whose own source lacks it. When no other has it, the answer is `NoRuntime`.
+- An install or an update that would break the rule ends with `Failed`, before anything is downloaded. The journal names the runtime or the part that is in the way.
+
+**Someone can still take a runtime or a part from such a source by hand**, with `flatpak install`. This service then does not update it, and:
+
+- an app that would use it and is not installed yet is not installed: `Failed`;
+- an app that uses it already is updated until the source has a newer build of it. From then on its updates end with `Failed`;
+- a shared runtime that would bring that newer build along is not updated. The others are.
+
+What the person does then:
+
+1. remove what the journal names: `flatpak uninstall --user --force-remove NAME`;
+2. try again, and do the same with each further one that the journal names.
+
+The update then brings it from another source.
 
 ### Remove
 
@@ -598,7 +686,7 @@ All are `com.rougeos.Apps.<name>`, with empty parameters. The details are in the
 | `Offline` | Look, Refresh, a job | the machine has no network | that, and the catalogue it has |
 | `SourceDown` | Look, Refresh, a job | there is a network, but a source does not answer, or not with what it should | "try again later"; after a `Refresh` also the source's title |
 | `BadSignature` | Look, Refresh, a job | the source's list is not signed as it must be. Nothing was taken | that the source cannot be trusted now |
-| `UnknownSource` | Look, Refresh, Install, Update | not one of `List`'s `sources` | |
+| `UnknownSource` | Look, Refresh, Install, Update, Text, Art | not one of `List`'s `sources` | |
 | `SourceOff` | Look, Refresh, Install, Update | turned off or removed in this account | |
 | `UnknownApp` | Look, Access, About, an install's job | Look, Install: the source has no such app for this kind of machine. Access, About: the app is not installed | |
 | `InImage` | Look, Install, Update, Remove | the system carries the app, whichever copy runs. It is never installed anew: a newer build is an update, and `List` says if there is one. Update, Remove: the account has no copy of its own | |
@@ -609,13 +697,13 @@ All are `com.rougeos.Apps.<name>`, with empty parameters. The details are in the
 | `OtherSource` | Install | installed from another source | "remove it first" |
 | `NotInstalled` | Update, Remove | the account does not have the app | |
 | `Changed` | Install, Update, Remove | Install: the source has another build now. Update, Remove: what is installed is not what `installations` says | the new state, and ask again |
-| `Busy` | what makes a job, Watch | another job is there for this app, or too many wait. Watch: eight are open | |
+| `Busy` | what makes a job, Watch, Text, Art; all, for Software | another job is there for this app, or too many wait. The others: as many are open as may be | |
 | `UnknownJob`, `TooLate` | Cancel | no such job; it is over, or puts the app in place | |
 | `NoRuntime` | an install's job | no source here has the runtime it needs | |
 | `NoFramework` | a job | the app and the framework do not fit | what `too_old` says |
 | `Interrupted` | a job | the service or the computer stopped before it was done | "try again" |
 | `BadRequest` | all | the call is not written as above, or `id` is not an app's id | a fault of the caller |
-| `NotAllowed` | all | the caller is not the person's own program | |
+| `NotAllowed` | all | the caller is neither the person's own program nor Software, or Software may not make this call | |
 | `Failed` | all | anything else | "something went wrong" |
 
 For `Look` and for a job, `Offline`, `SourceDown` and `BadSignature` can also be about another source than the app's own. Both ask the others only when the app needs a runtime that is not here and that its own source does not have. The error does not say which source it was; the journal does, and a job says while it lasts which one it `waits_for`. So after a `Look` or a job, do not name the app's source in what you show.
@@ -655,4 +743,4 @@ for await (const now of callApps("Refresh", { source: "flathub" }, true)) {
 ## What comes next
 
 - Erasing the data that a removed app left, and a list of such data (T516, stage D).
-- The App Store as a sandboxed app, with the same calls and the desktop asking the person (T516).
+- The rest of the calls for Software in its sandbox, with the desktop asking the person (T516).

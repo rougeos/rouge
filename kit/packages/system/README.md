@@ -125,6 +125,13 @@ The default sound output (`SoundOutput`), which `useSystemWrite` also sets:
 `noService` when no sound server or session manager answers. `unknown` too when the server holds
 more outputs than the helper keeps (256) and the default is one it did not keep.
 
+### `sound.devices`
+
+The outputs and inputs there are (`SoundDevices`: `outputs` and `inputs`), each with its `id`,
+`name` and `isDefault`. `useSystemWrite` chooses one, `{ output: id }` or `{ input: id }`; the
+session manager keeps the choice, over a restart too, and returns to a device that comes back. A
+device that comes or goes shows at once. Served only while watched.
+
 ### `sound.levels`
 
 What the output plays now, as four numbers from 0 to 1, low frequencies to high (`readonly
@@ -412,7 +419,7 @@ process, and one watch serves every window.
 
 | Field | |
 | --- | --- |
-| `own` | the reader's account with `id`, `revision`, `signInName`, `displayName`, `isAdministrator`, `isSignedIn`, `hasAppDataChanges`, `maySwitchAppDataChanges`, `may`, and `language`, `moreLanguages`, `formats`, `keyboard`, `isRecoveryKeySeen` |
+| `own` | the reader's account with `id`, `revision`, `signInName`, `displayName`, `isAdministrator`, `isSignedIn`, `hasAppDataChanges`, `maySwitchAppDataChanges`, `may`, and `language`, `moreLanguages`, `formats`, `keyboard` |
 | `others` | everybody else, by sign-in name, with the fields through `may` |
 | `isComplete` | false: somebody may be missing, and the screen says so |
 | `canAdd` | whether the reader may add an account |
@@ -583,8 +590,65 @@ const ended = await disks.eject(disk.attachment);
   The end is the newest one for that disk, which may be a later eject's than the one the call
   began: it does not say whose request succeeded.
 - A test plays the service with `startFakeDisks()` (`@rouge-kit/system/testing`): `plugIn`,
-  `unplug`, `setBusy`, `failNextEject`, `holdEject`, `holdCall`, `loseReply`, `restart`.
+  `unplug`, `setBusy`, `failNextEject`, `holdEject`, `holdCall`, `loseReply`, `setRest`,
+  `setTakingOut`, `restart`. `startFakeDisks({ isOlderService: true })` is the service without rests.
 - On a built system: `test/disksTrial.mjs`.
+
+### Can it be taken out, and volumes that rest
+
+Each disk has `takingOut: { now, since, why }`. `now` is `safe`, `notSafe` or `notKnown`, and only
+`safe` is a yes. An older service, a newer word and a file older than one already read are
+`notKnown`. What was said for an earlier `since` is over.
+
+The service closes a volume that nobody has used for a few seconds, so that the drive can be pulled
+out without an eject. It does so only where **every** `open` of the opening said `canRest: true`. A
+volume's `rest` in the state is `soon`, `closed`, `other` (a newer word) or absent.
+
+Who only looks (a list of files, a preview) lets go at a rest:
+
+```ts
+const opened = await disks.open(volume, { canRest: true });
+if (opened.kind !== "opened") return opened;
+const signal = opened.untilRest(); // a rest, and also an eject
+signal.addEventListener("abort", () => void opened.folder.close(), { once: true });
+// Later, when the state shows the same opening with no `rest`: it was given up.
+const next = await opened.again(); // no Open; a new folder, with signals of its own
+```
+
+- `again()` looks once. `resting`: the file says `soon`, so ask when `rest` is gone. `rested`: it was
+  closed for the rest, or a newer word was seen, so `disks.open` at the person's next use, never by
+  yourself. `refused` (`gone`, `closing`, `inUse`) and `notOpened` as they say.
+- A handle from `disks.open` while a rest is being tried is not aborted for that try: its open folder
+  is a use, and the rest is given up.
+- **What a person works with** (an open document, a copy) takes its own `disks.open`, keeps that
+  folder open, listens to `untilClosing()` alone and never to `untilRest()`. Say `canRest: true` there
+  too: without it the opening never rests, also after the work has ended. Closing one opened volume
+  touches no other. For a document that is only read by name, `keepFor` below does this.
+
+### A document that is open
+
+An app that reads a document by name again later, holding nothing open between (a viewer that reads a
+page at a time), says that it is open, once for each document:
+
+```ts
+const kept = disks.keepFor(path); // at once; do not wait for kept.held before showing
+// When the document is closed:
+await kept.release();
+```
+
+- On an open volume of an external disk it holds that volume, so the drive does not rest. Anywhere
+  else, and where there is no disk service, it holds nothing and asks nothing.
+- `held` says which: `notNeeded`, `kept` or `notKept` with the volume. None is an error for the app:
+  open the document all the same.
+- It never wakes or opens a closed volume. Where the drive rested before the document was opened, or
+  the volume's mount is gone, `held` is `notNeeded` and the app's own read of the path fails, as for
+  any file that is not there.
+- **A file dragged into another app's window** is not handed over by anything that could hold its
+  drive. The app the drag starts in holds it with `keepFor` from the start of the drag until a little
+  after the drop.
+- An eject goes through as without it: the hold lets go when the disk begins to be ejected, and takes
+  the volume again if the eject ends `busy`. It also lets go at a word about rest that is newer than
+  this client.
 
 ## Bluetooth (`@rouge-kit/system/bluetooth`)
 
@@ -858,6 +922,27 @@ catalogue. An app can give itself any name. The source's own title is in `title`
 - Reading the local catalogue can take 20 seconds. The call allows 25 seconds. Cancel it with
   `signal` when leaving the page.
 
+**The catalogue's text and the pictures** (Software, which cannot open a catalogue's folder).
+`catalogueOf(source)` is what the other two take: a source and the two marks of one `list`, or
+`undefined` while there is nothing to ask for (`refresh` it first).
+
+```ts
+const of = catalogueOf(source);
+const end = await readCatalogueText(of, { signal, onPart: (part, size) => … });
+const icons = await readCatalogueArt(64, of, ["org.gnome.Maps.png"], { signal });
+const own = await readInstalledArt(64, [{ id, place, commit }], { signal });
+```
+
+- **Only `done` counts.** The parts of a text (`appstream.xml.gz`, at most 16 MiB) are provisional
+  until then, and then they add up to `size`. Pictures are handed over only with `done`.
+- The other ends: `changed` (call `list` again), `busy`, `interrupted` (no end came; `stopped` is
+  your `signal`, which closes the connection), `notSent` and `failed`.
+- A picture whose `art` is `undefined` is unavailable: show that row without one.
+- `size` is the side the catalogue declares. The file is not measured.
+- At once: one text, three calls for pictures and one more for a single picture. Software may have
+  eight calls open, two of them `watch`. `list` and `watch` then answer `failed` with `Busy`
+  (`appsServiceError`). Nothing is asked again by itself.
+
 **Changing an app is a job** (the service's page is [os/docs/apps-service.md](../../../os/docs/apps-service.md)).
 
 - The call answers at once with `job`, and the job goes on when the app leaves. Follow `watch` for how far it is:
@@ -1084,6 +1169,16 @@ connection in memory, for the canvas and for tests, and `sampleRecoveryKey` for 
 `create` of a wrong form as the service does, whatever the script says. `isKeyShownBefore` begins as after a
 start again.
 
+## The questions about what an app may do
+
+`permissionQuestions` is for the desktop's own piece that draws them, and for nothing else: the service
+([`com.rougeos.Permissions`](../../../os/services/permissions/README.md)) takes one follower, and a new one takes the
+place of the old. `watch(onQuestion)` says the question to show now at once and at each change, `undefined` while
+there is none or it cannot be known, and returns the end of the watch. `shown(number)` says that it is on the
+screen; then `answer(number, [{ word, isYes }])` (a word left out is a no) or `close(number)`. Each ends as `done`,
+`gone` (it does not stand any more), `notDone` (nothing was kept; `reason`) or `notKnown` (the connection ended
+without a reply; nothing is sent again). A test takes `startFakePermissions()` of `@rouge-kit/system/testing`.
+
 ## Setting a value
 
 ```ts
@@ -1258,7 +1353,7 @@ helper (`test/fakeHelper.mjs`), and the values read from its lines; then the sta
 accounts made for the test, on Linux, and the app's own folders; then the running apps over a tree of
 units made for the test, and, where the user has a service manager, over real units against its own
 count; then the calls to a service, against the package's fake one, the apps service's readers
-against its interface file, and the answers service, with its stand-in, against its own;
+against its interface file and its recorded examples, and the answers service, with its stand-in, against its own;
 `answers.list` is checked over that stand-in too. The trial
 of the answers service against the real program, on a built system, is `test/answersTrial.mjs`; its
 head says how it is run. The trial of the first account against the real service, on an image, is in

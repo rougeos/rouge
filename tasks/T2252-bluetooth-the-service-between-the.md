@@ -2,10 +2,10 @@
 id: T2252
 title: Bluetooth: the service between the desktop and BlueZ
 status: in-progress
-owner: os-coordinator
+owner: t2252-bluetooth
 area: os
 created: 2026-12-27
-updated: 2026-12-28T08:10Z
+updated: 2026-12-28T14:10Z
 parent: T193
 ---
 
@@ -53,3 +53,30 @@ The interface file and its examples come first. Kit reads them before anything i
   - The tests now switch advertising off when they are done with it; BS1's group runs again on the same image.
 - 2026-12-28T07:31Z Second run of BS1's group on the same image (52245616661): all rows green but three checks, two more faults of the tests (an ending read past; a link left up over BlueZ's kill, reproduced with BlueZ alone). Repaired; third run 52248506368.
 - 2026-12-28T08:10Z All 36 checks of the Bluetooth group are green on an image (run 52251166156). Next is the trial with the desktop's own client, then one more run with the changes since the coordinator's reading.
+- 2026-12-28T08:28Z BS1's group is green on the x86_64 image (run 52251166156, 36 checks). Kit's client trial, by hand in an aarch64 VM with the service installed into main's image: 0 failed, with and without --pair.
+  - base/joint-17 merged and pushed for the x86_64 build with the BT and BS tests.
+- 2026-12-28T09:43Z Run 52256778738 green on 2d6f9a5ba (base/joint-17 merged): BT1 to BT4, BS1, BS3 to BS5, BS7 to BS12 pass.
+  - Left for the coordinator: landing it (the eighteenth), and the items of the task that need real devices.
+- 2026-12-28T09:48Z The service's last changes are read and accepted. Before it goes into the eighteenth: two more checks on an image (a pairing that nobody asked for; off stays off), and three faults shown red.
+- 2026-12-28T10:19Z The owner's rule for forgetting a device (2026-12-28, in T2224; D465): the service remembers who paired it. That person may forget it, an administrator any, everybody else with an administrator's password.
+  - It comes as a second step on this branch, after the run that is being prepared.
+- 2026-12-28T11:11Z Tests and page before the merge: BS2 and BS6 are image rows now and the sleep case is part of BS7.
+  - On a local VM, BS2, BS6 and BS12 were each seen red with their fault; the other rows have not been.
+  - Waiting on the Mac's build lock (over 15 minutes) to rebuild the unaltered service for a last full run.
+- 2026-12-28T11:22Z Pushed 3bcd23a01 with [image] [integrity:BS1]: run 52284418750.
+  - The VM is stopped and deleted.
+- 2026-12-28T11:54Z Run 52284418750 at 3bcd23a01 is green: BS1-BS4 and BS6-BS12, the sleep case included.
+  - Ready for the coordinator to merge. Who may forget a device is being written on top, not pushed yet.
+- 2026-12-28T11:56Z The service is read with its image run (eleven rows, all as wanted) and goes into the eighteenth joint branch at 3bcd23a01. Next on top: who paired a device, and who may remove it (D465).
+- 2026-12-28T12:21Z Who may forget a device is coded and committed locally (33 unit tests and clippy pass), with image row BS13.
+  - Waiting for the coordinator to read the diff before the push.
+- 2026-12-28T12:31Z Who paired a device is kept, and only that person or an administrator may forget it (D465). Read and accepted; its image run is under way. The new lines of the interface are with Kit.
+- 2026-12-28T12:50Z Pushed fc2d85800 (the element now brings the shared file): run 52298445629.
+  - The session restarts; the next steps are in build/t2246/handoff.md.
+- 2026-12-28T13:09Z assigned: t2252-bluetooth
+- 2026-12-28T13:26Z Run 52298445629 (fc2d85800) read: BS1-BS4 and BS6-BS13 all ran and passed, 56 checks, none NOT OK; BS13 ran for the first time (10 checks). BS5 is not part of this group.
+- 2026-12-28T13:27Z BS1 is green on an image (run 52298445629). Next: its rows are read, and the test is seen red once with a deliberate fault.
+- 2026-12-28T13:57Z Review points of the change on who may forget a device are repaired and committed locally; waiting for the coordinator's reading before the push.
+- 2026-12-28T14:06Z Review points repaired (4b753e8ba): 37 unit tests and clippy green on a hosted x86_64 runner. BlueZ 5.88 loads the paired devices in the same step that registers an adapter. A test line in BS13 (531ae34af) waits for the coordinator's reading; it has not run on an image.
+- 2026-12-28T14:06Z Review points repaired (4b753e8ba); unit tests and clippy are green on a hosted runner. It joins the next landing. A run of the Bluetooth tests on an image with the repairs comes first.
+- 2026-12-28T14:10Z The repairs' tests were seen red against the old code on a hosted runner: the 4 new ones and the 2 changed ones fail, 31 pass. The fault for BS8 and BS13 compiles on top of the repairs (hosted), not pushed. Image run of the repaired service: 52311436235.

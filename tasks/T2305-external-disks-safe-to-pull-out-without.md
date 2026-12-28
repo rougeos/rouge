@@ -2,10 +2,10 @@
 id: T2305
 title: External disks: safe to pull out without ejecting, and who still uses one
 status: in-progress
-owner: t2034-external-disks
+owner: t2305-disks
 area: os
 created: 2026-12-28
-updated: 2026-12-28T07:56Z
+updated: 2026-12-28T14:17Z
 parent: T2034
 ---
 
@@ -85,3 +85,76 @@ First a design with a trial, at most one page: when a drive at rest can honestly
   - A file that a running app was given keeps the drive open, also while the app has nothing open. So a document that is saved a minute later is saved.
   - The interface's words come first, then the service (OS), the client and the portal's rule (Kit), and Files (Apps).
 - 2026-12-28T07:56Z The words of the interface for a drive at rest are settled with Kit and Apps (branch base/disks-rest-words). The first piece's run is right in all but two rows: two sticks with one name are numbered 2 and 3 instead of 1 and 2. That is looked at first.
+- 2026-12-28T08:14Z The image test's run 52243018643 was as wanted but for two rows, and those are the test's own: its new steps left disks of the same name in the file, so the next ones had higher numbers. The new steps come later now.
+  - A volume that an environment has mounted a second time, tried on five file systems: the disk is never called safe while that mount lives. One case was wrong and is repaired: a stick that can only be read, after a failed eject and a new start of the service.
+  - Pushed with the joint branch as 4bc57d4f1; run 52254590571 tries G29 alone.
+  - The words for a volume at rest are on a branch of their own, base/disks-rest-words (e7ebf6e73), for both sides to build on.
+- 2026-12-28T08:15Z The first piece is read again and accepted: a failed eject is remembered by the service's next process, and a second mount in a developer environment never lets a stick be called safe while it stands. Its test on an image runs (52254590571), and both outside readings of the final commit have begun.
+- 2026-12-28T08:20Z Agreed with Kit and Apps: no drive is closed by itself before the desktop's portal holds the drive for each running app that was given a file on it.
+  - The hold is Kit's, one for each app and volume, from the grant until the app has ended; with two apps on one drive, the end of one leaves the other's.
+  - The eject dialog names a running app that was given a file, before anything is asked of the service. It warns and does not refuse; Cancel leaves everything as it was.
+  - The look comes to the owner in Kit's round (T111).
+- 2026-12-28T08:28Z The owner said yes on 2026-12-28 to two people using a disk together (D456). It is built after the drive at rest, and before a second sign-in is offered.
+- 2026-12-28T08:30Z Agreed with Apps for two people at one disk: when an eject is refused because another person still uses the disk, the desktop names that person, leaves their work alone, and offers nothing that would end their apps.
+- 2026-12-28T08:40Z An idle drive is closed only after the person's desktop has said, for that very moment, that no running app was given a file on it (a new call, MayRest). Silence keeps the drive open. Kit's side is asked; Apps asked for the same thing on its own.
+  - The joint trial of both halves gets three more cases from Apps, each with an actual save at the end: a file handed over through Open With and not read yet; the desktop's part answering too late, or starting anew; and, on an installed image, a save on the same opening after a refused eject.
+  - Both outside readings of the first piece are judged. Their repairs are written and go through the trial and the image test next.
+- 2026-12-28T08:42Z Kit agrees to the call MayRest as it is written. Kit builds its half on the branch kit/t2325-portal-holds.
+  - One more condition before idle drives are closed: an app of ours that shows a document without keeping it open, as Preview does between pages, has to hold it too. That is Kit's piece 3.
+- 2026-12-28T08:45Z The words for a volume at rest have one call more, MayRest: the desktop says that it holds what has to stay open, and without that word nothing is closed. They are on base/disks-rest-words (f6844d662), for both sides to build on.
+  - Trials: a document saved after 60 s and after ten minutes arrives when the desktop keeps a handle of its own on each file that it gave to an app. A file handed over at the very moment of the closing: 150 rounds, never closed under it.
+  - btrfs on two sticks is not offered any more: the kernel writes to both, and an eject is of one.
+  - The repairs to the first piece are committed. They are pushed when the run of the commit before has ended.
+- 2026-12-28T09:20Z The service's half of the rest is written, on base/disks-rest-words (not on yet: no program asks for it)
+  - A volume that nobody has used for 5 s is closed, only at the desktop's word and only if nothing holds it. Then the disk is `safe`, if all of it is written
+  - 85 of 85 unit tests. A new case of the image test fails on a build that does not wait for the word, and passes on ours
+  - Tried together with Kit's half in a virtual machine: a save 30 s after the app has let go of its document reached the stick in every case (also with the desktop's part stopped, killed 7 times, with a second app that ended, and after an eject that was refused)
+  - When the last app has ended, the stick is safe 7 s later
+  - Still being tried: a file that is handed to an app in the very second before the closing
+- 2026-12-28T09:33Z Run 52254590571 is green with G29. The repairs after the outside readings are pushed (40ed32a20); run 52266908030 tries them
+  - The rest is pushed to base/disks-rest-words (fe517c56c) and not switched on
+  - 50 files were handed to an app in the second before a closing, past our file dialog: 41 went well, 8 apps did not start, and 1 app started and its save failed
+  - Proposed: whoever hands over a file holds it first, until the desktop's own part does. With the coordinator
+- 2026-12-28T09:34Z The repairs after the outside readings are read and accepted (40ed32a20); they land with the eighteenth after their run.
+  - The joint trial with the desktop's half: six cases, every save was on the stick when it was pulled out without an eject.
+  - One gap: a file handed to an app past the file dialog, in the second before a rest. Of 50 such, 8 apps did not start and one save failed. It is closed before a drive ever rests by itself. The form is proposed to Kit.
+  - Decided: a drive rests after a few quiet seconds, and later when it is used again and again, so that the sign does not jump.
+- 2026-12-28T09:49Z Settled by the coordinator, and built: a volume that is opened again within half a minute of its rest waits twice as long before the next one, up to half a minute. So the sign does not jump at every picture
+  - Settled as a condition for switching the rest on: no file is handed to an app before the desktop's own part holds its volume (Kit's piece). Then the 50 hand-overs are tried again, and all 50 have to go well
+- 2026-12-28T09:53Z Kit settled how a file is handed over in the second before a drive closes: the desktop holds the drive before it delivers the file, for "Open with", for dragging and for the file dialog.
+  - If the drive closed first, nothing is delivered; the drive is opened again and the file found anew.
+  - It is the fourth piece of T2325. Drives do not rest by themselves until it is on main and the joint trial has passed again with it.
+- 2026-12-28T10:07Z The run of the repairs has ended green, with the image test for external disks (31 min)
+  - The branch with the rest, the kept name (T2331) and the limit for slow sticks (T2323) is pushed, and its run is under way
+- 2026-12-28T11:24Z Two people at one disk (D456): the design is written, nothing of it is built. Tried on small image files:
+  - A second person gets a folder of their own on the same volume. On FAT every file in it is theirs, and the first person's programs cannot get in
+  - The first person signs out and comes back while the second goes on: their folder can be made again
+  - On ext4 and Btrfs, disks that keep owners, a plain second folder gives each person what the rights on the disk allow, and nothing private of the other's
+  - Next: the coordinator reads the design. It changes the interface, so Files and Kit are asked before anything is built
+- 2026-12-28T11:27Z G29 passes in the image with the rest, on f42562693 (run 52272058346): nothing closes without the desktop's word or while a program holds the volume; else the disk is safe, and whole when it is pulled out. The outside readings of 40ed32a20..f42562693 can start
+  - Nothing rests for anybody yet. That waits for Kit's hold on files that were given to an app
+- 2026-12-28T11:30Z Two people at one disk, decided by the coordinator: on ext4 and Btrfs the rights on the disk decide for both people. Either may eject the disk as long as nothing of the other's holds it, and the other can read who did
+  - Files and Kit have the design. Nothing of it is built before both have agreed
+- 2026-12-28T11:42Z Both outside readings of the disks that close by themselves are judged. The design stands; one round of repairs.
+  - An eject that comes in the middle of such a closing does the last check alone, so that a disk is never called safe and failed at once.
+  - A loss that nobody was there to hear of is kept until somebody was told.
+- 2026-12-28T11:59Z Both outside readings of the rest are in, and their findings are repaired on base/disks-refused, not pushed yet:
+  - An eject, a sign-out or a shut-down that comes in the middle of a rest does the last of it by itself, so the disk is never called failed and safe at once
+  - A loss at a rest counts as told only once somebody who is signed in can read it
+  - Everything that keeps a volume from its rest is looked at once more right before it is closed
+  - 94 unit tests pass. Next: each repair taken out by itself, to see its test fail, then the image test
+- 2026-12-28T12:47Z The session is restarted, so the work stops here for now:
+  - The repair is committed locally on base/disks-refused (d06c074f5), not pushed: 94 unit tests and the source checks pass
+  - Left: three of the repairs still have to be taken out once to see their test fail, and the image test of the commit before (run 52285736142) has to be read
+  - After that the change goes to its readers, then to an image test of its own
+- 2026-12-28T12:56Z started
+- 2026-12-28T12:56Z Taken up again after the restart. First: why the image test of run 52285736142 is red
+- 2026-12-28T12:58Z The desktop's coordinator agrees to the part on two people at one disk, as written, with one wish: the list of who else has the disk open is named in the interface file before it is built, with an example of three people.
+- 2026-12-28T13:00Z The image test's run 52285736142: one row of G29 is red, and it is the test's own reading, not the eject (that ended as failed, as wanted). Being shown in a virtual machine now
+- 2026-12-28T13:00Z Two people at one disk (D456): Kit agrees to the design as written. It is built after the present list, on a branch of its own: first the interface file with its examples, for the coordinator to read, then the code
+- 2026-12-28T13:09Z assigned: t2305-disks
+- 2026-12-28T13:38Z Both outside readings are done. The part that forgives errors gets smaller, and one place alone writes the records.
+  - It comes with the nineteenth image or the one after.
+- 2026-12-28T13:46Z Review points are being repaired. First two unit tests for two old, rare faults, to see them fail; then the smaller form of the code.
+- 2026-12-28T13:59Z Both tests fail on the present code, as they should. The smaller form is written; its tests run next.
+- 2026-12-28T14:17Z The naming rule tried in a virtual machine: names stay complete, the disk is asked nothing at a change, and it is asked again when its number has no link (as after a changed medium). The unit tests of the smaller form run next.

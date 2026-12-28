@@ -25,6 +25,22 @@
       "state": "draft",
       "translation": "Batería {$level} %, conectada"
     },
+    "7bkZieFi": {
+      "source": "Bluetooth",
+      "where": [
+        "src/bluetoothStatus.tsx:35"
+      ],
+      "state": "draft",
+      "translation": "Bluetooth"
+    },
+    "Q6nuVTSd": {
+      "source": "Bluetooth off",
+      "where": [
+        "src/bluetoothStatus.tsx:35"
+      ],
+      "state": "draft",
+      "translation": "Bluetooth desactivado"
+    },
     "O_44acap": {
       "source": "{$date}  {$time}",
       "where": [
@@ -227,10 +243,549 @@
       "state": "draft",
       "translation": "Bloq Mayús desactivado"
     },
+    "JcfItAnx": {
+      "source": {
+        "match": [
+          "begun"
+        ],
+        "restart": "Restarting…",
+        "shutDown": "Shutting Down…",
+        "other": "Signing Out…"
+      },
+      "where": [
+        "src/sessionCover.tsx:36"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "begun"
+        ],
+        "restart": "Reiniciando…",
+        "shutDown": "Apagando…",
+        "other": "Cerrando sesión…"
+      }
+    },
+    "qcwc8u-Q": {
+      "source": "{$appName} has work that has to finish first.",
+      "where": [
+        "src/sessionQuestionDialog.tsx:42"
+      ],
+      "state": "draft",
+      "translation": "{$appName} tiene trabajo que debe terminar primero."
+    },
+    "TKunsEJY": {
+      "source": "Something on this computer has to finish first.",
+      "where": [
+        "src/sessionQuestionDialog.tsx:43"
+      ],
+      "state": "draft",
+      "translation": "Algo de este ordenador tiene que terminar primero."
+    },
+    "_XWs6y1o": {
+      "source": "Cannot Sleep Yet",
+      "where": [
+        "src/sessionQuestionDialog.tsx:46"
+      ],
+      "state": "draft",
+      "translation": "Aún no se puede poner en reposo"
+    },
+    "qJb6G2Jg": {
+      "source": "Try Again",
+      "where": [
+        "src/sessionQuestionDialog.tsx:48",
+        "src/sessionQuestionDialog.tsx:169"
+      ],
+      "state": "draft",
+      "translation": "Reintentar"
+    },
+    "WwNqHEeN": {
+      "source": "Sign Out {$personName}?",
+      "where": [
+        "src/sessionQuestionDialog.tsx:58"
+      ],
+      "state": "draft",
+      "translation": "¿Cerrar la sesión de {$personName}?"
+    },
+    "LQNfLlvj": {
+      "source": {
+        "match": [
+          "end"
+        ],
+        "restart": "Restart the Computer?",
+        "other": "Shut Down the Computer?"
+      },
+      "where": [
+        "src/sessionQuestionDialog.tsx:59"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "end"
+        ],
+        "restart": "¿Reiniciar el ordenador?",
+        "other": "¿Apagar el ordenador?"
+      }
+    },
+    "rASZ2Tk-": {
+      "source": "Someone else’s work is not finished.",
+      "where": [
+        "src/sessionQuestionDialog.tsx:67"
+      ],
+      "state": "draft",
+      "translation": "El trabajo de otra persona no ha terminado."
+    },
+    "eb22vK_s": {
+      "source": "{$appName} is not finished yet.",
+      "where": [
+        "src/sessionQuestionDialog.tsx:69"
+      ],
+      "state": "draft",
+      "translation": "{$appName} aún no ha terminado."
+    },
+    "LUmgxQTm": {
+      "source": {
+        "match": [
+          "count"
+        ],
+        "one": "{$count} app is not finished yet.",
+        "other": "{$count} apps are not finished yet."
+      },
+      "where": [
+        "src/sessionQuestionDialog.tsx:71"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "count"
+        ],
+        "one": "{$count} app aún no ha terminado.",
+        "many": "{$count} apps aún no han terminado.",
+        "other": "{$count} apps aún no han terminado."
+      }
+    },
+    "jr1AvgAV": {
+      "source": {
+        "match": [
+          "end"
+        ],
+        "restart": "The computer can wait and restart by itself.",
+        "shutDown": "The computer can wait and shut down by itself.",
+        "other": "The computer can wait and sign you out by itself."
+      },
+      "where": [
+        "src/sessionQuestionDialog.tsx:74"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "end"
+        ],
+        "restart": "El ordenador puede esperar y reiniciarse solo.",
+        "shutDown": "El ordenador puede esperar y apagarse solo.",
+        "other": "El ordenador puede esperar y cerrar tu sesión solo."
+      }
+    },
+    "SGhimgzd": {
+      "source": "{$unfinished} {$wait}",
+      "where": [
+        "src/sessionQuestionDialog.tsx:82"
+      ],
+      "state": "draft",
+      "translation": "{$unfinished} {$wait}"
+    },
+    "hQOBwUd5": {
+      "source": "Wait",
+      "where": [
+        "src/sessionQuestionDialog.tsx:83"
+      ],
+      "state": "draft",
+      "translation": "Esperar"
+    },
+    "_W9-8Thn": {
+      "source": {
+        "match": [
+          "end"
+        ],
+        "restart": "Restart Anyway",
+        "shutDown": "Shut Down Anyway",
+        "other": "Sign Out Anyway"
+      },
+      "where": [
+        "src/sessionQuestionDialog.tsx:84",
+        "src/sessionWaitingItem.tsx:56"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "end"
+        ],
+        "restart": "Reiniciar de todos modos",
+        "shutDown": "Apagar de todos modos",
+        "other": "Cerrar sesión de todos modos"
+      }
+    },
+    "gfatagLc": {
+      "source": {
+        "match": [
+          "end"
+        ],
+        "restart": "Cannot Restart Yet",
+        "shutDown": "Cannot Shut Down Yet",
+        "other": "You Cannot Be Signed Out Yet"
+      },
+      "where": [
+        "src/sessionQuestionDialog.tsx:103",
+        "src/sessionQuestionDialog.tsx:144"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "end"
+        ],
+        "restart": "Aún no se puede reiniciar",
+        "shutDown": "Aún no se puede apagar",
+        "other": "Aún no se puede cerrar la sesión"
+      }
+    },
+    "FkTcdtS6": {
+      "source": {
+        "match": [
+          "count"
+        ],
+        "one": "{$names} is signed in.",
+        "other": "{$names} are signed in."
+      },
+      "where": [
+        "src/sessionQuestionDialog.tsx:104",
+        "src/sessionQuestionDialog.tsx:115"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "count"
+        ],
+        "one": "{$names} ha iniciado sesión.",
+        "many": "{$names} han iniciado sesión.",
+        "other": "{$names} han iniciado sesión."
+      }
+    },
+    "BEzOXWHf": {
+      "source": {
+        "match": [
+          "end"
+        ],
+        "shutDown": "A shutdown needs an administrator’s password.",
+        "other": "A restart needs an administrator’s password."
+      },
+      "where": [
+        "src/sessionQuestionDialog.tsx:116"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "end"
+        ],
+        "shutDown": "Para apagar se necesita la contraseña de un administrador.",
+        "other": "Para reiniciar se necesita la contraseña de un administrador."
+      }
+    },
+    "eVTVkT7x": {
+      "source": {
+        "match": [
+          "end"
+        ],
+        "shutDown": "The computer shuts down once the windows are closed.",
+        "other": "The computer restarts once the windows are closed."
+      },
+      "where": [
+        "src/sessionQuestionDialog.tsx:120"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "end"
+        ],
+        "shutDown": "El ordenador se apaga cuando se cierren las ventanas.",
+        "other": "El ordenador se reinicia cuando se cierren las ventanas."
+      }
+    },
+    "OgI3cvQv": {
+      "source": "{$signedIn} {$needed} {$then}",
+      "where": [
+        "src/sessionQuestionDialog.tsx:125"
+      ],
+      "state": "draft",
+      "translation": "{$signedIn} {$needed} {$then}"
+    },
+    "qOVbhKsg": {
+      "source": {
+        "match": [
+          "end"
+        ],
+        "shutDown": "Shut Down",
+        "other": "Restart"
+      },
+      "where": [
+        "src/sessionQuestionDialog.tsx:126"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "end"
+        ],
+        "shutDown": "Apagar",
+        "other": "Reiniciar"
+      }
+    },
+    "FaptqtOC": {
+      "source": "Administrator",
+      "where": [
+        "src/sessionQuestionDialog.tsx:132"
+      ],
+      "state": "draft",
+      "translation": "Administrador"
+    },
+    "8ZsakTZc": {
+      "source": "Password",
+      "where": [
+        "src/sessionQuestionDialog.tsx:136",
+        "src/sessionQuestionDialog.tsx:136"
+      ],
+      "state": "draft",
+      "translation": "Contraseña"
+    },
+    "b1EvaDyh": {
+      "source": "The system has to finish something first.",
+      "where": [
+        "src/sessionQuestionDialog.tsx:147"
+      ],
+      "state": "draft",
+      "translation": "El sistema tiene que terminar algo primero."
+    },
+    "WJF0Dm9b": {
+      "source": {
+        "match": [
+          "end"
+        ],
+        "restart": "Could Not Restart",
+        "shutDown": "Could Not Shut Down",
+        "other": "You Could Not Be Signed Out"
+      },
+      "where": [
+        "src/sessionQuestionDialog.tsx:149"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "end"
+        ],
+        "restart": "No se pudo reiniciar",
+        "shutDown": "No se pudo apagar",
+        "other": "No se pudo cerrar la sesión"
+      }
+    },
+    "ZGlxzOEy": {
+      "source": {
+        "match": [
+          "closedFor"
+        ],
+        "restart": "The restart was not done.",
+        "shutDown": "The shutdown was not done.",
+        "signOut": "You have not been signed out.",
+        "other": "Nothing has been closed."
+      },
+      "where": [
+        "src/sessionQuestionDialog.tsx:152"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "closedFor"
+        ],
+        "restart": "No se ha reiniciado.",
+        "shutDown": "No se ha apagado.",
+        "signOut": "No se ha cerrado tu sesión.",
+        "other": "No se ha cerrado nada."
+      }
+    },
+    "a05hFz9V": {
+      "source": "{$appName} was not finished. {$notDone}",
+      "where": [
+        "src/sessionQuestionDialog.tsx:160"
+      ],
+      "state": "draft",
+      "translation": "{$appName} no ha terminado. {$notDone}"
+    },
+    "DA8GpY1-": {
+      "source": {
+        "match": [
+          "end"
+        ],
+        "restart": "Restart is waiting for {$appName}",
+        "shutDown": "Shut Down is waiting for {$appName}",
+        "other": "Sign Out is waiting for {$appName}"
+      },
+      "where": [
+        "src/sessionWaitingItem.tsx:59"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "end"
+        ],
+        "restart": "El reinicio espera a {$appName}",
+        "shutDown": "El apagado espera a {$appName}",
+        "other": "El cierre de sesión espera a {$appName}"
+      }
+    },
+    "lQPpAW2L": {
+      "source": {
+        "match": [
+          "end"
+        ],
+        "restart": "Restart is waiting for a program",
+        "shutDown": "Shut Down is waiting for a program",
+        "other": "Sign Out is waiting for a program"
+      },
+      "where": [
+        "src/sessionWaitingItem.tsx:60"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "end"
+        ],
+        "restart": "El reinicio espera a un programa",
+        "shutDown": "El apagado espera a un programa",
+        "other": "El cierre de sesión espera a un programa"
+      }
+    },
+    "dEgA5A3C": {
+      "source": "Cancel",
+      "where": [
+        "src/sessionWaitingItem.tsx:65",
+        "src/sessionWaitingItem.tsx:67"
+      ],
+      "state": "draft",
+      "translation": "Cancelar"
+    },
+    "JpSLga79": {
+      "source": "Sound, no output",
+      "where": [
+        "src/soundStatus.tsx:33"
+      ],
+      "state": "draft",
+      "translation": "Sonido, sin salida"
+    },
+    "UP0wnvqA": {
+      "source": "Sound, muted",
+      "where": [
+        "src/soundStatus.tsx:33"
+      ],
+      "state": "draft",
+      "translation": "Sonido, silenciado"
+    },
+    "fx5vX_gZ": {
+      "source": "Sound",
+      "where": [
+        "src/soundStatus.tsx:33"
+      ],
+      "state": "draft",
+      "translation": "Sonido"
+    },
+    "yeZ7ugvo": {
+      "source": "Volume {$percent}%",
+      "where": [
+        "src/soundStatus.tsx:33"
+      ],
+      "state": "draft",
+      "translation": "Volumen {$percent} %"
+    },
+    "RF3zJcpf": {
+      "source": "About This Computer",
+      "where": [
+        "src/systemMenu.tsx:57"
+      ],
+      "state": "draft",
+      "translation": "Acerca de este ordenador"
+    },
+    "uVbUP83i": {
+      "source": "Settings…",
+      "where": [
+        "src/systemMenu.tsx:58"
+      ],
+      "state": "draft",
+      "translation": "Ajustes…"
+    },
+    "57mYwImI": {
+      "source": "Sleep",
+      "where": [
+        "src/systemMenu.tsx:61"
+      ],
+      "state": "draft",
+      "translation": "Reposo"
+    },
+    "syqaxr0l": {
+      "source": "Restart…",
+      "where": [
+        "src/systemMenu.tsx:62"
+      ],
+      "state": "draft",
+      "translation": "Reiniciar…"
+    },
+    "6z9W13KB": {
+      "source": "Restart",
+      "where": [
+        "src/systemMenu.tsx:62"
+      ],
+      "state": "draft",
+      "translation": "Reiniciar"
+    },
+    "GpEeA0tp": {
+      "source": "Shut Down…",
+      "where": [
+        "src/systemMenu.tsx:63"
+      ],
+      "state": "draft",
+      "translation": "Apagar…"
+    },
+    "ptoeFx-w": {
+      "source": "Shut Down",
+      "where": [
+        "src/systemMenu.tsx:63"
+      ],
+      "state": "draft",
+      "translation": "Apagar"
+    },
+    "TVjQaWt2": {
+      "source": "Lock Screen",
+      "where": [
+        "src/systemMenu.tsx:66"
+      ],
+      "state": "draft",
+      "translation": "Bloquear pantalla"
+    },
+    "JxM1yV0j": {
+      "source": "Sign Out {$personName}…",
+      "where": [
+        "src/systemMenu.tsx:67"
+      ],
+      "state": "draft",
+      "translation": "Cerrar la sesión de {$personName}…"
+    },
+    "WU_o9Utm": {
+      "source": "Sign Out {$personName}",
+      "where": [
+        "src/systemMenu.tsx:67"
+      ],
+      "state": "draft",
+      "translation": "Cerrar la sesión de {$personName}"
+    },
     "oull3baR": {
       "source": "System menu",
       "where": [
-        "src/systemMenu.tsx:33"
+        "src/systemMenu.tsx:77",
+        "src/systemMenu.tsx:83"
       ],
       "state": "draft",
       "translation": "Menú del sistema"
@@ -238,7 +793,7 @@
     "H09FjAtE": {
       "source": "Menu bar",
       "where": [
-        "src/topBar.tsx:89"
+        "src/topBar.tsx:105"
       ],
       "state": "draft",
       "translation": "Barra de menús"
@@ -246,15 +801,23 @@
     "uAQUqIoZ": {
       "source": "Status",
       "where": [
-        "src/topBar.tsx:96"
+        "src/topBar.tsx:113"
       ],
       "state": "draft",
       "translation": "Estado"
     },
+    "K6b1KSgf": {
+      "source": "Not responding. It closes without saving.",
+      "where": [
+        "src/unfinishedApp.tsx:56"
+      ],
+      "state": "draft",
+      "translation": "No responde. Se cierra sin guardar."
+    },
     "v05deFvr": {
       "source": "Network: connected by cable",
       "where": [
-        "src/wifiStatus.tsx:69"
+        "src/wifiStatus.tsx:43"
       ],
       "state": "draft",
       "translation": "Red: conectado por cable"
@@ -262,7 +825,7 @@
     "sOfJHcSj": {
       "source": "Wi-Fi off",
       "where": [
-        "src/wifiStatus.tsx:70"
+        "src/wifiStatus.tsx:44"
       ],
       "state": "draft",
       "translation": "Wi-Fi desactivado"
@@ -270,7 +833,7 @@
     "8iyPGIh2": {
       "source": "Wi-Fi, not connected",
       "where": [
-        "src/wifiStatus.tsx:71"
+        "src/wifiStatus.tsx:45"
       ],
       "state": "draft",
       "translation": "Wi-Fi, sin conexión"
@@ -278,7 +841,7 @@
     "bJdN6Lfs": {
       "source": "Wi-Fi, connecting to {$name}",
       "where": [
-        "src/wifiStatus.tsx:72"
+        "src/wifiStatus.tsx:46"
       ],
       "state": "draft",
       "translation": "Wi-Fi, conectando a {$name}"
@@ -286,7 +849,7 @@
     "EpsxGw6j": {
       "source": "Wi-Fi {$name}, no internet connection",
       "where": [
-        "src/wifiStatus.tsx:73"
+        "src/wifiStatus.tsx:47"
       ],
       "state": "draft",
       "translation": "Wi-Fi {$name}, sin conexión a internet"
@@ -294,7 +857,7 @@
     "LumNVG5h": {
       "source": "Wi-Fi {$name}, sign in required",
       "where": [
-        "src/wifiStatus.tsx:74"
+        "src/wifiStatus.tsx:48"
       ],
       "state": "draft",
       "translation": "Wi-Fi {$name}, es necesario iniciar sesión"
@@ -302,7 +865,7 @@
     "GDOlnowZ": {
       "source": "Wi-Fi {$name}",
       "where": [
-        "src/wifiStatus.tsx:75"
+        "src/wifiStatus.tsx:49"
       ],
       "state": "draft",
       "translation": "Wi-Fi {$name}"
