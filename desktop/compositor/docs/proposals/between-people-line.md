@@ -100,7 +100,8 @@ Neither side says a new line before the other has said `people`. `1` is the vers
 | Dark, or a screen is held (T2261) | The press that lights it asks for nothing | By its row above | By its row above | The same. No dark screen is waited for. A held one is for `locked`: a monitor that comes back may still show its last frame |
 | The greeter | After a press, for one who is signed in. Ends a `signin` | `drawn`, in front too | No | `locked` at once |
 
-- **`step`, `done` and `back`** count while a `change` waits, in front or behind. Else they end the connection.
+- **`step`, `done` and `back`** count while a `change` waits, in front or behind. Else they end the connection. Why it
+  came to nothing is shown only by the one in front: behind, nobody is there to read it, and later it is long over.
 - **A sleep ends a change for everyone,** as if it was given up. The one in front stays locked, with an empty field; the
   one that got ready goes back to rest, the greeter too. The service says `back`, `sleep`, before it lets the computer
   sleep. After the wake nobody is brought forward but by a new press.
