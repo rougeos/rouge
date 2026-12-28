@@ -350,8 +350,8 @@ def look():
         check(f"outside is reached over TCP ({address})",
               wait(lambda: reaches(A, address, FAR_PORT)[0] == "ok", 30))
         check(f"outside is reached over UDP ({address})", probe(A, f"udp {address} {FAR_PORT}")[0] == "here")
-        said = probe(A, f"large {address} {FAR_PORT} 9000")[0]
-        check(f"a datagram larger than a packet on the line goes there and back ({address})", said == 9000, said)
+        size = probe(A, f"large {address} {FAR_PORT} 9000")[0]
+        check(f"a datagram larger than a packet on the line goes there and back ({address})", size == 9000, size)
 
     # Nothing of this computer, on any address.
     server = (f"import socket,time; l=[socket.create_server(('0.0.0.0',{HERE_PORT})), "
