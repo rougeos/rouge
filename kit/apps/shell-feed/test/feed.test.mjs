@@ -72,6 +72,21 @@ if (process.argv[2] === "area") {
   }).now ?? null);
   // Before any line: nothing is said.
   askForTyping({ typing: "korean" });
+} else if (process.argv[2] === "memory") {
+  globalThis.__kitShellFeed = 3;
+  const { onMemoryOrderRefused, orderOfMemory, watchPausedMemory } = await import("../src/index.ts");
+  const say = (...what) => process.stdout.write(`SAW ${JSON.stringify(what)}\n`);
+  // Before any line: nothing is paused, so nothing is ordered.
+  say("sent", orderOfMemory("goOn"));
+  onMemoryOrderRefused(() => say("refused"));
+  say("at first", watchPausedMemory((paused) => {
+    say(paused ?? null);
+    if (paused?.units.length === 2) {
+      orderOfMemory({ end: ["1", "3"] });
+    } else if (paused) {
+      orderOfMemory("goOn");
+    }
+  }).now ?? null);
 } else if (process.argv[2] === "awake") {
   globalThis.__kitShellFeed = 3;
   const { askToStayAwake, sayOfAwakeApp, watchAwake } = await import("../src/index.ts");
@@ -369,6 +384,21 @@ if (process.argv[2] === "area") {
       // (A reason not known is none, and one that is not understood shows no item.)
       saw: [["at first", null], [{ methods, on: 0 }], [{ methods, on: 1, plain: "app" }], [{ methods, on: 1 }], [null], [{ methods, on: 1, plain: "field" }], [null]],
       back: '{"method":{"typing":"korean"}}\n{"method":{"layout":"us"}}\n',
+    });
+  });
+
+  test("what is paused when memory runs out is told whole, nothing of it behind the lock, and an order goes back only while something is paused (T2487)", async () => {
+    const draw = { id: "1", app: "org.example.Draw", name: "app-org.example.Draw-1.scope", kind: "app", windows: 2, bytes: 5000 };
+    const box = { id: "3", app: null, name: "libpod-1.scope", kind: "container", windows: 0, bytes: 3000 };
+    const line = (memory) => `${JSON.stringify({ focus: null, ...(memory && { memory }) })}\n`;
+    const lines = ['{"feed":1}\n', line(), line({ enough: true, others: 700, units: [draw, box, { id: 7 }] }), '{"memory":"refused"}\n', line({ locked: true }), line({ enough: false, units: [{ ...draw, ending: true }] }), line()];
+    const [drawn, boxed] = [
+      { id: "1", app: "org.example.Draw", name: draw.name, isContainer: false, windowCount: 2, bytes: 5000, isEnding: false },
+      { id: "3", name: box.name, isContainer: true, windowCount: 0, bytes: 3000, isEnding: false },
+    ];
+    assert.deepEqual(await seen(lines, "memory"), {
+      saw: [["sent", false], ["at first", null], [{ units: [drawn, boxed], otherBytes: 700, isEnough: true }], ["refused"], [null], [{ units: [{ ...drawn, isEnding: true }], otherBytes: 0, isEnough: false }], [null]],
+      back: '{"memory":"end","ids":["1","3"]}\n{"memory":"goOn"}\n',
     });
   });
 
