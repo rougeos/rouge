@@ -153,6 +153,12 @@ debug-check)
   # whatever else is compiled only with debug assertions, which every other job builds without.
   # Needs no npm.
   stage debug-check "cargo check --locked -p kit-node-host" || failed=1
+  # And with the features that the image names for itself, read where it names them: code that only
+  # the default ones have must not be called without them. (No warning counts: what is left without
+  # a caller there is no fault.)
+  stage image-features 'f=$(sed -nE "s/.*-p kit-node-host --no-default-features --features ([a-z,-]+) .*--jobs.*/\1/p" ../os/elements/kit/node-host.bst)
+    [ -n "$f" ] || { echo "FAIL image-features: no features read from os/elements/kit/node-host.bst"; exit 1; }
+    echo "the image builds with: $f"; cargo check --locked -p kit-node-host --no-default-features --features "$f"' || failed=1
   # Clippy, tests and tools too, a warning as an error: a finding is repaired, or gets an `allow`
   # with its reason. Here because the dependencies have just been checked with the same profile.
   # Not the web engine's two crates (a prototype): they download the engine and compile a TLS
