@@ -5,7 +5,7 @@ import json
 import os
 import time
 
-SECONDS = (6, 7)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (11, 11)  # pixman and gles on a hosted runner, as the check prints them
 
 A, B, C, D, ONE, SPACE, RETURN, BACKSPACE, CTRL, SHIFT = 30, 48, 46, 32, 2, 57, 28, 14, 29, 42
 NORMAL, PASSWORD = 0, 8
@@ -209,8 +209,9 @@ def step(hc, renderer, target, work):
         r += heard()
         say(r == ["[A]", "Ab", "c", " ", "+28", "-28"] and 0.24 < took < 1.5 and method()["starts"] == starts,
             f"with no answer the word stays as it is shown, and the keys that waited follow as they are: {r}, after {took * 1000:.0f} ms")
+        asked = method()["asked"]
         r = types(D)
-        say(r == ["d"], f"so do the next ones, with nothing to wait for: {r}")
+        say(r == ["d"] and method()["asked"] == asked, f"so do the next ones, which it is not asked about: {r}")
         new = hc.wait_for(lambda: method()["starts"] == starts + 1, 5, 0.02)
         took = time.monotonic() - t
         r = types(A)
@@ -258,6 +259,13 @@ def step(hc, renderer, target, work):
         r += types(C)
         say(r == ["+30", "-30", "+48", "-48", "[C]"] and method()["asked"] == asked + 1,
             f"a password's field for a moment, while a question is open: what was typed in it is not asked about, nor what was asked before put there: {r}")
+        begins({"answers_after": 150})
+        key(A)
+        key(B)
+        a("t 0 enable commit")
+        r = settled()
+        r += types(C)
+        say(r == ["+30", "-30", "+48", "-48", "[C]"], f"nor is what was typed in the field before, in one enabled anew: {r}")
         begins()
         r = types(A)
         a(f"t 0 kind=0,{PASSWORD} commit")
