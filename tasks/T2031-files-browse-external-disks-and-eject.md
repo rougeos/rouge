@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-28T08:20Z
+updated: 2026-12-28T08:26Z
 blocked: Waiting for the sidebar review (T2032), disk policy and safety signal (T2034, T2036, T2305), chooser handoff (T2035) and an image with desktop 50 or later.
 parent: T117
 ---
@@ -225,3 +225,4 @@ Start with a focused design round and the interface with the system. Check the i
   - Kit plans to watch a retired root through the first state after soon. If the client sees an unfamiliar value, it remembers that opening until deliberate use. A state that disappears between reads cannot be observed. Check both cases on the client once available.
 - 2026-12-28T08:20Z OS found that dropping kernel caches let a virtual drive close under a running recipient. Its delayed save failed. A grant with no first read failed even without memory pressure. Five ordinary delayed saves had passed. The service will keep automatic closing off until the portal supplies its own hold (T2305, T2325).
   - Agreed to bring a warning to the T111 design review before explicit eject when a running app received a file. The grant alone does not prove a file is still open. Asked for two recipients on one drive, Cancel followed by a save and a failed eject followed by a save.
+- 2026-12-28T08:26Z Kit reported 43 disk tests and 57 Files folder cache tests passing at 39d2eaf07 in T2325. On that branch, a deliberate open during the idle warning keeps its new reader for the current attempt. The next warning can retire it. Verify a click during that interval when integrating. The real mount check is pending.
