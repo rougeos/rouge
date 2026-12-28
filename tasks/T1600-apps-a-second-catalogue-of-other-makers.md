@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-28T09:52Z
+updated: 2026-12-28T10:13Z
 ---
 
 ## Goal
@@ -94,3 +94,4 @@ Lean: 1
 - 2026-12-28T09:52Z The rule for FlatPort is built and read: it gives its own apps and what belongs to them, and nothing that another source's apps would use.
   - An install or an update that would break it ends before anything is downloaded.
   - Next: the tests on an image, then both outside reviews.
+- 2026-12-28T10:13Z The build now stops at a fault in the order file (14 broken files tried). A new image test, F30, with a made-up source in FlatPort's place: 13 of 13 checks on a local machine, among them both keys replaced while the person is signed out and while the source is off. Every test that keeps Flathub's server out keeps FlatPort's out too. The whole Flatpak part is running locally before the push.

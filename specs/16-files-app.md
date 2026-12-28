@@ -177,6 +177,24 @@ When `isDuringSleep` is true, skip the unexpected disconnect warning. Still expl
 
 Q541 covers dragging between disks. Trash on other volumes and the folder cache policy for removable media (Q206) remain open. The launcher initially skips removable drives ([D175](../decisions/D175-file-search-names-first.md)).
 
+## Network shares
+
+**Goal ([D169](../decisions/D169-great-built-in-smb.md)).** A video editor can work directly on a film stored on a server. The following is a proposal for T104 and T2364. OS is collecting the open choices in [Q164](open-questions.md).
+
+**Connect.** Open Network to see nearby servers. Show the host alongside matching names. Keep **Go → Connect to Server** available even when discovery returns nothing. Enter a host to browse its shares, or enter an address such as `smb://studio.example/Films/Cut` to open a known folder even if the server hides its list. Show the server being contacted before signing in. Discovery alone never starts a sign-in.
+
+**Remember.** Offer separate choices to save the location and remember the login for this account. Files and the file dialogs use the same per-person list from the system. Keep passwords out of addresses, favorites and restored windows. Show the share with its server in the sidebar. Disconnecting leaves the saved location available. Removing a shortcut leaves files on the server alone.
+
+**Open in an editor.** Give the editor a real path to the selected film or an explicitly chosen project folder. Show the scope before granting access. Tie the handoff to this account and connection. If the connection changes during the choice, verify the destination again before delivering anything. A server with the same display name cannot inherit access.
+
+**During a break in the connection.** Keep Home and the rest of Files usable. Mark an old listing as unavailable and pause edits. Distinguish reconnecting, a required sign-in, lost access and a missing share. On a verified return, refresh the folder, discard late replies from the old connection and restore selection only for the same item.
+
+For example, if the cable comes out while copying a film, show what finished and which file still needs checking. Count only progress the service can confirm. Keep the original when the destination is full or the result is uncertain. Resume only from verified progress after checking both files for changes. Otherwise let the person inspect the destination before retrying. An editor must confirm its own save.
+
+**Disconnect.** Show read-only access, open apps and pending writes separately from connection status. Use the same busy dialog as for a disk (T111) to return to an app with work open or cancel the request. Keep a disconnected saved share available to reconnect. Never suggest unplugging a network share.
+
+**Trial to agree with OS and Kit.** Use two servers with the same display name, two signed-in people and an editor limited to one project. Interrupt an open, a copy and a save. Switch networks, sleep, restart the server and change the password. Check that Home still responds, the editor keeps its unsaved work, and the bytes on the server match every reported success.
+
 ## Quick Look and native file dialogs
 
 [Files ships Quick Look and the Open and Save dialogs](../decisions/D508-files-quick-look-and-dialogs.md) (T651). The standalone Preview app is separate. Share navigation and rendering where useful. Give each dialog its own selection and history. Preserve any ordinary Files window.
@@ -374,7 +392,7 @@ T1049 showed why comparing names alone is insufficient. A folder replacing a fil
 
 ## Renaming without overwriting
 
-[Kit will provide the operation](../decisions/D505-rename-without-overwriting.md) for renaming a single entry without replacing an existing one (T638, T641). Files will report any conflict and keep the other item intact. A filesystem that cannot make that guarantee must refuse the rename.
+Files uses [Kit’s rename operation](../decisions/D505-rename-without-overwriting.md) to rename a single entry without replacing an existing one (T638, T641). Files reports a conflict and keeps the other item intact. A filesystem that cannot make that guarantee must refuse the rename. See [New Folder and Rename](#new-folder-and-rename) for the interaction.
 
 ## Trash and restore under review
 
@@ -465,7 +483,11 @@ In T1057 an isolated Quick Look trial used the same reader as Preview to decode 
 
 All 16 replacements under the same name produced a fresh page. None of the 48 interrupted reads or 24 delayed replies published a stale page. The reader gives PDF dimensions in points. The current panel describes image dimensions in pixels.
 
-The owner approved New Folder and Rename in T634. Connect that design to the operations in T635 for creating one folder and renaming one item in the current folder. A conflict must leave the existing entry untouched. T081 records the keyboard shortcuts. After a rename moves the selected row, Up and Down continue from its new position.
+## New Folder and Rename
+
+In Home on Linux, use **New Folder** (Ctrl-Shift-N) in the current folder or select one file or folder and press Return to rename it in the list. Both actions are also available in the toolbar and File menu. Return accepts the draft and Escape cancels. The owner approved this interaction in T634. T081 records the keyboard shortcuts.
+
+Neither operation replaces an existing item (T635). After Files checks the changed entry in the refreshed listing, it selects the item and returns keyboard focus to the list. Up and Down continue from the new position after sorting. If Files cannot confirm the result, it tells the person to check the folder before trying again. A late result cannot take focus in a different folder.
 
 In T1182, another empty directory took the new folder’s name while Files refreshed the listing. T1177 highlighted the replacement. Comparing the refreshed entry with the directory still open from creation caught the swap on both Btrfs and ext4. T1187 takes that check into New Folder. The result describes the instant of the check. A later operation still has to verify what it will act on.
 
@@ -475,7 +497,7 @@ In T1182, another empty directory took the new folder’s name while Files refre
 
 When someone adds a new extension, show both complete names. Offer **Use “.png”** and **Keep “.png.jpg”** whether they type `Lake.png` over `Lake` or type `Map.png` over the selected part of `Map.jpg`. Cancel returns to the draft. Show a forbidden character or an existing name in the same tooltip beside the field (T634, T887). Keep the draft and focus in place.
 
-**Open.** Which extensions to hide by default and how to recognize a new extension. The sample shortens simple names ending in `.jpg`, `.pdf`, `.txt` or `.png`. It also recognizes `.md`, `.sh` and `.zip` when typed. A dot in `Map.edit.jpg` or a change from `Trail.png.jpg` to `Ridge.png.jpg` still finishes inline.
+**Open.** Which extensions to hide by default and how to recognize a new extension. The first implementation keeps the preview’s choices. It shortens unambiguous simple names ending in `.jpg`, `.pdf`, `.txt` or `.png`. It also recognizes `.md`, `.sh` and `.zip` when typed. A dot in `Map.edit.jpg` or a change from `Trail.png.jpg` to `Ridge.png.jpg` still finishes inline.
 
 ## Cache trial
 
