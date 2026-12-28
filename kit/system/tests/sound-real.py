@@ -225,7 +225,8 @@ try:
     def device(l, kind, name):
         return next((d["id"] for d in l["value"][kind] if d["name"] == name), None)
 
-    send({"watch": ["sound.devices"]})
+    # A watch replaces the one before: what the output plays stays watched, for the checks below.
+    send({"watch": ["sound.levels.5", "sound.devices"]})
     line = out.until(lambda l: l.get("source") == "sound.devices" and bool(value(l)))
     names = line and [sorted(d["name"] for d in line["value"][k]) for k in ("outputs", "inputs")]
     report(names == [sorted(["Speakers"] + [f"Spare {i}" for i in range(1, 9)]), sorted(f"Spare input {i}" for i in range(1, 9))],
@@ -251,7 +252,7 @@ try:
     time.sleep(1.0)
     wpctl("set-default", node_id("null-speakers"))
     time.sleep(3.0)
-    send({"watch": []})
+    send({"watch": ["sound.levels.5"]})
     while out.next(0.5) is not None:
         pass
 
