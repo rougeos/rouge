@@ -3,6 +3,7 @@ import subprocess
 import sys
 
 TI, TY, ST, TK, AC = "src/text_input.rs", "src/typing.rs", "src/state.rs", "src/toolkit.rs", "src/accents.rs"
+EN, EL, LI = "src/engine.rs", "src/engine_line.rs", "src/engine_limits.rs"
 # Name: what is replaced in which file, and a part of the line it is to turn red.
 FAULTS = {
     "before-commit": ([(TI, "        if !is_commit {\n            return;\n        }\n", "")], "a field counts from its commit"),
@@ -57,6 +58,35 @@ FAULTS = {
     "sequence-goes-on": ([(TY, "        self.typing.accents.forgets();\n        self.typing_word_ends();", "        self.typing_word_ends();")], "a shortcut ends a sequence"),
     "dead-key-repeats": ([(TY, "if made != Made::Nothing {", "if matches!(made, Made::Text(_)) {")], "a dead key that is held is one"),
     "accent-dropped": ([(AC, "(!accents.is_empty()).then(", "(!accents.is_empty() && dead.is_empty()).then(")], "a letter that no sequence has|and those that no sequence has"),
+    # engine.py, piece 2
+    "any-process": ([(EN, "                && is_ours(&stream, pid)\n", "")], "three others that connect before it"),
+    "socket-stays": ([(EN, "if self.conns.len() == Line::CONNECTIONS\n", "if self.conns.len() > Line::CONNECTIONS\n")], "the socket is gone once both|a third connection is refused"),
+    "never-ready": ([(EN, "READY_WITHIN: Duration = Duration::from_secs(5)", "READY_WITHIN: Duration = Duration::from_secs(50)")], "one that does not get ready"),
+    "environment": ([(EN, "cmd.env_clear().stdin(", "cmd.stdin(")], "it gets nothing of the session's environment"),
+    "no-place": ([(EN, "                libc::write(place, ENDS_EARLY.as_ptr().cast(), ENDS_EARLY.count_bytes());\n", "                let _ = (place, ENDS_EARLY);\n")], "it gets nothing of the session's environment"),
+    "no-limits": ([(EN, "                engine_limits::limits()\n", "                Ok(())\n")], "it has its limits"),
+    "words-open": ([(EN, 'let words = record::private(&data, "fcitx5", person).map_err(std::io::Error::other)?;', 'let words = data.join("fcitx5"); std::fs::create_dir_all(&words)?;')], "the one folder that it can write to"),
+    "not-killed": ([(EN, "        let _ = self.child.kill();\n        let _ = self.child.wait();\n", "")], "stopped in the middle of a word"),
+    "end-unheard": ([(EN, "if state.typing.engine(number).is_some() {\n                state.typing_ended(\"its program has gone\")", "if false {\n                state.typing_ended(\"its program has gone\")"),
+                     (EN, 'Ok(0) => Err("its connection has closed".into()),', "Ok(0) => Ok(Vec::new()),")], "killed, its word is finished"),
+    "speaks-aloud": ([(EN, ".stderr(Stdio::null())", "")], "nothing of what it sent"),
+    "noise-for-ever": ([(EL, "UNASKED_MAX: usize = 1 << 20", "UNASKED_MAX: usize = 1 << 40")], "one that writes without end"),
+    "text-too-long": ([(EL, "TEXT_MAX: usize = 4000", "TEXT_MAX: usize = 40000")], "a text that is too long"),
+    "any-answer": ([(EL, "self.open.take_if(|(call, _)| *call == to)", "self.open.take()")], "answers a question that was not asked"),
+    "sensitive-untold": ([(EL, "if question.is_sensitive != self.is_sensitive {", "if false {")], "of a sensitive field it is told"),
+    "over-untold": ([(EL, "if std::mem::replace(&mut self.is_over, question.is_over) {", "if std::mem::replace(&mut self.is_over, question.is_over) && false {")], "of keys in a password|which is dropped then"),
+    "over-at-once": ([(EL, "        self.is_over = true;\n        if let", '        self.is_over = true;\n        if let At::Ready(field) = &self.at { let field = field.clone(); let _ = self.calls(&field, CONTEXT, "Reset", &(), false); }\n        if let'),
+                      (EN, "        self.line.forgets();\n", "        self.line.forgets();\n        let _ = self.writes();\n")], "of keys in a password"),
+    "password-one-look": ([(TY, "kind.is_some_and(|k| !k.is_secret)", "kind.is_some()")], "of keys in a password, in an app that leaves its accents to us"),
+    "password-no-look": ([(TY, "kind.is_some_and(|k| !k.is_secret)", "kind.is_some()"), (TY, "(self.typing.is_on() && !field.kind.is_secret)", "self.typing.is_on()")], "of keys in a password, in any other"),
+    # engine-limits-check.py
+    "room-unbounded": ([(LI, 'add(&["--size", ROOM, "--perms"', 'add(&["--perms"')], "its room has an end"),
+    "file-unbounded": ([(LI, "(libc::RLIMIT_FSIZE, FILE), ", "")], "so has a file"),
+    "memory-unbounded": ([(LI, "(libc::RLIMIT_AS, MEMORY), ", "")], "and its memory"),
+    "core": ([(LI, "(libc::RLIMIT_CORE, 0), ", "")], "it leaves no core"),
+    "files-seen": ([(LI, '"--ro-bind", "/usr", "/usr", ', '"--ro-bind", "/usr", "/usr", "--ro-bind", "/tmp", "/tmp", ')], "a file of the person's"),
+    "session-seen": ([(LI, '"--clearenv", ', ""), (EN, "cmd.env_clear().stdin(", "cmd.stdin(")], "and its environment is ours"),
+    "outlives": ([(LI, '"--disable-userns", "--die-with-parent", "--new-session"]);', '"--disable-userns", "--new-session"]);')], "with the compositor killed"),
     "dead-to-app": ([(AC, "if is_dead(sym) || (is_open && sym == Keysym::Multi_key) {", "if is_dead(sym) && !is_open {")], "a dead key after a dead key"),
     "digit-with-accent": ([(AC, ".filter(|c| c.is_alphabetic())?", ".filter(|c| !c.is_control())?")], "a character that is no letter"),
     "escape-goes-on": ([(AC, "matches!(sym, Keysym::BackSpace | Keysym::Escape)", "matches!(sym, Keysym::BackSpace)")], "Escape ends a sequence"),
@@ -72,10 +102,10 @@ FAULTS = {
 
 
 def run(step):
-    r = subprocess.run([sys.executable, "-I", "test/headless-check.py", "--renderer", "pixman", "--only", step, "--target", "target/checked"],
+    r = subprocess.run([sys.executable, "-I", *(["test/engine-limits-check.py"] if step == "limits" else ["test/headless-check.py", "--renderer", "pixman", "--only", step]), "--target", "target/checked"],
                        capture_output=True, text=True)
     lines = (r.stdout + r.stderr).splitlines()
-    return r.returncode, [l for l in lines if l.startswith("PASS pixman")], [l for l in lines if l.startswith(("FAIL ", "Traceback"))], lines
+    return r.returncode, [l for l in lines if l.startswith(("PASS pixman", "PASS engine"))], [l for l in lines if l.startswith(("FAIL ", "Traceback"))], lines
 
 
 step, names = sys.argv[1], sys.argv[2:]
@@ -94,7 +124,7 @@ for name in names:
         assert text.count(old) == 1, (name, path, text.count(old))
         open(path, "w").write(text.replace(old, new))
     try:
-        b = subprocess.run(["cargo", "build", "--locked", "--profile", "checked", "--features", "test-hooks", "--bins"], capture_output=True, text=True)
+        b = subprocess.run(["cargo", "build", "--locked", "--profile", "checked", "--features", "scanout-check" if step == "limits" else "test-hooks", "--bins"], capture_output=True, text=True)
         if b.returncode:
             print(f"== {name}: DOES NOT BUILD\n{b.stderr[-1500:]}", flush=True)
             continue
