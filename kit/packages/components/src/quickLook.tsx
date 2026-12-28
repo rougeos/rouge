@@ -14,7 +14,7 @@ import type { OpenFile } from "@rouge-kit/fs";
 import { t, Tr } from "@rouge-kit/intl";
 import { useViewSize, type DecodedImage, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { useEffect, useRef, useState, type FC } from "react";
+import { useEffect, useId, useRef, useState, type FC } from "react";
 import { Column } from "./column.tsx";
 import { OnMaterial } from "./material-context.ts";
 import { useInPreview } from "./preview.tsx";
@@ -68,6 +68,9 @@ const SLOW_MS = 500;
 
 const PDF = "application/pdf";
 
+/** Around the panel, to the window's edges and to the bars above and below. */
+const MARGIN = 16;
+
 //
 // Props.
 //
@@ -99,20 +102,56 @@ export interface QuickLookProps {
 // Style.
 //
 
-// It only places the panel: it takes no press and no focus, so the list beside the panel still
-// takes its own presses. Keep enter and exit scales on their own. A motion setting on either
-// container would also animate changes to the picture's size.
-const Center = tiwi(Column)`
+// The room the panel has in a window: as high as what the panel is rendered in, so that whatever the
+// app lays out above and below that stays in sight; and wider than any window, so that the panel may
+// lie over a sidebar. It draws nothing.
+const Room = tiwi.view`
   absolute
-  inset-0
-  items-center
-  justify-center
-  p-4
-  exit-scale-85
+  inset-y-0
+  -start-[10000px]
+  -end-[10000px]
 `;
 
-// The size of the padding box: the room the panel has.
-const Room = tiwi.view`
+// As wide as the window, less MARGIN at each side.
+const Across = tiwi.view`
+  absolute
+  start-4
+  end-4
+  top-0
+  h-0
+`;
+
+// At the window's end: what is centered in the window is placed from here.
+const Corner = tiwi.view`
+  absolute
+  end-0
+  top-0
+  size-0
+`;
+
+// It only places the panel, in the middle of the window and of the room: it takes no press and no
+// focus, so the list beside the panel still takes its own presses. Keep enter and exit scales on
+// their own. A motion setting on either container would also animate changes to the picture's size.
+const Center = tiwi(Column)`
+  items-center
+  justify-center
+  exit-scale-85
+
+  ${{
+    // In a preview: in place, over its container.
+    place: {
+      preview: `
+        absolute
+        inset-0
+        p-4
+      `,
+      window: "",
+    },
+  }}
+`;
+
+// In a preview, the size of the padding box: the room the panel has.
+const PreviewRoom = tiwi.view`
   absolute
   inset-4
 `;
@@ -183,9 +222,10 @@ const Status = tiwi.text`
 //
 
 /** The file shown over its window until it is dismissed. Render it while shown, inside a
- *  `CommandWindow` whose shortcut table has `CloseQuickLook`, and beside the files, in the element
- *  that lies between the window's bars: the panel stays within that element's height, above and
- *  below, also when a bar grows. In a preview it draws in place, over its container. */
+ *  `CommandWindow` whose shortcut table has `CloseQuickLook`, `PreviousPage` and `NextPage`, and beside
+ *  the files, in the element that lies between the window's bars: the panel stays within that
+ *  element's height, above and below, also when a bar grows. In a preview it draws in place, over its
+ *  container. */
 export const QuickLook: FC<QuickLookProps> = props => {
   const { item, look = "flush", areThumbnailsShown = false, testID, onThumbnailsChange, onClose } = props;
   const [isClosed, setIsClosed] = useState(false);
@@ -196,8 +236,12 @@ export const QuickLook: FC<QuickLookProps> = props => {
   // Of the PDF with this id; any other is at its start, also one come back to.
   const [viewOf, setViewOf] = useState<{ readonly id: string; readonly inView: QuickLookPagesView; readonly thumbnailsInView: QuickLookPageRange | undefined }>();
   const roomRef = useRef<HostNode>(null);
-  const room = useViewSize(roomRef);
+  const acrossRef = useRef<HostNode>(null);
+  const inPlace = useViewSize(roomRef);
+  const across = useViewSize(acrossRef);
   const isPreview = useInPreview();
+  const id = useId();
+  const [roomKey, cornerKey] = [`quick-look${id}-room`, `quick-look${id}-corner`];
   const close = () => {
     if (hasClosed.current) return;
     hasClosed.current = true;
@@ -227,6 +271,7 @@ export const QuickLook: FC<QuickLookProps> = props => {
   if (isClosed) {
     return undefined;
   }
+  const room = isPreview ? inPlace : inPlace && across && { width: across.width, height: Math.max(1, inPlace.height - 2 * MARGIN) };
   const picture = shown?.result.picture;
   const shape = shown?.result.failure ? undefined : picture?.originalSize ?? shown?.item.thumbnail;
   const pages = shown?.result.failure ? undefined : shown?.pages;
@@ -238,9 +283,15 @@ export const QuickLook: FC<QuickLookProps> = props => {
   const sizes = pagesSizes ? { panel: pagesSizes.panel, picture: pagesSizes.page } : pictureSizes;
   // The reading that holds the picture on screen stays while the next one goes on.
   const readings = shown && (picture || pages) && shown.item.id !== item.id ? [shown.item, item] : [item];
-  return (
-    <Center role="none" overlay={isPreview ? undefined : { modal: false }} onDismiss={isPreview ? undefined : close}>
-      <Room ref={roomRef} role="none" />
+  const panel = (
+    <Center
+      $place={isPreview ? "preview" : "window"}
+      role="none"
+      overlay={isPreview ? undefined : { anchor: cornerKey, side: "start", within: roomKey, margin: MARGIN, fit: true, restore: false }}
+      style={isPreview || !room ? undefined : { w: room.width, h: room.height }}
+      onDismiss={isPreview ? undefined : close}
+    >
+      {isPreview ? <PreviewRoom ref={roomRef} role="none" /> : undefined}
       {readings.map(read => read.kind === PDF ? (
         <QuickLookPagesReading
           key={read.id}
@@ -283,5 +334,14 @@ export const QuickLook: FC<QuickLookProps> = props => {
         </Waiting>
       ) : undefined}
     </Center>
+  );
+  return isPreview ? panel : (
+    <>
+      <Room ref={roomRef} role="none" testID={roomKey} />
+      <Across ref={acrossRef} role="none" overlay={{ modal: false }}>
+        <Corner role="none" testID={cornerKey} />
+      </Across>
+      {panel}
+    </>
   );
 };

@@ -5,16 +5,15 @@ between a title bar and a row of buttons, 48 points each, and the panel over it 
 `window`: an app's panel, drawn over the window. `container`: a preview's, drawn in place. The room of
 both is as high as what they are rendered in, here the part of the window between the bars.
 
-- `.WHERE.SIZE.in-room`: the panel lies in that room and keeps 8 points of it free on every side.
-- `.WHERE.SIZE.whole`: its header is 44 points high, and the header's parts and the reason why there
+- `.WHERE.SIZE.in-room`: the panel lies in that room and keeps 16 points of it free on every side.
+- `.WHERE.SIZE.whole`: its header is 38 points high, and the header's parts and the reason why there
   is no picture lie in the panel.
 - `.WHERE.SIZE.buttons`: no button of the window lies under it.
 - `.problem`, `.filter`, `.both`: the same with the save dialog's rows at the bottom (T659): a line
   under the name, a menu above, or both. Judged only where the rows are as high as there.
 - `.bars-grow`: the rows go and come back while the panel is open, and then the line under the name
   wraps: the panel is clear of them each time, higher without them, and as it was with them back.
-- `.WHERE.SIZE.place`: with room, it stands where it always has: 132 points down, 32 from the end,
-  520 wide, a picture area of 325 points.
+- `.WHERE.SIZE.place`: with room, it stands in the middle of the window and of the room, 360 by 238.
 
 Linux, in the headless session: python3 quick_look_room.py [PICTURES], a folder that then gets a
 picture of each window, light and dark. Exit status: the number of failures."""
@@ -29,17 +28,16 @@ from checks import check, failures  # noqa: E402
 from driving import key, wait_for  # noqa: E402
 from reading import bounds  # noqa: E402
 
-EDGE = 1  # the panel's hairline edge: a pixel, which in this session is a point
-HEADER, STAGE, WIDTH = 44, 325, 520
-TOP, END, GAP = 132, 32, 8
+HEADER, STAGE, WIDTH = 38, 200, 360
+GAP = 16
 NEAR = 0.6  # a place the display's pixels may round
 # The rows under the list, in points: a row of buttons, or the save dialog's.
 BARS = {None: 48, "problem": 66, "filter": 80, "both": 102}
 BUTTONS = ("above", "filter", "cancel", "attach")
 WINDOWS = {  # size: whether there is room for the panel at its own place, by where it is laid out
     (680, 360): {"window": False, "container": False},
-    (480, 600): {"window": False, "container": False},
-    (980, 600): {"window": True},  # for a preview's place the room between the bars is 7 points short
+    (480, 600): {"window": True, "container": True},
+    (980, 600): {"window": True, "container": True},
     (1400, 900): {"window": True, "container": True},
 }
 
@@ -80,16 +78,15 @@ def looked_at(where, size, has_room, pictures, bars=None):
             return
         panel = bounds(a, "ql")
         check(f"{name}.in-room", inside(panel, room, GAP), {"panel": panel, "room": room})
-        parts = {id: bounds(a, f"ql-{id}") for id in ("close", "name", "next", "failure")}
-        middle = panel[1] + EDGE + HEADER / 2
+        parts = {id: bounds(a, f"ql-{id}") for id in ("close", "name", "failure")}
+        middle = panel[1] + HEADER / 2
         level = abs(parts["close"][1] + parts["close"][3] / 2 - middle) <= NEAR
-        check(f"{name}.whole", level and all(inside(b, panel) for b in parts.values()) and parts["failure"][1] >= panel[1] + EDGE + HEADER,
+        check(f"{name}.whole", level and all(inside(b, panel) for b in parts.values()) and parts["failure"][1] >= panel[1] + HEADER,
               {"panel": panel, **parts})
         buttons = {id: b for id in BUTTONS if (b := bounds(a, id))}
         check(f"{name}.buttons", all(apart(panel, b) and inside(b, window) for b in buttons.values()), {"panel": panel, **buttons})
         if has_room:
-            top = TOP if where == "window" else room[1] + TOP
-            want = [size[0] - END - WIDTH, top, WIDTH, HEADER + STAGE + 2 * EDGE]
+            want = [(size[0] - WIDTH) / 2, room[1] + (room[3] - HEADER - STAGE) / 2, WIDTH, HEADER + STAGE]
             check(f"{name}.place", all(abs(g - w) <= NEAR for g, w in zip(panel, want)), {"panel": panel, "want": want})
         for look in ("light", "dark") if pictures else ():
             a.inspect.call("appearance", dark=look == "dark")
