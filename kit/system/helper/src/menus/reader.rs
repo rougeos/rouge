@@ -1,5 +1,5 @@
-//! The menu of one window: a task of its own, so that an app that does not answer holds up nothing
-//! else. It ends as its `Menu` does, and what is open then is closed in the app.
+//! One menu: a task of its own, so that an app that does not answer holds up nothing else. It ends as its
+//! `Menu` does, and what is open then is closed in the app.
 use std::collections::BTreeSet;
 use std::future::pending;
 use std::sync::Arc;
@@ -7,7 +7,6 @@ use std::time::Duration;
 
 use futures_lite::StreamExt;
 use futures_lite::future::or;
-use kit_system::lines;
 use serde_json::{Value as Json, json};
 use tokio::sync::{Notify, watch};
 use tokio::task::JoinHandle;
@@ -16,7 +15,7 @@ use zbus::message::{Flags, Message, Type};
 use zbus::zvariant::Value;
 use zbus::{Connection, MatchRule, MessageStream};
 
-use crate::{ANSWER, PAUSES, menu};
+use super::{ANSWER, PAUSES, menu};
 
 const MENU: &str = "com.canonical.dbusmenu";
 /// The signals that wait to be heard.
@@ -37,6 +36,19 @@ pub struct Address {
     pub name: String,
     pub path: String,
 }
+
+/// What the menu is, whose own number is 0.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Begins {
+    /// A bar: its menus are read, and each one's items as the person opens it.
+    Closed,
+    /// Itself a menu that the person has opened, and has open for as long as the [`Menu`] is kept: the app is told
+    /// so, and it is read with all that is in it.
+    Open,
+}
+
+/// Where the lines go: each once, as soon as it is another.
+pub type Tell = fn(&Json);
 
 pub enum Ask {
     Open(i32),
@@ -72,18 +84,20 @@ impl Drop for Task {
 pub struct Menu {
     pub app: App,
     of: Json,
+    tell: Tell,
     /// The reader ends as this goes.
     wants: watch::Sender<Wants>,
     all: Option<Task>,
 }
 
 impl Menu {
-    /// `address` is certain to be the window's own. Each line told of it has what is in `of`.
-    pub fn read(conn: Connection, address: Address, of: Json) -> Menu {
+    /// `address` is certain to be the app's own. Each line told of it has what is in `of`.
+    pub fn read(conn: Connection, address: Address, begins: Begins, of: Json, tell: Tell) -> Menu {
         let app = App { conn, address };
         let (wants, wanted) = watch::channel(Wants::default());
-        tokio::spawn(Reader { app: app.clone(), of: of.clone(), wants: wanted, top: String::new(), seen: Vec::new() }.run());
-        Menu { app, of, wants, all: None }
+        let reader = Reader { app: app.clone(), begins, of: of.clone(), tell, wants: wanted, is_open: false, top: String::new(), seen: Vec::new() };
+        tokio::spawn(reader.run());
+        Menu { app, of, tell, wants, all: None }
     }
 
     pub fn ask(&mut self, ask: Ask) {
@@ -100,10 +114,10 @@ impl Menu {
             // (Beside the reader: what the person opens does not wait for it. One at a time.)
             Ask::All if self.all.as_ref().is_some_and(|all| !all.0.is_finished()) => {}
             Ask::All => {
-                let (app, of) = (self.app.clone(), self.of.clone());
+                let (app, of, tell) = (self.app.clone(), self.of.clone(), self.tell);
                 self.all = Some(Task(tokio::spawn(async move {
                     let items = app.all().await;
-                    lines::send(&line(&of, json!({ "all": true }), items));
+                    tell(&line(&of, json!({ "all": true }), items));
                 })));
             }
         }
@@ -203,8 +217,12 @@ struct Seen {
 
 struct Reader {
     app: App,
+    begins: Begins,
     of: Json,
+    tell: Tell,
     wants: watch::Receiver<Wants>,
+    /// The app knows that its top is open ([`Begins::Open`]).
+    is_open: bool,
     /// What was told last of the top menus.
     top: String,
     seen: Vec<Seen>,
@@ -280,6 +298,9 @@ impl Reader {
         for seen in self.seen.iter().rev().filter(|seen| seen.is_open) {
             self.app.event(seen.open.id, "closed").await;
         }
+        if self.is_open {
+            self.app.event(0, "closed").await;
+        }
     }
 
     /// The top menus and those that are open, within the time of one answer: whether the top could be
@@ -309,11 +330,28 @@ impl Reader {
 
     /// Whether it could be read.
     async fn read_top(&mut self, until: Instant) -> bool {
-        let items = self.app.layout(0, 0, 1, until).await;
+        let items = match self.begins {
+            Begins::Closed => self.app.layout(0, 0, 1, until).await,
+            Begins::Open => self.read_open(until).await,
+        };
         let is_read = items.is_ok();
         let told = line(&self.of, json!({}), items);
-        tell_new(&self.wants, &mut self.top, &told);
+        tell_new(&self.wants, self.tell, &mut self.top, &told);
         is_read
+    }
+
+    /// The top as a menu that is open: opened at first, as `open` does it, and again if it could not be read.
+    async fn read_open(&mut self, until: Instant) -> Items {
+        if !self.is_open {
+            self.app.about_to_show(0, until).await?;
+            self.is_open = true;
+            self.app.event(0, "opened").await;
+        }
+        let items = self.app.layout(0, 0, menu::DEPTH, until).await;
+        if items.is_err() && std::mem::take(&mut self.is_open) {
+            self.app.event(0, "closed").await;
+        }
+        items
     }
 
     /// Within the time of one answer, whatever it takes, unless the person closes it before.
@@ -351,7 +389,7 @@ impl Reader {
     fn tell_open(&mut self, i: usize, items: Items) {
         let seen = &mut self.seen[i];
         let told = line(&self.of, json!({ "menu": seen.open.id }), items);
-        tell_new(&self.wants, &mut seen.told, &told);
+        tell_new(&self.wants, self.tell, &mut seen.told, &told);
     }
 }
 
@@ -372,10 +410,10 @@ fn line(of: &Json, more: Json, items: Items) -> Json {
     line
 }
 
-fn tell_new(wants: &watch::Receiver<Wants>, last: &mut String, told: &Json) {
+fn tell_new(wants: &watch::Receiver<Wants>, tell: Tell, last: &mut String, told: &Json) {
     let line = told.to_string();
     if line != *last && !is_over(wants) {
-        lines::send(told);
+        tell(told);
         *last = line;
     }
 }

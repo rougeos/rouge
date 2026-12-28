@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::fmt;
 use std::marker::PhantomData;
 
-use kit_system::clean;
+use crate::clean;
 use serde_json::{Value as Json, json};
 use zbus::export::serde::Deserialize;
 use zbus::export::serde::de::{DeserializeSeed, Deserializer, Error, IgnoredAny, MapAccess, SeqAccess, Visitor};

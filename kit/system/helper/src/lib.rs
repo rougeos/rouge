@@ -22,6 +22,7 @@ mod icons;
 pub mod input;
 mod levels;
 pub mod lines;
+pub mod menus;
 mod notices;
 mod player;
 mod power;

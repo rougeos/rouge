@@ -2,7 +2,7 @@
 
     python3 tests/menus.py TARGET_DIR
 
-TARGET_DIR holds kit-system-fake-menus and kit-system-fake-menu-app (cargo's release folder). The
+TARGET_DIR holds the programs of kit-system-fake-menus (cargo's release folder). The
 control groups of the apps' processes are a file (KIT_FAKE_GROUPS). Prints one PASS or FAIL line a
 case, and exits non-zero on any FAIL.
 """
@@ -711,6 +711,36 @@ def a_name_that_is_late(on):
     desk.end()
 
 
+def an_icons_menu():
+    """A menu that is read as itself the one that the person opened (kit_system::menus, Begins::Open): whole, and the app is told."""
+    late = [item(1, "Late", [item(2, "Inner", [item(3, "Deep")])]), item(4, "Quit")]
+    a = App([item(1, "Early")])
+    a.tell({"atOpened": late})
+    a.calls()
+    reader = Lines([os.path.join(target, "kit-system-fake-menu-reader"), a.name, "/menu/1"], bus.env)
+    value = lambda timeout=5: (json.loads(reader.next(timeout) or "{}")).get("value")
+    whole = lambda value: [(i["title"], whole({"items": i["items"]}) if "items" in i else None) for i in (value or {}).get("items", [])]
+    got, calls = value(), a.calls()
+    report(got and got["nth"] == 1 and got["state"] == "ready" and whole(got) == [("Late", [("Inner", [("Deep", None)])]), ("Quit", None)]
+           and calls == ["AboutToShow 0", "Event 0 opened", "GetLayout 0 5"], "a-menu-that-begins-open", f"{got}, {calls}")
+    a.tell({"menu": [item(1, "Other", [item(2, "Inside")])], "isSaid": True})
+    got, calls = value(), a.calls()
+    report(whole(got) == [("Other", [("Inside", None)])] and set(calls) == {"GetLayout 0 5"}, "it-is-read-whole-again", f"{got}, {calls}")
+    reader.say({"press": 2})
+    pressed = a.calls()
+    # It cannot be read for once: it is closed then, and opened again a moment later.
+    a.tell({"fails": 1, "signals": 1})
+    states, calls = [(value() or {}).get("state"), (value() or {}).get("state")], a.calls()
+    report(states == ["none", "ready"] and calls == ["GetLayout 0 5", "Event 0 closed", "AboutToShow 0", "Event 0 opened", "GetLayout 0 5"],
+           "it-is-opened-again", f"{states}, {calls}")
+    reader.say({"ends": True})
+    calls = a.calls()
+    a.tell({"menu": [item(1, "Unheard")], "isSaid": True})
+    after = value(0.5), a.calls()
+    report(pressed == ["Event 2 clicked"] and calls == ["Event 0 closed"] and after == (None, []), "it-is-closed-at-its-end", f"{pressed}, {calls}, {after}")
+    reader.end(), a.end()
+
+
 def the_readers_name(desk, b):
     got = b.tell({"calls": READER}), b.tell({"take": READER})
     report(got == ([DENIED] * 3, ["refused"]), "the-reader-answers-nobody", got)
@@ -807,6 +837,7 @@ try:
 
     # The window goes, and the program with its input.
     desk.front(80, is_process(a), a.name)
+    an_icons_menu()
     desk.say({"front": None})
     a.calls()
     desk.ask(80, press=5)
