@@ -475,6 +475,22 @@ autodelete=false
   assert.ok(!existsSync(join(plain, "files/lib/web-engine")));
 });
 
+test("an app without a web view is packaged byte for byte as before, whether the framework names an engine or not", async () => {
+  assert.deepEqual(contents(await packaged(SAMPLE, "x86_64", frameworkFile(WITH_ENGINE))), contents(PACKAGE));
+});
+
+test("the check lets the engine's empty folder through, and refuses one with anything in it", async () => {
+  const framework = frameworkFile(WITH_ENGINE);
+  const dir = app(usesWeb);
+  const out = await packaged(dir, "x86_64", framework);
+  const check = () => checkPackage({ dir, out, framework: readFramework(framework), arch: "x86_64" });
+  assert.doesNotThrow(check);
+  writeFileSync(join(out, "files/lib/web-engine/engine"), "x", { mode: 0o644 });
+  assert.throws(check, /files\/lib\/web-engine\/engine is a file outside the layout/);
+  rmSync(join(out, "files/lib/web-engine"), { recursive: true });
+  assert.throws(check, /files\/lib\/web-engine is missing/);
+});
+
 test("a framework.json without a web engine refuses an app with a web view, and half of one refuses every app", async () => {
   await assert.rejects(packaged(app(usesWeb)), /names no web engine/);
   await assert.rejects(packaged(SAMPLE, "x86_64", frameworkFile({ ...SAID, web_engine: "com.example.Platform.Web" })), /"web_engine_branch" is missing/);
