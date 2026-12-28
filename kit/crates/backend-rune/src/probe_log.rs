@@ -53,10 +53,6 @@ fn log() -> Option<&'static Log> {
     .as_ref()
 }
 
-pub(crate) fn enabled() -> bool {
-    log().is_some()
-}
-
 /// Now, in microseconds, on the clock the header names.
 fn now_us() -> u64 {
     #[cfg(target_os = "macos")]

@@ -6,12 +6,12 @@ import { AppIcon, Button, Column, Row } from "@rouge-kit/components";
 import { Tr, t } from "@rouge-kit/intl";
 import { native, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { apps, useSystemValue } from "@rouge-kit/system";
 import { AskedList } from "./askedList.tsx";
 import { plain } from "./plainText.ts";
 import type { QuestionView } from "./questionFlow.ts";
 import { riskLines } from "./riskLines.ts";
 import { RiskWarning } from "./riskWarning.tsx";
+import { useQuestionIcon } from "./useQuestionIcon.ts";
 
 //
 // Props.
@@ -160,7 +160,7 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
   const { view, onChange, onAnswer, onRefuse, onClose } = props;
   const { question, isAsked, isDefault, allowed, isFailed } = view;
   const { id, name: givenName, nameFrom, source: givenSource, maker, publisher: givenPublisher, risks, kind, isRunning, permissions } = question;
-  const installed = useSystemValue(apps.names);
+  const { icon } = useQuestionIcon(id);
   const inside = useRef<HostNode>(null);
   const last = useRef<HostNode>(null);
   useEffect(() => {
@@ -198,7 +198,7 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
       <Inside ref={inside} role="none">
         <Title role="heading">{title}</Title>
         <Identity role="none">
-          <AppIcon icon={installed.kind === "value" ? installed.value.icons.get(id) : undefined} size={48} />
+          <AppIcon icon={icon} size={48} />
           <Names role="group">
             <Name>{name}</Name>
             {givenSource !== "" ? <Fact><Tr>From {source}</Tr></Fact> : undefined}

@@ -5,7 +5,7 @@ status: in-progress
 owner: t224-icons
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T14:25Z
+updated: 2026-12-28T16:06Z
 parent: T1128
 preview: canvas kit/t1907-folder-icons: Folder icons: 1 Pressed in; Folder icons: 2 Cut out; Folder icons: 3 Small, in the corner; Folder icons: a download under way; Folder icons: the height beside app icons; Folder icons: every accent
 ---
@@ -188,3 +188,7 @@ Lean: 1
   - The record of what the packages export needs no change.
 - 2026-12-28T13:49Z The whole run 52306588105 was stopped by the coordinator, to free runners, before it had a result. The component (9157c26a9) is in the 61st build, whose run is its whole run too.
 - 2026-12-28T14:25Z Kit coordinator: on main in the 61st build (9b130f5b7): the folders in the owner's look, drawn by the library.
+- 2026-12-28T16:05Z Kit coordinator: the look and the library's control are done. What is left is drawn by others' tasks: the dock's folders (T774, for the 65th build) and Files (T1126, Apps). This one closes when both are on main.
+- 2026-12-28T16:06Z Nothing is left for me to do here. I compared main with my commits: the folder's drawing, its colors and its rules are there, and what differs came later with T2386.
+  - For the coordinator, to close it: the 'Done when' list is unticked. Its first item names Astra as the one who drew, and the approved third round is mine. Its third asks for the real places, which I have seen only as mock-ups.
+  - The two worktrees of this task can go once it is closed; the folders tool keeps them until then.

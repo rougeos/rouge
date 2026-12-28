@@ -3,7 +3,7 @@
 //! for, `needs=1.4`; the framework's extension names those it serves,
 //! `serves=1.0-1.7`; both in the metadata's group `[Rouge Framework]`.
 
-use crate::flatpak::{KeyFile, Piece};
+use crate::flatpak::{Error, KeyFile, Piece};
 use serde::{Deserialize, Serialize};
 
 const GROUP: &str = "Rouge Framework";
@@ -49,6 +49,15 @@ pub fn serves(framework: &KeyFile) -> Option<String> {
 pub fn of_app(metadata: &KeyFile, arch: &str) -> Option<(String, Vec<Piece>)> {
     let needs = metadata.value(GROUP, "needs").ok()?;
     Some((needs, declared(metadata, arch)?))
+}
+
+/// The names of all extensions that something declares. Flatpak takes one more
+/// than once, told apart after an `@`.
+pub fn extensions(metadata: &KeyFile) -> Result<Vec<String>, Error> {
+    let keys = metadata.keys()?;
+    let mut names: Vec<String> = keys.iter().filter_map(|(group, _)| group.strip_prefix(EXTENSION)).map(|n| n.split('@').next().unwrap_or(n).to_string()).collect();
+    names.dedup();
+    Ok(names)
 }
 
 /// The extensions that an app declares with a branch of their own, of the
