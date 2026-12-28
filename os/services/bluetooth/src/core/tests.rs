@@ -521,4 +521,34 @@ fn with_nobody_watching_nothing_is_read_by_the_clock() {
     // `bed.world` itself says that something changed: one read for each.
     let after = bed.world(|w| w.reads);
     assert!(after - before <= 1, "{before} then {after}");
+
+    let (tell, told) = sync_channel(1);
+    bed.hub.orders.send(Order::Watching { tell }).unwrap();
+    told.recv_timeout(Duration::from_secs(5)).unwrap();
+    let before = bed.world(|w| w.reads);
+    std::thread::sleep(Duration::from_millis(600));
+    let watched = bed.world(|w| w.reads);
+    assert!(watched - before >= 3, "watched: {before} then {watched}");
+
+    bed.hub.orders.send(Order::Unwatched).unwrap();
+    std::thread::sleep(Duration::from_millis(200));
+    let before = bed.world(|w| w.reads);
+    std::thread::sleep(Duration::from_millis(600));
+    let after = bed.world(|w| w.reads);
+    assert!(after - before <= 1, "after: {before} then {after}");
+}
+
+#[test]
+fn a_keyboard_that_is_listed_late_keeps_bluetooth_off() {
+    let bed = bed("late-keyboard", Some("yes"), |w| {
+        w.devices.insert(at("k"), Thing { name: "Desk keyboard".into(), icon: "input-keyboard".into(), is_paired: true, ..Thing::default() });
+    });
+    let input = bed.folder.join("sys/class/input/input0");
+    for part in ["id", "capabilities"] {
+        std::fs::create_dir_all(input.join(part)).unwrap();
+    }
+    std::fs::write(input.join("id/bustype"), "0003").unwrap();
+    std::fs::write(input.join("capabilities/key"), "fffffffffffffffe").unwrap();
+    bed.until("off", |t| t.person.as_ref().filter(|w| w.power == Power::Off).map(drop));
+    assert!(!bed.world(|w| w.is_powered));
 }

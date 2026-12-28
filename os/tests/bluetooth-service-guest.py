@@ -284,12 +284,28 @@ def interruptions(check):
     time.sleep(2)
 
 
+def switches(seconds=10):
+    """How often the service's threads gave up the processor, in SECONDS."""
+    pid = sh("systemctl", "show", "-P", "MainPID", UNIT)[1]
+
+    def total():
+        n = 0
+        for task in os.listdir(f"/proc/{pid}/task"):
+            with open(f"/proc/{pid}/task/{task}/status") as f:
+                n += sum(int(line.split()[1]) for line in f if line.startswith("voluntary_ctxt_switches"))
+        return n
+
+    before = total()
+    time.sleep(seconds)
+    return total() - before
+
+
 def run():
     os.makedirs(RUN, exist_ok=True)
     os.chmod(RUN, 0o1777)
     for n in range(3):
         pair.adapter(n, "Alias", "s", f"device-{n}")
-    out = {t: {} for t in ("BS1", "BS3", "BS4", "BS7", "BS8", "BS9", "BS10", "BS11")}
+    out = {t: {} for t in ("BS1", "BS3", "BS4", "BS7", "BS8", "BS9", "BS10", "BS11", "BS12")}
     log = []
 
     def check(test, what, ok, said=""):
@@ -386,6 +402,17 @@ def run():
         check("BS9", f"after {what} was killed the agent is there again", done.get("last", {}).get("ended", {}).get("end") == "paired", done)
         ask("ann", close=True)
         device.stop()
+
+    pair.forget()
+    time.sleep(10)
+    idle = switches()
+    watching = Connection()
+    watching.send("Watch", more=True)
+    watching.next()
+    open_ = switches()
+    watching.s.close()
+    check("BS12", "with nobody watching the service hardly wakes", idle <= 5, idle)
+    check("BS12", "with a Watch open it looks by the clock", open_ > idle + 5, [idle, open_])
 
     print("\n".join(log))
     print(json.dumps(out))

@@ -1414,7 +1414,7 @@ def t_bluetooth_questions():
 
 
 def t_bluetooth_service():
-    """BS1, BS3, BS4, BS7 to BS11: rouge-bluetooth with the virtual controllers
+    """BS1, BS3, BS4, BS7 to BS12: rouge-bluetooth with the virtual controllers
     (task T2252, os/docs/bluetooth-service.md). The guest's part is in
     bluetooth-service-guest.py."""
     titles = {
@@ -1426,6 +1426,8 @@ def t_bluetooth_service():
                 "adapter is neither pairable nor searching"),
         "BS7": ("A pairing is given up with its caller", "The caller goes away, the screen locks, another person comes, each in the middle of "
                 "a question: nothing paired, pairable or searching"),
+        "BS12": ("Nothing wakes by the clock with nobody watching", "With an adapter on and nothing under way the service gives up "
+                 "the processor at most 5 times in 10 s, and more with a Watch open"),
         "BS11": ("Connect, Disconnect and Forget", "Each is so when it is answered; a forgotten device is in no list"),
         "BS8": ("Only the person at the screen and root are served", "Somebody behind, a sandboxed app and a system service are refused and "
                 "change nothing"),
@@ -10825,7 +10827,7 @@ TESTS["DL1"] = t_delivery  # an app of ours on the shared framework, from a sign
 TESTS["BT1"] = t_bluetooth  # paired Bluetooth devices are kept (task T896); records BT1, BT2 and BT3
 TESTS["BT4"] = t_bluetooth_sound  # what a person's programs may ask of BlueZ (task T2246)
 TESTS["BS5"] = t_bluetooth_questions  # which pairing questions the virtual controllers ask (task T2252)
-TESTS["BS1"] = t_bluetooth_service  # the service rouge-bluetooth (task T2252); records BS1, BS3, BS4 and BS7 to BS11
+TESTS["BS1"] = t_bluetooth_service  # the service rouge-bluetooth (task T2252); records BS1, BS3, BS4 and BS7 to BS12
 TESTS["CA1"] = t_computer  # the computer's language, keyboard, time zone and name (task T863); records CA1 to CA4
 TESTS["NW1"] = t_network  # the network (task T897): the cable, Wi-Fi over a restart, and no machine area; records NW1, NW2 and NW3
 TESTS["S2"] = t_esp_check  # a check of the ESP that hangs, fails or finds it dirty (task T308); records S2, S3 and S4

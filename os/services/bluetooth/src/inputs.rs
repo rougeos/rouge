@@ -9,6 +9,8 @@ use crate::model::Besides;
 
 /// The kernel's word for a device on a Bluetooth bus (input.h).
 const BLUETOOTH: u16 = 0x05;
+/// And for one that a program made: nobody types a password on it.
+const VIRTUAL: u16 = 0x06;
 
 /// A capability mask of /sys/class/input/*/capabilities: hexadecimal words,
 /// the highest first, each as wide as a long (64 bits on both of our
@@ -25,7 +27,7 @@ pub fn besides(sys: &Path) -> Besides {
     let mut found = Besides::default();
     for entry in fs::read_dir(sys.join("class/input")).into_iter().flatten().flatten() {
         let dir = entry.path();
-        if !entry.file_name().to_string_lossy().starts_with("input") || u16::from_str_radix(&read(&dir.join("id/bustype")), 16) == Ok(BLUETOOTH) {
+        if !entry.file_name().to_string_lossy().starts_with("input") || matches!(u16::from_str_radix(&read(&dir.join("id/bustype")), 16), Ok(BLUETOOTH | VIRTUAL)) {
             continue;
         }
         let cap = |name: &str| read(&dir.join("capabilities").join(name));
@@ -65,6 +67,7 @@ mod tests {
         add("input0", "0019", "10000000000000 0", "0");
         add("input1", "0005", "fffffffffffffffe", "0");
         add("input2", "0003", "70000 0 0 0 0", "3");
+        add("input4", "0006", "fffffffffffffffe", "0");
         let b = besides(&root);
         assert!(!b.has_keyboard && b.has_pointer && !b.is_held_off);
         add("input3", "0011", "fffffffffffffffe", "0");

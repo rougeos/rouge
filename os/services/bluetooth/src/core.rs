@@ -31,9 +31,15 @@ const ANSWER: Duration = Duration::from_secs(30);
 const TYPE: Duration = Duration::from_secs(55);
 const TYPE_ALL: Duration = Duration::from_secs(120);
 const CONNECT: Duration = Duration::from_secs(30);
-/// How often things are looked at without anything heard: the kernel's side
-/// (a keyboard plugged in, a switch) says nothing on the bus.
+/// How often things are looked at without anything heard, while a Watch or an
+/// Add is open: the kernel's side (another keyboard, a pointer) says nothing on
+/// the bus. With nobody watching, only what the bus says is heard.
 const LOOK: Duration = Duration::from_millis(if cfg!(test) { 100 } else { 2000 });
+/// Until the agent is asked for again, where BlueZ did not take it.
+const RETRY: Duration = Duration::from_secs(30);
+/// How long after the start a keyboard may still be on its way to the kernel's
+/// list, before Bluetooth is switched on for want of one.
+const SETTLE: Duration = Duration::from_millis(if cfg!(test) { 600 } else { 5000 });
 const ERROR_REJECTED: &str = "org.bluez.Error.Rejected";
 const ERROR_CANCELED: &str = "org.bluez.Error.Canceled";
 /// The one bit that the service keeps: the person switched Bluetooth off.
@@ -96,6 +102,11 @@ pub struct Core {
     add: Option<Adding>,
     /// BlueZ has our pairing agent.
     is_registered: bool,
+    /// How many Watch are open.
+    watching: u32,
+    /// A look that is owed whether or not somebody watches.
+    later: Option<Instant>,
+    settled: Instant,
     /// Switched off by the person, and kept.
     is_off_kept: bool,
     /// An adapter that has come is still to be set as the person left it.
@@ -125,6 +136,9 @@ pub async fn run(bus: Bus, hub: Arc<Hub>, folder: &Path, state_dir: PathBuf, sys
         failed: Vec::new(),
         add: None,
         is_registered: false,
+        watching: 0,
+        later: None,
+        settled: Instant::now() + SETTLE,
         is_off_kept,
         is_to_be_set: true,
         was_on_for_keyboard: false,
@@ -163,7 +177,11 @@ pub async fn run(bus: Bus, hub: Arc<Hub>, folder: &Path, state_dir: PathBuf, sys
                 core.finish(d).await;
             }
             _ = tokio::time::sleep_until(next.unwrap_or_else(|| Instant::now() + IDLE)), if next.is_some() => core.expire().await,
-            _ = tick.tick() => core.look().await,
+            _ = tick.tick(), if core.watching > 0 || core.add.is_some() => core.look().await,
+            _ = tokio::time::sleep_until(core.later.unwrap_or_else(Instant::now)), if core.later.is_some() => {
+                core.later = None;
+                core.look().await;
+            }
         }
         core.publish()?;
     }
@@ -197,10 +215,15 @@ impl Core {
         self.picture.as_ref()?.adapter.as_ref().map(|a| a.path.as_str())
     }
 
+    fn look_at(&mut self, when: Instant) {
+        self.later = Some(self.later.map_or(when, |l| l.min(when)));
+    }
+
     async fn register(&mut self) {
         let end = self.bus.register_agent().await;
         self.is_registered = end.is_ok();
         if let Err(e) = end {
+            self.look_at(Instant::now() + RETRY);
             log!("rouge-bluetooth: the agent is not registered: {}", e.name());
         }
     }
@@ -232,7 +255,7 @@ impl Core {
             self.is_to_be_set = true;
         }
         // Again, where BlueZ did not take it.
-        if !self.is_registered && self.adapter().is_some() {
+        if !self.is_registered && self.adapter().is_some() && self.later.is_none() {
             self.register().await;
         }
         self.set_power_as_left().await;
@@ -269,6 +292,12 @@ impl Core {
         self.was_on_for_keyboard = self.is_off_kept && needs_keyboard;
         let wanted = !self.is_off_kept || needs_keyboard;
         if wanted && !is_powered && self.besides.is_held_off {
+            return;
+        }
+        // At the start of the computer a keyboard on a cable may not be in the
+        // kernel's list yet.
+        if self.is_off_kept && needs_keyboard && Instant::now() < self.settled {
+            self.look_at(self.settled);
             return;
         }
         if is_powered == wanted {
@@ -364,6 +393,13 @@ impl Core {
 
     async fn order(&mut self, order: Order) {
         match order {
+            Order::Watching { tell } => {
+                self.watching += 1;
+                self.look().await;
+                let _ = self.publish();
+                let _ = tell.send(());
+            }
+            Order::Unwatched => self.watching = self.watching.saturating_sub(1),
             Order::Closed { session } => {
                 if self.add.as_ref().is_some_and(|a| a.session == session) {
                     self.close_add().await;

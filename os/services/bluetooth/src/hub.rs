@@ -18,6 +18,10 @@ pub enum Order {
     Call { who: Who, from: u64, call: Call, tell: SyncSender<Result<(), Fault>> },
     /// Answered with the session's name.
     Add { who: Who, from: u64, tell: SyncSender<Result<String, Fault>> },
+    /// A Watch has begun: answered once everything has been read anew.
+    Watching { tell: SyncSender<()> },
+    /// A Watch is over.
+    Unwatched,
     /// The connection of an Add is closed.
     Closed { session: String },
 }

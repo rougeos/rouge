@@ -59,7 +59,9 @@ Its own user, `rouge-bluetooth`, number 861. The unit is rouge-network's ([os/do
 
 It asks of BlueZ, by the bus and nothing else: the list of objects and their signals; registering its agent and making it the default; on an adapter, starting and stopping a search, its filter, removing a device, and setting `Powered` and `Pairable`; on a device, pairing, cancelling, connecting, disconnecting, and setting `Trusted`. BlueZ calls its agent. Its element adds these lines, under its user alone, beside the bus file of T2246, whose lines for the sound server stay as they are.
 
-On or off over a restart follows the answer for Wi-Fi (T898), with one exception: with no other keyboard the service switches Bluetooth on and says `on_for_keyboard`.
+On or off over a restart follows the answer for Wi-Fi (T898), with one exception: with no other keyboard the service switches Bluetooth on and says `on_for_keyboard`. A keyboard or pointer that a program made does not count. At its start the service gives a keyboard on a cable 5 seconds to appear before it decides so.
+
+**What wakes it.** While a `Watch` or an `Add` is open, it looks at everything every 2 seconds, for what only the kernel knows (another keyboard, a pointer, a switch). With nobody watching it looks only when BlueZ or the login service says something: BlueZ says `Powered` when a switch turns an adapter off or on, so the file stays true. A new `Watch` has a look of its own before its first reply. While BlueZ has not taken the agent, it is asked again every 30 seconds.
 
 ## Tests
 
@@ -78,6 +80,7 @@ In the unit tests, against a BlueZ of their own, every line of `examples.jsonl` 
 | BS9 | The service and BlueZ each killed and started again | the agent not registered again |
 | BS10 | A device with a marked name: no name and no address in the journal or the file | a log line with the name |
 | BS11 | `Connect`, `Disconnect`, `Forget` for everybody | a forgotten device still listed |
+| BS12 | With nobody watching the service hardly wakes; with a `Watch` open it does | a look by the clock at rest |
 
 **What two virtual controllers can ask** (tried in run 52208772454, the pairing side with the service's capability, `KeyboardDisplay`; the test is `BS5`, and comes to `os/tests/` with the service):
 

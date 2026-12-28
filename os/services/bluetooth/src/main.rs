@@ -140,6 +140,19 @@ impl Service {
     }
 
     fn watch(&self, s: &mut UnixStream, who: Who) -> Option<String> {
+        // While it is open things are looked at by the clock, and the first
+        // reply has had a look of its own.
+        let (tell, told) = sync_channel(1);
+        self.hub.orders.send(Order::Watching { tell }).ok()?;
+        let end = match told.recv_timeout(OTHER_TIME) {
+            Ok(()) => self.watched(s, who),
+            Err(_) => Some(Fault::NotKnown.text()),
+        };
+        let _ = self.hub.orders.send(Order::Unwatched);
+        end
+    }
+
+    fn watched(&self, s: &mut UnixStream, who: Who) -> Option<String> {
         let mut sent = None;
         loop {
             let (turn, now) = {
