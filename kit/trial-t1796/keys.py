@@ -146,7 +146,9 @@ class Desk:
         end = time.time() + 5
         while time.time() < end and not any(w["focused"] and w["app_id"] == "org.rouge.TrialProbe" for w in self.windows()):
             time.sleep(0.05)
-        p("mods")
+        p("clipboard")  # its data device: without one it is told of no copy
+        w = next(w for w in self.windows() if w["app_id"] == "org.rouge.TrialProbe" and w["focused"])
+        self.click(w["x"] + w["width"] // 2, w["y"] + w["height"] // 2)  # a press of its own, to copy with
         return p
 
     def program(self):
@@ -164,6 +166,8 @@ class Desk:
         self.owner = self.helper()
         self.owner(f"copy {text}")
         self.back()
+        got = self.clipboard(), self.owner("mods")
+        assert got[0] == f"text {text}", f"the check's own copy does not arrive: {got}"
 
     def pump(self):
         if self.owner:
@@ -175,8 +179,9 @@ class Desk:
             got = p("paste")
             if got != "asked":
                 return got
-            time.sleep(0.4)
-            self.pump()
+            for _ in range(3):
+                time.sleep(0.2)
+                self.pump()
             return p("pasted")
         finally:
             p.end()
@@ -212,7 +217,7 @@ def field(desk, said, read):
             extra = list(said.other)
             clip = desk.clipboard()
             # Did it leave the field in another mode (overwrite)?
-            desk.chord(HOME)
+            desk.chord(CTRL, HOME)
             letters(Z)
             then = read()
             got[op] = {"start": start, "after": after, "clipboard": clip, "then-z-at-home": then}
@@ -313,9 +318,9 @@ def run(name, args, work):
             with open(env["SHELL"], "w") as f:
                 f.write(f"#!/bin/sh\nexec {' '.join(reader)}\n")
             os.chmod(env["SHELL"], 0o700)
-    elif toolkit == "ptyxis":
+    elif toolkit == "xfce4-terminal":
         kind = "terminal"
-        argv = [os.path.join(args.root, "usr/bin/ptyxis"), "--standalone", "--", *reader]
+        argv = [os.path.join(args.root, "usr/bin/xfce4-terminal"), "--disable-server", "-x", *reader]
     elif toolkit == "konsole":
         kind = "terminal"
         argv = [os.path.join(args.root, "usr/bin/konsole"), "-e", *reader]
@@ -323,7 +328,7 @@ def run(name, args, work):
         kind = "terminal"
         argv = [os.path.join(args.root, "usr/bin/foot"), *reader]
     env["PATH"] = os.path.join(args.root, "usr/bin") + ":" + env["PATH"]
-    if toolkit in ("ptyxis", "konsole", "kate"):
+    if toolkit in ("xfce4-terminal", "konsole", "kate"):
         argv = ["dbus-run-session", "--", *argv]
     read_stream = toolkit in ("gtk3", "gtk4", "qt6")
     proc = subprocess.Popen(argv, env=env, stdout=subprocess.PIPE if read_stream else log, stderr=log, start_new_session=True)
@@ -399,7 +404,7 @@ def terminal_in_pane(desk, lines):
 
 
 ALL = ["gtk3", "gtk4", "qt6", *(f"{b}:{p}" for b in ("firefox", "chromium", "electron") for p in PAGES),
-       "kate:field", "kate:terminal", "ptyxis", "konsole", "foot"]
+       "kate:field", "kate:terminal", "xfce4-terminal", "konsole", "foot"]
 
 
 def main():

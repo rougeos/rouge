@@ -15,7 +15,7 @@ T=$(git rev-parse --show-toplevel); CL=$T/build/compositor-libs/root/usr
 cd "$T/desktop/compositor" || exit 2
 PKG_CONFIG_PATH=$CL/lib64/pkgconfig:$CL/share/pkgconfig:/usr/lib64/pkgconfig:/usr/share/pkgconfig LIBRARY_PATH=$CL/lib64 LD_LIBRARY_PATH=$CL/lib64 cargo build --locked -q --profile checked --features test-hooks --bins --examples || exit 2
 cd "$T" || exit 2
-TOOLKITS_EXTRA="kate konsole konsole-part ptyxis foot" sh desktop/compositor/test/toolkits/fetch.sh build/toolkits || exit 2
+TOOLKITS_EXTRA="kate konsole konsole-part xfce4-terminal foot" sh desktop/compositor/test/toolkits/fetch.sh build/toolkits || exit 2
 R=build/toolkits/root
 [ -d $R/usr/share/glib-2.0/schemas ] && glib-compile-schemas $R/usr/share/glib-2.0/schemas >/dev/null 2>&1
 E=build/toolkits/electron; mkdir -p "$E"; Z=electron-v45.8.2-linux-arm64.zip; U=https://github.com/electron/electron/releases/download/v45.8.2
