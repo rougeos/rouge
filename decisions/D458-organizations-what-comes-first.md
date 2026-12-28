@@ -6,7 +6,7 @@ date: 2026-12-28
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D459]
 refines: [D433, D113]
 specs:
   - specs/40-organizations.md
