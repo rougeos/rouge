@@ -1574,6 +1574,20 @@ impl Comp {
         }
     }
 
+    /// The trial's: asked now, however lately it was. False: it has not answered the last one yet.
+    pub fn ping_now(&mut self, id: &ClientId) -> bool {
+        if self.pings.get(id).is_some_and(|p| p.pending.is_some()) {
+            return false;
+        }
+        if let Some(p) = self.pings.get_mut(id) {
+            p.last = None;
+        }
+        let shell = self.windows().find(|w| client_id(w).as_ref() == Some(id)).and_then(|w| w.toplevel()).map(|tl| Rc::new(tl.client()));
+        let Some(shell) = shell else { return false };
+        self.ping(id.clone(), shell);
+        self.pings.get(id).is_some_and(|p| p.pending.is_some())
+    }
+
     /// Ping a client through `shell`, a bind of its.
     pub fn ping(&mut self, id: ClientId, shell: Rc<ShellClient>) {
         if !shell.alive() {
@@ -1938,6 +1952,9 @@ impl Comp {
                 }
             }
         });
+        if pressed && kept.is_none() && modifier == Some(false) && field.is_some() {
+            self.typing_app_reads();
+        }
         // A key that went to the focused client, and only such a key, pings
         // its window and is remembered for its client: a kept key gives no
         // client a serial of input to present, nor a ping to time.
@@ -3809,7 +3826,11 @@ impl XdgShellHandler for Comp {
     }
 
     fn client_pong(&mut self, client: ShellClient) {
+        let id = self.pings.iter().find(|(_, p)| *p.shell == client).map(|(id, _)| id.clone());
         self.answered(client);
+        if let Some(id) = id {
+            self.typing_app_answered(&id);
+        }
     }
 
     /// Who destroys the bind that it was asked through runs, as one that sent

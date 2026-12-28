@@ -57,9 +57,9 @@ PY
   if [ "${1:-}" = measure ]; then
     python3 -B "$here/apps.py" --root build/toolkits/root --compositor desktop/compositor/target/release/rouge-compositor --electron "$E/app/electron" --newer "$N/app/electron" --only "$step" --sequences ${2:+--$2}; exit
   fi
-  if [ "${1:-}" = korean ]; then
+  if [ "${1:-}" = korean ] || [ "${1:-}" = after ]; then
     "$here/setup.sh" > build/t1922-setup.log 2>&1 || { tail -20 build/t1922-setup.log; exit 9; }
-    set -- "--korean" build/t1922/root
+    set -- "--korean" build/t1922/root $([ "$1" = after ] && echo --after)
   else set -- ${1:+--none-only}; fi
   python3 -B "$here/apps.py" --root build/toolkits/root --compositor desktop/compositor/target/release/rouge-compositor --electron "$E/app/electron" ${step:+--only "$step"} "$@"; exit
 fi

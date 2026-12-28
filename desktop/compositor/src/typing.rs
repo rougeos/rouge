@@ -36,6 +36,7 @@ use smithay::{
         RegistrationToken,
         timer::{TimeoutAction, Timer},
     },
+    reexports::wayland_server::{Resource, backend::ClientId},
     utils::{Logical, Point},
 };
 
@@ -152,6 +153,27 @@ pub struct Typing {
     pub is_going_on: bool,
     /// And that is a key that has waited for too long to be asked about.
     is_behind: bool,
+    /// The app that was sent a key as a key, and has not said since that it has read it.
+    pub reads: Option<Reads>,
+    /// An app that did not say so in time. Nothing waits for it until it answers again.
+    pub deaf: Option<ClientId>,
+    /// For the trial: ms from a key to the app's answer, and ms that the first thing behind it waited.
+    pub answers_ms: Vec<f64>,
+    pub kept_ms: Vec<f64>,
+}
+
+pub struct Reads {
+    client: ClientId,
+    /// It was asked before this key already: once more after that answer.
+    is_again: bool,
+    since: Instant,
+    clock: RegistrationToken,
+}
+
+/// The trial's: how long what comes after a key waits for the app at the most. 0: not at all.
+fn reads_within() -> Duration {
+    static MS: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    Duration::from_millis(*MS.get_or_init(|| std::env::var("ROUGE_TRIAL_WAIT_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(0)))
 }
 
 impl Typing {
@@ -190,7 +212,7 @@ impl Typing {
 
     /// Whether what comes now has to wait.
     pub fn is_busy(&self) -> bool {
-        self.question.is_some() || (!self.waiting.is_empty() && !self.is_going_on)
+        self.question.is_some() || self.reads.is_some() || (!self.waiting.is_empty() && !self.is_going_on)
     }
 
     /// Whether this waits behind an open question: it is done later then (`typing_goes_on`).
@@ -372,6 +394,7 @@ impl Comp {
         // the keyboard goes there by `give_keyboard`, which ends the word first.)
         if let Some(key) = key.filter(|_| !is_done) {
             self.key_goes_on(key);
+            self.typing_app_reads();
         }
     }
 
@@ -425,12 +448,13 @@ impl Comp {
     /// What waited is done, up to the next question.
     pub fn typing_goes_on(&mut self) {
         while self.typing.question.is_none()
+            && self.typing.reads.is_none()
             && let Some(what) = self.typing.waiting.pop_front()
         {
             self.typing.is_going_on = true;
             match what {
                 Waiting::Key(code, state, time, field, since) => {
-                    self.typing.is_behind = since.elapsed() > ANSWERS_WITHIN;
+                    self.typing.is_behind = since.elapsed() > ANSWERS_WITHIN + reads_within();
                     let field = field.filter(|f| self.typing_field() == Some(*f));
                     self.key_is_done(code, state, time, field);
                     self.typing.is_behind = false;
@@ -442,11 +466,62 @@ impl Comp {
         }
     }
 
+    /// A key went to the app as a key, in a field: what comes next waits until the app has read it.
+    pub fn typing_app_reads(&mut self) {
+        let most = reads_within();
+        let focus = self.seat.get_keyboard().unwrap().current_focus();
+        let Some(client) = focus.and_then(|f| f.client()).map(|c| c.id()) else { return };
+        if most.is_zero() || self.typing.deaf.as_ref() == Some(&client) {
+            return;
+        }
+        self.typing_reads_no_more();
+        let clock = self.handle.insert_source(Timer::from_duration(most), |_, _, state| {
+            if let Some(reads) = state.typing.reads.take() {
+                state.typing.answers_ms.push(-1.0);
+                state.typing_kept();
+                state.typing.deaf = Some(reads.client);
+                state.typing_goes_on();
+            }
+            TimeoutAction::Drop
+        });
+        let Ok(clock) = clock else { return };
+        let is_again = !self.ping_now(&client);
+        self.typing.reads = Some(Reads { client, is_again, since: Instant::now(), clock });
+    }
+
+    fn typing_kept(&mut self) {
+        if let Some(since) = self.typing.waiting.iter().find_map(|w| if let Waiting::Key(_, KeyState::Pressed, _, _, since) = w { Some(*since) } else { None }) {
+            self.typing.kept_ms.push(since.elapsed().as_secs_f64() * 1000.0);
+        }
+    }
+
+    fn typing_reads_no_more(&mut self) {
+        if let Some(reads) = self.typing.reads.take() {
+            self.handle.remove(reads.clock);
+        }
+    }
+
+    /// An app has answered a ping.
+    pub fn typing_app_answered(&mut self, client: &ClientId) {
+        self.typing.deaf.take_if(|c| c == client);
+        let Some(reads) = self.typing.reads.as_mut().filter(|r| r.client == *client) else { return };
+        if std::mem::take(&mut reads.is_again) && self.ping_now(client) {
+            return;
+        }
+        let ms = self.typing.reads.as_ref().map_or(0.0, |r| r.since.elapsed().as_secs_f64() * 1000.0);
+        self.typing.answers_ms.push(ms);
+        self.typing_kept();
+        self.typing_reads_no_more();
+        self.typing_goes_on();
+    }
+
     /// Nothing is unfinished and nothing waits: the screen is about to lock, or the session pauses and the
     /// releases that would come won't.
     pub fn typing_settles(&mut self) {
         self.typing_breaks_off();
+        self.typing_reads_no_more();
         while !self.typing.waiting.is_empty() {
+            self.typing_reads_no_more();
             self.typing_goes_on();
             self.typing_breaks_off();
         }
