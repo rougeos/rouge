@@ -102,7 +102,7 @@ def step(hc, renderer, target, work):
         key(D)
         waits, took = method()["waiting"], time.monotonic() - t
         r = settled()
-        say(waits == 14 and pointer() == [win["x"] - 20, win["y"] - 40] and r == ["[A]", "[AB]", "AB ", "[C]", "C", "+28", "-28", "press", "release", "[D]"],
+        say(waits == 15 and pointer() == [win["x"] - 20, win["y"] - 40] and r == ["[A]", "[AB]", "AB ", "[C]", "C", "+28", "-28", "press", "release", "[D]"],
             f"keys and a click that come while a question is open ({waits} of them within {took * 1000:.0f} ms) are done after it, in order, and the click where the pointer was: {r}")
 
         # What finishes the word.
@@ -145,6 +145,14 @@ def step(hc, renderer, target, work):
         say(r == ["[A]", "A", "gone"] and now == before, f"and the lock, under which nothing is asked: {r}, {now - before} asked")
         ask("unlock")
         hc.wait_for(lambda: a("kfocus") == "kfocus main", 5)
+        a("t 0 enable commit")
+        heard()
+        stage = lambda: ask("lock_state")["lock"]["stage"]
+        r, was = types(A), stage()
+        hc.wait_for(lambda: stage() == "open", 5, 0.02)
+        r += types(B)
+        say(was == "opening" and stage() == "open" and r == ["[A]", "[AB]"], f"a word begun while the lock still goes away ({was}) goes on after it: {r}")
+        a("t 0 disable commit")
 
         # Where nothing is asked.
         heard()
