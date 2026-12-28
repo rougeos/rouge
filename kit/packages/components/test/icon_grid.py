@@ -10,7 +10,8 @@ keyboard, in test/app/iconGrid.tsx. Command is the logo key there.
   ground clears, unless Command is held, and gives the grid the focus;
 - the first frame of a grid, and each frame of a window made narrower or wider, has every item in view
   in the place that the grid's own width in that frame gives it, with the keyboard's item, or else the
-  first one shown, still in view; right to left too;
+  first one shown, still in view; right to left too; in a room narrower than one item, the item stands
+  at the start and is cut at the grid's edge;
 - a long name is cut in its middle and shown whole in a tooltip; a picture keeps its shape, and an
   item whose picture is missing shows its icon;
 - of ten thousand items only those near the view are built, and a resize changes no record;
@@ -187,7 +188,7 @@ class Person:
                     if y >= top + h or y + line - 8 <= top:
                         continue
                     column = columns - 1 - i % columns if self.is_rtl else i % columns
-                    x = left + INSET + column * share + (share - WIDTH) / 2
+                    x = left + INSET + column * share + max(0, share - WIDTH) / 2
                     seen.append(i + 1)
                     is_there = i in items and abs(items[i][0] - x) <= 1 and abs(items[i][1] - y) <= 1
                     if not is_there:
@@ -382,6 +383,29 @@ def first_frame(p):
     p.resize(260)
 
 
+def narrow(p):
+    p.reset()
+    frames = p.frames(lambda: p.app.inspect.act("do-narrow"), 6, p.line(), is_new=True)
+    check_frames("narrow.first-frame", frames, 1, 1)
+    # Selected, the long name's shape is as wide as the item, and so crosses the edge.
+    p.click(3)
+    p.is_selected("narrow.a-press-selects", 3)
+    p.point(2, 2)
+    path = os.path.join(SHOTS, "narrow.png")
+    p.app.inspect.call("snapshot", path=path)
+    w, h, rows = C.read_png(path)
+    scale = w / p.window()["width"]
+    left, _, wide, _ = p.rect("grid")
+    x, y, across, high = p.rect(f"grid-{key_of(3)}")
+    edge, ground = left + wide, rows[round((y + high / 2) * scale)][round((left + wide + 80) * scale)]
+
+    def drawn(a, b):
+        return sum(max(abs(px[i] - ground[i]) for i in range(3)) > 8 for r in rows[round(y * scale):round((y + high) * scale)] for px in r[round(a * scale):round(b * scale)])
+
+    check("icon-grid.narrow.cut-at-the-edge", x + WIDTH > edge + 20 and drawn(edge - 4, edge - 1) > 20 and drawn(edge, edge + 60) == 0,
+          {"item": [x, across], "edge": edge, "inside": drawn(edge - 4, edge - 1), "outside": drawn(edge, edge + 60)})
+
+
 def width(p):
     p.reset()
     cols, line = p.columns(), p.line()
@@ -568,7 +592,7 @@ def main():
     try:
         control = os.path.join(place, "icon-grid.control")
         wait_for(lambda: os.path.exists(control))
-        for language, parts in (("en", (arrows, modifiers, typing, scrolling, presses, first_frame, width, names_and_pictures, large, reader)), ("ar", (right_to_left,))):
+        for language, parts in (("en", (arrows, modifiers, typing, scrolling, presses, first_frame, narrow, width, names_and_pictures, large, reader)), ("ar", (right_to_left,))):
             app = App(bundle=BUNDLE, size="700x560", n=0, painter="cpu", cwd=KIT,
                       env={"XDG_RUNTIME_DIR": place, "WAYLAND_DISPLAY": "icon-grid", "XDG_CURRENT_DESKTOP": "Rouge", "KIT_LANG": language,
                            "KIT_WATCH_DRAWN": "grid-list,grid-n*"})

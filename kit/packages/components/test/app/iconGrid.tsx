@@ -1,5 +1,5 @@
 // The icon grid, for test/icon_grid.py (T777): a grid that fills its window over made-up files, of
-// six, thirty-eight or ten thousand, with long names, a picture, a missing one and a disabled item,
+// six, thirty-eight or ten thousand, or in a room narrower than one item, with long names, a picture, a missing one and a disabled item,
 // a window command on Space, and readouts of what the grid told its app.
 import { useCallback, useMemo, useState, type FC } from "react";
 import { CommandWindow, defineShortcuts, ShowQuickLook, STANDARD_SHORTCUTS, useCommandHandler, useCommandRegistry } from "@rouge-kit/commands";
@@ -22,7 +22,7 @@ interface Item {
   readonly isFile?: boolean;
 }
 
-type Count = "few" | "base" | "many";
+type Count = "few" | "base" | "many" | "narrow";
 
 //
 // Constants.
@@ -42,7 +42,7 @@ const SPECIAL: Record<number, Omit<Item, "id" | "icon"> & { readonly icon?: Icon
 const files = (n: number): readonly Item[] => Array.from({ length: n }, (_, i) => ({
   id: `n${String(i + 1).padStart(5, "0")}`, icon: fileText, ...(SPECIAL[i + 1] ?? { name: `Item ${i + 1}` }),
 }));
-const SETS: Record<Count, readonly Item[]> = { few: files(6), base: files(38), many: files(10_000) };
+const SETS: Record<Count, readonly Item[]> = { few: files(6), base: files(38), many: files(10_000), narrow: files(6) };
 
 const keyOf = (f: Item) => f.id;
 const nameOf = (f: Item) => f.name;
@@ -127,13 +127,14 @@ const App: FC = () => {
           <Button testID="do-few" onPress={() => show("few")}>Few</Button>
           <Button testID="do-base" onPress={() => show("base")}>Base</Button>
           <Button testID="do-many" onPress={() => show("many")}>Many</Button>
+          <Button testID="do-narrow" onPress={() => show("narrow")}>Narrow</Button>
           <Out id="out-selected" value={selected.join(",")} />
           <Out id="out-opened" value={opened.join(",")} />
           <Out id="out-looks" value={String(looks)} />
           <Out id="out-view" value={`${inView.length}:${inView[0] ?? ""}`} />
         </Bar>
         <IconGrid key={count} label="Files" items={SETS[count]} itemKey={keyOf} title={nameOf} icon={iconOf} picture={picture} isDisabled={isLocked} isOpenable={isFolder}
-          selected={selected} shouldAutoFocus testID="grid" onSelectionChange={setSelected}
+          className={count === "narrow" ? "w-[100px]" : undefined} selected={selected} shouldAutoFocus testID="grid" onSelectionChange={setSelected}
           onOpen={keys => setOpened(o => [...o, ...keys])} onItemsInView={setInView} />
       </Page>
     </CommandWindow>

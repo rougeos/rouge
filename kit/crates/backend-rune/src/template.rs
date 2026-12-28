@@ -150,6 +150,14 @@ pub fn row_key(id: NodeId, k: &str) -> String {
     format!("t{id}-{k}")
 }
 
+/// Each row's key in template list `id`, as the renderer asks for them.
+fn slot_keys(id: NodeId) -> impl for<'a> Fn(&'a Host, usize) -> Cow<'a, str> + 'static {
+    move |h, i| {
+        crate::rows::asked_key(id);
+        Cow::Owned(slot_key(h, id, i))
+    }
+}
+
 /// The scroll view and virtual rows of template list `id`, whose own padding takes `sides` points of
 /// its width.
 pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, sides: f32, inh: &Inherited, env: Env) -> El {
@@ -170,10 +178,6 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, sides: f32, inh: &Inherit
     // growth spring would ease them in, and the end would be followed over several frames.
     let follow = tree.nodes.get(&id).is_some_and(|n| n.props.follow_end);
     let growth = if follow { rune::GrowthSpec { spring: rune::Spring::NONE, ..Default::default() } } else { rune::GrowthSpec::default() };
-    let key_of = move |h: &Host, i| -> Cow<'_, str> {
-        crate::rows::asked_key(id);
-        Cow::Owned(slot_key(h, id, i))
-    };
     let build_row = move |h: &Host, i| {
         crate::rows::built(id, i, false);
         let given = h.tree().row(id, i);
@@ -193,13 +197,13 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, sides: f32, inh: &Inherit
         // As many to a line as fit, the room left over shared evenly. The renderer finds how many while
         // it lays out, so the first frame and a resized one are right as they are drawn (T2395).
         Some(width) => {
-            let rows = rows.justify_around().virtual_grid(count, (width, est), key_of, build_row);
+            let rows = rows.justify_around().virtual_grid(count, (width, est), slot_keys(id), build_row);
             match tree.nodes.get(&id).and_then(|n| n.props.kept_key.as_deref()) {
                 Some(kept) => rows.virtual_grid_kept_item(row_key(id, kept)),
                 None => rows,
             }
         }
-        None => rows.growth(growth).virtual_rows(count, est, key_of, build_row),
+        None => rows.growth(growth).virtual_rows(count, est, slot_keys(id), build_row),
     };
     let rows = rows.virtual_rows_version(ver);
     // A row's place among those a reader counts. The renderer asks for it only while one reads, and the
