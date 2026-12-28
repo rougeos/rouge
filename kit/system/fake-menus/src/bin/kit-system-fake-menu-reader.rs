@@ -1,7 +1,8 @@
 //! `kit-system-fake-menu-reader NAME PATH`: reads that one menu as an icon's is read, as itself the menu that the person
 //! opened (`kit_system::menus`, `Begins::Open`), for the checks only. It prints the lines, each in `{"value":…}`,
 //! takes `{"open":5}`, `{"close":5}`, `{"all":true}` and `{"press":5}`, closes the menu at `{"ends":true}` and opens it
-//! again at `{"begins":true}`, as the next one (`nth`).
+//! again at `{"begins":true}`, as the next one (`nth`). `{"clog":10}`: so many large signals go out before whatever it
+//! sends next.
 use std::io::BufRead;
 use std::sync::Arc;
 
@@ -26,6 +27,14 @@ async fn run() -> zbus::Result<()> {
         if line["begins"] == true {
             nth += 1;
             menu = Some(begin(nth));
+        }
+        if let Some(large) = line["clog"].as_u64() {
+            let conn = conn.clone();
+            tokio::spawn(async move {
+                for _ in 0..large {
+                    conn.emit_signal(None::<&str>, "/clog", "org.example.Clog", "Clog", &"x".repeat(100_000)).await.unwrap();
+                }
+            });
         }
         let id = |name: &str| line[name].as_i64().map(|id| id as i32);
         let Some(open) = &mut menu else { continue };

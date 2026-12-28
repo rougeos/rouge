@@ -4,7 +4,7 @@
 //! Each value is read by the type it should have, and what is not used is passed over where it is.
 //! Opened as the bus library's own values, an array of bytes takes sixty times the memory it was sent in,
 //! and an app can put a picture in an answer whether it is asked for one or not.
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::marker::PhantomData;
 
@@ -58,6 +58,13 @@ pub fn menus(items: &[Json]) -> Vec<i32> {
     items.iter().filter(|item| item["isMenu"] == true).filter_map(|item| i32::try_from(item["id"].as_i64()?).ok()).collect()
 }
 
+/// The menus in these, however deep, each with how many menus deep it is. `depth`: of the menu that these are in.
+pub fn inside(items: &[Json], depth: usize) -> Vec<(i32, usize)> {
+    let mut all: Vec<_> = menus(items).into_iter().map(|id| (id, depth + 1)).collect();
+    all.extend(items.iter().filter_map(|item| item["items"].as_array()).flat_map(|items| inside(items, depth + 1)));
+    all
+}
+
 /// The menus in these that have no items yet, however deep: some apps fill one only as it opens.
 pub fn unfilled(items: &[Json]) -> Vec<i32> {
     let mut ids = Vec::new();
@@ -85,7 +92,7 @@ const ITEM: &str = "(ia{sv}av)";
 
 impl<'de> Deserialize<'de> for Menu {
     fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Menu, D::Error> {
-        let root = Item { left: &mut { ITEMS }, depth: 0 }.deserialize(from)?;
+        let root = Item { read: &mut Read { left: ITEMS, ids: HashSet::from([0]) }, depth: 0 }.deserialize(from)?;
         let mut root = root.ok_or_else(|| D::Error::custom("a menu that is not shown"))?;
         let id = root["id"].as_i64().and_then(|id| i32::try_from(id).ok()).unwrap_or(-1);
         let items = match root["items"].take() {
@@ -96,9 +103,16 @@ impl<'de> Deserialize<'de> for Menu {
     }
 }
 
-/// One item, `depth` menus deep; `None` for one that is hidden. `left`: how many more are read.
+/// What was read of a reply: how many more items are, and the numbers that are taken. 0 is the top's.
+struct Read {
+    left: usize,
+    ids: HashSet<i32>,
+}
+
+/// One item, `depth` menus deep; `None` for one that is hidden, or whose number is taken: it could not be told from
+/// the other as it is opened or chosen.
 struct Item<'r> {
-    left: &'r mut usize,
+    read: &'r mut Read,
     depth: usize,
 }
 
@@ -120,15 +134,16 @@ impl<'de> Visitor<'de> for Item<'_> {
     fn visit_seq<A: SeqAccess<'de>>(self, mut of: A) -> Result<Self::Value, A::Error> {
         let short = || A::Error::custom("an item with a part missing");
         if self.depth > 0 {
-            *self.left = self.left.saturating_sub(1);
+            self.read.left = self.read.left.saturating_sub(1);
         }
         let id: i32 = of.next_element()?.ok_or_else(short)?;
         let says: Says<'_> = of.next_element()?.ok_or_else(short)?;
         let is_line = says.kind == Some("separator");
-        let is_hidden = says.is_visible == Some(false);
+        let is_taken = !self.read.ids.insert(id) && self.depth > 0;
+        let is_hidden = is_taken || says.is_visible == Some(false);
         // (What is in one that is not shown is passed over.)
         let depth = 1 + if is_hidden || is_line { DEPTH } else { self.depth };
-        let inside = of.next_element_seed(Items { left: self.left, depth })?.ok_or_else(short)?;
+        let inside = of.next_element_seed(Items { read: self.read, depth })?.ok_or_else(short)?;
         if is_hidden {
             return Ok(None);
         }
@@ -161,7 +176,7 @@ impl<'de> Visitor<'de> for Item<'_> {
 
 /// The items of a menu.
 struct Items<'r> {
-    left: &'r mut usize,
+    read: &'r mut Read,
     depth: usize,
 }
 
@@ -188,8 +203,8 @@ impl<'de> Visitor<'de> for Items<'_> {
 
     fn visit_seq<A: SeqAccess<'de>>(self, mut of: A) -> Result<Inside, A::Error> {
         let mut inside = Inside { items: Vec::new(), has_any: false };
-        while self.depth <= DEPTH && *self.left > 0 {
-            let item = Of(ITEM, Item { left: &mut *self.left, depth: self.depth });
+        while self.depth <= DEPTH && self.read.left > 0 {
+            let item = Of(ITEM, Item { read: &mut *self.read, depth: self.depth });
             let Some(item) = of.next_element_seed(item)? else { return Ok(inside) };
             inside.items.extend(item.flatten());
             inside.has_any = !inside.items.is_empty();
@@ -387,24 +402,24 @@ mod tests {
 
     #[test]
     fn what_an_app_says_has_limits() {
-        let many = (0..2500).map(|id| item(id, &[label("x")], vec![])).collect();
+        let many = (1..=2500).map(|id| item(id, &[label("x")], vec![])).collect();
         assert_eq!(read(many).unwrap().len(), ITEMS);
         // In all, not in each menu.
-        let menus = (0..3).map(|m| item(m, &[label("m")], (0..900).map(|id| item(id, &[label("x")], vec![])).collect())).collect();
+        let menus = (1..=3).map(|m| item(m, &[label("m")], (0..900).map(|id| item(m * 1000 + id, &[label("x")], vec![])).collect())).collect();
         let count = |menus: &[Json]| menus.iter().map(|m| 1 + m["items"].as_array().map_or(0, Vec::len)).sum::<usize>();
         assert_eq!(count(&read(menus).unwrap()), ITEMS);
         // Below the last level nothing says that it is a menu, and it cannot be chosen.
-        let deep = |levels: i32| (0..levels).fold(vec![], |inner, id| vec![item(id, &[label("d")], inner)]);
-        let end = json!({ "id": 7, "title": "d", "isDisabled": true });
-        assert_eq!(down(&read(deep(12)).unwrap()), (vec![11, 10, 9, 8, 7], end));
-        assert_eq!(down(&read(deep(DEPTH as i32)).unwrap()).1, json!({ "id": 0, "title": "d" }));
+        let deep = |levels: i32| (1..=levels).fold(vec![], |inner, id| vec![item(id, &[label("d")], inner)]);
+        let end = json!({ "id": 8, "title": "d", "isDisabled": true });
+        assert_eq!(down(&read(deep(12)).unwrap()), (vec![12, 11, 10, 9, 8], end));
+        assert_eq!(down(&read(deep(DEPTH as i32)).unwrap()).1, json!({ "id": 1, "title": "d" }));
         // The same from a menu that is open, by how deep that one is.
         let of = |depth| {
-            let reply = Message::method_call("/a", "B").unwrap().build(&(1u32, (9i32, Says::new(), deep(9)))).unwrap();
-            down(&items(&reply.body(), 9, depth).unwrap())
+            let reply = Message::method_call("/a", "B").unwrap().build(&(1u32, (90i32, Says::new(), deep(9)))).unwrap();
+            down(&items(&reply.body(), 90, depth).unwrap())
         };
-        assert_eq!(of(3), (vec![8, 7], json!({ "id": 7, "title": "d", "isDisabled": true })));
-        assert_eq!(of(4), (vec![8], json!({ "id": 8, "title": "d", "isDisabled": true })));
+        assert_eq!(of(3), (vec![9, 8], json!({ "id": 8, "title": "d", "isDisabled": true })));
+        assert_eq!(of(4), (vec![9], json!({ "id": 9, "title": "d", "isDisabled": true })));
         assert!(read(vec![item(1, &[label(&"x".repeat(REPLY))], vec![])]).is_none(), "a reply too long");
         let long = read(vec![item(1, &[label(&"é".repeat(400))], vec![])]).unwrap();
         assert_eq!(long[0]["title"].as_str().unwrap().chars().count(), TITLE);
@@ -450,6 +465,26 @@ mod tests {
         assert_eq!(read(vec![picture, good()]).unwrap(), [json!({ "id": 7, "title": "After" }), json!({ "id": 3, "title": "Good" })]);
         let reply = |body: &str| items(&Message::method_call("/a", "B").unwrap().build(&body).unwrap().body(), 0, 0);
         assert_eq!(reply("words"), None);
+    }
+
+    #[test]
+    fn a_number_is_one_items() {
+        let menu = |id: i32, inside: Vec<Value<'static>>| item(id, &[label(&format!("Menu {id}"))], inside);
+        let plain = |id: i32, text: &str| item(id, &[label(text)], vec![]);
+        let read = read(vec![menu(1, vec![plain(2, "Two"), menu(1, vec![plain(3, "Three")]), plain(0, "Top")]), plain(2, "Again"), menu(0, vec![plain(4, "Four")]), plain(3, "Free")]);
+        assert_eq!(read.unwrap(), [json!({ "id": 1, "title": "Menu 1", "isMenu": true, "items": [{ "id": 2, "title": "Two" }] }), json!({ "id": 3, "title": "Free" })]);
+        // Nor is the menu that was asked for in itself.
+        let body = (1u32, (5i32, Says::new(), vec![plain(5, "Five"), plain(6, "Six")]));
+        let reply = Message::method_call("/a", "B").unwrap().build(&body).unwrap();
+        assert_eq!(items(&reply.body(), 5, 1), Some(vec![json!({ "id": 6, "title": "Six" })]));
+    }
+
+    #[test]
+    fn each_menu_is_so_many_menus_deep() {
+        let menu = |id: i32, inside: Vec<Value<'static>>| item(id, &[label("Menu"), ("children-display", "submenu".into())], inside);
+        let read = read(vec![menu(1, vec![menu(2, vec![menu(3, vec![])]), item(4, &[label("Plain")], vec![])]), menu(5, vec![])]).unwrap();
+        assert_eq!(inside(&read, 0), [(1, 1), (5, 1), (2, 2), (3, 3)]);
+        assert_eq!(inside(&read, 2)[0], (1, 3));
     }
 
     #[test]
