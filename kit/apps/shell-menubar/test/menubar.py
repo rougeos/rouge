@@ -494,9 +494,6 @@ def main():
         check("menubar.system-menu-locks", said == ['{"lock":"now"}'], {"said": said})
         send(ours, {"focus": None})
 
-        battery = label(bar, "menu-bar-battery")
-        check("menubar.battery", battery == "Battery 57%", {"battery": battery})
-
         # Only the bar takes the pointer: the window's button is under the surface's clear part.
         n = lambda text: int((text or "pressed -1").split()[-1])
         x0, y0 = centre(w, "sh-press")
@@ -720,7 +717,8 @@ def volume_checks(bar, ours, sound, lights):
 
 def battery_checks(bar, utc, upower, image):
     """The battery's item and menu over the stand-in power service."""
-    item = "menu-bar-battery-item"
+    # A menu's trigger has the menu's id.
+    item = "menu-bar-battery"
 
     def rows():
         tree = bar.tree()
