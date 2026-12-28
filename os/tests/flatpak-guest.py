@@ -294,6 +294,9 @@ EXCLUDE = [
     # The account service's files of the disk's space, written by it at each
     # sign-in and while anyone is signed in (T803; only root can write there).
     "/run/rouge/space",
+    # The number of each person's last answer, and nothing of the answers
+    # (T1733): written by rouge-answers for whoever shows them.
+    "/run/rouge/answers",
     # Other system services that may start during the test, with their own
     # state and private temporary folders (fwupd's refresh, for one).
     "/var/lib/fwupd", "/var/cache/fwupd", "/var/cache/fwupdmgr", "/run/motd.d",
@@ -781,6 +784,19 @@ SECONDS=0
 until [ -s "$out" ] || (( SECONDS > 30 )); do read -rt 0.2 <> <(:); done
 echo "spawned=$(<"$out")"
 """
+
+
+def without_question(what):
+    """WHAT under the image's own ceiling, but that it gives the files and
+    asks nobody: the line of os/docs/flatpak-ceiling.md, "When the question
+    fails"."""
+    gives = f"{WORK}/ceiling-gives"
+    sh(f"sed -e 's|^ask files$|filesystem ~/user|' -e '/^ask /d' {CEIL_SHARE}/ceiling > {gives} && chmod 644 {gives}")
+    mounted = sh(f"mount --bind {gives} {CEIL_SHARE}/ceiling")
+    try:
+        return {**what(), "mounted": mounted}
+    finally:
+        sh(f"umount {CEIL_SHARE}/ceiling")
 
 
 def own_home(user):
@@ -1498,7 +1514,9 @@ def kept(user):
     home, share = f"/home/{user}", f"{WORK}/kept-share"
     fp, core = f"{home}/config/flatpak", f"{CEIL_SHARE}/core"
     three = {"app": KEPT, "platform": KEPT_PLATFORM, "extension": f"{KEPT}.Plug"}
-    started = f"{home}/user/fg-kept-started"
+    # The app declares no files and gets none, so its marks are in its own folder.
+    marks = f"{home}/apps/{KEPT}/data"
+    started = f"{marks}/fg-kept-started"
     list_file = f"{CEIL_SHARE}/reserved-ids"
     res = {"list": sh(f"stat -c '%U %a' {list_file}; grep -v '^#' {list_file}")[1]}
     image_list = open(list_file).read()
@@ -1585,12 +1603,12 @@ def kept(user):
     res["before"] = {"app": who(), "platform": who(ref=f"{KEPT_PLATFORM}//1"), "library": library()}
     # A copy that runs while the list changes, and asks the portal for another.
     with open(f"{WORK}/kept-spawn.sh", "w") as f:
-        f.write("while [ ! -e $HOME/user/fg-kept-go ]; do read -rt 0.2 _ <> <(:); done\n"
-                + SCOPE_SPAWN.replace(": MARK-$n; read -rt 20 _ <> <(:); :", "echo spawned >> $HOME/user/fg-kept-spawned"))
+        f.write("while [ ! -e $XDG_DATA_HOME/fg-kept-go ]; do read -rt 0.2 _ <> <(:); done\n"
+                + SCOPE_SPAWN.replace(": MARK-$n; read -rt 20 _ <> <(:); :", "echo spawned >> $XDG_DATA_HOME/fg-kept-spawned"))
     os.chmod(f"{WORK}/kept-spawn.sh", 0o644)
 
     def spawner(name):
-        sh(f"rm -f {home}/user/fg-kept-go {home}/user/fg-kept-spawned")
+        sh(f"rm -f {marks}/fg-kept-go {marks}/fg-kept-spawned")
         as_user(user, f"systemd-run --user --quiet --collect --expand-environment=no --unit=fg-kept-{name} -- flatpak run --command=bash {KEPT} "
                       f"-c \"$(cat {WORK}/kept-spawn.sh)\" spawn 1 1")
         for _ in range(50):
@@ -1599,9 +1617,9 @@ def kept(user):
             time.sleep(0.2)
 
     def spawned():
-        as_user(user, f"touch {home}/user/fg-kept-go")
+        as_user(user, f"touch {marks}/fg-kept-go")
         for _ in range(40):
-            if os.path.exists(f"{home}/user/fg-kept-spawned"):
+            if os.path.exists(f"{marks}/fg-kept-spawned"):
                 return True
             time.sleep(0.2)
         return False
@@ -1717,7 +1735,8 @@ def service_files(user):
     home = f"/home/{user}"
     names, taken, granted = "org.rouge.Test.Names", "org.bluez.obex", "org.rouge.FgGranted"
     pac, second, capitals = "org.gtk.GLib.PACRunner", "org.gtk.GLib.PAC", "Com.Rougeos.Test.Second"
-    started = f"{home}/user/fg-service-started"
+    # An app that declares no files gets none: each says it in its own folder.
+    started = [f"{home}/apps/{a}/data/fg-service-started" for a in (names, taken, second, capitals)]
     exported = f"{home}/config/flatpak/exports/share/dbus-1/services"
     res = {"image_has": [os.path.exists(f"/usr/share/dbus-1/services/{n}.service") for n in (pac, taken)]}
 
@@ -1729,11 +1748,11 @@ def service_files(user):
 
     def call(name):
         """Starts `name` on the session bus; who answers, and what an app of the test's was started for."""
-        sh(f"rm -f {started}")
+        sh(f"rm -f {' '.join(started)}")
         as_user(user, f"gdbus call --session --timeout 5 --dest {name} --object-path / --method org.freedesktop.DBus.Peer.Ping")
         rc, pid = as_user(user, f"busctl --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus GetConnectionUnixProcessID s {name}")
         exe = sh(f"readlink /proc/{pid.split()[-1]}/exe")[1] if rc == 0 else None
-        return {"exe": exe, "started": open(started).read().split() if os.path.exists(started) else []}
+        return {"exe": exe, "started": [w for s in started if os.path.exists(s) for w in open(s).read().split()]}
     before = files()
     res["install"] = as_user(user, f"flatpak install --user -y --noninteractive rouge-test {names} {taken} {second} {capitals} 2>&1", timeout=600)
     res["exported"] = [f for f in files() if f not in before]
@@ -1748,7 +1767,7 @@ def service_files(user):
     res["granted"] = [f for f in files() if f not in before]
     res["calls"][granted] = call(granted)
     sh(f"rm -f {CEIL_GRANTS}/{names}" + ("" if had else f"; rmdir {CEIL_GRANTS} /var/lib/rouge/flatpak"))
-    res["uninstall"] = as_user(user, f"flatpak uninstall --user -y --noninteractive --delete-data {names} {taken} {second} {capitals}; rm -f {started}")
+    res["uninstall"] = as_user(user, f"flatpak uninstall --user -y --noninteractive --delete-data {names} {taken} {second} {capitals}")
     res["left"] = [f for f in files() if f not in before]
     return res
 
@@ -2773,6 +2792,8 @@ def secrets(user, other):
     res["deleted"] = as_user(user, f"flatpak uninstall --user -y --noninteractive --delete-data {APP}")
     res["deleted_left"] = os.path.exists(folder)
     secrets_install(user, [APP])
+    # The yes from before went with the app that was removed.
+    allow(user, APP)
     res["reinstalled"] = ask_as(user, APP)
     res["restore"] = as_user(user, f"rm -rf {folder} && cp -a {snap}/{APP} {folder}")
     res["restored"] = ask_as(user, APP)
@@ -3146,7 +3167,9 @@ def main():
     step("message_size", lambda: message_size(user))
     step("aside", lambda: aside(user))
     step("dirs", lambda: dirs(user))
-    step("own_home", lambda: own_home(user))
+    # It gives a folder by hand to an app that declares none, which only a
+    # ceiling without the question does.
+    step("own_home", lambda: without_question(lambda: own_home(user)))
     step("video_decoder", lambda: video_decoder(user))
     step("ceiling", lambda: ceiling(user))
     step("kept", lambda: kept(user))

@@ -236,7 +236,7 @@ ceil Wild '[Context]\nshared=network;\n\n[Session Bus Policy]\norg.freedesktop.*
 # platform's, which a test puts in an account or in the image's folder.
 d="$dir/kept"
 mkdir -p "$d/files/bin" "$d/files/plug" "$d/export"
-printf '#!/bin/sh\necho started >> "$HOME/user/fg-kept-started"\n' > "$d/files/bin/said"
+printf '#!/bin/sh\necho started >> "$XDG_DATA_HOME/fg-kept-started"\n' > "$d/files/bin/said"
 chmod 755 "$d/files/bin/said"
 printf '[Application]\nname=com.rougeos.test.Kept\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=said\n\n[Extension com.rougeos.test.Kept.Plug]\ndirectory=plug\nversion=1\nno-autodownload=true\n' \
   "$arch" "$arch" > "$d/metadata"
@@ -264,7 +264,7 @@ service_app() {
   local id=$1 policy=$2 name d="$dir/service-app"
   shift 2
   mkdir -p "$d/files/bin" "$d/export/share/dbus-1/services"
-  printf '#!/bin/sh\necho "$1" >> "$HOME/user/fg-service-started"\n' > "$d/files/bin/serve"
+  printf '#!/bin/sh\necho "$1" >> "$XDG_DATA_HOME/fg-service-started"\n' > "$d/files/bin/serve"
   chmod 755 "$d/files/bin/serve"
   for name in "$@"; do
     printf '[D-BUS Service]\nName=%s\nExec=/app/bin/serve %s\n' "$name" "$name" > "$d/export/share/dbus-1/services/$name.service"
