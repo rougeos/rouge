@@ -33,7 +33,7 @@ config:
   - install -Dm755 compositor "%{install-root}%{sessiondir}/compositor"
   - install -Dm644 40-rouge-test-open.conf "%{install-root}%{indep-libdir}/systemd/system/rouge-session@.service.d/40-rouge-test-open.conf"
   - install -Dm644 51-rouge-test-screen.conf "%{install-root}%{indep-libdir}/systemd/system/getty@tty1.service.d/51-rouge-test-screen.conf"
-  # Two marks rouge-screen reads: the sign-in screen only where asked for, and
-  # the text login kept where no screen comes (T1540), the tests' way in.
-  - install -Dm644 /dev/null "%{install-root}%{libexecdir}/rouge/session/greeter-only-when-asked"
+  # Two marks rouge-screen reads: the text login in the sign-in screen's
+  # place where asked for, and kept where no screen comes (T1540), the tests' way in.
+  - install -Dm644 /dev/null "%{install-root}%{libexecdir}/rouge/session/text-login-when-asked"
   - install -Dm644 /dev/null "%{install-root}%{libexecdir}/rouge/session/keeps-text-login"

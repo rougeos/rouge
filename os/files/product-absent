@@ -82,5 +82,5 @@ test/accounts-test-hook.bst  # the account service built with its test hook (T19
 /usr/lib/rouge/keys/TEST-*
 /usr/lib/rouge/machine-secret/backends-test
 /usr/libexec/rouge/session/keeps-text-login
-/usr/libexec/rouge/session/greeter-only-when-asked
+/usr/libexec/rouge/session/text-login-when-asked
 /usr/lib/systemd/*-rouge-test-*

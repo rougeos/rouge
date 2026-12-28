@@ -661,7 +661,7 @@ def t_own_language():
             "has four Han characters draws its list the same as with that one language alone, and not the same for the two")
     here = os.path.dirname(os.path.abspath(__file__))
     got, ev = {}, []
-    # The TEST image has a sign-in screen where this credential asks for it.
+    # With the sign-in screen (os/tools/vmtest.py).
     v = vm(overlay("G25"), "G25", extra_args=["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", "-smbios",
                                               "type=11,value=io.systemd.credential:rouge.test.greeter=1"])
     try:
@@ -2282,7 +2282,7 @@ def t_two_people():
             "the word that a frame is shown (T1934) and, where no session has ended, the sign-in screen coming forward")
     here = os.path.dirname(os.path.abspath(__file__))
     args = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800",
-            # The image shows the sign-in screen only where it is asked for.
+            # With the sign-in screen (os/tools/vmtest.py).
             *smbios_cred("rouge.test.greeter", "1")]
     # No account and no developer's key: it would show the first start's setup.
     for unit in ("rouge-screen.service", "rouge-screen@.service", "rouge-screen-late.service",
