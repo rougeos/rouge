@@ -148,6 +148,9 @@ def serve(path, ending, seconds, slow):
     s.disk_names, s.sequence = lambda: sorted(DISKS), lambda name: DISKS[name]["diskseq"]
     s.smallest_disk = lambda: 64 * 10 ** 9
     s.system_for_here = lambda: (None, "ghcr.io/example/stand-in:test")
+    # Its other disks are not counted as systems that stay, or no plan would
+    # offer the start-up keys and the screens' words for them never show.
+    s.another_stays = lambda found, disk: False
     ri.windows_on = lambda name: DISKS[name].get("windows", [])
     s.computer = lambda windows: {"uefi": True, "memory_bytes": 16 << 30, "secure_boot": "off", "chip": "works",
                                   "refusal": None, "protection": "can", "start_windows": "paused" in windows}

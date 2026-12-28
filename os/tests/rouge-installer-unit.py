@@ -416,12 +416,45 @@ for state, want in (("setup", "can"), ("foreign_on", "needs_cleared_keys"), ("fo
     check(f"keys: {state} is {want}", s.protection() == want, s.protection())
 ri.enroll = lambda *a: (1, {"why": "no_secure_boot"})
 check("keys: a firmware that cannot be read is unknown", s.protection() == "unknown")
+def keys_of(plan_answer):
+    p = plan_answer["parameters"]["plan"]
+    return p["protection"], p["protect"]
+
+
 ri.enroll = lambda *a: (0, {"state": "setup"})
+kept_disks = dict(disks)
+disks.clear()
+disks["sdb"] = disk(7)
 check("keys: the computer and the plan say they will be written",
       call(address, "Probe")["parameters"]["computer"]["protection"] == "can"
-      and call(address, "Plan", {"disk": 7})["parameters"]["plan"]["protect"] is True)
+      and keys_of(call(address, "Plan", {"disk": 7})) == ("can", True))
+# Beside another system, on a disk that stays.
+for what, other, want in (
+        ("an empty disk", ("erase", [], None), ("can", True)),
+        ("a disk of files", ("erase_named", ["files"], None), ("can", True)),
+        ("a disk with Windows", ("erase_named", ["windows", "files"], None), ("not_offered", False)),
+        ("a disk with Linux", ("erase_named", ["linux"], None), ("not_offered", False)),
+        ("a set shared with Linux", ("erase_shared", ["lvm"], None), ("not_offered", False)),
+        ("a disk that could not be looked into", ("not_offered", [], ri.Why("in_use", "in use")), ("not_offered", False))):
+    disks["sdc"] = disk(8, name="sdc", verdict=other)
+    got = keys_of(call(address, "Plan", {"disk": 7}))
+    check(f"keys, beside {what}: {want[0]}", got == want, got)
+disks["sdc"] = disk(8, name="sdc", verdict=("erase_named", ["windows"], None))
+check("keys: the system on the disk that is erased does not count", keys_of(call(address, "Plan", {"disk": 8})) == ("can", True))
+disks["sda"] = disk(1, name="sda", verdict=("not_offered", [], ri.Why("running", "the stick")))
+del disks["sdc"]
+check("keys: nor does the running system's disk", keys_of(call(address, "Plan", {"disk": 7})) == ("can", True))
+kept_here, s.system_for_here = s.system_for_here, lambda: ("nvidia", "ghcr.io/x/n:z")
+got = keys_of(call(address, "Plan", {"disk": 7}))
+check("keys: the stick's second system is not offered them", got == ("not_offered", False), got)
+s.system_for_here = kept_here
+disks.clear()
+disks.update(kept_disks)
 ri.enroll = lambda *a: (0, {"state": "protected"})
-check("keys: nothing to write, the plan says so", call(address, "Plan", {"disk": 7})["parameters"]["plan"]["protect"] is False)
+disks["sdc"], kept_sdc = disk(8, name="sdc"), disks["sdc"]
+got = keys_of(call(address, "Plan", {"disk": 7}))
+check("keys: nothing to write, the plan says so", got == ("already", False), got)
+disks["sdc"] = kept_sdc
 ri.protection_offered, ri.enroll, ri.journal = kept_keys
 
 

@@ -190,6 +190,21 @@ def protection():
         return "unknown"
 
 
+def another_stays(found, disk):
+    """Whether a disk that stays, all of what looked gave but the one erased
+    and the running system's, may hold another system: our keys would keep it
+    from starting. A disk whose contents are not known may."""
+    running = ri.running_disks()
+    return any(d["id"] != disk and name not in running
+               and (d["verdict"] == "not_offered" or set(d["holds"]) - {"files"}) for name, _, d in found)
+
+
+def plan_protection(machine, stored, found, disk):
+    """Computer.protection for an installation that erases disk. None is
+    offered beside another system, nor with the stick's second system."""
+    return "not_offered" if stored is not None or another_stays(found, disk) else machine
+
+
 def ending(asked, found):
     """What the screens say of the keys at the end of an installation that was
     to write them (asked), from what the engine found. None: nothing."""
@@ -518,11 +533,11 @@ class Service:
                     raise  # short of memory: that says nothing of the stick
                 ri.journal(getattr(e, "detail", None) or f"{e!r}")
                 raise Error("CannotCheck", note=note("source", "The system on this stick cannot be read; make the stick again."))
+            keys = plan_protection(machine["protection"], stored, everything, disk)
             sent = {"plan": secrets.token_hex(16), "disk": d, "swap_bytes": ri.swap_for(machine["memory_bytes"], t["size"]),
                     "system_version": system_version(),
                     "follows": follows, "note": d["note"], "windows": windows_locks(everything, windows, disk),
-                    # The keys are written with this stick's own image only.
-                    "protect": machine["protection"] == "can" and stored is None,
+                    "protection": keys, "protect": keys == "can",
                     "start_windows": paused(windows, disk)}
             self.plan = (sent, t, image, machine["start_windows"], ri.windows_asked(windows, disk))
             return {"plan": sent}
@@ -547,6 +562,9 @@ class Service:
                 raise Error("DiskChanged", note=note("disk_changed", as_sentence(ri.DisksChanged.sentence) if same
                                                      else "The disk changed after you chose it; choose it again."))
             start_windows = start_windows or paused(windows)
+            # A system that came since the plan: no keys, and Watch's plan says so.
+            if another_stays(everything, disk):
+                sent["protection"], sent["protect"] = "not_offered", False
             sent["start_windows"] = sent["start_windows"] or paused(windows, disk)
             job = {"facts": facts(t), "diskseq": disk, "image": image, "follows": sent["follows"],
                    "swap": sent["swap_bytes"], "windows": asked, "protect": sent["protect"]}

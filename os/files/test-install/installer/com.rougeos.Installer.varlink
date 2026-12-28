@@ -89,7 +89,8 @@ type Computer (
   # writes our keys. needs_cleared_keys: it holds somebody else's, to delete in
   # the firmware's settings first, or go on without. already: nothing to do.
   # turned_off: our keys are in and Secure Boot is off: say to turn it on.
-  # not_offered and unknown: say nothing of it.
+  # not_offered and unknown: say nothing of it. This is before a disk is
+  # chosen: once there is a plan, InstallPlan.protection counts.
   protection: (can, needs_cleared_keys, already, turned_off, not_offered, unknown)
 )
 
@@ -128,8 +129,14 @@ type InstallPlan (
   # who has the key, or gave the drive up, says so in one confirmation that
   # names the disk; without it Start is refused.
   windows: []Note,
+  # Computer.protection for this installation, and what the screens go by:
+  # not_offered too where another system stays on this computer (a disk that
+  # is not erased may hold one), so nobody is told to delete the keys that it
+  # starts with.
+  protection: (can, needs_cleared_keys, already, turned_off, not_offered, unknown),
   # Whether this installation writes the computer's start-up keys once the
-  # system is installed: only then is it said before erasing.
+  # system is installed (protection is can): only then is it said before
+  # erasing.
   protect: bool,
   # Whether a paused drive is on a disk that stays.
   start_windows: bool
