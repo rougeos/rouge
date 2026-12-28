@@ -393,6 +393,11 @@ def client(a):
     got = menu_by_client(a, c, row("File 5"), "t-r5")
     check("row-menu.client.show-menu.about-that-row", got.get("about") == "r5" and out(a, "selected") == held, got)
     check("row-menu.client.show-menu.under-that-row", got.get("under") is True, got)
+    # A chosen row is told as chosen and takes no press from a client; its menu it keeps.
+    click(a, "t-r4")
+    wait_for(lambda: out(a, "selected") == "r4")
+    got = menu_by_client(a, c, row("File 4"), "t-r4")
+    check("row-menu.client.show-menu.on-a-chosen-row", got.get("about") == "r4" and "click" not in got["offered"] and out(a, "selected") == "r4", got)
     disabled = row("File 2")
     names = offered(c, disabled) if disabled else None
     check("row-menu.client.show-menu.not-on-a-disabled-row", names is not None and "show menu" not in names, names)
