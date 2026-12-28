@@ -5,7 +5,8 @@ status: in-progress
 owner: t1500-split
 area: os
 created: 2026-12-24
-updated: 2026-12-28T01:28Z
+updated: 2026-12-28T03:08Z
+blocked: The script that splits the files is read and accepted. It runs last on the sixteenth joint branch, once everything else is in it, so that no branch in work is broken by it.
 parent: T1389
 ---
 
@@ -38,3 +39,4 @@ When: after S4.
   - The guard refuses unless the machine is virtual and runs the TEST image.
   - The script runs last on the sixteenth joint branch, so that no branch in flight is broken.
   - The accounts test at full counts did not end in 75 minutes a job; that is a task of its own.
+- 2026-12-28T03:08Z blocked: The script that splits the files is read and accepted. It runs last on the sixteenth joint branch, once everything else is in it, so that no branch in work is broken by it.
