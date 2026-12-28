@@ -2209,7 +2209,9 @@ def t_two_people():
     image's own. Checked: a terminal for each session, held by root's
     rouge-terminal@N, the sign-in screen at the end of the session in front,
     nothing at the end of one behind, and no way for a person to change what
-    is in front (os/tests/two-people-guest.py)."""
+    is in front (os/tests/two-people-guest.py). Last, the account service's
+    change from one to the other, with a stand-in for both desktops
+    (os/tests/change-guest.py, T1940): it says what that does not show."""
     title = "Two people signed in at once: a terminal for each, and the account service alone changes who is in front"
     crit = ("Two people who sign in at the sign-in screen have their sessions on terminals 8 and 9, each told so, and "
             "each terminal is root's once the desktop is up and held by rouge-terminal@N from before the compositor's start, "
@@ -2218,7 +2220,12 @@ def t_two_people():
             "behind; one that dies in front starts again in front, and past its limit the sign-in screen comes; the end of a session behind changes nothing and frees its terminal; the end of the one in front "
             "brings the sign-in screen and leaves the other behind it; a terminal with a text login is skipped and the "
             "login left; a machine with no developer's key has no rule that lets anybody switch. PLAYED BY THE TEST: "
-            "the word that a frame is shown (T1934) and, where no session has ended, the sign-in screen coming forward")
+            "the word that a frame is shown (T1934) and, where no session has ended, the sign-in screen coming forward. "
+            "The account service's change between the two (T1940; switched on for this test alone): the other comes "
+            "forward and `done` is heard, there and back; one behind is refused; the other drawing nothing, showing "
+            "nothing, or its session ending leaves or brings back the one who asked. PLAYED BY THE TEST there: BOTH "
+            "desktops, so it is no proof that the locked screen is what is seen, of the time to a real first frame, or "
+            "of where the keys go")
     here = os.path.dirname(os.path.abspath(__file__))
     args = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800",
             # The image shows the sign-in screen only where it is asked for.
@@ -2231,8 +2238,8 @@ def t_two_people():
     t0 = time.time()
     v = vm(overlay("G27"), "G27", memory=6144, extra_args=args)
 
-    def phase(name):
-        rc, out = v.run(f"python3 -I /run/g27/two-people-guest.py {name} 2>&1", timeout=600)
+    def phase(name, script="two-people-guest.py"):
+        rc, out = v.run(f"python3 -I /run/g27/{script} {name} 2>&1", timeout=600)
         out = out.replace("\r", "")
         for n, ok in re.findall(r"^check (.+?): (True|False)", out, re.M):
             checks[n] = ok == "True" and checks.get(n, True)
@@ -2249,12 +2256,13 @@ def t_two_people():
             record("G27", title, crit, "recorded", "this image has no sign-in screen")
             return
         v.run("mkdir -p /run/g27 && chmod 755 /run/g27", check=True)
-        for name in ("two-people-guest.py", "greeter-guest.py"):
+        for name in ("two-people-guest.py", "greeter-guest.py", "change-guest.py"):
             push_file(v, os.path.join(here, name), f"/run/g27/{name}")
         v.run("chmod 644 /run/g27/*.py", check=True)
         for name in ("setup", "both", "refusals", "restart-behind", "crash-front", "end-behind", "end-front",
                      "text-login", "another", "hang-front"):
             phase(name)
+        phase("change", "change-guest.py")
         checks["ran to its end"] = True
         v.poweroff()
     except (vmtest.Timeout, RuntimeError, IndexError) as e:
