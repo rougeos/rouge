@@ -12,7 +12,8 @@
 - a press on an item opens that file and no other, also one with an odd name, in the app for its kind; Open
   Folder opens the folder; the card is away at once. One that no app opens is left to Files;
 - a file whose app ends before it has a window leaves the mark for that on the app's tile;
-- as a list it is a standard menu of the newest files, and no card with it; it stays so after a restart;
+- as a list it is a standard menu of the newest files, and no card with it; it stays so after a restart, and
+  one that was removed stays away;
 - no file's name is in the program's log;
 - what it costs while nobody opens it: the processor's time for 1,000 files that arrive in a second.
 
@@ -362,8 +363,23 @@ def as_a_list():
         wait_for(second.folder, 10)
         second.press(FOLDER)
         check("folders.stays-a-list-over-a-restart", bool(wait_for(lambda: second.node(f"{ITEM}-menu"), 5, 0.02)) and second.card() is None, {})
+        second.key(1)
+        time.sleep(0.4)
+        removed = second.pick_view("remove")
+        gone = wait_for(lambda: second.folder() is None, 5, 0.02)
+        time.sleep(0.5)
+        file = copy_of(second)
     finally:
         second.stop("folders-second")
+
+    third = Folders(fill, file=file)
+    try:
+        third.is_there()
+        wait_for(lambda: third.row() == KEPT, 10)
+        time.sleep(2)
+        check("folders.removed-stays-away", removed and bool(gone) and third.folder() is None and third.row() == KEPT, {"gone": bool(gone), "after_a_restart": third.folder() is None, "row": third.row()})
+    finally:
+        third.stop("folders-third")
 
 
 def with_an_app_that_fails():

@@ -4,7 +4,7 @@ program under our compositor, asked over its socket by a program beside it (askD
 
 - a folder that is kept stands after the others with its own name, and opens as any other; one whose name is
   no text too;
-- who follows the list is told of each change;
+- who follows the list is told of each change, also of one made in the dock;
 - one that is moved away drops out and is back with its folder;
 - a link, a file, what is not there and what is outside Home are refused, and the dock is as it was;
 - the socket is the person's alone, and there is one again after the program ended by a fault, or once what
@@ -22,7 +22,7 @@ Each check prints PASS or FAIL with what it saw; the exit status is the number o
 import base64, json, os, signal, subprocess, sys, threading, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from folders import COMPOSITOR, FILES, FOLDER, KEPT, KIT, Folders, check, copy_of, failures, wait_for, within, write  # noqa: E402
+from folders import COMPOSITOR, FILES, FOLDER, KEPT, KIT, RIGHT, Folders, check, copy_of, failures, wait_for, within, write  # noqa: E402
 from launcher import NODE  # noqa: E402
 
 ASK = os.path.join(KIT, "apps", "shell-dock", "test", "askDock.mjs")
@@ -135,10 +135,17 @@ def keeps():
         back = wait_for(lambda: len(d.shown()) == 3, 5, 0.05)
         check("keepfolder.drops-out-while-it-is-away", bool(gone) and still == ["downloads", SECRET, ODD] and bool(back) and d.shown()[1] == "Été surprise", {"gone": bool(gone), "told": still, "back": d.shown()})
 
-        # Let go, a standard folder too.
-        said = [d.asked("letGo", path) for path in (ODD, b"Downloads")]
+        # Taken out in the dock, and by the program.
+        place = f"folder-path:{ODD.decode('latin1')}"
+        d.still(place)
+        d.press(place, RIGHT)
+        row = f"dock-{place}-place-menu-remove"
+        wait_for(lambda: d.node(row), 5, 0.02)
+        d.app.act(row, surface="dock")
+        told = wait_for(lambda: d.told() == ["downloads", SECRET], 5, 0.02)
+        said = d.asked("letGo", b"Downloads")
         only = wait_for(lambda: d.told() == [SECRET] and d.shown() == ["Été surprise"], 5, 0.02)
-        check("keepfolder.let-go", said == ["letGo"] * 2 and bool(only), {"told": d.told(), "said": said, "shown": d.shown()})
+        check("keepfolder.let-go-in-the-dock-and-by-the-program", bool(told) and said == "letGo" and bool(only), {"told": d.told(), "said": said, "shown": d.shown()})
 
         # The program ends by a fault, and the compositor starts it again.
         old = d.processes()
