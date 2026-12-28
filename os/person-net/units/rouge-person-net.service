@@ -13,3 +13,7 @@ RestartSec=1
 # With the session's own services: an app's memory limits and the memory
 # guard's pauses are not for what every app's network hangs on.
 Slice=session.slice
+
+[Install]
+# Enabled by the image's user preset (rouge/presets.bst).
+WantedBy=default.target

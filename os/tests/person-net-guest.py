@@ -193,6 +193,9 @@ def setup():
     for user in (A, B):
         check(f"{user}: the holder and the helper are up", wait(lambda: holder(user) and active(helper(user)), 30),
               sh(f"journalctl -b -o cat --no-pager -u {helper(user)} | tail -4; journalctl -b -o cat --no-pager -t rouge-person-net | tail -4")[1])
+    for user in (A, B):
+        fact(f"{user}: the holder's unit", sh(f"{person(user)} systemctl --user show -p ActiveState "
+                                              f"-p UnitFileState -p NRestarts rouge-person-net.service")[1])
     here = netns("self")
     check("each person has a network of their own", len({here, netns(holder(A)), netns(holder(B))}) == 3)
     fact("memory and time", sh(f"systemctl show -p MemoryCurrent {helper(A)}; "
@@ -253,14 +256,21 @@ def look():
         check(f"the name {name} is answered inside", said == [FAR4], f"{said} {o[-200:]}")
 
     # No right over the network, from the app and from the children it asks for.
+    # The network has to be the person's, or a refusal proves nothing.
+    inside = (probe(A, "look")[0] or {}).get("interfaces")
     said, _, o = probe(A, "change")
-    check("an app changes nothing of its network", said == {"address": "EPERM", "route": "EPERM", "rule": "EPERM"}, said or o[-300:])
+    check("an app changes nothing of the person's network",
+          inside == ["eth0", "lo"] and said == {"address": "EPERM", "route": "EPERM", "rule": "EPERM"},
+          f"{inside} {said or o[-300:]}")
     for label, flags in (("expose-pids", 32), ("share-pids", 128), ("sandbox", 4)):
         said, _, o = probe(A, f"spawned {flags}", timeout=60)
         said = said or {}
         check(f"a child by the portal's Spawn ({label}) is in the same network and changes nothing of it",
               said.get("interfaces") == ["eth0", "lo"] and {said.get(k) for k in ("address", "route", "rule")} == {"EPERM"},
               said or o[-300:])
+        if "not run" in said:
+            fact("the portal's lines", managed(A, "/usr/bin/journalctl --user -u flatpak-portal -o cat -n 15 "
+                                                  "--no-pager")[1][-1500:])
     said, _, o = probe(A, "look", "--unshare=network")
     check("an app without the right to the network has none", (said or {}).get("interfaces") == ["lo"], said or o[-200:])
 

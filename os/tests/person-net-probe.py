@@ -1,6 +1,7 @@
 """G35's part inside an app's sandbox (task T2143): the guest puts this file in
 the app's own data folder, and the sandbox's python3 runs it as `WORD ARGS`.
 Prints one JSON value, or for `serve` and `watch` one a line."""
+import base64
 import errno
 import json
 import os
@@ -82,28 +83,31 @@ def change():
 
 def spawned(flags):
     """What `change` says in a sub-sandbox that the portal makes with these
-    flags: the child writes to the app's own data folder, beside this file."""
-    said_in = f"{__file__}.child-{flags}"
-    if os.path.exists(said_in):
-        os.unlink(said_in)
-    said = subprocess.run(
-        ["gdbus", "call", "--session", "--dest", "org.freedesktop.portal.Flatpak",
-         "--object-path", "/org/freedesktop/portal/Flatpak", "--method", "org.freedesktop.portal.Flatpak.Spawn",
-         "b'/'", f"[b'python3', b'{__file__}', b'child', b'{said_in}']", "@a{uh} {}", "@a{ss} {}",
-         str(flags), "@a{sv} {}"],
-        capture_output=True, text=True, timeout=30)
-    for _ in range(100):
-        if os.path.exists(said_in) and os.path.getsize(said_in):
-            with open(said_in) as f:
-                return json.load(f)
-        time.sleep(0.2)
-    return {"not run": (said.stdout + said.stderr)[-300:]}
+    flags. The child is handed this file's words as its program, as a child
+    made with --sandbox sees no file of the app's, and answers over localhost,
+    which it reaches only in the same network."""
+    with open(__file__, "rb") as f:
+        words = base64.b64encode(f.read()).decode()
+    with socket.create_server(("127.0.0.1", 0)) as s:
+        s.settimeout(30)
+        start = f'import base64;exec(base64.b64decode("{words}"))'
+        said = subprocess.run(
+            ["gdbus", "call", "--session", "--dest", "org.freedesktop.portal.Flatpak",
+             "--object-path", "/org/freedesktop/portal/Flatpak", "--method", "org.freedesktop.portal.Flatpak.Spawn",
+             "b'/'", f"[b'python3', b'-c', b'{start}', b'child', b'{s.getsockname()[1]}']", "@a{uh} {}",
+             "@a{ss} {}", str(flags), "@a{sv} {}"],
+            capture_output=True, text=True, timeout=30)
+        try:
+            with s.accept()[0] as c:
+                c.settimeout(10)
+                return json.loads(c.makefile().read())
+        except (OSError, ValueError) as e:
+            return {"not run": f"{e!r} {(said.stdout + said.stderr)[-200:]}"}
 
 
-def child(said_in):
-    with open(said_in + ".new", "w") as f:
-        json.dump({**change(), "interfaces": look()["interfaces"]}, f)
-    os.replace(said_in + ".new", said_in)
+def child(port):
+    with socket.create_connection(("127.0.0.1", int(port)), timeout=10) as s:
+        s.sendall(json.dumps({**change(), "interfaces": look()["interfaces"]}).encode())
     return "done"
 
 
