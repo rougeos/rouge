@@ -5,7 +5,8 @@ status: in-progress
 owner: t2218-lock-program
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T06:14Z
+updated: 2026-12-28T07:14Z
+blocked: The program is on main (651375f88 and before it, whole run 52242316933). Waiting for an image that has its element (T2296): then one look on the test computer.
 parent: T1276
 ---
 
@@ -21,10 +22,10 @@ The shared pieces of the lock screen's look come from the setup's draft (T1945).
 
 ## Done when
 
-- [ ] The lock program draws the approved look over the locked desktop: time, person, field with its dots, Caps Lock, the wait that is left, on every display
-- [ ] Killed, stopped or missing in the middle of a password: the cover stands, the dots go on, the password still opens
-- [ ] No letter of the password ever reaches it, and it has no word for "unlock"; a letter typed while one of its menus is open is in the field
-- [ ] What it may say to the compositor is read by both outside readers before it lands
+- [x] The lock program draws the approved look over the locked desktop: time, person, field with its dots, Caps Lock, the wait that is left, on every display
+- [x] Killed, stopped or missing in the middle of a password: the cover stands, the dots go on, the password still opens
+- [x] No letter of the password ever reaches it, and it has no word for "unlock"; a letter typed while one of its menus is open is in the field
+- [x] What it may say to the compositor is read by both outside readers before it lands
 - [ ] Pictures against the approved ones, and seen on an image
 
 ## Log
@@ -144,3 +145,9 @@ The shared pieces of the lock screen's look come from the setup's draft (T1945).
 - 2026-12-28T06:14Z The trace (gh-52235963545, four rounds) caught no burst, so what starts one is not shown.
   - In all four a small collection of the language engine ran just after the minute's turn, and one delayed task of the engine woke about 8 s later. In the reading with 66 wakes the same task woke at the same moment, just before the burst.
   - That fits the engine's own work and says nothing against it. The check does not depend on it: it counts every thread, and what comes back is red.
+- 2026-12-28T07:14Z On main: 651375f88, after a whole run that I read (18 checks of the part on both processor types). The base's element for it is T2296. What is left is the look on an image.
+- 2026-12-28T07:14Z checked: The lock program draws the approved look over the locked desktop: time, person, field with its dots, Caps Lock, the wait that is left, on every display
+- 2026-12-28T07:14Z checked: Killed, stopped or missing in the middle of a password: the cover stands, the dots go on, the password still opens
+- 2026-12-28T07:14Z checked: No letter of the password ever reaches it, and it has no word for "unlock"; a letter typed while one of its menus is open is in the field
+- 2026-12-28T07:14Z checked: What it may say to the compositor is read by both outside readers before it lands
+- 2026-12-28T07:14Z blocked: The program is on main (651375f88 and before it, whole run 52242316933). Waiting for an image that has its element (T2296): then one look on the test computer.

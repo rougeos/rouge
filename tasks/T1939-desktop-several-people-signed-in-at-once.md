@@ -1,13 +1,12 @@
 ---
 id: T1939
 title: Desktop: several people signed in at once, the page before it is built
-status: in-progress
+status: done
 owner: t1939-several
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T06:11Z
+updated: 2026-12-28T07:14Z
 parent: T1276
-priority: high
 ---
 
 ## Goal
@@ -58,9 +57,9 @@ Lean: 1
 
 ## Done when
 
-- [ ] The page is on main, agreed with the base system's coordinator, and both outside readers have read it
-- [ ] What is the owner's to choose is answered and recorded
-- [ ] The pieces are tasks, in order, in the plans of both areas
+- [x] The page is on main, agreed with the base system's coordinator, and both outside readers have read it
+- [x] What is the owner's to choose is answered and recorded
+- [x] The pieces are tasks, in order, in the plans of both areas
 
 ## Log
 
@@ -99,3 +98,13 @@ Lean: 1
   - The two questions to the owner are unchanged.
 - 2026-12-28T06:04Z priority: high
 - 2026-12-28T06:11Z answered: option 1 (Both as you picked: it stops, and an administrator)
+- 2026-12-28T07:01Z checked: The page is on main, agreed with the base system's coordinator, and both outside readers have read it
+- 2026-12-28T07:01Z checked: What is the owner's to choose is answered and recorded
+- 2026-12-28T07:01Z checked: The pieces are tasks, in order, in the plans of both areas
+- 2026-12-28T07:01Z The page is agreed, the owner has answered (D265), and our pieces of its section 13 are tasks, in order: T2313 (the desktop says that it is locked; begun), T2314 (a desktop behind costs nothing), T2315 (the compositor's half of the change), T2316 (the locked screen shows the others), T2317 (memory, an administrator's sign-out, real screens). The base's are T1940, T2307 and those that its page names.
+- 2026-12-28T07:04Z priority: cleared
+- 2026-12-28T07:14Z done
+
+## Result
+
+How several people are signed in at once is written, agreed with the base and read by the owner: the sound of a desktop behind stops, and an administrator may sign that person out (D265). The building is in tasks of its own: T2313 to T2317 here, T1940 and T2307 in the base.

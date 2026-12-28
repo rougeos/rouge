@@ -5,7 +5,7 @@ status: in-progress
 owner: t2208-switch-windows
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T06:33Z
+updated: 2026-12-28T07:03Z
 preview: canvas kit/t2208-switcher: Switcher: play it
 ---
 
@@ -79,3 +79,6 @@ Lean: 1
 - 2026-12-28T06:01Z The second brief is read (two pieces: the compositor first, then the row). The one-page plan for piece 1 is with kit-coordinator; no code is written until the answer.
 - 2026-12-28T06:04Z priority: cleared
 - 2026-12-28T06:33Z Piece 1 (the keys alone) is on kit/t2208-switch-1. At 91d574631 both new steps passed on arm64, pixman and gles (gh-52239222174). More cases added since (lock, question, launcher, a window behind) and the docs; next: the faults put back, x86_64, the whole desktop run.
+- 2026-12-28T06:50Z Tried GTK 3 and GTK 4 windows with a menu bar under the compositor: an app left by the switcher sees Command (or Alt) go down and then the keyboard leave; no menu opens and no mnemonics show.
+- 2026-12-28T06:56Z The whole compositor run passed on arm64 and x86_64, 8 of 8 parts each, at 1247d5cfb (run 52241062715). Both new steps pass on the head merged with main (gh-52242633344). The whole run of the last head is started; the faults are being run.
+- 2026-12-28T07:03Z Added on review: a keyboard pulled out while an app is being chosen ends the choice (read, not tried: the test input cannot take a keyboard away). Main merged again (c0eae823e); the whole compositor run of that head is started.
