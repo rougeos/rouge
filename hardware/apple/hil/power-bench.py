@@ -27,18 +27,26 @@ import mmap
 import os
 import re
 import shlex
+import shutil
 import signal
 import stat
 import statistics
 import struct
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Callable, Iterable
+
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - non-POSIX fallback
+    fcntl = None  # type: ignore[assignment]
 
 SCHEMA_VERSION = 1
 TOOL_NAME = "rouge-power-bench"
@@ -60,6 +68,26 @@ COMMAND_WORKLOADS: frozenset[str] = frozenset(
 
 IDLE_WORKLOADS: tuple[str, ...] = ("dpms-off", "static-idle", "idle-audit")
 
+SCREEN_ON_WORKLOADS: frozenset[str] = frozenset(
+    {
+        "static-idle",
+        "idle-audit",
+        "light-desktop",
+        "windowed-video",
+        "browser-video",
+        "scroll",
+    }
+)
+
+# Measurement duration presets: profile -> (duration_s, settle_s)
+MEASUREMENT_PROFILES: dict[str, tuple[float, float]] = {
+    "quick": (15.0, 3.0),
+    "standard": (60.0, 5.0),
+    "steady": (300.0, 10.0),
+}
+
+BRIGHTNESS_MISMATCH_TOLERANCE_PCT = 2.0
+
 DEFAULT_SETTLE_S = 5.0
 DEFAULT_DURATION_S = 15.0
 DEFAULT_IDLE_AUDIT_DURATION_S = 30.0
@@ -69,6 +97,35 @@ DEFAULT_TOP_PROCS = 25
 DEFAULT_ZRAM_PAGE_SIZE = 16384
 DEFAULT_ZRAM_PAGES_PER_PATTERN = 4096
 DEFAULT_ZRAM_MAX_MB = 256
+DEFAULT_SCROLL_HZ = 60.0
+DEFAULT_LIGHT_NUDGE_INTERVAL_S = 2.0
+DEFAULT_SCROLL_FLIP_INTERVAL_S = 2.0
+DEFAULT_SCROLL_HI_RES_STEP = 15
+
+BROWSER_CANDIDATES: tuple[str, ...] = ("chromium", "google-chrome", "firefox")
+
+# Linux uinput / input-event-codes constants (aarch64 and x86_64 share asm-generic ioctl layout).
+EV_SYN = 0x00
+SYN_REPORT = 0x00
+EV_KEY = 0x01
+BTN_LEFT = 0x110
+EV_REL = 0x02
+REL_X = 0x00
+REL_Y = 0x01
+REL_WHEEL = 0x08
+REL_WHEEL_HI_RES = 0x0B
+
+BUS_VIRTUAL = 0x06
+UINPUT_MAX_NAME_SIZE = 80
+UINPUT_SETUP_STRUCT = "<4H80sI"  # struct uinput_setup (92 bytes)
+INPUT_EVENT_STRUCT = "<qqHHi"  # struct input_event on 64-bit Linux (24 bytes)
+
+UI_DEV_CREATE = 0x00005501  # _IO('U', 1)
+UI_DEV_DESTROY = 0x00005502  # _IO('U', 2)
+UI_DEV_SETUP = 0x405C5503  # _IOW('U', 3, sizeof(struct uinput_setup) == 92)
+UI_SET_EVBIT = 0x40045564  # _IOW('U', 100, int)
+UI_SET_KEYBIT = 0x40045565  # _IOW('U', 101, int)
+UI_SET_RELBIT = 0x40045566  # _IOW('U', 102, int)
 
 # IRQ category matchers (case-insensitive substring/regex on /proc/interrupts description).
 IRQ_CATEGORY_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
@@ -101,6 +158,8 @@ class SystemPaths:
     clk_tck: int | None = None
     exclude_pids: frozenset[int] | None = None
     allow_systemctl: bool = True
+    uinput_factory: Callable[[Path, str, tuple[int, ...], tuple[int, ...]], Any] | None = None
+    which_fn: Callable[[str], str | None] | None = None
 
     def effective_page_size(self) -> int:
         if self.page_size is not None:
@@ -122,6 +181,11 @@ class SystemPaths:
         if self.exclude_pids is not None:
             return self.exclude_pids
         return frozenset({os.getpid()})
+
+    def which(self, binary: str) -> str | None:
+        if self.which_fn is not None:
+            return self.which_fn(binary)
+        return shutil.which(binary)
 
 
 @dataclass(frozen=True)
@@ -1005,9 +1069,10 @@ def read_backlight_info(paths: SystemPaths) -> dict[str, Any] | None:
     brightness = _read_int(bdir / "brightness")
     actual = _read_int(bdir / "actual_brightness")
     max_b = _read_int(bdir / "max_brightness")
+    eff_b = brightness if brightness is not None else actual
     pct = (
-        round((brightness / max_b) * 100.0, 1)
-        if brightness is not None and max_b and max_b > 0
+        round((eff_b / max_b) * 100.0, 1)
+        if eff_b is not None and max_b and max_b > 0
         else None
     )
     return {
@@ -1017,6 +1082,35 @@ def read_backlight_info(paths: SystemPaths) -> dict[str, Any] | None:
         "max_brightness": max_b,
         "pct": pct,
     }
+
+
+def read_backlight_pct(paths: SystemPaths) -> float | None:
+    info = read_backlight_info(paths)
+    if info is None:
+        return None
+    pct = info.get("pct")
+    return float(pct) if isinstance(pct, (int, float)) else None
+
+
+def resolve_measure_timing(
+    profile: str | None,
+    duration_s: float | None,
+    settle_s: float | None,
+) -> tuple[str, float, float]:
+    """Resolve (profile_name, duration_s, settle_s) with explicit overrides taking priority."""
+    if profile is not None:
+        if profile not in MEASUREMENT_PROFILES:
+            valid = ", ".join(MEASUREMENT_PROFILES)
+            raise ValueError(f"unknown profile '{profile}'; valid choices: {valid}")
+        base_dur, base_settle = MEASUREMENT_PROFILES[profile]
+        eff_profile = profile
+    else:
+        base_dur = DEFAULT_DURATION_S
+        base_settle = DEFAULT_SETTLE_S
+        eff_profile = "custom"
+    eff_dur = float(duration_s) if duration_s is not None else base_dur
+    eff_settle = float(settle_s) if settle_s is not None else base_settle
+    return eff_profile, eff_dur, eff_settle
 
 
 def read_kbd_backlight_info(paths: SystemPaths) -> dict[str, Any] | None:
@@ -1194,13 +1288,10 @@ def dpms_blank_guard(paths: SystemPaths) -> Any:
 
 
 @contextlib.contextmanager
-def external_command_guard(cmd: str | None) -> Any:
-    """Run an optional shell command during a workload and terminate cleanly in finally."""
-    if not cmd:
-        yield None
-        return
+def _process_guard(argv: list[str]) -> Any:
+    """Spawn a subprocess in its own process group and terminate cleanly in finally."""
     proc = subprocess.Popen(
-        ["/bin/sh", "-c", cmd],
+        argv,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         start_new_session=True,
@@ -1232,6 +1323,857 @@ def external_command_guard(cmd: str | None) -> Any:
                     pass
 
 
+@contextlib.contextmanager
+def external_command_guard(cmd: str | None) -> Any:
+    """Run an optional shell command during a workload and terminate cleanly in finally."""
+    if not cmd:
+        yield None
+        return
+    with _process_guard(["/bin/sh", "-c", cmd]) as proc:
+        yield proc
+
+
+# ---------------------------------------------------------------------------
+# Built-in deterministic workload drivers (uinput, video, local HTTP browser)
+# ---------------------------------------------------------------------------
+
+
+class UInputUnavailableError(OSError):
+    """Raised when /dev/uinput cannot be opened or configured."""
+
+
+def pack_uinput_setup(
+    name: str,
+    *,
+    bustype: int = BUS_VIRTUAL,
+    vendor: int = 0x1209,
+    product: int = 0x7062,
+    version: int = 1,
+    ff_effects_max: int = 0,
+) -> bytes:
+    """Pack Linux struct uinput_setup (<4H80sI, 92 bytes)."""
+    name_bytes = name.encode("ascii", errors="ignore")[: UINPUT_MAX_NAME_SIZE - 1]
+    return struct.pack(
+        UINPUT_SETUP_STRUCT,
+        bustype,
+        vendor,
+        product,
+        version,
+        name_bytes,
+        ff_effects_max,
+    )
+
+
+def pack_input_event(
+    ev_type: int,
+    code: int,
+    value: int,
+    ts_s: float | None = None,
+) -> bytes:
+    """Pack 64-bit Linux struct input_event (<qqHHi, 24 bytes)."""
+    ts = time.time() if ts_s is None else ts_s
+    sec = int(ts)
+    usec = int((ts - sec) * 1_000_000)
+    return struct.pack(INPUT_EVENT_STRUCT, sec, usec, ev_type, code, value)
+
+
+class UInputDevice:
+    """Minimal pure-Python Linux /dev/uinput virtual pointer/wheel device."""
+
+    def __init__(
+        self,
+        dev_path: Path,
+        *,
+        name: str,
+        key_bits: tuple[int, ...] = (BTN_LEFT,),
+        rel_bits: tuple[int, ...] = (REL_X, REL_Y),
+        open_fn: Callable[[Any, int], int] = os.open,
+        ioctl_fn: Callable[..., Any] | None = None,
+        write_fn: Callable[[int, bytes], int] = os.write,
+        close_fn: Callable[[int], None] = os.close,
+        settle_s: float = 0.05,
+    ) -> None:
+        if ioctl_fn is None:
+            if fcntl is None:
+                raise UInputUnavailableError("fcntl module unavailable on this platform")
+            ioctl_fn = fcntl.ioctl
+        self._ioctl = ioctl_fn
+        self._write = write_fn
+        self._close = close_fn
+        self._fd: int | None = None
+
+        try:
+            fd = open_fn(dev_path, os.O_WRONLY | os.O_NONBLOCK)
+        except PermissionError as exc:
+            raise UInputUnavailableError(f"{dev_path} permission denied: {exc}") from exc
+        except FileNotFoundError as exc:
+            raise UInputUnavailableError(f"{dev_path} not present") from exc
+        except OSError as exc:
+            raise UInputUnavailableError(f"failed to open {dev_path}: {exc}") from exc
+
+        self._fd = fd
+        try:
+            self._ioctl(fd, UI_SET_EVBIT, EV_SYN)
+            if key_bits:
+                self._ioctl(fd, UI_SET_EVBIT, EV_KEY)
+                for bit in key_bits:
+                    self._ioctl(fd, UI_SET_KEYBIT, bit)
+            if rel_bits:
+                self._ioctl(fd, UI_SET_EVBIT, EV_REL)
+                for bit in rel_bits:
+                    self._ioctl(fd, UI_SET_RELBIT, bit)
+            self._ioctl(fd, UI_DEV_SETUP, pack_uinput_setup(name))
+            self._ioctl(fd, UI_DEV_CREATE)
+        except OSError as exc:
+            self.close()
+            raise UInputUnavailableError(f"uinput setup ioctl failed on {dev_path}: {exc}") from exc
+
+        if settle_s > 0:
+            time.sleep(settle_s)
+
+    def write_event(self, ev_type: int, code: int, value: int) -> None:
+        if self._fd is None:
+            raise OSError("uinput device already closed")
+        self._write(self._fd, pack_input_event(ev_type, code, value))
+
+    def syn(self) -> None:
+        self.write_event(EV_SYN, SYN_REPORT, 0)
+
+    def close(self) -> None:
+        if self._fd is None:
+            return
+        fd = self._fd
+        self._fd = None
+        try:
+            self._ioctl(fd, UI_DEV_DESTROY)
+        except OSError:
+            pass
+        try:
+            self._close(fd)
+        except OSError:
+            pass
+
+    def __enter__(self) -> UInputDevice:
+        return self
+
+    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+        self.close()
+
+
+def open_uinput_device(
+    paths: SystemPaths,
+    *,
+    name: str,
+    key_bits: tuple[int, ...],
+    rel_bits: tuple[int, ...],
+) -> Any:
+    uinput_path = paths.dev_root / "uinput"
+    if paths.uinput_factory is not None:
+        try:
+            return paths.uinput_factory(uinput_path, name, key_bits, rel_bits)
+        except UInputUnavailableError:
+            raise
+        except PermissionError as exc:
+            raise UInputUnavailableError(f"{uinput_path} permission denied: {exc}") from exc
+        except FileNotFoundError as exc:
+            raise UInputUnavailableError(f"{uinput_path} not present") from exc
+        except OSError as exc:
+            raise UInputUnavailableError(f"uinput unavailable on {uinput_path}: {exc}") from exc
+    if not uinput_path.exists():
+        raise UInputUnavailableError(f"{uinput_path} not present")
+    return UInputDevice(uinput_path, name=name, key_bits=key_bits, rel_bits=rel_bits)
+
+
+def compute_scroll_tick(
+    tick_index: int,
+    scroll_hz: float,
+    *,
+    flip_interval_s: float = DEFAULT_SCROLL_FLIP_INTERVAL_S,
+    hi_res_step: int = DEFAULT_SCROLL_HI_RES_STEP,
+) -> tuple[int, int]:
+    """
+    Compute deterministic (REL_WHEEL_HI_RES, REL_WHEEL) deltas for a given tick.
+
+    Alternates scroll-down (-1) and scroll-up (+1) every flip_interval_s so
+    long runs stay bounded with zero net scroll drift over each 2x flip cycle.
+    """
+    ticks_per_flip = max(1, int(round(scroll_hz * max(flip_interval_s, 1e-3))))
+    phase = (tick_index // ticks_per_flip) % 2
+    direction = -1 if phase == 0 else 1
+    in_phase_idx = tick_index % ticks_per_flip
+    step = max(1, int(hi_res_step))
+    hi_res_delta = direction * step
+    steps_per_detent = max(1, 120 // step)
+    wheel_delta = direction if ((in_phase_idx + 1) % steps_per_detent == 0) else 0
+    return hi_res_delta, wheel_delta
+
+
+@contextlib.contextmanager
+def temporary_video_source(
+    paths: SystemPaths,
+    video_file: Path | None,
+) -> Any:
+    """
+    Resolve --video-file or generate a temporary deterministic 1080p60 MP4 via ffmpeg.
+
+    Yields (video_path_or_none, error_reason_or_none, was_generated). Any temporary
+    directory created for synthetic generation is always removed in finally.
+    """
+    if video_file is not None:
+        resolved = Path(video_file)
+        if not resolved.is_file():
+            yield None, f"video file not found: {resolved}", False
+            return
+        yield resolved, None, False
+        return
+
+    ffmpeg_bin = paths.which("ffmpeg")
+    if not ffmpeg_bin:
+        yield (
+            None,
+            "no --video-file provided and ffmpeg is not installed to generate synthetic 1080p60 MP4",
+            False,
+        )
+        return
+
+    with tempfile.TemporaryDirectory(prefix="rouge-pb-video-") as tmpdir:
+        out_mp4 = Path(tmpdir) / "synthetic-1080p60.mp4"
+        last_err = ""
+        generated_ok = False
+        for codec in ("libx264", "libx265"):
+            cmd = [
+                ffmpeg_bin,
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-y",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc2=size=1920x1080:rate=60:duration=10",
+                "-c:v",
+                codec,
+                "-preset",
+                "ultrafast",
+                "-pix_fmt",
+                "yuv420p",
+                "-movflags",
+                "+faststart",
+                str(out_mp4),
+            ]
+            try:
+                proc = subprocess.run(cmd, text=True, capture_output=True, timeout=60)
+            except (OSError, subprocess.SubprocessError) as exc:
+                last_err = str(exc)
+                continue
+            if proc.returncode == 0 and out_mp4.is_file() and out_mp4.stat().st_size > 0:
+                generated_ok = True
+                break
+            last_err = (proc.stderr or f"exit code {proc.returncode}").strip()
+
+        if not generated_ok:
+            yield (
+                None,
+                f"ffmpeg failed to generate synthetic 1080p60 MP4: {last_err}",
+                True,
+            )
+            return
+
+        yield out_mp4, None, True
+
+
+def select_video_player(
+    paths: SystemPaths,
+    video_path: Path,
+) -> tuple[list[str] | None, dict[str, Any], str | None]:
+    """Select mpv (preferring VA-API/gpu-next) or gst-launch-1.0 for windowed playback."""
+    mpv_bin = paths.which("mpv")
+    if mpv_bin:
+        dri_dir = paths.dev_root / "dri"
+        has_render_node = dri_dir.is_dir() and any(dri_dir.glob("renderD*"))
+        use_vaapi = has_render_node or bool(os.environ.get("LIBVA_DRIVER_NAME"))
+        if use_vaapi:
+            hwdec = "vaapi"
+            vo = "gpu-next"
+            argv = [
+                mpv_bin,
+                "--no-config",
+                "--no-terminal",
+                "--loop-file=inf",
+                "--no-audio",
+                "--hwdec=vaapi",
+                "--vo=gpu-next",
+                "--geometry=1280x720",
+                "--no-fullscreen",
+                str(video_path),
+            ]
+        else:
+            hwdec = "auto-safe"
+            vo = "gpu"
+            argv = [
+                mpv_bin,
+                "--no-config",
+                "--no-terminal",
+                "--loop-file=inf",
+                "--no-audio",
+                "--hwdec=auto-safe",
+                "--geometry=1280x720",
+                "--no-fullscreen",
+                str(video_path),
+            ]
+        return argv, {"player": "mpv", "hwdec": hwdec, "vo": vo}, None
+
+    gst_bin = paths.which("gst-launch-1.0")
+    if gst_bin:
+        argv = [
+            gst_bin,
+            "-q",
+            "playbin",
+            f"uri={video_path.resolve().as_uri()}",
+            "audio-sink=fakesink",
+        ]
+        return argv, {"player": "gst-launch-1.0", "hwdec": "auto", "vo": "autovideosink"}, None
+
+    return (
+        None,
+        {},
+        "neither mpv nor gst-launch-1.0 is installed (install mpv or gstreamer, or pass --cmd)",
+    )
+
+
+def select_browser(paths: SystemPaths, browser_bin: str | None) -> tuple[str | None, str | None]:
+    """Resolve an explicit --browser-bin or the first installed supported browser."""
+    if browser_bin:
+        cand_path = Path(browser_bin)
+        if cand_path.is_file() and os.access(cand_path, os.X_OK):
+            return str(cand_path), None
+        found = paths.which(browser_bin)
+        if found:
+            return found, None
+        return None, f"requested browser binary not found: {browser_bin}"
+
+    for cand in BROWSER_CANDIDATES:
+        found = paths.which(cand)
+        if found:
+            return found, None
+    return (
+        None,
+        "no supported browser installed (checked chromium, google-chrome, firefox; pass --browser-bin or --cmd)",
+    )
+
+
+def build_browser_command(browser_path: str, profile_dir: Path, url: str) -> list[str]:
+    """Build deterministic browser launch argv using a clean temporary profile dir."""
+    name_l = Path(browser_path).name.lower()
+    if "firefox" in name_l:
+        return [
+            browser_path,
+            "--no-remote",
+            "--profile",
+            str(profile_dir),
+            "--new-window",
+            url,
+        ]
+    return [
+        browser_path,
+        f"--user-data-dir={profile_dir}",
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--autoplay-policy=no-user-gesture-required",
+        "--window-size=1280,720",
+        "--new-window",
+        url,
+    ]
+
+
+class _LocalBenchHTTPServer(ThreadingHTTPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+
+
+class LocalVideoHttpServer:
+    """
+    Minimal deterministic loopback-only (127.0.0.1) HTTP server on an ephemeral port.
+
+    Serves an HTML5 `<video loop muted autoplay>` page at `/` and Range-capable
+    MP4 bytes at `/video.mp4` with zero external network access.
+    """
+
+    HTML_PAGE: bytes = (
+        b"<!DOCTYPE html>\n"
+        b'<html lang="en">\n'
+        b"<head>\n"
+        b'<meta charset="utf-8">\n'
+        b"<title>Rouge Power Bench Video</title>\n"
+        b"<style>html,body{margin:0;background:#000;overflow:hidden}"
+        b"video{width:100vw;height:100vh;object-fit:contain}</style>\n"
+        b"</head>\n"
+        b'<body><video id="bench-video" src="/video.mp4" loop muted autoplay playsinline></video></body>\n'
+        b"</html>\n"
+    )
+
+    def __init__(self, video_path: Path) -> None:
+        self.video_path = Path(video_path)
+        self._server: _LocalBenchHTTPServer | None = None
+        self._thread: threading.Thread | None = None
+        self.port: int = 0
+        self.url: str = ""
+
+    def start(self) -> str:
+        video_path = self.video_path
+        html_bytes = self.HTML_PAGE
+
+        class _Handler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+                return
+
+            def _send_html(self, send_body: bool) -> None:
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(html_bytes)))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Connection", "close")
+                self.end_headers()
+                if send_body:
+                    self.wfile.write(html_bytes)
+
+            def _send_video(self, send_body: bool) -> None:
+                try:
+                    file_size = video_path.stat().st_size
+                except OSError:
+                    self.send_error(404)
+                    return
+
+                range_hdr = self.headers.get("Range")
+                start = 0
+                end = file_size - 1
+                partial = False
+
+                if range_hdr and range_hdr.startswith("bytes="):
+                    spec = range_hdr[len("bytes=") :].split(",", 1)[0].strip()
+                    if "-" in spec:
+                        s_part, e_part = spec.split("-", 1)
+                        try:
+                            if s_part:
+                                start = int(s_part)
+                                end = int(e_part) if e_part else file_size - 1
+                            elif e_part:
+                                suffix = int(e_part)
+                                start = max(0, file_size - suffix)
+                                end = file_size - 1
+                            partial = True
+                        except ValueError:
+                            partial = False
+
+                if file_size == 0 or start < 0 or start >= file_size or end < start:
+                    self.send_response(416)
+                    self.send_header("Content-Range", f"bytes */{file_size}")
+                    self.send_header("Content-Length", "0")
+                    self.send_header("Connection", "close")
+                    self.end_headers()
+                    return
+
+                end = min(end, file_size - 1)
+                length = end - start + 1
+
+                if partial:
+                    self.send_response(206)
+                    self.send_header("Content-Range", f"bytes {start}-{end}/{file_size}")
+                else:
+                    self.send_response(200)
+                self.send_header("Content-Type", "video/mp4")
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("Content-Length", str(length))
+                self.send_header("Connection", "close")
+                self.end_headers()
+
+                if not send_body:
+                    return
+
+                try:
+                    with video_path.open("rb") as fh:
+                        fh.seek(start)
+                        rem = length
+                        while rem > 0:
+                            chunk = fh.read(min(65536, rem))
+                            if not chunk:
+                                break
+                            self.wfile.write(chunk)
+                            rem -= len(chunk)
+                except (BrokenPipeError, ConnectionResetError, OSError):
+                    return
+
+            def do_HEAD(self) -> None:  # noqa: N802
+                target = self.path.split("?", 1)[0]
+                if target in ("/", "/index.html"):
+                    self._send_html(send_body=False)
+                elif target == "/video.mp4":
+                    self._send_video(send_body=False)
+                else:
+                    self.send_error(404)
+
+            def do_GET(self) -> None:  # noqa: N802
+                target = self.path.split("?", 1)[0]
+                if target in ("/", "/index.html"):
+                    self._send_html(send_body=True)
+                elif target == "/video.mp4":
+                    self._send_video(send_body=True)
+                else:
+                    self.send_error(404)
+
+        self._server = _LocalBenchHTTPServer(("127.0.0.1", 0), _Handler)
+        self.port = int(self._server.server_address[1])
+        self.url = f"http://127.0.0.1:{self.port}/"
+        self._thread = threading.Thread(
+            target=self._server.serve_forever,
+            kwargs={"poll_interval": 0.05},
+            daemon=True,
+        )
+        self._thread.start()
+        return self.url
+
+    def stop(self) -> None:
+        if self._server is not None:
+            try:
+                self._server.shutdown()
+            except OSError:
+                pass
+            if self._thread is not None:
+                self._thread.join(timeout=3.0)
+                self._thread = None
+            try:
+                self._server.server_close()
+            except OSError:
+                pass
+            self._server = None
+
+    def __enter__(self) -> LocalVideoHttpServer:
+        self.start()
+        return self
+
+    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+        self.stop()
+
+
+@dataclass
+class DriverHandle:
+    driver_type: str
+    status: str = "ok"
+    reason: str | None = None
+    proc: subprocess.Popen[Any] | None = None
+    metadata: dict[str, Any] = field(default_factory=dict)
+    snapshot_fn: Callable[[], dict[str, Any]] | None = None
+
+
+@contextlib.contextmanager
+def builtin_workload_driver(
+    workload: str,
+    paths: SystemPaths,
+    *,
+    video_file: Path | None = None,
+    scroll_hz: float = DEFAULT_SCROLL_HZ,
+    browser_bin: str | None = None,
+    light_nudge_interval_s: float = DEFAULT_LIGHT_NUDGE_INTERVAL_S,
+    scroll_flip_interval_s: float = DEFAULT_SCROLL_FLIP_INTERVAL_S,
+) -> Any:
+    """Start the built-in deterministic driver for one of the 4 active daily workloads."""
+    if workload == "light-desktop":
+        try:
+            dev = open_uinput_device(
+                paths,
+                name="rouge-pb-light-desktop",
+                key_bits=(BTN_LEFT,),
+                rel_bits=(REL_X, REL_Y),
+            )
+        except UInputUnavailableError as exc:
+            yield DriverHandle(
+                driver_type="uinput-light-desktop",
+                status="unsupported",
+                reason=str(exc),
+            )
+            return
+
+        stop_evt = threading.Event()
+        lock = threading.Lock()
+        state = {"nudges": 0, "events": 0, "errors": 0}
+        interval = max(float(light_nudge_interval_s), 0.005)
+
+        def _nudge_loop() -> None:
+            idx = 0
+            next_t = time.monotonic()
+            while not stop_evt.is_set():
+                dx = 1 if (idx % 2 == 0) else -1
+                try:
+                    dev.write_event(EV_REL, REL_X, dx)
+                    dev.syn()
+                    with lock:
+                        state["nudges"] += 1
+                        state["events"] += 2
+                except OSError:
+                    with lock:
+                        state["errors"] += 1
+                    break
+                idx += 1
+                next_t += interval
+                wait_s = next_t - time.monotonic()
+                if wait_s > 0:
+                    stop_evt.wait(wait_s)
+            # Restore cursor offset if we ended on an odd +1 nudge.
+            if idx % 2 == 1:
+                try:
+                    dev.write_event(EV_REL, REL_X, -1)
+                    dev.syn()
+                except OSError:
+                    pass
+
+        worker = threading.Thread(target=_nudge_loop, daemon=True)
+        worker.start()
+
+        def _snap_light() -> dict[str, Any]:
+            with lock:
+                return dict(state)
+
+        try:
+            yield DriverHandle(
+                driver_type="uinput-light-desktop",
+                status="ok",
+                metadata={"nudge_interval_s": interval, "nudge_px": 1},
+                snapshot_fn=_snap_light,
+            )
+        finally:
+            stop_evt.set()
+            worker.join(timeout=3.0)
+            dev.close()
+        return
+
+    if workload == "scroll":
+        if scroll_hz <= 0:
+            yield DriverHandle(
+                driver_type="uinput-scroll",
+                status="unsupported",
+                reason=f"invalid --scroll-hz value: {scroll_hz}",
+            )
+            return
+        try:
+            dev = open_uinput_device(
+                paths,
+                name="rouge-pb-scroll",
+                key_bits=(BTN_LEFT,),
+                rel_bits=(REL_X, REL_Y, REL_WHEEL, REL_WHEEL_HI_RES),
+            )
+        except UInputUnavailableError as exc:
+            yield DriverHandle(
+                driver_type="uinput-scroll",
+                status="unsupported",
+                reason=str(exc),
+            )
+            return
+
+        stop_evt = threading.Event()
+        lock = threading.Lock()
+        state = {"ticks": 0, "events": 0, "errors": 0}
+        period = 1.0 / float(scroll_hz)
+        flip_s = max(float(scroll_flip_interval_s), 0.02)
+
+        def _scroll_loop() -> None:
+            idx = 0
+            next_t = time.monotonic()
+            while not stop_evt.is_set():
+                hi_res, wheel = compute_scroll_tick(
+                    idx,
+                    scroll_hz,
+                    flip_interval_s=flip_s,
+                    hi_res_step=DEFAULT_SCROLL_HI_RES_STEP,
+                )
+                try:
+                    dev.write_event(EV_REL, REL_WHEEL_HI_RES, hi_res)
+                    ev_cnt = 2
+                    if wheel != 0:
+                        dev.write_event(EV_REL, REL_WHEEL, wheel)
+                        ev_cnt = 3
+                    dev.syn()
+                    with lock:
+                        state["ticks"] += 1
+                        state["events"] += ev_cnt
+                except OSError:
+                    with lock:
+                        state["errors"] += 1
+                    break
+                idx += 1
+                next_t += period
+                wait_s = next_t - time.monotonic()
+                if wait_s > 0:
+                    stop_evt.wait(wait_s)
+
+        worker = threading.Thread(target=_scroll_loop, daemon=True)
+        worker.start()
+
+        def _snap_scroll() -> dict[str, Any]:
+            with lock:
+                return dict(state)
+
+        try:
+            yield DriverHandle(
+                driver_type="uinput-scroll",
+                status="ok",
+                metadata={
+                    "scroll_hz": float(scroll_hz),
+                    "flip_interval_s": flip_s,
+                    "hi_res_step": DEFAULT_SCROLL_HI_RES_STEP,
+                },
+                snapshot_fn=_snap_scroll,
+            )
+        finally:
+            stop_evt.set()
+            worker.join(timeout=3.0)
+            dev.close()
+        return
+
+    if workload == "windowed-video":
+        # Check player availability before spending time generating synthetic video.
+        if not paths.which("mpv") and not paths.which("gst-launch-1.0"):
+            yield DriverHandle(
+                driver_type="windowed-video",
+                status="unsupported",
+                reason="neither mpv nor gst-launch-1.0 is installed (install mpv or gstreamer, or pass --cmd)",
+            )
+            return
+
+        with temporary_video_source(paths, video_file) as (vpath, verr, generated):
+            if vpath is None:
+                yield DriverHandle(
+                    driver_type="windowed-video",
+                    status="unsupported",
+                    reason=verr or "no video source available",
+                )
+                return
+
+            argv, pmeta, perr = select_video_player(paths, vpath)
+            if argv is None:
+                yield DriverHandle(
+                    driver_type="windowed-video",
+                    status="unsupported",
+                    reason=perr or "no video player available",
+                )
+                return
+
+            try:
+                with _process_guard(argv) as proc:
+                    yield DriverHandle(
+                        driver_type="windowed-video",
+                        status="ok",
+                        proc=proc,
+                        metadata={
+                            **pmeta,
+                            "video_source": "generated-1080p60" if generated else str(vpath),
+                        },
+                    )
+            except OSError as exc:
+                yield DriverHandle(
+                    driver_type="windowed-video",
+                    status="unsupported",
+                    reason=f"failed to launch {pmeta.get('player', 'player')}: {exc}",
+                )
+        return
+
+    if workload == "browser-video":
+        resolved_browser, berr = select_browser(paths, browser_bin)
+        if resolved_browser is None:
+            yield DriverHandle(
+                driver_type="browser-video",
+                status="unsupported",
+                reason=berr or "no supported browser installed",
+            )
+            return
+
+        with temporary_video_source(paths, video_file) as (vpath, verr, generated):
+            if vpath is None:
+                yield DriverHandle(
+                    driver_type="browser-video",
+                    status="unsupported",
+                    reason=verr or "no video source available",
+                )
+                return
+
+            with LocalVideoHttpServer(vpath) as server:
+                with tempfile.TemporaryDirectory(prefix="rouge-pb-browser-") as profile_tmp:
+                    profile_dir = Path(profile_tmp)
+                    argv = build_browser_command(resolved_browser, profile_dir, server.url)
+                    try:
+                        with _process_guard(argv) as proc:
+                            yield DriverHandle(
+                                driver_type="browser-video",
+                                status="ok",
+                                proc=proc,
+                                metadata={
+                                    "browser": Path(resolved_browser).name,
+                                    "browser_bin": resolved_browser,
+                                    "url": server.url,
+                                    "video_source": (
+                                        "generated-1080p60" if generated else str(vpath)
+                                    ),
+                                },
+                            )
+                    except OSError as exc:
+                        yield DriverHandle(
+                            driver_type="browser-video",
+                            status="unsupported",
+                            reason=f"failed to launch browser {resolved_browser}: {exc}",
+                        )
+        return
+
+    yield DriverHandle(
+        driver_type="passive",
+        status="ok",
+    )
+
+
+def _build_unsupported_workload_result(
+    workload: str,
+    paths: SystemPaths,
+    *,
+    profile: str,
+    reason: str,
+    driver_info: dict[str, Any],
+) -> dict[str, Any]:
+    return {
+        "workload": workload,
+        "status": "unsupported",
+        "reason": reason,
+        "mode": "builtin",
+        "profile": profile,
+        "backlight_pct": read_backlight_pct(paths),
+        "elapsed_s": 0.0,
+        "samples": 0,
+        "headline_rail": None,
+        "headline_power_w": None,
+        "battery": None,
+        "hwmon": {
+            "devices": [],
+            "power_rails_w": {},
+            "temp_summary_c": {
+                "max_soc_temp_c": None,
+                "max_temp_c": None,
+                "sensors": {},
+            },
+        },
+        "interrupts": {
+            "gpu_irq_per_sec": 0.0,
+            "dcp_irq_per_sec": 0.0,
+            "mailbox_irq_per_sec": 0.0,
+            "avd_irq_per_sec": 0.0,
+            "matched_total_irq_per_sec": 0.0,
+            "lines": [],
+        },
+        "processes": None,
+        "cpu": None,
+        "driver": driver_info,
+        "notes": [reason],
+    }
+
+
 # ---------------------------------------------------------------------------
 # Workload runners
 # ---------------------------------------------------------------------------
@@ -1247,70 +2189,128 @@ def run_sampling_window(
     max_idle_wakes_per_min: float = DEFAULT_MAX_IDLE_WAKES_PER_MIN,
     top_procs: int = DEFAULT_TOP_PROCS,
     cmd: str | None = None,
+    profile: str = "custom",
+    video_file: Path | None = None,
+    scroll_hz: float = DEFAULT_SCROLL_HZ,
+    browser_bin: str | None = None,
+    light_nudge_interval_s: float = DEFAULT_LIGHT_NUDGE_INTERVAL_S,
+    scroll_flip_interval_s: float = DEFAULT_SCROLL_FLIP_INTERVAL_S,
     sleep_fn: Callable[[float], None] = time.sleep,
     monotonic_fn: Callable[[], float] = time.monotonic,
     on_sample_hook: Callable[[int], None] | None = None,
 ) -> dict[str, Any]:
     """Execute one timed sampling window with full telemetry capture."""
     notes: list[str] = []
-    mode = "command" if cmd else "passive"
-    effective_cmd = cmd if workload in COMMAND_WORKLOADS else None
-    if cmd and workload not in COMMAND_WORKLOADS:
+    use_builtin = workload in COMMAND_WORKLOADS and not cmd
+    if workload in COMMAND_WORKLOADS and cmd:
+        mode = "command"
+        effective_cmd: str | None = cmd
+    elif use_builtin:
+        mode = "builtin"
+        effective_cmd = None
+    else:
         mode = "passive"
-        notes.append(f"--cmd ignored for workload {workload}")
+        effective_cmd = None
+        if cmd:
+            notes.append(f"--cmd ignored for workload {workload}")
 
-    with external_command_guard(effective_cmd) as proc:
-        with (
-            dpms_blank_guard(paths)
-            if workload == "dpms-off"
-            else contextlib.nullcontext((False, None))
-        ) as (dpms_blanked, dpms_note):
-            if dpms_note:
-                notes.append(dpms_note)
+    driver_cm = (
+        builtin_workload_driver(
+            workload,
+            paths,
+            video_file=video_file,
+            scroll_hz=scroll_hz,
+            browser_bin=browser_bin,
+            light_nudge_interval_s=light_nudge_interval_s,
+            scroll_flip_interval_s=scroll_flip_interval_s,
+        )
+        if use_builtin
+        else contextlib.nullcontext(None)
+    )
 
-            if settle_s > 0:
-                sleep_fn(settle_s)
+    with driver_cm as driver_handle:
+        if driver_handle is not None and driver_handle.status != "ok":
+            reason = driver_handle.reason or f"built-in driver for {workload} unavailable"
+            return _build_unsupported_workload_result(
+                workload,
+                paths,
+                profile=profile,
+                reason=reason,
+                driver_info={
+                    "type": driver_handle.driver_type,
+                    "status": driver_handle.status,
+                    "reason": reason,
+                    **driver_handle.metadata,
+                },
+            )
 
-            t_start = monotonic_fn()
-            irq_start = read_interrupts_snapshot(paths)
-            proc_start = read_processes_snapshot(paths)
-            cpu_start = read_cpu_snapshot(paths)
+        with external_command_guard(effective_cmd) as cmd_proc:
+            active_proc = cmd_proc if cmd_proc is not None else (
+                driver_handle.proc if driver_handle is not None else None
+            )
+            with (
+                dpms_blank_guard(paths)
+                if workload == "dpms-off"
+                else contextlib.nullcontext((False, None))
+            ) as (dpms_blanked, dpms_note):
+                if dpms_note:
+                    notes.append(dpms_note)
 
-            hwmon_snaps: list[dict[str, Any]] = []
-            bat_snaps: list[dict[str, Any]] = []
-            freq_samples: dict[str, list[float]] = {}
+                backlight_pct = read_backlight_pct(paths)
 
-            step_interval = max(interval_s, 0.01)
-            deadline = t_start + max(duration_s, 0.0)
-            sample_idx = 0
+                if settle_s > 0:
+                    sleep_fn(settle_s)
 
-            while True:
-                hwmon_snaps.append(read_hwmon_snapshot(paths))
-                bat = read_battery_snapshot(paths)
-                if bat is not None:
-                    bat_snaps.append(bat)
-                for pname, mhz in read_cpu_cur_freqs_mhz(paths).items():
-                    freq_samples.setdefault(pname, []).append(mhz)
+                t_start = monotonic_fn()
+                drv_start = (
+                    driver_handle.snapshot_fn()
+                    if driver_handle is not None and driver_handle.snapshot_fn is not None
+                    else None
+                )
+                irq_start = read_interrupts_snapshot(paths)
+                proc_start = read_processes_snapshot(paths)
+                cpu_start = read_cpu_snapshot(paths)
 
-                if on_sample_hook is not None:
-                    on_sample_hook(sample_idx)
-                sample_idx += 1
+                hwmon_snaps: list[dict[str, Any]] = []
+                bat_snaps: list[dict[str, Any]] = []
+                freq_samples: dict[str, list[float]] = {}
 
-                now = monotonic_fn()
-                remaining = deadline - now
-                if remaining <= 0:
-                    break
-                sleep_fn(min(step_interval, remaining))
+                step_interval = max(interval_s, 0.01)
+                deadline = t_start + max(duration_s, 0.0)
+                sample_idx = 0
 
-            t_end = monotonic_fn()
-            elapsed_s = max(t_end - t_start, duration_s if t_end == t_start else 1e-6)
+                while True:
+                    hwmon_snaps.append(read_hwmon_snapshot(paths))
+                    bat = read_battery_snapshot(paths)
+                    if bat is not None:
+                        bat_snaps.append(bat)
+                    for pname, mhz in read_cpu_cur_freqs_mhz(paths).items():
+                        freq_samples.setdefault(pname, []).append(mhz)
 
-            irq_end = read_interrupts_snapshot(paths)
-            proc_end = read_processes_snapshot(paths)
-            cpu_end = read_cpu_snapshot(paths)
+                    if on_sample_hook is not None:
+                        on_sample_hook(sample_idx)
+                    sample_idx += 1
 
-            if proc is not None and proc.poll() is not None:
-                notes.append(f"workload command exited early with code {proc.returncode}")
+                    now = monotonic_fn()
+                    remaining = deadline - now
+                    if remaining <= 0:
+                        break
+                    sleep_fn(min(step_interval, remaining))
+
+                t_end = monotonic_fn()
+                elapsed_s = max(t_end - t_start, duration_s if t_end == t_start else 1e-6)
+                drv_end = (
+                    driver_handle.snapshot_fn()
+                    if driver_handle is not None and driver_handle.snapshot_fn is not None
+                    else None
+                )
+
+                irq_end = read_interrupts_snapshot(paths)
+                proc_end = read_processes_snapshot(paths)
+                cpu_end = read_cpu_snapshot(paths)
+
+                if active_proc is not None and active_proc.poll() is not None:
+                    notes.append(f"workload command exited early with code {active_proc.returncode}")
 
     hwmon_summary = summarize_hwmon(hwmon_snaps)
     prelim_headline_name, prelim_headline = select_headline_power(hwmon_summary, None)
@@ -1334,9 +2334,41 @@ def run_sampling_window(
     )
     cpu_summary = diff_cpu(cpu_start, cpu_end, elapsed_s, freq_samples=freq_samples)
 
+    driver_info: dict[str, Any] | None = None
+    if driver_handle is not None:
+        driver_info = {
+            "type": driver_handle.driver_type,
+            "status": driver_handle.status,
+            **driver_handle.metadata,
+        }
+        if drv_start is not None and drv_end is not None:
+            if driver_handle.driver_type == "uinput-scroll":
+                ticks_sent = max(0, int(drv_end.get("ticks", 0)) - int(drv_start.get("ticks", 0)))
+                raw_ev = max(0, int(drv_end.get("events", 0)) - int(drv_start.get("events", 0)))
+                driver_info["events_sent"] = ticks_sent
+                driver_info["raw_input_events_sent"] = raw_ev
+                driver_info["actual_events_per_sec"] = round(ticks_sent / max(elapsed_s, 1e-6), 2)
+                if drv_end.get("errors", 0) > drv_start.get("errors", 0):
+                    notes.append("uinput write error encountered during scroll window")
+            elif driver_handle.driver_type == "uinput-light-desktop":
+                nudges_sent = max(
+                    0, int(drv_end.get("nudges", 0)) - int(drv_start.get("nudges", 0))
+                )
+                raw_ev = max(0, int(drv_end.get("events", 0)) - int(drv_start.get("events", 0)))
+                driver_info["nudges_sent"] = nudges_sent
+                driver_info["events_sent"] = raw_ev
+                if drv_end.get("errors", 0) > drv_start.get("errors", 0):
+                    notes.append("uinput write error encountered during light-desktop window")
+        if driver_handle.driver_type in ("windowed-video", "browser-video"):
+            driver_info["avd_irq_per_sec"] = interrupts_summary["avd_irq_per_sec"]
+            driver_info["gpu_irq_per_sec"] = interrupts_summary["gpu_irq_per_sec"]
+
     result: dict[str, Any] = {
         "workload": workload,
+        "status": "ok",
         "mode": mode,
+        "profile": profile,
+        "backlight_pct": backlight_pct,
         "elapsed_s": round(elapsed_s, 3),
         "samples": len(hwmon_snaps),
         "headline_rail": headline_name,
@@ -1348,6 +2380,8 @@ def run_sampling_window(
         "cpu": cpu_summary,
         "notes": notes,
     }
+    if driver_info is not None:
+        result["driver"] = driver_info
     if workload == "dpms-off":
         result["dpms_blanked"] = dpms_blanked
     return result
@@ -1503,6 +2537,7 @@ def run_wkdm_zram_workload(
     page_size: int = DEFAULT_ZRAM_PAGE_SIZE,
     interval_s: float = DEFAULT_INTERVAL_S,
     max_mb: int = DEFAULT_ZRAM_MAX_MB,
+    profile: str = "custom",
     monotonic_fn: Callable[[], float] = time.monotonic,
 ) -> dict[str, Any]:
     """
@@ -1734,7 +2769,10 @@ def run_wkdm_zram_workload(
 
     return {
         "workload": "wkdm-zram",
+        "status": wkdm_report["status"],
         "mode": "microbenchmark",
+        "profile": profile,
+        "backlight_pct": read_backlight_pct(paths),
         "elapsed_s": round(elapsed_overall, 3),
         "samples": len(hwmon_overall),
         "headline_rail": headline_name,
@@ -1758,12 +2796,18 @@ def run_measure(
     paths: SystemPaths,
     *,
     workloads: list[str],
-    settle_s: float = DEFAULT_SETTLE_S,
-    duration_s: float = DEFAULT_DURATION_S,
+    profile: str | None = None,
+    settle_s: float | None = None,
+    duration_s: float | None = None,
     interval_s: float = DEFAULT_INTERVAL_S,
     backlight_raw: int | None = None,
     kbd_backlight_raw: int | None = None,
     cmd: str | None = None,
+    video_file: Path | None = None,
+    scroll_hz: float = DEFAULT_SCROLL_HZ,
+    browser_bin: str | None = None,
+    light_nudge_interval_s: float = DEFAULT_LIGHT_NUDGE_INTERVAL_S,
+    scroll_flip_interval_s: float = DEFAULT_SCROLL_FLIP_INTERVAL_S,
     max_idle_wakes_per_min: float = DEFAULT_MAX_IDLE_WAKES_PER_MIN,
     top_procs: int = DEFAULT_TOP_PROCS,
     zram_pages: int = DEFAULT_ZRAM_PAGES_PER_PATTERN,
@@ -1775,6 +2819,9 @@ def run_measure(
     on_sample_hook: Callable[[int], None] | None = None,
 ) -> dict[str, Any]:
     """Run all requested workloads under guaranteed backlight restoration."""
+    eff_profile, eff_duration_s, eff_settle_s = resolve_measure_timing(
+        profile, duration_s, settle_s
+    )
     workload_results: dict[str, Any] = {}
     guard_notes: list[str] = []
 
@@ -1788,18 +2835,25 @@ def run_measure(
                     pages_per_pattern=zram_pages,
                     interval_s=interval_s,
                     max_mb=zram_max_mb,
+                    profile=eff_profile,
                     monotonic_fn=monotonic_fn,
                 )
             else:
                 workload_results[wl] = run_sampling_window(
                     wl,
                     paths,
-                    settle_s=settle_s,
-                    duration_s=duration_s,
+                    settle_s=eff_settle_s,
+                    duration_s=eff_duration_s,
                     interval_s=interval_s,
                     max_idle_wakes_per_min=max_idle_wakes_per_min,
                     top_procs=top_procs,
                     cmd=cmd,
+                    profile=eff_profile,
+                    video_file=video_file,
+                    scroll_hz=scroll_hz,
+                    browser_bin=browser_bin,
+                    light_nudge_interval_s=light_nudge_interval_s,
+                    scroll_flip_interval_s=scroll_flip_interval_s,
                     sleep_fn=sleep_fn,
                     monotonic_fn=monotonic_fn,
                     on_sample_hook=on_sample_hook,
@@ -1814,13 +2868,17 @@ def run_measure(
         "system": system_meta,
         "config": {
             "workloads": workloads,
-            "settle_s": settle_s,
-            "duration_s": duration_s,
+            "profile": eff_profile,
+            "settle_s": eff_settle_s,
+            "duration_s": eff_duration_s,
             "interval_s": interval_s,
             "backlight": backlight_raw,
             "kbd_backlight": kbd_backlight_raw,
             "max_idle_wakes_per_min": max_idle_wakes_per_min,
             "cmd": cmd,
+            "video_file": str(video_file) if video_file is not None else None,
+            "scroll_hz": scroll_hz,
+            "browser_bin": browser_bin,
         },
         "notes": guard_notes,
         "workloads": workload_results,
@@ -1884,6 +2942,17 @@ def _iter_workload_processes(wl_data: dict[str, Any]) -> list[dict[str, Any]]:
     return merged
 
 
+def _workload_backlight_pct(report: dict[str, Any], wl_data: dict[str, Any]) -> float | None:
+    val = wl_data.get("backlight_pct")
+    if isinstance(val, (int, float)):
+        return float(val)
+    sys_bl = (report.get("system") or {}).get("backlight") or {}
+    sys_pct = sys_bl.get("pct")
+    if isinstance(sys_pct, (int, float)):
+        return float(sys_pct)
+    return None
+
+
 def compare_reports(
     before: dict[str, Any],
     after: dict[str, Any],
@@ -1891,8 +2960,9 @@ def compare_reports(
     max_idle_wakes_per_min: float | None = None,
     max_gpu_irq_per_sec: float | None = None,
     allow_daemons: Iterable[str] | None = None,
+    fail_on_brightness_mismatch: bool = False,
 ) -> dict[str, Any]:
-    """Compare before/after JSON reports and enforce power, wakeup, and GPU IRQ gates."""
+    """Compare before/after JSON reports and enforce power, wakeup, GPU IRQ, and brightness gates."""
     b_wls: dict[str, Any] = before.get("workloads") or {}
     a_wls: dict[str, Any] = after.get("workloads") or {}
     allowed_set = frozenset(allow_daemons or ())
@@ -1909,6 +2979,8 @@ def compare_reports(
     regressions: list[dict[str, Any]] = []
     idle_wakeup_violations: list[dict[str, Any]] = []
     gpu_irq_violations: list[dict[str, Any]] = []
+    brightness_mismatches: list[dict[str, Any]] = []
+    warnings: list[str] = []
 
     for wl in common:
         bw = b_wls[wl]
@@ -1932,6 +3004,19 @@ def compare_reports(
         b_gpu_irq = (bw.get("interrupts") or {}).get("gpu_irq_per_sec")
         a_gpu_irq = (aw.get("interrupts") or {}).get("gpu_irq_per_sec")
 
+        b_bl_pct = _workload_backlight_pct(before, bw)
+        a_bl_pct = _workload_backlight_pct(after, aw)
+        bl_delta_pct: float | None = None
+        if b_bl_pct is not None and a_bl_pct is not None:
+            bl_delta_pct = round(a_bl_pct - b_bl_pct, 1)
+
+        wl_brightness_mismatch = (
+            wl in SCREEN_ON_WORKLOADS
+            and b_bl_pct is not None
+            and a_bl_pct is not None
+            and abs(a_bl_pct - b_bl_pct) > BRIGHTNESS_MISMATCH_TOLERANCE_PCT
+        )
+
         regressed = (
             fail_on_regression_pct is not None
             and delta_pct is not None
@@ -1953,6 +3038,10 @@ def compare_reports(
             "after_power_source": a_src,
             "before_gpu_irq_per_sec": b_gpu_irq,
             "after_gpu_irq_per_sec": a_gpu_irq,
+            "before_backlight_pct": b_bl_pct,
+            "after_backlight_pct": a_bl_pct,
+            "backlight_delta_pct": bl_delta_pct,
+            "brightness_mismatch": wl_brightness_mismatch,
             "before_top_wakers": _top_wakers_brief(bw),
             "after_top_wakers": _top_wakers_brief(aw),
             "regressed": regressed,
@@ -1968,6 +3057,23 @@ def compare_reports(
                     "threshold_pct": fail_on_regression_pct,
                 }
             )
+        if wl_brightness_mismatch and b_bl_pct is not None and a_bl_pct is not None:
+            diff_val = round(a_bl_pct - b_bl_pct, 1)
+            msg = (
+                f"{wl}: display backlight mismatch {b_bl_pct:.1f}% -> {a_bl_pct:.1f}% "
+                f"({diff_val:+.1f}%, exceeds +/-{BRIGHTNESS_MISMATCH_TOLERANCE_PCT:.1f}%)"
+            )
+            brightness_mismatches.append(
+                {
+                    "workload": wl,
+                    "before_backlight_pct": round(b_bl_pct, 1),
+                    "after_backlight_pct": round(a_bl_pct, 1),
+                    "delta_pct": diff_val,
+                    "tolerance_pct": BRIGHTNESS_MISMATCH_TOLERANCE_PCT,
+                    "message": msg,
+                }
+            )
+            warnings.append(msg)
 
     # Check idle wakeup and idle GPU IRQ gates across idle workloads present in AFTER.
     for wl in IDLE_WORKLOADS:
@@ -2003,10 +3109,12 @@ def compare_reports(
                     }
                 )
 
+    has_brightness_mismatch = len(brightness_mismatches) > 0
     passed = (
         len(regressions) == 0
         and len(idle_wakeup_violations) == 0
         and len(gpu_irq_violations) == 0
+        and (not fail_on_brightness_mismatch or not has_brightness_mismatch)
     )
 
     return {
@@ -2027,8 +3135,12 @@ def compare_reports(
             "max_idle_wakes_per_min": max_idle_wakes_per_min,
             "max_gpu_irq_per_sec": max_gpu_irq_per_sec,
             "allow_daemons": sorted(allowed_set),
+            "fail_on_brightness_mismatch": fail_on_brightness_mismatch,
         },
         "fail_on_regression_pct": fail_on_regression_pct,
+        "brightness_mismatch": has_brightness_mismatch,
+        "brightness_mismatches": brightness_mismatches,
+        "warnings": warnings,
         "passed": passed,
         "regressions": regressions,
         "idle_wakeup_violations": idle_wakeup_violations,
@@ -2076,11 +3188,24 @@ def render_compare_markdown(comp: dict[str, Any]) -> str:
         gate_parts.append(f"idle wakes <= {gates['max_idle_wakes_per_min']:.1f}/min")
     if gates.get("max_gpu_irq_per_sec") is not None:
         gate_parts.append(f"idle GPU IRQ <= {gates['max_gpu_irq_per_sec']:.1f}/s")
+    if gates.get("fail_on_brightness_mismatch"):
+        gate_parts.append(f"backlight delta <= +/-{BRIGHTNESS_MISMATCH_TOLERANCE_PCT:.1f}%")
     if gate_parts:
         status = "PASS" if comp["passed"] else "FAIL"
         lines.append(f"- **Regression gates** ({', '.join(gate_parts)}): **{status}**")
         if gates.get("allow_daemons"):
             lines.append(f"- **Allowed daemons**: {', '.join(gates['allow_daemons'])}")
+    if comp.get("brightness_mismatch"):
+        lines.append("")
+        lines.append(
+            f"> **WARNING: Display brightness mismatch detected** "
+            f"(tolerance +/-{BRIGHTNESS_MISMATCH_TOLERANCE_PCT:.1f}%; wattage comparison may be invalid):"
+        )
+        for mm in comp.get("brightness_mismatches") or []:
+            lines.append(
+                f"> - `{mm['workload']}`: `{mm['before_backlight_pct']:.1f}% -> "
+                f"{mm['after_backlight_pct']:.1f}%` ({mm['delta_pct']:+.1f}%)"
+            )
     lines.append("")
     lines.append(
         "| Workload | Before median (W) | After median (W) | After min (W) | Delta (W) | Delta (%) | Projected battery | GPU IRQ/s | Top wakers (before -> after) |"
@@ -2105,7 +3230,12 @@ def render_compare_markdown(comp: dict[str, Any]) -> str:
             f"{_fmt_wakers_inline(row['before_top_wakers'])} -> "
             f"{_fmt_wakers_inline(row['after_top_wakers'])}"
         )
-        wl_name = f"{row['workload']} [REGRESSED]" if row["regressed"] else row["workload"]
+        tags: list[str] = []
+        if row["regressed"]:
+            tags.append("REGRESSED")
+        if row.get("brightness_mismatch"):
+            tags.append("BRIGHTNESS MISMATCH")
+        wl_name = f"{row['workload']} [{', '.join(tags)}]" if tags else row["workload"]
 
         lines.append(
             f"| {wl_name} | {_fmt_num(row['before_median_w'], 3)} | "
@@ -2129,6 +3259,15 @@ def render_compare_markdown(comp: dict[str, Any]) -> str:
                 f"- `{reg['workload']}`: {reg['before_median_w']:.3f} W -> "
                 f"{reg['after_median_w']:.3f} W (+{reg['delta_pct']:.1f}% > "
                 f"+{reg['threshold_pct']:.1f}%)"
+            )
+    if comp.get("brightness_mismatches"):
+        lines.append("")
+        lines.append("## Display Brightness Mismatch Warnings")
+        for mm in comp["brightness_mismatches"]:
+            lines.append(
+                f"- `{mm['workload']}`: backlight {mm['before_backlight_pct']:.1f}% -> "
+                f"{mm['after_backlight_pct']:.1f}% ({mm['delta_pct']:+.1f}%, "
+                f"tolerance +/-{mm['tolerance_pct']:.1f}%)"
             )
     if comp.get("idle_wakeup_violations"):
         lines.append("")
@@ -2189,22 +3328,29 @@ def render_idle_audit_markdown(report: dict[str, Any]) -> str:
 
 def render_measure_markdown(report: dict[str, Any]) -> str:
     sys_meta = report.get("system") or {}
+    cfg = report.get("config") or {}
     lines: list[str] = [
         "# Apple Silicon Power Measurement",
         "",
         f"- **Kernel**: `{sys_meta.get('kernel_release') or 'unknown'}` "
         f"(page_size={sys_meta.get('page_size')}, tainted={sys_meta.get('tainted')})",
     ]
+    if cfg.get("profile"):
+        lines.append(
+            f"- **Profile**: `{cfg['profile']}` "
+            f"(duration={cfg.get('duration_s')} s, settle={cfg.get('settle_s')} s)"
+        )
     if report.get("label"):
         lines.append(f"- **Label**: `{report['label']}`")
     if report.get("commit"):
         lines.append(f"- **Commit**: `{report['commit']}`")
     lines.append("")
     lines.append(
-        "| Workload | Rail | Median (W) | Min (W) | P95 (W) | Projected battery | GPU IRQ/s | Max SoC (C) | Flagged wakes |"
+        "| Workload | Rail | Median (W) | Min (W) | P95 (W) | Backlight | Projected battery | GPU IRQ/s | Max SoC (C) | Flagged wakes |"
     )
-    lines.append("| --- | --- | ---: | ---: | ---: | --- | ---: | ---: | ---: |")
+    lines.append("| --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: |")
 
+    unsupported_notes: list[tuple[str, str]] = []
     for wl_name, wl in (report.get("workloads") or {}).items():
         pwr = wl.get("headline_power_w") or {}
         proj, src = _projected_hours(wl)
@@ -2212,12 +3358,22 @@ def render_measure_markdown(report: dict[str, Any]) -> str:
         gpu_irq = (wl.get("interrupts") or {}).get("gpu_irq_per_sec")
         soc_temp = ((wl.get("hwmon") or {}).get("temp_summary_c") or {}).get("max_soc_temp_c")
         flagged_cnt = (wl.get("processes") or {}).get("flagged_count", 0)
+        bl_cell = _fmt_num(wl.get("backlight_pct"), 1, suffix="%")
+        wl_label = f"{wl_name} [unsupported]" if wl.get("status") == "unsupported" else wl_name
+        if wl.get("status") == "unsupported" and wl.get("reason"):
+            unsupported_notes.append((wl_name, str(wl["reason"])))
         lines.append(
-            f"| {wl_name} | {wl.get('headline_rail') or '-'} | "
+            f"| {wl_label} | {wl.get('headline_rail') or '-'} | "
             f"{_fmt_num(pwr.get('median'), 3)} | {_fmt_num(pwr.get('min'), 3)} | "
-            f"{_fmt_num(pwr.get('p95'), 3)} | {proj_cell} | "
+            f"{_fmt_num(pwr.get('p95'), 3)} | {bl_cell} | {proj_cell} | "
             f"{_fmt_num(gpu_irq, 1)} | {_fmt_num(soc_temp, 1)} | {flagged_cnt} |"
         )
+
+    if unsupported_notes:
+        lines.append("")
+        lines.append("## Unsupported Workloads")
+        for wl_name, reason in unsupported_notes:
+            lines.append(f"- `{wl_name}`: {reason}")
 
     wkdm_wl = (report.get("workloads") or {}).get("wkdm-zram")
     if wkdm_wl and "wkdm_zram" in wkdm_wl:
@@ -2266,6 +3422,9 @@ def build_history_record(report: dict[str, Any]) -> dict[str, Any]:
             top_waker = f"{tw.get('comm', '?')} ({float(tw.get('wakes_per_min', 0.0)):.1f}/m)"
         proj, src = _projected_hours(wl)
         wl_entries[wl_name] = {
+            "status": wl.get("status", "ok"),
+            "profile": wl.get("profile"),
+            "backlight_pct": wl.get("backlight_pct"),
             "headline_rail": wl.get("headline_rail"),
             "median_w": pwr.get("median"),
             "min_w": pwr.get("min"),
@@ -2482,8 +3641,12 @@ def _build_remote_args_for_measure(args: argparse.Namespace) -> list[str]:
     remote: list[str] = ["measure", "--format", "json"]
     for wl in args.workload or []:
         remote.extend(["--workload", wl])
-    remote.extend(["--settle", str(args.settle)])
-    remote.extend(["--duration", str(args.duration)])
+    if getattr(args, "profile", None):
+        remote.extend(["--profile", args.profile])
+    if args.settle is not None:
+        remote.extend(["--settle", str(args.settle)])
+    if args.duration is not None:
+        remote.extend(["--duration", str(args.duration)])
     remote.extend(["--interval", str(args.interval)])
     if args.backlight is not None:
         remote.extend(["--backlight", str(args.backlight)])
@@ -2491,6 +3654,12 @@ def _build_remote_args_for_measure(args: argparse.Namespace) -> list[str]:
         remote.extend(["--kbd-backlight", str(args.kbd_backlight)])
     if args.cmd:
         remote.extend(["--cmd", args.cmd])
+    if getattr(args, "video_file", None) is not None:
+        remote.extend(["--video-file", str(args.video_file)])
+    if getattr(args, "scroll_hz", None) is not None:
+        remote.extend(["--scroll-hz", str(args.scroll_hz)])
+    if getattr(args, "browser_bin", None):
+        remote.extend(["--browser-bin", args.browser_bin])
     remote.extend(["--max-idle-wakes-per-min", str(args.max_idle_wakes_per_min)])
     remote.extend(["--top-procs", str(args.top_procs)])
     remote.extend(["--zram-pages", str(args.zram_pages)])
@@ -2645,12 +3814,51 @@ def build_parser() -> argparse.ArgumentParser:
             f"Choices: {', '.join(STANDARD_WORKLOADS)}. Default: static-idle."
         ),
     )
-    p_measure.add_argument("--settle", type=float, default=DEFAULT_SETTLE_S)
-    p_measure.add_argument("--duration", type=float, default=DEFAULT_DURATION_S)
+    p_measure.add_argument(
+        "--profile",
+        choices=tuple(MEASUREMENT_PROFILES.keys()),
+        default=None,
+        help=(
+            "Measurement duration preset: quick (15s/3s settle), standard (60s/5s settle), "
+            "steady (300s/10s settle). Explicit --duration/--settle override preset values."
+        ),
+    )
+    p_measure.add_argument(
+        "--settle",
+        type=float,
+        default=None,
+        help=f"Settle seconds before sampling (overrides --profile; default {DEFAULT_SETTLE_S}s).",
+    )
+    p_measure.add_argument(
+        "--duration",
+        type=float,
+        default=None,
+        help=f"Sampling duration in seconds (overrides --profile; default {DEFAULT_DURATION_S}s).",
+    )
     p_measure.add_argument("--interval", type=float, default=DEFAULT_INTERVAL_S)
     p_measure.add_argument("--backlight", type=int, default=None)
     p_measure.add_argument("--kbd-backlight", type=int, default=None)
     p_measure.add_argument("--cmd", type=str, default=None)
+    p_measure.add_argument(
+        "--video-file",
+        type=Path,
+        default=None,
+        metavar="PATH",
+        help="Optional local MP4/video file for built-in windowed-video and browser-video drivers.",
+    )
+    p_measure.add_argument(
+        "--scroll-hz",
+        type=float,
+        default=DEFAULT_SCROLL_HZ,
+        help=f"Scroll rate in Hz for the built-in scroll driver (default {DEFAULT_SCROLL_HZ:g}, supports 120).",
+    )
+    p_measure.add_argument(
+        "--browser-bin",
+        type=str,
+        default=None,
+        metavar="BIN",
+        help="Optional browser binary name or path for the built-in browser-video driver.",
+    )
     p_measure.add_argument(
         "--max-idle-wakes-per-min", type=float, default=DEFAULT_MAX_IDLE_WAKES_PER_MIN
     )
@@ -2701,6 +3909,14 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         metavar="NAME",
         help="Repeatable daemon comm or unit name exempt from --max-idle-wakes-per-min.",
+    )
+    p_compare.add_argument(
+        "--fail-on-brightness-mismatch",
+        action="store_true",
+        help=(
+            f"Exit non-zero if any screen-on workload differs in backlight_pct by more than "
+            f"{BRIGHTNESS_MISMATCH_TOLERANCE_PCT:.1f}%% between before and after."
+        ),
     )
 
     # idle-audit
@@ -2775,6 +3991,7 @@ def main(argv: list[str] | None = None) -> int:
             max_idle_wakes_per_min=args.max_idle_wakes_per_min,
             max_gpu_irq_per_sec=args.max_gpu_irq_per_sec,
             allow_daemons=parse_allow_daemons_arg(args.allow_daemon),
+            fail_on_brightness_mismatch=args.fail_on_brightness_mismatch,
         )
         if args.format == "json":
             sys.stdout.write(json.dumps(comp, indent=2) + "\n")
@@ -2800,6 +4017,8 @@ def main(argv: list[str] | None = None) -> int:
             workloads = parse_workloads_arg(args.workload)
         except argparse.ArgumentTypeError as exc:
             parser.error(str(exc))
+        if args.scroll_hz <= 0:
+            parser.error("--scroll-hz must be positive")
 
         if getattr(args, "ssh", None):
             remote_args = _build_remote_args_for_measure(args)
@@ -2825,12 +4044,16 @@ def main(argv: list[str] | None = None) -> int:
             report = run_measure(
                 paths,
                 workloads=workloads,
+                profile=args.profile,
                 settle_s=args.settle,
                 duration_s=args.duration,
                 interval_s=args.interval,
                 backlight_raw=args.backlight,
                 kbd_backlight_raw=args.kbd_backlight,
                 cmd=args.cmd,
+                video_file=args.video_file,
+                scroll_hz=args.scroll_hz,
+                browser_bin=args.browser_bin,
                 max_idle_wakes_per_min=args.max_idle_wakes_per_min,
                 top_procs=args.top_procs,
                 zram_pages=args.zram_pages,

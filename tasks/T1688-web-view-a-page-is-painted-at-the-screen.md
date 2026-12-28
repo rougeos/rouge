@@ -5,7 +5,7 @@ status: done
 owner: t1688-sharp-pages
 area: kit
 created: 2026-12-26
-updated: 2026-12-28T06:25Z
+updated: 2026-12-28T06:57Z
 parent: T1656
 ---
 
@@ -42,6 +42,7 @@ First look at what the engine's off-screen mode reads on Linux when it makes its
 - 2026-12-28T05:51Z Handed in to the coordinator: branch kit/t1688-sharp-pages at 19f4ac16a1, kit run 52232386626 green. Not measured: frames from a graphics card.
 - 2026-12-28T05:57Z In the next build, whose whole run is under way (52235475807). I read the change, the twenty rounds on each type of processor and the branch's own run.
 - 2026-12-28T06:25Z done
+- 2026-12-28T06:57Z Seen with a real graphics card too, by the base's coordinator: web pages are sharp at both screens tried, and nothing was left behind after the end.
 
 ## Result
 

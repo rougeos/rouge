@@ -5,8 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-28T01:45Z
-blocked: The service is on main with the fifteenth joint branch. The question itself stays switched off until its look is settled (T1734) and the owner has answered T2079.
+updated: 2026-12-28T11:36Z
+blocked: The base's half is done. It is switched on together with the desktop version that has the dialog (T1734).
 parent: T277
 ---
 
@@ -93,7 +93,7 @@ Lean: 1
 ## Done when
 
 - [x] A design that answers Q141, (a) to (f), and says how the answers of two people on one computer stay apart; the owner's questions in it are few and plain
-- [ ] The interface is agreed with Kit (the dialog) and Apps (Settings) before it is built
+- [x] The interface is agreed with Kit (the dialog) and Apps (Settings) before it is built
 - [ ] The service writes the answers; Flatpak and the portals keep to them; tried in a VM with three real apps
 - [ ] Read by both outside readers before it merges
 
@@ -249,3 +249,14 @@ Lean: 1
 - 2026-12-27T22:26Z The first half is in the fifteenth joint branch, switched off. Nothing to do here until that branch is on main; the second half waits for the look with the owner and for T2079.
 - 2026-12-28T00:06Z blocked: The service is accepted and lands with the fifteenth joint branch (its full run is going). The question itself stays switched off until its look is settled (T1734).
 - 2026-12-28T01:45Z blocked: The service is on main with the fifteenth joint branch. The question itself stays switched off until its look is settled (T1734) and the owner has answered T2079.
+- 2026-12-28T08:47Z unblocked
+- 2026-12-28T08:47Z The owner approved the dialog's look on 2026-12-28 (T1734): "Ok. Good. Ship it." T2079 was answered the same day (D450).
+  - What is left is switching the question on: the base's half (kept ready on a local branch) lands in the same update as the desktop version that holds Kit's dialog, never one without the other. The eighteenth at the earliest.
+  - It is switched on first in the development image. An image for people also waits for the microphone's rule and the base's next release (T2299, T1693).
+- 2026-12-28T08:48Z What the base's switch needs from the desktop is agreed.
+  - The desktop's half is in an image when `/usr/share/rouge/shell.d/shell.shell` has a line that begins with `questions = `. The switch is refused without it, so that no image asks with nobody to answer.
+  - An app that comes back by itself after a restart is never asked about: it is started with ROUGE_START_WITHOUT_QUESTIONS=1, and stays closed if something is still open.
+  - One small gap: an app that the message bus starts at such a return does not get that word, and its dialog would show. It asks nothing it was not going to ask, so it holds nothing up.
+- 2026-12-28T10:42Z Nothing in work here: my part is done, and the switch-on waits for the desktop's dialog. The work goes on in T2299.
+- 2026-12-28T11:36Z checked: The interface is agreed with Kit (the dialog) and Apps (Settings) before it is built
+- 2026-12-28T11:36Z blocked: The base's half is done. It is switched on together with the desktop version that has the dialog (T1734).

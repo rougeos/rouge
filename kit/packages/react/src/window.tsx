@@ -39,6 +39,13 @@ export interface WindowSize {
   readonly height: number;
 }
 
+/** A window's width in points, and the height of what it shows: its `<WindowFit>` (the components')
+ *  with what the window draws around its content. For `<Window size>` alone. */
+export interface ContentHeightSize {
+  readonly width: number;
+  readonly height: "content";
+}
+
 /** Another program's window, as the desktop names it: what a request that comes from it says (`FileRequest.parent`,
  *  @rouge-kit/apps). For `<Window parent>` alone: never shown, and never logged. */
 export interface WindowParent {
@@ -113,6 +120,24 @@ export interface WindowProps {
    *  out for a window the person has not resized. Where the desktop has a place for the window, the
    *  size it had there goes over this one. */
   readonly initialSize?: WindowSize;
+  /** The size the app gives the window. It is shown at it, over `initialSize` and over the size the
+   *  desktop had of it, and takes it again each time the value changes while it is open: the same
+   *  window, with the same content, parent and focus. A new object with the same width and height is
+   *  no change. The person may still resize the window, and keeps their size until the app gives
+   *  another value. It is never told as `onResizeEnd`. It is held to `minSize` and to the room on the
+   *  screen; where the platform lets an app say so, the top edge and the horizontal middle stay.
+   *  While the window is maximized, tiled or full screen nothing happens; the last value counts once
+   *  it floats again. Left out, the window keeps the size it has.
+   *
+   *  For a window that changes form while it is open. For one that only opens at a size the person
+   *  chose before, `initialSize`.
+   *
+   *  Give a number for a height the app knows. `height: "content"` is for one that a text decides,
+   *  such as a translated line that wraps: the window has a `<WindowFit>`, and takes its height
+   *  again whenever that changes. The height is only known once the content is laid out, so for a
+   *  moment the new content shows in the window as it was (two frames on Linux, one on macOS). With
+   *  a number there is no such moment on Linux; macOS shows one frame of it for any new size. */
+  readonly size?: WindowSize | ContentHeightSize;
   /** The smallest the window may be made, by the person or by the app. It may change while the
    *  window is open: a window smaller than its new minimum grows to it. For a window whose minimum
    *  depends on what it shows; one that is always the same is `kit.minSize`, which this goes over.
@@ -139,7 +164,7 @@ export interface WindowProps {
 export const Window: FC<WindowProps> = props => {
   const {
     id, title, parent, isModal = false, isRestorable = true, isClosable = true, isMinimizable = true, isShown = true, isLoading = false,
-    initialContentSize, initialSize, minSize, onClose, onShown, onResizeEnd, children,
+    initialContentSize, initialSize, size, minSize, onClose, onShown, onResizeEnd, children,
   } = props;
 
   const [isOpen, setOpen] = useState(true);
@@ -193,7 +218,7 @@ export const Window: FC<WindowProps> = props => {
 
   if (!isDrawn) return null;
   return (
-    <window ref={element} window={{ id, title, isClosable, isMinimizable, isLoading, initialSize, initialContentSize, minSize, parent, isModal, isRestorable }}>
+    <window ref={element} window={{ id, title, isClosable, isMinimizable, isLoading, initialSize, size, initialContentSize, minSize, parent, isModal, isRestorable }}>
       <SurfaceContext value={surface}>
         <WindowActionsContext value={actions}>{children}</WindowActionsContext>
       </SurfaceContext>

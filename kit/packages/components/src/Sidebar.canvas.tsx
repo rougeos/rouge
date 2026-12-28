@@ -1,15 +1,21 @@
 // Sidebar: a typical source list, its states, and the choices put to the owner (the selection
 // look and where the chevron shows).
+import { useState, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { t } from "@rouge-kit/intl";
 import {
-  archive, clock, cloud, download, eject, ellipsis, fileText, folder, hardDrive, house, inbox, plus, send, star, trash,
+  archive, clock, cloud, download, eject, ellipsis, fileText, folder, folderX, hardDrive, house, inbox, minusCircle, plus, send, star, trash,
 } from "@rouge-kit/icons";
 import { Sidebar, type SidebarAction, type SidebarItem, type SidebarProps, type SidebarSection } from "./sidebar.tsx";
 import { Preview } from "./preview.tsx";
+import { Row } from "./row.tsx";
 import { ContextMenu } from "./contextMenu.tsx";
 import type { MenuEntry } from "./menu-entry.ts";
+import { Table, type TableColumn } from "./table.tsx";
+import { WindowContent } from "./windowContent.tsx";
+import { WindowFrame } from "./windowFrame.tsx";
+import { Toolbar, ToolbarTitle } from "./toolbar.tsx";
 
 
 //
@@ -74,9 +80,92 @@ const LONG: SidebarSection[] = Array.from({ length: 20 }, (_, s) => ({
   items: Array.from({ length: 100 }, (_, i) => ({ id: `s${s}-${i}`, label: `Notebook ${s + 1}.${i + 1}`, icon: fileText, badge: i % 9 === 0 ? i : undefined })),
 }));
 
+const MOVABLE: readonly SidebarItem[] = [
+  { id: "documents", label: "Documents", icon: fileText, isMovable: true, children: [
+    { id: "invoices", label: "Invoices", icon: folder },
+    { id: "letters", label: "Letters", icon: folder },
+  ] },
+  { id: "downloads", label: "Downloads", icon: download, isMovable: true },
+  { id: "projects", label: "Projects", icon: folder, isMovable: true },
+  { id: "backup", label: "Backup", icon: hardDrive, badge: "Away", badgeLabel: t`Not connected`, isMovable: true, isOpenable: false },
+];
+const FIXED: SidebarSection = { id: "locations", title: "Locations", items: [
+  { id: "disk", label: "Rouge", icon: hardDrive },
+  { id: "network", label: "Network", icon: cloud },
+] };
+
+const moved = (items: readonly SidebarItem[], id: string, before: string | null) => {
+  const rest = items.filter(one => one.id !== id);
+  const at = before === null ? rest.length : rest.findIndex(one => one.id === before);
+
+  return [...rest.slice(0, at), ...items.filter(one => one.id === id), ...rest.slice(at)];
+};
+
+interface Listed {
+  readonly id: string;
+  readonly name: string;
+  readonly modified: string;
+}
+
+const LISTED: readonly Listed[] = [
+  { id: "documents", name: "Documents", modified: "Today at 09:14" },
+  { id: "downloads", name: "Downloads", modified: "Yesterday at 18:02" },
+  { id: "projects", name: "Projects", modified: "21 December 2026" },
+  { id: "notes", name: "Notes.txt", modified: "18 December 2026" },
+];
+const LISTED_COLUMNS: readonly TableColumn<Listed>[] = [
+  // The icons as Files' own list has them.
+  { id: "name", title: "Name", value: one => one.name, isIconFilled: true, icon: one => one.name.endsWith(".txt") ? fileText : folder,
+    iconTone: one => one.name.endsWith(".txt") ? "secondary" : "accent" },
+  // A width of its own: a share of the window's lands its name on half a point (table-heading).
+  { id: "modified", title: "Date Modified", value: one => one.modified, width: 200 },
+];
+const listedKey = (one: Listed) => one.id;
+
+// A favorite whose folder is away, as Files draws it (T1972): a word at the row's end and the action
+// that removes it (T1974).
+const REMOVE: SidebarAction[] = [{ id: "remove", label: "Remove", icon: minusCircle }];
+const BADGE_WORDS = [
+  { language: "English", title: "Favorites", home: "Home", long: "Quarterly Reports and Budgets", photos: "Photos from the Old Drive", downloads: "Downloads", away: "Unavailable" },
+  { language: "German", title: "Favoriten", home: "Persönlicher Ordner", long: "Quartalsberichte und Budgets", photos: "Fotos vom alten Laufwerk", downloads: "Downloads", away: "Nicht verfügbar" },
+  { language: "Korean", title: "즐겨찾기", home: "홈", long: "분기별 보고서 및 예산 검토 자료", photos: "예전 드라이브의 사진 모음", downloads: "다운로드", away: "사용할 수 없음" },
+] as const;
+const BADGE_WIDTHS = [160, 200, 240] as const;
+
+function awaySections(words: (typeof BADGE_WORDS)[number]): SidebarSection[] {
+  return [{ id: "fav", title: words.title, items: [
+    { id: "home", label: words.home, icon: house, actions: [] },
+    { id: "vault", label: "Vault", icon: folderX, badge: words.away },
+    { id: "long", label: words.long, icon: folderX, badge: words.away },
+    { id: "photos", label: words.photos, icon: folder, badge: words.away, actions: [] },
+    { id: "downloads", label: words.downloads, icon: download, badge: 12 },
+    // As Files draws it once removal is in the row's menu: no button, and nothing to open.
+    { id: "gone", label: "Vault", icon: folderX, badge: words.away, actions: [], isDisabled: true },
+  ] }];
+}
+
 //
 // Style.
 //
+
+const Sheet = tiwi.view`
+  flex
+  flex-col
+  gap-6
+  p-6
+`;
+
+const Widths = tiwi(Row)`
+  gap-4
+`;
+
+const AwayPane = tiwi.view`
+  flex
+  flex-col
+  h-[220px]
+  border-hairline
+  border-line-1
+`;
 
 const Note = tiwi.text`
   text-xs
@@ -161,6 +250,66 @@ const Stack = tiwi.view`
   gap-3
 `;
 
+const ReorderBody = tiwi.view`
+  flex
+  flex-row
+  w-full
+  h-full
+  min-h-0
+`;
+
+const ReorderSide = tiwi.view`
+  flex
+  flex-col
+  w-[200px]
+  shrink-0
+  h-full
+`;
+
+//
+// Component.
+//
+
+const Reorderable: FC = () => {
+  const [items, setItems] = useState(MOVABLE);
+  const entries = (rows: readonly string[]): MenuEntry[] => {
+    const at = items.findIndex(one => one.id === rows[0]);
+
+    return at < 0 ? [] : [
+      { value: "remove", label: t`Remove from Favorites` },
+      { separator: true },
+      { value: "up", label: t`Move Up`, isDisabled: at === 0 },
+      { value: "down", label: t`Move Down`, isDisabled: at === items.length - 1 },
+    ];
+  };
+  const act = (value: string, rows: readonly string[]) => {
+    if (value === "remove") {
+      setItems(all => all.filter(one => one.id !== rows[0]));
+      return;
+    }
+    const at = items.findIndex(one => one.id === rows[0]);
+    const before = value === "up" ? items[at - 1]?.id : items[at + 2]?.id;
+    setItems(all => moved(all, rows[0]!, before ?? null));
+  };
+
+  return (
+    <WindowFrame title="Home" width={760} height={480} layout="unified" toolbar={<Toolbar label="Home"><ToolbarTitle title="Home" /></Toolbar>}>
+      <ReorderBody>
+        <ReorderSide>
+          <ContextMenu label="Favorite" entries={entries} onAction={act} shouldFill testID="sb-reorder-menu">
+            <Sidebar label="Places" testID="sb-reorder" defaultSelected="home" defaultExpanded={["documents"]}
+              sections={[{ id: "favorites", title: "Favorites", items: [{ id: "home", label: "Home", icon: house }, ...items] }, FIXED]}
+              onReorder={(id, before) => setItems(all => moved(all, id, before))} />
+          </ContextMenu>
+        </ReorderSide>
+        <WindowContent>
+          <Table columns={LISTED_COLUMNS} rows={LISTED} rowKey={listedKey} label="Home" />
+        </WindowContent>
+      </ReorderBody>
+    </WindowFrame>
+  );
+};
+
 //
 // Entries.
 //
@@ -237,6 +386,26 @@ export const SidebarRowMenu = entry("Sidebar: the menu of a row", () => (
   </Preview>
 ), { group: "Components/Sidebar", size: [360, 300] });
 
+export const SidebarReorder = entry("Sidebar: rows in another order", () => (
+  <Reorderable />
+), { group: "Components/Sidebar", size: [820, 560] });
+
 export const SidebarLong = entry("Sidebar: 2,000 rows", () => (
   <LongPane><Sidebar label="Projects" sections={LONG} defaultSelected="s0-3" testID="sb-long" /></LongPane>
 ), { group: "Components/Sidebar", size: [260, 460] });
+
+export const SidebarLongBadge = entry("Sidebar: a long badge", () => (
+  <Preview>
+    <Sheet>
+      {BADGE_WORDS.map(words => (
+        <Widths key={words.language}>
+          {BADGE_WIDTHS.map(width => (
+            <AwayPane key={width} style={{ w: width }}>
+              <Sidebar label={words.title} sections={awaySections(words)} selected="vault" actions={REMOVE} actionsShown="always" testID={`badge-${words.language}-${width}`} />
+            </AwayPane>
+          ))}
+        </Widths>
+      ))}
+    </Sheet>
+  </Preview>
+), { group: "Components/Sidebar", size: [700, 784] });

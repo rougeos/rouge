@@ -205,6 +205,94 @@ What the example shows: the controller is the only file that names the database;
 holds the selection; the fake has the controller's own type, so TypeScript checks that it takes
 the same arguments and returns a whole `NoteListController`.
 
+## A window with pages
+
+A window whose content leads to other pages (an area, then a network's details) has its header from
+the library and its place from the app. `WindowHeader` goes in `WindowFrame`'s `header`, and
+`NavigationButtons` is Back and Forward. The app keeps which page is shown, in a controller, and
+says once what Back and Forward do: the buttons, the keys, the menu and a mouse's back and forward
+buttons then all do the same. Kept in the app's database, one row a window, the place brings a
+window back on the page it showed (D501).
+
+The controller, `usePagePlace.ts`. It is the app's, not the library's: what a page is, and what a
+place holds, differ from app to app. Its table is
+`page_places (window TEXT PRIMARY KEY, stack TEXT NOT NULL, at INTEGER NOT NULL)`:
+
+```ts
+// Where the person is in a window with pages, and the way they came.
+import { useMemo } from "react";
+import { getDb, useLiveQuery } from "@rouge-kit/live-query";
+import { controller } from "@rouge-kit/react";
+
+/** The page shown, after the pages that hold it. */
+export type PagePath = readonly string[];
+
+export interface PagePlaceController {
+  readonly path: PagePath;
+  readonly canGoBack: boolean;
+  readonly canGoForward: boolean;
+  readonly show: (path: PagePath) => void;
+  readonly back: () => void;
+  readonly forward: () => void;
+}
+
+/** The places a window keeps; older ones are dropped. */
+const KEPT = 50;
+
+export const usePagePlace = controller(function usePagePlace(windowId: string, start: readonly PagePath[]): PagePlaceController {
+  const [row] = useLiveQuery<{ stack: string; at: number }>(
+    "SELECT stack, at FROM page_places WHERE window = ?", [windowId], ["page_places"]);
+  const kept = row?.stack;
+  const stack = useMemo<readonly PagePath[]>(() => (kept === undefined ? start : JSON.parse(kept)), [kept]);
+  const at = row?.at ?? stack.length - 1;
+  const path = stack[at] ?? [];
+
+  const write = (places: readonly PagePath[], to: number) => getDb().run(
+    "INSERT OR REPLACE INTO page_places (window, stack, at) VALUES (?, ?, ?)", [windowId, JSON.stringify(places), to], ["page_places"]);
+  const show = (to: PagePath) => {
+    if (to.join("/") === path.join("/")) {
+      return;
+    }
+    const places = [...stack.slice(0, at + 1), to].slice(-KEPT);
+    write(places, places.length - 1);
+  };
+  const canGoBack = at > 0;
+  const canGoForward = at < stack.length - 1;
+  const back = () => {
+    if (canGoBack) {
+      write(stack, at - 1);
+    }
+  };
+  const forward = () => {
+    if (canGoForward) {
+      write(stack, at + 1);
+    }
+  };
+
+  return { path, canGoBack, canGoForward, show, back, forward };
+});
+```
+
+In the window, under its `CommandWindow` (the keymap has `Back` and `Forward` of
+`STANDARD_COMMANDS`, with `STANDARD_SHORTCUTS` and `STANDARD_ALTERNATES`):
+
+```tsx
+const place = usePagePlace("main", [["network"]]);
+useCommandHandler(Back, place.back, { isEnabled: place.canGoBack });
+useCommandHandler(Forward, place.forward, { isEnabled: place.canGoForward });
+
+<WindowFrame title={t`Settings`} isAppWindow layout="unified" header={
+  <WindowHeader title={page.title} startButtons={<NavigationButtons />}
+    search={<SearchField variant="light" value={query} onChange={setQuery} />}>
+    <IconButton icon={ellipsis} label={t`More`} />
+  </WindowHeader>
+}>
+```
+
+What is searched for, and whether Back leaves the results first, is the window's own. A new page's
+content is there at once, from its top, with no entrance: give the scrolling element the page's
+`key`. It fades at the content's ends with `scroll-fade`.
+
 ## How fakes are supplied
 
 In two sentences: a controller looks for a fake for itself in the nearest `<Fakes>` above it and
@@ -694,11 +782,12 @@ A whole one is `packages/components/test/app/severalWindows.tsx` (`Question`).
 
 ## The first click in a window behind
 
-The click that brings a window forward acts as any other (D213), with two exceptions that the framework
+The click that brings a window forward acts as any other (D213), with three exceptions that the framework
 makes by itself:
 
 - on text (a field, or text that can be selected) it moves no caret, drops no selection and moves no focus;
-- on a control marked `isDestructive` it does nothing.
+- on a control marked `isDestructive` it does nothing;
+- in a web view it does nothing at all: what a press does in a page is not the app's to say.
 
 So an app marks each button that destroys something (`Button`, `IconButton`, `Pressable`, `CommandButton`;
 `Dialog`'s `isDestructive` marks its confirm button). It writes no rule of its own. A right click opens its
@@ -753,9 +842,57 @@ design is [proposals/window-content-size.md](proposals/window-content-size.md)):
 - **An open window keeps its size** when its document is replaced, also by a `<Window>` with another
   `key` rendered in the same commit: that is the same window. One that closed and is rendered again
   is a new window, with its own first size.
-- Which size a window opens at, the first that is given: `--size`, `initialSize` (below),
-  `initialContentSize`, `size` in the declaration, the framework's default. Over all but `--size` goes the size that
-  the desktop kept for the window ("A window that is opened again is where it was").
+- Which size a window opens at, the first that is given: `--size`, `size` (below), `initialSize`,
+  `initialContentSize`, `size` in the declaration, the framework's default. Over all but `--size` and the
+  window's `size` goes the size that the desktop kept for the window ("A window that is opened again is where
+  it was").
+
+### A window that changes size while it is open
+
+Take `initialSize` for a window that only opens at a size the person chose before. Take `size` for one that
+changes form while it is open, such as a save dialog that opens out to browse (T2309).
+
+```tsx
+// `kept` is the size of the Browse form, from `onResizeEnd`.
+<Window parent={parent} isModal={isModal} isRestorable={false}
+  size={isSimple ? { width: 440, height: isReplacing ? 288 : problem ? 197 : 175 } : kept ?? { width: 980, height: 600 }}
+  minSize={isSimple ? { width: 440, height: 120 } : { width: 680, height: 360 }}
+  onResizeEnd={isSimple ? undefined : keep} onClose={cancel}>
+```
+
+- **The value counts.** A new object with the same width and height is no change. When the value changes,
+  the open window takes it: the same window, with the same content, parent and focus.
+- **It is never told as `onResizeEnd`.** The person may resize the window all the same, and keeps their size
+  until the app gives another value. What to keep, and for which form, is the app's: in the example the
+  desktop keeps nothing, since the window is not restored.
+- **The minimum changes in the same render**, where one form is smaller than another's.
+- **It is held to the screen's room and the smallest size.** While the window is maximized, tiled or full
+  screen nothing happens; the last value counts once it floats again.
+- **The top edge and the horizontal middle stay.** On Wayland this is the desktop's to do: ours does it for a
+  window with a `parent`, and leaves the top left of any other where it is.
+- There is no animation.
+
+#### A height that the content decides
+
+Give numbers where the app knows the height. Give `height: "content"` where a text decides it, such as a
+translated line that wraps, and put a `<WindowFit>` (the components') around what the window shows:
+
+```tsx
+<Window size={isSimple ? { width: 440, height: "content" } : kept ?? { width: 980, height: 600 }}>
+  <WindowFrame title={title} isAppWindow onClose={cancel}>
+    {isSimple ? <WindowFit>{options}{save}</WindowFit> : <Browser />}
+  </WindowFrame>
+</Window>
+```
+
+- **The window is as high as the `<WindowFit>`, with what is around the window's content** (its bar), and
+  takes that again whenever it changes.
+- **Nothing in a `<WindowFit>` fills.** A part that grows into the room it is given has no height of its
+  own; a list there has one the app gives.
+- **For a moment the new content shows in the window as it was** (two frames on Linux, one on macOS),
+  since the height is known only once the content is laid out: a line that comes is cut off meanwhile. With
+  numbers there is no such moment on Linux; macOS shows one frame of it for any new size.
+- With no `<WindowFit>` in the window it keeps its size, and in development the log says so.
 
 ### A window that opens at the size it kept
 

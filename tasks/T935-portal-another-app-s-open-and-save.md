@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T18:02Z
+updated: 2026-12-28T08:43Z
 blocked: the base system's part, the notice on the screen (T1599) and the dialog in Files (T659); then the last item, on the image
 ---
 
@@ -292,3 +292,5 @@ Lean: 1
   - What is left is the last item, on the image with the real Files. It needs the base system's part, the notice on the screen (T1599) and the dialog in Files (T659).
   - Nothing to do here until those are in.
 - 2026-12-26T18:02Z blocked: the base system's part, the notice on the screen (T1599) and the dialog in Files (T659); then the last item, on the image
+- 2026-12-28T08:43Z To try on that image, moved here from T1016 by the kit coordinator: canceled picture reads in Files' real sandbox. In the chooser, step quickly through large pictures with Quick Look open, then dismiss it.
+  - Seen so far only in a Flatpak on hosted runners (T1016): afterwards no picture helper may be left running, and the file last chosen is the one drawn.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1503-homed-out
 area: os
 created: 2026-12-24
-updated: 2026-12-28T06:04Z
+updated: 2026-12-28T06:46Z
 blocked: On main with the sixteenth joint branch. Left: main's first run must restore our elements under the new cache names.
 parent: T1389
 ---
@@ -48,3 +48,9 @@ When: after T1305 and T803 have landed, which work in the same crate.
 - 2026-12-28T06:04Z checked: The decision record and spec 23 say it was removed, when, and the last commit that holds it.
 - 2026-12-28T06:04Z checked: A full base run and accounts-root are green on the branch.
 - 2026-12-28T06:04Z blocked: On main with the sixteenth joint branch. Left: main's first run must restore our elements under the new cache names.
+- 2026-12-28T06:46Z Main's first run after the landing (52236522205), read by its steps.
+  - x86_64: as wanted. Node, the kernel, the large elements and our other elements were restored in seconds, under the old names' beginnings.
+  - aarch64: nothing was restored. Not because of our elements' new names: main had no aarch64 entry left at all.
+  - Why: the name for freedesktop-sdk's parts comes from project.conf, and this removal changed that file. So six branches found no entry under the new name and each saved 6 GB that main's older entry already held. The cache's limit is 50 GB, and what was used longest ago went first.
+  - Done: the merged branch's 11.8 GB deleted. A branch now saves such a copy only when the one it restored lacks some of the parts (on the seventeenth joint branch, twelve cases tried).
+  - Main's run builds the aarch64 side again and saves it. This item is ticked when the run after it restores both sides.

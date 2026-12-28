@@ -36,8 +36,8 @@ control socket only, it checks:
 
 1. An idle compositor draws its first frame and then none for a second.
 2. A small client's window is listed with its title, app id and size, and has the keyboard.
-3. The picture holds the window's color where the window is listed, and the background around
-   it.
+3. The picture holds the window's color where the window is listed, the background around it, and
+   black in the screen's four corners, which the desktop rounds with nothing asked (T431).
 4. With the window open and idle, no frame is drawn.
 5. The window goes with its client.
 6. A control client that asks for pictures and reads nothing does not stop the desktop: another
@@ -121,7 +121,10 @@ less and not much more, with a warning naming it; with no shell process, with on
 with one left stopped (it exits 69), `READY=1` comes at once. A piece from a folder with
 `shows = no` beside one that shows something does not hold it: `READY=1` waits for the other,
 comes with it and not at the bound, and at the bound only the other is named; alone, `READY=1`
-comes at once. And a strip whose zone comes after
+comes at once. A piece whose file names two surfaces in `zones` (T780), a bar and a dock, holds it
+until both have their zone, whatever a third surface of it reserves, and a tall window opened then lies
+between the two; with one of them without a zone it comes at the bound, and the warning names that
+surface alone. And a strip whose zone comes after
 `READY=1` was sent at the bound (T361, case h): of four windows opened at `READY=1`, the one too tall
 for the room left is fitted with one configure, the one that only overhangs the zone is moved in at
 its size with none, the one the person moved over the zone's place stays, and the one inside gets
@@ -154,7 +157,7 @@ one shown; one refused picture, one late picture and one the store has no room f
 set shown and as the first set) each leave the set to come in whole but for that one, and a piece
 shown afterwards is painted; a late picture is used when it comes, a refused one is asked for once,
 also when it leaves the screen and comes back; with 120 titles asked and none answered a button is
-painted at once; with 42 titled windows (55 pieces, over the 48 asked for) the front window and the
+painted at once; with 42 titled windows (51 pieces, over the 48 asked for) the front window and the
 pointer are painted (`painter_front`); a painter that destroys its link
 and binds again, and a replaced painter that binds again, are each `already_bound` (the new
 painter's set comes in untouched); with 40 pieces shown and the first 32 answers failed, the last
@@ -207,22 +210,26 @@ window looks like is read from one that is see-through from its first buffer.
 
 Then server frames (task T120, stage 3), by picture and by `windows`, with the test painter's
 styled pieces (each kind and state its own color, `--styled`): a probe that asks server side gets
-a frame with its bar above its content, and one that asks client side gets none; the bar's three
-pieces, three buttons on the left and the title where expected; the shadow around the bar and the
+a frame with its bar above its content, and one that asks client side gets none; the bar's
+ground, three buttons on the left and the title where expected; the shadow around the bar and the
 content (24 points and no further) and the frame's four corners rounded; the inactive pieces when
 the focus is elsewhere, the inactive shadow reaching 12 points, and the active ones again; a drag on the bar moves the window and the app sees no
 press; a drag just outside the right edge, and on the bar's top edge, resize; a double press on
 the bar zooms with the bar inside the output and the frame square with no shadow, and a second one gives back the place and the size;
-the zoom button zooms and back; the minimize button is drawn disabled and a press on it shows
+the zoom button zooms and back; with no dock the minimize button is drawn disabled and a press on it shows
 nothing and does nothing; a held button shows its
 pressed piece and a release outside it does nothing; the close button sends close; a window whose
 app does not answer is moved and zoomed by its frame, and its close is only logged; the painter
 killed changes nothing on screen; at scale 2 the pieces are where expected; with no painter the
-frame is the fallback (a plain bar, gray buttons, no title), visibly paler when another window
+frame is the fallback (gray buttons, no title), its buttons visibly paler when another window
 has the focus; a window asking through KDE's protocol gets the same frame, and none when it asks
 for client side; a window that is hidden and shown again has the frame that its app asked for
 last, by either protocol, also while it was hidden or maximized meanwhile; and the frame time with six
 server-framed windows, with the same bounds and judged the same way.
+What the bar is behind them has a step of its own (T828, `bar_grounds`), over plain colors: our
+windows' fill over the blur, light, dark and tinted, with neither the window's content nor its
+shadow in it; the opaque color with the blur off, failing and past its caps, where 32 apps' own
+materials keep theirs; what is under the window showing through; the corners; and no blur at rest.
 Then a window's shape (task T120, stage 4, `shapes`), by picture and by `windows` (its `shape`
 field): set without a commit changes nothing, and at the commit the radius, drag region and
 controls are current; the buttons at the place asked; the corners cut and the shadow around; a
@@ -339,7 +346,12 @@ And the lock's password (T1516), in two steps, with a stand-in for the account s
   system key in the compositor's hand, locks after that key. With no place for a password in memory the cover says that
   none can be checked. With its memory shut, another process of the same user is refused it, and its map.
 
-Not checked there: the 45 s themselves (the limit is 1.5 s), a sleep in the middle of a check (the limit counts it by
+The sign-in screen has a step of its own, `greeter` (T2326; `test/steps/greeter.py`, whose head lists the faults that
+were seen), with the same stand-in as the service's other socket: the list and its changes, who is chosen, each end of
+a sign-in, one that is given up, also while its connection is still being made, and the limit that begins anew at each
+step, but not once it is over, and at no step twice. The longest list that the service can say is heard.
+
+Not checked there: the limits themselves (each is 1.5 s), a sleep in the middle of a check (the limit counts it by
 the clock that goes on), and what the image's own file rights add.
 
 And the lock (task T1360), in four steps, each started as on a screen, with a permission:
@@ -595,7 +607,9 @@ stand-in for libinput's calls).
 Then the desktop's rounded corners (T431, `desktop_corners`), under a bar that reserves the top
 edge, over a background and a strip at the bottom, on both renderers at 1, 1.75 and 2 and at 1.75
 the shrink way:
-- off by default, and set back to 0 or `"default"`, the picture is the one before, byte for byte;
+- with nothing set, all four are round at the windows' 18 points, in the first frame already, and on a
+  screen added later; `"default"` is those 18 points again; set back to 0, the picture is the one
+  without them, byte for byte;
 - on, every pixel of each corner's square is the picture with them off times the curve's coverage
   (a copy of `corners.rs`'s in the check), within 3 of 255 (64 in the shrink way, which smooths;
   there, on pixman, only the top-left corner is judged and the others measured, see the known
@@ -603,7 +617,12 @@ the shrink way:
 - `"top"` rounds the top two only; bad values are refused and change nothing;
 - at 1: a maximized window is cut, and a press in the black reaches it; with them on, the pointer
   moved is not a whole frame (`damaged_px`); the scene drawn in full (`bench`) costs at most
-  1.2 ms more with them on (MEASURE); a full-screen window is whole, and `drawn` says false.
+  1.2 ms more with them on (MEASURE); a full-screen window is whole, and `drawn` says false; the
+  lock's cover is whole, and the desktop it opens onto has them.
+
+The other steps have the corners too, as the desktop does. The ones that judge what a window, a layer or
+the wallpaper itself has in the screen's corners start without them (`start`'s `corners=False`, and
+`no_corners`, which says why): the corners' black lies over just those pixels.
 
 Then the wallpaper (T810, `wallpaper`), on both renderers at 1, at 1.75 and at 1.75 the shrink
 way. The other steps run with `--wallpaper none`, so that one known color is behind their windows.
@@ -714,7 +733,11 @@ control socket's file taken over when stale, removed at a clean stop and at a de
 SIGABRT and SIGBUS, and a connection to it let go of as soon as it has ended. In `speed` (T1513) the
 thread that draws has its request for a fast core where the kernel takes one, and no other thread of the
 compositor and no program it starts has it; a kernel that refuses is named once in the log. The same for
-its short turns (T1577), on a kernel that has them. In `stuck`, a
+its short turns (T1577), on a kernel that has them. And a dragged window and a row of pictures never stand
+still for more than 100 ms by the compositor's own doing (T2411): what the kernel counts as waiting for a
+core, no more of it than other programs ran, and what the host took, is taken away first, and only a time
+that this brings under the limit is UNJUDGED. On a busy machine that is the most that can be the machine's:
+a stop by computing is red there too, a stop by sleeping can be UNJUDGED. In `stuck`, a
 translucent rounded window's corners and a rounded window smaller than the spinner.
 
 Then the first click (T275's C1, D213, `first_click`): a press on an inactive window reaches its
@@ -902,7 +925,10 @@ a window and then a background over the whole output, and takes a picture of eac
 nothing): llvmpipe's first start takes seconds, and the first frame of a buffer that covers the
 whole output compiles a variant of its own (about 68 ms on a runner, against the 50 ms that
 `layer_first` allows; T380), so a step that came first would otherwise pay them in its own
-timings. Each step then starts from a copy of Mesa's shader cache as that warm-up left it, and
+timings. On llvmpipe it first drags a window with our title bar (T2411): that driver compiles a
+program again for a picture of another size, 115 to 300 ms in the middle of a drag, and the product
+does not draw with it. The line of the warm-up says how long it was. So a stop of that kind on a real
+chip is not seen here. Each step then starts from a copy of Mesa's shader cache as that warm-up left it, and
 from nothing an earlier step compiled: the order of the steps, which the parts change whenever a
 step is added or weighed again, cannot change a step's timings.
 

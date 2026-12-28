@@ -27,6 +27,8 @@ Research date: 2026-12-10. Facts were checked on the web on that date and are ci
 
 [D191](../decisions/D191-core-apps-start-in-the-image-as-flatpaks.md) replaced the earlier installer-only plan for core Flatpaks. Section 4 describes the read-only copy in the image and updates in each account. Whether the store can ship this way depends on the permission trial (T288, Q212).
 
+**Decided (D459, owner, 2026-12-28, answering T1600): three sources of apps, in one order.** A new computer of a person's own knows Rouge's own source, FlatPort and Flathub. Where two have the same app, the first in that order is installed; an installed app stays with its source. The order is written once, in the image. Being built (T1600); until then the image names Flathub alone. See [D459](../decisions/D459-three-sources-of-apps-in-one-order.md).
+
 **Decided (D402, owner, 2026-12-22, answering T245): the form of the shared framework, and where the platform comes from.** Our apps run on the stock Freedesktop Platform, with the framework as one Flatpak extension each of them declares ("Let's go with 1"); the platform is published by us too, from the freedesktop-sdk release the image is built from ("we'll host the platform ourselves too. I don't want a dependency on flathub for the core system."). What we publish is signed with a key that starts as a workflow secret, with a second signature on everything so that keys can be rotated ("We'll start with a secret, but we'll double sign so that we can rotate keys over time and move to a more secure system once the user base grows."). Decided on 2026-12-23 ([D406](../decisions/D406-app-source-native-format-keys-in-the-image.md)): they are served in Flatpak's native format, as plain files on Cloudflare storage, and the keys a machine trusts live in the OS image only, never in an account ("Native format + keys directly in image."). Not decided: where the second private key lives. No real key exists. The record of the form is [D402](../decisions/D402-first-party-apps-shared-framework-own-platform.md); the measurements are in T245.
 
 The design, in one paragraph: each user has one ordinary Flatpak user installation, inside their own encrypted folder at `~/config/flatpak/`. It holds the code of that user's apps and the runtimes they use, shared between that user's apps as Flatpak normally does, and nothing that cannot be downloaded again (D34). `~/apps/<id>/` holds that app's data and our record of the app, nothing else (D32). Nothing is shared between users (D34; Q58 later). A global override generated from the OS image gives every app read-write access to `~/user` and denies the rest of the home folder and the host (D24, D26); per-app negations close the paths it does not cover. The app's private data moves from `~/.var/app/<id>` to `~/apps/<id>/data/`. Unpatched Flatpak cannot run at all under the read-only folder root, so we carry a small Flatpak patch (D108, section 4.4); a root helper that starts each app in its own mount namespace is the fallback. We write the portal backends, the permission UI and the store, on top of all of Flathub's catalog (D124), reached directly at first (D127).
@@ -89,12 +91,14 @@ Our global override cancels `home` and `host` for every app (section 5). Apps th
 
 **Other structural limits** ([LWN, May 2025](https://lwn.net/Articles/1020571/)):
 
-- No network namespace per app. Every app with network shares the host's and can reach services bound to localhost. Network sandboxing through `pasta` is on the roadmap ([Wick, Nov 2025](https://blog.sebastianwick.net/posts/flatpak-happenings/)).
+- No network namespace per app. Every app with network shares the host's and can reach services bound to localhost. Network sandboxing through `pasta` is on the roadmap ([Wick, Nov 2025](https://blog.sebastianwick.net/posts/flatpak-happenings/)). Rouge changes this: the apps of each signed-in person share a network of their own ([D454](../decisions/D454-each-persons-apps-share-a-network-of-their-own.md), not built yet).
 - Audio goes through the PulseAudio socket, which grants microphone and speakers together; a microphone portal is planned.
 - Nested sandboxing (browsers' own sandboxes) is fragile.
 - Nvidia userspace drivers are rebuilt per runtime and downloaded per driver version.
 
-**Apps that need host access.** IDEs, system tools, backup tools and hardware utilities either break or need large holes. On this system they belong in dev containers or in the OS image. VPN clients are the exception: they are sandboxed apps that get their tunnel from an interface of the system ([D412](../decisions/D412-vpn-apps-in-the-sandbox.md); how is Q401).
+**Apps that need host access.** IDEs, system tools, backup tools and hardware utilities either break or need large holes. On this system they belong in dev containers or in the OS image. VPN clients are the exception: they are sandboxed apps that get their tunnel from an interface of the system ([D412](../decisions/D412-vpn-apps-in-the-sandbox.md)). A VPN carries its person's whole session and nobody else's ([D455](../decisions/D455-a-vpn-carries-one-persons-whole-session.md)). Any app may offer one, after the person's yes; each person has one on at a time and picks it in Settings ([D466](../decisions/D466-choosing-and-losing-a-vpn.md)).
+
+**Apps that want to know where the computer is.** They get "about here", after the person's yes to that app. The place is the one that the person typed, or, with location services switched on, what a service of ours works out ([D467](../decisions/D467-finding-where-the-computer-is.md)). The first start offers the switch. No app and no part of the system asks an outside service directly. Not built (T2056).
 
 ### Maintenance health and direction
 
@@ -173,7 +177,7 @@ A second patch, `os/patches/flatpak/0002-do-not-pass-host-home-paths.patch` (T09
 
 The open upstream pull request flatpak#6230 (a configured default data directory, `<dir>/<id>`) was read for where the code changes; its layout was not taken. The root helper (route B) was not built.
 
-**Built (T756, D513).** With patch 0005 an installed app has seven folders in `~/apps/<id>/`, each a mount of its own:
+**Built (T756, D513).** With patches 0005 and 0016 an installed app has eight folders in `~/apps/<id>/`, each a mount of its own:
 
 | Folder | The app finds it as |
 | --- | --- |
@@ -184,8 +188,11 @@ The open upstream pull request flatpak#6230 (a configured default data directory
 | `cache` | `XDG_CACHE_HOME` |
 | `tmp` | `TMPDIR` and `/var/tmp` |
 | `reserved` | `ROUGE_RESERVED_DIR` |
+| `home` | its Home, in the place of the person's ([D448](../decisions/D448-every-app-has-a-home-of-its-own.md), T2297) |
 
 `cache`, `tmp` and `reserved` are btrfs subvolumes, so history and backups leave them out. `reserved` is also marked no-copy-on-write, to hold room set aside for the small database that remembers windows ([D554](../decisions/D554-window-state-reserve.md)). `tmp` is emptied at sign-in and loses files untouched for 30 days. `/tmp` stays private and in memory.
+
+**Ids kept for the image's own apps (T527).** Every id under `com.rougeos` is ours ([D227](../decisions/D227-app-ids-under-com-rougeos.md)). The list is a file of the image, `/usr/share/rouge/flatpak/reserved-ids`. A Flatpak under such an id starts only from the installation that the image carries; a copy from anywhere else is neither installed nor started, and the person reads why. The rule and what it means for tests and developers are in [os/docs/apps.md](../os/docs/apps.md#the-ids-kept-for-the-images-own-apps).
 
 An app of the image has `data`, `cache`, `tmp` and `reserved` there too, made and named to it by the image's launcher at each start; its settings and state stay the session's. It has no sandbox, so the folders are a convention and not a barrier. The rules for both kinds of app are in [os/docs/apps.md](../os/docs/apps.md#the-folders-of-an-app).
 
@@ -272,6 +279,7 @@ So two of these are each a complete way out of the sandbox, the session bus and 
 
 - The first time an app is launched, one dialog shows where the app comes from, whether there is a potential risk, and every permission it requests. The user can block each one. The switches start on when the app's publisher is confirmed and off when not; the microphone, the camera and the location always start off (D196, D443).
 - It asks for everything the app's package declares, the microphone and the camera included ([D443](../decisions/D443-what-the-first-dialog-asks.md)). Flatpak has no word for either, so a package says it in a section of ours, `[X-Rouge-Permissions]`, with the reason ([D450](../decisions/D450-a-package-names-the-microphone-in-a-section-of-ours.md)). Other systems pass over that section, so the package stays an ordinary Flatpak. The system carries a list of the well-known apps that do not say it. An app in neither asks once, when it first wants one.
+- **Its look (D269):** the warning stands with the app, before the switches. Each permission is one line, with the app's reason under it in quotation marks. A press counts half a second after the dialog appears, and Return opens the app only when the person started it and the publisher is confirmed ([D269](../decisions/D269-the-first-dialogs-look.md)).
 - It warns when nobody has confirmed who publishes the app. An app that asks for nothing opens without a dialog, unless there is a risk to tell (D443).
 - After that the app causes no permission dialogs: what was allowed is allowed, what was blocked is refused without asking. Two exceptions, by rule:
   - an update that requests new permissions shows the dialog again, with the new ones;
@@ -288,7 +296,7 @@ The owner's reason is to interrupt the user once, between macOS's repeated promp
 
 - **Two kinds of permission feed one list.** Static permissions come from the app's manifest; blocking one becomes a per-app override, recorded in `app.toml` (section 4.2). Portal permissions (camera, location, screen capture, background) are normally asked at the moment of use; here the answer is written into the portal permission store at first launch, so the portal has nothing to ask. The single second request is the one case where our portal backend shows a prompt, and the system keeps the count per app and permission.
 - **The launch is ours to intercept.** The dialog runs before the app's sandbox starts, from the launcher, when `app.toml` has no recorded answer or the installed version requests more than the record holds.
-- **The microphone.** Microphone and sound output share one socket on current Flatpak (section 3), so blocking the microphone alone needs work of ours (T2299): a rule in WirePlumber, the part beside the sound server that connects each app's sound to a device. Without a yes the app sees no microphone. The sound server itself is not patched, and the app calls nothing of ours (D450).
+- **The microphone.** Microphone and sound output share one socket on current Flatpak (section 3), so blocking the microphone alone needs work of ours (T2299): a rule in WirePlumber, the part beside the sound server that connects each app's sound to a device. Until the person answers, the app is given a microphone that is silent: an app that sees none, such as a page in Chromium, never tries to record, and then nothing could ask. After a no it sees none. The sound server itself is not patched, and the app calls nothing of ours (D450). A yes gives the microphone alone, never what the computer plays ([D452](../decisions/D452-the-microphone-does-not-give-what-the-computer-plays.md)); that is a permission of its own, to come (T2320).
 - **What can be listed.** Only what a manifest declares or a portal mediates.
 - **The risk line.** A risk is told when nobody has confirmed who publishes the app (D443). An app from our own registry is confirmed by its signature; Flathub's own "verified" mark says that the developer controls the app ID (section 3).
 - **Later changes** are made in Settings (the permission UI, section 1).
@@ -315,7 +323,7 @@ None of these stops an app with network access from reading documents and sendin
 │   │   ├── app.toml                    our record: app id, remote, branch, installed commit,
 │   │   │                                 user-granted permissions, install date (section 4.2)
 │   │   └── data/                       the app's private folder (today ~/.var/app/<id>; section 4.4)
-│   │       ├── config/  data/  cache/  .local/state/
+│   │       ├── config/  data/  home/  cache/  .local/state/
 │   └── org.kde.kate/ …
 ├── config/
 │   ├── flatpak/                        this user's Flatpak installation: re-downloadable, its own subvolume (section 4.1)

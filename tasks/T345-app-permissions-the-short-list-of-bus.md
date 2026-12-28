@@ -1,11 +1,11 @@
 ---
 id: T345
 title: App permissions: the short list of bus names and the settings portal's contents, for review
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-28T06:40Z
+updated: 2026-12-28T13:56Z
 ---
 
 ## Goal
@@ -62,7 +62,7 @@ Lean: 1
 - [x] The full list of bus names, each with what it is for, who serves it on Rouge and how many of Flathub's apps name it, from the audit
 - [x] Every namespace and key the settings portal returns on our image, measured in a VM, with what each tells about the person or the machine
 - [x] Both put to the owner on the board in a form to rule on, with the trash, and the rulings recorded
-- [ ] The product image's list written from the rulings
+- [x] The product image's list written from the rulings
 
 ## Log
 
@@ -105,3 +105,13 @@ Lean: 1
   - G18 also checks the old name is not the app's, with a granted start as its control.
   - Local checks pass (check-sources 35 ok, 3 need Linux; lint; service-check self-test; the test's scripts tried against a real bus proxy). Waiting for the run.
 - 2026-12-28T06:40Z Run 52236176878: sources lint green; both image jobs still building after 38 minutes; the play group follows.
+- 2026-12-28T07:24Z Run 52236176878 green, group play whole (20 rows PASS, G18 with its control: without the grant the old name is not found, with it it is).
+  - Added after it, [skip ci]: the lint holds the product's list to the test list, run by check-sources (36 passed, 3 need Linux).
+- 2026-12-28T07:28Z Read whole and merged into the seventeenth's branch. Group play is green on an image (run 52236176878): an app is told that nobody has the old name for keeping the screen on, and the portal works. A check now holds the product's list to the test list.
+- 2026-12-28T07:28Z blocked: Built and in the seventeenth joint branch. Waits for that branch's run on an image, then it lands.
+- 2026-12-28T13:56Z checked: The product image's list written from the rulings
+- 2026-12-28T13:56Z done
+
+## Result
+
+On main with the seventeenth joint branch. The approved list of what a sandboxed app may reach is in the test image, and the product's list is written from the same rulings and held to it by a check.

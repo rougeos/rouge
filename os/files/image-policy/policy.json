@@ -8,6 +8,13 @@
           "keyPaths": ["/usr/lib/rouge/keys/TEST-dev-1.pub", "/usr/lib/rouge/keys/TEST-dev-2.pub"],
           "signedIdentity": {"type": "matchRepository"}
         }
+      ],
+      "ghcr.io/rougeos/rouge-apple-dev": [
+        {
+          "type": "sigstoreSigned",
+          "keyPaths": ["/usr/lib/rouge/keys/TEST-dev-1.pub", "/usr/lib/rouge/keys/TEST-dev-2.pub"],
+          "signedIdentity": {"type": "matchRepository"}
+        }
       ]
     },
     "docker-daemon": {

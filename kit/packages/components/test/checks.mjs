@@ -42,6 +42,10 @@ export const NOT_HELD = [
   [/desktop--lock-screen-each-person-s-own-wallpaper-sharp-and-blurred-compare (light|dark) /, "nine whole screens drawn at 30% of their size (T310), to compare the wallpapers: a control is 7 to 14 pt tall and its label 2 to 4, so half a device pixel reads as a label off its centre or an uneven ring. The bar, the menu bar and the dock are measured at full size in their own entries"],
   [/list-and-table--table-(a-name-edited-in-its-row (light|dark) row "[^"]+" #ten-still-refused-(packing|garden)|why-a-name-is-refused (light|dark) row "[^"]+" #ter-(books|minutes|desktop)-[a-z]+) @.*: text -?[\d.]+ pt off centre vertically/, "rows with a refused name's field in them, and the rows its reason lies over (T887): the field's red ring and edge, and the reason's edge, shadow and words, are read as the row's text, and the tree has no place for what lies over a row. The same rows with nothing over them are held in the tables beside them, in the same two entries"],
   [/list-and-table--table-a-menu-for-its-rows (light|dark) row "[^"]+" #row-menu-(one|several)-files-[a-z]+ @.*: text -?[\d.]+ pt off centre vertically/, "rows under an open menu (T1670): the menu's edge, shadow and words lie over them and are read as the row's text, and the tree has no place for what lies over a row. The same rows with nothing over them are held in the table above, in the same entry"],
+  [/text-input--text-input-why-a-value-is-refused (light|dark) textbox "Phone" #reason-long-next @.*: text -?[\d.]+ pt off centre vertically/, "a field under the reason of the one above it, which has two lines (T1900): the reason's edge and words lie over it and are read as the field's text, and the tree has no place for what lies over a field. The same field with nothing over it is held beside it, in the same entry"],
+  [/dock--dock-[a-z-]+ (light|dark) button "Settings" #dock-settings @.*: icon off centre by -?[\d.]+, -?[\d.]+ pt/, "Settings in the dock (T780) is the app's icon, a shaded gear on a tile of its own, not the symmetric line icon of an icon button that the rule is for: the farthest color from the tile's top is in the gear's shade, 3 pt under its middle. Where the picture is drawn in its tile is the same for every app of the dock"],
+  [/dock--dock-held-(a-zoomed-window-above-the-dock|called-over-a-zoomed-window|hidden-a-zoomed-window-to-the-edge) (light|dark) button "Close" #desktop-files-1-close @.*: icon off centre by -?[\d.]+, -?[\d.]+ pt/, "a window under a zoomed one (T780): what is read in its button's place is the window over it, and the tree does not say what covers a control. The same window with nothing over that button is held in the dock's other entries"],
+  [/dock--dock-held-(a-zoomed-window-above-the-dock|called-over-a-zoomed-window|hidden-a-zoomed-window-to-the-edge) dark button "New Message" #desktop-messages-1-compose @.*: ring uneven /, "a button with no focus ring (T780): on the zoomed window's material, tinted by the wallpaper's warm corner, its own fill in dark is within the ring's color, so the fill's edge is read as a ring"],
 ];
 /** Icons drawn symmetric on their grid: only these must centre exactly (others carry their drawing's own offset, reported). */
 export const SYMMETRIC = new Set(["Settings", "Add", "Clear", "Close", "More", "Search"]);
@@ -242,9 +246,10 @@ const hasControl = (n) => CONTROLS.has(n.role) || (n.children ?? []).some(hasCon
 
 /**
  * The test id prefix of a declared viewport: a view onto something taller or wider than what it
- * shows, which the overflow rule honours as it does a scroll view. Only the desktop prototypes'
- * ScreenMask declares one (an entry that shows a strip of a whole screen, T313); an ordinary box
- * that clips its content does not, so content it cuts off is still caught.
+ * shows, which the overflow rule honours as it does a scroll view. Two declare one: the desktop
+ * prototypes' ScreenMask (an entry that shows a strip of a whole screen, T313), and the library's
+ * FitCount (a ruler far past a frame of no height, T777); an ordinary box that clips its content
+ * does not, so content it cuts off is still caught.
  */
 export const VIEWPORT_PREFIX = "viewport-";
 
@@ -296,8 +301,10 @@ export function overflow(tree, tol = 0.5) {
  */
 export function rowCentring(tree) {
   const out = [];
-  (function walk(n) {
-    const kids = n.children ?? [];
+  (function walk(n, viewport) {
+    const within = isViewport(n) ? n.bounds : viewport;
+    // A label a declared viewport hides (a word clipped away whole) is not seen, so not measured.
+    const kids = (n.children ?? []).filter((k) => !hiddenByViewport(k.bounds, within));
     for (const t of kids.filter((k) => k.role === "text")) {
       for (const c of kids.filter((k) => k !== t && hasControl(k))) {
         const [tx, ty, tw, th] = t.bounds, [cx, cy, cw, ch] = c.bounds;
@@ -305,8 +312,8 @@ export function rowCentring(tree) {
         if (apart) out.push({ label: t.label, control: c.label ?? c.role, dy: round(ty + th / 2 - (cy + ch / 2)) });
       }
     }
-    for (const k of kids) walk(k);
-  })(tree);
+    for (const k of kids) walk(k, within);
+  })(tree, null);
   return out;
 }
 
@@ -520,7 +527,11 @@ export function checkFolder(dir) {
         if ((n.states ?? []).includes("expanded")) continue;
         // Text buttons and segments: a label (wider than tall); icon buttons: square.
         const square = Math.abs(box[2] - box[3]) < 0.5;
-        if (n.role === "button" && !square && box[3] <= 32) {
+        // A table row's chevron (T1661) is an icon button too, 20 pt wide and the row's height: read
+        // as a label, only a sliver of its middle was measured, which for one that points down is its
+        // point alone.
+        const isChevron = !!n.id?.endsWith("-disclosure");
+        if (n.role === "button" && !square && !isChevron && box[3] <= 32) {
           // After a leading icon, only the label is measured (textPart), as in a field.
           // A popup's trigger (collapsed or expanded) ends in a chevron, measured apart.
           const part = textPart(pic, box, (n.states ?? []).includes("collapsed"));
@@ -573,11 +584,13 @@ export function checkFolder(dir) {
             if (Math.abs(c.dy) > TOL.centre) failures.push(`${what}: knob ${c.dy} pt off the track's centre line`);
             if (c.rows !== 4 * scale) failures.push(`${what}: track ${c.rows / scale} pt thick, not 4`);
           }
-        } else if (n.role === "button" && square) {
+        } else if (n.role === "button" && (square || isChevron)) {
           const c = glyphCentring(pic, box);
           if (c) {
             row.glyph = c;
             if (SYMMETRIC.has(n.label) && (Math.abs(c.dx) > TOL.centre || Math.abs(c.dy) > TOL.centre)) failures.push(`${what}: icon off centre by ${c.dx}, ${c.dy} pt`);
+            // A chevron is symmetric about the axis it points along, and centred on both.
+            if (isChevron && (Math.abs(c.dx) > TOL.sides || Math.abs(c.dy) > TOL.sides)) failures.push(`${what}: chevron off centre by ${c.dx}, ${c.dy} pt`);
           }
         }
         // A slider knob's half-transparent ring lies over the knob's own drop shadow (below) and

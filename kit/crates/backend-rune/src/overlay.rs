@@ -137,7 +137,7 @@ pub(crate) fn window_left(h: &crate::Host) {
 }
 
 /// The open overlays that a press outside closes, in no order, each with the root that draws it.
-fn closed_outside(h: &crate::Host) -> Vec<(NodeId, NodeId)> {
+pub(crate) fn closed_outside(h: &crate::Host) -> Vec<(NodeId, NodeId)> {
     let tree = h.tree();
     let overlays = tree.nodes.iter().filter(|(_, n)| n.props.overlay.as_ref().is_some_and(|o| o.modal && o.outside && !o.passive));
     overlays.filter_map(|(id, _)| Some((*id, tree.root_of(*id)?))).collect()
@@ -217,6 +217,9 @@ pub(crate) fn attach(mut owner: El, mut content: El, o: &Overlay, id: NodeId, fi
             let (s, a) = (side(o.side), align(o.align));
             content = if o.fit { content.anchored_fit(key.clone(), s, a, o.gap) } else { content.anchored(key.clone(), s, a, o.gap) };
             content = content.anchored_margin(o.margin);
+            if let Some(room) = &o.within {
+                content = content.anchored_in(room.clone());
+            }
             owner.portal(LAYER, content)
         }
         // Laid out in the layer as its style says (a dialog: a full-window scrim around it).

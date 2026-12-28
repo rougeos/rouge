@@ -5,7 +5,7 @@ status: queued
 owner: queued: the performance review of the week of 2026-12-28
 area: kit
 created: 2026-12-24
-updated: 2026-12-27T23:04Z
+updated: 2026-12-28T08:31Z
 ---
 
 ## Goal
@@ -53,3 +53,6 @@ More parts mean more machines at once, and each pays for its own start. So measu
   - The proposal: build once for a processor type and hand it on, eight parts, and the sleeps of the four worst steps replaced by waiting until the compositor is at rest. Expected: a verdict in 11 to 12 minutes.
 - 2026-12-27T17:45Z T2128 measured: the desktop's verdict is 13 to 15 minutes from 23 (runs 52142566336, 52139609414, 52145199835). What stands before 8 minutes: the build (3 min) and 570 s of steps a part at eight parts; the fixed sleeps left are listed in T2128.
 - 2026-12-27T23:04Z From T1864 (the sound output read through the desktop's database): the first change after start costs 2 ms more, one in about 300 later ones 3 ms more.
+- 2026-12-28T08:31Z For the review, counted over the 200 newest runs of all areas (06:47 to 08:30 UTC on 2026-12-28):
+  - The desktop's verdict takes 14 minutes in the middle case, 17 at most; the framework's 19 on a branch, 22 at most. On main the framework's took 40 to 48 from its order, because each waits for the one before it.
+  - Of 129 trial jobs that ended, 62 ended red, after 6 minutes in the middle case. Why is not counted yet: a fault found, a check that was wrong, or a script or a compile error that says nothing. That last kind is the one to make cheaper, so it comes first in the review.

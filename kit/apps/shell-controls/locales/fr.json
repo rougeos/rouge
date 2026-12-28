@@ -31,9 +31,11 @@
       "source": "Off",
       "where": [
         "src/accessibilityTile.tsx:36",
+        "src/bluetoothTile.tsx:44",
         "src/darkModeTile.tsx:32",
         "src/doNotDisturbTile.tsx:30",
-        "src/keepAwakeTile.tsx:56"
+        "src/keepAwakeTile.tsx:56",
+        "src/wifiTile.tsx:39"
       ],
       "state": "draft",
       "translation": "Désactivé"
@@ -54,34 +56,10 @@
       "state": "draft",
       "translation": "Options d’accessibilité"
     },
-    "03audP_X": {
-      "source": "{$minutes} min",
-      "where": [
-        "src/batteryTile.tsx:32"
-      ],
-      "state": "draft",
-      "translation": "{$minutes} min"
-    },
-    "UDF4x6zn": {
-      "source": "{$hours} h",
-      "where": [
-        "src/batteryTile.tsx:33"
-      ],
-      "state": "draft",
-      "translation": "{$hours} h"
-    },
-    "Iyoo_gYE": {
-      "source": "{$hours} h {$minutes} min",
-      "where": [
-        "src/batteryTile.tsx:34"
-      ],
-      "state": "draft",
-      "translation": "{$hours} h {$minutes} min"
-    },
     "WJQMYPKd": {
       "source": "Charged",
       "where": [
-        "src/batteryTile.tsx:35"
+        "src/batteryTile.tsx:32"
       ],
       "state": "draft",
       "translation": "Chargée"
@@ -89,7 +67,7 @@
     "FOCsRiZj": {
       "source": "{$percent}%, charging",
       "where": [
-        "src/batteryTile.tsx:36"
+        "src/batteryTile.tsx:33"
       ],
       "state": "draft",
       "translation": "{$percent} %, en charge"
@@ -97,7 +75,7 @@
     "cfHEVar-": {
       "source": "{$percent}%, {$time} to full",
       "where": [
-        "src/batteryTile.tsx:36"
+        "src/batteryTile.tsx:33"
       ],
       "state": "draft",
       "translation": "{$percent} %, pleine dans {$time}"
@@ -105,7 +83,7 @@
     "kGn3hYVU": {
       "source": "{$percent}%, on power",
       "where": [
-        "src/batteryTile.tsx:37"
+        "src/batteryTile.tsx:34"
       ],
       "state": "draft",
       "translation": "{$percent} %, sur secteur"
@@ -113,7 +91,8 @@
     "ryZum8eM": {
       "source": "{$percent}%",
       "where": [
-        "src/batteryTile.tsx:38"
+        "src/batteryTile.tsx:35",
+        "src/bluetoothMenu.ts:46"
       ],
       "state": "draft",
       "translation": "{$percent} %"
@@ -121,7 +100,7 @@
     "IyF6vWD4": {
       "source": "{$percent}%, {$time} left",
       "where": [
-        "src/batteryTile.tsx:39"
+        "src/batteryTile.tsx:36"
       ],
       "state": "draft",
       "translation": "{$percent} %, {$time} restantes"
@@ -129,10 +108,228 @@
     "r5XYtYC8": {
       "source": "Battery",
       "where": [
-        "src/batteryTile.tsx:43"
+        "src/batteryTile.tsx:40"
       ],
       "state": "draft",
       "translation": "Batterie"
+    },
+    "03audP_X": {
+      "source": "{$minutes} min",
+      "where": [
+        "src/batteryTime.ts:7"
+      ],
+      "state": "draft",
+      "translation": "{$minutes} min"
+    },
+    "UDF4x6zn": {
+      "source": "{$hours} h",
+      "where": [
+        "src/batteryTime.ts:8"
+      ],
+      "state": "draft",
+      "translation": "{$hours} h"
+    },
+    "Iyoo_gYE": {
+      "source": "{$hours} h {$minutes} min",
+      "where": [
+        "src/batteryTime.ts:9"
+      ],
+      "state": "draft",
+      "translation": "{$hours} h {$minutes} min"
+    },
+    "pBVcBjEc": {
+      "source": "Your keyboard will stop working.",
+      "where": [
+        "src/bluetoothMenu.ts:29"
+      ],
+      "state": "draft",
+      "translation": "Votre clavier ne fonctionnera plus."
+    },
+    "p9KI9Dld": {
+      "source": "Your mouse or trackpad will stop working.",
+      "where": [
+        "src/bluetoothMenu.ts:31"
+      ],
+      "state": "draft",
+      "translation": "Votre souris ou pavé tactile ne fonctionnera plus."
+    },
+    "x9SYE_R8": {
+      "source": "Your keyboard and mouse will stop working.",
+      "where": [
+        "src/bluetoothMenu.ts:33"
+      ],
+      "state": "draft",
+      "translation": "Votre clavier et votre souris ne fonctionneront plus."
+    },
+    "JrFTcrSk": {
+      "source": "Connecting…",
+      "where": [
+        "src/bluetoothMenu.ts:40",
+        "src/bluetoothTile.tsx:45",
+        "src/wifiTile.tsx:40"
+      ],
+      "state": "draft",
+      "translation": "Connexion…"
+    },
+    "IjNjaIBl": {
+      "source": "Couldn’t Disconnect",
+      "where": [
+        "src/bluetoothMenu.ts:42"
+      ],
+      "state": "draft",
+      "translation": "Échec de la déconnexion"
+    },
+    "PFeGF0O0": {
+      "source": "Couldn’t Connect",
+      "where": [
+        "src/bluetoothMenu.ts:43"
+      ],
+      "state": "draft",
+      "translation": "Échec de la connexion"
+    },
+    "HHWXBp8n": {
+      "source": "Disconnect Anyway",
+      "where": [
+        "src/bluetoothMenu.ts:61"
+      ],
+      "state": "draft",
+      "translation": "Déconnecter quand même"
+    },
+    "EFs1Xrfa": {
+      "source": "Bluetooth Status Not Available",
+      "where": [
+        "src/bluetoothMenu.ts:70"
+      ],
+      "state": "draft",
+      "translation": "État du Bluetooth indisponible"
+    },
+    "cs4OtVPt": {
+      "source": "Turned Off by a Switch",
+      "where": [
+        "src/bluetoothMenu.ts:75",
+        "src/wifiMenu.ts:31"
+      ],
+      "state": "draft",
+      "translation": "Désactivé par un interrupteur"
+    },
+    "QyltAcXO": {
+      "source": "No Bluetooth Adapter",
+      "where": [
+        "src/bluetoothMenu.ts:76"
+      ],
+      "state": "draft",
+      "translation": "Aucun adaptateur Bluetooth"
+    },
+    "eo8cztWb": {
+      "source": "On Because No Other Keyboard Is Connected",
+      "where": [
+        "src/bluetoothMenu.ts:77"
+      ],
+      "state": "draft",
+      "translation": "Activé, car aucun autre clavier n’est connecté"
+    },
+    "tesqq5al": {
+      "source": "Turn Off Anyway",
+      "where": [
+        "src/bluetoothMenu.ts:79"
+      ],
+      "state": "draft",
+      "translation": "Désactiver quand même"
+    },
+    "GDzINfKd": {
+      "source": "Couldn’t Turn Bluetooth On",
+      "where": [
+        "src/bluetoothMenu.ts:82"
+      ],
+      "state": "draft",
+      "translation": "Impossible d’activer le Bluetooth"
+    },
+    "pmq0z-ri": {
+      "source": "Couldn’t Turn Bluetooth Off",
+      "where": [
+        "src/bluetoothMenu.ts:82"
+      ],
+      "state": "draft",
+      "translation": "Impossible de désactiver le Bluetooth"
+    },
+    "nqE4kXa2": {
+      "source": "No Paired Devices",
+      "where": [
+        "src/bluetoothMenu.ts:84"
+      ],
+      "state": "draft",
+      "translation": "Aucun appareil jumelé"
+    },
+    "7bkZieFi": {
+      "source": "Bluetooth",
+      "where": [
+        "src/bluetoothMenu.ts:88",
+        "src/bluetoothTile.tsx:52"
+      ],
+      "state": "draft",
+      "translation": "Bluetooth"
+    },
+    "qavm0BuY": {
+      "source": "Devices",
+      "where": [
+        "src/bluetoothMenu.ts:90"
+      ],
+      "state": "draft",
+      "translation": "Appareils"
+    },
+    "wFXhCE7J": {
+      "source": "Not Available",
+      "where": [
+        "src/bluetoothTile.tsx:42",
+        "src/wifiTile.tsx:37"
+      ],
+      "state": "draft",
+      "translation": "Indisponible"
+    },
+    "LbA4S7T-": {
+      "source": "Off by a Switch",
+      "where": [
+        "src/bluetoothTile.tsx:43",
+        "src/wifiTile.tsx:38"
+      ],
+      "state": "draft",
+      "translation": "Coupé par un interrupteur"
+    },
+    "Pf3Hup2m": {
+      "source": "Turning On…",
+      "where": [
+        "src/bluetoothTile.tsx:44",
+        "src/wifiTile.tsx:39"
+      ],
+      "state": "draft",
+      "translation": "Activation…"
+    },
+    "pOIrSJ8-": {
+      "source": "{$count} Connected",
+      "where": [
+        "src/bluetoothTile.tsx:47"
+      ],
+      "state": "draft",
+      "translation": "{$count} connectés"
+    },
+    "Z5HWHdEf": {
+      "source": "On",
+      "where": [
+        "src/bluetoothTile.tsx:48",
+        "src/darkModeTile.tsx:32",
+        "src/doNotDisturbTile.tsx:30",
+        "src/soundTile.tsx:38"
+      ],
+      "state": "draft",
+      "translation": "Activé"
+    },
+    "CPLh3I5D": {
+      "source": "Bluetooth Options",
+      "where": [
+        "src/bluetoothTile.tsx:56"
+      ],
+      "state": "draft",
+      "translation": "Options Bluetooth"
     },
     "w0C2AZ1P": {
       "source": "Brightness",
@@ -145,7 +342,7 @@
     "1dPuqti2": {
       "source": "Controls and Notifications",
       "where": [
-        "src/controlColumn.tsx:92"
+        "src/controlColumn.tsx:95"
       ],
       "state": "draft",
       "translation": "Commandes et notifications"
@@ -153,7 +350,7 @@
     "JmlKErRc": {
       "source": "Quick Controls",
       "where": [
-        "src/controlColumn.tsx:93"
+        "src/controlColumn.tsx:96"
       ],
       "state": "draft",
       "translation": "Réglages rapides"
@@ -165,15 +362,6 @@
       ],
       "state": "draft",
       "translation": "Mode sombre"
-    },
-    "Z5HWHdEf": {
-      "source": "On",
-      "where": [
-        "src/darkModeTile.tsx:32",
-        "src/doNotDisturbTile.tsx:30"
-      ],
-      "state": "draft",
-      "translation": "Activé"
     },
     "rxaY-5se": {
       "source": "Do Not Disturb",
@@ -241,18 +429,280 @@
     "r9_VLNpQ": {
       "source": "{$label}, {$status}",
       "where": [
-        "src/quickTile.tsx:229"
+        "src/quickTile.tsx:239"
       ],
       "state": "draft",
       "translation": "{$label}, {$status}"
     },
+    "_RvKRCPr": {
+      "source": "Unnamed Device",
+      "where": [
+        "src/soundMenu.ts:13"
+      ],
+      "state": "draft",
+      "translation": "Appareil sans nom"
+    },
+    "DqbwqcA7": {
+      "source": "Sound Status Not Available",
+      "where": [
+        "src/soundMenu.ts:27"
+      ],
+      "state": "draft",
+      "translation": "État du son indisponible"
+    },
+    "WRO4DJbk": {
+      "source": "Couldn’t Switch to {$name}",
+      "where": [
+        "src/soundMenu.ts:32"
+      ],
+      "state": "draft",
+      "translation": "Impossible de passer à {$name}"
+    },
+    "fx5vX_gZ": {
+      "source": "Sound",
+      "where": [
+        "src/soundMenu.ts:35",
+        "src/soundTile.tsx:42"
+      ],
+      "state": "draft",
+      "translation": "Son"
+    },
+    "idNgGApC": {
+      "source": "No Volume Control",
+      "where": [
+        "src/soundMenu.ts:36"
+      ],
+      "state": "draft",
+      "translation": "Pas de réglage du volume"
+    },
     "_cF7Rs7l": {
       "source": "Volume",
       "where": [
+        "src/soundMenu.ts:36",
         "src/volumeBar.tsx:34"
       ],
       "state": "draft",
       "translation": "Volume"
+    },
+    "gh06VDcP": {
+      "source": "Output",
+      "where": [
+        "src/soundMenu.ts:39"
+      ],
+      "state": "draft",
+      "translation": "Sortie"
+    },
+    "QjCdtikl": {
+      "source": "No Output Devices",
+      "where": [
+        "src/soundMenu.ts:39"
+      ],
+      "state": "draft",
+      "translation": "Aucun périphérique de sortie"
+    },
+    "XU5AOgQ5": {
+      "source": "Input",
+      "where": [
+        "src/soundMenu.ts:41"
+      ],
+      "state": "draft",
+      "translation": "Entrée"
+    },
+    "bBMVPw0Y": {
+      "source": "No Input Devices",
+      "where": [
+        "src/soundMenu.ts:41"
+      ],
+      "state": "draft",
+      "translation": "Aucun périphérique d’entrée"
+    },
+    "VHwky7LX": {
+      "source": "Sound Settings…",
+      "where": [
+        "src/soundMenu.ts:42"
+      ],
+      "state": "draft",
+      "translation": "Réglages du son…"
+    },
+    "yaTBfSqf": {
+      "source": "No Output",
+      "where": [
+        "src/soundTile.tsx:35"
+      ],
+      "state": "draft",
+      "translation": "Aucune sortie"
+    },
+    "-IJm1ZXU": {
+      "source": "Muted",
+      "where": [
+        "src/soundTile.tsx:36"
+      ],
+      "state": "draft",
+      "translation": "Muet"
+    },
+    "4ooABID9": {
+      "source": "Sound Options",
+      "where": [
+        "src/soundTile.tsx:46"
+      ],
+      "state": "draft",
+      "translation": "Options du son"
+    },
+    "NtLnGEYq": {
+      "source": "Network Status Not Available",
+      "where": [
+        "src/wifiMenu.ts:27"
+      ],
+      "state": "draft",
+      "translation": "État du réseau indisponible"
+    },
+    "ZaDIp0z1": {
+      "source": "Couldn’t Join {$name}",
+      "where": [
+        "src/wifiMenu.ts:34"
+      ],
+      "state": "draft",
+      "translation": "Impossible de rejoindre {$name}"
+    },
+    "DuOzhpvQ": {
+      "source": "Couldn’t Turn Wi-Fi On",
+      "where": [
+        "src/wifiMenu.ts:36"
+      ],
+      "state": "draft",
+      "translation": "Impossible d’activer le Wi-Fi"
+    },
+    "8uMQpwAh": {
+      "source": "Couldn’t Turn Wi-Fi Off",
+      "where": [
+        "src/wifiMenu.ts:36"
+      ],
+      "state": "draft",
+      "translation": "Impossible de désactiver le Wi-Fi"
+    },
+    "1PjTeR8p": {
+      "source": "No Internet Connection",
+      "where": [
+        "src/wifiMenu.ts:39"
+      ],
+      "state": "draft",
+      "translation": "Aucune connexion à Internet"
+    },
+    "9kh4cNLY": {
+      "source": "Sign In Required",
+      "where": [
+        "src/wifiMenu.ts:39",
+        "src/wifiTile.tsx:43"
+      ],
+      "state": "draft",
+      "translation": "Connexion requise"
+    },
+    "Z1Sf1UJI": {
+      "source": "Wi-Fi",
+      "where": [
+        "src/wifiMenu.ts:42",
+        "src/wifiTile.tsx:49"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi"
+    },
+    "uEEHCrcM": {
+      "source": "The password is wrong.",
+      "where": [
+        "src/wifiPassword.tsx:70"
+      ],
+      "state": "draft",
+      "translation": "Le mot de passe est incorrect."
+    },
+    "mTcxW54f": {
+      "source": "Enter the password.",
+      "where": [
+        "src/wifiPassword.tsx:70"
+      ],
+      "state": "draft",
+      "translation": "Saisissez le mot de passe."
+    },
+    "3c5NVJp3": {
+      "source": "Wi-Fi Password",
+      "where": [
+        "src/wifiPassword.tsx:73"
+      ],
+      "state": "draft",
+      "translation": "Mot de passe Wi-Fi"
+    },
+    "xHbgoN6o": {
+      "source": "Password for “{$name}”",
+      "where": [
+        "src/wifiPassword.tsx:75"
+      ],
+      "state": "draft",
+      "translation": "Mot de passe de « {$name} »"
+    },
+    "8ZsakTZc": {
+      "source": "Password",
+      "where": [
+        "src/wifiPassword.tsx:77",
+        "src/wifiPassword.tsx:79"
+      ],
+      "state": "draft",
+      "translation": "Mot de passe"
+    },
+    "sqa3-Ipz": {
+      "source": "Show Password",
+      "where": [
+        "src/wifiPassword.tsx:88",
+        "src/wifiPassword.tsx:89"
+      ],
+      "state": "draft",
+      "translation": "Afficher le mot de passe"
+    },
+    "dEgA5A3C": {
+      "source": "Cancel",
+      "where": [
+        "src/wifiPassword.tsx:92"
+      ],
+      "state": "draft",
+      "translation": "Annuler"
+    },
+    "t8Lc2Xqq": {
+      "source": "Joining…",
+      "where": [
+        "src/wifiPassword.tsx:93"
+      ],
+      "state": "draft",
+      "translation": "Connexion…"
+    },
+    "0wdd7XGK": {
+      "source": "Join",
+      "where": [
+        "src/wifiPassword.tsx:93"
+      ],
+      "state": "draft",
+      "translation": "Rejoindre"
+    },
+    "KnidLU7G": {
+      "source": "Not Connected",
+      "where": [
+        "src/wifiTile.tsx:41"
+      ],
+      "state": "draft",
+      "translation": "Non connecté"
+    },
+    "sjGern1m": {
+      "source": "No Internet",
+      "where": [
+        "src/wifiTile.tsx:42"
+      ],
+      "state": "draft",
+      "translation": "Pas d’Internet"
+    },
+    "OG6ZtAL2": {
+      "source": "Wi-Fi Options",
+      "where": [
+        "src/wifiTile.tsx:54"
+      ],
+      "state": "draft",
+      "translation": "Options Wi-Fi"
     }
   }
 }

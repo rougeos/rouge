@@ -13,7 +13,6 @@ const LIMIT: Duration = Duration::from_secs(20);
 /// An odd size in points, so that a side times 1.25 or 1.75 is no whole number of pixels.
 const SIZE: (u32, u32) = (381, 835);
 /// BGRA.
-const CYAN: [u8; 3] = [255, 255, 0];
 const YELLOW: [u8; 3] = [0, 255, 255];
 const MAGENTA: [u8; 3] = [255, 0, 255];
 const WHITE: [u8; 3] = [255, 255, 255];
@@ -92,7 +91,7 @@ fn looks(p: &Probe, v: usize, scale: f32, step: &str) {
     let since = Instant::now();
     let end = since + LIMIT;
     let is_said = loop {
-        p.views[v].1.eval("document.title = says()");
+        p.views[v].1.script("document.title = says()");
         if p.title_since(v, since, &says, Duration::from_millis(500)).is_some() || Instant::now() > end {
             break p.title_since(v, since, &says, Duration::ZERO).is_some();
         }
@@ -116,7 +115,7 @@ fn presses(p: &Probe, v: usize, scale: f32, step: &str) {
     // the caret there.
     p.inject(v, Input::Focus { on: true });
     let since = Instant::now();
-    p.views[v].1.eval("field.value = 'm'.repeat(10); document.title = 'letter:' + letter()");
+    p.views[v].1.script("field.value = 'm'.repeat(10); document.title = 'letter:' + letter()");
     let letter: f32 = p.title_since(v, since, "letter:", LIMIT).and_then(|t| t.1[7..].parse().ok()).unwrap_or(0.0);
     std::thread::sleep(Duration::from_millis(500));
     let ends = ink_ends(p, v).map(|x| x / scale);
@@ -126,11 +125,11 @@ fn presses(p: &Probe, v: usize, scale: f32, step: &str) {
     // before: so not until the page says it has had the press.
     p.title_since(v, since, "click:field:", LIMIT);
     let since = Instant::now();
-    p.views[v].1.eval("document.title = 'caret:' + field.selectionStart + '-' + field.selectionEnd");
+    p.views[v].1.script("document.title = 'caret:' + field.selectionStart + '-' + field.selectionEnd");
     let caret = p.title_since(v, since, "caret:", LIMIT).map(|t| t.1);
     let is_there = letter > 0.0 && ends.is_some_and(|x| (x - (20.0 + 10.0 * letter)).abs() < letter / 2.0);
     check(&format!("scales.{step}.the-caret-goes-where-the-letters-are-drawn"), caret.as_deref() == Some("caret:5-5") && is_there, (caret, ends, letter));
-    p.views[v].1.eval("field.value = ''");
+    p.views[v].1.script("field.value = ''");
 
     // The list has a picture of its own, under the closed one.
     p.log(v).0.lock().unwrap().popup = None;

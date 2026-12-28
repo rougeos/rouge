@@ -109,12 +109,12 @@ function files() {
 
 /** The panel over a caller that records what it is told, and does not remove the panel. Files are
  *  read with `read`, or with the system's own reader for `null`. */
-function shown(item, read = reader().read) {
+function shown(item, read = reader().read, { hasOpen = true } = {}) {
   const said = [];
   const registry = new m.CommandRegistry({ keymap: KEYMAP, onError: (e) => { throw new Error(e.message); } });
   const fakes = read ? [m.fake(m.useQuickLookPicture, (it) => m.usePictureReadBy(it, read))] : [];
   const tree = (it) => h(m.CommandPlaceContext.Provider, { value: { registry, scope: registry.root } }, h(m.Fakes, { fakes }, it && h(m.QuickLook, {
-    item: it, testID: "ql", onStep: (by) => said.push(by), onOpen: () => said.push(`open ${it.id}`), onClose: () => said.push("close"),
+    item: it, testID: "ql", onStep: (by) => said.push(by), onOpen: hasOpen ? () => said.push(`open ${it.id}`) : undefined, onClose: () => said.push("close"),
   })));
   let r;
   act(() => { r = create(tree(item)); });
@@ -122,6 +122,9 @@ function shown(item, read = reader().read) {
   return {
     said,
     part,
+    /** The names of the panel's controls, as a screen reader hears them. */
+    controls: () => r.root.findAll((n) => typeof n.type === "string" && n.props.testID?.startsWith("ql-") && n.props.onPress).map((n) => n.props["aria-label"].message),
+    key: (key, held = {}) => act(() => { registry.key({ key, shift: false, cmd: false, alt: false, ctrl: false, ...held }); }),
     /** Asserted on in place of the element itself, whose printing in a failure never ends. */
     has: (id) => part(id) !== undefined,
     show: (it) => act(() => r.update(tree(it))),
@@ -129,9 +132,9 @@ function shown(item, read = reader().read) {
     escape: () => act(() => { registry.key({ key: "Escape", shift: false, cmd: false, alt: false, ctrl: false }); }),
     /** Escape pressed twice before the panel is drawn again, heard as an overlay's and as the command's. */
     escapeInAHurry: () => act(() => {
-      const panel = r.root.findAll((n) => typeof n.type === "string" && n.props.testID === "ql")[0];
-      panel.props.onDismiss();
-      panel.props.onDismiss();
+      const overlay = r.root.findAll((n) => typeof n.type === "string" && n.props.onDismiss)[0];
+      overlay.props.onDismiss();
+      overlay.props.onDismiss();
       registry.key({ key: "Escape", shift: false, cmd: false, alt: false, ctrl: false });
     }),
     /** The text that the picture drawn stands for, or undefined while none is. */
@@ -142,6 +145,17 @@ function shown(item, read = reader().read) {
     unmount: () => act(() => r.unmount()),
   };
 }
+
+test("without onOpen there is no Open button, none of the keys that open a file does anything, and the other controls stay", () => {
+  const p = shown(files().item("a"), reader().read, { hasOpen: false });
+  assert.ok(!p.has("open"));
+  assert.deepEqual(p.controls(), ["Close Quick Look", "Previous", "Next"]);
+  p.key("Enter");
+  p.key("o", { cmd: true });
+  p.key("ArrowDown", { cmd: true });
+  assert.deepEqual(p.said, []);
+  p.unmount();
+});
 
 test("dismissed more than once before it is drawn again, it says so once", () => {
   const p = shown(files().item("a"));
