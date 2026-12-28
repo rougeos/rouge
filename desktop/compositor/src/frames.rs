@@ -625,8 +625,7 @@ impl Comp {
         let appearance = crate::shape::appearance(w);
         let key = shadow_key(r, active, scale, appearance, around.size.w.min(around.size.h).max(0) as u32);
         let dark = appearance == Appearance::Dark;
-        let kept = &mut data.borrow_mut().frame.shadow;
-        frame.shadow = Some(self.nine_slice(screen, key, kept, Source::Shadow(r, scale.to_bits(), active, dark), around, |piece, n| match piece {
+        frame.shadow = Some(self.nine_slice(screen, key, &mut data.borrow_mut().frame.shadow, Source::Shadow(r, scale.to_bits(), active, dark), around, |piece, n| match piece {
             Some(p) => {
                 let a = p.a.clamp(1, (n - 1) / 2);
                 let b = p.b.clamp(0, a);
@@ -647,8 +646,8 @@ impl Comp {
         // The rim, the same with the keyboard and without it: around the
         // same rectangle, its picture's edges on the window's own.
         if bottom_only {
-            let kept = &mut data.borrow_mut().frame.rim;
-            frame.rim = Some(self.nine_slice(screen, rim_key(r, scale, appearance), kept, Source::Rim(r, scale.to_bits(), dark), around, |piece, n| match piece {
+            let key = rim_key(r, scale, appearance);
+            frame.rim = Some(self.nine_slice(screen, key, &mut data.borrow_mut().frame.rim, Source::Rim(r, scale.to_bits(), dark), around, |piece, n| match piece {
                 Some(p) => Picture { px: p.px().unwrap_or_default().to_vec(), n, a: (n - 1) / 2, b: 0 },
                 None => {
                     let a = px(corner_run(r)) as i32;
