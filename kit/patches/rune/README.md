@@ -3482,3 +3482,16 @@ size.
   stored trees in `tests/data/a11y`, which fail without it.
 - **Upstream**: a candidate, not reported.
 - **Status**: written against `f110fd92` (tag `pin-2026-12-28d`), for the pin's next move.
+
+### A layer surface says that it has the keyboard (T2430)
+
+- **What**: `proposed/shell-surface-says-its-focus.patch`, in `rune-host`'s `overlay/draw/mod.rs`. As a layer
+  surface gets or loses the keyboard, its accessibility adapter is told, as a window's is.
+- **Why**: the bridge gives nothing the focus in a surface that has not said so. With a screen reader on, the
+  launcher and the desktop's questions were silent as they opened and as the focus moved in them.
+- **Unchanged**: windows, and a menu in a surface of its own, which said it already. Other systems have no
+  layer surfaces.
+- **Tests**: none in the renderer. In the framework: behaviour `launcher` (`launcher.heard.*`), which fails
+  without it.
+- **Upstream**: a candidate, not reported.
+- **Status**: written against `f110fd92` (tag `pin-2026-12-28d`), for the pin's next move.
