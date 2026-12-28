@@ -5,7 +5,7 @@ status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-28
-updated: 2026-12-28T07:56Z
+updated: 2026-12-28T08:28Z
 parent: T2034
 ---
 
@@ -85,3 +85,13 @@ First a design with a trial, at most one page: when a drive at rest can honestly
   - A file that a running app was given keeps the drive open, also while the app has nothing open. So a document that is saved a minute later is saved.
   - The interface's words come first, then the service (OS), the client and the portal's rule (Kit), and Files (Apps).
 - 2026-12-28T07:56Z The words of the interface for a drive at rest are settled with Kit and Apps (branch base/disks-rest-words). The first piece's run is right in all but two rows: two sticks with one name are numbered 2 and 3 instead of 1 and 2. That is looked at first.
+- 2026-12-28T08:14Z The image test's run 52243018643 was as wanted but for two rows, and those are the test's own: its new steps left disks of the same name in the file, so the next ones had higher numbers. The new steps come later now.
+  - A volume that an environment has mounted a second time, tried on five file systems: the disk is never called safe while that mount lives. One case was wrong and is repaired: a stick that can only be read, after a failed eject and a new start of the service.
+  - Pushed with the joint branch as 4bc57d4f1; run 52254590571 tries G29 alone.
+  - The words for a volume at rest are on a branch of their own, base/disks-rest-words (e7ebf6e73), for both sides to build on.
+- 2026-12-28T08:15Z The first piece is read again and accepted: a failed eject is remembered by the service's next process, and a second mount in a developer environment never lets a stick be called safe while it stands. Its test on an image runs (52254590571), and both outside readings of the final commit have begun.
+- 2026-12-28T08:20Z Agreed with Kit and Apps: no drive is closed by itself before the desktop's portal holds the drive for each running app that was given a file on it.
+  - The hold is Kit's, one for each app and volume, from the grant until the app has ended; with two apps on one drive, the end of one leaves the other's.
+  - The eject dialog names a running app that was given a file, before anything is asked of the service. It warns and does not refuse; Cancel leaves everything as it was.
+  - The look comes to the owner in Kit's round (T111).
+- 2026-12-28T08:28Z The owner said yes on 2026-12-28 to two people using a disk together (D456). It is built after the drive at rest, and before a second sign-in is offered.

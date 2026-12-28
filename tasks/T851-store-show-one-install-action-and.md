@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T07:19Z
+updated: 2026-12-28T08:14Z
 blocked: T508 design review and checking the installed window from main remain. T1349 verified the controller on both architectures.
 parent: T508
 ---
@@ -105,3 +105,5 @@ Show when an update is installed while the earlier version is still running. Kee
 - 2026-12-28T07:19Z Desktop 52 brought T1925 to main. Drew the iteration 7 Software sample offscreen with the native module from 52245876529. The first light and dark drawings of Updates and Automatic update matched all four earlier images byte for byte.
   - The first frame shows 42% before the 300 ms delay. At 74% the ring is filled to match. At installation the same accessibility node becomes a status without a percentage. Tally appears once in Recently Updated after completion.
   - Also tried a copy starting at 98%. The download reached 100% and became Installing by 830 ms. These are generated updates, separate from the installed check.
+- 2026-12-28T08:14Z Kit T2330 proposes a shared AppIcon. Confirmed the 36, 44, 52, 56 and 84 pt boxes, decoded catalog images and decorative use where the row already names the app. Requested a comparison for opaque art with details near the edge.
+  - Keep a bounded cache across page changes. A picture already cached should appear on the first frame. Never reuse the wrong picture after a catalog change. The T508 review still uses its own drawing.
