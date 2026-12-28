@@ -8764,6 +8764,24 @@ def t_clock_stop():
     record("CK1", "The clock service stops at once when its name lookup gets no answer", crit, ok, f"results: {got}\n{out}")
 
 
+def t_idle_wakes():
+    """IW1: a computer that does nothing is not woken by services that look
+    for a folder every 4 s (os/tests/idle-wakes-guest.sh, task T2279)."""
+    crit = ("polkit, NetworkManager, udisks2 and fwupd run; every folder that one of them watches and no package brings is "
+            "there, root's and written by root alone; and over 20 s, 45 s after they were started, the thread of each that "
+            "watches files (gmain) wakes at most twice, where looking for a missing folder wakes it five times")
+    d = overlay("IW1")
+    with vm(d, "IW1") as v:
+        v.login(300)
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "idle-wakes-guest.sh"), "/run/iw1.sh")
+        _, out = v.run("bash /run/iw1.sh 2>&1", timeout=300)
+        v.poweroff()
+    got = dict(re.findall(r"^result (\S+) (yes|no)", out, re.M))
+    want = ["folders", "polkit", "NetworkManager", "udisks2", "fwupd"]
+    record("IW1", "No service wakes to look for a folder that is not there", crit,
+           all(got.get(w) == "yes" for w in want), f"results: {got}\n{out}")
+
+
 def t_keeper_hook():
     """MS2: the hook through which a hardware variant brings its keeper of
     the machine's secret (T260 stage 4), proven with a test keeper put at
@@ -10741,6 +10759,7 @@ TESTS["G30"] = t_first_account  # the setup's own operation against the account 
 TESTS["G27"] = t_two_people  # two people signed in at once (task T1980)
 TESTS["G28"] = t_app_view  # what an app of one person can learn about another's programs (task T1983)
 TESTS["G33"] = t_start_places  # the places a sign-in starts things from (task T2150)
+TESTS["IW1"] = t_idle_wakes  # services that look for a missing folder every 4 s (task T2279)
 TESTS["G7"] = t_play  # the play set and the painter in a session with ours (task T299); records G7, G8 (Files, T519), G9 (kit-system, T571) G10 (a sandboxed caller, T591), G11 (the picture helper, T675), G12 (what an app of the image starts, T657), G14 (the picture of the song that plays, T882) G21 (what the compositor offers, T611) and G22 (our services' locks, T1692)
 TESTS["D1"] = t_dev  # the development door (task T216); records D1 and D2
 TESTS["D3"] = t_no_tpm  # the dev image with no TPM: the machine ID and the waits (task T260)

@@ -201,6 +201,10 @@ GROUPS = {
     "disks": [
         "G29",
     ],
+    # What wakes a computer that does nothing (T2279): one boot, about 70 s of it waiting.
+    "idle": [
+        "IW1",
+    ],
     "people": [
         # Two people signed in at once (T1980): one boot.
         "G27",
