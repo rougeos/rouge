@@ -167,11 +167,109 @@ def stop(u):
         time.sleep(1)
 
 
+# A PROOF, on a trial branch alone (T2435): a page drawn without shared textures
+# where the computer draws in software, against the page as it is. Each start is
+# a fresh app and engine, the two arms in turns.
+ARMS = [("as is", []), ("without shared textures", ["--env=KIT_WEB_FLAGS=--kit-no-shared-texture"])]
+EACH = 20
+# The app's own start script unsets the flags' variable; it is run here with that
+# one name taken out of its list, in both arms alike.
+KEPT = """p=/app/lib/kit/bin/kit-run; s=$(<$p); t=${s/ KIT_WEB_FLAGS / }
+[ "$t" != "$s" ] || { echo "kit-run does not name the variable" >&2; exit 1; }
+BASH_ARGV0=$p; eval "$t" """
+
+
+def dumps():
+    """Each dump the machine has been told of: its pid and signal."""
+    try:
+        return {d["pid"]: d["sig"] for d in json.loads(sh("coredumpctl list --json=short --no-pager kit-web-engine 2>/dev/null")[1])}
+    except ValueError:
+        return {}
+
+
+def engine():
+    return pids("^/app/lib/web-engine/kit-web-engine$")
+
+
+def one_start(u, flags):
+    """The app opened, what came of its page, and the app left open."""
+    before = dumps()
+    u("find ~/apps ~/.var -name web.json -delete 2>/dev/null; true")
+    u.direct("systemd-run", "--user", "--quiet", "--collect", "--expand-environment=no", f"--unit={UNIT}", "--",
+             "flatpak", "run", "--user", *flags, "--command=bash", APP, "-c", KEPT, "kit-run", "/app/lib/app")
+    said, began, had = {}, time.monotonic(), ""
+    while time.monotonic() - began < 20:
+        _, out = u(f"find ~/apps/{APP} ~/.var/app/{APP} -name web.json -exec cat {{}} + 2>/dev/null")
+        try:
+            said = json.loads(out)
+        except ValueError:
+            pass
+        for p in engine()[:1]:
+            had = sh(f"tr '\\0' '\\n' < /proc/{p}/environ | grep ^KIT_WEB_FLAGS=")[1] or "none"
+        if said.get("title") == "web page drawn" and "firstFrameMs" in said:
+            break
+        time.sleep(0.5)
+    time.sleep(4)
+    for _ in range(20):
+        if not pids("[s]ystemd-coredump"):
+            break
+        time.sleep(1)
+    new = {p: s for p, s in dumps().items() if p not in before}
+    at = [sh(f"coredumpctl info --no-pager {p} 2>/dev/null | grep -m1 -oE 'libcef.so \\+ 0x[0-9a-f]+'")[1].split()[-1:]
+          for p, s in new.items() if s == 5]
+    return said, {
+        "drawn": said.get("title") == "web page drawn" and "firstFrameMs" in said,
+        "ms": said.get("firstFrameMs"),
+        "traps": sum(1 for s in new.values() if s == 5),
+        "at": sorted({a[0] for a in at if a}),
+        "other": sorted(s for s in new.values() if s != 5),
+        "engine": bool(engine()),
+        "pages": len(page_processes()),
+        "flags": had,
+    }
+
+
+def proof(u):
+    """The starts in turns; the last, of the second arm, stays open."""
+    rows, began = [], time.monotonic()
+    for i in range(EACH * len(ARMS)):
+        name, flags = ARMS[i % len(ARMS)]
+        said, row = one_start(u, flags)
+        rows.append((name, row))
+        # Whole turns only, so that neither arm has a start more.
+        if i + 1 == EACH * len(ARMS) or (i % len(ARMS) == len(ARMS) - 1 and time.monotonic() - began > 420):
+            break
+        stop(u)
+    lines = [f"{i + 1:3} {'A' if n == ARMS[0][0] else 'B'} drawn={int(r['drawn'])} ms={r['ms'] and round(r['ms'])} traps={r['traps']} "
+             f"{' '.join(r['at'])} other={r['other']} engine={int(r['engine'])} pages={r['pages']} {r['flags']}" for i, (n, r) in enumerate(rows)]
+    long("each start: A as is, B without shared textures", "\n".join(lines))
+    for name, _ in ARMS:
+        of = [r for n, r in rows if n == name]
+        ms = sorted(r["ms"] for r in of if r["drawn"])
+        note(f"PROOF {name}", f"starts {len(of)}, with a trapped helper {sum(1 for r in of if r['traps'])}, "
+             f"engine gone {sum(1 for r in of if not r['engine'])}, drawn {len(ms)}, "
+             f"first frame ms median {round(ms[len(ms) // 2]) if ms else None}, from {round(ms[0]) if ms else None} to {round(ms[-1]) if ms else None}")
+    return said
+
+
+def long(title, text):
+    """A note that is not cut to its last lines: it goes in pieces."""
+    pieces, piece = [], ""
+    for line in str(text).splitlines():
+        if piece and len(piece) + len(line) > 1700:
+            pieces.append(piece)
+            piece = ""
+        piece += line[:400] + "\n"
+    pieces.append(piece)
+    for i, piece in enumerate(pieces[:6]):
+        note(f"{title} ({i + 1} of {len(pieces)})", piece)
+
+
 def draws(user):
     u = base.User(user)
     # The development session's own apps lie over a window that opens under them.
     u("systemctl --user stop 'app-com.rougeos.Demo@*.service' 'app-com.rougeos.Tasks@*.service'")
-    said = start(u)
+    said = proof(u)
     note("the windows", u.windows("title", "focused", "in_sight", "width", "height"))
     note("the processes", sh("ps -eo pid,ppid,stat,args | grep -E 'web-engine|kit|type=' | grep -v grep | cut -c1-220")[1])
     checks["the app's page is drawn and reports its title"] = said.get("title") == "web page drawn" and "firstFrameMs" in said

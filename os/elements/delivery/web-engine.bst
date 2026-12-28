@@ -27,7 +27,8 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 6429447392827b3e43dd9766828b59319bb3172f
+  # A TRIAL's engine, one commit on top of the module's, never to land (T2435).
+  ref: 4929649496b4fdbcf6e436040e3e3a7675563692
 - kind: cargo-vendor
   manifest: kit/Cargo.toml
   ref: ebac97bce4169829f5b5727000575413e6b6caaf2ed5baf369b1923ebfa3da5f
