@@ -991,7 +991,7 @@ impl Comp {
             self.typing_runs();
         }
         if was_shut != self.lock.is_shut() {
-            self.typing_lays();
+            self.typing_at_lock_forgets();
             self.unused_lock_moved();
         }
         if was_shut != self.lock.is_shut() || event == Event::Away {

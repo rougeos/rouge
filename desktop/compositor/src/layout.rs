@@ -103,7 +103,7 @@ const PERSON_UNUSED: &str = "the person's keyboard layout cannot be used: the co
 const NOT_TAKEN: &str = "a keymap is not taken: the keyboard's layout stays";
 
 /// A layout by its names: its code ("ch"), and the variant ("fr"), if it is one.
-#[derive(Clone, Debug, Default, PartialEq, serde::Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Deserialize)]
 pub struct Names {
     pub layout: String,
     #[serde(default)]
@@ -112,7 +112,7 @@ pub struct Names {
 
 /// The keymap of one, and what the keyboard's data calls it ("French (Switzerland)"). The menu bar finds the
 /// translation by this name, so it is told as it is here, in English.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Keymap {
     pub names: Names,
     pub name: String,

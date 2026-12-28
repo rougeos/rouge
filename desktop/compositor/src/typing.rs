@@ -239,7 +239,7 @@ pub fn switch_of(first: Option<u32>, held: &ModifiersState) -> Option<bool> {
 
 /// What a switch goes to, None being the account's own layout alone: to what was on before, or, `on_and_on`, to
 /// the next in the list.
-fn switched<'a>(ways: &'a [Way], on: Option<&Way>, before: Option<&'a Way>, on_and_on: bool) -> Option<&'a Way> {
+fn switched<'a, T: PartialEq>(ways: &'a [T], on: Option<&T>, before: Option<&'a T>, on_and_on: bool) -> Option<&'a T> {
     if !on_and_on && before != on && before.is_none_or(|b| ways.contains(b)) {
         return before;
     }
@@ -292,6 +292,9 @@ pub struct Typing {
     way: Option<Way>,
     /// And what was before the last switch.
     before: Option<Way>,
+    /// The same two on a locked screen, which has the layouts alone. None: the account's own.
+    at_lock: Option<Arc<Keymap>>,
+    before_at_lock: Option<Arc<Keymap>>,
     /// Control has been held since the last switch.
     pub is_choosing: bool,
     /// Who is asked. It runs from the time that a method is in the list, on or not, so that a switch waits for
@@ -382,6 +385,15 @@ impl Typing {
     /// Whether the keys that switch are the desktop's. Without a choice they are the app's.
     pub fn has_choice(&self) -> bool {
         !self.ways.is_empty()
+    }
+
+    /// The layouts of the list: a password is typed with nothing else.
+    fn layouts(&self) -> Vec<Arc<Keymap>> {
+        let layout = |way: &Way| match way {
+            Way::Layout(keymap) => Some(keymap.clone()),
+            Way::Typing(_) => None,
+        };
+        self.ways.iter().filter_map(layout).collect()
     }
 
     /// The first method there is to switch to.
@@ -498,6 +510,8 @@ impl Comp {
         self.typing.ways = ways;
         self.typing.is_added = self.typing.first().is_some();
         self.typing.is_given_up = false;
+        let layouts = self.typing.layouts();
+        self.typing.at_lock.take_if(|on| !layouts.contains(on));
         let way = self.typing.way.take().filter(|way| self.typing.ways.contains(way));
         self.typing_is(way);
     }
@@ -505,6 +519,15 @@ impl Comp {
     /// A key that switches (`switch_of`). The word is finished as it is shown; a sequence of dead keys goes on.
     pub fn typing_switches(&mut self, is_held: bool) {
         let typing = &mut self.typing;
+        if self.lock.is_shut() {
+            let to = switched(&typing.layouts(), typing.at_lock.as_ref(), typing.before_at_lock.as_ref(), typing.is_choosing).cloned();
+            if !typing.is_choosing {
+                typing.before_at_lock = typing.at_lock.clone();
+            }
+            typing.is_choosing = is_held;
+            typing.at_lock = to;
+            return self.typing_lays();
+        }
         let to = switched(&typing.ways, typing.way.as_ref(), typing.before.as_ref(), typing.is_choosing).cloned();
         if !typing.is_choosing {
             typing.before = typing.way.clone();
@@ -528,14 +551,50 @@ impl Comp {
         self.typing_lays();
     }
 
-    /// The keys have the layout that is on. With a method on, and on a locked screen, they have the account's own:
-    /// a password is typed as at the last sign-in, whatever the person was writing in.
-    pub fn typing_lays(&mut self) {
+    /// The keys have the layout that is on. With a method on they have the account's own.
+    fn typing_lays(&mut self) {
         let listed = match &self.typing.way {
-            Some(Way::Layout(keymap)) if !self.lock.is_shut() => Some(keymap.clone()),
+            _ if self.lock.is_shut() => self.typing.at_lock.clone(),
+            Some(Way::Layout(keymap)) => Some(keymap.clone()),
             _ => None,
         };
         self.layout_is(listed);
+    }
+
+    /// The screen has locked or opened, or the program that draws it is not seen, and nothing says which layout is
+    /// on. A password is typed in the account's own then, whatever the person was writing in.
+    pub fn typing_at_lock_forgets(&mut self) {
+        (self.typing.at_lock, self.typing.before_at_lock) = (None, None);
+        self.typing_lays();
+    }
+
+    /// Whether the keys that switch do so now: there is something to switch to, and on a locked screen it says so.
+    pub fn typing_may_switch(&self) -> bool {
+        if self.lock.is_shut() { self.lock_program.is_seen() && !self.typing.layouts().is_empty() } else { self.typing.has_choice() }
+    }
+
+    /// The person chose one on the locked screen, by its place in what `typing_at_lock` tells.
+    pub fn typing_at_lock_is(&mut self, place: usize) {
+        let layouts = self.typing.layouts();
+        if place > layouts.len() {
+            return;
+        }
+        let to = place.checked_sub(1).map(|at| layouts[at].clone());
+        let typing = &mut self.typing;
+        if to != typing.at_lock {
+            typing.before_at_lock = typing.at_lock.clone();
+        }
+        typing.at_lock = to;
+        self.typing_lays();
+    }
+
+    /// For the locked screen: the layouts by their names, the account's own first, and which is on. None: there
+    /// is that one alone.
+    pub fn typing_at_lock(&self) -> Option<serde_json::Value> {
+        let layouts = self.typing.layouts();
+        let on = self.typing.at_lock.as_ref().and_then(|on| layouts.iter().position(|l| l == on)).map_or(0, |at| at + 1);
+        let names: Vec<&str> = std::iter::once(self.layouts.own()).chain(layouts.iter().map(|l| &**l)).map(|l| &*l.name).collect();
+        (names.len() > 1).then(|| serde_json::json!({"names": names, "on": on}))
     }
 
     /// What is asked runs while there is a method to switch to and this session is in front: nothing of a

@@ -50,6 +50,10 @@
 //!   or `{"join":"<id>"}` for a saved network, after a press, and `{"answer":"yes"}` or `{"answer":"no"}` to the
 //!   question that then stands in its state. That question has the arrows, Tab and Return as a menu has, once its
 //!   picture is here. A press that began before that is no yes to it, and those keys are nobody's until then.
+//! - **With several keyboard layouts** (T2485) its state has `"layouts":{"names":["English (US)","French"],"on":1}`,
+//!   and `{"layout":0}`, after a press, goes to one by its place there, as Control-Space goes to the next. A lock
+//!   begins with the account's own, the first, and it holds whenever this program is not seen: the cover does not
+//!   say which is on. No typing method is among them.
 //! - **None of the three stays** (a menu, the bar, the question) once a password is checked, somebody else is
 //!   asked for or the screen goes dark: `Comp::lock_program_is_free`.
 //! - **Each key it is told of** is a state too, with one more in `keys`, which it answers as any other.
@@ -143,6 +147,8 @@ struct Told {
     is_caps: bool,
     /// What the keyboard types with now, by its name in the keyboard's data.
     layout: String,
+    /// Those that there are, as `Comp::typing_at_lock` says it, for a person who has several.
+    layouts: Option<serde_json::Value>,
     check: &'static str,
     /// When the next password can be tried, in seconds since the machine
     /// started, its sleeps included: it needs no other line while that comes,
@@ -181,6 +187,9 @@ impl Told {
         });
         if let Some(way) = &self.way {
             (line["field"], line["others"], line["change"], line["why"]) = (json!(way.has_field), json!(way.has_others), json!(way.is_asked), json!(way.why));
+        }
+        if let Some(layouts) = &self.layouts {
+            line["layouts"] = layouts.clone();
         }
         if let Some(leave) = &self.leave {
             line["leave"] = leave.clone();
@@ -241,6 +250,8 @@ enum Say {
     Answer(Answer),
     /// A saved network to join, of the same list.
     Join(Saved),
+    /// The layout to type with, by its place in the state's `layouts`.
+    Layout(usize),
 }
 
 #[derive(Debug, PartialEq, serde::Deserialize)]
@@ -671,6 +682,11 @@ impl Comp {
                         self.join_starts(&network);
                     }
                 }
+                Say::Layout(place) => {
+                    if self.lock_program_may_ask().is_some() && self.lock_program_is_free() {
+                        self.typing_at_lock_is(place);
+                    }
+                }
                 // (By a press that began with the question there to be read.)
                 Say::Answer(Answer::Yes) => {
                     let of = self.lock_program_may_ask().and_then(|p| p.question);
@@ -766,6 +782,7 @@ impl Comp {
             return;
         }
         if self.lock.is_shut() && seen == 0 {
+            self.typing_at_lock_forgets();
             self.lock_program_folds();
             self.lock_program_leaves();
         }
@@ -856,7 +873,7 @@ impl Comp {
         if stage == Stage::Open {
             // (Its picture is there as the next lock begins, which has the account's own.)
             let layout = self.layouts.own().name.clone();
-            return Told { stage, rests: true, moves, screens, typed: 0, is_caps: false, layout, check: "ready", until: None, way: None, leave: None, join: None, keys, who: None };
+            return Told { stage, rests: true, moves, screens, typed: 0, is_caps: false, layout, layouts: self.typing_at_lock(), check: "ready", until: None, way: None, leave: None, join: None, keys, who: None };
         }
         let (typed, sign) = self.lock.typed();
         let check = match sign {
@@ -866,13 +883,13 @@ impl Comp {
             Some(Sign::Wait) => "wait",
             Some(Sign::Cannot) => "cannot",
         };
-        let layout = self.layouts.name().to_owned();
+        let (layout, layouts) = (self.layouts.name().to_owned(), self.typing_at_lock());
         // As it opens the keys are the apps' already: it hears no more of them.
         let last = self.lock_program.line.as_ref().and_then(|l| l.told.as_ref());
-        let (is_caps, layout) = match last {
-            _ if stage != Stage::Opening => (self.seat.get_keyboard().unwrap().modifier_state().caps_lock, layout),
-            Some(told) => (told.is_caps, told.layout.clone()),
-            None => (false, layout),
+        let (is_caps, layout, layouts) = match last {
+            _ if stage != Stage::Opening => (self.seat.get_keyboard().unwrap().modifier_state().caps_lock, layout, layouts),
+            Some(told) => (told.is_caps, told.layout.clone(), told.layouts.clone()),
+            None => (false, layout, layouts),
         };
         let rests = self.lock.rests() || self.unused.rests();
         let way = self.between.speaks().then(|| Way {
@@ -881,7 +898,7 @@ impl Comp {
             is_asked: self.between.changes(),
             why: self.check.greet.why.clone().filter(|_| self.lock.said.is_some()),
         });
-        Told { stage, rests, moves, screens, typed, is_caps, layout, check, until: self.lock.until, way, leave: self.leave.as_ref().map(Leave::told), join: self.join.told(), keys, who: self.greet_who() }
+        Told { stage, rests, moves, screens, typed, is_caps, layout, layouts, check, until: self.lock.until, way, leave: self.leave.as_ref().map(Leave::told), join: self.join.told(), keys, who: self.greet_who() }
     }
 
     fn lock_program_unwatch(&mut self) {
@@ -1167,7 +1184,8 @@ mod tests {
         assert_eq!(heard(r#"{"start":"shutDown"}"#), Some(vec![Say::Start(Start::ShutDown)]));
         assert_eq!(heard(r#"{"answer":"yes"}"#), Some(vec![Say::Answer(Answer::Yes)]));
         assert_eq!(heard(r#"{"join":"a1B2"}"#), Some(vec![Say::Join(Saved::try_from("a1B2".to_owned()).unwrap())]));
-        for bad in [r#"{"start":"signOut"}"#, r#"{"start":"org.example.App"}"#, r#"{"answer":"now"}"#, r#"{"join":""}"#, r#"{"join":"a b"}"#, r#"{"join":null}"#, r#"{"join":{"name":"Home"}}"#, r#"{"bar":"open"}"#, r#"{"drawn":-1}"#, r#"{"drawn":"7"}"#, r#"{"submit":"open"}"#, r#""submit""#, r#"{"choose":7}"#, r#"{"unlock":"now"}"#, r#"{"stage":"open"}"#, r#"{"drawn":7,"unlock":"now"}"#, "{}", "", "7"] {
+        assert_eq!(heard(r#"{"layout":1}"#), Some(vec![Say::Layout(1)]));
+        for bad in [r#"{"layout":"French"}"#, r#"{"layout":-1}"#, r#"{"start":"signOut"}"#, r#"{"start":"org.example.App"}"#, r#"{"answer":"now"}"#, r#"{"join":""}"#, r#"{"join":"a b"}"#, r#"{"join":null}"#, r#"{"join":{"name":"Home"}}"#, r#"{"bar":"open"}"#, r#"{"drawn":-1}"#, r#"{"drawn":"7"}"#, r#"{"submit":"open"}"#, r#""submit""#, r#"{"choose":7}"#, r#"{"unlock":"now"}"#, r#"{"stage":"open"}"#, r#"{"drawn":7,"unlock":"now"}"#, "{}", "", "7"] {
             assert_eq!(heard(bad), None, "{bad}");
         }
         let network = |letters: usize| format!(r#"{{"join":"{}"}}"#, "a".repeat(letters));
@@ -1176,7 +1194,7 @@ mod tests {
 
     #[test]
     fn a_state_says_how_many_and_never_what() {
-        let told = Told { stage: Stage::Locked, rests: false, moves: true, screens: vec!["eDP-1".into(), "DP-2".into()], typed: 4, is_caps: true, layout: "German".into(), check: "wrong", until: Some(90), way: None, leave: None, join: None, keys: 7, who: None };
+        let told = Told { stage: Stage::Locked, rests: false, moves: true, screens: vec!["eDP-1".into(), "DP-2".into()], typed: 4, is_caps: true, layout: "German".into(), layouts: None, check: "wrong", until: Some(90), way: None, leave: None, join: None, keys: 7, who: None };
         let is = json!({"n": 3, "stage": "locked", "rests": false, "moves": true, "screens": ["eDP-1", "DP-2"], "typed": 4, "caps": true, "layout": "German", "check": "wrong", "until": 90, "keys": 7});
         assert_eq!(told.line(3), is);
     }
@@ -1351,7 +1369,7 @@ mod tests {
         let (mut p, _theirs) = program();
         let l = p.line.as_mut().unwrap();
         assert!(!l.is_at_rest(), "told nothing");
-        let of = |rests| Told { stage: Stage::Locked, rests, moves: true, screens: Vec::new(), typed: 0, is_caps: false, layout: String::new(), check: "ready", until: None, way: None, leave: None, join: None, keys: 0, who: None };
+        let of = |rests| Told { stage: Stage::Locked, rests, moves: true, screens: Vec::new(), typed: 0, is_caps: false, layout: String::new(), layouts: None, check: "ready", until: None, way: None, leave: None, join: None, keys: 0, who: None };
         (l.told, l.n, l.rest, l.drawn) = (Some(of(true)), 7, 6, 5);
         assert!(!l.is_at_rest(), "it has drawn what was before it");
         l.drawn = 6;

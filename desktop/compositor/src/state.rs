@@ -2104,6 +2104,9 @@ impl Comp {
                 && data.system_keys_kept()
             {
                 KeyFate::System(key)
+            } else if let Some(is_held) = crate::typing::switch_of(first, held).filter(|_| is_locked && data.typing_may_switch()) {
+                turns = Some(is_held);
+                KeyFate::Locked
             } else if is_locked {
                 let one = [keysym.modified_sym()];
                 let xkb = keysym.xkb().lock().unwrap();
@@ -2119,7 +2122,7 @@ impl Comp {
             } else if let Some(act) = crate::switcher::act_of(number, first, held, data.shortcut_key, data.switching()) {
                 switch = Some(act);
                 KeyFate::Dropped
-            } else if let Some(is_held) = crate::typing::switch_of(first, held).filter(|_| data.typing.has_choice()) {
+            } else if let Some(is_held) = crate::typing::switch_of(first, held).filter(|_| data.typing_may_switch()) {
                 turns = Some(is_held);
                 KeyFate::Dropped
             } else if crate::shortcut_key::closes(first, held, data.shortcut_key)
