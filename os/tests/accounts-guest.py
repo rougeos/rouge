@@ -6621,7 +6621,7 @@ def ac12(say):
     now = lists()
     rows = [(r["name"], r["app_data_changes"], r["may"]) for r in off["file"]["accounts"]]
     say("their own off is done, with an old revision too: both files say so by the reply", [off, now[ACA]["rows"][ACB]],
-        off["reply"] == {"parameters": {"revision": revision + 1}} and rows == [(ACB, False, ["change", "password", "remove"])]
+        off["reply"] == {"parameters": {"revision": revision + 1}} and rows == [(ACB, False, OWN)]
         and now[ACA]["rows"][ACB]["app_data_changes"] is False and sorted(rewritten(before, now)) == sorted([ACA, ACB]))
     back = asks(ACB, switch(ACB, ACB, True))
     say("and not on again", [back["reply"], switches(list_read(ACB)["rows"])], back["reply"] == refusal("not_allowed")
@@ -6879,6 +6879,8 @@ def ac15(say):
 
     account_in(ACA)
     account_in(ACB)
+    # Whom none of this is about.
+    third_person()
     for what, who, call, want in [
         ("no administrator", ACB, add(ACB, "not it"), refusal("not_allowed")),
         ("a name that somebody has", ACA, add(ACA, "not it", name=ACB), refusal("taken", field="name")),
@@ -6897,7 +6899,7 @@ def ac15(say):
     # filled until they have none to give.
     full, got, t0 = f"{IMAGES}/.ag-fill", [], time.time_ns()
     try:
-        while len(got) < 5 and got[-1:] != [refusal("space")]:
+        while len(got) < 8 and got[-1:] != [refusal("space")]:
             fill_to(f"{full}/{len(got)}", 16)
             key, then = key_waits(ACA, add(ACA))
             if is_key(key):
@@ -6915,7 +6917,8 @@ def ac15(say):
     key, then = key_waits(ACA, add(ACA))
     shown = [key]
     waiting = [sh(["getent", "passwd", ACD])[0], os.path.exists(f"{AREA}/users/{ACD}.json"), sorted(list_read(ACA)["rows"])]
-    say("a key is shown, and there is no account yet", [is_key(key), waiting], is_key(key) and waiting[0] != 0 and waiting[1:] == [False, [ACA, ACB]])
+    say("a key is shown, and there is no account yet", [is_key(key), waiting], is_key(key) and waiting[0] != 0
+        and waiting[1:] == [False, sorted([ACA, ACB, ACC])])
     fe("admin", ACB, "on")
     got = asks(ACB, add(ACB))
     say("another administrator adds the same name: taken, at once", got, got["reply"] == refusal("taken", field="name") and got["seconds"] < 3)
@@ -6962,7 +6965,8 @@ def ac15(say):
         and got["reply"] == {"parameters": {"account": row.get("account"), "revision": 1}} and row.get("revision") == 1
         and [row.get(k) for k in ("own", "display_name", "administrator", "app_data_changes", "signed_in", "may")]
         == [False, "Dan", False, False, False, OF_ANOTHER] and "known_to_administrator" not in row)
-    say("nobody else's file is written", rewritten(before, lists()), rewritten({ACB: before[ACB]}, lists()) == [])
+    now, missing = rewritten(before, lists()), [u for u in before if before[u]["inode"] is None]
+    say("nobody else's file is written", [now, missing], [now, missing] == [[ACA], []])
     say("one creation in the log, and one account confirmed", [changes_logged(log, "create"), changes_logged(log, "confirm")],
         [changes_logged(log, o) for o in ("create", "confirm")] == [(1, [(ACD, True, None)])] * 2)
     is_added(pwd.getpwnam(ACD).pw_uid)
@@ -7016,8 +7020,9 @@ def cmd_calls(*only):
     got = run_checks([("AC1", ac1), ("AC2", ac2), ("AC3", ac3), ("AC4", ac4), ("AC5", ac5), ("AC6", ac6), ("AC7", ac7),
                       ("AC8", ac8), ("AC9", ac9), ("AC10", ac10), ("AC11", ac11), ("AC12", ac12), ("AC13", ac13), ("AC14", ac14),
                       ("AC15", ac15)], only)
-    for user in (ACA, ACB):
-        signout(user)
+    for user in (ACA, ACB, ACC):
+        if is_open(user):
+            signout(user)
     return got
 
 
