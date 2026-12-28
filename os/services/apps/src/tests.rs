@@ -3206,7 +3206,15 @@ fn two_apps_share_an_engine() {
     // opened after it.
     publish(&repo, &engine);
     apps.ask_all(&|| {}).unwrap();
-    change_and_restart(&apps, &Ask::Shared);
+    // Software's button: the update of one app brings the engine, also when
+    // its own build is the newest, and neither has anything left to fetch.
+    let (_, a, b) = seen();
+    assert_eq!((a.0, b.0), (Ok(true), Ok(true)));
+    let before = commit(ENGINE);
+    change_and_restart(&apps, &Ask::Update { id: one.into(), installations: None });
+    assert_ne!(commit(ENGINE), before);
+    let (_, a, b) = seen();
+    assert_eq!((a.0, b.0), (Ok(false), Ok(false)));
     start(3, two);
     let (both, a, b) = seen();
     assert_ne!(both, new_open);
