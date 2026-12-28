@@ -252,11 +252,11 @@ fn picture(copy: &Path, helper: &Path, size: (i32, i32), is_first: bool, is_over
         Some(from) => read_answer(Until { from, until, is_over }, size),
         None => Err("the picture helper has no output".into()),
     };
-    // An end of its own, after all of a picture; else ours. (Its output is closed by now, by which it
-    // also ends.)
+    // An end of its own, after all of a picture, while somebody still wants that; else ours. (Its
+    // output is closed by now, by which it also ends.)
     let status = loop {
         match child.try_wait() {
-            Ok(None) if answer.is_ok() && Instant::now() < until => thread::sleep(Duration::from_millis(2)),
+            Ok(None) if answer.is_ok() && Instant::now() < until && !is_over() => thread::sleep(Duration::from_millis(2)),
             Ok(None) | Err(_) => {
                 let _ = child.kill();
                 break child.wait();
@@ -633,9 +633,13 @@ mod tests {
 
     #[test]
     fn one_that_nobody_wants_is_ended() {
-        let from = Instant::now();
-        assert!(run("exec /usr/bin/sleep 30", &|| from.elapsed() > Duration::from_millis(50)).is_err());
-        assert!(from.elapsed() < Duration::from_secs(10), "{:?}", from.elapsed());
+        // Before it has given anything, and after a whole picture.
+        let whole = format!("printf '%s\\n' '{}'; /usr/bin/head -c 48 /dev/zero; exec /usr/bin/sleep 30 >&-", GOOD.trim_end());
+        for script in ["exec /usr/bin/sleep 30", &whole] {
+            let from = Instant::now();
+            assert!(run(script, &|| from.elapsed() > Duration::from_millis(500)).is_err());
+            assert!(from.elapsed() < Duration::from_secs(10), "{script}: {:?}", from.elapsed());
+        }
     }
 
     #[test]
