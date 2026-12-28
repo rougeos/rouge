@@ -56,6 +56,8 @@ pub struct SwitcherRow {
     shows: u64,
     /// What the piece is told of the choice, without its number. None: nobody chooses.
     told: Option<Value>,
+    /// `AFTER`, unless a check says otherwise.
+    pub after: Option<Duration>,
     /// The number of that; the newest the piece says it has drawn, and the newest that counts,
     /// as the commits before it are here.
     number: u64,
@@ -125,7 +127,7 @@ impl Comp {
 
     fn switcher_row_begins(&mut self) {
         (self.switcher_row.is_due, self.switcher_row.is_pressed) = (false, false);
-        let timer = self.handle.insert_source(Timer::from_duration(AFTER), |_, _, state: &mut Comp| {
+        let timer = self.handle.insert_source(Timer::from_duration(self.switcher_row.after.unwrap_or(AFTER)), |_, _, state: &mut Comp| {
             (state.switcher_row.due, state.switcher_row.is_due) = (None, true);
             TimeoutAction::Drop
         });

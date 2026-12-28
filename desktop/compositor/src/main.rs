@@ -548,6 +548,10 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         if let Some(ms) = test_hooks::parsed(Hook::PasteMs) {
             state.clipboard.life = std::time::Duration::from_millis(ms);
         }
+        // How long a key is held before the row of apps is there (switcher_row.rs, AFTER), longer for the check.
+        if let Some(ms) = test_hooks::parsed(Hook::SwitcherMs) {
+            state.switcher_row.after = Some(std::time::Duration::from_millis(ms));
+        }
     }
     // Locked from here on, or open: before any client is let in, and before the
     // first frame. Behind another session, its turn settles it (udev.rs).

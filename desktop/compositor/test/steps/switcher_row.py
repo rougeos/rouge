@@ -9,7 +9,10 @@ SECONDS = (12, 12)
 
 ESC, TAB, GRAVE, META = 1, 15, 41, 125
 NS = "org.rouge.Shell.switcher"
-GREEN = bytes((0, 255, 0))
+GREEN = (0, 255, 0)
+# How long the key is held here before the row may be seen (150 ms in a session): long enough that what
+# is said of it at once is surely said before, and a wait that is surely after.
+AFTER_MS, PAST = 600, 0.7
 
 
 def step(hc, renderer, target, work):
@@ -22,7 +25,7 @@ def step(hc, renderer, target, work):
     listener.listen(1)
     probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
     piece = f"command = {probe} --connect {sock}\nfeed = yes\nswitcher = {NS}\n"
-    with hc.lock_with(renderer, target, rt, "wayland-switcher-row", "right", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}, pieces={"row": piece}) as c:
+    with hc.lock_with(renderer, target, rt, "wayland-switcher-row", "right", {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_SWITCHER_MS": str(AFTER_MS)}, pieces={"row": piece}) as c:
         row = hc.ShellProbe(listener)
         apps = []
         try:
@@ -56,9 +59,8 @@ def step(hc, renderer, target, work):
                 return p
 
             def middle():
-                _, _, data = hc.png_rgba(hc.ask(c.ctl, {"cmd": "picture"})["png"])
-                at = (hc.SIZE[1] // 2 * hc.SIZE[0] + hc.SIZE[0] // 2) * 4
-                return bytes(data[at:at + 3])
+                _, _, rows = hc.png_rgba(hc.ask(c.ctl, {"cmd": "picture"})["png"])
+                return hc.pixel(rows, hc.SIZE[0] // 2, hc.SIZE[1] // 2)
 
             def click(x, y):
                 for state in ("press", "release"):
@@ -75,7 +77,7 @@ def step(hc, renderer, target, work):
             ids = [x["id"] for x in first["apps"]]
             say(ids[:2] == ["b", "a"] and first["at"] == 1 and first["apps"][0] == {"id": "b", "stuck": False, "asks": False}, f"it is told the apps in order and the place: {first}")
             made()
-            time.sleep(0.3)
+            time.sleep(PAST)
             say(not shown(), f"held, with a surface and nothing said drawn: not seen: {report()}")
             says(switcher="drawn", n=first["n"])
             time.sleep(0.1)
@@ -98,7 +100,7 @@ def step(hc, renderer, target, work):
             made()
             says(switcher="drawn", n=told()["n"])
             key(META, "release")
-            time.sleep(0.3)
+            time.sleep(PAST)
             say(report()["shows"] == before, f"a tap shows nothing: {report()['shows'] - before}")
             gone()
 
@@ -109,7 +111,7 @@ def step(hc, renderer, target, work):
             key(TAB)
             made()
             says(switcher="drawn", n=older)
-            time.sleep(0.3)
+            time.sleep(PAST)
             say(not shown(), f"a picture of an older state is not shown: {report()}")
             says(switcher="drawn", n=told()["n"])
             time.sleep(0.1)
@@ -125,7 +127,7 @@ def step(hc, renderer, target, work):
             made()
             now = told()
             says(switcher="drawn", n=now["n"])
-            time.sleep(0.3)
+            time.sleep(PAST)
             click(*centre)
             say(shown() and on() is None, f"a press on it ends nothing: {report()}")
             says(switcher="choose", n=now["n"], at=2)
@@ -139,7 +141,7 @@ def step(hc, renderer, target, work):
             key(TAB)
             made()
             says(switcher="drawn", n=told()["n"])
-            time.sleep(0.3)
+            time.sleep(PAST)
             heard = a("pointer"), b("pointer")
             click(20, hc.SIZE[1] - 20)
             say(not shown() and on() == here and (a("pointer"), b("pointer")) == heard, f"a press beside it ends the choice and does nothing else: {on()}, {here}")
