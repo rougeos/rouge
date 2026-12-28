@@ -67,7 +67,7 @@ headless session:
     python3 apps/shell-menubar/test/menubar.py     # after building the bar and test/app/shell.tsx
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import errno, fcntl, json, os, select, shutil, socket, subprocess, sys, tempfile, threading, time
+import errno, fcntl, json, os, select, shutil, socket, subprocess, sys, tempfile, threading, time, traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -76,7 +76,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, COMPONENTS_TEST)
 from kitapp import CLI, NODE, App, InspectError, centre, find, ids, pointer  # noqa: E402
 from checks import check, failures  # noqa: E402
-from driving import click, typed  # noqa: E402
+from driving import typed  # noqa: E402
 from shell import colour_at, log_tail, near, output_size, pixels, shown_surface, sway, window, window_y_once_moved  # noqa: E402
 from upower import FAKE_POWER, UPower  # noqa: E402
 
@@ -595,7 +595,7 @@ def main():
 
         battery_checks(bar, utc, upower, image)
     except Exception as e:
-        check("menubar.run", False, {"error": str(e)[:800]})
+        check("menubar.run", False, {"error": str(e)[:800], "at": traceback.format_exc()[-1500:]})
     finally:
         sway("[pid=%d]" % w.p.pid, "floating", "enable")
         bar.stop()
@@ -750,7 +750,11 @@ def battery_checks(bar, utc, upower, image):
         said = label_once(bar, item, label_want)
         check("menubar." + name, got == want and said == label_want, {"item": said, "rows": got})
 
-    click(bar, item)
+    # The bar is a layer at the screen's corner, with no window that the session knows of.
+    x, y, w, h = find(bar.tree(), item)["bounds"]
+    pointer("move", int(x + w / 2), int(y + h / 2))
+    time.sleep(0.2)
+    pointer("click")
     case("battery-menu", None, "Battery 57%", menu("57%", on_battery, "About 1 h 30 min Left"))
     case("battery-charging", {"State": 1, "Percentage": 58, "TimeToEmpty": 0, "TimeToFull": 7200},
          "Battery 58%, charging", menu("58%", adapter, "2 h Until Full"))

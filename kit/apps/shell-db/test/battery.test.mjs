@@ -22,7 +22,6 @@ process.env.KIT_SYSTEM_HELPER = fileURLToPath(import.meta.url);
 const stdin = new PassThrough();
 const stdout = new PassThrough();
 const helper = Object.assign(new EventEmitter(), { stdin, stdout, pid: 1 });
-mock.method(childProcess, "spawn", () => helper);
 
 mkdirSync(fileURLToPath(new URL("../node_modules", import.meta.url)), { recursive: true });
 const dir = mkdtempSync(fileURLToPath(new URL("../node_modules/.test-", import.meta.url)));
@@ -41,6 +40,8 @@ await build({
   logLevel: "error",
 });
 const m = await import(pathToFileURL(join(dir, "battery.mjs")).href);
+// From here on: the compiler starts a program of its own.
+mock.method(childProcess, "spawn", () => helper);
 
 let drawn;
 after(() => {
