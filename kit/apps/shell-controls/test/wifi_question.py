@@ -113,6 +113,9 @@ def run(place):
     def pastes():
         # The press on the switch took the keyboard off the field.
         click(field())
+        c.d.type("z")
+        time.sleep(1)
+        print(f"DIAG {at}: the field's node", field(), flush=True)
         typed = types("y")
         c.d.hold(held, A)
         c.d.hold(held, V)

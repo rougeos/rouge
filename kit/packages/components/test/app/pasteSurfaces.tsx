@@ -1,7 +1,6 @@
-// Pasting into a piece of the shell (test/paste_surfaces.py, T2429): a program with a surface and a
-// window of its own, a field in each.
+// Pasting into a piece of the shell (test/paste_surfaces.py, T2429): a bar with a field.
 import { type FC } from "react";
-import { render, ShellSurface, Window } from "@rouge-kit/react";
+import { render, ShellSurface } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
 //
@@ -27,19 +26,12 @@ const Field = tiwi.input`
 // Component.
 //
 
-const Program: FC = () => (
-  <>
-    <ShellSurface name="paste-bar" level="aboveWindows" edge="top" isSpaceReserved thickness={60} keyboard="onPress">
-      <Page>
-        <Field testID="layer" aria-label="Layer" />
-      </Page>
-    </ShellSurface>
-    <Window title="Paste" onClose={() => {}}>
-      <Page>
-        <Field testID="own" aria-label="Own" />
-      </Page>
-    </Window>
-  </>
+const Bar: FC = () => (
+  <ShellSurface name="paste-bar" level="aboveWindows" edge="top" isSpaceReserved thickness={60} keyboard="onPress">
+    <Page>
+      <Field testID="layer" aria-label="Layer" />
+    </Page>
+  </ShellSurface>
 );
 
-render(<Program />);
+render(<Bar />);

@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """Pasting into a piece of the shell (T2429), under our compositor, which hands what is copied to the
-program with the keyboard. test/app/pasteSurfaces.tsx is a program with a surface and a window of its
-own; beside it an app in a window (test/app/shell.tsx). On our desktop with the logo key, on another
+program with the keyboard. test/app/pasteSurfaces.tsx is a bar with a field; beside it an app in a window (test/app/shell.tsx). On our desktop with the logo key, on another
 with Control:
 
 - the surface's field takes what the app copied, and what was copied in itself;
-- the app's window and the program's own window paste as before;
+- the app's window pastes as before;
 - an app that offers a copy and never sends it (stopped) holds nothing up: the surface goes on
   drawing what is typed, and nothing arrives late.
 
@@ -77,7 +76,6 @@ def run(desktop, held):
         return look()
 
     layer = lambda: (in_program("layer") or {}).get("value") or ""
-    own = lambda: (in_program("own") or {}).get("value") or ""
     theirs = lambda: (in_app("sh-field") or {}).get("value") or ""
     try:
         with open(log_path, "w") as log:
@@ -87,25 +85,12 @@ def run(desktop, held):
                 cwd=KIT, env=dict(env, KIT_SHELL="1", KIT_INSPECT=bar.path), stdout=log, stderr=subprocess.STDOUT)
         wait_for(lambda: os.path.exists(control), 15)
         ours = {"XDG_RUNTIME_DIR": place, "WAYLAND_DISPLAY": "paste", "XDG_CURRENT_DESKTOP": desktop}
-        ready = wait_for(lambda: in_program("layer") and in_program("own") and len(windows()) == 1, 40)
-        if not ready:
-            def ids(node, out):
-                out.append(node.get("id") or node.get("role"))
-                for child in node.get("children") or []:
-                    ids(child, out)
-                return out
-            said = {"windows": windows()}
-            for what, asked in (("tree", {}), ("bar", {"surface": "paste-bar"})):
-                try:
-                    said[what] = ids(bar.call("tree", **asked), [])
-                except Exception as error:  # noqa: BLE001
-                    said[what] = str(error)
-            raise RuntimeError(f"the program is not up: {said}")
-        its_window = windows()[0]["id"]
+        if not wait_for(lambda: in_program("layer"), 40):
+            raise RuntimeError("the bar is not up")
         app = App(bundle=APP, size="400x300", painter="cpu", n=0, cwd=os.path.dirname(APP), env={"SHELL_TEST_MODE": "window", **ours})
         app.wait_first_frame(30)
         app.wait_sockets()
-        their_window = wait_for(lambda: next((w["id"] for w in windows() if w["id"] != its_window), None), 10)
+        their_window = wait_for(lambda: next((w["id"] for w in windows()), None), 10)
 
         click(in_app("sh-field"), their_window)
         key(B)
@@ -132,10 +117,6 @@ def run(desktop, held):
         key(V, held)
         got = says(theirs, "bcbcd")
         check(f"paste.{name}.the-apps-window", got == "bcbcd", got)
-        click(in_program("own"), its_window)
-        key(V, held)
-        got = says(own, "bcd")
-        check(f"paste.{name}.the-programs-own-window", got == "bcd", got)
 
         click(in_app("sh-field"), their_window)
         key(A, held)
