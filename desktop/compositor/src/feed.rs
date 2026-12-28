@@ -119,6 +119,9 @@
 //!   without `keys = system` has neither. The names, and that `repeat`
 //!   comes on every key line, are the version's: a reader ignores a line
 //!   with keys it does not know.
+//! - **Another session in front** (T2489): the state line of that piece carries
+//!   `"behind":true` meanwhile, so that it can pause what plays (D265). It is not
+//!   there while the session is in front, locked or not.
 //! - **What a key made of a level** (T2219): while the screen is locked that
 //!   state line carries `"levels":true`, and the piece says, by the rules below,
 //!   what its own pill would show: `{"level":"volume","at":4375,"muted":false}`,
@@ -213,7 +216,11 @@
 //!   that `backs` went up and no line had the edge in before it. While the edge is
 //!   away, `"why"` says why the last one is over: `asked`, `press`, `keyboard`,
 //!   `lock`, `fullScreen`, `surface` or `screen`.
-//!   Its state line also says `"locked"`: whether the screen is locked (T1781); and
+//!   Its state line also says `"locked"`: whether the screen is locked (T1781);
+//!   `"wakes":2` (T1866): how often the computer woke since the compositor started, or a sleep
+//!   was called off, for what shows the time of day: the clock that programs' timers run on
+//!   stands still in a sleep. A count, so that none is lost to a slow reader; the first one a piece
+//!   reads is where it starts from, and no wake; and
 //!   `"desktops":{"all":[1,3],"inSight":3}` (T629, desktops.rs): the main screen's desktops, from left
 //!   to right, each by a number that is never used again, and the one shown. It says
 //!   `{"desktop":3}` to go there, at the person's press on the bar.
@@ -416,6 +423,8 @@ pub struct Feed {
     caps_lock: bool,
     /// The key lines built, for the control socket's `feed`.
     keys: u64,
+    /// How often the computer woke.
+    wakes: u64,
     /// `TAKEN_WITHIN`, or the check's (main.rs).
     pub taken_within: Option<Duration>,
 }
@@ -1443,6 +1452,14 @@ impl Comp {
         }
     }
 
+    /// The computer woke, or its sleep was called off.
+    pub fn feed_woke(&mut self) {
+        self.feed.wakes += 1;
+        if self.feed.conns.values().any(|c| c.area) {
+            self.feed_update();
+        }
+    }
+
     /// The launcher's key found no panel ready: a line to that piece, at once
     /// and in order, as a key's.
     pub fn feed_launcher_wanted(&mut self) {
@@ -1716,6 +1733,9 @@ impl Comp {
         if keys && self.lock.is_shut() {
             v["levels"] = true.into();
         }
+        if keys && self.is_behind() {
+            v["behind"] = true.into();
+        }
         if awake {
             v["awake"] = self.awake.list();
             if let Some(until) = self.awake.until() {
@@ -1753,6 +1773,7 @@ impl Comp {
             v["area"] = self.edge.told();
             // What lies beside the area shows nothing of the person's behind a lock.
             v["locked"] = self.lock.is_shut().into();
+            v["wakes"] = self.feed.wakes.into();
             v["desktops"] = self.desktops_told();
             if let Some(typing) = &self.typing.told {
                 v["typing"] = typing.clone();

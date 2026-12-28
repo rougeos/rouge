@@ -591,6 +591,7 @@ shares no build with the renderer.
     While it is away, `"why"` says why the last one is: `asked`, `press`, `desktop`, `keyboard`,
     `lock`, `fullScreen`, `surface` or `screen`. A state is never dropped, and the latest replaces one not yet
     sent. An ask that came to nothing is seen in that `backs` went up and no line had the edge in before.
+    The same line says `"wakes":2`, how often the computer woke since the compositor started (T1866).
   - **An ask waits** until the surface has a picture, asks for the keyboard exclusively and is on the top
     or the overlay layer. A press takes back one that waits, and does what it does.
   - **A press** beside the edge reaches the surface, or nothing where the surface is not. One on the
@@ -628,6 +629,31 @@ shares no build with the renderer.
   - **The cover** is a plain color, a padlock and the password's field, drawn by the compositor. It comes and goes on the
     compositor's own clock, whatever the clients do. While locked the desktop is not drawn at all, so nothing
     of it can be seen through anything, and no frame is drawn while nothing changes.
+  - **The moves** (T2220; `src/lock_move.rs`; the look is kit/design/lock-screen.md, section 4). As the lock comes the
+    desktop goes to 0.94 of its size about the middle of the screen, blurs up to 8 points and goes dark. As it opens the
+    desktop comes back the same way, and does not go dark.
+    - It is the desktop itself: each frame draws its windows as they are then into one picture, which is what is sized
+      and blurred. That picture is let go as the move ends, also where no frame follows.
+    - How far it is, is by the clock alone. An order while it opens, and the right password while it locks, turn it
+      round where it is, at the speed that it has. A sleep, dark screens and another session in front end it: the
+      cover is whole at once.
+    - With reduced motion it is a fade of 0.18 s. Without a graphics card, or where there is no memory for the picture,
+      it fades in the time of the move.
+    - As much of the desktop is seen with the lock program's picture over it as with the cover alone, so a program that
+      ends in the middle uncovers nothing. For that the cover is weaker under the picture than alone: both together
+      would make the desktop darker than the look has it.
+    - It is weaker only under a surface that says that nothing is seen through it: its opaque region is the whole
+      screen, or its picture has no alpha channel (`lock_program::is_opaque`). Under any other it is as strong as alone.
+    - So the program never opens the lock, and shows nothing of the desktop once a move is over. During one no more is
+      seen than the look has. That holds for a picture that is as opaque as it says: with one that is not, more of the
+      desktop is seen until the move ends, 1.2 s at the most, and it was in plain sight as the move began.
+    - The program is told the stage and whether there is a move, and moves what is in its picture by itself.
+    - Where the screen locks with no move, no picture that the program drew for one is seen: the cover is, until the
+      program has drawn itself in its place (`lock_program_in_place`). A sleep and the dark wait 0.3 s for that at the
+      most, once for both, and then for no other frame: the cover that is on the screen stays.
+    - What takes a picture of the screen may have the whole cover, from the order on until the screen is open again
+      (`Lock::cover_captured`). Nothing but the test tool can take one today.
+    - What a frame of it costs: `test/blur-trial.py --headless --move`.
   - **"Locked" is said** (the log's line, `shown` in `lock_state`) once a frame with the cover alone was on the
     screen.
   - **Every start on a screen is a locked one**, after a crash too, but for one with a permission to open.
@@ -650,7 +676,8 @@ shares no build with the renderer.
     Past that limit the state is locked all the same: only the cover is drawn, and until the screen takes a frame an
     old picture may show at waking. With the line gone and the cover shown nothing is drawn, until the login service
     says that the machine is awake or a device is used, whichever comes first; who asked for a frame hears once a
-    second that it may draw. A right password after a sleep opens once the next line is held, after 1 s at the most.
+    second that it may draw. A right password after a sleep opens once the next line is held, after 1 s at the most;
+    an order to lock that comes meanwhile takes it back.
     A refused line is asked for again every 5 s.
     A session that started open (`--start open`) is locked by a sleep where the password can be checked then, and
     else stays open, with a line in the log.
@@ -658,7 +685,7 @@ shares no build with the renderer.
     order. So a piece that orders again and again does not lock the screen each time it has opened. A press that no
     device made (a screen reader's action) does not count yet: such a person has the key.
   - **Not yet**: waits after wrong passwords (step 4 of the page), a lock program in the image (step 5: `kit/apps/lock`)
-    and the moves of the approved look (step 9). Nothing writes the permission yet either (T1306). So until then the
+    and the sign-in's move (step 9). Nothing writes the permission yet either (T1306). So until then the
     test session starts with `--start open`: an order or a sleep locks it, and the control socket opens it too.
   - **The program that draws the locked screen** (T2218; `src/lock_program.rs`, whose top has its line and its rules;
     `docs/proposals/lock-line.md`) is the piece whose file says `lock = yes`, one alone. Its surfaces are over the
@@ -2244,6 +2271,9 @@ What a client can and cannot do today:
   - The state line of such a piece also says `"capsLock"`, true while Caps Lock is on, as the
     keyboard holds it after each key. Caps Lock itself reaches the focused client as any key. A
     piece without `keys = system` has no `capsLock` and no key lines.
+  - While another session is in front the state line of such a piece says `"behind":true` (T2489), so
+    that the one that has the media keys pauses what plays (D265). It is not there otherwise: behind
+    the person's own lock the music goes on.
   - A piece hands the feed's descriptor to nothing it starts: kit's launcher closes it before the
     piece's code runs. A piece not built on the toolkit must do the same.
 - **The launcher's panel** (T972, `src/launcher.rs`; why it is so is in

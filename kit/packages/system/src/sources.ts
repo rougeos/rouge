@@ -329,10 +329,12 @@ export type MediaPlayerAction = "play" | "pause" | "next" | "previous";
 
 /** A press on the player shown: what, and on which (its `player`). `seek` goes to a place in its
  *  track, in seconds from its start (past its end is its end), and names the song it was pressed on
- *  (its `track`): one that has gone since is `superseded`, and nothing moves. */
+ *  (its `track`): one that has gone since is `superseded`, and nothing moves. `pauseAll` is no press:
+ *  every player that plays is paused, whichever is shown. */
 export type MediaPlayerWrite =
   | { readonly action: MediaPlayerAction; readonly player: number }
-  | { readonly action: "seek"; readonly player: number; readonly track: number; readonly seconds: number };
+  | { readonly action: "seek"; readonly player: number; readonly track: number; readonly seconds: number }
+  | { readonly action: "pauseAll" };
 
 const PLAYER_STATES: readonly MediaPlayerState[] = ["playing", "paused", "stopped"];
 
@@ -370,10 +372,16 @@ const current: WritableSource<MediaPlayer, MediaPlayerWrite> = {
   family: "player",
   name: "player.current",
   read: readMediaPlayer,
-  write: (value) =>
-    value.action === "seek"
-      ? { action: value.action, player: value.player, track: value.track, seconds: value.seconds }
-      : { action: value.action, player: value.player },
+  write: (value) => {
+    switch (value.action) {
+      case "seek":
+        return { action: value.action, player: value.player, track: value.track, seconds: value.seconds };
+      case "pauseAll":
+        return { action: value.action };
+      default:
+        return { action: value.action, player: value.player };
+    }
+  },
 };
 
 /** The picture of the song shown. It comes after the song: until its `track` is that of

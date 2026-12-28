@@ -64,6 +64,7 @@ export const Launcher: FC<LauncherProps> = props => {
 | `pointer` | `all` (default), `none`, `regions` | Whether presses stop at it, go through to what is under it, or stop only at the elements inside it marked `takesPointer` (each its box) and go through elsewhere (T555). |
 | `display` | a display's name (its connector's, `HDMI-A-1`); none | The display it is on; none: the main display. One that is not there gives the main display too, with a line, until it is. |
 | `isDisplayRequired` | default false | With `display`: while there is no display of that name the surface is not shown, with a line, and it is once there is. A display that was just connected can be named to an app before its own connection knows it. |
+| `isOpaque` | default false | The app's word that every pixel of the surface is covered by something opaque, from its first picture on and at all times. Nothing behind it is drawn then, and the display server may count on it (the lock does, T2220). Where it is not so, what is seen there is what was there before, not what is behind. Only the locked screen says it. |
 | `onClose` | a function | The display server took away a surface that was shown (its display went away), told once. The surface is hidden and its element stays: another `display`, or mounting it anew (another `key`), shows it again. |
 
 A `ShellSurface` takes `className`, `style` and `testID` too, and lays its children out as a view.
@@ -377,7 +378,9 @@ on), and each system key is a line of its own, `{"key":"volumeUp","repeat":false
 not a state, so every one comes, in order, and a held level repeats from the compositor
 (`"repeat":true`). While a piece takes them, no app gets those keys. While the screen is locked its state
 line has `"levels":true` too, and it says what a key made of a level,
-`{"level":"volume","at":4375,"muted":false}` (`sayLevel`; T2219): the locked screen shows it.
+`{"level":"volume","at":4375,"muted":false}` (`sayLevel`; T2219): the locked screen shows it. While
+another person's session is in front the state line has `"behind":true` (`watchBehind`; T2489): the
+program pauses what plays then (`apps/shell/src/pauseMusicBehind.ts`).
 
 The one piece that also declares `locksScreen` (the menu bar; `may_lock = yes` in its piece file,
 T1516) has `"canLock"` in its state line: `true` while a person's order to lock the screen is taken,
@@ -524,6 +527,15 @@ that declares `areaSurface` (below) is told of those of the bar's screen in its 
 says `{"desktop":3}` to go to one, at the person's press. The menu bar shows a dot for each while there are
 several (`useDesktops`, apps/shell-menubar).
 
+## The computer woke
+
+The same state line has `"wakes":2` (T1866): how often the computer woke, or a sleep was called off, since the
+compositor started. A program's timers stand still while the computer sleeps, so one that is set to the next
+minute comes late by the time that was left of it. Anything that shows the time of day may use the count: it
+looks at the clock again when the count is another than before. The first count that a program reads is where it
+starts from, and no wake. The menu bar's clock does this with `watchWakes(lookAtClock)` (apps/shell-feed and
+`@rouge-kit/system`), which also has every listener of `onMinute` called, and the next minute worked out anew.
+
 ## How the person types
 
 For a person with a typing method (T1922, desktop/compositor/docs/proposals/input-methods.md) the same state
@@ -659,6 +671,12 @@ whatever is pressed late.
 of all that was rendered before the call, seen or not. `presentedIn` waits for a picture to be on the
 screen, which one under the cover never is, so it would never answer here. `isHanded` is false when a
 surface is closed or cannot be drawn: then say nothing.
+
+**It comes and goes with the screen** (T2220; `useLockMove.ts`). The compositor moves the desktop and fades this
+piece's whole picture over it, by its own clock; what is in the picture grows and blurs here, once the stage is
+told. So the piece is drawn whole all the way (`isFadedAround` of `LeavingScreen`), and nothing waits for it. While
+the desktop is open its picture at rest is the first one of the way back. Where the screen locks with no move it is
+to draw itself in its place, and the compositor shows nothing from before that.
 
 An error that nothing catches ends this piece's process, in a render too, where any other piece stays
 with nothing drawn. The cover is seen meanwhile, and the compositor starts the piece again.

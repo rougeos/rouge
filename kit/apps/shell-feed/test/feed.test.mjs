@@ -35,6 +35,11 @@ if (process.argv[2] === "area") {
     say("canLock", canLock);
     say("sent", askForLock());
   }).now ?? null);
+} else if (process.argv[2] === "behind") {
+  globalThis.__kitShellFeed = 3;
+  const { watchBehind } = await import("../src/index.ts");
+  const say = (...what) => process.stdout.write(`SAW ${JSON.stringify(what)}\n`);
+  say("at first", watchBehind((isBehind) => say(isBehind)).now ?? null);
 } else if (process.argv[2] === "levels") {
   globalThis.__kitShellFeed = 3;
   const { sayLevel, watchSystemKeys } = await import("../src/index.ts");
@@ -411,6 +416,12 @@ if (process.argv[2] === "area") {
     // (One that is not understood is none.)
     assert.deepEqual(saw, [["at first", null], [first], [{ number: 2, rows: ["ni"], hasBefore: false, hasAfter: false, text: "ni" }], [null], [{ ...first, number: 4 }], [null]]);
     assert.equal(back, [1, 2, 4].map((n) => `{"words":"drawn","n":${n}}\n{"words":"choose","n":${n},"at":1}\n`).join(""));
+  });
+
+  test("another session in front is told, and its end, once each (T2489)", async () => {
+    const lines = [{ feed: 1 }, { focus: null, capsLock: false }, { focus: null, behind: true }, { focus: null, behind: true, levels: true }, { focus: null, levels: true }];
+    const { saw } = await seen(lines.map((l) => `${JSON.stringify(l)}\n`), "behind");
+    assert.deepEqual(saw, [["at first", null], [false], [true], [false]]);
   });
 
   test("the desktop's edge is told as the compositor says it, and only a compositor that says it is told anything (T1732)", async () => {

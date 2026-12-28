@@ -61,6 +61,8 @@ mod min_size;
 mod motion;
 mod motion_reduced;
 mod multiline;
+#[cfg(target_os = "linux")]
+mod opaque;
 mod overlay;
 mod own_svg;
 mod paint;

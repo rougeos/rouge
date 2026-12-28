@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState, type FC } from "react";
 import { entry, isSnapshot } from "@rouge-kit/canvas";
 import { Preview } from "@rouge-kit/components";
+import { SIGN_IN } from "@rouge-kit/lock-look";
 import { fake, Fakes } from "@rouge-kit/react";
 import type { WifiRow } from "@rouge-kit/shell-controls/wifiModel";
 import type { SystemChange } from "@rouge-kit/shell-menubar/overlay";
@@ -14,6 +15,7 @@ import { SCREEN, useBarKeys, type BarKeysController } from "./useBarKeys.ts";
 import { useBattery } from "./useBattery.ts";
 import { useFieldHint } from "./useFieldHint.ts";
 import { useKnownNetworks, type KnownNetworksController } from "./useKnownNetworks.ts";
+import { useLockMove } from "./useLockMove.ts";
 import { useLockTime } from "./useLockTime.ts";
 import { useLevel } from "./useLevel.ts";
 import { useNetwork } from "./useNetwork.ts";
@@ -31,7 +33,7 @@ const W = 1440;
 const H = 900;
 
 const LOCKED: LockState = {
-  number: 1, stage: "locked", isResting: false, screens: ["eDP-1"], typed: 0, typings: 0, isCapsLockOn: false, layout: "English (US)", check: "ready", until: undefined,
+  number: 1, stage: "locked", isResting: false, hasMoves: false, screens: ["eDP-1"], typed: 0, typings: 0, isCapsLockOn: false, layout: "English (US)", check: "ready", until: undefined,
   leave: undefined, join: undefined, signIn: undefined, between: undefined,
 };
 const BETWEEN: Between = { hasField: true, hasOthers: true, isChanging: false, why: undefined };
@@ -73,6 +75,8 @@ interface ScreenProps {
   readonly change?: SystemChange;
   /** Given: there is a way to another person. */
   readonly between?: Partial<Between>;
+  /** How far it is on its way into the desktop, 0 to 1. The compositor fades all of it over that. */
+  readonly gone?: number;
   readonly isOther?: boolean;
   /** Given: the menu of the networks is open, with these. */
   readonly networks?: KnownNetworksController;
@@ -83,11 +87,12 @@ interface ScreenProps {
 //
 
 const Screen: FC<ScreenProps> = props => {
-  const { state, change, between, isOther, networks } = props;
+  const { state, change, between, gone, isOther, networks } = props;
+  const leaving = gone === undefined ? undefined : { ...SIGN_IN, at: gone, isFadedAround: true };
   const opened = networks ? [fake(useKnownNetworks, () => networks), fake(useBarKeys, () => useOpened("lock-network"))] : [];
 
   return (
-    <Fakes fakes={[...fakes, fake(useLevel, () => ({ change, isShown: change !== undefined })), ...opened]}>
+    <Fakes fakes={[...fakes, fake(useLevel, () => ({ change, isShown: change !== undefined })), fake(useLockMove, () => ({ leaving })), ...opened]}>
       <Preview>
         <LockScreen w={W} h={H} state={{ ...LOCKED, ...state, between: between && { ...BETWEEN, ...between } }} isMain={!isOther} onSubmit={noop} onChoose={noop} />
       </Preview>
@@ -125,6 +130,9 @@ export const Joining = entry("Joining a network", () => <Screen state={{ join: "
 export const NotJoined = entry("The network could not be joined", () => <Screen state={{ join: "failed" }} />, OPTIONS);
 export const Resting = entry("Nobody sees it: no time", () => <Screen state={{ isResting: true }} />, OPTIONS);
 export const OtherDisplay = entry("Another display", () => <Screen isOther />, OPTIONS);
+
+export const HalfGone = entry("Half way into the desktop", () => <Screen gone={0.5} />, OPTIONS);
+export const Gone = entry("While the desktop is open: as the next lock begins", () => <Screen gone={1} state={{ stage: "open", isResting: true }} />, OPTIONS);
 
 export const Others = entry("Somebody else can come", () => <Screen between={{}} />, OPTIONS);
 export const Unpicked = entry("Nobody picked it: no field", () => <Screen between={{ hasField: false }} />, OPTIONS);
