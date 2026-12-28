@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-28T11:56Z
+updated: 2026-12-28T12:21Z
 parent: T193
 ---
 
@@ -68,3 +68,5 @@ The interface file and its examples come first. Kit reads them before anything i
 - 2026-12-28T11:54Z Run 52284418750 at 3bcd23a01 is green: BS1-BS4 and BS6-BS12, the sleep case included.
   - Ready for the coordinator to merge. Who may forget a device is being written on top, not pushed yet.
 - 2026-12-28T11:56Z The service is read with its image run (eleven rows, all as wanted) and goes into the eighteenth joint branch at 3bcd23a01. Next on top: who paired a device, and who may remove it (D465).
+- 2026-12-28T12:21Z Who may forget a device is coded and committed locally (33 unit tests and clippy pass), with image row BS13.
+  - Waiting for the coordinator to read the diff before the push.

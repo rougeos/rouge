@@ -5,7 +5,7 @@ status: in-progress
 owner: t516 agent
 area: os
 created: 2026-12-22
-updated: 2026-12-28T06:43Z
+updated: 2026-12-28T12:28Z
 blocked: Its next stage, the App Store as a sandboxed app, needs T527 on main.
 ---
 
@@ -215,3 +215,4 @@ The part that only reads (what is installed, what an app would get) is being bui
   - A picture that is missing is simply unavailable; a catalogue replaced meanwhile is told once for the whole answer.
   - Pictures are passed on as they are and drawn in the store's own sandbox.
   - Building waits for T527 on main.
+- 2026-12-28T12:28Z The calls that give Software the catalogue's text and the pictures are next, ahead of the other work here: the owner has approved Software's first version (T508). The interface comes first and goes to Kit (T2377) and Apps; the code follows on a branch over the seventeenth, which holds T527.

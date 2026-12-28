@@ -5,7 +5,7 @@ status: in-progress
 owner: t1733-answers
 area: os
 created: 2026-12-28
-updated: 2026-12-28T11:42Z
+updated: 2026-12-28T12:09Z
 parent: T1733
 ---
 
@@ -116,3 +116,5 @@ First a trial, since two things are only read and not tried: what well-known app
 - 2026-12-28T11:42Z The green run 52279937034 is read: G3, G5, G24, G31, G32 and G34 pass on the commit that the outside readers read.
   - The repairs are being written. In the lab: the rule now also holds the links themselves, all recordings of a program are told as one, and the questions' service passes its 48 unit tests.
   - Kit's own test needs its few lines for the reasons in the same push: they are written, as a commit of their own.
+- 2026-12-28T12:09Z The apps' service passes its tests with `reasons` inside `About` (142 of 142).
+  - The rule is being tried in the lab: silence for what the computer plays now comes from a second silent source that the sound server never lists.
