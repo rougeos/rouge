@@ -128,6 +128,7 @@ def step(hc, renderer, target, work):
         answer = shell("material layer:glass tint 256")
         say(answer.startswith("dead") and "error 3 " in answer, f"a tint past whole is refused: {answer}")
     finally:
+        app.p.kill()  # (It may still be drawing, and would read no word to end.)
         app.close()
         other.close()
         hc.stop(comp, log)
