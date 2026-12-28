@@ -150,16 +150,30 @@ class Rows(unittest.TestCase):
 
         args = unittest.mock.Mock(out=tempfile.mkdtemp(), seed="1")
         self.addCleanup(shutil.rmtree, args.out, ignore_errors=True)
+        # The names are replaced in every file of the tests that has them: a
+        # part may be in another file than the table.
+        here = os.path.dirname(os.path.abspath(__file__))
+        # load() does not put the table's own file in sys.modules.
+        modules = [host] + [m for m in list(sys.modules.values())
+                   if os.path.dirname(getattr(m, "__file__", None) or "") == here and m.__name__ != __name__]
         for part in host.TABLE:
             for short, job in ((True, part.short), (False, part.full)):
                 if not job:
                     continue
                 args.short = short
-                with self.subTest(part=part.name, short=short), \
-                        unittest.mock.patch.multiple(host, A=args, COUNTS=host.SHORT if short else host.FULL,
-                                                     new_box=stop, Box=stop, create=True), \
-                        self.assertRaises(self.Started):
-                    part.run()
+                names = {"A": args, "COUNTS": host.SHORT if short else host.FULL, "new_box": stop, "Box": stop}
+                # COUNTS has no value until main() gives it one.
+                patches = [unittest.mock.patch.object(m, n, v, create=n == "COUNTS") for m in modules
+                           for n, v in names.items() if hasattr(m, n) or (n == "COUNTS" and hasattr(m, "A"))]
+                with self.subTest(part=part.name, short=short):
+                    for p in patches:
+                        p.start()
+                    try:
+                        with self.assertRaises(self.Started):
+                            part.run()
+                    finally:
+                        for p in reversed(patches):
+                            p.stop()
 
 
 class Pushes(unittest.TestCase):
