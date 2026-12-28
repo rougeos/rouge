@@ -3970,6 +3970,8 @@ def t_session():
             "`rouge-session scale USER 1.5` answers scale 1.5 drawn the exact way, `... shrink` the shrink way, "
             "`... exact` the exact way again (T352), and `... 1.5x` prints the usage and exits 2, as "
             "`rouge-session scale --help` does. "
+            "A Flatpak app asks the bus again half a second after it got SIGTERM from a stop of its scope and is answered, "
+            "nothing of the scope is left within 4 s, and its xdg-dbus-proxy goes too when the app is ended by `flatpak kill` (T2292). "
             "`rouge-session stop` first has the apps end, one that runs as a service and one in a scope of its own, each by a stop "
             "of its unit and without an error (T2231); it ends the compositor and the logind session and returns to virtual terminal 1, and "
             "leaves the session's unit inactive with result success and no Wayland socket or lock in the runtime "
@@ -4662,6 +4664,17 @@ except (ValueError, KeyError, TypeError):
             and sc[3][0] == 2
             and sc[4][0] == 2 and "ROUGE_SESSION_ENV" in sc[4][1] and "no user" not in sc[4][1])
         ev.append("--- rouge-session scale 1.5, shrink, exact, 1.5x; rouge-session scale --help\n" + "\n".join(f"(rc {rc}) {out}" for rc, out in sc))
+
+        # T2292: os/tests/helper-last-guest.sh, with the Flatpak app installed above.
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "helper-last-guest.sh"), "/run/g3/helper-last-guest.sh")
+        rc, out = rcrun(f"{mgr} timeout 90 bash /run/g3/helper-last-guest.sh com.rougeos.test.Wayland", timeout=120, lines=16)
+        f = dict(re.findall(r"^(\w+)=(.*)$", out, re.M))
+        checks["a Flatpak app's bus answers while it ends at the stop of its scope (T2292)"] = (
+            f.get("stop_start") == "answered" and "xdg-dbus-proxy" in f.get("stop_programs", "").split() and f.get("stop_end") == "answered")
+        checks["that scope is then empty, within 4 s"] = f.get("stop_left") == "0" and int(f.get("stop_ms") or 9999) < 4000
+        checks["the app's proxy goes too when the app is killed"] = (
+            "xdg-dbus-proxy" in f.get("kill_programs", "").split() and f.get("kill_left") == "0")
+        ev.append(f"--- the end of a Flatpak app and its proxy (rc {rc})\n{out}")
 
         # T2231: an app that runs as a service, and one that moved to a scope
         # of its own as Flatpak's do, are asked to end while they have a
