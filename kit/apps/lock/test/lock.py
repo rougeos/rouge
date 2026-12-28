@@ -14,7 +14,8 @@ this program; this one holds the program:
 - a press on the network's sign, and no sooner, lists those near by that the computer has saved, and no other;
   one that is chosen is the desktop's program's to join, and that it was not is said without its name;
 - by the keys alone, Tab goes to its menu, which starts Sleep, Restart and Shut Down through the desktop's
-  program, the last two after a question; why one came to nothing is said; none of it costs the password
+  program, the last two after a question; why one came to nothing is said; for a person with several keyboard
+  layouts the bar says which is on, and Control-Space and its menu go to another (T2485); none of it costs the password
   anything (T2219; what the menu, the question and the sentences say: lockScreen.test.mjs);
 - a wrong password is said; Caps Lock too; a wait is said while it runs and somebody sees it, and it ends
   with no word from the compositor;
@@ -142,6 +143,7 @@ for line in feed.makefile():
         feed.sendall(b'{"joins":"failed","n":%d}\\n' % said["n"])
 """
 VOLUME_UP, TAB, DOWN = 115, 15, 108
+CTRL, SPACE = 29, 57
 # What the program reads of the network (packages/system/src/network.ts), here a file of the check's.
 NETWORK = "/run/rouge/network/state.json"
 NETWORK_SERVICE = "/run/rouge-network/socket"
@@ -192,8 +194,8 @@ def main():
 
 
 def run(work, built):
-    folder, credentials = (os.path.join(work, n) for n in ("shell.d", "credentials"))
-    for made in (folder, credentials):
+    folder, credentials, keyboard = (os.path.join(work, n) for n in ("shell.d", "credentials", "keyboard"))
+    for made in (folder, credentials, keyboard):
         os.makedirs(made)
     # On battery the background stands still, so that what is drawn is what changed. The stand-in of the power
     # service starts so: on battery.
@@ -212,7 +214,7 @@ def run(work, built):
     accounts = Accounts(os.path.join(work, "accounts"))
     networks = Networks(os.path.join(work, "networks"))
     env = dict(os.environ, XDG_RUNTIME_DIR=work, ROUGE_COMPOSITOR_TEST_INPUT="1", CREDENTIALS_DIRECTORY=credentials,
-               ROUGE_COMPOSITOR_TEST_CHECK=os.path.join(work, "accounts"), KIT_LANG="en")
+               ROUGE_COMPOSITOR_TEST_CHECK=os.path.join(work, "accounts"), ROUGE_SHORTCUT_KEY_FOLDER=keyboard, KIT_LANG="en")
     env.setdefault("KIT_ADDON", os.path.join(KIT, "target", "addon", "kit_node_host.node"))
     env.pop("WAYLAND_DISPLAY", None)
     env.pop("NOTIFY_SOCKET", None)
@@ -578,6 +580,31 @@ def run(work, built):
         opened = lists()
         rested, _, first = behind("unseen-menu")
         check("lock.no-menu-as-it-is-seen-again", bool(opened) and rested and bool(first) and not first["cover"] and first["menu"] < 20 and bare() is not None, {"opened": bool(opened), "at rest": rested, "the first after it": first})
+        # The keyboard's layouts, for a person who has several (T2485).
+        def file_says(*layouts):
+            with open(os.path.join(work, "keyboard.new"), "w") as f:
+                json.dump({"methods": [{"layout": layout} for layout in layouts]}, f)
+            os.replace(os.path.join(work, "keyboard.new"), os.path.join(keyboard, "keyboard.json"))
+        def layout_is(name):
+            return bool(wait_for(lambda: is_composed() and told(cmd="lock_state")["layout"] == name, 5))
+        before = bar()
+        file_says("fr", "de")
+        said = [comes(lambda b: b != before, "layouts") and layout_is("English (US)")]
+        own = bar()
+        told(cmd="test_key", code=CTRL, state="press")
+        key(SPACE)
+        told(cmd="test_key", code=CTRL, state="release")
+        said.append(layout_is("French") and comes(lambda b: b not in (before, own), "layouts-french"))
+        french = bar()
+        key(TAB, ENTER)
+        opened = wait_for(lambda: program()["menu"] and is_composed(), 5)
+        time.sleep(0.3)
+        picture("layouts-menu")
+        key(DOWN, DOWN, ENTER)
+        said.append(bool(opened) and layout_is("German") and comes(lambda b: b not in (before, own, french), "layouts-german"))
+        file_says()
+        said.append(layout_is("English (US)") and comes(lambda b: b == before))
+        check("lock.the-layout-that-is-on-is-said", said == [True] * 4, {"with several, the account's own": said[0], "after its key": said[1], "from the menu": said[2], "one alone": said[3], "now": told(cmd="lock_state")["layout"]})
         # None of it costs the password anything.
         typed(PASSWORD[:3])
         key(TAB)
