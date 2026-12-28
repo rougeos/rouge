@@ -66,6 +66,7 @@ test("each call by its name, with each password's own field, apart from the rest
   assert.deepEqual(await accountsService.removeOwn({ revision: 7, password }), refused("noPassword"));
   assert.deepEqual(await accountsService.protect({ revision: 7, password }), refused("noPassword"));
   assert.deepEqual(await accountsService.unprotect({ revision: 7, password }), refused("noPassword"));
+  assert.deepEqual(await accountsService.turnOnDevMode({ revision: 7, password }), refused("noPassword"));
   const id = "c83e17d4-05b2-4f96-a1ce-7d42f6830b5c";
   assert.deepEqual(await accountsService.resetPassword({ password, id, revision: 3, newPassword }), refused("noPassword"));
   const own = { id: 2, key: wirePassword(password).key }, next = { id: 3, key: wirePassword(newPassword).key }, repeated = { id: 4, key: wirePassword(again).key };
@@ -74,6 +75,7 @@ test("each call by its name, with each password's own field, apart from the rest
     ["com.rougeos.Accounts.RemoveOwn", { revision: 7 }, { password: [own] }],
     ["com.rougeos.Accounts.Protect", { revision: 7 }, { password: [own] }],
     ["com.rougeos.Accounts.Unprotect", { revision: 7 }, { password: [own] }],
+    ["com.rougeos.Accounts.SetDevMode", { revision: 7, dev_mode: true }, { password: [own] }],
     ["com.rougeos.Accounts.ResetPassword", { account: id, revision: 3 }, { password: [own], new_password: [next, repeated] }],
   ]);
   // The service's own file.
@@ -81,7 +83,7 @@ test("each call by its name, with each password's own field, apart from the rest
   for (const [method, others, passwords] of calls) {
     const short = method.slice(name.length + 1);
     // Ahead of the base's file, which may not have them yet: then their examples hold them.
-    if (!methods[short] && ["Protect", "Unprotect", "ResetPassword"].includes(short)) continue;
+    if (!methods[short] && ["Protect", "Unprotect", "ResetPassword", "SetDevMode"].includes(short)) continue;
     const { fields } = methods[short].parameters;
     assert.deepEqual(Object.keys(fields).sort(), [...Object.keys(others), ...Object.keys(passwords)].sort(), method);
     assert.deepEqual(Object.keys(fields).filter((name) => /^(.+_)?password$/.test(name)), Object.keys(passwords), method);
@@ -257,6 +259,18 @@ test("an administrator's calls: the own password, and a new account's, apart fro
     ["com.rougeos.Accounts.SetAdministrator", { account: id, revision: 3, administrator: true }, { password: own }],
     ["com.rougeos.Accounts.Add", { name: "cat", display_name: "Cat", administrator: false }, { password: own, first_password: first }],
   ]);
+});
+
+test("dev mode goes off over the socket, with no password and nothing for the native part", async (t) => {
+  const said = [];
+  const it = await service(t, (s) => s.on("data", (data) => {
+    said.push(String(data));
+    says({ parameters: { revision: 9 } })(s);
+  }));
+  const calls = native({ reason: "noPassword" });
+  const service_ = accountsServiceOver({ path: it.path }, passwordCalls, async () => {});
+  assert.deepEqual(await service_.turnOffDevMode({ revision: 3 }), { kind: "done", revision: 9 });
+  assert.deepEqual([calls, said], [[], ['{"method":"com.rougeos.Accounts.SetDevMode","parameters":{"revision":3,"dev_mode":false}}\0']]);
 });
 
 /** A native part that has read the answer of a call that makes a key: it holds key 17. */

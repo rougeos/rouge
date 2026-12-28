@@ -215,6 +215,11 @@
 //!   `"desktops":{"all":[1,3],"inSight":3}` (T629, desktops.rs): the main screen's desktops, from left
 //!   to right, each by a number that is never used again, and the one shown. It says
 //!   `{"desktop":3}` to go there, at the person's press on the bar.
+//!   For a person with a typing method (T1922, typing.rs) there is
+//!   `"typing":{"methods":[{"layout":"us","name":"English (US)"},{"typing":"korean"}],"on":1,"plain":null}`:
+//!   the account's own layout, then the person's list as their file has it, and which is on. `"plain"` says why
+//!   the keys type plain letters though a method is on: `"app"`, the one in front takes no text, or `"field"`,
+//!   it may want a password. It says `{"method":{"typing":"korean"}}`, one of those, at the person's choice.
 //!   It says, by the rules above, `{"area":"in","end":392}` and `{"area":"back"}`;
 //!   and `{"motion":"reduced"}` or `{"motion":"full"}`, the person's choice as it
 //!   starts and at each change, which holds for all that the compositor moves, and
@@ -519,8 +524,8 @@ impl Conn {
                     Said::Restore(_) => self.restores,
                     Said::AppMenu(_) => self.app_menus,
                     Said::Lock(_) => self.may_lock,
-                    Said::End(_) => self.ends,
-                    Said::Area(_) | Said::Motion(_) | Said::Desktop(_) => self.area,
+                    Said::End(_) | Said::Leaves(_) => self.ends,
+                    Said::Area(_) | Said::Motion(_) | Said::Desktop(_) | Said::Method(_) => self.area,
                     Said::Question(_) => self.questions,
                 };
                 if said.iter().all(is_its) { Ok(said) } else { Err(NOT_KNOWN) }
@@ -737,11 +742,15 @@ enum Said {
     Lock(Order),
     /// Of the piece that may order the closing before an end (closing.rs).
     End(EndOrder),
+    /// Of the same: what became of what was started at the locked screen (leave.rs).
+    Leaves(LeavesIs),
     /// Of the piece that may move the edge of the desktop's area (edge.rs).
     Area(edge::Say),
     Motion(MotionIs),
     /// Of the same: the desktop to be shown (desktops.rs).
     Desktop(crate::desktops::Say),
+    /// Of the same: how the person types from now on (typing.rs).
+    Method(crate::typing::Say),
     /// Of the piece that draws the system's questions (questions.rs).
     Question(crate::questions::Say),
 }
@@ -760,11 +769,12 @@ enum Motion {
     Full,
 }
 
-/// `{"end":"begins"}`, `{"end":"later"}`, `{"end":"back"}`.
+/// `{"end":"begins"}`, `{"end":"later"}`, `{"end":"back"}`; with `"n":4` for what was started at the locked screen.
 #[derive(Debug, PartialEq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct EndOrder {
     end: End,
+    n: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize)]
@@ -774,6 +784,14 @@ enum End {
     /// The press is taken now, for a `begins` that comes later with none.
     Later,
     Back,
+}
+
+/// `{"leaves":"work","n":4}`, `"people"`, `"failed"`.
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LeavesIs {
+    leaves: crate::leave::Came,
+    n: u64,
 }
 
 /// `{"lock":"now"}`.
@@ -995,9 +1013,11 @@ impl Comp {
                         Said::Restore(s) => restore.push(s),
                         Said::AppMenu(s) => self.app_menu_said(i, generation, &s),
                         Said::Lock(_) => locks = true,
-                        Said::End(o) => ends.push(o.end),
+                        Said::End(o) => ends.push(o),
+                        Said::Leaves(l) => self.leave_said(crate::leave::Order { piece: i, generation, n: l.n }, l.leaves),
                         Said::Area(s) => self.edge_said(s),
                         Said::Desktop(s) => self.desktop_said(s),
+                        Said::Method(s) => self.typing_said(s),
                         Said::Motion(m) => self.motion_said(m.motion == Motion::Reduced),
                         // In the order said, as an answer is judged by the last press.
                         Said::Question(s) => self.question_said(i, s),
@@ -1011,11 +1031,11 @@ impl Comp {
                 if locks {
                     self.feed_lock(i);
                 }
-                for e in ends {
-                    match e {
-                        End::Begins => self.end_begins(i, generation),
+                for EndOrder { end, n } in ends {
+                    match end {
+                        End::Begins => self.end_begins(i, generation, n),
                         End::Later => self.end_later(i, generation),
-                        End::Back => self.end_back(),
+                        End::Back => self.end_is_back(n),
                     }
                 }
                 return true;
@@ -1142,13 +1162,13 @@ impl Comp {
         for s in said {
             match s {
                 Said::Awake(s) => awake.push(s),
-                Said::Level(_) | Said::Launcher(_) | Said::Switcher(_) | Said::Dock(_) | Said::AppMenu(_) | Said::Area(_) | Said::Desktop(_) | Said::Question(_) => {}
+                Said::Level(_) | Said::Launcher(_) | Said::Switcher(_) | Said::Dock(_) | Said::AppMenu(_) | Said::Area(_) | Said::Desktop(_) | Said::Method(_) | Said::Question(_) => {}
                 Said::Motion(m) => self.motion_said(m.motion == Motion::Reduced),
                 Said::Apps(s) => _ = apps.insert(s),
                 Said::Restore(s) => restore.push(s),
                 Said::Lock(_) => locks = true,
                 // (Its feed goes: an order of its ends with it, closing.rs.)
-                Said::End(_) => {}
+                Said::End(_) | Said::Leaves(_) => {}
             }
         }
         if c.awake {
@@ -1301,6 +1321,18 @@ impl Comp {
         if c.watch.is_none() {
             self.feed_flush(i);
         }
+    }
+
+    /// A line to the piece that may order an end, on what was started at the locked screen, with the order's
+    /// number: the piece, and which feed of its. None: there is none.
+    pub fn feed_leave(&mut self, what: serde_json::Value, n: u64) -> Option<(usize, u64)> {
+        let (&i, c) = self.feed.conns.iter_mut().find(|(_, c)| c.ends)?;
+        c.queue.push_event(serde_json::json!({"leave": what, "n": n}).to_string());
+        let (generation, is_free) = (c.generation, c.watch.is_none());
+        if is_free {
+            self.feed_flush(i);
+        }
+        Some((i, generation))
     }
 
     /// Whether the feed `generation` of piece `i` is still there, and its piece's end
@@ -1541,7 +1573,7 @@ impl Comp {
     /// The state may have changed: sent once however many changes come
     /// before it, from the loop's idle, or at the end of `SPACING` after the
     /// last line.
-    fn feed_update(&mut self) {
+    pub fn feed_update(&mut self) {
         if self.feed.conns.is_empty() || self.feed.dirty {
             return;
         }
@@ -1660,6 +1692,9 @@ impl Comp {
             // What lies beside the area shows nothing of the person's behind a lock.
             v["locked"] = self.lock.is_shut().into();
             v["desktops"] = self.desktops_told();
+            if let Some(typing) = &self.typing.told {
+                v["typing"] = typing.clone();
+            }
         }
         if questions {
             v["question"] = self.question_told();

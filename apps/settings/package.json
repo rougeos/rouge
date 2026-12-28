@@ -4,12 +4,12 @@
   "version": "0.0.0",
   "type": "module",
   "license": "MIT",
-  "description": "Manage power and sound",
+  "description": "Manage power, sound and your password",
   "kit": {
     "id": "com.rougeos.Settings",
     "name": "Settings",
-    "summary": "Manage power and sound",
-    "description": "Check battery status, choose when the computer sleeps and adjust sound output.",
+    "summary": "Manage power, sound and your password",
+    "description": "Check battery status, choose when the computer sleeps, adjust sound output and change your password.",
     "icon": "icon.svg",
     "hasWindow": true,
     "links": [

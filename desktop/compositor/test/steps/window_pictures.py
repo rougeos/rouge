@@ -249,6 +249,14 @@ def step(hc, renderer, target, work):
         more = sum(some.values()) - sum(none.values())
         say(0 < len(none) and more < 2000, f"{MOST} of them make a pass {more:.0f} µs longer: {none}, then {some}")
 
+        # Nothing of them moves by itself.
+        time.sleep(0.5)
+        drawn = lambda: ask(cmd="frames")["frames"]["drawn"]  # noqa: E731
+        before = drawn()
+        time.sleep(1)
+        after = drawn()
+        say(after == before, f"with all of them there and nothing changing, no frame is drawn: {after - before} in a second")
+
         # What breaks the rules ends the piece that does.
         ends = {}
         set_places = lambda v: [" ".join(["pictures", BAR, "places", *map(str, v)])]  # noqa: E731

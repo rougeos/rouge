@@ -103,6 +103,17 @@ test("each call names the parameters of the base's interface", { skip: !existsSy
     const fields = methods[name].parameters.fields;
     assert.deepEqual(Object.keys(given.parameters).sort(), Object.keys(fields).sort(), name);
   }
+  // Ahead of the base on this branch, or its own: on with every field, off with all but the password.
+  if (methods.SetDevMode) {
+    await fake.setList(NEXT["list-administrator-dev-mode-off"].list);
+    for (const [call, names] of [
+      [() => fake.service.turnOnDevMode({ revision: 7, password }), Object.keys(methods.SetDevMode.parameters.fields)],
+      [() => fake.service.turnOffDevMode({ revision: 8 }), Object.keys(methods.SetDevMode.parameters.fields).filter((name) => name !== "password")],
+    ]) {
+      assert.equal((await call()).kind, "done");
+      assert.deepEqual(Object.keys(sent.at(-1).parameters).sort(), names.sort(), "SetDevMode");
+    }
+  }
   assert.deepEqual(methods.Change.parameters.fields.more_languages.optional, { list: { name: "string" } });
   assert.deepEqual(methods.Change.parameters.fields.formats.optional, { name: "string" });
   assert.equal(methods.Change.answer.fields.revision.name, "int");
@@ -133,6 +144,30 @@ test("an administrator gives another a new password, and the list shows it done"
   assert.equal(sent[0].method, "ResetPassword");
   assert.deepEqual(without(sent[0].parameters), sentAs("reset-password"));
   assert.equal(page.value().others[0].revision, 4);
+});
+
+test("dev mode goes on with a password and off with none, at any revision", async (t) => {
+  const { fake, sent, page } = await recorded(t, NEXT["list-administrator-dev-mode-off"].list);
+  assert.deepEqual(await fake.service.turnOnDevMode({ revision: 7, password }), { kind: "done", revision: 8 });
+  assert.equal(sent[0].method, "SetDevMode");
+  assert.deepEqual(without(sent[0].parameters), sentAs("set-dev-mode-on"));
+  assert.equal(page.value().own.hasDevMode, true);
+  // On already: done, with the same revision. From an older one, it is not.
+  assert.deepEqual(await fake.service.turnOnDevMode({ revision: 8, password }), { kind: "done", revision: 8 });
+  assert.deepEqual(await fake.service.turnOnDevMode({ revision: 7, password }), { kind: "refused", reason: "changed" });
+  assert.deepEqual(await fake.service.turnOffDevMode({ revision: 3 }), { kind: "done", revision: 9 });
+  assert.deepEqual(sent.at(-1).parameters, { revision: 3, dev_mode: false });
+  assert.equal(page.value().own.hasDevMode, false);
+});
+
+test("dev mode is an administrator's, and goes with the right", async (t) => {
+  const bens = await recorded(t, BENS);
+  assert.deepEqual(await bens.fake.service.turnOnDevMode({ revision: 7, password }), { kind: "refused", reason: "notAllowed" });
+  const list = NEXT["list-administrator-dev-mode-on"].list;
+  const { fake, page } = await recorded(t, list);
+  const own = list.accounts[0];
+  await fake.service.setAdministrator({ password, id: own.account, revision: 7, isAdministrator: false });
+  assert.deepEqual([page.value().own.isAdministrator, page.value().own.hasDevMode], [false, undefined]);
 });
 
 test("advanced protection goes on with a key that counts from confirm, and off again", async (t) => {

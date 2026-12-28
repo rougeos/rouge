@@ -6,7 +6,9 @@
 //! - **Away** is out of sight and out of reach, and in the layer map all the same: it has its size, its scale
 //!   and its buffer, its minimized windows stay in it (minimize.rs), and nothing starts for it to come. Its
 //!   frame callbacks are those of any surface that is shown nowhere, one a second. No timer runs and no
-//!   frame is drawn for it: a pointer that moves is compared with the edge.
+//!   frame is drawn for it: a pointer that moves is compared with the edge. Its program is told that the
+//!   surface left the screen (`wl_surface.leave`), and that it is on it again (`enter`) with the first frame
+//!   that has it: so a screen reader hears of its items that they are there and not showing (T2450).
 //! - **It comes** as the pointer is in the last `EDGE` points of the screen, over its own width, with no
 //!   button held. Its width is that of its input region. For one that is there already it comes as the button
 //!   is let go.
@@ -26,12 +28,16 @@ use std::time::{Duration, Instant};
 
 use smithay::{
     desktop::{LayerSurface, PopupManager, layer_map_for_output},
+    output::Output,
     reexports::{
         calloop::{
             RegistrationToken,
             timer::{TimeoutAction, Timer},
         },
-        wayland_server::protocol::wl_surface::WlSurface,
+        wayland_server::{
+            Resource,
+            protocol::{wl_output::WlOutput, wl_surface::WlSurface},
+        },
     },
     utils::{Logical, Point, Rectangle},
     wayland::{
@@ -70,6 +76,8 @@ pub struct Hiding {
     /// Until when it stays for the piece's word; when that was heard last.
     looks_until: Option<Instant>,
     looked: Option<Instant>,
+    /// Its program was told that it left the screen.
+    is_told_away: bool,
 }
 
 impl Hiding {
@@ -148,8 +156,7 @@ impl Comp {
     pub fn hiding_look(&mut self) {
         let Some(l) = self.dock_surface().filter(keeps_no_room) else {
             if self.hiding.dock.is_some() {
-                self.hiding_waits_no_more();
-                self.hiding = Hiding { looked: self.hiding.looked, ..Default::default() };
+                self.hiding_ends();
                 self.pointer_recheck = true;
                 self.schedule_redraw();
             }
@@ -160,11 +167,55 @@ impl Comp {
         let over = input_area(l.wl_surface()).map_or(0, |a| a.loc.y.saturating_sub(SHADOW).clamp(0, place.size.h));
         let far = f64::from(self.output_rect(screen).size.h.saturating_sub(place.loc.y + over).max(0));
         if !self.hiding.is_it(l.wl_surface()) {
-            self.hiding_waits_no_more();
-            self.hiding = Hiding { is_out: has_buffer(l.wl_surface()), dock: Some(l), looked: self.hiding.looked, ..Default::default() };
+            self.hiding_ends();
+            (self.hiding.is_out, self.hiding.dock) = (has_buffer(l.wl_surface()), Some(l));
         }
         self.hiding.far = far;
         self.hiding_rule();
+        self.hiding_tells();
+    }
+
+    /// The surface that was the dock hides no more.
+    fn hiding_ends(&mut self) {
+        self.hiding_waits_no_more();
+        if let Some(l) = self.hiding.dock.take().filter(|_| self.hiding.is_told_away) {
+            self.tell_on_screen(&l, true);
+        }
+        self.hiding = Hiding { looked: self.hiding.looked, ..Default::default() };
+    }
+
+    /// Tells the dock's program whether it is on the screen, where that is not what it was told last.
+    fn hiding_tells(&mut self) {
+        let Some(l) = self.hiding.dock.clone() else { return };
+        let is_away = self.hiding.of(l.wl_surface()).is_none();
+        if std::mem::replace(&mut self.hiding.is_told_away, is_away) != is_away {
+            self.tell_on_screen(&l, !is_away);
+        }
+    }
+
+    /// (Not with `Output::leave` and `enter`: the layer map enters all that is in it at each arranging, and by
+    /// that record the surface is on its output all the time.)
+    fn tell_on_screen(&self, l: &LayerSurface, is_on: bool) {
+        let is_in = |s: &ScreenId| layer_map_for_output(&self.screens[*s].output).layers().any(|o| o == l);
+        let (Some(screen), Some(client)) = (self.screens.ids().find(is_in), l.wl_surface().client()) else { return };
+        l.with_surfaces(|s, _| {
+            for bound in self.screens[screen].output.client_outputs(&client) {
+                if is_on {
+                    s.enter(&bound);
+                } else {
+                    s.leave(&bound);
+                }
+            }
+        });
+    }
+
+    /// A client bound a screen, and was told of each surface of its that is on it: the dock is not, while it is
+    /// away.
+    pub fn hiding_bound(&self, output: &Output, bound: &WlOutput) {
+        let Some(l) = self.hiding.dock.as_ref().filter(|l| self.hiding.is_told_away && l.wl_surface().client() == bound.client()) else { return };
+        if self.screens[self.surface_screen(l.wl_surface())].output == *output {
+            l.with_surfaces(|s, _| s.leave(bound));
+        }
     }
 
     /// The part of the plane that is the dock's while it is out, and what lies under it.
@@ -271,6 +322,7 @@ impl Comp {
     /// What is under a pointer that stands still may be another now.
     fn hiding_moved(&mut self) {
         self.pointer_recheck = true;
+        self.hiding_tells();
         if let Some(l) = &self.hiding.dock {
             self.schedule_redraw_on(self.surface_screen(l.wl_surface()).bit());
         }
@@ -292,6 +344,7 @@ impl Comp {
         }
         self.hiding.way = self.hiding.way.and_then(|w| w.step(self.refresh_us(screen), self.frame_duration(screen)));
         self.pointer_recheck = true;
+        self.hiding_tells();
     }
 }
 

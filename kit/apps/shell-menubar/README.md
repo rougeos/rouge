@@ -62,8 +62,17 @@ there is lost. That is read as the menu opens, and again at the press: if a wind
 nothing. An app that goes on is said to be so in the place of its name.
 
 Eight are drawn, the newest first. Where there are more, an item before them says how many, and its menu has
-them by their apps' names: one picked there comes into the bar, in the first place, and the oldest that
+them by their apps' names, each with the icon's own title, cut short, at the row's end: one picked there comes into the bar, in the first place, and the oldest that
 had one goes into the menu. The helper takes 4 icons of an app, and 32 in all.
+
+## How the person types
+
+A person with a typing method (Korean; T1922) has an item for it before Bluetooth (`src/typingStatus.tsx`): two
+or three letters of the layout, or the method's own letter, and on a press all of them with a check on the one
+that is on. The compositor says which there are and which is on (`typing` on the feed;
+[shell-surfaces.md](../../docs/shell-surfaces.md)), so the item is true whichever way it was changed. It is
+dimmed while the keys type plain letters all the same. Everyone else has no such item. Its check is
+`test/typing_item.py`; its canvas entries are in `src/typing.canvas.tsx`.
 
 ## Known limits
 

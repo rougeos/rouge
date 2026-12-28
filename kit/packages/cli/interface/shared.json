@@ -124,7 +124,8 @@
     "PasswordCallAnswer": {
       "connection": "readonly connection?: number",
       "reason": "readonly reason?: \"noPassword\" | \"notSame\" | \"tooLong\" | \"noConnection\"",
-      "errno": "readonly errno?: number"
+      "errno": "readonly errno?: number",
+      "answer": "readonly answer?: string"
     }
   },
   "functions": {
@@ -189,7 +190,11 @@
     "copyOpenFileWithoutReplacing": "copyOpenFileWithoutReplacing?(file: number, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array, control: NativeCopyControl, hold?: NativeHold, index?: number): Promise<| {kind: \"copied\"; completedBytes: number; isShared: boolean} | {kind: \"exists\"; incoming?: number; existing?: number} | {kind: \"missing\" | \"notRegular\" | \"otherItem\" | \"sourceChanged\" | \"canceled\" | \"unsupported\" | \"noSpace\"} | {kind: \"invalidName\"; name: \"from\" | \"to\"; reason?: \"fileSystem\"} | {kind: \"failed\"; side: \"from\" | \"to\"; errno: number}>",
     "NativeCopyControl": "NativeCopyControl?: new () => NativeCopyControl",
     "readTrashRecord": "readTrashRecord?(trash: number, name: Uint8Array): Promise<| {kind: \"read\"; path?: Uint8Array; deletedAt?: string; parent?: Uint8Array; item?: Uint8Array} | {kind: \"missing\" | \"unreadable\" | \"invalidName\" | \"noTrash\"} | {kind: \"failed\"; errno: number}>",
-    "callWithPasswords": "callWithPasswords?(method: string, others: string, fields: Readonly<Record<string, readonly PasswordFieldName[]>>): Promise<PasswordCallAnswer>",
+    "callWithPasswords": "callWithPasswords?(method: string, others: string, fields: Readonly<Record<string, readonly PasswordFieldName[]>>, wait: number): Promise<PasswordCallAnswer>",
+    "cancelPasswordCall": "cancelPasswordCall?(wait: number): void",
+    "recoveryKeyDrawn": "recoveryKeyDrawn?(key: number): boolean",
+    "passwordCallWait": "passwordCallWait?(): number",
+    "forgetRecoveryKey": "forgetRecoveryKey?(key?: number): void",
     "devAutocorrectStandIn": "devAutocorrectStandIn?(on: boolean): void"
   },
   "given": [
