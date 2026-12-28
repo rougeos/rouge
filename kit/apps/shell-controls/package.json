@@ -13,6 +13,8 @@
     "./bluetoothModel": "./src/bluetoothModel.ts",
     "./bluetoothTile": "./src/bluetoothTile.tsx",
     "./useBluetooth": "./src/useBluetooth.ts",
+    "./menuNote": "./src/menuNote.ts",
+    "./useHasSettings": "./src/useHasSettings.ts",
     "./levelBar": "./src/levelBar.tsx",
     "./quickTile": "./src/quickTile.tsx",
     "./useWifi": "./src/useWifi.ts",
