@@ -141,7 +141,8 @@ def step(hc, renderer, target, work):
         r = [part for part in r + types(N) if part[0] not in "+-"]
         said = [row for row in lines("heard")[before:] if row[0] in ("Reset", "SetCurrentIM")]
         say((on, back) == ("korean", "pinyin") and r == ["ni", "[A]", "A", "[n]"] and method()["starts"] == starts, f"a switch between two methods finishes the word and starts nothing: {r}, {method()['starts'] - starts} starts")
-        say([row[:2] if row[0] == "SetCurrentIM" else row[0] for row in said] == ["Reset", ["SetCurrentIM", "hangul"], "Reset", ["SetCurrentIM", "pinyin"]], f"and it hears of the word's end first: {[row[:-1] for row in said]}")
+        # (`switches` makes a new field, so the key after it is of a new word too.)
+        say([row[1] if row[0] == "SetCurrentIM" else row[0] for row in said] == ["Reset", "hangul", "Reset", "Reset", "pinyin", "Reset"], f"and it hears of the word's end first: {[row[:-1] for row in said]}")
         types(ESCAPE)
 
         # What it learned.

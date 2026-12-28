@@ -119,6 +119,9 @@ impl Drop for Engine {
 }
 
 impl Engine {
+    /// Of its methods the one that makes nothing of the keys. (The first in its settings, `SETTINGS`.)
+    pub const PLAIN: &str = "keyboard-us";
+
     /// Starts it, with the method that it types with. Err: why it can't be started.
     pub fn start(handle: &LoopHandle<'static, Comp>, number: u32, method: &'static str) -> std::io::Result<Engine> {
         let folder = |name: &str| std::env::var_os(name).map(PathBuf::from).filter(|p| p.is_absolute());
