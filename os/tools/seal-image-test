@@ -13,6 +13,16 @@ kver=9.9.9-test
 mkdir -p "$t/bin" "$t/keys" "$t/tools/usr/src/rouge-kernel-relink/1.0.0-other" \
   "$t/root/usr/lib/systemd/boot/efi" "$t/root/usr/lib/modules/${kver}"
 touch "$t/root/usr/lib/os-release"
+# Our own build of the loader, by the name in its list (T2351); the first line
+# is no text.
+loaders() { # NAME
+  local f
+  for f in aa64 x64; do
+    printf 'MZ\377\n%s\n%s\n' "systemd-boot,1,The systemd Developers,systemd,1,https://example.org/" \
+      "systemd-boot.$1,1,$1,systemd,1,https://example.org/" > "$t/root/usr/lib/systemd/boot/efi/systemd-boot${f}.efi"
+  done
+}
+loaders rouge
 cat > "$t/bin/podman" <<STUB
 #!/bin/sh
 case "\$1" in
@@ -136,5 +146,11 @@ notice "${dbx}/20270101-a.auth" old KEK sha256 "" 30; sealing refused "a notice 
 notice "${dbx}/20270101-a.auth" old KEK; mv "$t/keys/offline-1.crt" "$t/offline"
 sealing refused "no offline certificate to hold the notice against"
 mv "$t/offline" "$t/keys/offline-1.crt"; : > "${dbx}/README.txt"; sealing refused "another file in the folder"
+rm "${dbx}/README.txt"
+loaders freedesktop-sdk
+out=$(PATH="$t/bin:${PATH}" "${here}/seal-image" "$t/tools" image sealed "$t/keys" 2>&1) || true
+if ! grep -q 'the boot loader in this image is not our build' <<<"${out}" || grep -q 'sealing went on' <<<"${out}"; then
+  echo "BAD the platform's loader: expected refused, got:"; echo "${out}"; failed=$((failed + 1))
+fi
 [ "${failed}" = 0 ] || { echo "seal-image self-test: ${failed} case(s) wrong"; exit 1; }
 echo "seal-image self-test: pass"

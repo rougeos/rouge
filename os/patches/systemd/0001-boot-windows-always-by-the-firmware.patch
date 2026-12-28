@@ -14,13 +14,14 @@ Changed here:
 - Where it cannot be started this way, a sentence says so for ten seconds, or
   until a key is pressed, and the list is shown.
 - Where Windows is what starts by itself, the list is shown for five seconds
-  first, unless somebody has set the seconds.
+  first, unless somebody has set the seconds. 0 and a hidden list count as
+  not set.
 
 Against systemd 261.5.
 
 --- a/src/boot/boot.c
 +++ b/src/boot/boot.c
-@@ -2172,95 +2172,134 @@
+@@ -2172,95 +2172,144 @@
  }
  
  #if defined(__i386__) || defined(__x86_64__) || defined(__arm__) || defined(__aarch64__)
@@ -83,11 +84,7 @@ Against systemd 261.5.
 +        memcpy(&path_size, option + sizeof(attributes), sizeof(path_size));
 +        if (!FLAGS_SET(attributes, LOAD_OPTION_ACTIVE))
 +                return false;
- 
--                char buf[STRLEN("-FVE-FS-")];
--                err = disk_io->ReadDisk(disk_io, block_io->Media->MediaId, /* Offset= */ 3, sizeof(buf), buf);
--                if (err != EFI_SUCCESS)
--                        continue;
++
 +        /* The path comes after the description. Both have to end within the entry. */
 +        size_t n_max = (size - offset) / sizeof(char16_t);
 +        size_t n = strnlen16((const char16_t *) (option + offset), n_max);
@@ -95,26 +92,35 @@ Against systemd 261.5.
 +                return false;
 +        offset += (n + 1) * sizeof(char16_t);
  
+-                char buf[STRLEN("-FVE-FS-")];
+-                err = disk_io->ReadDisk(disk_io, block_io->Media->MediaId, /* Offset= */ 3, sizeof(buf), buf);
+-                if (err != EFI_SUCCESS)
+-                        continue;
++        const EFI_DEVICE_PATH *dp = (const EFI_DEVICE_PATH *) (option + offset);
++        if (path_size > size - offset || !device_path_is_valid(dp, path_size))
++                return false;
+ 
 -                if (memcmp(buf, "-FVE-FS-", STRLEN("-FVE-FS-")) == 0) {
 -                        found = true;
 -                        break;
 -                }
 -        }
-+        const EFI_DEVICE_PATH *dp = (const EFI_DEVICE_PATH *) (option + offset);
-+        if (path_size > size - offset || !device_path_is_valid(dp, path_size))
++        const HARDDRIVE_DEVICE_PATH *hd = partition_node(dp);
++        if (!hd || memcmp(hd->Signature, partition->Signature, sizeof(hd->Signature)) != 0)
 +                return false;
  
 -        /* If no BitLocker drive was found, we can just chainload bootmgfw.efi directly. */
 -        if (!found)
 -                return EFI_NOT_FOUND;
-+        const HARDDRIVE_DEVICE_PATH *hd = partition_node(dp);
-+        if (!hd || memcmp(hd->Signature, partition->Signature, sizeof(hd->Signature)) != 0)
-+                return false;
- 
++        char16_t path[ELEMENTSOF(WINDOWS_LOADER)];
 +        const EFI_DEVICE_PATH *file = device_path_next_node(&hd->Header);
-+        return file->Type == MEDIA_DEVICE_PATH && file->SubType == MEDIA_FILEPATH_DP &&
-+                file->Length >= sizeof(*file) + sizeof(WINDOWS_LOADER) &&
-+                strncaseeq16((const char16_t *) (file + 1), WINDOWS_LOADER, ELEMENTSOF(WINDOWS_LOADER)) &&
++        if (file->Type != MEDIA_DEVICE_PATH || file->SubType != MEDIA_FILEPATH_DP ||
++            file->Length < sizeof(*file) + sizeof(path))
++                return false;
++        /* Copied out: a node before it may have an odd length. */
++        memcpy(path, file + 1, sizeof(path));
+ 
++        return strncaseeq16(path, WINDOWS_LOADER, ELEMENTSOF(path)) &&
 +                device_path_is_end(device_path_next_node(file));
 +}
 +
@@ -170,10 +176,7 @@ Against systemd 261.5.
 -                size_t offset = sizeof(uint32_t) + sizeof(uint16_t);
 -                if (buf_size < offset + sizeof(char16_t))
 -                        continue;
-+                /* The firmware takes this note away as it follows it. Still there: it does not. */
-+                if (firmware_holds(u"BootNext", boot_order[i]))
-+                        return EFI_ABORTED;
- 
+-
 -                if (streq16((char16_t *) (buf + offset), u"Windows Boot Manager")) {
 -                        err = efivar_set_raw(
 -                                MAKE_GUID_PTR(EFI_GLOBAL_VARIABLE),
@@ -185,7 +188,15 @@ Against systemd 261.5.
 -                                return err;
 -                        RT->ResetSystem(EfiResetWarm, EFI_SUCCESS, 0, NULL);
 -                        assert_not_reached();
--                }
++                /* The firmware takes this note away as it follows it. Still there: this start came about in
++                 * another way. Taken away here, so that no later start follows it; chosen again, it is tried
++                 * once more. */
++                if (firmware_holds(u"BootNext", boot_order[i])) {
++                        (void) efivar_unset(
++                                MAKE_GUID_PTR(EFI_GLOBAL_VARIABLE), u"BootNext", EFI_VARIABLE_NON_VOLATILE);
++                        return EFI_ABORTED;
+                 }
++
 +                err = efivar_set_raw(
 +                        MAKE_GUID_PTR(EFI_GLOBAL_VARIABLE),
 +                        u"BootNext",
@@ -220,7 +231,7 @@ Against systemd 261.5.
  #endif
  
  static void config_add_entry_windows(Config *config, EFI_HANDLE *device, EFI_FILE *root) {
-@@ -2292,8 +2331,8 @@
+@@ -2292,8 +2341,8 @@
                          title ?: u"Windows Boot Manager",
                          u"\\EFI\\Microsoft\\Boot\\bootmgfw.efi");
  
@@ -231,13 +242,13 @@ Against systemd 261.5.
  #endif
  }
  
-@@ -3469,6 +3508,12 @@
+@@ -3469,6 +3518,12 @@
                  return log_error_status(
                                  EFI_NOT_FOUND,
                                  "No loader found. Configuration files in \\loader\\entries\\*.conf are needed.");
 +
 +        /* Rouge: Windows never starts by itself before the list was shown: it is the way to every other entry.
-+         * Seconds that somebody set hold as they are. */
++         * Seconds that somebody set hold as they are. 0, a hidden list and one that is turned off count as not set. */
 +        if (!config.force_menu && IN_SET(config.timeout_sec, TIMEOUT_MENU_HIDDEN, TIMEOUT_MENU_DISABLED) &&
 +            streq16(config.entries[config.idx_default]->id, u"auto-windows"))
 +                config.timeout_sec = 5;

@@ -212,7 +212,7 @@ It shuts the partition again at once, also when it is stopped. If that fails it 
 - Its version is systemd's with a number of ours, `261.5-1`: newer than `261.5`, older than `261.6`. The first start of a system that brings a newer loader is still made by the one of before, and puts the new one in its place. It is in use from the start after that, beside Windows too. After going back to an older version of the system the newer loader stays, unless a signing key is withdrawn there.
 - The firmware's entry for it is known by its path: `\EFI\Microsoft\Boot\bootmgfw.efi` on the partition that the loader lies on. So an entry for a second Windows on another disk is not taken for it, whatever its name. An entry that is not active is passed over.
 - Where the firmware lists no such entry, or does not take the note, nothing is started. A sentence says so for ten seconds, or until a key is pressed, and the list is shown.
-- Where Windows is what starts by default, the list is shown for five seconds first, unless a person has set the seconds.
+- Where Windows is what starts by default, the list is shown for five seconds first, unless a person has set the seconds. 0 seconds and a hidden list count as not set.
 - Not known yet: how real firmware takes it.
 
 **An empty partition** is one in which no file system or other signature is recognised. That does not prove that it holds nothing, so the question says when it is not all zeros where it was looked at.
