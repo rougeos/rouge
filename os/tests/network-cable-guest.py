@@ -343,12 +343,16 @@ def part_families():
             ("both", {}, {"page.example": True, "four.example": True, "six.example": True})):
         nets.tell(1, **settings)
         t = again()
-        until("", lambda: page()[0] == 1, 15, 0.2)
+        # Where a name is to be reached over IPv6, that address too: it is there
+        # a second or two after the IPv4 one, and until then a program that
+        # tries IPv6 comes from the cable-only address.
+        six = pages.get("six.example", pages.get("through.example"))
+        until("", lambda: page()[0] == 1 and (not six or addresses("cable1", 6)), 15, 0.2)
         first = now() - t
         time.sleep(1)
         saw = {name: page(name) for name in pages}
         check("families", f"{what}: a page within 15 s, and those that can open within 5 s", first < 15 and all((saw[p][0] == 1) == can for p, can in pages.items()),
-              f"first after {first:.1f} s; " + ", ".join(f"{p} {'seen' if x[0] else 'not'} {x[1]:.1f} s" for p, x in saw.items()))
+              f"ready after {first:.1f} s; " + ", ".join(f"{p} {'seen' if x[0] else 'not'} {x[1]:.1f} s" for p, x in saw.items()))
     # Announced, and nothing behind it.
     nets.inside(1, "ip", "-6", "route", "replace", "blackhole", "2001:db8:99::/48")
     nets.inside(1, "ip", "address", "del", f"{nets.FAR6}/128", "dev", "lo")
