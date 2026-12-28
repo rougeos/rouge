@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-28T05:56Z
+updated: 2026-12-28T06:07Z
 blocked: The T372 design, approved screen integration and a clean installed app following real UPower changes still need verification.
 parent: T118
 ---
@@ -133,3 +133,5 @@ Kit is designing the layout in T372. Start with one real setting or status, such
 - 2026-12-28T03:11Z Confirmed the public ScreenSettings and ScreenWrite exports beside screenLock.settings on main at 3631de379. Use them for the T2267 controller when connecting the approved form. The installed lock and reset checks remain open.
 - 2026-12-28T05:56Z D450 (T2079) keeps microphone and camera separate. Kit’s InstalledAccess already reads asks and isFirstStart. The image’s Answers list currently has only notifications and files. Keep Settings driven by Access for the installed copy and Answers for saved choices.
   - When the OS reports capture requests, compare an app that records with one that only plays sound. Check the first launch after reinstall and withdrawing access while recording. The live check still needs T1733, T2299 and the approved T372 design.
+- 2026-12-28T06:07Z The sixteenth base merge 8277486f4 includes session language and region (T172) and desktop 47 with automatic lock (T2205). When the Settings controls are connected, check a newly opened app in the same session and after signing in again. The new language and formats take effect at the next sign-in.
+  - Check the ten-minute default, an explicit interval and reset on the installed system. A successful save alone cannot demonstrate the screen locked.

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-28T02:51Z
+updated: 2026-12-28T06:06Z
 blocked: Waiting for owner feedback on the external disk sidebar and the two matching drives in Open Preview.
 waiting: the owner
 parent: T2031
@@ -73,3 +73,5 @@ Use generated data in a focused canvas. Include a disk with two volumes and anot
 - 2026-12-27T21:27Z For the next review, distinguish a failed eject after sleep from a disk that disappeared during sleep. The first means the system could not confirm all writes. If the same disk remains available, suggest opening a volume and ejecting again.
   - A busy service and a disk held by an app need separate explanations. Existing design drawings are unchanged.
 - 2026-12-28T02:51Z assigned: apps-coordinator
+- 2026-12-28T06:06Z T2034 on main now waits for partitions before reporting an unreadable disk. For the next review, show the current reading without a one-second delay and update it if more volumes appear.
+  - After removal, yes and notKnown can both mean unwritten changes. A volume may already be closed after a failed eject. Keep that warning even if nothing was open. Suppress the unexpected unplug message for a disappearance during sleep and explain interrupted work separately. The current preview is unchanged.

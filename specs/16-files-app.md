@@ -49,7 +49,9 @@ Downloads starts as a removable favorite for the account’s standard Downloads 
 
 OS assigns each disk and volume a number. When names match, the design shows both numbers separately from the names. For example, two drives called “Atlas 7” get badges for Disk 1 and Disk 2. After ejecting Disk 1, the notice identifies Disk 1 and the open folder still says Disk 2. Kit formats the names for Files, spoken actions and system messages (T2038, T2046). OS reserves the number until the last related record disappears. Files then retires the notice. Access always depends on the actual connection and mount.
 
-**Planned handoff (T2034, T2035).** Follow the latest system state for this sign-in. A missing state file means the disk list is unavailable. A mount gets a new `opening` even after the disk service restarts. Retire the old visit and clear its selection before showing the new listing, even if the folder and all the names match.
+**Reading the [disk service](../os/docs/external-disks.md) (T2034, T2035).** Follow the latest system state for this sign-in. A missing state file means the disk list is unavailable. A mount gets a new `opening` even after the disk service restarts. Retire the old visit and clear its selection before showing the new listing, even if the folder and all the names match.
+
+Starting with the sixteenth base image, the service waits up to five seconds for partitions before listing a disk. An optical drive may take longer to read a disc. Show `notReadable` as soon as Kit reports it and update the view if a slow disk later reports more volumes. When an open volume disappears while its disk remains, the service keeps it listed for up to two seconds. Follow the reported state without adding another timer in Files.
 
 On `closing`, stop new work and release idle handles across windows and dialogs immediately. The service allows about a second before checking what still holds the disk. Leave active writes alone. A slow lookup may still be finishing after its reader has been retired. Closing a local cache cannot establish that eject succeeded.
 
@@ -57,7 +59,7 @@ Check the current system state after a reply or lost connection. A successful ej
 
 If the result is `busy`, some volumes may already be closed. Read the remaining volumes and their access rights again. For each new selection, get a fresh signal from `opened.untilClosing()` before awaiting `holdEntries`. The previous signal stays aborted even when the opening number survives. Release the selection and close any folder owned by that request on every exit, including a refusal while acquiring the selection (T2283).
 
-**Proposed service update (T2034, T2203, T2238).** Before Eject, remember the current eject number for that attachment. Once `closing` appears, eject continues even if the connection closes. The connection limit and the limit on outstanding requests are separate. Two windows and a chooser can encounter three different outcomes.
+**Eject requests (T2034, T2203, T2238).** Before Eject, remember the current eject number for that attachment. Once `closing` appears, eject continues even if the connection closes. The connection limit and the limit on outstanding requests are separate. Two windows and a chooser can encounter three different outcomes.
 
 | What Files receives | What Files can tell the person |
 | --- | --- |
@@ -69,13 +71,17 @@ For a lost Open reply, check the volume and its opening. For a lost Eject reply,
 
 A refusal with reason `closing` can mean the system is shutting down or restarting. For Open it can also mean the disk is being ejected. An Open request still in the queue when it expires or its caller disappears will never start. Check the current state for an opening already in progress.
 
-**Sleep and wake (planned in T2034).** When a USB disk stays connected and its port keeps power, keep its open folders and selections. If the port loses power or the disk disconnects, treat any returning disk as newly connected. Retire old selections, document access and queued actions. Never resume a write on the new mount.
+**Sleep and wake (T2034).** When a USB disk stays connected and its port keeps power, keep its open folders and selections. If the port loses power or the disk disconnects, treat any returning disk as newly connected. Retire old selections, document access and queued actions. Never resume a write on the new mount.
 
 A failed eject with `after_sleep` means the computer slept with the volume open and the system cannot confirm that all writes finished. Data loss is unconfirmed. If the same disk is present, suggest opening a volume and ejecting again. Repeating Eject alone keeps returning `failed` until a volume has been reopened. Keep that choice with the person.
 
-If the disk disappears after a failed eject, keep the warning that some changes may still be unwritten. On the earlier T2034 image, `was_writing: no` can mean the volume was already closed when the disk disappeared. It cannot clear the earlier failure for that attachment. The corrected service reports `not_known` in this case. If removal came first, the eject can end with `gone` and the removal can report `yes`.
+On removal, use Kit’s `wasWriting` to decide whether to warn about missing changes. A closed volume can still have unwritten data.
 
-The proposed system interface marks a removal during sleep with `during_sleep`. Avoid an unexpected disconnect warning for that event. Still explain any interrupted work. T2034 needs to verify the order on the image. Changing a card in a reader that stayed powered needs a separate hardware check.
+- `yes` means the disk was closing. Warn that changes may be missing.
+- `notKnown` means a volume was open for writing or the last eject did not finish successfully. Give the same warning.
+- `no` means nothing was open for writing since the last successful eject. On the fifteenth image it could also follow a failed eject. Keep any failure already observed for that attachment.
+
+When `isDuringSleep` is true, skip the unexpected disconnect warning. Still explain any interrupted work. Changing a card in a reader that stayed powered needs a separate hardware check.
 
 **Trials with simulated disks.** Check these cases again on disposable media before enabling disk operations.
 
