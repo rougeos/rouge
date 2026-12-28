@@ -23526,15 +23526,15 @@ def focus_feed(renderer, target, work):
         print(f"MEASURE {renderer}: 10,000 titles of the focused window built {b2 - b1} lines, {len(feed()['lines']) - n} read (T431 feed)", flush=True)
         check(0 < b2 - b1 <= 1000 and last()["focus"]["title"].startswith("009999"),
               f"{renderer}: 10,000 titles of the focused window build a line a turn at most: {b2 - b1} (T431 feed)")
-        # A title a roundtrip, so a turn each: still about 60 lines a second.
+        # A title a roundtrip, so a turn each: still four lines a second (T2402).
         a = time.monotonic()
         o("title-each 5000 40")
         wait_for(lambda: (last() or {}).get("focus", {}) and last()["focus"]["title"].startswith("004999"), 3)
         took, b3 = time.monotonic() - a, built()
-        allowed = int(took / 0.016) + 3
+        allowed = int(took * 4) + 2
         print(f"MEASURE {renderer}: 5,000 titles each followed by a roundtrip took {took * 1000:.0f} ms and built {b3 - b2} lines (allowed {allowed}) (T431 feed)", flush=True)
         check(0 < b3 - b2 <= allowed and last()["focus"]["title"].startswith("004999"),
-              f"{renderer}: a title a turn builds a line every 16 ms at most, the last the latest: {b3 - b2} in {took * 1000:.0f} ms (T431 feed)")
+              f"{renderer}: a title a turn builds four lines a second at most, the last the latest: {b3 - b2} in {took * 1000:.0f} ms (T431 feed)")
 
         # A piece that does not read: 2.5 s of lines with a title of 512
         # characters of four bytes, about 50 a second, fill its socket.
