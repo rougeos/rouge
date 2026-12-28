@@ -55,7 +55,7 @@ pub(crate) const SET: [(&str, (u32, u32)); 23] = [
     ("nwse-resize", (24, 24)),
     ("cell", (24, 24)),
     ("vertical-text", (24, 24)),
-    ("move", (24, 24)),
+    ("move", (28, 28)),
     ("zoom-in", (24, 24)),
     ("zoom-out", (24, 24)),
     ("dnd-ask", (28, 40)),
