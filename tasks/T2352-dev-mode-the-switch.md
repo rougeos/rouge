@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T16:40Z
+updated: 2026-12-28T20:15Z
 parent: T826
 ---
 
@@ -33,3 +33,6 @@ It is the first piece of the dev environments (T826, D432, D457).
 - 2026-12-28T15:53Z The words of dev mode's switch are sent to Kit and Apps: a field and a word in the administrator's own row, and one call. Turning on takes the password, turning off does not. It goes off by itself when the account stops being an administrator's.
 - 2026-12-28T15:55Z Kit and Apps agree to the words as they are. The code comes after the new password from an administrator (T2341), on top of it.
 - 2026-12-28T16:40Z Kit and Apps agreed to the words of the interface as they are. The code comes after T2341's push, on a branch of its own.
+- 2026-12-28T19:50Z The code is at work on a branch of its own, on top of T2341: the call, the field and the word in the administrator's own row, and the image tests AC19 and AC20. Local, nothing pushed.
+- 2026-12-28T20:07Z Built, local, with the coordinator to be read: the call, the field and the word, and what takes it away with an administrator's right. Unit tests and check-sources pass; the image tests AC19 and AC20 have not run yet.
+- 2026-12-28T20:15Z The code is read and approved by the coordinator. Outside readings are under way; the points of the first are repaired, and the commit waits for the second.

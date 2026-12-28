@@ -5,7 +5,7 @@ status: in-progress
 owner: t2305-disks
 area: os
 created: 2026-12-28
-updated: 2026-12-28T19:21Z
+updated: 2026-12-28T20:00Z
 parent: T2034
 ---
 
@@ -185,3 +185,6 @@ First a design with a trial, at most one page: when a drive at rest can honestly
 - 2026-12-28T19:06Z The rules for external disks were tried in 1,744,136 orders of four steps on d66007069: none ends wrong. Of 23 faults put in on purpose, the tests catch 21; by the two others nothing is lost. A volume with ext4 that has stopped after an error is seen now too (231b23d84); that is tried on a running system next.
 - 2026-12-28T19:12Z Tried on a running system: a volume with ext4 stops after an error of its own, and the disk counts nothing. Before the repair the eject said done, and the picture saved just before was not on the disk. Now it says failed. A volume that nothing disturbs ends done, and its picture is there.
 - 2026-12-28T19:21Z Image run 52367461543 on e09cbf16f: the branch with main as it is after the twenty-first joint branch. Tests, clippy and the checks of the sources pass on it.
+- 2026-12-28T19:39Z Two people at one disk now stand on the new form of the records (local). The test of all orders has a second person: 71,188 orders of three steps, none ends wrong.
+- 2026-12-28T19:41Z Two people at one disk: read and pushed (073473e124). All orders of four steps with a second person, and 120 faults put in on purpose, run on hosted machines, four jobs at a time.
+- 2026-12-28T20:00Z Two people at one disk, all orders of four steps with the second person: 2,469,644 orders, 0 wrong. Of the faults put in on purpose, 60 of 120 are through. A test more: the first person comes back while the second goes on, also when the service has started again in between.

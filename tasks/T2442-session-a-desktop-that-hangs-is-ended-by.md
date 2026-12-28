@@ -5,7 +5,8 @@ status: in-progress
 owner: t1940-between
 area: os
 created: 2026-12-28
-updated: 2026-12-28T18:12Z
+updated: 2026-12-28T19:57Z
+blocked: Written and read. It waits for the desktop's sixty-fifth version, which has the other half, and goes with it into the twenty-second joint branch.
 ---
 
 ## Goal
@@ -66,3 +67,6 @@ Asked for by kit-coordinator, 2026-12-28.
   - Not run by it, as it ends at the first hang: the new start, the second password, the two hangs in a row, the sign-in screen. They come with the desktop that asks to be watched.
   - de03a012b, not pushed: G42 moved to the group people, and two comments with the old start limit corrected. Source checks: 37 passed, 0 failed, 4 not run on the Mac.
 - 2026-12-28T18:12Z checked: The same test stays red when the unit is not watched (the compositor before T2425, or WATCHDOG_USEC=0)
+- 2026-12-28T19:52Z blocked: Written and read. It waits for the desktop's sixty-fifth version, which has the other half, and goes with it into the twenty-second joint branch.
+- 2026-12-28T19:56Z The desktop that asks to be watched is on main (3d698d72c). G42 runs in the image of the twenty-second, the first with both halves; its rows are read then: the new start, the second password, two hangs in a row, the sign-in screen.
+- 2026-12-28T19:57Z Before the twenty-second's image is built: the elements on main still take the desktop at 6429447392 (the sixty-fourth), which has no watch. The watch is c921b4b6a1. Until the elements are moved to a commit that has it, G42 is red at its first hang in any image.

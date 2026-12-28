@@ -5,7 +5,7 @@ status: in-progress
 owner: t2345-cable
 area: os
 created: 2026-12-28
-updated: 2026-12-28T18:16Z
+updated: 2026-12-28T20:12Z
 parent: T1901
 ---
 
@@ -82,3 +82,7 @@ Whoever builds it has not read NetworkManager's code (D411).
   - A TCP connection goes on through a new writing of the card's file, IPv4 and IPv6, with the lease kept (container).
   - A silent router was said so after 9 s of traffic, the card asked again once after 87 s, and kept its address.
   - The two empty rounds of the earlier 90 s trial stay unexplained.
+- 2026-12-28T19:56Z Service half: review points repaired. First part committed locally (9 files, its tests pass: 112).
+  - Second part written, tests pass (114), a last timing trial in a container under way; not committed yet, nothing pushed.
+- 2026-12-28T20:12Z Pushed base/networkd-service (run 52376380312) with the image and the cable and network-service tests, not yet judged. C15 has no test code yet. The service's watch has so far run only in containers.
+  - Local after it: the state file says the cables (117 tests pass).

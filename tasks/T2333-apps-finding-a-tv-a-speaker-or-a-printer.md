@@ -5,7 +5,7 @@ status: in-progress
 owner: t2143-app-network
 area: os
 created: 2026-12-28
-updated: 2026-12-28T19:28Z
+updated: 2026-12-28T20:10Z
 parent: T2143
 ---
 
@@ -54,3 +54,4 @@ It lets through what the apps ask and what devices answer. It passes on nothing 
 - 2026-12-28T19:28Z The relay's unit and the image test G41 are written and with the coordinator for reading.
   - G41's guest part is right on the build machine with the real units, 30 rows of 30; each protection was seen to matter in a test.
   - Not run on an image yet.
+- 2026-12-28T20:10Z Read by the coordinator, goes to an image next.

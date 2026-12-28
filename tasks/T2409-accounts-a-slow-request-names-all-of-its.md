@@ -5,7 +5,7 @@ status: in-progress
 owner: t1813-accounts
 area: os
 created: 2026-12-28
-updated: 2026-12-28T18:42Z
+updated: 2026-12-28T19:41Z
 parent: T1813
 ---
 
@@ -35,3 +35,4 @@ The next slow request explains itself: every wait that can be long has a name in
 - 2026-12-28T16:59Z The root test on real file systems: a sign-in of 4.7 s in an unoptimized build, of it 0.001 s without a name. With one name taken out the test fails. The time that an image loses is not shown by this: that takes one image run.
 - 2026-12-28T17:02Z Read and approved: each part of a sign-in that can take long has its name in the log. It goes along with T2341's push, after the twentieth.
 - 2026-12-28T18:42Z Ready, and waits for one thing: tonight's landing on main (its full run ends at about 19:20Z). This piece is merged onto that and gets its own run then.
+- 2026-12-28T19:41Z Goes along in T2341's push d2a9fcea5, run 52370949492. That run shows where a slow sign-in on an image spends its time.

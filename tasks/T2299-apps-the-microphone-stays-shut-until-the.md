@@ -5,7 +5,7 @@ status: in-progress
 owner: t2299-microphone
 area: os
 created: 2026-12-28
-updated: 2026-12-28T18:46Z
+updated: 2026-12-28T19:39Z
 parent: T1733
 ---
 
@@ -157,3 +157,5 @@ First a trial, since two things are only read and not tried: what well-known app
 - 2026-12-28T16:17Z A second outside reading is in, its points are being repaired.
 - 2026-12-28T17:59Z The points of the second outside reading are being repaired: of ten, nine are repaired, each with a test, and one is a sentence in the page. The last trials on the build machine are running.
 - 2026-12-28T18:46Z The review points are repaired and the change is read. The joint branch with tonight's test repairs is merged into the work branch, on the machine only; check-sources: 37 passed, 0 failed. The last trials run before the test in the image.
+- 2026-12-28T19:38Z The last trials on the build machine have passed on the merged version, with both versions of the sound server. G39's 36 rows are green there. What is left is the test in the image, which waits for its turn tonight.
+- 2026-12-28T19:39Z Review points repaired. The branch is pushed (ef48b8e9f), and its image run is under way.

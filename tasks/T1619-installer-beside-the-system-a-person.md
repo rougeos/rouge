@@ -5,7 +5,7 @@ status: in-progress
 owner: t1619-beside
 area: os
 created: 2026-12-26
-updated: 2026-12-28T19:20Z
+updated: 2026-12-28T20:18Z
 parent: T1558
 ---
 
@@ -176,3 +176,4 @@ Lean: 1
   - The words on start-up protection are set against the service's new fields. No page of the installer exists yet to put them on, so nothing of the screens goes with the twenty-second.
 - 2026-12-28T19:20Z Main is merged in and the branch is pushed (d978218bd); base run 52367299408 builds the image.
   - Once the image is uploaded, the parts IW, IG and I of the update tests are started by hand on that run.
+- 2026-12-28T20:18Z The image of base run 52367299408 is built; the update tests' parts IW, IG and I are started on it.

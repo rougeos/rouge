@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T19:16Z
+updated: 2026-12-28T20:17Z
 parent: T1619
 ---
 
@@ -44,3 +44,8 @@ The list is there at every start, whichever system is chosen. It shows the other
 - 2026-12-28T19:16Z Review points repaired, committed locally and handed to the coordinator for the second reading.
   - 23 of 29 trial cases are through with the loader as BuildStream builds it, all as expected; the rest are waiting for the build machine.
   - The updater's half is a commit of its own on top: a version on trial keeps its tries where a person chose another system as the default.
+- 2026-12-28T20:15Z The repaired loader does what is asked in all 32 trial cases, and the seven stories of the table are right with it and the final updater.
+  - The installer's branch and main are merged in; all 41 source checks pass on Linux.
+  - Still to come: an image run of its own on both architectures, on the coordinator's word.
+- 2026-12-28T20:17Z Read and approved by the coordinator, and pushed (0b98f1946). Base run 52377138464 builds the images for both architectures.
+  - Once the x86_64 image is there, the update tests run once on it: beside another system, a version on trial, and going back.

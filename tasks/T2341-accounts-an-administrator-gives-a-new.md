@@ -5,7 +5,7 @@ status: in-progress
 owner: t1813-accounts
 area: os
 created: 2026-12-28
-updated: 2026-12-28T19:28Z
+updated: 2026-12-28T20:15Z
 parent: T1813
 ---
 
@@ -144,3 +144,7 @@ Lean: 1
 - 2026-12-28T18:42Z Ready, and waits for one thing: tonight's landing on main (its full run ends at about 19:20Z). This piece is merged onto that and gets its own run then.
 - 2026-12-28T19:28Z Merged main (the eighteenth to twenty-first) and T2409's branch. The service's logic and its tests had no conflict; spec 26 keeps both sides' lines, and Kit's copy of the examples is the base's.
   - check-sources: 37 passed, 4 need Linux. The service's own tests: 326 passed, and the root test of a sign-in passes with both additions.
+- 2026-12-28T19:41Z Pushed d2a9fcea5: run 52370949492, the x86_64 image and the accounts tests. AC16 to AC18 run on an image for the first time.
+- 2026-12-28T19:47Z Read AC1 to AC18 against the merged service while the image builds: AC7, AC13 and the time limits of three new requests do not fit yet, so they will be red in run 52370949492. Repaired in the tests, local, not read yet.
+- 2026-12-28T19:48Z Pushed 3440e6b8c, repairs of the accounts tests and three time limits, without a run of its own. The accounts tests are started on it by hand once the images of run 52370949492 are there.
+- 2026-12-28T20:15Z Kit's newest list reader on main reads this branch's examples: 33 of 34 tests, the last one red by the order of the lines in a copy that goes when this lands. The image is still being built.

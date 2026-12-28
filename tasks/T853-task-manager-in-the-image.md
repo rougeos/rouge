@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-28T18:44Z
+updated: 2026-12-28T20:06Z
 ---
 
 ## Goal
@@ -36,3 +36,9 @@ It reads the processor and memory use of this account's running apps from the ke
   - An ordinary child stays in the parent’s control group. Its usage is already in that group. The count stays at two.
   - A portal helper in a separate scope with the same app ID contributes once to the app total. It adds no launch. While Kit cannot tie the scope to a specific launch (isLaunchUnsure), keep the app row and hide its count, arrow and all child rows. After the helper expires and the readings settle, the two original launches should reappear if both are still running.
   - Compare CPU and memory separately against apps.running for this account. Sum each matching unit once. A missing reading in any unit gives a dash for that metric. Memory is anon + kernel + shmem. A measured idle CPU can show zero. Record any unexpected scope ID or missing uncertainty flag for Kit. Both quit actions stay disabled.
+- 2026-12-28T19:59Z Task Manager landed in Kit 65 on main at 3d698d72c. The app, declaration and icon in apps/task-manager match 299a272b0. The installed checks can use this pin.
+- 2026-12-28T20:00Z Placed: Task Manager's element and its opening on an image are being made now, from the desktop's sixty-fifth version, for the twenty-second joint branch if they are ready in time, else the twenty-third.
+- 2026-12-28T20:00Z Started by t-settings-image: branch base/task-manager from base/joint-22, element and G7 opening step first, pin a9c965b04. No push.
+- 2026-12-28T20:03Z Element and G7's opening step: 0675f52bed on base/task-manager, at pin a9c965b04, not pushed, not built. own-elements check is green only with every desktop pin at a9c965b04, which the twenty-second does. Next: the figures' check, a second commit.
+- 2026-12-28T20:06Z Figures' check: b0a3e909f7 on base/task-manager (second commit, for the twenty-third), not pushed, not run in a machine. Not in it: the portal helper and the two-people row, a second piece; isLaunchUnsure and apps.running are not read by themselves, only what the row shows.
+- 2026-12-28T20:06Z Second piece, after the twenty-second: the portal's helper (flatpak-spawn --sandbox sleep 60) beside an ordinary child, and only this account's apps with two people signed in. The figures' check (b0a3e909f7) is read; it gets a run by hand with only=G7 on the twenty-second's TEST image first.

@@ -335,15 +335,20 @@ Beside it, small pieces that need nobody's answer, started on 2026-12-25 while t
   - a network of its own for each person's apps and dev environments (T2143);
   - the packages for typing Korean and Chinese (T2308);
   - the installer writes our start-up keys (T2361), and the first stage of installing beside a system that is there (T1619);
-  - a desktop that hangs is ended, started again and locked (T2442).
-- **The twenty-third joint branch:**
+  - a desktop that hangs is ended, started again and locked (T2442);
+  - Task Manager is in the image (T853).
+  - The installer's part (T2361, T1619) comes with the twenty-third where its runs are not read by then.
+- **The twenty-third joint branch,** with the desktop's sixty-sixth version:
   - the cable, as the first stage of our own network manager (T2345, D461);
+  - names of files on NTFS sticks are right, and each person can change what another saved there (T2459): a fault of today, so it comes first;
   - the boot loader built by us (T2351);
   - the microphone stays shut until the person says yes to that app (T2299);
   - an app finds printers and players on the home network (T2333).
 - **Small, beside them:**
   - an install does not wait for a source of apps that it does not need (T1987): with Flatport there are three;
   - a word on the screen when no desktop has come after 25 seconds (T2452);
+  - an administrator's switch for dev mode (T2352), and a person changes their own password in the installed Settings (T2447);
+  - the program that reads the apps' menus stands beside the desktop's helper (T2454), and Restart and Shut Down on the sign-in screen (T2455), which waits for several people at once (T1940);
   - the message bus's own limits, chosen and measured (T2443), after the twenty-second.
 - **32-bit programs (T1954, T2408):** a translator of our own was tried and works with free programs. It is in no image, and goes on only with the owner's answer.
 - **Our own sign-in screen in use (T2326).** The compositor's half is in the image: it lists the people and can sign one in, on the plain cover, which shows the chosen person's name. The test image shows it by default since 2026-12-28, and the check G20 signs two people in with real keys against the account service. Left:

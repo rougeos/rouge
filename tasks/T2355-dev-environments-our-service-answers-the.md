@@ -5,7 +5,7 @@ status: in-progress
 owner: t2355-host-commands
 area: os
 created: 2026-12-28
-updated: 2026-12-28T18:42Z
+updated: 2026-12-28T20:05Z
 parent: T826
 ---
 
@@ -15,8 +15,8 @@ The name that apps use to run commands on the computer belongs to a service of o
 
 ## Done when
 
-- [ ] Our service owns the name and answers what starting an app needs
-- [ ] Flatpak's own helper for it is not in the image, and every build checks who owns the name
+- [x] Our service owns the name and answers what starting an app needs
+- [x] Flatpak's own helper for it is not in the image, and every build checks who owns the name
 - [ ] Every test with apps stays green
 
 ## Log
@@ -40,3 +40,6 @@ The name that apps use to run commands on the computer belongs to a service of o
 - 2026-12-28T17:47Z The test of the service is repaired and green; one more run on a new image is due.
 - 2026-12-28T18:42Z Merged the twenty-first with tonight's test repairs and pushed for a new image run with the accounts tests (52360623661).
 - 2026-12-28T18:42Z The image run has begun: 52360623661, on the state that lands tonight with this piece on top. 41 source checks pass.
+- 2026-12-28T20:05Z checked: Our service owns the name and answers what starting an app needs
+- 2026-12-28T20:05Z checked: Flatpak's own helper for it is not in the image, and every build checks who owns the name
+- 2026-12-28T20:05Z Image and accounts run 52360623661 on d629854fd: all green. F32 passes on x86_64: our service owns the name, a running app follows the zone and resolver and keeps the computer's certificates over a kill and a stop, host commands are refused and none ran, without the certificate server or the service an app still starts, and after a new sign-in no old helper runs. Its neighbours F14, F30 and F31 pass, as do all 235 accounts rows. Every image in the run passes the check on who owns the name. The third item stays open: the integrity tests, some of which start apps, were not asked for in this run. SV-after is green because the merge brought the repair that stops Bluetooth before BlueZ in that test.
