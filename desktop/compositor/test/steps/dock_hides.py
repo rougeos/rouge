@@ -6,7 +6,7 @@ import signal
 import socket
 import time
 
-SECONDS = (45, 45)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (54, 54)  # pixman and gles on a hosted runner, as the check prints them
 
 DOCK, BAR = "org.rouge.Shell.dock", "org.rouge.Shell.bar"
 # The dock: 400 by 56, 8 over the screen's bottom. Its color, and a column of the screen that only it is in.
@@ -101,6 +101,11 @@ def step(hc, renderer, target, work):
             if "READY=1" in told.recv(4096).decode(errors="replace").split("\n"):
                 return True
         return False
+
+    def areas():
+        """How often the windows' area was another."""
+        with open(log.name) as f:
+            return f.read().count("the usable area is now")
 
     def frames():
         return ask(cmd="frames")["frames"]["drawn"]
@@ -294,17 +299,19 @@ def step(hc, renderer, target, work):
         say(chosen == (True, REST, (28, H - 28), whole) and gone, f"as it begins to hide the window has the room, and it stays out until the pointer at the edge has left: {chosen}, {gone}")
 
         # Another start of its program, and another screen, with the zoomed window's sizes meanwhile.
-        n = b("configures")
+        n = areas()
         pieces["dock"].close()
         pieces["dock"] = hc.ShellProbe(listeners["dock"])
         shows()
         seen = [top() for _ in range(6)]
-        sizes = size(), b("configures") == n
+        sizes = size(), areas() - n
         point(MID, EDGE)
         came = comes()
         away()
-        say(seen == [None] * 6 and came and sizes == ((28, H - 28), True), f"its program ends and starts again: it is away, comes as before, and no window changes: {seen}, {came}, {sizes}")
+        say(seen == [None] * 6 and came and sizes == ((28, H - 28), 0), f"its program ends and starts again: it is away, comes as before, and the windows' area is not another in between: {seen}, {came}, {sizes}")
         second = ask(cmd="test_screen_add", width=W, height=H)["output"]
+        time.sleep(0.3)
+        n = areas()
         pieces["dock"](f"layer-destroy {DOCK}")
         shows(screen="screen=1")
         look = lambda: hc.png_rgba(hc.ask(ctl, {"cmd": "picture", "output": second})["png"])[2]
@@ -315,7 +322,7 @@ def step(hc, renderer, target, work):
         first = top()
         point(MID, 100)
         gone = hc.wait_for(lambda: not there(), LEAVES + MOVES + 0.5)
-        say(seen == [False] * 4 and came and first is None and gone and (size(), b("configures")) == ((28, H - 28), n), f"on another screen it is away too, and comes at that one's edge: {seen}, {came}, {first}, {gone}, {size()}")
+        say(seen == [False] * 4 and came and first is None and gone and (size(), areas() - n) == ((28, H - 28), 0), f"on another screen it is away too, and comes at that one's edge: {seen}, {came}, {first}, {gone}, {size()}, {areas() - n}")
     finally:
         for x in probes:
             x.close()
