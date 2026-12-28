@@ -74,9 +74,9 @@
         "match": [
           "count"
         ],
-        "one": "Un’altra app",
-        "many": "Altre {$count} app",
-        "other": "Altre {$count} app"
+        "one": "{$count} altra app",
+        "many": "{$count} altre app",
+        "other": "{$count} altre app"
       }
     },
     "2SobbIWo": {
