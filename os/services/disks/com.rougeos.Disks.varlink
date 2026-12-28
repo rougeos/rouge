@@ -1,7 +1,7 @@
 # External disks: what is plugged in, opening a volume, and ejecting a disk so
 # that it can be taken out (T2034). This file is the truth for names and types.
 # examples.jsonl beside it has one line for each call, each way it can end and
-# each kind of state.
+# each kind of state. A state without `can` there is one of an older service.
 #
 # Reading:  /run/rouge/disks/<user ID>/state.json, one State, replaced whole.
 # Asking:   /run/rouge-disks/disks, one call a connection.
@@ -26,7 +26,15 @@
 # service may have started again since.)
 #
 # A newer end tells how the disk is, until a volume of it is opened again:
-# `disks` says that. It does not tell who asked for it.
+# `disks` says that. It need not be the end of your own call: with
+# `asked_by_other`, somebody else has asked for it.
+#
+# Two people can use a disk together, each after an Open of their own while they
+# are at the screen. Each has a folder of their own, and nobody gets into another
+# one's. So a volume can be `open` in one file and `closed` in another. Of the
+# other people a file and an answer say the short name of the account, such as
+# "bob", and nothing else: never a folder, an app or a program of theirs. The name
+# to show is in the list of accounts.
 #
 # Who may call: a person's programs outside a sandbox. The kernel says who
 # calls.
@@ -73,6 +81,11 @@ type State (
   # same as before. To know whether something changed, compare the rest.
   written: int,
 
+  # What this service can do that an older one cannot. Look at it in each file: a
+  # service is replaced while the computer runs. Absent: none of it. Pass over a
+  # word that you do not know.
+  can: ?[]Can,
+
   # What is plugged in, in the order in which it came. Never the disk that the
   # system runs from, and never one inside the computer.
   disks: []Disk,
@@ -85,6 +98,11 @@ type State (
   # Those that were taken out without an eject.
   vanished: []Vanished
 )
+
+#   shared_open: several people can have a disk open together. Without this word,
+#     a disk with `used_by` has no `volumes`, and Open, MayRest and Eject are
+#     refused with `in_use`.
+type Can (shared_open)
 
 type Disk (
   # One plugging in, or one card put into a reader. The same disk put back is
@@ -105,16 +123,23 @@ type Disk (
   # In bytes.
   size: int,
 
-  # Somebody else has it open: the short name of their account, such as "bob".
-  # The name to show is in the list of accounts. `volumes` is empty then, and
-  # Open and Eject are refused with `in_use`.
+  # Somebody else has it open too: the first of `also_open_for`. It is here for
+  # readers that do not know the list. It refuses nothing, see `can`.
   used_by: ?string,
 
+  # Everybody else who has a volume of it open, or being opened or closed. You are
+  # never in it, whether you have one open or not. In the order of their openings.
+  # Absent: nobody else, or an older service.
+  also_open_for: ?[]string,
+
   # In the order of the disk. Without the parts of a disk that are there only to
-  # start a computer from it.
+  # start a computer from it. `state`, `opening`, `folder` and `rest` are your own:
+  # what somebody else has open is `closed` for you until you open it.
   volumes: []Volume,
 
-  # Only while it is being ejected, or closed because its person left.
+  # Only while it is being ejected, or closed because the last person who had it
+  # open left. When one of several leaves, only theirs is closed, and the others
+  # find nothing here.
   closing: ?Closing,
 
   # Whether the disk as a whole can be taken out as it is now. It is the same in
@@ -186,8 +211,8 @@ type Volume (
 #   closed: it can be opened.
 #   opening: under way.
 #   open: `folder` is there.
-#   closing: let go of everything in it now. After about a second what still
-#     holds it makes the eject `busy`.
+#   closing: let go of everything in it now, whoever asked for the eject. After
+#     about a second what still holds it makes the eject `busy`.
 #   encrypted: it needs a password, and nothing here opens it yet.
 #   not_readable: nothing on it that this computer can read.
 #   failed: it could not be opened. It can be tried again.
@@ -201,7 +226,8 @@ type VolumeState (closed, opening, open, closing, encrypted, not_readable, faile
 #   soon: only with `open`. It is about to be closed. A reader that only looks
 #     lets go of the folder now. After about a second it is closed, if the desktop
 #     has called MayRest for this `soon` and nothing holds the volume. Else the
-#     rest is given up. Nobody is asked or told about that.
+#     rest is given up. Nobody is asked or told about that. Each person's opening
+#     rests by itself: another one's neither keeps it open nor closes it.
 #   closed: only with `closed`. It was closed for that. Open it at its next use,
 #     without asking anybody. Whether the disk can be taken out, `taking_out`
 #     says, and nothing else.
@@ -239,6 +265,8 @@ type Closing (
   # As in Ejected.
   eject: int,
   asked_by: AskedBy,
+  # As in Ejected.
+  asked_by_other: ?string,
   # Bytes written to the disk since it began, renewed about once a second. It
   # says that something moves. How much is left is not known. It can take
   # minutes: the disk must stay in.
@@ -268,9 +296,16 @@ type Ejected (
   # What was on it, by the names that the person knows.
   volumes: []Label,
   asked_by: AskedBy,
+  # Only with `person`, and never in the file of whoever called Eject: the account
+  # name of the person who did.
+  asked_by_other: ?string,
   end: Ended,
-  # Only with `busy`: those that are still held.
+  # Only with `busy`: the volumes that are still held, by you or by somebody else.
   busy: ?[]string,
+  # Only with `busy`: everybody else who holds one of them. You are never in it:
+  # what you hold yourself is still `open` in your file. Absent: nobody else, or an
+  # older service.
+  held_by: ?[]string,
   # Only with `failed`, and then true or absent. It is not known whether
   # everything was written, because the computer slept while the disk was open:
   # a good disk can count an error for that, and nothing else speaks against it.
@@ -281,9 +316,10 @@ type Ejected (
 )
 
 #   done: it can be taken out. Nothing on it is open, everything is written.
-#   busy: a volume is still held. Those that are stay open and can be used on,
-#     with the same `opening` and `folder` as before: they were never away. The
-#     others are closed now, and get new ones when they are opened again.
+#   busy: a volume is still held. Those that are stay open for whoever holds them
+#     and can be used on, with the same `opening` and `folder` as before: they were
+#     never away. The others are closed now, for everybody, and get new ones when
+#     they are opened again.
 #   gone: it was taken out meanwhile.
 #   failed: not everything may have been written, or that is not known.
 type Ended (done, busy, gone, failed)
@@ -301,7 +337,7 @@ type Vanished (
   kind: Kind,
   size: int,
   volumes: []Label,
-  # Whether one of its volumes was open.
+  # Whether one of its volumes was open, for you or for somebody else.
   was_open: bool,
   was_writing: Writing,
   # It went while the computer slept. Many computers switch their ports off
@@ -322,6 +358,11 @@ type Writing (no, yes, not_known)
 
 # Opens a volume for the caller. Of a volume that they have open already: the
 # same answer as the first time, and nothing changes.
+#
+# Also when somebody else has it open: nothing changes for them. On FAT, exFAT and
+# NTFS, which keep no owners, every file is the caller's own in the caller's
+# folder. Elsewhere the rights on the disk decide what the caller can read and
+# write. They are never changed.
 #
 # It ends within 30 seconds; wait 40. When it has not ended by then, the end is
 # NotKnown, and an opening that has begun goes on: the file tells. One that still
@@ -355,28 +396,34 @@ method MayRest(volume: string, written: int) -> (is_soon: bool)
 # Closes every volume of a disk, writes out what is left and switches the disk
 # off if it can be. The reply comes when it can be taken out.
 #
+# It is for the whole disk, for everybody who has it open, and the caller need not
+# have it open. What somebody else holds is not cut off either: the end is `busy`,
+# with their name.
+#
 # `closing` is in the file before anything is closed. A copy or another write
 # under way is never cut off: the end is `busy`.
 #
 # It has no limit in time: what is left is written first, which can take
 # minutes. Once `closing` is in the file, a connection that closes does not end
 # it. A second call while one is under way waits for that one's end, with its
-# number.
+# number. If somebody else began that one, `asked_by_other` is there, in the
+# reply and in NotEjected, as in Ejected.
 #
 # When the caller signs out meanwhile, it goes on with the same number, still
 # `asked_by` person. Whoever is at the screen then finds the disk with
 # `closing`, and its end in `ejected`. Should it end `busy`, the closing for the
 # sign-out follows, with a number of its own, and tries until nothing holds the
 # disk any more.
-method Eject(attachment: string) -> (eject: int, power: Power)
+method Eject(attachment: string) -> (eject: int, power: Power, asked_by_other: ?string)
 
 
 # ---- Every other end ----
 
 # Only of Eject: it was tried, and the disk is not to be taken out yet.
-#   busy: `volumes` are still held; those that are not are closed now
+#   busy: `volumes` are still held; those that are not are closed now. `held_by`
+#     is as in Ejected.
 #   gone, failed: as in Ended
-error NotEjected (eject: int, reason: string, volumes: ?[]string)
+error NotEjected (eject: int, reason: string, volumes: ?[]string, held_by: ?[]string, asked_by_other: ?string)
 
 # Only of Open: it was tried and did not succeed. It can be tried again.
 error NotOpened ()
@@ -385,7 +432,8 @@ error NotOpened ()
 #   gone: no such volume or attachment, or not any more
 #   behind: somebody else is at the screen
 #   locked: the screen is locked. Only of Open.
-#   in_use: somebody else has this disk open
+#   in_use: somebody else has this disk open. Only an older service says it, one
+#     without `shared_open`.
 #   encrypted, not_readable: see VolumeState. Only of Open.
 #   closing: of Open, the disk is being ejected; of both, the computer is being
 #     switched off or started again
