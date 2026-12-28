@@ -2,7 +2,7 @@
 // one in memory, with the words of the desktop's (@rouge-kit/shell-db, store.ts).
 import assert from "node:assert/strict";
 import test from "node:test";
-import { FIRST_KEPT, foldersOf, keptOf, removeFolder, setFolderView, setKept, sizeOf } from "../src/tables.ts";
+import { FIRST_KEPT, foldersOf, isHidingOf, keptOf, removeFolder, setFolderView, setHiding, setKept, sizeOf } from "../src/tables.ts";
 
 function plainStore() {
   const tables = { dockApps: new Map(), dockFolders: new Map(), dockSettings: new Map() };
@@ -50,6 +50,18 @@ test("with every app let go the dock keeps none, and the first ones do not come 
   assert.deepEqual(kept(store), []);
   setKept(store, "org.example.Notes", true);
   assert.deepEqual(kept(store), ["org.example.Notes"]);
+});
+
+test("it hides once the person chose that, until they choose again; the rest stays as it was", () => {
+  const store = plainStore();
+  const hides = () => isHidingOf(store.all("dockSettings"));
+  assert.equal(hides(), false);
+  setHiding(store, true);
+  assert.equal(hides(), true);
+  assert.deepEqual(kept(store), FIRST_KEPT);
+  setHiding(store, false);
+  assert.equal(hides(), false);
+  assert.equal(isHidingOf([{ id: "isHiding", value: "sometimes" }]), false);
 });
 
 test("the size is the regular one but for the word small", () => {

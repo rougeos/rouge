@@ -1797,7 +1797,8 @@ mod tests {
         }
         // The dock's word.
         assert_eq!(heard(b"{\"bring\":3}\n", CHUNK), (1, Ok(())));
-        for bad in [&br#"{"bring":-3}"#[..], br#"{"bring":"3"}"#, br#"{"bring":3,"close":3}"#, br#"{"close":3}"#] {
+        assert_eq!(heard(b"{\"dock\":\"look\"}\n", CHUNK), (1, Ok(())));
+        for bad in [&br#"{"bring":-3}"#[..], br#"{"bring":"3"}"#, br#"{"bring":3,"close":3}"#, br#"{"close":3}"#, br#"{"dock":"stay"}"#, br#"{"dock":"look","bring":3}"#] {
             assert_eq!(heard(&[bad, b"\n"].concat(), CHUNK), (0, Err(NOT_KNOWN)));
         }
         // The longest line, and one byte more, with and without its end.
@@ -1814,7 +1815,7 @@ mod tests {
         // T1516, T1731, T2390, and T2219.
         let level = b"{\"level\":\"volume\",\"at\":5,\"muted\":false}\n";
         for (may_lock, area, dock, keys) in [(true, true, true, true), (false, true, true, true), (true, false, true, true), (true, true, false, true), (true, true, true, false)] {
-            for (line, is_its) in [(&b"{\"lock\":\"now\"}\n"[..], may_lock), (b"{\"area\":\"back\"}\n", area), (b"{\"motion\":\"full\"}\n", area), (b"{\"bring\":3}\n", dock), (level, keys)] {
+            for (line, is_its) in [(&b"{\"lock\":\"now\"}\n"[..], may_lock), (b"{\"area\":\"back\"}\n", area), (b"{\"motion\":\"full\"}\n", area), (b"{\"bring\":3}\n", dock), (b"{\"dock\":\"look\"}\n", dock), (level, keys)] {
                 let (stream, theirs) = pair(true).unwrap();
                 UnixStream::from(theirs).write_all(&[b"{\"apps\":\"ask\"}\n", line].concat()).unwrap();
                 let queue = Queue::new(String::new());

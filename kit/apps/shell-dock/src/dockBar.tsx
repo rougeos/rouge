@@ -11,6 +11,7 @@ import { DockAppItem } from "./dockAppItem.tsx";
 import { DockFolderItem } from "./dockFolderItem.tsx";
 import { EDGE, END_SEPARATOR, isSeparator, layoutDock, metricsFor, SEPARATOR, surfaceHeight, type DockSize } from "./dockGeometry.ts";
 import { DockItem } from "./dockItem.tsx";
+import { dockMenu } from "./dockMenus.ts";
 import { DockWindowItem } from "./dockWindowItem.tsx";
 import { useDockApps } from "./useDockApps.ts";
 import { useDockFolders } from "./useDockFolders.ts";
@@ -27,9 +28,11 @@ const LAUNCHER = "launcher";
 
 interface DockBarProps {
   readonly size: DockSize;
+  readonly isHiding: boolean;
   /** Previews only: the folders' cards open. */
   readonly areFoldersOpen?: boolean;
   readonly testID: string;
+  readonly onHide: (isHiding: boolean) => void;
 }
 
 //
@@ -80,8 +83,8 @@ const Separator = tiwi.view`
 //
 
 export const DockBar: FC<DockBarProps> = props => {
-  const { size, areFoldersOpen, testID } = props;
-  const { apps, minimized, onLauncher, onPress, onAsk, onBring, onKeep, onDismiss, onForceQuit } = useDockApps();
+  const { size, isHiding, areFoldersOpen, testID, onHide } = props;
+  const { apps, minimized, onLauncher, onPress, onAsk, onBring, onKeep, onDismiss, onForceQuit } = useDockApps(isHiding);
   const { folders, onOpenItem, onOpenFolder, onView, onRemove } = useDockFolders();
   const room = useRef<HostNode>(null);
   const width = useViewSize(room)?.width;
@@ -104,7 +107,19 @@ export const DockBar: FC<DockBarProps> = props => {
       {apps && folders && width !== undefined ? (
         <Bar isWindowMaterial takesPointer role="toolbar" aria-label={t`Dock`} testID={testID} style={{ abs: [start, top], w: layout.width, h: layout.height, radius }}>
           <Edge role="none" style={{ radius }} />
-          <DockItem start={layout.starts.get(LAUNCHER)!} metrics={metrics} label={t`Apps`} testID={`${testID}-${LAUNCHER}`} onPress={onLauncher}>
+          <DockItem
+            start={layout.starts.get(LAUNCHER)!}
+            metrics={metrics}
+            label={t`Apps`}
+            menu={dockMenu(isHiding)}
+            testID={`${testID}-${LAUNCHER}`}
+            onPress={onLauncher}
+            onMenu={value => {
+              if (value === "hide") {
+                onHide(!isHiding);
+              }
+            }}
+          >
             <LauncherTile role="none" style={{ radius: radius - inset }}><Icon icon={layoutGrid} size={Math.round(tile * 0.54)} stroke={1.75} /></LauncherTile>
           </DockItem>
           {keys.filter(isSeparator).map(line => <Separator key={line} role="none" style={{ abs: [layout.starts.get(line)!, inset + tile * 0.14], h: tile * 0.72 }} />)}

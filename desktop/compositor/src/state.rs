@@ -411,6 +411,8 @@ pub struct Comp {
     pub dock: crate::dock::Dock,
     /// Whether windows can be minimized now (minimize.rs).
     pub minimizing: crate::minimize::Minimizing,
+    /// The dock, while it hides (hiding.rs).
+    pub hiding: crate::hiding::Hiding,
     /// The longest a held system key repeats (`key_repeat_start`).
     pub repeat_limit: std::time::Duration,
     /// The control socket's open connections, and whether a picture is
@@ -706,6 +708,7 @@ impl Comp {
             switcher_row: Default::default(),
             dock: Default::default(),
             minimizing: Default::default(),
+            hiding: Default::default(),
             repeat_limit: REPEAT_LIMIT,
             control_conns: 0,
             control_picture_busy: false,
@@ -1014,6 +1017,7 @@ impl Comp {
     /// windows itself and passes false.
     pub fn layers_changed_with(&mut self, refit: bool) {
         self.edge_look();
+        self.hiding_look();
         for screen in self.screens.ids() {
             self.note_layer_zones(screen);
             let u = self.usable_rect(screen);
@@ -1100,7 +1104,8 @@ impl Comp {
             let map = layer_map_for_output(&self.screens[screen].output);
             let on_screen = pos - corner.to_f64();
             let (l, geo) = map.layers_on(layer).rev().filter(|l| is_asked(l)).find_map(|l| {
-                let geo = map.layer_geometry(l)?;
+                let mut geo = map.layer_geometry(l)?;
+                geo.loc.y += self.hiding.of(l.wl_surface())?.round() as i32;
                 let mut all = l.bbox_with_popups();
                 all.loc += geo.loc - l.bbox().loc;
                 all.to_f64().contains(on_screen).then_some((l, geo))
@@ -2447,6 +2452,7 @@ impl Comp {
             self.launcher_forget();
         } else {
             self.buttons_down.retain(|b| *b != button);
+            self.pointer_recheck |= self.hiding.hides();
         }
         if state == smithay::backend::input::ButtonState::Released && self.frame_release(button, pos) {
             return;
@@ -2858,6 +2864,7 @@ impl Comp {
         if !self.pointer_recheck && !self.pointer_moved {
             return;
         }
+        self.hiding_rule();
         let pointer = self.seat.get_pointer().unwrap();
         if pointer.is_grabbed() {
             return;
@@ -2879,6 +2886,7 @@ impl Comp {
         let pointer = self.seat.get_pointer().unwrap();
         let was = self.screen_at(pointer.current_location());
         self.pointer_motion(&pointer, pos, under, time);
+        self.hiding_pointer(pos);
         // The pointer is drawn by us: it moved, so the screen it left and the one it is on
         // changed. It is not drawn over the cover (render.rs), but over what a program draws there, or
         // where the cover has a sign to press.
