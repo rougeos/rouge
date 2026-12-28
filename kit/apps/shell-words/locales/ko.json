@@ -4,7 +4,7 @@
     "5tK0NB_p": {
       "source": "Words",
       "where": [
-        "src/wordList.tsx:74"
+        "src/wordList.tsx:76"
       ],
       "state": "draft",
       "translation": "단어"

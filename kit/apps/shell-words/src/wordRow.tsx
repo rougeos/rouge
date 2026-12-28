@@ -2,6 +2,7 @@
 import type { FC } from "react";
 import { Pressable, useMetrics } from "@rouge-kit/components";
 import { tiwi } from "@rouge-kit/style";
+import { cleaned } from "@rouge-kit/system";
 
 //
 // Props.
@@ -39,8 +40,10 @@ const Digit = tiwi.text`
   text-secondary-material
 `;
 
+/** No word that a person types is wider: 25 characters, for 50 letters, are 325 points. */
 const Word = tiwi.text`
-  shrink-0
+  max-w-[480px]
+  truncate-fade
   text-primary
 `;
 
@@ -51,11 +54,13 @@ const Word = tiwi.text`
 export const WordRow: FC<WordRowProps> = props => {
   const { word, number, isMarked, testID, onPick } = props;
   const m = useMetrics();
+  // (On one line, whatever is in it.)
+  const shown = cleaned(word);
 
   return (
-    <Line $marked={isMarked} label={word} isSelected={isMarked} isFocusable={false} style={{ h: m.height, radius: m.radius, pl: m.pad, pr: m.pad, size: m.text, lh: m.line }} testID={testID} onPress={onPick}>
+    <Line $marked={isMarked} label={shown} isSelected={isMarked} isFocusable={false} style={{ h: m.height, radius: m.radius, pl: m.pad, pr: m.pad, size: m.text, lh: m.line }} testID={testID} onPress={onPick}>
       <Digit>{number}</Digit>
-      <Word>{word}</Word>
+      <Word>{shown}</Word>
     </Line>
   );
 };

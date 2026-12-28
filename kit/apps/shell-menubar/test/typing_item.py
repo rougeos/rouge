@@ -37,7 +37,7 @@ PROGRAM = os.path.join(KIT, "apps", "shell")
 WINDOW = os.path.join(COMPONENTS_TEST, "app", "dist", "shell.mjs")
 STAND_IN = os.path.join(KIT, "..", "desktop", "compositor", "test", "engine-stand-in.py")
 SCREEN = (1000, 700)
-CTRL, SPACE, KEY_A, BACKSPACE, ENTER, DOWN, ESCAPE = 29, 57, 30, 14, 28, 108, 1
+CTRL, SPACE, KEY_A, BACKSPACE, ENTER, DOWN, ESCAPE, KEY_W = 29, 57, 30, 14, 28, 108, 1, 17
 ITEM = "menu-bar-typing"
 ROUNDS = 12
 # How much later a letter may be there with the method on: less than two frames of 60 a second.
@@ -254,9 +254,17 @@ def run(work):
         gone = wait_for(lambda: not listed()["shown"], 5)
         check("typing-item.word", marked == ["AAA2"] and typed() == old + "AAA3" and bool(gone) and has_keyboard() and not words(),
               {"marked": marked, "field": typed(), "before": old, "the list": listed(), "the window has the keyboard": has_keyboard()})
+        key(KEY_W)
+        wait_for(lambda: is_drawn() and len(words()) == 2, 5)
+        rows, plate, at = words(), in_bar("word-list"), listed()["at"]
+        wide = plate["bounds"][2] if plate else 0
+        saved_picture("long")
+        check("typing-item.long", [len(word) for word, _ in rows] == [256, 3] and rows[1][0] == "W W" and 400 < wide and at[0] + wide <= SCREEN[0],
+              {"the list's width": wide, "at": at, "the second word": rows[1:]})
+        key(ESCAPE)
         log.flush()
         told = open(log_path, errors="replace").read()
-        check("typing-item.private", "AAA" not in told, {"bytes": len(told)})
+        check("typing-item.private", "AAA" not in told and "WWW" not in told, {"bytes": len(told)})
 
         file_says([])
         wait_for(lambda: label() is None, 5)

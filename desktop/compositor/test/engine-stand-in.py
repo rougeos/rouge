@@ -178,7 +178,8 @@ class Conn:
 
 
 class Pinyin:
-    """`ni` has the words NI1 to NI9, and on two more pages NI10 to NI27."""
+    """`ni` has the words NI1 to NI9, and on two more pages NI10 to NI27. `w` has one as long as they may be, and
+    one with a line break in it."""
 
     def __init__(self):
         self.word, self.at = "", 0
@@ -186,6 +187,8 @@ class Pinyin:
     def rows(self):
         if self.word == "\u3010":
             return ["\u3010", "\u300c"]
+        if self.word == "w":
+            return ["W" * 256, "W\nW"]
         return [f"{self.word.upper()}{n + 1}" for n in range(27)] if self.word else []
 
     def hears(self, sym):
