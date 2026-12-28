@@ -5004,6 +5004,7 @@ def machine_sleeps(renderer, target, work):
         says(kept and r[-1] is False and stays(r, 2.5) and len(times()) == n, f"never: what was said stays until somebody comes, and then it is not said again: {hints()}")
 
         # T2425, with somebody there. Each sign wakes a loop that rests; one that turns gives it along.
+        # (A turn for something else gives one along at rest too: a slow machine had two in 2 s.)
         was = alive()
         time.sleep(2)
         rests = alive()
@@ -5012,7 +5013,7 @@ def machine_sleeps(renderer, target, work):
             time.sleep(0.05)
         turns = alive()
         r = [(b["signs"] - a["signs"], b["woken"] - a["woken"]) for a, b in ((was, rests), (rests, turns))]
-        says(times()[-1] == SHORT and r[0][0] >= 4 and r[0][1] >= r[0][0] - 1 and r[1][0] >= 4 and r[1][1] <= 1,
+        says(times()[-1] == SHORT and r[0][0] >= 4 and 2 * r[0][1] > r[0][0] and r[1][0] >= 4 and r[1][1] <= 1,
              f"signs in 2 s, and those that a timer woke it for: at rest {r[0]}, with the pointer moving {r[1]} (T2425)")
         # It hangs: no sign.
         comp.send_signal(signal.SIGSTOP)
