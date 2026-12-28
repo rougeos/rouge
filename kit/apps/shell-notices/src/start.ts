@@ -98,3 +98,8 @@ export function startNotices(): Promise<Notices> {
   started ??= start();
   return started;
 }
+
+/** Says that a join the person asked for failed. */
+export function tellJoinFailed(network: string): void {
+  void startNotices().then(notices => notices.joinFailed(network));
+}

@@ -444,6 +444,46 @@ Automated lifecycle test task.
     assert.equal(readyLine1.checks.darkMatches, true, "Dark nativeTheme.themeSource did not propagate to webview");
     assert.equal(readyLine1.checks.lightMatches, true, "Light nativeTheme.themeSource did not propagate to webview");
     assert.equal(readyLine1.checks.threadItems, 1, "Thread panel did not render initial owner entry");
+    assert.deepEqual(
+      readyLine1.checks.navInitial,
+      { route: "/", backDisabled: true, forwardDisabled: true },
+      "Initial Back/Forward state should be disabled at /",
+    );
+    assert.deepEqual(
+      readyLine1.checks.navAfterSpa,
+      { route: "/guide", backDisabled: false, forwardDisabled: true },
+      "SPA pushState navigation should enable Back and update route pill",
+    );
+    assert.deepEqual(
+      readyLine1.checks.navAfterBackBtn,
+      { route: "/", backDisabled: true, forwardDisabled: false },
+      "Back button click should navigate back to / and enable Forward",
+    );
+    assert.deepEqual(
+      readyLine1.checks.navAfterForwardBtn,
+      { route: "/guide", backDisabled: false, forwardDisabled: true },
+      "Forward button click should navigate forward to /guide",
+    );
+    assert.deepEqual(
+      readyLine1.checks.navAfterFull,
+      { route: "/help", backDisabled: false, forwardDisabled: true },
+      "Full navigation to /help should keep Back enabled and update route pill",
+    );
+    assert.deepEqual(
+      readyLine1.checks.navAfterShortcutBack,
+      { route: "/guide", backDisabled: false, forwardDisabled: false },
+      "Back keyboard shortcut should navigate back from /help to /guide with both Back and Forward enabled",
+    );
+    assert.deepEqual(
+      readyLine1.checks.navAfterShortcutForward,
+      { route: "/help", backDisabled: false, forwardDisabled: true },
+      "Forward keyboard shortcut should navigate forward from /guide to /help",
+    );
+    assert.deepEqual(
+      readyLine1.checks.navAfterEditableArrow,
+      { route: "/help", backDisabled: false, forwardDisabled: true },
+      "Cmd+Left / Alt+Left inside #thread-input must not trigger browser navigation",
+    );
     assert.ok(
       readyLine1.checks.title.includes(testTid) && readyLine1.checks.title.includes(currentBranch),
       `Unexpected window title: ${readyLine1.checks.title}`,
