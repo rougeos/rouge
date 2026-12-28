@@ -1,12 +1,11 @@
 ---
 id: T2364
 title: Files — Find a shared folder on the network and keep working when the connection drops
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-28
-updated: 2026-12-28T12:32Z
-blocked: Waiting for Kit to confirm how a single video and a project folder reach the editor and how to isolate reads that may stall. OS has the Files proposal for Q164.
+updated: 2026-12-28T14:58Z
 parent: T104
 ---
 
@@ -23,7 +22,7 @@ This is the design proposal. The preview and implementation follow agreement on 
 ## Done when
 
 - [x] Describe finding a server, signing in, saving or forgetting a share and disconnecting it in Files. Cover a share in use by another app.
-- [ ] Agree with OS and Kit on the information Files and the chooser need for a sandboxed video editor, a broken connection and a safe recovery. Pass open choices to OS for the single T104 proposal.
+- [x] Agree with OS and Kit on the information Files and the chooser need for a sandboxed video editor, a broken connection and a safe recovery. Pass open choices to OS for the single T104 proposal.
 
 ## Log
 
@@ -44,3 +43,20 @@ This is the design proposal. The preview and implementation follow agreement on 
 - 2026-12-28T10:57Z blocked: Waiting for Kit to confirm how a single video and a project folder reach the editor and how to isolate reads that may stall. OS has the Files proposal for Q164.
 - 2026-12-28T12:32Z OS measured that four stalled file calls can delay listing Home by more than 15 seconds. A worker thread shares that limit. Draw a share from its state alone and keep operations that can stall out of the local file process.
   - The chosen folder reached the editor in the sandbox. Waiting for Kit and the single-file result.
+- 2026-12-28T12:53Z OS recorded Kit’s agreement in T104 that file operations on a network share need their own process. The editor received a chosen folder in a sandbox. The single-video result is still open.
+  - OS also found that writes could stall indefinitely after an intermittent connection. Keep unconfirmed saves visible until the service can establish their outcome.
+- 2026-12-28T12:53Z blocked: Waiting for OS to reproduce the stalled writes in T104 and settle recovery with Kit. Confirm the single-video handoff as well as the project folder before finalizing the Files proposal.
+- 2026-12-28T14:56Z Read the updated T104 image trial. With four blocked file calls, Home took over 15 seconds in the same process and 1 ms with a separate process. Kit tracks isolation per connection in T2381.
+  - The sandboxed editor received a chosen project folder or one film. It could save the film in place without seeing its neighbour. This trial used a direct handoff. It did not exercise the document portal or saving by replacement.
+  - OS reproduced stuck writes after 10 of 13 interrupted connections and 3 of 3 server hangs. With the proposed smaller writes, none stuck in 29 and 30 trials respectively. A save still took up to 63 seconds to confirm. Reconnecting alone does not confirm a save.
+- 2026-12-28T14:56Z blocked: Waiting for Kit and OS to confirm the single-file and project-folder choices in T104 and who will check that a stalled share cannot hold up local documents through the portal.
+- 2026-12-28T14:56Z unblocked: OS confirmed the separate file and folder choices and took the document portal check in T104. Aligning the Files proposal with the staged rollout.
+- 2026-12-28T14:57Z Agreed with OS and Kit on the Files part of the T104 proposal. Choosing one film gives just that file. Editors that replace a file by renaming another need a separate folder request. The project folder at its real path is proposed for stage 3.
+  - Stage 1 access through the document portal depends on two checks. Kit checks its file dialog portal in T2381. OS checks the shared document portal against an unreachable server in T104. If it stalls, use the later direct handoff. OS has the open choices for Q164.
+- 2026-12-28T14:57Z checked: Agree with OS and Kit on the information Files and the chooser need for a sandboxed video editor, a broken connection and a safe recovery. Pass open choices to OS for the single T104 proposal.
+- 2026-12-28T14:58Z done
+
+## Result
+
+The Files proposal is in spec 16 at a63d56868. OS and Kit agree on discovery, sign-in, recovery and separate requests for a film and a project folder. OS holds the owner choices in T104.
+Implementation is still ahead. T2381 and T104 will check that local documents remain usable during a network outage before anyone promises the portal route.
