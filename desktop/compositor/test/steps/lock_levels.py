@@ -8,9 +8,10 @@ The check is both programs. It draws nothing of its own to tell, so with gles it
 import json
 import os
 import signal
+import threading
 import time
 
-SECONDS = (10, 0)  # pixman and gles
+SECONDS = (17, 0)  # pixman and gles
 
 NAMES = {115: "volumeUp", 114: "volumeDown", 113: "mute", 248: "micMute", 225: "brightnessUp", 224: "brightnessDown",
          230: "keyboardLightUp", 229: "keyboardLightDown", 164: "play", 163: "next", 165: "previous"}
@@ -97,6 +98,50 @@ def step(hc, renderer, target, work):
         hc.press(c.ctl, UP)
         got = passed_on(level())
         say(got == [level()], f"and of the next after that: {got}")
+
+        # A key pressed before that, or at rest, is over.
+        for what, before in (("before another person's session came", True), ("while nobody saw it", False)):
+            since = time.monotonic()
+            for event in ("away", "front"):
+                if before == (event == "away"):
+                    hc.press(c.ctl, UP)
+                hc.told_to(c.ctl, {"cmd": "test_lock", "event": event})
+            until(lambda t: not t["rests"] and c.program()["shown"] == 1, "the end of its rest")
+            took = time.monotonic() - since
+            got = passed_on(level())
+            say(got == [] and took < 0.8, f"nor after that for a key pressed {what}: {got}, {took:.2f} s after it")
+
+        # It takes its picture away, and in the same turn comes what a key made of the level.
+        hc.press(c.ctl, UP)
+        n = len(words())
+        stall = threading.Thread(target=lambda: hc.ask(c.ctl, {"cmd": "test_stall", "ms": 600}, 20))
+        stall.start()
+        time.sleep(0.1)
+        d.p("layer-unmap one")
+        desktop_says(level())
+        stall.join()
+        time.sleep(0.2)
+        say(words()[n:] == [] and c.program()["shown"] == 0, f"nor as its picture goes: {words()[n:]}, {c.program()['shown']}")
+        d.p("layer-map one %d %d 2040a0 argb" % hc.SIZE)
+        until(lambda t: c.program()["shown"] == 1, "its picture")
+
+        # Right after the lock, and right before it. (Caps Lock twice: the next state waits for some milliseconds.)
+        for what, codes in (("after", (hc.CAPS, hc.CAPS, hc.KEYS["q"], UP)), ("before", (UP, hc.KEYS["q"]))):
+            c.type(right)
+            hc.press(c.ctl, hc.ENTER)
+            until(lambda t: t["stage"] == "open", "the way in")
+            assert hc.wait_for(lambda: asked() is None, 2, 0.01), f"asked for while open: {asked()}"
+            n, since = len(c.told()), time.monotonic()
+            hc.press(c.ctl, *codes, held=(hc.CONTROL, hc.SUPER))
+            until(lambda t: t["stage"] != "open" and c.program()["shown"] == 1, "the lock")
+            got = passed_on(level())
+            took = time.monotonic() - since
+            lines = ["key" if "key" in l else "asked" for l in c.told()[n:] if "key" in l or l.get("levels")]
+            if what == "after":
+                say(lines[:2] == ["asked", "key"] and got == [level()], f"a key right after the lock comes after the word that asks, and is told: {lines}, {got}")
+            else:
+                say(lines[:2] == ["key", "asked"] and got == [] and took < 0.9, f"one right before it is not told: {lines}, {got}, {took:.2f} s after it")
+            until(lambda t: t["stage"] == "locked", "the lock")
 
         # Put aside, and gone.
         hc.press(c.ctl, *[hc.ESCAPE] * 3)

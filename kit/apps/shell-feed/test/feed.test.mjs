@@ -42,6 +42,7 @@ if (process.argv[2] === "area") {
     volumeUp: { kind: "volume", level: 1.5, isMuted: false },
     mute: { kind: "volume", level: 0.4375, isMuted: true },
     brightnessDown: { kind: "brightness", level: 0.00004, isMuted: false },
+    brightnessUp: { kind: "brightness", level: 0 / 0, isMuted: false },
   };
   // Before any line: nothing is said.
   sayLevel(levels.mute);
@@ -211,9 +212,9 @@ if (process.argv[2] === "area") {
 
   test("what a key made of a level is said only while the compositor asks for it, which is behind the lock (T2219)", async () => {
     const key = (name) => ({ key: name, repeat: false });
-    const lines = [{ feed: 1 }, { focus: null }, key("mute"), { focus: null, levels: true }, key("volumeUp"), key("mute"), key("brightnessDown"), { focus: null }, key("mute")];
+    const lines = [{ feed: 1 }, { focus: null }, key("mute"), { focus: null, levels: true }, key("volumeUp"), key("brightnessUp"), key("mute"), key("brightnessDown"), { focus: null }, key("mute")];
     const { back } = await seen(lines.map((l) => `${JSON.stringify(l)}\n`), "levels");
-    // (Amplified above full is said as full.)
+    // (Amplified above full is said as full, and what is no number is not said.)
     assert.equal(back, '{"level":"volume","at":10000,"muted":false}\n{"level":"volume","at":4375,"muted":true}\n{"level":"brightness","at":0,"muted":false}\n');
   });
 

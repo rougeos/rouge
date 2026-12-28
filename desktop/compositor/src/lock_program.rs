@@ -346,7 +346,7 @@ impl LockProgram {
         self.press.take().is_some_and(|at| at.elapsed() < PRESS_LIFE)
     }
 
-    /// A system key goes to the desktop's program, pressed or repeated.
+    /// A system key went to the desktop's program behind the lock, pressed or repeated.
     pub fn level_key(&mut self, key: SystemKey) {
         if let Some(level) = key.level() {
             self.level = Some((level, Instant::now(), LEVELS));
@@ -373,7 +373,7 @@ impl LockProgram {
         if sym.raw() == keysyms::KEY_Escape && is_plain {
             let now = Instant::now();
             if self.escapes[0].is_some_and(|first| now - first < ESCAPES) && self.line.is_some() {
-                self.is_aside = true;
+                (self.is_aside, self.level) = (true, None);
             }
             self.escapes = [self.escapes[1], Some(now)];
         } else {
@@ -444,7 +444,7 @@ impl Comp {
         self.lock_program_unwatch();
         let p = &mut self.lock_program;
         p.surfaces.clear();
-        (p.late, p.fault, p.has_menu, p.press) = (None, None, false, None);
+        (p.late, p.fault, p.has_menu, p.press, p.level) = (None, None, false, None, None);
         if let Some(l) = p.line.take() {
             feed::close(l.stream);
         }
@@ -500,7 +500,10 @@ impl Comp {
     /// The desktop's program says how a level stands: passed on for the pill, after a key for it alone.
     pub fn lock_program_level(&mut self, is: &LevelIs) {
         let is_lit = self.lock.is_shut() && !self.lock.rests() && !self.unused.rests();
-        if is_lit && self.lock_program.is_seen() && self.lock_program.takes_level(is.level) {
+        // (As it is now: `is_seen` is of the end of the last turn.)
+        let stage = self.lock.stage();
+        let is_shown = self.lock_program.fault.is_none() && self.screens.ids().any(|s| self.lock_program.shown(&self.screens[s].output, stage).is_some());
+        if is_lit && is_shown && self.lock_program.takes_level(is.level) {
             self.lock_program.send(&json!(is));
         }
     }
@@ -690,8 +693,8 @@ impl Comp {
     /// Another session comes to the front, or a sleep: what was begun on it counts no more after that.
     pub fn lock_program_forgets(&mut self) {
         self.lock_program.menu_closes();
-        // (The clock of the Escapes stands still in a sleep.)
-        (self.lock_program.press, self.lock_program.escapes) = (None, [None; 2]);
+        // (Their clock stands still in a sleep.)
+        (self.lock_program.press, self.lock_program.escapes, self.lock_program.level) = (None, [None; 2], None);
         // The sign-in screen never opens, so that it is never locked anew either. What was drawn before
         // the program was put aside is old by now.
         if self.lock.is_greeter {
@@ -702,7 +705,7 @@ impl Comp {
 
     /// The screen is locked: the program has another chance.
     pub fn lock_program_shuts(&mut self) {
-        self.lock_program.is_aside = false;
+        (self.lock_program.is_aside, self.lock_program.level) = (false, None);
     }
 
     /// The person is let in, though the program is seen a while longer, or the cover
@@ -728,7 +731,7 @@ impl Comp {
 
     /// The desktop is there again, and nothing of the lock.
     pub fn lock_program_opened(&mut self) {
-        (self.lock_program.is_stale, self.lock_program.is_put_away) = (true, false);
+        (self.lock_program.is_stale, self.lock_program.is_put_away, self.lock_program.level) = (true, false, None);
     }
 
     // -----------------------------------------------------------------------
