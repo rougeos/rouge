@@ -384,7 +384,7 @@ check("and sees it end", seen[-1]["state"] == "installed" and seen[-1]["disk_unt
 with open(tmp + "/job") as f:
     job = json.load(f)
 check("the child gets the disk's facts and nothing from the caller",
-      job["diskseq"] == 7 and job["facts"]["serial"] == "S2" and set(job) == {"facts", "diskseq", "image", "follows", "swap", "windows"} and job["swap"] == 0 and job["windows"] == [], job)
+      job["diskseq"] == 7 and job["facts"]["serial"] == "S2" and set(job) == {"facts", "diskseq", "image", "follows", "swap", "windows", "protect"} and job["swap"] == 0 and job["windows"] == [], job)
 
 for f in ("go", "job"):
     if os.path.exists(f"{tmp}/{f}"):
@@ -402,6 +402,41 @@ to_end(w)
 with open(tmp + "/job") as f:
     check("the child gets the answers that are known", json.load(f)["answers"] == {"timeZone": "Europe/Berlin"})
 check("a second Start once it ended: UnknownPlan", error(call(address, "Start", with_answers)) == "UnknownPlan")
+
+# The computer's start-up keys (task T2361).
+kept_keys = ri.protection_offered, ri.enroll, ri.journal
+ri.journal = lambda msg: None
+ri.protection_offered = lambda given: False
+check("keys: where they are not offered, nothing is run or said", s.protection() == "not_offered")
+ri.protection_offered = lambda given: True
+for state, want in (("setup", "can"), ("foreign_on", "needs_cleared_keys"), ("foreign_off", "needs_cleared_keys"),
+                    ("protected", "already"), ("older_on", "already"), ("after_restart", "already"),
+                    ("ours_off", "turned_off"), ("older_off", "not_offered"), ("something_new", "unknown")):
+    ri.enroll = lambda *a, state=state: (0, {"state": state})
+    check(f"keys: {state} is {want}", s.protection() == want, s.protection())
+ri.enroll = lambda *a: (1, {"why": "no_secure_boot"})
+check("keys: a firmware that cannot be read is unknown", s.protection() == "unknown")
+ri.enroll = lambda *a: (0, {"state": "setup"})
+check("keys: the computer and the plan say they will be written",
+      call(address, "Probe")["parameters"]["computer"]["protection"] == "can"
+      and call(address, "Plan", {"disk": 7})["parameters"]["plan"]["protect"] is True)
+ri.enroll = lambda *a: (0, {"state": "protected"})
+check("keys: nothing to write, the plan says so", call(address, "Plan", {"disk": 7})["parameters"]["plan"]["protect"] is False)
+ri.protection_offered, ri.enroll, ri.journal = kept_keys
+
+
+def found(state=None, why=None, wrote=()):
+    return ri.protection(state, why, wrote)
+
+
+for what, asked, told, want in (
+        ("not asked for", False, found("setup"), None),
+        ("written, to be enforced at the next start", True, found("ours_off", wrote=["db", "KEK", "PK"]), "protected"),
+        ("found in place meanwhile", True, found("protected"), "protected"),
+        ("Secure Boot off and nothing written", True, found("ours_off"), "failed"),
+        ("a write that failed", True, found(why="read_back", wrote=["db"]), "failed"),
+        ("a run that said nothing of them", True, None, "failed")):
+    check(f"keys, at the end: {what}", s.ending(asked, told) == want, s.ending(asked, told))
 
 # The plan's swap: from the computer's memory and the disk's size, and the run
 # is told the same.
@@ -861,7 +896,8 @@ kept = {n: getattr(ri, n) for n in ("describe", "resolve_tools", "execute")}, s.
 handed = []
 s.child_events, ri.resolve_tools = Said, lambda names: {}
 ri.execute = lambda t, o, keys, arch, image: handed.append(o) or {"failed": False}
-s.run({"diskseq": 7, "facts": s.facts(disks["sdb"]), "image": {}, "follows": "x", "swap": 0, "windows": [[8, "windows_active"]]})
+s.run({"diskseq": 7, "facts": s.facts(disks["sdb"]), "image": {}, "follows": "x", "swap": 0, "windows": [[8, "windows_active"]],
+       "protect": True})
 for n, f in kept[0].items():
     setattr(ri, n, f)
 s.child_events = kept[1]
@@ -869,7 +905,8 @@ for n, f in kept[2].items():
     s.signal.signal(n, f)
 os.umask(kept[3])
 kept = kept[4]
-check("the engine gets what was confirmed", [o.get("windows") for o in handed] == [[[8, "windows_active"]]], handed)
+check("the engine gets what was confirmed, and whether to write the keys",
+      [(o.get("windows"), o.get("protect")) for o in handed] == [([[8, "windows_active"]], True)], handed)
 
 # The last write was made and the run could not say so: the disk's own table
 # decides.
@@ -1253,7 +1290,8 @@ for ending, state, untouched, code, *more in (
         seen = to_end(watching)
         check(f"stand-in {ending}: the run", all(fits(r, replies["Watch"]) for r in seen)
               and seen[-1]["state"] == state and seen[-1]["start_windows"] is (windows_is == "paused") and seen[-1]["disk_untouched"] is untouched
-              and (seen[-1]["note"] or {}).get("code") == code, seen[-1:])
+              and (seen[-1]["note"] or {}).get("code") == code
+              and seen[-1]["protection"] == ("protected" if state == "installed" else None), seen[-1:])
         # Watch sends the newest state: a watcher that wakes late misses the
         # percentages in between, the last one too.
         percents, last = [x["percent"] for x in seen if x["percent"] is not None], 70 if waits and code else 100

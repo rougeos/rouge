@@ -84,7 +84,13 @@ type Computer (
   # Say how: our system starts by itself, and our start menu does not list
   # Windows on another disk. It is chosen in the computer's own start menu
   # (often F12, F11, F9 or Esc, right after switching on).
-  start_windows: bool
+  start_windows: bool,
+  # What protecting this computer's start would take. can: the installation
+  # writes our keys. needs_cleared_keys: it holds somebody else's, to delete in
+  # the firmware's settings first, or go on without. already: nothing to do.
+  # turned_off: our keys are in and Secure Boot is off: say to turn it on.
+  # not_offered and unknown: say nothing of it.
+  protection: (can, needs_cleared_keys, already, turned_off, not_offered, unknown)
 )
 
 type Disk (
@@ -122,6 +128,9 @@ type InstallPlan (
   # who has the key, or gave the drive up, says so in one confirmation that
   # names the disk; without it Start is refused.
   windows: []Note,
+  # Whether this installation writes the computer's start-up keys once the
+  # system is installed: only then is it said before erasing.
+  protect: bool,
   # Whether a paused drive is on a disk that stays.
   start_windows: bool
 )
@@ -178,14 +187,17 @@ method Watch() -> (
   note: ?Note,
   disk_untouched: bool,
   # installed and failed: say "start Windows once" last (Computer).
-  start_windows: bool
+  start_windows: bool,
+  # installed, where the plan had protect: whether the keys are in. A failure
+  # leaves the installation good. Else null.
+  protection: ?(protected, failed)
 )
 
 # Refused while an installation runs.
 method Restart(target: (system, firmware_settings)) -> ()
 
 # Stage 3: method FinishProtection(disk: int) -> ()
-# and Plan gets "protect: ?bool". Neither is here before.
+# is not here before.
 
 error Busy ()
 error ComputerRefused (note: Note)
