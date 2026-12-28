@@ -191,13 +191,17 @@ class Bar:
             time.sleep(0.05)
         return [(word["called"], word["start"]) for word in self.words[first:self.done]]
 
+    def runs(self, id):
+        """Whether the desktop has heard that an app that is installed runs, with a window or without."""
+        return (self.d.node(f"dock-{id}") or {}).get("description") == "Running"
+
     def window(self, id):
-        """A window of that app, once the desktop has heard of it (the dock shows it)."""
+        """A window of that app, and whether the desktop has heard of it: it is in front, so the bar has its name."""
         ask_ok(self.d.ctl, {"cmd": "test_units", "entries": os.path.join(self.d.flatpaks["persons"], "exports", "share", "applications"),
                             "group": f"{SLICE}/app-{id}-1.scope"})
         window = Window(self.d, id)
         self.windows.append(window)
-        return window, bool(wait_for(lambda: (self.d.node(f"dock-{id}") or {}).get("description") == "Running", 8, 0.05))
+        return window, bool(wait_for(lambda: (self.d.node("menu-bar-app-name") or {}).get("label") == id.split(".")[-1], 8, 0.05))
 
     def keep(self, name):
         folder = os.environ.get("KIT_JOB_FILES") or os.path.join(KIT, "tests", "results", "app-icons")

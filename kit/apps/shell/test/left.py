@@ -15,22 +15,36 @@ Each check prints PASS or FAIL with what it saw; the exit status is the number o
 import os, re, sys, time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "shell-menubar", "test"))
-from appIcons import CHAT, COMPOSITOR, FAKES, KIT, SYNC, Bar, check, failures, wait_for  # noqa: E402
+from appIcons import CHAT, COMPOSITOR, FAKES, KIT, SYNC, Bar, check, failures, wait_for, walk  # noqa: E402
 
-OUTSIDE = "org.example.Outside"
+OUTSIDE, AWAY = "org.example.Outside", "org.example.Away"
+META, KEY_M = 125, 50
+
+
+def minimize(b):
+    """Command-M; whether the window in front has gone to the dock."""
+    b.d.key(META, "press")
+    b.d.key(KEY_M)
+    b.d.key(META, "release")
+    return bool(wait_for(lambda: is_minimized(b), 5, 0.05))
+
+
+def is_minimized(b):
+    return any(node.get("description") == "Minimized window" for node in walk(b.d.tree()))
 
 
 def left():
-    # (Installed, so that its window counts as its own.)
-    b = Bar(OUTSIDE)
+    # (Installed, so that their windows count as their own.)
+    b = Bar(OUTSIDE, AWAY)
     try:
         # The program's lines, each without its time.
         said = lambda: re.findall(r"\[left\] (\S+) \(start (\w+)\) (.*)", b.d.text())
         of = lambda app, words: [line for line in said() if line[1] == app.start and words in line[2]]
         wait_for(lambda: (b.d.node("menu-bar-clock") or {}).get("label") == "Controls and Notifications", 40, 0.05)
-        chat, sync, outside = b.app(CHAT), b.app(SYNC), b.app(OUTSIDE, sandboxed=False)
+        chat, sync, outside, away = b.app(CHAT), b.app(SYNC), b.app(OUTSIDE, sandboxed=False), b.app(AWAY)
         b.icon(sync)
-        is_shown = b.shows("Sync")
+        is_shown = b.shows("Sync") and bool(wait_for(lambda: all(map(b.runs, (CHAT, SYNC, OUTSIDE, AWAY))), 8, 0.05))
+        is_away = b.window(AWAY)[1] and minimize(b)
         opened = [b.window(id) for id in (CHAT, SYNC, OUTSIDE)]
         heard = [is_heard for _, is_heard in opened]
         quiet = b.app(SYNC.replace("Sync", "Quiet"))
@@ -55,6 +69,7 @@ def left():
         check("left.after-ten-seconds", bool(twice) and 9.5 < took < 13, {"seconds": round(took, 1), "said": said()})
         for name, app in (("one-with-an-icon", sync), ("one-that-never-had-a-window", quiet), ("one-outside-a-sandbox", outside)):
             check(f"left.not-{name}", of(app, "") == [], {"said": said()})
+        check("left.not-one-whose-window-is-minimized", is_away and is_minimized(b) and of(away, "") == [], {"was_minimized": is_away, "is": is_minimized(b), "said": said()})
         words = b.serve(1)
         check("left.nothing-is-ended", words == [] and all(app.p.poll() is None for app in b.apps), {"told": words})
     finally:
