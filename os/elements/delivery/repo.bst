@@ -86,6 +86,11 @@ config:
     test "$(ls -A "%{install-root}" | sort | tr '\n' ' ')" = "platform refs.txt repo tests "
     command -v grep > /dev/null || { echo "no grep: the checks below would pass by themselves"; exit 1; }
     if grep -F org.example. refs.txt; then echo "a trial is in what would be published"; exit 1; fi
+    # Nor the web engine while it is a ready-made Chromium, nor its TEST app
+    # (T1662: delivery/web-test-repo.bst is theirs).
+    if grep -F -e com.rougeos.Platform.Web -e com.rougeos.TestWeb refs.txt; then
+      echo "the web engine for tests is in what would be published"; exit 1
+    fi
     for r in repo tests; do
       for ref in $(ostree --repo=$r refs); do
         ostree --repo=$r ls -R "$ref" > listing

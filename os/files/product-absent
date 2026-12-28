@@ -40,6 +40,10 @@ delivery/test-app.bst   # a TEST app on it (T245): in no image, never published
 delivery/files-trial.bst  # Files under a trial's id (T1240): in no image, never published, for one test
 delivery/app-store-catalog-reader.bst  # Software's catalog reader (T2068): in no image, its app's package carries it
 delivery/repo.bst       # these in repositories, not signed (T245): in no image
+delivery/cef-ready-made.bst  # a ready-made Chromium (T1662): not our build; for tests only, never in a product
+delivery/web-engine.bst      # the web engine's extension over it (T1662): in no image, and Chromium's sandbox is off
+delivery/web-test-app.bst    # a TEST app with a web view (T1662): in no image, never published
+delivery/web-test-repo.bst   # those two in a repository of their own (T1662): in no image
 test/machine-secret-none.bst  # the stand-in keeper of the machine's secret (T260): whoever has the disk has the key
 test/flatpak-ceiling.bst     # the TEST image's Flatpak ceiling (T277): its #open and #yes blocks are TEST only; and its list of the tests' apps that count as confirmed (T1733)
 test/btvirt.bst       # virtual Bluetooth controllers (T896): BlueZ's own test program, TEST/dev image only

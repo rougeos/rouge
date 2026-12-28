@@ -30,6 +30,10 @@ x86_64 lint, or an integrity group of the half that boots a product image
 (integrity_groups.half_of); [image] asks for it too.
     [updates]    the update tests
     [accounts]   the accounts tests
+    [web-engine] the web engine's extension (web-engine.yml). Without a word
+                 it runs only when the push changes its files (WEB_PATHS;
+                 the list of changed files is CHANGED_FILES, and with none it
+                 runs)
     [all]        everything, as with no word
 
 With none of these words, everything runs: a forgotten word never gives a
@@ -67,8 +71,16 @@ JOBS = [
     ("integrity-product", "integrity, product images (x86_64)", ("integrity",)),
     ("updates", "updates (x86_64)", ("updates",)),
     ("accounts", "accounts (x86_64)", ("accounts",)),
+    ("web-engine", "web engine (x86_64)", ("web-engine",)),
 ]
-WORDS = ("image", "aarch64", "lint", "integrity", "updates", "accounts", "all")
+# What the web engine's job checks: the engine, the delivery and the apps
+# service (T1662). A folder ends in "/".
+WEB_PATHS = (
+    ".github/workflows/web-engine.yml", "os/elements/delivery/", "os/files/delivery/", "os/files/web-engine/",
+    "os/include/delivery.yml", "os/services/apps/", "os/elements/services/apps/", "os/tools/app-publish",
+    "os/tools/app-catalogue", "os/tests/app-delivery-guest.py", "os/elements/kit/node-host.bst",
+)
+WORDS = ("image", "aarch64", "lint", "integrity", "updates", "accounts", "web-engine", "all")
 # What [dev] needs (base.yml: dev-x86_64 waits for lint-x86_64, dev-aarch64
 # for the aarch64 image and its lint).
 DEV_NEEDS = ("products-x86_64", "aarch64", "lint-x86_64", "lint-aarch64")
@@ -133,7 +145,22 @@ def read_words(message):
     return list(dict.fromkeys(ours)), only, list(dict.fromkeys(unknown)), dev
 
 
-def plan(ref, event, message, variant="none", variant_only=False):
+def web_changed(changed):
+    """CHANGED: the paths a push changes, or None when they are not known."""
+    return changed is None or any(c == p or (p.endswith("/") and c.startswith(p)) for c in changed for p in WEB_PATHS)
+
+
+def plan(ref, event, message, variant="none", variant_only=False, changed=None):
+    """plan_words, less the web engine's job where nothing of its own changed
+    and no word names it."""
+    p = plan_words(ref, event, message, variant, variant_only)
+    runs, why = p["jobs"]["web-engine"]
+    if runs and not why.startswith("named:") and not web_changed(changed):
+        p["jobs"]["web-engine"] = (False, "skipped: nothing of the web engine, the delivery or the apps service changed")
+    return p
+
+
+def plan_words(ref, event, message, variant="none", variant_only=False):
     """The plan: {"selective", "headline", "jobs": {name: (runs, why)},
     "integrity_only", "unknown"}."""
     ours, only, unknown, dev = read_words(message)
@@ -243,10 +270,18 @@ def dispatch_inputs():
             "variant_only": os.environ.get("VARIANT_ONLY", "") == "true"}
 
 
+def changed_files():
+    try:
+        with open(os.environ["CHANGED_FILES"]) as f:
+            return f.read().splitlines()
+    except (KeyError, OSError):
+        return None
+
+
 def run_plan():
     ref, event = os.environ.get("GITHUB_REF", ""), os.environ.get("GITHUB_EVENT_NAME", "")
     try:
-        p = plan(ref, event, os.environ.get("MESSAGE", ""), **dispatch_inputs())
+        p = plan(ref, event, os.environ.get("MESSAGE", ""), changed=changed_files(), **dispatch_inputs())
     except PlanError as e:
         print(f"::error title=ci-plan::{e}")
         return 1
@@ -370,6 +405,17 @@ def self_test():
     ok = p["unknown"] == ["acounts"]
     fails += not ok
     print(f"{'ok  ' if ok else 'FAIL'} an unknown word is reported: {p['unknown']}")
+    # The web engine's job: only for its own files, or by its word.
+    but_web = dict(every, **{"web-engine": False})
+    expect("no word, nothing of the web engine changed", B, "push", "x", but_web, changed=["os/elements/rouge/a.bst"])
+    expect("no word, a service of the delivery changed", B, "push", "x", every, changed=["os/services/apps/src/main.rs"])
+    expect("main, the engine's element changed", M, "push", "x", every, changed=["os/elements/delivery/web-engine.bst"])
+    expect("main, nothing changed", M, "push", "x", but_web, changed=[])
+    expect("a file's name that only begins alike", B, "push", "x", but_web, changed=["os/tools/app-publisher"])
+    expect("[web-engine] runs it whatever changed", B, "push", "x [web-engine]", runs(web_engine=True), changed=[])
+    expect("[integrity] does not", B, "push", "x [integrity]",
+           runs(integrity=True, integrity_product=True, products_x86_64=True), changed=["os/services/apps/a"])
+
     o = outputs(plan(B, "push", "x [updates]"))
     ok = (o["updates"] == "true" and o["integrity"] == "false" and o["selective"] == "true" and o["integrity-only"] == ""
           and o["products-x86_64"] == "false" and o["integrity-product"] == "false")

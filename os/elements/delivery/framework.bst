@@ -36,7 +36,10 @@
 #                                      (kit/docs/interface-number.md, "Before the download")
 #   /framework.json                    what an app's packaging needs to name it: extension,
 #                                      branch, platform, directory, libraries, start,
-#                                      app_branch. The names are written there once
+#                                      app_branch, and for an app with a web view
+#                                      web_engine, web_engine_branch,
+#                                      web_engine_directory (web-engine.bst). The names
+#                                      are written there once
 #
 # Left out: kit-system (kit/system.bst), the helper for system values. It
 # reads the system bus and runs two of the image's own programs, and a
@@ -138,6 +141,13 @@ config:
     copy 644 %{datadir}/licenses/rouge/nodejs/LICENSE share/licenses/nodejs/LICENSE
   - |
     set -eu
+    # kit-run looks for the web engine beside where the framework is mounted.
+    run=$(cat os-delivery/kit-run)
+    [[ $run == *'/web-engine/kit-web-engine'* && %{web-engine-directory} = lib/web-engine ]] ||
+      { echo "kit-run and include/delivery.yml do not name the same folder for the web engine"; exit 1; }
+    line=$(cat kit/crates/web/src/line.rs)
+    [[ $line =~ pub\ const\ NUMBER:\ u32\ =\ ([0-9]+)\; ]] || { echo "no NUMBER in kit/crates/web/src/line.rs"; exit 1; }
+    web_branch=${BASH_REMATCH[1]}-%{platform-branch}
     commit=$(cat %{kitdir}/source-commit)
     [ ${#commit} -eq 40 ] || { echo "source-commit is '$commit'"; exit 1; }
     branch=${commit:0:12}-%{platform-branch}
@@ -147,7 +157,7 @@ config:
     printf '[Runtime]\nname=%{framework-id}\n\n[Rouge Framework]\nserves=%s\n' "$serves" | tee "%{install-root}/metadata"
     # directory: where the app mounts the extension, below /app. libraries and
     # start: below that directory.
-    printf '{\n  "extension": "%s",\n  "branch": "%s",\n  "platform": "%s",\n  "directory": "%s",\n  "libraries": "%s",\n  "start": "%s",\n  "app_branch": "%s"\n}\n' \
-      "%{framework-id}" "$branch" "%{platform-branch}" lib/kit lib bin/kit-run stable | tee "%{install-root}/framework.json"
+    printf '{\n  "extension": "%s",\n  "branch": "%s",\n  "platform": "%s",\n  "directory": "%s",\n  "libraries": "%s",\n  "start": "%s",\n  "app_branch": "%s",\n  "web_engine": "%s",\n  "web_engine_branch": "%s",\n  "web_engine_directory": "%s"\n}\n' \
+      "%{framework-id}" "$branch" "%{platform-branch}" lib/kit lib bin/kit-run stable "%{web-engine-id}" "$web_branch" "%{web-engine-directory}" | tee "%{install-root}/framework.json"
     echo "$branch" > "%{install-root}/branch"
     echo "runtime/%{framework-id}/%{arch}/$branch" | tee "%{install-root}/ref"
