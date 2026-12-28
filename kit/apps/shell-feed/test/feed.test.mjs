@@ -115,6 +115,18 @@ if (process.argv[2] === "area") {
     process.stdout.write(`SAW ${JSON.stringify(isOn ?? null)}\n`);
     openLauncher();
   });
+} else if (process.argv[2] === "launcherView") {
+  globalThis.__kitShellFeed = 3;
+  const { goToLauncherView, sayLauncherDrawn, watchLauncher, watchLauncherView } = await import("../src/index.ts");
+  // Before any line: nothing is said.
+  goToLauncherView("shortcuts");
+  const say = (what) => process.stdout.write(`SAW ${JSON.stringify(what)}\n`);
+  watchLauncher(say);
+  watchLauncherView(({ view, number }) => {
+    say(view);
+    if (view === "shortcuts") goToLauncherView("apps");
+    else sayLauncherDrawn(number);
+  });
 } else if (process.argv[2] === "apps") {
   globalThis.__kitShellFeed = 3;
   const { askApps, endProgram, watchApps } = await import("../src/index.ts");
@@ -322,6 +334,17 @@ if (process.argv[2] === "area") {
     assert.equal(await back({}), "");
     // (The first change comes as the first line is read, before the word is known.)
     assert.equal(await back({ launcherOnPress: true }), '{"launcher":"open"}\n');
+  });
+
+  test("what the launcher is to show comes before it is there, and the program can ask for the other (T741)", async () => {
+    const line = (launcher, launcherView, launcherViews) => `${JSON.stringify({ focus: null, launcher, launcherOpenings: 0, launcherView, launcherViews })}\n`;
+    const { saw, back } = await seen(
+      ['{"feed":1}\n', line("closed", "apps", 0), line("closed", "shortcuts", 1), line("opened", "shortcuts", 1), line("closed", "apps", 2), line("opened", "shortcuts", 3), line("opened", "else", 4)],
+      "launcherView",
+    );
+    assert.deepEqual(saw, ["apps", "closed", "shortcuts", "opened", "apps", "closed", "shortcuts", "opened"]);
+    const [turns, drawn] = ['{"launcher":"open","view":"apps"}\n', (n) => `{"launcher":"drawn","n":${n}}\n`];
+    assert.equal(back, drawn(0) + turns + drawn(2) + turns);
   });
 
   test("how each app is comes whole at each change, and the program can ask and end (T662)", async () => {
