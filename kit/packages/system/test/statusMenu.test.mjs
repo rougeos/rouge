@@ -9,20 +9,27 @@ import { setTimeout as sleep } from "node:timers/promises";
 const dir = mkdtempSync(join(tmpdir(), "kit-status-menu-"));
 const [helper, log] = [join(dir, "helper.mjs"), join(dir, "log.txt")];
 writeFileSync(log, "");
-// Icon 1 has a menu that changes once, 2 is not there, 3 ends the helper once it was read. An opening is told late
-// enough that the next one may have come.
+// Icon 1 has a menu that changes once, 2 is not there, and 3 ends the helper if it stays open. As the helper itself, it
+// tells of the last opening alone, and null as that ends.
 writeFileSync(helper, `#!/usr/bin/env node
 import { appendFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 const say = (line) => process.stdout.write(JSON.stringify(line) + "\\n");
-const tell = (opening, title) => say({ source: "statusIcons.menu", state: "value", value: { opening, state: "ready", items: [{ id: 5, title }] } });
+let [now, isTold] = [0, false];
+const told = (value) => { isTold = value !== null; say({ source: "statusIcons.menu", state: "value", value }); };
+const tell = (opening, title) => { if (opening === now) told({ opening, state: "ready", items: [{ id: 5, title }] }); };
 say({ protocol: 1, family: "statusIcons" });
 createInterface({ input: process.stdin }).on("line", (line) => {
   const { id, value } = JSON.parse(line);
   appendFileSync(${JSON.stringify(log)}, JSON.stringify(value) + "\\n");
+  if (value.open !== undefined || (value.close && value.opening === now)) {
+    if (isTold) told(null);
+    now = value.open === 1 || value.open === 3 ? value.opening : 0;
+  }
   say({ source: "statusIcons.menu", write: id, result: value.open === 2 ? "refused" : "done" });
-  if (value.open === 1) { setTimeout(tell, 20, value.opening, "One"); setTimeout(tell, 40, value.opening, "Two"); }
-  if (value.open === 3) { tell(value.opening, "One"); setTimeout(() => process.exit(1), 50); }
+  if (value.open !== undefined) tell(value.opening, "One");
+  if (value.open === 1) setTimeout(tell, 20, value.opening, "Two");
+  if (value.open === 3) setTimeout(() => { if (now === value.opening) process.exit(1); }, 50);
 }).on("close", () => process.exit(0));
 `);
 chmodSync(helper, 0o755);
