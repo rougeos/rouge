@@ -5,7 +5,7 @@ import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, rmSync, syml
 import { createConnection, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
-import { monitorEventLoopDelay } from "node:perf_hooks";
+import { monitorEventLoopDelay, performance } from "node:perf_hooks";
 import test from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { BOUNDS, serveFolders } from "../src/foldersService.ts";
@@ -212,7 +212,9 @@ test("so many connections at once, and one that is over gives its place back", a
   followers.forEach(({ send }) => send(call("GetFolders", {}, { more: true })));
   await until(() => followers.every(({ answers }) => answers().length === 1), "their first lists");
   const fifth = raw(socket);
+  fifth.send(call("GetFolders", {}, { more: true }));
   await until(() => fifth.got.isClosed, "the fifth's end");
+  assert.deepEqual(fifth.answers(), [], "it is not answered");
   assert.equal(followers.some(({ got }) => got.isClosed), false, "those that follow stay, though they say nothing");
   followers[0].connection.destroy();
   await sleep(50);
@@ -309,11 +311,13 @@ test("a flood does not hold the thread that draws", async t => {
   await sleep(300);
   const delay = monitorEventLoopDelay({ resolution: 2 });
   delay.enable();
-  const before = asked.length;
+  const before = asked.length, since = performance.eventLoopUtilization();
   await sleep(2000);
   delay.disable();
+  const busy = performance.eventLoopUtilization(since).utilization;
   const changes = asked.length - before, p99 = delay.percentile(99) / 1e6;
-  t.diagnostic(`${sent.join(", ")} connections, ${changes} changes in 2 s; this thread waited ${p99.toFixed(1)} ms at p99, ${(delay.max / 1e6).toFixed(1)} at most`);
+  t.diagnostic(`${sent.join(", ")} connections, ${changes} changes in 2 s; this thread was busy ${(busy * 100).toFixed(1)} % of the time and waited ${p99.toFixed(1)} ms at p99, ${(delay.max / 1e6).toFixed(1)} at most`);
   assert.ok(sent[0] > 0 && sent[1] > 500 && sent[2] > 500, `each floods: ${sent}`);
+  assert.ok(busy < 0.2, `busy ${busy}`);
   assert.ok(changes >= 1 && changes <= 9, `${changes} changes in 2 s`);
 });
