@@ -7,7 +7,8 @@ read from pictures of the texts.
   small size and a row height.
 - `.plain.title`: 13 pt in medium, 12 in from the highlight; `.plain.end`: the time and the count end
   12 before its end; `.plain.lines`: the time on the title's line, though asked at the row's middle;
-  `.plain.no-subtitle`: the title of an item without one stands where the others' do.
+  `.plain.no-subtitle`: the title of an item without one stands where the others' do; `.plain.count`:
+  and so does the title over a count.
 - `.pictured`, `.icons`: 52, the title after the disc or the icon, 6 before the end.
 - `.details.height`: 67 for every row; `.details.lines`: the three lines 15 and 16 apart;
   `.details.ink.*`: the subject in the title's ink, in light and dark, on the selection too.
@@ -95,6 +96,8 @@ def run(a):
     check("sidebar-rows.plain.end", near(p.accessory["end"], 12) and near(c.capsule["end"], 12), (p, c))
     check("sidebar-rows.plain.lines", near(p.subtitle["top"] - p.title["top"], 16), p)
     check("sidebar-rows.plain.no-subtitle", near(q.title["top"], p.title["top"]), (p, q))
+    # The count's line is kept at the others' height, though its capsule is a point taller.
+    check("sidebar-rows.plain.count", abs(c.title["top"] - p.title["top"]) <= 0.2, (p, c))
     for name, left in (("pictured", 46), ("icons", 28)):
         r = Row(a, f"{name}-a")
         check(f"sidebar-rows.{name}", near(r.height, 52) and near(r.title["left"], left) and near(r.accessory["end"], 6) and r.title["font"]["weight"] == 500, r)

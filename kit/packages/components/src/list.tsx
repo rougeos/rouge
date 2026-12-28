@@ -531,8 +531,7 @@ const TextLine = tiwi.view`
   min-w-0
 
   ${{
-    // A sidebar's line under a title keeps its height: empty, or under a count, which is a point
-    // taller.
+    // A sidebar's line under a title keeps its height under a count, which is a point taller.
     fixed: "h-[15px]",
   }}
 `;
