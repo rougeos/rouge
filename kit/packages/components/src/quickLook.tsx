@@ -65,7 +65,8 @@ export interface QuickLookProps {
 const Room = tiwi.view`
   absolute
   inset-y-0
-  -inset-x-[10000px]
+  -start-[10000px]
+  -end-[10000px]
 `;
 
 // Where the panel's top end corner is in a window with room for it.
