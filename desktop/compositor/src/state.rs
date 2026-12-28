@@ -1701,8 +1701,9 @@ impl Comp {
                 self.holds_now(&w);
             }
         }
-        self.app_menu_answered(&id);
+        // (In this order: both may ask again, one ping serves one of them, and the menu asks until its own went.)
         self.typing_app_answers(&id);
+        self.app_menu_answered(&id);
     }
 
     /// A client has just been marked not answering (D202, S1): what it
