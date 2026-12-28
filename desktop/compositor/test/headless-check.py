@@ -23932,10 +23932,17 @@ def menu_key(renderer, target, work):
 
         # No menu comes: the bar has the key, and then the window the keyboard again.
         bar_keys, window_keys = count(desk), count(o)
+        o("order")
         chord()
         got = count(desk) - bar_keys
         # The window saw Control go down, and not Escape.
         check(got >= 1 and count(o) - window_keys == 1, f"{renderer}: Control-Escape goes to the bar: it got {got} key(s), the window {count(o) - window_keys} more; {made} (T2200)")
+        order = o("order")
+        check("inactive" not in order, f"{renderer}: the window stays drawn as the one in front while the bar has the keyboard: {order} (T2200)")
+        # Typed before the menu is given up: the bar's, and nobody else's.
+        before = count(o)
+        key(KEY_A)
+        check(count(o) == before, f"{renderer}: a key typed while the bar has not opened its menu is not the window's (T2200)")
         time.sleep(PATIENCE + 0.5)
         before = count(o)
         key(KEY_A)
