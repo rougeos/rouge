@@ -27,6 +27,18 @@ Each entry says what changed, and one of:
 - **New**: something an app can start using.
 - **Note**: nothing to change; worth knowing.
 
+## 2026-12-28: external disks, their state and their names (T2035)
+
+**New.** `@rouge-kit/system/disks`: `disks.state`, `diskName`, `volumeName`, `canBeTakenOut`
+(packages/system/README.md, "External disks"). Opening a volume and ejecting a disk follow.
+`formatSize(bytes)` is in `@rouge-kit/intl` ("15.4 GB"); Files' table uses it.
+
+```tsx
+const found = useSystemValue(disks.state);
+if (found.kind !== "value") return <Text><Tr>Disks are not available</Tr></Text>;
+return found.value.disks.map((disk) => <Text key={disk.attachment}>{diskName(disk)}</Text>);
+```
+
 ## 2026-12-28: when the screen locks by itself is the person's choice (T2205)
 
 **New.** `screenLock.settings` in `@rouge-kit/system`: `lockAfter`, seconds (30 to 86400) or `"never"`, not

@@ -511,6 +511,33 @@ if (report.kind === "value" && report.value.used.kind === "whole") {
 }
 ```
 
+## External disks (`@rouge-kit/system/disks`)
+
+**"It can be taken out" comes from `canBeTakenOut`, read when the sentence is drawn, never from how an
+eject ended:**
+
+```tsx
+// Right: nothing of the disk is opening, open or closing at this moment.
+{canBeTakenOut(state, attachment) !== undefined && <Text><Tr>You can take it out.</Tr></Text>}
+// Wrong: somebody may have opened it again since.
+{result.kind === "done" && <Text><Tr>You can take it out.</Tr></Text>}
+```
+
+`disks.state` (`useSystemValue`) is what the base's disk service (`os/services/disks`, T2034) tells
+this person: `disks` (what is plugged in), `ejected` and `vanished` (the last 20 of each). `noService`
+and `unknown` are not "no disks": say that disks are not available.
+
+- A volume has no path here. No call takes one.
+- `canBeTakenOut` gives the number of the eject that says so, or `undefined`. A notice that waits to
+  be shown is shown only while the answer is still its number.
+- `diskName` and `volumeName` make the words, the same in every app: the name in an isolate, its
+  number when it is not 1, else its size and kind. Names are a stranger's text: log none, and put
+  them into a message as a value. Printing a state does not show them.
+- `wasWriting` is `yes`, `no` or `notKnown`. **As of 2026-12-28, until the base's next image,** a
+  `no` beside a failed eject does not mean that nothing was lost.
+- **As of 2026-12-28, until the base's next image,** a volume that is `notReadable` right after its
+  disk was plugged in may only be early, by about a second.
+
 ## What the computer remembers
 
 For setup and Settings (T1780): the computer's own keyboard, language and time zone, `computer.keyboard`,
