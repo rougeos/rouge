@@ -15,6 +15,7 @@ use serde_json::{Map, Value};
 
 use crate::{NodeId, ROOT};
 use crate::record::{ReadRecords, Reader, Record};
+use crate::style::Color;
 use crate::styles::{ClassList, Drawing, StyleTable};
 use crate::system_menu::SystemMenu;
 
@@ -915,6 +916,10 @@ pub enum Event {
     /// `isCommandLogo` has another answer now, and what shows a shortcut is drawn again.
     #[serde(rename = "commandkey")]
     CommandKey,
+    /// The person chose another accent (T1530): the module's `accent` has another answer, and what
+    /// the app draws in it in code is drawn again. Classes follow it by themselves.
+    #[serde(rename = "accent")]
+    Accent,
     /// The scale of the display the app's window (or its shell surface) is on, in pixels a point,
     /// 1.5 included: sent when it changes, and as the app connects when it is known already and
     /// not 1, which is what an app takes it to be until told. `root`: the surface it is of, by its
@@ -1072,6 +1077,8 @@ pub enum Request {
     Value { name: String },
     /// Test only: stands in for the desktop's colour-scheme signal. `None` follows the system.
     Appearance { dark: Option<bool> },
+    /// Test only: stands in for the desktop's word on the accent. `None` follows the desktop.
+    Accent { color: Option<Color> },
     /// The app's language as a BCP 47 tag (D217), for the whole process: the text engine shapes
     /// and falls back in it (Han's regional forms, a script's own font). `None`: no language.
     /// `words` are that language's, by name, for the menus we do not draw (a text field's own, on
@@ -1159,6 +1166,7 @@ impl Request {
             "zoom" => Request::Zoom { id },
             "value" => Request::Value { name: v.get("name").and_then(Value::as_str).unwrap_or("").to_string() },
             "appearance" => Request::Appearance { dark: v.get("dark").and_then(Value::as_bool) },
+            "accent" => Request::Accent { color: v.get("color").and_then(Value::as_str).and_then(Color::parse_hex) },
             "language" => Request::Language {
                 tag: v.get("tag").and_then(Value::as_str).filter(|t| !t.is_empty()).map(str::to_string),
                 words: v.get("words").and_then(Value::as_object).into_iter().flatten().filter_map(|(k, w)| Some((k.clone(), w.as_str()?.to_string()))).collect(),

@@ -1,0 +1,76 @@
+//! The accent the person chose, as the desktop says it through its settings portal, for the colors
+//! the core makes from it ([`kit_core::accent`], design/accent.md).
+//!
+//! The renderer's one worker follows it with light and dark, so the first frame has it as it has
+//! those, and an answer that is late or never comes leaves ours. When another is chosen while the
+//! app runs, each window and shell surface is built again, once and at once. The app is told, for
+//! what it draws in code (`accent`, docs/protocol.md; the React client's `useAccent`).
+//!
+//! Linux: on macOS our apps keep our own accent.
+
+use std::sync::Mutex;
+
+use rune::DesktopSettingWatch;
+
+use kit_core::accent;
+use kit_core::protocol::Event;
+use kit_core::style::Color;
+
+use crate::host::Host;
+
+/// Stands in for the desktop's word (inspect `accent`).
+static STAND_IN: Mutex<Option<Color>> = Mutex::new(None);
+
+/// Takes the accent as it is now.
+pub(crate) fn read() {
+    let chosen = *STAND_IN.lock().unwrap();
+    if accent::choose(chosen.or_else(of_the_desktop)) {
+        crate::emit(Event::Accent);
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn of_the_desktop() -> Option<Color> {
+    let accent = rune::system_accent();
+    // The renderer's own blue is its word for a desktop that gave none.
+    let c = (accent != rune::SystemAccent::DEFAULT).then(|| accent.accent(false))?;
+    Some(accent::from_linear([c.r, c.g, c.b]))
+}
+
+#[cfg(not(target_os = "linux"))]
+fn of_the_desktop() -> Option<Color> {
+    None
+}
+
+/// The view of `h` is about to run.
+pub(crate) fn before_view(h: &Host) {
+    read();
+    h.accent.set(accent::key());
+}
+
+/// Calls `then` on a thread of its own at each word of the desktop's on the accent, while the watch
+/// lives.
+pub(crate) fn follow(then: impl Fn() + Send + 'static) -> DesktopSettingWatch {
+    // The value is the renderer's to read: it has stored it before it says so here.
+    rune::desktop_setting("org.freedesktop.appearance", "accent-color", move |_| then())
+}
+
+/// Another accent may have been chosen: what was drawn in the last one is drawn again.
+pub(crate) fn changed() {
+    read();
+    if let Some(handle) = crate::HANDLE.get() {
+        handle.update_each(|h, tx| {
+            let is_old = h.accent.get() != accent::key();
+            if is_old {
+                // Lands at once, as light and dark do (docs/protocol.md, "Motion").
+                tx.instant();
+            }
+            is_old
+        });
+    }
+}
+
+pub(crate) fn stand_in(chosen: Option<Color>) {
+    *STAND_IN.lock().unwrap() = chosen;
+    changed();
+}

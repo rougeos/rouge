@@ -13,7 +13,7 @@ export interface DrawnIconLook {
   readonly isSmall: boolean;
   /** On a ground in the accent: a row that is selected. */
   readonly isOnAccent: boolean;
-  /** `#rrggbb`, from `useIconAccent`. */
+  /** `#rrggbb`, from `useAccent`. */
   readonly accent: string;
 }
 

@@ -12,6 +12,9 @@ p.width;  // 2048: points times the scale, each side rounded up
 p.pixels; // Uint8Array: B, G, R, A in memory, premultiplied, row 0 at the top
 ```
 
+A picture is in the accent the person chose; one with an `accent` of its own (`"#2b7fff"`) shows that one, as a
+choice of accents does.
+
 - **No window needed.** A process that never calls `render` can render pictures. The picture's
   text uses the window app's fonts when there is one, the renderer's otherwise.
 - **One at a time.** Pictures render on one thread of the backend, in the order they are asked
