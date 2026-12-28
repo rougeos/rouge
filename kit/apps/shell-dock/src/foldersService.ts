@@ -9,7 +9,8 @@
 //   or a disk that does not answer, holds that thread and nothing else. The thread that draws gets a
 //   change once it is known to be sound, one at a time, `APART_MS` from the one before.
 // - A few connections at once, one call on each, `MAX_CALL` bytes long at most, held to while it is
-//   read. A call that is not whole after `WHOLE_MS` is dropped with its connection.
+//   read. A call that is not whole after `WHOLE_MS` is dropped with its connection, and one whose caller
+//   closes its end before the answer is dropped too.
 // - Who can call: the person's own programs outside a sandbox. The runtime folder is the person's, the
 //   socket has mode 0600, and an app in a sandbox does not see it. Such a program can write the dock's
 //   file as it is. What it gains here is an icon added to the dock, or taken away.

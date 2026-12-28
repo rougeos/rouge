@@ -80,15 +80,6 @@ class Keeping(Folders):
         found = [n for n in within(self.bar() or {}) if (n.get("id") or "").startswith("dock-folder-") and n.get("role") == "button" and n.get("label")]
         return [n["label"] for n in sorted(found, key=lambda n: n["bounds"][0])]
 
-    def still(self, id):
-        """An item, once the bar has made room for it and nothing in it moves. (T2390 has the same in dock.py.)"""
-        def look():
-            was = self.node(f"dock-{id}")
-            time.sleep(0.1)
-            now = self.node(f"dock-{id}")
-            return now if was and now and was["bounds"] == now["bounds"] else None
-        return wait_for(look, 5, 0.02)
-
     def running(self):
         """The program's processes; none between one that ended and the next."""
         try:

@@ -4,14 +4,15 @@
 // SPLIT_PANES picks the panes, one set for each way they share the room: `files` (the preview keeps
 // its width), `messages` (the thread keeps its share), `mail` (the last one grows). `own` is `files`
 // with a sidebar that is not the library's: one element of the app's, as large as it is let, that
-// takes the focus and so every press on it. SPLIT_KEPT gives back what an earlier run kept.
+// takes the focus and so every press on it. `lists` is `files` with two lists side by side, and
+// SPLIT_TARGET says which element is named to get the focus of a pane that hides. SPLIT_KEPT gives back what an earlier run kept.
 // SPLIT_BUSY keeps the app's thread busy for 40 of every 50 ms.
-import { useState, type FC } from "react";
-import { render } from "@rouge-kit/react";
+import { useRef, useState, type FC } from "react";
+import { render, type HostNode } from "@rouge-kit/react";
 import { fileText, panelLeft, panelRight } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
 import {
-  Button, IconButton, List, Sidebar, SplitView, Toolbar, WindowFrame, type ListItem, type SidebarSection, type SplitViewPane,
+  Button, IconButton, List, Row, Sidebar, SplitView, Toolbar, WindowFrame, type ListItem, type SidebarSection, type SplitViewPane,
 } from "../../src/index.ts";
 
 //
@@ -28,6 +29,9 @@ interface Kept {
 //
 
 const SET = process.env.SPLIT_PANES ?? "files";
+// `second`: the box of the second list. `empty`: a ref that nothing has. `elsewhere`: a box in the
+// preview. `bare`: a box in the same pane with nothing in it that takes the focus.
+const TARGET = process.env.SPLIT_TARGET;
 const START: Kept = JSON.parse(process.env.SPLIT_KEPT ?? '{"sizes":{},"hidden":{}}');
 
 // Enough of them that the sidebar scrolls: its scroll bar and its divider share a room.
@@ -52,6 +56,17 @@ const Own = tiwi.view`
   ring-focus-ring
 `;
 
+const Lists = tiwi(Row)`
+  h-full
+`;
+
+const Box = tiwi.view`
+  flex
+  flex-col
+  w-[150px]
+  h-full
+`;
+
 // Read by the check only.
 const Said = tiwi.view`
   w-0
@@ -68,8 +83,14 @@ const App: FC = () => {
   const { sizes, hidden } = kept;
   const toggle = (pane: string) => setKept((k) => ({ ...k, hidden: { ...k.hidden, [pane]: !k.hidden[pane] } }));
 
+  const second = useRef<HostNode>(null), empty = useRef<HostNode>(null), elsewhere = useRef<HostNode>(null), bare = useRef<HostNode>(null);
+  const target = { second, empty, elsewhere, bare }[TARGET ?? ""];
+
   const items = <List label="Items" items={ITEMS} defaultSelected={["i0"]} testID="items" />;
   const inside = <Button testID="inside">Inside</Button>;
+  const list = (name: string) => (
+    <List label={name} items={ITEMS} defaultSelected={["i0"]} onSelectionChange={(keys) => setTold((all) => [...all, `${name}:${keys.join()}`])} testID={name} />
+  );
   const places: SplitViewPane = {
     id: "places", label: "Places", width: sizes.places ?? 200, minWidth: 160, isSidebar: true, isCollapsible: true, isCollapsed: hidden.places,
     content: SET === "own" ? <Own focusable role="group" aria-label="Own" testID="own" /> : <Sidebar label="Places" sections={PLACES} defaultSelected="p0" testID="side" />,
@@ -82,6 +103,10 @@ const App: FC = () => {
     places,
     { id: "main", label: "List", width: sizes.main ?? 320, minWidth: 220, maxWidth: 480, isCollapsible: true, isCollapsed: hidden.main, content: items },
     { id: "last", label: "Message", minWidth: 300, content: inside },
+  ] : SET === "lists" ? [
+    places,
+    { id: "main", label: "Files", minWidth: 300, focusTarget: target, content: <Lists><Said ref={bare} /><Box>{list("first")}</Box><Box ref={second}>{list("second")}</Box></Lists> },
+    { id: "last", label: "Preview", width: 200, minWidth: 200, isCollapsible: true, isCollapsed: hidden.last, content: <Box ref={elsewhere}>{inside}</Box> },
   ] : [
     places,
     { id: "main", label: "Files", minWidth: 260, content: items },

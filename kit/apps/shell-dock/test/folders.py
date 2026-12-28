@@ -6,10 +6,12 @@
   comes back with the folder;
 - a press opens its card, which is whole from its first picture on: the newest 60 in their order, the count of
   all, and the files' small pictures;
+- on a low screen it is as high as there is room, its title in sight;
 - a file that comes, is renamed or goes does so in the open card;
 - one that is still being written has its kind's icon, with no flicker, and its picture once it is whole;
 - a press on an item opens that file and no other, also one with an odd name, in the app for its kind; Open
   Folder opens the folder; the card is away at once. One that no app opens is left to Files;
+- a file whose app ends before it has a window leaves the mark for that on the app's tile;
 - as a list it is a standard menu of the newest files, and no card with it; it stays so after a restart, and
   one that was removed stays away;
 - no file's name is in the program's log;
@@ -26,7 +28,7 @@ Each check prints PASS or FAIL with what it saw; the exit status is the number o
 import os, shutil, sqlite3, struct, sys, time, zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from dock import BUNDLE, COMPOSITOR, FILES, KEPT, KIT, RIGHT, SCREEN, Dock, ask, check, failures, near, pixel, wait_for, within  # noqa: E402
+from dock import BUNDLE, COMPOSITOR, FAKE_UNITS, FILES, KEPT, KIT, MAIL, RIGHT, SCREEN, Dock, Manager, ask, check, failures, near, pixel, wait_for, within  # noqa: E402
 from pixels import png_rows  # noqa: E402
 
 FOLDER = "folder-downloads"
@@ -63,7 +65,7 @@ class Folders(Dock):
             f.write(text.replace(HELPER, os.path.join(KIT, "apps", "shell-dock", "test", "pictureStandIn.py")))
 
         def prepare(desktop):
-            for id, kind in ((READER, "text/plain"), (FILES, "inode/directory")):
+            for id, kind in ((READER, "text/plain"), (FILES, "inode/directory"), (MAIL, "application/pdf")):
                 script = desktop.at(f"{id}.open.sh")
                 with open(script, "w") as f:
                     f.write(f'printf "%s" "$1" >{desktop.at(id)}.new; mv {desktop.at(id)}.new {desktop.at(id)}.opened\n')
@@ -73,7 +75,7 @@ class Folders(Dock):
             # What the image says of a file's kind, by its name.
             kinds = desktop.at("image", "share", "mime")
             os.makedirs(kinds, exist_ok=True)
-            write(os.path.join(kinds, "globs2"), b"50:text/plain:*.txt\n50:image/png:*.png\n")
+            write(os.path.join(kinds, "globs2"), b"50:application/pdf:*.pdf\n50:image/png:*.png\n50:text/plain:*.txt\n")
             fill(desktop.downloads())
 
         super().__init__(downloads=prepare, bundle=bundle, **more)
@@ -95,6 +97,11 @@ class Folders(Dock):
         """The middle of an item's picture, on the screen."""
         x, y, w, _ = item["bounds"]
         return round(x + w / 2), round(SCREEN[1] - (self.usable() + 28) + y + 8 + 28 + 14)
+
+    def color(self, point, data=None):
+        """At a point of the first line. Only the rows down to it are read: all take a second."""
+        x, y = point
+        return pixel(png_rows(data or ask(self.ctl, {"cmd": "picture"})["png"], y + 1), x, y)
 
     def open_card(self):
         self.press(FOLDER)
@@ -171,7 +178,7 @@ def as_a_card():
 
         # The pictures are read ahead: two seconds after the files were written, and one by one.
         time.sleep(6)
-        before = d.picture()
+        before = ask(d.ctl, {"cmd": "picture"})["png"]
         at = time.monotonic()
         d.press(FOLDER)
         seen, end = [], time.monotonic() + 1.2
@@ -189,9 +196,9 @@ def as_a_card():
         shown, whole = [], []
         for ms, data in seen:
             if len(shown) == 12:
-                break  # The entrance is over; a picture takes a second to read here.
-            rows = png_rows(data)
-            if not near(pixel(rows, *ground), pixel(before, *ground), 24):
+                break  # The entrance is over.
+            rows = png_rows(data, ground[1] + 1)
+            if not near(pixel(rows, *ground), d.color(ground, before), 24):
                 shown.append(ms)
                 colors = [pixel(rows, *point) for point in first]
                 if all((r > b if i % 2 == 0 else b > r) and abs(r - b) > 24 for i, (r, _, b) in enumerate(colors)):
@@ -210,10 +217,28 @@ def as_a_card():
         went = wait_for(lambda: list(d.items())[:1] == [want[0]] and d.title()[1:] == ["1,000 items"], 3, 0.02)
         check("folders.a-file-that-comes-is-renamed-and-goes", bool(came and renamed and same and went), {"came": bool(came), "renamed": bool(renamed), "the_same_item": same, "went": bool(went)})
 
+        # On a screen of 600x400 points: its title is in sight, and its list gives way.
+        d.key(1)
+        wait_for(lambda: d.card() is None, 2, 0.01)
+        ask(d.ctl, {"cmd": "set_scale", "scale": 2})
+        time.sleep(0.5)
+        d.app.act(f"{ITEM}", surface="dock")
+        wait_for(d.items, 5, 0.02)
+        time.sleep(0.6)
+        _, top, _, height = (d.card() or {"bounds": [0, 0, 0, 0]})["bounds"]
+        title = (d.node(f"{CARD}-title") or {"bounds": [0, 0, 0, 0]})["bounds"]
+        over = 400 - (88 + 28)
+        check("folders.no-higher-than-its-room", height > 200 and over + top >= 28 and top + height == 32 and title[1] > top, {"from_the_screens_top": over + top, "high": height, "title_under_its_top": title[1] - top})
+        d.key(1)
+        ask(d.ctl, {"cmd": "set_scale", "scale": 1})
+        time.sleep(0.5)
+        d.open_card()
+        time.sleep(0.6)
+
         # A picture that is written a part at a time.
         whole = png(RED, 160)
         slow = os.path.join(path, "slow.png")
-        colors = set()
+        taken = []
         with open(slow, "wb") as f:
             for i in range(12):
                 f.write(whole[i * len(whole) // 12:(i + 1) * len(whole) // 12])
@@ -221,20 +246,22 @@ def as_a_card():
                 time.sleep(0.25)
                 item = d.items().get("slow.png")
                 if item:
-                    colors.add(pixel(d.picture(), *d.thumb(item)))
+                    taken.append((d.thumb(item), ask(d.ctl, {"cmd": "picture"})["png"]))
         after = time.monotonic()
-        is_red = lambda: near(pixel(d.picture(), *d.thumb(d.items()["slow.png"])), RED, 8)  # noqa: E731
+        is_red = lambda: near(d.color(d.thumb(d.items()["slow.png"])), RED, 8)  # noqa: E731
         pictured = wait_for(is_red, 8, 0.1)
         waited = time.monotonic() - after
+        colors = {d.color(point, data) for point, data in taken}  # Read now: it takes longer than the writer's pauses may.
         check("folders.one-being-written-has-no-picture-and-no-flicker", len(colors) == 1 and not near(next(iter(colors)), RED, 60), {"colors_while_written": sorted(colors)})
         check("folders.its-picture-once-it-is-whole", bool(pictured) and waited > 1.5, {"seconds_after_the_last_write": round(waited, 1)})
-        # And one that changes keeps its picture until there is the new one.
-        colors = set()
+        # And one that changes keeps its picture until there is the new one: in every picture that differs.
+        point, taken = d.thumb(d.items()["slow.png"]), {}
         write(slow, png(BLUE, 160))
-        end = time.monotonic() + 8
-        while time.monotonic() < end and not any(near(c, BLUE, 8) for c in colors):
-            colors.add(pixel(d.picture(), *d.thumb(d.items()["slow.png"])))
-        check("folders.one-that-changes-keeps-its-picture-meanwhile", len(colors) == 2 and all(near(c, RED, 8) or near(c, BLUE, 8) for c in colors), {"colors": sorted(colors)})
+        end = time.monotonic() + 5
+        while time.monotonic() < end:
+            taken.setdefault(ask(d.ctl, {"cmd": "picture"})["png"])
+        colors = {d.color(point, data) for data in taken}
+        check("folders.one-that-changes-keeps-its-picture-meanwhile", len(colors) == 2 and all(near(c, RED, 8) or near(c, BLUE, 8) for c in colors), {"colors": sorted(colors), "pictures": len(taken)})
         os.remove(slow)
 
         # Opening.
@@ -350,6 +377,32 @@ def as_a_list():
         third.stop("folders-third")
 
 
+def with_an_app_that_fails():
+    if FAKE_UNITS is None:
+        check("folders.its-app-could-not-open", False, "no stand-in for the service manager (kit-system-fake-units) beside the system helper")
+        return
+    manager, d = Manager(FAKE_UNITS), None
+    try:
+        d = Folders(lambda path: write(os.path.join(path, "paper.pdf")), compositor_env={"DBUS_SESSION_BUS_ADDRESS": manager.address})
+        d.is_there()
+        wait_for(d.folder, 10)
+        wait_for(lambda: d.row() == KEPT, 10)
+        d.open_card()
+        time.sleep(0.6)
+        d.press(None, at=d.thumb(d.items()["paper.pdf"]))  # A real press: the compositor tells of an opening by its token.
+        opening = d.comes(MAIL, "Mail is opening", 2)
+        manager.tells(MAIL, "8" * 32)
+        time.sleep(0.3)
+        manager.tells(MAIL, "8" * 32, "failed", "exit-code", 1, 1)
+        told = d.comes(MAIL, "Mail could not open")
+        marked = bool(wait_for(lambda: d.is_marked(MAIL), 2, 0.05))
+        check("folders.its-app-could-not-open", opening and told and marked, {"opening": opening, "said": d.said(MAIL), "marked": marked})
+    finally:
+        if d is not None:
+            d.stop("folders-fails")
+        manager.stop()
+
+
 def copy_of(desktop):
     """The desktop's file, from a copy: the program has the file for itself."""
     folder = desktop.at("copy")
@@ -369,7 +422,7 @@ def main():
         required = os.path.exists(os.path.join(KIT, "target", "compositor", "required"))
         print(f"{'FAIL' if required else 'UNJUDGED'} folders: no compositor at {COMPOSITOR}", flush=True)
         return int(required)
-    for part in (as_a_card, as_a_list):
+    for part in (as_a_card, as_a_list, with_an_app_that_fails):
         part()
     return len(failures)
 

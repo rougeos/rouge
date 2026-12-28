@@ -24,7 +24,8 @@ export interface PopoverProps {
   readonly side?: "top" | "bottom" | "start" | "end";
   readonly align?: "start" | "center" | "end";
   /** The desktop's own, that holds a toolbar with a list under it: on the material, with a window's
-   *  corners, nothing kept free at its edges, and as far from its anchor as a menu over an icon. */
+   *  corners, nothing kept free at its edges, and as far from its anchor as a menu over an icon. On a
+   *  screen too low for it, it is as high as there is room, and its list is to give way. */
   readonly isPanel?: boolean;
   readonly testID?: string;
   readonly children: ReactNode;
@@ -77,7 +78,7 @@ export const Popover: FC<PopoverProps> = props => {
   const { label, anchor, side = "bottom", align = "center", isPanel = false, testID, children, onClose } = props;
   const isPreview = useInPreview();
   return (
-    <Surface $look={isPanel ? "panel" : "popover"} overlay={{ anchor, side, align, gap: isPanel ? 4 : 2, modal: !isPreview }} onDismiss={isPreview ? undefined : onClose} role="dialog" aria-label={label} testID={testID}>
+    <Surface $look={isPanel ? "panel" : "popover"} overlay={{ anchor, side, align, gap: isPanel ? 4 : 2, modal: !isPreview, fit: isPanel }} onDismiss={isPreview ? undefined : onClose} role="dialog" aria-label={label} testID={testID}>
       {/* An opaque one, opened from a control on the material, is not on it (material-context.ts). */}
       <OnMaterial.Provider value={isPanel}>
         <ControlSizeContext.Provider value={DEFAULT_SIZE}>{children}</ControlSizeContext.Provider>

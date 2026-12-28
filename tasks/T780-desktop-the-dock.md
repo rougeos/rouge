@@ -5,7 +5,7 @@ status: in-progress
 owner: t061-frost
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T13:27Z
+updated: 2026-12-28T15:59Z
 preview: canvas kit/t780-dock: Dock: choose; Dock: the folder card with few files; Dock: the folder card
 ---
 
@@ -432,3 +432,52 @@ Lean: 1
   - With the small size, 40 points hold up to 23 apps. The room kept at the screen's bottom does not change.
   - A dock that hides will count as in at its first commit, by the compositor: the coordinator's yes, for piece 8.
   - Piece 1's kit job was red by the new check's own fault: that case had no stand-in for systemctl, so the compositor ended before READY=1. Repaired and run again; the launcher's and the desktop program's parts passed in it.
+- 2026-12-28T13:40Z Piece 1 is proven: the session's start waits for the menu bar's room (green, READY=1 after 155 ms), and with a wrong name it waits to its 2 s limit and names the surface (red).
+  - The row has main with the 58th in it: c51926762. Its first run in a session: 20 checks passed, 2 red, and it stopped at a slip of the check; repaired, running again.
+  - Open: the launcher at another scale was red beside the dock, once; compared with and without the dock now.
+  - Not finished, for a person to know: a press on another maker's app that runs behind and is reached only by its command line does nothing until piece 3.
+- 2026-12-28T13:44Z The desktop's other parts on the older head (gh-52304165690): everything passed but two checks, both the check's own.
+  - `session-start.desktop` is the one repaired since (piece 1), and the menu bar's check pressed Lock Screen without saying on which surface, now that two are shown; repaired in d591e7c23. Its own job is gh-52307569116.
+- 2026-12-28T13:44Z On main with the 59th build (dee5decaf).
+- 2026-12-28T13:53Z The row's own check, first whole reading (gh-52306777966, on c51926762): 24 passed, 2 red, then it stopped. Repaired in 1e4757888, which runs now with 22 faults.
+  - A real fault: a press on another maker's app that runs behind took the keyboard from the window in front, for up to 5 s by the compositor's code. The shell now asks for the press's token only once a running app is known to come (bcbbcacb8). Seen by the check as nobody having the keyboard; the repair is not proven yet.
+  - The bar's hairline moved its contents by a point at scale 1, 13 for 12; it is an edge of its own now.
+  - The compositor's steps after the merge with main are green (gh-52306933699): 646 checks, 0 failed. Pictures are made (gh-52306846960); with the development strip the windows' area is 651 points high of 800, 684 without.
+  - Pieces 3 and 5 are T2390's.
+- 2026-12-28T14:07Z Known in the 61st: launcher.right-at-another-scale is red with the dock (3 of 3 runs, green 3 of 3 without it), and the same was seen once in a trial without the dock.
+  - What a person sees: at the launcher's key the panel comes a moment late. Its first picture is empty and see-through, so nothing wrong flashes. It was whole at the next look, 0.4 s later; by the log its next pictures come 35 and 65 ms after the key (software drawing).
+  - Where: only on a screen lower than 680 points, the height the panel asks for. That is 1200x800 at 1.25 (640 points) in the check. At scale 1 it is right.
+  - The test PC (2560x1440) is not touched: 1440 points at scale 1, 1152 at 1.25, 720 at 2.
+  - Cause, not proven yet: the program leaves the compositor's answer about the size unread, about 450 ms in the logs, until something else wakes it. That is in the renderer, so the repair is not a small one for tonight.
+- 2026-12-28T14:11Z The dock's check on 1e4757888: 30 of 30, clean, in three jobs (gh-52308992988, gh-52309013180, gh-52309035799). Faults put back: 19 of 22 seen red; not seen: front, first-size, silent.
+  - The desktop's other parts on c51926762 (gh-52306904854): 565 passed, 0 red.
+  - Found in the pictures: a right press on the dock shows no menu while an app opens (under 5 s after its press). The compositor drops the press as the keyboard goes back to a window.
+  - Repair on kit/t780-row, 04da3fd3f, for the 62nd: the bar's rule for its next title's menu is one function now and holds here too. With a step in 'opening', a check in the dock's part, and the three gaps closed. Its jobs run: gh-52312204709, gh-52312239388, gh-52312267247, gh-52312297086.
+- 2026-12-28T14:25Z Kit coordinator: on main in the 61st build (bf0ef2b07): the dock as the shell's own piece, with the space it reserves declared. It goes to the test computer with tonight's image.
+  - Known: on a screen lower than 680 points the launcher's first picture comes a moment late.
+- 2026-12-28T14:30Z The menu that a press takes away: proven, and on a branch of its own for the 63rd.
+  - On fec111f9d the compositor's job passed 858 with 0 failed (gh-52312865130), with both faults seen red (gh-52312899012). The dock's check passed 32 of 32 (gh-52312942688).
+  - Of the check's three gaps, front and first-size are seen red now; the name beside the menu (silent) was not (gh-52312983372). The check looked too late, and looks at the menu's first frame now.
+  - The branch for the 63rd is kit/t780-menu, the 62nd plus this change. Its own jobs run: gh-52315493516, gh-52315512561, gh-52315544178.
+  - A mistake of mine: kit/t780-row at 4e377101a holds a merge that would take back 20 commits of main. It is not to be merged past fec111f9d until I repair it, once the 62nd is on main.
+- 2026-12-28T14:50Z Piece 9 (after a fault) works: kit/t780-fault at cbcf2abb6, on the ground of the 63rd with the menu's repair in it.
+  - Its check passed 36 of 36 (gh-52314592618, gh-52316257132), and its part with the service manager six times in a row (gh-52316359742).
+  - Faults seen red: mark, dismiss, again, refused (gh-52316291152); start, others, quit (gh-52316324762).
+  - The menu of an app that ended, which did not open on bc0acff3a, opens since the compositor's repair was merged. That it was the cause is likely and not proven.
+  - A last run on cbcf2abb6 is under way: gh-52319146781.
+  - kit/t780-menu is at 5f2ba6c5d. I took back two things that were not proven: a stricter line about the name beside the menu, and a layout effect in the context menu that changed nothing. gh-52319037292 runs it; gh-52319056582 measures how long the name stays.
+- 2026-12-28T14:51Z Correction to the entry before: the compositor's repair was not why the ended app's menu opens now.
+  - With the old behavior put back (the fault refused, gh-52316291152) that menu still opened and dismiss-takes-the-mark-away stayed green.
+  - So the cause of the one red run on bc0acff3a (gh-52309808084) is not known. It has not come back since: three clean runs and six turns of that part.
+- 2026-12-28T15:00Z Two heads sent for the 63rd: kit/t780-menu at 5f2ba6c5d, its dock check 32 of 32 (gh-52319037292), and kit/t780-fault at cbcf2abb6, which holds it and piece 9, 36 of 36 (gh-52319146781; that job is red for launcher.right-at-another-scale alone, T2396).
+  - The menu of an app that ended was asked for after waits of 0 to 5 seconds and opened 18 times of 18 (gh-52319450686). The one red run on bc0acff3a stays unexplained.
+  - The prop isSilent does nothing: the name goes as the menu opens, with it or without (gh-52319056582). It comes out in the 64th.
+- 2026-12-28T15:16Z Piece 4 (folders) is approved as proposed, for the 65th. It starts after T2396 and on main after the 63rd.
+  - The question about Keep in Dock for any folder in Files' menu is with the apps coordinator.
+- 2026-12-28T15:25Z From the coordinator, for piece 4:
+  - A folder opens as the card or as a standard menu, chosen in the folder's own menu (D270). My page did not name the menu. It belongs to piece 4, or comes right after it if the first step gets too large.
+  - That Downloads is in the dock from the start is not decided: it stays an open point of T774, and ships that way until the owner has seen it. Remove from Dock holds for good, also over an update.
+  - Apps agrees to Keep in Dock in Files (T2417). I propose the call for it to them and the coordinator before it is built.
+- 2026-12-28T15:28Z The interface for Keep in Dock from Files is proposed and agreed by the coordinator, with bounds; Apps still answers one question. A socket of the desktop's own program, for this person alone; the dock's table keeps one writer.
+  - Order: T2396, the folders' first step, then this.
+- 2026-12-28T15:59Z Kit coordinator: on main with the 63rd build (0076a2596). Whole runs of kit and of the compositor green on arm64 but for one known line of a check (T2396); x86_64 runs on main now.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t224-icons
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T13:31Z
+updated: 2026-12-28T14:25Z
 parent: T1128
 preview: canvas kit/t1907-folder-icons: Folder icons: 1 Pressed in; Folder icons: 2 Cut out; Folder icons: 3 Small, in the corner; Folder icons: a download under way; Folder icons: the height beside app icons; Folder icons: every accent
 ---
@@ -182,3 +182,9 @@ Lean: 1
   - types and the 217 plain tests of the library pass on a Mac; five faults put back, each caught by its test
   - looked at off screen, light and dark, scale 2. Hosted job gh-52305418115 runs all plain tests and draws the entry on Linux
   - not seen: the live dock and Files; that is T780's and T2386's to join
+- 2026-12-28T13:38Z The hosted job is green at 9157c26a9 (run 52305418115, Linux arm64); the whole kit run is started (run 52306588105).
+  - The job ran every package's tests, then drew the component's page at scale 1 and 2, light and dark.
+  - I looked at two of its four pictures, light at scale 1 and dark at scale 2: the folders, the download's bar and the selected row are as approved.
+  - The record of what the packages export needs no change.
+- 2026-12-28T13:49Z The whole run 52306588105 was stopped by the coordinator, to free runners, before it had a result. The component (9157c26a9) is in the 61st build, whose run is its whole run too.
+- 2026-12-28T14:25Z Kit coordinator: on main in the 61st build (9b130f5b7): the folders in the owner's look, drawn by the library.

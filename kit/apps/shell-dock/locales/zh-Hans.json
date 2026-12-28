@@ -4,7 +4,7 @@
     "1iAfs_8J": {
       "source": "Dock",
       "where": [
-        "src/dockBar.tsx:102"
+        "src/dockBar.tsx:105"
       ],
       "state": "draft",
       "translation": "程序坞"
@@ -12,7 +12,7 @@
     "VDvaN2bU": {
       "source": "Apps",
       "where": [
-        "src/dockBar.tsx:104"
+        "src/dockBar.tsx:107"
       ],
       "state": "draft",
       "translation": "应用"
@@ -21,8 +21,8 @@
       "source": "Open Folder",
       "where": [
         "src/dockFolderCard.tsx:138",
-        "src/dockMenus.ts:50",
-        "src/dockMenus.ts:67"
+        "src/dockMenus.ts:59",
+        "src/dockMenus.ts:76"
       ],
       "state": "draft",
       "translation": "打开文件夹"
@@ -62,7 +62,7 @@
     "NSqvPvTA": {
       "source": "Keep in Dock",
       "where": [
-        "src/dockMenus.ts:33"
+        "src/dockMenus.ts:34"
       ],
       "state": "draft",
       "translation": "在程序坞中保留"
@@ -70,8 +70,8 @@
     "1TNIigcr": {
       "source": "Open",
       "where": [
-        "src/dockMenus.ts:38",
-        "src/dockMenus.ts:42"
+        "src/dockMenus.ts:39",
+        "src/dockMenus.ts:43"
       ],
       "state": "draft",
       "translation": "打开"
@@ -79,7 +79,7 @@
     "1QfxQTOc": {
       "source": "Dismiss",
       "where": [
-        "src/dockMenus.ts:42"
+        "src/dockMenus.ts:43"
       ],
       "state": "draft",
       "translation": "忽略"
@@ -87,15 +87,31 @@
     "h3wZdcxK": {
       "source": "Force Quit",
       "where": [
-        "src/dockMenus.ts:44"
+        "src/dockMenus.ts:45"
       ],
       "state": "draft",
       "translation": "强制退出"
     },
+    "_EQ7lQHm": {
+      "source": "Bring Back",
+      "where": [
+        "src/dockMenus.ts:49"
+      ],
+      "state": "draft",
+      "translation": "恢复"
+    },
+    "xU9tEIPL": {
+      "source": "{$label} (minimized)",
+      "where": [
+        "src/dockMenus.ts:53"
+      ],
+      "state": "draft",
+      "translation": "{$label}（已最小化）"
+    },
     "gWWY24NX": {
       "source": "Show as Grid",
       "where": [
-        "src/dockMenus.ts:52"
+        "src/dockMenus.ts:61"
       ],
       "state": "draft",
       "translation": "以网格显示"
@@ -103,7 +119,7 @@
     "koUQ4fFg": {
       "source": "Show as List",
       "where": [
-        "src/dockMenus.ts:53"
+        "src/dockMenus.ts:62"
       ],
       "state": "draft",
       "translation": "以列表显示"
@@ -111,7 +127,7 @@
     "uiZ1--d-": {
       "source": "Remove from Dock",
       "where": [
-        "src/dockMenus.ts:55"
+        "src/dockMenus.ts:64"
       ],
       "state": "draft",
       "translation": "从 Dock 中移除"
@@ -125,7 +141,7 @@
         "other": "{$count} items"
       },
       "where": [
-        "src/dockMenus.ts:71"
+        "src/dockMenus.ts:80"
       ],
       "state": "draft",
       "translation": {
@@ -138,7 +154,7 @@
     "DSaSG94T": {
       "source": "This folder is missing",
       "where": [
-        "src/dockMenus.ts:77"
+        "src/dockMenus.ts:86"
       ],
       "state": "draft",
       "translation": "找不到此文件夹"
@@ -146,7 +162,7 @@
     "28dV1lOj": {
       "source": "This folder cannot be read",
       "where": [
-        "src/dockMenus.ts:79"
+        "src/dockMenus.ts:88"
       ],
       "state": "draft",
       "translation": "无法读取此文件夹"
@@ -154,7 +170,7 @@
     "TIDZXOLg": {
       "source": "This folder is empty",
       "where": [
-        "src/dockMenus.ts:81"
+        "src/dockMenus.ts:90"
       ],
       "state": "draft",
       "translation": "此文件夹为空"
@@ -162,7 +178,7 @@
     "RiQMUh3p": {
       "source": "Running",
       "where": [
-        "src/dockMenus.ts:101"
+        "src/dockMenus.ts:111"
       ],
       "state": "draft",
       "translation": "正在运行"
@@ -170,7 +186,7 @@
     "fPIHTiXh": {
       "source": "{$name} is opening",
       "where": [
-        "src/dockMenus.ts:107"
+        "src/dockMenus.ts:117"
       ],
       "state": "draft",
       "translation": "正在打开{$name}"
@@ -178,7 +194,7 @@
     "_EaP0BXn": {
       "source": "{$name} is taking long to open",
       "where": [
-        "src/dockMenus.ts:109"
+        "src/dockMenus.ts:119"
       ],
       "state": "draft",
       "translation": "{$name}打开时间较长"
@@ -186,7 +202,7 @@
     "wX_R2MIS": {
       "source": "{$name} is not answering",
       "where": [
-        "src/dockMenus.ts:111"
+        "src/dockMenus.ts:121"
       ],
       "state": "draft",
       "translation": "{$name}没有响应"
@@ -194,7 +210,7 @@
     "TBhnmq5Z": {
       "source": "{$name} quit unexpectedly",
       "where": [
-        "src/dockMenus.ts:113"
+        "src/dockMenus.ts:123"
       ],
       "state": "draft",
       "translation": "{$name}意外退出"
@@ -202,10 +218,42 @@
     "C2y5hEFC": {
       "source": "{$name} could not open",
       "where": [
-        "src/dockMenus.ts:115"
+        "src/dockMenus.ts:125"
       ],
       "state": "draft",
       "translation": "{$name}无法打开"
+    },
+    "eYxSSCA6": {
+      "source": "{$name} could not ask what it may do",
+      "where": [
+        "src/dockMenus.ts:127"
+      ],
+      "state": "draft",
+      "translation": "{$name}无法询问它可以做什么"
+    },
+    "gDo2rqVZ": {
+      "source": "{$name} changed while you were asked about it",
+      "where": [
+        "src/dockMenus.ts:129"
+      ],
+      "state": "draft",
+      "translation": "询问您时{$name}发生了变化"
+    },
+    "T3Mld1qj": {
+      "source": "Window",
+      "where": [
+        "src/dockRow.ts:94"
+      ],
+      "state": "draft",
+      "translation": "窗口"
+    },
+    "l9n1ekPe": {
+      "source": "Minimized window",
+      "where": [
+        "src/dockWindowItem.tsx:43"
+      ],
+      "state": "draft",
+      "translation": "已最小化的窗口"
     }
   }
 }
