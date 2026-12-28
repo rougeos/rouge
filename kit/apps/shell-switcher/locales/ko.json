@@ -1,0 +1,13 @@
+{
+  "language": "ko",
+  "messages": {
+    "HiwZYs6V": {
+      "source": "Switch Apps",
+      "where": [
+        "src/switcherRow.tsx:85"
+      ],
+      "state": "draft",
+      "translation": "앱 전환"
+    }
+  }
+}
