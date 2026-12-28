@@ -259,11 +259,14 @@ try:
 
     # An app that says a lot, all the time, and too much.
     desk.rest(), a.calls()
+    start = time.monotonic()
+    a.tell({"signals": 1000, "isPaced": True})
+    took = time.monotonic() - start
     a.tell({"signals": 3000})
     a.tell({"menu": [item(1, "After")], "isSaid": True})
     got = desk.until(lambda l: titles(l) == ["After"], 4)
     calls = a.calls(1.5)
-    report(got is not None and 0 < len(calls) <= 25, "a-flood", f"{got}, read {len(calls)} times")
+    report(got is not None and took > 0.9 and 0 < len(calls) <= 3 * (took + 2), "a-flood", f"{got}, read {len(calls)} times in {took:.1f} s and after")
 
     # A picture that nobody asked for, just under the longest answer: passed over, at the cost of its bytes.
     def peak():

@@ -7,7 +7,7 @@
 //! - `{"menu":[{"id":1,"label":"File","children":[…]},…]}`: its menu; a property of an item is named
 //!   as on the bus, and `[7,900000]` is so many bytes. `"isLazy":true` on one: its children are there once `AboutToShow` came for it.
 //!   `"isSaid":true` beside `menu`: it says `LayoutUpdated` after it.
-//! - `{"signals":N}`: says `LayoutUpdated` N times, with nothing changed.
+//! - `{"signals":N}`: says `LayoutUpdated` N times, with nothing changed; `"isPaced":true`: one each millisecond or two.
 //! - `{"take":"a.b"}`: takes that name, from who has it if they allow it, as it does itself; prints `took` or `refused`.
 //! - `{"register":[1,"/menu/1"]}` and `{"unregister":1}`: to the registrar; prints `done` or `refused`.
 //!   `"connections":N` beside it: from N connections more.
@@ -128,6 +128,9 @@ async fn run() -> zbus::Result<()> {
         }
         for _ in 0..signals {
             conn.emit_signal(None::<&str>, "/menu/1", "com.canonical.dbusmenu", "LayoutUpdated", &(1u32, 0i32)).await?;
+            if line["isPaced"] == true {
+                tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+            }
         }
         if let Some(name) = line["take"].as_str() {
             let flags = RequestNameFlags::ReplaceExisting | RequestNameFlags::AllowReplacement | RequestNameFlags::DoNotQueue;
