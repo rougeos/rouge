@@ -16,7 +16,7 @@ pub enum Kind {
     Wsd,
 }
 
-/// How many names one mDNS question may ask for. More are left out.
+/// How many names of one mDNS question are looked at. The rest is left out.
 const NAMES: u16 = 8;
 /// What may be asked of a name: A, PTR, TXT, AAAA, SRV, everything.
 const ASKED: [u16; 6] = [1, 12, 16, 28, 33, 255];
@@ -49,17 +49,17 @@ impl Kind {
         }
     }
 
-    /// Whether what came from home is an answer: to all, or to one who asked.
-    pub fn answers(self, said: &[u8], to_all: bool) -> bool {
-        let names = |word: &str| said.windows(word.len()).any(|w| w == word.as_bytes());
+    /// Whether what came from home, from this port there, is an answer: to all,
+    /// or to one who asked. Nothing is both an answer and a question.
+    pub fn answers(self, said: &[u8], port: u16, to_all: bool) -> bool {
         match (self, to_all) {
-            // An answer, with at least one record.
-            (Kind::Mdns, _) => said.len() > 12 && said[2] & 0xf8 == 0x80 && said[6..8] != [0, 0],
+            // From mDNS's own port and no other (RFC 6762, 6), with at least
+            // one record. The others answer from any port.
+            (Kind::Mdns, _) => port == self.port() && said.len() > 12 && said[2] & 0xf8 == 0x80 && said[6..8] != [0, 0],
             (Kind::Ssdp, true) => said.starts_with(b"NOTIFY * HTTP/1.1\r\n"),
             (Kind::Ssdp, false) => said.starts_with(b"HTTP/1.1 200 "),
-            (Kind::Wsd, _) if !said.strip_prefix(b"\xef\xbb\xbf").unwrap_or(said).trim_ascii_start().starts_with(b"<") => false,
-            (Kind::Wsd, true) => names("/Hello") || names("/Bye"),
-            (Kind::Wsd, false) => names("/ProbeMatches"),
+            (Kind::Wsd, true) => does(&String::from_utf8_lossy(said), &["Hello", "Bye"]).is_some(),
+            (Kind::Wsd, false) => does(&String::from_utf8_lossy(said), &["ProbeMatches"]).is_some(),
         }
     }
 }
@@ -164,12 +164,26 @@ const VERSIONS: [[&str; 3]; 2] = [
     ],
 ];
 
+/// The text of the first element of this name, whatever its prefix.
+fn text<'a>(said: &'a str, name: &str) -> Option<&'a str> {
+    said.split('<').skip(1).find_map(|e| {
+        let (tag, text) = e.split_once('>')?;
+        let whole = tag.split_ascii_whitespace().next()?;
+        (whole.rsplit(':').next() == Some(name) && !whole.starts_with('/')).then_some(text.trim())
+    })
+}
+
+/// The version of a message whose one action is among these.
+fn does(said: &str, actions: &[&str]) -> Option<&'static [&'static str; 3]> {
+    let action = text(said, "Action")?;
+    VERSIONS.iter().find(|v| action.strip_prefix(v[0]).and_then(|a| a.strip_prefix('/')).is_some_and(|a| actions.contains(&a)))
+}
+
 /// Always a question for any device: of the app's, only the version and the
 /// number by which it knows the answers are kept.
 fn wsd(said: &str) -> Option<Vec<u8>> {
-    let asks = |v: &&[&str; 3]| said.split_once(&format!("{}/Probe", v[0])).is_some_and(|(_, rest)| !rest.starts_with("Matches"));
-    let [discovery, addressing, all] = VERSIONS.iter().find(asks)?;
-    let number = said.split_once("MessageID")?.1.split_once('>')?.1.split_once('<')?.0.trim();
+    let [discovery, addressing, all] = does(said, &["Probe"])?;
+    let number = text(said, "MessageID")?;
     let digits = number.strip_prefix("urn:").unwrap_or(number).strip_prefix("uuid:")?;
     if digits.len() != 36 || !digits.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-') {
         return None;
@@ -294,7 +308,7 @@ mod tests {
     #[test]
     fn an_answer_is_of_its_kind_and_for_who_it_came_to() {
         let mdns = [head(0, 0x8400, 0, 1), vec![0; 9]].concat();
-        let wsd = |w: &str| format!("\u{feff}<?xml?><a>{}/{w}</a>", VERSIONS[0][0]).into_bytes();
+        let wsd = |w: &str| format!("\u{feff}<?xml?><a:Action x='1'> {}/{w}\n</a:Action><b>{0}/Probe {0}/Hello</b>", VERSIONS[0][0]).into_bytes();
         // What it is, and whether each kind takes it from one device, from all.
         for (said, takes) in [
             (mdns, [[true, true], [false, false], [false, false]]),
@@ -306,19 +320,31 @@ mod tests {
             (ask(&[(CAST, 12)]), [[false, false]; 3]),
             (Vec::new(), [[false, false]; 3]),
         ] {
-            assert_eq!([Kind::Mdns, Kind::Ssdp, Kind::Wsd].map(|k| [k.answers(&said, false), k.answers(&said, true)]), takes, "{:?}", String::from_utf8_lossy(&said));
+            let by = |port: u16| [Kind::Mdns, Kind::Ssdp, Kind::Wsd].map(|k| [false, true].map(|to_all| k.answers(&said, port, to_all)));
+            assert_eq!(by(5353), takes, "{:?}", String::from_utf8_lossy(&said));
+            // From another port, all the same but for mDNS.
+            assert_eq!(by(40000), [[false, false], takes[1], takes[2]], "{:?}", String::from_utf8_lossy(&said));
         }
     }
 
     /// Cut anywhere and with any one byte changed: no panic, and what is
-    /// written is a question by the same rules.
+    /// written is a question by the same rules. Nothing is also an answer.
     #[test]
-    fn broken_questions_are_dropped_or_written_whole() {
+    fn broken_questions_are_dropped_or_written_whole_and_none_is_an_answer() {
         let ssdp = b"M-SEARCH * HTTP/1.1\r\nST: ssdp:all\r\n\r\n".to_vec();
         let mut mdns = ask(&[(CAST, 12), ("tv.local", 1)]);
         mdns[5] = 3;
         mdns.extend([0xc0, 24, 0, 12, 0, 1]);
-        for (kind, said) in [(Kind::Mdns, mdns), (Kind::Ssdp, ssdp), (Kind::Wsd, probe(1, "", NUMBER).into_bytes())] {
+        // What says one thing and has the words of another in it, too.
+        let mixed = |a: &str, b: &str| probe(0, a, NUMBER).replace("an:App", &format!("<Action>{}/{b}</Action>", VERSIONS[1][0])).into_bytes();
+        for (kind, said) in [
+            (Kind::Mdns, mdns),
+            (Kind::Ssdp, ssdp),
+            (Kind::Ssdp, b"NOTIFY * HTTP/1.1\r\nM-SEARCH * HTTP/1.1\r\nST: ssdp:all\r\n\r\n".to_vec()),
+            (Kind::Wsd, probe(1, "", NUMBER).into_bytes()),
+            (Kind::Wsd, mixed("", "Hello")),
+            (Kind::Wsd, mixed("Matches", "Probe")),
+        ] {
             let mut tried: Vec<Vec<u8>> = (0..said.len()).map(|n| said[..n].to_vec()).collect();
             for at in 0..said.len() {
                 for byte in [0, 1, 63, 64, 192, 193, 255, b'<', b'\n'] {
@@ -328,8 +354,9 @@ mod tests {
                 }
             }
             for t in tried {
-                kind.answers(&t, false);
+                let answers = [false, true].map(|to_all| kind.answers(&t, kind.port(), to_all));
                 if let Some(ours) = kind.question(&t, false, false) {
+                    assert_eq!(answers, [false, false], "{:?}", String::from_utf8_lossy(&t));
                     assert_eq!(kind.question(&ours, false, false), Some(ours));
                 }
             }

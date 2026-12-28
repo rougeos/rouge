@@ -76,8 +76,10 @@ WS-Discovery.
   number by which it knows the answer are read, checked and written into a new
   one; for WS-Discovery only the number, as we ask for any device. An app cannot
   announce anything.
-- **An answer goes in as it came**, under the device's own address, to the port
-  that asked, for 6 seconds. What devices say to all goes to all inside.
+- **An answer goes in as it came**, to the port that asked, for 6 seconds. What
+  devices say to all goes to all inside. Inside, it has the device's address and
+  the port of its kind (5353, 1900 or 3702), not the device's port. An mDNS answer
+  is taken only from port 5353.
 - **It asks on a cable or Wi-Fi only**, not on a VPN or a bridge. An answer has to
   come in there, from an address of that network, and not from this computer.
 - **A network that goes** ends the questions that are open on it. What was asked
@@ -89,8 +91,15 @@ WS-Discovery.
 It runs as the person and has no right over anything. Its sockets inside, which
 may send under a device's address, are opened by a child that ends at once.
 
-A device that gives only an `fe80::` address is found and cannot be reached: that
-address means nothing inside.
+What it does not do:
+
+- A device that gives only an `fe80::` address is found and cannot be reached:
+  that address means nothing inside.
+- A computer with two cards in the same network hears our question by the other
+  one, and so may a program on it that listens there.
+- A network that gives each computer a single IPv6 address (DHCPv6 without a
+  prefix) does not say who else is in it: an answer over IPv6 from such an
+  address is dropped. The same device is found over IPv4.
 
 ## Addresses
 
