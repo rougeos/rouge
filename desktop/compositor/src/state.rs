@@ -2625,7 +2625,8 @@ impl Comp {
                     // window as inactive at the press; the window comes
                     // forward afterwards (`activating`). While a layer
                     // holds the keyboard, as before.
-                    if self.window_active(&w) || self.exclusive_layer().is_some() {
+                    // T1683, a trial: `press` is the order of other desktops.
+                    if self.window_active(&w) || self.exclusive_layer().is_some() || t1683("press") {
                         self.focus_window(&w);
                     } else {
                         first_click = Some(w);
@@ -2669,6 +2670,17 @@ impl Comp {
             if target.as_ref().is_some_and(|s| self.in_popup(s)) && self.menu_presses.len() < 32 {
                 self.menu_presses.push(button);
             }
+        }
+        // T1683, a trial: what the app is told before the click's press or release.
+        let comes = !pressed && self.activating.as_ref().is_some_and(|a| a.button == button);
+        if comes && t1683("front") {
+            let a = self.activating.take().unwrap();
+            if self.space.element_location(&a.window).is_some() {
+                self.focus_window(&a.window);
+            }
+        }
+        if (comes && t1683("copy")) || (first_click.is_some() && t1683("copy-press")) {
+            self.copy_follows(target.as_ref().and_then(|t| t.client()));
         }
         pointer.button(self, &smithay::input::pointer::ButtonEvent { button, state, serial, time });
         pointer.frame(self);
@@ -3064,6 +3076,11 @@ pub struct HeldPress {
     pub client: smithay::reexports::wayland_server::backend::ClientId,
     pub buttons: Vec<u32>,
     pub on: (WlSurface, Point<f64, Logical>),
+}
+
+/// T1683, a trial: whether this is the order that is tried.
+fn t1683(order: &str) -> bool {
+    std::env::var("T1683").is_ok_and(|v| v == order)
 }
 
 /// A first click whose window waits for its release (`Comp::activating`).
