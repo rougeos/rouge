@@ -56,6 +56,10 @@ cp /tmp/kept/systemd/user/* /usr/lib/systemd/user/
 cp /tmp/kept/dbus-1/services/* /usr/share/dbus-1/services/
 # dbus-daemon, as the image has, not Fedora's dbus-broker.
 ln -sf /usr/lib/systemd/user/dbus-daemon.service /etc/systemd/user/dbus.service
+# The image has no pam_systemd, which would name the runtime folder to the user's manager.
+mkdir -p /etc/systemd/system/user@1000.service.d
+printf '[Service]\nEnvironment=XDG_RUNTIME_DIR=/run/user/1000\n' >/etc/systemd/system/user@1000.service.d/runtime.conf
+systemctl daemon-reload
 systemctl start user@1000.service
 for _ in $(seq 100); do [ -S /run/user/1000/bus ] && break; sleep 0.1; done
 SETUP
