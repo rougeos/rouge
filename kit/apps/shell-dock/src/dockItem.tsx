@@ -72,7 +72,7 @@ const Press = tiwi(Pressable)`
   group
 `;
 
-// The tile alone, of all that is pressed.
+// The tile alone, of all that is pressed. A focus ring, if the dock ever takes the keyboard, is the tile's too.
 const Shade = tiwi.view`
   corner-continuous
   group-active:bg-black/30
