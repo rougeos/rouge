@@ -37,6 +37,13 @@ def step(hc, renderer, target, work):
     method = lambda **q: ask("test_typing", **q)
     key = lambda code, *state: ask("test_key", code=code, **({"state": state[0]} if state else {}))
 
+    def app_with(file):
+        """An app of the toolkit that this file is of, as far as anyone can see."""
+        path = os.path.join(rt, file)
+        with open(path, "wb") as f:
+            f.write(b"x" * 4096)
+        return hc.Probe(target, dict(cenv, PROBE_MAPS=path))
+
     def does(keys="answers", start="at once"):
         with open(os.path.join(beside, "how.new"), "w") as f:
             json.dump({"start": start, "keys": keys}, f)
@@ -50,12 +57,11 @@ def step(hc, renderer, target, work):
             return [json.loads(row) for row in f]
 
     started = lambda: [row for row in lines("starts") if "pid" in row]
-    asked = lambda: [row for row in lines("heard") if row[0] == "ProcessKeyEventBatch"]
 
-    def heard():
+    def heard(app=None):
         """What the app was told, in one row (as in typing.py)."""
         row, finished, unfinished = [], "", ""
-        for what in json.loads(a("t heard")):
+        for what in json.loads((app or a)("t heard")):
             part = what.split(":")
             if part[0] != "0":
                 row.append(what)
@@ -68,11 +74,11 @@ def step(hc, renderer, target, work):
                 finished = unfinished = ""
         return row
 
-    def types(*codes):
+    def types(*codes, app=None):
         for code in codes:
             key(code)
         hc.wait_for(lambda: not method()["is_busy"], 5, 0.005)
-        return heard()
+        return heard(app)
 
     def is_gone(pid):
         try:
@@ -98,10 +104,7 @@ def step(hc, renderer, target, work):
 
     try:
         ask("test_typing", added=True)
-        toolkit = os.path.join(rt, "libgdk-3.so.0")  # an app of GTK 3's, as far as anyone can see
-        with open(toolkit, "wb") as f:
-            f.write(b"x" * 4096)
-        a = hc.Probe(target, dict(cenv, PROBE_MAPS=toolkit))
+        a = app_with("libgdk-3.so.0")
         a("toplevel 300 200 3355aa")
         a("t new 1")
         say(not os.path.exists(line) and lines("starts") == [], "with no method on, nothing is started and no socket is there")
@@ -124,18 +127,30 @@ def step(hc, renderer, target, work):
         say(len(one["files"]) == 3 and all(one["files"].values()), f"its settings are given to it: {sorted(one['files'])}")
         say(not os.path.exists(line), "the socket is gone once both its connections are there")
 
-        # Passwords. (In an app that leaves its accents to us they come this way too.)
-        types(A)
-        before = len(lines("heard"))
-        for what, kind in (("a password", f"0,{PASSWORD}"), ("a number that is secret", f"0,{PIN}"), ("a hidden text", f"{HIDDEN},{NORMAL}")):
-            a(f"t 0 enable kind={kind} commit")
-            r = types(A, B, SPACE)
-            new = [row[0] for row in lines("heard")[before:]]
-            say(new in ([], ["Reset"]) and "[" not in "".join(r), f"nothing of a key in {what} is on its line: {new}, {r}")
-        a("t 0 enable commit")
-        heard()
-        types(A, SPACE)
-        say(len(asked()) > 0 and lines("heard")[-1][:2] == ["ProcessKeyEventBatch", 32], f"and the next field's are: {lines('heard')[-1][:2]}")
+        # Passwords, after a word that was not finished. An app that leaves its accents to us has its keys written
+        # as text in such a field too, and there one look alone keeps them from the line.
+        g = app_with("libgtk-4.so.1")
+        g("toplevel 300 200 aa5533")
+        g("t new 1")
+        for app, which in ((g, "an app that leaves its accents to us"), (a, "any other")):
+            app("t 0 enable commit")
+            hc.wait_for(lambda: app("kfocus") == "kfocus main", 5)
+            heard(app)
+            for what, kind in (("a password", f"0,{PASSWORD}"), ("a number that is secret", f"0,{PIN}"), ("a hidden text", f"{HIDDEN},{NORMAL}")):
+                r = types(A, app=app)
+                before = len(lines("heard"))
+                app(f"t 0 enable kind={kind} commit")
+                heard(app)
+                secret = types(A, B, SPACE, app=app)
+                over = time.monotonic()
+                app("t 0 enable commit")
+                heard(app)
+                r += types(A, SPACE, app=app)
+                new = lines("heard")[before:]
+                say(r == ["[A]", "[A]", "A "] and "[" not in "".join(secret) and [row[0] for row in new] == ["Reset", "ProcessKeyEventBatch", "ProcessKeyEventBatch"] and new[0][-1] > over,
+                    f"of keys in {what}, in {which}, nothing is on its line, nor that there was one: {secret}, then {[(row[0], round(row[-1] - over, 3)) for row in new]}, {r}")
+            if app is g:
+                g.close()
         a(f"t 0 enable kind={SENSITIVE},{NORMAL} commit")
         types(A, SPACE)
         said = [row[1] >> 36 & 1 for row in lines("heard") if row[0] == "SetCapability"]

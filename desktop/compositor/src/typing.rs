@@ -107,7 +107,7 @@ pub enum Method {
 /// One start of what a method is asked of.
 pub enum AskedOf {
     Small(Small),
-    Engine(Engine),
+    Engine(Box<Engine>),
 }
 
 /// What the person did while a question was open.
@@ -238,7 +238,7 @@ impl Comp {
         self.typing.starts += 1;
         let started = match on {
             Method::Small => Ok(AskedOf::Small(Small::default())),
-            Method::Korean => Engine::start(&self.handle, self.typing.starts, "hangul").map(AskedOf::Engine),
+            Method::Korean => Engine::start(&self.handle, self.typing.starts, "hangul").map(|engine| AskedOf::Engine(Box::new(engine))),
         };
         match started {
             Ok(asked_of) => self.typing.asked_of = Some(asked_of),
