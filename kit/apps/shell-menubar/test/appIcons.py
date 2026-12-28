@@ -9,6 +9,7 @@ service manager (kit/system/fake-units).
 - `app-icons.named-by-its-sandbox`: an app that says it is "Files" is called by its own name;
 - `app-icons.none-outside-a-sandbox` and `app-icons.passive-is-not-drawn`;
 - `app-icons.menu`: a press opens a menu that is the app's name, Open and Quit;
+- `app-icons.arrows`: Left goes on from the first of them to the system menu, and Right back to it (T1790);
 - `app-icons.says-that-it-could-not-quit`: with a manager that refuses, the menu's heading says so;
 - `app-icons.quit-ends-nothing-once-a-window-came`: a window opened between the menu and the press on
   Quit; the manager is told nothing;
@@ -45,7 +46,7 @@ FAKES = next((folder for folder in (os.path.join(KIT, "target", "addon"), os.pat
               if os.access(os.path.join(folder, "kit-system-fake-status-app"), os.X_OK)), None)
 CHAT, SYNC = "org.example.Chat", "org.example.Sync"
 SLICE = f"/user.slice/user-{os.getuid()}.slice/user@{os.getuid()}.service/app.slice"
-GREEN, ESC = (40, 200, 80), 1
+GREEN, ESC, LEFT, RIGHT = (40, 200, 80), 1, 105, 106
 
 
 def walk(node):
@@ -247,6 +248,17 @@ def icons():
         b.keep("menu")
         check("app-icons.menu", list(rows) == ["open", "quit"] and '"Chat"' in said, {"rows": list(rows), "menu": said[:600]})
         b.close_menu("Chat")
+
+        first = min(b.items(), key=lambda i: i["bounds"][0])
+        is_open = lambda: [id for id in ("menu-bar-system", first["id"]) if b.d.node(f"{id}-menu") is not None]
+        b.press(first)
+        went = [wait_for(lambda: is_open() == [first["id"]], 5, 0.05)]
+        for code, to in ((LEFT, "menu-bar-system"), (RIGHT, first["id"])):
+            b.d.key(code)
+            went.append(wait_for(lambda: is_open() == [to], 5, 0.05))
+        check("app-icons.arrows", all(went), {"went": [bool(w) for w in went], "open": is_open()})
+        b.d.key(ESC)
+        wait_for(lambda: is_open() == [], 5, 0.05)
 
         b.manage({"refuses": "Stop"})
         b.menu("Chat")
