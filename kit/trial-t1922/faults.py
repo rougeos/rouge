@@ -20,10 +20,10 @@ FAULTS = {
                     (TI, "            _ => {}\n        }\n        if !is_commit", "            input::Request::SetSurroundingText { text, .. } => self.heap.push(text),\n            _ => {}\n        }\n        if !is_commit")],
                    "never committed (20 MB)"),
     # typing.py
-    "keys-overtake": ([(ST, "        if self.typing.waits(crate::typing::Waiting::Key(code, state, time)) {\n", "        if false {\n")], "are done after it, in order"),
+    "keys-overtake": ([(ST, "        if self.typing.waits(crate::typing::Waiting::Key(code, state, time, field, std::time::Instant::now())) {\n", "        if false {\n")], "are done after it, in order"),
     "click-overtakes": ([(ST, "        if self.typing.waits(crate::typing::Waiting::Button(button, state, time)) {\n", "        if false {\n")], "are done after it, in order"),
     "pointer-overtakes": ([(ST, "        if self.typing.waits(crate::typing::Waiting::Pointer(pos, time)) {\n", "        if false {\n")], "and the click where the pointer was"),
-    "space-as-key": ([(TY, "        let letter = key.and_then(|k| k.letter());\n", "        let letter: Option<char> = None;\n")], "is text too"),
+    "space-as-key": ([(TY, "        let letter = key.filter(|_| !is_taken).and_then(|k| k.letter());\n", "        let letter: Option<char> = None;\n")], "is text too"),
     "release-goes-on": ([(ST, "        Some(KeyFate::System(_) | KeyFate::Typed) => (true,", "        Some(KeyFate::Typed) => (false, repeating == Some(code)),\n        Some(KeyFate::System(_)) => (true,")], "letters it takes are unfinished text"),
     "shortcut-in-word": ([(ST, "                if modifier == Some(false) {\n                    data.typing_word_ends();\n                }\n", "")], "a shortcut finishes the word"),
     "click-in-word": ([(ST, "            self.glide_end();\n            self.typing_word_ends();\n", "            self.glide_end();\n")], "so does a press of the pointer"),
@@ -36,8 +36,8 @@ FAULTS = {
     "no-deadline": ([(TY, "ANSWERS_WITHIN: Duration = Duration::from_millis(250)", "ANSWERS_WITHIN: Duration = Duration::from_millis(1900)")], "with no answer the word stays"),
     "still-asked": ([(TY, "        self.typing.owes |= key.is_some();\n", "")], "so do the next ones|with no answer"),
     "never-ended": ([(TY, "            state.typing_ended(\"it did not answer\");\n", "")], "after 2 s it is started again"),
-    "late-answer": ([(TY, "        let Some(key) = self.typing.question.take() else { return };\n",
-                      "        let Some(key) = self.typing.question.take() else {\n            return self.typing_writes(answer.finished, answer.unfinished, answer.marked, None);\n        };\n")], "an answer that comes too late"),
+    "late-answer": ([(TY, "            // It came too late. The method was told to forget that word.\n", "            let put = Put { finished: &answer.finished, unfinished: &answer.unfinished, marked: answer.marked.clone(), is_typed: false };\n            self.typing_writes(put, None, false);\n")], "an answer that comes too late"),
+    "        let Some(key) = self.typing.question.take() else {\n            return self.typing_writes(answer.finished, answer.unfinished, answer.marked, None);\n        };\n")], "an answer that comes too late"),
     "word-not-forgotten": ([(TY, "        self.typing.forgets();\n        self.typing_writes(Put { finished: &shown,", "        self.typing_writes(Put { finished: &shown,")], "an answer that comes too late|a shortcut|lock"),
     "ends-for-ever": ([(TY, "ENDS: usize = 3", "ENDS: usize = 99")], "the third end within a minute"),
     # text_offer.py
@@ -53,7 +53,7 @@ FAULTS = {
     "dead-key-repeats": ([(TY, "Made::Part => return self.key_repeat_stop(),", "Made::Part => return,")], "a dead key that is held is one"),
     "gtk4-not-asked": ([(TI, "self.text.asks || toolkit::leaves_accents(s)", "self.text.asks")], "a GTK 4 app has its accents from here"),
     "gtk4-password-left": ([(TY, "(field.leaves_accents || (self.typing.is_on && !field.kind.is_secret))", "(!field.kind.is_secret && (field.leaves_accents || self.typing.is_on))")], "in its password's field too"),
-    "gtk4-password-asks": ([(TY, "!self.typing.owes && !is_secret", "!self.typing.owes && (!is_secret || true)")], "in its password's field too"),
+    "gtk4-password-asks": ([(TY, "!self.typing.is_behind && !is_secret", "!self.typing.is_behind && (!is_secret || true)")], "in its password's field too"),
 }
 
 
