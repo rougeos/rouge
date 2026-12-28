@@ -2,10 +2,10 @@
 id: T2323
 title: External disks: a copy to a slow stick ends when it is on the stick
 status: in-progress
-owner: t2034-external-disks
+owner: t2305-disks
 area: os
 created: 2026-12-28
-updated: 2026-12-28T11:29Z
+updated: 2026-12-28T13:09Z
 parent: T2305
 ---
 
@@ -45,3 +45,4 @@ The kernel has such a limit for each disk. It is one rule for external disks, in
   - A card in a reader is still to be seen in the image. Its row goes with the next run
   - Speed: at most 3 % at 450 MB a second. A disk of 10 Gb/s and more has no limit by the rule; none could be tried
 - 2026-12-28T11:29Z checked: Two copies at once, one to a slow stick and one to a fast disk or to the computer's own, do not slow each other down
+- 2026-12-28T13:09Z assigned: t2305-disks

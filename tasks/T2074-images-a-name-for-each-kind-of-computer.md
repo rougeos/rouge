@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-28T12:02Z
+updated: 2026-12-28T13:56Z
 parent: T1877
 ---
 
@@ -54,7 +54,7 @@ Lean: 1
 ## Done when
 
 - [x] The owner has chosen
-- [ ] The names are in the publishing, the signature rule, the updater and the documents, before the Mac's first publication
+- [x] The names are in the publishing, the signature rule, the updater and the documents, before the Mac's first publication
 
 ## Log
 
@@ -70,3 +70,8 @@ Lean: 1
 - 2026-12-28T09:58Z Run 52237446835: the x86_64 image, its products, lint and disk are green (06:12Z to 08:02Z); the ARM image is still building. Run 52237444918, the rehearsal under the new name, is still building the Mac's image.
 - 2026-12-28T10:53Z Both runs stopped on the time limit, with main's ARM caches gone: the ARM image after 162 minutes (its caches were saved; started again), the Mac's image after 275 (to start again after that one). The rehearsal that shows the two refusals has not run yet.
 - 2026-12-28T12:02Z The generic ARM image build of the rehearsal passed on its second attempt (run 52237446835), dev tag included. Started the second attempt of the variant's run (52237444918), which had timed out on a cold cache.
+- 2026-12-28T13:51Z The rehearsal (run 52237444918) shows both refusals: each kind's image asked for under the other's name is refused.
+- 2026-12-28T13:51Z Run 52237444918: refused, an image signed for rouge-apple-dev asked for as rouge-dev; and an image signed for rouge-dev asked for as rouge-apple-dev.
+- 2026-12-28T13:51Z checked: The names are in the publishing, the signature rule, the updater and the documents, before the Mac's first publication
+- 2026-12-28T13:56Z checked: The names are in the publishing, the signature rule, the updater and the documents, before the Mac's first publication
+- 2026-12-28T13:56Z On main with the seventeenth joint branch: the Mac's development image is rouge-apple-dev. Its first publication is T1877.

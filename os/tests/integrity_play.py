@@ -320,7 +320,7 @@ def g8_gio_mime(out, kind):
 
 # G10 (task T591, kit T584): a sandboxed app's launch to an app of ours is
 # refused. Run by bash inside the tests' own Flatpak app (flatpak-repo.sh's
-# com.rougeos.test.Wayland, whose runtime holds bash and gdbus), its script
+# org.rouge.Test.Wayland, whose runtime holds bash and gdbus), its script
 # on standard input: the session bus policy its /.flatpak-info holds, one
 # `policy: ` line each, then gdbus's call of Activate on com.rougeos.Files
 # with an empty platform-data dictionary (typed, so that gdbus needs no
@@ -349,7 +349,7 @@ def g12_starts(v, uid, mgr, rcrun, checks, ev):
     f = dict(re.findall(r"^(\w+)=(.*)$", o, re.M))
     checks["it is as an app of the image is"] = f.get("group", "").endswith("/app-org.example.opener@1.service")
     checks["a Flatpak app started from it: a scope of its own, and the permission it asks for"] = (
-        re.search(r"/app-flatpak-com\.rougeos\.test\.Wayland-\d+\.scope$", f.get("inside", "")) is not None
+        re.search(r"/app-flatpak-org\.rouge\.Test\.Wayland-\d+\.scope$", f.get("inside", "")) is not None
         and "wayland" in f.get("sockets", "").split(";") and "Nothing is granted" not in o)
     checks["a file in its TMPDIR, handed to that app, is read there"] = (
         re.fullmatch(rf"/run/user/{uid}/doc/[^/]+/note\.txt", f.get("given", "")) is not None and f.get("read") == "the-note")
@@ -362,7 +362,7 @@ def g14_picture(v, user, checks, ev, asked_to_crash):
     """G14: os/tests/now-playing-guest.py, with the tests' Flatpak app that G10 installed."""
     t0 = time.time()
     push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "now-playing-guest.py"), "/run/g7/now-playing-guest.py")
-    _, o = v.run(f"python3 -I /run/g7/now-playing-guest.py {user} com.rougeos.test.Wayland 2>&1 | tail -1", timeout=300)
+    _, o = v.run(f"python3 -I /run/g7/now-playing-guest.py {user} org.rouge.Test.Wayland 2>&1 | tail -1", timeout=300)
     try:
         r = json.loads(o.strip().splitlines()[-1])
         checks.update({str(k): x is True for k, x in r["checks"].items()})
@@ -376,7 +376,7 @@ def g18_awake(v, user, checks, ev):
     """G18: os/tests/awake-guest.py, with the tests' Flatpak app that G10 installed. The piece of
     the shell that it reads was put in the machine's folder before the session."""
     t0 = time.time()
-    _, o = v.run(f"python3 -I /run/g7/awake-guest.py {user} com.rougeos.test.Wayland 2>&1 | tail -1", timeout=300)
+    _, o = v.run(f"python3 -I /run/g7/awake-guest.py {user} org.rouge.Test.Wayland 2>&1 | tail -1", timeout=300)
     try:
         r = json.loads(o.strip().splitlines()[-1])
         checks.update({str(k): x is True for k, x in r["checks"].items()})
@@ -390,7 +390,7 @@ def g19_compositor(v, user, checks, ev):
     tests' Flatpak app that G10 installed."""
     push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "compositor-guest.py"), "/run/g7/compositor-guest.py")
     t0 = time.time()
-    _, o = v.run(f"python3 -I /run/g7/compositor-guest.py {user} com.rougeos.test.Wayland 2>&1 | tail -1", timeout=300)
+    _, o = v.run(f"python3 -I /run/g7/compositor-guest.py {user} org.rouge.Test.Wayland 2>&1 | tail -1", timeout=300)
     try:
         r = json.loads(o.strip().splitlines()[-1])
         checks.update({str(k): x is True for k, x in r["checks"].items()})
@@ -405,7 +405,7 @@ def g21_offered(v, user, checks, ev):
     for name in ("offered-guest.py", "offered_globals.py", "offered-globals"):
         push_file(v, os.path.join(here, name), f"/run/g7/{name}")
     t0 = time.time()
-    _, o = v.run(f"python3 -I /run/g7/offered-guest.py {user} com.rougeos.test.Wayland 2>&1 | tail -1", timeout=300)
+    _, o = v.run(f"python3 -I /run/g7/offered-guest.py {user} org.rouge.Test.Wayland 2>&1 | tail -1", timeout=300)
     try:
         r = json.loads(o.strip().splitlines()[-1])
         checks.update({str(k): x is True for k, x in r["checks"].items()})
@@ -433,7 +433,7 @@ def g10_answer(out):
 # portal, the example service's word on who calls, and Podman's ids. With
 # PrivateTmp=yes in that drop-in the first and the last of these fail (seen
 # in base run 51312656938).
-G12_OPENER = r"""app=com.rougeos.test.Wayland
+G12_OPENER = r"""app=org.rouge.Test.Wayland
 echo "group=$(cut -d: -f3 /proc/self/cgroup)"
 flatpak run --command=bash $app -c 'echo "inside=$(</proc/self/cgroup)"
 while IFS= read -r l; do case "$l" in sockets=*) echo "$l" ;; esac; done < /.flatpak-info' 2>&1
@@ -849,7 +849,7 @@ def launcher_steps(state, press, shot, app, name):
     note("Command-Space twice", s2)
 
     def is_sandboxed(w):
-        return (w["sandbox"] or {}).get("app") == "com.rougeos.test.Wayland"
+        return (w["sandbox"] or {}).get("app") == "org.rouge.Test.Wayland"
 
     def started(name, opening):
         """The launcher opened, `name` typed there and Return; the reading in
@@ -985,6 +985,103 @@ value = sys.argv[1] if sys.argv[1] == "default" else float(sys.argv[1])
 s.sendall(json.dumps({"cmd": "set_scale", "scale": value}).encode() + b"\\n")
 print(s.makefile().readline().strip())
 """
+
+
+# `lock.py PHASE [PID]`, as the signed-in user: the locked screen on the
+# compositor's control socket (T2296). The program that draws it
+# (kit/apps/lock) is told the state and says what it has drawn; `shown` is on
+# how many screens it is seen, 0 where the compositor's plain cover is. PHASE
+# `up` waits for it, open and drawn; `lock` locks; `ended` kills it (process
+# PID) and follows it until the next one is seen; `unlock` opens, which the
+# TEST image's session, started open, lets the tool do. Prints one JSON line:
+# whether what the phase waits for came, and the answers it saw.
+G7_LOCK = """import json, os, signal, socket, sys, time
+def ask(cmd):
+    rt = os.environ["XDG_RUNTIME_DIR"]
+    name = sorted(n for n in os.listdir(rt) if n.startswith("wayland-") and n.endswith(".control"))[0]
+    s = socket.socket(socket.AF_UNIX)
+    s.settimeout(10)
+    s.connect(os.path.join(rt, name))
+    s.sendall(json.dumps({"cmd": cmd}).encode() + bytes([10]))
+    r = json.loads(s.makefile().readline())
+    s.close()
+    if r.get("ok") is not True:
+        raise RuntimeError(f"{cmd}: {r}")
+    return r
+def state():
+    r = ask("lock_state")
+    p = r["program"]
+    return {"stage": r["lock"]["stage"], **{k: p[k] for k in ("runs", "shown", "told", "drawn", "late", "aside")}}
+seen = []
+def until(want, seconds, every=0.2):
+    start = time.monotonic()
+    while True:
+        now = state()
+        if not seen or seen[-1][1] != now:
+            seen.append((round(time.monotonic() - start, 2), now))
+        if want(now):
+            return True
+        if time.monotonic() - start > seconds:
+            return False
+        time.sleep(every)
+def has_drawn(x):
+    return x["runs"] and x["drawn"] is not None and x["drawn"] == x["told"] and x["drawn"] >= 1
+ok, error = False, ""
+try:
+    phase = sys.argv[1]
+    if phase == "up":
+        ok = until(lambda x: x["stage"] == "open" and has_drawn(x) and x["shown"] == 0, 30)
+    elif phase == "lock":
+        ask("lock")
+        ok = until(lambda x: x["stage"] == "locked" and x["runs"] and x["shown"] == 1, 30)
+    elif phase == "ended":
+        os.kill(int(sys.argv[2]), signal.SIGKILL)
+        # Asked often: the cover is seen only until the next one has drawn.
+        cover = until(lambda x: x["stage"] != "locked" or x["shown"] == 0, 30, 0.02)
+        again = until(lambda x: x["stage"] != "locked" or x["runs"] and x["shown"] == 1, 60, 0.05)
+        ok = cover and again and all(x["stage"] == "locked" for _, x in seen)
+    elif phase == "unlock":
+        ask("unlock")
+        ok = until(lambda x: x["stage"] == "open" and x["shown"] == 0, 30)
+except Exception as e:  # noqa: BLE001
+    error = f"{type(e).__name__}: {e}"
+print(json.dumps({"ok": ok, "error": error, "seen": seen[-12:]}))
+"""
+
+
+def g7_lock(v, mgr, piece, journal, picture, checks, ev):
+    """T2296, in the signed-in user's session: the program that draws the
+    locked screen. `piece` reads a piece of the shell, `journal` is the
+    command that prints the user's journal, `picture` takes the screen's."""
+    with tempfile.NamedTemporaryFile("w", suffix=".py", delete=False) as t:
+        t.write(G7_LOCK)
+    push_file(v, t.name, "/run/g7/lock.py")
+    os.unlink(t.name)
+    v.run("chmod 644 /run/g7/lock.py", check=True)
+
+    def phase(*args):
+        _, out = v.run(f"{mgr} python3 -I /run/g7/lock.py {' '.join(args)} 2>&1 | tail -1", timeout=150)
+        ev.append(f"--- the lock, {args[0]}: {out.strip()[-3000:]}")
+        try:
+            return json.loads(out.strip().splitlines()[-1])["ok"] is True
+        except (ValueError, IndexError, KeyError, TypeError):
+            return False
+
+    before = piece("lock")
+    checks["the locked screen's program, a piece of the shell"] = (
+        bool(before.get("pid")) and before.get("parent_is_ours") == "yes")
+    checks["it runs and has drawn, and is not seen while the screen is open"] = phase("up")
+    try:
+        checks["locked, the screen is drawn by the program"] = phase("lock")
+        picture()
+        ended = bool(before.get("pid")) and phase("ended", before["pid"])
+        after = piece("lock")
+        checks["with the program ended the screen stays locked under the cover, then the program draws it again"] = (
+            ended and after.get("pid") not in (None, "", before.get("pid")) and after.get("parent_is_ours") == "yes")
+    finally:
+        checks["unlocked, the screen is open again"] = phase("unlock")
+    _, said = v.run(f"{journal} | grep -a -E 'locked screen|shell process .lock.' | cut -c1-300 | tail -12", timeout=60)
+    ev.append(f"--- the locked screen's program {before}, then {after}; ours' journal on it\n{said}")
 
 
 def g7_scale_and_back(windows, scale, checks, ev):
@@ -1127,7 +1224,10 @@ def t_play():
             "signs in again and the session is started (rouge-dev-apps.service masked): within 90 s, with nothing pressed, that app "
             "has one window again and Files one, in front of it and with the keyboard (T1806); then the logo key with W closes "
             "Files' window (T1796). A sandboxed app is given our emoji font for emoji, at its version; Files on a folder and a GTK window each stand with a line with an emoji and one without, pictured in G7-emoji.png (Files) and, once Files' window is closed, in G7-emoji-gtk.png (the tests' app ended too), to be looked at (T131). Recorded: the time from that key to the panel's first frame; pictures G7-launcher.png, G7-launcher-typed.png, G7-launcher-quagga.png, G7-launcher-zebra.png, G7-play.png, G7-fitted.png, G7-spelling.png, G7-japanese.png, G7-before-tall.png, G7-cursor-*.png, G7-opened.png and G7-return.png, the journal's 'could not paint' lines, and "
-            "ours' lines on the session's pause and return")
+            "ours' lines on the session's pause and return. The locked screen's program (kit/apps/lock, T2296) is a piece "
+            "of the shell, ours' child; on the control socket it runs and has drawn, and is seen on no screen while the "
+            "screen is open; after `lock` it is seen on the one screen (G7-locked.png); ended, the screen stays locked "
+            "under the cover until the next one is seen; after `unlock` the screen is open")
     # G8, recorded from the same machine and session (task T519, D225,
     # os/docs/apps.md): Files, the first app of ours in the image.
     title8 = "Files, an app of the image: its generated files, its start at sign-in with no window, and launches that reach it"
@@ -1236,8 +1336,8 @@ def t_play():
     # kit T584): a sandboxed app's launch to Files is refused, running or not.
     title10 = "A sandboxed app's launch to an app of ours is refused, whether the app runs or the bus starts it"
     crit10 = ("In the second session, before it, as root: the tests' Flatpak repository (flatpak-repo.sh, with its Wayland "
-              "app) is made and com.rougeos.test.Wayland installed for the user, and for this run only a grant file "
-              "/var/lib/rouge/flatpak/grants/com.rougeos.test.Wayland (root's, 644: 'rouge-flatpak-grant 1', 'talk "
+              "app) is made and org.rouge.Test.Wayland installed for the user, and for this run only a grant file "
+              "/var/lib/rouge/flatpak/grants/org.rouge.Test.Wayland (root's, 644: 'rouge-flatpak-grant 1', 'talk "
               "com.rougeos.Files') lets the image's permission ceiling pass the talk that `flatpak run "
               "--talk-name=com.rougeos.Files` asks; the file is removed at the end. Files running (started at sign-in, its "
               "main process owning com.rougeos.Files, no window of it in a checked reading of the control socket): inside "
@@ -1356,13 +1456,15 @@ def t_play():
     checks17, ev17 = {}, []
     # G18, recorded from the same machine, in G8's second session (T1119,
     # desktop/portal/docs/screen-on.md): os/tests/awake-guest.py holds the checks.
-    title18 = "A sandboxed app keeps the screen on through the portal: the shell is told which, while it runs with a window seen"
+    title18 = ("A sandboxed app keeps the screen on through the portal, not by the older name: the shell is told which app, while "
+               "it runs with a window seen")
     crit18 = ("os/tests/awake-guest.py, as root in the signed-in user's second session. A piece of the shell, the test's own in "
               "/etc/rouge/shell.d (`awake = yes`), writes down what the compositor tells it. With a window of the tests' Flatpak app that "
               "asks for nothing, no app keeps the screen on. The app then calls org.freedesktop.portal.Inhibit with the flag idle "
               "from inside its sandbox and holds its connection: the portal takes it, and within 20 s the piece is told that app alone, by its sandbox's id, not "
               "stopped. After `flatpak kill` the list is empty within 20 s. Asked again with no window, the request is taken and "
-              "the list stays empty")
+              "the list stays empty. A program of the user's takes the older name, org.freedesktop.ScreenSaver: the app, started with "
+              "--talk-name for it, is told that nobody has it (D451), and is told the truth once a grant file gives it the name")
     checks18, ev18 = {}, []
     # G19, recorded from the same machine, in G8's second session (T426):
     # os/tests/compositor-guest.py holds the checks.
@@ -1934,7 +2036,7 @@ def t_play():
                   f"whose zone came, and whether it is along the top: {zoned}\n{zones}")
         ev.append(f"--- the menu bar: {bar}; its bottom at row {bar_bottom} (the first row at x {bar_x} that is not "
                   f"black); the first windows' tops {tops}, bottoms {bottoms}")
-        _, piece = v.run("cat /usr/share/rouge/shell.d/dev-strip.shell 2>&1 | cut -c1-300", timeout=30)
+        _, strip_file = v.run("cat /usr/share/rouge/shell.d/dev-strip.shell 2>&1 | cut -c1-300", timeout=30)
         _, ready = v.run(f"journalctl -b _UID={uid} --no-pager -o cat | grep -a -E "
                          "'session: (READY=1|shell process .* is in)' | cut -c1-300 | head -6", timeout=60)
         # The strip's start, in the journal's monotonic seconds beside ours'
@@ -1944,7 +2046,7 @@ def t_play():
                                "grep -a -E 'dev-strip|kit: shell trace|\"event\":\"first-frame\"|usable area|READY=1' "
                                "| cut -c1-260 | head -40", timeout=60)
         ev.append(f"--- the first windows' bottoms {bottoms}; the strip's top line {strip_top} of {ph}; "
-                  f"{'above the strip' if above else 'behind the strip'}\n--- the strip's piece file\n{piece}"
+                  f"{'above the strip' if above else 'behind the strip'}\n--- the strip's piece file\n{strip_file}"
                   f"\n--- ours' journal on READY and the usable area\n{ready}"
                   f"\n--- the strip's start (started with KIT_SHELL_TRACE=1 from /etc/rouge/shell.d), every first-frame "
                   f"line of the session's apps beside it:\n{strip_lines}")
@@ -2391,6 +2493,11 @@ def t_play():
                   f"{len(spots)} edge spots; 'could not paint' lines {refused.strip()}\n--- windows then: "
                   f"{[(w.get('app_id'), (w.get('frame') or w).get('x'), (w.get('frame') or w).get('y'), (w.get('frame') or w).get('width'), (w.get('frame') or w).get('height')) for w in ws]}")
 
+        # The locked screen's program (T2296), over the windows that are up,
+        # which the lock leaves as they are.
+        g7_lock(v, mgr, piece, f"journalctl -b _UID={uid} --no-pager -o cat",
+                lambda: screendump(qsock, "G7-locked"), checks, ev)
+
         # G8: launches that reach the running Files (D225; app-lifetime.md,
         # sections 4 and 8). Files has had no window since sign-in: still
         # the same process. Then an Activate on the session bus, as a
@@ -2705,12 +2812,12 @@ def t_play():
         # --talk-name, removed after G10.
         t10 = time.time()
         U10 = f"{mgr} systemd-run --user --wait --pipe --quiet --collect --"
-        grant10 = "/var/lib/rouge/flatpak/grants/com.rougeos.test.Wayland"
+        grant10 = "/var/lib/rouge/flatpak/grants/org.rouge.Test.Wayland"
         push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "flatpak-repo.sh"), "/run/g7/flatpak-repo.sh")
         rc_r, o_r = rcrun("bash /run/g7/flatpak-repo.sh /run/g7/repo-dir wayland", timeout=600, lines=5)
         rc_i, o_i = rcrun(f"{U10} sh -c 'flatpak remote-add --user --if-not-exists "
                           f"--gpg-import=/run/g7/repo-dir/key.gpg rouge-test file:///run/g7/repo-dir/repo && "
-                          f"flatpak install --user -y --noninteractive rouge-test com.rougeos.test.Wayland'",
+                          f"flatpak install --user -y --noninteractive rouge-test org.rouge.Test.Wayland'",
                           timeout=900, lines=5)
         rc_g, o_g = rcrun(f"printf 'rouge-flatpak-grant 1\\n# G10 (T591): this run only\\ntalk com.rougeos.Files\\n' > {grant10} "
                           f"&& chown 0:0 {grant10} && chmod 644 {grant10} && stat -c '%U:%G %a' {grant10}", timeout=60)
@@ -2726,14 +2833,14 @@ def t_play():
         # G16 (T897): what an app hears of the network from the portal, which
         # runs as the person and so is not answered by NetworkManager. There
         # is a way out by the cable, so the app must hear "online".
-        rc_n, o_n = rcrun(f"ip -4 route show default; {U10} flatpak run --share=network --command=bash com.rougeos.test.Wayland -c "
+        rc_n, o_n = rcrun(f"ip -4 route show default; {U10} flatpak run --share=network --command=bash org.rouge.Test.Wayland -c "
                           "'gdbus call --session --timeout 10 --dest org.freedesktop.portal.Desktop --object-path "
                           "/org/freedesktop/portal/desktop --method org.freedesktop.portal.NetworkMonitor.GetStatus' 2>&1",
                           timeout=120, lines=5)
         checks16["a sandboxed app hears from the portal that the computer is online"] = (
             "via 10.0.2.2" in o_n and "'available': <true>" in o_n)
         ev16.append(f"--- the way out, and what a sandboxed app hears of it (rc {rc_n})\n{o_n}")
-        sandboxed = (f"{U10} flatpak run --talk-name=com.rougeos.Files --command=bash com.rougeos.test.Wayland -s "
+        sandboxed = (f"{U10} flatpak run --talk-name=com.rougeos.Files --command=bash org.rouge.Test.Wayland -s "
                      f"< /run/g7/g10-sandbox.sh")
 
         def g10_call(label):
@@ -3140,20 +3247,20 @@ def t_play():
             return w.get("app_id") == "com.rougeos.Files" and w.get("mapped")
 
         def is_test_app(w):
-            return (w.get("sandbox") or {}).get("app") == "com.rougeos.test.Wayland" and w.get("mapped")
+            return (w.get("sandbox") or {}).get("app") == "org.rouge.Test.Wayland" and w.get("mapped")
         both = {"Files": is_files, "the tests' app": is_test_app}
         # The desktop brings back only what a person has seen (T2165), and a program that no press
         # started opens behind the window with the keyboard: Files, larger, would hide it whole.
         # So Files closes first, the app comes in front, and then Files opens again.
         qmp_input([[{"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": k}}}]
-                   for k, down in (("ctrl", True), ("w", True), ("w", False), ("ctrl", False))])
+                   for k, down in (("meta_l", True), ("w", True), ("w", False), ("meta_l", False))])
         end = time.time() + 20
         while time.time() < end and any(is_files(w) for w in windows()):
             time.sleep(1)
         alone = windows()
         rc_z, o_z = rcrun(f"{mgr} systemd-run --user --quiet --collect --slice=app.slice "
-                          f"--unit=app-com.rougeos.test.Wayland@7e57.service "
-                          f"flatpak run com.rougeos.test.Wayland shm --size 480x300 --seconds 180", timeout=90, lines=3)
+                          f"--unit=app-org.rouge.Test.Wayland@7e57.service "
+                          f"flatpak run org.rouge.Test.Wayland shm --size 480x300 --seconds 180", timeout=90, lines=3)
         wait_windows({"the tests' app": is_test_app}, seconds=60)
         # It counts from a frame at rest, and the record is written a moment later.
         time.sleep(4)
@@ -3201,7 +3308,7 @@ def t_play():
 
         # T1796: in our apps the logo key is Command. With W it closes Files' window.
         qmp_input([[{"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": k}}}]
-                   for k, down in (("ctrl", True), ("w", True), ("w", False), ("ctrl", False))])
+                   for k, down in (("meta_l", True), ("w", True), ("w", False), ("meta_l", False))])
         end = time.time() + 20
         while time.time() < end and any(is_files(w) for w in windows()):
             time.sleep(1)
@@ -3218,8 +3325,8 @@ def t_play():
         v.run("chmod 644 /run/g7/emoji-sandbox.sh /run/g7/emoji-lines.sh", check=True)
         # As a unit of the person's manager, the script on its standard input.
         rc_e, o_e = rcrun(f"{mgr} systemd-run --user --pipe --wait --quiet --collect --slice=app.slice "
-                          f"--unit=app-com.rougeos.test.Wayland@7e59.service "
-                          f"flatpak run --command=bash com.rougeos.test.Wayland -s < /run/g7/emoji-sandbox.sh",
+                          f"--unit=app-org.rouge.Test.Wayland@7e59.service "
+                          f"flatpak run --command=bash org.rouge.Test.Wayland -s < /run/g7/emoji-sandbox.sh",
                           timeout=120, lines=3)
         checks["a sandboxed app is given our emoji font for emoji"] = (
             rc_e == 0 and f"emoji=/run/host/fonts/noto-emoji/NotoColorEmoji.ttf|{EMOJI_VERSION}" in o_e)
@@ -3242,11 +3349,11 @@ def t_play():
         # Files and the tests' app stand over the GTK window: a second picture once Files' window is
         # closed and the tests' app is ended.
         qmp_input([[{"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": k}}}]
-                   for k, down in (("ctrl", True), ("w", True), ("w", False), ("ctrl", False))])
+                   for k, down in (("meta_l", True), ("w", True), ("w", False), ("meta_l", False))])
         end = time.time() + 20
         while time.time() < end and any(is_files(w) for w in windows()):
             time.sleep(1)
-        rc_k, o_k = rcrun(f"{mgr} flatpak kill com.rougeos.test.Wayland", timeout=60, lines=3)
+        rc_k, o_k = rcrun(f"{mgr} flatpak kill org.rouge.Test.Wayland", timeout=60, lines=3)
         end = time.time() + 20
         while time.time() < end and any(is_test_app(w) for w in windows()):
             time.sleep(1)
