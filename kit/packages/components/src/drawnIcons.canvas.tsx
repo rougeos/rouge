@@ -185,7 +185,8 @@ const StandingBackSheet: FC<AppearanceSheetProps> = props => {
           <SelectionLookContext.Provider key={at} value={look}>
             <Pane>
               <Table label="Files" rows={ITEMS} rowKey={item => item.id} columns={COLUMNS} isAbsent={item => AWAY.has(item.id)}
-                isDisabled={item => item.id === SHUT} defaultSelected={["documents", "downloads"]} className="grow" />
+                isDisabled={item => item.id === SHUT} defaultSelected={["documents", "downloads"]} className="grow"
+                testID={`${appearance}-back-${at}`} />
             </Pane>
           </SelectionLookContext.Provider>
         ))}

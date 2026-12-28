@@ -222,5 +222,27 @@ for (const mode of apps ? ["light", "dark"] : []) {
   const videos = point("tab-rest-videos");
   if (videos) check(`${name}.picture.rest.${mode}`, Math.abs(videos[2] - videos[0] - 33) <= 6, `the picture of an app being installed ${rgb(videos)}: wanted at half strength`);
 }
+// A drawn icon keeps its colors, so a row that stands back dims it instead (T772, T2386): in the
+// same look and on the same ground, a folder that is not there now is halfway between a folder that
+// is and the row's ground. With the focus (`0`) and without it.
+const drawn = open("table-drawn-back", "rows-that-stand-back");
+for (const mode of drawn ? ["light", "dark"] : []) {
+  const name = "table-drawn-back";
+  const pic = drawn.picture(mode);
+  const read = reader(name, drawn, mode, () => ({ icon: [0, 0, 1, 1], text: [0, 0, 1, 1] }));
+  for (const [look, at_] of [["focused", 0], ["unfocused", 1]]) {
+    const [there, absent] = ["documents", "downloads"].map((id) => {
+      const row = drawn.byId.get(`${mode}-back-${at_}-${id}`);
+      if (!row) return void check(`${name}.${id}.${look}.${mode}`, false, "no row");
+      const [x, y, w, h] = drawn.local(row.bounds);
+      // Low and to the start in the folder's body, clear of its emblem.
+      return { color: at(pic, Math.floor((x + 22) * scale), Math.floor((y + h / 2 + 4) * scale)), fill: read(`${mode}-back-${at_}-${id}`)?.fill };
+    });
+    if (!there?.fill || !absent?.fill) continue;
+    const half = there.color.slice(0, 3).map((v, i) => Math.round((v + there.fill[i]) / 2));
+    check(`${name}.${look}.${mode}`, dist(there.color, there.fill) > APART && dist(absent.color, half) <= 10,
+      `the folder ${rgb(there.color)} there and ${rgb(absent.color)} not there, over ${rgb(there.fill)}: wanted ${rgb(half)}`);
+  }
+}
 // Not process.exit() (toolbar-size.mjs says why).
 process.exitCode = failed;
