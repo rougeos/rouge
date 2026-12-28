@@ -847,8 +847,12 @@ static int show_graphics(const struct row *words, const char *code, const char *
         }
         break;
     }
+    /* The canvas holds a line of text, or a corner of the code's square. */
+    uintn pixels = (uintn)tw * (uintn)heading->line;
+    if (has_code && pixels < (uintn)(4 * module * module))
+        pixels = (uintn)(4 * module * module);
     void *memory = 0;
-    if (ERROR(st->bs->allocate_pool(2, (uintn)tw * (uintn)heading->line * 4, &memory)))
+    if (ERROR(st->bs->allocate_pool(2, pixels * 4, &memory)))
         return 0;
     canvas = memory;
     screen = g;
