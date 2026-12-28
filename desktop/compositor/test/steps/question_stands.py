@@ -8,7 +8,7 @@ import json
 import os
 import time
 
-SECONDS = (60, 0)  # an estimate
+SECONDS = (41, 4)  # an estimate
 LINES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "administrator-lines.jsonl")
 
 TAB, DOWN = 15, 108
@@ -194,9 +194,8 @@ def drawing(hc, c, q, say, ask):
     say(q.until(typed=2) and c.keys() == n and entered.startswith("keys 0"), f"and has no key, though it asks for all of them; nor has the window: {entered}, {c.keys() - n}")
     c.menu("layer-destroy over")
     hc.told_to(c.ctl, {"cmd": "test_motion", "x": ON_IT[0], "y": ON_IT[1]})
-    rows = c.look()
-    near = [hc.pixel(rows, x, y) for x in range(ON_IT[0], ON_IT[0] + 10) for y in range(ON_IT[1], ON_IT[1] + 14)]
-    say(any(not hc.close(p, GREEN, 40) for p in near), "the pointer is drawn over it")
+    ok = hc.wait_for(lambda: not hc.close(hc.pixel(c.look(), ON_IT[0] + 1, ON_IT[1] + 3), GREEN, 40), 2)
+    say(bool(ok), "the pointer is drawn over it")
     hc.told_to(c.ctl, {"cmd": "test_motion", "x": hc.SIZE[0] - 1, "y": hc.SIZE[1] - 1})
     c.press(hc.ESCAPE)
     say(q.says({"op": "decline", "question": number, "why": "person"}) and q.is_gone(), f"Escape is no, and it goes at once: {q.words()[-1]}")
