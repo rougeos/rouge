@@ -435,10 +435,13 @@ def recording_checks(bar, uses, image):
     gone = label_once(bar, item, None, 40)
     check("menubar.recording-over", gone is None, {"item": gone})
 
+    # The service goes for good while a program records: the sign goes once it is found to be no service,
+    # after the pause under way, 30 s at most.
+    uses.tell([use()])
+    before = label_once(bar, item, "Microphone in use", 40)
     uses.stop()
-    # (Found to be no service after the pause under way, 30 s at most.)
     without = label_once(bar, item, None, 45)
-    check("menubar.recording-no-service", without is None, {"item": without})
+    check("menubar.recording-no-service", before == "Microphone in use" and without is None, {"before": before, "without it": without})
 
 
 def step(target, sixteenths):
