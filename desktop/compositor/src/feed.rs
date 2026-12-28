@@ -376,10 +376,9 @@ struct Conn {
 
 /// What a piece's state line holds beside the focus: Caps Lock (it has the
 /// keys), what keeps the screen on, how the launcher's panel stands, which apps
-/// come back, whether the screen can be locked, where the desktop's area ends, and
-/// how each app is.
-/// What a piece is told on its feed, by what its file asks for. Read by name: a
-/// field added does not move another's.
+/// come back, whether the screen can be locked, where the desktop's area ends,
+/// how each app is, what an end waits for, and the row of the open apps. Read by
+/// name: a field added does not move another's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 struct Kind {
     keys: bool,

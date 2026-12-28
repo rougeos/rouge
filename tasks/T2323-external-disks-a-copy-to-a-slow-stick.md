@@ -5,7 +5,7 @@ status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-28
-updated: 2026-12-28T10:01Z
+updated: 2026-12-28T11:29Z
 parent: T2305
 ---
 
@@ -23,7 +23,7 @@ The kernel has such a limit for each disk. It is one rule for external disks, in
 
 - [ ] The limit is set for each external disk when it is plugged in, for a card in a reader too, and never for the computer's own disks; shown by a test on an image that is red without the rule
 - [ ] A fast external disk is not slowed by it: copies of one large file and of many small ones to a virtual disk of 1 GB a second or more, with and without the limit, differ by 5 % at the most; else the limit follows the disk's speed
-- [ ] Two copies at once, one to a slow stick and one to a fast disk or to the computer's own, do not slow each other down
+- [x] Two copies at once, one to a slow stick and one to a fast disk or to the computer's own, do not slow each other down
 - [ ] Files is told: its progress bar for a slow stick is true with this, and the wait at the eject is short
 
 ## Log
@@ -39,3 +39,9 @@ The kernel has such a limit for each disk. It is one rule for external disks, in
   - 16 MiB and not 8: the kernel keeps the limit as a share of the free memory, so it shrinks when that gets scarce. At 300 MB a second 4 MiB still cost nothing, and 2 MiB cost half as much time again
   - A copy to a second disk at the same time was not slowed (1.8 to 2.6 s, alone 1.8 to 2.2 s; without the limit up to 3.8 s)
   - The image test has a case for it, red without the rule in a virtual machine. No disk of 10 Gb/s could be tried
+- 2026-12-28T10:07Z At most 450 MB a second, which is what a USB 3.0 disk can do: large files took 1.77 s with 16 MiB and 1.72 s without (3 %), small ones less than without
+  - The image test now reads the limit of a card in the computer's own reader too; that part has not run yet
+- 2026-12-28T11:27Z In the image: G29 passes (run 52272058346). 60 MB to a stick of 10 MB a second: the copy took 5.8 s, the eject after it 0.5 s, 60 of 60 MB whole
+  - A card in a reader is still to be seen in the image. Its row goes with the next run
+  - Speed: at most 3 % at 450 MB a second. A disk of 10 Gb/s and more has no limit by the rule; none could be tried
+- 2026-12-28T11:29Z checked: Two copies at once, one to a slow stick and one to a fast disk or to the computer's own, do not slow each other down

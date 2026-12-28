@@ -5,7 +5,7 @@ status: in-progress
 owner: t2325-resting-drives
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T08:40Z
+updated: 2026-12-28T12:43Z
 parent: T2035
 ---
 
@@ -24,7 +24,7 @@ Waits for the words of the service's interface (T2305). What they are to say is 
 - [ ] The client lets go of a volume at the service's word for a rest, tells it from an eject, and takes the volume up again without an Open when the rest is given up
 - [ ] At a rest our portal lets go only of files none of whose apps runs; at an eject as today; both with a check seen red
 - [ ] A document open in an app on our framework keeps its drive from resting, without the app doing anything for it
-- [ ] Neither the compositor nor the desktop's program opens a path on a drive later than it was given (a wallpaper, a folder in the dock)
+- [x] Neither the compositor nor the desktop's program opens a path on a drive later than it was given (a wallpaper, a folder in the dock)
 
 ## Log
 
@@ -50,3 +50,22 @@ Waits for the words of the service's interface (T2305). What they are to say is 
   - The real-mount trial (kit/tests/ci/disks-hold.sh) needs a kit run.
 - 2026-12-28T08:40Z Piece 2's hosted job gh-52258257587 passed (c4e2a652a adds one test assertion): 128 portal unit tests, clippy clean, five repeats green, nine faults all caught.
   - Waiting on the kit and desktop runs of c4e2a652a, which include the real-mount trial of the O_PATH hold.
+- 2026-12-28T09:00Z Piece 2 is ready on kit/t2325-portal-holds (140fa00f5): holds, and MayRest.
+  - Hosted job gh-52259245362 passed: 131 portal unit tests, clippy, five repeats, fifteen faults caught.
+  - On c4e2a652a (before MayRest) the kit run 52258719575 and the desktop run 52258719591 passed, with the real-mount trial: an O_PATH handle keeps the volume busy, and it unmounts at once when closed.
+  - The look, no code: nothing today opens a path on a drive later than it was given. The compositor draws a fixed gradient and no chosen wallpaper; the shell has no folder in a dock.
+- 2026-12-28T09:01Z checked: Neither the compositor nor the desktop's program opens a path on a drive later than it was given (a wallpaper, a folder in the dock)
+- 2026-12-28T09:04Z Piece 3 agreed by the Kit coordinator. Written on kit/t2325-keep-for (9db21e0aa): disks.keepFor(path) holds the volume of a document that is open, lets go at an eject, takes it again after a busy one. Hosted job gh-52262326725 runs its tests and nine faults; a kit run is still needed for the real-mount check.
+- 2026-12-28T09:16Z The client's half is on main with 934a62375. The portal's hold (piece 2) is read and in the next build's trial (kit/joint-55a). Piece 3's plan is accepted.
+- 2026-12-28T09:41Z Piece 3 is ready on kit/t2325-keep-for (5338fa9f3): disks.keepFor(path).
+  - Hosted job gh-52266882123 passed: 53 disk tests with none skipped, types clean, twelve repeats green, ten faults put back and all caught.
+  - Not run: the real-mount check (disks-mounts, part of a kit run).
+- 2026-12-28T09:53Z Kit coordinator: piece 3 (5338fa9f3) received; its whole kit run is 52270243964. Piece 4 is mine: the portal holds the volume of files handed to an app before they are delivered (the gap of 'Open with' and dragging in the second before a drive closes). host.openFiles is read first, then ten lines.
+- 2026-12-28T09:54Z Piece 4's plan sent to the Kit coordinator after reading core apps::open and the portal; nothing built before their yes. Piece 3's whole kit run is 52270243964.
+- 2026-12-28T10:11Z Piece 4 is written on kit/t2325-hand-over (eff173788): Kit holds a file's drive while it hands the file over, the portal keeps that hold on a socket of its own, and our dialog holds before it answers.
+  - Hosted job gh-52272055992 passed: portal and kit-core tests, clippy, repeats green, fifteen faults caught.
+  - Whole kit run 52273163982 and the compositor's checks are started. No unit test of the dialog's new wait or of Kit's unit name on the bus.
+- 2026-12-28T10:12Z Piece 3's whole kit run 52270243964 passed on arm64 (x86_64 and macOS not run). The real-mount check ran in it, kept-for-a-document included: all passed.
+- 2026-12-28T10:28Z Piece 4's first kit run 52273163982 was red at the type check only (a missing word in the native answer's type), fixed in 3bb0b7d95; run 52275824448 started. The compositor's checks 52273170116 passed on arm64 and x86_64.
+- 2026-12-28T11:45Z Piece 4: both outside readings received and judged. The agent has the list; piece 4 waits for its repairs, piece 3 can land by itself.
+- 2026-12-28T12:43Z A file on its way: the repairs stand on the work branch, each new check seen red once on a hosted runner. The whole kit run and the desktop's checks are started.

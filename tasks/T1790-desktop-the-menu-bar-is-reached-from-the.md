@@ -5,7 +5,7 @@ status: queued
 owner: t2200-system-menu
 area: kit
 created: 2026-12-26
-updated: 2026-12-28T01:02Z
+updated: 2026-12-28T12:48Z
 ---
 
 ## Goal
@@ -34,3 +34,4 @@ On a Mac it is Control-F2 for the menus and Control-F8 for the status items. Whi
 - 2026-12-27T21:24Z The bar has no menu of its own to open yet: the mark at the far left opens nothing. So this goes on together with the system menu, in one design round; which key it is, is asked there.
 - 2026-12-27T21:25Z assigned: t2200-system-menu
 - 2026-12-28T01:02Z The library's half is on main with 1df86d3c0: a menu opens with its first item chosen by a request, and closes by the same key. The key itself waits for the owner's answer to T2200's round.
+- 2026-12-28T12:48Z The key is on main since 58f22078d: Control-Escape opens the system menu from any app, Escape gives the keyboard back, no app can take it, and it does nothing while the screen is locked. Item 2, the arrows along the whole bar and what a screen reader says there, is still to be checked.

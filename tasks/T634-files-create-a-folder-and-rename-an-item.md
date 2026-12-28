@@ -1,14 +1,13 @@
 ---
 id: T634
 title: Files — Create a folder and rename an item in Home
-status: in-progress
+status: done
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T10:01Z
+updated: 2026-12-28T11:14Z
 parent: T117
 preview: canvas kit/t634-tip: Apps/Files/New folder and rename
-priority: high
 ---
 
 ## Goal
@@ -95,12 +94,14 @@ The design preview must work with sample items only. The actual operations are a
   - Map.jpg and Map.pdf still show their extensions. Press Return on Map.jpg and only Map is selected. Type Map.png over it to get the same choice. Cancel returns to your draft. This preview uses sample files.
 - 2026-12-28T09:59Z owner: Yes that's good. Ship it.
 - 2026-12-28T10:00Z agent, state: I’ll connect the approved design to the real Files operations and check that a conflict never replaces an existing file.
+- 2026-12-28T10:26Z agent, state: New Folder and Rename are on main. Both Linux architectures passed the branch checks, including immediate arrow-key navigation after the dialogs. Checking the clean installs now.
+- 2026-12-28T11:09Z agent, state: Shipped on main. Both Linux architectures passed the clean-install checks, including conflicts, the extension choice and moving up immediately after each dialog. OS has scheduled the desktop launch check for joint image 18.
 
 ## Done when
 
 - [x] The owner can try New Folder, rename, cancellation and a name conflict through Open Preview and approves the design.
-- [ ] Connect the approved design to the real operations, preserve selection and listing speed, and verify keyboard, pointer and error paths.
-- [ ] Check the installed app from main on generated folders.
+- [x] Connect the approved design to the real operations, preserve selection and listing speed, and verify keyboard, pointer and error paths.
+- [x] Check the installed app from main on generated folders.
 
 ## Log
 
@@ -242,3 +243,48 @@ The design preview must work with sample items only. The actual operations are a
   - Approved Apps/Files/New folder and rename on kit/t634-tip at f360b9e40. The list and field show the same extension visibility. Select the part before a visible extension. Keep two extension choices and Cancel, the inline tooltip for invalid or duplicate names, and the sample’s New Folder dialog.
 - 2026-12-28T10:00Z checked: The owner can try New Folder, rename, cancellation and a name conflict through Open Preview and approves the design.
 - 2026-12-28T10:01Z Started kit/t634-integration from main at a230c8c07. Carry the approved field and folder dialog into the current Files window. Use the existing window and folder edit guards from T635 and T1187. Check edits while the folder changes and preserve the actual row key when a name is shortened.
+- 2026-12-28T10:04Z priority: cleared
+- 2026-12-28T10:05Z Found the Home window supplies a smaller folder interface that omits the edit operations. Connecting those only for Home. Other locations and file pickers keep their existing behavior.
+  - Added checks in the shipped Files test for folder creation, a rejected rename between two files with distinct contents, selection and keyboard navigation, and cancelling then accepting an extension change.
+- 2026-12-28T10:07Z The first 14 focused checks passed for name handling and folder rows. Added 35 draft translations in each of German and Korean. Both checked with no missing, stale or broken messages. The type check caught one possible completion value in the edit controller. Reviewing its handling before CI.
+- 2026-12-28T10:09Z The scoped type check and structure rules pass. Drew all nine Files entries in both appearances and inspected the approved example and minimum width. Checked that Map.jpg remains selected while Map.pdf appears, is filtered out, then disappears.
+  - Preparing displayed names for 10,000 JPEGs took 4.29 ms at the median of 17 generated lists. A folder of Markdown files took 0.29 ms. The result is reused for the same listing. The first wider local run had 122 passes, 12 skips and no failures. CI will check Linux operations.
+- 2026-12-28T10:12Z Pushed fcdc8f63d on kit/t634-integration. The expanded local run passed 170 checks with 32 skips. The last focused checks covered the real window controller, stale reads, keeping one selection in history and reading the actual extension of an escaped name.
+  - TypeScript, structure, translations and diff checks passed. Linux will exercise the shipping bundle with the keyboard and pointer and save a picture and tree at each of four steps.
+- 2026-12-28T10:13Z Watching Kit run 52273335276 at fcdc8f63d, started at 10:12 UTC. The branch is confined to Files. Kit 55 landed independently on main while this was under review. Checked the intervening changes for conflicts.
+- 2026-12-28T10:16Z The screen jobs in 52273335276 passed 47 Files checks each on arm64 and x86_64. I inspected the generated folders, editor, warning and resulting selection in the pictures and trees. Both files kept their contents after the conflict. The first changed frame showed the complete destination after 11.43 and 13.67 ms.
+  - The final tree on both machines shows Map.png selected but no keyboard focus after clicking Use. Restoring focus to the list on a completed dialog and adding a keyboard check before landing.
+- 2026-12-28T10:18Z Focus now returns to the list only after the expected row is selected in the same visit. A delayed result in a different folder with the same name leaves that visit alone. Added Up after both dialog actions in the Linux check.
+  - All 18 light and dark offscreen pictures matched the previous build byte for byte. Types, component structure and catalogs still pass.
+- 2026-12-28T10:19Z All four Apps jobs in 52273335276 passed. The longest was x86_64 unit at 6 min 12 s. Pushed f5184ff23 for the focus fix and the new checks that move up one row after each dialog.
+- 2026-12-28T10:21Z Following the second run 52274524011 on f5184ff23. All four jobs started, including the new keyboard checks on both architectures.
+- 2026-12-28T10:23Z Inspected the second run’s pictures, trees and logs. The renamed Map.png row has the active highlight again. Up selected Pictures after creating Travel and Lake.txt after changing the extension. The name conflict left the draft and keyboard focus in the editor.
+  - Both screen jobs recorded 49 Files passes. The unit jobs are still running.
+- 2026-12-28T10:25Z checked: Connect the approved design to the real operations, preserve selection and listing speed, and verify keyboard, pointer and error paths.
+- 2026-12-28T10:26Z Read the short-path verdict at f5184ff23. Run 52274524011 passed all four jobs in 5 min 49 s. The longest job was x86_64 unit at 5 min 28 s.
+  - Merged on main at 098fe6376 and confirmed the Files tree matches the tested branch byte for byte. Waiting for the full suite on main and the generated Home checks from fresh installs.
+- 2026-12-28T10:26Z Full run 52275549741 at 098fe6376 queued behind desktop 55 (52272744577). The second branch run also passed the Linux-only check that edits Home with the real browser controller. Asked OS and Kit to include a launch from the strip in the first joint image with this merge.
+- 2026-12-28T10:33Z At 10:33 UTC the full check on main has been queued for over seven minutes. Desktop 55 still has jobs running. The branch check took under six minutes in total. The wait is for the shared main queue.
+- 2026-12-28T10:37Z Desktop 55 has one job left at 10:37 UTC. Its additional macOS 27 comparison holds the queue even though it cannot change the verdict. On T659 the same comparison ended 11m40s after both Linux suites. Sent the measurements to Kit and the lead coordinator.
+- 2026-12-28T10:40Z Lead coordinator asked Kit to separate the additional macOS 27 check and retain per-commit results. The shared main queue has kept this run pending for about 15 min.
+- 2026-12-28T10:44Z Desktop 55 passed. The last Linux job finished at 10:33:33 UTC and macOS 27 at 10:40:52, a 7 min 19 s difference. The first build in 52275549741 began at 10:40:56 after 15 min 4 s in the queue. Both architectures are building.
+- 2026-12-28T10:44Z Coordinator (OS): 098fe6376 comes with the eighteenth joint image (base/joint-18). The Home check from the strip is on that image's list: Ctrl-Shift-N, Return to rename, a conflict, Up after the extension dialog.
+- 2026-12-28T10:48Z Run 52275549741 has both Linux builds and compositors. Both jobs that launch Files from a clean install are in progress. Kit agreed to separate the additional macOS comparison to free the main queue sooner.
+- 2026-12-28T10:54Z Both unit jobs passed on main. The Files package reported 805 passes and one skip on each architecture. The skip is the fallback when the thumbnail helper is missing. The edits, byte names, competing operations and delayed results were exercised.
+- 2026-12-28T10:57Z The first 31 min check included a 15 min queue. At 10:57 UTC the run has had 16 min of active work. Asked Kit about any additional delay. The previous full run took 32 min after it started. The active check is bounded by that time plus ten minutes.
+- 2026-12-28T10:59Z Checked the real Files app built from main 098fe6376 in fresh headless Linux installs with generated Home folders. In 52275549741 both behaviour-1 jobs passed all 49 Files checks. No Files failures or unjudged cases.
+  - I read the trees, logs and screenshots. Travel was created, a colliding Z kept the draft and both originals, and the extension dialog showed both complete choices. The renamed Map.png had the active selection. Up worked immediately after both dialogs.
+  - The first changed draw on opening the sample folder took 10.9 ms on arm64 and 12.5 ms on x86_64. The additional launch from the desktop strip is on the joint-18 list with OS.
+- 2026-12-28T10:59Z checked: Check the installed app from main on generated folders.
+- 2026-12-28T11:04Z All 37 jobs that decide the main run have passed, including both Linux suites. Waiting for the macOS 27 comparison that follows the macOS job. Kit has assigned T2365 to move that wait out of the queue.
+- 2026-12-28T11:09Z done
+- 2026-12-28T11:14Z Main run 52275549741 passed at 11:13:28 UTC. All 38 jobs that ran succeeded, including macOS 27. Ten jobs were skipped. The last Linux job finished at 11:00:21, 13 min 6 s before the additional comparison. T2365 covers the queue change.
+  - The merged integration worktree was removed after saving the local check logs. The preview and earlier unmerged work are preserved.
+
+## Result
+
+New Folder and Rename shipped in Files on main at 098fe6376. In Home on Linux, press Ctrl-Shift-N to make a folder or Return on a selected item to rename it. A conflicting name leaves both originals alone.
+
+Both architectures passed 49 Files checks in clean Linux installs with generated folders. The list keeps the new selection and accepts arrow keys immediately. The extension rules follow the approved preview while the full list of extensions to hide remains open.
+
+OS plans to include the change in the eighteenth joint image and check the launch from the desktop strip there.

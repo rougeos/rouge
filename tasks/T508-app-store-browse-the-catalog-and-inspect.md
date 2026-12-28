@@ -5,9 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-28T06:21Z
-blocked: Waiting for the owner to review the card edges and icon corners in iteration 7.
-waiting: the owner
+updated: 2026-12-28T12:40Z
+blocked: Waiting for Kit T2377 to connect Text and Art from OS T516, then the signed Software package in T2069. Check the real catalog on both Linux targets before landing.
 parent: T118
 preview: canvas kit/t508-software-design: Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Featured app; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
 ---
@@ -77,6 +76,8 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-28T06:21Z agent, iteration 7: In Discover, the collection cards keep the thin border. The shadow is darkest at the bottom and fades toward the top.
   - Compare the small Star Atlas icon with the larger one on its app page. Both now use the same continuous corners as the Dock.
   - How do the card edges and icon corners look now?
+- 2026-12-28T10:17Z owner: This is looking good for a v1. Time to start implementation.
+- 2026-12-28T12:07Z agent, state: I’ll use iteration 7 for v1 and start connecting it to the real catalog, permissions and update state. I’ll keep the approved preview available.
 
 ## Done when
 
@@ -325,3 +326,54 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-28T06:21Z Iteration 7 is local at 039d78907 on kit/t508-software-design. Collection cards keep the hairline border and shade from the bottom. One component clips all five icon sizes with the same continuous curve as the Dock.
   - Scoped type checking passed. All 15 entries drew offscreen in light and dark at both scales. I inspected Discover in both themes, Education, the narrow app page and the three stages of Tally’s update. List transitions and synchronous reuse of cached icons are recorded in T851.
 - 2026-12-28T06:21Z blocked: Waiting for the owner to review the card edges and icon corners in iteration 7.
+- 2026-12-28T12:07Z started: Compare the approved screens with the current Software controllers and Kit controls, then connect the catalog and app page.
+- 2026-12-28T12:07Z The owner, 28 December 2026 at 10:17 UTC, on iteration 7
+  - “This is looking good for a v1. Time to start implementation.”
+- 2026-12-28T12:08Z unblocked: The owner approved iteration 7 for v1 and asked for implementation.
+- 2026-12-28T12:10Z The service reports access for the offered and installed builds separately. A partial refusal can still grant graphics access, and an app with no requests can inherit system access.
+  - The page will keep these cases distinct and show a pending first-start question only when both service fields confirm it.
+- 2026-12-28T12:10Z The native reader emits only bundle, untranslated name and summary. I’ll pass those through after checking the final counts, end of stream and child exit.
+  - The service supplies a catalog directory. I’ll open its appstream.xml.gz and check that the directory and file still match after the read.
+- 2026-12-28T12:12Z Separated the approved canvas at 039d78907 from the implementation branch kit/t508-integration, based on current main. The design branch predates the native reader and changes existing controllers, so only its new screens and sample files come across.
+  - Use the existing SQLite search and checked service selection. Match the app, source and branch before showing details. Keep generated apps and timed downloads behind canvas fakes. Kit and OS delivery of the signed package remain separate checks in T2069.
+- 2026-12-28T12:12Z The reader now checks the open catalog against the folder and file on disk after the helper closes. It discards incomplete streams.
+  - The first type check deferred for memory pressure. I’m preparing generated helper tests.
+- 2026-12-28T12:14Z Focused TypeScript and five reader tests passed in the Apps slot on Node 26. The generated helper read descriptor 3, handled split UTF-8 and disappeared before its canceled read settled.
+  - Bad counts, truncated output, failed exit and replacement of a file or directory left no listings. This used a test helper and mocked native file open. Signed Linux checks remain in T2069.
+- 2026-12-28T12:14Z The app page now shows package requests and current access in separate sections. Permission Details reveals the build IDs and the shared appearance files omitted from the summary.
+  - The component passed focused TypeScript and Kit structure checks. Checking the rendered results with decoded service replies.
+- 2026-12-28T12:15Z The final reader checks add 30,001 records, an oversized line and cancellation during file open. All seven tests and the focused type check passed. The two new files passed the whitespace check.
+  - The helper currently returns no publisher, category, translated text or icon declarations. Those need a parser extension and a new reader format for the index.
+- 2026-12-28T12:17Z The Software entry point now opens a per-app search index. It reads enabled sources in turn, records complete imports atomically and keeps missing input distinct from a verified empty catalog.
+  - Library and Updates use the installed list. The sample controller lives in the canvas.
+- 2026-12-28T12:19Z Six permission display tests passed on Node 26 using Kit’s decoder and the app’s access controller with generated replies. They cover separate package and installed builds, partial and full refusals, inherited grants, unknown permissions, first launch, and missing or deferred reports.
+  - TypeScript, Kit’s component rules, localization and whitespace checks passed. The system service and the native window remain to be checked in integration.
+- 2026-12-28T12:21Z The app bundle compiled without warnings. Three new tests passed through the controller and SQLite.
+  - They cover a supplier with a different branch on Look, stale presses, 24 to 30 results without rereading, retry for missing input, reuse of a verified empty source and a late read after withdrawal.
+- 2026-12-28T12:22Z Correction after checking the latest T516 plan. The sandboxed Software app must get compressed catalog text and icon bytes from the service. Its package gets no catalog folder.
+  - The initial folder reader was tested only with fixtures. Removing the path lookup and keeping a checked input for the packaged reader. No production fallback to a source folder.
+- 2026-12-28T12:22Z Correction after checking the T516 stage C agreement. Software must receive compressed catalog bytes through Text. It must never open the catalog directory returned in an inventory.
+  - I’m replacing the path read with a private cache file and keeping the live import unavailable until Kit supplies Text.
+- 2026-12-28T12:24Z The read queue now permits one Text transfer at a time, including when a canceled reader is still closing. Changing the catalog requests a new inventory once. A repeated disagreement leaves it unavailable.
+  - Both cases passed with generated service replies. Kit T2377 carries the missing Text and Art methods.
+- 2026-12-28T12:25Z The Software reader now accepts up to 16 MiB of compressed Text bytes and waits for the final response. Missing Text returns unavailable. A changed catalog asks the caller to reread List.
+  - The parser receives only an immediately unlinked, private file created in the app cache. No catalog path is read.
+  - Strict type checking and seven focused tests passed under the shared lock. Generated gzip data and a parser stand-in exercised the transfer, descriptor, malformed output and cancellation. The real Text binding is pending.
+- 2026-12-28T12:25Z Added cases for truncated gzip data and a transfer that fails after delivering bytes. The seven reader tests and focused strict type check passed again.
+- 2026-12-28T12:27Z All 225 Software tests passed locally. TypeScript, the component and controller rules, JSX localization, package declaration and lockfile checks passed. The 469 KiB bundle built with no warnings. Sample app artwork is now loaded only by the preview.
+  - The offscreen Featured app entry rendered in both appearances using the existing matching Kit module. No installed package has run.
+- 2026-12-28T12:28Z Inspected the offscreen catalog, full app page and narrow app page. The app controller, SQLite queries, service reply decoders and permission summary ran against four generated records. Each search card named its supplier. Only the detail page showed Install. Missing artwork used the package icon.
+  - Both appearances rendered. No live Linux catalog or installation was used.
+- 2026-12-28T12:32Z Checked the T516 interface at 7ccf8a9a1. The catalog uses both marks as expected. The packaged trial reader currently drops cached icon names. Preserve those names for Art before connecting the actual catalog.
+- 2026-12-28T12:33Z The native reader currently emits only the bundle, name and summary. I’m bringing the direct 64 and 128 pixel cached icon declarations into each record so the listing resolver can detect conflicting claims before Art.
+- 2026-12-28T12:36Z All 230 Software tests passed with the new Text bounds and a failed SQLite replacement. An interrupted write left the prior result and its completion record intact. Switching back reused them without another read.
+  - The transfer allocates only the declared length, up to 16 MiB. It rejects parts above 512 KiB, changing totals and incomplete data.
+- 2026-12-28T12:36Z The macOS release binary passed all nine native tests, including repeated icon claims on two builds, invalid leaves, overflow, malformed input and cancellation. Rust formatting and whitespace checks passed.
+  - The Rust launcher tried to download a toolchain into the isolated build folder. I stopped it and removed those scratch files. The build used the already installed compiler with the local crate cache in offline mode. I am checking a debug stripping warning from the compiler’s library search path.
+- 2026-12-28T12:37Z Adding the installed compiler’s own library directory to the local build environment cleared the stripping warning. The stripped 443 KiB release binary passed all nine native tests under the shared lock. No dependency or toolchain changes.
+- 2026-12-28T12:37Z Replayed all nine Text examples from OS 7ccf8a9a1 with the real Mac reader and SQLite. Both Maps and Viewer matched the supplied names and both 64 and 128 pixel declarations, including viewer.png. Changed, interrupted and error replies yielded no catalog.
+  - The 231 app tests now also check the selected build’s larger icon and release of the previous one. The replay supplied decoded service parts locally. It did not test the Kit connection or a signed install.
+- 2026-12-28T12:40Z Local implementation ea971145b is on kit/t508-integration. The approved iteration 7 preview stays available. The search tests and app now share the same SQLite writer. A read-only page retains its chosen catalog description if Look is unavailable, then drops it if that source disappears.
+  - All 232 app tests and nine native checks passed. TypeScript, structure, localization, declaration and lock checks passed. The 472 KiB bundle built without warnings. Rendered 15 preview entries and three integrated views in light and dark. The latter used generated service replies.
+  - Keep the grouped Kit run for the actual binding. No CI run, installation or activation yet.
+- 2026-12-28T12:40Z blocked: Waiting for Kit T2377 to connect Text and Art from OS T516, then the signed Software package in T2069. Check the real catalog on both Linux targets before landing.
