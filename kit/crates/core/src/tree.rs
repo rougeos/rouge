@@ -174,6 +174,10 @@ pub struct Tree {
     /// The roots whose content changed since [`Tree::take_touched`], and [`ROOT`] for what is at
     /// the top in no root.
     touched: Vec<NodeId>,
+    /// How each node changed since [`Tree::take_changes`].
+    changes: HashMap<NodeId, Change>,
+    /// The changes applied now move ([`Tree::animate`]).
+    is_moving: bool,
     /// Per virtual list: (its version, row index -> child id).
     #[allow(clippy::type_complexity, reason = "one map, named by its comment")]
     rows: RefCell<HashMap<NodeId, (u64, HashMap<usize, NodeId>)>>,
@@ -202,6 +206,20 @@ pub struct Tree {
     /// The commands of each window as last published, by its node ([`ROOT`]: the app's one window,
     /// with no node; `Op::Commands`, `docs/commands.md`).
     commands: HashMap<NodeId, Value>,
+}
+
+/// How a node changed: by a batch that moves, or by one that lands at once ([`crate::motion`]). The last
+/// one counts.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Change {
+    /// It lands at once.
+    pub lands: bool,
+    /// It moves. Neither: nothing of it changed but what it holds.
+    pub moves: bool,
+    /// It was put where it is by a change that landed at once: it does not enter.
+    pub comes_at_once: bool,
+    /// It lost a child by one: that child does not leave.
+    pub loses_at_once: bool,
 }
 
 fn key_for(id: NodeId, p: &Props) -> String {
@@ -284,6 +302,29 @@ impl Tree {
         }
     }
 
+    /// Whether the changes applied from here on move, or land at once.
+    pub fn animate(&mut self, is_moving: bool) {
+        self.is_moving = is_moving;
+    }
+
+    /// How the nodes that `is_ours` changed since the last call. The others' stay, for whoever draws them.
+    pub fn take_changes(&mut self, is_ours: impl Fn(&Tree, NodeId) -> bool) -> HashMap<NodeId, Change> {
+        let all = std::mem::take(&mut self.changes);
+        // One root draws all of it.
+        if self.root.len() <= 1 && self.left.is_empty() {
+            return all;
+        }
+        let (ours, others) = all.into_iter().partition(|(id, _)| is_ours(self, *id));
+        self.changes = others;
+        ours
+    }
+
+    fn note(&mut self, id: NodeId) {
+        let is_moving = self.is_moving;
+        let change = self.changes.entry(id).or_default();
+        (change.lands, change.moves) = (!is_moving, is_moving);
+    }
+
     fn ask(&mut self, id: NodeId, effect: Effect) {
         self.effects.push((About::Node(id), effect));
     }
@@ -348,6 +389,7 @@ impl Tree {
     fn delete(&mut self, id: NodeId, root: Option<NodeId>, gone: &mut Vec<NodeId>) {
         if let Some(n) = self.nodes.remove(&id) {
             gone.push(id);
+            self.changes.remove(&id);
             if self.inputs.remove(&id).is_some() {
                 self.effects.push((About::WasIn(root), Effect::InputRemoved(id)));
             }
@@ -492,6 +534,7 @@ impl Tree {
                     let raw = n.raw.clone();
                     self.set_template(id, &raw);
                 }
+                self.note(id);
                 self.bump(id);
                 Ok(true)
             }
@@ -500,6 +543,7 @@ impl Tree {
                     return Err(format!("records: not a template list {id}"));
                 }
                 self.lists.entry(id).or_default().splice(start, delete, records, &drawings);
+                self.note(id);
                 self.bump(id);
                 if let Some(n) = self.nodes.get(&id).filter(|n| n.props.follow_end) {
                     self.effects.push((About::Node(id), Effect::Follow(n.key.clone(), id)));
@@ -510,6 +554,7 @@ impl Tree {
                 let n = self.nodes.get_mut(&id).ok_or_else(|| format!("text: unknown node {id}"))?;
                 n.raw.insert("text".into(), Value::String(text.clone()));
                 n.props.text = Some(text);
+                self.note(id);
                 self.bump(id);
                 Ok(true)
             }
@@ -550,11 +595,16 @@ impl Tree {
                 } else {
                     self.touch(child)
                 }
+                self.note(child);
+                self.changes.entry(child).or_default().comes_at_once = !self.is_moving;
                 self.bump(parent);
                 Ok(true)
             }
             Op::Remove { parent: _, child } => {
                 let root = self.root_of(child);
+                if let Some(parent) = self.nodes.get(&child).map(|n| n.parent).filter(|p| *p != ROOT) {
+                    self.changes.entry(parent).or_default().loses_at_once = !self.is_moving;
+                }
                 self.detach(child);
                 if root == Some(child) && self.nodes[&child].kind == Kind::Window {
                     self.left.push(child);
@@ -562,6 +612,10 @@ impl Tree {
                     self.delete_whole(child, root);
                 }
                 Ok(true)
+            }
+            Op::Animate { on } => {
+                self.is_moving = on;
+                Ok(false)
             }
             Op::Focus { id } => {
                 if let Some(n) = self.nodes.get(&id) {

@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use kit_core::props::{Password, Spelling};
 use kit_core::protocol::{FieldEdit, Kind, Op, decode_batch};
-use kit_core::tree::{Effect, PasswordTold, Place, Tree};
+use kit_core::tree::{Change, Effect, PasswordTold, Place, Tree};
 use serde_json::{Map, Value, json};
 
 fn props(v: Value) -> Map<String, Value> {
@@ -725,4 +725,47 @@ fn a_patch_reads_again_only_the_styles_it_names() {
     assert_eq!(shared(&t), last);
     assert_eq!(t.nodes[&1].props.label.as_deref(), Some("Close"));
     assert_eq!(named(&mut t, "view"), ["disabled"]);
+}
+
+#[test]
+fn a_change_moves_or_lands_by_the_batch_it_came_in_and_the_last_one_counts() {
+    let mut t = Tree::default();
+    apply(&mut t, r#"[["c",1,"view",{}],["c",2,"view",{}],["c",3,"view",{}],["a",1,2,0],["a",1,3,0],["a",0,1,0]]"#);
+    let of = |t: &mut Tree| {
+        let mut all: Vec<_> = t.take_changes(|_, _| true).into_iter().collect();
+        all.sort_by_key(|(id, _)| *id);
+        all
+    };
+    let came = Change { lands: true, comes_at_once: true, ..Change::default() };
+    assert_eq!(of(&mut t), [(1, came), (2, came), (3, came)]);
+    let (lands, moves) = (Change { lands: true, ..Change::default() }, Change { moves: true, ..Change::default() });
+    // Two batches before one view.
+    t.animate(true);
+    apply(&mut t, r#"[["u",1,{"label":"a"}],["u",2,{"label":"a"}]]"#);
+    t.animate(false);
+    apply(&mut t, r#"[["u",2,{"label":"b"}],["u",3,{"label":"b"}]]"#);
+    assert_eq!(of(&mut t), [(1, moves), (2, lands), (3, lands)]);
+    assert_eq!(of(&mut t), []);
+    // Both kinds in one batch.
+    t.animate(false);
+    apply(&mut t, r#"[["u",2,{"label":"c"}],["an",true],["u",3,{"label":"c"}]]"#);
+    assert_eq!(of(&mut t), [(2, lands), (3, moves)]);
+    // A move to another place is a change like any other.
+    apply(&mut t, r#"[["an",false],["u",2,{"label":"d"}],["an",true],["a",1,2,0]]"#);
+    assert_eq!(of(&mut t), [(2, moves)]);
+    // One taken out leaves its mark on what held it, and none of its own.
+    t.animate(false);
+    apply(&mut t, r#"[["u",3,{"label":"d"}],["d",1,3]]"#);
+    assert_eq!(of(&mut t), [(1, Change { loses_at_once: true, ..Change::default() })]);
+}
+
+#[test]
+fn the_changes_of_another_root_stay_for_it() {
+    let mut t = Tree::default();
+    apply(&mut t, r#"[["c",1,"window",{}],["c",2,"view",{}],["a",1,2,0],["a",0,1,0],["c",3,"window",{}],["c",4,"view",{}],["a",3,4,0],["a",0,3,0]]"#);
+    t.take_changes(|_, _| true);
+    t.animate(true);
+    apply(&mut t, r#"[["u",2,{"label":"a"}],["u",4,{"label":"a"}]]"#);
+    let of = |t: &mut Tree, root| t.take_changes(|t, id| t.root_of(id) == Some(root)).into_keys().collect::<Vec<_>>();
+    assert_eq!((of(&mut t, 1), of(&mut t, 1), of(&mut t, 3)), (vec![2], vec![], vec![4]));
 }

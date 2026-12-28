@@ -106,6 +106,9 @@ pub enum Op {
     /// Change props; a `null` value removes the prop. `classes` is there when they change: the new
     /// ones, or none.
     Patch { id: NodeId, changes: Map<String, Value>, classes: Option<Option<Arc<ClassList>>> },
+    /// The ops after it in this batch are of a change that moves, or of one that lands at once, whatever
+    /// [`Batch::animate`] says: both kinds can be in one batch, and so in one frame.
+    Animate { on: bool },
     /// Set a raw text node's text.
     Text { id: NodeId, text: String },
     /// Set a text input's value, unless the user has edited it since the edit numbered `ack`.
@@ -169,7 +172,7 @@ pub struct Batch {
     pub notify: bool,
     /// The changes in this batch move as each element's motion asks ([`crate::motion`]):
     /// transitions, springs, enters and exits play. Without it the batch lands at once, as an
-    /// app's first render or a hot reload should.
+    /// app's first render or a hot reload should. An [`Op::Animate`] says otherwise of what follows it.
     pub animate: bool,
     pub ops: Vec<Op>,
     /// This batch answers the [`Event::Rows`] request with this number (and every earlier one):
@@ -203,6 +206,13 @@ pub struct Batch {
     pub tells_late_size: bool,
     /// The decoded pixels its ops name, held until they are applied ([`crate::image::named_in`]).
     pub pixels: Vec<Arc<crate::image::Pixels>>,
+}
+
+impl Batch {
+    /// Whether any change in it moves.
+    pub fn is_moving(&self) -> bool {
+        self.animate || self.ops.iter().any(|op| matches!(op, Op::Animate { on: true }))
+    }
 }
 
 /// What the person may do with a window: close it, minimize it. The app says so for a window that
@@ -450,6 +460,7 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
             "v" => Op::Value { id: id_at(a, 1)?, value: str_at(a, 2), ack: u64_at(a, 3) },
             "a" => Op::Insert { parent: id_at(a, 1)?, child: id_at(a, 2)?, before: u64_at(a, 3) as NodeId },
             "d" => Op::Remove { parent: id_at(a, 1)?, child: id_at(a, 2)? },
+            "an" => Op::Animate { on: a.get(1).and_then(Value::as_bool).unwrap_or(false) },
             "f" => Op::Focus { id: id_at(a, 1)? },
             "b" => Op::Blur,
             "s" => Op::ScrollTo { id: id_at(a, 1)?, x: f32_at(a, 2), y: f32_at(a, 3) },
@@ -505,6 +516,7 @@ pub fn encode_batch(b: &Batch) -> String {
             Op::Value { id, value, ack } => json!(["v", id, value, ack]),
             Op::Insert { parent, child, before } => json!(["a", parent, child, before]),
             Op::Remove { parent, child } => json!(["d", parent, child]),
+            Op::Animate { on } => json!(["an", on]),
             Op::Focus { id } => json!(["f", id]),
             Op::Blur => json!(["b"]),
             Op::ScrollTo { id, x, y } => json!(["s", id, x, y]),

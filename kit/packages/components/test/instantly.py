@@ -23,6 +23,7 @@ from checks import check, failures  # noqa: E402
 several.BUNDLE = os.path.join(HERE, "app", "dist", "instantly.mjs")
 KIT = {"id": "com.rougeos.test.Instantly", "titleBar": "hidden", "size": [420, 300]}
 ENDS = (100, 300)
+BOXES = ("moved", "inside", "beside")
 RUNS = 12
 # The spring takes half a second: one that moves is seen on its way well within this.
 LOOK_S = 0.3
@@ -36,14 +37,17 @@ class Trial:
         if not self.s.opened("a", "b"):
             raise RuntimeError(f"the windows did not open: {self.s.windows()}")
 
+    def widths(self, id):
+        drawn = self.s.a.inspect.call("drawn", ids=[f"{box}-{id}" for box in BOXES], surface=id)
+        return {box: drawn[f"{box}-{id}"]["bounds"][2] for box in BOXES}
+
     def seen(self, id):
         """How often each box is seen on its way, from now on."""
-        ids = [f"{box}-{id}" for box in ("moved", "inside", "beside")]
-        on_way, end = dict.fromkeys(ids, 0), time.time() + LOOK_S
+        on_way, end = dict.fromkeys(BOXES, 0), time.time() + LOOK_S
         while time.time() < end:
-            for name, d in self.s.a.inspect.call("drawn", ids=ids, surface=id).items():
-                on_way[name] += ENDS[0] + 0.5 < d["bounds"][2] < ENDS[1] - 0.5
-        return {name.split("-")[0]: n for name, n in on_way.items()}
+            for box, width in self.widths(id).items():
+                on_way[box] += ENDS[0] + 0.5 < width < ENDS[1] - 0.5
+        return on_way
 
     def turn(self, id):
         self.at[id] = sum(ENDS) - self.at[id]
@@ -58,17 +62,22 @@ class Trial:
         act(self.turn(id))
         seen = self.seen(id)
         self.s.rest("a", "b")
-        ids = [f"moved-{id}", f"beside-{id}"]
-        rest = [d["bounds"][2] for d in self.s.a.inspect.call("drawn", ids=ids, surface=id).values()]
-        return {**seen, "rest": rest, "to": self.at[id]}
+        return {**seen, "rest": self.widths(id), "to": self.at[id]}
+
+    def level(self, id, how):
+        """Brings along the boxes that `how` changes, and waits until all are at one width: a window that
+        has not drawn a change yet is at rest too."""
+        self.go(id, how)
+        if not several.wait_for(lambda: all(abs(w - self.at[id]) < 0.5 for w in self.widths(id).values()), 5, 0.02):
+            raise RuntimeError(f"{how}: the boxes did not come level: {self.widths(id)}, to {self.at[id]}")
 
 
 def lands(name, runs, moves=True):
     """`moved` was never seen on its way and is where it should be; the ordinary ones were seen, if they
     were changed."""
-    ok = all(r["moved"] == 0 and r["rest"][0] == r["to"] for r in runs)
+    ok = all(r["moved"] == 0 and r["rest"]["moved"] == r["to"] for r in runs)
     if moves:
-        ok = ok and all(r["beside"] and r["inside"] and r["rest"][1] == r["to"] for r in runs)
+        ok = ok and all(r["beside"] and r["inside"] and r["rest"]["beside"] == r["to"] for r in runs)
     check(f"instantly.{name}", ok, {"travelled": sum(r["moved"] > 0 for r in runs), "ordinary_travelled": sum(r["beside"] > 0 for r in runs),
                                     "inside_travelled": sum(r["inside"] > 0 for r in runs), "of": len(runs), "last": runs[-1]})
 
@@ -82,25 +91,25 @@ def main():
             runs = []
             for _ in range(3):
                 runs.append(t.made("a", lambda to: t.go("a", "alone")))
-                t.go("a", "ordinary")
+                t.level("a", "ordinary")
             lands("alone", runs, moves=False)
             runs = []
             for _ in range(3):
                 runs.append(t.made("a", lambda to: t.go("a", "ordinary")))
-                t.go("a", "alone")
+                t.level("a", "alone")
             check("instantly.ordinary", all(r["beside"] and r["inside"] and not r["moved"] for r in runs), {"last": runs[-1]})
             runs = []
             for _ in range(4):
                 t.made("a", lambda to: t.go("a", "before"))
                 runs.append(t.made("a", lambda to: t.go("a", "moves")))
-                t.go("a", "ordinary")
-            check("instantly.next", all(r["moved"] and r["rest"][0] == r["to"] for r in runs), {"last": runs[-1]})
+                t.level("a", "ordinary")
+            check("instantly.next", all(r["moved"] and r["rest"]["moved"] == r["to"] for r in runs), {"last": runs[-1]})
             for how in ("before", "one", "turned"):
                 lands(how, [t.made("a", lambda to: t.go("a", how)) for _ in range(RUNS)])
             runs = []
             for _ in range(RUNS):
                 runs.append(t.made("a", lambda to: t.go("a", "after")))
-                t.go("a", "ordinary")
+                t.level("a", "ordinary")
             lands("after", runs, moves=False)
             for how in ("one", "turned"):
                 lands(f"{how}.press", [t.made("a", lambda to: t.s.a.inspect.call("act", id=f"{how}-a", action="press", surface="a")) for _ in range(4)])
