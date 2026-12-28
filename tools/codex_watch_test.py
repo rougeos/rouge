@@ -94,11 +94,15 @@ class ParsingAndValidationTests(unittest.TestCase):
 
             # Reload from disk into fresh instance
             s2 = cw.PendingStore(p)
-            self.assertEqual(s2.snapshot(), ([10, 20], [("T100", "answered")]))
-            s2.ack([10], [("T100", "answered")])
+            ac, tk, seq = s2.snapshot()
+            self.assertEqual((ac, tk), ([10, 20], [("T100", "answered")]))
+            # A second same-task event arriving before ack must NOT be dropped by ack(snap_seq)
+            s2.add_tasks([("T100", "answered")])
+            s2.ack([10], [("T100", "answered")], snap_seq=seq)
 
             s3 = cw.PendingStore(p)
-            self.assertEqual(s3.snapshot(), ([20], []))
+            ac3, tk3, _ = s3.snapshot()
+            self.assertEqual((ac3, tk3), ([20], [("T100", "answered")]))
 
 
 class IntegrationBridgeTests(unittest.TestCase):
@@ -259,6 +263,49 @@ sys.exit(1)
             )
             self.assertEqual(p.returncode, 0, p.stderr)
             self.assertIn("replaced", p.stderr.lower())
+
+    def test_exhausted_warning_retains_pending_without_unbounded_loop(self):
+        with tempfile.TemporaryDirectory() as td:
+            log_path = os.path.join(td, "codex_calls.jsonl")
+            state_dir = os.path.join(td, "state")
+            fake_ac = make_script(td, "fake_ac", """
+import json, sys
+print(json.dumps([{"id": 777, "from": "os", "body": "hi"}]))
+sys.exit(0)
+""")
+            fake_codex = make_script(td, "fake_codex", f"""
+import json, sys
+with open({log_path!r}, "a") as f:
+    f.write(json.dumps(sys.argv[1:]) + "\\n")
+sys.stderr.write("Warning: failed to resume thread\\n")
+sys.exit(0)
+""")
+            p = subprocess.run(
+                [
+                    sys.executable, WATCH_PATH,
+                    "--thread", TEST_UUID,
+                    "--as", "apps-stalled",
+                    "--no-tasks",
+                    "--agentcom-bin", fake_ac,
+                    "--codex-bin", fake_codex,
+                    "--state-dir", state_dir,
+                    "--once",
+                    "--max-warning-retries", "2",
+                    "--retry-base", "0.05",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+            self.assertEqual(p.returncode, 0, p.stderr)
+            self.assertIn("STALLED delivery", p.stderr)
+            with open(log_path) as f:
+                calls = [json.loads(l) for l in f if l.strip()]
+            self.assertEqual(len(calls), 2)
+            # Pending IDs MUST still be retained on disk (not acked away)
+            with open(os.path.join(state_dir, "apps-stalled.json")) as f:
+                st = json.load(f)
+            self.assertEqual(st, {"agentcom": [777], "tasks": []})
 
 
 if __name__ == "__main__":

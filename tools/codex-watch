@@ -123,8 +123,9 @@ class PendingStore:
     def __init__(self, path):
         self.path = path
         self._lock = threading.Lock()
-        self._agentcom = set()
-        self._tasks = set()
+        self._seq = 0
+        self._agentcom = {}  # mid -> last_seen_seq
+        self._tasks = {}     # (tid, kind) -> last_seen_seq
         os.makedirs(os.path.dirname(path), exist_ok=True)
         self._load()
 
@@ -137,7 +138,8 @@ class PendingStore:
             if isinstance(data, dict):
                 for mid in data.get("agentcom", []):
                     if isinstance(mid, int) and not isinstance(mid, bool) and mid > 0:
-                        self._agentcom.add(mid)
+                        self._seq += 1
+                        self._agentcom[mid] = self._seq
                 for ev in data.get("tasks", []):
                     if (
                         isinstance(ev, list)
@@ -146,14 +148,15 @@ class PendingStore:
                         and TASK_ID_RE.fullmatch(ev[0])
                         and ev[1] in VALID_TASK_KINDS
                     ):
-                        self._tasks.add((ev[0], ev[1]))
+                        self._seq += 1
+                        self._tasks[(ev[0], ev[1])] = self._seq
         except (OSError, json.JSONDecodeError):
             pass
 
     def _save_locked(self):
         payload = {
-            "agentcom": sorted(self._agentcom),
-            "tasks": [[tid, kind] for tid, kind in sorted(self._tasks)],
+            "agentcom": sorted(self._agentcom.keys()),
+            "tasks": [[tid, kind] for tid, kind in sorted(self._tasks.keys())],
         }
         parent = os.path.dirname(self.path)
         fd, tmp = tempfile.mkstemp(prefix=".codex-watch-", suffix=".tmp", dir=parent)
@@ -175,36 +178,43 @@ class PendingStore:
         if not ids:
             return False
         with self._lock:
-            before = len(self._agentcom)
+            added = False
             for mid in ids:
                 if isinstance(mid, int) and not isinstance(mid, bool) and mid > 0:
-                    self._agentcom.add(mid)
-            changed = len(self._agentcom) != before
-            if changed:
+                    self._seq += 1
+                    self._agentcom[mid] = self._seq
+                    added = True
+            if added:
                 self._save_locked()
-            return changed
+            return added
 
     def add_tasks(self, events):
         if not events:
             return False
         with self._lock:
-            before = len(self._tasks)
+            added = False
             for tid, kind in events:
                 if TASK_ID_RE.fullmatch(tid) and kind in VALID_TASK_KINDS:
-                    self._tasks.add((tid, kind))
-            changed = len(self._tasks) != before
-            if changed:
+                    self._seq += 1
+                    self._tasks[(tid, kind)] = self._seq
+                    added = True
+            if added:
                 self._save_locked()
-            return changed
+            return added
 
     def snapshot(self):
         with self._lock:
-            return sorted(self._agentcom), sorted(self._tasks)
+            return sorted(self._agentcom.keys()), sorted(self._tasks.keys()), self._seq
 
-    def ack(self, agentcom_ids, task_events):
+    def ack(self, agentcom_ids, task_events, snap_seq=None):
+        """Remove delivered items unless a newer event for the same key arrived after snap_seq."""
         with self._lock:
-            self._agentcom.difference_update(agentcom_ids)
-            self._tasks.difference_update(task_events)
+            for mid in agentcom_ids:
+                if mid in self._agentcom and (snap_seq is None or self._agentcom[mid] <= snap_seq):
+                    del self._agentcom[mid]
+            for ev in task_events:
+                if ev in self._tasks and (snap_seq is None or self._tasks[ev] <= snap_seq):
+                    del self._tasks[ev]
             self._save_locked()
 
     def is_empty(self):
@@ -398,24 +408,36 @@ class CodexWatch:
     def _delivery_loop(self):
         backoff = self.retry_base
         warn_attempts = 0
+        stalled_seq = None
         if not self.store.is_empty():
             self.wake_event.set()
         while not self.stop_event.is_set():
             self.wake_event.wait(timeout=1.0)
             self.wake_event.clear()
             while not self.stop_event.is_set():
-                agentcom_ids, task_events = self.store.snapshot()
+                agentcom_ids, task_events, snap_seq = self.store.snapshot()
                 if not agentcom_ids and not task_events:
                     warn_attempts = 0
+                    stalled_seq = None
                     backoff = self.retry_base
                     break
+                if stalled_seq is not None and snap_seq == stalled_seq:
+                    # Exhausted warning retries for this exact snapshot: keep pending
+                    # IDs durable on disk without unbounded duplicate queueing until
+                    # a new event arrives or the bridge restarts.
+                    break
+                if stalled_seq is not None and snap_seq != stalled_seq:
+                    warn_attempts = 0
+                    stalled_seq = None
+                    backoff = self.retry_base
                 status, detail = self._deliver_once(agentcom_ids, task_events)
                 if status == "ok":
-                    self.store.ack(agentcom_ids, task_events)
+                    self.store.ack(agentcom_ids, task_events, snap_seq=snap_seq)
                     self._log(
                         f"delivered wake: agentcom={agentcom_ids} tasks={task_events}"
                     )
                     warn_attempts = 0
+                    stalled_seq = None
                     backoff = self.retry_base
                     if self.once and self.store.is_empty():
                         self.stop()
@@ -427,16 +449,20 @@ class CodexWatch:
                         f"(attempt {warn_attempts}/{self.max_warning_retries}): {detail[:200]}"
                     )
                     if warn_attempts >= self.max_warning_retries:
-                        # Message was already queued by codex; avoid spamming infinite duplicates.
-                        self.store.ack(agentcom_ids, task_events)
-                        warn_attempts = 0
-                        backoff = self.retry_base
-                        if self.once and self.store.is_empty():
+                        # Retain pending IDs on disk and mark delivery stalled without
+                        # unbounded duplicate queueing.
+                        stalled_seq = snap_seq
+                        self._log(
+                            f"STALLED delivery: exhausted {self.max_warning_retries} resume warnings; "
+                            f"retaining pending IDs on disk without further duplicate queueing: "
+                            f"agentcom={agentcom_ids} tasks={task_events}"
+                        )
+                        if self.once:
                             self.stop()
                             return
-                    else:
-                        self.stop_event.wait(backoff)
-                        backoff = min(backoff * 2, 30.0)
+                        break
+                    self.stop_event.wait(backoff)
+                    backoff = min(backoff * 2, 30.0)
                 else:
                     self._log(
                         f"codex queue failed; keeping pending IDs and retrying in {backoff:.1f}s: {detail[:200]}"
