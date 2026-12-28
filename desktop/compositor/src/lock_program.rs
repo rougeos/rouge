@@ -69,7 +69,10 @@ use std::{
 
 use serde_json::json;
 use smithay::{
-    backend::input::{ButtonState, InputTime},
+    backend::{
+        input::{ButtonState, InputTime},
+        renderer::utils::with_renderer_surface_state,
+    },
     desktop::{LayerSurface, WindowSurfaceType},
     input::{
         keyboard::{Keysym, ModifiersState, keysyms},
@@ -83,7 +86,7 @@ use smithay::{
             protocol::{wl_output::WlOutput, wl_surface::WlSurface},
         },
     },
-    utils::{IsAlive, Logical, Point, SERIAL_COUNTER},
+    utils::{IsAlive, Logical, Point, Rectangle, SERIAL_COUNTER},
     wayland::{compositor::with_states, presentation::PresentationFeedbackCachedState},
 };
 
@@ -302,6 +305,16 @@ fn left(waited: Duration, late_for: Option<Duration>, hangs: Duration) -> Durati
         Some(late_for) if waited >= LATE => hangs.saturating_sub(waited).max(hangs.saturating_sub(LATE).saturating_sub(late_for)),
         _ => LATE.saturating_sub(waited),
     }
+}
+
+/// Whether nothing is seen through a surface anywhere on its screen, by what it says itself: its opaque
+/// region is all of the screen, or its picture has no alpha channel and is as large.
+pub fn is_opaque(output: &Output, l: &LayerSurface) -> bool {
+    // (As large as it is told to be: `Space::output_geometry`.)
+    let Some(px) = output.current_mode().map(|m| output.current_transform().transform_size(m.size)) else { return false };
+    let screen = Rectangle::from_size(px.to_f64().to_logical(output.current_scale().fractional_scale()).to_i32_ceil::<i32>());
+    let covers = |of: &[Rectangle<i32, Logical>]| screen.subtract_rects(of.iter().copied()).is_empty();
+    with_renderer_surface_state(l.wl_surface(), |s| s.opaque_regions().is_some_and(covers)).unwrap_or(false)
 }
 
 pub struct LockProgram {
@@ -540,6 +553,7 @@ impl LockProgram {
         let l = self.line.as_ref();
         json!({
             "runs": l.is_some(), "shown": self.seen.map_or(0, |(screens, _)| screens.count_ones()), "surfaces": self.surfaces.len(),
+            "opaque": self.surfaces.iter().filter(|(o, l)| is_opaque(o, l)).count(),
             "told": l.map(|l| l.n), "drawn": l.map(|l| l.drawn), "late": self.late.is_some(), "aside": self.is_aside, "away": self.is_put_away, "menu": self.has_menu, "bar": self.has_bar,
         })
     }

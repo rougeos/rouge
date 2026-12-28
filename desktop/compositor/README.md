@@ -631,15 +631,21 @@ shares no build with the renderer.
     desktop goes to 0.94 of its size about the middle of the screen, blurs up to 8 points and goes dark. As it opens the
     desktop comes back the same way, and does not go dark.
     - It is the desktop itself: each frame draws its windows as they are then into one picture, which is what is sized
-      and blurred. That picture is let go with the first frame that has the cover alone, or the desktop at rest.
+      and blurred. That picture is let go as the move ends, also where no frame follows.
     - How far it is, is by the clock alone. An order while it opens, and the right password while it locks, turn it
       round where it is, at the speed that it has. A sleep, dark screens and another session in front end it: the
       cover is whole at once.
     - With reduced motion it is a fade of 0.18 s. Without a graphics card, or where there is no memory for the picture,
       it fades in the time of the move.
     - As much of the desktop is seen with the lock program's picture over it as with the cover alone, so a program that
-      ends in the middle uncovers nothing. That program is told the stage and whether there is a move, and moves what
-      is in its picture by itself.
+      ends in the middle uncovers nothing. For that the cover is weaker under the picture than alone: both together
+      would make the desktop darker than the look has it.
+    - It is weaker only under a surface that says that nothing is seen through it: its opaque region is the whole
+      screen, or its picture has no alpha channel (`lock_program::is_opaque`). Under any other it is as strong as alone.
+    - So the program never opens the lock, and shows nothing of the desktop once a move is over. During one no more is
+      seen than the look has. That holds for a picture that is as opaque as it says: with one that is not, more of the
+      desktop is seen until the move ends, 1.2 s at the most, and it was in plain sight as the move began.
+    - The program is told the stage and whether there is a move, and moves what is in its picture by itself.
     - Where the screen locks with no move, no picture that the program drew for one is seen: the cover is, until the
       program has drawn itself in its place (`lock_program_in_place`). A sleep and the dark wait 0.3 s for that at the
       most, once for both, and then for no other frame: the cover that is on the screen stays.
@@ -668,7 +674,8 @@ shares no build with the renderer.
     Past that limit the state is locked all the same: only the cover is drawn, and until the screen takes a frame an
     old picture may show at waking. With the line gone and the cover shown nothing is drawn, until the login service
     says that the machine is awake or a device is used, whichever comes first; who asked for a frame hears once a
-    second that it may draw. A right password after a sleep opens once the next line is held, after 1 s at the most.
+    second that it may draw. A right password after a sleep opens once the next line is held, after 1 s at the most;
+    an order to lock that comes meanwhile takes it back.
     A refused line is asked for again every 5 s.
     A session that started open (`--start open`) is locked by a sleep where the password can be checked then, and
     else stays open, with a line in the log.

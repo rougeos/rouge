@@ -2369,7 +2369,10 @@ class ShellProbe:
             r, _, _ = select.select([self.s], [], [], max(left, 0))
             if not r:
                 return "(no answer)"
-            chunk = self.s.recv(4096)
+            try:
+                chunk = self.s.recv(4096)
+            except ConnectionResetError:
+                chunk = b""  # (It was ended with this line unread.)
             if not chunk:
                 return "(probe gone)"
             self.buf += chunk
@@ -26768,8 +26771,8 @@ class LockDrawer:
 
     def up(self, name="one", screen=0, rgb="2040a0"):
         # (`argb`: the software renderer puts a picture with no alpha channel in place of what is under
-        # it, however weak it is drawn.)
-        return self.p(f"layer {name} overlay 0 0 {rgb} anchor=tlbr screen={screen} argb")
+        # it, however weak it is drawn. That nothing is seen through it is said as our program says it.)
+        return self.p(f"layer {name} overlay 0 0 {rgb} anchor=tlbr screen={screen} argb opaque")
 
 
 @contextlib.contextmanager
@@ -26876,7 +26879,7 @@ def lock_line(renderer, target, work):
     def shown_again(c, d):
         """After `layer-unmap`."""
         aside(c)
-        d.p("layer-map one %d %d 2040a0 argb" % SIZE)
+        d.p("layer-map one %d %d 2040a0 argb opaque" % SIZE)
         must(blue(c), "its picture")
 
     def while_still(c, ms, does):

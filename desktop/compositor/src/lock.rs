@@ -412,7 +412,9 @@ pub struct Others {
 
 /// The cover as the next frame has it.
 struct Cover {
-    id: Id,
+    /// Its color's: alone, and under a picture that nothing is seen through. Each has a strength of its
+    /// own (`CoverDraw::color`), so that where one takes the other's place it is drawn again.
+    ids: [Id; 2],
     /// Another one for each strength: the renderer draws it again.
     commit: CommitCounter,
     strength: f32,
@@ -430,7 +432,7 @@ struct Cover {
 /// The cover over a pass, for the scene (render.rs).
 #[derive(Clone)]
 pub struct CoverDraw<'a> {
-    pub id: &'a Id,
+    ids: &'a [Id; 2],
     pub commit: CommitCounter,
     /// More than 0; 1: nothing is seen through it.
     pub strength: f32,
@@ -448,17 +450,19 @@ impl CoverDraw<'_> {
         self.strength >= 1.0
     }
 
-    /// How strong its plain color is. `is_under`: the program's picture is over it, as strong as the
-    /// lock is there. As much of the desktop is seen with that as without: a program that ends in the
-    /// middle of a move uncovers nothing.
-    pub fn color(&self, is_under: bool) -> f32 {
+    /// How strong its plain color is, and its element. `is_under`: the program's picture is over it, as
+    /// strong as the lock is there, and by itself hides what is under it (`lock_program::is_opaque`). As
+    /// much of the desktop is seen with that as without: a program that ends in the middle of a move
+    /// uncovers nothing. Under any other picture it is as strong as alone.
+    pub fn color(&self, is_under: bool) -> (f32, &Id) {
         let s = self.strength;
-        match (self.is_whole(), self.is_dark, is_under) {
+        let strength = match (self.is_whole(), self.is_dark, is_under) {
             (true, ..) => 1.0,
             (_, true, false) => 1.0 - (1.0 - s) * (1.0 - s),
             (_, false, true) => 0.0,
             _ => s,
-        }
+        };
+        (strength, &self.ids[usize::from(is_under)])
     }
 
     /// The pictures on it, and where each is in a pass of `size`: the padlock in
@@ -508,7 +512,7 @@ impl Lock {
             was_said: false,
             is_hinted: false,
             tell: None,
-            cover: Cover { id: Id::new(), commit: CommitCounter::default(), strength: 0.0, padlocks: Vec::new(), fields: Vec::new(), names: Vec::new(), others: Vec::new() },
+            cover: Cover { ids: [Id::new(), Id::new()], commit: CommitCounter::default(), strength: 0.0, padlocks: Vec::new(), fields: Vec::new(), names: Vec::new(), others: Vec::new() },
             field: Field::default(),
             name: None,
             others: None,
@@ -749,7 +753,7 @@ impl Lock {
     fn cover_of(&self, scale: f64) -> CoverDraw<'_> {
         let c = &self.cover;
         CoverDraw {
-            id: &c.id,
+            ids: &c.ids,
             commit: c.commit,
             strength: c.strength,
             is_dark: self.way.is_none_or(|w| w.is_dark),
@@ -1618,16 +1622,17 @@ mod tests {
         let l = at(Stage::Open, Start::Locked);
         for (is_dark, i) in [true, false].into_iter().flat_map(|d| (1..=100).map(move |i| (d, i))) {
             let mut l = CoverDraw { is_dark, strength: i as f32 / 100.0, ..l_cover(&l) };
-            let with = (1.0 - l.strength) * (1.0 - l.color(true));
-            assert!((with - (1.0 - l.color(false))).abs() < 1e-6, "{is_dark} {i}");
+            let with = (1.0 - l.strength) * (1.0 - l.color(true).0);
+            assert!((with - (1.0 - l.color(false).0)).abs() < 1e-6, "{is_dark} {i}");
+            assert!(l.color(true).1 != l.color(false).1);
             // Whole, it is so whatever is over it.
             l.strength = 1.0;
-            assert_eq!((l.color(true), l.color(false)), (1.0, 1.0));
+            assert_eq!((l.color(true).0, l.color(false).0), (1.0, 1.0));
         }
     }
 
     fn l_cover(l: &Lock) -> CoverDraw<'_> {
-        CoverDraw { id: &l.cover.id, commit: l.cover.commit, strength: 1.0, is_dark: true, padlock: None, field: None, name: None, others: None }
+        CoverDraw { ids: &l.cover.ids, commit: l.cover.commit, strength: 1.0, is_dark: true, padlock: None, field: None, name: None, others: None }
     }
 
     #[test]

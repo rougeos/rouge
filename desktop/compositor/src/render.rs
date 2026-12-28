@@ -660,8 +660,8 @@ pub struct ShrinkCache {
     entering_pixman: crate::entering::Pictures<PixmanTexture>,
 }
 
-/// What is kept for a move of the lock, and is let go with it (`ShrinkCache::lets_go`). The desktop's picture is the shrink way's
-/// (`ShrinkCache::picture`), also on a screen that is not drawn that way.
+/// What is kept for a move of the lock, and is let go with it (`ShrinkCache::lets_go`). The desktop's
+/// picture is the shrink way's (`ShrinkCache::picture`), also on a screen that is not drawn that way.
 #[derive(Default)]
 struct Moving {
     soft: crate::blur::Soft,
@@ -1784,10 +1784,10 @@ where
             Err(e) => tracing::warn!("a picture on the lock's cover: {e:?}"),
         }
     }
-    let strength = c.color(s.lock.is_some());
+    let (strength, id) = c.color(s.lock.is_some_and(|l| crate::lock_program::is_opaque(s.output, l)));
     if strength > 0.0 {
         let color = smithay::backend::renderer::Color32F::from(crate::lock::COLOR) * strength;
-        out.push(OutElems::Solid(SolidColorRenderElement::new(c.id.clone(), Rectangle::from_size(px), c.commit, color, Kind::Unspecified)));
+        out.push(OutElems::Solid(SolidColorRenderElement::new(id.clone(), Rectangle::from_size(px), c.commit, color, Kind::Unspecified)));
     }
     out
 }

@@ -122,7 +122,7 @@ def step(hc, renderer, target, work):
         stall.join()
         time.sleep(0.2)
         say(words()[n:] == [] and c.program()["shown"] == 0, f"nor as its picture goes: {words()[n:]}, {c.program()['shown']}")
-        d.p("layer-map one %d %d 2040a0 argb" % hc.SIZE)
+        d.p("layer-map one %d %d 2040a0 argb opaque" % hc.SIZE)
         until(lambda t: c.program()["shown"] == 1, "its picture")
 
         # Right after the lock, and right before it. (Caps Lock twice: the next state waits for some milliseconds.)

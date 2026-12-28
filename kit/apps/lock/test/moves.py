@@ -8,7 +8,8 @@ much of the desktop is seen; this one holds the program, by where the password f
 - locked again while it opens, it goes back from where it is;
 - where the screen locks with no move, by a sleep or another session in front, no picture of a move is seen: the
   cover is, and then the program's in its place;
-- with no graphics card (our compositor's software renderer) it stays in its place.
+- with no graphics card (our compositor's software renderer) it stays in its place;
+- on every screen its surface says that nothing is seen through it, which the compositor's part goes by.
 
 The compositor's part of the move is held at its end, where the program's picture alone is seen. It is on battery,
 so its background stands still but for the moves. Our compositor's binary as for the locked screen's check (lock.py).
@@ -198,6 +199,15 @@ def run(work, renderer):
                 told(cmd="test_lock", event="front")
             seen = follows(event)
             check(f"lock-moves.{renderer}.no-picture-of-a-move-after-{event}", in_place(seen[-1]) and all(s[0] is None or in_place(s) for s in seen), {"the field": seen})
+
+        # That nothing is seen through it is known of it on each screen: one that comes later too, of another size,
+        # that is no whole number of points, and as that changes.
+        said, second = [], told(cmd="test_screen_add", width=902, height=501)["output"]
+        for scale in (1, 1.25, 1):
+            told(cmd="set_scale", output=second, scale=scale, way="exact")
+            ok = wait_for(lambda: answered() and (p := told(cmd="lock_state")["program"])["shown"] == p["opaque"] == 2, SOON)
+            said.append((scale, bool(ok), told(cmd="lock_state")["program"]["opaque"]))
+        check(f"lock-moves.{renderer}.nothing-is-seen-through-it", all(ok for _, ok, _ in said), {"scale, whether, on how many screens": said})
     finally:
         stop(comp, log, log_path, f"lock-moves-{renderer}.log")
         upower.close()

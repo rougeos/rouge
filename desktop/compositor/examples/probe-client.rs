@@ -193,9 +193,9 @@
 //!   configures                                   "configures N": the toplevel's configures seen in all
 //!   serial                                       "serial N": the last button or key event's serial
 //!                                                (`popup ... grab last` uses it)
-//!   layer NAME LAYER W H RRGGBB (NAME is the namespace) [anchor=tblr] [exclusive=N] [margin=N|T,R,B,L] [keyboard=none|ondemand|exclusive] [first] [zone-later=MS] [screen=N] [argb]
+//!   layer NAME LAYER W H RRGGBB (NAME is the namespace) [anchor=tblr] [exclusive=N] [margin=N|T,R,B,L] [keyboard=none|ondemand|exclusive] [first] [zone-later=MS] [screen=N] [argb] [opaque]
 //!                                                (zone-later: the first commit without the zone, which comes MS after the configure with the buffer, as kit's does)
-//!                                                (argb: its picture has an alpha channel, all opaque)
+//!                                                (argb: its picture has an alpha channel, all opaque; opaque: it says so)
 //!                                                a layer surface (background, bottom, top, overlay);
 //!                                                answers "configured W H"; first: its first buffer's
 //!                                                commit asks a frame callback and presentation feedback
@@ -208,10 +208,10 @@
 //!   layer-keyboard NAME none|ondemand|exclusive  which keyboard it asks for, committed
 //!   layer-ask NAME [W H]                         that size asked for, or nothing new, committed with no buffer:
 //!                                                "configured W H", or "none" in 300 ms
-//!   layer-draw NAME W H RRGGBB                   a new picture, and that size asked for with it; a frame callback
+//!   layer-draw NAME W H RRGGBB [argb] [opaque]   a new picture, and that size asked for with it; a frame callback
 //!   layer-level NAME LAYER                       moved to another layer, committed
 //!   layer-unmap NAME                             its picture taken away: "configured" if that is answered with one, "none"
-//!   layer-map NAME W H RRGGBB [argb]             shown again, as a new one: "configured W H", or "none" in 2 s
+//!   layer-map NAME W H RRGGBB [argb] [opaque]    shown again, as a new one: "configured W H", or "none" in 2 s
 //!   popup-ask NAME [under]                       a popup of it asked for: "done N configured B", and destroyed
 //!                                                (under: and one of that popup)
 //!   layer-input NAME X Y W H                     its input region, committed
@@ -3890,6 +3890,7 @@ fn main() {
                     }
                     let (bw, bh) = (if cw > 0 { cw } else { w } as i32, if ch > 0 { ch } else { h } as i32);
                     let buf = cx.layer_buffer(bw, bh, rgb, opts);
+                    cx.layer_opaque(&surface, opts);
                     surface.attach(Some(&buf), 0, 0);
                     surface.damage_buffer(0, 0, bw, bh);
                     cx.state.layer_commit_at = Some(Instant::now());
@@ -3969,10 +3970,11 @@ fn main() {
                 cx.roundtrip();
                 "ok".into()
             }
-            ["layer-draw", name, w, h, rgb] => {
+            ["layer-draw", name, w, h, rgb, opts @ ..] => {
                 let (w, h, rgb): (i32, i32, u32) = (w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
-                let buf = cx.buffer(w, h, rgb);
+                let buf = cx.layer_buffer(w, h, rgb, opts);
                 let (s, l) = &layers[*name];
+                cx.layer_opaque(s, opts);
                 l.set_size(w as u32, h as u32);
                 s.attach(Some(&buf), 0, 0);
                 s.damage_buffer(0, 0, w, h);
@@ -4035,6 +4037,7 @@ fn main() {
                 let told = cx.state.layer_size;
                 if told.is_some() {
                     let buf = cx.layer_buffer(w, h, rgb, opts);
+                    cx.layer_opaque(s, opts);
                     s.attach(Some(&buf), 0, 0);
                     s.damage_buffer(0, 0, w, h);
                     s.commit();
@@ -4687,6 +4690,18 @@ impl Ctx {
             self.buffer_of(w, h, &(rgb | 0xff00_0000).to_le_bytes().repeat((w * h) as usize))
         } else {
             self.buffer(w, h, rgb)
+        }
+    }
+
+    /// Whether it says that nothing is seen through it (`opaque`), with its next commit.
+    fn layer_opaque(&self, s: &WlSurface, opts: &[&str]) {
+        let all = opts.contains(&"opaque").then(|| self.compositor.create_region(&self.qh, ()));
+        if let Some(all) = &all {
+            all.add(0, 0, i32::MAX, i32::MAX);
+        }
+        s.set_opaque_region(all.as_ref());
+        if let Some(all) = all {
+            all.destroy();
         }
     }
 

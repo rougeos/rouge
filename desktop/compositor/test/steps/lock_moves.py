@@ -353,6 +353,11 @@ def step(hc, renderer, target, work):
                 return (hc.pixel(c.look(), *inside)[2] > 50) == want
             return bool(wait_for(look, 5, 0.03))
 
+        def over_window():
+            """How much of the window is seen, whatever is over it and over the desktop beside it."""
+            rows = c.look()
+            return red_of(hc.pixel(rows, *inside)) - red_of(hc.pixel(rows, w["x"] - 30, inside[1]))
+
         assert wait_for(lambda: d.answers().get("stage") == "open", 5)
         for stage, is_dark in (("locking", True), ("opening", False)):
             hold(c, None)
@@ -363,11 +368,19 @@ def step(hc, renderer, target, work):
             told_to(c.ctl, {"cmd": "lock" if stage == "locking" else "unlock"})
             there = drawn()
             ok, with_it = judged(c, 1, w, 0.5, is_dark, moves=is_card)
+            # As one that does not say that nothing is seen through it, with nothing else changed: half of what the
+            # cover alone lets through. And again as before.
+            d.p("layer-draw one %d %d 2040a0 argb" % hc.SIZE)
+            want = seen_at(0.5, is_dark) / 2 * (red_of(RED) - red_of(hc.BG))
+            weak = wait_for(lambda: abs(over_window() - want) <= 4, 2, 0.05)
+            say(weak, f"{stage}, under a picture that does not say that it is opaque the cover is as strong as alone: {over_window()} (want {want:.0f})")
+            d.p("layer-draw one %d %d 2040a0 argb opaque" % hc.SIZE)
+            assert wait_for(lambda: judged(c, 1, w, 0.5, is_dark, moves=is_card)[0], 2, 0.05), "as strong again as the look has it"
             if stage == "locking":
                 d.p("layer-unmap one")
                 gone = drawn(False)
                 still, without = judged(c, 1, w, 0.5, is_dark, moves=is_card)
-                d.p("layer-map one %d %d 2040a0 argb" % hc.SIZE)
+                d.p("layer-map one %d %d 2040a0 argb opaque" % hc.SIZE)
             else:
                 os.kill(d.pid, signal.SIGKILL)
                 gone = drawn(False)
@@ -388,9 +401,7 @@ def step(hc, renderer, target, work):
             t0, highs = time.monotonic(), []
             told_to(c.ctl, {"cmd": "lock"})
             while c.stage() != "locked" and time.monotonic() - t0 < 5:
-                rows = c.look()
-                # (In the window and beside it: whatever is over both.)
-                highs.append(red_of(hc.pixel(rows, *inside)) - red_of(hc.pixel(rows, w["x"] - 30, inside[1])))
+                highs.append(over_window())
             took = time.monotonic() - t0
             shown = wait_for(lambda: state(c)["lock"]["shown"], 2)
             beside = hc.beside_cover(c.look())
@@ -514,7 +525,7 @@ def step(hc, renderer, target, work):
         bus.sleeps(True)
         gone, took = let_go(2.5), time.monotonic() - t0
         say(gone and took <= 0.2, f"a program in its place that has no picture any more is not waited for at the next sleep: {took:.2f} s")
-        d.p("layer-map one %d %d 2040a0 argb" % hc.SIZE)
+        d.p("layer-map one %d %d 2040a0 argb opaque" % hc.SIZE)
 
         # Less motion is asked for while it is open: the picture that it has ready is the first of a move all the same.
         opened_again()
