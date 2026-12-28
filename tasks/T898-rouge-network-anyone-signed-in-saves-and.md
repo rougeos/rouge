@@ -5,9 +5,10 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-27T20:50Z
+updated: 2026-12-28T09:04Z
 waiting: the owner
 parent: T197
+priority: high
 ---
 
 ## Goal
@@ -198,3 +199,4 @@ Lean: 1
   - It adds 94 to 102 s to the group network-calls. The service is unchanged.
 - 2026-12-27T17:42Z NW18 accepted at 6936ea9cf (run 52143401517 green): a network saved during a new computer's setup is there at the next start, before anybody signs in. It lands with the fourteenth joint branch.
 - 2026-12-27T20:50Z On main with the fourteenth joint branch: the setup can save a network before there is an account (NW18). Left: the owner's answer on the four rules.
+- 2026-12-28T09:04Z priority: high

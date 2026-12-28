@@ -173,9 +173,11 @@ Animate zooming in and out with the toolbar and keyboard. A two-finger pinch zoo
 
 ## Task Manager
 
-[Expand an app to see its running copies](../decisions/D541-task-manager-quit-scope.md) (T1148). Show total CPU and memory use for the signed-in account on the app row. Quit and Force Quit on that row affect the displayed group and show the count. On an individual row they affect only that copy.
+[Expand an app to see its running copies](../decisions/D541-task-manager-quit-scope.md) (T1148). Show the process count for a group alongside the app name, with total CPU and memory use for the signed-in account. Quit and Force Quit on the app row affect the displayed group. On an individual row they affect only that copy.
 
 Clicking the app row selects it. Clicking its chevron expands or collapses the group. Indent each child under its parent and keep resource values aligned (T506, T1661).
+
+Keep the toolbar labels **Quit** and **Force Quit…** for every selection. The warning names the app. For a group it includes the process count, and for a child row it includes the start time. Its confirmation button always says **Force Quit** (T506).
 
 Keep the resource readings read-only (D523). The desktop checks the original launch identifiers again before acting (T1151). A launch that has ended cannot be replaced by one that started later, even under the same name. Quit lets the app handle unsaved work. Warn before Force Quit (T662).
 
@@ -196,6 +198,29 @@ Checking a box leaves the words returned by `readDocument` unchanged. Comparing 
 [Software](../decisions/D552-software-name.md) appears under the icon and in the window (T1667). The app ID is `com.rougeos.Store`, matching its [icon](../kit/design/app-icons/com.rougeos.Store.svg) and the name proposed in T1903. Keep the package identifier `@rouge-apps/app-store`. The T2004 trial uses a separate test ID.
 
 T889 follows the source and app ID from the catalog to the app page. The same ID can appear in two sources. The system service supplies the catalog location and the details of a specific build.
+
+**Choosing a source ([D459](../decisions/D459-three-sources-of-apps-in-one-order.md), T1600).** New consumer machines will prefer `rouge`, then `flatport`, then `flathub` for a new install. Show the source on the app page and let the person choose another available copy before pressing Install.
+
+For example, when FlatPort and Flathub both offer LibreOffice, the app page defaults to FlatPort. Someone who already installed LibreOffice from Flathub keeps getting updates from Flathub.
+
+The image sets the order once. When T1600 delivers that order in `List.sources`, take the first enabled source offering the ID for this architecture. Today the service lists third-party sources alphabetically. Neither that order nor search rank determines the default.
+
+Keep an explicit choice through a catalog refresh. Pass the chosen source to both `Look` and `Install`. If that offer disappears, require a new choice before installing from another source.
+
+**Open for managed machines (T2338).** An organization might allow only `rouge`, or both `rouge` and `flatport`.
+
+**FlatPort catalog trial (T851).** Read validation details from the system’s FlatPort catalog only. Match the source, catalog and Flatpak bundle before displaying them. Keep the rating separate from [publisher confirmation](../decisions/D443-what-the-first-dialog-asks.md) and the app’s permission requests.
+
+The trial uses seven `FlatPort::` keys in the signed AppStream catalog’s `<custom>` section. Software localizes the explanations offline.
+
+| Keys after `FlatPort::` | Meaning |
+| --- | --- |
+| `tier` | `gold`, `silver`, `compatible` or `pending`. Omit the rating while testing is pending or evidence is missing. |
+| `wayland`, `sandbox` | Display support (`native` or `xwayland-required`) and sandbox classification (`strict` or `disclosed`). |
+| `disclosures` | Comma-separated codes for exceptions. Omit when empty. |
+| `tested-version`, `tested-arch`, `tested-date` | Last release tested on hardware, architectures and test date (`YYYY-MM-DD`). List multiple architectures together only if the release and date apply to all of them. |
+
+For example, if only x86_64 was tested, an arm64 listing can describe that earlier test without claiming arm64 passed. Even a matching version and architecture cannot identify a particular rebuild. Check the published fields and the installed display on both architectures.
 
 **Read-only sandbox trial (T516, T851).** The service will supply catalog text and icon bytes. Software will read the text from its own cache and decode images through Kit’s picture helper inside the sandbox. Use the exact cached PNG name and the source and catalog marks for a listing. For an installed build, accept SVG as well as PNG. The sandboxed launch and data exchange still need verification.
 

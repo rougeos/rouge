@@ -1,6 +1,8 @@
 # 41. Families and parental controls
 
-Status: **research and a proposal (T1899). The goal is decided ([D434](../decisions/D434-rich-parental-controls.md)); nothing else is. Nothing is built.**
+Status: **the goal ([D434](../decisions/D434-rich-parental-controls.md)), the four things to do well and the five choices under "Open" are decided ([D460](../decisions/D460-families-what-comes-first.md), 2026-12-28). The details are research and a proposal (T1899). Nothing is built.**
+
+The owner added on the same day: our own browser keeps to the limits too, by kind of website and by time on a site such as YouTube, and apps can learn a person's age group.
 
 ## The goal
 
@@ -57,7 +59,7 @@ Bedtime and daily time, for each child account. At the end, a lock screen says w
 
 Two groups of apps: always available, and those with an allowance, such as games and video. When the allowance ends, those apps close or are covered; school work stays.
 
-**First version:** two groups set by hand, defaults from the Store's categories. Inside one browser it cannot tell a school video from another, and must say so.
+**First version:** two groups set by hand, defaults from the Store's categories. In our own browser a site has a time too (D460). It still cannot tell a school video from another on the same site, and must say so.
 
 ### C. Nothing new without a yes
 
@@ -65,7 +67,7 @@ A child installs nothing alone. The request shows the app, its age rating and wh
 
 **A yes can be for this once.** An answer is: no, yes this once, yes for today, or yes always. A single exception never has to unblock an app for good.
 
-**First version:** approval at the computer, approved sites only, no category filter. Other browsers are refused on a child account unless a parent allows one.
+**First version:** approval at the computer. In our own browser, approved sites only for young children, and limits by kind of website (D460); where the list of kinds comes from is open. Other browsers are refused on a child account unless a parent allows one.
 
 ### D. Requests that are not a chore
 
@@ -118,7 +120,7 @@ Tell parents: controls hold on this computer, for this account.
 
 Why: a [review of 40 studies](https://researchonline.lse.ac.uk/id/eprint/120219/) found mixed outcomes and little support for controls as a strategy on their own. A [2026 study of app reviews and interviews](https://www.technologyreview.com/2026/08/19/1141623/child-monitoring-apps-need-reboot/) reports that nearly one child in five felt watched or stripped of privacy. A child who needs help may be the one watched, and the danger may be at home.
 
-Not at first: bought block lists, a phone app, purchases, school-managed computers.
+Not at first (the owner's limits by kind of website may need a list, see D460): bought block lists, a phone app, purchases, school-managed computers.
 
 ## What it asks of the base
 
@@ -149,7 +151,7 @@ Needed:
 
 ## Open
 
-For the owner. None is decided.
+The first five are decided by the owner on 2026-12-28, each as recommended here (D460).
 
 1. **May a parent see only how long each app was used, never what was done in it?** Recommended: yes, and the child sees the same.
 2. **Does the first version work with no online account, answered at the computer?** Recommended: yes, with rules that a later online account can carry.
@@ -159,5 +161,7 @@ For the owner. None is decided.
 
 Also open, not solved here:
 
+- **An administrator who sets a new password for somebody else,** beyond children under 13: asked in T2341.
+- **The age groups, and how an app asks for one:** T2340.
 - **A child who codes.** Dev mode for them is a real wish. Today it would step outside the rules above.
 - Time earned by chores; one view over several computers.

@@ -5,9 +5,8 @@ status: in-progress
 owner: t1983-proc-list
 area: os
 created: 2026-12-27
-updated: 2026-12-28T08:43Z
+updated: 2026-12-28T09:04Z
 parent: T1940
-priority: high
 ---
 
 ## Goal
@@ -89,3 +88,4 @@ Lean: 1
   - Order: the network; apps and dev environments together; names with the VPN's service (T1114); then finding devices (T2333) and the question for a waiting app (T2334). A second sign-in waits for the first two only.
   - Not tried yet, and first in line: a real app started this way, with its files, its graphics and its permissions.
 - 2026-12-28T08:43Z Step 2 accepted and started on base/app-network. First: a real Flatpak app under the launcher, with our patches, before anything is polished.
+- 2026-12-28T09:04Z priority: cleared
