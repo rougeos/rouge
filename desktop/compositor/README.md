@@ -820,6 +820,10 @@ shares no build with the renderer.
       lies beside the desktop's area when the piece has its end edge moved in, on its feed (above, "The
       desktop's end edge"); written as `launcher`, and not the same name. The piece also says there
       whether motion is reduced. One piece has it, as with the launcher.
+    - `dock` (optional, needs `feed = yes`): the namespace of the layer surface of the piece's that shows
+      the person's windows; written as `launcher`, and a name of its own. The piece is told of them on its
+      feed, titles too, and brings one forward at a press on it (below, "The dock's windows"). One piece
+      has it, as with the launcher (T2390).
     - `questions` (optional, needs `feed = yes`): the namespace of the layer surface of the piece's that
       shows the system's questions, on its feed (`src/questions.rs`, T1734); written as `launcher`, and a
       name of its own. One piece has it, as with the launcher.
@@ -1848,6 +1852,19 @@ What a client can and cannot do today:
     it has no window, and is asked once whether it answers. Nothing is ended for it.
   - A program outside a sandbox can put itself in a unit named after any app (D183), and is then told as that
     one. What its windows claim can only take it out of its unit's app, into a program by itself.
+- **The dock's windows** (T2390, `src/dock.rs`) are told to one piece of the shell, by its file's `dock`, on
+  its feed, and to no app: which windows are open, on every desktop, and what each is called, is private.
+  - The state line has `"windows":[{"window":12,"id":"org.example.Mail","title":"Inbox","front":true}]`, the
+    one used last first and 64 at most. `id` is the app as in "How each app is", and `program` stands in its
+    place for what is none. A window's number is ours and is never used again. A dialog is not listed.
+  - A title is a claim and private. It is cleaned as the feed's others and cut at 256 characters, and no line of
+    the log and no answer of the control socket's `feed` has one. Behind the front window a change of it is told
+    four times a second at most, so an app there cannot have the dock drawn all the time.
+  - The piece may write one word, `{"bring":12}`: that window comes forward with the keyboard, and its desktop
+    with it. It needs a press of the person's on the piece, and each is good for one. It does nothing while the
+    screen is locked, nor for a number that no window has.
+  - The feed goes to the process that the compositor started, as a descriptor. Another that runs the same command
+    has none, and is an ordinary client. The limit is the one named at the focused window's feed, below.
 - **A touchpad's hold** (T449, pointer-gestures, offered to every client): a client that asks for
   a hold object learns, while the pointer's focus is one of its surfaces, that fingers rest on the
   touchpad without moving, whether one or two, and when they lift or start to move (the event

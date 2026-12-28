@@ -400,6 +400,8 @@ pub struct Comp {
     pub switcher: crate::switcher::Switcher,
     /// The row of apps that goes with it (switcher_row.rs).
     pub switcher_row: crate::switcher_row::SwitcherRow,
+    /// What the dock was last told of the windows (dock.rs).
+    pub dock: crate::dock::Dock,
     /// The longest a held system key repeats (`key_repeat_start`).
     pub repeat_limit: std::time::Duration,
     /// The control socket's open connections, and whether a picture is
@@ -687,6 +689,7 @@ impl Comp {
             key_repeat: None,
             switcher: Default::default(),
             switcher_row: Default::default(),
+            dock: Default::default(),
             repeat_limit: REPEAT_LIMIT,
             control_conns: 0,
             control_picture_busy: false,
