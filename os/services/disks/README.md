@@ -17,10 +17,11 @@ What Files and the desktop speak to about the disks that a person plugs in (task
 | `src/records.rs` | What is known of each disk: whether everything is on it, and whether somebody was told of a loss. |
 | `src/view.rs` | What each person's file says. |
 | `src/base.rs` | What the rules ask of the computer. The tests put one of their own in its place. |
-| `src/real.rs` | The computer: the four files below together. |
+| `src/real.rs` | The computer: the five files below together. |
 | `src/bus.rs` | udisks and the sign-in service, on the system bus. |
 | `src/device.rs` | The kernel and udev: numbers, errors, what is mounted, the flush. |
 | `src/file.rs` | A person's folder and file. |
+| `src/views.rs` | The small program that makes a second person's folder. |
 | `src/asleep.rs` | Whether a Windows sleeps on an NTFS volume, read from the volume itself. |
 
 At every message of udisks or of the sign-in service, everything is read again. So nothing rests on having heard each message, or on their order. What is open is what the kernel says is mounted, so a service that starts again finds what the one before it left.
@@ -82,10 +83,13 @@ udisks takes a name for the volume and not the disk's number. So a card that is 
 
 An opening that fails changes nothing of what was known of the disk. After one that cannot be followed to its end, the disk is `lost`. One that was open for a moment, or may have been, and was closed again counts as written to. A volume that the system lets nobody write to by the time it is open, because of a fault, makes the disk `lost` too, whoever has opened it, and also when another volume was open before it.
 
-**Several people** can have one volume open, each with an opening of their own: a folder, a number, a rest. The first one gets it from udisks. udisks opens no volume that is open already, so each further one gets a view of it, a second mount in that person's folder. The service cannot make one: it has no right to mount. A small program is to do it (`view` in `src/base.rs`). It is not written yet, and until then such an `Open` ends `NotOpened`.
+**Several people** can have one volume open, each with an opening of their own: a folder, a number, a rest. The first one gets it from udisks. udisks opens no volume that is open already, so each further one gets a view of it, a second mount in that person's folder. The service cannot make one: it has no right to mount. It asks a small program of the base for it, and for its end: [rouge-disk-views](../../disk-views/README.md), which runs as root, is told numbers alone, and looks for itself whether that person is at the screen and the volume is open.
 
 - The service chooses the number at the end of a view's folder. It goes up with the time since the computer's start, so no folder's name comes back. A `v` before it tells it from one that udisks made.
 - What a disk has counted, and its word, belong to the disk and not to an opening. When one person's volume is closed while anything of the disk is open for somebody else, nothing is flushed and nothing compared, and the word stays `closing` if something may be written to the disk. So what was lost is said at the eject, whoever has come and gone meanwhile, and the opening of one more person begins no new account.
+- Discs, and kinds that were not tried (such as XFS), cannot be shared. `Open` ends `NotOpened` then, before anything is asked, and the file says who has it.
+- If the answer of the small program does not come, the view may be there. It is asked for its end then, as udisks is.
+- When a disk is pulled out, udisks closes what it made, and the views stay on the kernel's list. The service has them taken away: at once, soon again, and then every minute until none is left. A view that a program holds goes too, but for one of a card whose reader stays.
 - Somebody who signs out while others go on has theirs closed as in a rest: one try every three seconds, which nobody is told of. When the last of them has signed out, the disk is closed, as told below.
 - An eject is for everybody. It closes the views of a volume first and what udisks made last. What one person holds keeps nobody else's open. Every file that has the disk gets the end, with who asked for it. The disk stays in the file of somebody behind until then, also when theirs is closed already.
 
@@ -158,6 +162,7 @@ The sign-out of the last person who has something of a disk open closes it in th
   - From udisks and the kernel, a device's name. It becomes a path under `/dev` and `/sys` only if it is letters and digits alone.
   - From the system bus, signals of udisks, of the sign-in service and of the bus itself. The bus keeps those of any other program from it ([rouge-disks.conf](../../files/disks-rights/rouge-disks.conf)). A signal of the first two has everything read again. Of what it says, one thing is used: the login service's word that the computer goes to sleep or has woken.
 - **What udisks lets it do.** The bus lets it make six calls: the list, and one for each of five rights that it has on removable drives alone, in [60-rouge-disks.rules](../../files/disks-rights/60-rouge-disks.rules): look again, open for a person, close, open a tray, switch off. Not format, unlock, change partitions or repair. Which mount options may be asked for is in [mount_options.conf](../../files/disks-rights/mount_options.conf): no program can be started from an external disk.
+- **What the small program lets it do.** Two things: a folder of an external volume that somebody has open, for the person at the screen, and the end of one. What it looks at itself is in [its README](../../disk-views/README.md).
 - **What stays with udisks and the kernel.** udisks runs as root, and the kernel reads a file system that a stranger may have made. This service does not make that safer. It keeps it to external disks, and to a person at the screen who asked for it: nothing is opened by itself.
 - **When it cannot tell.** How things are is not known: no file, and calls get `not_running`. Whether everything was written is not known: `failed`, never `done`. The service ends: systemd takes the files away and starts it again.
 - **Limits.** 8 connections per user ID and 24 in all, root apart: 34 threads, made at the start, and up to 16 that wait for disks (`TasksMax=56`). `MemoryMax=64M`; it uses about 4. At most 32 disks with 32 volumes each.

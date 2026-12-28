@@ -19,7 +19,7 @@ on:
   # Work branches (base/<name>) run it too, when they change the service.
   push:
     branches: [main, 'base/**']
-    paths: [os/accounts/**, os/metadata-room/**, os/peer/**, .github/workflows/accounts-root.yml]
+    paths: [os/accounts/**, os/metadata-room/**, os/disk-views/**, os/peer/**, .github/workflows/accounts-root.yml]
 
 permissions:
   contents: read
@@ -155,3 +155,17 @@ jobs:
         cargo test --locked --test root --no-run
         t=$(cargo test --locked --test root --no-run --message-format=json | jq -r 'select(.executable != null and .profile.test) | .executable' | head -1)
         sudo env TMPDIR=/var/tmp "$t" --ignored --test-threads=1
+    - name: rouge-disk-views on real file systems
+      if: matrix.part == 'others'
+      working-directory: os/disk-views
+      run: |
+        "$GITHUB_WORKSPACE/os/tools/ci-apt-install" dosfstools exfatprogs ntfs-3g
+        load() { missing=(); for m in vfat exfat ntfs3 ext4 btrfs; do sudo modprobe "$m" 2>/dev/null || true; grep -qw "$m" /proc/filesystems || missing+=("$m"); done; }
+        load
+        if [ ${#missing[@]} -gt 0 ]; then
+          "$GITHUB_WORKSPACE/os/tools/ci-apt-install" "linux-modules-extra-$(uname -r)"; load
+        fi
+        [ ${#missing[@]} -eq 0 ] || { echo "::error::the runner's kernel $(uname -r) lacks: ${missing[*]}"; exit 1; }
+        cargo test --locked --no-run
+        t=$(cargo test --locked --no-run --message-format=json | jq -r 'select(.executable != null and .profile.test) | .executable' | head -1)
+        sudo unshare -m --propagation private env TMPDIR=/var/tmp "$t" --ignored --test-threads=1

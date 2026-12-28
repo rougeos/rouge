@@ -27,6 +27,7 @@ rouge/network-rights.bst  # what the base gives rouge-network (T898): only with 
 rouge/bluetooth-rights.bst  # what the base gives rouge-bluetooth (T2252): only with the service
 services/disks/disks.bst  # external disks (T2034): TEST/dev image only until both outside readings are done
 rouge/disks-rights.bst  # what the base gives rouge-disks and takes from everybody else (T2034): only with the service
+rouge/disk-views.bst  # makes a second person's folder on an external volume for rouge-disks, as root (T2305): only with the service
 services/power/power.bst  # per-user power and brightness service (T601): TEST/dev image only for now
 kit/launcher.bst      # the framework's launcher and the desktop's program (T257, T809): TEST/dev image only for now
 kit/system.bst        # the framework's helper for system values, kit-system (T571): TEST/dev image only, with the framework

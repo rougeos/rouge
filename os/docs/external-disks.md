@@ -87,6 +87,8 @@ If the file has `shared_open` in `can`, two or more people can have a disk open.
 - **A disk can be busy though every volume is closed for the reader.** Go by `end` and `held_by`, not by the states.
 - **Say it once when somebody else has ejected the disk.** The end is in `ejected` with a new `eject` and `asked_by_other`, for everybody who had something open, also if nothing of theirs held it. Their volume is `closed`, or the disk is not listed any more. It is no fault, and nothing was lost by it.
 - **`closing` is there for an eject,** and when the last of them signs out. When one of several signs out, their name goes from `also_open_for`, and that is all.
+- **Not every volume can be shared.** FAT, exFAT, NTFS, ext2 to ext4 and Btrfs can. A disc and any other kind cannot: while somebody else has it open, `Open` ends `NotOpened`, and `also_open_for` says who. Say that it can be opened here once they have ejected it.
+- **Whose the files are.** On FAT, exFAT and NTFS, everything in a person's own folder is that person's, whoever saved it. On ext4 and Btrfs, the disk itself says whose a file is, so one person may not be able to change what another one saved.
 - **`rest` is each person's own.** With `rest: closed`, the disk can be `not_safe`, because somebody else has it open.
 
 ## What a person sees change
