@@ -702,9 +702,15 @@ frames and what is laid over on its way down, and a list reads where layout put 
 once more, before the frame is drawn, when an end changes, so a list's first frame is right.
 Layout places are used, not the frames of an animation: a bar stands where its list is going.
 
-Not seen: a popup with a surface of its own (it is laid out apart from the view; write the inset
-there); a frame around a list made inside a virtual list's row; right-to-left, which the kit does
-not lay out yet. `scroll-bar-corners-none` on the scrolling element turns the search and the own
+**It does not hold in a popup with a surface of its own**: every anchored menu, popover or panel
+of a shell surface (the menu bar, the dock), and any overlay with `KIT_OVERLAY_SURFACES=1`. Its
+element is laid out by the popup's own runtime, and the search reads the window's layout, where
+those boxes are not. There a list keeps clear of its own rounded corners only: give it the
+frame's, as the dock's folder card does, or write the inset. A long menu draws no bar. (Read in
+the code, not run.)
+
+Also not seen: a frame around a list made inside a virtual list's row; right-to-left, which the
+kit does not lay out yet. `scroll-bar-corners-none` on the scrolling element turns the search and the own
 corners off: then only the insets written count (`scroll-bar-corners-none scroll-bar-inset-y-0`
 puts the knob on both ends of a rounded list). Held by `scroll-bar.corner.*` and the backend's unit
 tests.

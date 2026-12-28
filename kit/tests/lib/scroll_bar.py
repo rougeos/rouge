@@ -387,8 +387,9 @@ def corners(c, check):
     """`scroll-bar.corner.<list>` (T176): a list whose bottom meets the rounded corners of a frame
     that clips it keeps its knob clear of them, so no pixel of the knob is cut by the curve: on
     the materials entry (a 12 point window) and a framed table (10 point corners, the 10,000-row
-    entry), neither of which writes anything (T2336). The table's list is inside a 1 point border,
-    so from its own end the tip is 3.5 points up: 4.5 from the frame's. The knob is pictured
+    entry), neither of which writes anything (T2336). By layout the tip is 6.5 points up from the
+    materials list's end and 3.5 from the table list's; both lists stand on a half point, and the
+    picture, at one pixel a point, reads 7.0 and 3.0. The knob is pictured
     in the middle of its track, away from any corner and below the materials entry's bar, and at
     the end. At the end its tip is the corner's clearance from the bottom (max(3, r - 5.5)), and
     its rounded tip is drawn as in the middle, pixel for pixel: the last rows of the knob, placed
@@ -419,8 +420,8 @@ def corners(c, check):
         pointer("scroll", step)
         time.sleep(0.25)
 
-    for title, list_id, clear, mid_y in (("Materials: a bar over scrolling content", "mat-bar-scroller", 6.0, 400),
-                                         ("Table: 10,000 rows", "table-long-list", 3.5, 120000)):
+    for title, list_id, clear, mid_y in (("Materials: a bar over scrolling content", "mat-bar-scroller", 7.0, 400),
+                                         ("Table: 10,000 rows", "table-long-list", 3.0, 120000)):
         c.open(title, [list_id])
         time.sleep(0.5)
         b = c.node(list_id)["bounds"]
@@ -436,7 +437,7 @@ def corners(c, check):
             n = round(mid["knob"]["len"] * mid["s"])
             diff = round(max(abs(u - v) for ru, rv in zip(tip(mid, n), tip(end, n)) for u, v in zip(ru, rv)), 3)
         away = mid and mid["from_bottom"] > clear + 20
-        check(f"scroll-bar.corner.{list_id}", bool(end and away and abs(end["from_bottom"] - clear) <= 1.0 and diff is not None and diff <= 0.15),
+        check(f"scroll-bar.corner.{list_id}", bool(end and away and abs(end["from_bottom"] - clear) <= 0.5 and diff is not None and diff <= 0.15),
               {"clearance": clear, "end_from_bottom": end and end["from_bottom"], "tip_differs_by": diff,
                "knob_middle": mid and mid["knob"], "knob_at_end": end and end["knob"]})
         time.sleep(1.5)
