@@ -675,8 +675,8 @@ While the app is behind, the React client merges the events where only the lates
 before its handlers see them (T119): a drag's moves (`track` and `drag` with phase `move`), `pointer`,
 `scroll` and `size`, each per node. An event of these is held until the JavaScript event loop's next turn;
 one of the same kind and node that arrives meanwhile replaces it, in its place. Any other event
-for a handler delivers what is held first (a `ping` is answered at once: what is held is
-delivered in the same turn), so a press, a release and a cancel (`track` `down` and `up`) are
+for a handler delivers what is held first (a `ping` delivers nothing early: one that comes
+while an event is held is answered after it, once what its handler set is committed, T2448), so a press, a release and a cancel (`track` `down` and `up`) are
 never merged or reordered, and the last move before a release is delivered before it. An app
 that keeps up sees every event, one turn later. Not merged:
 

@@ -1225,11 +1225,26 @@ function mergeKey(m: any): string | null {
   return null;
 }
 
+/** A ping that came while events were held: it says that they are handled, so it is answered once
+ *  what their handlers set is committed. */
+let heldPing: any;
+/** What the held events' handlers set is not committed yet: React does that in a turn it has asked
+ *  for, which what is asked for after it follows. */
+let isCommitting = false;
+
 function deliverHeld() {
   if (!held.size) return;
   const ms = [...held.values()];
   held.clear();
+  const ping = heldPing;
+  heldPing = undefined;
   for (const m of ms) handle(m);
+  isCommitting = true;
+  // Asked from a microtask: React asks for its turn from one that the handlers queued.
+  queueMicrotask(() => nextTurn(() => {
+    isCommitting = false;
+    if (ping) handle(ping);
+  }));
 }
 
 function dispatch(json: string) {
@@ -1248,10 +1263,12 @@ function dispatch(json: string) {
     }
     return;
   }
-  // A ping is answered at once: what is held is delivered in this same turn, so the app has
-  // reached it (docs/threads.md, "Busy state"); delivering it first would hold the answer, and
-  // the pings that come while the app is behind would undo the merging. A frame's presentation
-  // and an error concern no handler.
+  // A ping does not deliver what is held: that would undo the merging for the pings that come
+  // while the app is behind. It is answered with it, a turn later, and after the commit (T2448):
+  // answered at once, `idle` took a window that had yet to draw at its size for one at rest. A
+  // frame's presentation and an error concern no handler.
+  if (m.t === "ping" && held.size) return void (heldPing = m);
+  if (m.t === "ping" && isCommitting) return void queueMicrotask(() => nextTurn(() => handle(m)));
   if (m.t !== "ping" && m.t !== "presented" && m.t !== "error") deliverHeld();
   const input = inputOf(m);
   // What waits for a frame is done before what the person did next is heard.
