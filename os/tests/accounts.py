@@ -63,6 +63,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "tools"))
 import vmtest  # noqa: E402
 sys.path.insert(0, HERE)
 import request_times  # noqa: E402
+import efivar_store  # noqa: E402
 import person_times  # noqa: E402
 
 A = None
@@ -3757,6 +3758,28 @@ def part_tr():
 # (`args`) and the verdict's wanted list (`wanted`); `check` fails a part
 # without a row (lint). A job runs its parts in the table's order.
 
+def part_nv():
+    """A probe (T2270): 41 starts of one machine and nothing else, its
+    firmware's variable store counted after each."""
+    b = Box("NV")
+    lines, tables = [], []
+    for i in range(1, 42):
+        t0 = time.time()
+        b.boot(prepare=False)
+        seconds = b.boot_seconds[-1]
+        b.poweroff()
+        entries, used, size = efivar_store.read(b.vars)
+        dead = sum(1 for e in entries if e[2] != "live")
+        lines.append(f"start {i}: {seconds} s to the login, {time.time() - t0:.0f} s in all; "
+                     f"store {used} of {size} bytes, {len(entries)} entries, {dead} not live")
+        print(lines[-1], flush=True)
+        if i in (1, 2, 5, 38, 39, 40, 41):
+            shutil.copyfile(b.vars, os.path.join(A.out, f"vars-after-{i}.fd"))
+            tables.append(f"== after start {i}\n{efivar_store.table(b.vars)}")
+            print(tables[-1], flush=True)
+    record("NV", "The firmware's variable store over 41 starts", "recorded", True, "\n".join(lines + tables))
+
+
 class Part:
     def __init__(self, name, run, short=None, full=None, stress=(), ids=()):
         self.name, self.run, self.short, self.full = name, run, short, full
@@ -3820,6 +3843,7 @@ TABLE = [
     # The full test runs Part C in a job apart from D and E.
     stressed("CDE-C", functools.partial(part_cde, only=("C",)), full="CDE-C", lines=("C",)),
     stressed("CDE-DE", functools.partial(part_cde, only=("D", "E")), full="CDE-DE", lines=("D", "E")),
+    Part("NV", part_nv, full="NV", ids=("NV",)),
 ]
 # The full test's jobs of the parts that are split.
 SPLIT_RUNS = {"A": part_a, "B-power": functools.partial(part_b, "power"),
@@ -3831,7 +3855,7 @@ PARTS = {p.name: p for p in TABLE}
 FULL_ORDER = ("O", "O2", "A-1", "A-2", "B-power-1", "B-power-2", "B-power-3", "B-restart",
               "B-frontend-1", "B-frontend-2", "CDE-C", "CDE-DE", "F-1", "F-2",
               "P-power-1", "P-power-2", "P-power-3", "P-power-4", "P-power-5", "P-power-6",
-              "P-kill-1", "P-kill-2", "P-kill-3", "P-kill-4")
+              "P-kill-1", "P-kill-2", "P-kill-3", "P-kill-4", "NV")
 
 
 def job_names(mode, asked=""):
