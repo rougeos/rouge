@@ -861,15 +861,14 @@ impl Tree {
         self.commands.get(&root).or_else(|| self.commands.get(&ROOT)).map_or(&Value::Null, |doc| &**doc)
     }
 
-    /// Those of `root` itself; `Null` where it has published none.
-    pub fn commands_of(&self, root: NodeId) -> &Value {
-        self.commands.get(&root).map_or(&Value::Null, |doc| &**doc)
+    /// The same, to keep, and the root that published them; none before there are any.
+    pub fn commands_kept(&self, root: NodeId) -> Option<(NodeId, Arc<Value>)> {
+        [root, ROOT].into_iter().find_map(|root| Some((root, self.commands.get(&root)?.clone())))
     }
 
-    /// The commands of each window that has published some since the last call, by its root.
-    pub fn take_published(&mut self) -> Vec<(NodeId, Arc<Value>)> {
-        let published = std::mem::take(&mut self.published);
-        published.into_iter().filter_map(|root| Some((root, self.commands.get(&root)?.clone()))).collect()
+    /// The roots that have published commands since the last call.
+    pub fn take_published(&mut self) -> Vec<NodeId> {
+        std::mem::take(&mut self.published)
     }
 
     /// Whether `root` has something to draw: the node of a window, or of a surface, is nothing alone.

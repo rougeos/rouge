@@ -14,6 +14,7 @@ use std::cell::{Cell, RefCell};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
+use kit_core::protocol::Event;
 use kit_core::{NodeId, ROOT};
 use serde_json::Value;
 
@@ -27,8 +28,9 @@ pub(crate) const MANAGER: &str = "org_kde_kwin_appmenu_manager";
 /// Of a window.
 #[derive(Default)]
 struct Of {
-    /// Its menus, as it last published them.
-    menus: RefCell<Option<Arc<Value>>>,
+    /// What it draws, and its menus as last published; none where nothing was.
+    node: Cell<Option<NodeId>>,
+    menus: RefCell<Arc<Value>>,
     /// The bus does not have those yet.
     is_due: Cell<bool>,
     /// It has drawn a frame.
@@ -47,19 +49,21 @@ fn of(slot: Slot) -> std::rc::Rc<Of> {
     WINDOWS.with(|all| all.of(slot))
 }
 
-/// After a batch, once each window has what it draws: the menus that were published with it.
-pub(crate) fn after_batch(h: &Host, published: &[(NodeId, Arc<Value>)]) {
-    if !crate::shape::takes_menus() || published.is_empty() {
+/// After a batch, once each window has what it draws: the menus of those whose roots are `published`, or
+/// that draw another root now.
+pub(crate) fn after_batch(h: &Host, published: &[NodeId]) {
+    if !crate::shape::takes_menus() {
         return;
     }
     for slot in windows::open() {
-        let node = windows::node_of(slot);
-        // (What is published in no window is that of each window with none of its own.)
-        let has_own = |node| !h.tree().commands_of(node).is_null();
-        let of_it = |root| Some(root) == node || root == ROOT && !node.is_some_and(has_own);
-        if let Some((_, menus)) = published.iter().rfind(|(root, _)| of_it(*root)) {
-            let ours = of(slot);
-            ours.menus.replace(Some(menus.clone()));
+        let (node, ours) = (windows::node_of(slot), of(slot));
+        let is_another = ours.node.replace(node) != node;
+        if !is_another && published.is_empty() {
+            continue;
+        }
+        let menus = h.tree().commands_kept(node.unwrap_or(ROOT));
+        if is_another || menus.as_ref().is_some_and(|(root, _)| published.contains(root)) {
+            ours.menus.replace(menus.map(|(_, menus)| menus).unwrap_or_default());
             ours.is_due.set(true);
             publish(slot, &ours);
         }
@@ -81,7 +85,7 @@ fn publish(slot: Slot, ours: &Of) {
         return;
     }
     ours.is_due.set(false);
-    let Some(menus) = ours.menus.borrow().clone() else { return };
+    let menus = ours.menus.borrow().clone();
     // An app that has no menus is not on the bus for them.
     if ours.number.get().is_none() && menus["menus"].as_array().is_none_or(Vec::is_empty) {
         return;
@@ -89,17 +93,27 @@ fn publish(slot: Slot, ours: &Of) {
     static NUMBERS: AtomicU32 = AtomicU32::new(1);
     let number = ours.number.get().unwrap_or_else(|| NUMBERS.fetch_add(1, Ordering::Relaxed));
     ours.number.set(Some(number));
-    menus::publish(number, windows::node_of(slot), menus, is_there);
+    menus::publish(number, menus);
 }
 
 /// The object of a window is on the bus (on the bus's thread): the compositor is told where.
-fn is_there(number: u32, name: String, path: String) {
+pub(crate) fn is_there(number: u32, name: String, path: String) {
+    with(number, move |slot, ours| *ours.told.borrow_mut() = windows::native(slot).and_then(|window| wl::tell(&window, &name, &path)));
+}
+
+/// The desktop has pressed an item of a window's menus (on the bus's thread). After whatever the window was
+/// told before: the keyboard comes back to it first.
+pub(crate) fn pressed(number: u32, item: u32) {
+    with(number, move |slot, _| crate::emit(Event::MenuItem { number: item, root: windows::node_of(slot) }));
+}
+
+/// On the drawing thread, with the window that has this number; not once it is released.
+fn with(number: u32, then: impl FnOnce(Slot, &Of) + Send + 'static) {
     let Some(h) = crate::HANDLE.get() else { return };
     h.app.update_if(move |_: &mut Host, _: &mut rune::Tx| {
         let all = WINDOWS.with(PerWindow::all);
         if let Some((slot, ours)) = all.iter().find(|(_, ours)| ours.number.get() == Some(number)) {
-            // (None once it is released, which has taken the number too.)
-            *ours.told.borrow_mut() = windows::native(*slot).and_then(|window| wl::tell(&window, &name, &path));
+            then(*slot, ours);
         }
         false
     });

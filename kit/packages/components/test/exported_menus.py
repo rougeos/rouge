@@ -18,6 +18,8 @@ programs of the check's stand for the desktop (the one that has the registrar's 
   the desktop and to nobody else. `.closed-again`: and no more once it is closed. `.next-desktop`: another
   desktop has none open.
 - `.gone`: a window that closes takes its address back before its surface goes, and its object with it.
+- `.another-in-it`: what is shown next, in the same window or in another in its place, is not shown with the
+  menus of what was there before.
 - `.at-rest`: the thread that answers does not wake while nobody asks.
 
 The compositor's binary as for the painter's check (painter.py): KIT_COMPOSITOR, or
@@ -44,6 +46,7 @@ DESKTOP = "com.canonical.AppMenu.Registrar"
 MENU = "com.canonical.dbusmenu"
 DENIED = "org.freedesktop.DBus.Error.AccessDenied"
 INVALID = "org.freedesktop.DBus.Error.InvalidArgs"
+GONE = "org.freedesktop.DBus.Error.UnknownObject"
 # How long something that must not come is waited for.
 QUIET_S = 0.4
 
@@ -251,8 +254,32 @@ def exported(work, env, address):
         gone = wait_for(lambda: refusal(lambda: Of(other, shown[b]).layout(0, 1)), 5, 0.02)
         wait_for(lambda: [w for w in app.addresses() if w["is_taken_back"] is not None], 5, 0.02)
         backs = [w["is_taken_back"] for w in app.addresses() if w["told"] == [shown[b]]]
-        judge("gone", gone == "org.freedesktop.DBus.Error.UnknownObject" and backs == [True] and refusal(lambda: Of(other, shown[a]).layout(0, 1)) is None,
+        judge("gone", gone == GONE and backs == [True] and refusal(lambda: Of(other, shown[a]).layout(0, 1)) is None,
               {"its object": gone, "taken back": backs, "the other's": refusal(lambda: Of(other, shown[a]).layout(0, 1))}, app)
+        desk.close()
+        other.close()
+    finally:
+        app.a.stop()
+
+
+def another_in_it(work, env, address):
+    app = Menus(work, "another", env, {"key": "a"})
+    try:
+        told = wait_for(lambda: [w["told"][0] for w in app.addresses() if w["told"]], 10, 0.02)
+        desk = Program(address)
+        desk.take(DESKTOP)
+        titles = lambda at: list(Of(desk, at).titles())
+        before = titles(told[0]) if told else None
+        app.set({"key": "none", "hasMenus": False})
+        time.sleep(QUIET_S)
+        after = []
+        for at in {t for w in app.addresses() for t in w["told"]}:
+            try:
+                after += titles(at)
+            except Refused as e:
+                after += [] if e.name == GONE else [e.name]
+        judge("another-in-it", before == ["Text", "Edit"] and after == [], {"before": before, "after": after}, app)
+        desk.close()
     finally:
         app.a.stop()
 
@@ -281,6 +308,7 @@ def main():
         try:
             env = {"XDG_RUNTIME_DIR": rt, "WAYLAND_DISPLAY": "exported", "DBUS_SESSION_BUS_ADDRESS": address}
             exported(work, env, address)
+            another_in_it(work, env, address)
             without(work, env)
         finally:
             shape.stop(comp, log, log_path, "exported.log")
