@@ -22,5 +22,21 @@ exec docker run --rm --privileged -v /dev:/dev -v "$repo:/src" -w /src/kit \
     code=0
     node packages/system/test/disksMounts.mjs $d || code=1
     setpriv --reuid=4000 --regid=4000 --clear-groups node packages/system/test/disksMounts.mjs $d --person || code=1
-    umount $m/bound $m/vol $m/hidden/vol || true
+    # TEMPORARY (T2035): each fault put in, to see its line go red. Not for main.
+    cp packages/system/src/disks.ts /tmp/disks.ts.keep
+    fault() { # fault NAME OLD NEW
+      cp /tmp/disks.ts.keep packages/system/src/disks.ts
+      F_OLD=$2 F_NEW=$3 node -e "const fs=require(\"fs\"),p=\"packages/system/src/disks.ts\",s=fs.readFileSync(p,\"utf8\"); if(s.split(process.env.F_OLD).length!==2) throw new Error(\"not once\"); fs.writeFileSync(p,s.replace(process.env.F_OLD,()=>process.env.F_NEW))"
+      mountpoint -q $m/vol || mount -o loop $d/vol.img $m/vol; mountpoint -q $m/bound || mount --bind $m/vol/inside $m/bound
+      mountpoint -q $m/held/vol || mount -o loop $d/held.img $m/held/vol; mountpoint -q $m/hidden/vol || mount -o loop $d/hidden.img $m/hidden/vol
+      echo "=== fault $1"
+      node packages/system/test/disksMounts.mjs $d 2>&1 || true
+      setpriv --reuid=4000 --regid=4000 --clear-groups node packages/system/test/disksMounts.mjs $d --person 2>&1 || true
+      cp /tmp/disks.ts.keep packages/system/src/disks.ts
+    }
+    fault always-root "return own !== undefined && above !== undefined && own !== above;" "return own !== undefined;"
+    fault by-device "const [own, above] = [await mountOf(folder.fd), await mountOf(parent.fd)];" "const { fstatSync } = process.getBuiltinModule(\"node:fs\"); const [own, above] = [fstatSync(folder.fd).dev, fstatSync(parent.fd).dev];"
+    fault no-o-path "O_PATH | constants.O_DIRECTORY" "constants.O_DIRECTORY"
+    fault never-let-go "if (!isHere || isMissed) letGo.abort();" "if (isMissed) letGo.abort();"
+    umount $m/bound $m/vol $m/hidden/vol $m/held/vol 2>/dev/null || true
     exit $code'
