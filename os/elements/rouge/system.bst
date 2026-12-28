@@ -103,6 +103,8 @@ depends:
 - rouge/upower-config.bst
 # NetworkManager, with its saved networks in that area (T897).
 - rouge/network.bst
+# systemd-networkd's settings for cables; not started yet (D461).
+- rouge/networkd.bst
 # What may wake the computer, and a record of each sleep (D166).
 - rouge/sleep.bst
 - rouge/idle-guard.bst

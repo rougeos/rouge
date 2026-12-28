@@ -240,6 +240,21 @@ GROUPS = {
         # account: two starts, 97 s in run 52134773152.
         "NW18",
     ],
+    "network-cable": [
+        # A cable under systemd-networkd, which the image does not start yet
+        # (T2345): one start.
+        "NC1",
+    ],
+    "network-cable-slow": [
+        # The same with a switch and a server that are slow: mostly waiting,
+        # one start.
+        "NC2",
+    ],
+    "network-cable-odd": [
+        # The same with odd and damaged answers, and with networkd killed under
+        # load (records NC4 and NC11): one start.
+        "NC4",
+    ],
     "network-online": [
         # Whether a network wants a sign-in page (T751), against a network of
         # the test's own (records NW19 to NW23): one start.

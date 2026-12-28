@@ -1,0 +1,41 @@
+# A cable (D461; specs/42-networks.md, sections 2.2 and 3). The element puts a
+# [Match] above this and installs it several times (rouge/networkd.bst).
+
+[Network]
+# IPv4 from the network's address server. IPv6 as the routers announce it;
+# DHCPv6 is asked when an announcement says so.
+DHCP=ipv4
+IPv6AcceptRA=yes
+LinkLocalAddressing=ipv6
+
+[DHCPv4]
+# The card's address says who asks, as before: an address that a router keeps
+# for this computer stays its own.
+ClientIdentifier=mac
+# An address that another computer on the network has already is declined.
+SendDecline=yes
+# Some servers name no time for which the address is lent, or none at all.
+FallbackLeaseLifetimeSec=infinity
+RouteMetric=190
+# The size of packets, and the endings of names ("files" is found as
+# files.office.example), are the network's.
+UseMTU=yes
+UseDomains=yes
+# The computer's name is its owner's to choose (D33), and so is its clock.
+UseHostname=no
+UseTimezone=no
+UseNTP=no
+
+[DHCPv6]
+UseDomains=yes
+UseHostname=no
+UseNTP=no
+
+[IPv6AcceptRA]
+# The lasting address: another one at each network, the same one again at the
+# same network, and never made of the card's own.
+Token=prefixstable
+# Of several routers the one that is said to be preferred comes first: high,
+# medium, low. The kernel does not read their preference itself.
+RouteMetric=190:191:192
+UseDomains=yes

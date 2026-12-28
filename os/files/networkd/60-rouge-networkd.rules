@@ -1,0 +1,6 @@
+// No question lets anybody change networkd's work (D461): refused at once,
+// administrators included. Root is not asked. The bus and the socket are
+// closed before this (rouge-networkd.conf, 50-rouge-varlink.conf).
+polkit.addRule(function(action, subject) {
+    return action.id.indexOf("org.freedesktop.network1.") == 0 ? polkit.Result.NO : polkit.Result.NOT_HANDLED;
+});

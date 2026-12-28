@@ -131,6 +131,9 @@ TESTS["NW8"] = t_network_life  # the same through restarts, and with special nam
 TESTS["NW24"] = t_network_helper  # the Wi-Fi helper under its own user (task T2201), through restarts, the switch and a sleep
 TESTS["NW10"] = t_network_quiet  # the same when nobody looks, without the machine area, and under a flood; records NW10, NW13, NW14 and NW16
 TESTS["NW18"] = t_network_setup  # a network saved by the setup of a new computer, before there is an account
+TESTS["NC1"] = t_cable  # a cable under systemd-networkd, which the image does not start yet (task T2345); records NC1, NC5 to NC10
+TESTS["NC2"] = t_cable_slow  # the same with a switch and an address server that are slow
+TESTS["NC4"] = t_cable_odd  # the same with odd and damaged answers, and networkd killed under load; records NC4 and NC11
 TESTS["TT1"] = t_tpm_tries  # a power cut is not a failed try on the TPM (task T1548)
 
 
