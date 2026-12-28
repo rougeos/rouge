@@ -244,6 +244,8 @@ pub struct SceneInput<'a> {
     pub front_full: bool,
     /// The lock's cover, while any of it is seen (lock.rs).
     pub cover: Option<crate::lock::CoverDraw<'a>>,
+    /// The black over it all while the screen is about to go dark (unused.rs).
+    pub dim: Option<crate::unused::Dim>,
     /// Looking at what this frame is made of (cost.rs): none, mostly.
     pub cost: Option<&'a std::cell::RefCell<crate::cost::Cost>>,
 }
@@ -294,6 +296,7 @@ macro_rules! scene_input {
         $c.painter_frame(screen);
         $c.screens[screen].redrawn.clear();
         $c.lock.prepare($c.screens[screen].output.current_scale().fractional_scale());
+        $c.unused.prepare($c.reduced_motion);
         $crate::render::SceneInput {
             space: &$c.space,
             away: None,
@@ -329,6 +332,7 @@ macro_rules! scene_input {
             entering: &$c.entering,
             front_full: $c.mode_front_fullscreen(screen),
             cover: $c.lock.cover($c.screens[screen].output.current_scale().fractional_scale()),
+            dim: $c.unused.dim().cloned(),
             cost: $c.cost.as_ref().filter(|_| $c.cost_screen == screen),
         }
     }};
@@ -1715,6 +1719,11 @@ where
     R::TextureId: Clone + Texture + Send + 'static,
 {
     let mut out = Vec::new();
+    // Over everything, the pointer too (unused.rs; never with a cover up).
+    if let (Some(d), Some(px)) = (&s.dim, pass_px(s)) {
+        let color = smithay::backend::renderer::Color32F::from([0.0, 0.0, 0.0, 1.0]) * d.strength;
+        out.push(OutElems::Solid(SolidColorRenderElement::new(d.id.clone(), Rectangle::from_size(px), d.commit, color, Kind::Unspecified)));
+    }
     let (Some(c), Some(px)) = (&s.cover, pass_px(s)) else { return out };
     for (buf, at) in c.pictures(px) {
         let points = at.size.to_f64().to_logical(s.output.current_scale().fractional_scale()).to_i32_ceil();
@@ -3026,7 +3035,7 @@ impl Comp {
         if self.screens[screen].is_dark {
             return;
         }
-        if self.lock.is_quiet() {
+        if self.lock.is_quiet() || self.unused.is_off() {
             return self.answer_asleep(screen);
         }
         // Passes that draw nothing (commits without damage) at most one a
@@ -3086,7 +3095,7 @@ impl Comp {
         }
     }
 
-    /// Nothing is drawn as the machine goes to sleep: who asked for a frame
+    /// Nothing is drawn as the machine goes to sleep, or on dark screens: who asked for a frame
     /// hears, at the pace of a window nobody sees, that it may draw.
     fn answer_asleep(&mut self, screen: ScreenId) {
         if self.screens[screen].asleep_timer {
@@ -3097,7 +3106,7 @@ impl Comp {
             .insert_source(Timer::from_duration(FRAME_THROTTLE), move |_, _, state| {
                 if state.screens.has(screen) {
                     state.screens[screen].asleep_timer = false;
-                    if state.lock.is_quiet() {
+                    if state.lock.is_quiet() || state.unused.is_off() {
                         state.answer_frames(screen);
                     }
                 }
@@ -3360,7 +3369,7 @@ impl Comp {
         if self.edge.moves() && screen == self.main_screen() || self.screens[screen].row.goes() {
             self.schedule_redraw_on(screen.bit());
         }
-        if self.lock.moves() {
+        if self.lock.moves() || self.unused.moves() {
             self.schedule_redraw();
         } else if self.leaves_on(screen) || self.enters_on(screen) {
             self.schedule_redraw_on(screen.bit());

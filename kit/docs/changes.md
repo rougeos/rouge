@@ -27,6 +27,12 @@ Each entry says what changed, and one of:
 - **New**: something an app can start using.
 - **Note**: nothing to change; worth knowing.
 
+## 2026-12-28: when the screen locks by itself is the person's choice (T2205)
+
+**New.** `screenLock.settings` in `@rouge-kit/system`: `lockAfter`, seconds (30 to 86400) or `"never"`, not
+set is ten minutes. A screen in Settings can offer it. An app that plays a film or a game holds the
+dim and the lock the way it already keeps the screen on.
+
 ## 2026-12-28: a database write under way is finished before the app's process ends (T2231)
 
 **Note.** A write through `@rouge-kit/live-query` that is under way, or waits for another's lock, as
