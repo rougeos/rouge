@@ -1798,13 +1798,13 @@ AC = {
             "is none, and 8192 bytes are read and no more; the service's log has the changes and no other call"),
     "AC3": ("A right given or taken, and a record that cannot be read, show at once", "the right given: everybody in the file before the "
             "answer; taken: its own row alone, the other revisions as they were; an administrator's call is refused to anybody else "
-            "and not there yet for an administrator; a record that cannot be read: its account's file gone, the administrator's "
+            "and read for an administrator; a record that cannot be read: its account's file gone, the administrator's "
             "list not complete, an ordinary account's file not written; whole again after, and its own program answered at once"),
     "AC4": ("Only a person's own programs may ask, outside a sandbox", "an app in a sandbox as Flatpak makes one, given the socket, root, a "
             "service of the system and a unit of the system that runs as the person are refused; the person's own program is answered"),
     "AC5": ("The file comes before the reply, whatever happens between the two", "the service killed between them, between the record and "
             "the file, and before the record: no reply, and the next service's file has the change; another request in the way: busy after 10 s with nothing "
-            "done; a new file that cannot be written: done, with no old file left, and written once it can be; no file while the "
+            "done; a new file that cannot be written: not known, with no old file left, and written before the next reply once it can be; no file while the "
             "service is stopped"),
     "AC6": ("One person's flood keeps nobody out", "four silent connections and new ones without end, then changes without a pause: the fifth "
             "is closed without a word, another person's changes are each answered in under 3 s, and the flood's own person is signed out"),
@@ -1838,11 +1838,20 @@ AC = {
              "folder's by hand, it counts for nothing when the account is taken back in, and the display name beside it does; set by an "
              "administrator before the next sign-in, it stays; beside a removal under way it is set in under 2 s and an old press is "
              "changed within 1 s, and only an account that there is not waits for its end; one that is gone is changed"),
+    "AC14": ("A person makes a new recovery key", "an old press and the old key are refused, with no try; a key is shown and nothing on the disk is "
+             "another than before; a second one meanwhile is busy; the page closed, the account changed or the service killed before Confirm: the old "
+             "one alone opens; confirmed: the file says so at the reply, the new one alone opens and signs in; the service killed on each side of the "
+             "step that decides: no reply, and one of the two alone opens; no key is in a log"),
+    "AC15": ("An administrator adds an account", "refused with no try: anybody else, a name that somebody has or that cannot be; a full disk: space, "
+             "and nothing left; while the key waits there is no account, and the name is taken for another administrator; the page closed, the right "
+             "taken or the service killed before Confirm: nothing left; confirmed: the file says so at the reply; the service killed on each side of "
+             "the record: no account, or a whole one; the new person is told what an administrator knows until each is replaced, which the same password again does not do, and then nothing of "
+             "it opens; no key and no first password is in a log"),
 }
 
 
 def part_ac():
-    """AC1 to AC13 (tasks T1813, T1607): what a person's own programs read and ask of the
+    """AC1 to AC15 (tasks T1813, T1607): what a person's own programs read and ask of the
     accounts, on a machine without accounts."""
     b = Box("AC")
     b.boot()
@@ -1994,7 +2003,7 @@ TABLE = [
     # 350 to 500 s.
     stressed("CDE", part_cde, "short-5", lines=("C", "D", "E")),
     # What a person's own programs ask of the accounts (110 s).
-    Part("AC", part_ac, "short-5", "O2", ids=numbered("AC", 13)),
+    Part("AC", part_ac, "short-5", "O2", ids=numbered("AC", 15)),
     # The requests at the moments when they are most likely to be slow, with
     # the lock screen's checks (370 s), and containers (150 s).
     Part("HC", part_hc, "short-6", "O", ids=numbered("HC", 7) + numbered("LK", 6) + numbered("WT", 3)),
