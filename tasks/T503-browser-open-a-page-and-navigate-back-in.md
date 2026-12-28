@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T23:56Z
+updated: 2026-12-28T00:01Z
 blocked: Waiting for Kit to provide the proposed WebPage lifetime and navigation state through the supported sandboxed web view. The summary in T1658 is on main.
 parent: T118
 ---
@@ -85,3 +85,4 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
   - Resolve a delayed choice against current results while its profile, tab and Favorite still match. The trial preserved all twelve valid actions. A new press of Enter depends on which row is visibly selected. Keep that design choice open.
 - 2026-12-27T23:56Z Kit 9603da638 landed the web package on main. Its package tree and both workspace files match the T2234 rehearsal. I checked that the proposed manifest change still applies. No app on main imports the old symbols.
   - Use WebView from @rouge-kit/web with a fixed initial address. A view still owns one page. The examples remain local samples until the design and page lifetime work are settled.
+- 2026-12-28T00:01Z Kit confirmed no ready host with the real engine is kept. The current Linux checks exercise React with a stand-in and the real engine in Rust. T2253 will try the two together using only generated local articles. This does not check the pending design or real profiles.

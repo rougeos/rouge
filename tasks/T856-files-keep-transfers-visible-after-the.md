@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfer design agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T23:57Z
+updated: 2026-12-28T00:01Z
 blocked: Waiting for T797 review before checking the shared transfer window and last browser handoff with the live queue.
 parent: T797
 ---
@@ -133,3 +133,7 @@ Use the existing queue. Keep the production lifecycle and the generated T797 des
 - 2026-12-27T23:50Z T2247 reproduced four cases where the conflict came back after a brief database lock, but the success or failure of its neighbor stayed unknown on reopen. One delayed save per live claim recovered both results with no extra copy.
   - A queued third transfer can miss its initial claim during the same lock. Keep that separate from recovery of completed results.
 - 2026-12-27T23:57Z T2249 is with Kit for the joint Linux checks at 77ccc47ff. T2250 showed that opening a slot during the same lock could strand a copy before it starts. Keep recovery of a missed claim separate from saving a completed result.
+- 2026-12-27T23:59Z In the T2250 trial, permission and the exact request were checked again before starting an unstarted copy. The original queue lost 32 waiting copies from the live list under one lock. All stayed pending in the database.
+  - Review a persistent lock, unavailable media, Stop and the interaction with T2249 before adopting the change. Do not infer permission to run a transfer from a restored row.
+- 2026-12-28T00:01Z Include this T2250 case in the transfer window review. Two copies finish 17 ms apart while locked. After release the first result saves, a waiting copy starts and finishes immediately, and Finish quits before the second result saves.
+  - The second result is then uncertain even though the copy has finished. Preserve the evidence and never repeat the transfer. Decide how long Finish should wait with the window review.
