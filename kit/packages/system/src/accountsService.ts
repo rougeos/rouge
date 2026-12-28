@@ -215,6 +215,7 @@ const REASONS: Readonly<Record<string, AccountRefusal>> = {
 /** The service's parameters that we call otherwise, for the `field` of a refusal. */
 const NAMES: Readonly<Record<string, string>> = {
   app_data_changes: "hasAppDataChanges",
+  account: "id", signed_in: "isSignedIn", administrator: "isAdministrator",
   more_languages: "moreLanguages",
   display_name: "displayName", new_password: "newPassword", first_password: "firstPassword", name: "signInName",
 };
@@ -276,7 +277,10 @@ export function accountsServiceOver(
       kind: "key",
       recoveryKey: result.value.recoveryKey,
       confirm: () => (confirmed ??= confirm()),
-      leave: held.close,
+      // Once the key is kept, the answer is waited for.
+      leave: () => {
+        if (!confirmed) held.close();
+      },
       lapsed: held.lapsed,
     };
   };

@@ -228,6 +228,17 @@ test("a word that is not known for what happened or what is waited for is kept a
   assert.equal(own.resetWaitsFor, "unknown");
 });
 
+test("an odd time of one event never loses the list", () => {
+  const times = [-86400, "yesterday", 1.5, 2 ** 53, undefined, null, 0];
+  const { own } = readList(listOfRows({
+    ...ANN,
+    events: times.map((time) => ({ what: "protection_on", time, new: false })),
+    event_counts: times.map((last) => ({ what: "protection_on", count: 1, last })),
+  }));
+  // One before 1970 is read as it is; one that is no whole number is left out.
+  assert.deepEqual([own.events.map((event) => event.time), own.eventCounts.map((count) => count.time)], [[-86400, 0], [-86400, 0]]);
+});
+
 test("the name of who did something is cleaned and cut short", () => {
   const by = (name, display_name) => readList(listOfRows({ ...ANN, events: [{ what: "protection_on", time: 1, new: false, by: { name, display_name } }] }))
     .own.events[0].by;
@@ -285,8 +296,8 @@ test("what does not keep the form is no list", () => {
     "a sign-in waited for that is text": listOfRows(ANN, { ...BEN, needs_sign_in: "yes" }),
     "protection that is text": listOfRows({ ...ANN, advanced_protection: "on" }),
     "events as one": listOfRows({ ...ANN, events: {} }),
-    "an event without its time": listOfRows({ ...ANN, events: [{ what: "protection_on", new: true }] }),
-    "a count without its last": listOfRows({ ...ANN, event_counts: [{ what: "protection_on", count: 1 }] }),
+    "an event without its new": listOfRows({ ...ANN, events: [{ what: "protection_on", time: 1 }] }),
+    "a count below 0": listOfRows({ ...ANN, event_counts: [{ what: "protection_on", count: -1, last: 1 }] }),
     "additional languages as text": listOfRows({ ...ANN, more_languages: "de" }),
     "an additional language that is not text": listOfRows({ ...ANN, more_languages: ["fr", 1] }),
     "an absent list given as null": listOfRows({ ...ANN, more_languages: null }),

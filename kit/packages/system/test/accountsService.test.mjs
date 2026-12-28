@@ -227,8 +227,9 @@ test("stopped: before it went out it is not sent; after, it is not known, and it
       go();
     }
     await until(() => it.ends === 1);
+    // Given up while it was going out, its fields are emptied all the same: it went out.
+    assert.deepEqual(emptied.splice(0), isLate ? [2, 3, 4] : []);
   }
-  assert.deepEqual(emptied, []);
 });
 
 test("a mistake in the app's code is a rejection, in the native part's words", async () => {
