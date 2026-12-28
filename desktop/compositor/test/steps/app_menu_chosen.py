@@ -206,8 +206,9 @@ def step(hc, renderer, target, work):
         chooses(on_b, 9)
         say(answer(9)[0] == ["now"] and answers(8) == ["refused"], f"another app's item is not held up by it: {answers(9)}")
 
-        # The piece's own window. (No press asked for it, so it opens behind.)
-        bar("toplevel 200 100 ddaa22")
+        # The piece's own window. (No press asked for it, so it opens behind: it is larger than the two
+        # before it, to be pressed below them.)
+        bar("toplevel 700 400 ddaa22")
         own = hc.wait_for(lambda: next((w["id"] for w in hc.ask(ctl, {"cmd": "windows"})["windows"] if w["id"] not in (on_a, on_b)), None), 3)
         press_window(own)
         is_front = hc.wait_for(lambda: front() == own, 3)
