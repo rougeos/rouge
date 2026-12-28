@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfer design agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T00:37Z
+updated: 2026-12-28T00:43Z
 blocked: Waiting for T797 review before checking the shared transfer window and last browser handoff with the live queue.
 parent: T797
 ---
@@ -139,3 +139,4 @@ Use the existing queue. Keep the production lifecycle and the generated T797 des
   - The second result is then uncertain even though the copy has finished. Preserve the evidence and never repeat the transfer. Decide how long Finish should wait with the window review.
 - 2026-12-28T00:22Z T2255 simulated closing a drive while the queue waited to record the start of a copy. If the database was still locked, Cancel could leave an unstarted row where a canceled answer belonged. Reopening did not run it. Include that distinction in the transfer history review.
 - 2026-12-28T00:37Z T2256 reproduced early Quit after Finish even without a third transfer. A successful copy or a failure could stay uncertain when the other transfer finished before the pending answer write. T2258 will retain the host notice while the same scheduled save finishes. The queue still cannot report a definitive result after a second refused write.
+- 2026-12-28T00:43Z T2258 at 48aeb8007 passed 87 targeted checks each on Linux arm64 and x86_64. Finish waited for both scheduled answer writes and Cancel Finish saved without quitting. A second refusal still left the outcome uncertain. Test the real desktop host during the transfer window review.
