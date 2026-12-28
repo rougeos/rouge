@@ -39,6 +39,9 @@ thread_local! {
     static BROWSERS: RefCell<HashMap<u32, Browser>> = RefCell::default();
 }
 
+/// Composed text goes where the caret is. With no range at all the Embedded Framework drops the text.
+const AT_THE_CARET: Range = Range { from: u32::MAX, to: u32::MAX };
+
 pub struct CefView {
     surface: Sent,
     events: Events,
@@ -419,11 +422,11 @@ impl CefView {
                 }
                 self.with_host(|h| events.iter().for_each(|e| h.send_key_event(Some(e))));
             }
-            Input::Commit { text } => self.with_host(|h| h.ime_commit_text(Some(&CefString::from(text.as_str())), None, 0)),
+            Input::Commit { text } => self.with_host(|h| h.ime_commit_text(Some(&CefString::from(text.as_str())), Some(&AT_THE_CARET), 0)),
             Input::Compose { text, .. } if text.is_empty() => self.with_host(|h| h.ime_cancel_composition()),
             Input::Compose { text, cursor } => {
                 let sel = Range { from: cursor as u32, to: cursor as u32 };
-                self.with_host(|h| h.ime_set_composition(Some(&CefString::from(text.as_str())), None, None, Some(&sel)));
+                self.with_host(|h| h.ime_set_composition(Some(&CefString::from(text.as_str())), None, Some(&AT_THE_CARET), Some(&sel)));
             }
             Input::Focus { on } => self.with_host(|h| h.set_focus(on as i32)),
         }

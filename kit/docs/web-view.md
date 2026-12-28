@@ -418,6 +418,6 @@ machine. A check that takes a picture waits for the picture: the demo writes "fi
 - **Accessibility.** The page's accessibility tree is not delivered to ours.
 - **Drag and drop, context menus, file choosers, dialogs (`alert`), permissions, downloads,
   new windows** (one that a person's press opens is the same view's next page for now).
-- **Input methods.** Composition and commit are forwarded; not tested with a real input method.
+- **Input methods.** Composition and commit reach the page (`web-probe states`); not tested with a real input method.
 - **Frame pacing.** The engine draws at the rate we set (60 by default), not in step with our
   display; external begin frames would tie the two.
