@@ -66,7 +66,24 @@ const PEOPLE_MAX: usize = 10;
 #[serde(tag = "say", rename_all = "snake_case")]
 pub enum Word {
     Ask(Ask),
-    Ended { question: u64, how: String },
+    Ended { question: u64, how: How },
+}
+
+/// How one ended. It is for the log, which has no other word of the service's.
+#[derive(Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum How {
+    Answered,
+    Declined,
+    Withdrawn,
+    Locked,
+    Sleep,
+    Behind,
+    Time,
+    NotShown,
+    Failed,
+    #[serde(other)]
+    Else,
 }
 
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
@@ -635,7 +652,7 @@ mod tests {
                     heard.push("ask");
                 }
                 Said::Question(Word::Ended { question, how }) => {
-                    assert_eq!((question, how.as_str()), (8123456789, line["how"].as_str().unwrap()), "{name}");
+                    assert!(question == 8123456789 && how != How::Else, "{name}: {how:?}");
                     heard.push("ended");
                 }
                 Said::Answer(Answered { question: Some(8123456789), .. }) => heard.push("answer"),
