@@ -11,7 +11,7 @@ import socket
 import subprocess
 import time
 
-SECONDS = (25, 30)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (33, 34)  # pixman and gles on a hosted runner, as the check prints them
 
 RED, GREEN, PLAIN = (0xCC, 0x22, 0x22), (0x22, 0xAA, 0x44), (0x99, 0x33, 0x66)
 QUESTION, SIZE = "question", (300, 200)
@@ -514,10 +514,10 @@ def apps_are_paused(hc, say, renderer, target, rt):
         time.sleep(0.1)
         dimmed = tuple(int(v * 0.75) for v in plain[:3])
         say(hc.close(pixel(*mid), PLAIN) and hc.close(pixel(*corner), dimmed, 3), f"it stands in the middle, over all else, which is dimmed: {pixel(*mid)}, {pixel(*corner)} for {plain}")
-        # (Such a scale is composed larger than the screen: scale.rs.)
-        ask(cmd="set_scale", scale=1.25)
+        # (Then the picture is composed larger than the screen: scale.rs, `Way`.)
+        ask(cmd="set_scale", scale=1.25, way="shrink")
         at_scale = pixel(*corner)
-        ask(cmd="set_scale", scale=1)
+        ask(cmd="set_scale", scale=1, way="exact")
         say(hc.close(at_scale, dimmed, 3), f"and dimmed to the last corner at 1.25 too: {at_scale}")
         say(refusals() == 1 and guard.orders(None, within=0.3) == [], f"a press right after it came is nothing, and is not called refused: {refusals()}")
         time.sleep(0.4)
