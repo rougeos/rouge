@@ -219,6 +219,16 @@ class OursDesk(Desk):
         self.hand("a").secondary(x + w / 2, y + h / 2)
         self.rest()
 
+    def right_click(self, id):
+        """Held for a moment, as `click` is and for its reason: of a right press that is sent with its
+        release, the renderer does not keep the order against the keyboard's coming."""
+        x, y, w, h = self.node(id)["bounds"]
+        hand = self.hand("a")
+        for state in ("press", "release"):
+            self.request({"cmd": "test_button", "button": hand.RIGHT, "state": state, **hand.at(x + w / 2, y + h / 2)})
+            time.sleep(0.06)
+        self.rest()
+
     def take_b(self):
         self.request({"cmd": "test_focus", "id": self.window("b")["id"]})
         if not wait_for(lambda: self.window("b")["focused"] and not self.window("a")["focused"], 5, 0.02):
@@ -486,12 +496,13 @@ def surface_steps(desk):
     run = new()
     judge("surface.double", run == one + ["down Primary 2", "up Primary 2"], run)
 
+    right = desk.secondary if IS_MAC else desk.right_click
     desk.behind()
     new()
-    desk.secondary("page")
+    right("page")
     held = new()
     time.sleep(0.8)
-    desk.secondary("page")
+    right("page")
     after = new()
     judge("surface.secondary", [held, after] == [[], ["down Secondary 1", "up Secondary 1"]], [held, after])
 
