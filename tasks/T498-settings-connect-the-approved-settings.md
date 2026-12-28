@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-28T18:14Z
-blocked: Waiting for the installed launcher and live service checks on image 19 with T2387. Design review remains open in T372.
+updated: 2026-12-28T19:16Z
+blocked: Waiting for the installed launcher and Power and Sound readings on the combined image through 21 with T2387. Design review remains open in T372.
 parent: T118
 ---
 
@@ -227,3 +227,5 @@ Kit is designing the layout in T372. Start with one real setting or status, such
 - 2026-12-28T18:12Z Kit 65’s reader, tests and change note agree with OS on older images. If the reset action is absent, Settings cannot infer that advanced protection is on. Omit the switch when its value is unknown.
   - Asked Kit to resolve the T1825 assignment. The current Settings layout can be used while T372 stays open under the lead coordinator’s direction. Changing one’s own password does not need T1984.
 - 2026-12-28T18:14Z Kit handed the Settings password page to Apps. T2446 covers changing your own password using Kit’s existing fields. The design stays open under T372.
+- 2026-12-28T19:16Z Settings and the dock are on main at c679471ad. Both use Kit 64. OS reports the virtual machine opened Settings by name and from the launcher in 52346729081. Requested Power and Sound on the installed system.
+- 2026-12-28T19:16Z blocked: Waiting for the installed launcher and Power and Sound readings on the combined image through 21 with T2387. Design review remains open in T372.
