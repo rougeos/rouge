@@ -491,7 +491,8 @@ def without_the_keyboard():
             with reader.events() as e:
                 at and reader.call(at["path"], "org.a11y.atspi.Action.DoAction", "0")
                 time.sleep(1.2)
-            return re.findall(r"Announcement \('', \d+, \d+, <'([^']*)'>", "\n".join(e.lines))
+            # The renderer ends a sentence that is said again with a mark that is not heard.
+            return [said.removesuffix("\\u200b") for said in re.findall(r"Announcement \('', \d+, \d+, <'([^']*)'>", "\n".join(e.lines))]
 
         stale = q.token()
         at = next(w for w in q.windows() if w["id"] == mine[0])
