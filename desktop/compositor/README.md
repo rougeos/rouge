@@ -87,6 +87,15 @@ shares no build with the renderer.
     its own, every millisecond, for up to 200 ms. When a frame is refused all the same, the kernel's
     state is read again: the other session may have ended meanwhile, which turns the screen off, and
     only a full commit turns it on again (T1324).
+  - **While another session is in front** (T2314, `src/unseen.rs`) nobody sees anything of this one, and it
+    costs next to nothing:
+    - No frame is begun. The return draws a whole one.
+    - Whoever asked for a frame hears once a second that it may draw, all in one wake-up: the apps' windows on
+      every desktop, the shell's pieces, the program that draws the locked screen. So a program that does
+      everything in one thread goes on. Where nobody asks, nothing wakes the compositor.
+    - Every app is told that nobody sees its windows (`suspended` of xdg-shell), and that somebody does again
+      before the first frame is back. A window that opens meanwhile is told once its first picture is there.
+    - The login service is told that nobody is there ("The machine sleeps by itself", below).
   - Started behind another session (T1324), it gets ready there. It opens the card, makes its
     renderer, reads the connector and its mode, and says `READY=1` as usual. The output's buffers
     and the first test of its setting wait until the session comes to the front: a card may refuse
@@ -1383,7 +1392,8 @@ shares no build with the renderer.
   they are compiled, but no check draws them until a real screen runs it. The frame log counts
   these frames (`spared`), and the log says so at first and then at each power of two. A frame with nothing to draw is paced at the output's
   rate, so a client that commits without damage cannot make the compositor spin. A surface shown
-  nowhere (covered) gets its frame callbacks once a second, also on an idle screen. One that only
+  nowhere (covered) gets its frame callbacks once a second, also on an idle screen (all of them in one
+  wake-up while another session is in front, `src/unseen.rs`). One that only
   a material's blur shows is not covered: it is told of each frame, and its feedback is
   `presented`, like one on the screen (T1514; `render.rs`, `seen_through`: what the blur of each
   material the pass shows draws of what is behind it, so nothing hidden there by an opaque window
@@ -1625,6 +1635,9 @@ shares no build with the renderer.
   - No such file, or another word in it, is `never`, with a line in the log.
   - After a wake that nobody follows it says so at once, also with `never` and while a film is on, so that the
     2 minutes count from the wake. A sleep that was called off is no wake.
+  - While another session is in front it says at once, and at a start there, that nobody is there, whatever keeps
+    the screen on: the one in front speaks for the person (T2314). Back in front it says that somebody may be, before any
+    input, and the time counts from then.
   - It says at its start that somebody is there. One that hangs cannot take its word back, so its unit is watched
     while it says that nobody is there, and only then (`WATCHDOG_USEC`): after 5 minutes without a sign of life,
     of which there is one a minute, the service manager ends it and starts it anew.

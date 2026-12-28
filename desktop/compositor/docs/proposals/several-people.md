@@ -244,11 +244,11 @@ warned: Tom is told nothing of a call.
 | --- | --- | --- |
 | Pictures for the screen | None (R, `render_udev` returns at once) | The same |
 | An agent's hidden desktop | Not built (T1927) | Drawn, and only that |
-| Apps that wait for the word to draw the next picture | None is sent (R) | Once a second, all in one wake-up, as for a covered window |
-| Apps are told that they are not shown | No (R) | Yes, `suspended` of the public window protocol (D) |
-| The desktop's own program: the bar's clock, the dock | Not told | Told. It draws nothing and goes on collecting notifications |
+| Apps that wait for the word to draw the next picture | Once a second, all in one wake-up (R, `src/unseen.rs`, T2314) | The same |
+| Apps are told that they are not shown | Yes, `suspended` of the public window protocol (D; R, T2314) | The same |
+| The desktop's own program: the bar's clock, the dock | Told that the screen is locked, as it is behind (R, T1781), and the same word once a second (R, T2314) | The same. It goes on collecting notifications |
 | The request for a fast processor clock | Given back 0.3 s after the last picture (R, `src/speed.rs`) | The same. Not asked for by a hidden desktop's pictures |
-| "Nobody is there" | Said after the usual wait | Said as it leaves the front |
+| "Nobody is there" | Said as it leaves the front, and taken back as it returns (R, T2314) | The same |
 
 **Why once a second and not never:** some programs do everything in one thread, their downloads too, and stand still
 while they wait for the word. An app that listens to `suspended` does not ask, and costs nothing.
