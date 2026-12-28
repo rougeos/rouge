@@ -4,6 +4,7 @@
 // A start's question is a card in the middle; one thing asked alone is a notice in the corner.
 import { useEffect, type FC } from "react";
 import { Column } from "@rouge-kit/components";
+import { t } from "@rouge-kit/intl";
 import { ShellSurface, surfacesHanded } from "@rouge-kit/react";
 import { inputBegan } from "@rouge-kit/react/platform";
 import { tiwi } from "@rouge-kit/style";
@@ -58,14 +59,18 @@ export const Questions: FC = () => {
     };
   }, [drawing]);
 
+  // Only what the compositor saw a person press is an answer (questionFlow.ts). No key leads to a question
+  // that nobody asked for, or to a notice, before it is clicked.
+  const refusal = { withKeyboard: t`Go to it with Tab, then press Space.`, without: t`Only a click answers this.` };
+
   return view ? (
     <ShellSurface name="question" level="aboveAll" keyboard={view.isAsked ? "whileShown" : "onPress"} pointer="regions" testID="question-surface">
       {view.question.kind === "alone" ? (
-        <Corner role="none">
+        <Corner role="none" assistiveRefusal={refusal}>
           <QuestionNotice key={view.question.number} view={view} onAnswer={() => answer(inputBegan())} onRefuse={() => refuse(inputBegan())} onClose={() => close(inputBegan())} />
         </Corner>
       ) : (
-        <Middle role="none">
+        <Middle role="none" assistiveRefusal={refusal}>
           <QuestionCard key={view.question.number} view={view} onChange={(word, isAllowed) => change(word, isAllowed, inputBegan())} onAnswer={() => answer(inputBegan())} onRefuse={() => refuse(inputBegan())}
             onClose={() => close(inputBegan())} />
         </Middle>

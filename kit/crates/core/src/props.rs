@@ -35,6 +35,15 @@ pub struct InitialSelection {
     pub unit: TextUnit,
 }
 
+/// What is said where assistive technology is refused (`assistive_refusal`).
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct AssistiveRefusal {
+    /// While the window or the shell surface has the keyboard.
+    pub with_keyboard: String,
+    /// While it has not: its keys go elsewhere.
+    pub without: String,
+}
+
 /// What an [`InitialSelection`]'s offsets count.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TextUnit {
@@ -596,6 +605,11 @@ pub struct Props {
 pub struct Rare {
     /// The accessible description: a longer text that assistive technology offers after the name.
     pub description: Option<String>,
+    /// Nothing inside is pressed or given the focus by assistive technology: what it asks leaves all
+    /// as it is, and this is said. For what only a key or a pointer may answer. The `actions` inside
+    /// are not offered. A link in a text is not covered. Given as the node is made: what is in it
+    /// already does not hear of it.
+    pub assistive_refusal: Option<AssistiveRefusal>,
     /// What assistive technology can do with the node beside pressing it, by name, in the order of
     /// the interface's list ([`crate::protocol::Event::Action`] carries the place in it). Neither
     /// the pointer nor a key reaches them. None while the node is disabled. An action that is not to

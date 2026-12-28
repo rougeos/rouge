@@ -7,6 +7,7 @@ import { tiwi } from "@rouge-kit/style";
 import { apps, useSystemValue } from "@rouge-kit/system";
 import { plain, quoted } from "./plainText.ts";
 import type { QuestionView } from "./questionFlow.ts";
+import { riskLines } from "./riskLines.ts";
 import { RiskWarning } from "./riskWarning.tsx";
 
 //
@@ -87,15 +88,24 @@ export const QuestionNotice: FC<QuestionNoticeProps> = props => {
   const reason = given === undefined ? undefined : quoted(given);
   // (The flow asks alone about the microphone only.)
   const title = t.string`${name} wants to record sound with the microphone`;
+  const failure = t`Not saved. Try again.`;
+  // What is heard has the card's order (questionCard.tsx): the app's own words last.
+  const why = given === undefined ? undefined : plain(given);
+  const heard = [
+    ...(isFailed ? [String(failure)] : []),
+    ...riskLines(risks, true).map(({ text }) => String(text)),
+    t.string`An app wants to record sound with the microphone.`,
+    why === undefined ? t.string`The app calls itself ${name}.` : t.string`The app’s own words, its name and its reason: ${name}. ${why}`,
+  ].join(" ").replace(/[\u2068\u2069]/g, "");
 
   return (
-    <Card role="dialog" aria-label={title} testID="question-card" takesPointer keys={["Escape"]} onKeyDown={onClose}>
+    <Card role="dialog" aria-label={t`Allow the Microphone?`} aria-description={heard} testID="question-card" takesPointer keys={["Escape"]} onKeyDown={onClose}>
       <AppIcon icon={installed.kind === "value" ? installed.value.icons.get(id) : undefined} size={32} />
       <Words role="none">
         <Title>{title}</Title>
         {reason !== undefined ? <Reason><Tr>“{reason}”</Tr></Reason> : undefined}
         <RiskWarning risks={risks} isAlone isInset={false} />
-        {isFailed ? <Failed role="alert" testID="question-failed"><Tr>Not saved. Try again.</Tr></Failed> : undefined}
+        {isFailed ? <Failed role="alert" testID="question-failed">{failure}</Failed> : undefined}
         <Actions role="none">
           <Button size="small" testID="question-close" onPress={onRefuse}>{t`Don’t Allow`}</Button>
           <Button size="small" testID="question-answer" onPress={onAnswer}>{t`Allow`}</Button>

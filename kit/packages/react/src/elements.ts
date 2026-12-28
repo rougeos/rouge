@@ -57,6 +57,11 @@ export interface BaseProps {
   "aria-label"?: HostText;
   /** The accessible description: a longer text that assistive technology offers after the name. */
   "aria-description"?: HostText;
+  /** Assistive technology presses nothing inside and moves the focus to nothing inside: what it asks
+   *  leaves all as it is, and this is said. For what only a key or a pointer may answer, as the
+   *  system's question. The `accessibleActions` inside are not offered; a link in a text is not
+   *  covered. Given from the element's first commit on. */
+  assistiveRefusal?: AssistiveRefusal;
   /** `"mixed"`: neither on nor off (reported as mixed; selects `checked:` styles). */
   "aria-checked"?: boolean | "mixed";
   "aria-disabled"?: boolean;
@@ -322,6 +327,14 @@ export interface ZoomEvent {
   phase: "begin" | "change" | "end";
   /** It came from a wheel (Control with the wheel), not a pinch. */
   wheel: boolean;
+}
+
+/** What is said where assistive technology is refused (`assistiveRefusal`). */
+export interface AssistiveRefusal {
+  /** While the window or the shell surface has the keyboard: which key does it. */
+  readonly withKeyboard: HostText;
+  /** While it has not, and its keys go elsewhere. */
+  readonly without: HostText;
 }
 
 /** An action of an element for assistive technology (`accessibleActions`). */

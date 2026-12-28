@@ -22,6 +22,9 @@ system's accessibility interface on macOS (macax.swift). The app is app/descript
   chosen.
 - `description.menu-system`: macOS, the system's own menu with the same entries: each heading is told
   in its place above its rows, as an item that cannot be chosen.
+- `description.refused`: Linux. Of two buttons alike, the one inside an element that refuses assistive
+  technology (`assistiveRefusal`, T2414) offers no named action, and a press asked for from outside does
+  nothing; the other's press and named action work.
 - `description.window-name`: the window has the name that the app declares (`kit.name`), in the
   inspect tree and as it is read from outside. For two apps: this one, and the same code under
   another declaration. On Linux so does the application that holds the window (T981). On macOS that
@@ -233,6 +236,27 @@ def menu(a, read):
     check("description.menu-press", all(label == f"Chosen: {name}" for name, _, label in chosen), {"row, answer, the app": chosen})
 
 
+def refused(a):
+    """Two buttons alike, each asked from outside for all that it offers."""
+    from atspi import Client
+    client = Client(a.p.pid)
+    said = lambda: (find(a.tree(), "asked") or {}).get("label")
+    action = "org.a11y.atspi.Action"
+    offered, after = {}, {}
+    for name in ("Sealed Letter", "Letter"):
+        at = client.find(name, BUTTON)["path"]
+        offered[name] = re.findall(r"\('([^']*)', '[^']*', '[^']*'\)", client.call(at, f"{action}.GetActions"))
+        after[name] = []
+        # One more than either offers.
+        for n in range(3):
+            client.call(at, f"{action}.DoAction", str(n))
+            time.sleep(0.3)
+            a.inspect.idle(5)
+            after[name].append(said())
+    check("description.refused", "Archive" in offered["Letter"] and "Archive" not in offered["Sealed Letter"] and set(after["Sealed Letter"]) == {"Asked: nothing"}
+          and {"Asked: Letter pressed", "Asked: Letter archived"} <= set(after["Letter"]), {"offered": offered, "after each": after})
+
+
 def system_menu(a):
     """The same menu as macOS shows it. The app ends with it open."""
     read = mac_reader(a.p.pid)
@@ -268,6 +292,8 @@ def run(a):
     check("description.changes", after.get("Save") == "Saved", {"read": after.get("Save")})
     password(a, read)
     menu(a, read)
+    if not IS_MAC:
+        refused(a)
 
 
 def main():

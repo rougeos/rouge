@@ -1,10 +1,10 @@
 // What there is to warn of: for each, a triangle in the warning color and the sentence in the text's
-// own (D250). A word that is not known is warned of in general.
+// own (D250).
 import type { FC } from "react";
 import { Column, Icon, Row } from "@rouge-kit/components";
 import { triangleAlert } from "@rouge-kit/icons";
-import { Tr } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
+import { riskLines } from "./riskLines.ts";
 
 //
 // Props.
@@ -59,30 +59,16 @@ const Words = tiwi.text`
 
 export const RiskWarning: FC<RiskWarningProps> = props => {
   const { risks, isAlone, isInset } = props;
-  const isMakerUnsure = risks.includes("maker-not-confirmed");
-  const isSourceUnsure = risks.includes("unknown-source");
-  const hasOther = risks.some((risk) => risk !== "maker-not-confirmed" && risk !== "unknown-source");
+  const lines = riskLines(risks, isAlone);
 
-  return risks.length ? (
+  return lines.length ? (
     <Layout role="none" $inset={isInset}>
-      {isMakerUnsure ? (
-        <Line role="none">
+      {lines.map(({ kind, text }) => (
+        <Line key={kind} role="none">
           <Mark role="none"><Icon icon={triangleAlert} size={14} /></Mark>
-          <Words testID="question-warning-maker"><Tr>The publisher of this app isn’t confirmed.</Tr></Words>
+          <Words testID={`question-warning-${kind}`}>{text}</Words>
         </Line>
-      ) : undefined}
-      {isSourceUnsure ? (
-        <Line role="none">
-          <Mark role="none"><Icon icon={triangleAlert} size={14} /></Mark>
-          <Words testID="question-warning-source"><Tr>Where this app comes from isn’t known.</Tr></Words>
-        </Line>
-      ) : undefined}
-      {hasOther ? (
-        <Line role="none">
-          <Mark role="none"><Icon icon={triangleAlert} size={14} /></Mark>
-          <Words testID="question-warning-other">{isAlone ? <Tr>Allow this only if you trust the app.</Tr> : <Tr>Open this app only if you trust it.</Tr>}</Words>
-        </Line>
-      ) : undefined}
+      ))}
     </Layout>
   ) : null;
 };
