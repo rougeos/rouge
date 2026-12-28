@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T05:32Z
+updated: 2026-12-28T07:31Z
 blocked: Waiting for the owner to review the document warning, retained App Home, group headings and row menu in iteration 9.
 waiting: the owner
 preview: canvas kit/t771-groups: Apps/Files/Apps
@@ -239,3 +239,5 @@ What the base brings, and points for the design (from the OS coordinator):
   - The initial attempt to start with a modal already open timed out. With Kit’s Preview wrapper in the offscreen copies I read the warnings for both choices, retained data and reset. Both Notes states showed the checklist. This does not test a real removal or interactive focus.
   - Live persistence needs T2297 and erasing data needs T770. Neither runs in this design.
 - 2026-12-28T05:32Z blocked: Waiting for the owner to review the document warning, retained App Home, group headings and row menu in iteration 9.
+- 2026-12-28T07:31Z OS confirmed the T2297 layout for App Home. In Show App Data, omit only the empty mount points at its root named apps, config and user. Ordinary folders elsewhere and files moved aside remain visible.
+  - The OS change uses .set-aside and adds a number on collision. Check that an original document is still available to copy after Remove App Only. Awaiting the installed image and the design review.

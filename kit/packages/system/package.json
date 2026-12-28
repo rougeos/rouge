@@ -9,6 +9,7 @@
     ".": "./src/index.ts",
     "./testing": "./src/testing.ts",
     "./app-folders": "./src/appFolders.ts",
+    "./battery": "./src/useBattery.ts",
     "./bluetooth": "./src/bluetooth.ts",
     "./bluetooth/testing": "./src/bluetoothTesting.ts",
     "./disks": "./src/disks.ts",

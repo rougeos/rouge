@@ -129,6 +129,8 @@ interface StillProps {
   /** The sample shown. */
   readonly name: string;
   readonly isWaiting?: boolean;
+  /** As a file chooser shows it: nothing opens the file. */
+  readonly isInChooser?: boolean;
 }
 
 //
@@ -214,14 +216,14 @@ const Stepping: FC = () => {
 };
 
 const Still: FC<StillProps> = props => {
-  const { name, isWaiting } = props;
+  const { name, isWaiting, isInChooser } = props;
   const registry = useCommandRegistry(KEYMAP);
 
   return (
     <CommandWindow registry={registry}>
       <Room>
         <Fakes fakes={[fake(useQuickLookPicture, item => isWaiting ? WAITING : sampleOf(item.id)?.result ?? WAITING)]}>
-          <QuickLook item={sampleOf(name)!.item} testID="ql" onStep={() => {}} onOpen={() => {}} onClose={() => {}} />
+          <QuickLook item={sampleOf(name)!.item} testID="ql" onStep={() => {}} onOpen={isInChooser ? undefined : () => {}} onClose={() => {}} />
         </Fakes>
       </Room>
     </CommandWindow>
@@ -237,6 +239,7 @@ const settings = { group: GROUP, size: SIZE, padding: 0 };
 export const Browse = entry("Over a List of Files", () => <Preview><Stepping /></Preview>, { ...settings, moving: true, keywords: ["preview"] });
 export const Waiting = entry("Waiting for the Picture", () => <Preview><Still name="Lake at dusk.jpg" isWaiting /></Preview>, { ...settings, moving: ["ql-loading"] });
 export const Shown = entry("Picture", () => <Preview><Still name="Lake at dusk.jpg" /></Preview>, settings);
+export const Chooser = entry("In a File Chooser, Without Open", () => <Preview><Still name="Lake at dusk.jpg" isInChooser /></Preview>, settings);
 export const Tall = entry("Very Tall", () => <Preview><Still name="Bell tower.png" /></Preview>, settings);
 export const Wide = entry("Very Wide", () => <Preview><Still name="Desert hills.png" /></Preview>, settings);
 export const Damaged = entry("Damaged", () => <Preview><Still name="Damaged.jpg" /></Preview>, settings);

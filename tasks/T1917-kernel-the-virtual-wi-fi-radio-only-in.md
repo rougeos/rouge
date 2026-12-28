@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T18:17Z
+updated: 2026-12-28T08:00Z
 parent: T898
 ---
 
@@ -27,3 +27,4 @@ It goes with the next change of the kernel, because a change of that element reb
 - 2026-12-27T18:17Z T1114's trial (VPN apps in the sandbox) needs three more entries in the kernel's settings, to come with the same change:
   - routing rules by person, for IPv4 and for IPv6
   - the packet filter's match by control group
+- 2026-12-28T08:00Z The same kernel change also leaves out the network between two computers over a Thunderbolt cable (USB4_NET): nothing of ours offers it. With it the kernel is told not to greet another computer at such a cable (thunderbolt.xdomain=0, a line in kargs.d).

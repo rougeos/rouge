@@ -1,0 +1,90 @@
+Subject: [PATCH] clipboard: a copy keeps the serial of a press the pointer has
+ left
+
+The serial tracker keeps one "last input" for each seat, and forgets it
+when the pointer or the keyboard leaves its surface, or the surface goes.
+A copy written after that had no serial to ask with: the fast path gave
+up, the worker's way failed the same way, and the offer was dropped. A
+menu's Copy row is carried out after the menu has gone, so choosing it
+and moving the pointer off the menu lost the copy.
+
+The clipboard's two writes now fall back to the last press or key kept
+past a leave, which the tracker already holds for launches. Nothing else
+uses it: popups and activation ask as before, and a live serial still
+goes first.
+
+A compositor that checks the serial and finds the kept one too old
+refuses the selection, which loses the copy as before and no worse. One
+that does not check it takes the copy.
+---
+ .../2026-12-28-wayland-copy-after-leave.md          |  1 +
+ .../src/platform/wayland/drop/wire/clipboard.rs     |  6 +++---
+ .../rune-host/src/platform/wayland/serial/wire.rs   | 13 +++++++++++++
+ 3 files changed, 17 insertions(+), 3 deletions(-)
+ create mode 100644 changelog/unreleased/2026-12-28-wayland-copy-after-leave.md
+
+diff --git a/changelog/unreleased/2026-12-28-wayland-copy-after-leave.md b/changelog/unreleased/2026-12-28-wayland-copy-after-leave.md
+new file mode 100644
+index 000000000..353cb4c40
+--- /dev/null
++++ b/changelog/unreleased/2026-12-28-wayland-copy-after-leave.md
+@@ -0,0 +1 @@
++- A copy made after the pointer or the keyboard left the surface of the last press is no longer dropped on Wayland: it is asked with that press's serial. A menu's Copy row followed at once by the pointer leaving the menu lost what was copied, with no word.
+diff --git a/crates/rune-host/src/platform/wayland/drop/wire/clipboard.rs b/crates/rune-host/src/platform/wayland/drop/wire/clipboard.rs
+index 5386a8ad5..c01f82e52 100644
+--- a/crates/rune-host/src/platform/wayland/drop/wire/clipboard.rs
++++ b/crates/rune-host/src/platform/wayland/drop/wire/clipboard.rs
+@@ -219,7 +219,7 @@ fn has_data_control(display_ptr: usize) -> Option<bool> {
+ }
+ 
+ /// Attempts to own the Wayland clipboard selection on winit's shared display connection using the
+-/// latest live seat input serial (keyboard, pointer, or touch). Returns `true` on success without
++/// latest seat input serial (keyboard, pointer, or touch; `latest_copy_input`). Returns `true` on success without
+ /// spawning the clipboard worker, or `false` (leaving `offer`'s `on_lost` notice armed) so the
+ /// caller falls back to the clipboard worker when off Wayland, unfocused, or on a dead display.
+ #[doc(hidden)] pub fn try_write_focused(offer: &ClipboardOffer, secret: bool) -> bool {
+@@ -237,7 +237,7 @@ fn has_data_control(display_ptr: usize) -> Option<bool> {
+                 controller.mark_dead_and_abandon_clipboard(true);
+                 continue;
+             }
+-            let Some(input) = serial::wire::latest_input(controller.display_ptr) else {
++            let Some(input) = serial::wire::latest_copy_input(controller.display_ptr) else {
+                 continue;
+             };
+             if controller.state.manager.is_none() || !controller.state.seats.contains_key(&input.seat) {
+@@ -758,7 +758,7 @@ impl Controller {
+ 
+     /// Owns the selection on the seat of the latest input, whose serial the compositor asks for.
+     fn write_clipboard(&mut self, offer: ClipboardOffer, secret: bool) -> Result<(), String> {
+-        let input = serial::wire::latest_input(self.display_ptr);
++        let input = serial::wire::latest_copy_input(self.display_ptr);
+         let Some(input) = input.filter(|_| self.state.manager.is_some()) else {
+             offer.fire_lost();
+             return Err("no Wayland input to own the clipboard with yet".into());
+diff --git a/crates/rune-host/src/platform/wayland/serial/wire.rs b/crates/rune-host/src/platform/wayland/serial/wire.rs
+index b9c08ef76..03e9ce7bb 100644
+--- a/crates/rune-host/src/platform/wayland/serial/wire.rs
++++ b/crates/rune-host/src/platform/wayland/serial/wire.rs
+@@ -292,6 +292,19 @@ impl Drop for SerialGuard {
+     rw_wayland::latest_input_serial(display_ptr).map(convert_serial)
+ }
+ 
++/// The serial a copy is asked with: [`latest_input`]'s, or, once the pointer or the keyboard has
++/// left the surface of the last press or key, that press's or key's own. A menu's row copies after
++/// the menu has gone, and an app may copy when its answer arrives: the person asked all the same.
++/// For the clipboard only. A compositor that checks the serial refuses one that is too old for it,
++/// and the copy is lost there as it was without this; one that does not check it takes the copy.
++#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
++#[doc(hidden)] pub fn latest_copy_input(display_ptr: usize) -> Option<CapturedSerial> {
++    latest_input(display_ptr).or_else(|| {
++        let (display, kept) = rw_wayland::latest_launch_serial()?;
++        (display == display_ptr).then(|| convert_serial(kept))
++    })
++}
++
+ /// The id of the live window surface with this protocol id, if there is one.
+ #[doc(hidden)] pub fn live_surface(display_ptr: usize, surface: Option<SurfaceId>) -> Option<ObjectId> {
+     let surface = surface?;
+-- 
+2.98.0
+

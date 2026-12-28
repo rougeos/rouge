@@ -25,32 +25,38 @@
 //!
 //! Under another name the program speaks by itself (`by_hand`).
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 fn main() {
+    use std::time::Duration;
+
+    use kit_web::engine::ANSWER;
+
     let name = std::env::args().next().unwrap_or_default();
     match name.rsplit('/').next() {
-        Some("kit-web-stand-in") => linux::engine(),
-        Some(other) => linux::by_hand(other),
+        Some("kit-web-stand-in") => stand_in::engine(Duration::ZERO),
+        // Longer than a started engine may take to answer.
+        Some("slow-to-start") => stand_in::engine(ANSWER + Duration::from_secs(1)),
+        #[cfg(target_os = "macos")]
+        Some("crowded") => stand_in::crowded(&name),
+        Some(other) => stand_in::by_hand(other),
         None => {}
     }
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 fn main() {}
 
-#[cfg(target_os = "linux")]
-mod linux {
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+mod stand_in {
     use std::collections::{BTreeMap, VecDeque};
-    use std::fs::File;
-    use std::io::Write;
-    use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
     use std::sync::Arc;
     use std::sync::mpsc::sync_channel;
+    use std::time::Duration;
 
     use kit_core::surface::{Cursor, Input, Layer, SurfaceSize};
     use kit_web::folder::Folder;
     use kit_web::line::message::{Answer, Asks, Command, Life, ToApp, ToEngine, Want};
-    use kit_web::line::{Picture, Pixels};
+    use kit_web::line::{Handle, Picture, Pixels, Put, Way};
     use kit_web::serve::{Lender, Served, serve};
 
     struct Page {
@@ -80,9 +86,11 @@ mod linux {
         folder: Folder,
     }
 
-    pub fn engine() {
+    pub fn engine(starts_in: Duration) {
         let (wake, woken) = sync_channel(1);
-        let Ok((served, folder)) = serve(vec![], move || _ = wake.try_send(())) else { return };
+        let Ok((served, folder)) = serve(move || _ = wake.try_send(())) else { return };
+        std::thread::sleep(starts_in);
+        served.hello(vec![]);
         let mut it = StandIn { served, pages: BTreeMap::new(), offered: 0, given: 0, folder };
         for () in woken {
             for message in it.served.hear() {
@@ -372,21 +380,79 @@ mod linux {
         }
     }
 
-    /// One color, in memory.
-    fn plain((width, height): (u32, u32), blue: u8) -> (Pixels, Vec<OwnedFd>) {
+    /// One color.
+    #[cfg(target_os = "linux")]
+    fn plain((width, height): (u32, u32), blue: u8) -> (Pixels, Vec<Handle>) {
+        use std::io::Write;
+        use std::os::fd::FromRawFd;
         // SAFETY: a new block of memory, taken over at once.
-        let mut file = unsafe { File::from_raw_fd(libc::memfd_create(c"picture".as_ptr(), libc::MFD_CLOEXEC)) };
+        let mut file = unsafe { std::fs::File::from_raw_fd(libc::memfd_create(c"picture".as_ptr(), libc::MFD_CLOEXEC)) };
         file.write_all(&[blue, 0, 0, 255].repeat(width as usize * height as usize)).expect("memory");
         (Pixels::Memory { stride: width * 4 }, vec![file.into()])
     }
 
-    /// The descriptors that this program has beside its own, its variables, and whether it leads its group.
+    #[cfg(target_os = "macos")]
+    fn plain((width, height): (u32, u32), blue: u8) -> (Pixels, Vec<Handle>) {
+        let surface = kit_web::line::Surface::new(width, height).expect("a surface");
+        surface.rows(|rows| rows.chunks_exact_mut(4).for_each(|p| p.copy_from_slice(&[blue, 0, 0, 255]))).expect("its rows");
+        (Pixels::Surface, vec![surface.right().expect("its port")])
+    }
+
+    /// The descriptors that this program has beside its own, its variables, whether it leads its group, and of how
+    /// many kinds of its faults somebody else is told.
     fn itself() -> String {
         // SAFETY: a question about this process.
         let leads = unsafe { libc::getpgrp() } == std::process::id() as i32;
         let names: Vec<_> = std::env::vars().map(|(n, _)| n).collect();
-        let files: Vec<_> = std::fs::read_dir("/proc/self/fd").expect("proc").filter_map(|f| Some(std::fs::read_link(f.ok()?.path()).ok()?.to_string_lossy().into_owned())).collect();
-        format!("leads {leads}; variables {}; files {}", names.join(" "), files.join(" "))
+        let files = files();
+        format!("leads {leads}; variables {}; files {}; faults {}", names.join(" "), files.join(" "), faults())
+    }
+
+    #[cfg(target_os = "linux")]
+    fn files() -> Vec<String> {
+        std::fs::read_dir("/proc/self/fd").expect("proc").filter_map(|f| Some(std::fs::read_link(f.ok()?.path()).ok()?.to_string_lossy().into_owned())).collect()
+    }
+
+    /// Those that are open, by their paths, which only files have here.
+    #[cfg(target_os = "macos")]
+    fn files() -> Vec<String> {
+        let path_of = |fd: i32| {
+            let mut path = [0u8; libc::PATH_MAX as usize];
+            // SAFETY: room for the longest path, as this question asks.
+            let known = unsafe { libc::fcntl(fd, libc::F_GETPATH, path.as_mut_ptr()) } == 0;
+            known.then(|| String::from_utf8_lossy(path.split(|b| *b == 0).next().unwrap_or_default()).into_owned())
+        };
+        (0..256).filter_map(path_of).collect()
+    }
+
+    #[cfg(target_os = "linux")]
+    fn faults() -> u32 {
+        // There is no such thing.
+        0
+    }
+
+    #[cfg(target_os = "macos")]
+    fn faults() -> u32 {
+        unsafe extern "C" {
+            static mach_task_self_: u32;
+            fn task_get_exception_ports(task: u32, kinds: u32, each: *mut u32, count: *mut u32, ports: *mut u32, how: *mut i32, state: *mut i32) -> i32;
+        }
+        let (mut each, mut count, mut ports, mut how, mut state) = ([0; 14], 14, [0; 14], [0; 14], [0; 14]);
+        // SAFETY: a question about this process, with room for an answer for every kind there is.
+        let asked = unsafe { task_get_exception_ports(mach_task_self_, (1 << 14) - 2, each.as_mut_ptr(), &raw mut count, ports.as_mut_ptr(), how.as_mut_ptr(), state.as_mut_ptr()) };
+        assert_eq!(asked, 0);
+        each.iter().zip(ports).take(count as usize).filter(|(_, port)| *port != 0).map(|(kinds, _)| kinds.count_ones()).sum()
+    }
+
+    /// The first time a stranger comes to the door, and this program finds no room there.
+    #[cfg(target_os = "macos")]
+    pub fn crowded(name: &str) {
+        use std::os::unix::process::CommandExt;
+        if std::fs::File::create_new(format!("{name}.seen")).is_err() {
+            return engine(Duration::ZERO);
+        }
+        // It is given the door as this program was, and greets like any that speaks by itself.
+        std::process::Command::new(name).arg0("a-stranger").status().expect("a stranger");
     }
 
     /// Engines that are not ours: another number, a newer one, and one that sends anything.
@@ -404,12 +470,17 @@ mod linux {
             "a-strange-page" => &[hello, r#"{"is":"closed","page":7}"#],
             _ => &[],
         };
-        let mut answer = [0u8; 65_536];
+        let Ok(way) = Way::greet() else { return };
+        let mut buffer = Vec::new();
         for message in said {
-            // SAFETY: bytes that live through the call, on standard input, which is the line.
-            unsafe { libc::send(0, message.as_ptr().cast(), message.len(), libc::MSG_NOSIGNAL) };
+            // Until there is room.
+            while matches!(way.put(message.as_bytes(), &[]), Ok(Put::Full)) {
+                if way.receive(&mut buffer, Put::Full).is_err() {
+                    return;
+                }
+            }
         }
-        // SAFETY: room for one message, as said. It ends when the app closes the line.
-        while unsafe { libc::recv(std::io::stdin().as_raw_fd(), answer.as_mut_ptr().cast(), answer.len(), 0) } > 0 {}
+        // It ends when the app closes the line.
+        while way.receive(&mut buffer, Put::Sent).is_ok() {}
     }
 }
