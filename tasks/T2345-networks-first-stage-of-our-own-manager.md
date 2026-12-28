@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T11:26Z
+updated: 2026-12-28T12:03Z
 parent: T1901
 ---
 
@@ -48,3 +48,7 @@ Whoever builds it has not read NetworkManager's code (D411).
   - What decides it: the portal asks GLib, and GLib asks NetworkManager first. Our bus file closes NetworkManager to people, so GLib falls back to the kernel's routes, and any default route counts as online.
   - The control: root's portal, which may ask NetworkManager, says "offline" with the cable under networkd. So the bus must stay closed to people as long as both run.
   - Nothing to repair for stage 1. Seen beside it, and true today already: apps are never told that a connection costs money.
+- 2026-12-28T12:03Z The checks found two faults in my own test network, and two things to know.
+  - A cable that is put back became the first way out again for IPv4 and not for IPv6. The cause was a router that does not say its card's address: our kernel then never tries it while another way out works. Nearly every real router says it. The kernel option for preferred routers cures the rest; it goes to the coordinator for T1917.
+  - networkd does not hear a refusal at its first renewal, because it listens at its own address alone. It has another address at seven eighths of the lent time, not within 10 s as specs/42-networks.md asks.
+  - Compared with NetworkManager from outside, on the same 29 odd answers: the settings now follow the network's packet size and name endings, as today, and use one IPv6 address, as today.

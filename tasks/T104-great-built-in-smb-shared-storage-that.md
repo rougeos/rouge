@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator (design agent)
 area: os
 created: 2026-12-17
-updated: 2026-12-28T11:09Z
+updated: 2026-12-28T11:34Z
 ---
 
 ## Goal
@@ -53,3 +53,7 @@ The work, in the coordinator's reading:
 - 2026-12-28T11:09Z The virtual machine is free, the trial begins, with sleep first.
   - The interface draft holds the answers of Apps: an offered share expires, a sign-in names its connection, two windows of one share keep their own folder.
   - The trial also checks that Home stays usable while a share does not answer, and that an app gets one film or one chosen folder and nothing above it.
+- 2026-12-28T11:34Z First results of the trial, on our image's kernel in a virtual machine, against a Samba server.
+  - Sleep: with an open file and nothing unwritten, the computer goes to sleep while the server is gone. With written data waiting, it does not: it was still awake after 405 s, and slept as soon as the waiting was ended from outside. The design needs its own way of writing out before sleep.
+  - The server gone for 10 s: no call fails, nothing that a program was told is saved is missing on the server, the longest wait was 13 s.
+  - 60 s and 5 min are running.

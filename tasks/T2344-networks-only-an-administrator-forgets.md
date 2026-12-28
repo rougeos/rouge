@@ -5,7 +5,7 @@ status: in-progress
 owner: t-network-service
 area: os
 created: 2026-12-28
-updated: 2026-12-28T11:14Z
+updated: 2026-12-28T11:50Z
 parent: T197
 ---
 
@@ -45,3 +45,8 @@ The fourth rule, that only the person at the screen changes networks, is built.
   - Next: the test NW26, the README, one image run.
 - 2026-12-28T11:14Z The code, the base's files, the README and the test NW26 are written. One unit test's stand-in had a clock that a busy test could hold up; that is repaired.
   - The unit tests wait for the short-job slot of the build machine, about ten minutes a turn with seven others in the queue.
+- 2026-12-28T11:36Z Pushed to base/network-rules, on top of base/online-server and today's main. All 81 unit tests pass, and the source checks pass.
+  - The run names the network tests: NW1, NW4, NW8, NW10, NW18, NW24 and the new NW26.
+- 2026-12-28T11:45Z Nine faults were put into the code one at a time, and each turned its test red: among them the note about who saved a network written after the network, anybody allowed to forget, and an old state of the list accepted.
+  - The image run is under way.
+- 2026-12-28T11:50Z The first image run stopped in the build after 8 minutes: the step that looks at NetworkManager's start line used a tool that is not there in the build. It is written with the shell alone now, tried here with four different units, and pushed again.

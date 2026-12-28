@@ -5,7 +5,7 @@ status: in-progress
 owner: t1876-into
 area: os
 created: 2026-12-26
-updated: 2026-12-28T11:07Z
+updated: 2026-12-28T11:59Z
 parent: T1558
 ---
 
@@ -108,3 +108,13 @@ Lean: 1
   - The warning under 100 GB is in the installer's service, its stand-in and the command.
   - Test I19 (beside a stand-in for Windows) is written and gets a job of its own in the updates tests; it has not run yet.
   - The unit tests and all 34 source checks pass. Trials on disk images are waiting for the shared build machine.
+- 2026-12-28T11:34Z The installer's engine was tried on a disk image with the real tools (only bootc's own part was played), beside made-up files of another system.
+  - A power cut before every command, 180 in all: each time the other system's files are whole or put back by the first step of the next run, and nothing outside our partitions changes.
+  - In the seconds around the loader's installation the file that the firmware falls back to is ours; the other system still starts from the firmware's list then.
+  - Three commits are ready for reading; not pushed.
+- 2026-12-28T11:38Z The first pieces are written and read by the coordinator: the image and the updater know a start partition of our own beside the shared one, and the installer's engine can use it (for tests only).
+  - Before an image run three things are repaired: how rarely Windows' partition is opened for writing, a damaged partition that has to stay shut, and the room for swap in the warning about small disks.
+- 2026-12-28T11:56Z Review points repaired, and the first push is made to base/beside-windows (03512b7d3): the x86_64 image is being built.
+  - When it is there, the parts IW, IG and I of the updates tests are started on it by hand.
+  - The other system's start-up partition is now opened for writing only where the boot loader's own tool would write; compared with that tool in 15 states on a test image.
+- 2026-12-28T11:59Z The three repairs are read and good. The shared start-up partition is now opened only where a newer boot loader of ours is really written. Both outside readers have the installer's engine; its first test with a stand-in for Windows starts when the image is built.
