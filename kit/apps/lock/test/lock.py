@@ -467,18 +467,25 @@ def run(work, built):
             rows = png_rows(png, top + 44)
             return {what: pixel(rows, *at) for what, at in in_pill.items()}
         is_pill = lambda p: near(p["black"], (0, 0, 0), 3) and near(p["level"], (255, 255, 255), 3) and near(p["track"], (51, 51, 51), 3)
-        no_pill, n = pill(picture()), program()["told"]
-        # (Taken first and read afterwards: it is whole for a second, and reading one takes a part of that.)
+        before, n = picture(), program()["told"]
+        no_pill = pill(before)
+        # Until it has come and gone. (Taken first and read afterwards: it is whole for a second, and reading one takes a
+        # part of that. When it comes is not judged: its first motion makes its drawing programs, which now and then
+        # takes a second where there is no graphics card: T1046.)
         shots, since = [], time.monotonic()
         told(cmd="test_key", code=VOLUME_UP)
-        while (at := time.monotonic() - since) < 1.3:
-            shots.append((round(at, 2), picture("volume")))
+        while (at := time.monotonic() - since) < 5 and not (len({png for _, png in shots}) > 1 and shots[-1][1] == before):
+            shots.append((round(at, 2), picture()))
             time.sleep(0.05)
-        whole = [(at, png) for at, png in shots if is_pill(pill(png))]
+        looks = [(at, png, pill(png)) for at, png in shots]
+        begins = [at for at, _, is_ in looks if near(is_["black"], (0, 0, 0), 3)]
+        whole = [(at, png) for at, png, is_ in looks if is_pill(is_)]
+        with open(os.path.join(work, "volume.png"), "wb") as f:
+            f.write(whole[-1][1] if whole else shots[-1][1])
         time_beside = time_in(png_rows(whole[-1][1])) if whole else 0
         went = wait_for(lambda: pill(picture("volume-gone")) == no_pill, 5, 0.05)
         check("lock.the-volumes-key-shows-its-pill", bool(whole) and not near(no_pill["black"], (0, 0, 0), 3) and time_beside > 300 and bool(went) and program()["told"] == n,
-              {"before": no_pill, "whole at": [at for at, _ in whole][:1], "of pictures": len(shots), "the last": pill(shots[-1][1]), "white where the time is": time_beside, "gone": bool(went), "states meanwhile": program()["told"] - n})
+              {"before": no_pill, "black at": begins[:1], "whole at": [at for at, _ in whole][:1], "of pictures": len(shots), "the last": pill(shots[-1][1]), "white where the time is": time_beside, "gone": bool(went), "states meanwhile": program()["told"] - n})
         # At rest, and seen again while the pill would still be there. It is on its way out within a tenth of a
         # second, so that the pictures are taken first and read afterwards, and any black counts.
         def black(png):
