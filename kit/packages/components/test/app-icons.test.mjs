@@ -21,7 +21,7 @@ process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
 await build({
   stdin: {
     contents: `
-      export { AppIcons, appIcons } from "./src/app-icons.ts";
+      export { AppIcons, appIcons, appIconVeils, decodeAppIcon, decodedSide, readAppIconsAhead, silhouette } from "./src/app-icons.ts";
       export { AppIcon } from "./src/appIcon.tsx";
       export { useAppIcon } from "./src/useAppIcon.ts";
       export { useAppIcons } from "./src/useAppIcons.ts";
@@ -41,7 +41,10 @@ await build({
   plugins: [styleCompilerEsbuild()],
   logLevel: "error",
 });
-const { AppIcon, AppIcons, appIcons, fake, Fakes, useAppIcon, useAppIcons } = await import(pathToFileURL(join(dir, "app-icons.mjs")).href);
+const { AppIcon, AppIcons, appIcons, appIconVeils, decodeAppIcon, decodedSide, fake, Fakes, readAppIconsAhead, silhouette, useAppIcon, useAppIcons } = await import(pathToFileURL(join(dir, "app-icons.mjs")).href);
+
+// In the native module's place: a picture is only named by what holds it.
+globalThis.__kitHost = { putPixels: () => ({ id: 1, release() {} }) };
 
 const iconOf = (name, stamp = "1") => ({ folder: "/icons", file: `${name}.svg`, stamp });
 const settled = () => new Promise((resolve) => setImmediate(resolve));
@@ -345,23 +348,124 @@ test("one that a render shows elsewhere is not let go on the way", async () => {
   assert.deepEqual(released, ["a"]);
 });
 
+/** The elements drawn by the library's component of that name. */
+const parts = (shown, name) => shown.root.findAll((node) => node.type.name === name);
+const drawn = (shown, type) => shown.root.findAll((node) => node.type === type);
+const placeOf = (shown) => shown.root.find((node) => node.type === "view" && node.props.testID === "icon").props;
+
+/** Pixels of one color, `side` each way, with the pixels of `clear` as faint as `alpha`. */
+function pixels(side, clear = [], alpha = 0) {
+  const rgba = new Uint8Array(side * side * 4).fill(255);
+  for (const at of clear) {
+    rgba[at * 4 + 3] = alpha;
+  }
+  return { width: side, height: side, rgba };
+}
+
+const imageOf = (of) => {
+  const result = decodeAppIcon(of);
+  assert.equal(result.kind, "decoded");
+  return result.image;
+};
+
 test("the stand-in, then the icon, at one size; the name only where it is given", async () => {
-  const standIn = h("text", { testID: "stand-in" }, "?");
   let image;
-  const tree = (props) => h(Fakes, { fakes: [fake(useAppIcon, () => ({ image }))] }, h(AppIcon, { icon: iconOf("a"), size: 48, standIn, testID: "icon", ...props }));
+  const tree = (props) => h(Fakes, { fakes: [fake(useAppIcon, () => ({ image }))] }, h(AppIcon, { icon: iconOf("a"), size: 48, testID: "icon", ...props }));
   let shown;
   act(() => { shown = create(tree({})); });
-  const place = () => shown.root.find((node) => node.type === "view" && node.props.testID === "icon").props;
-  const pictures = () => shown.root.findAll((node) => node.type === "image");
-  const standIns = () => shown.root.findAll((node) => node.props.testID === "stand-in" && typeof node.type === "string");
-  const { style } = place();
-  assert.deepEqual([place().role, place()["aria-label"], pictures().length, standIns().length], ["none", undefined, 0, 1]);
+  const { style } = placeOf(shown);
+  assert.deepEqual([placeOf(shown).role, placeOf(shown)["aria-label"], drawn(shown, "image").length, parts(shown, "AppIconStandIn").length], ["none", undefined, 0, 1]);
   image = { width: 96, height: 96 };
   act(() => shown.update(tree({ label: "Notes" })));
-  assert.deepEqual([place().role, place()["aria-label"], pictures().length, standIns().length], ["image", "Notes", 1, 0]);
-  assert.equal(pictures()[0].props.image.source.pixels, image);
-  assert.deepEqual(place().style, style);
+  assert.deepEqual([placeOf(shown).role, placeOf(shown)["aria-label"], drawn(shown, "image").length, parts(shown, "AppIconStandIn").length], ["image", "Notes", 1, 0]);
+  assert.equal(drawn(shown, "image")[0].props.image.source.pixels, image);
+  assert.deepEqual(placeOf(shown).style, style);
   act(() => shown.unmount());
+});
+
+test("a picture opaque into its four corners is given our tile; any other is drawn as it is", () => {
+  const side = 8, corners = [0, side - 1, side * (side - 1), side * side - 1];
+  const tiled = (picture) => {
+    let shown;
+    act(() => { shown = create(h(AppIcon, { icon: imageOf(picture), size: 1024 })); });
+    const [{ props }] = drawn(shown, "image");
+    act(() => shown.unmount());
+    return props.style?.radius === undefined ? "as it is" : [props.style.abs, props.style.w, props.style.radius];
+  };
+  assert.deepEqual(tiled(pixels(side)), [[96, 96], 832, 208]);
+  for (const corner of corners) {
+    assert.equal(tiled(pixels(side, [corner])), "as it is", `corner ${corner} is clear`);
+  }
+  assert.equal(tiled({ width: 8, height: 4, rgba: new Uint8Array(128).fill(255) }), "as it is", "no square");
+});
+
+test("an app that does not answer: the veil in the icon's shape, or in our tile's", (t) => {
+  const asked = [];
+  t.mock.method(appIconVeils, "show", (icon) => {
+    asked.push(icon.file);
+    return () => {};
+  });
+  t.mock.method(appIconVeils, "image", () => veil);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const veil = imageOf(pixels(2, [0]));
+  let image;
+  const of = (icon, isNotResponding) => {
+    let shown;
+    act(() => { shown = create(h(Fakes, { fakes: [fake(useAppIcon, () => ({ image }))] }, h(AppIcon, { icon, size: 48, isNotResponding }))); });
+    return shown;
+  };
+  /** The pictures drawn over the icon's own, and the views in black at 65%. */
+  const veils = (shown) => [
+    drawn(shown, "image").filter((node) => node.props.image.source.pixels === veil).length,
+    drawn(shown, "view").filter((node) => node.props.tw?.fill === "#000000a6").length,
+  ];
+  const turning = (shown) => drawn(shown, "view").filter((node) => node.props.tw?.loop?.k === "spin").length;
+
+  image = imageOf(pixels(2, [0]));
+  const answering = of(iconOf("a"), false);
+  assert.deepEqual([veils(answering), turning(answering), asked], [[0, 0], 0, []], "nothing is read for one that answers");
+
+  const shaped = of(iconOf("a"), true);
+  assert.deepEqual([veils(shaped), turning(shaped), asked], [[1, 0], 1, ["a.svg"]]);
+  act(() => t.mock.timers.tick(10_000));
+  assert.equal(turning(shaped), 0, "after 10 s it stands still");
+
+  image = imageOf(pixels(2));
+  assert.deepEqual(veils(of(iconOf("b"), true)), [0, 1], "a full square is in our tile already");
+  image = undefined;
+  assert.deepEqual(veils(of(undefined, true)), [0, 1], "as is the stand-in");
+  assert.deepEqual(asked, ["a.svg"]);
+});
+
+test("the veil's shape is the picture's, without what is as faint as a shadow", () => {
+  const rgba = Uint8Array.from([10, 20, 30, 0, 10, 20, 30, 77, 10, 20, 30, 80, 10, 20, 30, 255]);
+  const black = silhouette({ width: 4, height: 1, rgba }).rgba;
+  assert.deepEqual([...black], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 255]);
+  assert.equal(rgba[0], 10, "the picture's own pixels are left");
+});
+
+test("places of nearly one size share a picture; a small one has its own", () => {
+  assert.deepEqual([16, 20, 22, 32, 36, 48, 56, 87, 96, 128].map((size) => decodedSide(size, 1)), [16, 20, 48, 48, 48, 48, 96, 96, 96, 128]);
+  assert.deepEqual([decodedSide(22, 2), decodedSide(20.5, 1.5)], [96, 72]);
+});
+
+test("icons are read ahead at the size that their place then asks for", (t) => {
+  const asked = [];
+  t.mock.method(appIcons, "readAhead", (icons, side) => {
+    asked.push(side);
+    return () => {};
+  });
+  readAppIconsAhead([iconOf("a")], 32, 2);
+  assert.deepEqual(asked, [96]);
+});
+
+test("while an icon is read at one size, the one kept at another is drawn", async () => {
+  const { icons, end } = store();
+  icons.show(iconOf("a"), 48, () => {});
+  await end("a");
+  assert.equal(icons.anyImage(iconOf("a")).name, "a");
+  assert.equal(icons.anyImage(iconOf("a", "2")), undefined, "another drawing is another icon");
+  assert.equal(icons.anyImage(iconOf("b")), undefined);
 });
 
 test("a new value of the source with the same icon reads nothing; another icon does", (t) => {
@@ -371,26 +475,26 @@ test("a new value of the source with the same icon reads nothing; another icon d
     return () => asked.push(`${icon.file} left`);
   });
   const again = t.mock.method(appIcons, "tryAgain", () => {});
-  const tree = (icon) => h(AppIcon, { icon, size: 20.5, standIn: null });
+  const tree = (icon) => h(AppIcon, { icon, size: 20 });
   let shown;
   act(() => { shown = create(tree(iconOf("a"))); });
   act(() => shown.update(tree({ ...iconOf("a") })));
-  assert.deepEqual(asked, ["a.svg 21"], "whole pixels, rounded up");
+  assert.deepEqual(asked, ["a.svg 20"]);
   assert.equal(again.mock.callCount(), 2, "but it may be read now, if it could not be");
   act(() => shown.update(tree(iconOf("b"))));
   act(() => shown.update(tree(undefined)));
   act(() => shown.unmount());
-  assert.deepEqual(asked, ["a.svg 21", "a.svg left", "b.svg 21", "b.svg left"]);
+  assert.deepEqual(asked, ["a.svg 20", "a.svg left", "b.svg 20", "b.svg left"]);
 });
 
-test("a small place takes the picture of a larger one that shows the same apps", (t) => {
+test("a small place takes the picture of a larger one that shows the same apps, at its own size", (t) => {
   const asked = [];
   t.mock.method(appIcons, "show", (icon, side) => {
     asked.push(`${icon.file} ${side}`);
     return () => {};
   });
   let shown;
-  act(() => { shown = create(h(AppIcon, { icon: iconOf("a"), size: 22, decodedSize: 48, standIn: null, testID: "icon" })); });
+  act(() => { shown = create(h(AppIcon, { icon: iconOf("a"), size: 22, testID: "icon" })); });
   assert.deepEqual([asked, shown.root.find((node) => node.type === "view" && node.props.testID === "icon").props.style], [["a.svg 48"], { w: 22, h: 22 }]);
   act(() => shown.unmount());
 });

@@ -1,11 +1,9 @@
 // The apps that the typed text finds, at most a screenful (rankApps.ts), so they are plain rows. The
 // selected one is in the accent, as in a menu; the focus stays in the field.
 import type { FC } from "react";
-import { AppIcon, Column, Icon, Row } from "@rouge-kit/components";
-import { appWindow } from "@rouge-kit/icons";
+import { AppIcon, Column, Row } from "@rouge-kit/components";
 import { Tr, t } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
-import { ICON_SIZE } from "./iconSize.ts";
 import type { LauncherApp } from "./useLauncherApps.ts";
 
 //
@@ -84,7 +82,7 @@ export const AppResults: FC<AppResultsProps> = props => {
           $selected={i === selected}
           onPress={() => onOpen(app)}
         >
-          <AppIcon icon={app.icon} size={22} decodedSize={ICON_SIZE} standIn={<Icon icon={appWindow} size={18} />} />
+          <AppIcon icon={app.icon} size={22} />
           <Name role="none">{app.name}</Name>
         </Item>
       ))}
