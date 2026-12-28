@@ -88,9 +88,10 @@ def within(node):
 
 
 class Dock(Desktop):
-    """The desktop with our apps installed, and the dock's file as `rows` have it, or as `file` is."""
+    """The desktop with our apps installed, and the dock's file as `rows` have it, or as `file` is. With
+    `downloads`, the person has that folder, and the function is given this to fill it before the start."""
 
-    def __init__(self, rows=None, file=None, **more):
+    def __init__(self, rows=None, file=None, downloads=None, bundle=BUNDLE, **more):
         def prepare(desktop):
             for id in KEPT:
                 command, _ = desktop.marks(id)
@@ -102,6 +103,12 @@ class Dock(Desktop):
             open(desktop.at("units", f"app-{SETTINGS}.service"), "w").close()
             more["env"].update(KIT_TEST_IMAGE_UNITS=desktop.at("units"), KIT_TEST_OWNER_UNCHECKED="1")
             os.makedirs(os.path.dirname(desktop.file()))
+            if downloads is not None:
+                os.makedirs(desktop.downloads())
+                more["env"].update(XDG_CONFIG_HOME=desktop.at("home", "config"))
+                with open(desktop.at("home", "config", "user-dirs.dirs"), "w") as f:
+                    f.write('XDG_DOWNLOAD_DIR="$HOME/user/Downloads"\n')
+                downloads(desktop)
             if file is not None:
                 with open(desktop.file(), "wb") as f:
                     f.write(file)
@@ -116,11 +123,14 @@ class Dock(Desktop):
 
         more["through"], more["env"] = [], dict(more.get("env") or {})
         more["compositor_env"] = {"ROUGE_COMPOSITOR_TEST_PING_MS": "500", "ROUGE_COMPOSITOR_TEST_LATE_MS": "1200", **more.get("compositor_env", {})}
-        super().__init__(BUNDLE, prepare=prepare, **more)
+        super().__init__(bundle, prepare=prepare, **more)
         self.windows = []
 
     def file(self):
         return self.at("home", "config", "desktop", "desktop.db")
+
+    def downloads(self):
+        return self.at("home", "user", "Downloads")
 
     def usable(self):
         """How far the windows' area ends over the screen's bottom."""
@@ -528,9 +538,34 @@ def small():
         stays = d.node(f"dock-{FILES}-place-menu") is not None
         check("dock.a-menu-while-an-app-opens", bool(given) and len(rows) == 2 and stays, {"token_given": bool(given), "rows": [r.get("label") for r in rows], "stays": stays})
         d.away(FILES)
+
+        # Started from its menu, by the pointer: its token is that press's, and brings a window that opens behind.
+        d.comes(NOTES, "Running")
+        d.menu(FILES)
+        d.press(f"{FILES}-place-menu-open")
+        token = d.token(FILES)
+        files = Unasked(d, FILES)
+        d.windows.append(files)
+        time.sleep(0.3)
+        behind = d.front()
+        answer = files.say(f"activate {token}") if token else None
+        came = wait_for(lambda: d.front() == FILES, 3)
+        check("dock.one-started-from-its-menu-comes-in-front", bool(token and came), {"token_given": bool(token), "answer": answer, "front_before": behind, "front": d.front()})
         front.close()
     finally:
         d.stop("small")
+
+
+class Unasked(Window):
+    """A window that opens as one the person did not ask for, until its token is used."""
+
+    def say(self, line):
+        if line.startswith("toplevel"):
+            super().say("asked off")
+        return super().say(line)
+
+
+FAKE_UNITS = next((f for f in (os.path.join(KIT, "target", "addon", "kit-system-fake-units"), os.path.join(KIT, "system", "target", "release", "kit-system-fake-units")) if os.access(f, os.X_OK)), None)
 
 
 class Manager:
@@ -570,11 +605,10 @@ class Manager:
 
 def with_a_manager():
     """What the service manager is asked for Force Quit, and what it tells of an app that ended."""
-    fake = next((f for f in (os.path.join(KIT, "target", "addon", "kit-system-fake-units"), os.path.join(KIT, "system", "target", "release", "kit-system-fake-units")) if os.access(f, os.X_OK)), None)
-    if fake is None:
+    if FAKE_UNITS is None:
         check("dock.force-quit", False, "no stand-in for the service manager (kit-system-fake-units) beside the system helper")
         return
-    manager, d = Manager(fake), None
+    manager, d = Manager(FAKE_UNITS), None
     fault = lambda id: bool(wait_for(lambda: d.is_marked(id), 1, 0.05))  # noqa: E731
     try:
         manager.tells(NOTES, STARTED)
