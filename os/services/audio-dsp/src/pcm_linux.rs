@@ -49,6 +49,9 @@ use crate::profiles::{known_model_bounds, SignalPathProfile};
 
 const MAX_ENUM_ITEMS: u32 = 256;
 const MAX_EVENTS_PER_DRAIN: usize = 64;
+/// `snd_ctl_notify_one` allocates without sleeping and can drop a control event under memory
+/// pressure; a 60 s backstop avoids staying silent until the next start/stop (<= 1 wake/min).
+const IDLE_POLL_BACKSTOP_MS: c_int = 60_000;
 /// R11: Shorter than the hardware ring reserve (~21–27 ms) so a dead source releases promptly.
 const ACTIVE_READ_POLL_NS: u64 = 20_000_000;
 const HW_WRITE_POLL_NS: u64 = 25_000_000;
@@ -718,9 +721,9 @@ fn drain_ctl_events_nonblock(fd: c_int, stop_flag: &AtomicBool) -> Result<(), St
     Ok(())
 }
 
-/// Block indefinitely in `poll(2)` on the ALSA control fd and the stop `eventfd` (`0 wakes/min`
-/// at idle), waking immediately on either a control event or `SIGTERM`/`SIGINT` with zero race
-/// window between checking `stop_flag` and entering `poll(2)`.
+/// Wait in `poll(2)` on the ALSA control fd and the stop `eventfd` with a 60 s backstop
+/// (`<= 1 wake/min` at idle), waking immediately on either a control event or `SIGTERM`/`SIGINT`
+/// with zero race window between checking `stop_flag` and entering `poll(2)`.
 fn poll_idle_ctl_or_stop(
     ctl_fd: c_int,
     stop_fd: c_int,
@@ -742,8 +745,8 @@ fn poll_idle_ctl_or_stop(
                 revents: 0,
             },
         ];
-        // SAFETY: `pfds` points to 2 valid `PollFd` entries; `-1` blocks without a timer.
-        let rc = unsafe { poll(pfds.as_mut_ptr(), 2 as c_ulong, -1) };
+        // SAFETY: `pfds` points to 2 valid `PollFd` entries.
+        let rc = unsafe { poll(pfds.as_mut_ptr(), 2 as c_ulong, IDLE_POLL_BACKSTOP_MS) };
         if stop_flag.load(Ordering::SeqCst) {
             return Ok(WaitOutcome::StopRequested);
         }
@@ -754,26 +757,27 @@ fn poll_idle_ctl_or_stop(
             }
             return Err(format!("loopback control poll: {e}"));
         }
-        if rc > 0 {
-            if (pfds[1].revents & (POLLHUP | POLLNVAL | POLLERR)) != 0 {
-                return Err(format!("stop eventfd poll error 0x{:x}", pfds[1].revents));
+        if rc == 0 {
+            return Ok(WaitOutcome::Wakeup);
+        }
+        if (pfds[1].revents & (POLLHUP | POLLNVAL | POLLERR)) != 0 {
+            return Err(format!("stop eventfd poll error 0x{:x}", pfds[1].revents));
+        }
+        if (pfds[0].revents & (POLLHUP | POLLNVAL | POLLERR)) != 0 {
+            return Err(format!("loopback control poll error 0x{:x}", pfds[0].revents));
+        }
+        if (pfds[1].revents & POLLIN) != 0 {
+            drain_stop_event_fd(stop_fd);
+            if stop_flag.load(Ordering::SeqCst) {
+                return Ok(WaitOutcome::StopRequested);
             }
-            if (pfds[0].revents & (POLLHUP | POLLNVAL | POLLERR)) != 0 {
-                return Err(format!("loopback control poll error 0x{:x}", pfds[0].revents));
+        }
+        if (pfds[0].revents & POLLIN) != 0 {
+            drain_ctl_events_nonblock(ctl_fd, stop_flag)?;
+            if stop_flag.load(Ordering::SeqCst) {
+                return Ok(WaitOutcome::StopRequested);
             }
-            if (pfds[1].revents & POLLIN) != 0 {
-                drain_stop_event_fd(stop_fd);
-                if stop_flag.load(Ordering::SeqCst) {
-                    return Ok(WaitOutcome::StopRequested);
-                }
-            }
-            if (pfds[0].revents & POLLIN) != 0 {
-                drain_ctl_events_nonblock(ctl_fd, stop_flag)?;
-                if stop_flag.load(Ordering::SeqCst) {
-                    return Ok(WaitOutcome::StopRequested);
-                }
-                return Ok(WaitOutcome::Wakeup);
-            }
+            return Ok(WaitOutcome::Wakeup);
         }
     }
 }
@@ -1931,7 +1935,12 @@ mod tests {
         let ctl_raw = ctl_rx.as_raw_fd();
         let stop_raw = stop_fd.0;
         let stop_flag_bg = Arc::clone(&stop_flag);
+        let ready = Arc::new(AtomicBool::new(false));
+        let ready_bg = Arc::clone(&ready);
         let signaler = std::thread::spawn(move || {
+            while !ready_bg.load(Ordering::Acquire) {
+                std::thread::yield_now();
+            }
             std::thread::sleep(Duration::from_millis(15));
             let sent = Instant::now();
             stop_flag_bg.store(true, Ordering::SeqCst);
@@ -1939,6 +1948,7 @@ mod tests {
             sent
         });
 
+        ready.store(true, Ordering::Release);
         let outcome = poll_idle_ctl_or_stop(ctl_raw, stop_raw, &stop_flag).expect("idle wait");
         let woke = Instant::now();
         let sent = signaler.join().expect("signaler thread");
@@ -1970,7 +1980,7 @@ mod tests {
             (res, woke_at)
         });
 
-        // Stay silent for 120 ms: with `-1` timeout, no periodic timer should wake the thread.
+        // Stay silent for 120 ms: with the 60 s backstop, no short timer should wake the thread.
         std::thread::sleep(Duration::from_millis(120));
         assert!(
             !woke_flag.load(Ordering::SeqCst),
@@ -2017,6 +2027,31 @@ mod tests {
             woke_flag_bg.store(true, Ordering::SeqCst);
             res
         });
+
+        // Confirm the waiter actually drained `stop_fd` (no longer POLLIN) rather than ignoring it
+        // or busy-looping.
+        let drain_deadline = Instant::now() + Duration::from_secs(1);
+        let mut drained = false;
+        while Instant::now() < drain_deadline {
+            let mut pfd = PollFd {
+                fd: stop_raw,
+                events: POLLIN,
+                revents: 0,
+            };
+            // SAFETY: `pfd` is a valid single `PollFd` for the live test eventfd.
+            let rc = unsafe { poll(&mut pfd, 1, 0) };
+            assert!(
+                rc >= 0,
+                "poll(stop_fd) failed: {}",
+                io::Error::last_os_error()
+            );
+            if rc == 0 {
+                drained = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(drained, "waiter did not drain stale stop eventfd within 1 s");
 
         std::thread::sleep(Duration::from_millis(50));
         assert!(

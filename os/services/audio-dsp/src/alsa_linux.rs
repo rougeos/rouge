@@ -52,11 +52,13 @@ struct TimeSpec {
 }
 
 #[repr(C)]
+#[derive(Clone, Copy, Default)]
 struct SigSet {
     val: [c_ulong; 16],
 }
 
 #[repr(C)]
+#[derive(Clone, Copy, Default)]
 struct SigAction {
     sa_handler: usize,
     sa_mask: SigSet,
@@ -324,22 +326,36 @@ pub(crate) fn ioctl_noarg_retry_teardown(fd: c_int, req: u32) -> io::Result<()> 
 mod tests {
     use super::*;
     use std::sync::atomic::AtomicU32;
+    use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
 
     extern "C" {
         fn raise(sig: c_int) -> c_int;
     }
 
-    struct StopStateGuard(c_int);
+    static TEST_STOP_LOCK: Mutex<()> = Mutex::new(());
+
+    struct StopStateGuard {
+        stop_fd: c_int,
+        old_sigint: SigAction,
+        old_sigterm: SigAction,
+    }
     impl Drop for StopStateGuard {
         fn drop(&mut self) {
+            // Restore prior signal dispositions before clearing global stop state.
+            // SAFETY: `old_sigint` and `old_sigterm` were populated by `sigaction(2)`.
+            unsafe {
+                let _ = sigaction(SIGINT, &self.old_sigint, std::ptr::null_mut());
+                let _ = sigaction(SIGTERM, &self.old_sigterm, std::ptr::null_mut());
+            }
             STOP_REQUESTED.store(false, Ordering::SeqCst);
-            drain_stop_event_fd(self.0);
+            drain_stop_event_fd(self.stop_fd);
         }
     }
 
     #[test]
     fn test_eintr_plus_stop_aborts_ioctl_retry() {
+        let _lock = TEST_STOP_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let calls = AtomicU32::new(0);
         let res = retry_unlock_ioctl(
             || {
@@ -354,19 +370,54 @@ mod tests {
 
     #[test]
     fn test_sigterm_sets_flag_wakes_eventfd_preserves_errno_and_wakes_sleep() {
-        install_signal_handlers().expect("install_signal_handlers");
+        let _lock = TEST_STOP_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let stop_fd = ensure_stop_event_fd().expect("stop_fd");
-        let _guard = StopStateGuard(stop_fd);
 
-        // Real SIGTERM delivery to this thread must set STOP_REQUESTED, make stop_fd POLLIN,
-        // and leave thread-local errno untouched.
+        let mut old_sigint = SigAction::default();
+        let mut old_sigterm = SigAction::default();
+        // SAFETY: `old_sigint`/`old_sigterm` match glibc LP64 `struct sigaction`.
+        assert_eq!(
+            unsafe { sigaction(SIGINT, std::ptr::null(), &mut old_sigint) },
+            0
+        );
+        assert_eq!(
+            unsafe { sigaction(SIGTERM, std::ptr::null(), &mut old_sigterm) },
+            0
+        );
+        let _guard = StopStateGuard {
+            stop_fd,
+            old_sigint,
+            old_sigterm,
+        };
+        install_signal_handlers().expect("install_signal_handlers");
+
+        // 1. Saturate `stop_fd` to `u64::MAX - 1` so `handle_stop_signal`'s `write(stop_fd, 1)`
+        // genuinely fails with `EAGAIN`; verify thread-local `errno` (`EBUSY`) is preserved.
+        let sat: u64 = u64::MAX - 1;
+        let wr = unsafe {
+            write(
+                stop_fd,
+                (&sat as *const u64).cast::<c_void>(),
+                std::mem::size_of::<u64>(),
+            )
+        };
+        assert_eq!(wr, std::mem::size_of::<u64>() as isize);
         // SAFETY: `__errno_location` returns the calling thread's errno slot.
         unsafe {
             *__errno_location() = EBUSY;
         }
         assert_eq!(unsafe { raise(SIGTERM) }, 0);
         let after_errno = unsafe { *__errno_location() };
-        assert_eq!(after_errno, EBUSY, "signal handler clobbered errno");
+        assert_eq!(
+            after_errno, EBUSY,
+            "signal handler clobbered errno on saturated eventfd EAGAIN"
+        );
+        assert!(STOP_REQUESTED.load(Ordering::SeqCst));
+
+        // 2. Drain `stop_fd`, clear flag, and verify normal `raise(SIGTERM)` makes `stop_fd` POLLIN.
+        STOP_REQUESTED.store(false, Ordering::SeqCst);
+        drain_stop_event_fd(stop_fd);
+        assert_eq!(unsafe { raise(SIGTERM) }, 0);
         assert!(STOP_REQUESTED.load(Ordering::SeqCst));
 
         let mut pfd = PollFd {
@@ -378,15 +429,21 @@ mod tests {
         assert_eq!(rc, 1);
         assert_ne!(pfd.revents & POLLIN, 0);
 
-        // Reset and verify `sleep_stoppable_ms` wakes promptly (well below the 5 s deadline) when signaled mid-wait.
+        // 3. Reset and verify `sleep_stoppable_ms` wakes promptly (well below the 5 s deadline) when signaled mid-wait.
         STOP_REQUESTED.store(false, Ordering::SeqCst);
         drain_stop_event_fd(stop_fd);
-        let signaler = std::thread::spawn(|| {
+        let ready = Arc::new(AtomicBool::new(false));
+        let ready_bg = Arc::clone(&ready);
+        let signaler = std::thread::spawn(move || {
+            while !ready_bg.load(Ordering::Acquire) {
+                std::thread::yield_now();
+            }
             std::thread::sleep(Duration::from_millis(15));
             let sent = Instant::now();
             handle_stop_signal(SIGTERM);
             sent
         });
+        ready.store(true, Ordering::Release);
         let outcome = sleep_stoppable_ms(5_000).expect("sleep_stoppable_ms");
         let woke = Instant::now();
         let sent = signaler.join().expect("signaler thread");
