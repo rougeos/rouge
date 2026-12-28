@@ -41,6 +41,9 @@
 //   `launcher = <id>.<name>`. One piece only.
 // - `switcherSurface`: with `readsShellFeed`, the name of the piece's shell surface that shows the
 //   apps while one is chosen with Command-Tab (the compositor keeps it off the screen until then).
+// - `dockSurface`: with `readsShellFeed`, the name of the piece's shell surface that shows the person's
+//   windows (T2390; docs/shell-surfaces.md, "The dock's windows"): `kit-react shell-piece` writes
+//   `dock = <id>.<name>`. One piece only.
 // - `areaSurface`: with `readsShellFeed`, the name of the piece's shell surface that the compositor
 //   shows beside the desktop's end edge as it moves that edge in (T1731; docs/shell-surfaces.md):
 //   `kit-react shell-piece` writes `area = <id>.<name>`. One piece only.
@@ -117,6 +120,11 @@
 //   line in English, at most 120 characters, translated as the app's other texts are. It grants
 //   nothing. `kit-react package` writes it into the package; an app in the image writes it nowhere.
 //   Default none.
+// - `usesAppsService`: true for an app of ours that asks the service that installs apps
+//   (os/docs/apps-service.md): `kit-react package` then asks the sandbox for that service's socket, to
+//   read, and nothing else. It gives nothing by itself: the image says which app the service answers.
+//   An app it does not answer starts as any other. Only for an app with a window and an id under
+//   `com.rougeos`. Default false.
 import { readFileSync, existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 
@@ -125,7 +133,7 @@ export const APP_ID_NAMESPACE = "com.rougeos";
 
 /** Every field of the declaration. A package and an app's files in the image refuse any other
  *  (refuseUnknownFields): a new field is added here and in readDeclaration. */
-export const DECLARED_FIELDS = ["id", "name", "summary", "description", "icon", "hasWindow", "hasSurfaces", "readsShellFeed", "takesSystemKeys", "readsAppStates", "locksScreen", "ordersSessionEnd", "drawsLock", "restoresApps", "showsAwakeApps", "launcherSurface", "areaSurface", "questionSurface", "menuSurface", "switcherSurface", "reservingSurfaces", "minSize", "size", "titleBar", "isListedInCanvas", "languages", "runsWithoutWindow", "endsWhenHung", "actions", "opens", "opensWithin", "links", "opensReadOnly", "helper", "permissions"];
+export const DECLARED_FIELDS = ["id", "name", "summary", "description", "icon", "hasWindow", "hasSurfaces", "readsShellFeed", "takesSystemKeys", "readsAppStates", "locksScreen", "ordersSessionEnd", "drawsLock", "restoresApps", "showsAwakeApps", "launcherSurface", "areaSurface", "questionSurface", "menuSurface", "switcherSurface", "dockSurface", "reservingSurfaces", "minSize", "size", "titleBar", "isListedInCanvas", "languages", "runsWithoutWindow", "endsWhenHung", "actions", "opens", "opensWithin", "links", "opensReadOnly", "helper", "permissions", "usesAppsService"];
 
 /** The words of kit.permissions (D450), in the order a package writes them. */
 export const PERMISSIONS = ["microphone", "camera", "files", "notifications", "location"];
@@ -289,6 +297,11 @@ export function readDeclaration(dir = process.cwd()) {
     if (kit.readsShellFeed !== true) throw new Error(`${file}: kit.switcherSurface is told of a choice on the compositor's feed, so it needs kit.readsShellFeed`);
     if (kit.id === undefined) throw new Error(`${file}: kit.switcherSurface is known to the compositor by the app's id and its name, so it needs kit.id`);
   }
+  if (kit.dockSurface !== undefined) {
+    if (typeof kit.dockSurface !== "string" || !/^[A-Za-z0-9-]{1,64}$/.test(kit.dockSurface)) throw new Error(`${file}: kit.dockSurface must be a shell surface's name (letters, digits and -, at most 64)`);
+    if (kit.readsShellFeed !== true) throw new Error(`${file}: kit.dockSurface is told of the windows on the compositor's feed, so it needs kit.readsShellFeed`);
+    if (kit.id === undefined) throw new Error(`${file}: kit.dockSurface is known to the compositor by the app's id and its name, so it needs kit.id`);
+  }
   if (kit.areaSurface !== undefined) {
     if (typeof kit.areaSurface !== "string" || !/^[A-Za-z0-9-]{1,64}$/.test(kit.areaSurface)) throw new Error(`${file}: kit.areaSurface must be a shell surface's name (letters, digits and -, at most 64)`);
     if (kit.readsShellFeed !== true) throw new Error(`${file}: kit.areaSurface is asked for on the compositor's feed, so it needs kit.readsShellFeed`);
@@ -361,6 +374,9 @@ export function readDeclaration(dir = process.cwd()) {
       if (kit.links.indexOf(scheme) !== i) throw new Error(`${file}: kit.links: ${scheme} is named twice`);
     }
   }
+  if (kit.usesAppsService !== undefined && typeof kit.usesAppsService !== "boolean") throw new Error(`${file}: kit.usesAppsService must be true or false`);
+  if (kit.usesAppsService === true && kit.hasWindow === false) throw new Error(`${file}: kit.usesAppsService is for an app with a window (kit.hasWindow is false)`);
+  if (kit.usesAppsService === true && !kit.id?.startsWith(`${APP_ID_NAMESPACE}.`)) throw new Error(`${file}: kit.usesAppsService is for our own apps, whose id begins with ${APP_ID_NAMESPACE}.`);
   if (kit.helper !== undefined) {
     const { name, purpose, ...more } = kit.helper ?? {};
     if (typeof name !== "string" || !/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(name) || name.length > 32) throw new Error(`${file}: kit.helper.name must be small letters, digits and single hyphens, at most 32 ("catalog-reader")`);
@@ -407,6 +423,7 @@ export function readDeclaration(dir = process.cwd()) {
     ...(kit.readsAppStates ? { readsAppStates: true } : {}),
     ...(kit.launcherSurface ? { launcherSurface: kit.launcherSurface } : {}),
     ...(kit.switcherSurface ? { switcherSurface: kit.switcherSurface } : {}),
+    ...(kit.dockSurface ? { dockSurface: kit.dockSurface } : {}),
     ...(kit.areaSurface ? { areaSurface: kit.areaSurface } : {}),
     ...(kit.questionSurface ? { questionSurface: kit.questionSurface } : {}),
     ...(kit.menuSurface ? { menuSurface: kit.menuSurface } : {}),
@@ -424,6 +441,7 @@ export function readDeclaration(dir = process.cwd()) {
     ...(kit.links ? { links: [...kit.links] } : {}),
     ...(kit.permissions ? { permissions: Object.fromEntries(PERMISSIONS.filter((word) => Object.hasOwn(kit.permissions, word)).map((word) => [word, { reason: kit.permissions[word].reason }])) } : {}),
     ...(kit.helper ? { helper: { name: kit.helper.name, purpose: kit.helper.purpose } } : {}),
+    ...(kit.usesAppsService ? { usesAppsService: true } : {}),
     ...(kit.actions?.length ? { actions: kit.actions.map((a) => ({ name: a.name, ...(a.input ? { input: a.input } : {}) })) } : {}),
   };
 }

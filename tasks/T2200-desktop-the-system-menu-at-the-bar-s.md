@@ -5,7 +5,7 @@ status: in-progress
 owner: t2200-system-menu
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T14:32Z
+updated: 2026-12-28T15:40Z
 preview: canvas kit/t2200-menu: System menu and the end of a session
 ---
 
@@ -175,3 +175,17 @@ Lean: 1
 - 2026-12-28T14:32Z The Settings row is made (kit/t2200-settings), and its check in the real bar found a fault under it: an app started from a menu of a shell piece opened behind the window in front, 3 of 3 (gh-52309385102).
   - A piece asked for the app's token with the last press on its own layer surface; a press in a menu goes to the menu's.
   - Repaired in kit/crates/backend-rune: every token is asked for with the program's last press, as our windows do. No change to the renderer or the compositor.
+- 2026-12-28T15:03Z kit/t2200-settings 162572b5c is ready for the 63rd: the Settings row, and the repair that brings an app started from a menu of the bar in front.
+  - Seen on the head (gh-52318692960): system-menu-key 9 of 9 twice, menubar 61, two faults red. With the same Rust (gh-52316068714): launch-token 33, dock 30, notices 44, clippy; launcher has one red line, T2396's.
+  - Not tried: x86_64, the real Settings app, an app opened from the dock's own menus.
+- 2026-12-28T15:06Z The menu's Settings row goes to main in the 63rd (kit-coordinator). Next, for the 64th, on kit/t2200-not-opened from kit/joint-63: an app that does not start says so.
+  - A start whose unit came and ended has the dock's mark already, with the words "Settings could not open" (T780). One that gets no unit at all was only logged, from the menu and from the dock's own press.
+  - The answer to a press goes into the same table of states, so there is one mark and one text, whoever pressed.
+- 2026-12-28T15:23Z kit/t2200-not-opened, first hosted job (gh-52322444735 on 2cf0395a1): the system menu's part passes, 12 of 12, with three new checks. Settings that cannot be started is said in the dock ("Settings could not open"), opens again from the menu, and the dock then no longer says it. Two faults put in turned red the lines meant.
+  - The dock's part had two red lines, from this change: its stand-in for the service manager refused every start, and the check never noticed. The dock now says at once that such an app could not open.
+  - Repaired in the stand-in and not in the dock, with a check of a refused start (d3579367f). gh-52325236762 runs on it.
+  - The launcher's part has its one known red line (T2396).
+- 2026-12-28T15:39Z kit/t2200-not-opened d3579367f, second hosted job (gh-52325236762): dock 37 passed, three times; system-menu-key 12; notices 44; apps-again 17; the system helper's units test 55. A fault put in turns the new dock check red.
+  - The job as a whole reads failed for a format check of my own that the repository does not ask for. Clippy of the stand-in had not run behind it and runs by itself now.
+  - Not proven: x86_64, the real Settings app, a real user manager.
+- 2026-12-28T15:40Z Clippy of the system helper's workspace passes on d3579367f (gh-52328065099). The coordinator has read and accepted that head for the 64th (#16269); T2200 closes with that landing.

@@ -1,9 +1,11 @@
 # The line between two people: what the compositor and the account service say
 
 A proposal of T2315 for [several-people.md](several-people.md), section 3 (its piece 5; piece 4 is the base's, which has
-agreed to it). The compositor's half is built (T2315, `src/between.rs`), the service's is not. **(R)** is read in the
-source of before. When it is settled, the lines move to spec 26, section 18.4. Mei is in front, locked; Tom is behind, or
-not signed in. The **service** is the account service.
+agreed to it). The compositor's half is built (T2315, `src/between.rs`), and the service's for two people who are signed
+in, off in every image (T1940, `os/accounts/src/between.rs`). **(R)** is read in the source of before. **(B)** marks what
+the service does otherwise than this page said before, or more exactly; it changes no line that the compositor says or
+hears. When it is settled, the lines move to spec 26, section 18.4. Mei is in front, locked; Tom is behind, or not signed
+in. The **service** is the account service.
 
 ## One connection, as today
 
@@ -40,41 +42,43 @@ Neither side says a new line before the other has said `people`. `1` is the vers
 
 | The service says | When, and what the compositor does |
 | --- | --- |
-| `{"answer":"ready","people":1,"others":true}` | Today's first line, with two more fields. `others`: the service makes the changes. Without it nobody else is offered or asked for |
+| `{"answer":"ready","people":1,"others":true}` | Today's first line, with two more fields. `others`: the service makes the changes. Without it nobody else is offered or asked for. **(B)** Where the image has changes switched off, the line is `{"answer":"ready"}` as before, and none of the words on this page is said or taken |
 | `{"step":"changing","change":41}` | The `change` is taken. The field has been gone since the press, with nothing in its place, and keys are dropped but Escape. After 1.5 s it says "One moment…". A number that is not higher than all before ends the connection |
 | `{"answer":"done","change":41}` | The other's first frame was shown |
-| `{"answer":"back","change":41,"reason":"silent"}` | Given up after `changing`; Mei is in front, still or again. `silent`: "Tom's desktop does not answer". `start` (the greeter was not ready), `sleep`, `error`, and a connection that is lost: "Cannot change now" |
-| `{"answer":"busy"}` | Another change runs: "One moment…", and the field is back |
-| `{"answer":"unavailable","reason":"memory"}` | Not begun. `memory`: section 9's sentence. `closing`: "Signing out…", with the clock. `account` (nobody has that name), `sleep`, `error`: "Cannot change now" |
+| `{"answer":"back","change":41,"reason":"silent"}` | Given up after `changing`; Mei is in front, still or again. **(B)** Not where a third session has come forward meanwhile: that one is left there. `silent`: "Tom's desktop does not answer". `start` (the greeter was not ready), `sleep`, `error`, and a connection that is lost: "Cannot change now" |
+| `{"answer":"busy"}` | Another change runs: "Try again in a moment.", and the field is back. **(B)** Also while a sign-in is under way. A compositor asks once and waits for the answer: what a second `change` meanwhile gets, and when, is not promised |
+| `{"answer":"unavailable","reason":"memory"}` | Not begun. `memory`: section 9's sentence. `closing`: "Signing out…", with the clock. `account`, `sleep`, `error`: "Cannot change now". **(B)** `account`: the name can be nobody's, or is one's own. One that nobody has, or who is not signed in, is `error` until the service brings the greeter |
 | `{"say":"get_ready","change":41,"picked":true}` | Before a session is brought forward. The lock program draws a new picture. `picked`: keys count right after the first frame. To the greeter also `"user":"tom"`, if somebody was chosen. Until they are in its list nobody is chosen; without `user`, or with the next change, that ends |
 | `{"say":"open","change":41}` | After a sign-in at the greeter, before that session is brought forward: it opens as it comes to the front |
-| `{"say":"lock","change":41}` | Be locked. What `get_ready` and `open` gave is gone. To the one in front where nobody asked (a sign-out), and to the one behind when a change is given up |
+| `{"say":"lock","change":41}` | Be locked. What `get_ready` and `open` gave is gone. To the one in front where nobody asked (a sign-out), and to the other when a change is given up. **(B)** That one hears it before the one who asked hears `back`, also while it is in front itself. **(B)** It is said once. Where the connection ends before it is read, what those two gave ends with that, and a desktop that is open is locked as it leaves the front. So the service goes on without `locked` then |
 
 | The compositor says | When, and what the service does |
 | --- | --- |
-| `{"op":"people","version":1,"shown":true}` | First on each connection. `shown`: it is in front, with a frame of its on a screen, or none is lit. For a service that has just started |
-| `{"op":"change","user":"tom"}` | Locked, after a press that it saw. The service takes it only from the session that is in front by the login service. By the sign-in name, as in `signin`. Without `user`: the greeter. The service chooses between Tom's locked screen and the greeter with Tom chosen. If the connection ends before that is brought forward, the change is taken back; after that it goes on, as a `signin` does (R) |
+| `{"op":"people","version":1,"shown":true}` | First on each connection, **(B)** and once: after anything else, or a second time, it is answered `unavailable`, `request`, and the connection ends. `shown`: it is in front, with a frame of its on a screen, or none is lit. For a service that has just started |
+| `{"op":"change","user":"tom"}` | Locked, after a press that it saw. The service takes it only from the session that is in front by the login service. **(B)** Any other hears `unavailable`, `error`, after 1 s; without `user`, or with a name that is `account`, it is refused at once, whoever asks. By the sign-in name, as in `signin`. Without `user`: the greeter. The service chooses between Tom's locked screen and the greeter with Tom chosen. If the connection ends before that is brought forward, the change is taken back; after that it goes on, as a `signin` does (R) |
 | `{"op":"drawn","change":41}` | To `get_ready`: the new picture is there, or the cover will be shown. It can be brought forward |
 | `{"op":"will_open","change":41}` | To `open`: taken. Only then is the session brought forward, so that the word is not overtaken |
 | `{"op":"locked","change":41}` | To `lock`: nothing of the desktop is on a lit screen |
 | `{"op":"setting_up","change":41}` | It is in front and sets up the screens. Again after each screen and each new try |
-| `{"op":"shown","change":41}` | Its first frame is on a screen, or no screen is lit. `STATUS=shown N` (T1934) stays beside it |
+| `{"op":"shown","change":41}` | Its first frame is on a screen, or no screen is lit. **(B)** It counts only once the service has brought it forward, and with a third session in front it comes to `back`, `error`. `STATUS=shown N` (T1934) stays beside it |
 | `{"op":"no","change":41}` | To a word that does not fit its state: refused, nobody has to wait |
 
 - **A field that one does not know is passed over, a line that one does not know ends the connection,** on both sides,
   as today (R). So a new line needs a higher version, and each side keeps to the lower of the two.
 - **An unknown reason** is "Cannot change now". The cover shows a clock for `changing` (after 1.5 s), `busy` and `closing`, `!` for the rest. Where
   there is no field the sign stands alone in its place.
-- Every line fits today's limits (R): 64 bytes to the service, its end included, and 256 to the compositor. `change`
-  leaves 38 for the name, and an account's has 31 at most (R, `valid_name`). A longer one is nobody's: the service
-  answers `unavailable`, `account`. No name goes into a log.
+- Every line fits the limits: 256 bytes to the compositor (R), and **(B)** 256 to the service, its end included (64
+  before). An account's name has 31 at most (R, `valid_name`). A longer one is nobody's: the service answers
+  `unavailable`, `account`. A longer line is answered `unavailable`, `request`, and the connection ends. No name goes into
+  a log.
 
 ## The numbers
 
 - The service gives them, each higher, also after a restart of its own: the microseconds since the start-up will do.
 - **The compositor drops a word with a lower number than the highest it has heard,** without an answer. A higher one
   ends what `get_ready` and `open` of a lower one gave. **The service drops** any but the running change's, and what
-  comes from another session than the two that this change is between.
+  comes from another session than the one that is brought forward **(B)**. `locked` counts from the one that was told
+  `lock`, whatever runs.
 - `setting_up` and `shown` carry the highest number heard. With none heard they are not said, and the service goes by
   `STATUS=shown N`.
 - **`open` counts once.** It lapses at `lock`, at a sleep and with its connection, and so does `picked`. A second one
@@ -97,7 +101,8 @@ Neither side says a new line before the other has said `people`. `1` is the vers
 | Dark, or a screen is held (T2261) | The press that lights it asks for nothing | By its row above | By its row above | The same. No dark screen is waited for. A held one is for `locked`: a monitor that comes back may still show its last frame |
 | The greeter | After a press, for one who is signed in. Ends a `signin` | `drawn`, in front too | No | `locked` at once |
 
-- **`step`, `done` and `back`** count while a `change` waits, in front or behind. Else they end the connection.
+- **`step`, `done` and `back`** count while a `change` waits, in front or behind. Else they end the connection. Why it
+  came to nothing is shown only by the one in front: behind, nobody is there to read it, and later it is long over.
 - **A sleep ends a change for everyone,** as if it was given up. The one in front stays locked, with an empty field; the
   one that got ready goes back to rest, the greeter too. The service says `back`, `sleep`, before it lets the computer
   sleep. After the wake nobody is brought forward but by a new press.
@@ -123,14 +128,18 @@ Neither side says a new line before the other has said `people`. `1` is the vers
 | `changing`, to `done` or `back`, as long as it is in front, and anew when it is again | 15 s | Compositor in front | The same. The service takes the change back |
 | `get_ready`, to the lock program's picture | 1.5 s | Compositor behind | `drawn`, with the cover |
 | `drawn`, to the front | 15 s | Compositor behind | It rests again, and `picked` has lapsed. If it comes to the front later, its old picture is not shown |
-| `changing`, to the switch: all that comes before it | 12 s | Service | `back`. So the service's end comes before the 15 s |
+| **(B)** `change`, to the switch: all that comes before it (not from `changing`) | 12 s | Service | `back`. So the service's end comes before the 15 s |
 | `get_ready`, to `drawn` | 2 s | Service | Not brought forward at all: `back`, `silent` |
 | The greeter's start, to its `drawn` | 10 s | Service | `back`, `start` |
 | A greeter's `people`, in front, to `get_ready` | 2 s | Greeter | It takes keys |
 | `open`, to `will_open` | 1 s | Service | Brought forward all the same. At worst the password is asked again |
 | Brought forward, to `setting_up` | 3 s | Service | The one before is brought back: `back`, `silent` |
 | `setting_up`, to the next one or `shown` | 10 s | Service | The same |
-| `lock`, to `locked` (the move takes 1.2 s) | 3 s | Service | It goes on: leaving the front locks in any case (R) |
+| **(B)** Brought forward, to `shown`: all the `setting_up`s together | 60 s | Service | The same |
+| **(B)** Brought forward, and its session ends | 0.1 s | Service | The same, with `error` |
+| **(B)** A change given up once the switch was asked for, to `back` | 2 s, and 2 s more for the switch back | Service | The switch may still be on its way: the service waits for it and undoes it. `back` is said once Mei is in front, or at the end of this. After a crash she is brought back with her new session. Where she has none any more, the greeter comes, within 10 s |
+| **(B)** A line of the service's, to its being taken | 1 s | Service | It ends the connection |
+| `lock`, to `locked` (the move takes 1.2 s), at a sign-out. **(B)** For a change that is given up it is not waited for | 3 s | Service | It goes on, also where the connection ends instead: leaving the front locks in any case (R) |
 
 ## With only one new half
 
@@ -146,6 +155,8 @@ Neither side says a new line before the other has said `people`. `1` is the vers
 
 ## What this leaves open
 
+- **A known limit (B):** where the service ends in the seconds after a switch and the other's desktop hangs before its
+  first frame, the screen stays black: nobody brings back the one who asked.
 - **Where a person's locked screen has the others' names and pictures from** (T2316): a file beside the service's list,
   as the base has it. [OS]
 - **The greeter's `list` and `signin`** get their client in the compositor with T2326.

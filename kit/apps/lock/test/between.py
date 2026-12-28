@@ -111,14 +111,15 @@ def main():
 
 
 def run(work):
-    folder, power, ahead, script = (os.path.join(work, n) for n in ("shell.d", "power", "ahead", "start"))
-    for made in (folder, power):
-        os.mkdir(made, 0o700)
+    folder, ahead, script = (os.path.join(work, n) for n in ("shell.d", "ahead", "start"))
+    os.mkdir(folder, 0o700)
     with open(ahead, "w") as f:
         f.write("0")
     inspect = Inspect(inspect_path(os.path.join(work, "inspect")))
+    # No system bus, so no battery in the bar: the pictures are the same on every machine.
     with open(script, "w") as f:
-        f.write(f"rm -f {inspect.path} {inspect.path}.renderer\nexec env CHECK_AHEAD={ahead} KIT_INSPECT={inspect.path} {shutil.which('node')} {CLI} start --app {APP} --bundle {BUNDLE} --power-supply {power}\n")
+        f.write(f"rm -f {inspect.path} {inspect.path}.renderer\nexec env CHECK_AHEAD={ahead} KIT_INSPECT={inspect.path} "
+                f"DBUS_SYSTEM_BUS_ADDRESS=unix:path={work}/no-bus {shutil.which('node')} {CLI} start --app {APP} --bundle {BUNDLE}\n")
     with open(os.path.join(folder, "lock.shell"), "w") as f:
         f.write(f"command = /bin/sh {script}\nlock = yes\n")
     accounts = Accounts(os.path.join(work, "accounts"))

@@ -354,21 +354,21 @@
       "state": "draft",
       "translation": "Batterie {$level} %, wird geladen"
     },
-    "3p1k0obZ": {
-      "source": "Battery {$level}%",
+    "P9EkMFNh": {
+      "source": "Battery {$level}%, on power",
       "where": [
         "src/lockStatus.tsx:18"
       ],
       "state": "draft",
-      "translation": "Batterie {$level} %"
+      "translation": "Batterie {$level} %, am Netz"
     },
-    "P9EkMFNh": {
-      "source": "Battery {$level}%, on power",
+    "3p1k0obZ": {
+      "source": "Battery {$level}%",
       "where": [
         "src/lockStatus.tsx:19"
       ],
       "state": "draft",
-      "translation": "Batterie {$level} %, am Netz"
+      "translation": "Batterie {$level} %"
     },
     "h98u9N0x": {
       "source": "{$level}%",

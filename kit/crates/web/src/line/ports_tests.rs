@@ -522,6 +522,9 @@ fn what_waits_at_the_door_holds_nobody_up() {
             let door = door()?;
             answer = Some(Way::knock()?);
             at_the_door(&door, 77, &[(slow.name(), COPY_SEND)], 2)?;
+            // The message holds it from here on, so closing it falls to whoever gives up the door. Dropped after
+            // the start it was now and then this thread that closed it, when the door's own thread was quicker.
+            drop(slow);
             Ok(pid)
         });
         (started, answer)

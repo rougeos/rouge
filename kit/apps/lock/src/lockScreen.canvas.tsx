@@ -4,10 +4,10 @@
 import type { FC } from "react";
 import { entry, isSnapshot } from "@rouge-kit/canvas";
 import { fake, Fakes } from "@rouge-kit/react";
-import { useBattery } from "@rouge-kit/system/battery";
 import type { Between, LockState } from "./lockLine.ts";
 import { LockScreen } from "./lockScreen.tsx";
 import { lockTimeAt } from "./lockTimeAt.ts";
+import { useBattery } from "./useBattery.ts";
 import { useFieldHint } from "./useFieldHint.ts";
 import { useLockTime } from "./useLockTime.ts";
 import { useNetwork } from "./useNetwork.ts";

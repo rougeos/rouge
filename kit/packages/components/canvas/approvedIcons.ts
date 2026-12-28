@@ -7,9 +7,9 @@
 import { inflateSync } from "node:zlib";
 import { fake, type DecodedImage, type DecodedImageResult, type DecodedPixels } from "@rouge-kit/react";
 import type { AppIconFile } from "@rouge-kit/system";
-import { decodeAppIcon, silhouette } from "../src/app-icons.ts";
+import { decodeAppIcon } from "../src/app-icons.ts";
 import { useAppIcon } from "../src/useAppIcon.ts";
-import { useAppIconVeil } from "../src/useAppIconVeil.ts";
+import { useAppIcons } from "../src/useAppIcons.ts";
 import { APPROVED_ICON_PIXELS } from "./approvedIconPixels.ts";
 
 //
@@ -30,8 +30,7 @@ const FOLDER = "approved";
 
 /** The fakes' pictures, by what they show, so that a render gets the same one again. */
 const decoded = new Map<string, DecodedImage>();
-const veiled = new WeakMap<DecodedPixels, DecodedImage>();
-const plain = new WeakMap<DecodedPixels, DecodedImage>();
+const read = new WeakMap<DecodedPixels, DecodedImage>();
 const ours = new Map<string, DecodedPixels>();
 
 //
@@ -75,17 +74,21 @@ export function approvedIconFakes(others: Readonly<Record<string, DecodedPixels>
     ours.set(file, pixels);
     return pixels;
   };
-  const pictureOf = (icon: AppIconFile | undefined, pictures: WeakMap<DecodedPixels, DecodedImage>, shape: (of: DecodedPixels) => DecodedPixels) => {
+  const pictureOf = (icon: AppIconFile | undefined) => {
     const pixels = icon && pixelsOf(icon);
     if (!pixels) {
       return undefined;
     }
-    const picture = pictures.get(pixels) ?? madeOf(decodeAppIcon(shape(pixels)));
-    pictures.set(pixels, picture);
+    const picture = read.get(pixels) ?? madeOf(decodeAppIcon(pixels));
+    read.set(pixels, picture);
     return picture;
   };
+  const picturesOf = (ids: readonly string[], icons: ReadonlyMap<string, AppIconFile>) => new Map(ids.flatMap(id => {
+    const picture = pictureOf(icons.get(id));
+    return picture ? [[id, picture] as const] : [];
+  }));
   return [
-    fake(useAppIcon, icon => ({ image: pictureOf(icon, plain, pixels => pixels) })),
-    fake(useAppIconVeil, icon => ({ image: pictureOf(icon, veiled, silhouette) })),
+    fake(useAppIcon, icon => ({ image: pictureOf(icon) })),
+    fake(useAppIcons, (ids, icons) => ({ pictures: picturesOf(ids, icons) })),
   ];
 }

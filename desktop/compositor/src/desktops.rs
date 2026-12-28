@@ -50,6 +50,7 @@ use smithay::{
 
 use crate::{
     dialogs::{parent_of, parents, root_of},
+    minimize::desktop_before,
     row::{Fade, Going},
     screens::ScreenId,
     spring::Spring,
@@ -70,6 +71,9 @@ impl DesktopId {
         self.0
     }
 }
+
+/// Where the minimized windows are (minimize.rs): a desktop of no screen's row, so never shown.
+pub const MINIMIZED: DesktopId = DesktopId(0);
 
 /// The changes of desktop that are remembered, for the windows that are still to come from a press
 /// before them.
@@ -242,16 +246,22 @@ impl Comp {
     pub fn tidy_desktops(&mut self) {
         let mut has_gone = false;
         for s in self.screens.ids() {
-            has_gone |= self.screens[s].row.tidy(|d| self.space.of(Some(d)).next().is_none());
+            // (One that a minimized window goes back to is not empty.)
+            has_gone |= self.screens[s].row.tidy(|d| self.space.of(Some(d)).next().is_none() && !self.space.of(Some(MINIMIZED)).any(|w| desktop_before(w) == Some(d)));
         }
         if has_gone {
             self.feed_area();
         }
     }
 
-    /// The desktop that a window is on: a dialog's is its window's, whichever screen it lies on.
+    /// The desktop that a window is on: a dialog's is its window's, whichever screen it lies on. A
+    /// minimized one's is that which it goes back to: if that has gone, the one in sight where it lies.
     pub fn desktop_of(&self, w: &Window) -> DesktopId {
-        self.space.away(w).unwrap_or_else(|| self.screens[self.window_screen(&root_of(w))].row.in_sight())
+        let on = match self.space.away(w) {
+            Some(MINIMIZED) => desktop_before(&root_of(w)).filter(|d| self.screens.ids().any(|s| self.screens[s].row.position(*d).is_some())),
+            on => on,
+        };
+        on.unwrap_or_else(|| self.screens[self.window_screen(&root_of(w))].row.in_sight())
     }
 
     /// Its position in its screen's row.
@@ -321,8 +331,12 @@ impl Comp {
     }
 
     /// The person's `press` leads to a window. Whether it can have the keyboard now: its desktop is in
-    /// sight, or comes. Not if they were there as they pressed, and have gone since.
+    /// sight, or comes. Not if they were there as they pressed, and have gone since, or have minimized it.
     pub fn go_to_window(&mut self, w: &Window, press: u64) -> bool {
+        if self.is_minimized_since(w, press) {
+            return false;
+        }
+        self.unminimize(w, false);
         let Some(desktop) = self.space.away(w) else { return true };
         let screen = self.screens.ids().find(|s| self.screens[*s].row.position(desktop).is_some());
         if screen.is_none_or(|s| self.desktop_at(s, press) == desktop) {
@@ -364,29 +378,48 @@ impl Comp {
         if self.space.element_location(w).is_none() || from == to {
             return;
         }
-        let its: Vec<Window> = self.space.of(from).filter(|o| *o == w || parents(o).any(|p| p == *w)).cloned().collect();
+        let its = self.with_dialogs(w);
         let Some(desktop) = to else {
-            self.show(&its);
-            self.configure_all(its.iter());
+            self.send_back(&its, None);
             self.tidy_desktops();
             return self.stack(w);
         };
+        self.send_away(w, &its, desktop);
+        self.stack(w);
+    }
+
+    /// A window and its dialogs, in their order, bottom to top.
+    pub fn with_dialogs(&self, w: &Window) -> Vec<Window> {
+        self.space.of(self.space.away(w)).filter(|o| *o == w || parents(o).any(|p| p == *w)).cloned().collect()
+    }
+
+    /// A window and `its` dialogs go to a desktop out of sight. What the person holds of them is let
+    /// go, and the keyboard goes on if one of them had it.
+    pub fn send_away(&mut self, w: &Window, its: &[Window], desktop: DesktopId) {
         let had = its.iter().any(|o| self.keyboard_on(o));
         let was_active = its.iter().filter_map(|o| o.toplevel()).any(|t| t.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Activated)));
-        for o in &its {
+        for o in its {
             self.end_move_resize(o);
         }
         if had && let Some(client) = crate::state::client_id(w) {
-            self.release_input(&its, Some(&client));
+            self.release_input(its, Some(&client));
         }
-        self.hide(&its, desktop);
-        self.stack(w);
+        self.hide(its, desktop);
         // (Not left to the next one that has the keyboard: there may be none.)
         if was_active {
             self.none_active();
         }
         if had {
             self.keyboard_to_top();
+        }
+        self.configure_all(its.iter());
+    }
+
+    /// Windows that were out of sight come to a desktop (none: into sight), on top there.
+    pub fn send_back(&mut self, its: &[Window], desktop: Option<DesktopId>) {
+        match desktop {
+            Some(_) => its.iter().for_each(|w| self.space.put(w, desktop)),
+            None => self.show(its),
         }
         self.configure_all(its.iter());
     }
@@ -411,7 +444,7 @@ impl Comp {
 
     /// What those windows' apps are to be told goes out now, if anything changed. A window that has not
     /// had its first configure gets it with that.
-    fn configure_all<'a>(&self, windows: impl Iterator<Item = &'a Window>) {
+    pub fn configure_all<'a>(&self, windows: impl Iterator<Item = &'a Window>) {
         for tl in windows.filter_map(Window::toplevel).filter(|tl| tl.is_initial_configure_sent()) {
             crate::mode::configure(tl, true);
         }

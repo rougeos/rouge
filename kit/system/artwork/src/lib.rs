@@ -22,6 +22,7 @@ mod decode;
 mod folder;
 mod player;
 pub mod process;
+pub mod says;
 pub mod song;
 
 use std::ffi::c_int;

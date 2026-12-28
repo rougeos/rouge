@@ -143,16 +143,17 @@ def main():
 
 
 def run(work):
-    folder, home, power = (os.path.join(work, n) for n in ("shell.d", "home", "power"))
-    for made in (folder, home, power):
+    folder, home = (os.path.join(work, n) for n in ("shell.d", "home"))
+    for made in (folder, home):
         os.mkdir(made, 0o700)
     held, script = os.path.join(work, "held"), os.path.join(work, "start")
     inspect = Inspect(inspect_path(os.path.join(work, "inspect")))
-    # The program does not begin while `held` is there: one that starts slowly.
+    # The program does not begin while `held` is there: one that starts slowly. No system bus, so no battery
+    # in the bar: the pictures are the same on every machine.
     open(held, "w").close()
     with open(script, "w") as f:
         f.write(f"while [ -e {held} ]; do sleep 0.05; done\nrm -f {inspect.path} {inspect.path}.renderer\n"
-                f"exec env KIT_INSPECT={inspect.path} {shutil.which('node')} {CLI} start --app {APP} --bundle {BUNDLE} --power-supply {power}\n")
+                f"exec env KIT_INSPECT={inspect.path} DBUS_SYSTEM_BUS_ADDRESS=unix:path={work}/no-bus {shutil.which('node')} {CLI} start --app {APP} --bundle {BUNDLE}\n")
     with open(os.path.join(folder, "lock.shell"), "w") as f:
         f.write(f"command = /bin/sh {script}\nlock = yes\n")
     accounts = Accounts(os.path.join(work, "accounts"))

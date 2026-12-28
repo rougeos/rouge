@@ -57,6 +57,9 @@ const TABLE: &[(&str, Rule)] = &[
     // learns of its own ones only. Whether another maker's app may is open
     // (kit/docs/proposals/restoring-apps.md, "Open"): without it, it is started as ever.
     ("rouge_restore_manager_v1", NotApps),
+    // Where on the bus a window's menus are (T741; app_menus.rs). Whether an app in a sandbox may say
+    // so is the owner's to rule (D184): until then it is not offered this.
+    ("org_kde_kwin_appmenu_manager", NotApps),
     // The owner, T1541, D246: a window says that it is a dialog, and modal
     // (T664; dialogs.rs).
     ("xdg_wm_dialog_v1", All),
