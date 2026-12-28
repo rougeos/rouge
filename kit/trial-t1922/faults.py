@@ -96,7 +96,7 @@ FAULTS = {
     "switch-not-told-of-front": ([("src/lock.rs", "            self.feed_area();\n            self.typing_runs();\n", "            self.feed_area();\n")], "as another session comes to the front it is ended"),
     "switch-asks-when-off": ([(TY, "let may_ask = self.typing.is_on() && ", "let may_ask = ")], "in a GTK 4 app nothing is asked with the method off"),
     "switch-choosing-stays": ([(ST, "        self.typing.is_choosing &= held.ctrl;\n", "")], "with two methods a press goes back"),
-    "switch-other-not-started": ([(TY, "if !is_wanted || self.typing.on.is_some_and(|on| self.typing.is_for != Some(on)) {", "if !is_wanted {")], "with two methods a press goes back"),
+    "switch-other-not-started": ([(TY, "if !is_wanted || self.typing.on.is_some_and(|on| self.typing.is_for != Some(on)) {", "if !is_wanted {")], "the one switched to is the one that is asked"),
     "switch-never-back": ([(TY, "    if !on_and_on && before != on && is_there(before) {\n        return before;\n    }\n", "")], "with two methods a press goes back"),
     "switch-starts-anew": ([(TY, "        typing.is_given_up = false;\n        self.typing_is(to);\n", "        typing.is_given_up = false;\n        self.typing_turns(to);\n")], "no switch starts it anew"),
     "switch-gives-up-never": ([(TY, "            self.typing.is_given_up = true;\n", "")], "after three ends in a minute|Traceback"),
