@@ -73,7 +73,9 @@ thin margin that lasts a few frames.
 **Device scale.** The element reports its size in points and the scale of its display; the
 engine renders `points × scale` pixels, and at least one to the point. A surface that takes another's
 place in a box that keeps its size (an element given another `source`, or a new element with the `testID`
-of the one it replaces, as tabs are) is told that size too, once, by the layout that first shows it.
+of the one it replaces, as tabs are) is told that size too, once, by the layout that first shows it. On Linux
+the engine takes our scale only with one of its features off (`web-cef/src/lib.rs`); `web-probe scales` is
+the check that tells if a later engine drops that name.
 
 **Input.** The element takes pointer (move, leave, buttons with click counts, the secondary
 button), wheel (precise trackpad deltas with their phases, or line deltas), keys (with the text
@@ -321,8 +323,9 @@ The React demo (`apps/web-demo`) needs the native module built with `--features 
 Building the Embedded Framework's wrapper library needs CMake and Ninja.
 
 On Linux, under our compositor with no screen: `python3 -I tests/tools/web-probe/run-linux.py check`
-(its first lines say how). The distribution's `Release` and `Resources` folders must be laid into one, which
-`CEF_PATH` and `KIT_CEF_DIR` then both name.
+(its first lines say how; `scales` in place of `check` looks at the pictures and the input at every screen
+scale). The distribution's `Release` and `Resources` folders must be laid into one, which `CEF_PATH` and
+`KIT_CEF_DIR` then both name.
 
 On macOS, the process that hosts the engine must not be signed with the hardened runtime by
 another team: under the official Node binary (signed that way) Chromium aborts in a background
@@ -346,9 +349,8 @@ launcher must account for it (and the reason should be found).
 
 - **Linux on a graphics card.** Frames reach the window as the card's own buffers, without a copy. A frame may
   tear, and at 120 pictures a second our window does not draw every one (`docs/proposals/web-view-frames.md`).
-- **A device scale of 2** (Linux): the engine asks, is told 2, and paints one pixel a point, on an open view
-  or a new one. `--force-device-scale-factor=2` did not change it. Nor does it paint fewer for a view of more
-  than 16,384 points a side, as it is told to: such a view gets no new picture.
+- **A view of more than 16,384 points a side** (Linux): the engine does not paint fewer pixels than points, as
+  it is told to: such a view gets no new picture.
 - **Windows.** Not started (shared D3D11 textures; Rune's surface has them).
 - **Focus leaving the page.** Tab cycles inside the page: the Embedded Framework's off-screen
   mode did not ask us to take focus back in our tests.

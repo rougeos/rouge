@@ -32,6 +32,17 @@ pub fn compositor_picture(sock: &str, path: &std::path::Path) -> Result<(), Stri
     std::fs::write(path, png).map_err(e)
 }
 
+/// The screen's scale, changed now, as a window's move to another screen changes it.
+pub fn set_scale(sock: &str, scale: f32) -> Result<(), String> {
+    let e = |e: std::io::Error| e.to_string();
+    let mut s = std::os::unix::net::UnixStream::connect(sock).map_err(e)?;
+    writeln!(s, "{}", serde_json::json!({"cmd": "set_scale", "scale": scale})).map_err(e)?;
+    let mut line = String::new();
+    BufReader::new(s).read_line(&mut line).map_err(e)?;
+    let v: Value = serde_json::from_str(&line).map_err(|e| e.to_string())?;
+    if v["ok"] == true && v["scale"].as_f64() == Some(f64::from(scale)) { Ok(()) } else { Err(format!("scale {scale} not set: {v}")) }
+}
+
 /// This process and its descendants: (pid, kind, command).
 fn tree() -> Vec<(u32, String)> {
     let me = std::process::id();

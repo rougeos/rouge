@@ -31,9 +31,11 @@ Under our compositor with no screen, frames as pixels in memory, renderer on llv
 | A select's list (the engine's second picture) | arrived and drawn |
 | Resize | frames of the new width arrive; the last one holds meanwhile |
 
-**Did not work: a scale of 2**, on an open view or a new one. The engine asks for the screen's scale, is
-answered 2, and paints one pixel a point all the same (M); `--force-device-scale-factor=2` changes nothing.
-macOS doubled. Cause not found. A card's frames are the same: one pixel a point (P). T1688 has it.
+**Repaired: a page was painted at one pixel a point** (T1688), whatever we answered when the engine asked
+for the screen's scale (M, P). The engine asked the page's window for the scale, and an off-screen page has
+none. It takes ours now: the engine's feature `WaylandFractionalScaleV1` is off (`web-cef/src/lib.rs`).
+`web-probe scales` checks it, and would say so if a later engine dropped that name (M, through memory; a
+graphics card's frames are not measured again yet).
 
 **Repaired: the window was not woken.** Nothing called the renderer surface's `set_waker`, so a new frame
 was seen only when something else drew the window. Before: 7 of about 300 frames drawn in 5 s, and a page
