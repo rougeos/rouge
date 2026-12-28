@@ -382,12 +382,12 @@ def switched_on():
         kept = not q.service.of("Close", "6")
         x, y, w, h = (q.d.node("question-card") or {"bounds": [0, 0, 0, 0]})["bounds"]
         check("questions.one-thing-alone-is-in-the-corner", w > 0 and x + w == WIDTH - 12 and y == 40, {"card": [x, y, w, h]})
-        # The desktop shows blurred behind it (T2491): a white window ends inside the card, in its padding.
-        client = Window(q.d, "behind", (1164, 600), "ffffff")
+        # The desktop shows blurred behind it (T2491), here a window of blocks of color. Under its buttons is room.
+        client = Window(q.d, "behind", (WIDTH, 700), "02000000")
         behind = wait_for(lambda: next((w for w in q.windows() if w["app_id"] == "behind" and w["mapped"]), None), 10)
-        edge = (behind["x"] + behind["width"], round(y + h - 20))
-        is_blurred, how = launcher.blur_behind(q.d, "question", [x, y, w, h, 16], edge)
-        check("questions.desktop-blurred-behind", x + w - 12 < edge[0] < x + w and behind["y"] < y + h - 24 and is_blurred, {"window": behind, **how})
+        is_behind = behind["x"] <= x and behind["x"] + behind["width"] >= x + w and behind["y"] + 8 <= y + h
+        is_blurred, how = launcher.blur_behind(q.d, "question", [x, y, w, h, 16], (x, y), round(h) - 6)
+        check("questions.desktop-blurred-behind", is_behind and is_blurred, {"window": behind, **how})
         client.close()
         q.press("question-close")
         answers = bool(wait_for(lambda: q.service.of("Answer", "6"), 5))

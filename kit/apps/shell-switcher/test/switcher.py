@@ -24,7 +24,7 @@ for folder in (("tests", "lib"), ("packages", "components", "test"), ("apps", "s
     sys.path.insert(0, os.path.join(KIT, *folder))
 from checks import check, failures  # noqa: E402
 from painter import COMPOSITOR, ask, wait_for  # noqa: E402
-from launcher import BUNDLE, Desktop, blur_behind  # noqa: E402
+from launcher import BUNDLE, Desktop, blur_behind, find  # noqa: E402
 
 META, TAB = 125, 15
 TIMES = 20
@@ -105,19 +105,20 @@ def run(desktop):
             print(f"MEASURE switcher.tab-to-row ms, the key held 150 ms before it may show: least {took[0]}, median {took[len(took) // 2]}, "
                   f"most {took[-1]}; later than 180: {sum(t > 180 for t in took)} of {len(took)}; all {took}", flush=True)
 
-        # The desktop shows blurred behind it (T2491): a white window ends inside the plate, beside the last app.
-        opened.append(Window(desktop, "behind", (412, 300), "ffffff"))
+        # The desktop shows blurred behind it (T2491), here a window of blocks of color. Over the apps is room.
+        opened.append(Window(desktop, "behind", (1100, 700), "02000000"))
         wait_for(lambda: front() == "behind", 10)
         desktop.key(META, "press")
         desktop.key(TAB)
         wait_for(lambda: now()["shown"], 5, 0.01)
         wait_for(lambda: desktop.node("switcher-behind"), 5)
         behind = next(w for w in ask(desktop.ctl, {"cmd": "windows"})["windows"] if w["app_id"] == "behind")
-        plate = desktop.node("switcher")["bounds"]
-        edge = (behind["x"] + behind["width"], round((SCREEN_HEIGHT - SURFACE) / 2 + plate[1] + plate[3] / 2))
-        is_inside = plate[0] + plate[2] - 24 < edge[0] < plate[0] + plate[2] - 6
-        is_blurred, how = blur_behind(desktop, "switcher", [*plate, 18], edge)
-        check("switcher.desktop-blurred-behind", is_inside and is_blurred, {"the window ends beside the last app": is_inside, **how})
+        # (The surface has the same name as the row in it.)
+        x, y, w, h = find({"children": desktop.node("switcher")["children"]}, "switcher")["bounds"]
+        top = (SCREEN_HEIGHT - SURFACE) / 2 + y
+        is_behind = behind["x"] <= x and behind["x"] + behind["width"] >= x + w and behind["y"] <= top
+        is_blurred, how = blur_behind(desktop, "switcher", [x, y, w, h, 18], (x, top), 8)
+        check("switcher.desktop-blurred-behind", is_behind and is_blurred, {"window": behind, **how})
         desktop.key(META, "release")
     finally:
         for window in opened:
