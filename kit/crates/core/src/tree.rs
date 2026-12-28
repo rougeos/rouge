@@ -208,7 +208,7 @@ pub struct Tree {
     pub arrangements: HashMap<NodeId, crate::paragraph::Arrangement>,
     /// The commands of each window as last published, by its node ([`ROOT`]: the app's one window,
     /// with no node; `Op::Commands`, `docs/commands.md`).
-    commands: HashMap<NodeId, Value>,
+    commands: HashMap<NodeId, Arc<Value>>,
 }
 
 /// How a node changed: by a batch that moves, or by one that lands at once ([`crate::motion`]). The last
@@ -719,8 +719,10 @@ impl Tree {
                 Ok(false)
             }
             Op::Commands { root, doc } => {
-                if root == ROOT || self.nodes.contains_key(&root) {
-                    self.commands.insert(root, doc);
+                if doc.is_null() {
+                    self.commands.remove(&root);
+                } else if root == ROOT || self.nodes.contains_key(&root) {
+                    self.commands.insert(root, Arc::new(doc));
                 }
                 Ok(false)
             }
@@ -864,7 +866,12 @@ impl Tree {
     /// The commands that the window of `root` has published, or else those published in no window;
     /// `Null` before there are any.
     pub fn commands_in(&self, root: NodeId) -> &Value {
-        self.commands.get(&root).or_else(|| self.commands.get(&ROOT)).unwrap_or(&Value::Null)
+        self.commands.get(&root).or_else(|| self.commands.get(&ROOT)).map_or(&Value::Null, |doc| &**doc)
+    }
+
+    /// The same, to keep: another one each time they are published. None where there are none.
+    pub fn commands_kept(&self, root: NodeId) -> Option<Arc<Value>> {
+        [root, ROOT].iter().find_map(|root| self.commands.get(root).cloned())
     }
 
     /// Whether `root` has something to draw: the node of a window, or of a surface, is nothing alone.

@@ -1,6 +1,6 @@
 # App menus on the desktop: the bar and the launcher (T741, T2300)
 
-**Status: a proposal. The compositor's part and `rouge-menus` are written, on branches ("Build order").** The direction is the owner's (2026-12-28): no protocol of our own.
+**Status: a proposal. The compositor's part, `rouge-menus` and our apps' export are written; nothing shows the menus yet ("Build order").** The direction is the owner's (2026-12-28): no protocol of our own.
 Our apps export their menus by `com.canonical.dbusmenu`, as Qt apps do, and the desktop has one path for both.
 No app may read or press another's menu. An app that declares its commands (D220) does nothing more.
 
@@ -66,10 +66,13 @@ arrive first. Agents get nothing by any of this (T747).
 
 ## Who may ask an app
 
-**Our apps answer the desktop alone.** Every call on the menu object, its properties and introspection included, is
-refused unless the sender is the present owner of `com.rougeos.Menus`, which the app follows. Signals
-are **addressed to that owner**, never broadcast: a broadcast `ItemsPropertiesUpdated` carries titles to any
-listener. A sandboxed app cannot own that name. A program outside a sandbox can, so the desktop takes it at the
+**Our apps answer the desktop alone.** Every call of the menu interface is refused, with nothing of it read, unless the
+sender is the present owner of `com.rougeos.Menus`, which the app follows. The object has no properties.
+What the bus library answers to anyone (`Introspect`, `Ping`) says how many windows have menus, and no word of them. Signals
+are **addressed to that name**, never broadcast: a broadcast `ItemsPropertiesUpdated` carries titles to any
+listener. They say what is new of the bar's titles and of the menus that the desktop has open; what changed in a menu after it was
+read is said as it opens, and `AboutToShow` answers whether there is something. A press counts only in the window's content that
+published the item. A sandboxed app cannot own that name. A program outside a sandbox can, so the desktop takes it at the
 start of the session and allows no replacement.
 
 **What Flatpak's bus filter does** (OS, from the source we ship; the test on an image is T2367):
@@ -207,12 +210,12 @@ side.
 ## Build order
 
 1. **Trial:** done outside a sandbox (above). In a sandbox: on an image (T2367).
-2. **Kit:** stable item numbers, and running an item by its number. Written, on a branch of its own.
-3. **Compositor:** the global, the address on the feed, the hand-over. Written, on a branch of its own.
-4. **`rouge-menus`:** registrar (Qt 5 and Electron come only by it), checks, reading, limits. Written, on a branch of its
-   own. Both outside readers before it merges.
-5. **Framework export**, with what changed between two publications, the sender check and addressed signals. Both
-   outside readers. A window's menus are fixed when it opens, so what changes is only gray, ticks and titles.
+2. **Kit:** stable item numbers, and running an item by its number. Written.
+3. **Compositor:** the global, the address on the feed, the hand-over. Written.
+4. **`rouge-menus`:** registrar (Qt 5 and Electron come only by it), checks, reading, limits. Written, and read by
+   both outside readers.
+5. **Framework export**, with what changed between two publications, the sender check and addressed signals. Written, and read by
+   both outside readers. A window has an address only once it has drawn a frame and has menus.
 6. **Launcher:** the front app's commands (the round-2 design).
 7. **Bar:** menus that open and follow changes (D80).
 8. Menus in Files and Preview (apps).
@@ -243,3 +246,5 @@ By the coordinator of the framework, 2026-12-28:
    and Electron before steps 6 and 7 go on, since an app has already taken the menu out of those windows.
 5. The owner's: may installed apps show their menus in the bar and the launcher (D184)? If not, their sandbox must not
    see the registrar's name either, or Qt and Electron would take the menu out of their window with nowhere to show it.
+   If so, each sandbox needs a right: our apps to see who has `com.rougeos.Menus`, Qt 5 and Electron to talk to the
+   registrar's name (T2367).

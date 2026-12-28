@@ -162,7 +162,7 @@ pub enum Op {
     SetValue { name: String, value: f32 },
     /// Publish the app's commands as the window whose node is `root` ([`ROOT`]: the app's one) has them now: their state, their shortcuts and
     /// its menus (`docs/commands.md`, "What the core holds"). The core keeps the last one whole,
-    /// for the inspect interface (`commands`) and, later, for the shell's menu bar.
+    /// for the inspect interface (`commands`) and for the desktop's menu bar. `Null`: it has none any more.
     Commands { root: NodeId, doc: Value },
 }
 
