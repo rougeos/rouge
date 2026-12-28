@@ -483,7 +483,7 @@ process, and one watch serves every window.
 
 | Field | |
 | --- | --- |
-| `own` | the reader's account with `id`, `revision`, `signInName`, `displayName`, `isAdministrator`, `isSignedIn`, `hasAppDataChanges`, `maySwitchAppDataChanges`, `may`, and `language`, `moreLanguages`, `formats`, `keyboard`, `isRecoveryKeySeen`, `hasAdvancedProtection`, `events`, `eventCounts`, `resetWaitsFor` |
+| `own` | the reader's account with `id`, `revision`, `signInName`, `displayName`, `isAdministrator`, `isSignedIn`, `hasAppDataChanges`, `maySwitchAppDataChanges`, `may`, and `language`, `moreLanguages`, `formats`, `keyboard`, `hasAdvancedProtection`, `events`, `eventCounts`, `resetWaitsFor` |
 | `others` | everybody else, by sign-in name, with the fields through `may`, and `needsSignIn` |
 | `isComplete` | false: somebody may be missing, and the screen says so |
 | `canAdd` | whether the reader may add an account |

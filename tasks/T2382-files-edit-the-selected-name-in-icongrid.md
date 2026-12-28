@@ -5,7 +5,7 @@ status: in-progress
 owner: t2382-name-edit
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T17:05Z
+updated: 2026-12-28T17:23Z
 waiting: the owner
 parent: T775
 preview: canvas kit/t2382-item-edit: Icon grid: a name being edited
@@ -53,3 +53,7 @@ IconGrid at d5282ec21 and the current List have no way to give a row or tile the
   - Missed: the focus going back when the field goes (no check turns red without it), and focus-once-shown after a refusal in the list (the row is still built there).
   - Not on the 64th unless the coordinator says so.
 - 2026-12-28T17:05Z For the 65th (coordinator): a press elsewhere now ends an edit whose field is not drawn, by the control's own focus, one rule in useEditedRow for grid, list and table (e45f72362). Trial run gh-52343542397: the new cases, the focus handed back removed, and the table with main's components.
+- 2026-12-28T17:23Z A name accepted or refused and then pressed away from, with the field out of view: the control's own focus now ends the edit, in grid, list and table. Head 40c0ef50c on main 642944739.
+  - Trial gh-52343542397: item-edit 150 pass, 0 fail; the same without our hand-back of focus also 150/0, so that code is removed (the core does it).
+  - Main's table had the far-press fault too, by a run: pressed another row, refusals 0, commits none.
+  - Final proof started on 40c0ef50c: gh-52346769309 (all parts), gh-52346796541 and gh-52346823126 (faults).
