@@ -367,6 +367,30 @@ def moved(e, view):
     e.check("removed.the-arrows-move-the-selection", bool(wait_for(lambda: out(e.a, "selected") != was, 3)), [was, out(e.a, "selected")])
 
 
+def far_away(e, view):
+    # Far enough that the edited row is not drawn, in a list as in a grid: its field hears nothing.
+    e.show(view, "do-many")
+    e.start(e.item(2))
+    e.typed("taken")
+    e.scroll(100000)
+    e.check("far-away.it-is-away", not e.in_view(e.item(2))[0], e.in_view(e.item(2)))
+    e.click(e.item(198))
+    wait_for(lambda: out(e.a, "refusals") == "1" and e.in_view(e.item(2))[0], 3)
+    time.sleep(0.4)
+    s = e.state()
+    e.check("far-away.refused-press-comes-back", s["refusals"] == "1" and s["commits"] == "" and s["selected"] == "n02" and e.keeps("taken.txt") and e.in_view(e.item(2))[0], e.seen())
+    for _ in range(5):
+        e.p.key(BACKSPACE)
+    e.typed("other")
+    e.scroll(100000)
+    e.click(e.item(198))
+    wait_for(lambda: out(e.a, "commits") != "", 3)
+    time.sleep(0.4)
+    s = e.state()
+    want = {"commits": "n02:other.txt", "selected": "n198", "refusals": "1"}
+    e.check("far-away.press-commits-once-and-acts", {k: s[k] for k in want} == want and e.has_focus() and e.value() is None, e.seen())
+
+
 def from_away(e, view):
     e.show(view)
     e.click(e.item(2))
@@ -455,7 +479,7 @@ def main():
         app.wait_sockets()
         app.inspect.idle(5)
         editor = Editor(Person(app, control))
-        rounds = [(part, view) for view in ("grid", "list") for part in (by_keys, refused, empty_ground, moved, from_away, long_name, renamed_elsewhere)]
+        rounds = [(part, view) for view in ("grid", "list") for part in (by_keys, refused, empty_ground, moved, far_away, from_away, long_name, renamed_elsewhere)]
         for part, view in [*rounds, (sidebar, "rows")]:
             try:
                 part(editor, view)
