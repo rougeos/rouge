@@ -5,8 +5,7 @@ status: in-progress
 owner: t1806-apps-again
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T01:45Z
-waiting: the owner
+updated: 2026-12-28T08:52Z
 parent: T426
 preview: canvas kit/t1806-offer: Desktop: the apps you had open
 ---
@@ -35,6 +34,7 @@ The pictures of the windows (step 6) are not part of it.
   - With short words 2 reads well too, so 3 leads by less than it might.
   - Also in the view: Restart, Sign Out (the box) and Setting.
   - your turn: 1, 2 or 3? And the box and the setting: good as drawn?
+- 2026-12-28T08:52Z owner: I can't open the preview (no worktree on this machine).
 
 ## Done when
 

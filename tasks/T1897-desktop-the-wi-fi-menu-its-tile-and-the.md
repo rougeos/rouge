@@ -5,9 +5,11 @@ status: in-progress
 owner: t1897-network
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T06:22Z
+updated: 2026-12-28T08:35Z
+blocked: the owner's word on the password popover (iteration 3)
+waiting: the owner
 parent: T193
-preview: canvas kit/t1897-piece2: Desktop/Wi-Fi/Not connected; Desktop/Wi-Fi/Joined; Desktop/Wi-Fi/Joined, weak signal; Desktop/Wi-Fi/Joined, no internet; Desktop/Wi-Fi/Joined, sign in required; Desktop/Wi-Fi/Connecting; Desktop/Wi-Fi/A join that failed; Desktop/Wi-Fi/Off; Desktop/Wi-Fi/Off by a switch; Desktop/Wi-Fi/Connected by cable; Desktop/Wi-Fi/Status not known, no item; Menu bar: on the laptop's screen
+preview: canvas kit/t1897-password-field: Desktop/Wi-Fi/Password, with Show Password; Desktop/Wi-Fi/Password, without Show Password; Desktop/Wi-Fi/Password, wrong; Desktop/Wi-Fi/Password, joining
 ---
 
 ## Goal
@@ -20,6 +22,16 @@ The owner decided the ground for it on 2026-12-27 (T197): NetworkManager for now
 - The menu, the tile and the icon with its bars are drawn already (T193, T430, T203; `kit/design/status-items.md`). They show made-up networks today.
 
 It begins when the base's interface is written down.
+
+## Choice
+
+The Wi-Fi password question: with a Show Password switch, or without?
+
+1. With the switch
+2. Without it
+3. Change something first (I say what in the thread)
+
+Lean: 1
 
 ## Thread
 
@@ -39,12 +51,18 @@ It begins when the base's interface is written down.
 - 2026-12-28T06:01Z owner: (Same for bluetooth of course).
 - 2026-12-28T06:01Z agent, state: Seen: the design is settled. Writing the checks, then it goes to the coordinator to land
 - 2026-12-28T06:01Z agent: Thank you. The switch is a kind of row any menu can have; Bluetooth is its own task, so I have passed your note to the coordinator.
+- 2026-12-28T08:35Z agent, iteration 3: The question for a network's password, drawn at the bar's item. Not wired yet.
+  - One version with a Show Password switch, one without. The switch does not show the text yet: that is built if you pick it.
+  - A wrong password: red border and the reason under the field. It becomes the bubble when that field look (T1900) is in the library.
+  - While it waits, the button says Joining… and Escape or Cancel gives it up. A press elsewhere closes it and what was typed is gone.
+  - You can type in the field: Join lights up.
+  - Your turn: is it right, and with or without the switch?
 
 ## Done when
 
-- [ ] The names and the ends are agreed with the base's and the apps' coordinators before either side builds
+- [x] The names and the ends are agreed with the base's and the apps' coordinators before either side builds
 - [x] A family in the system package tells whether Wi-Fi is on, the network joined, the networks seen while a menu asks for them, and each end of a request; a made-up service stands in for tests
-- [ ] The menu bar's Wi-Fi item and the Control Center's tile are real, with every state of the drawings, and are left out where the service is not there
+- [x] The menu bar's Wi-Fi item and the Control Center's tile are real, with every state of the drawings, and are left out where the service is not there
 - [ ] A network's password is typed into the field of T1825 and reaches no program's own code
 - [ ] Settings and the first setup have what they need for their network pages, and the apps' coordinator says so
 - [ ] Seen on both real machines: join, a wrong password, out of reach, off and on, a network that needs a sign-in page
@@ -97,3 +115,25 @@ It begins when the base's interface is written down.
 - 2026-12-28T06:04Z Checks written (part menu-switch, wifiMenu.test.mjs), main 0f5b007b3 merged, head a700ae0dd. Running: faults job gh-52236375067, whole run with x86_64. Failed-join notification: a piece of its own after landing. Plan of piece 3 sent to the coordinator.
 - 2026-12-28T06:17Z Menu-switch checks failed on the hosted job for the checks' own reasons, not the switch's: an open menu hides the page from the inspect tree, and the window started with no assistive tools. Fixed; the faults job runs again once the red run has ended.
 - 2026-12-28T06:22Z Red run 52236393190 read to its end: the other failures were all the missing translations. Pushed 50de4c40b; started the whole run with x86_64 and the faults job gh-52238871826.
+- 2026-12-28T06:39Z The switch row's checks had four faults of their own (what an open menu hides, how a toggle button says it is on, where a label is read from, a menu too close to the window's edge). Clean run now passes; the faults job gh-52241181506 is running.
+- 2026-12-28T06:50Z Faults job gh-52241181506: the clean run passes and each of the ten faults is seen by a check that passes clean. Whole run with x86_64 started on a87d75aa9.
+- 2026-12-28T06:57Z Own whole run 52242712988 cancelled at the coordinator's word: a87d75aa9 is in the build that runs (kit/joint-52b). Next: the two network password calls in the native list.
+- 2026-12-28T06:59Z First part of piece 3 written (2fc4438f1): com.rougeos.Network Join and JoinSaved on the native list, held to the service's interface file and examples; the network's examples added to what starts the kit workflow. Its unit tests run on a hosted runner (gh-52243942585). Outside readers not yet asked: that is the coordinator's.
+- 2026-12-28T07:08Z gh-52244735845: the ten password-call tests pass at 2fc4438f1 (the list against both services' files, and each example made from what was typed). Ready for the two outside readers.
+- 2026-12-28T07:14Z The menu bar's item, the Control Center's tile and their menu are on main: 651375f88. Left out where the service is not there. Next: a notification for a join that failed, then a network's password.
+- 2026-12-28T07:14Z checked: The names and the ends are agreed with the base's and the apps' coordinators before either side builds
+- 2026-12-28T07:14Z checked: The menu bar's Wi-Fi item and the Control Center's tile are real, with every state of the drawings, and are left out where the service is not there
+- 2026-12-28T07:14Z Menu and tile on main (651375f88). Coordinator's test-only list for the password calls and two rules for part 2 received (#15096). Now: the failed-join notification, on kit/t1897-failed-join.
+- 2026-12-28T07:15Z Failed-join notification written on kit/t1897-failed-join (f302277d3): a banner alone, kept in no file since it names a network; while the column is open it waits for the column to close. Node tests 45 pass, both new rules seen red. Do Not Disturb hides it, as it hides any notice that is not critical. Whole arm64 run started.
+- 2026-12-28T07:21Z Password calls, the outside readings' test points (812486211, on kit/t1897-password-calls from main): done; gh-52246356529 clean 10 pass, and each fault seen (an example in the other file, a renamed parameter).
+- 2026-12-28T07:29Z Run 52246272660: typecheck red, the new kind of notice had no glyph; added. Unit's other stages passed; reading the rest of the run before the push.
+- 2026-12-28T07:38Z Run 52246272660 read to its end: only the typecheck was red. Pushed bf92639c2 and started its run.
+- 2026-12-28T07:59Z Run 52249581672 on bf92639c2 passed (arm64, every job). The failed-join notification is ready to land. It has had no look on a running desktop.
+- 2026-12-28T08:00Z Part 2 of piece 3 written on kit/t1897-join-password (80c1b8c40, on top of the password calls): network.joinWithPassword. It never takes the ordinary call, waits 90 s, and says whether the password was kept. 27 network tests pass on the Mac, four faults each seen red. Whole run 52252657065 under way. The field comes next, as a round for the owner.
+- 2026-12-28T08:11Z On main with 4646f0429: a Wi-Fi password can go from its field to the network service without passing through the app's own code. Next the notice of a failed join, then the field itself as a small round.
+- 2026-12-28T08:14Z Run 52252657065: unit red only because main had not yet the password calls' files in the build key (on main since the 53rd build). Merged main; diff to main is network.ts, its test and a change note. New run started.
+- 2026-12-28T08:33Z Run 52254712195 on 1117eee53 passed (arm64). Part 2 is ready to land. Next: the password field, as a small round for the owner.
+- 2026-12-28T08:35Z preview: canvas kit/t1897-password-field: Desktop/Wi-Fi/Password, with Show Password; Desktop/Wi-Fi/Password, without Show Password; Desktop/Wi-Fi/Password, wrong; Desktop/Wi-Fi/Password, joining
+- 2026-12-28T08:35Z asked: The Wi-Fi password question: with a Show Password switch, or without? (1: With the switch; 2: Without it; 3: Change something first (I say what in the thread))
+- 2026-12-28T08:35Z Password popover drawn (kit/t1897-password-field 795decbc1), four states, looked at off screen in light and dark. In the owner's inbox. The snapshot tool ran npm ci in the worktree by itself (the lock file had changed), and memory pressure was at level 2.
+- 2026-12-28T08:35Z blocked: the owner's word on the password popover (iteration 3)

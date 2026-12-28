@@ -634,6 +634,13 @@ export interface FakeDisks {
   readonly loseReply: () => void;
   /** The next call is left alone until `release`, then done. */
   readonly holdCall: () => { readonly release: () => void };
+  /** `soon`: the open volume is about to be closed. `closed`: it was closed for that. `undefined`:
+   *  the rest is given up. Any other word is a newer service's. It throws at `soon` where an `open` of
+   *  the opening did not say `canRest`. */
+  readonly setRest: (volume: string, rest: string | undefined) => void;
+  /** Says of the disk what the stand-in would not by itself, until it writes the file next.
+   *  `undefined`: nothing, as an older service. */
+  readonly setTakingOut: (attachment: string, takingOut: { readonly now: string; readonly why?: string } | undefined) => void;
   /** The service starts again: both lists are empty, and each open volume has another number. */
   readonly restart: () => void;
   readonly stop: () => Promise<void>;
@@ -644,18 +651,40 @@ type Json = Record<string, any>;
 /** A stand-in for the disk service (`disks`): it writes the state file before it answers, as the real
  *  one does. Its folders are no mounts, so the check for one is `isMountRoot`, which says yes unless
  *  a test says otherwise. */
-export async function startFakeDisks({ isMountRoot = async () => true }: Pick<DisksPlaces, "isMountRoot"> = {}): Promise<FakeDisks> {
+export async function startFakeDisks(
+  { isMountRoot = async () => true, isOlderService = false }: Pick<DisksPlaces, "isMountRoot"> & {
+    /** One that knows no rest and does not say whether a disk can be taken out. */
+    readonly isOlderService?: boolean;
+  } = {},
+): Promise<FakeDisks> {
   const folder = await mkdtemp(join(tmpdir(), "kit-"));
   const file = join(folder, "state.json");
   let count = 1000;
   let now: { disks: Json[]; ejected: Json[]; vanished: Json[] } = { disks: [], ejected: [], vanished: [] };
   const busy = new Set<string>();
+  /** The openings that may rest: each `open` of them agreed. */
+  const restable = new Map<number, boolean>();
+  /** The disks of which not everything may have been written. */
+  const unsettled = new Set<string>();
   let isFailing = false;
   let isLosing = false;
   let held: Promise<void> | undefined;
   let ejectHeld: Promise<void> | undefined;
 
-  const write = () => {
+  /** `taking_out` as the service keeps it: a new `since` at each change of `now`. */
+  const takingOutOf = (disk: Json, told?: { readonly now: string; readonly why?: string }) => {
+    const isInUse = disk.volumes.some((v: Json) => v.opening !== undefined);
+    const now = told?.now ?? (isInUse ? "not_safe" : unsettled.has(disk.attachment) ? "not_known" : "safe");
+    const why = told ? told.why : isInUse ? "open" : undefined;
+    const since = disk.taking_out?.now === now ? disk.taking_out.since : ++count;
+    disk.taking_out = { now, since, ...(why !== undefined && { why }) };
+  };
+
+  const write = (told?: { readonly disk: Json; readonly takingOut: { readonly now: string; readonly why?: string } | undefined }) => {
+    for (const disk of now.disks) {
+      if (isOlderService || (told?.disk === disk && !told.takingOut)) delete disk.taking_out;
+      else takingOutOf(disk, told?.disk === disk ? told.takingOut : undefined);
+    }
     writeFileSync(`${file}.new`, JSON.stringify({ version: 1, written: ++count, ...now }));
     renameSync(`${file}.new`, file);
   };
@@ -676,9 +705,12 @@ export async function startFakeDisks({ isMountRoot = async () => true }: Pick<Di
     volume.state = "closed";
     delete volume.opening;
     delete volume.folder;
+    delete volume.rest;
   };
 
   const open = async (call: FakeCall, id: string) => {
+    const { rests } = call.parameters;
+    if (isOlderService && rests !== undefined) return call.fail("BadRequest", {});
     const disk = now.disks.find((d) => d.volumes.some((v: Json) => v.volume === id));
     const volume = disk?.volumes.find((v: Json) => v.volume === id);
     const refused = !volume ? "gone" : disk!.closing ? "closing"
@@ -689,8 +721,11 @@ export async function startFakeDisks({ isMountRoot = async () => true }: Pick<Di
       const at = join(folder, `${id}-${opening}`);
       mkdirSync(at);
       Object.assign(volume, { state: "open", opening, folder: at });
+      delete volume.rest;
+      restable.set(opening, rests === true);
+      unsettled.delete(disk!.attachment);
       write();
-    }
+    } else if (rests !== true) restable.set(volume.opening, false);
     call.answer({ opening: volume.opening, folder: volume.folder });
   };
 
@@ -699,7 +734,10 @@ export async function startFakeDisks({ isMountRoot = async () => true }: Pick<Di
     if (!disk) return call.fail("Refused", { reason: "gone" });
     const eject = ++count;
     disk.closing = { eject, asked_by: "person", written: 0 };
-    for (const volume of disk.volumes) if (volume.state === "open") volume.state = "closing";
+    for (const volume of disk.volumes) {
+      if (volume.state === "open") volume.state = "closing";
+      delete volume.rest;
+    }
     write();
     const wait = ejectHeld;
     ejectHeld = undefined;
@@ -714,6 +752,8 @@ export async function startFakeDisks({ isMountRoot = async () => true }: Pick<Di
     delete disk.closing;
     const end = stillHeld.length ? "busy" : isFailing ? "failed" : "done";
     isFailing = false;
+    if (end === "failed") unsettled.add(disk.attachment);
+    else if (end === "done") unsettled.delete(disk.attachment);
     const entry = {
       ...formerOf(disk), eject, asked_by: "person", end,
       ...(end === "busy" && { busy: stillHeld }),
@@ -792,7 +832,21 @@ export async function startFakeDisks({ isMountRoot = async () => true }: Pick<Di
       held = promise;
       return { release };
     },
+    setRest: (id, rest) => {
+      const volume = now.disks.flatMap((d) => d.volumes).find((v) => v.volume === id);
+      if (!volume) throw new Error("No such volume");
+      if (rest === "soon" && !restable.get(volume.opening)) throw new Error("This opening did not agree to rest");
+      if (rest === "closed") close(volume);
+      if (rest === undefined) delete volume.rest;
+      else volume.rest = rest;
+      write();
+    },
+    setTakingOut: (attachment, takingOut) => {
+      const disk = now.disks.find((d) => d.attachment === attachment);
+      if (disk) write({ disk, takingOut });
+    },
     restart: () => {
+      for (const volume of now.disks.flatMap((d) => d.volumes)) delete volume.rest;
       now.ejected = [];
       now.vanished = [];
       for (const volume of now.disks.flatMap((d) => d.volumes)) if (volume.opening !== undefined) volume.opening = ++count;

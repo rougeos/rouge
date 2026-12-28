@@ -291,6 +291,11 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D450](D450-a-package-names-the-microphone-in-a-section-of-ours.md) | A package says that its app records in a section of ours, which other systems pass over | decided | 2026-12-27 |
 | [D451](D451-the-list-of-what-a-sandboxed-app-may-reach.md) | The full list of what an app in a sandbox may reach on the session bus is approved | decided | 2026-12-27 |
 | [D452](D452-the-microphone-does-not-give-what-the-computer-plays.md) | A yes to the microphone gives an app the microphone alone, never what the computer plays | decided | 2026-12-27 |
+| [D453](D453-a-small-server-says-whether-a-computer-is-online.md) | A computer asks a small server of ours whether it is online, and the setup may ask too | decided | 2026-12-28 |
+| [D454](D454-each-persons-apps-share-a-network-of-their-own.md) | Each person's apps share a network of their own | decided | 2026-12-28 |
+| [D455](D455-a-vpn-carries-one-persons-whole-session.md) | A VPN carries the whole session of the person who turned it on, and nobody else's | decided | 2026-12-28 |
+| [D456](D456-two-people-use-an-external-disk-together.md) | Two people use an external disk together, each after opening it at the computer | decided | 2026-12-28 |
+| [D457](D457-a-linked-app-opens-in-its-environment.md) | A linked app opens in its environment and shares it, and its first command brings the question | decided | 2026-12-28 |
 
 ### App state and integrations
 
@@ -484,3 +489,4 @@ Most of the desktop's and the UI framework's decisions are D40 to D99 and D200 t
 | [D264](D264-a-row-of-icons-switches-between-apps.md) | A row of icons switches between apps, and a second key between one app's windows | decided | 2026-12-28 |
 | [D265](D265-the-sound-of-a-desktop-behind-stops.md) | The sound of a desktop behind stops, and an administrator may sign its person out | decided | 2026-12-28 |
 | [D266](D266-one-menu-holds-restart-and-the-windows-close-first.md) | One menu at the bar's start holds Restart and Sign Out, and the windows close before a session ends | decided | 2026-12-28 |
+| [D267](D267-a-menu-that-turns-something-off-starts-with-a-switch.md) | A menu that turns something on or off starts with a switch | decided | 2026-12-28 |

@@ -5,8 +5,8 @@ status: in-progress
 owner: t061-frost
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T06:35Z
-preview: canvas kit/t780-dock: Dock: choose; Dock: over every wallpaper; Dock: what an icon can say
+updated: 2026-12-28T08:53Z
+preview: canvas kit/t780-dock: Dock: choose; Dock: the folder card; Dock: the folder card, scrolled down and empty; Dock: over every wallpaper; Dock: what an icon can say
 priority: high
 ---
 
@@ -24,6 +24,31 @@ What already leans on it:
 - Any window can be moved from it (D202).
 
 The canvas has a prototype of it, whose sizes, colors and behavior were its agent's choices and not the owner's.
+
+## Choice
+
+Is the folder card in the dock right now?
+
+You asked for the two-line title from Files, and for the title and the button closer to the edge. Both are in.
+
+- The title is the one of a Files window, with the number of items under it. The button is the one of a toolbar.
+- Both stand 10 points from the edge, where it was 16. A switch shows 12 and 14 too. I would take 10: there the button follows the corner of the card best.
+- One thing I changed without being asked: the card holds everything in the folder now, and you scroll. Before, it stopped at the newest 12.
+
+Open Preview, page "Dock: choose": press Downloads in the dock. Two more pages show the card with many items, with few, with a long name, scrolled and empty.
+
+The icons for Settings and for folders are questions of their own in your inbox.
+
+1. Yes, build the dock like this
+2. Yes, but with 12 points
+3. Yes, but with 14 points
+4. Not yet, see my note
+
+Lean: 1
+
+## Answer
+
+- 2026-12-28T08:38Z wrote: Wrote some more feedback.
 
 ## Thread
 
@@ -86,6 +111,33 @@ The canvas has a prototype of it, whose sizes, colors and behavior were its agen
   - Settings icon is the only one that lacks contrast a little, get the coordinator to have the icons agent to give me more options.
   - How are we doing on our new folder icon that I requested a while back?
 - 2026-12-28T06:23Z agent, state: Working on it: the folder card's first line, with the title of a Files window and less room to the edges.
+- 2026-12-28T06:40Z agent, iteration 4: The folder card has the title of a Files window now, with the number of items under it, and the title and the button are closer to the edge.
+  - Both stand 10 from the edge; it was 16. I also tried 12 and 14, and they are on a switch, so you can compare. 10 is my pick: the button follows the card's corner best there.
+  - The card now holds everything in the folder, and you scroll. Before, it stopped at the newest 12. A fourth line shows, fading, so you can see that there is more. This makes the card a little taller.
+  - Dock: choose has the card where it opens: press Downloads in the dock.
+  - Dock: the folder card has it with many items, with one line, and with a long name, over a light and a dark wallpaper. Another page has it scrolled down, and empty.
+  - The number of items is what Files says too. Files shows no size there, so neither does the card.
+  - I looked at all of this in pictures, and tried opening and scrolling with a pointer on a test machine. I have not seen the preview's own window.
+  - The Settings icon and the new folder icon are with the agent who draws the icons. The folder icon is waiting for your choice in its own task, T1907.
+  - Your turn: is the card's first line right, and is 10 the distance?
+- 2026-12-28T08:37Z owner: - The scrollbar in the popped out folder needs to be rounded corner aware. And we need a standard way to deal with this so that we don't keep on re-implementing the same thing. Forward to kit agent.
+  - The items need more space at the top of the scrollview. When selected, they're inside the fade. They also need more space vs the header in general.
+  - Let's try with 16pt to the left of the title/subtitle.
+  - Not sure "Open in Files" is needed. Of course it's going to be in files. Maybe just Open folder?
+- 2026-12-28T08:38Z agent, state: Working on it: more room above the items, the title at 16, and the button's words. The scroll bar and the corners go to the kit coordinator.
+- 2026-12-28T08:52Z agent, iteration 5: The folder card has more room under its first line, and a pressed item is clear of the fade.
+  - A pressed item was inside the fade because the first line of items stood right at the top of the list. There is room above it now, and more room under the title and the button, also while you scroll.
+  - The title and the number of items start 16 from the left, right above the names. The button stays 10 from the top and the right.
+  - The button says Open Folder. So do the folder's menu and the list view.
+  - The scroll bar stops short of the card's rounded corner, and starts level with the first item. A standard way for every rounded frame is with the kit coordinator, as you asked.
+  - I took the switch for 10, 12 and 14 away.
+  - To try: Dock: choose, then press Downloads in the dock, scroll, and press an item in the first line.
+  - I looked at all of this in pictures and tried it with a pointer on a test machine. I have not seen the preview's own window.
+  - Your turn: is there enough room now, and is the title right at 16?
+- 2026-12-28T08:53Z owner: Better.
+  - Scrollbar doesn't end at the right place at the top (there's no rounded corner at the top, it should end higher).
+  - Also as a check: is the spacing above and below the button (vs the scrollview) the same?
+- 2026-12-28T08:53Z agent, state: Working on it: the scroll bar up to the top of the list, and the same room above and below the button. It was 10 above and 12 below; both will be 10.
 
 ## Done when
 
@@ -199,3 +251,36 @@ The canvas has a prototype of it, whose sizes, colors and behavior were its agen
   - Good: the title beside a Files window reads as the same thing, and the dock, the list and the icons are as before the merge.
   - My pick for the distance is 10. At 8 the title comes into the corner's curve; at 12 and 14 the button looks rounder than the corner around it.
   - Repaired after looking: the fourth line showed only a sliver, scrolled items ran up to the first line with no room, and the states page was cut off after two of its states. It is two pages now.
+- 2026-12-28T06:40Z preview: canvas kit/t780-dock: Dock: choose; Dock: the folder card; Dock: the folder card, scrolled down and empty; Dock: over every wallpaper; Dock: what an icon can say
+- 2026-12-28T06:40Z Iteration 4 posted, from a56602752. Pictures and pointer trial: gh-52240703160, 21 pages drawn, the trial passed whole.
+  - Measured in the trial: title 10 from the side, button 10 from the side and from the top, the middle of the title on the middle of the button.
+  - Every picture of the card looked at, light and dark, over the light and the dark wallpaper, and the two other distances.
+  - Main's native module fits the branch, so Open Preview compiles nothing.
+  - Not looked at: the preview's own window.
+- 2026-12-28T06:47Z asked: Is the folder card in the dock right now? You asked for the two-line title from Files, and for the title and the button closer to the edge. Both are in. - The title is the one of a Files window, with the number of items under it. The button is the one of a toolbar. - Both stand 10 points from the edge, where it was 16. A switch shows 12 and 14 too. I would take 10: there the button follows the corner of the card best. - One thing I changed without being asked: the card holds everything in the folder now, and you scroll. Before, it stopped at the newest 12. Open Preview, page "Dock: choose": press Downloads in the dock. Two more pages show the card with many items, with few, with a long name, scrolled and empty. The icons for Settings and for folders are questions of their own in your inbox. (1: Yes, build the dock like this; 2: Yes, but with 12 points; 3: Yes, but with 14 points; 4: Not yet, see my note)
+- 2026-12-28T08:38Z answered: Wrote some more feedback.
+- 2026-12-28T08:38Z The owner on iteration 4 (2026-12-28T08:37Z), in their words:
+  - "The scrollbar in the popped out folder needs to be rounded corner aware. And we need a standard way to deal with this so that we don't keep on re-implementing the same thing. Forward to kit agent."
+  - "The items need more space at the top of the scrollview. When selected, they're inside the fade. They also need more space vs the header in general."
+  - "Let's try with 16pt to the left of the title/subtitle."
+  - "Not sure "Open in Files" is needed. Of course it's going to be in files. Maybe just Open folder?"
+  - The first is forwarded to the kit coordinator; the other three are iteration 5.
+- 2026-12-28T08:40Z Iteration 5 is written, and its pictures are being drawn (gh-52258646141).
+  - Why a pressed item was inside the fade: a list fades its outermost 4 points at rest, and the first item stood right at the list's top. It stands 8 below now.
+  - The title starts 16 from the side, where the names start. The button stays 10 from the top and the side. The switch for that distance is gone.
+  - "Open Folder" in place of "Open in Files": on the button, in the folder's menu and in its list.
+  - The scroll bar: the list ends in the card's own lower corners, and the library keeps a bar clear of a list's own corners. The standard way for a corner drawn by a frame is with the kit coordinator (message of today).
+- 2026-12-28T08:45Z Looked at the pictures of ec5069bdd (gh-52258646141). The title, the button's words, the pressed item and the bar at the lower corner are right.
+  - Changed after looking: 12 under the first line in place of 8, so that there is more room while the list is scrolled too; and the bar starts level with the first item, not 8 above it.
+  - The run was red for one check of mine: the button is as wide as its words, and its place is rounded to a pixel (9.9 for 10). The check allows half a pixel now.
+  - Sent again as gh-52259458551, with a second trial on the card with both faults put back.
+- 2026-12-28T08:52Z Iteration 5 posted, from a3ec3a9ba. Pictures and pointer trial: gh-52259458551, 21 pages drawn, the trial passed whole.
+  - Measured: title 16 from the side; a pressed item 20 below the button and 8 below the list's top; the bar's tip 12 above the card's end, and its start level with the first item.
+  - The checks for the pressed item and for the bar at the corner were seen to fail with both faults put back, and no other check failed.
+  - Every picture of the card looked at, light and dark, over the light and the dark wallpaper.
+  - Not looked at: the preview's own window.
+- 2026-12-28T08:53Z The owner on iteration 5 (2026-12-28T08:53Z), in their words:
+  - "Better."
+  - "Scrollbar doesn't end at the right place at the top (there's no rounded corner at the top, it should end higher)."
+  - "Also as a check: is the spacing above and below the button (vs the scrollview) the same?"
+  - It was not the same: 10 above and 12 below. Both become 10.

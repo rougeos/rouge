@@ -1,13 +1,11 @@
 ---
 id: T2034
 title: External disks for Files — Identify accessible volumes and safely eject a whole device
-status: in-progress
+status: done
 owner: t2034-external-disks
 area: os
 created: 2026-12-27
-updated: 2026-12-28T06:30Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-28T08:28Z
 parent: T2031
 priority: high
 ---
@@ -47,6 +45,10 @@ Recommended: not in the first version of Files. No program can do it until we ha
 3. Let an app have a whole disk too, the rest as recommended
 
 Lean: 1
+
+## Answer
+
+- 2026-12-28T08:27Z option 1: All four as recommended: two people can use a disk together; That works for now. But for the whole "only available after click", we'll have to see how that feels in practice. Agents might want access without needing the user to click first. We also need to decide how an app requests access to an external drive.
 
 ## Done when
 
@@ -319,3 +321,10 @@ Lean: 1
 - 2026-12-28T06:30Z The owner asked whether two people can use a disk at the same time. They can, as on a Mac, and the question is in the inbox again with that as the recommendation.
   - Today's service gives a disk to the person who opened it first. That stays until the owner has answered.
   - How it would be built goes into the page of T2305. Item 1 is ticked: Apps and Kit were told with the sixteenth's landing.
+- 2026-12-28T08:27Z answered: option 1 (All four as recommended: two people can use a disk together); That works for now. But for the whole "only available after click", we'll have to see how that feels in practice. Agents might want access without needing the user to click first. We also need to decide how an app requests access to an external drive.
+- 2026-12-28T08:28Z The owner's rules are recorded as D456. Two people at one disk is built with T2305. How an app asks for a drive, and an agent without a click, is T2332. The service itself is on main.
+- 2026-12-28T08:28Z done
+
+## Result
+
+The disk service that Files uses is on main, and the owner's four rules are recorded (D456). Two people at one disk goes on in T2305, an app's own request for a drive in T2332.

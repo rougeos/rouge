@@ -5,7 +5,7 @@ status: in-progress
 owner: t1662-web-engine
 area: os
 created: 2026-12-26
-updated: 2026-12-28T06:47Z
+updated: 2026-12-28T08:38Z
 parent: T1656
 ---
 
@@ -60,3 +60,6 @@ Its branch is the number of the interface between the framework and the engine, 
 - 2026-12-28T06:15Z Run 52227991337 green: DL1 to DL6 on the module with the web feature. base/joint-17 (cd2646029) merged into base/web-engine (2fc598b24) for the seventeenth. DL7, DL8, DL9 are not written; DL7 and DL8 are next.
 - 2026-12-28T06:18Z The coordinator read the whole change and took it into the seventeenth joint branch (37219e968). An ordinary image does not grow by the engine; the framework's module grows by 1.6 MB, and an ordinary run by about a minute and a half when that module is built anew.
 - 2026-12-28T06:47Z Translations alone (the coordinator's question): an update of them says update and then restart for that app and no other; held in the service's test, seen red with translations left out of the start's note. It is wanted: the folder has no lock file, so an update empties it under the open app. DL7 and DL8 written, run 52238388284.
+- 2026-12-28T07:12Z Run 52238388284: DL6 passed, DL7 and DL8 not reached, by a fault of the test itself (a command with no file yet read the console). Repaired and pushed again.
+- 2026-12-28T07:57Z Run 52245793883: DL7 red for real: the app starts and no page comes, no engine process, no window; why is not yet known. Test now gathers that; run started. DL8 rests on DL7's open app, so not judged.
+- 2026-12-28T08:38Z DL7's cause: the stand-in Platform lacked libdl.so.2 (engine never loaded) and any Vulkan driver (an app with a web view then shows no window at all: for Kit, told). Both given to the stand-in; run started.

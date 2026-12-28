@@ -46,6 +46,7 @@ const Header = tiwi.view`
   flex
   flex-row
   items-center
+  shrink-0
   h-11
   ps-2.5
   pe-2.5
@@ -83,7 +84,8 @@ const Detail = tiwi.text`
   shrink-0
 `;
 
-// Its size is what a picture is decoded for (`AREA`, useQuickLookPicture.ts).
+// Its size where there is room is what a picture is decoded for (`AREA`, useQuickLookPicture.ts); in a
+// short window it gives way, and the header does not.
 const Stage = tiwi.view`
   relative
   flex
@@ -91,6 +93,8 @@ const Stage = tiwi.view`
   items-center
   justify-center
   gap-3
+  shrink
+  min-h-0
   w-full
   h-[325px]
   text-secondary

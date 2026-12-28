@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-27T18:05Z
+updated: 2026-12-28T08:42Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -22,19 +22,21 @@ It starts after the network software is chosen (T197, Q400) and the network serv
 
 ## Choice
 
-VPN apps such as Tailscale will run in the sandbox like every other app (your decision of 23 December). The design is written and tried in small; nothing is built. Four things are yours to decide.
+VPN apps: four smaller choices, now that the main one is made.
 
-How it works: the app says which tunnel it wants (addresses, routes, name servers). A small service of ours makes the tunnel and hands the app one file, through which it reads and writes the traffic. The app gets no right over the network itself, and the tunnel carries only the traffic of the person who started it. Android does it this way. Speed in the trial was the same as a VPN run with full rights.
+You decided on 28 December: a VPN is an ordinary app, such as a Tailscale Flatpak. While it is on, your whole session goes through it, other apps included, and nobody else's. We are designing exactly that. An earlier limit is gone from the plan: that your VPN would also have answered name lookups for another person who is signed in.
 
-What you should know first: Tailscale's own Linux program cannot be used unchanged, because it insists on changing the computer's network itself. Its open Android code can. We would write a small package from it and keep it up to date.
+One thing to know: Tailscale's own Linux program cannot be used unchanged, because it insists on changing the computer's network itself. Its open Android code can. We would write a small package from it and keep it up to date.
+
+Four choices are left. None of them holds up the start.
 
 a) Who may offer a VPN?
 A VPN app can see where all your internet traffic goes. Example: a free VPN from a maker nobody knows.
-Recommended: any app that says it is one. The dialog at its first start has a line "Make a VPN: all your internet traffic can go through this app", which is off until you turn it on. The other way: only apps we have checked.
+Recommended: any app that says it is one. When it is first opened, the dialog has a line "Make a VPN: all your internet traffic can go through this app", which is off until you turn it on. The other way: only apps we have checked.
 
 b) One VPN at a time, or several?
-Example: Tailscale for your own computers and your company's VPN at the same time. Phones allow one.
-Recommended: one for each person at first. The interface leaves room for several later. Two people signed in at once can each have their own from the start.
+Example: Tailscale for your own computers and your company's VPN at the same time. An iPhone allows one.
+Recommended: one for each person at first. Several can come later without starting over.
 
 c) What happens when a VPN app crashes and does not come back?
 Example: you are on a train and the app dies.
@@ -43,8 +45,6 @@ Recommended: your traffic waits 30 seconds, then you are online without the VPN 
 d) May other devices on your VPN reach this computer?
 Example: opening a terminal here from your phone through Tailscale.
 Recommended: not until you turn on a switch for that VPN, and then only your own programs, never another person's.
-
-One limit of the first version: the computer has one place that looks up internet names. If your VPN answers all names, it also answers them for another person who is signed in. Settings would say so.
 
 1. All four as recommended
 2. I answer point by point
@@ -75,3 +75,6 @@ Lean: 1
 - 2026-12-27T18:05Z asked: VPN apps such as Tailscale will run in the sandbox like every other app (your decision of 23 December). The design is written and tried in small; nothing is built. Four things are yours to decide. How it works: the app says which tunnel it wants (addresses, routes, name servers). A small service of ours makes the tunnel and hands the app one file, through which it reads and writes the traffic. The app gets no right over the network itself, and the tunnel carries only the traffic of the person who started it. Android does it this way. Speed in the trial was the same as a VPN run with full rights. What you should know first: Tailscale's own Linux program cannot be used unchanged, because it insists on changing the computer's network itself. Its open Android code can. We would write a small package from it and keep it up to date. a) Who may offer a VPN? A VPN app can see where all your internet traffic goes. Example: a free VPN from a maker nobody knows. Recommended: any app that says it is one. The dialog at its first start has a line "Make a VPN: all your internet traffic can go through this app", which is off until you turn it on. The other way: only apps we have checked. b) One VPN at a time, or several? Example: Tailscale for your own computers and your company's VPN at the same time. Phones allow one. Recommended: one for each person at first. The interface leaves room for several later. Two people signed in at once can each have their own from the start. c) What happens when a VPN app crashes and does not come back? Example: you are on a train and the app dies. Recommended: your traffic waits 30 seconds, then you are online without the VPN and a notice says so. Whoever turned on the switch "No internet without this VPN" stays offline instead. d) May other devices on your VPN reach this computer? Example: opening a terminal here from your phone through Tailscale. Recommended: not until you turn on a switch for that VPN, and then only your own programs, never another person's. One limit of the first version: the computer has one place that looks up internet names. If your VPN answers all names, it also answers them for another person who is signed in. Settings would say so. (1: All four as recommended; 2: I answer point by point)
 - 2026-12-27T18:05Z checked: A short design accepted by the coordinator: how an app declares and asks, who makes the tunnel, routes and name servers, how the app's own traffic stays out of its tunnel, several signed-in people, always on, and blocking what is outside
 - 2026-12-27T18:05Z The design is read and accepted by the coordinator. The four choices of Q401 are with the owner; point (f), a proposal to Flatpak, waits until Tailscale runs here.
+- 2026-12-28T08:28Z reworded: VPN apps: four smaller choices, now that the main one is made. You decided on 28 December: a VPN is an ordinary app, such as a Tailscale Flatpak. While it is on, your whole session goes through it, other apps included, and nobody else's. We are designing exactly that. An earlier limit is gone from the plan: that your VPN would also have answered name lookups for another person who is signed in. One thing to know: Tailscale's own Linux program cannot be used unchanged, because it insists on changing the computer's network itself. Its open Android code can. We would write a small package from it and keep it up to date. Four choices are left. None of them holds up the start. a) Who may offer a VPN? A VPN app can see where all your internet traffic goes. Example: a free VPN from a maker nobody knows. Recommended: any app that says it is one. When it is first opened, the dialog has a line "Make a VPN: all your internet traffic can go through this app", which is off until you turn it on. The other way: only apps we have checked. b) One VPN at a time, or several? Example: Tailscale for your own computers and your company's VPN at the same time. An iPhone allows one. Recommended: one for each person at first. Several can come later without starting over. c) What happens when a VPN app crashes and does not come back? Example: you are on a train and the app dies. Recommended: your traffic waits 30 seconds, then you are online without the VPN and a notice says so. Whoever turned on the switch "No internet without this VPN" stays offline instead. d) May other devices on your VPN reach this computer? Example: opening a terminal here from your phone through Tailscale. Recommended: not until you turn on a switch for that VPN, and then only your own programs, never another person's. (1: All four as recommended; 2: I answer point by point)
+- 2026-12-28T08:28Z The owner decided on 2026-12-28 what a VPN carries: the whole session of its person, other apps included, and nobody else's (D455). The question is worded again with the four choices that are left. Name lookups are kept apart by person as well; how is designed first, with the network of each person's apps (T2143).
+- 2026-12-28T08:42Z The design of names by person changes one point of this page: a tunnel's name servers never go to the computer's resolver. A small forwarder for each person asks them instead. The service that makes the tunnels is built after T2143's network.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2208-switch-windows
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T06:33Z
+updated: 2026-12-28T08:30Z
 preview: canvas kit/t2208-switcher: Switcher: play it
 ---
 
@@ -79,3 +79,13 @@ Lean: 1
 - 2026-12-28T06:01Z The second brief is read (two pieces: the compositor first, then the row). The one-page plan for piece 1 is with kit-coordinator; no code is written until the answer.
 - 2026-12-28T06:04Z priority: cleared
 - 2026-12-28T06:33Z Piece 1 (the keys alone) is on kit/t2208-switch-1. At 91d574631 both new steps passed on arm64, pixman and gles (gh-52239222174). More cases added since (lock, question, launcher, a window behind) and the docs; next: the faults put back, x86_64, the whole desktop run.
+- 2026-12-28T06:50Z Tried GTK 3 and GTK 4 windows with a menu bar under the compositor: an app left by the switcher sees Command (or Alt) go down and then the keyboard leave; no menu opens and no mnemonics show.
+- 2026-12-28T06:56Z The whole compositor run passed on arm64 and x86_64, 8 of 8 parts each, at 1247d5cfb (run 52241062715). Both new steps pass on the head merged with main (gh-52242633344). The whole run of the last head is started; the faults are being run.
+- 2026-12-28T07:03Z Added on review: a keyboard pulled out while an app is being chosen ends the choice (read, not tried: the test input cannot take a keyboard away). Main merged again (c0eae823e); the whole compositor run of that head is started.
+- 2026-12-28T07:30Z Piece 1 (the keys) is ready to land: kit/t2208-switch-1 at f7bc32f86. The whole compositor run passed on arm64 and x86_64, 8 of 8 parts each (run 52246248955).
+  - Each rule was seen red with a fault of its own, but for two named in the report to the coordinator. Not tried on real hardware.
+- 2026-12-28T07:31Z Piece 1 is accepted and in the 53rd build. Piece 2 (the row of icons) is begun on kit/t2208-switch-2, to the plan agreed with the coordinator.
+- 2026-12-28T07:40Z Piece 2 on kit/t2208-switch-2: the compositor's part, the desktop program's part and a compositor check are written. The compositor part is being compiled and checked for the first time; not yet done: pictures of the row, the checks seen red, the time to the panel.
+- 2026-12-28T08:02Z Piece 2: the row's pictures redone after the coordinator's remarks and sent again. A check of the row as it ships (kit/apps/shell-switcher/test) is written; it, the compositor's step and its faults are running on hosted runners.
+- 2026-12-28T08:11Z Piece 1 is on main with 4646f0429: Command-Tab or Alt-Tab goes between apps, the key above Tab between one app's windows. The row of icons (piece 2) is in its last checks; its pictures are accepted.
+- 2026-12-28T08:30Z Piece 2: the row check and the end-to-end check pass on arm64; Tab to row 151-159 ms (median 155) over 20 tries on a hosted arm64 runner, none over 180. Whole kit and desktop runs started on the branch with main merged. One order case of the compositor check is being made to go red.
