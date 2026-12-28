@@ -11,6 +11,7 @@ of its two views the panel is to show is the compositor's, and its own check's (
   that cannot.
 - `.each-key`: from the list the launcher's key goes to the apps, and back with the list's, each with its field empty
   and the keyboard in it. `.the-button`: so does the button beside the field. `.its-row`: and the launcher's row.
+- `.changed-in-front`: the app's go with its window, and Return does not run the one that is then the first.
 - `.none`: with no menus in front, or an app that does not answer, the desktop's own are there as quickly.
 
 Linux:
@@ -218,6 +219,27 @@ def the_list(d):
                 finally:
                     os.kill(w.a.p.pid, signal.SIGCONT)
                 d.away()
+
+        # The window in front goes, with one of its commands selected and one of the desktop's under it.
+        w.set({"key": "a"}, {"key": "b"})
+        d.front("Window b")
+        settled(d)
+        d.is_ready()
+        since = len(w.ran())
+        d.list_key()
+        d.comes("shortcuts")
+        d.type("er")
+        both = d.has("Erase_All", "Launcher") and "selected" in d.sheet()[0][2]
+        w.set({"key": "a"})
+        left = d.has("Launcher")
+        rows = d.sheet()
+        d.key(ENTER)
+        time.sleep(1)
+        stays = d.now()["open"] and d.text_in("shortcuts") == "er"
+        check("shortcuts.changed-in-front", both and left and "selected" not in rows[0][2] and stays and w.ran()[since:] == [],
+              {"both": both, "after": rows, "stays": stays, "ran": w.ran()[since:]})
+        d.away()
+
         w.set({"key": "none", "hasMenus": False})
         wait_for(lambda: d.in_front() == "Window none", 5, 0.02) or d.front("Window none")
         settled(d)
