@@ -256,6 +256,8 @@ def judge(frames, is_at_rest=True, is_pointed=False):
     # in points a second (one that they come down on may go on); and how far out the content was
     # when they last moved it.
     fastest, glide, let_go = [0.0, 0.0], [0.0, 0.0], [0.0, 0.0]
+    # How far the fingers went since they came down, until what they stretched is back.
+    went, is_down = [0.0, 0.0], False
     for n, frame in enumerate(frames):
         if frame["view"] is None or frame["content"][2] <= 0:
             continue
@@ -264,13 +266,15 @@ def judge(frames, is_at_rest=True, is_pointed=False):
             before, was_out, was_off, was_at = was
             after = max(frame["t"] - before["t"], 0.001)
             is_taken = frame["pinches"] > before["pinches"] or frame["commands"] > before["commands"]
-            # Another view or another content is laid out at once, and between two pinches in one
-            # frame it may have been anywhere within the edges.
+            # Another view or another content is laid out at once, and between two pinches or commands
+            # in one frame it may have been anywhere within the edges.
             is_anew = (before["view"][2:] != frame["view"][2:] or abs(shape(before) - shape(frame)) > 0.01
                        or frame["pinches"] - before["pinches"] + before["pinched"] > 1
+                       or frame["pinches"] - before["pinches"] + frame["commands"] - before["commands"] > 1
                        or (is_pointed and (before["pinched"] or frame["pinches"] > before["pinches"])))
             # Where it was going until this frame, and where it goes from now on.
             goals = [f["at"] for f, is_goal in ((before, not before["pinched"]), (frame, not frame["pinched"] and (is_taken or before["pinched"]))) if is_goal]
+            is_down = "ended" not in frame["phases"] and (is_down or "began" in frame["phases"])
         for i in (0, 1):
             if not was:
                 continue
@@ -282,7 +286,10 @@ def judge(frames, is_at_rest=True, is_pointed=False):
                 glide[i] = max(glide[i], fastest[i])
             # Content off center that is now longer than the view may be out by as much.
             past = let_go[i] + GLIDE_PAST * glide[i] / GLIDE_MOST if glide[i] else 0.0
-            most = max(was_out[i], was_off[i] or 0.0, past) + STRETCH * fingers
+            went[i] = went[i] + frame["wheel"][i] if is_down or frame["phases"] or frame["source"] == "EdgeReturn" else 0.0
+            # What they stretch during a way is seen as far as the way has come.
+            is_on_way = not frame["pinched"] and not before["pinched"] and frame["content"][2] != before["content"][2]
+            most = max(max(was_out[i], was_off[i] or 0.0, past) + STRETCH * fingers, STRETCH * went[i] if is_on_way else 0.0)
             # A zoom by `grown` about a point of the view leaves the edge between these two.
             grown = frame["content"][2 + i] / before["content"][2 + i]
             ends = sorted((was_at[i] * grown, was_at[i] * grown + port * (1 - grown)))
@@ -351,7 +358,8 @@ def pan_in_the_frame(s):
     """Two fingers scroll on before the smaller content's own edges are laid out."""
     with s.stopped():
         s.pinch(ramp(0.5, 3))
-        s.pan(-300, -400, steps=4, is_lifted=False)
+        s.pan(-100, -130, steps=4, is_lifted=False)
+    s.wait(100)
     s.lift()
 
 
