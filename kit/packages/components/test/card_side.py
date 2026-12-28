@@ -8,7 +8,7 @@ name, the title and every line of the body begin at one side, in Hebrew and Arab
   ellipsis.
 Linux, in the headless session (tests/lib/session.sh), at the session's scale.
 Pictures: tests/results/notice-side/.
-  python3 notice_side.py"""
+  python3 card_side.py"""
 import os, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
