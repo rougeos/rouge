@@ -4019,7 +4019,7 @@ def t_trial_default():
             shown, _ = v.wait([screen], 10)
         at_screen = kernels()
         time.sleep(60 if shown else 0)
-        failed = v.text().count("could not finish starting")
+        failed = without_kernel(v.text()).count("could not finish starting")
         ev.append(f"the screen came: {bool(shown)}, after {at_screen} starts, {failed} of them said that they failed; a "
                   f"minute later {kernels()} starts, the machine runs: {v.alive()}")
         ok &= bool(shown) and at_screen == kernels() == failed == 6 and v.alive()
@@ -4221,14 +4221,18 @@ def stick_guest(tid):
     return credential("rouge.test", script.replace(b'ID = "I9"', f'ID = "{tid}"'.encode(), 1))
 
 
+def without_kernel(text):
+    """What was written on the console, without the kernel's lines: it writes
+    there too, and a line of its can stand in the middle of another's."""
+    return re.sub(r"\[ *\d+\.\d{6}\] .*\n", "", text.replace("\r", ""))
+
+
 def stick_says(V, tid, m, seconds):
     """Start the stick M, and note what its script says until it ends and
     switches the machine off -> what the script said."""
     v = m.start()
     v.wait(f"{tid} end", seconds)
-    # The script and the kernel write to the same console: a kernel line can
-    # stand in the middle of one of the script's.
-    text = re.sub(r"\[ *\d+\.\d{6}\] .*\n", "", v.text().replace("\r", ""))
+    text = without_kernel(v.text())
     for key, good, what in re.findall(rf"{tid} ([a-z][a-z0-9 :']*?) (ok|FAIL): (.*)", text):
         V.note(tid, key, good == "ok", f"{key}: {what}")
     end = time.time() + 180
