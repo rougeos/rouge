@@ -40,6 +40,34 @@ static int again(int count, char **arguments)
     return count & 127;
 }
 
+/* Started without some of the first three files, the program must not find another in their place. */
+static void files_at_start(void)
+{
+    char *arguments[] = { me, "files", 0 };
+    for (int closed = 0; closed < 8; closed++) {
+        fflush(stdout);
+        pid_t child = fork();
+        if (!child) {
+            for (int file = 0; file < 64; file++)
+                if (file > 2 || closed >> file & 1)
+                    close(file);
+            execv(me, arguments);
+            _exit(100);
+        }
+        printf("without %d, open are ", closed);
+        how("as bits", child);
+    }
+}
+
+static int open_files(void)
+{
+    int open = 0;
+    for (int file = 0; file < 7; file++)
+        if (fcntl(file, F_GETFD) >= 0)
+            open |= 1 << file;
+    return open;
+}
+
 static void children(void)
 {
     int value = 1;
@@ -266,7 +294,10 @@ int main(int count, char **arguments)
 {
     if (count > 1 && !strcmp(arguments[1], "again"))
         return again(count, arguments);
+    if (count > 1 && !strcmp(arguments[1], "files"))
+        return open_files();
     me = realpath(arguments[0], 0);
+    files_at_start();
     what_it_is_told();
     children();
     becoming();

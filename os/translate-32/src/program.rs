@@ -59,7 +59,7 @@ const FIXED_BUT_ONLY_IF_FREE: u32 = 0x10_0000;
 
 pub fn run(start: Start) -> ! {
     const HAS_FSGSBASE: u64 = 2;
-    if start.told(told::PROCESSOR_MORE) & HAS_FSGSBASE == 0 {
+    if start.told(told::PROCESSOR_MORE).unwrap_or(0) & HAS_FSGSBASE == 0 {
         give_up("this processor or kernel lacks FSGSBASE");
     }
     processor::learn();
@@ -80,7 +80,7 @@ pub fn run(start: Start) -> ! {
 
     let program = load(file, &head, &plan, AddressSpace::program_place(chance[2]));
     settle(&start, path_of(file));
-    if start.arguments.len() > 1 && start.told(told::OPEN_FILE) == 0 && !was_started_by_kernel(&start) {
+    if start.arguments.len() > 1 && start.told(told::OPEN_FILE).is_none() && !was_started_by_kernel(&start) {
         // The kernel names a process by its file; started by our own name it is the wrong one.
         const SET_NAME: u32 = 15;
         let mut short = [0u8; 16];
@@ -122,7 +122,7 @@ struct Command {
 /// The kernel was told to keep the name that the program was called by.
 fn was_started_by_kernel(start: &Start) -> bool {
     const NAME_KEPT: u64 = 1;
-    start.told(told::FLAGS) & NAME_KEPT != 0
+    start.told(told::FLAGS).unwrap_or(0) & NAME_KEPT != 0
 }
 
 fn command(start: &Start) -> Command {
@@ -156,8 +156,8 @@ fn open_to_read(path: &CStr) -> u32 {
 /// The kernel hands the open file over: it may be one that the program's user can run but not read.
 fn open_program(start: &Start, path: &CStr) -> u32 {
     match start.told(told::OPEN_FILE) {
-        0 => open_to_read(path),
-        file => file as u32,
+        None => open_to_read(path),
+        Some(file) => file as u32,
     }
 }
 
@@ -355,7 +355,7 @@ fn fill_stack(end: u32, start: &Start, name: &'static CStr, arguments: Texts, fa
     let path_at = texts.put_bytes(facts.path.to_bytes_with_nul());
     let platform_at = texts.put_bytes(PLATFORM.to_bytes_with_nul());
 
-    let as_given = |kind: usize| (kind as u32, start.told(kind) as u32);
+    let as_given = |kind: usize| (kind as u32, start.told(kind).unwrap_or(0) as u32);
     let facts = [
         (told::REQUESTS, vdso::START.load(core::sync::atomic::Ordering::Relaxed)),
         (told::KERNELS_PAGE, vdso::START.load(core::sync::atomic::Ordering::Relaxed) & !(PAGE - 1)),

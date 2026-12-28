@@ -35,6 +35,8 @@ for name; do
         diff native.txt translated.txt | head -${LINES_SHOWN:-60}
         failed=$((failed + 1))
     fi
+    # A device that this computer lacks was compared with nothing.
+    sed -n 's/^.* here$/  not compared: &/p' native.txt
     # What does not hold when the kernel runs it, or stops half-way, is a fault of the test.
     grep -H -e ': NO$' -e '^exit 1[2-9][0-9]$' native.txt && failed=$((failed + 1))
 done

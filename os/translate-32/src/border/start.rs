@@ -50,14 +50,15 @@ impl Texts {
 pub struct Start {
     pub arguments: Texts,
     pub environment: Texts,
-    told: [u64; Start::KINDS],
+    told: [Option<u64>; Start::KINDS],
 }
 
 impl Start {
     const KINDS: usize = 64;
 
-    /// One of the numbers it tells every program (the kernel's `AT_…`), or 0.
-    pub fn told(&self, kind: usize) -> u64 {
+    /// One of the numbers it tells a program (the kernel's `AT_…`). 0 is told too: the program's own file
+    /// has that number when it was started with its standard input closed.
+    pub fn told(&self, kind: usize) -> Option<u64> {
         self.told[kind]
     }
 }
@@ -77,11 +78,11 @@ pub unsafe extern "C" fn begin(stack: *const u64) -> ! {
             end = end.add(1);
         }
         let environment = Texts { first, count: end.offset_from(first.cast()) as usize };
-        let mut told = [0; Start::KINDS];
+        let mut told = [None; Start::KINDS];
         let mut pair = end.add(1);
         while *pair != 0 {
             if (*pair as usize) < Start::KINDS {
-                told[*pair as usize] = *pair.add(1);
+                told[*pair as usize] = Some(*pair.add(1));
             }
             pair = pair.add(2);
         }
@@ -94,7 +95,7 @@ pub unsafe extern "C" fn begin(stack: *const u64) -> ! {
 pub fn settle(start: &Start, path: [u8; 4096]) {
     const KERNELS_PAGE: usize = 33;
     // SAFETY: the page is the kernel's, and this is before the program's first instruction.
-    unsafe { PROGRAM.set(Program { path, clock: find_clock(start.told(KERNELS_PAGE)) }) };
+    unsafe { PROGRAM.set(Program { path, clock: find_clock(start.told(KERNELS_PAGE).unwrap_or(0)) }) };
 }
 
 /// What a new thread, a child and the first thread must ask for: a stack for signals, and requests handed
