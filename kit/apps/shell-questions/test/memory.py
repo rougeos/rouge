@@ -38,8 +38,8 @@ from launcher import BUNDLE, HELPER, HELPERS, SCREEN, Desktop, ask_ok  # noqa: E
 
 ENTER, ESC, TAB, SPACE = 28, 1, 15, 57
 SIZE = [672, 640]
-# Where the surface is: at the top edge, in the middle along it (memoryQuestion.tsx).
-LEFT, TOP = (SCREEN[0] - SIZE[0]) // 2, 56
+# Where the surface is: in the middle along the top edge, 56 below the menu bar's 28 (memoryQuestion.tsx).
+LEFT, TOP = (SCREEN[0] - SIZE[0]) // 2, 28 + 56
 MB = 1_000_000
 DRAW, MAIL = "org.example.Draw", "org.example.Mail"
 DIALOG, BUTTON = 16, 43
