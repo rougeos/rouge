@@ -17,6 +17,8 @@ interface AppIconPictureProps {
   readonly picture: { readonly image: DecodedImage; readonly shape: IconShape } | undefined;
   /** Each side of the box, in points. */
   readonly size: number;
+  /** At half strength, with its tile, shadow or plate: in a table's disabled or absent row. */
+  readonly isDimmed: boolean;
   /** Names the icon for assistive technology, where nothing beside it does. */
   readonly label?: Text;
   readonly className?: string;
@@ -32,6 +34,10 @@ interface AppIconPictureProps {
 const Place = tiwi.view`
   relative
   shrink-0
+
+  ${{
+    dimmed: "opacity-50",
+  }}
 `;
 
 const Picture = tiwi(Image)`
@@ -67,7 +73,7 @@ const Tile = tiwi(Image)`
 //
 
 export const AppIconPicture: FC<AppIconPictureProps> = props => {
-  const { picture, size, label, className, testID, children } = props;
+  const { picture, size, isDimmed, label, className, testID, children } = props;
   // Where our own icons have their tile.
   const margin = size * 96 / 1024;
   const tile = size - 2 * margin;
@@ -77,7 +83,7 @@ export const AppIconPicture: FC<AppIconPictureProps> = props => {
   const isOnBack = picture !== undefined && picture.shape !== "square";
 
   return (
-    <Place role={label ? "image" : "none"} aria-label={label} style={{ w: size, h: size }} className={className} testID={testID}>
+    <Place role={label ? "image" : "none"} aria-label={label} style={{ w: size, h: size }} className={className} testID={testID} $dimmed={isDimmed}>
       {picture === undefined ? <AppIconStandIn size={size} /> : undefined}
       {picture?.shape === "square" ? <Tile source={{ pixels: picture.image }} isDecorative style={atTile} /> : undefined}
       {isOnBack ? <Back role="none" $ground={picture.shape === "tile" ? "none" : "plain"} style={atTile} /> : undefined}

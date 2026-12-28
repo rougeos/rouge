@@ -132,7 +132,7 @@ One control of the library, `AppIcon`, draws an app's icon in every place (T2330
   - **Any other picture** (round, a bare drawing, a small tile, a wide one, a full square with a hole in it) is shown whole at 80% of the tile's side, on a plain tile: #ebecef in light, #3a3b40 in dark.
 - **An app with no icon** has a plate of our tile's shape with the sign of a window.
 - **An app that does not answer** has its tile darkened, with a spinner that stands still after 10 s. Other marks (a badge, a dot, the dock's running mark) are the place's.
-- **A table's row** draws its app's icon as every other place does (a column's `app`, T2337): the same tile, shadow and plate, at the row's 16 pt, where the tile is 13 pt. A table's rows are a template and hold no control that reads, so the table reads the pictures itself and draws them with the same part `AppIcon` does.
+- **A table's row** draws its app's icon as every other place does (a column's `app`, T2337): the same tile, shadow and plate, at the row's 16 pt, where the tile is 13 pt. In a disabled row, and in an absent one (an app that was removed and whose data was kept), tile, shadow and plate fade to half together, selected or not. A table's rows are a template and hold no control that reads, so the table reads the pictures itself and draws them with the same part `AppIcon` does.
 - **`useAppIcons` gives pictures alone**, with no tile under them, no shadow and no plate: it is for a place that draws a picture itself, such as a list's 16 pt rows. A place that can hold a control uses `AppIcon`, and a table uses its `app`.
 - **A small place** is decoded at its own size up to 20 pt; above that places share pictures of 48 and 96 pt.
 

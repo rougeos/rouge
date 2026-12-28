@@ -33,6 +33,7 @@ mod desktops;
 mod devices;
 mod dialogs;
 mod disk;
+mod dock;
 mod display_props;
 mod drag;
 mod edge;

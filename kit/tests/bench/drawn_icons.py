@@ -3,8 +3,9 @@
 
 - `scroll`: two tables of 10,000 rows, one with six signs and one with six drawings, glided in turn
   (truncate_fade.py's `compare`): the frames drawn and the processor's time a frame.
-- `open`: a grid of 24 items at 96 pt, of six kinds, that opens where nothing was, so that no picture is
-  there yet: the milliseconds from the press to the frame with the first tiles, and to the one with
+- `open`: a grid of 24 items at 96 pt, of six kinds, that opens where nothing was. Its pictures stay from
+  the round before (src/useDrawnIcons.ts), so what drawing them takes is not in it (docs/images.md has
+  that): the milliseconds from the press to the frame with the first tiles, and to the one with
   every icon. The middle and the slowest of ROUNDS, signs and drawings in turn.
 
 Linux, in the headless session, at the session's scale (run it at 1 and at 2).

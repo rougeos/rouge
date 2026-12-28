@@ -317,7 +317,8 @@
       "where": [
         "src/bluetoothTile.tsx:48",
         "src/darkModeTile.tsx:32",
-        "src/doNotDisturbTile.tsx:30"
+        "src/doNotDisturbTile.tsx:30",
+        "src/soundTile.tsx:38"
       ],
       "state": "draft",
       "translation": "Ativado"
@@ -341,7 +342,7 @@
     "1dPuqti2": {
       "source": "Controls and Notifications",
       "where": [
-        "src/controlColumn.tsx:94"
+        "src/controlColumn.tsx:95"
       ],
       "state": "draft",
       "translation": "Controles e notificações"
@@ -349,7 +350,7 @@
     "JmlKErRc": {
       "source": "Quick Controls",
       "where": [
-        "src/controlColumn.tsx:95"
+        "src/controlColumn.tsx:96"
       ],
       "state": "draft",
       "translation": "Controles rápidos"
@@ -428,18 +429,124 @@
     "r9_VLNpQ": {
       "source": "{$label}, {$status}",
       "where": [
-        "src/quickTile.tsx:237"
+        "src/quickTile.tsx:239"
       ],
       "state": "draft",
       "translation": "{$label}, {$status}"
     },
+    "_RvKRCPr": {
+      "source": "Unnamed Device",
+      "where": [
+        "src/soundMenu.ts:13"
+      ],
+      "state": "draft",
+      "translation": "Dispositivo sem nome"
+    },
+    "DqbwqcA7": {
+      "source": "Sound Status Not Available",
+      "where": [
+        "src/soundMenu.ts:27"
+      ],
+      "state": "draft",
+      "translation": "Status do som indisponível"
+    },
+    "WRO4DJbk": {
+      "source": "Couldn’t Switch to {$name}",
+      "where": [
+        "src/soundMenu.ts:32"
+      ],
+      "state": "draft",
+      "translation": "Não foi possível mudar para {$name}"
+    },
+    "fx5vX_gZ": {
+      "source": "Sound",
+      "where": [
+        "src/soundMenu.ts:35",
+        "src/soundTile.tsx:42"
+      ],
+      "state": "draft",
+      "translation": "Som"
+    },
+    "idNgGApC": {
+      "source": "No Volume Control",
+      "where": [
+        "src/soundMenu.ts:36"
+      ],
+      "state": "draft",
+      "translation": "Sem controle de volume"
+    },
     "_cF7Rs7l": {
       "source": "Volume",
       "where": [
+        "src/soundMenu.ts:36",
         "src/volumeBar.tsx:34"
       ],
       "state": "draft",
       "translation": "Volume"
+    },
+    "gh06VDcP": {
+      "source": "Output",
+      "where": [
+        "src/soundMenu.ts:39"
+      ],
+      "state": "draft",
+      "translation": "Saída"
+    },
+    "QjCdtikl": {
+      "source": "No Output Devices",
+      "where": [
+        "src/soundMenu.ts:39"
+      ],
+      "state": "draft",
+      "translation": "Nenhum dispositivo de saída"
+    },
+    "XU5AOgQ5": {
+      "source": "Input",
+      "where": [
+        "src/soundMenu.ts:41"
+      ],
+      "state": "draft",
+      "translation": "Entrada"
+    },
+    "bBMVPw0Y": {
+      "source": "No Input Devices",
+      "where": [
+        "src/soundMenu.ts:41"
+      ],
+      "state": "draft",
+      "translation": "Nenhum dispositivo de entrada"
+    },
+    "VHwky7LX": {
+      "source": "Sound Settings…",
+      "where": [
+        "src/soundMenu.ts:42"
+      ],
+      "state": "draft",
+      "translation": "Configurações de som…"
+    },
+    "yaTBfSqf": {
+      "source": "No Output",
+      "where": [
+        "src/soundTile.tsx:35"
+      ],
+      "state": "draft",
+      "translation": "Sem saída"
+    },
+    "-IJm1ZXU": {
+      "source": "Muted",
+      "where": [
+        "src/soundTile.tsx:36"
+      ],
+      "state": "draft",
+      "translation": "Sem som"
+    },
+    "4ooABID9": {
+      "source": "Sound Options",
+      "where": [
+        "src/soundTile.tsx:46"
+      ],
+      "state": "draft",
+      "translation": "Opções de som"
     },
     "NtLnGEYq": {
       "source": "Network Status Not Available",

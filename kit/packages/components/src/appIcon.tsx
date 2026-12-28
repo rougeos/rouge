@@ -53,7 +53,7 @@ export const AppIcon: FC<AppIconProps> = props => {
   const image = icon && "folder" in icon ? read : icon;
 
   return (
-    <AppIconPicture picture={image && { image, shape: iconShape(image) }} size={size} label={label} className={className} testID={testID}>
+    <AppIconPicture picture={image && { image, shape: iconShape(image) }} size={size} isDimmed={false} label={label} className={className} testID={testID}>
       {isNotResponding ? <AppIconVeil size={size} /> : undefined}
     </AppIconPicture>
   );

@@ -72,13 +72,35 @@ const ROWS = [
 const COLUMNS = [{ id: "name", title: "Name", value: (r) => r.id, icon: () => clock, app: (r) => r.app }];
 
 const Rendered = ({ tell }) => { useEffect(tell); return null; };
-const sent = async (rows) => {
-  await new Promise((tell) => render(h(Fakes, { fakes }, h(Table, { label: "Apps", rows, rowKey: (r) => r.id, columns: COLUMNS }), h(Rendered, { tell: () => tell() }))));
+const ops = [];
+const sent = async (rows, props) => {
+  await new Promise((tell) => render(h(Fakes, { fakes }, h(Table, { label: "Apps", rows, rowKey: (r) => r.id, columns: COLUMNS, testID: "t", ...props }), h(Rendered, { tell: () => tell() }))));
   await new Promise((r) => setImmediate(r));
-  return batches.splice(0).flatMap((b) => b.ops).filter((o) => o[0] === "rd").flatMap((o) => o[4]);
+  const now = batches.splice(0).flatMap((b) => b.ops);
+  ops.push(...now);
+  return now.filter((o) => o[0] === "rd").flatMap((o) => o[4]);
 };
 /** How a record's row is drawn: the fields that say it. */
 const drawn = (record) => [record.key, ["square", "cut", "whole", "plate"].filter((k) => record[k] !== undefined).join(), record.g0 ? "sign" : ""];
+
+test("an absent row's app icon and a disabled one's are dimmed, selected or not", async () => {
+  const rows = [{ id: "here", app: { icon: undefined } }, { id: "gone", app: { icon: undefined } }, { id: "off", app: { icon: undefined } }];
+  const props = { isAbsent: (r) => r.id === "gone", isDisabled: (r) => r.id === "off" };
+  const records = await sent(rows, { ...props, selected: ["gone"] });
+  // The template dims the icon where the record's sign ink is the row's own.
+  assert.deepEqual(records.map((r) => [r.key, r.gi === "row"]), [["here", false], ["gone", true], ["off", true]]);
+  // Each way an app's icon is drawn is one view, so its tile, shadow and plate fade together.
+  const views = [];
+  const walk = (node) => {
+    if (node && typeof node === "object") {
+      if (JSON.stringify(node.bind?.id ?? "").includes("-app")) views.push(node);
+      Object.values(node).forEach(walk);
+    }
+  };
+  walk(ops);
+  assert.deepEqual(views.map((view) => [view.bind.shown.f, view.styles[0].by, view.styles[0].cases.true.opacity, view.styles[0].cases.false.opacity]),
+    ["plate", "square", "cut", "whole"].map((shown) => [shown, { eq: [{ f: "gi" }, { lit: "row" }] }, 0.5, undefined]));
+});
 
 test("a row draws its app's icon by its shape, the plate while it has none, and its own sign where it names no app", async () => {
   assert.deepEqual((await sent(ROWS)).map(drawn), [["files", "plate", ""], ["square", "plate", ""], ["disc", "plate", ""], ["bare", "plate", ""], ["launch", "", "sign"]]);

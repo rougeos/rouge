@@ -1,13 +1,12 @@
 // The pictures of drawn icons (drawn-icons.ts) for the place that shows them. Each is drawn once for a
-// size, an accent and a display's scale, however many rows and controls show it; those of a size, an
-// accent or a scale that no control shows any more are let go.
+// size, an accent and a display's scale, however many rows and controls show it. Of those that no
+// control shows any more, the last ones stay for a while (`UNUSED_SIZES`).
 //
-// They are drawn while the control renders, so that a row has its icon in its first frame. A large one
-// takes milliseconds, and many at once would hold that frame up: past `AT_ONCE` the others are left for
-// the next turns, a frame each, and their places are empty until then.
+// They are drawn while the control renders, all that it asks for, so that its first frame is whole: a
+// frame that is late is preferred to one with empty places (D70). There are `drawnIcons` and no more.
 import { useDisplayScale, type DecodedImage } from "@rouge-kit/react";
 import { drawOwnSvg } from "@rouge-kit/react/own-svg";
-import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import type { DrawnIcon } from "./drawn-icons.ts";
 import { PICTURE, SMALL_TILE } from "./folder-drawing.ts";
 import { useIconAccent } from "./useIconAccent.ts";
@@ -16,9 +15,8 @@ import { useIconAccent } from "./useIconAccent.ts";
 // Types.
 //
 
-/** An icon's picture, `PICTURE` times as large as its tile. Undefined while it waits for its turn: the
- *  control then renders again, with another of these functions. */
-export type PictureOfIcon = (icon: DrawnIcon, isOnAccent: boolean) => DecodedImage | undefined;
+/** An icon's picture, `PICTURE` times as large as its tile. */
+export type PictureOfIcon = (icon: DrawnIcon, isOnAccent: boolean) => DecodedImage;
 
 /** The pictures of one size, accent and scale. */
 interface Pictures {
@@ -32,71 +30,22 @@ interface Pictures {
 // Constants.
 //
 
-/** How long a turn may go on drawing, in milliseconds: half a frame at 60 a second. The picture that is
- *  begun is finished. */
-const AT_ONCE = 8;
-/** From one turn to the next, in milliseconds, so that a frame is drawn between them. */
-const TURN = 16;
+/** How many sizes that no control shows stay, so that who goes from a list to a grid and back, or opens
+ *  a window again, does not wait for the same drawings. (docs/images.md has what they weigh.) */
+const UNUSED_SIZES = 2;
 
+/** Those that no control shows are in the order in which they were last shown. */
 const kept = new Map<string, Pictures>();
 
-/** Lets go of the pictures that no control shows. They are taken out of their maps too, since a control
- *  may hold what its first render had for as long as it stays, in a callback that never changes. */
+/** Lets go of the pictures that no control shows, but for the last ones. They are taken out of their
+ *  maps too, since a control may hold what its first render had for as long as it stays, in a callback
+ *  that never changes. */
 function letGo(): void {
-  [...kept].filter(([, { users }]) => users === 0).forEach(([key, { ordinary, onAccent }]) => {
+  [...kept].filter(([, { users }]) => users === 0).slice(0, -UNUSED_SIZES).forEach(([key, { ordinary, onAccent }]) => {
     kept.delete(key);
     ordinary.clear();
     onAccent.clear();
   });
-}
-
-//
-// Turns.
-//
-
-/** What was spent on drawing in this turn. */
-let spent = 0;
-let turn: ReturnType<typeof setTimeout> | undefined;
-/** The controls with a picture that waits. */
-const waiting = new Set<() => void>();
-
-function awaitTurn(): void {
-  turn ??= setTimeout(() => {
-    turn = undefined;
-    spent = 0;
-    const controls = [...waiting];
-    waiting.clear();
-    controls.forEach(renderAgain => renderAgain());
-  }, TURN);
-}
-
-function drawInTurn(svg: () => string, side: number): DecodedImage | undefined {
-  if (spent >= AT_ONCE) {
-    return undefined;
-  }
-  const start = performance.now();
-  const image = drawOwnSvg(svg(), side);
-  spent += performance.now() - start;
-  awaitTurn();
-  return image;
-}
-
-/** Renders its control again at the next turn, once `wait` was called in a render. `round` is another
- *  number then. (A hook of its own: an effect that stays for as long as the control does would hold the
- *  first pictures too, if it were written where they are.) */
-function useTurns() {
-  const [round, renderAgain] = useReducer((n: number) => n + 1, 0);
-  const isWaiting = useRef(false);
-  useEffect(() => {
-    if (isWaiting.current) {
-      isWaiting.current = false;
-      waiting.add(renderAgain);
-      awaitTurn();
-    }
-  });
-  useEffect(() => () => void waiting.delete(renderAgain), []);
-  const wait = useCallback(() => void (isWaiting.current = true), []);
-  return { round, wait };
 }
 
 //
@@ -121,20 +70,17 @@ export function useDrawnIcons(size: number): PictureOfIcon {
     kept.set(key, pictures);
     return () => {
       pictures.users--;
+      kept.delete(key);
+      kept.set(key, pictures);
       // Once the controls that come in this one's place have said that they show them.
       queueMicrotask(letGo);
     };
   }, [key, pictures]);
 
-  const { round, wait } = useTurns();
   return useCallback((icon, isOnAccent) => {
     const made = isOnAccent ? pictures.onAccent : pictures.ordinary;
-    const image = made.get(icon) ?? drawInTurn(() => icon.svg({ isSmall, isOnAccent, accent }), side);
-    if (image) {
-      made.set(icon, image);
-    } else {
-      wait();
-    }
+    const image = made.get(icon) ?? drawOwnSvg(icon.svg({ isSmall, isOnAccent, accent }), side);
+    made.set(icon, image);
     return image;
-  }, [pictures, round]);
+  }, [pictures]);
 }

@@ -400,6 +400,8 @@ pub struct Comp {
     pub switcher: crate::switcher::Switcher,
     /// The row of apps that goes with it (switcher_row.rs).
     pub switcher_row: crate::switcher_row::SwitcherRow,
+    /// What the dock was last told of the windows (dock.rs).
+    pub dock: crate::dock::Dock,
     /// The longest a held system key repeats (`key_repeat_start`).
     pub repeat_limit: std::time::Duration,
     /// The control socket's open connections, and whether a picture is
@@ -690,6 +692,7 @@ impl Comp {
             key_repeat: None,
             switcher: Default::default(),
             switcher_row: Default::default(),
+            dock: Default::default(),
             repeat_limit: REPEAT_LIMIT,
             control_conns: 0,
             control_picture_busy: false,
@@ -2864,7 +2867,7 @@ pub struct Activating {
 pub struct LastPress {
     serial: Serial,
     button: u32,
-    surface: WlSurface,
+    pub(crate) surface: WlSurface,
 }
 
 /// A grab given to a client (`Comp::client_grab`).
@@ -3204,7 +3207,7 @@ impl CompositorHandler for Comp {
 }
 
 /// The surface a tree of subsurfaces hangs on (itself, for one that is in none).
-fn tree_root(surface: &WlSurface) -> WlSurface {
+pub(crate) fn tree_root(surface: &WlSurface) -> WlSurface {
     let mut root = surface.clone();
     while let Some(parent) = get_parent(&root) {
         root = parent;
@@ -3485,6 +3488,20 @@ impl Comp {
         }
     }
 
+    /// `moves` gives the keyboard back to a window, which drops the serials of
+    /// the clients it left (`focus_changed`). If `on` is a layer surface, a bar
+    /// that the person pressed, its client keeps its presses: a menu may still
+    /// be asked for with them. Only the shell has layer surfaces.
+    pub(crate) fn bar_keeps_presses(&mut self, on: Option<&WlSurface>, moves: impl FnOnce(&mut Self)) {
+        let bar = on.filter(|r| r.alive() && self.layer_of(r).is_some()).and_then(|r| r.client()).map(|c| c.id());
+        let presses: Vec<_> = self.recent_input.iter().filter(|(_, c)| Some(c) == bar.as_ref()).cloned().collect();
+        moves(self);
+        if !presses.is_empty() {
+            self.recent_input.retain(|(_, c)| Some(c) != bar.as_ref());
+            self.recent_input.extend(presses);
+        }
+    }
+
     /// A popup gone while a popup grab holds the input (its client
     /// destroyed it: Escape in a menu): the keyboard goes in this turn to
     /// what the grab holds now, the popup under it, or its window once no
@@ -3511,18 +3528,9 @@ impl Comp {
         if holds_keyboard {
             if ended {
                 keyboard.unset_grab(self);
-                // A bar's press opens its next title's menu too (the pointer
-                // slides from one to the next), though the keyboard goes back
-                // to the window between the two, which drops the serials of
-                // the clients it left (`focus_changed`). Only the shell has
-                // layer surfaces.
-                let bar = to.as_ref().filter(|r| r.alive() && self.layer_of(r).is_some()).and_then(|r| r.client()).map(|c| c.id());
-                let presses: Vec<_> = self.recent_input.iter().filter(|(_, c)| Some(c) == bar.as_ref()).cloned().collect();
-                self.keyboard_after_menu(to, had);
-                if !presses.is_empty() {
-                    self.recent_input.retain(|(_, c)| Some(c) != bar.as_ref());
-                    self.recent_input.extend(presses);
-                }
+                // A bar's press opens its next title's menu too: the pointer
+                // slides from one to the next.
+                self.bar_keeps_presses(to.clone().as_ref(), |state| state.keyboard_after_menu(to, had));
             } else if keyboard.current_focus() != to {
                 // The grab takes the focus it holds itself.
                 self.give_keyboard(to, smithay::utils::SERIAL_COUNTER.next_serial());
