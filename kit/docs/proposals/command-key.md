@@ -91,8 +91,8 @@ name the Windows key "Win", not "Super" as the notation does today.
 
 ## Apps of other makers (step 5)
 
-Nothing here is built. With Control chosen they get nothing: they work as on Windows. All that follows
-is for Command chosen.
+With Control chosen they get nothing: they work as on Windows. All that follows is for Command chosen
+(5a and 5b: `desktop/compositor/src/translate.rs`).
 
 ### Which apps
 
@@ -140,7 +140,7 @@ The desktop's own shortcuts are taken first, as today. Control and Option stay a
 
 | With Command | An app gets | A terminal of another maker gets |
 | --- | --- | --- |
-| C, V | Control-Insert, Shift-Insert | the same two |
+| C, V | Control | Control-Shift |
 | Other letters and digits, and Shift with them | Control | as typed |
 | `-` `=` `,` `.` `/` `[` `]`, Return | Control | as typed |
 | A click or a scroll | Control | as typed |
@@ -149,9 +149,37 @@ The desktop's own shortcuts are taken first, as today. Control and Option stay a
 - A letter is the key's, on a layout without Latin letters too (`layout::letter_of`).
 - Arrows and Backspace stay out: Command-Left on a Mac is the line's start, Control-Left a word. A later
   table may map them.
-- **Copy, cut and paste are settled by a trial, not here:** the Insert pair or Control-C, X and V (a
-  terminal probably needs Shift-Control-C and -V). Both are tried in GTK 3 and 4, Qt 6, Firefox,
-  Chromium, a page with keys of its own, an editor with a terminal in it and three terminals.
+- **Copy, cut and paste** are Control-C, X and V, and in a terminal Control-Shift-C and V (the trial
+  below). Control-Insert, Shift-Delete and Shift-Insert are never sent.
+- **The cost:** in a terminal inside another program (Kate's pane) Command-C interrupts what runs, as
+  Control-C does there.
+
+### The trial: copy, cut and paste (5c, 2026-12-28)
+
+Each program under our compositor without a screen, keys through its test input, the clipboard read and
+set by our probe. American layout; "all three" is copy, cut and paste.
+
+| Program | Control-C, X, V | Control-Insert, Shift-Delete, Shift-Insert | Control-Shift-C, X, V |
+| --- | --- | --- | --- |
+| GTK 3, GTK 4, Qt 6 text fields | all three | all three | nothing |
+| Kate's editor | all three | all three | nothing |
+| Firefox, Chromium: a text field and an editable block | all three | all three | nothing; what was typed after did not reach the field |
+| Electron: the same two | all three | all three | paste only |
+| A page with a `keydown` handler of its own (Firefox, Chromium, Electron) | the handler gets them | the handler gets no C, X or V; the browser's own copy, cut and paste happen | the handler gets them |
+| Konsole | C interrupts; V sends a byte to the program | copy and paste | copy and paste |
+| Xfce Terminal (VTE) | the same | copies; Shift-Insert pastes the picked text, not the clipboard | copy and paste |
+| foot | the same | Control-Insert goes to the program; Shift-Insert pastes the picked text | copy and paste |
+| Kate's terminal pane | the same | Control-Insert goes to the program; Shift-Insert pastes nothing | paste; copy was not seen (cause not found) |
+
+- **The Insert pairs** did nothing else in a text field (no overwrite mode). In terminals they send
+  bytes to the program or paste the picked text. Shift-Delete was not tried in a file manager, where by
+  convention it deletes for good.
+- **A page with its own handler** listens for Control, since the platform it reads says Linux. So
+  Control is what reaches it.
+- **A Russian layout alone:** Control-C and Control-A do nothing in GTK, Qt and Firefox, and type a
+  letter in Konsole, also when Control itself is pressed. Chromium copies. It is a task of its own (a
+  Latin second layout in the keymap that apps get).
+- **Not tried:** X11 apps were left out of the trial; VS Code; a real keyboard.
 
 ### What the app sees of the keys held
 
@@ -179,7 +207,7 @@ The desktop's own shortcuts are taken first, as today. Control and Option stay a
 | --- | --- | --- |
 | 5a | Who is translated: identity, the flag, the terminal, the thread | unit tests; the headless check with a sandboxed client |
 | 5b | The table and the modifiers | a client that reports each key and mask it got, with each row and each "no" seen to fail |
-| 5c | Real programs: GTK 3 and 4, Qt 6, Firefox, Chromium, an X11 app, a terminal; a real keyboard | a trial, then the image |
+| 5c | Real programs (done, above); an X11 app and a real keyboard | the trial, then the image |
 
 ## Step 4, and the start
 
