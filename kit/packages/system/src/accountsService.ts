@@ -34,9 +34,10 @@ import { countOf, fieldsOf, textOf } from "./serviceRead.ts";
  *
  *  Of advanced protection and a new password from an administrator: `protected`, nobody can give this person
  *  a new password (`resetPassword`: only their own recovery key helps), or it is on already (`protect`:
- *  read again). `ownKeys`, `anotherAdministrator`: as `resetWaitsFor` in the list; the second also of
- *  `remove` and `setAdministrator`, where the person on the page is the one to use their password in
- *  Settings, or sign in, once. `ownPassword`: an administrator knows the password, or may, so set one of
+ *  read again). `ownKeys`, `anotherAdministrator`: as `resetWaitsFor` in the list; the first also of `add`
+ *  and `setAdministrator` where somebody is to become an administrator, the second also of `remove` and
+ *  `setAdministrator`, where the person on the page is the one to add, remove or change an account with
+ *  their password first. `ownPassword`: an administrator knows the password, or may, so set one of
  *  one's own first. `needsSignIn`: the person of `accountId` has to sign in once first.
  *
  *  Wrong passwords given here are counted by themselves: after three, the next try waits 1 minute, then 5,
