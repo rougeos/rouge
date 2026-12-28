@@ -1,0 +1,421 @@
+"""The helper's statusIcons family against stand-in apps on a private bus (T2301).
+
+    python3 tests/status_icons.py TARGET_DIR
+
+TARGET_DIR holds kit-system-fake-helper and kit-system-fake-status-app (cargo's release folder). The
+control groups of the apps' processes are a file (KIT_FAKE_GROUPS), and the facts of their sandboxes
+are written as Flatpak writes them. Prints one PASS or FAIL line a case, and exits non-zero on any
+FAIL. The cases: the name taken by another and given back; whose an icon is (by its sandbox, by a
+name, by two connections of one instance, never another's, never a program's outside a sandbox);
+what is shown of it (title, state, picture) and what is not; when it goes; what an app is told of the
+others; an app that never answers, one that falls silent, one that speaks without end, one that
+registers and lets go without end; the limits of icons, texts, calls and pictures, with the
+helper's memory at its peak; and the helper at rest.
+"""
+import base64, json, os, select, subprocess, sys, tempfile, time
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tests", "lib"))
+from threads import threads_of  # noqa: E402
+
+target = sys.argv[1]
+WATCHER = "org.kde.StatusNotifierWatcher"
+LIST = "RegisteredStatusNotifierItems"
+failed = 0
+
+
+def report(ok, name, detail=""):
+    global failed
+    print(f"{'PASS' if ok else 'FAIL'} status_icons.{name}{': ' + str(detail)[:600] if detail != '' else ''}", flush=True)
+    failed += not ok
+
+
+class Lines:
+    """A process's lines, in and out."""
+
+    def __init__(self, args, env, before=None, stderr=None):
+        self.proc = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr, env=env, preexec_fn=before)
+        self.fd, self.buf = self.proc.stdout.fileno(), b""
+
+    def next(self, timeout=10.0):
+        end = time.monotonic() + timeout
+        while b"\n" not in self.buf:
+            left = end - time.monotonic()
+            if left <= 0 or not select.select([self.fd], [], [], left)[0]:
+                return None
+            chunk = os.read(self.fd, 1 << 20)
+            if not chunk:
+                return None
+            self.buf += chunk
+        line, self.buf = self.buf.split(b"\n", 1)
+        return line.decode()
+
+    def begin(self, message):
+        self.proc.stdin.write((json.dumps(message) + "\n").encode())
+        self.proc.stdin.flush()
+
+
+state = tempfile.mkdtemp(prefix="t2301-status-")
+address = f"unix:path={state}/bus"
+daemon = subprocess.run(["dbus-daemon", "--session", "--fork", "--print-address=1", "--print-pid=1",
+                         f"--address={address}"], capture_output=True, text=True, check=True)
+bus_pid = int(daemon.stdout.split()[1])
+SLICE = f"/user.slice/user-{os.getuid()}.slice/user@{os.getuid()}.service/app.slice"
+groups = os.path.join(state, "groups")
+open(groups, "w").close()
+env = dict(os.environ, DBUS_SESSION_BUS_ADDRESS=address, XDG_RUNTIME_DIR=state, MALLOC_ARENA_MAX="2",
+           KIT_FAKE_UNITS=state, KIT_FAKE_GROUPS=groups)
+log = open(os.path.join(state, "log"), "w+b")
+apps = []
+instances = 100
+
+
+class App(Lines):
+    """A stand-in app in a sandbox of its own; with `group`, in that group and with no sandbox's facts."""
+
+    def __init__(self, name, group=None):
+        global instances
+        instances += 1
+        self.id = f"org.example.{name}"
+        facts = os.path.join(state, ".flatpak", str(instances))
+        its_group = group or f"{SLICE}/app-flatpak-{self.id}-{instances}.scope"
+        if not group:
+            os.makedirs(facts)
+            with open(os.path.join(facts, "info"), "w") as f:
+                f.write(f"[Application]\nname={self.id}\nruntime=runtime/org.example.Platform/x86_64/1\n")
+
+        def join():
+            # In its group before it is on the bus.
+            with open(groups, "a") as f:
+                f.write(f"{os.getpid()} {its_group}\n")
+            if not group:
+                with open(os.path.join(facts, "pid"), "w") as f:
+                    f.write(str(os.getpid()))
+        super().__init__([os.path.join(target, "kit-system-fake-status-app")], env, join)
+        apps.append(self)
+        self.names = [self.next().split()[1]]
+
+    def do(self, timeout=20.0, **message):
+        """What it prints until the change is made."""
+        self.begin(message)
+        said = []
+        while (line := self.next(timeout)) != "set":
+            assert line is not None, f"{self.id} does not answer {message}"
+            if line.startswith("is "):
+                self.names.append(line.split()[1])
+            said.append(line)
+        return said
+
+    def icon(self, path="/a", **says):
+        self.do(icon=path, says=says)
+
+    def quit(self):
+        self.proc.kill()
+        self.proc.wait()
+
+
+def pixmap(*sent):
+    return {"pictures": [list(one) for one in sent]}
+
+
+class Helper(Lines):
+    def __init__(self):
+        super().__init__([os.path.join(target, "kit-system-fake-helper"), "statusIcons"], env, stderr=log)
+        self.lines, self.icons = [], None
+        report(json.loads(self.next()) == {"protocol": 1, "family": "statusIcons"}, "first-line")
+
+    def read(self, timeout):
+        line = self.next(timeout)
+        if line is None:
+            return None
+        got = json.loads(line)
+        assert got["source"] == "statusIcons.items", got
+        self.lines.append((time.monotonic(), line))
+        self.icons = got["value"]["icons"] if got["state"] == "value" else got["state"]
+        return self.icons
+
+    def until(self, is_right, timeout=3.0):
+        """Whether it comes to say what `is_right` takes, and how long that took. What it said last counts."""
+        begun = time.monotonic()
+        while not (self.icons is not None and is_right(self.icons)):
+            left = begun + timeout - time.monotonic()
+            if left <= 0 or self.read(left) is None:
+                return None
+        return time.monotonic() - begun
+
+    def quiet(self, seconds):
+        """The lines of so many seconds."""
+        end, before = time.monotonic() + seconds, len(self.lines)
+        while (left := end - time.monotonic()) > 0:
+            self.read(left)
+        return [line for _, line in self.lines[before:]]
+
+    def memory(self, name):
+        with open(f"/proc/{self.proc.pid}/status") as f:
+            return next(int(l.split()[1]) for l in f if l.startswith(name + ":"))
+
+    def forget_peak(self):
+        with open(f"/proc/{self.proc.pid}/clear_refs", "w") as f:
+            f.write("5")
+
+
+def of(icons, app):
+    return [icon for icon in icons if isinstance(icon, dict) and icon["app"] == app.id]
+
+
+def titles(app):
+    return lambda icons: [icon["title"] for icon in of(icons, app)]
+
+
+def shows(app, *expected):
+    return lambda icons: titles(app)(icons) == list(expected)
+
+
+def rgba(side, *pixel):
+    return {"side": side, "pixels": base64.b64encode(bytes(pixel) * (side * side)).decode()}
+
+
+DENIED = "refused org.freedesktop.DBus.Error.AccessDenied"
+LIMITS = "refused org.freedesktop.DBus.Error.LimitsExceeded"
+INVALID = "refused org.freedesktop.DBus.Error.InvalidArgs"
+
+try:
+    # The name is another's at first.
+    other = App("Other", group=f"{SLICE}/app-org.example.Other.service")
+    report(other.do(take=WATCHER) == ["taken"], "the-stand-in-has-the-name")
+    helper = Helper()
+    first = helper.read(5)
+    other.do(release=WATCHER)
+    took = helper.until(lambda icons: icons == [], 10)
+    report(first == "unknown" and took is not None, "a-name-that-is-anothers-is-unknown-and-had-later", (first, took))
+    report(other.do(take=WATCHER) == ["not taken"], "nobody-takes-the-name-over")
+
+    # Whose it is, and what is shown.
+    chat = App("Chat")
+    chat.icon(Title="Chat\n\u202e 3 new", Status="Active", Id="org.example.Bank", IconPixmap=pixmap((16, 16, [255, 9, 9, 9]), (32, 32, [255, 1, 2, 3])))
+    said = chat.do(register="/a")
+    took = helper.until(shows(chat, "Chat 3 new"))
+    icon = (of(helper.icons, chat) or [{}])[0]
+    report(said == ["done"] and took is not None and icon.get("state") == "active" and icon.get("picture") == rgba(32, 1, 2, 3, 255)
+           and sorted(icon) == ["app", "id", "picture", "state", "title"], "an-icon-is-shown-as-its-sandboxs", (said, took, {**icon, "picture": None}))
+    report(chat.do(register="/a") == ["done"] and helper.quiet(1) == [], "registered-once-more-it-is-the-same")
+
+    sync = App("Sync")
+    sync.icon("/StatusNotifierItem", Title="Sync", Status="Active")
+    named = "org.kde.StatusNotifierItem-2-1"
+    said = sync.do(take=named) + sync.do(register=named)
+    report(said == ["taken", "done"] and helper.until(shows(sync, "Sync")) is not None, "an-icon-given-by-a-name", said)
+    sync.do(release=named)
+    report(helper.until(shows(sync)) is not None, "it-goes-with-its-name")
+    sync.do(connect=1)
+    said = sync.do(register=sync.names[1])
+    report(said == ["done"] and helper.until(shows(sync, "Sync")) is not None, "an-icon-on-another-connection-of-the-app", said)
+
+    # (Each is refused by what it is: the icon is there, and would be shown.)
+    said = chat.do(register=sync.names[1]) + chat.do(register=f"{sync.names[1]}/StatusNotifierItem") + chat.do(register=WATCHER)
+    report(said == [DENIED] * 3, "never-anothers-icon", said)
+    twin = App("Sync")
+    twin.icon("/StatusNotifierItem", Title="Twin")
+    said = sync.do(register=twin.names[0])
+    report(said == [DENIED], "nor-one-of-another-instance-of-the-app", said)
+    twin.quit()
+    other.icon(Title="Other")
+    said = other.do(register="/a")
+    report(said == [DENIED], "no-icon-for-a-program-outside-a-sandbox", said)
+    liar = App("Liar")
+    liar.icon(Title="Liar")
+    with open(os.path.join(state, ".flatpak", str(instances), "info"), "w") as f:
+        f.write("[Application]\nname=org.example.Bank\n")
+    said = liar.do(register="/a")
+    report(said == [DENIED], "nor-where-the-sandboxs-facts-say-another", said)
+    liar.quit()
+    said = [chat.do(register=text)[0] for text in ("", "/a/", "a", "org.example.a b", "/" + "a" * 300, "/" + "a" * 5000)]
+    report(said == [INVALID] * 6, "an-address-that-is-none", said)
+
+    # What an app is told.
+    own = chat.do(ask=LIST)
+    report(own == [f'told ["{chat.names[0]}/a"]'], "an-app-is-told-of-its-own-icons-only", own)
+    got = json.loads(chat.do(ask="*")[0].removeprefix("told "))
+    report(got == {LIST: [f"{chat.names[0]}/a"], "IsStatusNotifierHostRegistered": True, "ProtocolVersion": 0}, "all-its-properties", got)
+    got = other.do(ask=LIST)
+    report(got == ["told []"], "a-program-with-none-is-told-of-none", got)
+    got = chat.do(ask="Introspect")[0]
+    report(LIST in got and "RegisterStatusNotifierItem" in got, "it-says-what-it-takes", len(got))
+    got = chat.do(host="org.example.Host") + chat.do(ask="NoSuch")
+    report(got == [DENIED, INVALID], "nobody-is-a-host", got)
+    chat.do(listen=True)
+
+    # What it says later.
+    chat.icon(Title="Chat", Status="NeedsAttention", IconPixmap=pixmap((32, 32, [255, 1, 2, 3])), AttentionIconPixmap=pixmap((32, 32, [255, 200, 0, 0])))
+    quiet = helper.quiet(1)
+    chat.do(signal="NewStatus", icon="/a")
+    took = helper.until(lambda icons: [i["state"] for i in of(icons, chat)] == ["attention"])
+    got = of(helper.icons, chat)[0]
+    report(quiet == [] and took is not None and got["picture"] == rgba(32, 200, 0, 0, 255) and got["title"] == "Chat", "a-change-is-read-once-it-is-said", (quiet, took))
+    chat.icon(Title="Chat", Status="Passive", IconPixmap=pixmap((32, 32, [255, 1, 2, 3])))
+    chat.do(signal="NewStatus", icon="/a")
+    report(helper.until(lambda icons: [i["state"] for i in of(icons, chat)] == ["passive"]) is not None, "one-that-is-passive-says-so")
+    before = helper.icons
+    for app in (sync, other):
+        app.do(signal="NewTitle", icon="/a", to=WATCHER)
+    report(helper.quiet(1) == [] and helper.icons == before, "what-is-said-of-anothers-icon-changes-nothing")
+
+    # What is no picture, and what is no text.
+    def shown_as(**says):
+        """The icon of the app Chat once it says that, known by a title it did not have before."""
+        shown_as.count += 1
+        before = titles(chat)(helper.icons)
+        chat.icon(**{"Title": f"Shown {shown_as.count}", "Status": "Active", **says})
+        chat.do(signal="NewIcon", icon="/a")
+        took = helper.until(lambda icons: titles(chat)(icons) != before, 5)
+        return took is not None and of(helper.icons, chat)[0]
+    shown_as.count = 0
+    big = shown_as(IconPixmap=pixmap((16, 16, [255, 9, 9, 9]), (256, 256, [255, 4, 5, 6]), (128, 128, [255, 7, 8, 9])))
+    report(big and big["picture"] == rgba(48, 7, 8, 9, 255), "a-large-picture-is-made-smaller")
+    none = {}
+    for name, sent in {"fewer-bytes": pixmap((32, 32, [255, 1, 2, 3], 4095)), "no-size": pixmap((0, 0, [255, 1, 2, 3], 4096)),
+                       "less-than-none": pixmap((-32, -32, [255, 1, 2, 3], 4096)), "past-the-largest": pixmap((513, 1, [255, 1, 2, 3])),
+                       "not-seen": pixmap((32, 32, [0, 255, 255, 255])), "a-word": "picture", "a-number": 7}.items():
+        got = shown_as(IconPixmap=sent)
+        none[name] = got and got["picture"]
+    report(all(got is None for got in none.values()), "what-is-no-picture-is-none", none)
+    longest = shown_as(Title="x" * 1000)
+    past = shown_as(Title="y" * 5000)
+    report(longest and len(longest["title"]) == 128 and past and past["title"] is None, "a-title-has-an-end", (longest and longest["title"], past and past["title"]))
+
+    helper.quiet(0.5)
+    helper.forget_peak()
+    before = helper.memory("VmHWM")
+    got = [shown_as(IconPixmap=sent) for sent in ({"bytes": 3_900_000}, {"bytes": 12_000_000}, pixmap((512, 512, [255, 1, 1, 1]), (512, 512, [255, 1, 1, 1]), (512, 512, [255, 1, 1, 1])),
+                                                   pixmap((1, 1, [255, 1, 1, 1], 3_900_000)))]
+    grown = (helper.memory("VmHWM") - before) // 1024
+    report([bool(one) and one["picture"] is not None for one in got] == [False, False, True, False] and grown < 64, "a-large-answer-costs-little-more-than-its-size", f"{grown} MB more at the peak")
+
+    # One that does not answer.
+    slow = App("Slow")
+    slow.do(hold=True)
+    slow.icon(Title="Slow")
+    said = slow.do(register="/a")
+    begun = time.monotonic()
+    chat.icon(Title="Quick", Status="Active")
+    chat.do(signal="NewTitle", icon="/a")
+    quick = helper.until(shows(chat, "Quick"))
+    is_before = of(helper.icons, slow) == []
+    took = helper.until(shows(slow, None), 5)
+    report(said == ["done"] and quick is not None and quick < 1 and is_before, "one-that-hangs-holds-up-nobody", (said, quick, is_before))
+    report(took is not None and 1.5 < time.monotonic() - begun < 4, "and-is-shown-with-nothing-said", took)
+    slow.do(hold=False)
+    took = helper.until(shows(slow, "Slow"), 8)
+    report(took is not None, "it-is-asked-again", took)
+    slow.do(hold=True)
+    slow.do(signal="NewTitle", icon="/a")
+    quiet = helper.quiet(4)
+    report(quiet == [] and shows(slow, "Slow")(helper.icons), "one-that-falls-silent-keeps-its-look", quiet)
+    slow.quit()
+    report(helper.until(shows(slow)) is not None, "it-goes-with-its-app")
+
+    # An icon that is not there.
+    said = sync.do(register="/nothing")
+    quiet = helper.quiet(4)
+    got = sync.do(ask=LIST)
+    report(said == ["done"] and quiet == [] and got == [f'told ["{sync.names[1]}/StatusNotifierItem"]'], "one-that-is-not-there-is-never-shown", (said, quiet, got))
+    chat.do(icon="/a", says=None)
+    chat.do(signal="NewTitle", icon="/a")
+    report(helper.until(shows(chat), 6) is not None, "one-that-is-taken-away-goes")
+
+    # The limits. (The apps of the first cases have spent of theirs.)
+    many = []
+    said = []
+    for n in range(9):
+        app = App(f"Many{n}")
+        for path in "abcde":
+            app.icon(f"/{path}", Title=path)
+        many.append(app)
+        said.append([app.do(register=f"/{path}")[0] for path in "abcde"])
+    took = helper.until(lambda icons: len(icons) == 32, 15)
+    here = 32 - len(of(helper.icons, sync))
+    each = [len(of(helper.icons, app)) for app in many]
+    report(all(row[4] == LIMITS for row in said), "an-app-has-four-at-most", said[0])
+    report(took is not None and max(each) == 4 and sum(each) == here and said[8][:4].count(LIMITS) >= 3, "and-all-have-thirty-two", (took, each, said[8]))
+    for app in many:
+        app.quit()
+    report(helper.until(lambda icons: all(of(icons, app) == [] for app in many), 5) is not None, "all-go-with-their-apps")
+
+    # Without end.
+    loud, calm = App("Loud"), App("Calm")
+    for app in (loud, calm):
+        app.icon(Title="At first")
+        app.do(register="/a")
+    assert helper.until(lambda icons: shows(loud, "At first")(icons) and shows(calm, "At first")(icons)) is not None
+    loud.do(sayReads=True)
+    begun, before = time.monotonic(), len(helper.lines)
+    said = loud.do(titles=150, icon="/a")
+    helper.quiet(1.0)
+    lasted = time.monotonic() - begun
+    lines, reads = len(helper.lines) - before, sum(line.endswith(" Status") for line in said)
+    report(titles(loud)(helper.icons) == ["Title 149"] and lines <= lasted * 4 + 2 and reads <= lasted * 4 + 2, "one-that-changes-all-the-time-is-read-four-times-a-second", (lines, reads, round(lasted, 1)))
+    loud.do(sayReads=False)
+    time.sleep(4)
+    loud.begin({"signal": "NewTitle", "icon": "/a", "times": 30_000})
+    time.sleep(0.2)
+    calm.icon(Title="Still here")
+    calm.do(signal="NewTitle", icon="/a")
+    took = helper.until(shows(calm, "Still here"), 10)
+    report(took is not None and took < 2, "one-that-floods-holds-up-nobody", took)
+    while loud.next(20) != "set":
+        pass
+    loud.icon(Title="Said meanwhile")
+    began = time.monotonic()
+    took = helper.until(shows(loud, "Said meanwhile"), 15)
+    report(took is not None and took > 1, "it-is-read-once-it-is-heard-again", took)
+    loud.quit()
+
+    churn = App("Churn")
+    churn.icon(Title="Churn")
+    got = churn.do(timeout=60, churn=40)
+    more = calm.do(register="/a")
+    report(got == ["churned 8"] and more == ["done"], "one-that-comes-and-goes-without-end-is-refused", (got, more))
+    churn.quit()
+
+    chat.icon(Title="Chat")
+    chat.do(register="/a")
+    helper.until(shows(chat, "Chat"), 5)
+    heard = chat.do(ask=LIST)
+    report(heard == [f'told ["{chat.names[0]}/a"]'], "no-signal-tells-of-the-others", heard)
+
+    # At rest.
+    helper.quiet(3)
+    before = threads_of(helper.proc.pid)
+    quiet = helper.quiet(10)
+    after = threads_of(helper.proc.pid)
+    report(quiet == [] and before == after, "at-rest-nothing-wakes", (quiet, before, after))
+    report(True, "memory", f"{helper.memory('RssAnon')} kB of its own")
+    log.seek(0)
+    told = log.read().decode()
+    refused = [line for line in told.splitlines() if "refused a call" in line]
+    report(len(refused) == len(set(refused)) and refused and "example" not in told, "the-log-has-each-refusal-once-and-no-apps-words", told)
+
+    # Its ends.
+    helper.proc.stdin.close()
+    try:
+        code = helper.proc.wait(2)
+    except subprocess.TimeoutExpired:
+        code = None
+    report(code == 0, "it-ends-with-its-input", code)
+    helper = Helper()
+    helper.until(lambda icons: icons == [], 5)
+    os.kill(bus_pid, 15)
+    bus_pid = None
+    try:
+        code = helper.proc.wait(5)
+    except subprocess.TimeoutExpired:
+        code = None
+    report(code == 0, "it-ends-with-the-bus", code)
+finally:
+    for app in apps:
+        app.proc.kill()
+    helper.proc.kill()
+    if bus_pid:
+        os.kill(bus_pid, 15)
+
+print(f"{'PASS' if not failed else 'FAIL'}: {failed} failed", flush=True)
+sys.exit(1 if failed else 0)
