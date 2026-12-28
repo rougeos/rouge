@@ -2679,6 +2679,23 @@ impl Comp {
                 self.focus_window(&a.window);
             }
         }
+        // (The release this many milliseconds after the keyboard and the copy.)
+        let after = std::env::var("T1683").ok().and_then(|v| v.strip_prefix("later-")?.parse().ok());
+        if let Some(ms) = after.filter(|_| comes) {
+            let a = self.activating.take().unwrap();
+            if self.space.element_location(&a.window).is_some() {
+                self.focus_window(&a.window);
+            }
+            let timer = smithay::reexports::calloop::timer::Timer::from_duration(std::time::Duration::from_millis(ms));
+            let _ = self.handle.insert_source(timer, move |_, _, state: &mut Comp| {
+                let (pointer, serial) = (state.seat.get_pointer().unwrap(), smithay::utils::SERIAL_COUNTER.next_serial());
+                pointer.button(state, &smithay::input::pointer::ButtonEvent { button, state: smithay::backend::input::ButtonState::Released, serial, time });
+                pointer.frame(state);
+                state.menu_takes_pointer_back();
+                smithay::reexports::calloop::timer::TimeoutAction::Drop
+            });
+            return;
+        }
         if (comes && t1683("copy")) || (first_click.is_some() && t1683("copy-press")) {
             self.copy_follows(target.as_ref().and_then(|t| t.client()));
         }
@@ -2713,7 +2730,7 @@ impl Comp {
             // Delivered to the window's own surface: it waits for the
             // release. Gone elsewhere (the focus moved under the press):
             // forward now, as before.
-            if target.as_ref().and_then(|t| self.window_of(t)).as_ref() == Some(&w) {
+            if target.as_ref().and_then(|t| self.window_of(t)).as_ref() == Some(&w) && !t1683("after-press") {
                 self.activating = Some(Activating { window: w, button, serial, popups: Vec::new() });
             } else {
                 self.focus_window(&w);

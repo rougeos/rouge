@@ -1,6 +1,7 @@
 """T1683, a trial and not a check: one click on LibreOffice Writer's Paste button, its window behind,
 right after something new is copied in another app. With the compositor's order as it is and with four
 others (`T1683` in its environment): what the app is told, what it asks, and what is in the file.
+An order that ends in `+tap` has the press and the release at once, as a tap on a touchpad.
 
     writer.py ROOT FILES SHIM BINARY ORDER...
 """
@@ -19,7 +20,8 @@ TOLD = r"pointer[#@]\d+\.button|keyboard[#@]\d+\.(enter|leave)|device[#@]\d+\.se
 
 class Trial:
     def __init__(self, order):
-        os.environ["T1683"] = self.order = order
+        self.order, self.is_tap = order, order.endswith("+tap")
+        os.environ["T1683"] = order.removesuffix("+tap")
         self.work = tempfile.mkdtemp(prefix="t1683-")
         self.comp, self.rt, self.ctl = toolkits.start_compositor(BINARY, self.work, 1)
         self.h, _ = self.start([sys.executable, HERE + "/holder.py"], {"GSK_RENDERER": "cairo"}, "holder", subprocess.PIPE)
@@ -78,6 +80,8 @@ class Trial:
         x, y = AT
         self.ctl.ask({"cmd": "test_motion", "x": x, "y": y})
         time.sleep(0.2)
+        if self.is_tap:
+            return self.ctl.ask({"cmd": "test_click", "x": x, "y": y})
         for s in ("press", "release"):
             self.ctl.ask({"cmd": "test_button", "x": x, "y": y, "state": s, "button": LEFT})
             time.sleep(0.06)
@@ -98,7 +102,7 @@ class Trial:
         return open(self.work + "/t.txt", errors="replace").read().strip("\ufeff\n")
 
     def paste(self, i, has_html, how):
-        new = f"new{i}"
+        new = f"new-{i};"
         own = how == "behind, after its own copy"
         if own:   # its own words copied, the caret then at their end
             self.focus(self.w)
@@ -108,7 +112,6 @@ class Trial:
             time.sleep(0.8)
             self.key(CTRL, END)
             time.sleep(0.3)
-        was = self.saved_text
         self.copy(new, has_html)
         if how.startswith("in front"):
             self.focus(self.w)
@@ -125,16 +128,15 @@ class Trial:
             self.key(ENTER)
             time.sleep(0.5)
         t = self.saved()
-        added = t.replace(was, "", 1) if was in t else t
-        self.saved_text = t
-        r = "the new text" if added == new else ("a message window, " if box else "") + (f"added {added[:60]!r}" if added else "nothing added")
+        was, self.saved_text = self.saved_text, t
+        r = "the new text" if t.count(new) == 1 and len(t) == len(was) + len(new) else ("a message window, " if box else "") + ("nothing added" if t == was else f"the file: {t[:90]!r}")
         return r, told
 
     def run(self):
         out, logs = {}, {}
         self.saved_text = "some words"
         i = 0
-        for how, has_html, times in (("behind", True, 4), ("behind", False, 4), ("in front, its button", True, 2), ("in front, its button", False, 2), ("in front, Ctrl+V", True, 1),
+        for how, has_html, times in (("behind", True, 4), ("behind", False, 3), ("in front, its button", True, 1), ("in front, Ctrl+V", True, 1),
                                      ("behind, after its own copy", True, 3), ("behind, after its own copy", False, 2)):
             name = how + (", text and HTML" if has_html else ", text alone")
             for k in range(times):
