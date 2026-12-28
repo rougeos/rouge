@@ -29,10 +29,11 @@ type Value = "off" | "on" | "mixed";
 // Constants.
 //
 
+// Numbered as the task's question numbers its answers.
 const LOOKS: readonly { readonly look: Look; readonly name: string; readonly note: string }[] = [
-  { look: "today", name: "Today", note: "Flat, unchecked and checked." },
-  { look: "lit", name: "Lit", note: "Light from above on a checked box: the accent is a little lighter at the top, darker at the bottom. A short shadow under it." },
-  { look: "flat", name: "Lit, no shadow", note: "The same box with no shadow under it. Its own edge and the light on it stay." },
+  { look: "flat", name: "1 · Lit, no shadow", note: "Light from above on a checked box: the accent is a little lighter at the top, darker at the bottom. No shadow under it. On a selected row it gets a thin edge." },
+  { look: "lit", name: "2 · Lit with its shadow", note: "The same light, and a short shadow under the box." },
+  { look: "today", name: "3 · As today", note: "Flat, unchecked and checked." },
 ];
 
 const STILLS: readonly { readonly name: string; readonly value: Value; readonly forceState?: ForcedState[]; readonly isDisabled?: boolean }[] = [
@@ -64,11 +65,16 @@ interface DepthControlProps {
   readonly label?: string;
   readonly forceState?: ForcedState[];
   readonly isDisabled?: boolean;
+  readonly isOnSelection?: boolean;
   readonly onPick: () => void;
 }
 
 interface LookProps {
   readonly look: Look;
+}
+
+interface DepthStillsProps extends LookProps {
+  readonly isOnSelection?: boolean;
 }
 
 interface LookColumnProps {
@@ -219,6 +225,14 @@ const Face = tiwi.view`
         shadow-[inset_0_0_0_0.5px_rgb(0_0_0/0.1)]
         dark:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.3)]
       `,
+      flatOnSelected: `
+        bg-accent
+        bg-linear-to-b
+        from-[rgb(255_255_255/0.08)]
+        to-[rgb(0_0_0/0.06)]
+        shadow-[inset_0_0_0_1px_rgb(0_0_0/0.14)]
+        dark:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.3),inset_0_0_0_1px_rgb(0_0_0/0.22)]
+      `,
     },
   }}
 `;
@@ -273,7 +287,7 @@ const Glass = tiwi(Block)`
 
 /** A checkbox or radio button in one of the looks. Today's is the library's. */
 const DepthControl: FC<DepthControlProps> = props => {
-  const { look, kind, value, label, forceState, isDisabled, onPick } = props;
+  const { look, kind, value, label, forceState, isDisabled, isOnSelection, onPick } = props;
   const [isHeld, setIsHeld] = useState(false);
   const size: ControlSize = "regular";
   const m = useMetrics(size);
@@ -296,7 +310,7 @@ const DepthControl: FC<DepthControlProps> = props => {
 
   const isDown = !isDisabled && (isHeld || !!forceState?.includes("press"));
   // A press casts no shadow in either lit look, so both are held alike.
-  const on = isDown ? "litOnHeld" : look === "flat" ? "flatOn" : "litOn";
+  const on = isDown ? "litOnHeld" : look !== "flat" ? "litOn" : isOnSelection ? "flatOnSelected" : "flatOn";
   const glyph = m.box - 2;
   const stroke = (3 * glyph) / 24;
   const dot = Math.round((m.box * 3) / 7 * 2) / 2;
@@ -349,15 +363,15 @@ const DepthSettings: FC<LookProps> = props => {
 };
 
 /** The states side by side: the boxes in the order of STILLS, the radio buttons under them. */
-const DepthStills: FC<LookProps> = props => {
-  const { look } = props;
+const DepthStills: FC<DepthStillsProps> = props => {
+  const { look, isOnSelection } = props;
   return (
     <Column>
       <Strip>
-        {STILLS.map(s => <DepthControl key={s.name} look={look} kind="check" value={s.value} forceState={s.forceState} isDisabled={s.isDisabled} onPick={() => {}} />)}
+        {STILLS.map(s => <DepthControl key={s.name} look={look} kind="check" value={s.value} forceState={s.forceState} isDisabled={s.isDisabled} isOnSelection={isOnSelection} onPick={() => {}} />)}
       </Strip>
       <Strip>
-        {STILLS.filter(s => s.value !== "mixed").map(s => <DepthControl key={s.name} look={look} kind="radio" value={s.value} forceState={s.forceState} isDisabled={s.isDisabled} onPick={() => {}} />)}
+        {STILLS.filter(s => s.value !== "mixed").map(s => <DepthControl key={s.name} look={look} kind="radio" value={s.value} forceState={s.forceState} isDisabled={s.isDisabled} isOnSelection={isOnSelection} onPick={() => {}} />)}
       </Strip>
     </Column>
   );
@@ -403,7 +417,7 @@ export const CheckboxDepth = entry("Checkbox: a slight depth (checked only)", ()
               </Wallpaper>
               <Selected>
                 <Text>Selected row</Text>
-                <DepthStills look={look} />
+                <DepthStills look={look} isOnSelection />
               </Selected>
             </LookColumn>
           ))}
