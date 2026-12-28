@@ -17,9 +17,13 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
 
 Bring Settings to the test PC (T498, T2387). Open Power and Sound from the launcher, check the readings against the desktop controls and confirm that missing hardware and an unavailable service look different. Ship working pages while the visual review in T372 continues.
 
+For Settings accounts, use the system password field to change your own password (T1825, T498). Check the available actions on each account with Kit (T2406, T2424). Adding a person, getting a new recovery key and turning on advanced protection wait for the system to show and confirm a key in T1984.
+
 For Files New Window (T1709), verify the focused window’s shortcut, independent navigation, both close orders and restoration of both folders on restart. Keep the preview’s File button out of the toolbar. Check desktop menu invocation with Kit in T2369.
 
-Connect the [approved folder views](16-files-app.md#folder-views) to the live Files window (T775). Use one selection and search across Large Icons (T777), List and Columns (T776). Check real file types (T1126), editing names in place (T2382), resizing and two windows restoring different views (T786). Until T2382, rename temporarily uses List and then returns to the previous view. Keep the richer folder artwork in its own review (T1907).
+Check the [approved folder views](16-files-app.md#folder-views) in the live Files window (T775). Use one selection and search across Large Icons (T777), List and Columns (T776). Check editing names in place (T2382), resizing and two windows restoring different views (T786). Until T2382, rename temporarily uses List and then returns to the previous view.
+
+Use Kit’s folder and file drawings in all three views (T1126, T1907, T2386). Check the first frame, selection in active and inactive windows, and that real thumbnails take precedence.
 
 After T1709, review the [choice between a temporary window and Retry](16-files-app.md#window-state) when the window database is full or busy (T2370). Check that a later launch can save again without repeating a file operation.
 
@@ -33,6 +37,8 @@ Try the first click on an installed system and decide what happens after power l
 
 Keep automatic closing off until Kit holds each volume before delivering files and all 50 handoffs in the [joint trial](16-files-app.md#external-disks) pass again (T2031, T2305, T2325). Check Open With, a selection split between apps, dragging to an app and the file dialog. Retry only files known to have missed delivery because the volume closed.
 
+Use Kit’s shared field error (T1900) for refused names in New Folder and both Save layouts (T2419). Check that the field regains focus without moving the buttons. Keep disk and service failures visible when focus moves.
+
 The eighteenth joint image is the first candidate for a test app to request a dialog from Files through Kit (T659). Verify which desktop it includes before testing. Sandboxed callers also need the portal front end in T1701.
 
 When checking app permissions (T498, T503), compare the installed app’s requests with the switches in Settings. Check microphone and camera separately once the OS reports them under [D450](../decisions/D450-a-package-names-the-microphone-in-a-section-of-ours.md). A playback-only app is the comparison case.
@@ -43,12 +49,15 @@ Kit’s combined run 52210602832 passed. The Files and Software changes are on m
 
 Use the [short CI path](../kit/docs/ci.md#a-change-to-our-apps-alone) for eligible changes under `apps/` (T2287). Apps reviews the unit and screen jobs on arm64 and x86_64 and can [land a green run](../agents/ci.md) directly. Mixed changes and missing compatible builds take the full route. Watch the full run on `main` and fix or revert a failing Apps change immediately.
 
-OS plans to include T634 in the eighteenth joint image (`base/joint-18`). Check the Files revision, then open Files from the strip. In a generated Home, check that creating a folder and renaming one item leave the selection on the right row (T635, T1187). Try a conflicting name and a change of extension ([D560](../decisions/D560-files-rename-visible-name.md)), then move up one row with the keyboard.
+Image 19 includes the Files changes from image 18 and pins Files and Settings to Kit 62 (T2391). Open Files from the launcher. In a generated Home, check that creating a folder and renaming one item leave the selection on the right row (T635, T1187). Try a conflicting name and a change of extension ([D560](../decisions/D560-files-rename-visible-name.md)), then move up one row with the keyboard.
 
-Keep the live transfer window, sidebar, stopping a copy, skipped conflicts and completed warnings together in T797 and T856. Revisit interrupted transfers there (T1689). Keep shortcut menus and reordering together in T1690 with T2060. Existing reviews for Open With and sidebar size stay in T644 and T875. Wait for the design decision before verifying a visual change.
+Connect the approved Files sidebar to Kit 63’s SplitView (T875, T822). Check that each window keeps its width after a drag and a restart, and that narrowing a window or cancelling a drag leaves that preference alone. Check keyboard focus when hiding and showing the sidebar in each view.
+
+Keep the live transfer window, sidebar, stopping a copy, skipped conflicts and completed warnings together in T797 and T856. Revisit interrupted transfers there (T1689). Keep shortcut menus and reordering together in T1690 with T2060. Open With stays in T644.
 
 ## Later work
 
+- Once Kit supports pinning a folder from Files (T774, T780), try **Keep in Dock** in the context menus of local folders in Home and their sidebar shortcuts (T2417). Check that removing a dock shortcut leaves Favorites alone.
 - After the installed document and app launch checks, verify [Show in Folder](16-files-app.md#show-in-folder-from-another-app) from Chromium and GIMP (T2302). Coordinate sandbox path handling with OS.
 - Finish setup (T497), signed-in app resource use (T506), and Notes editing and recovery (T496, T978). Follow the [five parallel starts](../decisions/D515-first-apps-in-parallel.md).
 - Keep account access with the system. Settle the [adapter lifetime](adapter-access.md) in T2081 before connecting Mail, Calendar and Contacts. Coordinate the Google provider with Branding (T1951).

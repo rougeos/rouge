@@ -5,7 +5,7 @@ status: in-progress
 owner: t1118-zoom
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T13:32Z
+updated: 2026-12-28T13:56Z
 parent: T643
 preview: canvas kit/t1118-zoom-view: Zoom view: a large picture; Zoom view: a page; Zoom view: a small picture
 ---
@@ -202,3 +202,8 @@ Give apps a shared Kit primitive using T1025 and T134. Keep zoom about the gestu
   - The check's corners tested nothing: 3 points from the window's edge is the band for resizing. They are 10 points in now, and a case counts only when the content moved.
   - Running: three seeds, the renderer's own test at the old pin (is to be red), six faults, and the same cases on macOS (kit/t1118-jump-mac-trial).
 - 2026-12-28T13:32Z unblocked
+- 2026-12-28T13:56Z Three seeds, 68,000 drawn frames, with the renderer's patch: none out of the view. The renderer's own test is red at the old pin (50, 55 instead of 510, 395) and green with the patch.
+  - Seen red with their faults: a way not held in bounds, frames that are not stepped, a rest beside the center, a pinch not held, a way off center. Not seen: the box that gets smaller under a fling, because no named case flung to the far edge; one does now.
+  - Found on the way: a pan during a pinch at an edge jumped back by as much as it had moved. Repaired, with a test.
+  - On macOS the branch and the J trace compile, and the earlier trial's checks (commands, pans, glides, Fit and 50% during a fling) all pass; ways are drawn in 45 to 67 frames.
+  - Running again with the judge as it is to stay: three seeds, the old pin, the six faults, and the same cases on macOS.

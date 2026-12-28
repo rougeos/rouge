@@ -5,7 +5,7 @@ status: in-progress
 owner: t741-commands
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T13:32Z
+updated: 2026-12-28T14:40Z
 preview: canvas kit/t741-round-2: Launcher: an app's commands
 ---
 
@@ -105,6 +105,7 @@ Lean: 1
   - The proposed standard is not another menu format. It only tells the desktop which window a menu belongs to, and the menu itself stays in DBusMenu or in GTK's own form. It was not agreed yet when we last looked, at the end of November.
   - So reading Qt apps' menus does not depend on the standard, and with my pick (1) we do it from the start: our apps use ours, Qt apps' menus are read as they send them today.
 - 2026-12-28T10:49Z owner: Ok. We can do that. Use our own standard as part of windows API, and also support the DBus one. We should also prevent other apps from reading the menu of a different app. We should also make sure that our protocol allows updating the menu while the window is already open (to remove an item, or gray out).
+- 2026-12-28T14:03Z agent: A correction to what I wrote on December 27: Electron apps do give their menus to the desktop, whole, as Qt apps do, so our menu bar and launcher will be able to show them. My first test was faulty; of the apps I tried, only GTK's still need a way of their own.
 
 ## Done when
 
@@ -185,3 +186,38 @@ Lean: 1
 - 2026-12-28T13:32Z The trial is complete (rounds gh-52300846117, gh-52302166218, gh-52303264126, gh-52304457198): under our compositor, Qt 6, Qt 5 and Electron apps all give their menus, read and pressed over the bus. Qt 6 names its window to the compositor; Qt 5 and Electron come only by the registrar. The table is on the page, kit/t741-dbusmenu 23e47dedc
   - Whole run 52302199675 (e7d9e5a7c): every arm64 job green but unit, red for one line, a test's list that named the launcher's old file; repaired
   - The new whole run is on e30d4ab19, which holds that repair and the page
+- 2026-12-28T13:34Z Main e4110f9b4 (the 58th build) is merged into round 2: head 242ee8f06. One conflict, in the list of spaces off the set; both entries are kept
+  - Types, the lock check, the translations and the tests of the library, the commands and the launcher pass on the Mac
+  - The whole run on e30d4ab19 was minutes old and is replaced by one on this head
+- 2026-12-28T13:35Z Told kit-coordinator that round 2 can be taken at 242ee8f06, while its whole run 52305962367 goes on. On the desktop the launcher shows no app commands and no button for the shortcuts yet: they are in the canvas only
+- 2026-12-28T13:40Z kit-coordinator takes round 2 (242ee8f06) into the 61st build. The first piece of the menus starts: a number for each menu item, in the framework only, on kit/t741-menu-numbers from main
+- 2026-12-28T13:47Z The numbers are written: kit/t741-menu-numbers 67762e2f3, from main e3f59e01f
+  - Each menu, submenu, separator and item of a window's published menu bar has a number of its own, and the app runs one by it as its key would
+  - Found on the way and repaired first (4eadf81e0): two items of one command whose titles come to the same value, as two titles in Korean or two files of one name do, both ran the first
+  - Tests on the Mac: commands 50, react 238, components 213, none failed. Two hosted jobs are running: the core's (gh-52308168014) and the part with real windows and two faults (gh-52308213960)
+- 2026-12-28T14:01Z The item numbers are ready to be taken: kit/t741-menu-numbers a69473106. The part commands passes with real windows (gh-52309474027) and fails with a wrong number and without the event; the core's tests pass (gh-52308293153)
+  - It has had no whole run, and nothing on x86_64 or macOS
+  - The page's build order says so (kit/t741-dbusmenu)
+- 2026-12-28T14:05Z Started the compositor's piece of the menus of other makers' apps, on kit/t741-appmenu from kit/joint-62.
+  - First half: the interface that Qt apps give a window's menu address to, and that address on the feed of the one piece that asks for it.
+  - Second half: how the bar's open menu is handed over.
+- 2026-12-28T14:16Z The compositor's piece is written on kit/t741-appmenu, 1476288a6; its hosted jobs run.
+  - A piece whose file says app_menus = yes is told on its feed of the front window's menu address and of whose window it is.
+  - It says when an item was chosen: the window gets the keyboard and the press, and the piece is told once the app has answered a ping sent after that.
+  - First half: 558 unit tests and clippy pass (gh-52312138316, arm64). The behaviour checks and their faults are still running.
+- 2026-12-28T14:17Z Round 2's whole run ended green on arm64 and x86_64: 52305962367 on 242ee8f06.
+  - x86_64: 6,452 checks passed, none failed, 9 not judged. Those are 4 of sandboxed starts, which the runner does not allow, and 5 of blur timing on a loaded machine; none is of the launcher or the commands.
+  - macOS did not run, as no Rust changed.
+- 2026-12-28T14:25Z Kit coordinator: on main in the 61st build (31839d883): the commands of the launcher and the list of shortcuts, drawn. No app is asked for its commands yet: that comes with the reading of an app's menus.
+- 2026-12-28T14:28Z The compositor's piece (kit/t741-appmenu, d44fa0391): an app in a sandbox is not offered the menus' interface until the owner has ruled on it (D184).
+  - Its hosted job passed (gh-52313736480): both renderers, the unit tests (559 passed), and the check was red with the interface offered to a sandbox.
+  - The first half's faults are all caught too (gh-52312169890: 5 of 5).
+  - Begun beside it: the program that reads the apps' menus (kit/t741-rouge-menus), with the check of whose menu an address leads to.
+- 2026-12-28T14:36Z The compositor's piece is ready for the 63rd joint build: kit/t741-appmenu-63, four commits on kit/joint-62-main.
+  - Its last job passed (gh-52313052201): 11 steps on both renderers, 0 failed, and 7 of 7 faults caught in the hand-over.
+  - Not proven: x86_64, the compositor's whole check, a real Qt app with the final code.
+- 2026-12-28T14:40Z Kit coordinator: on main in the 62nd build (1c3552723): each item of a window's menu bar has a number and is run by it. Where an app of another maker keeps its menus is in the 63rd build.
+- 2026-12-28T14:40Z The program that reads the apps' menus (kit/t741-rouge-menus, rouge-menus) passes its first full check: 42 cases on a private bus with stand-in apps, 0 failed (gh-52315796492).
+  - Whose menu it is comes from the bus: a window that names another program's menu, by its connection or by its name, gets no menu, and that program is not called at all. The same for another running instance of the same sandboxed app.
+  - That job is red all the same: clippy was not installed there. Running now: clippy, and 17 faults put in one by one.
+  - Before it merges: both outside readings, with the compositor's part.

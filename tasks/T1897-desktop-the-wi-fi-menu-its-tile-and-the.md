@@ -5,7 +5,7 @@ status: in-progress
 owner: t1897-show
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T13:14Z
+updated: 2026-12-28T14:25Z
 parent: T193
 preview: canvas kit/t1897-password-field: Desktop/Wi-Fi/Password, with Show Password; Desktop/Wi-Fi/Password, without Show Password; Desktop/Wi-Fi/Password, wrong; Desktop/Wi-Fi/Password, joining
 ---
@@ -161,3 +161,5 @@ Lean: 1
   - Show Password: both readings received, judged. The repairs are begun on a branch of its own from main, kit/t1897-show.
 - 2026-12-28T13:05Z t1897-show begins the Show Password repairs on kit/t1897-show from origin/main.
 - 2026-12-28T13:14Z Show Password: the repairs are written on kit/t1897-show (338244672). On the question's keyboard: the bar is never told of it, so the dismissal of the popover is the rule there (coordinator's yes). Node tests pass with their faults red. Hosted job gh-52302640798 runs the rest.
+- 2026-12-28T13:40Z Show Password: the repairs' own checks pass clean (hosted). The check in the running shell found that the question does not stay open at the bar; told the coordinator, not yet taken further. gh-52306914890 runs the faults.
+- 2026-12-28T14:25Z Show Password: both readings received, judged. Branch merged with kit/joint-62 (deb2075c8); hosted job gh-52314728804 runs the checks and the faults.

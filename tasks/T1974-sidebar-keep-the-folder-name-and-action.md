@@ -5,7 +5,7 @@ status: in-progress
 owner: t1974-sidebar-badge
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T21:04Z
+updated: 2026-12-28T14:06Z
 waiting: the owner
 parent: T1690
 preview: canvas kit/t1974-sidebar-badge: Sidebar: a long badge
@@ -52,3 +52,4 @@ The missing folder still has a shortcut. A person deciding whether to remove it 
   - A reader: the word stays as the row's own text in the drawn tree. A real screen reader was not tried.
   - Main now has SidebarItem.badgeLabel (T2038), which puts the word in the row's name. After the pick, use it instead of a new core binding.
 - 2026-12-27T21:04Z Settled with kit-coordinator: after the pick, a word badge without badgeLabel is put in the row's name too, since it may not be drawn. Counts stay as they are. Main is merged at the verification, not before.
+- 2026-12-28T14:06Z t2060-lists: on kit/t2060-lists with the lean B (a word is left out unless it fits whole), now alone in sidebar.tsx's Middle style; the word is in the row's name without badgeLabel too. The other two forms are not brought over. A row that expands keeps its chevron beside its name (the round's drawing would have clipped it). Hosted run to come. The question stays open.

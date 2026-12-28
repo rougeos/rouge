@@ -5,7 +5,7 @@ status: in-progress
 owner: t2200-system-menu
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T13:18Z
+updated: 2026-12-28T14:32Z
 preview: canvas kit/t2200-menu: System menu and the end of a session
 ---
 
@@ -169,3 +169,9 @@ Lean: 1
   - The trial merge with T1734 passes: kit/t2200-trial-1734 0e729b8a1 (245 checks on each renderer).
   - Whole kit and desktop runs started on b4efd2c98, with x86_64.
 - 2026-12-28T13:18Z In the 59th build (kit/joint-59a), joined with T1734; both whole runs started.
+- 2026-12-28T13:44Z On main with the 59th build (dee5decaf).
+- 2026-12-28T13:51Z On main with the 59th build. Next, small: the Settings row of the menu (com.rougeos.Settings), on kit/t2200-settings from kit/joint-60a (62801ecf0).
+  - The whole runs of kit/t2200-ask b4efd2c98: the compositor's passed on both architectures (52302224468); of kit's (52302219732) every arm64 job and each x86_64 job that ended passed before it was stopped, as main's own run repeats it.
+- 2026-12-28T14:32Z The Settings row is made (kit/t2200-settings), and its check in the real bar found a fault under it: an app started from a menu of a shell piece opened behind the window in front, 3 of 3 (gh-52309385102).
+  - A piece asked for the app's token with the last press on its own layer surface; a press in a menu goes to the menu's.
+  - Repaired in kit/crates/backend-rune: every token is asked for with the program's last press, as our windows do. No change to the renderer or the compositor.

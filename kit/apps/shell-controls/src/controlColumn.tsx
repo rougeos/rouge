@@ -17,6 +17,7 @@ import { BrightnessBar } from "./brightnessBar.tsx";
 import { DarkModeTile } from "./darkModeTile.tsx";
 import { DoNotDisturbTile } from "./doNotDisturbTile.tsx";
 import { KeepAwakeTile } from "./keepAwakeTile.tsx";
+import { SoundTile } from "./soundTile.tsx";
 import { VolumeBar } from "./volumeBar.tsx";
 import { WifiTile } from "./wifiTile.tsx";
 
@@ -100,6 +101,7 @@ export const ControlColumn: FC<ControlColumnProps> = props => {
           <BatteryTile testID={`${testID}-battery`} />
           <DarkModeTile toggleRef={takeFirst} testID={`${testID}-dark`} />
           <KeepAwakeTile toggleRef={takeFirst} testID={`${testID}-keep-awake`} />
+          <SoundTile toggleRef={takeFirst} testID={`${testID}-sound`} />
         </Tiles>
         <Bars role="none">
           <BrightnessBar testID={`${testID}-brightness`} />

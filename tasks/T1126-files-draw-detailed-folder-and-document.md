@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-28T13:01Z
+updated: 2026-12-28T15:48Z
 parent: T775
 ---
 
@@ -67,3 +67,17 @@ Draw original scalable artwork for the file types that Folder Views actually sho
 - 2026-12-28T12:59Z started: Integrating live file types and thumbnails with the approved sizes using the current Kit icons. Checking the difference between shipping and comparison artwork.
 - 2026-12-28T13:01Z Only the comparison branch has the Line drawing at all three sizes. Current Kit supports the three drawings and the faint fill.
   - Using real filename suffixes for file types. Directories, symbolic links and other special entries use their actual kind.
+- 2026-12-28T13:04Z The browser uses the approved Line drawings at 16, 64 and 96. The picker still uses Kit’s standard folder. Files now chooses the other icons from the real entry kind and suffix in one place.
+- 2026-12-28T13:05Z The focused Files test build stops in T777's IconGrid on two uses of text-tertiary. Reported to the coordinator for the Kit overlay.
+- 2026-12-28T13:07Z Compared all three Line paths byte for byte with the approved sample and verified 17 filename variants including byte collisions and symlinks. Three grid tests and three focused List tests passed with Kit a3314d774 under the Apps lock. Both architecture checks and installed verification remain with the coordinator.
+- 2026-12-28T13:15Z The approved Line folders and regular-file glyph tests are in 902938700. With Kit 0fc6706ab only a folder can offer Open. No cross-architecture result yet.
+- 2026-12-28T13:17Z blocked: The Line folder and type icons are in local commit 902938700. Waiting on T777 and T2382 for the T775 app run on both architectures and the installed check.
+- 2026-12-28T14:34Z unblocked
+- 2026-12-28T14:34Z blocked: Kit 61 contains Files’ folder and type drawings on origin/main 26caf9275. The live app still needs x86_64 checks and installed comparison with T775. T2382 covers inline Rename.
+- 2026-12-28T15:14Z Checked the Kit 62 test images from main run 52317358443. List shows the Line folders, a generic file, text and the selected PNG after the extension change. The type mapping is in fileIcon.ts. Both architectures passed the Files tests.
+  - T2386 will let rows and tiles draw the newer T1907 folders. Its check of the first frame is still in progress. The 64 pt fallback in Columns uses a standalone icon.
+- 2026-12-28T15:14Z blocked: Waiting on the installed Files comparison with T775 and support for the new folder drawings in T2386.
+- 2026-12-28T15:32Z Kit confirmed that T2386 is in the next combined build. When a new icon grid appears, it can have one empty frame while the layout learns the available width. This also happens before the icon change. T2395 tracks the fix.
+  - Check the initial view and switching to icons separately from opening another folder when comparing the drawings.
+- 2026-12-28T15:48Z unblocked: Kit 63 includes the colored folder and file icons in rows and tiles. Check their use on that candidate while its workflow runs.
+- 2026-12-28T15:48Z started: Compare List, Columns and Large Icons with the new drawings at c096ddacb. Preserve real thumbnails, selection and the 64 pt preview. Leave both design branches alone.

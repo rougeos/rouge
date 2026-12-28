@@ -5,7 +5,7 @@ status: in-progress
 owner: t2375-open-page
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T12:48Z
+updated: 2026-12-28T14:28Z
 ---
 
 ## Goal
@@ -44,3 +44,4 @@ Update kit/apps/tasks/src/preview.ts and web/dev/preview-mac (plus web/dev/previ
 - 2026-12-28T12:36Z arm64 run 52293169055 on 9bde24216 passed, the three new page tests among them. Ready for the coordinator.
 - 2026-12-28T12:47Z Done, to be landed: kit/t2375-open-page at 696d03572. A claude.ai page opens in the browser, any other in the preview window. Tasks node tests 65/65, task_test 72 OK. Left: landing and the Tasks app swap.
 - 2026-12-28T12:48Z On main: af992b496. Left: the Tasks app that runs on this machine is started again from main, at a quiet moment; then the flatpak coordinator is told.
+- 2026-12-28T14:28Z Kit coordinator: on main and in the owner's Tasks app. It waits for the owner to press Open Page once; nobody works on it until then.

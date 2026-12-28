@@ -120,6 +120,77 @@ try:
     answer = answer or {}
     report(answer.get("result") == "done" and v and v["isMuted"] is True and v["volume"] == 0.4, "set-mute", json.dumps(v))
 
+    # The devices: said when the app says that it watches them, not before.
+    def devices(line):
+        return line and line.get("source") == "sound.devices" and line.get("state") == "value" and line["value"]
+
+    def listed(value):
+        return value and [[(d["id"], d["name"], d["isDefault"]) for d in value[k]] for k in ("outputs", "inputs")]
+
+    def devices_write(id, value, timeout=5.0):
+        send(helper, {"write": "sound.devices", "id": id, "value": value})
+        answer, lists, end = None, None, time.monotonic() + timeout
+        while (answer is None or (answer["result"] == "done" and lists is None)) and (left := end - time.monotonic()) > 0:
+            line = out.next(left)
+            if line is None:
+                break
+            if line.get("write") == id:
+                answer = line
+            lists = devices(line) or lists
+        return answer, lists
+
+    send(helper, {"watch": ["sound.devices"]})
+    line = out.next()
+    report(listed(devices(line)) == [[(29, "Speakers", True), (30, "Headphones", False)], []], "devices-when-watched", json.dumps(line))
+
+    # Devices come, at once; a name from hardware is cleaned and bounded.
+    control("mics")
+    line = out.next()
+    report(listed(devices(line)) and listed(devices(line))[1] == [(60, "Internal Microphone", True), (61, "Headset Microphone", False)],
+           "inputs-appear", json.dumps(line))
+    control("plug 62")
+    v = devices(out.next())
+    name = v and len(v["outputs"]) == 3 and v["outputs"][2]["name"]
+    report(name == ("StudioDisplay " + "x" * 300)[:200], "name-cleaned-and-bounded", repr(name)[:80])
+
+    # One is chosen: the tool is given its number, and what is shown is what is read back.
+    answer, v = devices_write(60001, {"output": 30})
+    log = open(os.path.join(state, "wpctl.log")).read().splitlines()
+    report(answer == {"result": "done", "source": "sound.devices", "write": 60001} and log[-1:] == ["set-default 30"]
+           and v and [d["isDefault"] for d in v["outputs"]] == [False, True, False], "choose-an-output", f"{answer}, wpctl {log[-1:]}, {listed(v)}")
+    answer, v = devices_write(60002, {"input": 61})
+    log = open(os.path.join(state, "wpctl.log")).read().splitlines()
+    report(answer and answer["result"] == "done" and log[-1:] == ["set-default 61"]
+           and v and [d["isDefault"] for d in v["inputs"]] == [False, True], "choose-an-input", f"{answer}, wpctl {log[-1:]}, {listed(v)}")
+    while out.next(0.3) is not None:
+        pass
+
+    # A device goes, at once; a number that names none of the list's kind reaches no tool.
+    control("gone 62")
+    v = devices(out.next())
+    report(v and [d["id"] for d in v["outputs"]] == [29, 30], "device-goes", json.dumps(listed(v)))
+    calls = len(open(os.path.join(state, "wpctl.log")).read().splitlines())
+    results = []
+    for n, value in enumerate([{"output": 62}, {"output": 61}, {"input": 29}, {"output": "30"}, {"output": "30; true"}], start=60010):
+        answer, _ = devices_write(n, value)
+        results.append(answer and answer["result"])
+    report(results == ["unavailable"] * 3 + ["invalid"] * 2 and len(open(os.path.join(state, "wpctl.log")).read().splitlines()) == calls,
+           "a-device-not-there-never-reaches-the-tool", json.dumps(results))
+
+    # Not watched, nothing is said of them; watched again, the list as it is now.
+    send(helper, {"watch": []})
+    control("gone 61")
+    report(out.next(1.0) is None, "unwatched-says-nothing")
+    send(helper, {"watch": ["sound.devices"]})
+    v = devices(out.next())
+    report(v and [d["id"] for d in v["inputs"]] == [60], "watched-again", json.dumps(listed(v)))
+    send(helper, {"watch": []})
+    # As the checks below have it: the speakers the default, no input.
+    control("gone 60")
+    control("default 29")
+    while out.next(0.5) is not None:
+        pass
+
     # Changed elsewhere: another output made the default; then the first one back, amplified.
     control("default-headphones")
     v = output(out.next())
@@ -249,6 +320,10 @@ try:
     control("exit", wait=False)
     line = out.next()
     report(line == {"source": "sound.output", "state": "noService"}, "server-gone", json.dumps(line))
+    send(helper, {"watch": ["sound.devices"]})
+    line = out.next(1.0)
+    report(line == {"source": "sound.devices", "state": "noService"}, "devices-with-no-server", json.dumps(line))
+    send(helper, {"watch": []})
     time.sleep(1.5)
     report(starts() >= 2 and out.next(0.5) is None, "monitor-started-again", f"{starts()} starts, the server still away")
     flag("no-server", False)

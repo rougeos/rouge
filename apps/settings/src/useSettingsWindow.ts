@@ -1,6 +1,7 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { readSettingsLink } from "@rouge-kit/apps";
 import { LiveDb } from "@rouge-kit/live-query";
-import { controller, log, type WindowSize } from "@rouge-kit/react";
+import { controller, log, onLaunch, type WindowSize } from "@rouge-kit/react";
 
 export type Area = "battery" | "sound";
 
@@ -67,15 +68,26 @@ export const useSettingsWindow = controller(function useSettingsWindow(saved: Wi
     }
   }
 
+  const open = (next: Area) => {
+    if (page.current !== next) {
+      page.current = next;
+      setArea(next);
+      save();
+    }
+  };
+
+  // A link names a page: the menu bar's "Sound Settings…" and "Battery Settings…".
+  useEffect(() => onLaunch(launch => {
+    if (launch.kind !== "link") return;
+    const to = readSettingsLink(launch.uri)?.page;
+    if (to === "battery" || to === "sound") {
+      open(to);
+    }
+  }), []);
+
   return {
     area, size: saved?.size,
-    open: next => {
-      if (page.current !== next) {
-        page.current = next;
-        setArea(next);
-        save();
-      }
-    },
+    open,
     keep: next => {
       size.current = next;
       save();
