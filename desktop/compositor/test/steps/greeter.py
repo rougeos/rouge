@@ -10,18 +10,39 @@ Each of these is a fault that was put back and seen here:
 6. one kept there that was not sent yet;
 7. a limit that does not begin anew at each step;
 8. a sign-in that opens this screen;
-9. a name in the log.
+9. a name in the log;
+10. the name of another on the screen than the one who is asked for.
 
 What this cannot try, and an image's test has to: that the service takes the compositor of the
 sign-in screen for what it is, and that the session it starts comes to the front."""
 
 import json
 import os
+import re
 import time
 
 SECONDS = (40, 0)
 LEFT, RIGHT = 105, 106
 LIMIT_S = 1.5  # for the 45 s of check.rs
+
+
+def letters():
+    """The dots of each character, as src/letters.rs has them."""
+    with open(os.path.join(os.path.dirname(__file__), "..", "..", "src", "letters.rs")) as f:
+        blocks = re.findall(r'\("([^"]+)", \[\n((?: +"[.# ]+",\n){9})', f.read())
+    rows = [(of, re.findall(r'"(.*)"', text)) for of, text in blocks]
+    return {c: [r[n * 6:n * 6 + 5] for r in lines] for of, lines in rows for n, c in enumerate(of)}
+
+
+def name_is(hc, rows, text, table):
+    """Whether the plain screen has `text` over the field, dot by dot, and nothing beside it.
+    lock.rs: 29 points under the middle; a dot is 2 points, six of them a character."""
+    dots = [".".join(table.get(c, ["....."] * 9)[y] for c in text) for y in range(9)]
+    width = len(rows[0]) // 4
+    left, top = (width - 2 * len(dots[0])) // 2, len(rows) // 2 + 29
+    light = lambda x, y: min(hc.pixel(rows, x, y)) > 150
+    return all(light(x, top + 2 * y) == (0 <= (x - left) // 2 < len(line) and line[(x - left) // 2] == "#")
+               for y, line in enumerate(dots) for x in range(0, width))
 
 
 def someone(user, state="inactive"):
@@ -63,6 +84,10 @@ def step(hc, renderer, target, work):
         keys(hc.ENTER)
         return a.tries[n] if hc.wait_for(lambda: len(a.tries) > n, within, 0.01) else None
 
+    table = letters()
+    assert len(table) == 40, f"the letters: {''.join(table)}"
+    # What the plain screen has over the field.
+    named = lambda text, within=2: bool(hc.wait_for(lambda: name_is(hc, picture(), text, table), within, 0.03))
     ended = lambda t, how, within=3: bool(t and hc.wait_for(lambda: t.ended == how, within, 0.01))
     whose = lambda t: t and (t.user, t.raw.decode())
     DONE = b'{"answer":"done"}\n'
@@ -93,6 +118,7 @@ def step(hc, renderer, target, work):
         a.people = [someone(ann, "closing")]
         time.sleep(0.3)
         say(seen() is None, f"one who is just being signed out: no field: {seen()}")
+        say(named(f"  {ann}  "), "but the name is there, with no mark, as there is nobody else")
         a.people = [someone(ann)]
         say(shows((0, None)), f"and once that is over there is one, empty: {seen()}")
         a.stop()
@@ -104,6 +130,7 @@ def step(hc, renderer, target, work):
         # Who is chosen: ann from before, though tom was the last.
         t = tries("wrong")
         say(whose(t) == (ann, "wrong") and shows((0, "wrong")), f"who was chosen stays so, and a wrong password has its sign: {whose(t)}, {seen()}")
+        say(named(f"  {ann} >"), "the name, and the mark for those after")
         keys(LEFT)
         types("a")
         say(shows((1, None)), f"the first has none before: {seen()}")
@@ -112,20 +139,20 @@ def step(hc, renderer, target, work):
         say(whose(t) == (ann, "ab"), f"with something typed an arrow chooses nobody: {whose(t)}")
         shows((0, "wrong"))
         keys(RIGHT)
-        say(shows((0, None)), f"another person, and the sign is not theirs: {seen()}")
+        say(shows((0, None)) and named(f"< {mei} >"), f"another person, by name, and the sign is not theirs: {seen()}")
         t = tries("mm")
         say(whose(t) == (mei, "mm"), f"Right, and it is the next: {whose(t)}")
         shows((0, "wrong"))
         keys(RIGHT, RIGHT, RIGHT, LEFT, RIGHT)
         t = tries("tt")
-        say(whose(t) == (tom, "tt"), f"and it stops at the last: {whose(t)}")
+        say(whose(t) == (tom, "tt") and named(f"< {tom}  "), f"and it stops at the last: {whose(t)}")
         shows((0, "wrong"))
 
         # The chosen one goes from the list while a password is typed.
         types("vexq")
         shows((4, None))
         a.people = everyone[:2]
-        say(shows(None), f"the chosen person has no account any more: no field, and nobody in their place: {seen()}")
+        say(shows(None) and named("<  >"), f"the chosen person has no account any more: no field, and nobody in their place: {seen()}")
         n = len(a.tries)
         types("jyp")
         keys(hc.ENTER)

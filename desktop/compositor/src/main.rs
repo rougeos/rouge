@@ -49,6 +49,7 @@ mod held_screens;
 mod idle;
 mod launched;
 mod launcher;
+mod letters;
 mod light;
 mod layout;
 mod login;

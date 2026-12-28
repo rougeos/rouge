@@ -110,8 +110,18 @@ impl Greet {
         self.sign_in.runs() || self.chosen.is_some() && self.people.iter().any(|p| p.state != "closing")
     }
 
-    /// Whether a sign-in runs.
-    pub fn runs(&self) -> bool {
+    /// What stands over the field on the plain screen (letters.rs): the chosen
+    /// person's sign-in name, with a mark on each side where Left and Right choose
+    /// somebody. None: there is nobody at all.
+    pub fn shows(&self) -> Option<String> {
+        let at = self.people.iter().position(|p| Some(&p.user) == self.chosen.as_ref());
+        let last = self.people.len().checked_sub(1)?;
+        let mark = |is_there: bool, mark: char| if is_there { mark } else { ' ' };
+        // (A mark that is not there keeps its place, so that the name keeps its.)
+        Some(format!("{} {} {}", mark(at != Some(0), '<'), self.chosen.as_deref().unwrap_or(""), mark(at != Some(last), '>')))
+    }
+
+    /// Whether a sign-in runs.(&self) -> bool {
         self.sign_in.runs()
     }
 
@@ -375,6 +385,22 @@ mod tests {
         ] {
             assert_eq!((g.choose(way), chosen(&g)), (is_other, Some(is)));
         }
+    }
+
+    #[test]
+    fn the_name_has_a_mark_where_there_is_somebody_else() {
+        let mut g = Greet::default();
+        assert_eq!(g.shows(), None);
+        g.list_is(list(&["ann"], None));
+        assert_eq!(g.shows().as_deref(), Some("  ann  "));
+        g.list_is(list(&["ann", "mei", "tom"], None));
+        for shows in ["  ann >", "< mei >", "< tom  "] {
+            assert_eq!(g.shows().as_deref(), Some(shows));
+            g.choose(Way::After);
+        }
+        // Nobody is chosen: an arrow either way chooses.
+        g.list_is(list(&["ann", "mei"], None));
+        assert_eq!(g.shows().as_deref(), Some("<  >"));
     }
 
     #[test]

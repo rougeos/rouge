@@ -65,6 +65,7 @@ use smithay::{
 use zbus::zvariant::OwnedFd;
 
 use crate::{
+    letters,
     lock_program::SETTLES,
     password::Did,
     screens::{SCREENS_MAX, ScreenId},
@@ -86,6 +87,8 @@ const SIDE: f64 = 48.0;
 const FIELD: (f64, f64) = (240.0, 36.0);
 const FIELD_DOWN: f64 = 56.0;
 const GROUND: f64 = 0.12;
+/// And down to the top of the name over it, at the sign-in screen (letters.rs).
+const NAME_DOWN: f64 = 29.0;
 const MARK: f64 = 0.85;
 /// A dot's radius, from the field's edge to the first, and from one to the next.
 /// As many are drawn as leave room for the sign.
@@ -295,6 +298,8 @@ pub struct Lock {
     cover: Cover,
     /// What the password's field shows.
     field: Field,
+    /// The name over it (greet.rs, `shows`).
+    name: Option<String>,
     /// The last answer's sign, until something is typed.
     pub said: Option<Sign>,
     /// When it takes the next password, if it said so (`since_boot`, in seconds).
@@ -369,6 +374,8 @@ struct Cover {
     padlocks: Vec<(f64, MemoryRenderBuffer)>,
     /// The field, for each of those too. All of them show the same.
     fields: Vec<((f64, Field), MemoryRenderBuffer)>,
+    /// And the name.
+    names: Vec<((f64, String), MemoryRenderBuffer)>,
 }
 
 /// The cover over a pass, for the scene (render.rs).
@@ -380,6 +387,7 @@ pub struct CoverDraw<'a> {
     pub strength: f32,
     padlock: Option<&'a (f64, MemoryRenderBuffer)>,
     field: Option<&'a ((f64, Field), MemoryRenderBuffer)>,
+    name: Option<&'a ((f64, String), MemoryRenderBuffer)>,
 }
 
 impl CoverDraw<'_> {
@@ -389,17 +397,19 @@ impl CoverDraw<'_> {
     }
 
     /// The pictures on it, and where each is in a pass of `size`: the padlock in
-    /// its middle, and the password's field under that.
+    /// its middle, and under that the name and the password's field.
     pub fn pictures(&self, size: Size<i32, Physical>) -> impl Iterator<Item = (&MemoryRenderBuffer, Rectangle<i32, Physical>)> {
         let padlock = self.padlock.map(|(scale, buf)| {
             let n = pixels(SIDE, *scale);
             (buf, Rectangle::new(Point::from(((size.w - n) / 2, (size.h - n) / 2)), (n, n).into()))
         });
-        let field = self.field.map(|((scale, _), buf)| {
-            let (w, h) = (pixels(FIELD.0, *scale), pixels(FIELD.1, *scale));
-            (buf, Rectangle::new(Point::from(((size.w - w) / 2, size.h / 2 + pixels(FIELD_DOWN, *scale))), (w, h).into()))
-        });
-        padlock.into_iter().chain(field)
+        let under = move |(w, h): (f64, f64), down: f64, scale: f64| {
+            let (w, h) = (pixels(w, scale), pixels(h, scale));
+            Rectangle::new(Point::from(((size.w - w) / 2, size.h / 2 + pixels(down, scale))), (w, h).into())
+        };
+        let field = self.field.map(|((scale, _), buf)| (buf, under(FIELD, FIELD_DOWN, *scale)));
+        let name = self.name.map(|((scale, text), buf)| (buf, under((letters::width(text), letters::HEIGHT), NAME_DOWN, *scale)));
+        padlock.into_iter().chain(field).chain(name)
     }
 }
 
@@ -422,8 +432,9 @@ impl Lock {
             covered: Frames::default(),
             calm: Frames::default(),
             was_said: false,
-            cover: Cover { id: Id::new(), commit: CommitCounter::default(), strength: 0.0, padlocks: Vec::new(), fields: Vec::new() },
+            cover: Cover { id: Id::new(), commit: CommitCounter::default(), strength: 0.0, padlocks: Vec::new(), fields: Vec::new(), names: Vec::new() },
             field: Field::default(),
+            name: None,
             said: None,
             until: None,
             is_greeter: false,
@@ -599,6 +610,14 @@ impl Lock {
             }
             c.fields.push((shows, field(scale, self.field)));
         }
+        if let Some(text) = self.name.as_ref().filter(|n| strength > 0.0 && !c.names.iter().any(|((at, of), _)| (*at, of) == (scale, *n))) {
+            // As the field's.
+            c.names.retain(|((_, was), _)| was == text);
+            if c.names.len() >= SCREENS_MAX {
+                c.names.clear();
+            }
+            c.names.push(((scale, text.clone()), name(scale, text)));
+        }
         self.covered.made = strength >= 1.0;
         self.calm.made = self.covered.made && is_calm;
     }
@@ -611,6 +630,7 @@ impl Lock {
             strength: c.strength,
             padlock: c.padlocks.iter().find(|(at, _)| *at == scale),
             field: c.fields.iter().find(|((at, _), _)| *at == scale && !self.field.is_absent),
+            name: c.names.iter().find(|((at, of), _)| *at == scale && Some(of) == self.name.as_ref()),
         })
     }
 
@@ -955,7 +975,10 @@ impl Comp {
         // While it is checked there is nothing left to count: the dots stay.
         let dots = if self.check.runs() { self.lock.field.dots } else { self.password.dots().min(DOTS_MAX) };
         let now = Field { is_absent: self.has_no_field(), dots, sign };
-        if std::mem::replace(&mut self.lock.field, now) != now && self.lock.stage != Stage::Open {
+        let name = self.check.greet.shows();
+        let is_other = self.lock.field != now || self.lock.name != name;
+        (self.lock.field, self.lock.name) = (now, name);
+        if is_other && self.lock.stage != Stage::Open {
             self.schedule_redraw();
         }
     }
@@ -1098,6 +1121,11 @@ fn picture(size: (f64, f64), scale: f64, strength: impl Fn(f64, f64) -> f64) -> 
 /// The padlock at `scale` pixels to a point.
 fn padlock(scale: f64) -> MemoryRenderBuffer {
     picture((SIDE, SIDE), scale, |x, y| ink(x, y, scale) * PADLOCK)
+}
+
+/// A sign-in name at `scale` pixels to a point.
+fn name(scale: f64, text: &str) -> MemoryRenderBuffer {
+    picture((letters::width(text), letters::HEIGHT), scale, |x, y| if letters::is_dot(text, x, y) { MARK } else { 0.0 })
 }
 
 /// The password's field at `scale` pixels to a point.

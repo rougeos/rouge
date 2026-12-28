@@ -235,6 +235,8 @@ beside the dots: wrong, wait, cannot be checked now. It has no text, because the
 frames' titles come from a program of the shell's). A person at the cover types the password and presses Return, as
 always. At the sign-in screen (a session of class `greeter`) the padlock stands alone, with no field, where nobody can
 sign in: before the service has been heard, with no account, and while everyone is just being signed out (T2326).
+Over the field there is the chosen person's sign-in name, in small letters of ours (it has only `a` to `z`, digits, `_`
+and `-`), with `<` and `>` where Left and Right choose somebody. The full name comes with the lock program.
 
 **Where the lock program puts the person and the field** (T1618, step 5 takes it over; the owner's choice of
 2026-12-26, [lock-screen.md](../../../../kit/design/lock-screen.md), section 4). At the bottom: the line under the field

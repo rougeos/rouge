@@ -132,8 +132,8 @@ The cover needs a way to another person too. Its look is not designed.
 
 - **On a session's cover** a small sign beside the padlock, drawn by the compositor. A press on it, or Tab and then
   Return, asks for the greeter.
-- **On the greeter's cover** one person at a time, first the one who was picked: color, picture and name, which the
-  service hands over as ready pixels, since the compositor draws no text. The arrows or the sign go to the next. For
+- **On the greeter's cover** one person at a time, first the one who was picked: the sign-in name, in small letters of
+  ours (T2326). Nothing that a service hands over is drawn there. The arrows or the sign go to the next. For
   somebody who is signed in Return brings their own locked screen; for others the field is there. That is the least that
   lets anybody in.
 
