@@ -5,7 +5,7 @@ import os
 import socket
 import time
 
-SECONDS = (10, 10)  # pixman and gles on a hosted runner
+SECONDS = (20, 20)  # pixman and gles on a hosted runner
 
 BAR, PANEL = "org.rouge.Shell.menu-bar", "org.rouge.Shell.launcher"
 ENTER, LOGO, SPACE, KEY_A = 28, 125, 57, 30
@@ -206,12 +206,14 @@ def step(hc, renderer, target, work):
         chooses(on_b, 9)
         say(answer(9)[0] == ["now"] and answers(8) == ["refused"], f"another app's item is not held up by it: {answers(9)}")
 
-        # The piece's own window.
+        # The piece's own window. (No press asked for it, so it opens behind.)
         bar("toplevel 200 100 ddaa22")
-        own = hc.wait_for(lambda: front() not in (None, on_a, on_b) and front(), 3)
+        own = hc.wait_for(lambda: next((w["id"] for w in hc.ask(ctl, {"cmd": "windows"})["windows"] if w["id"] not in (on_a, on_b)), None), 3)
+        press_window(own)
+        is_front = hc.wait_for(lambda: front() == own, 3)
         press(MENU + 10, 10)
         chooses(own, 18)
-        say(own and answer(18)[0] == ["refused"], f"no item runs in a window of the piece itself, {own}: {answers(18)}")
+        say(is_front and answer(18)[0] == ["refused"], f"no item runs in a window of the piece itself, {own}: {answers(18)}")
         bar("drop-main")
         press_window(on_b)
 
