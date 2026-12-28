@@ -2,15 +2,15 @@
 import subprocess
 import sys
 
-TI = "src/text_input.rs"
+TI, TY, ST = "src/text_input.rs", "src/typing.rs", "src/state.rs"
 # Name: what is replaced in which file, and a part of the line it is to turn red.
 FAULTS = {
     "before-commit": ([(TI, "        if !is_commit {\n            return;\n        }\n", "")], "a field counts from its commit"),
     "password": ([(TI, " && !now.kind.is_secret", "")], "a field that becomes a password's"),
     "caret-not-cut": ([(TI, "cut(app_scale::rect_holding(caret, shape::sane_rect(w.geometry()).loc, k), shape::geometry(&w))",
                         "app_scale::rect_holding(caret, shape::sane_rect(w.geometry()).loc, k)")], "a caret outside the window"),
-    "goes-unseen": ([("src/state.rs", "        self.text_moves();\n", "        if focused.is_some() {\n            self.text_moves();\n        }\n")], "as the screen locks"),
-    "comes-unseen": ([("src/state.rs", "        self.text_moves();\n", "        if focused.is_none() {\n            self.text_moves();\n        }\n")], "another window of the app"),
+    "goes-unseen": ([("src/state.rs", "        if is_going {\n            self.text_moves();\n        }\n", "")], "as the screen locks"),
+    "comes-unseen": ([("src/state.rs", "            crate::behind::keep_more(&self.dh, f);\n            self.text_moves();\n", "            crate::behind::keep_more(&self.dh, f);\n")], "another window of the app"),
     "counts-asked-only": ([(TI, "        if is_commit {\n", "        if is_commit && self.is_asked {\n")], "its commits were counted"),
     "zero-byte": ([(TI, " && !t.contains('\\0')", "")], "Traceback|what the protocol can't carry"),
     "later-untold": ([(TI, "            input.enter(surface);\n        }\n    }\n}\n\nimpl Dispatch2<ZwpTextInputV3", "        }\n    }\n}\n\nimpl Dispatch2<ZwpTextInputV3")],
@@ -19,6 +19,26 @@ FAULTS = {
     "keeps-text": ([(TI, "    sent: Sent,\n    field: Option<Kept>,", "    sent: Sent,\n    heap: Vec<String>,\n    field: Option<Kept>,"),
                     (TI, "            _ => {}\n        }\n        if !is_commit", "            input::Request::SetSurroundingText { text, .. } => self.heap.push(text),\n            _ => {}\n        }\n        if !is_commit")],
                    "never committed (20 MB)"),
+    # typing.py
+    "keys-overtake": ([(ST, "        if self.typing.waits(crate::typing::Waiting::Key(code, state, time)) {\n", "        if false {\n")], "are done after it, in order"),
+    "click-overtakes": ([(ST, "        if self.typing.waits(crate::typing::Waiting::Button(button, state, time)) {\n", "        if false {\n")], "are done after it, in order"),
+    "space-as-key": ([(TY, "        let letter = key.and_then(|k| k.letter());\n", "        let letter: Option<char> = None;\n")], "is text too"),
+    "release-goes-on": ([(ST, "        Some(KeyFate::System(_) | KeyFate::Typed) => (true,", "        Some(KeyFate::Typed) => (false, repeating == Some(code)),\n        Some(KeyFate::System(_)) => (true,")], "letters it takes are unfinished text"),
+    "shortcut-in-word": ([(ST, "                if modifier == Some(false) {\n                    data.typing_word_ends();\n                }\n", "")], "a shortcut finishes the word"),
+    "click-in-word": ([(ST, "            self.glide_end();\n            self.typing_word_ends();\n", "            self.glide_end();\n")], "so does a press of the pointer"),
+    "window-in-word": ([(ST, "            self.typing_word_ends();\n        }\n        let is_going", "        }\n        let is_going")], "and another window"),
+    "password-asks": ([(TY, "        (!field.kind.is_secret).then_some(field.number)\n", "        Some(field.number)\n")], "in a password's, the keys are the app's"),
+    "word-of-another-field": ([(TY, "            self.typing.forgets();\n            self.typing.field = field;\n", "            self.typing.field = field;\n")], "in a field enabled anew"),
+    "no-repeat": ([(ST, "            self.key_repeat_start(code, Repeats::Typed(key));\n", "")], "a letter that is held"),
+    "repeats-on": ([(ST, "        Some(KeyFate::System(_) | KeyFate::Typed) => (true, repeating == Some(code)),", "        Some(KeyFate::Typed) => (true, false),\n        Some(KeyFate::System(_)) => (true, repeating == Some(code)),"),
+                    (ST, "                || !matches!(state.key_fates.get(&code), Some(KeyFate::System(_) | KeyFate::Typed))\n", "")], "a letter that is held"),
+    "no-deadline": ([(TY, "ANSWERS_WITHIN: Duration = Duration::from_millis(250)", "ANSWERS_WITHIN: Duration = Duration::from_millis(1900)")], "with no answer the word stays"),
+    "still-asked": ([(TY, "        self.typing.owes |= question.is_some();\n", "")], "so do the next ones|with no answer"),
+    "never-ended": ([(TY, "            state.typing_ended(\"it did not answer\");\n", "")], "after 2 s it is started again"),
+    "late-answer": ([(TY, "        let Some(question) = self.typing.question.take() else { return };\n",
+                      "        let Some(question) = self.typing.question.take() else {\n            return self.typing_writes(answer.finished, answer.unfinished, answer.marked, None);\n        };\n")], "an answer that comes too late"),
+    "word-not-forgotten": ([(TY, "        self.typing.forgets();\n        self.typing_writes(shown,", "        self.typing_writes(shown,")], "an answer that comes too late|a shortcut|lock"),
+    "ends-for-ever": ([(TY, "ENDS: usize = 3", "ENDS: usize = 99")], "the third end within a minute"),
 }
 
 

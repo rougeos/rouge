@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # A trial, never lands (T1922). Run from kit/ in a hosted job:
-#   kit/trial-t1922/compositor.sh all STEP            unit tests, clippy, plain-check, the step on both renderers
+#   kit/trial-t1922/compositor.sh all STEP[,STEP]     unit tests, clippy, plain-check, the step on both renderers
 #   kit/trial-t1922/compositor.sh apps [A,B]          real apps with text put into them (apps.py)
 #   kit/trial-t1922/compositor.sh faults STEP NAME... the step green, then red with each fault (faults.py)
 set -uo pipefail
@@ -41,7 +41,7 @@ says "unit tests" cargo test --locked --profile checked --features test-hooks --
 says "clippy, with the checks' hooks" cargo clippy --locked --release --all-targets --features test-hooks -- -D warnings
 says "clippy, for people" cargo clippy --locked --release --all-targets -- -D warnings
 says "the build" build
-says "the step" python3 -I test/headless-check.py --renderer all --only "$step" --target target/checked
+for s in ${step//,/ }; do says "the step $s" python3 -I test/headless-check.py --renderer all --only "$s" --target target/checked; done
 says "the build for people" cargo build --locked --profile checked --bin rouge-compositor --target-dir target/plain
 says "plain-check" python3 -I test/plain-check.py --target target/plain/checked
 echo "== all: $failed failed"; exit $failed
