@@ -48,10 +48,10 @@
     <request name="set_places">
       <description summary="where each window's picture belongs">
         Replaces the whole set; an empty array is none (the default). Eleven
-        32-bit integers a place:
+        32-bit integers a place, all but the first two in 256ths of a point:
         - the window's number, as the feed has it, its upper half first;
-        - x, y, width, height, in the surface's local coordinates (points);
-        - the radius of its corners, brought into 0 to 32;
+        - x, y, width, height, in the surface's local coordinates;
+        - the radius of its corners, brought into 0 to 32 points;
         - x, y, width, height of the part of the place where the surface's own
           pixels stay in front of the picture, from the place's corner and cut
           to the place; with no area, there is none.
@@ -59,7 +59,7 @@
         The picture fills its place, over the surface's own pixels and under
         its popups. Nothing is drawn for a window that is not minimized or has
         no picture, for a second place of the same window, and for a place with
-        no area, with a side of more than 64, or not wholly on the surface.
+        no area, with a side of more than 64 points, or not wholly on the surface.
       </description>
       <arg name="places" type="array"/>
     </request>

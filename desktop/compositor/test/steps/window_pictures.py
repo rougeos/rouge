@@ -72,7 +72,7 @@ def step(hc, renderer, target, work):
         return ask(cmd="window_pictures")["window_pictures"]
 
     def place(i, x, y, w, h, radius=0, front=(0, 0, 0, 0)):
-        return [i >> 32, i & 0xFFFFFFFF, x, y, w, h, radius, *front]
+        return [i >> 32, i & 0xFFFFFFFF, *(round(v * 256) for v in (x, y, w, h, radius, *front))]
 
     def name(*places, piece="dock", layer=DOCK, commit=True):
         r = pieces[piece](" ".join(["pictures", layer, "places", *(str(v) for p in places for v in p)]))
@@ -138,7 +138,7 @@ def step(hc, renderer, target, work):
         # What is not drawn.
         c, C = app(120, 90, (0x11, 0xAA, 0x99))
         lies = {"over the dock's end": place(A, WIDTH - 40, 6, 48, 24), "over its top": place(A, 100, -4, 48, 24), "of no window": place(10**9, 100, 6, 48, 24),
-                "of a window that is not minimized": place(C, 100, 6, 48, 24), "larger than one may be": place(A, 100, 0, 65, 24), "with no area": place(A, 100, 6, 48, 0)}
+                "of a window that is not minimized": place(C, 100, 6, 48, 24), "larger than one may be": place(A, 100, 0, 64.1, 24), "with no area": place(A, 100, 6, 48, 0)}
         seen = {}
         for what, lie in lies.items():
             name(lie, at_b)

@@ -85,21 +85,23 @@ const SIDE_MAX: i32 = 144;
 /// The most places a surface may name, and pictures held: as many windows as the dock is told of.
 const PLACES_MAX: usize = 64;
 /// The longest side of a place, in points.
-const PLACE_MAX: i32 = 64;
-const RADIUS_MAX: i32 = 32;
-/// The range that a coordinate is brought into.
+const PLACE_MAX: f64 = 64.0;
+const RADIUS_MAX: f64 = 32.0;
+/// The range that a coordinate is brought into, in points.
 const SANE: i32 = 65536;
+/// A point is so many of the units that a place is told in.
+const UNITS: i32 = 256;
 /// How long the picture of a window that is back is kept for a dock that still names it.
 const LINGERS: Duration = Duration::from_secs(1);
 
-type Points = Rectangle<i32, Logical>;
+type Points = Rectangle<f64, Logical>;
 
 /// One place, as it was named.
 #[derive(Clone, Copy, PartialEq, Debug)]
 struct Place {
     window: u64,
     at: Points,
-    radius: i32,
+    radius: f64,
     /// Where the surface's own pixels stay in front, from the place's corner, within it.
     front: Option<Points>,
 }
@@ -128,7 +130,8 @@ fn parse(places: &[u8]) -> Option<Vec<Place>> {
     if !places.len().is_multiple_of(REC) || places.len() / REC > PLACES_MAX {
         return None;
     }
-    let rect = |v: &[i32]| -> Points { Rectangle::new((v[0].clamp(-SANE, SANE), v[1].clamp(-SANE, SANE)).into(), (v[2].clamp(0, SANE), v[3].clamp(0, SANE)).into()) };
+    let points = |v: i32| f64::from(v.clamp(-SANE * UNITS, SANE * UNITS)) / f64::from(UNITS);
+    let rect = |v: &[i32]| -> Points { Rectangle::new((points(v[0]), points(v[1])).into(), (points(v[2]).max(0.0), points(v[3]).max(0.0)).into()) };
     let mut seen = HashSet::new();
     let all = places.as_chunks::<REC>().0.iter().map(|rec| {
         let v: Vec<i32> = rec.as_chunks::<4>().0.iter().map(|b| i32::from_ne_bytes(*b)).collect();
@@ -136,7 +139,7 @@ fn parse(places: &[u8]) -> Option<Vec<Place>> {
         Place {
             window: (u64::from(v[0] as u32) << 32) | u64::from(v[1] as u32),
             at,
-            radius: v[6].clamp(0, RADIUS_MAX),
+            radius: points(v[6]).clamp(0.0, RADIUS_MAX),
             front: rect(&v[7..11]).intersection(Rectangle::from_size(at.size)).filter(|r| !r.is_empty()),
         }
     });
@@ -271,20 +274,20 @@ impl WindowPictures {
             return out;
         }
         let px = |r: Points| -> Rect {
-            let edge = |v: i32| (f64::from(v) * scale).round() as i32;
+            let edge = |v: f64| (v * scale).round() as i32;
             let (x0, y0, x1, y1) = (edge(r.loc.x), edge(r.loc.y), edge(r.loc.x + r.size.w), edge(r.loc.y + r.size.h));
             Rectangle::new((at.x.saturating_add(x0), at.y.saturating_add(y0)).into(), (x1 - x0, y1 - y0).into())
         };
         let mut fronts = Vec::new();
         for place in places_of(surface) {
             let Some(small) = self.held.get(&place.window) else { continue };
-            if !Rectangle::from_size(size).contains_rect(place.at) {
+            if !Rectangle::from_size(size.to_f64()).contains_rect(place.at) {
                 continue;
             }
             let Some(tex) = R::kept(&small.picture) else { continue };
             let rect = px(place.at);
             let picture = LeavingElement::new(r.context_id(), tex.clone(), small.id.clone(), small.commit, 1.0, rect);
-            let clip = RoundClip { rect, radius: f64::from(place.radius) * scale, corners: [true; 4], dim: 0.0 };
+            let clip = RoundClip { rect, radius: place.radius * scale, corners: [true; 4], dim: 0.0 };
             out.push(OutElems::WindowPicture(Rounded::new(picture, clip)));
             fronts.extend(place.front.map(|f| px(Rectangle::new(place.at.loc + f.loc, f.size))));
         }
@@ -330,7 +333,7 @@ impl Comp {
             tracing::debug!("window {id}: it has no picture in the dock: its fade has none");
             return;
         };
-        match self.backend.shrink(from, part, ((TILE * scale).ceil() as i32).min(SIDE_MAX)) {
+        match self.backend.small_picture(from, part, ((TILE * scale).ceil() as i32).min(SIDE_MAX)) {
             Ok(picture) => {
                 self.window_pictures.held.insert(id, Small { picture, id: Id::new(), commit: CommitCounter::default(), ends: None });
                 self.window_pictures.last_us = t0.elapsed().as_micros();
@@ -437,21 +440,24 @@ mod tests {
 
     #[test]
     fn places_are_bounded_where_they_enter() {
-        let one = [0, 7, 10, 20, 48, 32, 3, 30, 15, 40, 40];
+        let units = |v: [i32; 11]| -> Vec<i32> { v.iter().enumerate().map(|(i, v)| if i < 2 { *v } else { v * UNITS }).collect() };
+        let one = units([0, 7, 10, 20, 48, 32, 3, 30, 15, 40, 40]);
         let p = parse(&bytes(&one)).unwrap();
-        assert_eq!((p.len(), p[0].window, p[0].at), (1, 7, Rectangle::new((10, 20).into(), (48, 32).into())));
+        assert_eq!((p.len(), p[0].window, p[0].at), (1, 7, Rectangle::new((10.0, 20.0).into(), (48.0, 32.0).into())));
         // The part in front is cut to the place, and one beside it is none.
-        assert_eq!(p[0].front, Some(Rectangle::new((30, 15).into(), (18, 17).into())));
-        assert_eq!(parse(&bytes(&[0, 7, 10, 20, 48, 32, 3, 48, 0, 5, 5])).unwrap()[0].front, None);
+        assert_eq!(p[0].front, Some(Rectangle::new((30.0, 15.0).into(), (18.0, 17.0).into())));
+        assert_eq!(parse(&bytes(&units([0, 7, 10, 20, 48, 32, 3, 48, 0, 5, 5]))).unwrap()[0].front, None);
         // The number's two halves.
         assert_eq!(parse(&bytes(&[1, -1, 0, 0, 1, 1, 99, 0, 0, 0, 0])).unwrap()[0].window, 0x1_ffff_ffff);
-        assert_eq!(parse(&bytes(&[1, -1, 0, 0, 1, 1, 99, 0, 0, 0, 0])).unwrap()[0].radius, RADIUS_MAX);
+        assert_eq!(parse(&bytes(&[1, -1, 0, 0, 1, 1, i32::MAX, 0, 0, 0, 0])).unwrap()[0].radius, RADIUS_MAX);
+        // Between two points.
+        assert_eq!(parse(&bytes(&[0, 7, 128, -64, 12160, 256, 0, 0, 0, 0, 0])).unwrap()[0].at, Rectangle::new((0.5, -0.25).into(), (47.5, 1.0).into()));
         // Not whole, and too many.
         assert_eq!(parse(&bytes(&one[..10])), None);
         assert_eq!(parse(&bytes(&one.repeat(PLACES_MAX + 1))), None);
         // A second place of a window, one with no area, and one that is too large.
         assert_eq!(parse(&bytes(&one.repeat(2))).unwrap().len(), 1);
-        for (w, h) in [(0, 5), (5, -5), (65, 5), (5, i32::MAX)] {
+        for (w, h) in [(0, 5), (5, -5), (64 * UNITS + 1, 5), (5, i32::MAX)] {
             assert_eq!(parse(&bytes(&[0, 7, i32::MIN, i32::MAX, w, h, 0, i32::MIN, i32::MAX, i32::MAX, i32::MAX])), Some(Vec::new()), "{w} by {h}");
         }
     }

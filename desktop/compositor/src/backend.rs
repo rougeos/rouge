@@ -172,7 +172,7 @@ impl Backend {
     }
 
     /// The small picture of a window: `part` of the one its fade has (pictures.rs).
-    pub fn shrink(&mut self, from: &crate::leaving::Picture, part: smithay::utils::Rectangle<f64, smithay::utils::Buffer>, side: i32) -> Result<crate::leaving::Picture, String> {
+    pub fn small_picture(&mut self, from: &crate::leaving::Picture, part: smithay::utils::Rectangle<f64, smithay::utils::Buffer>, side: i32) -> Result<crate::leaving::Picture, String> {
         use crate::{leaving::Picture, pictures::{shrink_gles, shrink_pixman}};
         match (self, from) {
             (Backend::Headless(Headless { gfx: HeadlessGfx::Gles { renderer: r, .. }, .. }), Picture::Gles(tex)) => shrink_gles(r, tex, part, side),
