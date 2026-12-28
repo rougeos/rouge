@@ -2321,7 +2321,11 @@ def t_play():
         # interface, opens on its text screen, whose field ja-field holds
         # 東京 five times with no space: a click gives it the focus, a
         # double-click on its third character selects a word, and x typed
-        # over it is read back from the tree. One 東京 replaced by x passes;
+        # over it is read back from the tree. The field lies lower than the
+        # window may be tall (the dock takes its room), so the wheel brings it
+        # into the window's visible part first, and its place is read again:
+        # a click at a place outside the window would reach something else.
+        # One 東京 replaced by x passes;
         # one ideograph replaced would be the fallback. The session's demo was
         # closed before the tall window; this one, framed by ours like it (a
         # title bar, no --title-bar hidden), stays open for the steps after: with
@@ -2367,8 +2371,25 @@ def t_play():
         checks["the window is drawn on a GPU, a software one counting (drawnOn)"] = (
             isinstance(drawn, dict) and drawn.get("on") in ("gpu", "gpu-software") and bool(drawn.get("gpu")))
         ev.append(f"--- what draws the demo's window with the GPU asked for (RUNE_CPU_FIRST=off; drawnOn): {drawn}")
-        if ja_win and field and isinstance(ja_win.get("x"), int) and isinstance(ja_win.get("y"), int):
+        def ja_inside(node):
+            x, y, w, h = node["bounds"]
+            return x >= 0 and y >= 0 and x + w <= ja_win["width"] and y + h <= ja_win["height"]
+        ja_seen, wheels = False, 0
+        if ja_win and field:
             time.sleep(2)
+            point_at(ja_win["x"] + ja_win["width"] / 2, ja_win["y"] + ja_win["height"] / 2)
+            while not (field and ja_inside(field)) and wheels < 20:
+                qmp_input([[{"type": "btn", "data": {"down": down, "button": "wheel-down"}}] for down in (True, False)])
+                wheels += 1
+                time.sleep(1)
+                _, t = v.run(f"{mgr} python3 /run/g7/spelling.py {ja_sock} node ja-field 2>&1 | tail -1", timeout=60)
+                try:
+                    field = (json.loads(t.strip().splitlines()[-1]) or [None])[0]
+                except (ValueError, IndexError, AttributeError):
+                    field = None
+            ja_seen = bool(field) and ja_inside(field)
+        checks["the Japanese field is inside the window's visible part before it is clicked"] = ja_seen
+        if ja_seen:
             fb = field["bounds"]
             # The third ideograph: the text starts 12 points in (the
             # field's padding) and an ideograph at its size is about 14
@@ -2393,10 +2414,12 @@ def t_play():
                 if isinstance(ja_value, str) and "x" in ja_value:
                     break
                 time.sleep(1)
-        checks["a double-click selects one Japanese word (the system's ICU)"] = (
-            isinstance(ja_value, str) and ja_value.count("x") == 1 and ja_value.replace("x", "東京") == "東京" * 5)
+        # Not judged when the field was never clicked: the check above says so.
+        if ja_seen:
+            checks["a double-click selects one Japanese word (the system's ICU)"] = (
+                isinstance(ja_value, str) and ja_value.count("x") == 1 and ja_value.replace("x", "東京") == "東京" * 5)
         ev.append(f"--- the demo on its text screen (rc {rc}) {out}\n--- its window {ja_win and {k: ja_win.get(k) for k in ('x', 'y', 'width', 'height', 'frame')}}; "
-                  f"ja-field {field}; after a click, a double-click on its third ideograph and x typed: {ja_value!r}")
+                  f"ja-field {field} after {wheels} turns of the wheel; after a click, a double-click on its third ideograph and x typed: {ja_value!r}")
         jw, jh, jpx = screendump(qsock, "G7-japanese")
 
         # A framed window's lower corners (T450): the window's content is 680
@@ -3479,10 +3502,13 @@ def t_play():
                     return st
                 time.sleep(1)
 
-        def set_open(st):
+        def set_up(st):
             main = st.get("MainPID", "0")
-            return (len(st["windows"]) == 1 and st["windows"][0].get("focused") and st.get("ActiveState") == "active"
+            return (len(st["windows"]) == 1 and st.get("ActiveState") == "active"
                     and st.get("Slice") == "app.slice" and main != "0" and st.get("owner") == f"u {main}")
+
+        def set_open(st):
+            return set_up(st) and bool(st["windows"][0].get("focused"))
 
         def set_gone(st):
             return st["windows_ok"] and not st["windows"] and st.get("ActiveState") == "inactive" and not st["procs"]
@@ -3516,12 +3542,26 @@ def t_play():
         st = set_close()
         checks["Settings ends with its last window"] = was_open and set_gone(st)
         ev.append(f"--- Settings after Control and W: {json.dumps(st)[:2000]}")
+        # A call on the bus carries no press of a person's, so the desktop does not
+        # give the new window the keyboard. A press on its title bar does, and
+        # only then are the keys that close it pressed.
         rc_s, o_s = rcrun(f"{mgr} busctl --user --timeout=30 call {set_id} /com/rougeos/Settings "
                           f"org.freedesktop.Application Activate 'a{{sv}}' 0", timeout=60, lines=3)
-        st = set_until(set_open, 30)
-        checks["Settings opens by its name on the session's bus, and ends with that window too"] = (
-            rc_s == 0 and set_open(st) and set_gone(set_close()))
-        ev.append(f"--- Settings by the bus (rc {rc_s}) {o_s}: {json.dumps(st)[:2000]}\n--- Settings took {round(time.time() - t_set)} s")
+        set_until(set_up, 30)
+        time.sleep(4)
+        st = set_state()
+        checks["Settings opens by its name on the session's bus, and does not take the keyboard"] = (
+            rc_s == 0 and set_up(st) and not st["windows"][0].get("focused"))
+        keyboard = [w.get("app_id") for w in windows() if w.get("focused")]
+        ev.append(f"--- Settings by the bus (rc {rc_s}) {o_s}: {json.dumps(st)[:2000]}\n--- the keyboard then: {keyboard}")
+        if len(st["windows"]) == 1:
+            w = st["windows"][0]
+            press(qsock, w["x"] + w["width"] // 2, w["y"] + 22)
+        st = set_until(set_open, 15)
+        pressed = set_open(st)
+        checks["a press on its title bar gives Settings the keyboard, and it ends with that window too"] = (
+            pressed and set_gone(set_close()))
+        ev.append(f"--- Settings after the press: {json.dumps(st)[:2000]}\n--- Settings took {round(time.time() - t_set)} s")
 
         # The way a crash is read, proven in every full run (T1888), last so that no
         # check needs Files after it: its unit started if it is not running, ended
