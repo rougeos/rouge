@@ -470,6 +470,8 @@ impl Network<'_> {
             }
             Heard::Profile(path) => {
                 self.manager.forget(&path);
+                // One that was refused since somebody else was faster.
+                self.asked.remove(&(Act::GiveAddress, path));
                 self.must_read = true;
             }
             Heard::Device { path, from, to, reason } => {

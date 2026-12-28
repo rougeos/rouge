@@ -264,6 +264,9 @@ pub struct Manager {
     read_from: Option<String>,
     /// Asked for once, and again when it changed. None: not a Wi-Fi network.
     known: HashMap<String, Option<Profile>>,
+    /// The number of each profile's state at the last `read`: another one after
+    /// each change.
+    versions: HashMap<String, u64>,
     /// The base stations that are listened to: all, one, or none.
     ears: Option<String>,
     has_missed: Arc<AtomicBool>,
@@ -522,7 +525,7 @@ impl Manager {
             }
             // The stream ends with the bus; so does `told`, and the service.
         });
-        let me = Manager { bus, owner, read_from: None, known: HashMap::new(), ears: None, has_missed };
+        let me = Manager { bus, owner, read_from: None, known: HashMap::new(), versions: HashMap::new(), ears: None, has_missed };
         let from = format!("type='signal',sender='{NAME}'");
         me.listen(&format!("type='signal',sender='{BUS}',interface='{BUS}',member='NameOwnerChanged',arg0='{NAME}'"), true).await?;
         for rule in [
@@ -649,6 +652,7 @@ impl Manager {
         let main = all(NAME).find(|(path, _)| *path == PATH).ok_or_else(|| unread("its state"))?.1;
 
         self.known.retain(|path, _| objects.contains_key(path));
+        self.versions = all(PROFILE).filter_map(|(path, of)| Some((path.into(), of.get("VersionId")?.downcast_ref::<u64>().ok()?))).collect();
         let mut profiles = Vec::new();
         for (path, of) in all(PROFILE) {
             if !self.known.contains_key(path) {
@@ -785,14 +789,19 @@ impl Manager {
     }
 
     /// Writes one setting of a network again. All others stay as they are, and
-    /// so does its password, which is not among those that are read here.
+    /// so does its password, which is not among those that are read here. Refused
+    /// where somebody else has changed it since the last `read`: theirs would be
+    /// lost.
     async fn set(&mut self, profile: &Profile, part: &str, name: &str, value: Value<'_>) -> Result<(), Fault> {
         const TO_DISK: u32 = 1;
         const IN_MEMORY: u32 = 2;
         let mut all = written(self.settings(&profile.path).await?);
         all.entry(part.into()).or_default().insert(name.into(), value);
         let where_it_is = if profile.is_saved { TO_DISK } else { IN_MEMORY };
-        let more: HashMap<&str, Value> = HashMap::new();
+        let mut more: HashMap<&str, Value> = HashMap::new();
+        if let Some(version) = self.versions.get(&profile.path) {
+            more.insert("version-id", Value::from(*version));
+        }
         self.known.remove(&profile.path);
         self.call(&profile.path, PROFILE, "Update2", &(all, where_it_is, more)).await.map(drop)
     }

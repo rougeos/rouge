@@ -60,6 +60,8 @@ struct Station {
 struct Kept {
     settings: Settings,
     is_saved: bool,
+    /// Another one after each change.
+    version: u64,
 }
 
 /// A method, and what happens then.
@@ -163,8 +165,17 @@ impl World {
             settings.insert("802-11-wireless-security".into(), of(&[("key-mgmt", "wpa-psk".into()), ("psk", password.into())]));
         }
         let path = format!("{TOP}/Settings/{}", self.count);
-        self.profiles.insert(path.clone(), Kept { settings, is_saved });
+        self.profiles.insert(path.clone(), Kept { settings, is_saved, version: 1 });
         path
+    }
+
+    /// Root's own tool changes another setting.
+    fn edits(&mut self, name: &str) {
+        let (path, kept) = self.profiles.iter_mut().find(|(_, k)| ssid(&k.settings) == name.as_bytes()).unwrap();
+        kept.version += 1;
+        kept.settings.get_mut("connection").unwrap().insert("metered".into(), Value::from(1i32).try_to_owned().unwrap());
+        let path = path.clone();
+        self.signal(OURS, &path, &format!("{NM}.Settings.Connection"), "Updated", &());
     }
 
     fn near(&self) -> impl Iterator<Item = (usize, &Station)> {
@@ -261,7 +272,7 @@ impl World {
             add(&format!("{TOP}/AccessPoint/{n}"), &format!("{NM}.AccessPoint"), &of);
         }
         for (path, kept) in &self.profiles {
-            add(path, &format!("{NM}.Settings.Connection"), &[("Flags", u32::from(!kept.is_saved).into()), ("Filename", "".into())]);
+            add(path, &format!("{NM}.Settings.Connection"), &[("Flags", u32::from(!kept.is_saved).into()), ("Filename", "".into()), ("VersionId", kept.version.into())]);
         }
         if let Some((path, profile, state)) = &self.active {
             let of = [("Connection", object(profile).into()), ("Devices", vec![object(RADIO)].into()), ("State", (*state).into())];
@@ -329,7 +340,7 @@ impl World {
                 let (settings, ..): (Settings, OwnedObjectPath, OwnedObjectPath, HashMap<String, OwnedValue>) = body.deserialize().unwrap();
                 self.count += 1;
                 let profile = format!("{TOP}/Settings/{}", self.count);
-                self.profiles.insert(profile.clone(), Kept { settings, is_saved: false });
+                self.profiles.insert(profile.clone(), Kept { settings, is_saved: false, version: 1 });
                 let active = self.activate(&profile);
                 bus.reply(&header, &(object(&profile), object(&active), HashMap::<&str, Value>::new())).await
             }
@@ -346,8 +357,12 @@ impl World {
             }
             "Update2" | "Delete" if self.ignores.contains(&*method) => bus.reply(&header, &HashMap::<&str, Value>::new()).await,
             "Update2" => {
-                let (settings, place, _): (Settings, u32, HashMap<String, OwnedValue>) = body.deserialize().unwrap();
+                let (settings, place, more): (Settings, u32, HashMap<String, OwnedValue>) = body.deserialize().unwrap();
                 let kept = self.profiles.get_mut(&path)?;
+                if more.get("version-id").is_some_and(|v| v.downcast_ref::<u64>().unwrap() != kept.version) {
+                    return None;
+                }
+                kept.version += 1;
                 kept.is_saved |= place == 1;
                 if !settings.is_empty() {
                     // All of it anew, but for a password that is not sent.
@@ -1353,6 +1368,27 @@ fn each_network_has_an_address_of_its_own() {
     bed.until("one of them", |_| bed.profiles().len() == 4);
     assert_eq!(bed.saved().0["Work"]["address"], address("Work"));
     assert!(bed.world(|w| w.profiles.values().all(|k| !k.settings["802-11-wireless"].contains_key("cloned-mac-address"))));
+}
+
+/// Root changes a network after we have looked at it, and before we write.
+#[test]
+fn what_root_has_written_since_stays() {
+    let bed = bed("since", |w| {
+        at_home(w);
+        let path = w.keep("Made by hand", "Cafe", None, true);
+        w.profiles.get_mut(&path).unwrap().settings.get_mut("802-11-wireless").unwrap().remove("assigned-mac-address");
+        w.then = Some(("Update2", |w| w.edits("Cafe")));
+    });
+    bed.until_on("Home");
+    let is_edited = |bed: &Bed, name: &'static str| bed.world(move |w| w.profiles.values().any(|k| ssid(&k.settings) == name.as_bytes() && k.settings["connection"].contains_key("metered")));
+    // Its address is given at the next look.
+    bed.until("an address", |_| bed.saved().0["Cafe"]["address"].is_string());
+    assert!(is_edited(&bed, "Cafe"));
+    let (all, _) = bed.saved();
+    bed.world(|w| w.then = Some(("Update2", |w| w.edits("Home"))));
+    assert_eq!(bed.change(&all["Home"], Some(false)), unavailable(Unavailable::Failed));
+    assert!(matches!(bed.change(&all["Home"], Some(false)), Reply::Changed { .. }));
+    assert!(is_edited(&bed, "Home"));
 }
 
 #[test]
