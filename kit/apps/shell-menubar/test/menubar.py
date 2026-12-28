@@ -140,12 +140,12 @@ def image_folder(root):
     return root
 
 
-def entry(root, app_id, name, command=None):
+def entry(root, app_id, name, more=""):
     """Installs a desktop entry in `root`, as an installer does: written beside, then put in place."""
     folder = os.path.join(root, "share", "applications")
     os.makedirs(folder, exist_ok=True)
     with open(os.path.join(folder, ".new"), "w") as f:
-        f.write(f"[Desktop Entry]\nType=Application\nName={name}\n" + (f"Exec={command}\n" if command else ""))
+        f.write(f"[Desktop Entry]\nType=Application\nName={name}\n{more}")
     os.rename(os.path.join(folder, ".new"), os.path.join(folder, app_id + ".desktop"))
 
 
@@ -159,8 +159,8 @@ def start_bar(feed, zone, n, system_bus, sound, image, home=None):
     env = {"TZ": zone, "KIT_SYSTEM_HELPER": HELPER or HELPERS[-1], "KIT_SYSTEM_TOOLS": STANDIN, "FAKE_SOUND": sound,
            "KIT_SYSTEM_IMAGE": image, "FLATPAK_SYSTEM_DIR": os.path.join(image, "flatpak"),
            "DBUS_SYSTEM_BUS_ADDRESS": system_bus or "unix:path=/nonexistent",
-           # Where an app is started from: the image's desktop entries too.
-           "XDG_DATA_DIRS": ":".join([os.path.join(image, "share"), "/usr/local/share", "/usr/share"])}
+           # Where Settings is looked for when it is asked for a page (the test build of the module).
+           "KIT_TEST_IMAGE_SHARE": os.path.join(image, "share")}
     if home is not None:
         env["HOME"] = home
     if feed is not None:
@@ -760,19 +760,25 @@ def battery_checks(bar, utc, upower, image):
          "Battery 100%, on power", menu("100%", adapter, "Fully Charged"))
     case("battery-no-estimate", {"State": 2, "Percentage": 57}, "Battery 57%", menu("57%", on_battery))
 
-    # Settings, installed while the menu is open: the row comes, and a press starts it.
-    started = os.path.join(image, "settings-started")
-    entry(image, "com.rougeos.Settings", "Settings", f"/usr/bin/touch {started}")
+    # Settings, installed while the menu is open: the row comes. A press asks it for its battery's page, on
+    # the bus, as its entry says it is reached; the call is heard there.
+    calls = os.path.join(image, "settings-calls")
+    with open(calls, "w") as heard:
+        monitor = subprocess.Popen(["dbus-monitor", "--session", "destination='com.rougeos.Settings'"], stdout=heard)
+    entry(image, "com.rougeos.Settings", "Settings", "Exec=true\nDBusActivatable=true\nMimeType=x-scheme-handler/rouge-settings;\n")
     want = menu("57%", on_battery, settings=("Battery Settings…", None))
     got = rows_once(want)
     if "settings" in got:
         bar.action("menu-bar-battery-menu-settings")
     end = time.time() + 10
-    while not os.path.exists(started) and time.time() < end:
+    while "rouge-settings:battery" not in open(calls).read() and time.time() < end:
         time.sleep(0.1)
+    monitor.kill()
+    monitor.wait()
+    asked = open(calls).read()
     closed = rows_once({})
-    check("menubar.battery-settings", got == want and os.path.exists(started) and closed == {},
-          {"rows": got, "started": os.path.exists(started), "after": closed})
+    check("menubar.battery-settings", got == want and "rouge-settings:battery" in asked and closed == {},
+          {"rows": got, "asked": asked[-600:], "after": closed})
 
     upower.stop()
     gone = label_once(bar, item, None)
