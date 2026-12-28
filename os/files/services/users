@@ -71,6 +71,7 @@ reserved rouge-hostname-load
 reserved rouge-hostname-save
 reserved rouge-idle
 reserved rouge-installer
+reserved rouge-lock
 reserved rouge-machine
 reserved rouge-marker
 reserved rouge-memory
