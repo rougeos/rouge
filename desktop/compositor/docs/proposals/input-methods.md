@@ -397,6 +397,8 @@ Pinyin and zhuyin learn what a person picks. Korean learns nothing [S].
 - **When:** fcitx5 saves at its end and every 30 minutes [S], and what it had not saved was lost when it was killed [M]. So we ask it to save a minute after a word, once for all that were chosen in it. That takes it 4 ms [M].
 - **At its end:** when nobody needs it any more (the last method is taken away, or another person comes to the front), its line is closed. It saves and ends by itself within 7 ms [M]. One that has not after 1 s is killed. At sign-out it ends with the compositor, so what was learned in the last minute may be lost.
 - **Clearing them:** "Forget Learned Words…" in Settings, one button for all engines. The compositor ends fcitx5, removes the folder and starts it: everything was as new [M].
+  - It is asked for in the person's file, as the list is (`"isForgettingWords": true` in `keyboard.json`, which Settings writes with `keyboard.settings`), and the compositor takes that out once it is done. So it is not lost with a session that ends meanwhile, and names no folder.
+  - One that has not ended after 1 s is killed, and the folder goes then. Until it runs again, the keys go to the app as they are.
 
 ## 12. The Chinese word list
 
@@ -433,7 +435,7 @@ I built fcitx5's two files from it with fcitx5's own tools. It works [M]:
 | 3b | The item and its menu (built). Seen by a person: with the list of words, piece 4 | A person's day: apps, lock, a password, a game, two people | small |
 | 4a | Pinyin, and its words in the compositor (built) | Words with their keys, at both ends of the list; a word that is too long; a switch between two methods; what it learned is saved; typed with fcitx5 itself, in its limits | medium |
 | 4b | The list of words (built, with a menu's look); its design round is still to come | Its place at each edge, on two screens at two scales, with no caret given; an old list pressed; read aloud by the screen reader | large |
-| 5 | Settings and first setup | Add, remove, switch, forget learned words | medium |
+| 5 | Settings and first setup | Add, remove, switch, forget learned words. Built: the list and the forgetting, behind `keyboard.settings`. To do: the page | medium |
 | 6 | Zhuyin, and Traditional from pinyin | As 4, with these | small |
 
 After piece 3 a person types Korean; after 4 Chinese. Someone who types each every day should try it before it is called done.

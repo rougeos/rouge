@@ -40,6 +40,7 @@ use smithay::{
     reexports::{
         calloop::{
             RegistrationToken,
+            channel::{Event, channel},
             timer::{TimeoutAction, Timer},
         },
         wayland_server::{Resource, backend::ClientId},
@@ -49,7 +50,7 @@ use smithay::{
 
 use crate::{
     accents::{Accents, Made},
-    engine::Engine,
+    engine::{self, Engine, Then},
     small_method::Small,
     state::{ClientState, Comp, KeyFate, client_id},
     text_input::{Put, TEXT_MAX},
@@ -147,10 +148,11 @@ pub enum Method {
 impl Method {
     /// The methods of the person's list, `"methods": [{"typing": "korean"}]` in the file that shortcut_key.rs
     /// reads. The account's own layout comes before them and is not said there. What is not known here is
-    /// passed over: a layout (T1797), or what a later version knows.
-    pub fn listed(said: Option<&serde_json::Value>) -> Vec<Method> {
+    /// passed over: a layout (T1797), or what a later version knows. None: it is no list, and the last one stays.
+    pub fn listed(said: Option<&serde_json::Value>) -> Option<Vec<Method>> {
         let mut methods = Vec::new();
-        for entry in said.and_then(|s| s.as_array()).into_iter().flatten().take(LISTED) {
+        let entries = said.map_or(Some(&[][..]), |s| s.as_array().map(Vec::as_slice))?;
+        for entry in entries.iter().take(LISTED) {
             let method = match entry.get("typing").and_then(|name| name.as_str()) {
                 Some("korean") => Method::Korean,
                 Some("pinyin") => Method::Pinyin,
@@ -160,7 +162,7 @@ impl Method {
                 methods.push(method);
             }
         }
-        methods
+        Some(methods)
     }
 
     /// What fcitx5 calls it, if it is one of its own.
@@ -246,6 +248,8 @@ pub struct Typing {
     is_for: Option<Method>,
     /// It has ended too often, and is started again only as the person switches.
     is_given_up: bool,
+    /// What it has learned is being removed: none runs meanwhile.
+    is_unlearning: bool,
     /// The sequences of dead keys and Compose, which come before the method.
     pub accents: Accents,
     /// How many were started. A start is known by this number.
@@ -446,7 +450,7 @@ impl Comp {
 
     /// A method is on from now, or none, and is started anew.
     pub fn typing_turns(&mut self, on: Option<Method>) {
-        self.typing_stops();
+        self.typing_stops(None);
         self.typing_is(on);
     }
 
@@ -460,10 +464,10 @@ impl Comp {
     /// What is asked runs while there is a method to switch to and this session is in front: nothing of a
     /// person who is away runs beside the next one's. (Without a list a check has turned it on.)
     pub fn typing_runs(&mut self) {
-        let is_wanted = if self.typing.has_choice() { self.lock.is_in_front() && !self.typing.is_given_up } else { self.typing.is_on() };
+        let is_wanted = !self.typing.is_unlearning && if self.typing.has_choice() { self.lock.is_in_front() && !self.typing.is_given_up } else { self.typing.is_on() };
         let other = self.typing.on.filter(|on| self.typing.is_for != Some(*on));
         if !is_wanted || other.is_some_and(|other| !self.typing.goes_over(other)) {
-            self.typing_stops();
+            self.typing_stops(None);
         }
         if is_wanted && self.typing.asked_of.is_none() {
             self.typing.ends.clear();
@@ -471,14 +475,46 @@ impl Comp {
         }
     }
 
-    fn typing_stops(&mut self) {
+    /// `then`: once its program has ended, if there is one.
+    fn typing_stops(&mut self, then: Option<Then>) {
         self.typing_word_ends();
         self.typing_clock_stops();
         self.typing.owes = false;
         self.typing.lates = 0;
-        if let Some(AskedOf::Engine(engine)) = self.typing.asked_of.take() {
-            engine.leaves();
+        match (self.typing.asked_of.take(), then) {
+            (Some(AskedOf::Engine(engine)), then) => engine.leaves(then),
+            (_, Some(then)) => engine::on_its_thread(then),
+            _ => {}
         }
+    }
+
+    /// What fcitx5 has learned is forgotten, as the person asks in Settings (shortcut_key.rs): it ends, what it
+    /// wrote is removed, and it starts anew with the same method. `done`, on a thread of its own: once nothing is left.
+    pub fn typing_unlearns(&mut self, done: impl FnOnce() + Send + 'static) {
+        // (The person's file asks until it is done.)
+        if self.typing.is_unlearning {
+            return;
+        }
+        let (over, told) = channel::<()>();
+        let told = self.handle.insert_source(told, |event, _, state| {
+            if matches!(event, Event::Closed) {
+                state.typing.is_unlearning = false;
+                state.typing_runs();
+            }
+        });
+        if let Err(e) = told {
+            return tracing::warn!("what a typing method has learned is not removed: {e}");
+        }
+        self.typing.is_unlearning = true;
+        self.typing_stops(Some(Box::new(move || {
+            let gone = engine::unlearns();
+            // (Typing does not wait for the file.)
+            drop(over);
+            match gone {
+                Ok(()) => done(),
+                Err(e) => tracing::warn!("what a typing method has learned can't be removed: {e}"),
+            }
+        })));
     }
 
     fn typing_starts(&mut self) {

@@ -664,30 +664,43 @@ const settings: WritableSource<AppearanceSettings, AppearanceWrite> = {
  *  the settings portal. `noService` where there is no helper: in a sandbox, and on a Mac. */
 export const appearance = { settings } as const;
 
-/** The key the person has chosen for shortcuts (D257). Undefined is not set: the default, Command. */
+/** A way to type that the person has added: a typing method (`korean`, `pinyin`), or a layout. */
+export type AddedMethod = { readonly typing: string } | { readonly layout: string; readonly variant?: string };
+
 export interface KeyboardSettings {
+  /** The key the person has chosen for shortcuts (D257). Undefined is not set: the default, Command. */
   readonly shortcutKey: "command" | "control" | undefined;
+  /** In their order. The account's own layout comes before them, always, and is not one of them. */
+  readonly methods: readonly AddedMethod[];
+  /** From the time that it is asked for until what the methods learned from the person is gone. */
+  readonly isForgettingWords: boolean;
 }
 
-/** Undefined puts it back to the default. */
-export interface KeyboardWrite {
-  readonly shortcutKey: KeyboardSettings["shortcutKey"];
-}
+/** A write changes one setting; undefined puts it back to the default. */
+export type KeyboardWrite =
+  | { readonly shortcutKey: KeyboardSettings["shortcutKey"] }
+  | { readonly methods: KeyboardSettings["methods"] | undefined }
+  | { readonly isForgettingWords: true };
 
-function readShortcutKey(json: unknown): KeyboardSettings {
+function readKeyboardSettings(json: unknown): KeyboardSettings {
   const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
-  return { shortcutKey: o.shortcutKey === "command" || o.shortcutKey === "control" ? o.shortcutKey : undefined };
+  return {
+    shortcutKey: o.shortcutKey === "command" || o.shortcutKey === "control" ? o.shortcutKey : undefined,
+    // (The helper passes on none that is not as it should be.)
+    methods: Array.isArray(o.methods) ? (o.methods as readonly AddedMethod[]) : [],
+    isForgettingWords: o.isForgettingWords === true,
+  };
 }
 
 const keyboardSettings: WritableSource<KeyboardSettings, KeyboardWrite> = {
   family: "keyboard",
   name: "keyboard.settings",
-  read: readShortcutKey,
-  write: (value) => ({ shortcutKey: value.shortcutKey ?? null }),
+  read: readKeyboardSettings,
+  write: (value) => Object.fromEntries(Object.entries(value).map(([key, set]) => [key, set ?? null])),
   isAbsentWithoutHelper: true,
 };
 
-/** The keyboard family: which key is for shortcuts. `noService` where there is no helper: in a
+/** The keyboard family: which key is for shortcuts, and the added ways to type. `noService` where there is no helper: in a
  *  sandbox, and on a Mac. */
 export const keyboard = { settings: keyboardSettings } as const;
 
