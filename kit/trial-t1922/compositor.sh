@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# A trial, never lands (T1922). Run from kit/ in a hosted job:
+#   kit/trial-t1922/compositor.sh all STEP            unit tests, clippy, plain-check, the step on both renderers
+#   kit/trial-t1922/compositor.sh faults STEP NAME... the step green, then red with each fault (faults.py)
+set -uo pipefail
+here=$PWD/trial-t1922; T=$(git rev-parse --show-toplevel); D=$T/build/compositor-libs
+mkdir -p "$D/rpms" "$D/root"
+dnf download -q --setopt=cachedir="$D/cache" --destdir "$D/rpms" libseat-devel libseat systemd-devel libinput-devel libinput \
+  mesa-libgbm-devel mesa-libgbm libdrm-devel libevdev mtdev libwacom libgudev >/dev/null || { echo "BROKEN: the packages"; exit 9; }
+cd "$D/root" || exit 9
+for r in "$D"/rpms/*.rpm; do rpm2archive - <"$r" | tar xzf -; done
+for l in usr/lib64/*.so*; do
+  if [ -L "$l" ] && [ ! -e "$l" ]; then t=$(readlink "$l"); [ -e "/usr/lib64/$t" ] && ln -sf "/usr/lib64/$t" "$l"; fi
+done
+sed -i "s|^prefix=/usr|prefix=$D/root/usr|; s|^libdir=/usr/lib64|libdir=$D/root/usr/lib64|; s|^includedir=/usr/include|includedir=$D/root/usr/include|" \
+  usr/lib64/pkgconfig/*.pc usr/share/pkgconfig/*.pc 2>/dev/null || true
+export PKG_CONFIG_PATH=$D/root/usr/lib64/pkgconfig:$D/root/usr/share/pkgconfig:/usr/lib64/pkgconfig:/usr/share/pkgconfig
+export LIBRARY_PATH=$D/root/usr/lib64 LD_LIBRARY_PATH=$D/root/usr/lib64
+cd "$T/desktop/compositor" || exit 9
+mode=$1 step=$2; shift 2
+build() { cargo build --locked --profile checked --features test-hooks --bins --examples; }
+if [ "$mode" = faults ]; then
+  build || exit 9
+  python3 -I "$here/faults.py" "$step" "$@"; exit
+fi
+failed=0
+says() { local what=$1; shift; "$@"; local s=$?; echo "== $what: exit $s"; [ $s = 0 ] || failed=1; }
+says "unit tests" cargo test --locked --profile checked --features test-hooks --bins
+says "clippy, with the checks' hooks" cargo clippy --locked --release --all-targets --features test-hooks -- -D warnings
+says "clippy, for people" cargo clippy --locked --release --all-targets -- -D warnings
+says "the build" build
+says "the step" python3 -I test/headless-check.py --renderer all --only "$step" --target target/checked
+says "the build for people" cargo build --locked --profile checked --bin rouge-compositor --target-dir target/plain
+says "plain-check" python3 -I test/plain-check.py --target target/plain/checked
+echo "== all: $failed failed"; exit $failed
