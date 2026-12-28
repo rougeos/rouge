@@ -106,6 +106,12 @@ test("the declaration is read and checked", () => {
   assert.throws(() => withApp({ ...banners, readsShellFeed: false }, readDeclaration), /needs kit.readsShellFeed/);
   assert.throws(() => withApp({ ...banners, id: undefined }, readDeclaration), /needs kit.id/);
   for (const name of ["", "the banners", true]) assert.throws(() => withApp({ ...banners, bannerSurface: name }, readDeclaration), /bannerSurface must/);
+  // The list of words, for the piece that is told what a typing method offers (T1922).
+  const words = { ...launcher, launcherSurface: undefined, wordsSurface: "words" };
+  assert.equal(withApp(words, readDeclaration).wordsSurface, "words");
+  assert.throws(() => withApp({ ...words, readsShellFeed: false }, readDeclaration), /needs kit.readsShellFeed/);
+  assert.throws(() => withApp({ ...words, id: undefined }, readDeclaration), /needs kit.id/);
+  for (const name of ["", "the words", true]) assert.throws(() => withApp({ ...words, wordsSurface: name }, readDeclaration), /wordsSurface must/);
   // The surfaces that keep space from windows, which the session's start waits for (T780).
   const reserving = { id: "com.rougeos.Shell", hasWindow: false, reservingSurfaces: ["menu-bar", "dock"] };
   assert.deepEqual(withApp(reserving, readDeclaration).reservingSurfaces, ["menu-bar", "dock"]);

@@ -285,6 +285,9 @@ const stop = serveFileRequests({
 | `changed` | `items` | These are now other files, are gone, or took a name that was free. Show them again, and ask again before anything is replaced. |
 | `notAllowed` | `items` | No app can be given these: a link, a pipe, a device, a folder where files are chosen, or a folder as above. |
 | `folderUnavailable` | | The folder is gone, is another one, or could not be opened. |
+| `nameRefused` | `items` | A save: new names that the folder's disk does not take, as FAT, exFAT and NTFS do with `what?.txt` ([the names](../fs/README.md#names-that-a-fat-exfat-or-ntfs-disk-does-not-take)). |
+| `noRoom` | `items` | A save over these files on an NTFS disk with too little room. There, with none left, saving can lose the old file. |
+| `roomUnknown` | `items` | The same, and the disk did not say how much room it has. Do not tell the person that it is safe. |
 | `noAnswer` | | The disk stood still for 5 seconds, or it took 30 in all. The person can try again or choose another place. |
 | `superseded` | | Another `pinChoice` or `releaseChoice` came after it, or the request ended. It comes at once. |
 

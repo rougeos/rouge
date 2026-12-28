@@ -32,7 +32,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use super::{Choice, Item, There};
-use crate::fs::{Held, IdentityError, identify_entries, identify_pinned};
+use crate::fs::{Held, IdentityError, Room, identify_entries, identify_pinned, is_refused, room_to_save_over};
 use crate::opens::HOME_FOLDER;
 
 /// A look that has made no step for so long stands still: a step is the folder, or one item. The service counts
@@ -95,6 +95,12 @@ pub enum Looked {
     Changed(Vec<u32>),
     /// Items that no app can be given.
     NotAllowed(Vec<u32>),
+    /// New names that the folder's volume must not be given (FAT, exFAT, NTFS).
+    NameRefused(Vec<u32>),
+    /// Files to be saved over, on NTFS, with too little room for it.
+    NoRoom(Vec<u32>),
+    /// The same, where the volume did not say how much room it has.
+    RoomUnknown(Vec<u32>),
     /// The folder is gone, is another one, or could not be opened.
     FolderUnavailable,
 }
@@ -102,12 +108,18 @@ pub enum Looked {
 /// Looks at `picked`. It blocks for as long as the disk does. `goes_on` is asked before the folder, before each
 /// item and after the last, and None is a look that did not go on.
 pub fn look(picked: &Picked, goes_on: impl Fn() -> bool) -> Option<Looked> {
-    look_with(picked, goes_on, || ())
+    look_with(picked, goes_on, || (), &Volume { is_refused, room: room_to_save_over })
+}
+
+/// What a look asks of the folder's volume, by its descriptor. The checks stand in for one of another kind.
+struct Volume {
+    is_refused: fn(libc::c_int, &CStr) -> bool,
+    room: fn(libc::c_int, u64) -> Room,
 }
 
 /// `meanwhile` runs after an item was opened, and before its name is looked at again: where the checks put something
 /// else in its place.
-fn look_with(picked: &Picked, goes_on: impl Fn() -> bool, meanwhile: impl Fn()) -> Option<Looked> {
+fn look_with(picked: &Picked, goes_on: impl Fn() -> bool, meanwhile: impl Fn(), volume: &Volume) -> Option<Looked> {
     if !goes_on() {
         return None;
     }
@@ -119,13 +131,22 @@ fn look_with(picked: &Picked, goes_on: impl Fn() -> bool, meanwhile: impl Fn()) 
     if !is_same(&picked.folder_shown, &own) || picked.held(0).is_some_and(|held| !held.is_open_file(&folder)) {
         return Some(Looked::FolderUnavailable);
     }
-    let (mut items, mut changed, mut not_allowed) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut items, mut changed, mut not_allowed, mut refused) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    // The files that a save replaces, and their bytes together.
+    let (mut replaced, mut bytes) = (Vec::new(), 0_u64);
     for (at, (name, shown)) in (0..).zip(&picked.items) {
         if !goes_on() {
             return None;
         }
-        match look_at(&folder, name, shown, picked.held(at as usize + 1), picked, &meanwhile) {
-            Ok(item) => items.push(item),
+        match look_at(&folder, name, shown, picked.held(at as usize + 1), picked, &meanwhile, volume) {
+            Ok((item, size)) => {
+                if let Some(size) = size {
+                    replaced.push(at);
+                    bytes = bytes.saturating_add(size);
+                }
+                items.push(item);
+            }
+            Err(Unfit::NameRefused) => refused.push(at),
             Err(Unfit::Released) => return Some(Looked::FolderUnavailable),
             Err(Unfit::Changed) => changed.push(at),
             Err(Unfit::NotAllowed) => not_allowed.push(at),
@@ -140,6 +161,16 @@ fn look_with(picked: &Picked, goes_on: impl Fn() -> bool, meanwhile: impl Fn()) 
     if !changed.is_empty() {
         return Some(Looked::Changed(changed));
     }
+    if !refused.is_empty() {
+        return Some(Looked::NameRefused(refused));
+    }
+    if !replaced.is_empty() {
+        match (volume.room)(folder.as_raw_fd(), bytes) {
+            Room::Enough => {}
+            Room::Short => return Some(Looked::NoRoom(replaced)),
+            Room::Unknown => return Some(Looked::RoomUnknown(replaced)),
+        }
+    }
     // It leads to the folder and lists nothing.
     Some(match pin(&folder, c".", libc::O_DIRECTORY) {
         Ok(folder) => Looked::Same(Choice { folder: folder.into(), items }),
@@ -150,12 +181,15 @@ fn look_with(picked: &Picked, goes_on: impl Fn() -> bool, meanwhile: impl Fn()) 
 enum Unfit {
     Changed,
     NotAllowed,
+    /// A new item would have a name that the volume must not be given.
+    NameRefused,
     /// What the dialog held of it was let go: nothing can be said of it.
     Released,
 }
 
-/// The item `name` of `folder`, if it is one an app can be given and still the one that was `shown`.
-fn look_at(folder: &File, name: &[u8], shown: &Shown, held: Option<&Held>, picked: &Picked, meanwhile: &impl Fn()) -> Result<Item, Unfit> {
+/// The item `name` of `folder`, if it is one an app can be given and still the one that was `shown`, and the size of
+/// a file that a save will replace.
+fn look_at(folder: &File, name: &[u8], shown: &Shown, held: Option<&Held>, picked: &Picked, meanwhile: &impl Fn(), volume: &Volume) -> Result<(Item, Option<u64>), Unfit> {
     // Before the name is looked at: at an eject it may be gone, and that is not a change.
     if held.is_some_and(Held::is_released) {
         return Err(Unfit::Released);
@@ -165,7 +199,13 @@ fn look_at(folder: &File, name: &[u8], shown: &Shown, held: Option<&Held>, picke
         Ok(found) => found,
         Err(e) if e.raw_os_error() == Some(libc::ENOENT) => {
             let is_new = *shown == Shown::Missing && picked.may_be_new;
-            return if is_new { Ok(Item { name: name.to_vec(), there: There::Nothing, device: 0, inode: 0 }) } else { Err(Unfit::Changed) };
+            return if !is_new {
+                Err(Unfit::Changed)
+            } else if (volume.is_refused)(folder.as_raw_fd(), &path) {
+                Err(Unfit::NameRefused)
+            } else {
+                Ok((Item { name: name.to_vec(), there: There::Nothing, device: 0, inode: 0 }, None))
+            };
         }
         Err(_) => return Err(Unfit::NotAllowed),
     };
@@ -191,7 +231,7 @@ fn look_at(folder: &File, name: &[u8], shown: &Shown, held: Option<&Held>, picke
         return Err(Unfit::Changed);
     }
     let (there, device, inode) = if has_lasting_numbers(&found) { (There::Item, facts.dev(), facts.ino()) } else { (There::Unnumbered, 0, 0) };
-    Ok(Item { name: name.to_vec(), there, device, inode })
+    Ok((Item { name: name.to_vec(), there, device, inode }, picked.may_be_new.then_some(facts.len())))
 }
 
 /// The kernel's own path of what is open.
@@ -476,9 +516,54 @@ fn unescaped(mut text: &[u8]) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fs::{Holds, Identities, Ticket, hold_entries};
+    use crate::fs::{Holds, Identities, NTFS, Ticket, hold_entries, room_in, windows_refuses};
     use std::fs;
     use std::sync::mpsc::channel;
+
+    const REAL: Volume = Volume { is_refused, room: room_to_save_over };
+
+    /// A volume that takes names and has room as NTFS does, with `free` bytes.
+    fn ntfs(free: Option<u64>) -> impl Fn(&Picked) -> Looked {
+        // A function pointer takes no closure that holds anything, so the free bytes come by a thread's own cell.
+        thread_local!(static FREE: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) });
+        FREE.set(free);
+        let is_refused = |_, name: &CStr| windows_refuses(NTFS, name.to_bytes());
+        let room = |_, replaced| room_in(FREE.get(), replaced);
+        move |picked| look_with(picked, || true, || (), &Volume { is_refused, room }).expect("it goes on")
+    }
+
+    #[test]
+    fn a_new_name_that_the_volume_must_not_have_is_said() {
+        let scratch = Scratch::new("names");
+        // Put there by other means: the stand-in is of the rules, not of the disk.
+        scratch.write("old?.txt");
+        let mut picked = scratch.shown(&["a", "what?.txt", "old?.txt", "con.txt"]);
+        picked.may_be_new = true;
+        let look = ntfs(Some(u64::MAX));
+        assert!(matches!(look(&picked), Looked::NameRefused(items) if items == [1, 3]));
+        // One that is there already can be saved over, whatever it is called.
+        let mut old = scratch.shown(&["old?.txt"]);
+        old.may_be_new = true;
+        same(look(&old));
+    }
+
+    #[test]
+    fn a_save_over_a_file_looks_for_room() {
+        let scratch = Scratch::new("room");
+        fs::write(scratch.0.join("a"), vec![0; 3 << 20]).expect("a file");
+        fs::write(scratch.0.join("b"), vec![0; 2 << 20]).expect("a file");
+        let mut picked = scratch.shown(&["a", "new", "b"]);
+        picked.may_be_new = true;
+        // Both files that are replaced, and what is kept free beside them.
+        assert!(matches!(ntfs(Some((5 << 20) + (8 << 20) - 1))(&picked), Looked::NoRoom(items) if items == [0, 2]));
+        same(ntfs(Some((5 << 20) + (8 << 20)))(&picked));
+        assert!(matches!(ntfs(None)(&picked), Looked::RoomUnknown(items) if items == [0, 2]));
+        // Nothing is replaced: a file that is only opened, or a new one.
+        same(ntfs(Some(0))(&scratch.shown(&["a"])));
+        let mut new = scratch.shown(&["new"]);
+        new.may_be_new = true;
+        same(ntfs(Some(0))(&new));
+    }
 
     /// A look to its end.
     fn look(picked: &Picked) -> Looked {
@@ -624,7 +709,7 @@ mod tests {
         for scratch in anywhere("race") {
             let path = scratch.write("a");
             let replace = || fs::rename(scratch.write("other"), &path).expect("replaced");
-            assert_eq!(changed(look_with(&scratch.shown(&["a"]), || true, replace).expect("it goes on")), [0]);
+            assert_eq!(changed(look_with(&scratch.shown(&["a"]), || true, replace, &REAL).expect("it goes on")), [0]);
             assert_eq!(same(look(&scratch.shown(&["a"]))).items.len(), 1);
         }
     }
@@ -643,7 +728,7 @@ mod tests {
             }
         };
         if scratch.proves() {
-            assert_eq!(changed(look_with(&picked, || true, swap).expect("it goes on")), [0]);
+            assert_eq!(changed(look_with(&picked, || true, swap, &REAL).expect("it goes on")), [0]);
         }
     }
 
