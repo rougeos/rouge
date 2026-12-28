@@ -49,12 +49,13 @@ test("what is read of an opening goes to it alone, and none of it after its clos
   const second = open(1, "second");
   await until(() => reads.length === 2);
   assert.deepEqual(reads.splice(0), [["second", "ready", "One"], ["second", "ready", "Two"]]);
-  assert.equal((await second.press(5)).kind, "done");
+  const pressed = second.press(5, sleep(20, "tok-1"));
   second.close();
+  assert.equal((await pressed).kind, "done");
   await until(() => written().length === 5);
   const [a, , b] = written().map(({ opening }) => opening);
   assert.ok(b > a);
-  assert.deepEqual(written(), [{ opening: a, open: 1 }, { opening: a, close: true }, { opening: b, open: 1 }, { opening: b, press: 5 }, { opening: b, close: true }]);
+  assert.deepEqual(written(), [{ opening: a, open: 1 }, { opening: a, close: true }, { opening: b, open: 1 }, { opening: b, press: 5, token: "tok-1" }, { opening: b, close: true }]);
   await sleep(60);
   assert.deepEqual(reads, []);
 });
@@ -67,6 +68,25 @@ test("one that another is opened over has nothing more", async () => {
   first.close();
   second.close();
   assert.deepEqual(reads.splice(0), [["first", "ready", "One"], ["first", "none"], ["second", "ready", "One"], ["second", "ready", "Two"]]);
+});
+
+test("a token that is late or fails holds up nothing for long", async () => {
+  for (const token of [new Promise(() => {}), Promise.reject(new Error("none"))]) {
+    const before = written().length;
+    const first = open(1, "first");
+    const pressed = first.press(5, token);
+    first.close();
+    const second = open(1, "second");
+    assert.equal((await pressed).kind, "done");
+    await until(() => written().length === before + 4);
+    const said = written().slice(before);
+    assert.deepEqual(said.map(({ opening, ...what }) => what), [{ open: 1 }, { press: 5 }, { close: true }, { open: 1 }]);
+    assert.ok(said[3].opening > said[0].opening);
+    second.close();
+    await until(() => written().length === before + 5);
+    await sleep(60);
+    reads.length = 0;
+  }
 });
 
 test("an icon that is gone has none, and nor has one whose reader ended", async () => {

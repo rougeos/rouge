@@ -10,7 +10,8 @@
 //!   the end before its next menu is opened.
 //!
 //! The writes, each with the shell's own number for the opening: `{"opening":7,"open":ICON}`,
-//! `{"opening":7,"press":ROW}` and `{"opening":7,"close":true}`. The value: that number, a `state` (`ready`; `none`
+//! `{"opening":7,"press":ROW}` and `{"opening":7,"close":true}`. A press may have a `token`, which lets the app bring
+//! a window forward for it: the app is given it before the press, and it is in no log. The value: that number, a `state` (`ready`; `none`
 //! where there is no menu, or none any more; `silent` where the app did not answer in time) and the `items`
 //! (menus/menu.rs). Null once it is closed, or another is opened. Nothing that an app says is written to a log.
 use std::collections::BTreeMap;
@@ -36,6 +37,8 @@ const SOURCE: &str = "statusIcons.menu";
 const ROWS_EACH: usize = 60;
 const ROWS: usize = 300;
 const BYTES: usize = 64 << 10;
+/// The longest token that is passed on.
+const TOKEN: usize = 4096;
 /// The least time between two lines.
 const LINE_GAP: Duration = Duration::from_millis(100);
 
@@ -81,7 +84,7 @@ enum Event {
 #[derive(Debug, PartialEq)]
 enum What {
     Open(u64),
-    Press(i64),
+    Press(i64, Option<String>),
     Close,
 }
 
@@ -155,18 +158,22 @@ impl Desk {
                 self.opened = Some(Opened { opening, icon, place, finding, reading: None, press: None });
                 done()
             }
-            What::Press(row) => {
+            What::Press(row, token) => {
                 let is_told = self.told["opening"] == opening && has(self.told["items"].as_array(), row);
                 if is_told && !self.is_there() {
                     return refused("the icon is another, or has gone");
                 }
                 let opened = self.opened.as_mut().filter(|opened| opened.opening == opening && is_told && opened.press.is_none());
-                let (Some(Opened { reading: Some(Reading { menu, .. }), press, .. }), Ok(row)) = (opened, i32::try_from(row)) else {
+                let (Some(Opened { place, reading: Some(Reading { conn, menu, .. }), press, .. }), Ok(row)) = (opened, i32::try_from(row)) else {
                     return refused("no such row to press");
                 };
                 // (Beside the loop: it may take as long as the bus does.)
-                let app = menu.app.clone();
+                let (app, conn, icon) = (menu.app.clone(), conn.clone(), place.0.clone());
                 *press = Some(tokio::spawn(async move {
+                    if let Some(token) = token {
+                        // (On the same connection: the bus keeps the two in their order.)
+                        _ = timeout(ANSWER, status_icon::give_token(&conn, &icon.name, &icon.path, &token)).await;
+                    }
                     let result = if app.event(row, "clicked").await { "done" } else { "unavailable" };
                     lines::send(&answer(Some(id), json!({ "result": result })));
                 }));
@@ -278,7 +285,7 @@ impl Opened {
 }
 
 impl Reading {
-    /// The app is told that its menu is closed, after the press that was made in it. It takes three seconds at most,
+    /// The app is told that its menu is closed, after the press that was made in it. It takes four seconds at most,
     /// and only of a bus that does not take what is sent.
     async fn end(self, press: Option<JoinHandle<()>>) {
         let Reading { conn, menu, .. } = self;
@@ -367,7 +374,10 @@ fn parse(line: &[u8]) -> Result<(u64, u64, What), (Option<u64>, &'static str)> {
         return Err((Some(id), "no such source in this family"));
     }
     let of = &o["value"];
-    let what = of["open"].as_u64().map(What::Open).or_else(|| of["press"].as_i64().map(What::Press)).or_else(|| (of["close"] == true).then_some(What::Close));
+    // (What is no token is left out, and the press goes without.)
+    let token = || of["token"].as_str().filter(|token| (1..=TOKEN).contains(&token.len()) && token.bytes().all(|b| b.is_ascii_graphic()));
+    let press = || of["press"].as_i64().map(|row| What::Press(row, token().map(str::to_string)));
+    let what = of["open"].as_u64().map(What::Open).or_else(press).or_else(|| (of["close"] == true).then_some(What::Close));
     match (of["opening"].as_u64(), what) {
         (Some(opening), Some(what)) => Ok((id, opening, what)),
         _ => Err((Some(id), "it opens, presses or closes, of an opening")),
@@ -439,9 +449,9 @@ mod tests {
         desk.opened = Some(Opened { opening: 7, icon: 5, place: at(1), finding: None, reading: None, press: None });
         desk.told = value(7, "ready", vec![row(1)]);
         // (It has no menu here to be pressed in.)
-        assert_eq!(desk.write(1, 7, What::Press(1)).unwrap()["detail"], "no such row to press");
+        assert_eq!(desk.write(1, 7, What::Press(1, None)).unwrap()["detail"], "no such row to press");
         places.send_replace(Places::from([(5, at(2))]));
-        assert_eq!(desk.write(2, 7, What::Press(1)).unwrap()["detail"], "the icon is another, or has gone");
+        assert_eq!(desk.write(2, 7, What::Press(1, None)).unwrap()["detail"], "the icon is another, or has gone");
         // And that is seen before a write that has come by then.
         writes.try_send(Vec::new()).unwrap();
         let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
@@ -471,7 +481,12 @@ mod tests {
     fn a_write_says_one_thing_of_one_opening() {
         let of = |value: Json| parse(json!({ "write": SOURCE, "id": 3, "value": value }).to_string().as_bytes());
         assert_eq!(of(json!({ "opening": 7, "open": 2 })), Ok((3, 7, What::Open(2))));
-        assert_eq!(of(json!({ "opening": 7, "press": -4 })), Ok((3, 7, What::Press(-4))));
+        assert_eq!(of(json!({ "opening": 7, "press": -4 })), Ok((3, 7, What::Press(-4, None))));
+        let given = |token: &str| of(json!({ "opening": 7, "press": 5, "token": token })).map(|(.., what)| what);
+        assert_eq!(given("tok-1"), Ok(What::Press(5, Some("tok-1".into()))));
+        for wrong in ["", "a b", "a\n", "\u{e9}", &"x".repeat(TOKEN + 1)] {
+            assert_eq!(given(wrong), Ok(What::Press(5, None)));
+        }
         assert_eq!(of(json!({ "opening": 7, "close": true })), Ok((3, 7, What::Close)));
         for wrong in [json!({ "open": 2 }), json!({ "opening": 7 }), json!({ "opening": 7, "close": false }), json!({ "opening": 7, "press": 1.5 }), json!(null)] {
             assert_eq!(of(wrong).unwrap_err().0, Some(3));

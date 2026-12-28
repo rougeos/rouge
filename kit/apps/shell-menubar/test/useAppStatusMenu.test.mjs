@@ -29,13 +29,16 @@ const STAND_INS = {
       const n = globalThis.bar.openings.push(onRead);
       globalThis.bar.asked.push("open " + n + " of " + icon);
       return {
-        press: async (row) => (globalThis.bar.asked.push("press " + row + " in " + n), { kind: "done" }),
+        press: async (row, token) => (globalThis.bar.asked.push("press " + row + " in " + n + " with " + (await token)), { kind: "done" }),
         close: () => void globalThis.bar.asked.push("close " + n),
       };
     };`,
   "@rouge-kit/apps": `export const startApp = async () => ({ kind: "started" });`,
   "@rouge-kit/shell-feed": `export const watchApps = (listener) => (globalThis.bar.tell = listener, { now: { apps: [] }, stop: () => {} });`,
-  "@rouge-kit/react": `export const controller = (hook) => hook; export const log = () => {};`,
+  "@rouge-kit/react": `
+    export const controller = (hook) => hook;
+    export const log = () => {};
+    export const launchEnvironment = async ({ canOpenNothing }) => ({ XDG_ACTIVATION_TOKEN: canOpenNothing ? "one that waits for nothing" : "one" });`,
 };
 await build({
   entryPoints: [join(app, "src/useAppStatusMenu.ts")],
@@ -103,7 +106,7 @@ test("a press goes to the opening that its row was drawn in", async () => {
   it.asked();
   await it.does(() => press(5));
   await it.does(() => it.now().press(5));
-  assert.deepEqual(it.asked(), ["press 5 in 1", "press 5 in 2"]);
+  assert.deepEqual(it.asked(), ["press 5 in 1 with one that waits for nothing", "press 5 in 2 with one that waits for nothing"]);
 });
 
 test("Quit ends the app also when a window of it came since the menu opened, and the menu's words stay", async () => {

@@ -3,7 +3,7 @@
 // own rows, which it is asked for as the person opens the menu, and never before.
 import { useEffect, useRef, useState } from "react";
 import { startApp } from "@rouge-kit/apps";
-import { controller, log } from "@rouge-kit/react";
+import { controller, launchEnvironment, log } from "@rouge-kit/react";
 import { watchApps, type ToldApps } from "@rouge-kit/shell-feed";
 import { apps, forceQuit, openStatusMenu, useSystemValue, type OpenedStatusMenu, type StatusMenu } from "@rouge-kit/system";
 
@@ -140,7 +140,12 @@ export const useAppStatusMenu = controller(function useAppStatusMenu(appId: stri
     open,
     quit: () => void end(),
     press: (row) => {
-      void app.menu?.press(row).then(({ kind }) => {
+      if (app.menu === undefined) {
+        return;
+      }
+      // Most rows open nothing: what is typed next is for the window in front.
+      const token = launchEnvironment({ canOpenNothing: true }).then((given) => given.XDG_ACTIVATION_TOKEN);
+      void app.menu.press(row, token).then(({ kind }) => {
         if (kind !== "done") {
           log(`[bar] an app was not told of a press in its menu: ${kind}`);
         }

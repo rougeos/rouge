@@ -445,7 +445,7 @@ export interface StatusMenu {
   readonly rows: readonly AppMenuRow[];
 }
 
-type StatusMenuWrite = { readonly opening: number } & ({ readonly open: number } | { readonly press: number } | { readonly close: true });
+type StatusMenuWrite = { readonly opening: number } & ({ readonly open: number } | { readonly press: number; readonly token?: string } | { readonly close: true });
 
 function readStatusMenu(json: unknown): StatusMenu | undefined {
   const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;

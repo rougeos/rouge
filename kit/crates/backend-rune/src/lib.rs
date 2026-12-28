@@ -910,8 +910,8 @@ impl Backend for RuneBackend {
                 });
                 json!(true)
             }
-            Request::ActivationToken { req } => {
-                launches::give_token(req);
+            Request::ActivationToken { req, can_open_nothing } => {
+                launches::give_token(req, can_open_nothing);
                 json!(true)
             }
             Request::HeldWindows { req } => {

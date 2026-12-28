@@ -646,6 +646,8 @@ one icon.
   - The writes have the shell's number for the opening: `{"opening":7,"open":ICON}`, `{"opening":7,"press":ROW}`,
     `{"opening":7,"close":true}`. A press goes to the app once an opening, and is `refused` for a row that was
     not told last, or cannot be chosen.
+    With a `"token":TEXT` beside the row the app is given that first (`ProvideXdgActivationToken`, at its icon), so
+    that a window it opens for the press comes forward.
   - The value: `{"opening":7,"state":"ready"|"none"|"silent","items":[…]}`, or null once it is closed or another
     is opened. Of a menu 60 rows are told and 300 in all, 64 KB at most, those of the outer menus first; ten lines a
     second at most.
