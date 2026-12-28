@@ -18,7 +18,8 @@
 //! - `{"drop":3}`: that connection ends.
 //! - `{"burst":[[1,"/menu/1"],[1],…]}`: registers and unregisters, all sent before the first answer is read, `"times":N` over;
 //!   then prints an answer for each, `lost` for one that did not come in 5 s. `"isNew":true`: on a connection made for it.
-//! - `{"comeAndGo":N}`: so many connections, one after the other, each of which registers two windows and goes without an answer.
+//! - `{"comeAndGo":N}`: so many connections, one after the other, each of which registers a window, then a second one
+//!   for whose answer it does not wait, and goes.
 //! - `{"calls":"a.b"}`: three methods of that name; prints for each `told`, or the error's name.
 //! - `{"registers":N}`: registers its window 1 N times, at one path and the other, and waits for no answer; `isPaced` as above.
 //! - `{"ask":"GetMenus"}` or `"GetMenuForWindow"`: prints `told` or `refused`.
@@ -241,10 +242,10 @@ async fn run() -> zbus::Result<()> {
         }
         for _ in 0..line["comeAndGo"].as_u64().unwrap_or(0) {
             let one = Connection::session().await?;
-            for window in [1u32, 2] {
-                let call = zbus::Message::method_call(REGISTRAR_PATH, "RegisterWindow")?.destination(REGISTRAR)?.interface(REGISTRAR)?;
-                one.send(&call.with_flags(zbus::message::Flags::NoReplyExpected)?.build(&(window, ObjectPath::try_from("/menu/1")?))?).await?;
-            }
+            let path = ObjectPath::try_from("/menu/1")?;
+            one.call_method(Some(REGISTRAR), REGISTRAR_PATH, Some(REGISTRAR), "RegisterWindow", &(1u32, &path)).await?;
+            let call = zbus::Message::method_call(REGISTRAR_PATH, "RegisterWindow")?.destination(REGISTRAR)?.interface(REGISTRAR)?;
+            one.send(&call.with_flags(zbus::message::Flags::NoReplyExpected)?.build(&(2u32, &path))?).await?;
             one.close().await?;
         }
         if let Some(name) = line["calls"].as_str() {

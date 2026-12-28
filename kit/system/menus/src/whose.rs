@@ -20,7 +20,9 @@ pub struct Who {
 impl Who {
     pub async fn behind(conn: &Connection, name: &str, group_of: GroupOf) -> zbus::Result<Who> {
         let process = Process::behind(conn, name).await?;
-        Ok(Who { number: process.number(), sandbox: process.sandbox(group_of) })
+        let who = Who { number: process.number(), sandbox: process.sandbox(group_of) };
+        // (One that ended between the two would be in no sandbox.)
+        Ok(if process.number() == who.number { who } else { Who { number: None, sandbox: None } })
     }
 
     /// Whether both are of one program, by which limits are counted: the same app, in whichever
