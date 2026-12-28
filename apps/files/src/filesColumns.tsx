@@ -1,4 +1,4 @@
-import { useContext, useLayoutEffect, useRef, useState, type FC, type RefObject } from "react";
+import { useContext, useLayoutEffect, useRef, useState, type FC, type ReactNode, type RefObject } from "react";
 import { SelectAll, useCommandHandler } from "@rouge-kit/commands";
 import { Column, Icon, Row, type TableSort } from "@rouge-kit/components";
 import { useLocale, type Text } from "@rouge-kit/intl";
@@ -35,7 +35,7 @@ export interface FilesColumnsProps {
   readonly entry: FolderEntry | undefined;
   readonly sort: TableSort;
   readonly isBusy?: boolean;
-  readonly emptyText: Text;
+  readonly emptyContent: ReactNode;
   readonly activePaneRef: RefObject<HostNode | null>;
   readonly testID: string;
   readonly onSelect: (keys: string[]) => void;
@@ -97,7 +97,7 @@ const Name = tiwi.text`
 
 export const FilesColumns: FC<FilesColumnsProps> = props => {
   const {
-    path, contentKey, title, snapshot, rows, byName, selected, entry, sort, isBusy, emptyText,
+    path, contentKey, title, snapshot, rows, byName, selected, entry, sort, isBusy, emptyContent,
     activePaneRef, testID, onSelect, onOpen, onVisit,
   } = props;
   const { direction } = useLocale();
@@ -209,7 +209,7 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
                   rows={rows}
                   selected={selected}
                   shouldAutoFocus
-                  emptyText={emptyText}
+                  emptyContent={emptyContent}
                   testID={`${testID}-${index}`}
                   onSelect={isBusy ? undefined : onSelect}
                 />

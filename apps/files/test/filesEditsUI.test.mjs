@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, beforeEach, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -24,12 +24,13 @@ await build({
       export { Files } from "./src/files.tsx";
       export { FilesWindowContext } from "./src/useWindowState.ts";
       export { FolderCacheContext } from "./src/useFolder.ts";
+      export { FolderCache } from "./src/folderCache.ts";
       export { FilesWindows } from "./src/windowState.ts";
       export { LiveDb } from "@rouge-kit/live-query";
       export { FilesToolbar } from "./src/filesToolbar.tsx";
       export { CommandWindow } from "@rouge-kit/commands";
       export { native } from "@rouge-kit/react";
-      export { Dialog, IconGrid, List, Table } from "@rouge-kit/components";`,
+      export { Button, Dialog, EmptyState, IconGrid, List, Table } from "@rouge-kit/components";`,
     resolveDir: app,
   },
   outfile: bundle,
@@ -43,8 +44,8 @@ await build({
   plugins: [styleCompilerEsbuild()],
 });
 const {
-  Actions, Columns, Files, FilesWindowContext, FilesWindows, FolderCacheContext, LiveDb,
-  FilesToolbar, CommandWindow, Dialog, IconGrid, List, Table, native,
+  Actions, Columns, Files, FilesWindowContext, FilesWindows, FolderCacheContext, FolderCache, LiveDb,
+  FilesToolbar, CommandWindow, Button, Dialog, EmptyState, IconGrid, List, Table, native,
 } = await import(pathToFileURL(bundle).href);
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -63,7 +64,7 @@ async function preview(t, screen = Actions.render()) {
   });
   await act(() => {
     tree = create(screen, {
-      createNodeMock: node => /^files-(table-edit|table-pane|columns-\d+-pane|name-control)$/.test(node.props.testID)
+      createNodeMock: node => /^files-(table(-edit|-pane)?|icons|columns-\d+(-pane)?|name-control)$/.test(node.props.testID)
         ? { id: node.props.testID } : null,
     });
   });
@@ -80,6 +81,13 @@ async function preview(t, screen = Actions.render()) {
   const table = () => tree.root.findByType(Table).props;
   return {
     table, field, host, focus: native.focus, registry,
+    recoveryActions: () => tree.root.findAllByType(EmptyState)
+      .flatMap(state => state.findAllByType(Button).map(button => button.props.testID)),
+    pressRecovery: id => act(() => {
+      const button = host(id);
+      button.onFocus();
+      button.onPress();
+    }),
     toggleSidebar: () => act(() => host("files-toolbar-sidebar").onPress()),
     switchTo: view => act(() => host(`files-toolbar-view-${view}`).onPress()),
     icons: () => tree.root.findByType(IconGrid).props,
@@ -96,12 +104,120 @@ async function preview(t, screen = Actions.render()) {
   };
 }
 
-test("switching folder views preserves the visit, byte keys, sort, search and history in one window", async t => {
+async function browserPreview(t, cache, path) {
   const db = await LiveDb.open(":memory:");
   const windows = new FilesWindows(db);
   const browser = windows.open();
   browser.activate();
-  browser.update({ path: "Projects" });
+  browser.update({ path });
+  const ui = await preview(t, createElement(FolderCacheContext.Provider, { value: cache },
+    createElement(FilesWindowContext.Provider, { value: browser }, createElement(Files, { testID: "files" }))));
+  t.after(() => {
+    browser.finish("ended");
+    db.raw.close();
+  });
+  return { windows, browser, ui };
+}
+
+test("Retry survives an identical failed read and keeps the search until Clear Search", async t => {
+  // A deep visit keeps Home's watcher from discovering the new folder before Retry.
+  const home = await mkdtemp(join(dir, "home-"));
+  const path = "Work/Notes";
+  await mkdir(join(home, "Work"));
+  const cache = new FolderCache(home);
+  const { browser, ui } = await browserPreview(t, cache, path);
+  t.after(() => cache.close());
+  await act(async () => { await Promise.all([cache.preload(""), cache.preload(path)]); });
+  const failure = cache.get(path);
+  assert.equal(failure.error, "ENOENT");
+  await act(() => ui.toolbar().onSearch("draft"));
+  const status = () => ui.host("files-table-empty");
+  assert.equal(String(status()["aria-label"]), "Can’t Open This Folder");
+  assert.equal(String(status()["aria-description"]), "The folder couldn’t be found at this location.");
+  assert.deepEqual(ui.recoveryActions(), ["files-table-empty-parent", "files-table-empty-retry"]);
+
+  // Join the read the button started. A separate preload could hide a broken button.
+  const preload = t.mock.method(cache, "preload");
+  const retry = () => act(async () => {
+    ui.host("files-table-empty-retry").onPress();
+    await preload.mock.calls.at(-1).result;
+  });
+  await retry();
+  assert.equal(cache.get(path), failure);
+  assert.equal(String(status()["aria-label"]), "Can’t Open This Folder");
+  await mkdir(join(home, path));
+  await writeFile(join(home, path, "Minutes.txt"), "");
+  await retry();
+  assert.deepEqual(preload.mock.calls.map(call => call.arguments), [[path], [path]]);
+  assert.equal(browser.get().path, path);
+  assert.equal(ui.toolbar().canGoBack, false);
+  assert.equal(ui.toolbar().search, "draft");
+  assert.equal(String(status()["aria-label"]), "No Matching Items");
+  assert.deepEqual(ui.recoveryActions(), ["files-table-empty-clear"]);
+  await ui.pressRecovery("files-table-empty-clear");
+  assert.equal(ui.focus.mock.calls.at(-1).arguments[0].id, "files-table");
+  assert.equal(ui.toolbar().search, "");
+  assert.deepEqual(ui.table().rows.map(row => row.name), ["Minutes.txt"]);
+  assert.deepEqual(ui.recoveryActions(), []);
+});
+
+test("Go Up leaves a failed folder and a late retry cannot finish Home’s newer read", async t => {
+  const denied = { entries: [], error: "EACCES" };
+  const home = { entries: [], error: "EIO" };
+  const first = Promise.withResolvers();
+  const second = Promise.withResolvers();
+  const cache = {
+    get: path => path ? denied : home,
+    subscribe: () => () => {},
+    preload: t.mock.fn(path => path ? first.promise : second.promise),
+  };
+  const { browser, ui } = await browserPreview(t, cache, "Work");
+  const status = () => ui.host("files-table-empty");
+  assert.equal(String(status()["aria-description"]), "You don’t have permission to open this folder.");
+  await act(() => ui.host("files-table-empty-parent").onPress());
+  assert.equal(browser.get().path, "");
+  assert.equal(status()["aria-description"], undefined);
+  assert.deepEqual(ui.recoveryActions(), ["files-table-empty-retry"]);
+  await act(() => ui.toolbar().onStep(-1));
+  assert.equal(browser.get().path, "Work");
+  const retry = () => act(() => { ui.host("files-table-empty-retry").onPress(); });
+  await retry();
+  assert.equal(ui.host("files-table-empty-loading").role, "status");
+  assert.deepEqual(ui.recoveryActions(), []);
+  await act(() => ui.toolbar().onStep(1));
+  assert.equal(browser.get().path, "");
+  await retry();
+  assert.deepEqual(cache.preload.mock.calls.map(call => call.arguments), [["Work"], [""]]);
+  await act(async () => { first.resolve(); });
+  assert.equal(ui.host("files-table-empty-loading").role, "status");
+  await act(async () => { second.reject(new Error("read declined")); });
+  assert.equal(status()["aria-description"], undefined);
+  assert.deepEqual(ui.recoveryActions(), ["files-table-empty-retry"]);
+});
+
+test("Large Icons and Columns keep recovery actions in the active folder", async t => {
+  const home = { entries: [{ name: "Work", kind: "directory" }] };
+  const empty = { entries: [] };
+  const cache = { get: path => path ? empty : home, subscribe: () => () => {}, preload: async () => {} };
+  const { ui } = await browserPreview(t, cache, "Work");
+  await ui.switchTo("icons");
+  assert.deepEqual(ui.icons().items, []);
+  assert.deepEqual(ui.recoveryActions(), ["files-icons-empty-parent"]);
+  await ui.pressRecovery("files-icons-empty-parent");
+  assert.equal(ui.focus.mock.calls.at(-1).arguments[0].id, "files-icons");
+  assert.deepEqual(ui.icons().selected, ["Work"]);
+  await act(() => ui.toolbar().onSearch("draft"));
+  assert.deepEqual(ui.recoveryActions(), ["files-icons-empty-clear"]);
+  await ui.switchTo("columns");
+  assert.deepEqual(ui.column(0).items, []);
+  assert.deepEqual(ui.recoveryActions(), ["files-columns-0-empty-clear"]);
+  await ui.pressRecovery("files-columns-0-empty-clear");
+  assert.equal(ui.focus.mock.calls.at(-1).arguments[0].id, "files-columns-0");
+  assert.equal(ui.toolbar().search, "");
+  assert.deepEqual(ui.column(0).items.map(row => row.id), ["Work"]);
+});
+
+test("switching folder views preserves the visit, byte keys, sort, search and history in one window", async t => {
   const [raw, literal] = byteNames([
     { name: Buffer.concat([Buffer.from("Atlas"), Buffer.of(255)]) },
     { name: Buffer.from("Atlas\\xFF") },
@@ -112,12 +228,7 @@ test("switching folder views preserves the visit, byte keys, sort, search and hi
     [`Projects/${raw.name}`, { entries: [{ name: "Maps", kind: "directory" }] }],
   ]);
   const cache = { get: path => folders.get(path), subscribe: () => () => {}, preload: async () => {} };
-  const ui = await preview(t, createElement(FolderCacheContext.Provider, { value: cache },
-    createElement(FilesWindowContext.Provider, { value: browser }, createElement(Files, { testID: "files" }))));
-  t.after(() => {
-    browser.finish("ended");
-    db.raw.close();
-  });
+  const { windows, browser, ui } = await browserPreview(t, cache, "Projects");
   assert.equal(ui.host("files-toolbar-view-list")["aria-checked"], true);
   await act(() => ui.table().onSort({ column: "name", direction: "descending" }));
   await act(() => ui.toolbar().onSearch("atlas"));
