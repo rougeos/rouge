@@ -5,7 +5,7 @@ status: in-progress
 owner: t1733-answers
 area: os
 created: 2026-12-28
-updated: 2026-12-28T08:10Z
+updated: 2026-12-28T08:49Z
 parent: T1733
 ---
 
@@ -90,3 +90,5 @@ First a trial, since two things are only read and not tried: what well-known app
   - Image test G34 is written: a made-up microphone with a tone, and what the apps recorded is compared with it. At its end the same machine runs without the rule, and there both apps must hear the tone.
   - Its code ran on the build machine first, with the real rouge-permissions: 19 of 19 with the sound server's next version. With today's all but the one that is known (not told as refused after a no), which the image test does not judge there.
   - A product image with the rule and an older sound server is refused (os/tools/product-absent), and os/docs/upstream.md says so to whoever moves the pin (T1693).
+- 2026-12-28T08:49Z Waiting for the image of run 52254053635 since 08:10 UTC. The framework's build tools were built anew in it, 25 minutes, and the tests start after the image.
+  - Meanwhile, from reading my own change: the rule's plugin could leave out a message that was too long before the connection stood. It now ends the call, which the sign takes for 'not known'. Tried alone and with all rows of the lab; the commit is local and goes with the next push.

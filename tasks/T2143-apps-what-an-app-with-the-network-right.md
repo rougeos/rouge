@@ -5,7 +5,7 @@ status: in-progress
 owner: t1983-proc-list
 area: os
 created: 2026-12-27
-updated: 2026-12-28T08:28Z
+updated: 2026-12-28T08:43Z
 parent: T1940
 priority: high
 ---
@@ -78,3 +78,14 @@ Lean: 1
 - 2026-12-28T08:28Z The owner's answer is recorded: D454 (each person's apps share a network of their own) and D455 (a VPN carries its own person's whole session).
   - Next is one design for both, name lookups by person included, then the network itself.
   - The relay that finds devices at home is T2333. Asking when an app waits for other devices is T2334: listening on every address is the moment to ask, and not a yes.
+- 2026-12-28T08:30Z Apps and Kit looked for what of theirs would notice the change. No app and nothing of the desktop talks to a system service over localhost.
+  - Tests that use it and have to be looked at when the network changes: Kit's web-probe and key_phases; ours app-view, app-delivery, apps-service and apps-jobs.
+  - A server in a dev environment on localhost, opened in the browser, has to work. It gets a trial of its own.
+- 2026-12-28T08:41Z Step 1: the design for the network and the names, with the dev environments' case, is written and waits for the coordinator. Nothing built.
+- 2026-12-28T08:42Z The design for the network and for names by person is accepted, and building begins.
+  - Each signed-in person gets a network for their apps and dev environments, kept by a small program of their own and joined to the real one by a helper. An app never falls back to the computer's own network.
+  - Names are answered by person. Tried with two people: the VPN of one answered that person's app, dev environment and own programs, and the other person got the computer's answers.
+  - A server in a dev environment on localhost opens in the browser, and two people can each use the same port.
+  - Order: the network; apps and dev environments together; names with the VPN's service (T1114); then finding devices (T2333) and the question for a waiting app (T2334). A second sign-in waits for the first two only.
+  - Not tried yet, and first in line: a real app started this way, with its files, its graphics and its permissions.
+- 2026-12-28T08:43Z Step 2 accepted and started on base/app-network. First: a real Flatpak app under the launcher, with our patches, before anything is polished.
