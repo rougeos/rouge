@@ -113,6 +113,10 @@ class Trial:
             self.key(CTRL, END)
             time.sleep(0.3)
         self.copy(new, has_html)
+        if how == "behind, told before":   # in front once since the copy, then behind again
+            self.focus(self.w)
+            time.sleep(1)
+            self.focus(self.hw)
         if how.startswith("in front"):
             self.focus(self.w)
             time.sleep(1)
@@ -136,7 +140,7 @@ class Trial:
         out, logs = {}, {}
         self.saved_text = "some words"
         i = 0
-        for how, has_html, times in (("behind", True, 4), ("behind", False, 3), ("in front, its button", True, 1), ("in front, Ctrl+V", True, 1),
+        for how, has_html, times in (("behind", True, 2), ("behind, told before", True, 4), ("behind, told before", False, 3), ("in front, its button", True, 1), ("in front, Ctrl+V", True, 1),
                                      ("behind, after its own copy", True, 3), ("behind, after its own copy", False, 2)):
             name = how + (", text and HTML" if has_html else ", text alone")
             for k in range(times):
