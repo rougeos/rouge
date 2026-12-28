@@ -451,6 +451,8 @@ fn show(s: &mut Surface, show: u32) {
             s.trace(&format!("first frame presented after the show: {p:?}"));
             if p.is_presented() {
                 s.step(PhaseEvent::FramePresented { show });
+                #[cfg(target_os = "linux")]
+                crate::hung::shown();
             }
             s.handle.clone()
         });

@@ -1,0 +1,58 @@
+From 72a15706bcd4e205783258f26584de979e5f1cb8 Mon Sep 17 00:00:00 2001
+From: Quentin Calvez <quentin.calvez@quentez.com>
+Date: Sun, 27 Dec 2026 16:59:28 -0800
+Subject: [PATCH] text: a line of Korean breaks at its spaces
+
+Korean writes spaces between words, and a line was broken between any two of its syllables,
+as a line of Chinese is.
+
+A Hangul letter (a syllable, a jamo, a compatibility jamo) now breaks as a Latin letter does:
+UAX #14 class AL, and not East Asian where the rules ask. That is the tailoring the standard
+names for Korean that breaks at spaces. So a word stays whole with the Latin letters, digits
+and ASCII punctuation it touches. It goes by the letters and not by a language, so text with no
+Hangul in it breaks as before. A boundary between a Chinese character and a Hangul letter may
+still be a break, a particle after hanja included.
+
+A word wider than its line is still cut where the text asks to be cut anywhere.
+---
+ crates/rune-unicode/src/linebreak.rs | 11 +++++++++--
+ 1 file changed, 9 insertions(+), 2 deletions(-)
+
+diff --git a/crates/rune-unicode/src/linebreak.rs b/crates/rune-unicode/src/linebreak.rs
+index dffd3037c..00fb0abec 100644
+--- a/crates/rune-unicode/src/linebreak.rs
++++ b/crates/rune-unicode/src/linebreak.rs
+@@ -2,7 +2,7 @@
+ 
+ use crate::grapheme::{GraphemeBoundaries, grapheme_boundaries};
+ use crate::tables::lb::LB_PAIR_TABLE;
+-use crate::{GeneralCategory as Gc, LineBreakClass as Lb, lookup};
++use crate::{GeneralCategory as Gc, LineBreakClass as Lb, Script, lookup};
+ 
+ /// CSS Text 3 `line-break` strictness level.
+ #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+@@ -78,13 +78,20 @@ fn resolve_tok(ch: char, opts: LineBreakOptions) -> Tok {
+         }
+         other => other,
+     };
++    // Korean puts spaces between words and lines break at them: a Hangul letter (syllable, jamo,
++    // compatibility jamo) breaks as a Latin letter does, so it stays with the letters, digits and
++    // ASCII punctuation it touches. Hangul is East Asian, a Latin letter is not (LB19a, LB30).
++    let is_hangul = gc == Gc::OtherLetter && p.script() == Script::Hangul;
++    if is_hangul {
++        lb = Lb::AL;
++    }
+     if opts.word_option == LineBreakWordOption::BreakAll && matches!(lb, Lb::AL | Lb::NU) {
+         lb = Lb::ID;
+     }
+     Tok {
+         ch,
+         lb,
+-        is_ea: p.east_asian_width().is_east_asian(),
++        is_ea: !is_hangul && p.east_asian_width().is_east_asian(),
+         is_pi: gc == Gc::InitialPunctuation,
+         is_pf: gc == Gc::FinalPunctuation,
+         is_dotted: ch == '\u{25CC}',
+-- 
+2.98.0
+
