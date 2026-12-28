@@ -3,7 +3,7 @@ import os
 import socket
 import time
 
-SECONDS = (12, 14)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (4, 4)  # pixman and gles on a hosted runner, as the check prints them
 
 DOCK, STRIP, SIDE = "org.rouge.Shell.dock", "dev-strip", "side"
 # The dock's surface is taller than the room it keeps: over that lies the label of an icon.
