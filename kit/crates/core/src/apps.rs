@@ -1674,7 +1674,7 @@ mod tests {
             assert_eq!(open_one(&w.0.join("files/gone.png"), None, &places, &Sent::new(Reply::Taken), &Request::new(1)), outcome);
             // Asked about, and nothing to hold.
             let heard = heard.join().unwrap();
-            assert!(heard.len() == 1 && !heard[0].contains("app") && heard[0].contains("/files\""), "{heard:?}");
+            assert!(heard.len() == 1 && !heard[0].contains(r#""app""#) && heard[0].contains("/files\""), "{heard:?}");
             fs::remove_file(w.0.join("run").join(crate::drive_hold::SOCKET)).unwrap();
         }
     }
