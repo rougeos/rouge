@@ -2,6 +2,7 @@
 // wallpaper. The apps' windows, the press and the room it keeps are the compositor's, and not here.
 import type { FC } from "react";
 import { entry } from "@rouge-kit/canvas";
+import { Preview } from "@rouge-kit/components";
 import { fake, Fakes, type DecodedImage } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { approvedIconFakes, approvedIconFile, type ApprovedApp } from "../../../packages/components/canvas/approvedIcons.ts";
@@ -139,7 +140,9 @@ export const Empty = show("no app kept", []);
 export const Many = show("more than fit", MANY);
 
 const open = (title: string, shown: ShownFolder<DecodedImage>) =>
-  entry(`A folder in the dock: ${title}`, () => <Shown apps={USUAL} size="regular" folders={[downloads(shown)]} room={460} />, { group: GROUP, size: "content" });
+  entry(`A folder in the dock: ${title}`, () => <Preview><Shown apps={USUAL} size="regular" folders={[downloads(shown)]} room={460} /></Preview>, {
+    group: GROUP, size: "content", moving: ["dock-folder-downloads-card"],
+  });
 
 export const WithFolder = entry("The dock: with a folder", () => <Shown apps={USUAL} size="regular" folders={[downloads(holding(FOUR), "list")]} />, { group: GROUP, size: "content" });
 export const OneFile = open("one file", holding(FOUR.slice(0, 1)));

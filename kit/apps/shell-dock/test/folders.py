@@ -52,7 +52,7 @@ def write(path, data=b"x"):
 
 class Folders(Dock):
     # Not in /tmp: no app is given a file from there (packages/apps, `temporaryFolder`).
-    place = os.path.expanduser("~")
+    made_in = os.path.expanduser("~")
 
     def __init__(self, fill=lambda path: None, **more):
         bundle = os.path.join(os.path.dirname(BUNDLE), "folders.mjs")
