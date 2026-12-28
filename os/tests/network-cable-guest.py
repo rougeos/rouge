@@ -621,12 +621,14 @@ def the_word(is_there):
     sh("systemctl", "restart", "rouge-network.service")
 
 
-def slot_file():
-    try:
-        with open(f"{RUN}/50-rouge-cable-1.network.d/10-rouge.conf") as f:
-            return f.read()
-    except FileNotFoundError:
-        return ""
+def place_of_cable1():
+    """The file of the place that cable1 has. Any of the eight: an image's machine
+    has a card of its own too, which has one as well."""
+    for path in glob.glob(f"{RUN}/50-rouge-cable-*.network.d/10-rouge.conf"):
+        with open(path) as f:
+            if "From=10.78.1." in f.read():
+                return path
+    return None
 
 
 def a_neighbour():
@@ -650,7 +652,7 @@ def part_away():
     c("a cable is joined", joined(1, 15))
     the_word(True)
     began = now()
-    written = until("", lambda: "From=10.78.1." in slot_file() and now() - began, 15, 0.1)
+    written = until("", lambda: place_of_cable1() and now() - began, 15, 0.1)
     c("the word comes while the computer runs: both sockets listen and the card's place is written within 5 s",
       written and written < 5 and sh("systemctl", "is-active", *SOCKETS, check=False).split() == ["active", "active"], written)
     a_neighbour()
@@ -699,11 +701,12 @@ def part_away():
       f"{max(gaps):.2f} s longest of {len(gaps)}")
     the_word(False)
     state = sh("systemctl", "is-active", *SOCKETS, check=False).split()
-    before = os.stat(f"{RUN}/50-rouge-cable-1.network.d/10-rouge.conf").st_mtime
+    place = place_of_cable1()
+    before = place and os.stat(place).st_mtime
     again()
     time.sleep(5)
     c("the word goes: both sockets are closed and the card's file is left alone",
-      state == ["inactive", "inactive"] and os.stat(f"{RUN}/50-rouge-cable-1.network.d/10-rouge.conf").st_mtime == before, state)
+      state == ["inactive", "inactive"] and place and os.stat(place).st_mtime == before, state)
 
 
 def socket_to(address):
