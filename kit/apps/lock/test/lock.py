@@ -8,8 +8,8 @@ this program; this one holds the program:
 - locked, the first picture is its own and whole, never the cover;
 - each letter is a dot, and the compositor's own field is not seen; the button for Return, pressed with
   the pointer, asks for the check once, and a press beside it does nothing;
-- a wrong password is said; Caps Lock too; a wait is said while it runs, and it ends with no word from the
-  compositor;
+- a wrong password is said; Caps Lock too; a wait is said while it runs and somebody sees it, and it ends
+  with no word from the compositor;
 - locked, lit and left alone on battery, nothing is drawn;
 - a second display has the background alone, and its going leaves the first as it was;
 - while nobody sees it (another session in front here; a sleep is the same to it) the time is gone from the
@@ -232,17 +232,23 @@ def run(work):
         check("lock.says-that-it-was-wrong", quiet < 20 and bool(wrong) and message > 60, {"before": quiet, "white in the line under the field": message})
 
         # A wrong one that brings a wait: its time is said in place of "Try again", and it ends by itself.
-        prompt = lambda name: [row[4 * (W // 2 - 200):4 * (W // 2 + 200)] for row in png_rows(picture(name))[FIELD_Y - 20:FIELD_Y + 44]]
-        plain = prompt("wrong")
-        accounts.wait = 3
+        accounts.wait = 5
         typed(PASSWORD[:2])
         told(cmd="test_key", code=ENTER)
         # (A longer line than any other here.)
         waits = wait_for(lambda: message_in(png_rows(picture("waits"))) > message * 1.2, 5)
         n = program()["told"]
-        over = wait_for(lambda: prompt("wait-over") == plain, 8, 0.1)
+        told(cmd="test_lock", event="away")
+        rested = wait_for(lambda: program()["told"] > n and answered(), 5, 0.01)
+        unseen = message_in(png_rows(picture("wait-unseen")))
+        told(cmd="test_lock", event="front")
+        again = wait_for(lambda: message_in(png_rows(picture())) > message * 1.2, 3)
+        n = program()["told"]
+        # (Away, the answer is forgotten: what is under the field is the note, as before any password.)
+        over = wait_for(lambda: message_in(png_rows(picture("wait-over"))) < 20, 10, 0.1)
         accounts.wait = 0
-        check("lock.a-wait-is-said-and-ends-by-itself", bool(waits) and bool(over) and program()["told"] == n, {"said": bool(waits), "over": bool(over), "lines meanwhile": program()["told"] - n})
+        check("lock.a-wait-is-said-and-ends-by-itself", bool(waits) and bool(rested) and unseen < 20 and bool(again) and bool(over) and program()["told"] == n,
+              {"said": bool(waits), "with nobody there": unseen, "said again": bool(again), "over": bool(over), "lines meanwhile": program()["told"] - n})
 
         # Caps Lock.
         told(cmd="test_key", code=ESCAPE)

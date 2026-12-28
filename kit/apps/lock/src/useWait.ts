@@ -10,7 +10,8 @@ import { onMinute } from "@rouge-kit/system";
 //
 
 export interface WaitController {
-  /** In seconds, 1 or more. Undefined: no wait, or it is over. */
+  /** In seconds, 1 or more. Undefined: no wait, it is over, or nobody can see it: what a sleep leaves on
+   *  the screen has no time in it that is old at the wake. */
   readonly left: number | undefined;
 }
 
@@ -63,6 +64,6 @@ export const useWait = controller(function useWait(until: number | undefined, is
     };
   }, [until, isShown]);
 
-  const now = until === undefined ? undefined : sinceStart();
+  const now = until === undefined || !isShown ? undefined : sinceStart();
   return { left: until === undefined || now === undefined || now >= until ? undefined : Math.ceil(until - now) };
 });
