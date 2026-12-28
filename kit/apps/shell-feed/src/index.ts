@@ -238,7 +238,9 @@ const FEED_VERSION = 1;
 const SYSTEM_KEYS: ReadonlySet<string> = new Set<SystemKey>(["volumeUp", "volumeDown", "mute", "brightnessUp", "brightnessDown", "keyboardLightUp", "keyboardLightDown", "play", "next", "previous"]);
 
 /** More characters than this without a line end are no line of the feed: they are dropped, and that is
- *  said. A state line with 64 windows of 64 programs, their titles as long as they get, has 140 thousand. */
+ *  said. Counted as a string here has them, where one of the longest titles is twice its characters. The
+ *  longest state line has 162 thousand, with 64 windows, 65 programs and 32 apps that ask for attention,
+ *  and 320 at most for each app that runs beside them. */
 const MOST_PENDING = 256 * 1024;
 
 //
@@ -280,6 +282,7 @@ let toldApps: ToldApps | undefined;
 let toldAppsLine = "";
 const windowsListeners = new Set<(windows: readonly ToldWindow[] | undefined) => void>();
 let toldWindows: readonly ToldWindow[] | undefined;
+let toldWindowsLine = "";
 let isOpened = false;
 
 function publishFocus(app: FocusedApp | undefined): void {
@@ -490,12 +493,14 @@ function appsOf({ apps, programs, focus: value }: Record<string, unknown>): Told
   };
 }
 
-function publishWindows(next: readonly ToldWindow[] | undefined): void {
-  if (JSON.stringify(next) === JSON.stringify(toldWindows)) {
+/** `line`: as `publishApps`. */
+function publishWindows(told: readonly ToldWindow[] | undefined, line: string): void {
+  if (line === toldWindowsLine) {
     return;
   }
-  toldWindows = next;
-  windowsListeners.forEach((listener) => listener(next));
+  toldWindowsLine = line;
+  toldWindows = told;
+  windowsListeners.forEach((listener) => listener(told));
 }
 
 /** The windows a line names, or undefined for one that says nothing of them. */
@@ -571,7 +576,7 @@ function openFeed(): void {
       publishEnding(endingOf(message.canEnd, message.ending));
       publishFocus(focusOf(message.focus));
       publishAwake(awakeOf(message.awake, message.awakeUntil));
-      publishWindows(windowsOf(message.windows));
+      publishWindows(windowsOf(message.windows), JSON.stringify(message.windows) ?? "");
     }
     if (Array.isArray(message.apps)) {
       const { apps, programs, focus: value } = message;
@@ -635,7 +640,7 @@ function openFeed(): void {
     publishEnding({ canEnd: false, left: undefined });
     publishSwitcher(undefined);
     publishApps(undefined, "");
-    publishWindows(undefined);
+    publishWindows(undefined, "");
     publishQuestion(undefined);
   });
 }
@@ -730,7 +735,8 @@ export function watchWindows(listener: (windows: readonly ToldWindow[] | undefin
 /** Has a window come forward with the keyboard, and its desktop with it (`ToldWindow.window`): for a
  *  press of the person's on this program, each good for one. */
 export function bringWindow(window: number): void {
-  if (toldWindows !== undefined) {
+  // (Anything else is no word to the compositor, which would hear nothing more of this program.)
+  if (toldWindows !== undefined && Number.isSafeInteger(window) && window >= 0) {
     sayBack("a window could not be brought forward", { bring: window });
   }
 }

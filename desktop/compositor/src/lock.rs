@@ -1270,6 +1270,7 @@ impl Comp {
         }
         self.feed_sync();
         self.feed_area();
+        self.dock_changed();
         // Held back until now: it may be a key of the password's.
         let caps = self.seat.get_keyboard().unwrap().modifier_state().caps_lock;
         self.feed_caps_lock(caps);

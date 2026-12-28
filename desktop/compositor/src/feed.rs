@@ -1042,7 +1042,7 @@ impl Comp {
         }
         self.feed_unheard(i);
         if c.dock {
-            self.dock.forget();
+            self.dock_forget();
         }
         // (The panel went with it, the dock, and what lies beside the desktop's area: a word on
         // those is of no use now.)
@@ -1137,7 +1137,7 @@ impl Comp {
         pieces.sort_unstable();
         let mut keyed: Vec<&str> = self.feed.conns.iter().filter(|(_, c)| c.keys).map(|(&i, _)| self.shell[i].name()).collect();
         keyed.sort_unstable();
-        serde_json::json!({"built": self.feed.built, "keys": self.feed.keys, "pieces": pieces, "keyed": keyed})
+        serde_json::json!({"built": self.feed.built, "keys": self.feed.keys, "pieces": pieces, "keyed": keyed, "windows_made": self.dock.made()})
     }
 
     /// A system key the compositor kept (state.rs, `key_input`): a line to
@@ -1164,7 +1164,8 @@ impl Comp {
 
     /// How an app is may have changed (apps.rs), or which windows there are (dock.rs).
     pub fn feed_apps(&mut self) {
-        if self.feed.conns.values().any(|c| c.apps || c.dock) {
+        self.dock_changed();
+        if self.feed.conns.values().any(|c| c.apps) {
             self.feed_update();
         }
     }
@@ -1223,7 +1224,7 @@ impl Comp {
         }
     }
 
-    /// What is said of the person's windows may be another (dock.rs).
+    /// The list of the person's windows is to be made again now (dock.rs, which says when).
     pub fn feed_dock(&mut self) {
         if self.feed.conns.values().any(|c| c.dock) {
             self.feed_update();
@@ -1336,16 +1337,15 @@ impl Comp {
     /// asks for attention under another app id, or says something else of the
     /// apps (apps.rs), which one in a sandbox never does. Whether it does is seen
     /// as the line is worked out, once however many changes come, and not for
-    /// each. A dock is told the title of one behind too, less often (dock.rs).
+    /// each. The dock has the title of every window, by its own clock (dock.rs).
     pub fn feed_changed(&mut self, surface: &WlSurface) {
         let asks = |w: Window| w.user_data().get::<RefCell<WinData>>().is_some_and(|d| d.borrow().attention);
         let is_shown_so = self.feed.focus.as_ref() == Some(surface) || !self.feed.attention.is_empty() && self.window_for_surface(surface).is_some_and(asks);
+        self.dock_changed();
         if is_shown_so {
             self.feed_update();
         } else if surface.client().is_some_and(|c| crate::clients::app_of(&c).is_none()) {
             self.feed_apps();
-        } else {
-            self.dock_title();
         }
     }
 
@@ -1472,8 +1472,9 @@ impl Comp {
         if switcher {
             v["switcher"] = self.switcher_row.told();
         }
-        if dock {
-            v["windows"] = self.dock.told();
+        // (None yet if the piece started behind the lock.)
+        if dock && let Some(windows) = self.dock.told() {
+            v["windows"] = windows;
         }
         if restores {
             v["restore"] = self.restore_told();

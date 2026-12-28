@@ -41,6 +41,8 @@ use crate::{
 
 /// The key above Tab, as the kernel numbers it (KEY_GRAVE).
 const ABOVE_TAB: u32 = 41;
+/// Why the launcher goes, as the log has it.
+const KEY: &str = "the key that switches apps";
 
 #[derive(Default)]
 pub struct Switcher {
@@ -200,9 +202,10 @@ impl Comp {
         }
     }
 
-    /// Whether the key is the switcher's now; the launcher goes first if it is open.
-    fn switcher_is_free(&mut self) -> bool {
-        self.launcher_close("the key that switches apps");
+    /// Whether a window may be chosen now, by the switcher's key or in the dock; the launcher goes first if
+    /// it is open.
+    pub fn switcher_is_free(&mut self, by: &str) -> bool {
+        self.launcher_close(by);
         !self.lock.is_shut() && !self.lock.is_greeter && self.exclusive_over_edge().is_none()
     }
 
@@ -240,7 +243,7 @@ impl Comp {
     }
 
     fn switcher_begin(&mut self, by: By, way: isize) {
-        if !self.switcher_is_free() {
+        if !self.switcher_is_free(KEY) {
             return;
         }
         let windows = self.switch_windows();
@@ -383,7 +386,7 @@ impl Comp {
 
     /// The next window of the app in front, or with `way` -1 the one before.
     fn switcher_window(&mut self, way: isize) {
-        if !self.switcher_is_free() {
+        if !self.switcher_is_free(KEY) {
             return;
         }
         let windows = self.switch_windows();

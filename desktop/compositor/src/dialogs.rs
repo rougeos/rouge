@@ -369,7 +369,7 @@ impl Comp {
             self.put_inside_with_its(w);
         }
         // A dialog is not in the dock's list, and one that is none any more is.
-        self.feed_dock();
+        self.dock_changed();
         self.pointer_recheck = true;
         self.schedule_redraw();
     }

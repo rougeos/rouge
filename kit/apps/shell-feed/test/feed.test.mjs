@@ -92,6 +92,8 @@ if (process.argv[2] === "area") {
   watchWindows((windows) => {
     process.stdout.write(`SAW ${JSON.stringify(windows ?? null)}\n`);
     if (windows?.length === 2) {
+      // No number of a window's: the compositor would hear nothing more.
+      [Number.NaN, Infinity, 1.5, -1, 2 ** 60].forEach(bringWindow);
       bringWindow(windows[1].window);
     }
   });
@@ -270,7 +272,7 @@ if (process.argv[2] === "area") {
 
   test("64 windows of 64 programs, with the longest titles, are one line that is read (T2390)", async () => {
     const each = (of) => Array.from({ length: 64 }, (_, i) => of(i));
-    const windows = each((i) => ({ window: i, program: i, title: "\u{1d54f}".repeat(256) }));
+    const windows = each((i) => ({ window: i, program: i, title: "\u{1d54f}".repeat(128) }));
     const programs = each((i) => ({ program: i, app_id: "a".repeat(255), title: "\u{1d54f}".repeat(512), windows: 1, answers: true }));
     const { saw } = await seen([`{"feed":1}\n${JSON.stringify({ focus: null, apps: [], programs, windows })}\n`], "windows");
     assert.equal(saw[0]?.length, 64);

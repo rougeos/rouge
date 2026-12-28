@@ -1857,12 +1857,15 @@ What a client can and cannot do today:
   - The state line has `"windows":[{"window":12,"id":"org.example.Mail","title":"Inbox","front":true}]`, the
     one used last first and 64 at most. `id` is the app as in "How each app is", and `program` stands in its
     place for what is none. A window's number is ours and is never used again. A dialog is not listed.
-  - A title is a claim and private. It is cleaned as the feed's others and cut at 256 characters, and no line of
-    the log and no answer of the control socket's `feed` has one. Behind the front window a change of it is told
-    four times a second at most, so an app there cannot have the dock drawn all the time.
+  - A title is a claim and private. It is cleaned as the feed's others and cut at 128 characters, and no line of
+    the log and no answer of the control socket's `feed` has one.
+  - The list is made at once as another window is in front. For anything else (a title, a dialog, a window that
+    comes or goes) it is made four times a second at most, so that no app can have the dock drawn all the time;
+    `windows_made` in the control socket's `feed` counts it. It is not made while the screen is locked.
   - The piece may write one word, `{"bring":12}`: that window comes forward with the keyboard, and its desktop
-    with it. It needs a press of the person's on the piece, and each is good for one. It does nothing while the
-    screen is locked, nor for a number that no window has.
+    with it. It needs a press of the person's on the piece, and each is good for one. It does nothing where
+    the key that switches windows would not (the screen is locked, or a question of the system's has the
+    keyboard), nor for a number that no window has.
   - The feed goes to the process that the compositor started, as a descriptor. Another that runs the same command
     has none, and is an ordinary client. The limit is the one named at the focused window's feed, below.
 - **A touchpad's hold** (T449, pointer-gestures, offered to every client): a client that asks for

@@ -113,14 +113,43 @@ def step(hc, renderer, target, work):
 
         # Titles.
         plain("title-hex " + f"{PRIVATE}\u202e\n{'x' * 600}".encode().hex())
-        got = titles(comes(lambda w: len(w[0]["title"]) == 256))[0]
-        say(got == f"{PRIVATE}{'x' * (256 - len(PRIVATE))}", f"a title is cleaned and cut: {len(got)} characters, {got[:12]!r}")
+        got = titles(comes(lambda w: len(w[0]["title"]) == 128))[0]
+        say(got == f"{PRIVATE}{'x' * (128 - len(PRIVATE))}", f"a title is cleaned and cut: {len(got)} characters, {got[:12]!r}")
         n = len(lines("dock"))
         mail("title-for 1500 20")
         many = len(lines("dock")) - n
         mail(f"title {PRIVATE} mail")
         got = comes(lambda w: w[-1]["title"] == f"{PRIVATE} mail")
         say(1 <= many <= 8 and got[-1]["title"] == f"{PRIVATE} mail", f"a window behind that changes its title all the time makes a few lines a second, and the last is told: {many} in 1.5 s, {got[-1]['title']}")
+
+        # What an app does all the time, in front or behind, makes no more than four lists a second.
+        def often(what, does):
+            hc.wait_for(lambda: titles(told())[-1] == f"{PRIVATE} mail", 2)
+            n, made, t = len(lines("dock")), ask(cmd="feed")["feed"]["windows_made"], time.monotonic()
+            does(t + 2)
+            n, made, took = len(lines("dock")) - n, ask(cmd="feed")["feed"]["windows_made"] - made, time.monotonic() - t
+            most = took * 4 + 2
+            say(n <= most and 3 <= made <= most, f"{what}: {n} lines, and the list was made {made} times, in {took:.1f} s")
+
+        def flips(until):
+            while time.monotonic() < until:
+                notes("d over dlg main")
+                notes("d over dlg none")
+                time.sleep(0.02)
+
+        notes("d open dlg 120 80 cc2222")
+        time.sleep(0.5)
+        often("a window that is a dialog and none in turn", flips)
+        notes("d close dlg")
+        often("a program behind, in no sandbox, with a title that goes on changing", lambda _: plain("title-for 2000 20"))
+        plain(f"title {PRIVATE} plain")
+        # (Nobody's attention is asked for before the person's first press: one on the window in front.)
+        w = next(w for w in windows() if w["focused"])
+        click(w["x"] + 150, w["y"] + 100)
+        mail("activate " + mail(f"token none {MAIL}").split()[-1])
+        assert hc.wait_for(lambda: "attention" in lines("dock")[-1], 3), "the window behind does not ask for attention"
+        often("one that asks for attention, the same", lambda _: mail("title-for 2000 20"))
+        mail(f"title {PRIVATE} mail")
 
         # A dialog is its window's.
         r = notes("d open dlg 120 80 cc2222 over=main")
@@ -161,6 +190,16 @@ def step(hc, renderer, target, work):
         pieces["dock"]("popup-destroy")
         time.sleep(0.3)
         say(held["keyboard"] and focused() == m, f"one chosen in a menu of the dock keeps the keyboard as the menu goes: {focused()}, {m} is meant: {r}, {held}")
+
+        # Past a question of the system's, which has the keyboard for itself.
+        pieces["bar"]("layer org.rouge.Shell.question overlay 200 100 cc8800 keyboard=exclusive")
+        time.sleep(0.4)
+        press_dock()
+        bring(k)
+        got = focused(), [w["id"] for w in windows()][-1]
+        pieces["bar"]("layer-destroy org.rouge.Shell.question")
+        time.sleep(0.4)
+        say(got == (None, m), f"while a question of the system's has the keyboard nothing comes forward: {got}, {m} is on top")
 
         # On another desktop.
         one = next(w["desktop"] for w in windows() if w["id"] == p)
@@ -224,14 +263,24 @@ def locked(hc, renderer, target, work, say):
             time.sleep(0.4)
             order = lambda: [w["id"] for w in hc.told_to(c.ctl, {"cmd": "windows"})["windows"]]
             before = order()
-            for state in ("press", "release"):
-                hc.told_to(c.ctl, {"cmd": "test_button", "x": hc.SIZE[0] // 2, "y": hc.SIZE[1] - 30, "state": state})
+            # (The desktop first: with no window in front, none has the list made as the screen opens.)
+            for x, y in ((10, hc.SIZE[1] // 2), (hc.SIZE[0] // 2, hc.SIZE[1] - 30)):
+                for state in ("press", "release"):
+                    hc.told_to(c.ctl, {"cmd": "test_button", "x": x, "y": y, "state": state})
+            nobody = not any(w["focused"] for w in hc.told_to(c.ctl, {"cmd": "windows"})["windows"])
             pressed = int(dock("pointer").split()[3])
             # (By no press, so that the dock's is still the last one.)
             hc.told_to(c.ctl, {"cmd": "lock"})
             is_locked = hc.stage_is(c.ctl, "locked")
             dock("feed-write " + (json.dumps({"bring": before[0]}) + "\n").encode().hex())
             time.sleep(0.4)
+            other(f"title {PRIVATE} behind the lock")
+            time.sleep(0.6)
+            has = lambda: any("behind the lock" in json.dumps(json.loads(l).get("windows")) for l in json.loads(dock("feed"))["lines"])
+            shut = has()
+            hc.told_to(c.ctl, {"cmd": "unlock"})
+            opened = hc.stage_is(c.ctl, "open") and hc.wait_for(has, 3)
+            say(nobody and not shut and opened, f"a title that changes behind the lock is told once the screen is open: before {shut}, after {opened}, nobody in front {nobody}")
             say(pressed > 0 and is_locked and len(before) == 2 and order() == before, f"while the screen is locked nothing comes forward, the press from before it included: {before}, {order()}")
         finally:
             other.close()
