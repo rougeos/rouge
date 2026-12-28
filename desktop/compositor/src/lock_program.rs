@@ -89,6 +89,8 @@ const STARTS: Duration = Duration::from_secs(30);
 pub const SETTLES: Duration = Duration::from_millis(300);
 /// How long after a press, or its release, something may be asked for with it.
 const PRESS_LIFE: Duration = Duration::from_secs(1);
+/// The button that presses something of the program's: the first one.
+const BTN_LEFT: u32 = 0x110;
 /// Within which Escape three times shows the cover instead of the program.
 const ESCAPES: Duration = Duration::from_secs(2);
 
@@ -144,6 +146,14 @@ impl Told {
     }
 }
 
+/// What Return does now, and so the program's button for it: a password for whom, or, with no field, nothing
+/// or their own locked screen.
+#[derive(Debug, Clone, Default, PartialEq)]
+struct Returns {
+    whose: Option<String>,
+    has_field: bool,
+}
+
 /// What it says, one line each.
 #[derive(Debug, PartialEq, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -185,6 +195,8 @@ struct Line {
     /// and the first of the rest that is told now.
     fresh: u64,
     rest: u64,
+    /// The first state with whoever is chosen now at the sign-in screen.
+    whose: u64,
     /// When it was told that.
     told_at: Option<Instant>,
     /// The states it is to draw and has not, the oldest first, and when it was told each. (Of a few
@@ -233,7 +245,8 @@ pub struct LockProgram {
     /// Why it is ended, at the end of this turn of the loop.
     fault: Option<&'static str>,
     has_menu: bool,
-    press: Option<Instant>,
+    /// When something of it was pressed or let go last, and what Return did as it was pressed.
+    press: Option<(Instant, Returns)>,
     /// The last two Escapes, with no other key since.
     escapes: [Option<Instant>; 2],
     clock: Option<RegistrationToken>,
@@ -329,9 +342,9 @@ impl LockProgram {
         }
     }
 
-    /// Whether what it asks for comes from a press, which is then used up.
-    fn takes_press(&mut self) -> bool {
-        self.press.take().is_some_and(|at| at.elapsed() < PRESS_LIFE)
+    /// The press that what it asks for comes from, which is then used up: what Return did then.
+    fn takes_press(&mut self) -> Option<Returns> {
+        self.press.take().filter(|(at, _)| at.elapsed() < PRESS_LIFE).map(|(_, returns)| returns)
     }
 
     /// A key pressed at the lock, before the password has it. Whether it is for
@@ -405,7 +418,7 @@ impl Comp {
             tracing::warn!("what the program that draws the locked screen says cannot be read ({e}): the cover is shown");
             return;
         }
-        self.lock_program.line = Some(Line { stream, generation, heard: Vec::new(), told: None, n: 0, said: 0, drawn: 0, fresh: 0, rest: 0, told_at: None, waits: VecDeque::new() });
+        self.lock_program.line = Some(Line { stream, generation, heard: Vec::new(), told: None, n: 0, said: 0, drawn: 0, fresh: 0, rest: 0, whose: 0, told_at: None, waits: VecDeque::new() });
         self.lock_program.send(&json!({"lock": VERSION}));
     }
 
@@ -440,7 +453,7 @@ impl Comp {
                 },
                 Say::Submit(Now::Now) => self.lock_program_submits(),
                 Say::Choose(user) => {
-                    let may_ask = self.lock_program_may_ask() && !self.between.changes();
+                    let may_ask = self.lock_program_may_ask().is_some() && !self.between.changes();
                     match user {
                         _ if !may_ask => {}
                         user if !self.lock.is_greeter => self.between_asks(user.as_deref()),
@@ -451,7 +464,7 @@ impl Comp {
                 Say::Menu(Menu::Closed) => self.lock_program.has_menu = false,
                 Say::Menu(Menu::Open) => {
                     self.lock_program.has_menu = true;
-                    if !self.lock_program_may_ask() {
+                    if self.lock_program_may_ask().is_none() {
                         self.lock_program.menu_closes();
                     }
                 }
@@ -461,16 +474,21 @@ impl Comp {
     }
 
     /// Whether what it asks for counts: it comes from a press on it, and it is what the person sees, on a
-    /// screen that takes keys too.
-    fn lock_program_may_ask(&mut self) -> bool {
-        let is_pressed = self.lock_program.takes_press() && self.between.takes_keys();
-        is_pressed && self.lock_program.is_seen() && self.screens.ids().any(|s| self.lock_program_has_pointer(s))
+    /// screen that takes keys too. Then what Return did as it was pressed.
+    fn lock_program_may_ask(&mut self) -> Option<Returns> {
+        let is_seen = self.between.takes_keys() && self.lock_program.is_seen() && self.screens.ids().any(|s| self.lock_program_has_pointer(s));
+        self.lock_program.takes_press().filter(|_| is_seen)
     }
 
-    /// It has a button for Return.
+    fn lock_program_returns(&self) -> Returns {
+        Returns { whose: self.greet_who().and_then(|who| who.chosen), has_field: !self.has_no_field() }
+    }
+
+    /// It has a button for Return. A press that began while Return did something else counts for nothing.
     fn lock_program_submits(&mut self) {
         let has_question = self.password.dots() > 0 || self.greet_signed_in().is_some();
-        if self.lock_program_may_ask() && !self.check.runs() && !self.between.changes() && has_question {
+        let is_same = self.lock_program_may_ask().is_some_and(|did| did == self.lock_program_returns());
+        if is_same && !self.check.runs() && !self.between.changes() && has_question {
             self.lock_typed(Did::Ask);
         }
     }
@@ -541,6 +559,14 @@ impl Comp {
         }
         if now.rests && !l.told.as_ref().is_some_and(|t| t.rests) {
             l.rest = l.n;
+        }
+        let whose = |t: &Told| t.who.as_ref().and_then(|who| who.chosen.clone());
+        if l.told.as_ref().is_some_and(|t| whose(t) != whose(&now)) {
+            l.whose = l.n;
+        }
+        // Something is typed for somebody whom its picture does not show yet: the cover does, until it does.
+        if now.typed > 0 && l.drawn < l.whose {
+            l.fresh = l.fresh.max(l.whose);
         }
         let (line, at) = (now.line(l.n), Instant::now());
         (l.told, l.told_at) = (Some(now), Some(at));
@@ -806,7 +832,9 @@ impl Comp {
             return false;
         }
         // (One that wakes the lock has done so by now: `between_wakes`.)
-        self.lock_program.press = self.between.takes_keys().then(Instant::now);
+        if button == BTN_LEFT {
+            self.lock_program.press = self.between.takes_keys().then(|| (Instant::now(), self.lock_program_returns()));
+        }
         self.lock_program_button(button, ButtonState::Pressed, time);
         true
     }
@@ -815,7 +843,9 @@ impl Comp {
     /// the program is gone: it reaches nobody then.
     pub fn lock_program_release(&mut self, button: u32, time: InputTime) {
         // (What a button does it does at the release.)
-        self.lock_program.press = self.lock_program.press.map(|_| Instant::now());
+        if let Some((at, _)) = self.lock_program.press.as_mut().filter(|_| button == BTN_LEFT) {
+            *at = Instant::now();
+        }
         self.lock_program_button(button, ButtonState::Released, time);
     }
 
@@ -861,7 +891,7 @@ mod tests {
     /// One with a line, whose other end is given.
     fn program() -> (LockProgram, UnixStream) {
         let (stream, theirs) = UnixStream::pair().unwrap();
-        let line = Line { stream, generation: 1, heard: Vec::new(), told: None, n: 0, said: 0, drawn: 0, fresh: 0, rest: 0, told_at: None, waits: VecDeque::new() };
+        let line = Line { stream, generation: 1, heard: Vec::new(), told: None, n: 0, said: 0, drawn: 0, fresh: 0, rest: 0, whose: 0, told_at: None, waits: VecDeque::new() };
         (LockProgram { line: Some(line), ..Default::default() }, theirs)
     }
 
@@ -1009,14 +1039,16 @@ mod tests {
     #[test]
     fn a_press_is_good_once_and_not_for_long() {
         let mut p = LockProgram::default();
-        assert!(!p.takes_press());
-        p.press = Some(Instant::now());
-        assert!(p.takes_press() && !p.takes_press());
-        p.press = Instant::now().checked_sub(PRESS_LIFE);
-        assert!(!p.takes_press());
+        let ann = Returns { whose: Some("ann".into()), has_field: true };
+        let of = |ago: Duration| Some((Instant::now().checked_sub(ago).unwrap(), ann.clone()));
+        assert_eq!(p.takes_press(), None);
+        p.press = of(Duration::ZERO);
+        assert_eq!((p.takes_press(), p.takes_press()), (Some(ann.clone()), None));
+        p.press = of(PRESS_LIFE);
+        assert_eq!(p.takes_press(), None);
         // A key after it ends it.
-        p.press = Some(Instant::now());
+        p.press = of(Duration::ZERO);
         press(&mut p, keysyms::KEY_a);
-        assert!(!p.takes_press());
+        assert_eq!(p.takes_press(), None);
     }
 }

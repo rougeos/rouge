@@ -651,7 +651,10 @@ shares no build with the renderer.
     has 38 characters to choose from. `<` and `>` beside it say that Left and Right choose somebody. No name goes into
     the log or on the control socket.
   - **The lock's program** is told the people, who is chosen, the step of a sign-in and why the last one came to nothing,
-    and may choose somebody after a press on it (`docs/proposals/lock-line.md`).
+    and may choose somebody after a press on it (`docs/proposals/lock-line.md`). Where a character is typed before it has drawn who
+    is chosen now, the cover has the screen until it has.
+  - **Its user** (`rouge-greeter`) runs our own programs alone. The compositor's memory is shut to that user's other
+    programs too (`shut_memory`), and the account service answers that user's compositor and nobody else.
   - **Nobody else is served**: of the shell's pieces only the one that draws the locked screen is started, and there is no
     Wayland socket, no name for one in the service manager's environment, and no socket for the session's end.
   - Keys are the computer's own layout, for everyone.
