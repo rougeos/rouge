@@ -17,9 +17,11 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
 
 Bring Settings to the test PC (T498, T2387). Open Power and Sound from the launcher, check the readings against the desktop controls and confirm that missing hardware and an unavailable service look different. Ship working pages while the visual review in T372 continues.
 
-For Settings accounts, use the system password field to change your own password (T1825, T498). Check the available actions on each account with Kit (T2406, T2424). Adding a person, getting a new recovery key and turning on advanced protection wait for the system to show and confirm a key in T1984.
+For Settings accounts, let the signed-in person change their own password (T2446, T498). Kit keeps the text of all three fields private (T1825). Check the available actions on each account with Kit (T2406, T2424). Adding a person, getting a new recovery key and turning on advanced protection wait for the system to show and confirm a key in T1984.
 
 For Files New Window (T1709), verify the focused window’s shortcut, independent navigation, both close orders and restoration of both folders on restart. Keep the preview’s File button out of the toolbar. Check desktop menu invocation with Kit in T2369.
+
+Give each Files window its visible folder name in the dock and window switcher (T2451, T2390). Check that the two names follow their own windows through navigation and restart.
 
 Check the [approved folder views](16-files-app.md#folder-views) in the live Files window (T775). Use one selection and search across Large Icons (T777), List and Columns (T776). Check editing names in place (T2382), resizing and two windows restoring different views (T786). Until T2382, rename temporarily uses List and then returns to the previous view.
 
@@ -33,7 +35,7 @@ The owner approved [Software](17-first-party-apps.md#browsing-software) iteratio
 
 Check Preview’s transition from pinching to scrolling on a trackpad in T643 iteration 9. Keep zoom continuous through 100%. Compare any jump with the recorded frames before bringing the shared control into the installed viewer (T1118, T1120).
 
-For a new install, follow the system’s source order ([D459](../decisions/D459-three-sources-of-apps-in-one-order.md), T1600, T851). On consumer machines that means Rouge, FlatPort, then Flathub. Keep updates on the installed source. Refresh the catalog and verify the chosen source before installing. Carry the FlatPort hardware test details through the reader and search index. Check them against the matching system catalog and bundle on both architectures (T2069).
+For a new install, follow the system’s source order ([D459](../decisions/D459-three-sources-of-apps-in-one-order.md), T1600, T851). On consumer machines that means Rouge, Flatport, then Flathub. Keep updates on the installed source. Refresh the catalog and verify the chosen source before installing. Carry the Flatport hardware test details through the reader and search index. Check them against the matching system catalog and bundle on both architectures (T2069).
 
 Try the first click on an installed system and decide what happens after power loss during sleep (T2036). Review the proposal for app and agent requests with OS and Kit (T2332). Use the [eject comparison](files-comparison.md#when-can-i-unplug-a-drive) and the idle drive trial (T2305) to check removal advice. Measure how quickly Files clears “Safe to unplug” when another app opens a drive. Check the status on returning to a session and help the person close the apps still using the drive (T2031, T2032, T111).
 
@@ -61,6 +63,7 @@ Keep the live transfer window, sidebar, stopping a copy, skipped conflicts and c
 
 ## Later work
 
+- After Kit 65, try **Use as Wallpaper** on one picture in Files once the desktop can keep a copy (T2444, T1528). Check that moving the original leaves the wallpaper in place.
 - Once Kit supports pinning a folder from Files (T774, T780), try **Keep in Dock** in the context menus of local folders in Home and their sidebar shortcuts (T2417). Check that removing a dock shortcut leaves Favorites alone.
 - After the installed document and app launch checks, verify [Show in Folder](16-files-app.md#show-in-folder-from-another-app) from Chromium and GIMP (T2302). Coordinate sandbox path handling with OS.
 - Finish setup (T497), signed-in app resource use (T506), and Notes editing and recovery (T496, T978). Follow the [five parallel starts](../decisions/D515-first-apps-in-parallel.md).

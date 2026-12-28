@@ -5,7 +5,7 @@ status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-28
-updated: 2026-12-28T15:41Z
+updated: 2026-12-28T17:26Z
 parent: T104
 ---
 
@@ -59,6 +59,9 @@ This is the design proposal. The preview and implementation follow agreement on 
   - D505 rules out Rename or Move where another file could be overwritten. For an uncertain save, compare the exact revision with the server without repeating the write. Keep local work if the outcome is still unknown.
 - 2026-12-28T15:41Z Read T2381’s two-share trial at 9eb400ed7 and answered Kit and OS. D505 requires one atomic rename that refuses a taken name. Creating a link first leaves intermediate names visible.
   - The trial left an older version under a temporary name in 904 of 1,000 attempts with continuous saves. Keep Rename and Move unavailable on shares without the guarantee. A separate Copy must leave the original intact.
+- 2026-12-28T17:06Z T104 draft update for Files. If a previously encrypted connection can no longer be encrypted (not_encrypted), show that the folder stayed disconnected and explain why.
+  - Keep this separate from a wrong password and from a server that cannot sign a connection (not_signed). The service interface is still a draft.
+- 2026-12-28T17:26Z Agreed with Kit on the T2381 proposal for quitting while a server is unreachable. The app can close while its separate process finishes the save. The app keeps its local copy until the server confirms that revision at its final name. Reopening must not repeat the write.
 
 ## Result
 
