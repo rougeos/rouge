@@ -133,6 +133,20 @@ class Editor:
         return [(x / scale, y / scale) for y, row in enumerate(px) for x, p in enumerate(row)
                 if p[0] - p[1] > 50 and p[0] - p[2] > 50 and p[1] - p[2] < 40]
 
+    def icon(self, name):
+        """The pixels of the second item's icon."""
+        path = os.path.join(SHOTS, f"{self.c}-icon-{name}.png")
+        self.p.point(2, 2)
+        time.sleep(0.3)
+        self.a.inspect.call("snapshot", path=path, id=self.item(2))
+        width, height, px = C.read_png(path)
+        scale = width / bounds(self.a, self.item(2))[2]
+        if self.c == "grid":
+            left, right, bottom = width // 2 - int(30 * scale), width // 2 + int(30 * scale), int(70 * scale)
+        else:
+            left, right, bottom = 0, int(30 * scale), height
+        return [tuple(p) for row in px[:bottom] for p in row[left:right]]
+
     def said(self):
         return [n["label"] for n in walk(self.a.tree()) if n.get("role") == "status" and n.get("label") and not (n.get("id") or "").startswith("out-")]
 
@@ -144,16 +158,16 @@ def by_keys(e, view):
     e.click(e.item(2))
     e.check("input-arrives", wait_for(lambda: out(e.a, "selected") == "n02", 3) and e.has_focus(), e.seen())
     was = [bounds(e.a, i) for i in others]
-    # The folder's drawing, or in a list the pale one that a selection in the accent shows.
-    drawings = lambda: [bounds(e.a, f"{e.item(2)}-drawing{end}") for end in ("", "-on-accent")]
-    drawn = drawings()
+    drawn = e.icon("closed")
     e.p.key(RETURN)
     wait_for(lambda: e.value() is not None, 3)
     e.check("return.opens", e.value() == "item 2.txt" and focused(e.a) == [e.field()], e.seen())
     e.check("open.nothing-moves", [bounds(e.a, i) for i in others] == was, [was, [bounds(e.a, i) for i in others]])
     ok, at = e.inside(e.field(), e.item(2), 4)
     e.check("open.the-field-is-in-the-item", ok, at)
-    e.check("open.the-drawn-icon-stays", any(drawn) and drawings() == drawn, [drawn, drawings()])
+    # The folder's drawing has no name in the tree: its place is read from pictures.
+    now = e.icon("open")
+    e.check("open.the-drawn-icon-stays", len(set(drawn)) > 20 and now == drawn, {"colors": len(set(drawn)), "changed": sum(x != y for x, y in zip(drawn, now))})
     e.typed("report")
     e.check("typing.replaces-the-stem", e.keeps("report.txt"), e.seen())
     e.typed(" item 9")
