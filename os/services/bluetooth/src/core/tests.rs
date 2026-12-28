@@ -1,0 +1,409 @@
+// SPDX-License-Identifier: MIT
+//! The one thread against a BlueZ and a login service of the tests' own.
+
+use std::collections::{BTreeMap, HashMap};
+use std::sync::mpsc::sync_channel;
+use std::time::Instant as Clock;
+
+use futures_lite::StreamExt;
+use tokio::sync::mpsc::UnboundedReceiver as Tasks;
+use zbus::message::Type;
+use zbus::zvariant::{ObjectPath, OwnedObjectPath, OwnedValue, Value};
+use zbus::{Connection, MessageStream};
+
+use super::*;
+use crate::messages::{Added, Link};
+
+const BLUEZ_IS: &str = ":1.1";
+const LOGIN_IS: &str = ":1.2";
+const ADAPTER: &str = "/org/bluez/hci0";
+const AGENT: &str = "/com/rougeos/bluetooth/agent";
+const ANN: Who = Who::Program(1000);
+const HERS: u64 = 7;
+
+#[derive(Clone, Default)]
+struct Thing {
+    name: String,
+    icon: String,
+    is_paired: bool,
+    is_trusted: bool,
+    is_connected: bool,
+}
+
+#[derive(Default)]
+struct World {
+    is_powered: bool,
+    is_pairable: bool,
+    is_searching: bool,
+    is_locked: bool,
+    devices: BTreeMap<String, Thing>,
+    /// The call of Pair that waits, and the number of our question.
+    pairing: Option<(zbus::Message, String, std::num::NonZeroU32)>,
+    /// What the agent said to a question of ours about another device.
+    said_of_stranger: Vec<String>,
+    stranger: Option<std::num::NonZeroU32>,
+    /// A question to ask about this device.
+    to_ask: Option<String>,
+}
+
+fn at(device: &str) -> String {
+    format!("{ADAPTER}/{device}")
+}
+
+fn value(v: impl Into<Value<'static>>) -> OwnedValue {
+    v.into().try_to_owned().unwrap()
+}
+
+impl World {
+    fn objects(&self) -> HashMap<OwnedObjectPath, HashMap<String, HashMap<String, OwnedValue>>> {
+        let path = |p: &str| OwnedObjectPath::try_from(p.to_owned()).unwrap();
+        let mut all = HashMap::new();
+        let adapter = [("Powered", value(self.is_powered)), ("Discovering", value(self.is_searching))];
+        all.insert(path(ADAPTER), HashMap::from([("org.bluez.Adapter1".to_owned(), adapter.map(|(k, v)| (k.to_owned(), v)).into_iter().collect())]));
+        for (p, d) in &self.devices {
+            let mut list = vec![
+                ("Name", value(d.name.clone())),
+                ("Icon", value(d.icon.clone())),
+                ("Paired", value(d.is_paired)),
+                ("Trusted", value(d.is_trusted)),
+                ("Connected", value(d.is_connected)),
+            ];
+            if self.is_searching {
+                list.push(("RSSI", value(-40i16)));
+            }
+            all.insert(path(p), HashMap::from([("org.bluez.Device1".to_owned(), list.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())]));
+        }
+        all
+    }
+
+    async fn ask(&mut self, server: &Connection, member: &str, device: &str, key: u32) -> std::num::NonZeroU32 {
+        let path = ObjectPath::try_from(device.to_owned()).unwrap();
+        let call = zbus::Message::method_call(AGENT, member).unwrap().sender(BLUEZ_IS).unwrap().interface("org.bluez.Agent1").unwrap();
+        let call = call.build(&(path, key)).unwrap();
+        let serial = call.primary_header().serial_num();
+        server.send(&call).await.unwrap();
+        serial
+    }
+
+    async fn hear(&mut self, server: &Connection, message: zbus::Message) {
+        let header = message.header();
+        if let Some(serial) = header.reply_serial() {
+            let is_no = message.message_type() == Type::Error;
+            if self.stranger == Some(serial) {
+                self.said_of_stranger.push(header.error_name().map_or("yes".into(), |e| e.to_string()));
+            } else if self.pairing.as_ref().is_some_and(|p| p.2 == serial) {
+                let (call, device, _) = self.pairing.take().unwrap();
+                if is_no {
+                    server.reply_error(&call.header(), "org.bluez.Error.AuthenticationFailed", &"").await.unwrap();
+                } else {
+                    let d = self.devices.get_mut(&device).unwrap();
+                    d.is_paired = true;
+                    server.reply(&call.header(), &()).await.unwrap();
+                }
+            }
+            return;
+        }
+        if message.message_type() != Type::MethodCall {
+            return;
+        }
+        let member = header.member().unwrap().to_string();
+        let path = header.path().unwrap().to_string();
+        let body = message.body();
+        match member.as_str() {
+            "GetNameOwner" => {
+                let name: String = body.deserialize().unwrap();
+                server.reply(&header, &if name == "org.bluez" { BLUEZ_IS } else { LOGIN_IS }).await.unwrap();
+            }
+            "Get" => {
+                let session = (String::from("c1"), ObjectPath::try_from("/org/freedesktop/login1/session/c1").unwrap());
+                server.reply(&header, &Value::from(session)).await.unwrap();
+            }
+            "GetAll" => {
+                let user = (1000u32, ObjectPath::try_from("/org/freedesktop/login1/user/_1000").unwrap());
+                let all = HashMap::from([
+                    ("User", Value::from(user)),
+                    ("State", Value::from("active")),
+                    ("Class", Value::from("user")),
+                    ("LockedHint", Value::from(self.is_locked)),
+                ]);
+                server.reply(&header, &all).await.unwrap();
+            }
+            "GetManagedObjects" => server.reply(&header, &self.objects()).await.unwrap(),
+            "Set" => {
+                let (_, name, v): (String, String, Value) = body.deserialize().unwrap();
+                let is = bool::try_from(v).unwrap();
+                match name.as_str() {
+                    "Powered" => {
+                        self.is_powered = is;
+                        if !is {
+                            self.devices.values_mut().for_each(|d| d.is_connected = false);
+                        }
+                    }
+                    "Pairable" => self.is_pairable = is,
+                    "Trusted" => self.devices.get_mut(&path).unwrap().is_trusted = is,
+                    other => panic!("the service sets {other}"),
+                }
+                server.reply(&header, &()).await.unwrap();
+            }
+            "StartDiscovery" | "StopDiscovery" => {
+                self.is_searching = member == "StartDiscovery";
+                server.reply(&header, &()).await.unwrap();
+            }
+            "AddMatch" | "RegisterAgent" | "RequestDefaultAgent" | "SetDiscoveryFilter" => server.reply(&header, &()).await.unwrap(),
+            "Connect" | "Disconnect" => {
+                self.devices.get_mut(&path).unwrap().is_connected = member == "Connect";
+                server.reply(&header, &()).await.unwrap();
+            }
+            "RemoveDevice" => {
+                let device: OwnedObjectPath = body.deserialize().unwrap();
+                self.devices.remove(device.as_str()).unwrap();
+                server.reply(&header, &()).await.unwrap();
+            }
+            "Pair" => {
+                let serial = self.ask(server, "RequestConfirmation", &path, 42).await;
+                self.pairing = Some((message.clone(), path, serial));
+            }
+            "CancelPairing" => {
+                if let Some((call, ..)) = self.pairing.take() {
+                    server.reply_error(&call.header(), "org.bluez.Error.AuthenticationCanceled", &"").await.unwrap();
+                }
+                server.reply(&header, &()).await.unwrap();
+            }
+            other => panic!("the service calls {other}"),
+        }
+    }
+}
+
+type Task = Box<dyn FnOnce(&mut World) + Send>;
+
+struct Bed {
+    hub: Arc<Hub>,
+    folder: std::path::PathBuf,
+    world: UnboundedSender<Task>,
+}
+
+async fn stand_in(mut world: World, mut to_do: Tasks<Task>) -> Connection {
+    let (ours, its) = tokio::net::UnixStream::pair().unwrap();
+    let server = zbus::connection::Builder::unix_stream(its).server(zbus::Guid::generate()).unwrap().p2p().build();
+    let client = zbus::connection::Builder::unix_stream(ours).p2p().build();
+    let (server, client) = tokio::join!(server, client);
+    let (server, client) = (server.unwrap(), client.unwrap());
+    let mut calls = MessageStream::from(&server);
+    tokio::spawn(async move {
+        loop {
+            tokio::select! {
+                call = calls.next() => match call {
+                    Some(Ok(call)) => world.hear(&server, call).await,
+                    _ => return,
+                },
+                task = to_do.recv() => {
+                    let Some(task) = task else { return };
+                    task(&mut world);
+                    if let Some(device) = world.to_ask.take() {
+                        world.stranger = Some(world.ask(&server, "RequestConfirmation", &device, 1).await);
+                    }
+                    let changed = zbus::Message::signal(ADAPTER, "org.freedesktop.DBus.Properties", "PropertiesChanged").unwrap();
+                    server.send(&changed.sender(BLUEZ_IS).unwrap().build(&()).unwrap()).await.unwrap();
+                }
+            }
+        }
+    });
+    client
+}
+
+fn bed(name: &str, kept: Option<&str>, prepare: impl FnOnce(&mut World)) -> Bed {
+    let folder = std::env::temp_dir().join(format!("rouge-bluetooth-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    for part in ["run", "state", "sys/class/bluetooth/hci0"] {
+        std::fs::create_dir_all(folder.join(part)).unwrap();
+    }
+    if let Some(kept) = kept {
+        std::fs::write(folder.join("state").join(OFF), kept).unwrap();
+    }
+    let mut world = World { is_powered: true, ..World::default() };
+    prepare(&mut world);
+    let (orders, orders_rx) = unbounded_channel();
+    let hub = Arc::new(Hub::new(orders));
+    let (tasks, to_do) = unbounded_channel::<Task>();
+    let (shared, place) = (hub.clone(), folder.clone());
+    std::thread::spawn(move || {
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        tokio::task::LocalSet::new().block_on(&runtime, async move {
+            let client = stand_in(world, to_do).await;
+            let (tell, heard) = unbounded_channel();
+            let bus = Bus::on(client, tell).await.unwrap();
+            let ended = run(bus, shared, &place.join("run"), place.join("state"), place.join("sys"), heard, orders_rx).await;
+            rouge_peer::log!("the service ended: {ended:?}");
+        });
+    });
+    let bed = Bed { hub, folder, world: tasks };
+    bed.until("the list", |t| t.person.clone());
+    bed
+}
+
+impl Bed {
+    fn until<T>(&self, what: &str, is: impl Fn(&crate::hub::Told) -> Option<T>) -> T {
+        let end = Clock::now() + Duration::from_secs(5);
+        loop {
+            if let Some(found) = is(&self.hub.told()) {
+                return found;
+            }
+            assert!(Clock::now() < end, "never: {what}");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    fn call(&self, call: Call) -> Result<(), Fault> {
+        let (tell, told) = sync_channel(1);
+        self.hub.orders.send(Order::Call { who: ANN, from: HERS, call, tell }).unwrap();
+        told.recv_timeout(Duration::from_secs(5)).expect("an answer")
+    }
+
+    /// The list as it is at this moment.
+    fn list(&self) -> Watched {
+        self.hub.told().person.clone().unwrap()
+    }
+
+    fn add(&self) -> String {
+        let (tell, told) = sync_channel(1);
+        self.hub.orders.send(Order::Add { who: ANN, from: HERS, tell }).unwrap();
+        told.recv_timeout(Duration::from_secs(5)).unwrap().unwrap()
+    }
+
+    fn added<T>(&self, what: &str, is: impl Fn(&Added) -> Option<T>) -> T {
+        self.until(what, |t| t.add.as_ref().and_then(|(_, a)| a.as_ref().ok()).and_then(&is))
+    }
+
+    fn change(&self, task: impl FnOnce(&mut World) + Send + 'static) {
+        self.world.send(Box::new(task)).unwrap();
+    }
+
+    /// What the stand-in has now.
+    fn world<T: Send + 'static>(&self, ask: impl FnOnce(&mut World) -> T + Send + 'static) -> T {
+        let (tell, told) = sync_channel(1);
+        self.change(move |w| tell.send(ask(w)).unwrap());
+        told.recv_timeout(Duration::from_secs(5)).unwrap()
+    }
+}
+
+impl Drop for Bed {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.folder);
+    }
+}
+
+fn headphones(is_paired: bool) -> Thing {
+    Thing { name: "Desk headphones".into(), icon: "audio-headset".into(), is_paired, ..Thing::default() }
+}
+
+#[test]
+fn the_list_is_new_when_the_reply_comes() {
+    let bed = bed("order", None, |w| {
+        w.devices.insert(at("h"), headphones(true));
+    });
+    let device = bed.list().devices[0].device.clone();
+    bed.call(Call::Connect { device: device.clone() }).unwrap();
+    assert_eq!(bed.list().devices[0].link, Link::Connected);
+    bed.call(Call::Disconnect { device: device.clone() }).unwrap();
+    assert_eq!(bed.list().devices[0].link, Link::NotConnected);
+    bed.call(Call::SetPower { on: false }).unwrap();
+    assert_eq!(bed.list().power, Power::Off);
+    bed.call(Call::SetPower { on: true }).unwrap();
+    assert_eq!(bed.list().power, Power::On);
+    bed.call(Call::Forget { device: device.clone() }).unwrap();
+    assert!(bed.list().devices.is_empty());
+    assert_eq!(bed.call(Call::Forget { device }), Err(Fault::Refused(Refused::Changed)));
+}
+
+#[test]
+fn a_pairing_with_a_number_to_compare_yes_and_no() {
+    let bed = bed("pair", None, |w| {
+        w.devices.insert(at("h"), headphones(false));
+    });
+    let session = bed.add();
+    let found = bed.added("the headphones", |a| a.found.first().map(|f| f.found.clone()));
+    assert!(bed.world(|w| w.is_pairable && w.is_searching));
+
+    let pair = Call::Pair { session: session.clone(), found: found.clone() };
+    bed.call(pair.clone()).unwrap();
+    let question = bed.added("a question", |a| a.pairing.as_ref()?.question.clone());
+    assert_eq!((question.kind, question.number.as_deref()), (QuestionKind::Compare, Some("000042")));
+    assert_eq!(bed.call(pair.clone()), Err(Fault::Unavailable(Unavailable::Busy)));
+    // BlueZ has asked, and nobody has answered: no yes by itself.
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(bed.world(|w| w.pairing.is_some() && !w.devices[&at("h")].is_paired));
+    let answer = |is_yes, question| Call::Answer { session: session.clone(), question, is_yes, code: None };
+    assert_eq!(bed.call(answer(true, question.question + 1)), Err(Fault::Refused(Refused::Changed)));
+    bed.call(answer(false, question.question)).unwrap();
+    let ended = bed.added("its end", |a| a.ended.clone());
+    assert_eq!((ended.end, ended.number), (End::RefusedHere, 1));
+    assert_eq!(bed.added("the row", |a| a.found.first().map(|f| f.found.clone())), found);
+
+    bed.call(pair).unwrap();
+    let question = bed.added("a new question", |a| a.pairing.as_ref()?.question.clone());
+    bed.call(answer(true, question.question)).unwrap();
+    let ended = bed.added("its end", |a| a.ended.clone().filter(|e| e.number == 2));
+    assert_eq!(ended.end, End::Paired);
+    bed.until("the device", |t| t.person.as_ref().filter(|w| w.devices.len() == 1).map(drop));
+    assert!(bed.world(|w| w.devices[&at("h")].is_trusted));
+    bed.added("no row left", |a| a.found.is_empty().then_some(()));
+}
+
+#[test]
+fn a_question_nobody_asked_for_is_refused() {
+    let bed = bed("stranger", None, |w| {
+        w.devices.insert(at("h"), headphones(false));
+        w.devices.insert(at("s"), Thing { name: "A stranger".into(), icon: "phone".into(), ..Thing::default() });
+    });
+    let refused = |count: usize| {
+        bed.change(|w| w.to_ask = Some(at("s")));
+        let end = Clock::now() + Duration::from_secs(5);
+        while bed.world(|w| w.said_of_stranger.len()) < count {
+            assert!(Clock::now() < end, "no answer");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(bed.world(|w| w.said_of_stranger.clone()), vec![ERROR_REJECTED; count]);
+    };
+    // With no Add.
+    refused(1);
+    // And during a pairing of another device, whose question stays.
+    let session = bed.add();
+    let found = bed.added("the headphones", |a| a.found.iter().find(|f| f.kind == Kind::Headphones).map(|f| f.found.clone()));
+    bed.call(Call::Pair { session, found }).unwrap();
+    let question = bed.added("a question", |a| a.pairing.as_ref()?.question.clone());
+    refused(2);
+    assert_eq!(bed.added("still asked", |a| a.pairing.as_ref()?.question.clone()), question);
+}
+
+#[test]
+fn a_caller_that_leaves_and_a_screen_that_locks_end_everything() {
+    let bed = bed("leave", None, |w| {
+        w.devices.insert(at("h"), headphones(false));
+    });
+    for is_locked in [false, true] {
+        let session = bed.add();
+        let found = bed.added("the headphones", |a| a.found.first().map(|f| f.found.clone()));
+        bed.call(Call::Pair { session: session.clone(), found }).unwrap();
+        bed.added("a question", |a| a.pairing.as_ref()?.question.clone());
+        if is_locked {
+            bed.change(|w| w.is_locked = true);
+            bed.until("stopped", |t| t.add.as_ref().and_then(|(_, a)| a.as_ref().err()).filter(|f| **f == Fault::Stopped(Stopped::Locked)).map(drop));
+        } else {
+            bed.hub.orders.send(Order::Closed { session }).unwrap();
+            bed.until("gone", |t| t.add.is_none().then_some(()));
+        }
+        let left = bed.world(|w| (w.pairing.is_some(), w.is_pairable, w.is_searching, w.devices[&at("h")].is_paired));
+        assert_eq!(left, (false, false, false, false), "locked: {is_locked}");
+    }
+    assert_eq!(bed.call(Call::SetPower { on: false }), Err(Fault::Refused(Refused::Locked)));
+}
+
+#[test]
+fn what_was_kept_holds_over_a_start_and_a_damaged_file_leaves_it_off() {
+    for (name, kept, power) in [("none", None, Power::On), ("no", Some("no"), Power::On), ("yes", Some("yes"), Power::Off), ("damaged", Some("\0\0"), Power::Off)] {
+        let bed = bed(name, kept, |_| {});
+        bed.until(name, |t| t.person.as_ref().filter(|w| w.power == power).map(drop));
+        std::thread::sleep(Duration::from_millis(100));
+        assert_eq!(bed.list().power, power, "{name}");
+    }
+}
