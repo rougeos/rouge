@@ -11,8 +11,6 @@ export interface PermissionStrings {
   readonly warning: string;
   readonly words: Record<Word, string>;
   readonly appSays: (reason: string) => string;
-  /** Under the files row: what a yes does not give. */
-  readonly filesNote: string;
   readonly asksTo: (name: string, source: string) => string;
   readonly asksNothing: (name: string, source: string) => string;
   readonly nowAsksTo: (name: string) => string;
@@ -36,14 +34,13 @@ export const english: PermissionStrings = {
   confirmed: "Publisher confirmed",
   warning: "The publisher of this app isn’t confirmed.",
   words: {
-    files: "See and change your Documents, Downloads and other folders",
+    files: "See and change files in your folders",
     camera: "Record video with the camera",
     microphone: "Record sound with the microphone",
     location: "Know where you are",
     notifications: "Send you notifications",
   },
   appSays: reason => `“${reason}”`,
-  filesNote: "Not what other apps keep for themselves",
   asksTo: (name, source) => `${name}, from ${source}, asks to:`,
   asksNothing: (name, source) => `${name}, from ${source}, asks for no permissions.`,
   nowAsksTo: name => `${name} now also asks to:`,
@@ -67,14 +64,13 @@ export const german: PermissionStrings = {
   confirmed: "Herausgeber bestätigt",
   warning: "Der Herausgeber dieser App ist nicht bestätigt.",
   words: {
-    files: "Ihre Dokumente, Downloads und anderen Ordner ansehen und ändern",
+    files: "Dateien in Ihren Ordnern ansehen und ändern",
     camera: "Mit der Kamera Videos aufnehmen",
     microphone: "Mit dem Mikrofon Ton aufnehmen",
     location: "Wissen, wo Sie sind",
     notifications: "Ihnen Mitteilungen senden",
   },
   appSays: reason => `„${reason}“`,
-  filesNote: "Nicht, was andere Apps für sich behalten",
   asksTo: (name, source) => `${name} von ${source} möchte:`,
   asksNothing: (name, source) => `${name} von ${source} möchte keine Berechtigungen.`,
   nowAsksTo: name => `${name} möchte jetzt außerdem:`,
