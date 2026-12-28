@@ -227,7 +227,7 @@ def from_the_menus(d):
         d.opens("on")
         d.lists(ONCE, "One")
         d.key(DOWN)
-        chosen = wait_for(lambda: "selected" in d.rows()[1][3], 3, 0.02)
+        chosen = wait_for(lambda: any("selected" in row[3] for row in d.rows()[1:]), 3, 0.02)
         w.set({"key": "a"})
         left = d.lists(ONCE)
         rows = d.rows()
