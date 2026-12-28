@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfer design agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T23:50Z
+updated: 2026-12-28T00:43Z
 blocked: Waiting for T797 review before checking the shared transfer window and last browser handoff with the live queue.
 parent: T797
 ---
@@ -132,3 +132,11 @@ Use the existing queue. Keep the production lifecycle and the generated T797 des
   - In the window review, cover a lock outlasting Finish and two hidden conflicts together. Keep Cancel Finish and Stop reachable. The trial did not exercise real shutdown or change the queue.
 - 2026-12-27T23:50Z T2247 reproduced four cases where the conflict came back after a brief database lock, but the success or failure of its neighbor stayed unknown on reopen. One delayed save per live claim recovered both results with no extra copy.
   - A queued third transfer can miss its initial claim during the same lock. Keep that separate from recovery of completed results.
+- 2026-12-27T23:57Z T2249 is with Kit for the joint Linux checks at 77ccc47ff. T2250 showed that opening a slot during the same lock could strand a copy before it starts. Keep recovery of a missed claim separate from saving a completed result.
+- 2026-12-27T23:59Z In the T2250 trial, permission and the exact request were checked again before starting an unstarted copy. The original queue lost 32 waiting copies from the live list under one lock. All stayed pending in the database.
+  - Review a persistent lock, unavailable media, Stop and the interaction with T2249 before adopting the change. Do not infer permission to run a transfer from a restored row.
+- 2026-12-28T00:01Z Include this T2250 case in the transfer window review. Two copies finish 17 ms apart while locked. After release the first result saves, a waiting copy starts and finishes immediately, and Finish quits before the second result saves.
+  - The second result is then uncertain even though the copy has finished. Preserve the evidence and never repeat the transfer. Decide how long Finish should wait with the window review.
+- 2026-12-28T00:22Z T2255 simulated closing a drive while the queue waited to record the start of a copy. If the database was still locked, Cancel could leave an unstarted row where a canceled answer belonged. Reopening did not run it. Include that distinction in the transfer history review.
+- 2026-12-28T00:37Z T2256 reproduced early Quit after Finish even without a third transfer. A successful copy or a failure could stay uncertain when the other transfer finished before the pending answer write. T2258 will retain the host notice while the same scheduled save finishes. The queue still cannot report a definitive result after a second refused write.
+- 2026-12-28T00:43Z T2258 at 48aeb8007 passed 87 targeted checks each on Linux arm64 and x86_64. Finish waited for both scheduled answer writes and Cancel Finish saved without quitting. A second refusal still left the outcome uncertain. Test the real desktop host during the transfer window review.

@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-27T23:20Z
+updated: 2026-12-27T23:38Z
 ---
 
 ## Goal
@@ -178,3 +178,4 @@ What the study did not measure is measured here: a real app with a window, x86_6
 - 2026-12-27T21:40Z Can go on: the helper has the power family. Left: the menu bar still reads the battery from the kernel's files itself.
 - 2026-12-27T23:20Z assigned: kit-coordinator
 - 2026-12-27T23:20Z Back in the queue: it can go on since today, and nobody is at work on it yet.
+- 2026-12-27T23:38Z The battery part goes with T2223 (the bar's battery menu): the power service is the one source, and the bar's own reading of the kernel's files goes.

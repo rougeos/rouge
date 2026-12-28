@@ -1,11 +1,11 @@
 ---
 id: T2212
 title: macOS: the first order to bring a window forward was lost once
-status: in-progress
+status: done
 owner: t2210-first-click
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T23:04Z
+updated: 2026-12-27T23:55Z
 ---
 
 ## Goal
@@ -32,3 +32,8 @@ On `main`, run 52173373899, the check `os.mac.several.front` was red once in som
 - 2026-12-27T22:55Z checked: How often it happens, by a hosted macOS job that repeats the check's beginning, and the cause with its proof
 - 2026-12-27T22:55Z checked: The repair, or the check's own mistake mended; the same number of repeats without one red
 - 2026-12-27T23:04Z Its own proof is through: 1,500 of 1,500 orders came forward, in 481 of them the old condition would have lost the order. With the order of events forced, the check is red without the repair and green with it.
+- 2026-12-27T23:55Z done
+
+## Result
+
+On main with f92f43261. On macOS an order to bring a window forward is always given; 1,500 tries of 1,500 worked, where 149 were lost before. The whole run 52187839185 was read job by job on both processor types and macOS, with none red.
