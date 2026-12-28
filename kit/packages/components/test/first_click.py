@@ -16,6 +16,10 @@ in front of it, apart from it, before each step. Linux's names begin `first-clic
   which press it was (`isActivating`), the next one not.
 - `.menu`: a right press opens its menu at once, on a destructive button too.
 - `.front`: a press in the window that is already in front waits for nothing.
+- `.surface.*`, with the checks' build of the native module, whose producer says what it gets: a surface
+  (a web view's) gets no press and no release of a press that brings the window forward, `.press` held
+  and moved, `.secondary` (on macOS, where it brings none forward, a right press reaches the surface); `.focus`: nor does that press give it the keyboard; `.double`: the press after it is a first one and the third a second;
+  `.behind`: the pointer's place (and on our compositor the wheel) reach it in the window behind.
 - `.late.*` (our compositor): a press and release on a window behind that the compositor sends at once,
   to an app held still or running, so that the app may hear of the keyboard before it judges the press, still takes that press for the one that brought
   the window forward: a destructive button does not run, a caret stays, a plain button acts. `.late.after-key`:
@@ -27,7 +31,7 @@ X11 is not judged here: no X server is driven by this check.
 
 Exit status: on Linux the number of failures; on macOS 1 with a failure, 2 when a check could not be
 judged, else 0."""
-import os, signal, subprocess, sys, tempfile, time
+import os, re, signal, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -104,6 +108,10 @@ class Desk:
         self.wait_front("a")
         self.rest()
 
+    def got(self):
+        """What the surface's producer has got, in order."""
+        return re.findall(r"kit: test surface told got (.*)\n", open(self.app.err_path, errors="replace").read())
+
     def type(self, text):
         self.send_text(text)
         self.rest()
@@ -136,9 +144,18 @@ class OursDesk(Desk):
     def apart(self):
         if not wait_for(lambda: len(self.side.windows(self.app)) == 2, 10):
             raise RuntimeError(f"two windows: {sorted(self.side.windows(self.app))}")
-        for name, x in (("b", 560), ("a", 10)):
+        # They open over each other, in whichever order they happened to draw. So the one in front, which has
+        # the keyboard, goes to its side first. The other is then taken by a point that is not under it: `b` by
+        # its right end.
+        places = [("b", 560, 380), ("a", 10, 100)]
+        for name, x, grab in sorted(places, key=lambda p: not self.window(p[0])["focused"]):
             before = self.window(name)
-            self.hand(name).move_to(x, 40)
+            hand = self.hand(name)
+            for code in (OursHand.CTRL, OursHand.LOGO):
+                self.request({"cmd": "test_key", "code": code, "state": "press"})
+            self.request({"cmd": "test_drag", **hand.at(grab, 100), "to_x": x + grab, "to_y": 40 + 100})
+            for code in (OursHand.LOGO, OursHand.CTRL):
+                self.request({"cmd": "test_key", "code": code, "state": "release"})
             wait_for(lambda: self.window(name)["x"] != before["x"], 3, 0.02)
         a, b = self.window("a"), self.window("b")
         if a["x"] + a["size"][0] > b["x"]:
@@ -155,6 +172,30 @@ class OursDesk(Desk):
 
     def menu_is_open(self):
         return self.has("ctx-menu")
+
+    def drag(self, id, start, end):
+        """A press in `id` of window a at `start` of its width, held, moved to `end` and let go."""
+        x, y, w, h = self.node(id)["bounds"]
+        hand = self.hand("a")
+        at = lambda part: hand.at(x + w * part, y + h / 2)
+        self.request({"cmd": "test_button", "state": "press", **at(start)})
+        for i in range(1, 6):
+            time.sleep(0.03)
+            self.request({"cmd": "test_motion", **at(start + (end - start) * i / 5)})
+        self.request({"cmd": "test_button", "state": "release", **at(end)})
+        self.rest()
+
+    def move_over(self, id, at):
+        x, y, w, h = self.node(id)["bounds"]
+        self.request({"cmd": "test_motion", **self.hand("a").at(x + w * at, y + h / 2)})
+        self.rest()
+
+    def wheel(self):
+        """Where the pointer is."""
+        for dy in (14.0, 0.0):
+            self.request({"cmd": "test_scroll", "source": "finger", "dy": dy, "time_us": int(time.monotonic() * 1e6)})
+            time.sleep(0.02)
+        self.rest()
 
     def late(self, id, held, at=0.5, first=None):
         """A press and release in `id` of window a that the compositor sends at once, so that the app has
@@ -176,6 +217,16 @@ class OursDesk(Desk):
     def secondary(self, id):
         x, y, w, h = self.node(id)["bounds"]
         self.hand("a").secondary(x + w / 2, y + h / 2)
+        self.rest()
+
+    def right_click(self, id):
+        """Held for a moment, as `click` is and for its reason: of a right press that is sent with its
+        release, the renderer does not keep the order against the keyboard's coming."""
+        x, y, w, h = self.node(id)["bounds"]
+        hand = self.hand("a")
+        for state in ("press", "release"):
+            self.request({"cmd": "test_button", "button": hand.RIGHT, "state": state, **hand.at(x + w / 2, y + h / 2)})
+            time.sleep(0.06)
         self.rest()
 
     def take_b(self):
@@ -274,6 +325,16 @@ class MacDesk(Desk):
     def menu_is_open(self):
         # A context menu on macOS is the system's: a window of ours above the others' layer.
         return any(float(line.split()[0]) > 0 for line in self.run("own", self.app.p.pid).splitlines())
+
+    def drag(self, id, start, end):
+        x, y, w, h = self.node(id)["bounds"]
+        self.post("drag", *self.on_screen("a", x + w * start, y + h / 2), *self.on_screen("a", x + w * end, y + h / 2))
+        self.rest()
+
+    def move_over(self, id, at):
+        x, y, w, h = self.node(id)["bounds"]
+        self.post("move", *self.on_screen("a", x + w * at, y + h / 2))
+        self.rest()
 
     def take_b(self):
         self.click("b", 200, 200, 1)
@@ -396,6 +457,70 @@ def steps(desk):
     judge("front", [desk.out("deleted"), desk.focus()] == [str(int(before) + 1), ["second"]], [before, desk.out("deleted"), desk.focus()])
 
 
+def surface_steps(desk):
+    seen = len(desk.got())
+
+    def new(kinds=("down", "up")):
+        """What of these kinds came since the last call."""
+        nonlocal seen
+        got = desk.got()
+        since, seen = got[seen:], len(got)
+        return [line for line in since if line.startswith(kinds)]
+
+    one = ["down Primary 1", "up Primary 1"]
+    desk.front()
+    desk.press("page")
+    first = new()
+    judge("surface.front", first == one, first)
+
+    desk.behind()
+    new()
+    desk.drag("page", 0.2, 0.8)
+    held = new()
+    time.sleep(0.8)
+    desk.press("page")
+    after = new()
+    judge("surface.press", [held, after] == [[], one], [held, after])
+
+    desk.front()
+    desk.press("first")
+    desk.behind()
+    new()
+    desk.press("page")
+    got = [new(("focus",)), desk.focus()]
+    judge("surface.focus", got == [[], ["first"]], got)
+
+    desk.behind()
+    new()
+    desk.press("page", times=3)
+    run = new()
+    judge("surface.double", run == one + ["down Primary 2", "up Primary 2"], run)
+
+    # On macOS a right press brings no window forward, so each one reaches the page. There the system counts
+    # it into a run by itself.
+    right = desk.secondary if IS_MAC else desk.right_click
+    one_right = ["down Secondary 1", "up Secondary 1"]
+    desk.behind()
+    new()
+    right("page")
+    held = new()
+    time.sleep(0.8)
+    right("page")
+    after = new()
+    judge("surface.secondary", [held, after] == [one_right if IS_MAC else [], one_right], [held, after])
+
+    desk.behind()
+    new()
+    desk.move_over("page", 0.3)
+    desk.move_over("page", 0.7)
+    wanted = ["move"]
+    if not IS_MAC:
+        desk.wheel()
+        wanted.append("wheel")
+    came = new(("move", "wheel", "down", "up"))
+    judge("surface.behind", sorted(set(came)) == wanted, came)
+
+
 def late_steps(desk):
     """Our compositor's alone: macOS says of each press whether it activates."""
     # In which order the app judges such a press and hears of the keyboard is a matter of timing, so
@@ -443,6 +568,17 @@ def late_steps(desk):
     wait_for(lambda: desk.out("deleted") == ran, 3, 0.05)
     judge("late.after-key", desk.out("deleted") == ran, [before, desk.out("deleted")])
 
+    before = len(desk.got())
+    for held in tries:
+        desk.behind()
+        desk.late("page", held)
+    # One more with the window in front, as above.
+    time.sleep(0.8)
+    desk.press("page")
+    wait_for(lambda: "up Primary 1" in desk.got()[before:], 3, 0.05)
+    presses = [line for line in desk.got()[before:] if line.startswith(("down", "up"))]
+    judge("late.surface", presses == ["down Primary 1", "up Primary 1"], presses)
+
 
 def linux():
     if not os.access(COMPOSITOR, os.X_OK):
@@ -454,8 +590,9 @@ def linux():
     from several_windows import Ours
     with tempfile.TemporaryDirectory(prefix="fc-", dir=os.path.join(KIT, "build")) as work:
         side = Ours(work)
-        # No --size: it would go over the size that the app gives `a`.
-        app = App(bundle=BUNDLE, size=None, cwd=KIT, env=side.env)
+        # No --size: it would go over the size that the app gives `a`. The painter as shipped: the checks'
+        # own draws no surface, and the window ends.
+        app = App(bundle=BUNDLE, size=None, cwd=KIT, env=side.env, painter="shipped")
         try:
             app.wait_first_frame(30)
             app.wait_sockets()
@@ -463,6 +600,7 @@ def linux():
             desk.apart()
             steps(desk)
             late_steps(desk)
+            surface_steps(desk)
         except RuntimeError as e:
             check(f"{NAME}.steps", False, str(e))
         finally:
@@ -482,6 +620,8 @@ def mac():
             desk = MacDesk(app, pointer)
             desk.apart()
             steps(desk)
+            if desk.has("page"):
+                surface_steps(desk)
         except Unasked as e:
             not_judged(NAME, "the session did not take what was posted", str(e))
         except RuntimeError as e:

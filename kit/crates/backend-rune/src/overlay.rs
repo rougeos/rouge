@@ -217,6 +217,9 @@ pub(crate) fn attach(mut owner: El, mut content: El, o: &Overlay, id: NodeId, fi
             let (s, a) = (side(o.side), align(o.align));
             content = if o.fit { content.anchored_fit(key.clone(), s, a, o.gap) } else { content.anchored(key.clone(), s, a, o.gap) };
             content = content.anchored_margin(o.margin);
+            if let Some(room) = &o.within {
+                content = content.anchored_in(room.clone());
+            }
             owner.portal(LAYER, content)
         }
         // Laid out in the layer as its style says (a dialog: a full-window scrim around it).
