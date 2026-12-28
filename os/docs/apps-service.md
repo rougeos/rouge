@@ -167,6 +167,12 @@ For a reader written before this field, `can` is a field that is missing with it
 - It is counted as `disk` is, so the two can stand side by side: the sizes of the installed files, added up. A file that two versions share is on the disk once and counted twice, so the real use can be lower.
 - Missing: `not-measured`.
 
+**The sources come in an order: the one to prefer first** (D459). Where several have an app that is not installed, offer the first one's that is on. The image says the order ([os/files/flatpak/order](../files/flatpak/order)), and nothing else does: go by the list and keep none of your own. The first result of a search is not it.
+
+**Pass over a source that is off, and no other.** One that is on, and whose `mark` or `catalogue` is missing, may have the app as well: say that it is not known.
+
+An app that is installed stays with its own source, wherever that is in the list. `Look` and `Install` take any of them, so the other copies can still be offered.
+
 **A source**
 
 | Field | |
@@ -179,7 +185,7 @@ For a reader written before this field, `can` is a field that is missing with it
 | `catalogue.asked` | when the source last answered, in seconds since 1970 |
 | `catalogue.mark` | which catalogue it is: see [Results that are kept](#results-that-are-kept). Missing: `not-known` |
 | `catalogue.source_mark` | the `mark` of the source that supplied it. The catalogue is this source's only if this is there and equals `mark`. Missing: `not-known` |
-| `mark` | which source this is, under this name. Missing: `not-known` |
+| `mark` | which source this is, under this name. Missing: `not-known`, also for one whose keys the image changed, until the sign-in has put that right |
 
 `catalogue_missing` is `never-fetched`: this is the first run, call `Refresh`.
 
@@ -189,9 +195,11 @@ A store that keeps what it read, from one start to the next, has to know without
 
 | Mark | Another one when |
 | --- | --- |
-| a source's `mark` | the name leads elsewhere: another address or collection, another key of the account's, or its checks turned on or off. A source removed and added again as it was has the mark it had. On and off do not change it |
+| a source's `mark` | the name leads elsewhere: another address or collection, another key of the account's, or its checks turned on or off. Not another key of the image's: a system update can bring that for the same source. Until the sign-in has given it to the account, the mark is `not-known`. A source removed and added again as it was has the mark it had. On and off do not change it |
 | its `catalogue.mark` | the catalogue on this machine is another one. A `Refresh` that finds nothing new leaves it, though `asked` moves |
-| `sources_mark`, in `List` and `Watch` | a new `List` says something else of the sources: one turned on or off, removed or added back, its `mark`, its `catalogue.mark`, its `catalogue.source_mark`, its default `branch` or its `title` |
+| `sources_mark`, in `List` and `Watch` | a new `List` says something else of the sources: their order, one turned on or off, removed or added back, its `mark`, its `catalogue.mark`, its `catalogue.source_mark`, its default `branch` or its `title` |
+
+**When the image changes the keys of a source, its `mark` stays and its catalogue goes**, until the next `Refresh`. So show a copy of your own only while `List` names a catalogue with the `mark` that your copy is of. That its `source_mark` was this source's is not enough.
 
 **Is the catalogue this source's?** Only when `catalogue.source_mark` is there and equals the source's `mark`. Else show nothing from it, and `Refresh`: after an address was changed, what is there is still the old address's until a `Refresh` works.
 
@@ -306,7 +314,7 @@ Each further language, and a language that only the formats have, costs about as
 | `AlreadyInstalled` | from this source |
 | `OtherSource` | installed, but from another source |
 | `Reserved` | the id is kept for the system's own apps, which come with the image and from no source |
-| `NoRuntime` | no source here has the runtime it needs |
+| `NoRuntime` | no source here has the runtime it needs. A source that gives [apps only](#a-source-that-gives-apps-only) is not asked |
 
 ## Access(id)
 
@@ -361,7 +369,8 @@ Who an installed app is from. `rouge-permissions` asks it for the question at a 
 
 - **`name_from`** is `source` for the name in the source's signed catalogue, `app` for the one that the app gives itself. An app can call itself anything.
 - **`maker`** is `ours` for an app of our own source, `confirmed` when the source's signed catalogue says that it checked who publishes the app, else `not_confirmed`. No catalogue here, or one that cannot be read, is `not_confirmed` too.
-- **`publisher`** is what the source confirmed them by, a website or an account, as an address. It is left out when the source does not say it, or says it in a form that is not one.
+  - **The image can confirm all the apps of a source**, by the source's name in its [order](app-delivery.md#the-order-of-the-sources): FlatPort's (D443). It does so only while the account has that source as the image does.
+- **`publisher`** is what the source confirmed them by, a website or an account, as an address. It is left out when the source does not say it, or says it in a form that is not one. An app that is confirmed by the image has none.
 - **What an app says of itself never counts.** Flathub's words are read where only Flathub writes them: it takes every `flathub::` key out of an app's own `<custom>` when it publishes the app. In `<metadata>` it leaves them, so nothing is read there.
 - **`title_missing`** is `unknown-source` for a source that the image does not have.
 - **The TEST image confirms the tests' own apps itself:** `/usr/share/rouge/flatpak/confirmed`, a line for each app or family of them. `title` is then the source's name, if the image does not have the source. A product image with that file is refused (`os/files/product-absent`).
@@ -510,6 +519,20 @@ A job's `restart` is what was true when the job ended, and stays. What is true n
 - An app, its runtime and its extensions come together, what is needed before the app that needs it. If the app, its runtime or its framework fails, nothing is changed after it. Another extension that fails, a translation for one, does not stop the app: the journal names it, and the next update tries again.
 - **A first install writes a few settings** into the app's own `config` folder (D446), after the app is in place: the lines of `os/files/flatpak/settings` for this computer's graphics card. Only a file that is not there is written, so a person's own file, and one kept from before a removal, stay as they are. An update writes nothing. A write that fails is a line in the journal.
 - **Our apps and the framework** (T427). An app names the step of the framework it was built for, and the framework the steps it serves. They are compared before anything is downloaded, also for the installed apps when an update brings another framework. If they do not fit, the job ends with `NoFramework`, and `too_old` says which has to be made anew: `app`, or `framework` (a later try can help). One that does not say its step yet is not checked.
+
+### A source that gives apps only
+
+Such a source gives its own apps and what belongs to them, and nothing that another source's apps would use (D459). The image says which one is so, in its [order](app-delivery.md#the-order-of-the-sources): FlatPort.
+
+- An app of such a source gets its runtime from another source, as any app does whose own source lacks it. When no other has it, the answer is `NoRuntime`.
+- An install or an update that would break the rule ends with `Failed`, before anything is downloaded. The journal names the runtime or the part that is in the way.
+
+**Someone can still take a runtime or a part from such a source by hand**, with `flatpak install`. This service then does not update it. As soon as the source has a newer build of it, updates of the apps that use it end with `Failed`. What the person does then:
+
+1. remove what the journal names: `flatpak uninstall --user --force-remove NAME`;
+2. update the app again, and do the same with each further one that the journal names.
+
+The update then brings it from another source.
 
 ### Remove
 

@@ -51,6 +51,15 @@ pub fn of_app(metadata: &KeyFile, arch: &str) -> Option<(String, Vec<Piece>)> {
     Some((needs, declared(metadata, arch)?))
 }
 
+/// The names of all extensions that something declares. Flatpak takes one more
+/// than once, told apart after an `@`.
+pub fn extensions(metadata: &KeyFile) -> Vec<String> {
+    let keys = metadata.keys().unwrap_or_default();
+    let mut names: Vec<String> = keys.iter().filter_map(|(group, _)| group.strip_prefix(EXTENSION)).map(|n| n.split('@').next().unwrap_or(n).to_string()).collect();
+    names.dedup();
+    names
+}
+
 /// The extensions that an app declares with a branch of their own, of the
 /// framework or not.
 pub fn declared(metadata: &KeyFile, arch: &str) -> Option<Vec<Piece>> {

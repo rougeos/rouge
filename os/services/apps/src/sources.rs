@@ -2,16 +2,23 @@
 //! the image does. No other source is ever asked: the person may add one
 //! with `flatpak`, but not through this service.
 
-use crate::flatpak::KeyFile;
+use crate::changed::KEYS_MAX;
+use crate::flatpak::{KeyFile, Kind, Piece};
+use crate::open::note;
 use std::path::{Path, PathBuf};
 
-/// Where the image describes them (rouge-flatpak-remotes reads the same).
+/// Where the image describes them (rouge-flatpak-remotes reads the first
+/// three).
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct Folders {
     /// Ours: `<name>.source`, `url=` and `title=` lines.
     pub ours: PathBuf,
     /// Others': `<name>.flatpakrepo`, as their makers publish it.
     pub others: PathBuf,
+    /// Of others' that the image keeps, the keys: `<name>.gpg`.
+    pub keys: PathBuf,
+    /// The one to prefer first, and what is so of all that one gives.
+    pub order: PathBuf,
     /// The apps that the image itself confirms, whatever their source says.
     /// Only the TEST image has this list, for the tests' own apps
     /// (os/files/product-absent).
@@ -22,7 +29,12 @@ pub struct Folders {
 
 impl Folders {
     pub fn of_image() -> Folders {
-        Folders { ours: "/usr/share/rouge/flatpak/sources".into(), others: "/usr/share/rouge/flatpak/remotes".into(), confirmed: "/usr/share/rouge/flatpak/confirmed".into(), ceiling: "/usr/share/rouge/flatpak/ceiling".into() }
+        Folders::of(Path::new("/usr/share/rouge/flatpak"))
+    }
+
+    pub fn of(all: &Path) -> Folders {
+        let of = |name: &str| all.join(name);
+        Folders { ours: of("sources"), others: of("remotes"), keys: of("keys"), order: of("order"), confirmed: of("confirmed"), ceiling: of("ceiling") }
     }
 
     /// Whether the person is asked about anything on this image. Else their
@@ -37,8 +49,43 @@ impl Folders {
 pub struct Source {
     pub name: String,
     pub title: String,
-    /// Set for one of ours: the address the account must have.
-    pub our_url: Option<String>,
+    pub is_ours: bool,
+    /// Its apps count as confirmed, all of them (D443).
+    pub is_confirmed: bool,
+    /// It gives apps and the parts of its own, and nothing that apps share.
+    pub is_apps_only: bool,
+    /// Set for one that is the image's in every account: ours, and those of
+    /// others' whose keys the image has as a file.
+    pub kept: Option<Kept>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Kept {
+    /// The address the account must have.
+    pub url: String,
+    /// The file that the account's own key file must equal. None, for one of
+    /// ours: it must have none, and the keys are the image's folder (D406).
+    pub keys: Option<PathBuf>,
+}
+
+impl Kept {
+    /// Whether these are the keys of the account's file, `own`: None for no
+    /// file.
+    pub fn has(&self, own: Option<&[u8]>) -> bool {
+        match (&self.keys, own) {
+            (None, None) => true,
+            (Some(file), Some(own)) => std::fs::read(file).is_ok_and(|keys| keys == own),
+            _ => false,
+        }
+    }
+}
+
+impl Source {
+    /// Whether this may come from it at all. `own`: the ids of its apps that
+    /// are here or come along. What is below one of those is that app's part.
+    pub fn may_give<'a>(&self, piece: &Piece, own: impl IntoIterator<Item = &'a str>) -> bool {
+        !self.is_apps_only || piece.kind == Kind::App || own.into_iter().any(|app| piece.id.strip_prefix(app).is_some_and(|rest| rest.starts_with('.')))
+    }
 }
 
 /// The value of `key` in the lines of a file: `key=value`.
@@ -46,12 +93,34 @@ fn value<'a>(text: &'a str, key: &str) -> Option<&'a str> {
     text.lines().find_map(|l| l.strip_prefix(key)?.strip_prefix('=')).map(str::trim).filter(|v| !v.is_empty())
 }
 
-/// Every source the image names, ours first, each by name. A file that does
-/// not describe one is left out, with a line in the journal.
+const ORDER_HEADER: &str = "rouge-sources 1";
+
+/// The image's order: each source's name, and the words after it. Empty for a list with a fault, with a line in the journal.
+fn order(file: &Path) -> Vec<(String, Vec<String>)> {
+    let text = match std::fs::read_to_string(file) {
+        Ok(text) if text.lines().next() == Some(ORDER_HEADER) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Vec::new(),
+        _ => {
+            rouge_peer::log!("rouge-apps: the order of the image's sources cannot be read");
+            return Vec::new();
+        }
+    };
+    let lines = text.lines().skip(1).filter(|l| !l.is_empty() && !l.starts_with('#'));
+    lines
+        .map(|l| {
+            let mut words = l.split(' ').map(String::from);
+            (words.next().unwrap_or_default(), words.collect())
+        })
+        .collect()
+}
+
+/// Every source the image names, the one to prefer first (D459): in the
+/// image's order, then those it does not order, ours first, each by name. A
+/// file that does not describe one is left out, with a line in the journal.
 pub fn of_image(folders: &Folders) -> Vec<Source> {
     let read = |dir: &Path, ending: &str| -> Vec<(String, String)> {
         let files = std::fs::read_dir(dir).into_iter().flatten().flatten();
-        let mut found: Vec<(String, String)> = files
+        files
             .filter_map(|f| {
                 let name = f.file_name().into_string().ok()?.strip_suffix(ending)?.to_string();
                 if !crate::wire::is_source_name(&name) {
@@ -59,22 +128,33 @@ pub fn of_image(folders: &Folders) -> Vec<Source> {
                 }
                 Some((name, std::fs::read_to_string(f.path()).ok()?))
             })
-            .collect();
-        found.sort();
-        found
+            .collect()
     };
+    let order = order(&folders.order);
+    let is = |name: &str, word: &str| order.iter().any(|(n, words)| n == name && words.iter().any(|w| w == word));
     let mut sources = Vec::new();
     for (name, text) in read(&folders.ours, ".source") {
         match (value(&text, "title"), value(&text, "url")) {
-            (Some(title), Some(url)) => sources.push(Source { title: title.into(), our_url: Some(url.into()), name }),
+            (Some(title), Some(url)) => sources.push(Source { title: title.into(), is_ours: true, is_confirmed: false, is_apps_only: false, kept: Some(Kept { url: url.into(), keys: None }), name }),
             _ => rouge_peer::log!("rouge-apps: the image's source {name} has no title or no address"),
         }
     }
     for (name, text) in read(&folders.others, ".flatpakrepo") {
-        if !sources.iter().any(|s| s.name == name) {
-            sources.push(Source { title: value(&text, "Title").unwrap_or(&name).into(), our_url: None, name });
+        if sources.iter().any(|s| s.name == name) {
+            continue;
         }
+        let keys = Some(folders.keys.join(format!("{name}.gpg"))).filter(|file| file.exists());
+        let kept = match (keys, value(&text, "Url")) {
+            (None, _) => None,
+            (keys, Some(url)) => Some(Kept { url: url.into(), keys }),
+            (Some(_), None) => {
+                rouge_peer::log!("rouge-apps: the image's source {name} has no address");
+                continue;
+            }
+        };
+        sources.push(Source { title: value(&text, "Title").unwrap_or(&name).into(), is_ours: false, is_confirmed: is(&name, "confirmed"), is_apps_only: is(&name, "apps-only"), kept, name });
     }
+    sources.sort_by_cached_key(|s| (order.iter().position(|(n, _)| *n == s.name).unwrap_or(usize::MAX), !s.is_ours, s.name.clone()));
     sources
 }
 
@@ -88,10 +168,11 @@ pub fn is_confirmed(folders: &Folders, source: &str, id: &str) -> bool {
 }
 
 /// Whether the account's own copy of a source is still checked: every list
-/// and every commit against a key. For one of ours, also that it is at the
-/// image's address, and trusts no key but the image's (D406). The account's
-/// configuration is a file of the person's: a program of theirs may have
-/// changed it since the sign-in put it right. The answer is why not.
+/// and every commit against a key. For one that the image keeps, also that it
+/// is at the image's address, and trusts the image's keys for it and no other
+/// (D406, T1600). The account's configuration is a file of the person's: a
+/// program of theirs may have changed it since the sign-in put it right, and a
+/// new image's keys are there only once it did. The answer is why not.
 pub fn check(source: &Source, installation: &Path) -> Result<(), String> {
     let repo = installation.join("repo");
     let config = std::fs::read(repo.join("config")).map_err(|e| format!("the account's configuration: {e}"))?;
@@ -105,12 +186,13 @@ pub fn check(source: &Source, installation: &Path) -> Result<(), String> {
             return Err(format!("{key} is not on"));
         }
     }
-    if let Some(url) = &source.our_url {
-        if has("url").as_ref() != Some(url) {
+    if let Some(kept) = &source.kept {
+        if has("url").as_ref() != Some(&kept.url) {
             return Err("it is not at the image's address".into());
         }
-        if has("gpgkeypath").is_some() || repo.join(format!("{}.trustedkeys.gpg", source.name)).exists() {
-            return Err("it has a key of the account's own".into());
+        let own = note(&repo.join(format!("{}.trustedkeys.gpg", source.name)), KEYS_MAX)?;
+        if has("gpgkeypath").is_some() || !kept.has(own.as_deref()) {
+            return Err("its keys are not the image's".into());
         }
     }
     Ok(())
@@ -130,7 +212,7 @@ mod tests {
     #[test]
     fn the_images_sources_are_read() {
         let d = folder("image");
-        let folders = Folders { ours: d.join("ours"), others: d.join("others"), confirmed: d.join("confirmed"), ceiling: d.join("ceiling") };
+        let folders = Folders::of(&d);
         assert_eq!(of_image(&folders), [], "no folder at all");
         std::fs::create_dir(&folders.ours).unwrap();
         std::fs::create_dir(&folders.others).unwrap();
@@ -141,20 +223,52 @@ mod tests {
         write(&folders.ours, "-x.source", "url=x\ntitle=y\n");
         write(&folders.others, "flathub.flatpakrepo", "[Flatpak Repo]\nTitle=Flathub\nTitle[fr]=Autre\nUrl=https://f.example/\n");
         write(&folders.others, "b.flatpakrepo", "[Flatpak Repo]\nTitle=Not ours\n");
-        assert_eq!(
-            of_image(&folders),
-            [
-                Source { name: "b".into(), title: "B".into(), our_url: Some("https://b.example/".into()) },
-                Source { name: "flathub".into(), title: "Flathub".into(), our_url: None },
-            ]
-        );
+        write(&folders.others, "flatport.flatpakrepo", "[Flatpak Repo]\nTitle=FlatPort\nUrl=https://p.example/\n");
+        let source = |name: &str, title: &str| Source { name: name.into(), title: title.into(), is_ours: false, is_confirmed: false, is_apps_only: false, kept: None };
+        let b = Source { is_ours: true, kept: Some(Kept { url: "https://b.example/".into(), keys: None }), ..source("b", "B") };
+        let (flathub, flatport) = (source("flathub", "Flathub"), source("flatport", "FlatPort"));
+        assert_eq!(of_image(&folders), [b.clone(), flathub.clone(), flatport.clone()], "no order: ours first, then by name");
+        for fault in ["", "rouge-sources 2\nflatport confirmed\n", "flatport\n"] {
+            std::fs::write(&folders.order, fault).unwrap();
+            assert_eq!(of_image(&folders), [b.clone(), flathub.clone(), flatport.clone()], "{fault:?}");
+        }
+        // One that the image keeps has its keys in a file, also an empty one.
+        std::fs::create_dir(&folders.keys).unwrap();
+        write(&folders.keys, "flatport.gpg", "");
+        write(&folders.keys, "gone.gpg", "");
+        std::fs::write(&folders.order, "rouge-sources 1\n# x\n\nrouge\nflatport confirmed apps-only\nflathub\n").unwrap();
+        let kept = Some(Kept { url: "https://p.example/".into(), keys: Some(folders.keys.join("flatport.gpg")) });
+        let flatport = Source { is_confirmed: true, is_apps_only: true, kept, ..flatport };
+        assert_eq!(of_image(&folders), [flatport.clone(), flathub.clone(), b.clone()], "one that is not in the order comes after");
+        std::fs::write(&folders.order, "rouge-sources 1\nb confirmed apps-only\nflatport apps-only confirmed\nflathub confirmedly apps-onl\n").unwrap();
+        assert_eq!(of_image(&folders), [b, flatport, flathub.clone()], "ours needs no word");
+        write(&folders.others, "flatport.flatpakrepo", "[Flatpak Repo]\nTitle=FlatPort\n");
+        assert_eq!(of_image(&folders).last(), Some(&flathub));
+        assert_eq!(of_image(&folders).len(), 2, "keys and no address");
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn one_that_gives_apps_only_gives_no_other_apps_parts() {
+        let source = |is_apps_only| Source { name: "a".into(), title: "A".into(), is_ours: false, is_confirmed: false, is_apps_only, kept: None };
+        for (piece, is) in [
+            ("app/x.y.One/m/stable", true),
+            ("app/x.y.Two/m/stable", true),
+            ("runtime/x.y.One.Locale/m/stable", true),
+            ("runtime/x.y.One/m/stable", false),
+            ("runtime/x.y.OneMore.Locale/m/stable", false),
+            ("runtime/x.y.Platform/m/1", false),
+            ("runtime/x.y.Platform.Extra/m/1", false),
+        ] {
+            let read = Piece::read(piece).unwrap();
+            assert_eq!((source(true).may_give(&read, ["w.z.App", "x.y.One"]), source(false).may_give(&read, [])), (is, true), "{piece}");
+        }
     }
 
     #[test]
     fn the_apps_that_the_image_confirms() {
         let d = folder("confirmed");
-        let folders = Folders { ours: d.join("ours"), others: d.join("others"), confirmed: d.join("confirmed"), ceiling: d.join("ceiling") };
+        let folders = Folders::of(&d);
         assert!(!is_confirmed(&folders, "a", "x.y.One"), "no list");
         std::fs::write(&folders.confirmed, "# a comment\na x.y.One\na x.z.*\nb *\nb x.*y\na\n").unwrap();
         for (source, id, is) in [
@@ -175,8 +289,9 @@ mod tests {
     fn a_source_that_is_not_checked_is_known() {
         let d = folder("check");
         std::fs::create_dir(d.join("repo")).unwrap();
-        let theirs = Source { name: "flathub".into(), title: "F".into(), our_url: None };
-        let ours = Source { name: "ours".into(), title: "O".into(), our_url: Some("https://o.example/".into()) };
+        let of = |name: &str, kept| Source { name: name.into(), title: "T".into(), is_ours: false, is_confirmed: false, is_apps_only: false, kept };
+        let theirs = of("flathub", None);
+        let ours = of("ours", Some(Kept { url: "https://o.example/".into(), keys: None }));
         assert!(check(&ours, &d).is_err(), "no configuration");
         let good = "[core]\nmode=bare-user-only\n\n[remote \"flathub\"]\nurl=https://f.example/\ngpg-verify=true\ngpg-verify-summary=true\n\n\
                     [remote \"ours\"]\nurl=https://o.example/\ngpg-verify=true\ngpg-verify-summary=true\n";
@@ -201,6 +316,28 @@ mod tests {
         assert_eq!(with(good), (true, true));
         std::fs::write(d.join("repo/ours.trustedkeys.gpg"), "").unwrap();
         assert_eq!(with(good), (true, false));
+
+        // One of others' that the image keeps: its keys are the image's, whole.
+        let (image, own) = (d.join("keys"), d.join("repo/ours.trustedkeys.gpg"));
+        let kept = of("ours", Some(Kept { url: "https://o.example/".into(), keys: Some(image.clone()) }));
+        let is_checked = || check(&kept, &d).is_ok();
+        assert!(!is_checked(), "no file in the image");
+        std::fs::write(&image, "two keys").unwrap();
+        for (keys, is) in [("two keys", true), ("two keys and one", false), ("two", false), ("", false)] {
+            std::fs::write(&own, keys).unwrap();
+            assert_eq!(is_checked(), is, "{keys}");
+        }
+        std::fs::write(&own, "two keys").unwrap();
+        with(&format!("{good}gpgkeypath=/tmp/x\n"));
+        assert!(!is_checked());
+        with(&good.replace("https://o.example/", "https://x.example/"));
+        assert!(!is_checked());
+        with(good);
+        assert!(is_checked());
+        std::fs::remove_file(&own).unwrap();
+        assert!(!is_checked(), "no file: ostree would take our keys for it");
+        std::os::unix::fs::symlink(&image, &own).unwrap();
+        assert!(!is_checked(), "a link can lead elsewhere the next moment");
         let _ = std::fs::remove_dir_all(&d);
     }
 }

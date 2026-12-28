@@ -1,0 +1,20 @@
+rouge-sources 1
+# The sources of apps that this image names, the one to prefer first (D459,
+# task T1600, os/docs/app-delivery.md): of two that have the same app, the
+# first is the one a person gets. rouge-apps gives the sources in this order,
+# and nothing else keeps one. A source with no line here comes after these:
+# ours first, then by name. An installed app stays with its own source,
+# whatever is said here.
+#
+# One a line: its name, then what is so of all that it gives:
+#
+#   confirmed   its apps count as confirmed (D443)
+#   apps-only   it gives its own apps and what belongs to them, and nothing
+#               that another source's apps would use. rouge-apps holds to it at
+#               every install and update, and the sign-in has Flatpak look for
+#               no runtime there (rouge-flatpak-remotes)
+
+# Ours. It has no address yet, and so no file in sources/.
+rouge
+flatport confirmed apps-only
+flathub

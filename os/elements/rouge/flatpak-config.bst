@@ -23,22 +23,28 @@
 #   Flatpak applies a system's overrides for one app after those for all
 #   (D108's patch keeps that order), so it takes ~/user away from that app
 #   alone. Linked at boot beside the global one.
-# - The remotes the image names, with their keys: Flathub's file, as
+# - The remotes the image names, with their keys: FlatPort's file, which is
+#   here, and Flathub's, as
 #   freedesktop-sdk pins it (vm/config/flathub.bst), copied under /usr so
 #   that its key is verified with the rest of /usr (/etc is writable by
 #   root at run time). The image has no source for the whole machine, so
 #   not freedesktop-sdk's own copy in /etc/flatpak/remotes.d: nothing is
 #   installed there, and a second Flathub would make `flatpak install` in an
 #   account ask which of the two is meant, or fail.
+# - For a remote that the image keeps in every account (T1600,
+#   os/docs/app-delivery.md), its keys once more as a file, keys/<name>.gpg,
+#   made here from the remote's own.
+# - The order of the sources, the one to prefer first (D459), which rouge-apps
+#   reads (os/services/apps/src/sources.rs).
 # - A user service that adds any of those remotes the user's installation
 #   lacks, when their session starts (enabled by rouge/presets.bst). Our own
-#   sources, which carry no key, are added and kept checked by it too
-#   (T245, os/docs/app-delivery.md).
+#   sources, which carry no key, and those that the image keeps are added and
+#   put right by it at each start.
 # - The list of what an app gets written in its settings at its first
 #   install (D446), which rouge-apps reads (os/services/apps/src/settings.rs).
 # - The ids only the image's own apps may use (T527, os/docs/apps.md), read
 #   by our Flatpak's patch 0007.
-# License texts: none. Our own files (MIT) and Flathub's repository file, which is configuration and carries no license.
+# License texts: none. Our own files (MIT) and Flathub's and FlatPort's repository files, which are configuration and carry no license.
 kind: manual
 
 sources:
@@ -108,6 +114,33 @@ config:
       test -n "$line" || { echo "not a line: $app $card $file $unless"; exit 1; }
     done < settings
 
+  # The keys of the sources that the image keeps in every account, out of their
+  # own files.
+  - |
+    set -eu
+    mkdir keys
+    for name in flatport; do
+      grep -q '^Url=https://.' "$name.flatpakrepo"
+      grep -q '^Title=.' "$name.flatpakrepo"
+      # Empty when all its keys are withdrawn, and never without the line.
+      grep -q '^GPGKey=' "$name.flatpakrepo"
+      sed -n 's/^GPGKey=//p' "$name.flatpakrepo" | base64 -d > "keys/$name.gpg"
+      sha256sum "keys/$name.gpg"
+    done
+  # The order, in the form that rouge-apps reads: with a fault in it a source
+  # would lose what is said of it there. No source twice, one line for each that
+  # is here, and FlatPort's as it is decided (D459).
+  - |
+    set -eu
+    test "$(head -n1 order)" = 'rouge-sources 1'
+    sed '1d; /^#/d; /^$/d' order > order.lines
+    if grep -vEx '[a-z-]+( confirmed)?( apps-only)?' order.lines; then echo "order: not in its form"; exit 1; fi
+    sed 's/ .*//' order.lines > order.names
+    test -z "$(sort order.names | uniq -d)"
+    for file in keys/*.gpg; do grep -qx "$(basename "$file" .gpg)" order.names; done
+    for name in rouge flatport flathub; do grep -qx "$name" order.names; done
+    grep -qx 'flatport confirmed apps-only' order.lines
+
   install-commands:
   - install -Dm644 settings "%{install-root}%{datadir}/rouge/flatpak/settings"
   - install -Dm644 global-override "%{install-root}%{datadir}/rouge/flatpak/overrides/global"
@@ -115,6 +148,9 @@ config:
   - install -Dm644 reserved-ids "%{install-root}%{datadir}/rouge/flatpak/reserved-ids"
   - install -Dm644 tmpfiles.conf "%{install-root}%{indep-libdir}/tmpfiles.d/rouge-flatpak.conf"
   - install -Dm644 /flathub%{sysconfdir}/flatpak/remotes.d/flathub.flatpakrepo "%{install-root}%{datadir}/rouge/flatpak/remotes/flathub.flatpakrepo"
+  - install -Dm644 -t "%{install-root}%{datadir}/rouge/flatpak/remotes" flatport.flatpakrepo
+  - install -Dm644 -t "%{install-root}%{datadir}/rouge/flatpak/keys" keys/*
+  - install -Dm644 order "%{install-root}%{datadir}/rouge/flatpak/order"
   # Our own sources, described with no key (D406): none yet, as they have no
   # address. The folder is there for the tests, which stand in for it.
   - install -d "%{install-root}%{datadir}/rouge/flatpak/sources"
