@@ -108,6 +108,9 @@ class Desk:
         self.send_chord(key)
         self.rest()
 
+    def close_menu(self):
+        """For the reading of a window behind a menu; the system's menu hides nothing."""
+
 
 class OursDesk(Desk):
     def __init__(self, side, app):
@@ -186,6 +189,9 @@ class OursDesk(Desk):
     def backspace(self):
         self.hand("a").key(14)
         self.rest()
+
+    def close_menu(self):
+        self.escape()
 
     def escape(self):
         self.hand("a").escape()
@@ -368,6 +374,8 @@ def steps(desk):
     desk.behind()
     desk.secondary("delete")
     is_open = wait_for(desk.menu_is_open, 3, 0.05)
+    # The kit's own menu hides the window's readouts while it is open.
+    desk.close_menu()
     judge("menu", bool(is_open) and desk.out("deleted") == "1", [bool(is_open), desk.out("deleted")])
     desk.escape()
     wait_for(lambda: not desk.menu_is_open(), 3, 0.05)
