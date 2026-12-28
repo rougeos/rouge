@@ -45,7 +45,7 @@ def run(work):
     program = shutil.copy(STAND_IN, os.path.join(beside, "bwrap"))
     os.chmod(program, 0o700)
     with open(os.path.join(beside, "how"), "w") as f:
-        json.dump({"start": "", "keys": ""}, f)  # nothing is wrong with it
+        json.dump({"start": "at once", "keys": "answers"}, f)  # nothing is wrong with it
     inspect = inspect_path(os.path.join(RUN, "inspect-typing-item-bar.sock"))
     addon = os.environ.get("KIT_ADDON") or os.path.join(KIT, "target", "addon", "kit_node_host.node")
     helper = os.environ.get("KIT_SYSTEM_HELPER") or os.path.join(KIT, "target", "addon", "kit-system")
