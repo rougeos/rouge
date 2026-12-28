@@ -890,6 +890,27 @@ catalogue. An app can give itself any name. The source's own title is in `title`
 - Reading the local catalogue can take 20 seconds. The call allows 25 seconds. Cancel it with
   `signal` when leaving the page.
 
+**The catalogue's text and the pictures** (Software, which cannot open a catalogue's folder).
+`catalogueOf(source)` is what the other two take: a source and the two marks of one `list`, or
+`undefined` while there is nothing to ask for (`refresh` it first).
+
+```ts
+const of = catalogueOf(source);
+const end = await readCatalogueText(of, { signal, onPart: (part, size) => … });
+const icons = await readCatalogueArt(64, of, ["org.gnome.Maps.png"], { signal });
+const own = await readInstalledArt(64, [{ id, place, commit }], { signal });
+```
+
+- **Only `done` counts.** The parts of a text (`appstream.xml.gz`, at most 16 MiB) are provisional
+  until then, and then they add up to `size`. Pictures are handed over only with `done`.
+- The other ends: `changed` (call `list` again), `busy`, `interrupted` (no end came; `stopped` is
+  your `signal`, which closes the connection), `notSent` and `failed`.
+- A picture whose `art` is `undefined` is unavailable: show that row without one.
+- `size` is the side the catalogue declares. The file is not measured.
+- At once: one text, three calls for pictures and one more for a single picture. Software may have
+  eight calls open, two of them `watch`. `list` and `watch` then answer `failed` with `Busy`
+  (`appsServiceError`). Nothing is asked again by itself.
+
 **Changing an app is a job** (the service's page is [os/docs/apps-service.md](../../../os/docs/apps-service.md)).
 
 - The call answers at once with `job`, and the job goes on when the app leaves. Follow `watch` for how far it is:
@@ -1290,7 +1311,7 @@ helper (`test/fakeHelper.mjs`), and the values read from its lines; then the sta
 accounts made for the test, on Linux, and the app's own folders; then the running apps over a tree of
 units made for the test, and, where the user has a service manager, over real units against its own
 count; then the calls to a service, against the package's fake one, the apps service's readers
-against its interface file, and the answers service, with its stand-in, against its own;
+against its interface file and its recorded examples, and the answers service, with its stand-in, against its own;
 `answers.list` is checked over that stand-in too. The trial
 of the answers service against the real program, on a built system, is `test/answersTrial.mjs`; its
 head says how it is run. The trial of the first account against the real service, on an image, is in
