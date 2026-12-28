@@ -16200,7 +16200,7 @@ def cursors(renderer, target, work):
     name = renderer
     WHITE = (255, 255, 255)
     # Our set's boxes, in points (kit/design/cursors/ours).
-    BOX = {"default": (24, 24), "text": (24, 24), "pointer": (28, 28), "ew-resize": (24, 24), "progress": (28, 40)}
+    BOX = {"default": (24, 24), "text": (24, 24), "pointer": (28, 28), "ew-resize": (24, 24), "progress": (28, 40), "move": (28, 28)}
 
     def near(a, b, tol=3):
         return all(abs(x - y) <= tol for x, y in zip(a[:3], b[:3]))
