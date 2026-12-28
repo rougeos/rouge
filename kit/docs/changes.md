@@ -104,10 +104,6 @@ Format it as you draw, or draw `Shortcut`; a component that formats it itself ca
 
 ## 2026-12-27
 
-- **Note: the lock screen's look is a package, `@rouge-kit/lock-look`** (T1945, T2218). For the desktop's own
-  programs and the first-start setup, not for apps: the bar, the time, the person, the gold, where they stand, and the
-  move into the desktop (`LeavingScreen`, `DesktopTransition`, `SIGN_IN`). It holds no words and nothing of the computer.
-
 - **Act: `WebView` is in a package of its own, `@rouge-kit/web`** (T2054). Import it, `WebViewHandle` and
   `WebViewState` from there and no longer from `@rouge-kit/react`, and name the package in `package.json`.
   An app that shows no page has nothing of it. `label` takes a message too, and is "Web page" in the
