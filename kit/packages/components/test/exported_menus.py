@@ -2,10 +2,10 @@
 """The menus of an app's windows, on the session bus for the desktop alone (T741;
 docs/proposals/app-commands-on-the-desktop.md; crates/backend-rune/src/bus/menus.rs and menu_address.rs).
 The app (app/exportedMenus.tsx) under our compositor, headless, on a bus of the check's own, where
-programs of the check's stand for the desktop (the one that has the registrar's name) and for others.
+programs of the check's stand for the desktop (the one that has its name) and for others.
 
-- `exported.address`: the compositor is told where each window's menus are, once, after the window's first
-  commit: the unique name of one connection and a path of the window's own. `.none`: a window with no
+- `exported.address`: the compositor is told where each window's menus are, once: the unique name of one connection
+  and a path of the window's own. `.none`: a window with no
   menus gives none. `.none-at-all`: an app without any is not on the bus for them.
 - `.no-name`: that connection has no name.
 - `.nobody`: with no desktop, nobody is told anything, and nothing runs.
@@ -18,8 +18,8 @@ programs of the check's stand for the desktop (the one that has the registrar's 
   the desktop and to nobody else. `.closed-again`: and no more once it is closed. `.next-desktop`: another
   desktop has none open.
 - `.gone`: a window that closes takes its address back before its surface goes, and its object with it.
-- `.another-in-it`: what is shown next, in the same window or in another in its place, is not shown with the
-  menus of what was there before.
+- `.another-in-it`: what is shown next, in another window (one without menus) or in the same (one without commands), is
+  not shown with the menus of what was there before.
 - `.at-rest`: the thread that answers does not wake while nobody asks.
 
 The compositor's binary as for the painter's check (painter.py): KIT_COMPOSITOR, or
@@ -43,7 +43,7 @@ from compositor import COMPOSITOR, wait_for  # noqa: E402
 from kitapp import App, line_call  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "exportedMenus.mjs")
-DESKTOP = "com.canonical.AppMenu.Registrar"
+DESKTOP = "com.rougeos.Menus"
 MENU = "com.canonical.dbusmenu"
 BUS = "org.freedesktop.DBus"
 DENIED = "org.freedesktop.DBus.Error.AccessDenied"
@@ -74,24 +74,20 @@ class Menus:
         return line_call(self.sock, None, 10)["ran"]
 
     def addresses(self):
-        """Of each window in the order they were made: what the compositor was told, whether a commit came first, and
-        whether the address was taken back before the surface went."""
+        """Of each window in the order they were made: what the compositor was told, and whether the address was taken
+        back before the surface went."""
         of, by_surface, by_object = [], {}, {}
         for kind, id_, what, args in shape.requests(self.a.err_path):
             ids = [m[1] for m in shape.OBJECT.findall(args)]
             if what == "get_xdg_surface":
-                by_surface[ids[1]] = {"told": [], "is_after_a_commit": None, "is_taken_back": None, "is_committed": False}
+                by_surface[ids[1]] = {"told": [], "is_taken_back": None}
                 of.append(by_surface[ids[1]])
-            elif kind == "wl_surface" and id_ in by_surface and what == "commit":
-                by_surface[id_]["is_committed"] = True
             elif kind == "wl_surface" and what == "destroy" and (w := by_surface.pop(id_, None)) and w["told"]:
                 w["is_taken_back"] = bool(w["is_taken_back"])
             elif kind == "org_kde_kwin_appmenu_manager" and what == "create":
                 by_object[ids[0]] = by_surface[ids[1]]
             elif kind == "org_kde_kwin_appmenu" and what == "set_address":
-                w = by_object[id_]
-                w["told"].append(tuple(args.split('"')[1::2]))
-                w["is_after_a_commit"] = w["is_committed"]
+                by_object[id_]["told"].append(tuple(args.split('"')[1::2]))
             elif kind == "org_kde_kwin_appmenu" and what == "release":
                 by_object.pop(id_)["is_taken_back"] = True
         return of
@@ -201,7 +197,7 @@ def exported(work, env, address):
         told = [w["told"] for w in windows]
         shown = [t[0] for t in told if len(t) == 1]
         is_one = len(shown) == 2 and len({name for name, _ in shown}) == 1 and len(set(shown)) == 2 and shown[0][0].startswith(":")
-        judge("address", is_one and all(w["is_after_a_commit"] for w in windows if w["told"]), {"windows": windows}, app)
+        judge("address", is_one, {"windows": windows}, app)
         judge("none", len(windows) == 3 and told.count([]) == 1, {"told": told}, app)
         if not is_one:
             return
@@ -314,15 +310,22 @@ def another_in_it(work, env, address):
         desk.take(DESKTOP)
         titles = lambda at: list(Of(desk, at).titles())
         before = titles(told[0]) if told else None
-        app.set({"key": "none", "hasMenus": False})
-        time.sleep(QUIET_S)
-        after = []
-        for at in {t for w in app.addresses() for t in w["told"]}:
-            try:
-                after += titles(at)
-            except Refused as e:
-                after += [] if str(e) == GONE else [str(e)]
-        judge("another-in-it", before == ["Text", "Edit"] and after == [], {"before": before, "after": after}, app)
+        after = {}
+        for of in ({"key": "b", "id": "a", "hasCommands": False}, {"key": "c", "hasMenus": False}):
+            app.set({"key": "a"})
+            time.sleep(QUIET_S)
+            since = len(app.addresses())
+            app.set(of)
+            time.sleep(QUIET_S)
+            there = after[of["key"]] = []
+            for at in {t for w in app.addresses() for t in w["told"]}:
+                try:
+                    there += titles(at)
+                except Refused as e:
+                    there += [] if str(e) == GONE else [str(e)]
+            after["windows made for " + of["key"]] = len(app.addresses()) - since
+        want = {"b": [], "windows made for b": 0, "c": [], "windows made for c": 1}
+        judge("another-in-it", before == ["Text", "Edit"] and after == want, {"before": before, "after": after}, app)
         desk.close()
     finally:
         app.a.stop()

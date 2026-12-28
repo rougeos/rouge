@@ -4,7 +4,8 @@
 //
 //   [{"key":"a","isBold":false,"canErase":true}]     {"ran":["a bold"]}
 //
-// One with `hasMenus: false` has none.
+// One with `hasMenus: false` has none, and one with `hasCommands: false` says nothing of commands at all. Of two with
+// the same `id` the later is shown in the first one's window.
 import { rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { useEffect, useState, type FC } from "react";
@@ -19,9 +20,11 @@ import { tiwi } from "@rouge-kit/style";
 
 interface Said {
   readonly key: string;
+  readonly id?: string;
   readonly isBold?: boolean;
   readonly canErase?: boolean;
   readonly hasMenus?: boolean;
+  readonly hasCommands?: boolean;
 }
 
 const SOCK = process.env.MENUS_SOCK ?? "";
@@ -63,15 +66,22 @@ const Handlers: FC<{ readonly said: Said }> = props => {
   return null;
 };
 
+const Shown: FC<{ readonly said: Said }> = props => {
+  const { said } = props;
+  return (
+    <WindowFrame title={`Window ${said.key}`} isAppWindow>
+      <Page testID={`page-${said.key}`} />
+    </WindowFrame>
+  );
+};
+
 const Content: FC<{ readonly said: Said }> = props => {
   const { said } = props;
   const registry = useCommandRegistry(KEYMAP, said.hasMenus === false ? [] : MENUS);
   return (
     <CommandWindow registry={registry}>
       <Handlers said={said} />
-      <WindowFrame title={`Window ${said.key}`} isAppWindow>
-        <Page testID={`page-${said.key}`} />
-      </WindowFrame>
+      <Shown said={said} />
     </CommandWindow>
   );
 };
@@ -82,9 +92,9 @@ const App: FC = () => {
     fromSocket.set = setWindows;
   }, []);
   return windows.map((said) => (
-    <Window key={said.key} id={said.key} title={`Window ${said.key}`} minSize={MIN} initialSize={SIZE}
+    <Window key={said.key} id={said.id ?? said.key} title={`Window ${said.key}`} minSize={MIN} initialSize={SIZE}
       onClose={() => setWindows((now) => now.filter((other) => other.key !== said.key))}>
-      <Content said={said} />
+      {said.hasCommands === false ? <Shown said={said} /> : <Content said={said} />}
     </Window>
   ));
 };

@@ -24,8 +24,8 @@ use kit_core::menu_export::{BAR, Changed, Item, Said, Says};
 use super::*;
 use crate::menu_address;
 
-/// The registrar of menus, which the desktop owns from the session's start.
-const DESKTOP: &str = "com.canonical.AppMenu.Registrar";
+/// The desktop's own name for whoever reads its apps' menus: `rouge-menus` has it (kit/system/menus).
+const DESKTOP: &str = "com.rougeos.Menus";
 const INTERFACE: &str = "com.canonical.dbusmenu";
 /// The longest call that is read: the names of a few properties.
 const CALL_MAX: usize = 4096;
