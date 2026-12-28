@@ -4,15 +4,14 @@
 // the way the compositor puts them together: the shadow cut in nine and stretched around the
 // window, the controls and the title over the bar, and the light line on the window's edge cut in
 // nine as the shadow is, over all of it. The bar behind the controls is the compositor's own, our
-// windows' material; it is opaque here, as where nothing is blurred. The frame is assembled at the
-// design's geometry (a 38-point bar, the lights 12 points wide with the first one's center 19 in
-// from the corner, the corner radius 18); the compositor still asks for its older sizes (a
-// 28-point bar, 14-point buttons, radius 10) until its constants change. Two more rows: a long
+// windows' material; it is opaque here, as where nothing is blurred. The frame is assembled by the
+// window frame's own measures (its short title bar), as the compositor's are. Two more rows: a long
 // title that must be cut, and a title in a right-to-left script. Last, the spinner's sheet (D202)
 // at 1x and 2x, as the compositor asks for it: 11 cells of 32 points a row, 116 phases.
 import { deflateSync } from "node:zlib";
 import { useEffect, useState, type FC, type ReactElement } from "react";
 import { entry } from "@rouge-kit/canvas";
+import { TITLE_BALANCE, TITLE_BAR_HEIGHT, WINDOW_LIGHT, WINDOW_LIGHT_STEP } from "@rouge-kit/components";
 import { Image, renderPicture, type Picture, type PieceAnswer, type PieceRequest } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { paint } from "./paint.tsx";
@@ -21,14 +20,15 @@ import { paint } from "./paint.tsx";
 // Constants.
 //
 
-/** The assembled window, in points, and the design's geometry. */
+/** The assembled window, in points, and the frame's geometry. A control's piece is the square around
+ *  its light that the compositor asks for. */
 const WINDOW = { width: 340, height: 150 };
-const BAR = 38;
+const BAR = TITLE_BAR_HEIGHT.short;
 const RADIUS = 18;
-const CONTROL = 20;
-const CONTROL_START = 9;
-const TITLE_INSET = 72;
-const TITLE_END = 12;
+const CONTROL = 14;
+const CONTROL_START = (BAR - CONTROL) / 2;
+const TITLE_END = (BAR - WINDOW_LIGHT) / 2;
+const TITLE_INSET = TITLE_END + TITLE_BALANCE;
 
 /** The shadow's size as the compositor asks it, in points: the largest reach, and for the active
  *  window how much of the window is inside each corner and the room for its blur's end. */
@@ -179,7 +179,7 @@ async function paintFrame(appearance: Appearance, scale: number, isActive: boole
   const window = blank(w, h);
   place(window, await own(<Content />, WINDOW.height), 0, 0);
   place(window, await own(<Ground />, BAR), 0, 0);
-  buttons.forEach((b, i) => place(window, b.picture, px(CONTROL_START + i * CONTROL), px(CONTROL_START)));
+  buttons.forEach((b, i) => place(window, b.picture, px(CONTROL_START + i * WINDOW_LIGHT_STEP), px(CONTROL_START)));
   place(window, titlePiece.picture, px(TITLE_INSET), 0);
   cut(window, await own(<Outline />, WINDOW.height));
   nineSlice(window, rim.picture, px(curve), 0, 0, w, h);

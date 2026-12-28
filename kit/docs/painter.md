@@ -78,17 +78,14 @@ light line just inside the edge: one line around the whole window, laid over the
 the compositor; T828). What the bar is behind them is no piece: it is the material of our own
 windows, which the compositor draws for both by the same code
 (`desktop/compositor/docs/window-frames.md`). The app paints at whatever size it is asked: the geometry is the
-compositor's. `src/paint.tsx` answers each request; the app serves it, and the canvas entries under
+compositor's, held to the window frame's short title bar (`titleBarSize`) by a plain test.
+`src/paint.tsx` answers each request; the app serves it, and the canvas entries under
 "Desktop/Window frame" (light and dark, 1x and 2x) show it, each piece beside the frame assembled
-from them as the compositor assembles it, at the design's geometry, with a long title and a
-right-to-left one.
+from them as the compositor assembles it, with a long title and a right-to-left one.
 
 Where it and the compositor on `main` still differ (2026-12-21; the compositor's follow-up changes
 them):
 
-- **Geometry**: the compositor asks for a 28-point bar, 14-point buttons 8 in and 20 apart, and a
-  corner radius of 10; the design's are a 38-point bar, 12-point lights in 20-point squares with
-  the first one's center 19 in from the corner, and a radius of 18.
 - **Shadow reach**: the compositor asks each window's shadow with room for a reach of 59 points, the
   design's largest, in a piece of at most 512 pixels a side (the protocol's bound). The token's
   reach, from `painter.shadowReach`: 59 points active and 24 inactive, in light and in dark (T155;

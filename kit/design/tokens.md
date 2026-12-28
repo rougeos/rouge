@@ -231,7 +231,7 @@ Nested radii are concentric: a 10 px row inset 4 px inside a 12 px popup, roughl
 
 | | macOS 27 | Ours |
 |---|---|---|
-| Title bar, no toolbar | 32 pt; the close button's centre 16 from the top and 16 from the left | 38 pt; the close light's centre 19 and 19 |
+| Title bar, no toolbar | 32 pt; the close button's centre 16 from the top and 16 from the left | 38 pt; the close light's centre 19 and 19. The desktop's bar over an app that has no frame of ours (T828, the owner: "Go for 32."): 32 pt; 16 and 16 |
 | With a toolbar | 52 pt; the close button's centre 26 and 26 | 44 pt (28 pt controls, 8 above and below; T126, the owner: "the same space above and below the controls that we have on the sides"); 22 and 22, centred on the controls |
 | The last toolbar item | 8 pt from the window's right edge and from its top | 8 pt from the right edge, the top and the bottom of the bar |
 | A list's scroll bar at the bottom corner | the knob stops 10.5 pt above the bottom | `max(3, r − 5.5)`, 12.5 pt at 18 (`docs/scrolling.md`, "The corner's clearance") |

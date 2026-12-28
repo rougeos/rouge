@@ -66,7 +66,7 @@ SIZE = (800, 600)
 WIN_SIZE = (300, 200)
 # The bar the compositor draws above a window that asks for one (decorations.rs), in points: its
 # height, and how far its title's room is from its start and from its end.
-FRAME_BAR, TITLE_FROM, TITLE_TO = 28, 72, 12
+FRAME_BAR, TITLE_FROM, TITLE_TO = 32, 74, 10
 # The frame time's bound (p95) with six framed windows at 800x600, drawn in
 # full (window_frames()). Measured on the 10-core build machine: pixman 0.5 ms
 # without frames, 1.1 ms with; GLES on llvmpipe 2.2 and 5.5 ms. A hosted
@@ -7773,7 +7773,7 @@ def windows_return(renderer, target, work):
         wide = at("m")
         p("s mode m max")
         bar("layer-destroy bar")
-        wait_for(lambda: at("m")[1] == 28, 3)
+        wait_for(lambda: at("m")[1] == FRAME_BAR, 3)
         p("s close m")
         # Two that only just fit without it.
         p("s open tall 300 560 3355aa in=one server name=tall")
@@ -7825,14 +7825,14 @@ def windows_return(renderer, target, work):
         p("s close broad")
         r = p(TALL), p("freeze"), bar_comes(), p("s draw tall"), p("thaw"), at("tall")
         x, y, w, h = r[5]
-        says(r[0].startswith("300x560 ") and y >= 40 + 28 and y + h <= SIZE[1], f"offered its whole size, it is fitted as the room is less before its first picture: {r}")
+        says(r[0].startswith("300x560 ") and y >= 40 + FRAME_BAR and y + h <= SIZE[1], f"offered its whole size, it is fitted as the room is less before its first picture: {r}")
         bar_goes()
         r = p("s draw tall"), at("tall")
         says(r[1] == tall, f"and has it again once the room is there: {r}, was {tall}")
         p("s close tall")
         bar_comes()
         r = p("s open t 300 200 3355aa in=one server name=top"), at("t")
-        says(low[1] == 28 and r[1] == (low[0], 40 + 28, *low[2:]), f"one whose title the shell's bar covered comes back right under that bar: {r}, was {low}")
+        says(low[1] == FRAME_BAR and r[1] == (low[0], 40 + FRAME_BAR, *low[2:]), f"one whose title the shell's bar covered comes back right under that bar: {r}, was {low}")
         p("s close t")
         drag("u", 30, 100)
         moved = at("u")
@@ -9224,7 +9224,7 @@ def painter_front(renderer, target, work):
         def seen():
             _, _, rows = png_rgba(ask(ctl, {"cmd": "picture"})["png"])
             x, y = w["x"], w["y"]
-            return {"bar": pixel(rows, x + 66, y - 14), "close": pixel(rows, x + 15, y - 14), "title": pixel(rows, x + 182, y - 14),
+            return {"bar": pixel(rows, x + 66, y - 16), "close": pixel(rows, x + 16, y - 16), "title": pixel(rows, x + 182, y - 16),
                     "pointer": pixel(rows, px + 5, py + 5)}
         # (The bar: its ground over the windows behind, their contents and their bars blurred.)
         want = {"bar": bar_ground((0x33, 0x55, 0xaa)), "close": (0xcc, 0x88, 0x00), "title": (0x22, 0x22, 0x22), "pointer": cursor_color("default")}
@@ -9431,7 +9431,7 @@ def server_frames(renderer, target, work):
     os.mkdir(rt, 0o700)
     tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
     env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PING_MS": "600"}
-    BAR, BACK = 28, (40, 46, 58)
+    BAR, BACK = FRAME_BAR, (40, 46, 58)
     GROUND = bar_ground()
     BUTTON, PRESSED, DIMMED, TITLE, TITLE_INACTIVE = (0xcc, 0x88, 0x00), (0x66, 0x44, 0x00), (0x99, 0x99, 0x99), (0x22, 0x22, 0x22), (0x55, 0x55, 0x55)
     FB_DISC, FB_DISC_INACTIVE = (0x80, 0x80, 0x80), (0xc0, 0xc0, 0xc0)
@@ -9459,9 +9459,9 @@ def server_frames(renderer, target, work):
 
     def points(w):
         x, y, wd = w["x"], w["y"], w["width"]
-        return {"start": (x + 4, y - 14), "middle": (x + 66, y - 14), "end": (x + wd - 4, y - 14),
-                "close": (x + 15, y - 14), "minimize": (x + 35, y - 14), "zoom": (x + 55, y - 14),
-                "title": (x + 182, y - 14), "above": (x + 150, y - BAR - 30)}
+        return {"start": (x + 4, y - 16), "middle": (x + 66, y - 16), "end": (x + wd - 4, y - 16),
+                "close": (x + 16, y - 16), "minimize": (x + 36, y - 16), "zoom": (x + 56, y - 16),
+                "title": (x + 182, y - 16), "above": (x + 150, y - BAR - 30)}
 
     def open_window(ctl, cenv, probes, rgb, mode, size="300 200"):
         pr = Probe(target, cenv)
@@ -9528,7 +9528,7 @@ def server_frames(renderer, target, work):
         # (With no title: the test painter's title is solid, and its room
         # reaches into the bar's end corner, T2024; the real one's is clear.)
         p1("title")
-        wait_for(lambda: close(at(pic(ctl), scale, fx + fw - 14, fy + 14), GROUND, 3), 3)
+        wait_for(lambda: close(at(pic(ctl), scale, fx + fw - 14, fy + 16), GROUND, 3), 3)
         rows = pic(ctl)
         def corner(i, j, right, bottom):
             return at(rows, scale, (fx + fw - 1 - i) if right else (fx + i), (y + ht - 1 - j) if bottom else (fy + j))
@@ -9626,7 +9626,7 @@ def server_frames(renderer, target, work):
         ask(ctl, {"cmd": "test_click", "x": points(z2)["zoom"][0], "y": points(z2)["zoom"][1]})
         p1("frame 500")
         z3 = byid(ctl, id1)
-        gx, gy = z3["x"] + 400, z3["y"] - 14
+        gx, gy = z3["x"] + 400, z3["y"] - 16
         ask(ctl, {"cmd": "test_drag", "x": gx, "y": gy, "to_x": gx, "to_y": gy + 100})
         p1("frame 500")
         time.sleep(0.2)
@@ -9703,7 +9703,7 @@ def server_frames(renderer, target, work):
 
     run_one(renderer + "-scale2", 2, scale2)
 
-    # The title's room (T2024): from 72 points after the bar's start to 12
+    # The title's room (T2024): from 74 points after the bar's start to 10
     # before its end; a piece narrower than the room (2048 pixels) lies so
     # that the title is still centered in the window.
     def title_room(width, first, after):
@@ -9713,7 +9713,7 @@ def server_frames(renderer, target, work):
             xs = [first - 1, first + 1] + ([after - 1, after + 1] if after else [])
             want = [GROUND, TITLE] + ([TITLE, GROUND] if after else [])
             inside = w["width"] == width and all(0 <= w["x"] + x < SIZE[0] / scale for x in xs)
-            read = lambda: (lambda rows: [at(rows, scale, w["x"] + x, w["y"] - 14) for x in xs])(pic(ctl))
+            read = lambda: (lambda rows: [at(rows, scale, w["x"] + x, w["y"] - 16) for x in xs])(pic(ctl))
             right = lambda got: all(close(c, k, 3) for c, k in zip(got, want))
             wait_for(lambda: right(read()), 5)
             got = read()
@@ -9721,10 +9721,10 @@ def server_frames(renderer, target, work):
                   f"{f' and ends at {after}' if after else ''}: at {xs} of {w['x']},{w['width']}: {got} (title room, T2024)")
         return body
 
-    run_one(renderer + "-title-narrow", 1, title_room(160, 72, 148))
-    run_one(renderer + "-title", 1, title_room(300, 72, 288))
+    run_one(renderer + "-title-narrow", 1, title_room(160, 74, 150))
+    run_one(renderer + "-title", 1, title_room(300, 74, 290))
     # 1200 wide at scale 2: the piece is at its bound, 1024 points.
-    run_one(renderer + "-title-bound", 2, title_room(1200, 118, None))
+    run_one(renderer + "-title-bound", 2, title_room(1200, 120, None))
 
     def fallback(comp, ctl, cenv, probes, scale):
         p1, id1 = open_window(ctl, cenv, probes, "3355aa", "server")
@@ -10059,7 +10059,7 @@ def shapes(renderer, target, work):
         # But for its appearance, which the compositor's bar follows (T812).
         fr = byid(id1)["frame"]
         # Between the buttons and the title's room.
-        bar_at = lambda: pixel(pic(), fr["x"] + 66, fr["y"] + 14)
+        bar_at = lambda: pixel(pic(), fr["x"] + 66, fr["y"] + 16)
         light_bar = bar_at()
         p1("shape appearance 1")
         p1("shape commit")
@@ -10084,7 +10084,7 @@ def shapes(renderer, target, work):
         p5("shape controls 1000 1000")
         p5("shape commit")
         s5 = byid(id5).get("shape") or {}
-        check(s5.get("drag") == [["add", 0, 0, 200, 100]] and s5.get("controls") == [200 - 54, 100 - 7],
+        check(s5.get("drag") == [["add", 0, 0, 200, 100]] and s5.get("controls") == [200 - 52, 100 - 6],
               f"{name}: a region and a place outside the window are clipped and clamped: {s5} (bounds)")
 
         # A flood of 10,000 sets before one commit costs one recompute.
@@ -10121,7 +10121,7 @@ def shapes(renderer, target, work):
         p6("decoration server")
         p6("frame 300")
         f6 = byid(id6)
-        bar = (f6["x"] + 8 + 3, f6["y"] - 14)
+        bar = (f6["x"] + 16, f6["y"] - 16)
         dim = wait_for(lambda: close(pixel(pic(), *bar), DIMMED), 5)
         drawn = pixel(pic(), *bar)
         c0 = closes()
@@ -10829,7 +10829,7 @@ def dark_fallback(renderer, target, work):
     try:
         p1, i1 = new(300, 200, "decoration server")
         fr = byid(i1)["frame"]
-        seen, ok = followed(p1, i1, (fr["x"] + fr["width"] - 14, fr["y"] + 14), bar_ground(), bar_ground(dark=True))
+        seen, ok = followed(p1, i1, (fr["x"] + fr["width"] - 14, fr["y"] + 16), bar_ground(), bar_ground(dark=True))
         check(ok, f"{name}: with no painter, our bar is dark on a window that says it is, and light again: {seen} (T812)")
         p2, i2 = new(300, 200, "shape radius 10", "shape controls 10 20", "shape commit")
         w = byid(i2)
@@ -10842,7 +10842,7 @@ def dark_fallback(renderer, target, work):
         _, i3 = new(300, 1, "decoration server")
         fr = byid(i3)["frame"]
         rows = pic()
-        beside, away = pixel(rows, fr["x"] - 1, fr["y"] + 14), pixel(rows, fr["x"] - 60, fr["y"] + 14)
+        beside, away = pixel(rows, fr["x"] - 1, fr["y"] + 16), pixel(rows, fr["x"] - 60, fr["y"] + 16)
         check(close(away, BACK) and sum(beside) < 0.9 * sum(BACK),
               f"{name}: a window one point high under our bar has its shadow: {beside} beside {fr}, {away} away from it (T812)")
 
@@ -10924,7 +10924,7 @@ def shape_review(renderer, target, work):
     def controls_inside(i):
         w = byid(i)
         c = (w.get("shape") or {}).get("controls")
-        return c is None or (0 <= c[0] <= w["width"] - 54 and 7 <= c[1] <= w["height"] - 7)
+        return c is None or (0 <= c[0] <= w["width"] - 52 and 6 <= c[1] <= w["height"] - 6)
 
     def press(x, y, button=None, state="press"):
         req = {"cmd": "test_button", "x": x, "y": y, "state": state}
@@ -11673,7 +11673,7 @@ def modes(renderer, target, work):
         out_by_person(pr, i)
         f = byid(i).get("frame") or {}
         x, y = place(i)[:2]
-        check(f.get("width") == 300 and f.get("height", 0) <= 200 + 28,
+        check(f.get("width") == 300 and f.get("height", 0) <= 200 + FRAME_BAR,
               f"{name}: a server-framed window taken out: its frame is the saved rectangle's: {f} (A: S9, C7)")
         ctl_ask({"cmd": "test_key", "code": 29, "state": "press"})
         ctl_ask({"cmd": "test_key", "code": 125, "state": "press"})
@@ -13839,7 +13839,7 @@ def scale_after(renderer, target, work):
     # A bar of 28 points at the top; at 2 the room is 640x372, a window's own
     # bar included. Seen first as an app's window of 600x400 that ended at 584x400,
     # 64 points of it below the screen.
-    BAR = 28
+    BAR = FRAME_BAR
     MIN, WIDE = "min=420x400", "min=700x200"
 
     def whole(r, area):
@@ -14954,7 +14954,7 @@ def lesser(renderer, target, work):
     extra = ("--no-shell-folders", "--shell", f"{tp} --set s --styled")
     comp, ctl, cenv, log = start(renderer, target, rt, renderer + "-lesser", env, extra)
     name = renderer
-    BAR = 28
+    BAR = FRAME_BAR
     probes = []
 
     def ctl_ask(req, timeout=10):
@@ -15445,7 +15445,7 @@ def speed_moves(name, target, ctl, cenv, asked, turn):
         rest()
         wait_for(lambda: window()["decorated"])
         w = window()
-        bar = (w["x"] + 100, w["y"] - 14)
+        bar = (w["x"] + 100, w["y"] - 16)
 
         def button(at, state):
             r = ask(ctl, {"cmd": "test_button", "x": at[0], "y": at[1], "state": state})
@@ -17100,7 +17100,7 @@ def stuck(renderer, target, work):
     run_cenv = [None]
     run_log = [None]
     tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
-    BAR, BACK, C1 = 28, (40, 46, 58), (0x33, 0x55, 0xaa)
+    BAR, BACK, C1 = FRAME_BAR, (40, 46, 58), (0x33, 0x55, 0xaa)
     DARK = tuple(round(c * 0.65) for c in C1)
 
     def run_one(name, body, painter=True, extra_env=None):
@@ -17327,7 +17327,7 @@ def stuck(renderer, target, work):
 
         def press_close(i):
             w = byid(ctl, i)
-            at = (w["x"] + 8 + 3, w["y"] - 14) if w["decorated"] else (w["x"] + 13, w["y"] + 20)
+            at = (w["x"] + 16, w["y"] - 16) if w["decorated"] else (w["x"] + 13, w["y"] + 20)
             ask(ctl, {"cmd": "test_click", "x": at[0], "y": at[1]})
             park(ctl)
 
@@ -17829,7 +17829,7 @@ def first_place(renderer, target, work):
     env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
     comp, ctl, cenv, log = start(renderer, target, rt, renderer + "-place", env, ("--no-shell-folders", "--shell", f"{probe} --connect {sock}"))
     probes = []
-    BAR, STRIP, M = 28, 60, 8
+    BAR, STRIP, M = FRAME_BAR, 60, 8
     UH = SIZE[1] - STRIP
 
     def wins():
@@ -22102,7 +22102,7 @@ def dialogs(renderer, target, work):
         h = export(a)
         dialog(f, "ask", h)
         w = k.win(ia)
-        bar = lambda dx: (k.win(ia)["x"] + dx, k.win(ia)["y"] - 14)
+        bar = lambda dx: (k.win(ia)["x"] + dx, k.win(ia)["y"] - 16)
         k.click(k.mid("ask"))
         k.click(bar(15))
         shut = (a("pings").split()[-1], k.keyboard(), k.order())
@@ -22137,7 +22137,7 @@ def dialogs(renderer, target, work):
         wait_for(lambda: not k.win(ia)["maximized"], 2)
         now = (k.win(ia), k.win("ask"))
         w = now[0]
-        apart = [abs(2 * d["x"] + d["width"] - 2 * w["x"] - w["width"]), abs(2 * d["y"] + d["height"] - 2 * w["y"] - w["height"] + 28)]
+        apart = [abs(2 * d["x"] + d["width"] - 2 * w["x"] - w["width"]), abs(2 * d["y"] + d["height"] - 2 * w["y"] - w["height"] + FRAME_BAR)]
         expect(max(apart) <= 1 and (d["x"], d["y"]) == (now[1]["x"], now[1]["y"]), f"and back: over the middle of the size it goes back to, before its app has drawn it: {apart} half points")
         f("freeze")
         # (An app is asked at most once a second whether it is there.)
@@ -32416,7 +32416,7 @@ def window_align(renderer, target, work):
     motion carries its own time (`time_us`), so a speed is what the check
     says it is, whatever the machine's load; each press is confirmed by the
     first motion it moves (T596). Windows of 200 by 100 (A, dragged) and 160
-    by 100 (B), each with its server frame (a bar of 28): the hold's length
+    by 100 (B), each with its server frame: the hold's length
     at each of A's four edges meeting B's and at the screen's side, no hold
     without overlap on the other axis, same-side edges only when touching,
     an edge covered by a third window not counted, a fast drag and one with
@@ -32438,7 +32438,8 @@ def window_align(renderer, target, work):
     defaults = {"hold": 32.0, "pass_speed": 250.0, "gap": 1}
     GAP = 1  # between two windows that meet; none at the screen's side
     HOLD = 32
-    BAR_Y = 14  # a press on the bar, this far below the frame's top
+    HIGH = 100 + FRAME_BAR  # A's frame and B's
+    BAR_Y = FRAME_BAR // 2  # a press on the bar, this far below the frame's top
     pulls = []  # (series, step, pointer's step, window's step): a window moved toward a line or past the pointer
 
     def tick(ms):
@@ -32545,17 +32546,18 @@ def window_align(renderer, target, work):
         pb, b = new(160, 100, "33aa55")
         check(place(b, 300, 220, 80), f"{name}: B placed at 300,220: {fr(b)}")
         pa, A = new(200, 100, "3355aa")
-        check(fr(b)[2:] == (160, 128) and fr(A)[2:] == (200, 128), f"{name}: the frames are 160x128 and 200x128: {fr(b)} {fr(A)}")
+        check(fr(b)[2:] == (160, HIGH) and fr(A)[2:] == (200, HIGH), f"{name}: the frames are 160x{HIGH} and 200x{HIGH}: {fr(b)} {fr(A)}")
         U = (ask(ctl, {"cmd": "scale"}).get("outputs") or [{}])[0].get("usable") or [0, 0, SIZE[0], SIZE[1]]
         right = U[0] + U[2]
 
         # The four meeting edges, each stopping GAP short: B spans x
-        # 300..460 and y 220..348.
+        # 300..460 and y 220..under.
+        under = 220 + HIGH
         cases = [
             ("A's right edge meets B's left", (60, 240), (1, 0), 0, 300 - 200 - GAP),
             ("A's left edge meets B's right", (500, 240), (-1, 0), 0, 460 + GAP),
-            ("A's bottom edge meets B's top", (280, 52), (0, 1), 1, 220 - 128 - GAP),
-            ("A's top edge meets B's bottom", (280, 388), (0, -1), 1, 348 + GAP),
+            ("A's bottom edge meets B's top", (280, 180 - HIGH), (0, 1), 1, 220 - HIGH - GAP),
+            ("A's top edge meets B's bottom", (280, under + 40), (0, -1), 1, under + GAP),
         ]
         for what, at, d, axis, line in cases:
             place(A, *at)
@@ -32584,8 +32586,8 @@ def window_align(renderer, target, work):
         place(A, 340, 400)
         seq = drag("same side, apart", A, [(-1, 0)] * 90)
         check(held(seq, 0, 300) == 0 and seq[-1][2] == 244,
-              f"{name}: A's left edge in line with B's, 52 apart: held {held(seq, 0, 300)}, ended at {seq[-1][2]} (want 0, 244)")
-        place(A, 340, 348)
+              f"{name}: A's left edge in line with B's, {400 - under} apart: held {held(seq, 0, 300)}, ended at {seq[-1][2]} (want 0, 244)")
+        place(A, 340, under)
         seq = drag("same side, touching", A, [(-1, 0)] * 90)
         n = held(seq, 0, 300)
         check(ok_hold(n), f"{name}: A's left edge in line with B's, A touching B's bottom: held for {n} (want {HOLD} within a point)")
@@ -32635,8 +32637,8 @@ def window_align(renderer, target, work):
         # An edge covered by a window above B (C, over B's left edge, its
         # bottom in line with B's) does not count; C's own edge does.
         pc, c = new(100, 110, "aa5533")
-        check(place(c, 270, 210, 80) and fr(c)[2:] == (100, 138), f"{name}: C placed over B's left edge: {fr(c)}")
-        place(A, 340, 348)
+        check(place(c, 270, 210, 80) and fr(c)[2:] == (100, 10 + HIGH), f"{name}: C placed over B's left edge: {fr(c)}")
+        place(A, 340, under)
         seq = drag("covered", A, [(-1, 0)] * 100)
         n = held(seq, 0, 270)
         check(held(seq, 0, 300) == 0 and ok_hold(n),
@@ -32716,8 +32718,8 @@ def window_align(renderer, target, work):
         R = [
             ("by its right edge to B's left", (80, 240), (282, 304), 8, (1, 0), lambda x, y, w, h: (x + w, 0), 300 - GAP, 0, 2),
             ("by its left edge to B's right", (480, 240), (478, 304), 4, (-1, 0), lambda x, y, w, h: (680 - w, 0), 460 + GAP, 0, -2),
-            ("by its bottom edge to B's top", (280, 72), (380, 202), 2, (0, 1), lambda x, y, w, h: (0, y + 28 + h), 220 - GAP, 1, 2),
-            ("by its top edge to B's bottom", (280, 368), (380, 366), 1, (0, -1), lambda x, y, w, h: (0, 496 - h - 28), 348 + GAP, 1, -2),
+            ("by its bottom edge to B's top", (280, 200 - HIGH), (380, 202), 2, (0, 1), lambda x, y, w, h: (0, y + FRAME_BAR + h), 220 - GAP, 1, 2),
+            ("by its top edge to B's bottom", (280, under + 20), (380, under + 18), 1, (0, -1), lambda x, y, w, h: (0, under + 20 + 100 - h), under + GAP, 1, -2),
         ]
         for what, at, point, edges, d, edge_of, line, axis, lead in R:
             seq = resize(what, at, point, edges, d, edge_of, line)
@@ -32733,8 +32735,8 @@ def window_align(renderer, target, work):
         pd, dd = new(160, 100, "aa33aa")
         place(dd, 150, 300, 80)
         along = corner_reach(FRAME_RADIUS) - 2
-        seq = resize("by its bottom-right corner", (190, 150), (393, 278 - along), 10, (1, 1),
-                     lambda x, y, w, h: (x + w, y + 28 + h), None, 70)
+        seq = resize("by its bottom-right corner", (190, 278 - HIGH), (393, 278 - along), 10, (1, 1),
+                     lambda x, y, w, h: (x + w, y + FRAME_BAR + h), None, 70)
         if seq:
             nx = max(0, sum(1 for s in seq if s[2] == 400 - GAP) - 1)
             ny = max(0, sum(1 for s in seq if s[3] == 300 - GAP) - 1)

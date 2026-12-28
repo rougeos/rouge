@@ -4,7 +4,8 @@
 // cannot read the theme. In dark the two states differ, and it has both (T812). The light line just
 // inside the edge is one too (T828): the window frame's ring, the painter's piece, the framework's
 // around an app's own window, and the compositor's own when it has no piece. And so are the colors
-// of a title bar, which the compositor draws as our own windows' material (T828).
+// of a title bar, which the compositor draws as our own windows' material, and the bar's measures,
+// which are the window frame's short title bar (T828).
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -58,6 +59,22 @@ test("a title bar the compositor draws has our own windows' colors", () => {
     assert.deepEqual(made(name), bytes(style.fill.l), `${utility} in light`);
     assert.deepEqual(made(`${name}_DARK`), bytes(style.fill.d), `${utility} in dark`);
   }
+});
+
+test("a title bar the compositor draws has the measures of the window frame's short one", () => {
+  const compositor = read("desktop/compositor/src/decorations.rs");
+  const library = read("kit/packages/components/src/window-context.ts");
+  const measure = (source, declared) => Number(source.match(new RegExp(`const ${declared} = (\\d+);`))?.[1]);
+  const heights = JSON.parse(library.match(/TITLE_BAR_HEIGHT = (\{.*\}) as const;/)[1].replace(/(\w+):/g, '"$1":'));
+  assert.equal(measure(compositor, "BAR: i32"), heights.short, "its height");
+  for (const [name, own] of [["LIGHT: i32", "WINDOW_LIGHT"], ["LIGHT_STEP: i32", "WINDOW_LIGHT_STEP"], ["TITLE_GAP: i32", "TITLE_GAP"]]) {
+    const value = measure(library, own);
+    assert.ok(value > 0, own);
+    assert.equal(measure(compositor, name), value, own);
+  }
+  // The frame's own bar is as tall as the table says.
+  const bar = read("kit/packages/components/src/windowFrame.tsx").match(/title: \{\n\s*regular: "(\S+)",\n\s*short: "(\S+)",/);
+  assert.deepEqual(bar.slice(1).map(utility => design.resolveClasses([utility]).style.h), [heights.regular, heights.short]);
 });
 
 test("the light line inside the edge is the window frame's, whoever draws it", () => {

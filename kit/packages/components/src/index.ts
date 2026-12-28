@@ -33,7 +33,10 @@ export { WindowControl, type WindowControlProps } from "./windowControl.tsx";
 export { WindowTitle, type WindowTitleProps } from "./windowTitle.tsx";
 export { WindowTitleRow, type WindowTitleRowProps } from "./windowTitleRow.tsx";
 export { WindowContent, type WindowContentProps } from "./windowContent.tsx";
-export { TOOLBAR_INSET, barMetrics, WindowChromeContext, useWindowLayout, useInWindowCard, type WindowChrome, type WindowLayout, type WindowChromePreview } from "./window-context.ts";
+export {
+  TITLE_BALANCE, TITLE_BAR_HEIGHT, TOOLBAR_INSET, WINDOW_LIGHT, WINDOW_LIGHT_STEP, barMetrics, WindowChromeContext, useWindowLayout, useInWindowCard,
+  type TitleBarSize, type WindowChrome, type WindowLayout, type WindowChromePreview,
+} from "./window-context.ts";
 export { Shortcut, type ShortcutProps } from "./shortcut.tsx";
 export { formatShortcut, shortcutKeys, currentPlatform, type Platform } from "@rouge-kit/commands";
 export { SCALE, CONTROL_SIZES, DEFAULT_SIZE, useMetrics, type ControlSize, type ControlMetrics, type Scale } from "./scale.ts";

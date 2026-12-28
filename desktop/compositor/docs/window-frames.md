@@ -344,7 +344,7 @@ The check's bounds are 5 ms (pixman) and 16.7 ms (GLES on llvmpipe).
 In `src/decorations.rs`, with the painter's pieces (the README, "Server frames", says how it behaves;
 the check's `server_frames` step proves it on both renderers).
 
-- **Geometry.** The client's surface is the content and the space places the content; the bar is 28
+- **Geometry.** The client's surface is the content and the space places the content; the bar is 32
   points above it, outside the client's geometry, so every number the protocol and the client see
   is the content's. A new window is placed with its whole frame on the output; maximized, the
   content fills the usable area less the bar; the place and size saved before zooming are the
@@ -365,11 +365,15 @@ the check's `server_frames` step proves it on both renderers).
   - At rest it is one kept picture: nothing is blurred until something behind the bar changes.
   - A window that opens or closes takes its bar and its line along (T1116): both are parts of its
     moving picture, the bar with the color it was last drawn with (`fill.rs`, `Cache::as_drawn`).
-- **Pieces.** Buttons 14
-  points at 8, 28 and 48 points from the left, and the title centered in the window while it fits
-  between 72 points from each end, else moved toward the end, and cut only 12 points before it (its
-  piece is that room, from 72 to 12 before the end, asked at that width, so a resize asks for a new
-  one; at most the kind's bound of 2048 pixels, the title still centered then). Each window keeps its own copy of each piece it draws. **No title text without the
+- **Measures** (T828). One table at the top of `src/decorations.rs`, the one of our own window
+  frame's short title bar (`kit/packages/components/src/window-context.ts`); a plain test holds the
+  two equal. The bar is 32 points high. Its lights are 12 wide and 20 apart, the first one's center
+  16 from the bar's start and its top. The pieces and what is made in code without a painter are
+  placed by the same table, and so are the lights of a window that draws its own bar.
+- **Pieces.** A button's is 14 points, its light in the middle. The title is centered in the window
+  while it fits between 74 points from each end, else moved toward the end, and cut only 10 points
+  before it (its piece is that room, from 74 to 10 before the end, asked at that width, so a resize
+  asks for a new one; at most the kind's bound of 2048 pixels, the title still centered then). Each window keeps its own copy of each piece it draws. **No title text without the
   painter**: the title has no fallback and the compositor draws no text, which is accepted until
   the real painter exists.
 - **Hit-testing** is the compositor's: windows front to back; in a window, its popups, its buttons,
@@ -809,7 +813,7 @@ button held, a press on a stuck window moves neither kind (S8).
 
 ### Open points
 
-- **An event giving the controls' block's size.** In version 1 the block (54 by 14 points) is the
+- **An event giving the controls' block's size.** In version 1 the block (52 by 12 points) is the
   compositor's and the client takes its size from its own theme, the numbers the painter draws
   with. A later version may tell it.
 - **The reserved key to leave fullscreen** (T263, above) comes with the shortcuts.

@@ -33,6 +33,23 @@ export const WINDOW_RADIUS = 18;
  *  and the window's end edge, and round the unified layout's card (`me-2 mb-2`, windowContent.tsx). */
 export const TOOLBAR_INSET = 8;
 
+/** A bar with a title and no toolbar, by its size: its height, in points. `short` is the desktop's
+ *  own, over the window of an app that has no frame of ours (owner, 2026-12-28, T828: "Go for 32."). */
+export const TITLE_BAR_HEIGHT = { regular: 38, short: 32 } as const;
+export type TitleBarSize = keyof typeof TITLE_BAR_HEIGHT;
+
+/** The window's three lights, in points: how wide one is, from one's start to the next one's, and
+ *  what is free between the last one and the title. The first is as far from the bar's start as
+ *  from its top. The desktop's compositor places its buttons by the same numbers
+ *  (desktop/compositor/src/decorations.rs; test/window-outline.test.mjs keeps them equal). */
+export const WINDOW_LIGHT = 12;
+export const WINDOW_LIGHT_STEP = 20;
+export const TITLE_GAP = 12;
+
+/** What the lights take more of the bar than its other end keeps free (WindowTitleRow's
+ *  `balance`). */
+export const TITLE_BALANCE = 2 * WINDOW_LIGHT_STEP + WINDOW_LIGHT + TITLE_GAP;
+
 /** The bar of a window whose toolbar controls are `controlHeight` tall: its height (above the
  *  divided layout's line), and the window lights' centre from the top and from the start edge. */
 export function barMetrics(controlHeight: number) {

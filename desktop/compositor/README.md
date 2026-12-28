@@ -940,7 +940,7 @@ shares no build with the renderer.
   Subsurfaces outside the window's geometry are cut away on a framed window; its popups are not
   cut.
 - **Server frames** (task T120, stage 3; `src/decorations.rs`), for a window that asks for them
-  through xdg-decoration. A title bar 28 points high (`BAR`) is drawn above the client's surface.
+  through xdg-decoration. A title bar 32 points high (`BAR`, the short title bar of our own window frame) is drawn above the client's surface.
   What it is behind its buttons is our own windows' material (T828): the same color, the same
   tint of the wallpaper and the same blur, drawn by the code that draws a material of theirs
   (`src/fill.rs`, `src/blur.rs`), dark on a window that says it is dark, with the painter or without
@@ -953,7 +953,7 @@ shares no build with the renderer.
   draws no text).
   - *Geometry.* The client's surface is the window's content, and everything the protocol speaks
     of is the content: `x`, `y`, `width`, `height` in `windows` are the content's, and `frame` is
-    the whole frame, the bar included (its `y` is 28 points higher, its height 28 more). A new
+    the whole frame, the bar included (its `y` is 32 points higher, its height 32 more). A new
     window is placed with its whole frame centered, so the bar is on the output. A maximized
     window's content fills the usable area less the bar, and the bar sits at the area's top. The
     place and size saved when a window is maximized are its content's, and are given back when it
@@ -993,7 +993,7 @@ shares no build with the renderer.
   (version 3, T858), and that the window shows by itself that its app does not answer (version 4,
   T662): both in [docs/window-frames.md](docs/window-frames.md). All apply at the toplevel's commit, relative to
   the window geometry's origin, and are taken against the geometry as it is when used (the drag
-  region intersected with it, the controls' block, 54 by 14 points, clamped inside it, and none
+  region intersected with it, the controls' block, 52 by 12 points, clamped inside it, and none
   for a window smaller than the block). Coordinates beyond ±65536 are brought into that range where
   they enter, and sums with them are done in 64 bits. The drag region takes the primary button
   alone, with no other held and no grab in progress, and a popup above it wins. The radius drawn
