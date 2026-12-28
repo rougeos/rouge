@@ -16,6 +16,7 @@ export { FolderIcon, type FolderIconProps } from "./folderIcon.tsx";
 export type { FolderKind } from "./folder-drawing.ts";
 export { drawnIcons, type DrawnIcon } from "./drawn-icons.ts";
 export { Spinner, type SpinnerSize, type SpinnerTone } from "./spinner.tsx";
+export { EmptyState, type EmptyStateProps } from "./emptyState.tsx";
 export { Pressable, type PressableProps } from "./pressable.tsx";
 export { Draggable, type DraggableProps } from "./draggable.tsx";
 export { usePressable, PressableContext, type PressableControlProps, type PressableInput, type PressableInjection, type PressableHost } from "./usePressable.ts";
