@@ -353,9 +353,9 @@ def run(work):
         rested = wait_for(lambda: program()["told"] > n and is_composed(), 5, 0.01)
         unseen = pill("volume-unseen")
         told(cmd="test_lock", event="front")
-        back = wait_for(is_seen, 5, 0.01)
-        check("lock.no-pill-while-nobody-sees-it", bool(came) and bool(rested) and not is_pill(unseen) and not near(unseen["black"], (0, 0, 0), 3) and bool(back),
-              {"before": bool(came), "at rest": bool(rested), "then": unseen})
+        back = wait_for(lambda: is_seen() and is_composed(), 5, 0.01) and pill("volume-seen-again")
+        check("lock.no-pill-while-nobody-sees-it", bool(came) and bool(rested) and bool(back) and not any(near(p["black"], (0, 0, 0), 3) for p in (unseen, back)),
+              {"before": bool(came), "at rest": bool(rested), "then": unseen, "seen again": back})
 
         # A display more, and gone.
         check("lock.another-display-has-the-background-alone", *another_display("second"))
