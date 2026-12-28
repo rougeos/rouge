@@ -259,8 +259,14 @@ def trial(name):
                 got = app.settle()["text"]
                 if got != want: wrong.append(got)
             row(f"8 times two lines typed with a method, {gap * 1000:.0f} ms apart", not wrong, wrong=len(wrong), first=wrong[:2])
-        app.clear(); app.key(codes["a"]); app.key(CTRL, "press"); app.key(KEY_A); app.key(CTRL, "release"); app.key(codes["b"]); app.key(codes[" "]); a = app.settle()
-        row("a shortcut in the middle of a word: select all, then typed over", a["text"] == "B ", seen=a)
+        for gap in (0.04, 0.005, 0):
+            wrong = []
+            for _ in range(8):
+                app.clear()
+                for q in (("a",), (CTRL, "press"), (KEY_A,), (CTRL, "release"), ("b",), (" ",)): app.key(codes.get(q[0], q[0]), *q[1:]); time.sleep(gap)
+                got = app.settle()["text"]
+                if got != "B ": wrong.append(got)
+            row(f"8 times a shortcut in the middle of a word (select all, then typed over), {gap * 1000:.0f} ms apart", not wrong, wrong=len(wrong), first=wrong[:2])
         app.clear(); app.key(codes["a"], "press"); time.sleep(0.9); app.key(codes["a"], "release"); app.key(codes[" "]); a = app.settle()
         row("a letter held for 0.9 s", 5 <= len(a["text"]) <= 12 and set(a["text"].strip()) == {"A"}, seen=a)
         accents(app, row, "with a method on", "\u00e9T\u00e9SA\u00a9B ")
