@@ -8,6 +8,7 @@ import resource
 import shutil
 import signal
 import socket
+import threading
 import time
 
 SECONDS = (14, 14)  # pixman and gles on a hosted runner, as the check prints them
@@ -25,7 +26,24 @@ def step(hc, renderer, target, work):
     shutil.copy(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "engine-stand-in.py"), program)
     os.chmod(program, 0o700)
     say = lambda ok, what: hc.check(ok, f"{renderer}: engine: {what}")
-    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_ENGINE": program, "XDG_DATA_HOME": data, "ROUGE_SECRET": "of the session"}
+    # Its unit's signs of life (alive.rs), as the service manager gets them: at most 100 ms apart here.
+    tools = os.path.join(rt, "bin")
+    os.mkdir(tools)
+    with open(os.path.join(tools, "systemctl"), "w") as f:
+        f.write("#!/bin/sh\nexit 0\n")
+    os.chmod(os.path.join(tools, "systemctl"), 0o755)
+    signs, unit = [], socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+    unit.bind(os.path.join(rt, "notify"))
+
+    def reads():
+        while data := unit.recv(4096):
+            if b"WATCHDOG=1" in data:
+                signs.append(time.monotonic())
+
+    threading.Thread(target=reads, daemon=True).start()
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_ENGINE": program, "XDG_DATA_HOME": data, "ROUGE_SECRET": "of the session",
+           "NOTIFY_SOCKET": unit.getsockname(), "ROUGE_COMPOSITOR_TEST_ALIVE_MS": "100", "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={rt}/none",
+           "PATH": tools + ":" + os.environ.get("PATH", "")}
     comp, ctl, cenv, log = hc.start(renderer, target, rt, "wayland-engine", env)
     line = os.path.join(rt, "rouge-compositor", "typing")
     a = None
@@ -324,11 +342,15 @@ def step(hc, renderer, target, work):
 
         # Never ready.
         does(start="never")
+        t = time.monotonic()
         method(on=True, method="korean")
-        starts, t = method()["starts"], time.monotonic()
+        starts = method()["starts"]
         does_not = hc.wait_for(lambda: method()["starts"] == starts + 1, 8, 0.02)
         took = time.monotonic() - t
         say(does_not and 4.9 < took < 6, f"one that does not get ready is ended after {took:.1f} s")
+        within = [t, *(s for s in signs if t < s < t + took), t + took]
+        longest = max(b - a for a, b in zip(within, within[1:]))
+        say(len(within) > 20 and longest < 0.5, f"and holds the loop up at no time: {len(within) - 2} signs of life meanwhile, {longest * 1000:.0f} ms apart at the most (T2425)")
 
         # Ends in a row, and its end with the method.
         starts, r = begins(), []
