@@ -8,7 +8,9 @@ program of ours and Node alone.
 Every figure is the proportional set size (Pss) of one process, in MB, by mapping as
 tests/bench/memory.py tells them. With --heap, also by holder (memory/heap.c, and V8's own account):
 it needs our module with its symbols (KIT_ADDON). The variants of the program are built from its
-sources with one thing taken out, and are not kept. Linux, in tests/lib/session.sh's session, with
+sources with one thing taken out, and are not kept. The program closes itself to the person's other
+programs (launch.mjs), which would close it to this reader too: that call is taken out while the
+bench runs, and put back. Linux, in tests/lib/session.sh's session, with
 the compositor built (KIT_COMPOSITOR). A bench, not a check: it fails only when it cannot measure."""
 import argparse, collections, contextlib, json, os, shutil, statistics, subprocess, sys, tempfile, time
 
@@ -38,6 +40,24 @@ SCENARIOS = {
     "lock-no-gold": LOCK_OPEN | dict(bundle="no-gold"),
     "lock-bare-surface": LOCK_OPEN | dict(bundle="bare"),
 }
+LAUNCH = os.path.join(KIT, "packages", "cli", "node", "launch.mjs")
+CLOSES = "!host.closeToOthers?.()"
+
+
+@contextlib.contextmanager
+def readable():
+    """The program as one that can be read: see above."""
+    text = open(LAUNCH).read()
+    assert text.count(CLOSES) == 1, f"{CLOSES!r} is not once in {LAUNCH}"
+    try:
+        with open(LAUNCH, "w") as f:
+            f.write(text.replace(CLOSES, "false"))
+        yield
+    finally:
+        with open(LAUNCH, "w") as f:
+            f.write(text)
+
+
 # Each variant: a file of the program, and what is written for what.
 VARIANTS = {
     "no-gold": ("lockGold.tsx", "  return (\n    <GoldBackground", "  return false && (\n    <GoldBackground"),
@@ -201,7 +221,8 @@ def main():
             subprocess.run(["gcc", "-O2", "-shared", "-fPIC", "-o", heap, os.path.join(HERE, "memory", "heap.c"), "-lm"], check=True)
         rows = {}
         for name in a.only.split(","):
-            runs = [read(name, SCENARIOS[name], work, a.settle, heap, [int(x) for x in a.stacks.split(",")]) for _ in range(a.runs)]
+            with readable():
+                runs = [read(name, SCENARIOS[name], work, a.settle, heap, [int(x) for x in a.stacks.split(",")]) for _ in range(a.runs)]
             rows[name] = runs
             total = [sum(m["pss"] for m in r["maps"].values()) / 1024 for r in runs]
             print(f"RESULT {name}: {statistics.median(total):.1f} MB Pss {[round(t, 1) for t in total]} {runs[-1].get('stage', '')} shown={runs[-1].get('shown', '')}", flush=True)
