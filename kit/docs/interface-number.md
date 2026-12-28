@@ -119,7 +119,7 @@ and opened again, and quits. A bundle of an earlier number must be refused.
   with both. The workflow's checkout has no history: there a file changed together with its sum passes,
   and the ordinary checkout of whoever lands it is what stops it.
 - Beside it: its declaration, its source, the licenses of what is in it, and the commit and command it
-  was built with. It is minified, as every app's is, and at most 400 KB (319 KB today).
+  was built with. It is minified, as every app's is, and at most 480 KB (400 KB on 2026-12-28).
 - **The run proves itself.** The same steps run on the app as today's code builds it, and on four copies
   spoiled on purpose, each of which must fail at its own step. So it runs before anything is published.
 

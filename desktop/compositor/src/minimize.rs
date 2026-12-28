@@ -112,6 +112,7 @@ impl Comp {
             for o in &its {
                 self.window_leaves(o);
             }
+            self.picture_window(&root);
         }
         set_before(&root, Some((before, self.activation.presses.number())));
         self.send_away(&root, &its, MINIMIZED);
@@ -128,6 +129,7 @@ impl Comp {
         let its = self.with_dialogs(&root);
         let to = self.desktop_of(&root);
         set_before(&root, None);
+        self.picture_ends(&root);
         let is_in_sight = self.screens.ids().any(|s| self.screens[s].row.in_sight() == to);
         self.send_back(&its, (!is_in_sight).then_some(to));
         if is_behind {

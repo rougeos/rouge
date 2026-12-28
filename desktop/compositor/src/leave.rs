@@ -1,9 +1,9 @@
 //! What a person can start at a locked screen without the password (T2219;
 //! docs/proposals/lock-and-sign-in.md, section 8).
 //!
-//! **[`Start`] is the whole list.** The program that draws the locked screen says one of its words, after a
-//! press on it (lock_program.rs). Anything else is none of its words, and ends it. At the sign-in screen none of
-//! it counts: there is no desktop to do it.
+//! **[`Start`] and [`Saved`] are the whole list.** The program that draws the locked screen says one of its words,
+//! after a press on it (lock_program.rs). Anything else is none of its words, and ends it. At the sign-in screen
+//! none of it counts: there is no desktop to do it.
 //!
 //! - **Sleep** goes on at once. Before the two others the person is asked, as open apps are closed: the question
 //!   stands in the state that the program is told, and only `{"answer":"yes"}` goes on, with a press that began
@@ -14,10 +14,21 @@
 //!   behind the lock for this alone. `{"leave":"back","n":4}` tells it that the person has come in, or gone.
 //! - **What becomes of it** it says in one word, `{"leaves":"work","n":4}`, and the locked screen says it in a sentence
 //!   until the next key, or for `SAYS`. No name and no number of anything crosses over.
+//! - **A network that the computer has saved** is joined by the same program, told `{"join":"<id>","n":5}`, and the
+//!   word that comes back is `{"joins":"done","n":5}`, or `"failed"`. The id's form is looked at here, and nothing
+//!   else: whether it is a saved network is the network service's to say, and no password goes with it. One that has
+//!   none is joined only while the computer is on no network, which that program sees to (`joinAtLock.ts`).
+//!   `JOINS_AGAIN` lies between two. One that is under way goes on as the person comes in.
 //! - **`n`** is the order's, and all that the desktop's program says of one has it. A word of another order than the
 //!   last is late, and passed over.
+//! - **`by`** is when it has to have begun, in milliseconds of the clock that Node's `process.hrtime` is: `BEGINS`
+//!   from the press. The line may lie unread while that program stands still, and what is read later is not done.
+//!
+//! What the list does not hold: the program that draws the locked screen runs as the person, so the services would
+//! answer it without us, as they do every program of the person's outside a sandbox. The list keeps our own program
+//! to what it is for. It is no wall against one that was taken over.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::json;
 use smithay::{
@@ -26,6 +37,7 @@ use smithay::{
 };
 
 use crate::{
+    apps,
     lock_program::{ESCAPE, named},
     state::Comp,
 };
@@ -35,6 +47,12 @@ const ASKS: Duration = Duration::from_secs(10);
 const SAYS: Duration = Duration::from_secs(10);
 /// By when the computer is on its way, or the desktop's program has said why not: longer than its calls may take.
 const GOES: Duration = Duration::from_secs(120);
+/// The same of a network, which the service joins within 75 s, or not.
+const JOINS: Duration = Duration::from_secs(100);
+/// By when the desktop's program has begun an order, or does not any more.
+const BEGINS: Duration = Duration::from_secs(5);
+/// The least time between two joins: of two that lie unread, only the last can still be begun.
+const JOINS_AGAIN: Duration = BEGINS;
 
 /// The list. (Sign Out is not on it: it would throw away open work.)
 #[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize, serde::Serialize)]
@@ -43,6 +61,19 @@ pub enum Start {
     Sleep,
     Restart,
     ShutDown,
+}
+
+/// A network that the computer has saved, as the network service names it: 1 to 64 letters and digits.
+#[derive(Clone, Debug, PartialEq, serde::Deserialize, serde::Serialize)]
+#[serde(try_from = "String")]
+pub struct Saved(String);
+
+impl TryFrom<String> for Saved {
+    type Error = &'static str;
+
+    fn try_from(id: String) -> Result<Self, Self::Error> {
+        if (1..=64).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric()) { Ok(Self(id)) } else { Err("no network's id") }
+    }
 }
 
 /// Why it came to nothing.
@@ -98,7 +129,88 @@ impl Leave {
     }
 }
 
+/// What became of a join.
+#[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Joined {
+    Done,
+    Failed,
+}
+
+#[derive(Debug, Default)]
+pub struct Join {
+    is: Option<JoinIs>,
+    clock: Option<RegistrationToken>,
+    /// When the last one was started.
+    last: Option<Instant>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum JoinIs {
+    Goes(Order),
+    Failed,
+}
+
+impl Join {
+    /// What the program that draws the locked screen is told of it.
+    pub fn told(&self) -> Option<&'static str> {
+        self.is.map(|is| if is == JoinIs::Failed { "failed" } else { "goes" })
+    }
+}
+
 impl Comp {
+    /// The person has pressed on one of the networks. The last one pressed counts.
+    pub fn join_starts(&mut self, network: &Saved) {
+        if self.lock.is_greeter || self.join.last.is_some_and(|t| t.elapsed() < JOINS_AGAIN) {
+            return;
+        }
+        self.join.last = Some(Instant::now());
+        let goes = self.leave_orders(json!({"join": network}));
+        self.join_is(Some(goes.map_or(JoinIs::Failed, JoinIs::Goes)));
+    }
+
+    fn join_is(&mut self, is: Option<JoinIs>) {
+        if let Some(t) = self.join.clock.take() {
+            self.handle.remove(t);
+        }
+        self.join.is = is;
+        self.join.clock = match is {
+            Some(JoinIs::Goes(_)) => self.after(JOINS, |state| state.join_rings()),
+            Some(JoinIs::Failed) => self.after(SAYS, |state| state.join_rings()),
+            None => return,
+        };
+        // (As for the others: `leave_clock`.)
+        if self.join.clock.is_none() {
+            self.join_rings();
+        }
+    }
+
+    fn join_rings(&mut self) {
+        self.join.clock = None;
+        self.join_is(match self.join.is {
+            Some(JoinIs::Goes(_)) => Some(JoinIs::Failed),
+            _ => None,
+        });
+    }
+
+    /// Nothing more is said of it. One that is under way goes on.
+    pub fn join_over(&mut self) {
+        self.join_is(None);
+    }
+
+    /// And the next need not wait for it: a sleep may have been between them, in which its clock stands still.
+    pub fn join_forgets(&mut self) {
+        self.join_over();
+        self.join.last = None;
+    }
+
+    /// The desktop's program says what became of one.
+    pub fn join_said(&mut self, order: Order, came: Joined) {
+        if self.join.is == Some(JoinIs::Goes(order)) {
+            self.join_is((came == Joined::Failed).then_some(JoinIs::Failed));
+        }
+    }
+
     /// The person has pressed on one of the list.
     pub fn leave_starts(&mut self, what: Start) {
         match self.leave {
@@ -138,6 +250,9 @@ impl Comp {
         if matches!(self.leave, Some(Leave { is: Is::Came(_), .. })) {
             self.leave_over();
         }
+        if self.join.is == Some(JoinIs::Failed) {
+            self.join_over();
+        }
         let asks = self.leave.as_ref().is_some_and(Leave::asks) && self.lock_program.is_seen();
         let Some(name) = named(syms, held).filter(|_| asks) else { return false };
         if name == ESCAPE {
@@ -157,11 +272,17 @@ impl Comp {
         }
     }
 
+    /// Tells the desktop's program to do that, by a number of its own. None: there is no such program.
+    fn leave_orders(&mut self, mut line: serde_json::Value) -> Option<Order> {
+        self.leave_n += 1;
+        let n = self.leave_n;
+        (line["n"], line["by"]) = (json!(n), json!((apps::now() + BEGINS).as_millis() as u64));
+        self.feed_order(&line).map(|(piece, generation)| Order { piece, generation, n })
+    }
+
     fn leave_goes(&mut self, what: Start) {
-        self.leave_orders += 1;
-        let n = self.leave_orders;
-        let goes = self.feed_leave(json!(what), n).map(|(piece, generation)| Is::Goes(Order { piece, generation, n }));
-        self.leave_is(what, goes.unwrap_or(Is::Came(Came::Failed)), false);
+        let is = self.leave_orders(json!({"leave": what})).map_or(Is::Came(Came::Failed), Is::Goes);
+        self.leave_is(what, is, false);
     }
 
     fn leave_is(&mut self, what: Start, is: Is, has_closed: bool) {
@@ -208,7 +329,7 @@ impl Comp {
     pub fn leave_over(&mut self) {
         self.leave_clock_stops();
         if let Some(Leave { is: Is::Goes(order), .. }) = self.leave.take() {
-            self.feed_leave(json!("back"), order.n);
+            self.feed_order(&json!({"leave": "back", "n": order.n}));
             self.end_back();
         }
     }
@@ -253,6 +374,11 @@ impl Comp {
             && !self.feed_stands(order.piece, order.generation)
         {
             self.leave_came_to_nothing(Came::Failed);
+        }
+        if let Some(JoinIs::Goes(order)) = self.join.is
+            && !self.feed_stands(order.piece, order.generation)
+        {
+            self.join_is(Some(JoinIs::Failed));
         }
     }
 }

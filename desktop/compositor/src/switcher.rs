@@ -20,7 +20,7 @@ use std::{cmp::Reverse, time::Duration};
 
 use smithay::{
     desktop::Window,
-    input::keyboard::{ModifiersState, keysyms},
+    input::keyboard::{Keysym, ModifiersState, keysyms},
     reexports::{
         calloop::{
             RegistrationToken,
@@ -41,6 +41,9 @@ use crate::{
 
 /// The key above Tab, as the kernel numbers it (KEY_GRAVE).
 const ABOVE_TAB: u32 = 41;
+/// The key that has the period on the American layout (KEY_DOT). It cancels too where it types what is not ASCII,
+/// as on a layout without Latin letters.
+const PERIOD: u32 = 52;
 /// Why the launcher goes, as the log has it.
 const KEY: &str = "the key that switches apps";
 
@@ -116,6 +119,7 @@ pub fn act_of(number: u32, first: Option<u32>, held: &ModifiersState, chosen: Sh
             Some(keysyms::KEY_Left) => Act::Step(-1),
             Some(keysyms::KEY_Right) => Act::Step(1),
             Some(keysyms::KEY_Escape | keysyms::KEY_period) => Act::Cancel,
+            Some(sym) if number == PERIOD && Keysym::new(sym).key_char().is_some_and(|c| !c.is_ascii()) => Act::Cancel,
             _ => Act::Swallow,
         });
     }
@@ -492,5 +496,9 @@ mod tests {
         assert_eq!(of(keysyms::KEY_Escape), Some(Act::Cancel));
         assert_eq!(of(keysyms::KEY_period), Some(Act::Cancel));
         assert_eq!(of(keysyms::KEY_Left), Some(Act::Step(-1)));
+        // Russian types a letter in the period's place, and French a colon, with its period elsewhere.
+        let in_its_place = |first| act_of(PERIOD, Some(first), &command, ShortcutKey::Command, Some(By::Command));
+        assert_eq!(in_its_place(keysyms::KEY_Cyrillic_yu), Some(Act::Cancel));
+        assert_eq!(in_its_place(keysyms::KEY_colon), Some(Act::Swallow));
     }
 }

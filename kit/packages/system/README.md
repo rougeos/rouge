@@ -49,10 +49,37 @@ Within a value, a field the service does not know is `undefined`, never 0.
 
 ### `keyboard.settings`
 
-Which key the person has chosen for shortcuts, read and written
-([the file and its rules](../../system/README.md#keyboard)): `shortcutKey`, `command` or `control`;
-`undefined` is not set, which is Command. `set({ shortcutKey: "control" })`, and `undefined` puts it
-back. An app needs none of this to follow the choice. `noService` where there is no helper.
+What the person has chosen for their keyboard, read and written
+([the file and its rules](../../system/README.md#keyboard)). An app needs none of this to follow the
+choice. `noService` where there is no helper.
+
+- `shortcutKey`, the key for shortcuts: `command` or `control`; `undefined` is not set, which is Command.
+  `set({ shortcutKey: "control" })`, and `undefined` puts it back.
+- `methods`, the ways to type that they have added, in their order: `{ typing: "korean" }`,
+  `{ typing: "pinyin" }`, `{ layout: "ch", variant: "fr" }`. The account's own layout is always there, before
+  them, and is not in the list. `set({ methods })` writes the whole list. The desktop passes over a layout
+  for now (T1797).
+- `isForgettingWords`: `set({ isForgettingWords: true })` has the methods forget the words that they
+  learned from the person, and it is `true` until that is done. For Settings alone.
+
+### `keyboardLayouts`
+
+The keyboard layouts that the system has, each with its variants and its name: `layout` (`ch`), `variant`
+(`fr`, or `""`), `name` in the app's language ("Französisch (Schweiz)"), and `englishName`. Where the list
+has no translation, `name` is the English one. It starts no process: the list and one language's
+translations are files of the system's, read once, at the first use.
+
+`layoutName(layouts, keyboard)` is the name of a saved layout, as `accounts.list` has an account's own or
+`computer.keyboard` the computer's. It is `undefined` for a layout that the system does not have, so say
+something else there, such as "Your account's layout".
+
+```tsx
+const layouts = useSystemValue(keyboardLayouts);
+const name = layouts.kind === "value" && saved !== undefined ? layoutName(layouts.value, saved) : undefined;
+```
+
+These are the names that the menu bar shows for someone with several ways to type. `noService` on a Mac.
+In a sandbox it is the list of the app's runtime, if that has one: not meant for an app there.
 
 ### `screen.settings`
 
@@ -131,7 +158,7 @@ The default sound output (`SoundOutput`), which `useSystemWrite` also sets:
 | Field | |
 | --- | --- |
 | `isPresent` | false when the sound server has no default output. Not `noService` |
-| `name` | as the server gives it ("Speakers") |
+| `name`, `kind`, `number` | what names it, as for a device of the list below; show `soundDeviceName(output)` |
 | `volume` | on the scale volume controls show: 1 is full, above 1 amplified |
 | `isMuted` | |
 
@@ -141,9 +168,18 @@ more outputs than the helper keeps (256) and the default is one it did not keep.
 ### `sound.devices`
 
 The outputs and inputs there are (`SoundDevices`: `outputs` and `inputs`), each with its `id`,
-`name` and `isDefault`. `useSystemWrite` chooses one, `{ output: id }` or `{ input: id }`; the
+`name`, `kind`, `number` and `isDefault`. `useSystemWrite` chooses one, `{ output: id }` or `{ input: id }`; the
 session manager keeps the choice, over a restart too, and returns to a device that comes back. A
 device that comes or goes shows at once. Served only while watched.
+
+**The name to show is `soundDeviceName(device)`**, the same in every app and in the person's
+language; undefined where a device has no name. The base system gives a socket of the computer its
+`kind` (`headphones`, `line-out`, `speakers`, `digital-output`, `digital-input`, `microphone`,
+`headset-microphone`, `line-in`, `screen`, `built-in`), and `number` to the second and later ones that
+would read the same: "Headphones", "Headphones 2". A display (but one that tells no name), and what is
+connected by USB or Bluetooth, has a name of its own and no kind: its `name` is shown as it came, any
+number in it. So is that of a kind that this version does not know. The shown name changes with the
+language: it is for a person to read, and nothing is sorted, kept or found by it.
 
 ### `sound.levels`
 

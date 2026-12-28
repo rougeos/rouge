@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { linkedFolders } from "@rouge-kit/fs";
 import { controller } from "@rouge-kit/react";
-import type { dialogRequest, DialogState } from "./dialogRequest.ts";
+import { hasNavigationSelection, type dialogRequest, type DialogState } from "./dialogRequest.ts";
 import type { FolderCache } from "./folderCache.ts";
 import { folderRows } from "./folderRows.ts";
 import type { NavigationController } from "./useNavigation.ts";
@@ -159,7 +159,11 @@ export const useDialogLinks = controller(function useDialogLinks(
   }
   function focusName() {
     const state = active();
-    if (state?.name !== undefined && state.selected.length) request.update(state, { name: state.name });
+    // Clear a folder selection. Republishing an unchanged file selection
+    // would dismiss a disk refusal just because the field gained focus.
+    if (state?.name !== undefined && hasNavigationSelection(state)) {
+      request.update(state, { name: state.name });
+    }
   }
   const review = request.reviewFor(shown);
   const reviewDestination = review && (async () => {

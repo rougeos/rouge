@@ -69,7 +69,7 @@ impl Small {
             }
         };
         let end = self.word.len();
-        let mut answer = Some(Answer { number, is_taken, finished, unfinished: self.word.clone(), marked: Some(end..end) });
+        let mut answer = Some(Answer { number, is_taken, finished, unfinished: self.word.clone(), marked: Some(end..end), words: Default::default() });
         let (after, ends) = match self.how {
             How::Answers => (0, false),
             How::AnswersAfter(ms) => (ms, false),

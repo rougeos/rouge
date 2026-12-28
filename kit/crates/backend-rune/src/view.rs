@@ -154,6 +154,10 @@ pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Optio
                 ver = mix(ver, tree.nodes[&s].props.forced().press as u64 + 1);
             }
         }
+        // Whether a dialog is told as modal is said by what it stands on.
+        if n.props.role == Some(Role::Dialog) {
+            ver = mix(ver, tree.is_dialog_ground(n.parent) as u64);
+        }
         // What stands around a scrolling element inside (corners.rs).
         ver = mix(ver, crate::corners::hash());
         // What the window's own controls take, for the element that holds them (window.rs).
@@ -484,6 +488,10 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     }
     // Its part in the material of its window or shell surface on our compositor (material.rs).
     e = crate::material::element(e, h.slot, n, id, plan.layout.is_none() && p.matched.is_none());
+    #[cfg(target_os = "linux")]
+    {
+        e = crate::window_pictures::element(e, h.slot, n, id, plan.layout.is_none() && p.matched.is_none());
+    }
     // UI-thread bindings
     if let Some(binds) = &p.bind {
         let mut sh = shared();
@@ -581,8 +589,15 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     // any other list as an outline, whose rows say their label alone.
     let told = if cfg!(target_os = "macos") { tree.mac_role(id) } else { p.role };
     let is_menu_choice = told == Some(Role::MenuItem) && p.role == Some(Role::Option);
-    if let Some(r) = told {
+    // The renderer tells a modal box without a role as a dialog: what a dialog stands on would be a
+    // second one around it, without a name. It is left out, and the dialog is told as modal instead.
+    if tree.is_dialog_ground(id) {
+        e = e.role(role(Role::None))
+    } else if let Some(r) = told {
         e = e.role(role(r))
+    }
+    if p.role == Some(Role::Dialog) && tree.is_dialog_ground(n.parent) {
+        e = e.a11y_modal()
     }
     if p.assistive_hidden || (cfg!(target_os = "macos") && tree.is_in_mac_row(id)) {
         e = e.a11y_hidden()
@@ -1126,6 +1141,8 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     };
     // What our compositor draws of its material, and where the window's own background goes.
     let ground = crate::material::before_build(h, cx, &mut env);
+    #[cfg(target_os = "linux")]
+    crate::window_pictures::before_build(h, cx, &env);
     // A test's stand-in for the system's reduced-motion setting (inspect `reduced_motion`): the
     // renderer then drops travel and keeps a short fade, as it does for the real setting.
     if let Some(on) = h.program.reduced_motion_override.get() {

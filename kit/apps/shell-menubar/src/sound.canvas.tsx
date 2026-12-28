@@ -5,7 +5,7 @@ import type { FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { Preview } from "@rouge-kit/components";
 import { fake, Fakes } from "@rouge-kit/react";
-import { fixtureInputs, fixtureOutputs, fixtureSoundRow, soundFixture } from "@rouge-kit/shell-controls/soundFixture";
+import { fixtureInputs, fixtureOutput, fixtureOutputs, fixtureSoundRow, soundFixture } from "@rouge-kit/shell-controls/soundFixture";
 import { SoundTile } from "@rouge-kit/shell-controls/soundTile";
 import { useSound, type SoundController } from "@rouge-kit/shell-controls/useSound";
 import { tiwi } from "@rouge-kit/style";
@@ -82,7 +82,7 @@ const OPTIONS = { group: "Desktop/Sound", size: [900, 520] as [number, number], 
 
 export const TwoOfEach = entry("Two outputs, two microphones", () => <Case controller={soundFixture()} />, OPTIONS);
 
-export const Muted = entry("Muted", () => <Case controller={soundFixture({ level: 0, output: { name: "Built-in Speakers", isMuted: true } })} />, OPTIONS);
+export const Muted = entry("Muted", () => <Case controller={soundFixture({ level: 0, output: { ...fixtureOutput, isMuted: true } })} />, OPTIONS);
 
 export const LongName = entry("A long name", () => <Case controller={soundFixture({ outputs: [fixtureSoundRow(1, "Cinema Display with a Very Long Name Speakers Digital Stereo (HDMI)", true), fixtureOutputs[1]] })} />, OPTIONS);
 
