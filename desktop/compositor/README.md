@@ -650,9 +650,10 @@ shares no build with the renderer.
       with the Return after it (step file `lock_bar`).
     - **Sleep, Restart, Shut Down and a network that the computer has saved are all it can start** (T2219;
       `src/leave.rs` has the list), each with a press on it, and before a restart or a shutdown the person is asked.
-      Yes needs a press that began when the question was on the screen. The desktop's program does it, and may close the windows behind the lock for that alone. Each order has a number,
-      `{"leave":"restart","n":4}`, which is in all that is said back of it, `{"end":"begins","n":4}` and
-      `{"leaves":"work","n":4}`: a word of an earlier one means nothing (step file `lock_leave`).
+      Yes needs a press that began when the question was on the screen. The desktop's program does it, and may close the
+      windows behind the lock for that alone. Each order has a number, `{"leave":"restart","n":4}`, which is in all that
+      is said back of it, `{"end":"begins","n":4}` and `{"leaves":"work","n":4}`: a word of an earlier one means nothing
+      (step file `lock_leave`).
       - A network is named by its id, whose form alone is looked at (`{"join":"<id>","n":5}`, `{"joins":"done","n":5}`),
         and 5 s lie between two (step file `lock_join`).
       - **What the list does not hold:** the lock's program runs as the person, and the services answer it without the
