@@ -5,8 +5,7 @@ status: in-progress
 owner: spacing agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-27T01:29Z
-waiting: the owner
+updated: 2026-12-28T08:51Z
 preview: canvas kit/t454-spacing: Spacing review: buttons and fields; Spacing review: menu; Spacing review: a select and its list; Spacing review: Files' list; Spacing review: toolbars; Spacing review: panels and dialogs; Spacing review: lists; Spacing review: choices; Spacing review: feedback; Spacing: the recipes
 ---
 
@@ -121,6 +120,7 @@ Lean: 1
   - 2. Menu: does 8 after the icon stay? And should the rows' sides go from 10 to 8 as well, so that a menu's row and a select's are the same? I would do both; it is the third drawing.
   - 3. The select's row and Files' list: good as drawn?
   - 4. You did not mention the toolbars page: 8 pt between the items instead of 10. Is that a yes?
+- 2026-12-28T08:51Z owner: Go for proposed option (6pt).
 
 ## Done when
 

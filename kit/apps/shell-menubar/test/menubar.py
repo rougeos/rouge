@@ -39,6 +39,8 @@ window, test/app/shell.tsx in the components' tests):
   helper from a folder that stands for the image (KIT_SYSTEM_IMAGE), holding the declaration of
   every app the image ships, as it is here, and one desktop entry of another app; an entry added
   while a window of its app has the focus changes the id into the name (T613);
+- the system menu (T2200): it holds Sleep, and Lock Screen once the feed says the screen can be
+  locked, and a press on that row orders it;
 - the desktops (T629), from the same feed: no dot while there is one, a dot for each of several with
   the one shown marked, and a press on a dot asks the compositor for it by its number;
 - the clock follows the session's zone (TZ): the clock of a bar in a zone 5:30 east of UTC and
@@ -458,6 +460,46 @@ def main():
             except InspectError:
                 pass
             time.sleep(0.1)
+
+        # The system menu (T2200): a row is there only where it works, and Lock Screen is one
+        # order on the feed.
+        def rows(want=None):
+            found, end = {}, time.monotonic() + 5
+            while time.monotonic() < end:
+                menu = find(bar.tree(), "menu-bar-system-menu")
+                found = items(menu) if menu is not None else {}
+                if found and (want is None or list(found) == want):
+                    break
+                time.sleep(0.1)
+            return list(found)
+
+        def items(node, out=None):
+            out = {} if out is None else out
+            if node.get("role") == "menuitem":
+                out[node.get("label")] = node
+            for child in node.get("children", []):
+                items(child, out)
+            return out
+
+        send(ours, {"focus": None})
+        at = find(bar.tree(), "menu-bar-system")["bounds"]  # the bar is at the screen's corner
+        pointer("move", int(at[0] + at[2] / 2), int(at[1] + at[3] / 2))
+        pointer("click")
+        unlockable = rows()
+        # The menu stays open: its rows follow what the compositor says.
+        send(ours, {"focus": None, "canLock": True})
+        lockable = rows(["Sleep", "Lock Screen"])
+        check("menubar.system-menu-rows", unlockable == ["Sleep"] and lockable == ["Sleep", "Lock Screen"],
+              {"with no lock": unlockable, "with one": lockable})
+        asked, end = b"", time.monotonic() + 5
+        if "Lock Screen" in lockable:
+            bar.action(items(find(bar.tree(), "menu-bar-system-menu"))["Lock Screen"]["id"])
+            while b'"lock"' not in asked and time.monotonic() < end:
+                if select.select([ours], [], [], 0.2)[0]:
+                    asked += ours.recv(4096)
+        said = [line for line in asked.decode().split("\n") if '"lock"' in line]
+        check("menubar.system-menu-locks", said == ['{"lock":"now"}'], {"said": said})
+        send(ours, {"focus": None})
 
         battery = label(bar, "menu-bar-battery")
         check("menubar.battery", battery == "Battery 57%", {"battery": battery})

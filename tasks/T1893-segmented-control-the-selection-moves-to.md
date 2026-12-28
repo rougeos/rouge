@@ -5,8 +5,7 @@ status: in-progress
 owner: t1893-segmented
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T01:45Z
-waiting: the owner
+updated: 2026-12-28T08:49Z
 preview: canvas kit/t1893-segmented: Segmented control: the selection moves (compare)
 ---
 
@@ -26,6 +25,8 @@ It is a design round: a preview with choices comes first, and nothing changes in
   - The text changes color along with the pill, not after it.
   - My pick: A at 0.2 s.
   - your turn: which form, and which length?
+- 2026-12-28T08:49Z owner: - Yes for: 0.2s, option B.
+  - I don't understand the Your Press / The App choice.
 
 ## Done when
 

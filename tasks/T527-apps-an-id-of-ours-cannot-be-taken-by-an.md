@@ -5,7 +5,8 @@ status: in-progress
 owner: our-apps agent
 area: os
 created: 2026-12-22
-updated: 2026-12-28T07:56Z
+updated: 2026-12-28T09:36Z
+blocked: Built, and in the seventeenth joint branch. Its run is green on x86_64; the ARM image of that run is still being built. Then it lands with the seventeenth.
 ---
 
 ## Goal
@@ -132,3 +133,4 @@ To design and build, with the delivery work (T245, T515) because 'our source' mu
   - The three checks that were red on the Mac pass there: they came from that trial's setup.
   - Still running: one job of the updates group, and the aarch64 image, which is built from scratch.
 - 2026-12-28T07:56Z In the seventeenth joint branch. The full run has no red row: 434 rows on x86_64, 429 passed and 5 only recorded; the aarch64 image is still building.
+- 2026-12-28T09:36Z blocked: Built, and in the seventeenth joint branch. Its run is green on x86_64; the ARM image of that run is still being built. Then it lands with the seventeenth.
