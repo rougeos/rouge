@@ -5,7 +5,7 @@ status: in-progress
 owner: t2200-system-menu
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T23:57Z
+updated: 2026-12-28T00:00Z
 blocked: waiting for the owner's answer
 waiting: the owner
 preview: canvas kit/t2200-menu: System menu and the end of a session
@@ -97,3 +97,6 @@ Lean: 1
   - Nothing has met the real login service yet. The menu itself waits for the owner's answer to the round.
 - 2026-12-27T23:57Z To build into the client with the menu (from the base, T2221): a first call whose connection ends with no reply is "not known". Nothing is sent again by itself; the time in the service's README is waited out from the call, and then the person is offered to try again.
   - The same holds after "ready", once the call is sent. Before the call is sent, an ended connection means that nothing was begun.
+- 2026-12-28T00:00Z Library part (dialog with one button, menu opened by a key) repaired after review: kit/t2200-end at 460063201.
+  - Escape leaves a switched-off lone button alone; a menu mounted with a pending request stays shut; the redundant isCancel is gone.
+  - Hosted job gh-52190599225: tsc, dialog-choice, menu-key, dialogs, dialog-height, 0 failures; each of three faults seen red. The full run 52188059998 passed on 1abcfd90c, before these repairs.

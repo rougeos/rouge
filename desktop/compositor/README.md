@@ -540,12 +540,22 @@ shares no build with the renderer.
     the piece whose file says `may_lock = yes` ("Security notes"). The order is taken only while the password can
     be checked. Else nothing could open the screen again: it stays open, and the log says why. Under the lock it does
     nothing: it ends no check. A sleep and another session in front ask nobody.
+  - **Before a sleep** (T2204; `src/login.rs`, `Comp::sleep_coming`) it is locked at once, with no move. The
+    compositor holds a "delay" line on sleep at the login service all the time, and lets it go once every lit screen
+    has shown the cover alone (at once with no screen lit, or with another session in front), after 2 s at the most.
+    Past that limit the state is locked all the same: only the cover is drawn, and until the screen takes a frame an
+    old picture may show at waking. With the line gone and the cover shown nothing is drawn, until the login service
+    says that the machine is awake or a device is used, whichever comes first; who asked for a frame hears once a
+    second that it may draw. A right password after a sleep opens once the next line is held, after 1 s at the most.
+    A refused line is asked for again every 5 s.
+    A session that started open (`--start open`) is locked by a sleep where the password can be checked then, and
+    else stays open, with a line in the log.
   - **The menu's order needs a press on that piece**: the person's last one has to have gone there, and it gives one
     order. So a piece that orders again and again does not lock the screen each time it has opened. A press that no
     device made (a screen reader's action) does not count yet: such a person has the key.
-  - **Not yet**: waits after wrong passwords (step 4 of the page), the lock program (step 5), a sleep (step 6) and
+  - **Not yet**: waits after wrong passwords (step 4 of the page), the lock program (step 5) and
     the moves of the approved look (step 9). Nothing writes the permission yet either (T1306). So until then the
-    test session starts with `--start open`: an order alone locks it, and the control socket opens it too.
+    test session starts with `--start open`: an order or a sleep locks it, and the control socket opens it too.
   - **Several people signed in at once** (T1939, D252): designed, nothing of it built.
     [docs/proposals/several-people.md](docs/proposals/several-people.md) has the change from one to another, what a
     desktop behind may do and costs, and the pieces in order.
@@ -560,7 +570,7 @@ shares no build with the renderer.
     room is not taken.
   - **Where it is**: in one block of memory, made at the start, which is never moved, is locked in memory, is in no
     core dump and is empty in a child process. It is sent from there, in one piece, and is zeroed at once. So it is at
-    Escape, with another session in front, as the lock opens, at the end, and in a panic of the thread that types. It
+    Escape, at a sleep, with another session in front, as the lock opens, at the end, and in a panic of the thread that types. It
     is in no log, on no feed and in no answer of the control socket, nor is its length.
   - **The compositor's memory is shut on a screen** (`shut_memory` in `src/main.rs`: `PR_SET_DUMPABLE` 0): no other
     process of the person may read it or attach to it, as the libraries that a key passes through zero nothing.
@@ -573,13 +583,27 @@ shares no build with the renderer.
   - **The signs** in the field: a clock while it is checked, and where the service asks for a later try; a cross
     for a wrong one; an exclamation mark where it cannot be checked now, and after a check whose connection was lost,
     until the next key. While it is checked only Escape is taken.
-  - **An answer counts for the check that runs, and for no other.** Escape, another session in front, and 45 s
-    without an answer end a check: its connection is closed and the next one is opened, so what the service still
+  - **An answer counts for the check that runs, and for no other.** Escape, a sleep, another session in front, and
+    45 s without an answer end a check: its connection is closed and the next one is opened, so what the service still
     says of it goes nowhere.
-  - **A sleep does not end a check yet**, nor zero what is typed, unless it pauses the session: that counts as another
-    session in front. The lock has the event for a sleep, and nothing tells the compositor of one before step 6 of the
-    page. Until then the 45 s go on in a sleep, so a "right" still opens after a short one; and what is typed and not
-    sent stays, as its 60 s stand still.
+- **Nobody at the screen** (T2205; `src/unused.rs`). The person's time is `lockAfter` in
+  `~/config/desktop/screen.json` (30 to 86400 seconds, or `"never"`; not there, and anything else, is
+  600), followed while the compositor runs.
+  - 15 s before it the screens dim to half, in 1 s (at once with reduced motion). The first touch takes
+    the dim away and goes where it was meant.
+  - At the time the screen locks and goes dark. Where the password cannot be checked it goes dark and
+    stays open. An app that keeps the screen on (below) holds the dim and the lock.
+  - A locked screen, however it was locked, goes dark one minute after the last input.
+  - **Dark** is each screen's CRTC inactive, with its mode, connector and picture kept, once the cover
+    is what is on it. Nothing is drawn meanwhile. Making a CRTC inactive and active again was tried
+    on one card with one HDMI screen (T2205).
+  - **The first input on a dark screen only lights it**: a button or a touchpad's scroll or gesture
+    reaches nobody, the pointer stays. A key reaches no app either; on a locked screen it is typed
+    into the password's field. A lid, a new screen, a wake and the session's return light it too.
+  - **Lit again** with a picture drawn then, in the commit that makes the CRTC active, so that none
+    from before the dark is shown. All CRTCs go dark in one commit.
+  - **A monitor that leaves the bus when dark** (DisplayPort) reads as a pulled cable: with more than
+    one screen, today's code moves its windows to the main one. Not handled yet.
 - **The shell's processes.** The desktop's own pieces (background, menu bar, dock, overlays,
   notifications, the launcher) are separate processes drawing layer-shell surfaces, so that none
   of them can take the compositor down. The compositor starts each one itself: `--shell
@@ -704,7 +728,7 @@ shares no build with the renderer.
     Unlike a `--shell` line, it gets a clean environment: `HOME`, `USER`, `LOGNAME`,
     `XDG_RUNTIME_DIR`, `XDG_SESSION_ID`, `XDG_SEAT`, the user's four base folders
     (`XDG_CONFIG_HOME`, `XDG_CACHE_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`), `LANG`, `LANGUAGE`,
-    `KIT_LANG`, every `LC_*`, `TZ` and `DBUS_SESSION_BUS_ADDRESS` from the compositor's, `PATH=/usr/bin`, and
+    `PANGO_LANGUAGE`, `KIT_LANG`, every `LC_*`, `TZ` and `DBUS_SESSION_BUS_ADDRESS` from the compositor's, `PATH=/usr/bin`, and
     the two Wayland variables; nothing else (no `NODE_*`, `LD_*`, other `KIT_*`, `XDG_DATA_DIRS` or
     `XDG_CONFIG_DIRS`), so that a variable planted in the session's environment cannot run code
     in a process with shell rights. The four base folders are passed because on our image the
@@ -2003,6 +2027,9 @@ What a client can and cannot do today:
     One that came back by itself and was not seen since counts too, while it is that large. A window that its app
     closes and opens again under the same name is a new one, and counts once it is seen. Whether a picture has anything
     in it is not asked (that would mean reading its pixels), so a fully see-through window counts.
+  - **Who tells an end:** the login service (a shutdown or a restart) and the account service (a sign-out). The
+    record is frozen at their word, so the apps may end while the compositor is still there. A bare stop of the
+    session's unit is told by neither and may lose windows: only those that went in its last 5 s still count.
   - **The order:** first the app that had the keyboard, alone, then the others from the front to the back, two at a
     time. The next one is started as a window of the one before shows, as that one is over, or 3 s after its
     start. A window that has not shown 60 s after its app's start is given up. An app that nobody has started
@@ -3400,7 +3427,7 @@ non-breaking space does not split, `order = +10` and a file of comments only are
 not UTF-8 is logged, and "removed" only when there was a piece (A5); a piece from a folder does
 not see `NODE_OPTIONS` or `LD_PRELOAD` planted in the compositor's environment and sees
 `XDG_RUNTIME_DIR`, `PATH=/usr/bin` and the four base folders but not `XDG_DATA_DIRS`, while a
-`--shell` line keeps them, and that it is given `KIT_LANG` (B6); standard input is
+`--shell` line keeps them, and that it is given `KIT_LANG` and `PANGO_LANGUAGE` (B6); standard input is
 `/dev/null` (B7); with test-only faults (`ROUGE_COMPOSITOR_TEST_FAULT`, headless and
 `ROUGE_COMPOSITOR_TEST_INPUT=1` only), a child whose watch fails is killed, reaped and counted, a
 restart that cannot be scheduled leaves the piece stopped, and a child whose error output is not

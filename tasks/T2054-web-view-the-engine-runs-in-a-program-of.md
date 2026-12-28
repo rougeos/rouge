@@ -5,7 +5,7 @@ status: in-progress
 owner: t2054-engine-program
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T23:55Z
+updated: 2026-12-28T00:14Z
 ---
 
 ## Goal
@@ -135,3 +135,10 @@ Nothing of Chromium is compiled here. If pictures or keys arrive clearly later t
   - A Mac job runs the checks with each of 42 faults put back; a Linux job runs the same sources there.
 - 2026-12-27T23:55Z The Linux half is on main with f92f43261: the engine runs in a program of its own, and `WebView` is in `@rouge-kit/web`. The whole run 52187839185 was read job by job on both processor types and macOS, with none red.
   - Open: the macOS half with its two readings, and the look of the notice for a stopped page.
+- 2026-12-28T00:04Z The macOS half is on its own branch, kit/t2054-mac-engine, on main with the forty-sixth: three commits (the line and the program's start, the engine's program, the step in CI with the pages).
+  - The new step passed on a hosted Mac: 32 tests of the crate and 18 with the stand-in, in 83 s (run 52186473771).
+  - On Linux the same sources: 63 and 17 tests, no lint (run 52186479462).
+  - Next: the rest of the faults put back one at a time, the real engine on a Mac, then the whole run.
+- 2026-12-28T00:14Z From the apps' trial (T2253, hosted job gh-52192225822, arm64): the first time the component itself ran over the real engine on Linux.
+  - One view with a fixed address, two local pages: both were fetched, both titles and addresses arrived, and Back and Forward were right before the link, after it and after going back.
+  - After the check the cleanup of the test session printed twelve lines about processes it may not read; nothing failed by them.

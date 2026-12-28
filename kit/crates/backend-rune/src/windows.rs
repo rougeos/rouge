@@ -840,6 +840,15 @@ thread_local! {
     static MADE: RefCell<Vec<(Slot, WindowHandle)>> = const { RefCell::new(Vec::new()) };
 }
 
+/// Every window goes from the screen, for a process that is ending and has something left to
+/// finish (closing.rs): nobody sees the wait.
+pub(crate) fn hide_all() {
+    let made = MADE.with(|m| m.borrow().clone());
+    for (_, handle) in made {
+        handle.hide();
+    }
+}
+
 /// A window was made, before its first frame (the renderer's hook, on the drawing thread).
 pub(crate) fn made(slot: Slot, window: &WindowHandle) {
     MADE.with(|m| m.borrow_mut().push((slot, window.clone())));

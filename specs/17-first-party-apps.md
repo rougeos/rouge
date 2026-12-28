@@ -64,7 +64,9 @@ In 16 generated cases across both tab layouts, using the row number ran a differ
 
 **Back in a live page (T2253, T2254).** On Linux arm64, a single Kit WebView opened *The outer islands* in the separate browser engine. Following a link to *A winter crossing* enabled Back. Back restored the original title and address and enabled Forward.
 
-In a second trial the same component moved and resized six times to make room for the four arrangements. The link worked after the first move. Back, Forward and Back still worked after further moves. Each trial requested the two articles once each. The view kept its starting address throughout. These trials used one page with local articles. Separate histories for multiple tabs and profiles still need a trial.
+In a second trial the same component moved and resized six times to make room for the four arrangements. The link worked after the first move. Back, Forward and Back still worked after further moves. Each trial requested the two articles once each. The view kept its starting address throughout.
+
+**Two visits to the same article (T2257).** The left view followed a link to *A winter crossing*. The right view had opened that article directly. Both showed the same title and address, but only the left could go back. Its Back and Forward actions left the right view unchanged. Closing the right view left the first one able to go back and follow the link again. This Linux arm64 trial kept both views mounted until one closed. Whether a page can outlive its own view and how profiles separate site data still need testing.
 
 **Two profiles at the same site (trials T2084, T2094).** Personal opens a link in another tab. The person switches to Studio before it arrives. In the model, the new tab belongs to Personal. Its visits stay there even after the original tab closes. Closing and reopening a tab with the same title and address gives it a new identity so earlier replies cannot change it.
 

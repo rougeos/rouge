@@ -4687,6 +4687,10 @@ class LoginBus:
         self.lines, self.asked, self.conn, self.serial, self.refuses = [], [], None, 100, False
         # The connection that has the login service's name, or "", and whether the machine stops already as it is asked.
         self.owner, self.is_stopping = owner, False
+        # The lines for a sleep, apart from those for the machine's end, and what was asked for each. Whether the machine
+        # prepares to sleep, whether such a line is refused, and how long its answer takes.
+        self.sleep_lines, self.sleep_asked = [], []
+        self.is_sleeping, self.refuses_sleep, self.sleep_delay = False, False, 0
         # So many words of another one come before each answer, and so many calls get none.
         self.before = self.unanswered = 0
         # When it was told whether nobody is there, and what.
@@ -4755,26 +4759,35 @@ class LoginBus:
             is_login = conn is self.conn
             for _ in range(self.before if is_login else 0):
                 self.sleeps(False, sender=":1.66")
-            if self.unanswered and is_login:
+            if self.unanswered and is_login and member == "SetIdleHint":
                 self.unanswered -= 1
                 continue
             reply = lambda kind, fields, *more: self.message(kind, fields, *more, conn=conn)
             if member == "Hello":
                 reply(2, back, "s", string(self.US))
+            elif member == "GetSession":
+                reply(2, back, "o", string("/org/freedesktop/login1/session/_1"))
             elif member == "GetNameOwner" and not self.owner:
                 reply(3, [*back, (4, "s", "org.freedesktop.DBus.Error.NameHasNoOwner")])
             elif member == "GetNameOwner":
                 reply(2, back, "s", string(self.owner))
             elif member == "Get" and b"PreparingForShutdown" in rest:
                 reply(2, back, "v", b"\x01b\0\0" + struct.pack("<I", self.is_stopping))
-            elif member == "Inhibit" and self.refuses:
-                reply(3, [(5, "u", serial), (7, "s", ":1.2"), (4, "s", "org.freedesktop.DBus.Error.AccessDenied")])
+            elif member == "Get" and b"PreparingForSleep" in rest:
+                reply(2, back, "v", b"\x01b\0\0" + struct.pack("<I", self.is_sleeping))
             elif member == "Inhibit":
+                words = [w.decode() for w in re.findall(rb"....([ -~]+)\0", rest[size + -size % 8:], re.S)]
+                is_sleep = words[:1] == ["sleep"]
+                if self.refuses or is_sleep and self.refuses_sleep:
+                    reply(3, [(5, "u", serial), (7, "s", ":1.2"), (4, "s", "org.freedesktop.DBus.Error.AccessDenied")])
+                    continue
                 ours, theirs = os.pipe()
-                self.asked.append([w.decode() for w in re.findall(rb"....([ -~]+)\0", rest[size + -size % 8:], re.S)])
+                if is_sleep:
+                    time.sleep(self.sleep_delay)
+                (self.sleep_asked if is_sleep else self.asked).append(words)
                 reply(2, [(5, "u", serial), (7, "s", ":1.2")], "h", struct.pack("<I", 0), [theirs])
                 os.close(theirs)
-                self.lines.append(ours)
+                (self.sleep_lines if is_sleep else self.lines).append(ours)
             elif member == "SetIdleHint" and b"/org/freedesktop/login1/session/auto\0" in rest[:size]:
                 self.hints.append((time.monotonic(), bool(struct.unpack("<I", rest[-4:])[0])))
                 reply(3 if self.refuses else 2, [*back, *([(4, "s", "org.freedesktop.DBus.Error.NotSupported")] if self.refuses else [])])
@@ -4792,6 +4805,10 @@ class LoginBus:
 
     def sleeps(self, is_so, sender=None):
         self.signals("org.freedesktop.login1.Manager", "PrepareForSleep", sender or self.owner, "b", struct.pack("<I", is_so))
+
+    def says_of_session(self, member, path="/org/freedesktop/login1/session/_1"):
+        """A signal of a session, ours unless another is named."""
+        self.message(4, [(1, "o", path), (2, "s", "org.freedesktop.login1.Session"), (3, "s", member), (7, "s", self.owner)])
 
     def says_owner(self, old, new, sender="org.freedesktop.DBus"):
         body = b""
@@ -6483,6 +6500,31 @@ def windows_come_back(renderer, target, work):
         end()
         says(r == ((DONE, DONE), True, True) and sorted(e[:2] for e in s[0] if e[1]) == [("Film", "one"), ("Film", "two"), ("Last", "main"), ("Many", "one"), ("Many", "two")] and len(s[0]) == 6 and sum(e[2] for e in s[0]) == 1 and s[1] == ["main"],
              f"a second word of an end adds what opened since the first, takes nothing away, and has its own 45 s: {r}, {s}")
+
+        # The apps' units are stopped while the compositor is there (T2231): once an end is told, what
+        # each of them had stays in the file, also past the time in which a window counts as just gone.
+        for who, login in (("the account service", False), ("the login service", True)):
+            fills()
+            begin(login=login, speed=20)
+            if login:
+                wait_for(lambda: now["login"].lines, 5)
+            apps_of = fill()
+            settled()
+            was_written = on_disk()
+            if login:
+                now["login"].stops(True)
+                told_so = now["login"].is_let_go(0)
+            else:
+                told_so = answer(call()) == DONE
+            for p in apps_of:
+                p.p.terminate()
+                p.p.wait(5)
+            is_gone = bool(wait_for(lambda: not shown()[0], 3))
+            # (5 s of the compositor's are 250 ms here, and the file is written every 50.)
+            time.sleep(0.6)
+            r = told_so, is_gone, on_disk()
+            end()
+            says(r == (True, True, was_written) and len(was_written) == 5 and on_disk() == was_written, f"after the word of {who} the apps end, and every window is in the file still: {r}, then {on_disk()} (T2231)")
 
         # An app that calls its window by another name again and again.
         fills()
@@ -8472,7 +8514,7 @@ def pieces_review(renderer, target, work):
     one = os.path.join(rt, "one")
     os.mkdir(one)
     piece(one, "envp", cmd("envp"))
-    planted = {"NODE_OPTIONS": "--require=/nonexistent-t253.js", "LD_PRELOAD": "/nonexistent-t253.so", "KIT_T253": "1", "KIT_LANG": "de",
+    planted = {"NODE_OPTIONS": "--require=/nonexistent-t253.js", "LD_PRELOAD": "/nonexistent-t253.so", "KIT_T253": "1", "KIT_LANG": "de", "PANGO_LANGUAGE": "en:ja",
                "XDG_CONFIG_HOME": rt + "/cfg", "XDG_CACHE_HOME": rt + "/cache", "XDG_DATA_HOME": rt + "/data",
                "XDG_STATE_HOME": rt + "/state", "XDG_DATA_DIRS": rt + "/dirs", "XDG_CURRENT_DESKTOP": "Rouge"}
     bases = ("XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME")
@@ -8483,7 +8525,7 @@ def pieces_review(renderer, target, work):
         answers = {}
         for g in got:
             who = "shell" if g("env KIT_T253") == "env KIT_T253 1" else "piece"
-            answers[who] = {v: (lambda a: a.split(" ", 2)[2] if a.startswith("env ") else a)(g(f"env {v}")) for v in ("NODE_OPTIONS", "LD_PRELOAD", "XDG_RUNTIME_DIR", "PATH", "WAYLAND_DISPLAY", "XDG_DATA_DIRS", "XDG_CURRENT_DESKTOP", "KIT_LANG", *bases)}
+            answers[who] = {v: (lambda a: a.split(" ", 2)[2] if a.startswith("env ") else a)(g(f"env {v}")) for v in ("NODE_OPTIONS", "LD_PRELOAD", "XDG_RUNTIME_DIR", "PATH", "WAYLAND_DISPLAY", "XDG_DATA_DIRS", "XDG_CURRENT_DESKTOP", "KIT_LANG", "PANGO_LANGUAGE", *bases)}
             answers[who]["stdin"] = g("stdin").removeprefix("stdin ")
             if who == "shell":
                 answers[who]["spew"] = g("spew 10000")
@@ -8502,6 +8544,8 @@ def pieces_review(renderer, target, work):
           f"{renderer}: B6: a folder piece is told which desktop it is on, for the Command key (T1796): {pa.get('XDG_CURRENT_DESKTOP')}")
     check(pa.get("KIT_LANG") == "de",
           f"{renderer}: B6: a folder piece is given the framework's language override (T1921): {pa.get('KIT_LANG')}")
+    check(pa.get("PANGO_LANGUAGE") == "en:ja",
+          f"{renderer}: B6: a folder piece is given all the languages the person reads (T2209): {pa.get('PANGO_LANGUAGE')}")
     check(sa.get("NODE_OPTIONS") == planted["NODE_OPTIONS"], f"{renderer}: B6: a --shell line keeps the compositor's environment: {sa.get('NODE_OPTIONS')}")
     check(pa.get("stdin") == "/dev/null" and sa.get("stdin") == "/dev/null", f"{renderer}: B7: standard input is /dev/null: {pa.get('stdin')}, {sa.get('stdin')}")
     text = lines_of("wayland-env")
@@ -26331,6 +26375,512 @@ def lock_table(renderer, target, work):
         stop(comp, log)
 
 
+def screen_unused(renderer, target, work):
+    """T2205: nobody at the screen (unused.rs). A second of the times is 100 ms
+    here, and the person's choice is 30 s: the dim at 1.5 s, the lock and the dark
+    at 3 s, and a locked screen dark at 6 s. Nothing of it depends on the renderer."""
+    if renderer != "pixman":
+        return
+    rt = os.path.join(work, renderer + "-screen-unused")
+    home = os.path.join(rt, "home")
+    for d in (rt, home):
+        os.mkdir(d, 0o700)
+    say = lambda ok, what: check(ok, f"{renderer}: {what} (T2205)")
+
+    def choose(text):
+        with open(os.path.join(home, "screen.new"), "w") as f:
+            f.write(text)
+        os.rename(os.path.join(home, "screen.new"), os.path.join(home, "screen.json"))
+
+    choose('{"lockAfter":30}')
+    # The login service is asked only by a session's compositor: what makes it one.
+    tools_dir = os.path.join(rt, "bin")
+    os.mkdir(tools_dir, 0o700)
+    with open(os.path.join(tools_dir, "systemctl"), "w") as f:
+        f.write("#!/bin/sh\nexit 0\n")
+    os.chmod(os.path.join(tools_dir, "systemctl"), 0o755)
+    note = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+    note.bind(os.path.join(rt, "notify"))
+
+    def reads():
+        while note.recv(4096):
+            pass
+
+    threading.Thread(target=reads, daemon=True).start()
+    bus = LoginBus(os.path.join(rt, "bus"))
+    env = {"ROUGE_SHORTCUT_KEY_FOLDER": home, "ROUGE_COMPOSITOR_TEST_SCREEN_SECOND_MS": "100",
+           "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={rt}/bus", "ROUGE_IDLE_AFTER_FILE": os.path.join(rt, "idle-after"),
+           "NOTIFY_SOCKET": note.getsockname(), "PATH": tools_dir + ":" + os.environ.get("PATH", "")}
+
+    def tools(c):
+        w = window(c.ctl)
+        rect = [w["x"] + 10, w["y"] + 10, 4, 4]
+        screen = lambda: ask(c.ctl, {"cmd": "test_idle"})["screen"]
+        seen = lambda: pixel(png_rgba(ask(c.ctl, {"cmd": "picture", "rect": rect})["png"])[2], 1, 1)
+        move = lambda x, y: told_to(c.ctl, {"cmd": "test_motion", "x": x, "y": y})
+        middle = (w["x"] + 100, w["y"] + 100)
+
+        def touch():
+            """The person is there: the times count from now."""
+            move(*middle)
+            return time.monotonic()
+
+        def until(want, t0, within=10):
+            """How long after `t0` the screen is as `want` says; None: it never is."""
+            return time.monotonic() - t0 if wait_for(lambda: want(screen()), within, 0.03) else None
+
+        return screen, seen, move, touch, until
+
+    try:
+        with lock_with(renderer, target, rt, "wayland-unused", "right", dict(env)) as c:
+            screen, seen, move, touch, until = tools(c)
+
+            def passes():
+                f = ask(c.ctl, {"cmd": "frames"})["frames"]
+                return f["drawn"] + f["empty"]
+
+            awake = lambda: ask(c.ctl, {"cmd": "test_idle"})["awake"]
+
+            def keep_on(on):
+                """A window of the shell's own keeps the screen on, or goes: an app's
+                counts only where its unit is known (kept_awake)."""
+                if on:
+                    # Larger than the window: a new one that nobody asked for may open behind it.
+                    said = [c.menu("remap" if film else "toplevel 500 400 aa5533")]
+                    film[:] = [True]
+                    said.append(c.menu("keep-awake on"))
+                else:
+                    said = ["off"]
+                    c.menu("keep-awake off")
+                    c.menu("unmap")
+                assert wait_for(lambda: awake() == on, 5), f"kept on: {awake()}, {said}, {ask(c.ctl, {'cmd': 'windows'})['windows']}"
+
+            film = []
+            wait_for(lambda: bus.sleep_lines, 5)
+            say(wait_for(c.can_lock, 5) and wait_for(lambda: screen()["after"] == 30, 3), f"the choice is read: {screen()}")
+            t0 = touch()
+            took = until(lambda s: s["dim"] == 0.5, t0)
+            ok = bool(wait_for(lambda: close(seen(), (128, 0, 0), 3), 2))
+            say(took is not None and 1.4 <= took <= 2.9 and ok and c.stage() == "open", f"left alone, it dims to half, and is not locked yet: {took}, {seen()}")
+            c.click_window()
+            s = screen()
+            ok = bool(wait_for(lambda: close(seen(), (255, 0, 0), 3), 2))
+            say(s["dim"] == 0 and ok, f"a click takes the dim away at once, and reaches the window: {s}")
+
+            # The login service asks for the lock, and for no unlocking.
+            touch()
+            bus.says_of_session("Lock", "/org/freedesktop/login1/session/_2")
+            time.sleep(0.3)
+            other = c.stage()
+            # Well before the person's time (3 s), which would lock it all the same.
+            t0 = touch()
+            bus.says_of_session("Lock")
+            locked = bool(wait_for(lambda: c.stage() == "locked", 2)) and time.monotonic() - t0 < 2.5
+            bus.says_of_session("Unlock")
+            time.sleep(0.5)
+            say((other, locked, c.stage()) == ("open", True, "locked") and "ignored" in c.logged(),
+                f"its \"Lock\" locks, another session's does not, and \"Unlock\" is ignored: {other}, {locked}, {c.stage()}")
+            ask(c.ctl, {"cmd": "unlock"})
+            assert stage_is(c.ctl, "open")
+
+            keep_on(True)
+            touch()
+            time.sleep(4)
+            s = screen()
+            say((s["dim"], s["is_off"], c.stage()) == (0, False, "open"), f"kept on by an app, it neither dims nor locks: {s}, {c.stage()}")
+            keep_on(False)
+            t0 = touch()
+            assert until(lambda s: s["dim"] > 0, t0) is not None
+            keep_on(True)
+            ok = bool(wait_for(lambda: screen()["dim"] == 0, 1))
+            say(ok, "what starts to keep it on takes the dim away")
+            keep_on(False)
+
+            t0 = touch()
+            took = until(lambda s: s["is_off"], t0)
+            st = lock_state(c.ctl)
+            say(took is not None and 2.9 <= took <= 4.5 and (st["stage"], st["shown"], c.win("kfocus")) == ("locked", True, "kfocus none"),
+                f"at the person's time it is locked and dark at once: {took}, {st}")
+            time.sleep(0.2)
+            n = passes()
+            # A new window behind the lock, which lit screens would be drawn again for.
+            c.menu("remap")
+            time.sleep(0.6)
+            say(passes() == n and screen()["is_off"], f"dark, nothing is drawn: {passes() - n} passes")
+            c.menu("unmap")
+
+            told_to(c.ctl, {"cmd": "test_key", "code": KEYS["a"]})
+            t0 = time.monotonic()
+            lit = not screen()["is_off"]
+            say(lit and c.shows((1, None)) and c.stage() == "locked", f"at the lock the first key lights it and is typed: {lit}, {c.seen()}")
+            c.type("a")
+            say(c.shows((2, None)), f"and the next one after it: {c.seen()}")
+            t0 = time.monotonic()
+            took = until(lambda s: s["is_off"], t0)
+            say(took is not None and 5.7 <= took <= 7.5, f"a locked screen goes dark after its minute, not the person's time: {took}")
+
+            # A sleep of a dark screen.
+            line = bus.sleep_lines[-1]
+            bus.sleeps(True)
+            gone = bool(select.select([line], [], [], 1.0)[0])
+            say(gone, "dark, the line on a sleep is let go at once")
+            bus.sleeps(False)
+            ok = bool(wait_for(lambda: not screen()["is_off"], 2))
+            say(ok and c.stage() == "locked", f"and the screen is lit when the machine is awake: {screen()}")
+
+            choose('{"lockAfter":"never"}')
+            say(wait_for(lambda: screen()["after"] is None, 3), f"never, as the file says while it runs: {screen()}")
+            ask(c.ctl, {"cmd": "unlock"})
+            assert stage_is(c.ctl, "open")
+            touch()
+            time.sleep(4)
+            s = screen()
+            say((s["dim"], s["is_off"], c.stage()) == (0, False, "open"), f"never: nothing happens by itself: {s}")
+            t0 = touch()
+            ask(c.ctl, {"cmd": "lock"})
+            took = until(lambda s: s["is_off"], t0)
+            say(took is not None and 5.5 <= took <= 8.5, f"locked by hand it goes dark all the same: {took}")
+            choose("{")
+            say(wait_for(lambda: screen()["after"] == 600, 3), f"a damaged file is ten minutes, not never: {screen()}")
+
+        # Where nothing could open it again, it goes dark unlocked.
+        choose('{"lockAfter":30}')
+        with lock_with(renderer, target, rt, "wayland-unused-open", "right", dict(env), service=False) as c:
+            screen, seen, move, touch, until = tools(c)
+            pointer = lambda: c.win("pointer").split()
+            c.click_window()
+
+            def dark():
+                t0 = touch()
+                assert until(lambda s: s["is_off"], t0) is not None
+                return c.stage() == "open"
+
+            is_open, n = dark(), pointer()[3]
+            for state in ("press", "release"):
+                told_to(c.ctl, {"cmd": "test_button", "x": SIZE[0] // 2, "y": SIZE[1] // 2, "state": state})
+                if state == "press":
+                    lit = not screen()["is_off"]
+            say(is_open and lit and pointer()[3] == n, f"not locked where it could not be opened; the click that lights it reaches nothing: {n}, {pointer()}")
+            c.click_window()
+
+            dark()
+            n = c.keys()
+            told_to(c.ctl, {"cmd": "test_key", "code": KEYS["a"]})
+            none = c.keys() - n
+            c.type("a")
+            say(none == 0 and c.keys() - n == 1, f"nor does the key: {none}, then {c.keys() - n}")
+
+            dark()
+            at = pointer()[5:]
+            move(SIZE[0] // 2 + 30, SIZE[1] // 2 + 20)
+            still = pointer()[5:]
+            move(SIZE[0] // 2 + 31, SIZE[1] // 2 + 21)
+            moved = pointer()[5:]
+            say(still == at and moved != at, f"nor the motion, which leaves the pointer where it was: {at}, {still}, {moved}")
+
+            dark()
+            n = c.win("scrolled")
+            told_to(c.ctl, {"cmd": "test_scroll", "source": "finger", "dy": 10})
+            told_to(c.ctl, {"cmd": "test_scroll", "source": "finger", "dy": 10})
+            told_to(c.ctl, {"cmd": "test_scroll", "source": "finger", "dy": 0})
+            none = c.win("scrolled")
+            told_to(c.ctl, {"cmd": "test_scroll", "source": "wheel", "dy": 15, "v120_y": 120})
+            say(none == n and c.win("scrolled") != n, f"nor any of the fingers' scroll up to their lift: {n!r}, {none!r}")
+    finally:
+        with contextlib.suppress(Exception):
+            bus.goes()
+
+
+def lock_sleep(renderer, target, work):
+    """T2204: the screen is locked before the machine sleeps (lock.rs, login.rs).
+    The check plays the login service: it says that a sleep is coming and that it
+    is over, and reads from its own side when our line on the sleep is let go.
+    What `picture` gives is the last frame that was drawn, so it says what would
+    stay on a screen. Nothing of it depends on the renderer."""
+    if renderer != "pixman":
+        return
+    rt = os.path.join(work, renderer + "-lock-sleep")
+    tools = os.path.join(rt, "bin")
+    for d in (rt, tools):
+        os.mkdir(d, 0o700)
+    with open(os.path.join(tools, "systemctl"), "w") as f:
+        f.write("#!/bin/sh\nexit 0\n")
+    os.chmod(os.path.join(tools, "systemctl"), 0o755)
+    note = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+    note.bind(os.path.join(rt, "notify"))
+
+    def reads():
+        while note.recv(4096):
+            pass
+
+    threading.Thread(target=reads, daemon=True).start()
+    say = lambda ok, what: check(ok, f"{renderer}: {what} (T2204)")
+
+    def session(name, how, accounts=None):
+        bus = LoginBus(os.path.join(rt, name + ".bus"))
+        env = {"NOTIFY_SOCKET": note.getsockname(), "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={rt}/{name}.bus",
+               "ROUGE_IDLE_AFTER_FILE": os.path.join(rt, "idle-after"), "PATH": tools + ":" + os.environ.get("PATH", ""),
+               **({"ROUGE_COMPOSITOR_TEST_CHECK": accounts} if accounts else {})}
+        comp, ctl, cenv, log = lock_start(renderer, target, rt, name, 30 if how == "locked" else None, env, how=how)
+        wait_for(lambda: bus.sleep_lines, 5)
+        logged = lambda: open(os.path.join(rt, name + ".log"), errors="replace").read()
+        return bus, comp, ctl, cenv, log, logged
+
+    bus, comp, ctl, cenv, log, logged = session("wayland-lock-sleep", "locked")
+    pr = Probe(target, cenv)
+
+    def let_go(within=1.0):
+        """The line that is held for a sleep, the last one."""
+        return bool(select.select([bus.sleep_lines[-1]], [], [], within)[0])
+
+    def passes():
+        f = ask(ctl, {"cmd": "frames"})["frames"]
+        return f["drawn"] + f["empty"]
+
+    def fails(n=1000000):
+        told_to(ctl, {"cmd": "test_fail_renders", "n": n})
+
+    def awake():
+        """The machine is awake; whether a line for the next sleep was taken."""
+        n = len(bus.sleep_lines)
+        bus.sleeps(False)
+        return bool(wait_for(lambda: len(bus.sleep_lines) > n, 3))
+
+    try:
+        pr("toplevel 500 400 ff0000")
+        pr("keep-awake on")
+        w = window(ctl)
+        rect = [w["x"] + 10, w["y"] + 10, 4, 4]
+
+        def seen():
+            """A spot of the window in the last frame."""
+            return pixel(png_rgba(ask(ctl, {"cmd": "picture", "rect": rect})["png"])[2], 1, 1)
+
+        def is_cover():
+            return close(seen(), (15, 15, 18), 6)
+
+        def reach(stage):
+            if not lock_state(ctl)["in_front"]:
+                ask(ctl, {"cmd": "test_lock", "event": "front"})
+            if stage in ("open", "locking"):
+                ask(ctl, {"cmd": "unlock"})
+                assert stage_is(ctl, "open")
+                wait_for(lambda: close(seen(), (255, 0, 0)), 2)
+            if stage == "locking":
+                ask(ctl, {"cmd": "lock"})
+            if stage == "locked":
+                ask(ctl, {"cmd": "lock"})
+                assert stage_is(ctl, "locked")
+            if stage == "opening":
+                ask(ctl, {"cmd": "lock"})
+                assert stage_is(ctl, "locked")
+                ask(ctl, {"cmd": "unlock"})
+                time.sleep(0.4)
+
+        say(bus.sleep_asked == [["sleep", "Rouge", "The screen is locked first", "delay"]] and not let_go(0.1), f"it holds a line for a sleep: {bus.sleep_asked}")
+        for stage in ("open", "locking", "locked", "opening"):
+            reach(stage)
+            bus.sleeps(True)
+            gone = let_go()
+            s, on, ok = lock_state(ctl), pr("kfocus"), is_cover()
+            say(gone and (s["stage"], s["shown"], on, ok) == ("locked", True, "kfocus none", True),
+                f"a sleep while {stage}, a screen kept on by an app: locked, the cover drawn, the line let go: {gone}, {s}, {on}, {ok}")
+            say(awake() and is_cover() and lock_state(ctl)["stage"] == "locked", f"awake again after {stage}: locked, and a new line")
+
+        # The line waits for the frame.
+        reach("open")
+        fails()
+        bus.sleeps(True)
+        held = not let_go(0.6)
+        s = lock_state(ctl)
+        say(held and (s["stage"], s["shown"]) == ("locked", False) and not is_cover(), f"while the locked screen is not shown the line is held: {held}, {s}")
+        fails(0)
+        gone = let_go(1.3)
+        say(gone and lock_state(ctl)["shown"] and is_cover(), f"and it goes once it is: {gone}")
+        awake()
+
+        # The limit, and what follows it.
+        reach("open")
+        fails()
+        t0 = time.monotonic()
+        bus.sleeps(True)
+        gone, took = let_go(4), time.monotonic() - t0
+        s, on = lock_state(ctl), pr("kfocus")
+        say(gone and 1.9 <= took <= 3.5 and (s["stage"], s["shown"], on) == ("locked", False, "kfocus none") and "has not been shown" in logged(),
+            f"a screen that takes no frame: the line goes after {took:.2f} s all the same, locked: {s}, {on}")
+        fails(0)
+        ok = bool(wait_for(is_cover, 3))
+        say(ok, "the cover is still tried after that, and is the next frame the screen takes")
+
+        # Nothing is drawn now, and who draws hears so seldom.
+        time.sleep(0.2)
+        n = passes()
+        done = pr("paced 100 2500")
+        d = int(done.split()[1])
+        say(passes() == n and 1 <= d <= 3, f"asleep, nothing is drawn ({passes() - n} passes) and a client that draws on is answered seldom: {done}")
+        # (Under the lock a window hears so seldom too: that drawing goes on again is read from the passes.)
+        n = passes()
+        awake()
+        ok = bool(wait_for(lambda: passes() > n, 2))
+        say(ok, f"awake, it is drawn again: {passes() - n} passes")
+
+        # The person before the word.
+        bus.sleeps(True)
+        let_go()
+        n = passes()
+        time.sleep(0.3)
+        still = passes() - n
+        told_to(ctl, {"cmd": "test_motion", "x": 300, "y": 300})
+        ok = bool(wait_for(lambda: passes() > n, 2))
+        say(still == 0 and ok and is_cover(), f"an input alone, after a sleep that was called off, has it drawn again: {still} passes before it, {passes() - n} after")
+        time.sleep(0.3)
+        n = passes()
+        awake()
+        ok = bool(wait_for(lambda: passes() > n, 2))
+        say(ok, f"and the word that the machine is awake draws again all the same: {passes() - n} passes")
+
+        # A client that stands still.
+        reach("open")
+        pr("freeze")
+        bus.sleeps(True)
+        say(let_go() and is_cover(), "a client that reads nothing holds nothing up")
+        pr("thaw")
+        awake()
+
+        # Screens.
+        reach("open")
+        fails()
+        bus.sleeps(True)
+        second = told_to(ctl, {"cmd": "test_screen_add", "width": 640, "height": 480})["output"]
+        fails(0)
+        gone = let_go(1.5)
+
+        def other():
+            return pixel(png_rgba(ask(ctl, {"cmd": "picture", "output": second, "rect": [10, 10, 4, 4]})["png"])[2], 1, 1)
+
+        say(gone and close(other(), (15, 15, 18), 6) and is_cover(), f"a screen that comes between the word and the sleep has the cover: {gone}, {other()}")
+        awake()
+        told_to(ctl, {"cmd": "test_screen_remove", "output": second})
+        bus.sleeps(True)
+        let_go()
+        second = told_to(ctl, {"cmd": "test_screen_add", "width": 640, "height": 480})["output"]
+        ok = bool(wait_for(lambda: close(other(), (15, 15, 18), 6), 3))
+        say(ok, f"one that comes when nothing is drawn any more has it too: {other()}")
+        awake()
+        told_to(ctl, {"cmd": "test_screen_remove", "output": second})
+        # (The last one stays, dark.)
+        main = "HEADLESS-1"
+        reach("open")
+        fails()
+        told_to(ctl, {"cmd": "test_screen_remove", "output": main})
+        bus.sleeps(True)
+        say(let_go() and lock_state(ctl)["stage"] == "locked", "with no screen lit the line goes at once")
+        fails(0)
+        awake()
+        told_to(ctl, {"cmd": "test_screen_add", "width": SIZE[0], "height": SIZE[1]})
+        reach("open")
+        ask(ctl, {"cmd": "test_lock", "event": "away"})
+        fails()
+        bus.sleeps(True)
+        say(let_go() and lock_state(ctl)["stage"] == "locked", "with another session in front the line goes at once")
+        fails(0)
+        awake()
+
+        # The login service starts anew.
+        reach("open")
+        n = len(bus.sleep_lines)
+        bus.starts_again(":1.3")
+        ok = bool(wait_for(lambda: len(bus.sleep_lines) > n, 3))
+        bus.sleeps(True)
+        say(ok and let_go() and lock_state(ctl)["stage"] == "locked", "the login service that starts again is given a line, and heard")
+        awake()
+        reach("open")
+        bus.is_sleeping = True
+        n = len(bus.sleep_lines)
+        bus.starts_again(":1.4")
+        ok = stage_is(ctl, "locked")
+        say(ok and len(bus.sleep_lines) == n, f"one that starts as the machine prepares to sleep: locked at once, with no line asked: {ok}, {len(bus.sleep_lines) - n}")
+        bus.is_sleeping = False
+        bus.starts_again(":1.5")
+        say(wait_for(lambda: len(bus.sleep_lines) > n, 3), "and the next one, awake, is given a line")
+
+        # A right password after a sleep waits for the next line.
+        bus.sleep_delay = 0.6
+        bus.sleeps(True)
+        let_go()
+        bus.sleeps(False)
+        t0 = time.monotonic()
+        ask(ctl, {"cmd": "unlock"})
+        early = lock_state(ctl)["stage"]
+        ok, took = stage_is(ctl, "opening", 3), time.monotonic() - t0
+        say(early == "locked" and ok and 0.35 <= took <= 0.95, f"it opens as the line is there, {took:.2f} s after: {early}")
+        bus.sleep_delay = 0
+        bus.refuses_sleep = True
+        bus.sleeps(True)
+        let_go()
+        bus.sleeps(False)
+        time.sleep(0.2)
+        t0 = time.monotonic()
+        ask(ctl, {"cmd": "unlock"})
+        early = lock_state(ctl)["stage"]
+        ok, took = stage_is(ctl, "opening", 3), time.monotonic() - t0
+        say(early == "locked" and ok and 0.85 <= took <= 1.6 and "no line for the next sleep" in logged(),
+            f"with the line refused it opens all the same after {took:.2f} s, and says so: {early}")
+        n = len(bus.sleep_lines)
+        bus.refuses_sleep = False
+        say(wait_for(lambda: len(bus.sleep_lines) > n, 8), "and goes on asking for a line")
+
+        # Many sleeps: no frame after a wake has anything of the desktop.
+        desktop, slow = [], 0
+        for i in range(200):
+            ask(ctl, {"cmd": "unlock"})
+            is_slow = i % 67 == 33
+            if is_slow or i % 50 == 0:
+                assert stage_is(ctl, "open")
+                wait_for(lambda: close(seen(), (255, 0, 0)), 2)
+            if is_slow:
+                fails()
+                slow += 1
+            bus.sleeps(True)
+            if not let_go(3):
+                desktop.append((i, "the line is held"))
+                break
+            if is_slow:
+                fails(0)
+                wait_for(is_cover, 3)
+            if not is_cover():
+                desktop.append((i, "before the wake", seen()))
+            if not awake():
+                desktop.append((i, "no new line"))
+                break
+            if not is_cover() or lock_state(ctl)["stage"] != "locked":
+                desktop.append((i, "after the wake", seen(), lock_state(ctl)["stage"]))
+        say(not desktop and slow == 3, f"200 sleeps, {slow} of them with the line gone before the frame: nothing of the desktop: {desktop[:5]}")
+    finally:
+        pr.close()
+        stop(comp, log)
+
+    # A session that started open.
+    bus, comp, ctl, cenv, log, logged = session("wayland-lock-sleep-open", "open")
+    try:
+        bus.sleeps(True)
+        gone = bool(select.select([bus.sleep_lines[-1]], [], [], 1)[0])
+        say(gone and lock_state(ctl)["stage"] == "open" and "stays open at a sleep" in logged(),
+            f"started open, with nobody to check a password: it stays open, says why, and holds nothing up: {gone}, {lock_state(ctl)}")
+    finally:
+        stop(comp, log)
+    accounts = Accounts(os.path.join(rt, "accounts"), "right")
+    bus, comp, ctl, cenv, log, logged = session("wayland-lock-sleep-checked", "open", os.path.join(rt, "accounts"))
+    try:
+        wait_for(lambda: "the password can be checked" in logged(), 5)
+        bus.sleeps(True)
+        gone = bool(select.select([bus.sleep_lines[-1]], [], [], 1)[0])
+        say(gone and lock_state(ctl)["stage"] == "locked", f"started open, with a password that can be checked: a sleep locks it: {gone}, {lock_state(ctl)}")
+    finally:
+        stop(comp, log)
+        accounts.stop()
+
+
 def lock_input(renderer, target, work):
     """T1360: from the order to lock on, no key, pointer or gesture event
     reaches a client, while the cover comes and under it, and what each one had
@@ -31195,7 +31745,7 @@ STEP_SECONDS = {
     "pasted": (10, 10), "row_carries": (10, 10), "screens": (10, 10), "stage1": (10, 10), "window_align": (20, 0),
     "desktops_row": (9, 9), "launcher_edges": (9, 9), "named_app": (8, 9), "run": (8, 9), "focus_after_menu": (8, 8),
     "focus_feed": (8, 8), "screens_own": (8, 8), "touchpad_replay": (8, 8), "buffers_held": (7, 7),
-    "lock_table": (14, 0), "scales": (7, 7), "pointer_lookup": (12, 0), "popup_grabs": (6, 6), "pinches": (5, 6),
+    "lock_table": (14, 0), "lock_sleep": (50, 0), "screen_unused": (60, 0), "scales": (7, 7), "pointer_lookup": (12, 0), "popup_grabs": (6, 6), "pinches": (5, 6),
     "asked_unread": (5, 5), "connections": (5, 5), "desktops_long": (10, 0), "fill_wallpaper": (5, 5),
     "first_place": (5, 5), "holds": (5, 5), "key_release": (8, 0), "material_shared": (0, 8), "outermost": (4, 4),
     "pieces": (4, 4), "keyboard_lock_key": (6, 0), "sandboxed": (3, 3), "scrolling": (3, 3), "lock_starts": (5, 0),
@@ -33750,7 +34300,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, windows_come_back, machine_sleeps, keyboard_layout, keyboard_lock_key, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, edge, edge_ends, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, material_shared, fills, popup_exit, window_exit, window_enter, typed_log, lock_password, lock_check, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, pasted, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost, screens, screens_own, held_pictures, screens_go, screens_pace, desktops, desktops_elsewhere, desktops_row, row_pictures, row_moves, row_swipes, row_carries, row_windows, desktops_long]
+    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, windows_come_back, machine_sleeps, keyboard_layout, keyboard_lock_key, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, edge, edge_ends, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, material_shared, fills, popup_exit, window_exit, window_enter, typed_log, lock_password, lock_check, lock_table, lock_sleep, screen_unused, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, pasted, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost, screens, screens_own, held_pictures, screens_go, screens_pace, desktops, desktops_elsewhere, desktops_row, row_pictures, row_moves, row_swipes, row_carries, row_windows, desktops_long]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:

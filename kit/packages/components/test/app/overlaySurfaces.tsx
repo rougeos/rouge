@@ -16,10 +16,11 @@
 // of what scrolls (T2043). Bare opens a popover with no field, to time the other against; Outer
 // one that closes as the focus leaves it, from which Inner, as it closes, opens a second popover with a field.
 // Plain opens one whose two fields ask for no focus. The window has a field of its own. Buttons and
-// Listed open one each whose first focus is a button, and a list.
+// Listed open one each whose first focus is a button, and a list; Rowed one with a field in each row
+// of a virtualised list.
 import { caseSensitive, clipboardPaste, copy, scissors, trash2 } from "@rouge-kit/icons";
 import { useRef, useState, type FC } from "react";
-import { render, usePassword } from "@rouge-kit/react";
+import { render, usePassword, VirtualList } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Button, ContextMenu, Menu, Popover, Select, TextInput, List, type MenuEntry } from "../../src/index.ts";
 
@@ -218,6 +219,8 @@ const App: FC = () => {
   const [isButtonsOpen, setIsButtonsOpen] = useState(false);
   const [buttonsTold, setButtonsTold] = useState("");
   const [isListedOpen, setIsListedOpen] = useState(false);
+  const [isRowedOpen, setIsRowedOpen] = useState(false);
+  const [rowed, setRowed] = useState("");
   const [listedTold, setListedTold] = useState("");
   const [innerTold, setInnerTold] = useState("");
   const asked = usePassword();
@@ -269,6 +272,7 @@ const App: FC = () => {
         <Top>
           <Button testID="buttons" onPress={() => setIsButtonsOpen(true)}>Buttons</Button>
           <Button testID="listed" onPress={() => setIsListedOpen(true)}>Listed</Button>
+          <Button testID="rowed" onPress={() => setIsRowedOpen(true)}>Rowed</Button>
         </Top>
       )}
       {process.env.APP_FIELD && <TextInput label="Window" testID="field-window" spelling="off" onChange={setWindowTyped} />}
@@ -336,6 +340,16 @@ const App: FC = () => {
                 <List testID="listed-list" label="Trees" items={LISTED} shouldAutoFocus />
               </Tall>
             </FocusArea>
+          </Popover>
+        )}
+        {isRowedOpen && (
+          <Popover label="Rowed" anchor="rowed" onClose={() => setIsRowedOpen(false)}>
+            <Out id="out-rowed" v={rowed} />
+            <Tall>
+              <VirtualList items={FIELD_ROWS} rowHeight={32} getKey={(i) => i} renderRow={(i) => (
+                <TextInput label={`In row ${i}`} testID={`field-inrow-${i}`} spelling="off" onChange={(v) => setRowed(`${i}:${v}`)} />
+              )} />
+            </Tall>
           </Popover>
         )}
         {isBareOpen && (

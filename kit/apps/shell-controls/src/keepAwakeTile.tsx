@@ -4,7 +4,7 @@
 import type { FC, Ref } from "react";
 import type { HostNode } from "@rouge-kit/react";
 import { appWindow, clock, coffee } from "@rouge-kit/icons";
-import { plural, select, t, type Text } from "@rouge-kit/intl";
+import { formatTime, plural, t, type Text } from "@rouge-kit/intl";
 import { QuickTile } from "./quickTile.tsx";
 import { useKeepAwake, type KeepAwakeApp } from "./useKeepAwake.ts";
 
@@ -37,11 +37,8 @@ function namesOf(apps: readonly KeepAwakeApp[]): Text {
 }
 
 function untilWords(until: number): Text {
-  const end = new Date(until);
-  const hour = end.getHours() % 12 || 12;
-  const minute = `${end.getMinutes()}`.padStart(2, "0");
-  const half = end.getHours() < 12 ? "am" : "pm";
-  return t`Until ${hour}:${minute} ${select(half, { am: "AM", other: "PM" })}`;
+  const time = formatTime(new Date(until));
+  return t`Until ${time}`;
 }
 
 //
