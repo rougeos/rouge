@@ -8,7 +8,7 @@ import shutil
 import signal
 import time
 
-SECONDS = (4, 4)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (3, 3)  # pixman and gles on a hosted runner, as the check prints them
 
 ESCAPE, ONE, TWO, EQUAL, I, BRACKET, CTRL, A, X, C, N, SPACE, UP, DOWN = 1, 2, 3, 13, 23, 26, 29, 30, 45, 46, 49, 57, 103, 108
 

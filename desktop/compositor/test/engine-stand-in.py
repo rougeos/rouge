@@ -121,6 +121,7 @@ class Conn:
     def hears(self):
         got = self.socket.recv(1 << 16)
         if not got:
+            time.sleep(0.03)  # fcitx5 writes down what it learned
             note("ended", os.getpid())
             os._exit(0)  # as fcitx5 without its bus
         self.heard += got
