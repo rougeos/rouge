@@ -71,6 +71,12 @@ const GRACE: Duration = Duration::from_millis(1500);
 const EXIT_DO_NOT_RESTART: i32 = 69;
 /// The longest line of a shell process's standard error we keep.
 const MAX_LINE: usize = 4096;
+/// How much of it is read in a turn of the loop: one that writes without end holds nothing up.
+const PART: usize = 4096;
+/// The parts read when it has ended: what a pipe holds, though a child of it may go on writing.
+const LAST_PARTS: usize = 16;
+/// The lines of it that go to our log in a second; the others are counted there in one line.
+const LINES_A_SECOND: u32 = 200;
 /// What a piece from a folder is given of the compositor's environment
 /// (with every `LC_*`), besides `PATH=/usr/bin` and the two Wayland
 /// variables. Nothing else: a variable planted in the session's
@@ -177,6 +183,9 @@ pub struct ShellProc {
     /// What came after the last newline, and the last whole line.
     partial: Vec<u8>,
     last_line: String,
+    /// The lines that came in the second that began then.
+    lines: u32,
+    lines_since: Option<Instant>,
     /// When it was started; none while it does not run.
     started: Option<Instant>,
     /// Its ends in a row, a start that failed included, with no run of
@@ -268,6 +277,8 @@ impl ShellProc {
             stderr: None,
             partial: Vec::new(),
             last_line: String::new(),
+            lines: 0,
+            lines_since: None,
             started: None,
             ends: 0,
             stopped: false,
@@ -473,7 +484,7 @@ fn stderr_reader(
             if state.shell[i].generation != generation {
                 return Ok(PostAction::Remove);
             }
-            if read_stderr(state, i) {
+            if read_stderr(state, i).is_none() {
                 state.shell[i].stderr = None;
                 state.shell[i].stderr_source = None;
                 return Ok(PostAction::Remove);
@@ -484,39 +495,56 @@ fn stderr_reader(
     Ok((Some(token), Some(ours)))
 }
 
-/// Read what the child wrote to its standard error, logging whole lines.
-/// True at its end (or an error).
-fn read_stderr(state: &mut Comp, i: usize) -> bool {
+/// Read a part of what the child wrote to its standard error, logging whole lines: how much there
+/// was. None at its end (or an error).
+fn read_stderr(state: &mut Comp, i: usize) -> Option<usize> {
+    let mut file = std::fs::File::from(state.shell[i].stderr.as_ref()?.try_clone().ok()?);
+    let mut buf = [0u8; PART];
+    let n = match file.read(&mut buf) {
+        Ok(0) => return None,
+        Ok(n) => n,
+        Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::Interrupted) => return Some(0),
+        Err(_) => return None,
+    };
+    state.shell[i].partial.extend_from_slice(&buf[..n]);
+    let mut came = std::mem::take(&mut state.shell[i].partial);
+    while let Some(nl) = came.iter().position(|b| *b == b'\n') {
+        let line: Vec<u8> = came.drain(..=nl).collect();
+        log_line(state, i, String::from_utf8_lossy(&line[..nl]).into_owned());
+    }
+    if came.len() > MAX_LINE {
+        log_line(state, i, format!("{} (cut)", String::from_utf8_lossy(&came[..MAX_LINE])));
+        came.clear();
+    }
+    state.shell[i].partial = came;
+    Some(n)
+}
+
+/// A whole line of its standard error, to our log: at most `LINES_A_SECOND`, then one that says how
+/// many were left out.
+fn log_line(state: &mut Comp, i: usize, line: String) {
     let p = &mut state.shell[i];
-    let Some(fd) = p.stderr.as_ref() else { return true };
-    let mut file = std::fs::File::from(match fd.try_clone() {
-        Ok(f) => f,
-        Err(_) => return true,
-    });
-    let mut buf = [0u8; 4096];
-    loop {
-        match file.read(&mut buf) {
-            Ok(0) => return true,
-            Ok(n) => {
-                p.partial.extend_from_slice(&buf[..n]);
-                while let Some(nl) = p.partial.iter().position(|b| *b == b'\n') {
-                    let line: Vec<u8> = p.partial.drain(..=nl).collect();
-                    let line = String::from_utf8_lossy(&line[..line.len() - 1]).into_owned();
-                    tracing::info!("shell process `{}`: {line}", p.name);
-                    p.last_line = line;
-                }
-                if p.partial.len() > MAX_LINE {
-                    let line = format!("{} (cut)", String::from_utf8_lossy(&p.partial[..MAX_LINE]));
-                    tracing::info!("shell process `{}`: {line}", p.name);
-                    p.last_line = line;
-                    p.partial.clear();
-                }
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => return false,
-            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
-            Err(_) => return true,
+    let ago = p.lines_since.map(|t| t.elapsed());
+    // A second with lines left out ends with the line that says so.
+    if ago.is_none_or(|a| a >= Duration::from_secs(1) && p.lines <= LINES_A_SECOND) {
+        (p.lines, p.lines_since) = (0, Some(Instant::now()));
+    }
+    p.lines = p.lines.saturating_add(1);
+    if p.lines <= LINES_A_SECOND {
+        tracing::info!("shell process `{}`: {line}", p.name);
+    } else if p.lines == LINES_A_SECOND + 1 {
+        let rest = Duration::from_secs(1).saturating_sub(ago.unwrap_or_default());
+        let told = state.handle.insert_source(Timer::from_duration(rest), move |_, _, state| {
+            let p = &mut state.shell[i];
+            tracing::warn!("shell process `{}` wrote {} lines in a second: {} are left out", p.name, p.lines, p.lines - LINES_A_SECOND);
+            p.lines_since = None;
+            TimeoutAction::Drop
+        });
+        if told.is_err() {
+            state.shell[i].lines_since = None;
         }
     }
+    state.shell[i].last_line = line;
 }
 
 /// Which end in a row this is, after `before` others: the first again when
@@ -537,7 +565,11 @@ fn wait_after(ends: u32) -> Duration {
 fn died(state: &mut Comp, i: usize, end: std::io::Result<ExitStatus>) {
     state.feed_detach(i);
     // The rest of its standard error first: its last line says why.
-    read_stderr(state, i);
+    for _ in 0..LAST_PARTS {
+        if read_stderr(state, i).is_none_or(|n| n == 0) {
+            break;
+        }
+    }
     if !state.shell[i].partial.is_empty() {
         let p = &mut state.shell[i];
         p.last_line = String::from_utf8_lossy(&p.partial).into_owned();

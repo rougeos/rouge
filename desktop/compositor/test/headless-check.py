@@ -8612,6 +8612,34 @@ def pieces_review(renderer, target, work):
     check(answer is not None and answer.startswith("spewed") and any("standard error" in l and "not read" in l for l in text),
           f"{renderer}: B8: when its error output cannot be read, the child is not blocked on it: {answer!r}")
 
+    # What a piece writes is read a part a turn (T2218): one that never ends it, and one whose child
+    # goes on after it, hold nothing up, and the log takes a part of the lines and says how many it left.
+    folder = os.path.join(rt, "talks")
+    os.mkdir(folder)
+    for name, says in (("endless", "exec yes more >&2\n"), ("orphan", "yes rest >&2 &\nsleep 0.3\nexit 3\n")):
+        with open(os.path.join(rt, name + ".sh"), "w") as f:
+            f.write(says)
+        piece(folder, name, f"command = /bin/sh {os.path.join(rt, name + '.sh')}\n")
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-talks", None, ("--shell-folders", folder))
+    took, began = [], time.monotonic()
+    try:
+        while time.monotonic() < began + 3.5:
+            at = time.monotonic()
+            ok = ask(ctl, {"cmd": "frames"}, 5)["ok"]
+            took.append(time.monotonic() - at)
+            time.sleep(0.05)
+    except OSError as e:
+        ok = f"no answer: {e!r}"
+    finally:
+        stop(comp, log)
+    text = lines_of("wayland-talks")
+    more = sum(l.endswith("`endless`: more") for l in text)
+    left = [l for l in text if "`endless` wrote" in l and "left out" in l]
+    ends = [l for l in text if "`orphan` ended (exit status: 3)" in l]
+    check(ok is True and max(took) < 1 and len(ends) >= 2,
+          f"{renderer}: a piece that writes without end holds nothing up, nor does one's child: {ok}, at most {max(took, default=-1):.3f} s in {len(took)}, {len(ends)} ends")
+    check(200 <= more <= 1000 and 2 <= len(left) <= 5, f"{renderer}: and the log takes 200 lines of it a second: {more}, {left}")
+
     # --- B10: a failed start never reports the previous run's last line.
     copy = os.path.join(rt, "probe-copy")
     shutil.copy(probe, copy)

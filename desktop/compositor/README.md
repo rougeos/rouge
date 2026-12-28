@@ -642,7 +642,8 @@ shares no build with the renderer.
     Each end is one log line, with how it ended, its last line of standard error and the wait.
     Exit status 69 (`EX_UNAVAILABLE`, as ours for "the seat cannot be taken") means "do not start
     me again" (a kit app that asked for a shell surface where none can be had): it is left stopped
-    at once. Its standard error goes to the compositor's log a line at a time. The windows and the
+    at once. Its standard error goes to the compositor's log a line at a time, at most 200 a
+    second, and it is read a part a turn: one that writes without end holds nothing up. The windows and the
     other shell processes are not touched at any step.
   - While a shell process is away, the exclusive zones of its layer surfaces are held: windows
     keep out of where its bar was, a window maximized in the gap fills only what is left, and
