@@ -16,6 +16,7 @@ TAB, DOWN = 15, 108
 NAME = "com.rougeos.Lock.question"
 GREEN, BLOCK = (32, 192, 64), (300, 80)
 ON_IT, BESIDE = (100, 50), (700, 500)
+SPACE = 57
 
 
 def step(hc, renderer, target, work):
@@ -26,7 +27,11 @@ def step(hc, renderer, target, work):
         asks = [l["to_compositor"] for l in map(json.loads, f) if l.get("to_compositor", {}).get("say") == "ask"]
     # What opens the lock, and what an administrator types here. (Of 12 characters, for `found_in`.)
     right, secret = "vexqjypzwkbm", "kwzbmpyjqxev"
-    with hc.lock_draws(renderer, target, rt, "wayland-question-stands", right) as (c, born):
+    config = os.path.join(rt, "config")
+    os.mkdir(config, 0o700)
+    with open(os.path.join(config, "keyboard.json"), "w") as f:
+        f.write('{"methods":[{"layout":"fr"}]}')
+    with hc.lock_draws(renderer, target, rt, "wayland-question-stands", right, {"ROUGE_SHORTCUT_KEY_FOLDER": config}) as (c, born):
         q = Question(hc, c, born, say)
         q.service()
         q.program()
@@ -205,7 +210,12 @@ def drawing(hc, c, q, say, ask):
 
 def answers(hc, c, q, say, asks, secret):
     a, ask = c.accounts, asks[0]
+    # The person writes with another layout, where some of the password's letters are elsewhere.
+    layout = lambda: c.win("typed").split(" ", 7)[7]
+    switches = lambda to: hc.press(c.ctl, SPACE, held=(hc.CONTROL,)) or bool(hc.wait_for(lambda: layout() == to, 3, 0.02))
+    is_other = switches("French")
     n, keys = q.stands(ask), c.keys()
+    own = hc.wait_for(lambda: layout() == "English (US)", 3, 0.02)
     ok = q.types(secret)
     at = hc.found_in(c.comp.pid, secret)
     say(ok and len(at) == 2, f"twelve characters are told as a number, and are in the memory once: {q.told().get('typed')}, {at}")
@@ -239,6 +249,8 @@ def answers(hc, c, q, say, asks, secret):
     q.until(check="checking")
     q.puts(answer="right", question=n)
     say(q.says({"op": "confirm", "question": n}) and q.is_gone() and a.came == came, f"right: it is confirmed, and the desktop is back before the service says so: {q.words()[-1]}")
+    is_back = hc.wait_for(lambda: layout() == "French", 3, 0.02)
+    say(is_other and own and is_back and switches("English (US)"), f"a password is typed with the account's own layout, and the one before it is back after: {is_other}, {bool(own)}, {bool(is_back)}")
     q.ended(n, "answered")
 
     # Given up while its password is out.
