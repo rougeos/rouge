@@ -5,7 +5,7 @@ status: in-progress
 owner: header navigation agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-28T12:47Z
+updated: 2026-12-28T14:40Z
 blocked: waiting for the owner's answer
 waiting: the owner
 preview: canvas kit/t545-header-navigation: Header navigation (compare); Header navigation: beside Files (compare)
@@ -314,3 +314,9 @@ Lean: 1
 - 2026-12-28T12:47Z Handover: branch kit/t545-header-navigation, head 9c3da5131, pushed, nothing running.
   - Nothing is open but the owner's answer to iteration 9.
   - Left after it, on the coordinator's go: the header as a library component, 6 pt in every toolbar, the checks, the change notes and the kit run. The CrossFade fix can land on its own.
+- 2026-12-28T13:52Z Phase 2, on kit/t545-build (from kit/joint-61a): CrossFade's align alone, with its change note, is commit 8ad2a606c. Types clean, its unit test 5 of 5 on the Mac.
+- 2026-12-28T13:58Z kit/t545-build, on kit/joint-61a: WindowHeader and NavigationButtons are 6e17165f9 (a new header prop on WindowFrame, in place of toolbar), their checks and canvas entry 0a8e543ae. Types and the structure, style and spacing tests are clean on the Mac. Hosted job gh-52310050920 runs the new part, its six faults and the pictures.
+- 2026-12-28T14:15Z Header ready on kit/t545-build, head 1147f38d2 (library 6e17165f9, checks and canvas 0a8e543ae). gh-52310050920: window-header 15 of 15, six faults each red where expected, cross-fade, shape and back-forward 127 of 127, component unit tests 233 of 233; its one red was the alignment check misreading the canvas entry's three-dot button, changed to Help: gh-52312444350 green. Pictures looked at in light and dark. Not run: a whole kit run, macOS. Not landed; the owner's answer to iteration 9 has not come.
+- 2026-12-28T14:23Z gh-52313184231: the two checks no fault had turned red are now seen red: the drawn controls not taking presses (drawn.controls), and the search field with no smallest width in a narrow window (drawn.narrow). Clean 15 of 15 before them. Nothing runs; the agent's listeners end with its report.
+- 2026-12-28T14:25Z Kit coordinator: CrossFade's centered text is on main in the 61st build (26caf9275). WindowHeader and NavigationButtons are in the 62nd, whose whole run is on. The owner's answer on the ninth iteration stays open and holds nothing back.
+- 2026-12-28T14:40Z Kit coordinator: on main in the 62nd build (cce888bf8), with the choice the task leans to. The owner can still say another; the design stays open.

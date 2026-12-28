@@ -1,11 +1,11 @@
 ---
 id: T2315
 title: Several people: the compositor's half of the change from one person to another
-status: in-progress
+status: done
 owner: t2315-between-people
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T13:31Z
+updated: 2026-12-28T15:16Z
 parent: T1939
 ---
 
@@ -21,7 +21,7 @@ Piece 5 of [several-people.md](desktop/compositor/docs/proposals/several-people.
 ## Done when
 
 - [x] Against a stand-in for the service: no press, no request; a late right opens nothing; the word open counts once, behind, and not after a lock or a sleep; with no lock program somebody else signs in; a full screen window is gone after the lock key; each seen red once
-- [ ] Both outside readers have read it before it lands, with the base's pieces if they are ready together
+- [x] Both outside readers have read it before it lands, with the base's pieces if they are ready together
 - [ ] On main, with the sentences of the lock page that change
 
 ## Log
@@ -94,3 +94,20 @@ Piece 5 of [several-people.md](desktop/compositor/docs/proposals/several-people.
   - The whole desktop run of kit/t2315-between-people (c2564c917) is started on both processor types.
 - 2026-12-28T13:31Z The lock key's piece is on main with the 58th build (658bf0896): where nothing can be locked, the key leads to the desktop.
   - The rest is on kit/t2315-between-people, its whole run under way.
+- 2026-12-28T13:41Z Ready to be taken: kit/t2315-between-people, c2564c917. Its whole desktop run is green on both processor types: 52304557152, 24 jobs, 8916 lines and 535 unit tests on each, 0 failed. The step has 93 lines there, the lock key's 8.
+  - All 30 faults of the repairs were caught by a named line. The step's measured time is in its file (84 s; 80 and 85 s in this run).
+  - Main at e3f59e01f merges without a conflict; that was tried and not built.
+  - Left: the landing, and the trial on an image with the real account service.
+- 2026-12-28T13:50Z Taken into the 61st build by the coordinator: c2564c917 is in kit/joint-61a, whose whole run is going. A repair for something red there comes on kit/t2315-between-people.
+- 2026-12-28T13:50Z To the entry before: kit/joint-61a holds this piece as one commit of its own, b2da82223, so c2564c917 itself is not in its history.
+  - Compared by content with a merge of c2564c917: nothing is lost. One place in main.rs met a change of the 60th build, and both sides are kept there. Read only; the check is that branch's whole run, 52308639815.
+- 2026-12-28T14:01Z checked: Both outside readers have read it before it lands, with the base's pieces if they are ready together
+- 2026-12-28T14:25Z done
+- 2026-12-28T15:16Z The page between-people-line.md has the base's changes, marked (B): af5465d13 on kit/t2315-between-people, that one file. Read against the code of both halves; nothing was run with both.
+  - All of them fit what the compositor does but one: a `back` that is heard behind keeps its sign until that session is next in front. To be repaired here.
+  - What each half still lacks before both are switched on is with the two coordinators. On this side: the locked screen's program does not read the words of a change yet (T2316), and both real halves have not met on an image.
+
+## Result
+
+On main in the 61st build (093ecc9b6): from one person's screen to another's, the locked screen and the sign-in screen change over without the desktop of either being seen.
+The account service does not use the new lines yet; that is the base system's half (T1940).

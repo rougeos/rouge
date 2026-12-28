@@ -33,8 +33,10 @@ if (process.argv[2] === "program") {
       child.stdio[3].write(piece);
       await new Promise(done => setTimeout(done, 30));
     }
-    await new Promise(done => setTimeout(done, 200));
-    child.kill();
+    // With the line's end the program has nothing left to wait for, and ends by itself.
+    const isOver = new Promise(done => child.once("close", done));
+    child.stdio[3].end();
+    await isOver;
     const lines = out.split("\n");
     const levels = lines.filter(l => l.startsWith("LEVEL ")).map(l => JSON.parse(l.slice(6)));
     return { levels, saw: lines.filter(l => l.startsWith("SAW ")).map(l => JSON.parse(l.slice(4))), first: lines[0], said, log: logged.split("\n").filter(l => l !== "") };

@@ -1,6 +1,62 @@
 {
   "language": "fr",
   "messages": {
+    "BkLXeJvV": {
+      "source": "{$title}, wants attention",
+      "where": [
+        "src/appStatusItem.tsx:67"
+      ],
+      "state": "draft",
+      "translation": "{$title}, demande votre attention"
+    },
+    "iFPxU4ve": {
+      "source": "Wants attention",
+      "where": [
+        "src/appStatusItem.tsx:67"
+      ],
+      "state": "draft",
+      "translation": "Demande votre attention"
+    },
+    "wX_R2MIS": {
+      "source": "{$name} is not answering",
+      "where": [
+        "src/appStatusMenu.ts:40"
+      ],
+      "state": "draft",
+      "translation": "{$name} ne répond pas"
+    },
+    "cX-m1jvh": {
+      "source": "{$name} could not quit",
+      "where": [
+        "src/appStatusMenu.ts:45"
+      ],
+      "state": "draft",
+      "translation": "Impossible de quitter {$name}"
+    },
+    "1TNIigcr": {
+      "source": "Open",
+      "where": [
+        "src/appStatusMenu.ts:46"
+      ],
+      "state": "draft",
+      "translation": "Ouvrir"
+    },
+    "h3wZdcxK": {
+      "source": "Force Quit",
+      "where": [
+        "src/appStatusMenu.ts:48"
+      ],
+      "state": "draft",
+      "translation": "Forcer à quitter"
+    },
+    "sQoLn0Hf": {
+      "source": "Quit",
+      "where": [
+        "src/appStatusMenu.ts:48"
+      ],
+      "state": "draft",
+      "translation": "Quitter"
+    },
     "7rM91dac": {
       "source": "Battery {$level}%, charging",
       "where": [

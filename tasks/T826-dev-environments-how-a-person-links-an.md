@@ -5,7 +5,7 @@ status: in-progress
 owner: t826-dev-env
 area: os
 created: 2026-12-23
-updated: 2026-12-28T12:44Z
+updated: 2026-12-28T14:24Z
 ---
 
 ## Goal
@@ -57,11 +57,11 @@ Lean: 1
 
 ## Done when
 
-- [ ] One helper of the base is described: what starts an engine, what it sees, where its socket is placed, what ends it, and what cleans it up when the app or the environment is removed
-- [ ] One app open on two environments at once: what happens, for an app that can and for one that cannot
-- [ ] Taking a link away says what happens to a connection that is already open
-- [ ] What the person sees is agreed with the apps coordinator: where a link is made, its entry in the apps menu, how a window and a terminal show their environment
-- [ ] A link follows the environment through a rename and a restart
+- [x] One helper of the base is described: what starts an engine, what it sees, where its socket is placed, what ends it, and what cleans it up when the app or the environment is removed
+- [x] One app open on two environments at once: what happens, for an app that can and for one that cannot
+- [x] Taking a link away says what happens to a connection that is already open
+- [x] What the person sees is agreed with the apps coordinator: where a link is made, its entry in the apps menu, how a window and a terminal show their environment
+- [x] A link follows the environment through a rename and a restart
 - [x] The permission the person gives is written for the ceiling, and goes to the owner as D190 asks
 
 ## Log
@@ -161,3 +161,10 @@ Lean: 1
   - The page for the owner's question is brought up to date (untracked). The throwaway branch trial/z-a1 can be deleted.
 - 2026-12-28T12:43Z Whether our build may start from Zig's one ready-compiled file is put to the lead coordinator, with the recommendation to allow that one file by name, pinned and used only while building. The environments themselves do not wait for it.
 - 2026-12-28T12:44Z Allowed by the lead coordinator (D468): Zig's one ready-compiled file, by name, pinned by its hash and used only while building.
+- 2026-12-28T14:24Z The design is finished and accepted: every point above is answered in it, and its eight pieces are tasks (T2352 to T2359).
+  - Left before this task is closed: the design becomes a page of the repository, with the twentieth landing. Until then the piece at work (T2355) has a copy of it.
+- 2026-12-28T14:24Z checked: One helper of the base is described: what starts an engine, what it sees, where its socket is placed, what ends it, and what cleans it up when the app or the environment is removed
+- 2026-12-28T14:24Z checked: One app open on two environments at once: what happens, for an app that can and for one that cannot
+- 2026-12-28T14:24Z checked: Taking a link away says what happens to a connection that is already open
+- 2026-12-28T14:24Z checked: What the person sees is agreed with the apps coordinator: where a link is made, its entry in the apps menu, how a window and a terminal show their environment
+- 2026-12-28T14:24Z checked: A link follows the environment through a rename and a restart

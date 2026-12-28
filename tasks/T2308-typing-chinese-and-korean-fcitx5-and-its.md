@@ -1,11 +1,11 @@
 ---
 id: T2308
 title: Typing Chinese and Korean: fcitx5 and its engines in the image
-status: queued
-owner: os-coordinator
+status: in-progress
+owner: t2308-korean
 area: os
 created: 2026-12-28
-updated: 2026-12-28T13:08Z
+updated: 2026-12-28T14:33Z
 parent: T1922
 ---
 
@@ -45,3 +45,7 @@ Not before the third piece of Kit's order. The Chinese word list stays a package
   - Libraries it needs from the base: libexpat, libxkbcommon, libuuid, libsystemd, libstdc++, libgcc_s and the C library. No other.
   - No setuid file, and nothing for a bus, a session or a service is left in it.
   - Started as the compositor will start it: ready to type after 49 to 65 ms, a key answered in 0.4 ms, 12 to 17 MB of memory, nothing typed in its log. It types the same without the iso-codes file.
+- 2026-12-28T14:17Z started
+- 2026-12-28T14:33Z Lot 1 (Korean): elements and the image test G34 are written on base/typing-korean, not pushed. TEST/dev image only, with the compositor that will start it. A trial of the test's typing on Fedora's packages is queued for the shared build machine.
+- 2026-12-28T14:33Z assigned: t2308-korean
+- 2026-12-28T14:33Z Lot 1 (Korean): elements and the image test G34 are written on base/typing-korean, not pushed. TEST/dev image only, with the compositor that will start it.
