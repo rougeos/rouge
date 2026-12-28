@@ -198,13 +198,10 @@ def begun():
 
 
 def came(user):
-    old = {pid for pid in (program(), compositor()) if pid}
-    begin = time.monotonic()
     g.came(user)
-    gone = wait(lambda: not any(os.path.exists(f"/proc/{pid}") for pid in old), 10)
-    left = out(f"pgrep -u {uid()} -a | grep -E 'node|kit-react|rouge-compositor'")
-    check("after the sign-in nothing of the sign-in screen runs or is kept", gone and not left and not os.path.exists("/run/rouge-greeter"),
-          f"{time.monotonic() - begin:.1f} s; {left}")
+    left = f"pgrep -u {uid()} -a | grep -E 'node|kit-react|rouge-compositor'"
+    gone = wait(lambda: not out(left) and not os.path.exists("/run/rouge-greeter"), 10)
+    check("after the sign-in nothing of the sign-in screen runs or is kept", gone, f"{out(left)} {out('ls -A /run/rouge-greeter')}")
 
 
 def back(user):

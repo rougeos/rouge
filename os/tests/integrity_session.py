@@ -1902,9 +1902,12 @@ def t_sign_in_look():
     def on_screen(picture):
         w, h, px = picture
         parts = cover_parts([(i % w, i // w) for i in range(w * h) if px[3 * i + 1] > 0x80], w, h)
-        # The cover's own places and nothing else; the look has the time in large figures.
-        what = "cover" if parts["middle"] > 100 and not parts["rest"] else "look" if parts["rest"] > 1000 else "neither"
-        return what, parts
+        # The look has the time in large figures over the middle (kit/packages/lock-look/src/places.ts): strokes far wider
+        # than those of a console's letters.
+        wide = b"\1" * 10
+        parts["time"] = sum(bytes(px[3 * i + 1] > 0x80 for i in range(y * w + w // 4, y * w + w * 3 // 4)).count(wide)
+                            for y in range(h // 10, h // 4))
+        return "cover" if parts["middle"] > 100 and not parts["rest"] else "look" if parts["time"] > 50 else "neither", parts
 
     def seen(name, what, limit=10):
         end = time.time() + limit
