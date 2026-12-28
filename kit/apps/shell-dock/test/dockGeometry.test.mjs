@@ -1,7 +1,7 @@
 // The dock's settled sizes, and what it does with more apps than fit (T780).
 import assert from "node:assert/strict";
 import test from "node:test";
-import { EDGE, FOLDER_SEPARATOR, layoutDock, metricsFor, reservedHeight, SEPARATOR, surfaceHeight } from "../src/dockGeometry.ts";
+import { EDGE, END_SEPARATOR, layoutDock, metricsFor, reservedHeight, SEPARATOR, surfaceHeight } from "../src/dockGeometry.ts";
 
 const keys = count => ["launcher", SEPARATOR, ...Array.from({ length: count }, (_, i) => `app-${i}`)];
 
@@ -33,8 +33,8 @@ test("with more than fit, the tiles are the largest that do, and the room kept i
   assert.equal(metricsFor("regular", keys(500), 1280).tile, 16);
 });
 
-test("the folders stand after a line of their own, with the same room", () => {
-  const all = ["launcher", SEPARATOR, "app", FOLDER_SEPARATOR, "folder"];
+test("the folders and the minimized windows stand after a line of their own, with the same room (T774, T2390)", () => {
+  const all = ["launcher", SEPARATOR, "app", END_SEPARATOR, "folder"];
   const { width, starts } = layoutDock(all, metricsFor("regular", all, 1280));
   assert.deepEqual([...starts.values()], [12, 72, 85, 145, 158]);
   assert.equal(width, 158 + 48 + 12);

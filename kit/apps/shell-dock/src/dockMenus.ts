@@ -1,9 +1,10 @@
 // What a secondary press on an app in the dock offers, and the words for how the app is (T780): its
-// windows, each brought forward by its line, the one in front checked. One that is slow to open, does
-// not answer or ended by a fault says so in its menu's first line. And what a folder offers, and lists
-// where it is shown as a menu (T774).
+// windows, each brought forward by its line, the one in front checked and a minimized one named as such.
+// One that is slow to open, does not answer or ended by a fault says so in its menu's first line. And
+// what a folder offers, and lists where it is shown as a menu (T774).
 import { plural, t, type Text } from "@rouge-kit/intl";
 import type { MenuEntry, MenuItem } from "@rouge-kit/components";
+import type { ToldWindow } from "@rouge-kit/shell-feed";
 import { hasEnded, type DockApp, type DockCondition } from "./dockRow.ts";
 import type { ShownFolder, ShownItem } from "./folderContents.ts";
 import type { FolderView } from "./tables.ts";
@@ -32,7 +33,7 @@ const TITLE_MAX = 60;
 export function appMenu({ name, isKept, windows }: Pick<DockApp, "name" | "isKept" | "windows">, condition: DockCondition): MenuEntry[] {
   const kept: MenuEntry[] = [{ separator: true }, { value: "keep", label: t`Keep in Dock`, isChecked: isKept }];
   if (condition === "running" && windows.length > 0) {
-    return [...windows.map(({ window, title, isInFront }): MenuEntry => ({ value: `${WINDOW_VALUE}${window}`, label: windowLabel(title) || name, isChecked: isInFront })), ...kept];
+    return [...windows.map((window): MenuEntry => ({ value: `${WINDOW_VALUE}${window.window}`, label: lineOfWindow(window, name), isChecked: window.isInFront })), ...kept];
   }
   if (condition === "closed" || condition === "running") {
     return [{ value: "open", label: t`Open` }, ...kept];
@@ -42,6 +43,14 @@ export function appMenu({ name, isKept, windows }: Pick<DockApp, "name" | "isKep
     return [{ group: lineOf(name, condition) }, { value: "open", label: t`Open` }, { value: "dismiss", label: t`Dismiss` }, ...kept];
   }
   return [{ group: lineOf(name, condition) }, { value: "quit", label: t`Force Quit`, isDestructive: true }, ...kept];
+}
+
+/** Of a minimized window: a press on it does the same. */
+export const windowMenu = (): MenuEntry[] => [{ value: "bring", label: t`Bring Back` }];
+
+function lineOfWindow({ title, isMinimized }: ToldWindow, name: string): Text {
+  const label = windowLabel(title) || name;
+  return isMinimized ? t`${label} (minimized)` : label;
 }
 
 /** On a folder: its values are `files`, a view, and `remove`. */
@@ -91,7 +100,8 @@ function cutInMiddle(name: string): string {
   return characters.length > TITLE_MAX ? `${characters.slice(0, start).join("")}…${characters.slice(start + 1 - TITLE_MAX).join("")}` : name;
 }
 
-function windowLabel(title: string): string {
+/** A window's title, as long as there is room for. */
+export function windowLabel(title: string): string {
   const characters = Array.from(title.trim());
   return characters.length > TITLE_MAX ? `${characters.slice(0, TITLE_MAX - 1).join("").trimEnd()}…` : characters.join("");
 }
@@ -113,5 +123,9 @@ function lineOf(name: string, condition: Exclude<DockCondition, "closed" | "runn
       return t.string`${name} quit unexpectedly`;
     case "unopened":
       return t.string`${name} could not open`;
+    case "unasked":
+      return t.string`${name} could not ask what it may do`;
+    case "changed":
+      return t.string`${name} changed while you were asked about it`;
   }
 }

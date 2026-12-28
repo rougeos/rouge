@@ -11,7 +11,7 @@ import { WallpaperField } from "../../prototypes/materials/wallpaperField.tsx";
 import { WALLPAPERS } from "../../prototypes/materials/wallpaper-tint.ts";
 import { DockBar } from "./dockBar.tsx";
 import { surfaceHeight, type DockSize } from "./dockGeometry.ts";
-import type { DockApp, DockCondition } from "./dockRow.ts";
+import type { DockApp, DockCondition, DockWindow } from "./dockRow.ts";
 import { fileKind } from "./fileKind.ts";
 import type { ShownFolder } from "./folderContents.ts";
 import { folderPlace } from "./openFolderItem.ts";
@@ -47,6 +47,11 @@ const NO_ICON: DockApp = { ...app("Files", "running"), id: "org.example.Chess", 
 
 const STATES: readonly DockApp[] = [app("Files"), app("Browser", "running"), app("Mail", "starting"), app("Messages", "late"), app("Notes", "stuck"), app("Music", "ended"), NO_ICON];
 
+const MINIMIZED: readonly DockWindow[] = [
+  { window: 1, name: "Trip to Lisbon", icon: approvedIconFile("Notes") },
+  { window: 2, name: "Chess", icon: undefined },
+];
+
 /** More than the screen's width holds at the size that was chosen. */
 const MANY: readonly DockApp[] = [0, 1, 2].flatMap(time => USUAL.map(each => ({ ...each, id: `${each.id}-${time}` })));
 
@@ -70,6 +75,7 @@ const FORTY = [
 ] as const;
 
 const NO_FOLDER: readonly DockFolder[] = [];
+const NO_WINDOW: readonly DockWindow[] = [];
 
 //
 // Props.
@@ -77,6 +83,7 @@ const NO_FOLDER: readonly DockFolder[] = [];
 
 interface ShownProps {
   readonly apps: readonly DockApp[];
+  readonly minimized?: readonly DockWindow[];
   readonly size: DockSize;
   readonly folders?: readonly DockFolder[];
   /** The room over the dock, for a card that is open in it. */
@@ -106,7 +113,7 @@ const Bottom = tiwi.view`
 //
 
 const Shown: FC<ShownProps> = props => {
-  const { apps, size, folders = NO_FOLDER, room = 0 } = props;
+  const { apps, minimized = NO_WINDOW, size, folders = NO_FOLDER, room = 0 } = props;
   const height = surfaceHeight(size) + room;
   const nothing = () => {};
 
@@ -114,7 +121,7 @@ const Shown: FC<ShownProps> = props => {
     <Fakes
       fakes={[
         ...approvedIconFakes(),
-        fake(useDockApps, () => ({ apps, onLauncher: nothing, onPress: nothing, onAsk: nothing, onBring: nothing, onKeep: nothing, onDismiss: nothing, onForceQuit: nothing })),
+        fake(useDockApps, () => ({ apps, minimized, onLauncher: nothing, onPress: nothing, onAsk: nothing, onBring: nothing, onKeep: nothing, onDismiss: nothing, onForceQuit: nothing })),
         fake(useDockFolders, () => ({ folders, onOpenItem: nothing, onOpenFolder: nothing, onView: nothing, onRemove: nothing })),
       ]}
     >
@@ -130,21 +137,22 @@ const Shown: FC<ShownProps> = props => {
 // Entries.
 //
 
-const show = (title: string, apps: readonly DockApp[], size: DockSize = "regular", more: { readonly moving?: true } = {}) =>
-  entry(`The dock: ${title}`, () => <Shown apps={apps} size={size} />, { group: GROUP, size: "content", ...more });
+const show = (title: string, apps: readonly DockApp[], size: DockSize = "regular", more: { readonly moving?: true } = {}, minimized = NO_WINDOW) =>
+  entry(`The dock: ${title}`, () => <Shown apps={apps} minimized={minimized} size={size} />, { group: GROUP, size: "content", ...more });
 
 export const Usual = show("the first apps", USUAL);
 export const Small = show("small", USUAL, "small");
 export const States = show("each state", STATES, "regular", { moving: true });
 export const Empty = show("no app kept", []);
 export const Many = show("more than fit", MANY);
+export const Minimized = show("two windows minimized", USUAL, "regular", {}, MINIMIZED);
 
 const open = (title: string, shown: ShownFolder<DecodedImage>) =>
   entry(`A folder in the dock: ${title}`, () => <Preview><Shown apps={USUAL} size="regular" folders={[downloads(shown)]} room={460} /></Preview>, {
     group: GROUP, size: "content", moving: ["dock-folder-downloads-card"],
   });
 
-export const WithFolder = entry("The dock: with a folder", () => <Shown apps={USUAL} size="regular" folders={[downloads(holding(FOUR), "list")]} />, { group: GROUP, size: "content" });
+export const WithFolder = entry("The dock: with a folder, and two windows minimized", () => <Shown apps={USUAL} size="regular" folders={[downloads(holding(FOUR), "list")]} minimized={MINIMIZED} />, { group: GROUP, size: "content" });
 export const OneFile = open("one file", holding(FOUR.slice(0, 1)));
 export const FourFiles = open("four files", holding(FOUR));
 export const FortyFiles = open("forty files", holding(FORTY));

@@ -20,8 +20,11 @@ export type AppCondition =
   | "notAnswering"
   /** It ended by a fault with a window on the screen; until its next start, or `dismiss`. */
   | "quitUnexpectedly"
-  /** It was asked for, and ended before it showed a window; as long. */
-  | "couldNotOpen";
+  /** It was asked for, and was not started, or ended before it showed a window; as long. */
+  | NotOpened;
+
+/** For no reason known, or for one of the question at an app's first start (`UNANSWERED`). */
+type NotOpened = "couldNotOpen" | "couldNotAsk" | "changedMeanwhile";
 
 export interface AppState {
   /** Its own among the rows, the same as long as it is there. */
@@ -58,8 +61,9 @@ interface Seen {
 
 /** How a start ended, where the person is told. */
 interface Mark {
-  readonly condition: "quitUnexpectedly" | "couldNotOpen";
-  readonly start: string;
+  readonly condition: "quitUnexpectedly" | NotOpened;
+  /** Undefined: there was none. */
+  readonly start: string | undefined;
   readonly at: number;
 }
 
@@ -74,6 +78,17 @@ const STARTS_WITHIN_MS = 2000;
  *  shortly before had it on the screen. */
 const JUST_LOST_MS = 2000;
 
+/** What `flatpak run` ends with where the question of an app's first start kept it closed
+ *  (os/docs/flatpak-ceiling.md), and what the person is told. */
+const UNANSWERED: ReadonlyMap<number, NotOpened | undefined> = new Map([
+  // They closed the question themselves.
+  [193, undefined],
+  // No question came on the screen.
+  [194, "couldNotAsk"],
+  // The app was removed, updated or installed anew while the question stood.
+  [195, "changedMeanwhile"],
+]);
+
 //
 // Joining.
 //
@@ -84,6 +99,8 @@ const keyOf = (key: AppKey): string => ("id" in key ? `app ${key.id}` : `program
  *  while the service manager says nothing. `now` is on the clock of `ToldApp.opening`. */
 export function appStatesJoiner(): {
   readonly join: (told: ToldApps, runs: AppRuns | undefined, now: number) => Joined;
+  /** A press asked for the app, and the answer is that it was not started. */
+  readonly notStarted: (appId: string, now: number) => void;
   /** Takes away how an app ended. */
   readonly dismiss: (appId: string) => void;
 } {
@@ -114,7 +131,11 @@ export function appStatesJoiner(): {
     const s = seen.get(end.start);
     const hadWindow = s === undefined ? app !== undefined && app.windows > 0 : s.hasWindow || now - s.lostWindowAt < JUST_LOST_MS;
     const isAsked = s === undefined ? app?.opening !== undefined : s.isAsked;
-    return hadWindow ? (end.how === "fault" ? "quitUnexpectedly" : undefined) : isAsked ? "couldNotOpen" : undefined;
+    if (hadWindow) {
+      return end.how === "fault" ? "quitUnexpectedly" : undefined;
+    }
+    const why = end.how === "exited" && UNANSWERED.has(end.status) ? UNANSWERED.get(end.status) : "couldNotOpen";
+    return isAsked ? why : undefined;
   };
 
   const join = (told: ToldApps, runs: AppRuns | undefined, now: number): Joined => {
@@ -132,7 +153,8 @@ export function appStatesJoiner(): {
       const goesOn = new Set(runs.runs.map((run) => run.start));
       [...seen.keys()].filter((start) => !goesOn.has(start)).forEach((start) => seen.delete(start));
       [...judged].filter((start) => !isOver.has(start)).forEach((start) => judged.delete(start));
-      [...marks].filter(([, mark]) => !isOver.has(mark.start)).forEach(([id]) => marks.delete(id));
+      const isPast = (id: string, { start }: Mark) => (start === undefined ? runs.runs.some((run) => run.id === id) : !isOver.has(start));
+      [...marks].filter(([id, mark]) => isPast(id, mark)).forEach(([id]) => marks.delete(id));
     }
 
     let againInMs: number | undefined;
@@ -168,5 +190,9 @@ export function appStatesJoiner(): {
     return { states: [...apps, ...ended, ...programs], focused: told.focus && keyOf(told.focus), againInMs };
   };
 
-  return { join, dismiss: (appId) => marks.delete(appId) };
+  return {
+    join,
+    notStarted: (appId, now) => marks.set(appId, { condition: "couldNotOpen", start: undefined, at: now }),
+    dismiss: (appId) => marks.delete(appId),
+  };
 }

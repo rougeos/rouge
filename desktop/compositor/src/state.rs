@@ -14,7 +14,7 @@ use std::{
         Arc,
         atomic::{AtomicBool, Ordering},
     },
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 use smithay::reexports::wayland_server::backend::ObjectId;
@@ -140,6 +140,9 @@ pub struct WinData {
     /// The person's press that a token shown for it before it was itself shown was made for
     /// (desktops.rs).
     pub opened_by: Option<u64>,
+    /// It is minimized: the desktop that it goes back to, and the number of the person's last press by then
+    /// (minimize.rs).
+    pub minimized_from: Option<(crate::desktops::DesktopId, u64)>,
     /// It asks for attention: its app wanted it forward and the person did
     /// not ask for it (activation.rs). Until it has the keyboard, or is no
     /// longer shown.
@@ -365,6 +368,8 @@ pub struct Comp {
     /// (xdg_popup.grab). A client's entries go when the keyboard focus moves
     /// to another client.
     pub recent_input: VecDeque<(Serial, ClientId)>,
+    /// What the bar's menu that its app closed last left (`follows_menu`).
+    pub menu_left: Option<MenuLeft>,
     /// The serial each key's press was sent with, by its code, until it is
     /// let go; and of the last releases, (the release's serial, its
     /// press's). For a popup grab alone (`popup_grab_allowed`): GTK names a
@@ -402,6 +407,8 @@ pub struct Comp {
     pub switcher_row: crate::switcher_row::SwitcherRow,
     /// What the dock was last told of the windows (dock.rs).
     pub dock: crate::dock::Dock,
+    /// Whether windows can be minimized now (minimize.rs).
+    pub minimizing: crate::minimize::Minimizing,
     /// The longest a held system key repeats (`key_repeat_start`).
     pub repeat_limit: std::time::Duration,
     /// The control socket's open connections, and whether a picture is
@@ -539,7 +546,7 @@ impl Comp {
         let clock = Clock::<Monotonic>::new();
         let pass_began = clock.now();
         let compositor_state = CompositorState::new_v6::<Self>(&dh);
-        let xdg_shell_state = XdgShellState::new::<Self>(&dh);
+        let xdg_shell_state = XdgShellState::new_with_capabilities::<Self>(&dh, crate::minimize::capabilities(false));
         // Who is offered each global is in one list (globals.rs), asked in
         // `can_view` below: none is filtered here.
         let layer_shell_state = WlrLayerShellState::new::<Self>(&dh);
@@ -676,6 +683,7 @@ impl Comp {
             away_timer: None,
             last_press: None,
             recent_input: VecDeque::new(),
+            menu_left: None,
             key_presses: HashMap::new(),
             key_releases: VecDeque::new(),
             activation,
@@ -693,6 +701,7 @@ impl Comp {
             switcher: Default::default(),
             switcher_row: Default::default(),
             dock: Default::default(),
+            minimizing: Default::default(),
             repeat_limit: REPEAT_LIMIT,
             control_conns: 0,
             control_picture_busy: false,
@@ -1496,7 +1505,8 @@ impl Comp {
     /// layer surface), the serial is that of a key or button press this
     /// client was sent since it last got the keyboard, or of the release of
     /// such a key (`pressed_as`), and the client has the
-    /// keyboard or the pointer now; or the client already holds the popup
+    /// keyboard or the pointer now; or it follows a menu of the same bar
+    /// (`follows_menu`); or the client already holds the popup
     /// grab (a nested menu). Neither the pointer nor the keyboard may be
     /// grabbed by anything else: a client can have the focus of a keyboard
     /// that something else holds, and that gives it no menu (T890). While the
@@ -1523,13 +1533,15 @@ impl Comp {
             && keyboard.current_focus().and_then(|f| f.client()).is_some_and(|c| c.id() == client);
         let pressed = self.pressed_as(serial);
         let from_input = self.recent_input.iter().any(|(s, c)| *s == pressed && *c == client);
-        if !(from_input || holds_grab) {
-            return Err("the serial is not of an input event sent to this client");
-        }
         // And the client has the input now, not only a moment ago.
         let has = |f: Option<WlSurface>| f.and_then(|f| f.client()).is_some_and(|c| c.id() == client);
-        if !(holds_grab || has(keyboard.current_focus()) || has(pointer.current_focus().map(|f| f.0))) {
-            return Err("the client has neither the keyboard nor the pointer");
+        let has_input = has(keyboard.current_focus()) || has(pointer.current_focus().map(|f| f.0));
+        if !(holds_grab || from_input && has_input) {
+            self.follows_menu(&root, &client, pressed).unwrap_or(Err(if from_input {
+                "the client has neither the keyboard nor the pointer"
+            } else {
+                "the serial is not of an input event sent to this client"
+            }))?;
         }
         if keyboard.is_grabbed() && !(holds_grab || keyboard.has_grab(serial)) {
             return Err("the keyboard is grabbed");
@@ -1538,6 +1550,79 @@ impl Comp {
             return Err("the pointer is grabbed");
         }
         Ok(())
+    }
+
+    /// Whether a popup of `root`'s may have its grab for the menu that `root`, a bar, had before it; none
+    /// if no such menu left anything (`menu_closes`).
+    ///
+    /// A bar never takes the keyboard, so with its menu closed its client has nothing left to ask with.
+    /// Two things come after a menu all the same: the menu of the next title that the pointer goes to
+    /// (T879), and what was chosen may ask something (a network's password, T2389). Both are the
+    /// person's doing while the press that was the last one as the menu closed still is, and has given
+    /// nothing else, for `MENU_FOLLOWED`. Not under the lock, while an app opens or past a surface that
+    /// holds the keyboard. `menu_left_asked` has how often.
+    fn follows_menu(&self, root: &WlSurface, client: &ClientId, pressed: Serial) -> Option<Result<(), &'static str>> {
+        let left = self.menu_left.as_ref().filter(|m| m.bar == *root)?;
+        let presses = &self.activation.presses;
+        Some(if self.lock.is_shut() {
+            Err("after a menu: the screen is locked")
+        } else if self.is_opening() {
+            Err("after a menu: an app opens")
+        } else if self.exclusive_layer().is_some() {
+            Err("after a menu: a surface holds the keyboard")
+        } else if left.at.elapsed() >= MENU_FOLLOWED {
+            Err("after a menu: too late")
+        } else if presses.number() != left.press || !presses.is_unused_on(client) {
+            Err("after a menu: its press is not the last one, or gave something already")
+        } else if !left.serials.contains(&pressed) {
+            Err("after a menu: the serial is not of an input event sent to this client")
+        } else {
+            Ok(())
+        })
+    }
+
+    /// `popup` asked for its grab, and it was given or not: what a menu of its bar left is gone with
+    /// that, and so is the press, so that it gives one popup. But where the pointer is on the bar as it
+    /// is given, a menu gives way to the next title's: that is one menu left open by another name, and
+    /// as it closes in its turn it leaves the same again. This ends with any press or key that goes
+    /// elsewhere, and with the pointer's leaving the bar: the one after that is the last.
+    ///
+    /// Accepted, as only the shell has bars:
+    /// - A subsurface of the bar's counts as the bar, wherever it reaches.
+    /// - The next title's menu opened by an arrow key with the pointer off the bar spends that key: the
+    ///   pointer opens another title's only after a press or a key more. It looks as a question does.
+    /// - A dialog that came while the menu was open does not end this: what follows opens over it, as the
+    ///   menu was.
+    fn menu_left_asked(&mut self, popup: &PopupSurface, is_given: bool) {
+        let Ok(root) = find_popup_root_surface(&PopupKind::Xdg(popup.clone())) else { return };
+        let Some(left) = self.menu_left.take_if(|m| m.bar == root) else { return };
+        // The bar itself, not another surface of its client's that came to be under the pointer.
+        let under = self.seat.get_pointer().unwrap().current_focus().map(|f| f.0);
+        let is_next_title = is_given && under.is_some_and(|s| s.alive() && tree_root(&s) == root);
+        // (A later press is another's: not this one's to spend.)
+        if !is_next_title
+            && self.activation.presses.number() == left.press
+            && let Some(client) = root.client()
+        {
+            self.activation.presses.take(&client.id());
+        }
+    }
+
+    /// Runs `end`, in which a menu of `root`'s that its app closes gives the keyboard back, and keeps
+    /// what it leaves if `root` is a bar that never takes the keyboard: only the shell has such
+    /// surfaces. `serial`: the one its grab was asked for with. The bar's serials are no longer in
+    /// `recent_input` then (`focus_changed`), and stay out of it.
+    pub(crate) fn menu_closes(&mut self, root: Option<&WlSurface>, serial: Serial, end: impl FnOnce(&mut Self)) {
+        let bar = root.filter(|r| r.alive() && self.layer_of(r).is_some() && !self.layer_takes_keyboard(r));
+        let left = bar.and_then(|bar| {
+            let client = bar.client()?.id();
+            let presses = &self.activation.presses;
+            // Many keys in the menu push the press that opened it out of the list.
+            let serials = self.recent_input.iter().filter(|(_, c)| *c == client).map(|(s, _)| *s).chain([self.pressed_as(serial)]).collect();
+            presses.is_unused_on(&client).then(|| MenuLeft { bar: bar.clone(), serials, press: presses.number(), at: Instant::now() })
+        });
+        end(self);
+        self.menu_left = left;
     }
 
     /// Whether a popup that has a parent is in no tree: dismissed, or never tracked.
@@ -1891,6 +1976,8 @@ impl Comp {
         let mut switch = None;
         // The window that Alt-F4 is to close (shortcut_key.rs).
         let mut closes = None;
+        // The one that Command-M minimizes (minimize.rs).
+        let mut minimizes = None;
         // An app opens, and nobody has the keyboard, or still the launcher it
         // was started from (opening.rs): this key is dropped, and whether it
         // was Escape.
@@ -1953,6 +2040,11 @@ impl Comp {
                 && let Some(w) = focus.as_ref().and_then(|f| data.window_of(f))
             {
                 closes = Some(w);
+                KeyFate::Dropped
+            } else if crate::minimize::is_key(|| crate::layout::letter_of(&keysym), held)
+                && let Some(w) = focus.as_ref().and_then(|f| data.window_of(f))
+            {
+                minimizes = Some(w);
                 KeyFate::Dropped
             } else if data.drag.is_some() && sym == keysyms::KEY_Escape && !(held.ctrl || held.alt || held.logo) {
                 ends_drag = true;
@@ -2075,6 +2167,9 @@ impl Comp {
             && self.holder(&w).is_none()
         {
             self.close_asked(&w);
+        }
+        if let Some(w) = minimizes {
+            self.minimize(&w);
         }
         if let Some(way) = desktop {
             self.switcher_cancel();
@@ -2258,6 +2353,7 @@ impl Comp {
         // Up, or down again: it no longer keeps the pointer for a menu. Taken
         // out here, whatever way `button_does` returns.
         let was_held = self.held_press_lets_go(button);
+        let before = self.last_press.as_ref().map(|p| p.serial);
         self.button_does(button, state, time);
         if was_held {
             self.refresh_pointer_focus();
@@ -2266,7 +2362,9 @@ impl Comp {
             self.opening_clicked(button);
         }
         // After it, by what the person saw under the pointer.
-        self.opening_button(is_down, self.activating.as_ref().is_some_and(|a| a.button == button));
+        // (`last_press` is still an older one if this one went to nobody.)
+        let press = self.last_press.as_ref().filter(|p| is_down && Some(p.serial) != before).map(|p| (p.serial, tree_root(&p.surface)));
+        self.opening_button(is_down, self.activating.as_ref().is_some_and(|a| a.button == button), press);
         if state == smithay::backend::input::ButtonState::Released && self.buttons_down.is_empty() {
             self.launcher_released();
         }
@@ -2884,7 +2982,7 @@ pub struct Activating {
 }
 
 pub struct LastPress {
-    serial: Serial,
+    pub(crate) serial: Serial,
     button: u32,
     pub(crate) surface: WlSurface,
 }
@@ -2909,6 +3007,20 @@ pub struct ClientGrab {
     /// (`Comp::keyboard_had`). None: nobody had it (a press on the desktop
     /// came before), and a bar's menu leaves it so (T879).
     pub had: Option<WlSurface>,
+}
+
+/// How long after its app closed a bar's menu a popup may follow it (`Comp::follows_menu`).
+const MENU_FOLLOWED: Duration = Duration::from_secs(1);
+
+/// What a bar's menu leaves as its app closes it (`Comp::menu_closes`).
+pub struct MenuLeft {
+    /// The bar's own surface.
+    bar: WlSurface,
+    /// The serials of its client's input till then.
+    serials: Vec<Serial>,
+    /// The person's last press then, by its number.
+    press: u64,
+    at: Instant,
 }
 
 /// How far in from the place area's edges a new window too big for it is
@@ -3342,7 +3454,7 @@ impl Comp {
             let mut d = d.borrow_mut();
             d.frame.stuck_ended();
             (d.fit, d.drawing) = (None, None);
-            d.home = None;
+            (d.home, d.minimized_from) = (None, None);
             d.session.is_returned = false;
         }
         self.space.unmap_elem(window);
@@ -3507,17 +3619,15 @@ impl Comp {
         }
     }
 
-    /// `moves` gives the keyboard back to a window, which drops the serials of
-    /// the clients it left (`focus_changed`). If `on` is a layer surface, a bar
-    /// that the person pressed, its client keeps its presses: a menu may still
-    /// be asked for with them. Only the shell has layer surfaces.
-    pub(crate) fn bar_keeps_presses(&mut self, on: Option<&WlSurface>, moves: impl FnOnce(&mut Self)) {
-        let bar = on.filter(|r| r.alive() && self.layer_of(r).is_some()).and_then(|r| r.client()).map(|c| c.id());
-        let presses: Vec<_> = self.recent_input.iter().filter(|(_, c)| Some(c) == bar.as_ref()).cloned().collect();
+    /// `moves` gives the keyboard back to a window, which drops the serials of the clients it left
+    /// (`focus_changed`). A press just made on a layer surface, a bar, is kept: its serial, and the
+    /// surface it was on. The bar's menu may still be asked for with it, as with a press on a bar while
+    /// no app opens, and with none before it. Only the shell has layer surfaces.
+    pub(crate) fn bar_keeps_press(&mut self, press: Option<(Serial, WlSurface)>, moves: impl FnOnce(&mut Self)) {
+        let kept = press.filter(|(_, on)| on.alive() && self.layer_of(on).is_some()).and_then(|(serial, on)| Some((serial, on.client()?.id())));
         moves(self);
-        if !presses.is_empty() {
-            self.recent_input.retain(|(_, c)| Some(c) != bar.as_ref());
-            self.recent_input.extend(presses);
+        if let Some(kept) = kept.filter(|k| !self.recent_input.contains(k)) {
+            self.recent_input.push_back(kept);
         }
     }
 
@@ -3547,9 +3657,7 @@ impl Comp {
         if holds_keyboard {
             if ended {
                 keyboard.unset_grab(self);
-                // A bar's press opens its next title's menu too: the pointer
-                // slides from one to the next.
-                self.bar_keeps_presses(to.clone().as_ref(), |state| state.keyboard_after_menu(to, had));
+                self.menu_closes(to.clone().as_ref(), serial, |state| state.keyboard_after_menu(to, had));
             } else if keyboard.current_focus() != to {
                 // The grab takes the focus it holds itself.
                 self.give_keyboard(to, smithay::utils::SERIAL_COUNTER.next_serial());
@@ -3950,7 +4058,7 @@ impl XdgShellHandler for Comp {
         let window = Window::new_wayland_window(surface);
         let id = self.next_window_id;
         self.next_window_id += 1;
-        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, wants_frame, waiting: Some(crate::apps::now()), step: None, was_on: None, radius: None, frame: Default::default(), passes: Default::default(), fit: None, drawing: None, taken: None, placed_size: None, touched: false, home: None, opened_by: None, attention: false, unasked: false, modal: false, over: None, dialogs: Vec::new(), belonged: None, session: Default::default(), used: 0 }));
+        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, wants_frame, waiting: Some(crate::apps::now()), step: None, was_on: None, radius: None, frame: Default::default(), passes: Default::default(), fit: None, drawing: None, taken: None, placed_size: None, touched: false, home: None, opened_by: None, minimized_from: None, attention: false, unasked: false, modal: false, over: None, dialogs: Vec::new(), belonged: None, session: Default::default(), used: 0 }));
         self.unmapped.push(window);
     }
 
@@ -4071,6 +4179,7 @@ impl XdgShellHandler for Comp {
             let verdict = allowed.map_or_else(|why| format!("refused ({why})"), |()| "granted".to_string());
             tracing::debug!(target: "rouge_compositor::popup_grab", "popup grab {verdict}: {}", self.popup_grab_report(&surface, serial));
         }
+        self.menu_left_asked(&surface, allowed.is_ok());
         if let Err(why) = allowed {
             tracing::info!("popup grab refused: {why}");
             surface.send_popup_done();
@@ -4206,6 +4315,13 @@ impl XdgShellHandler for Comp {
 
     fn unmaximize_request(&mut self, surface: ToplevelSurface) {
         self.mode_ask(&surface, crate::mode::Ask::Unmaximize);
+    }
+
+    fn minimize_request(&mut self, surface: ToplevelSurface) {
+        // (An app's dialog may be over another app's window, and takes none along.)
+        if let Some(w) = self.window_for_surface(surface.wl_surface()).filter(|w| crate::dialogs::parent_of(w).is_none()) {
+            self.minimize(&w);
+        }
     }
 
     fn fullscreen_request(&mut self, surface: ToplevelSurface, _output: Option<smithay::reexports::wayland_server::protocol::wl_output::WlOutput>) {
@@ -4397,6 +4513,10 @@ impl SeatHandler for Comp {
         // give a popup grab.
         let id = client.as_ref().map(|c| c.id());
         self.recent_input.retain(|(_, c)| Some(c) == id.as_ref());
+        // Nor does a bar's menu that closed, once anything else has it.
+        if id.is_some() {
+            self.menu_left = None;
+        }
         self.translate_focus(client.as_ref());
         self.copy_follows(client);
         if let Some(f) = focused {

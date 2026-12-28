@@ -39,17 +39,21 @@ export const EDGE = 8;
  *  of 2, the name's 24 and its shadow. */
 const NAME_ROOM = 36;
 
+/** The drawn icons keep a margin in their file: the tile is 832 of 1024, and fills the dock's. */
+export const DRAWN = 1024 / 832;
+
 /** An icon is never smaller than this, however many there are. */
 const SMALLEST_TILE = 16;
 
-/** The keys of the lines after the launcher's button and before the folders; each is one point wide. */
-export const SEPARATOR = "separator", FOLDER_SEPARATOR = "folder-separator";
+/** The keys of the lines after the launcher's button, and before the folders and the minimized windows;
+ *  each is one point wide. */
+export const SEPARATOR = "separator", END_SEPARATOR = "end-separator";
 
 //
 // Functions.
 //
 
-export const isSeparator = (key: string): boolean => key === SEPARATOR || key === FOLDER_SEPARATOR;
+export const isSeparator = (key: string): boolean => key === SEPARATOR || key === END_SEPARATOR;
 
 /** What the dock keeps of the screen's height: a zoomed window ends above it, with the same room
  *  between them as there is under the dock. */

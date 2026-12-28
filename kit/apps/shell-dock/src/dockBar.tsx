@@ -1,5 +1,6 @@
-// The bar and what is in it (T780): the launcher's button, a line, the apps, a line, the folders. Each item is placed by
-// dockGeometry.ts, and the bar and the items make room together, on the standard motion's Resize.
+// The bar and what is in it (T780): the launcher's button, a line, the apps, and after another line the
+// folders and then the minimized windows. Each item is placed by dockGeometry.ts, and the bar and the
+// items make room together, on the standard motion's Resize.
 import { useRef, type FC } from "react";
 import { Icon, Row } from "@rouge-kit/components";
 import { layoutGrid } from "@rouge-kit/icons";
@@ -8,8 +9,9 @@ import { useViewSize, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { DockAppItem } from "./dockAppItem.tsx";
 import { DockFolderItem } from "./dockFolderItem.tsx";
-import { EDGE, FOLDER_SEPARATOR, isSeparator, layoutDock, metricsFor, SEPARATOR, surfaceHeight, type DockSize } from "./dockGeometry.ts";
+import { EDGE, END_SEPARATOR, isSeparator, layoutDock, metricsFor, SEPARATOR, surfaceHeight, type DockSize } from "./dockGeometry.ts";
 import { DockItem } from "./dockItem.tsx";
+import { DockWindowItem } from "./dockWindowItem.tsx";
 import { useDockApps } from "./useDockApps.ts";
 import { useDockFolders } from "./useDockFolders.ts";
 
@@ -79,16 +81,17 @@ const Separator = tiwi.view`
 
 export const DockBar: FC<DockBarProps> = props => {
   const { size, areFoldersOpen, testID } = props;
-  const { apps, onLauncher, onPress, onAsk, onBring, onKeep, onDismiss, onForceQuit } = useDockApps();
+  const { apps, minimized, onLauncher, onPress, onAsk, onBring, onKeep, onDismiss, onForceQuit } = useDockApps();
   const { folders, onOpenItem, onOpenFolder, onView, onRemove } = useDockFolders();
   const room = useRef<HostNode>(null);
   const width = useViewSize(room)?.width;
 
-  const folderKeys = (folders ?? []).map(({ word }) => `folder-${word}`);
   const appKeys = (apps ?? []).map(({ id }) => id);
+  const folderKeys = (folders ?? []).map(({ word }) => `folder-${word}`);
+  const windowKeys = minimized.map(({ window }) => `window-${window}`);
+  const endKeys = [...folderKeys, ...windowKeys];
   // With no app between them, one line is enough.
-  const folderLine = folderKeys.length > 0 && appKeys.length > 0 ? [FOLDER_SEPARATOR] : [];
-  const keys = [LAUNCHER, SEPARATOR, ...appKeys, ...folderLine, ...folderKeys];
+  const keys = [LAUNCHER, SEPARATOR, ...appKeys, ...(appKeys.length > 0 && endKeys.length > 0 ? [END_SEPARATOR] : []), ...endKeys];
   const metrics = metricsFor(size, keys, width ?? 0);
   const { tile, inset, radius } = metrics;
   const layout = layoutDock(keys, metrics);
@@ -133,6 +136,9 @@ export const DockBar: FC<DockBarProps> = props => {
               onView={view => onView(folder, view)}
               onRemove={() => onRemove(folder)}
             />
+          ))}
+          {minimized.map((window, i) => (
+            <DockWindowItem key={windowKeys[i]} window={window} start={layout.starts.get(windowKeys[i]!)!} metrics={metrics} testID={`${testID}-${windowKeys[i]}`} onBring={onBring} />
           ))}
         </Bar>
       ) : null}
