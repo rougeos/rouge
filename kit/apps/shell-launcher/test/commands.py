@@ -8,7 +8,8 @@ desktop's one program under our compositor, `rouge-menus` as it ships, a bus of 
   cannot run now is not there.
 - `.runs`: Return runs it once, in the window that has the keyboard again, and the panel is away. `.a-press`: so does the
   pointer.
-- `.apps-first`: an app that the same letters find is before the commands, and Return is for it.
+- `.apps-first`: an app that the same letters find is before the commands, and is the one selected. `.return-opens-the-app`:
+  so Return opens it, and runs no command.
 - `.of-the-window-in-front`: with two windows, the commands are of the one in front and run in it.
 - `.changed-in-front`: the window went while its commands were shown, and another is in front: nothing runs, in neither.
   `.another-app-in-front`: nor where that is another app's, whose items have the same numbers.
@@ -75,7 +76,7 @@ class Commands(Desktop):
         self.bus = int(subprocess.run(["dbus-daemon", "--session", "--fork", "--print-pid=1", f"--address={self.address}"],
                                       capture_output=True, text=True, check=True).stdout.split()[0])
         super().__init__(BUNDLE, {"DBUS_SESSION_BUS_ADDRESS": self.address, "KIT_SYSTEM_HELPER": os.path.join(self.stand, "kit-system")},
-                         prepare=lambda d: (d.install(WRITER, "Writer"), d.install(ONCE, "Once")), compositor_env={"XDG_CURRENT_DESKTOP": "Rouge"})
+                         prepare=lambda d: (d.install(WRITER, "Writer"), d.install(ONCE, "Once", d.marks(ONCE)[0])), compositor_env={"XDG_CURRENT_DESKTOP": "Rouge"})
 
     def stop(self, name):
         super().stop(name)
@@ -257,6 +258,16 @@ def from_the_menus(d):
         none = wait_for(lambda: d.node("launcher-none"), 3, 0.02)
         check("commands.none", bool(none) and d.names() == [], {"listed": d.names()})
         d.closes()
+
+        # (The app says that it was started, and opens no window.)
+        since = len(w.ran())
+        d.opens("on")
+        both = d.lists(ONCE, "One")
+        d.key(ENTER)
+        closed = d.is_closed()
+        started = wait_for(lambda: os.path.exists(d.at(f"{ONCE}.told")), 10, 0.05)
+        time.sleep(QUIET_S)
+        check("commands.return-opens-the-app", both and closed and bool(started) and w.ran()[since:] == [], {"listed": both, "started": bool(started), "ran": w.ran()[since:]})
     finally:
         w.a.stop()
 
