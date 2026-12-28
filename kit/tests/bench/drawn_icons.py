@@ -57,7 +57,7 @@ def main():
     ap.add_argument("--rounds", type=int, default=12)
     ap.add_argument("--painter", default="cpu")
     args = ap.parse_args()
-    print(json.dumps({"scroll": compare(BUNDLE, {f"di-{k}": k for k in ICONS}, args.rounds, args.painter, {"DRAWN_ICONS": "scroll"}),
+    print(json.dumps({"scroll": compare(BUNDLE, {f"di-{k}-list": k for k in ICONS}, args.rounds, args.painter, {"DRAWN_ICONS": "scroll"}),
                       "open": opening(args.rounds, args.painter)}, indent=1))
 
 

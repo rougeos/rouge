@@ -83,7 +83,9 @@ def compare(bundle, names, rounds, painter, env=None):
                 time.sleep(1.0)  # the scroll bar's hold and fade, outside the count
         out = {}
         for lid, t in tot.items():
-            n = max(t["frames"], 1)
+            n = t["frames"]
+            if n < 20 * rounds:
+                raise RuntimeError(f"{lid} did not glide: {n} frames in {rounds} rounds")
             busy = sorted(t["cpu"].items(), key=lambda kv: -kv[1])
             out[names[lid]] = {
                 "frames": t["frames"],
