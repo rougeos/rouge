@@ -20,7 +20,7 @@ export type AppCondition =
   | "notAnswering"
   /** It ended by a fault with a window on the screen; until its next start, or `dismiss`. */
   | "quitUnexpectedly"
-  /** It was asked for, and ended before it showed a window; as long. */
+  /** It was asked for, and was not started, or ended before it showed a window; as long. */
   | "couldNotOpen";
 
 export interface AppState {
@@ -59,7 +59,8 @@ interface Seen {
 /** How a start ended, where the person is told. */
 interface Mark {
   readonly condition: "quitUnexpectedly" | "couldNotOpen";
-  readonly start: string;
+  /** Undefined: there was none. */
+  readonly start: string | undefined;
   readonly at: number;
 }
 
@@ -84,6 +85,8 @@ const keyOf = (key: AppKey): string => ("id" in key ? `app ${key.id}` : `program
  *  while the service manager says nothing. `now` is on the clock of `ToldApp.opening`. */
 export function appStatesJoiner(): {
   readonly join: (told: ToldApps, runs: AppRuns | undefined, now: number) => Joined;
+  /** A press asked for the app, and the answer is that it was not started. */
+  readonly notStarted: (appId: string, now: number) => void;
   /** Takes away how an app ended. */
   readonly dismiss: (appId: string) => void;
 } {
@@ -132,7 +135,8 @@ export function appStatesJoiner(): {
       const goesOn = new Set(runs.runs.map((run) => run.start));
       [...seen.keys()].filter((start) => !goesOn.has(start)).forEach((start) => seen.delete(start));
       [...judged].filter((start) => !isOver.has(start)).forEach((start) => judged.delete(start));
-      [...marks].filter(([, mark]) => !isOver.has(mark.start)).forEach(([id]) => marks.delete(id));
+      const isPast = (id: string, { start }: Mark) => (start === undefined ? runs.runs.some((run) => run.id === id) : !isOver.has(start));
+      [...marks].filter(([id, mark]) => isPast(id, mark)).forEach(([id]) => marks.delete(id));
     }
 
     let againInMs: number | undefined;
@@ -168,5 +172,9 @@ export function appStatesJoiner(): {
     return { states: [...apps, ...ended, ...programs], focused: told.focus && keyOf(told.focus), againInMs };
   };
 
-  return { join, dismiss: (appId) => marks.delete(appId) };
+  return {
+    join,
+    notStarted: (appId, now) => marks.set(appId, { condition: "couldNotOpen", start: undefined, at: now }),
+    dismiss: (appId) => marks.delete(appId),
+  };
 }

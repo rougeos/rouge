@@ -6,6 +6,8 @@
 //! properties, `GetUnitByInvocationID`, and a unit's `Stop` and `Kill`, by the path of a start. As
 //! the real one, it says a change only to those who subscribed: what is of a service first, and then
 //! what is of any unit. It refuses who subscribes twice, and lists the units that are over first.
+//! A start asked of it (`StartTransientUnit`) is answered as begun, and it runs nothing: how the unit
+//! then is, is a step.
 //!
 //! Its standard input takes one line of JSON a step:
 //! - `{"unit":"app-org.example.A@1.service","active":"active","sub":"running","start":"<32 digits>","job":0,
@@ -222,6 +224,11 @@ impl Units {
                     let (name, words) = refusal("systemd1.NoUnitForInvocationID", "no unit with that invocation id known");
                     conn.reply_error(&header, name, &words).await?;
                 }
+            }
+            "StartTransientUnit" => {
+                let job = OwnedObjectPath::try_from(format!("{ROOT}/job/8"))?;
+                conn.reply(&header, &job).await?;
+                conn.emit_signal(None::<BusName>, ROOT, MANAGER, "JobRemoved", &(8u32, job, "", "done")).await?;
             }
             "Stop" | "Kill" => {
                 let start = self.all.values().map(|step| text(step, "start")).find(|start| !start.is_empty() && path_of_start(start).as_str() == path);
