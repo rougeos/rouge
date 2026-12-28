@@ -23935,6 +23935,16 @@ def launcher(renderer, target, work):
         ask(ctl, {"cmd": "test_click", "x": on_window[0], "y": on_window[1]})
         check(count(o, "pointer") > n, f"{renderer}: the next press is the window's (T972)")
 
+        # Which of its frames a picture is, for whoever judges its first one.
+        frame = lambda: ask(ctl, {"cmd": "picture"})["launcher_frames"]
+        away = frame()
+        chord()
+        first = wait_for(frame, 5, 0)
+        desk(f"layer-draw {PANEL} 200 120 cc2222")
+        later = wait_for(lambda: (lambda n: n > (first or 0) and n)(frame()), 5, 0.01)
+        chord()
+        check((away, first, frame()) == (0, 1, 0) and later, f"{renderer}: a picture says which of the open panel's frames it is: away {away}, then {first}, {later} once it drew again, and away {frame()} (T2396)")
+
         # The shell puts it away, and makes it ready again.
         chord()
         desk(f"layer-keyboard {PANEL} none")
