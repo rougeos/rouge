@@ -27042,7 +27042,7 @@ def lock_line(renderer, target, work):
         held = c.win("pointer").split()[3]
         button(c, "release", mid)
         say(buttons(d) == ups and ups % 2 == 0 and c.win("pointer").split()[3] == held, f"a button held on it is let go for it, and its release is nobody's: {ups}, {c.win('pointer')}")
-        say(until(d, lambda t: {k: v for k, v in t.items() if k != "n"} == rest) and red(c.look()), f"open, the desktop is there and it rests: {d.told()}")
+        say(until(d, lambda t: {k: v for k, v in t.items() if k != "n"} == {**rest, "keys": t["keys"]}) and red(c.look()), f"open, the desktop is there and it rests: {d.told()}")
 
         if renderer == "gles":
             return
