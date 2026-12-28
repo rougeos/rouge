@@ -31,7 +31,9 @@ use std::os::fd::{AsRawFd, BorrowedFd};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
 
-use super::identity::{IdentityError, Unavailable};
+use super::identity::IdentityError;
+#[cfg(target_os = "linux")]
+use super::identity::Unavailable;
 use super::{entry_name, stat_at};
 
 /// An item that is held, until it is released or the last clone is dropped.

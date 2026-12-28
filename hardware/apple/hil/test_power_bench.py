@@ -8,10 +8,15 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import socket
+import stat
+import struct
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
+import urllib.request
 from pathlib import Path
 from typing import Any
 
@@ -938,6 +943,704 @@ class TestSshAndCliEndToEnd(unittest.TestCase):
         )
         self.assertIn("BatchMode=yes", cmd)
         self.assertIn("StrictHostKeyChecking=no", cmd)
+
+
+class _RecordingUInputDevice:
+    """In-memory synthetic uinput device for unit tests."""
+
+    def __init__(
+        self,
+        dev_path: Path,
+        name: str,
+        key_bits: tuple[int, ...],
+        rel_bits: tuple[int, ...],
+    ) -> None:
+        self.dev_path = dev_path
+        self.name = name
+        self.key_bits = key_bits
+        self.rel_bits = rel_bits
+        self.events: list[tuple[int, int, int]] = []
+        self.closed = False
+
+    def write_event(self, ev_type: int, code: int, value: int) -> None:
+        if self.closed:
+            raise OSError("device closed")
+        self.events.append((ev_type, code, value))
+
+    def syn(self) -> None:
+        self.write_event(pb.EV_SYN, pb.SYN_REPORT, 0)
+
+    def close(self) -> None:
+        self.closed = True
+
+
+def _write_executable_py(path: Path, body: str) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    script = f"#!{sys.executable}\n{body}"
+    path.write_text(script, encoding="utf-8")
+    path.chmod(path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    return path
+
+
+class TestProfilesAndBrightnessGuard(unittest.TestCase):
+    def test_profile_presets_and_explicit_overrides(self) -> None:
+        self.assertEqual(pb.resolve_measure_timing("quick", None, None), ("quick", 15.0, 3.0))
+        self.assertEqual(pb.resolve_measure_timing("standard", None, None), ("standard", 60.0, 5.0))
+        self.assertEqual(pb.resolve_measure_timing("steady", None, None), ("steady", 300.0, 10.0))
+        self.assertEqual(pb.resolve_measure_timing(None, None, None), ("custom", 15.0, 5.0))
+
+        # Explicit --duration or --settle overrides the profile default.
+        self.assertEqual(pb.resolve_measure_timing("steady", 42.0, None), ("steady", 42.0, 10.0))
+        self.assertEqual(pb.resolve_measure_timing("standard", None, 2.5), ("standard", 60.0, 2.5))
+        self.assertEqual(pb.resolve_measure_timing("quick", 9.0, 1.0), ("quick", 9.0, 1.0))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = create_synthetic_root(Path(tmp))
+            res = _run_cli(
+                [
+                    "measure",
+                    "--sys-root",
+                    str(paths.sys_root),
+                    "--proc-root",
+                    str(paths.proc_root),
+                    "--dev-root",
+                    str(paths.dev_root),
+                    "--profile",
+                    "steady",
+                    "--duration",
+                    "0.02",
+                    "--settle",
+                    "0",
+                    "--interval",
+                    "0.02",
+                    "--workload",
+                    "static-idle",
+                    "--backlight",
+                    "180",
+                    "--format",
+                    "json",
+                ]
+            )
+            self.assertEqual(res.returncode, 0, msg=res.stderr)
+            report = json.loads(res.stdout)
+            self.assertEqual(report["config"]["profile"], "steady")
+            self.assertEqual(report["config"]["duration_s"], 0.02)
+            self.assertEqual(report["config"]["settle_s"], 0.0)
+            wl = report["workloads"]["static-idle"]
+            self.assertEqual(wl["profile"], "steady")
+            # 180 / 500 * 100 = 36.0% while backlight_guard is active.
+            self.assertAlmostEqual(wl["backlight_pct"], 36.0, places=1)
+
+    def test_remote_measure_args_forward_profile_and_driver_flags(self) -> None:
+        parser = pb.build_parser()
+        args = parser.parse_args(
+            [
+                "measure",
+                "--profile",
+                "standard",
+                "--workload",
+                "scroll,browser-video",
+                "--scroll-hz",
+                "120",
+                "--video-file",
+                "/tmp/clip.mp4",
+                "--browser-bin",
+                "chromium",
+            ]
+        )
+        remote = pb._build_remote_args_for_measure(args)
+        self.assertIn("--profile", remote)
+        self.assertIn("standard", remote)
+        self.assertIn("--scroll-hz", remote)
+        self.assertIn("120.0", remote)
+        self.assertIn("--video-file", remote)
+        self.assertIn("/tmp/clip.mp4", remote)
+        self.assertIn("--browser-bin", remote)
+        self.assertIn("chromium", remote)
+        # Unspecified --duration/--settle are not forced so remote resolves profile defaults.
+        self.assertNotIn("--duration", remote)
+        self.assertNotIn("--settle", remote)
+
+    def _make_bl_report(
+        self,
+        *,
+        workload: str,
+        median_w: float,
+        backlight_pct: float | None,
+        system_bl_pct: float | None = None,
+    ) -> dict[str, Any]:
+        wl_entry: dict[str, Any] = {
+            "workload": workload,
+            "status": "ok",
+            "profile": "standard",
+            "elapsed_s": 60.0,
+            "samples": 120,
+            "headline_rail": "Total System Power",
+            "headline_power_w": {
+                "count": 120,
+                "median": median_w,
+                "mean": median_w,
+                "min": median_w - 0.1,
+                "max": median_w + 0.1,
+                "p95": median_w + 0.08,
+            },
+            "battery": {
+                "device": "macsmc-battery",
+                "power_source": "battery",
+                "energy_full_wh": 50.0,
+                "projected_battery_hours": round(50.0 / median_w, 2),
+            },
+            "interrupts": {"gpu_irq_per_sec": 0.0},
+            "processes": {"flagged_count": 0, "flagged_daemons": [], "top_wakers": []},
+        }
+        if backlight_pct is not None:
+            wl_entry["backlight_pct"] = backlight_pct
+        sys_meta: dict[str, Any] = {"kernel_release": "6.12.0-synthetic"}
+        if system_bl_pct is not None:
+            sys_meta["backlight"] = {"pct": system_bl_pct}
+        return {
+            "schema_version": 1,
+            "tool": "rouge-power-bench",
+            "timestamp_utc": "2026-12-28T00:00:00Z",
+            "system": sys_meta,
+            "workloads": {workload: wl_entry},
+        }
+
+    def test_compare_brightness_mismatch_warning_and_gate(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_p = Path(tmp)
+            b_50 = _write(
+                tmp_p / "b50.json",
+                json.dumps(self._make_bl_report(workload="static-idle", median_w=4.0, backlight_pct=50.0)),
+            )
+            a_52 = _write(
+                tmp_p / "a52.json",
+                json.dumps(self._make_bl_report(workload="static-idle", median_w=4.0, backlight_pct=52.0)),
+            )
+            a_75 = _write(
+                tmp_p / "a75.json",
+                json.dumps(self._make_bl_report(workload="static-idle", median_w=5.0, backlight_pct=75.0)),
+            )
+
+            # Within 2.0% tolerance: no mismatch, gate passes (exit 0).
+            r_ok = _run_cli(
+                [
+                    "compare",
+                    str(b_50),
+                    str(a_52),
+                    "--format",
+                    "json",
+                    "--fail-on-brightness-mismatch",
+                ]
+            )
+            self.assertEqual(r_ok.returncode, 0, msg=r_ok.stderr)
+            ok_data = json.loads(r_ok.stdout)
+            self.assertTrue(ok_data["passed"])
+            self.assertFalse(ok_data["brightness_mismatch"])
+            self.assertEqual(ok_data["brightness_mismatches"], [])
+
+            # Mismatch (>2.0%) WITHOUT opt-in gate: exit 0, prominent warning + brightness_mismatch=true.
+            r_warn_md = _run_cli(["compare", str(b_50), str(a_75)])
+            self.assertEqual(r_warn_md.returncode, 0, msg=r_warn_md.stderr)
+            self.assertIn("WARNING: Display brightness mismatch", r_warn_md.stdout)
+            self.assertIn("50.0% -> 75.0%", r_warn_md.stdout)
+            self.assertIn("+25.0%", r_warn_md.stdout)
+
+            r_warn_json = _run_cli(["compare", str(b_50), str(a_75), "--format", "json"])
+            self.assertEqual(r_warn_json.returncode, 0, msg=r_warn_json.stderr)
+            warn_data = json.loads(r_warn_json.stdout)
+            self.assertTrue(warn_data["passed"])
+            self.assertTrue(warn_data["brightness_mismatch"])
+            self.assertEqual(len(warn_data["brightness_mismatches"]), 1)
+            self.assertAlmostEqual(warn_data["brightness_mismatches"][0]["delta_pct"], 25.0, places=1)
+
+            # Mismatch WITH --fail-on-brightness-mismatch: exit non-zero (1).
+            r_fail = _run_cli(
+                [
+                    "compare",
+                    str(b_50),
+                    str(a_75),
+                    "--format",
+                    "json",
+                    "--fail-on-brightness-mismatch",
+                ]
+            )
+            self.assertEqual(r_fail.returncode, 1)
+            fail_data = json.loads(r_fail.stdout)
+            self.assertFalse(fail_data["passed"])
+            self.assertTrue(fail_data["brightness_mismatch"])
+
+            # Screen-off workload (dpms-off) does NOT trigger screen-on brightness mismatch.
+            b_dpms = self._make_bl_report(workload="dpms-off", median_w=2.0, backlight_pct=10.0)
+            a_dpms = self._make_bl_report(workload="dpms-off", median_w=2.0, backlight_pct=90.0)
+            comp_dpms = pb.compare_reports(b_dpms, a_dpms, fail_on_brightness_mismatch=True)
+            self.assertTrue(comp_dpms["passed"])
+            self.assertFalse(comp_dpms["brightness_mismatch"])
+
+            # Backward-compatible fallback to system.backlight.pct when workload backlight_pct absent.
+            b_legacy = self._make_bl_report(
+                workload="scroll", median_w=5.0, backlight_pct=None, system_bl_pct=20.0
+            )
+            a_legacy = self._make_bl_report(
+                workload="scroll", median_w=5.0, backlight_pct=None, system_bl_pct=60.0
+            )
+            comp_legacy = pb.compare_reports(b_legacy, a_legacy, fail_on_brightness_mismatch=True)
+            self.assertFalse(comp_legacy["passed"])
+            self.assertTrue(comp_legacy["brightness_mismatch"])
+
+
+class TestBuiltInWorkloadDrivers(unittest.TestCase):
+    def test_uinput_structs_and_device_ioctl_lifecycle(self) -> None:
+        packed = pb.pack_uinput_setup("rouge-pb-scroll")
+        self.assertEqual(len(packed), 92)
+        bustype, vendor, product, version, raw_name, ff_max = struct.unpack("<4H80sI", packed)
+        self.assertEqual(bustype, pb.BUS_VIRTUAL)
+        self.assertEqual(vendor, 0x1209)
+        self.assertEqual(product, 0x7062)
+        self.assertEqual(version, 1)
+        self.assertTrue(raw_name.startswith(b"rouge-pb-scroll\x00"))
+        self.assertEqual(ff_max, 0)
+
+        ev_bytes = pb.pack_input_event(pb.EV_REL, pb.REL_WHEEL_HI_RES, -15, ts_s=12.5)
+        self.assertEqual(len(ev_bytes), 24)
+        sec, usec, ev_type, code, val = struct.unpack("<qqHHi", ev_bytes)
+        self.assertEqual((sec, usec, ev_type, code, val), (12, 500000, pb.EV_REL, pb.REL_WHEEL_HI_RES, -15))
+
+        ioctl_calls: list[tuple[int, Any]] = []
+        writes: list[bytes] = []
+        closed_fds: list[int] = []
+
+        def _fake_open(path: Any, flags: int) -> int:
+            return 77
+
+        def _fake_ioctl(fd: int, req: int, arg: Any = 0) -> int:
+            self.assertEqual(fd, 77)
+            ioctl_calls.append((req, arg))
+            return 0
+
+        def _fake_write(fd: int, data: bytes) -> int:
+            self.assertEqual(fd, 77)
+            writes.append(data)
+            return len(data)
+
+        def _fake_close(fd: int) -> None:
+            closed_fds.append(fd)
+
+        with pb.UInputDevice(
+            Path("/dev/uinput"),
+            name="rouge-pb-test",
+            key_bits=(pb.BTN_LEFT,),
+            rel_bits=(pb.REL_X, pb.REL_WHEEL, pb.REL_WHEEL_HI_RES),
+            open_fn=_fake_open,
+            ioctl_fn=_fake_ioctl,
+            write_fn=_fake_write,
+            close_fn=_fake_close,
+            settle_s=0.0,
+        ) as dev:
+            dev.write_event(pb.EV_REL, pb.REL_X, 1)
+            dev.syn()
+
+        reqs = [r for r, _ in ioctl_calls]
+        self.assertIn(pb.UI_SET_EVBIT, reqs)
+        self.assertIn(pb.UI_SET_KEYBIT, reqs)
+        self.assertIn(pb.UI_SET_RELBIT, reqs)
+        self.assertIn(pb.UI_DEV_SETUP, reqs)
+        self.assertIn(pb.UI_DEV_CREATE, reqs)
+        self.assertEqual(reqs[-1], pb.UI_DEV_DESTROY)
+        setup_args = [arg for r, arg in ioctl_calls if r == pb.UI_DEV_SETUP]
+        self.assertEqual(len(setup_args[0]), 92)
+        self.assertEqual(len(writes), 2)
+        self.assertEqual(closed_fds, [77])
+
+    def test_scroll_tick_math_60hz_and_120hz_zero_net_drift(self) -> None:
+        for hz in (60.0, 120.0):
+            ticks_per_flip = int(round(hz * 2.0))
+            cycle_ticks = 2 * ticks_per_flip
+            hi_res_sum = 0
+            wheel_sum = 0
+            down_ticks = 0
+            up_ticks = 0
+            for idx in range(cycle_ticks):
+                hi_res, wheel = pb.compute_scroll_tick(idx, hz, flip_interval_s=2.0)
+                hi_res_sum += hi_res
+                wheel_sum += wheel
+                if idx < ticks_per_flip:
+                    self.assertLess(hi_res, 0)
+                    down_ticks += 1
+                else:
+                    self.assertGreater(hi_res, 0)
+                    up_ticks += 1
+            self.assertEqual(down_ticks, ticks_per_flip)
+            self.assertEqual(up_ticks, ticks_per_flip)
+            self.assertEqual(hi_res_sum, 0)
+            self.assertEqual(wheel_sum, 0)
+
+    def test_builtin_drivers_graceful_unsupported_when_prereqs_absent(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base_paths = create_synthetic_root(Path(tmp))
+            # No /dev/uinput and no binaries installed.
+            paths = pb.SystemPaths(
+                sys_root=base_paths.sys_root,
+                proc_root=base_paths.proc_root,
+                dev_root=base_paths.dev_root,
+                page_size=base_paths.page_size,
+                clk_tck=base_paths.clk_tck,
+                exclude_pids=base_paths.exclude_pids,
+                allow_systemctl=False,
+                which_fn=lambda _name: None,
+            )
+            report = pb.run_measure(
+                paths,
+                workloads=["light-desktop", "scroll", "windowed-video", "browser-video"],
+                profile="quick",
+                settle_s=0.0,
+                duration_s=0.02,
+                interval_s=0.02,
+            )
+            for wl_name in ("light-desktop", "scroll", "windowed-video", "browser-video"):
+                wl = report["workloads"][wl_name]
+                self.assertEqual(wl["status"], "unsupported", msg=wl)
+                self.assertEqual(wl["mode"], "builtin")
+                self.assertEqual(wl["profile"], "quick")
+                self.assertAlmostEqual(wl["backlight_pct"], 50.0, places=1)
+                self.assertTrue(wl.get("reason"))
+
+            # Permission-denied /dev/uinput also yields graceful unsupported.
+            def _deny_uinput(*_args: Any) -> Any:
+                raise PermissionError("EACCES")
+
+            denied_paths = pb.SystemPaths(
+                sys_root=base_paths.sys_root,
+                proc_root=base_paths.proc_root,
+                dev_root=base_paths.dev_root,
+                allow_systemctl=False,
+                uinput_factory=_deny_uinput,
+            )
+            denied_rep = pb.run_measure(
+                denied_paths,
+                workloads=["light-desktop", "scroll"],
+                settle_s=0.0,
+                duration_s=0.02,
+            )
+            self.assertEqual(denied_rep["workloads"]["light-desktop"]["status"], "unsupported")
+            self.assertIn("permission denied", denied_rep["workloads"]["light-desktop"]["reason"].lower())
+            self.assertEqual(denied_rep["workloads"]["scroll"]["status"], "unsupported")
+
+            # Markdown renderer handles unsupported workloads without error.
+            md = pb.render_measure_markdown(report)
+            self.assertIn("## Unsupported Workloads", md)
+            self.assertIn("windowed-video [unsupported]", md)
+
+    def test_synthetic_uinput_light_desktop_and_scroll_drivers(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = create_synthetic_root(Path(tmp))
+            created_devices: list[_RecordingUInputDevice] = []
+
+            def _factory(
+                dev_path: Path,
+                name: str,
+                key_bits: tuple[int, ...],
+                rel_bits: tuple[int, ...],
+            ) -> _RecordingUInputDevice:
+                dev = _RecordingUInputDevice(dev_path, name, key_bits, rel_bits)
+                created_devices.append(dev)
+                return dev
+
+            paths = pb.SystemPaths(
+                sys_root=base.sys_root,
+                proc_root=base.proc_root,
+                dev_root=base.dev_root,
+                page_size=base.page_size,
+                clk_tck=base.clk_tck,
+                exclude_pids=base.exclude_pids,
+                allow_systemctl=False,
+                uinput_factory=_factory,
+            )
+
+            report = pb.run_measure(
+                paths,
+                workloads=["light-desktop", "scroll"],
+                profile="quick",
+                settle_s=0.02,
+                duration_s=0.12,
+                interval_s=0.04,
+                scroll_hz=120.0,
+                light_nudge_interval_s=0.02,
+                scroll_flip_interval_s=0.04,
+            )
+
+            self.assertEqual(len(created_devices), 2)
+            light_dev, scroll_dev = created_devices
+            self.assertTrue(light_dev.closed)
+            self.assertTrue(scroll_dev.closed)
+
+            light_wl = report["workloads"]["light-desktop"]
+            self.assertEqual(light_wl["status"], "ok")
+            self.assertEqual(light_wl["mode"], "builtin")
+            self.assertEqual(light_wl["profile"], "quick")
+            self.assertAlmostEqual(light_wl["backlight_pct"], 50.0, places=1)
+            self.assertGreater(light_wl["driver"]["nudges_sent"], 0)
+            rel_x_vals = [val for et, code, val in light_dev.events if et == pb.EV_REL and code == pb.REL_X]
+            self.assertGreaterEqual(len(rel_x_vals), 2)
+            self.assertIn(1, rel_x_vals)
+            self.assertIn(-1, rel_x_vals)
+            # Net cursor displacement restored to 0 on exit.
+            self.assertEqual(sum(rel_x_vals), 0)
+
+            scroll_wl = report["workloads"]["scroll"]
+            self.assertEqual(scroll_wl["status"], "ok")
+            self.assertEqual(scroll_wl["mode"], "builtin")
+            self.assertEqual(scroll_wl["driver"]["scroll_hz"], 120.0)
+            self.assertGreater(scroll_wl["driver"]["events_sent"], 0)
+            self.assertGreater(scroll_wl["driver"]["actual_events_per_sec"], 0.0)
+            hi_res_vals = [
+                val for et, code, val in scroll_dev.events if et == pb.EV_REL and code == pb.REL_WHEEL_HI_RES
+            ]
+            self.assertTrue(any(v < 0 for v in hi_res_vals))
+            self.assertTrue(any(v > 0 for v in hi_res_vals))
+
+    def test_windowed_video_driver_mpv_vaapi_ffmpeg_and_gst_fallback(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_p = Path(tmp)
+            base = create_synthetic_root(tmp_p / "root")
+            # Create synthetic DRI render node so mpv prefers VA-API + gpu-next.
+            _write(base.dev_root / "dri/renderD128", "")
+
+            ffmpeg_log = tmp_p / "ffmpeg_args.json"
+            mpv_log = tmp_p / "mpv_args.json"
+            gst_log = tmp_p / "gst_args.json"
+
+            fake_ffmpeg = _write_executable_py(
+                tmp_p / "bin/ffmpeg",
+                (
+                    "import json, pathlib, sys\n"
+                    f"pathlib.Path({str(ffmpeg_log)!r}).write_text(json.dumps(sys.argv[1:]))\n"
+                    "pathlib.Path(sys.argv[-1]).write_bytes(b'FTYPMP4SYNTHETIC' * 128)\n"
+                ),
+            )
+            fake_mpv = _write_executable_py(
+                tmp_p / "bin/mpv",
+                (
+                    "import json, pathlib, signal, sys, time\n"
+                    "signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))\n"
+                    f"pathlib.Path({str(mpv_log)!r}).write_text(json.dumps(sys.argv[1:]))\n"
+                    "time.sleep(30)\n"
+                ),
+            )
+            fake_gst = _write_executable_py(
+                tmp_p / "bin/gst-launch-1.0",
+                (
+                    "import json, pathlib, signal, sys, time\n"
+                    "signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))\n"
+                    f"pathlib.Path({str(gst_log)!r}).write_text(json.dumps(sys.argv[1:]))\n"
+                    "time.sleep(30)\n"
+                ),
+            )
+
+            def _wait_for_file(target: Path, timeout_s: float = 3.0) -> None:
+                deadline = time.monotonic() + timeout_s
+                while not target.is_file() and time.monotonic() < deadline:
+                    time.sleep(0.01)
+
+            # 1. mpv + generated video via ffmpeg (no --video-file); verify cleanup in finally.
+            mpv_bins = {"ffmpeg": str(fake_ffmpeg), "mpv": str(fake_mpv)}
+            paths_mpv = pb.SystemPaths(
+                sys_root=base.sys_root,
+                proc_root=base.proc_root,
+                dev_root=base.dev_root,
+                allow_systemctl=False,
+                which_fn=mpv_bins.get,
+            )
+            rep_mpv = pb.run_measure(
+                paths_mpv,
+                workloads=["windowed-video"],
+                profile="standard",
+                settle_s=0.0,
+                duration_s=0.02,
+                interval_s=0.02,
+                on_sample_hook=lambda idx: _wait_for_file(mpv_log) if idx == 0 else None,
+            )
+            wl_mpv = rep_mpv["workloads"]["windowed-video"]
+            self.assertEqual(wl_mpv["status"], "ok")
+            self.assertEqual(wl_mpv["mode"], "builtin")
+            self.assertEqual(wl_mpv["driver"]["player"], "mpv")
+            self.assertEqual(wl_mpv["driver"]["hwdec"], "vaapi")
+            self.assertEqual(wl_mpv["driver"]["vo"], "gpu-next")
+            self.assertEqual(wl_mpv["driver"]["video_source"], "generated-1080p60")
+            self.assertIn("avd_irq_per_sec", wl_mpv["driver"])
+            self.assertIn("gpu_irq_per_sec", wl_mpv["driver"])
+
+            mpv_argv = json.loads(mpv_log.read_text(encoding="utf-8"))
+            self.assertIn("--hwdec=vaapi", mpv_argv)
+            self.assertIn("--vo=gpu-next", mpv_argv)
+            generated_mp4_path = Path(mpv_argv[-1])
+            # Temporary synthetic video must be removed in finally.
+            self.assertFalse(generated_mp4_path.exists())
+
+            # 2. mpv without /dev/dri/renderD* falls back to --hwdec=auto-safe.
+            (base.dev_root / "dri/renderD128").unlink()
+            old_libva = os.environ.pop("LIBVA_DRIVER_NAME", None)
+            try:
+                argv_fb, meta_fb, err_fb = pb.select_video_player(paths_mpv, tmp_p / "x.mp4")
+            finally:
+                if old_libva is not None:
+                    os.environ["LIBVA_DRIVER_NAME"] = old_libva
+            self.assertIsNone(err_fb)
+            assert argv_fb is not None
+            self.assertEqual(meta_fb["hwdec"], "auto-safe")
+            self.assertIn("--hwdec=auto-safe", argv_fb)
+
+            # 3. gst-launch-1.0 fallback with explicit --video-file (never deleted).
+            explicit_video = tmp_p / "input.mp4"
+            explicit_video.write_bytes(b"EXPLICIT_MP4_DATA" * 64)
+            gst_bins = {"gst-launch-1.0": str(fake_gst)}
+            paths_gst = pb.SystemPaths(
+                sys_root=base.sys_root,
+                proc_root=base.proc_root,
+                dev_root=base.dev_root,
+                allow_systemctl=False,
+                which_fn=gst_bins.get,
+            )
+            rep_gst = pb.run_measure(
+                paths_gst,
+                workloads=["windowed-video"],
+                video_file=explicit_video,
+                settle_s=0.0,
+                duration_s=0.02,
+                interval_s=0.02,
+                on_sample_hook=lambda idx: _wait_for_file(gst_log) if idx == 0 else None,
+            )
+            wl_gst = rep_gst["workloads"]["windowed-video"]
+            self.assertEqual(wl_gst["status"], "ok")
+            self.assertEqual(wl_gst["driver"]["player"], "gst-launch-1.0")
+            self.assertTrue(gst_log.is_file())
+            self.assertTrue(explicit_video.is_file())
+
+    def test_browser_video_local_http_server_lifecycle_and_cleanup(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_p = Path(tmp)
+            base = create_synthetic_root(tmp_p / "root")
+            sample_mp4 = tmp_p / "sample.mp4"
+            mp4_payload = b"0123456789ABCDEF" * 256
+            sample_mp4.write_bytes(mp4_payload)
+
+            # Direct LocalVideoHttpServer test: HTML page, full video, Range 206, and port close.
+            with pb.LocalVideoHttpServer(sample_mp4) as srv:
+                self.assertTrue(srv.url.startswith("http://127.0.0.1:"))
+                port = srv.port
+                with urllib.request.urlopen(srv.url, timeout=3) as resp:
+                    self.assertEqual(resp.status, 200)
+                    html = resp.read().decode("utf-8")
+                    self.assertIn("<video", html)
+                    self.assertIn("loop muted autoplay", html)
+                    self.assertIn("/video.mp4", html)
+
+                req_range = urllib.request.Request(
+                    f"{srv.url}video.mp4",
+                    headers={"Range": "bytes=0-15"},
+                )
+                with urllib.request.urlopen(req_range, timeout=3) as resp:
+                    self.assertEqual(resp.status, 206)
+                    self.assertEqual(resp.read(), mp4_payload[:16])
+
+            # Server socket must be closed after exiting context manager.
+            with self.assertRaises(OSError):
+                with socket.create_connection(("127.0.0.1", port), timeout=1):
+                    pass
+
+            # Full browser-video driver run with a synthetic browser executable.
+            browser_proof = tmp_p / "browser_proof.json"
+            fake_chromium = _write_executable_py(
+                tmp_p / "bin/chromium",
+                (
+                    "import json, pathlib, signal, sys, time, urllib.request\n"
+                    "signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))\n"
+                    "url = sys.argv[-1]\n"
+                    "profile = [a.split('=', 1)[1] for a in sys.argv[1:] if a.startswith('--user-data-dir=')][0]\n"
+                    "html = urllib.request.urlopen(url, timeout=3).read().decode('utf-8')\n"
+                    "vid = urllib.request.urlopen(url + 'video.mp4', timeout=3).read()\n"
+                    f"pathlib.Path({str(browser_proof)!r}).write_text(json.dumps({{\n"
+                    "    'url': url, 'profile': profile, 'has_video': '<video' in html, 'vid_len': len(vid)\n"
+                    "}))\n"
+                    "time.sleep(30)\n"
+                ),
+            )
+            paths = pb.SystemPaths(
+                sys_root=base.sys_root,
+                proc_root=base.proc_root,
+                dev_root=base.dev_root,
+                allow_systemctl=False,
+                which_fn={"chromium": str(fake_chromium)}.get,
+            )
+            def _wait_browser_proof(idx: int) -> None:
+                if idx != 0:
+                    return
+                deadline = time.monotonic() + 3.0
+                while not browser_proof.is_file() and time.monotonic() < deadline:
+                    time.sleep(0.01)
+
+            rep = pb.run_measure(
+                paths,
+                workloads=["browser-video"],
+                video_file=sample_mp4,
+                settle_s=0.0,
+                duration_s=0.02,
+                interval_s=0.02,
+                on_sample_hook=_wait_browser_proof,
+            )
+            wl = rep["workloads"]["browser-video"]
+            self.assertEqual(wl["status"], "ok")
+            self.assertEqual(wl["mode"], "builtin")
+            self.assertEqual(wl["driver"]["browser"], "chromium")
+            self.assertTrue(wl["driver"]["url"].startswith("http://127.0.0.1:"))
+
+            proof = json.loads(browser_proof.read_text(encoding="utf-8"))
+            self.assertTrue(proof["has_video"])
+            self.assertEqual(proof["vid_len"], len(mp4_payload))
+            # Temporary browser profile directory must be deleted in finally.
+            self.assertFalse(Path(proof["profile"]).exists())
+
+            # Verify explicit --browser-bin resolution and missing-video unsupported path.
+            resolved_explicit, explicit_err = pb.select_browser(paths, str(fake_chromium))
+            self.assertIsNone(explicit_err)
+            self.assertEqual(resolved_explicit, str(fake_chromium))
+            rep_no_video = pb.run_measure(
+                paths,
+                workloads=["browser-video"],
+                settle_s=0.0,
+                duration_s=0.02,
+            )
+            self.assertEqual(rep_no_video["workloads"]["browser-video"]["status"], "unsupported")
+            self.assertIn("ffmpeg", rep_no_video["workloads"]["browser-video"]["reason"].lower())
+
+            # Verify firefox argv builder uses --no-remote and --profile.
+            ff_cmd = pb.build_browser_command("/usr/bin/firefox", Path("/tmp/p"), "http://127.0.0.1:9999/")
+            self.assertIn("--no-remote", ff_cmd)
+            self.assertIn("--profile", ff_cmd)
+
+    def test_explicit_cmd_remains_backward_compatible_for_command_workloads(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = create_synthetic_root(Path(tmp))
+            # Even when uinput/players/browsers are absent, --cmd runs identically as before.
+            paths = pb.SystemPaths(
+                sys_root=base.sys_root,
+                proc_root=base.proc_root,
+                dev_root=base.dev_root,
+                allow_systemctl=False,
+                which_fn=lambda _name: None,
+            )
+            rep = pb.run_measure(
+                paths,
+                workloads=["scroll"],
+                cmd="sleep 10",
+                settle_s=0.0,
+                duration_s=0.03,
+                interval_s=0.02,
+            )
+            wl = rep["workloads"]["scroll"]
+            self.assertEqual(wl["status"], "ok")
+            self.assertEqual(wl["mode"], "command")
+            self.assertNotIn("driver", wl)
 
 
 if __name__ == "__main__":

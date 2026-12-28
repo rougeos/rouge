@@ -113,7 +113,12 @@
 //!                       or for the check
 //!   {"cmd":"lock_state"}  its `stage` (open, locking, locked, opening), whether
 //!                       that it is locked was `shown`, whether the session is
-//!                       `in_front`, and whether it `may_open` once by itself
+//!                       `in_front`, and whether it `may_open` once by itself.
+//!                       `program`: the program that draws it (lock_program.rs),
+//!                       whether it `runs`, on how many screens it is `shown`,
+//!                       how many `surfaces` it has, the last state it was `told`
+//!                       and has `drawn`, whether it is `late`, put `aside` or
+//!                       put `away` for a sleep, and whether it has a `menu`
 //!   {"cmd":"cursor_debug","on":true}   the cursor debug mark on or off
 //!                       (cursor.rs, docs/cursors.md "Seeing a miss");
 //!                       answers what it is now
@@ -288,6 +293,8 @@ enum Request {
     /// The launcher's panel (launcher.rs): how it stands, and how long its last
     /// openings took, from the key to the screen.
     Launcher,
+    /// The row of apps while one is chosen (switcher_row.rs): how it stands. No app in it.
+    Switcher,
     /// The screen locked, opened, and how the lock stands (lock.rs).
     Lock,
     Unlock,
@@ -428,8 +435,9 @@ enum Request {
     /// Test only, headless: each pass takes `ms` longer from now on, or, `once`, the next alone
     /// (pace.rs, T1390). Of one screen where `output` names it.
     TestDrawTime { ms: u64, once: Option<bool>, output: Option<String> },
-    /// Test only, headless: the next `n` passes fail (T2204: a locked frame that is not shown).
-    TestFailRenders { n: u32 },
+    /// Test only, headless: the next `n` passes fail (T2204: a locked frame that is not shown),
+    /// of one screen where it is named (T2313).
+    TestFailRenders { n: u32, output: Option<String> },
     /// Another headless screen, right of the last (screens.rs): its size in pixels, its rate
     /// (60 Hz) and its scale (1).
     TestScreenAdd { width: u32, height: u32, refresh: Option<u32>, scale: Option<f64> },
@@ -1023,6 +1031,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         }
         Request::Feed => json!({"ok": true, "feed": state.feed_report()}),
         Request::Launcher => json!({"ok": true, "launcher": state.launcher_report()}),
+        Request::Switcher => json!({"ok": true, "switcher": state.switcher_row_report()}),
         // Where the tool may open it, it needs no other way to be opened.
         Request::Lock if state.test_input || state.lock.opens_by_tool() => {
             state.lock_on(crate::lock::Event::Order, "the test tool asks for it");
@@ -1037,7 +1046,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             json!({"ok": true, "lock": state.lock.report()})
         }
         Request::Unlock => json!({"ok": false, "error": "not here: only a password opens it"}),
-        Request::LockState => json!({"ok": true, "lock": state.lock.report()}),
+        Request::LockState => json!({"ok": true, "lock": state.lock.report(), "program": state.lock_program.report()}),
         Request::Material => json!({
             "ok": true, "drawn": state.material_global.drawn, "stats": state.backend.material_stats(),
             "fill": state.backend.material_fills(), "tint": state.tint.by.map(|[r, g, b]| format!("#{r:02x}{g:02x}{b:02x}")),
@@ -1496,10 +1505,13 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             }
             Err(e) => json!({"ok": false, "error": e}),
         },
-        Request::TestFailRenders { n } => {
-            state.backend.set_fail_renders(n);
-            json!({"ok": true})
-        }
+        Request::TestFailRenders { n, output } => match output.map(|name| named_screen(state, Some(&name))).transpose() {
+            Ok(screen) => {
+                state.backend.set_fail_renders(screen, n);
+                json!({"ok": true})
+            }
+            Err(e) => json!({"ok": false, "error": e}),
+        },
         Request::TestMaxTexture { size } => {
             // Taken at the next frame, which this does not ask for.
             state.max_texture = size.clamp(1, crate::scale::SHRINK_MAX_SIDE as i32);

@@ -2,12 +2,10 @@
 id: T2143
 title: Apps: what an app with the network right reaches on this computer itself
 status: in-progress
-owner: t1983-proc-list
+owner: t2143-app-network
 area: os
 created: 2026-12-27
-updated: 2026-12-27T18:40Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-28T13:11Z
 parent: T1940
 ---
 
@@ -50,6 +48,10 @@ Not urgent for the apps themselves. It holds up signing in a second person besid
 
 Lean: 1
 
+## Answer
+
+- 2026-12-28T08:24Z option 1: All three as recommended; For C: could we detect when an app wants that based on whether it listens on 127.0.0.1 or 0.0.0.0? Also, let's now decide how we're going to support in-flatpak VPNs. I need to be able to install a Tailscale flatpak and, when enabled, connect my whole session to that network, including other apps (but not other users). Like VPNs work in iOS.
+
 ## Done when
 
 - [x] A page with the ways, what each costs and what it breaks, and one recommendation, accepted by the coordinator
@@ -70,3 +72,40 @@ Lean: 1
   - Every one of 188 helpers ended by itself. The one that once stayed in the first trial was not seen again.
 - 2026-12-27T18:40Z asked: How should apps that may use the internet share one computer? How it works under the hood: Linux gives all programs one network. With Flatpak, an app that may use the internet gets that same one. It includes `localhost`, the address by which programs on one computer talk to each other. Before two people can be signed in at once, that has to be split. What I recommend: each person's apps get a small network of their own. A helper program (`pasta`, already in our image, Podman uses it) carries everything to the real network and back. Tried on the test PC: calls, games and downloads are no worse than today. It leaves three choices. a) May your own apps still reach each other on `localhost`? - Example: an app says "sign in with your browser", and the browser hands the answer back to the app over `localhost`. Password managers and web pages you are developing work that way too. - My lean: yes. Cutting every app off alone is stricter, but all of these break until we write a bridge for them. b) What about finding devices at home? - Example: a browser looks for your TV to cast a video. The helper carries that question out, but not the answer back, so it stops working. - My lean: we write a small relay that brings back casting, speakers and printers, before any app is offered to people. LocalSend and games played over the home network look for each other in ways of their own, and each needs a line added by name. - The other way: such an app may ask for the computer's real network, and gives up this protection. c) May other devices at home reach a server inside an app? - Example: your phone joins a game that an app on the computer hosts. - My lean: only after you turn it on for that app. Not urgent for the apps themselves. It holds up signing in a second person beside the first. (1: All three as recommended; 2: I answer point by point; 3: Cut every app off alone, also from your own other apps)
 - 2026-12-27T18:40Z checked: What the owner has to rule on is in the inbox
+- 2026-12-28T07:04Z priority: high
+- 2026-12-28T08:24Z answered: option 1 (All three as recommended); For C: could we detect when an app wants that based on whether it listens on 127.0.0.1 or 0.0.0.0? Also, let's now decide how we're going to support in-flatpak VPNs. I need to be able to install a Tailscale flatpak and, when enabled, connect my whole session to that network, including other apps (but not other users). Like VPNs work in iOS.
+- 2026-12-28T08:28Z The owner's answer is recorded: D454 (each person's apps share a network of their own) and D455 (a VPN carries its own person's whole session).
+  - Next is one design for both, name lookups by person included, then the network itself.
+  - The relay that finds devices at home is T2333. Asking when an app waits for other devices is T2334: listening on every address is the moment to ask, and not a yes.
+- 2026-12-28T08:30Z Apps and Kit looked for what of theirs would notice the change. No app and nothing of the desktop talks to a system service over localhost.
+  - Tests that use it and have to be looked at when the network changes: Kit's web-probe and key_phases; ours app-view, app-delivery, apps-service and apps-jobs.
+  - A server in a dev environment on localhost, opened in the browser, has to work. It gets a trial of its own.
+- 2026-12-28T08:41Z Step 1: the design for the network and the names, with the dev environments' case, is written and waits for the coordinator. Nothing built.
+- 2026-12-28T08:42Z The design for the network and for names by person is accepted, and building begins.
+  - Each signed-in person gets a network for their apps and dev environments, kept by a small program of their own and joined to the real one by a helper. An app never falls back to the computer's own network.
+  - Names are answered by person. Tried with two people: the VPN of one answered that person's app, dev environment and own programs, and the other person got the computer's answers.
+  - A server in a dev environment on localhost opens in the browser, and two people can each use the same port.
+  - Order: the network; apps and dev environments together; names with the VPN's service (T1114); then finding devices (T2333) and the question for a waiting app (T2334). A second sign-in waits for the first two only.
+  - Not tried yet, and first in line: a real app started this way, with its files, its graphics and its permissions.
+- 2026-12-28T08:43Z Step 2 accepted and started on base/app-network. First: a real Flatpak app under the launcher, with our patches, before anything is polished.
+- 2026-12-28T09:04Z priority: cleared
+- 2026-12-28T09:40Z A real Flatpak app under the launcher was tried on the build machine. One thing has to change before building on; the coordinator has the account.
+- 2026-12-28T09:48Z Tried with a real app: its window, a document, a notification and the apps' own inner sandboxes work inside the person's network.
+  - The network gets two layers in place of one, so that an app keeps its person's number and has no right over the network.
+  - Next: the first piece in an image, and Podman in the same network.
+- 2026-12-28T10:19Z Pieces 1 and 2 are on base/app-network (3b839d09e), pushed with G35. The second trial with a real app, the file chooser included, passed on the build machine.
+- 2026-12-28T11:00Z The first run of G35 was red: the holder was not enabled at sign-in. Fixed (c4bc7d52e); a second run is under way with G35, G28 and S1.
+- 2026-12-28T11:26Z Second run: G28 and S1 passed; G35 red only on the name of the interface inside, which followed the computer's. Fixed (8cb48fe7f), third run under way.
+- 2026-12-28T11:57Z G35 passed on the x86_64 image (8cb48fe7f). G28 and S1 passed on the commit before. Ready for the two outside readers; a full run is still needed before a merge.
+- 2026-12-28T11:59Z The network of their own for each person's apps works on the image: the test of it passed, also with no network at the start and with IPv6 alone. The code is read by the coordinator and is with both outside readers.
+  - A simpler lock than designed is accepted: the helper cannot use the way to this computer's own addresses at all, and looks at each start that this holds.
+- 2026-12-28T12:14Z Two outside readers have read the network for each person's apps. One round of repairs:
+  - The part that holds the network can end and come back without running apps losing it.
+  - More room for name lookups, limits for the helper, and addresses inside that do not collide with a home or office network.
+  - The test asks more: one app that keeps running while the network comes and goes, and the same from inside a container.
+- 2026-12-28T12:46Z The repairs from the two readings are written and committed on the branch, not pushed. The session restarts: a handoff is in the build folder.
+- 2026-12-28T12:57Z Taken up again after the session change: the crate is built and tested first, then the size of the network's packets is measured again on a quiet machine.
+- 2026-12-28T13:09Z assigned: t2143-app-network
+- 2026-12-28T13:11Z The source checks pass on the repairs (36 passed, 3 need Linux), the units and the element lists among them.
+  - Waiting since 12:56Z for the shared build machine, which is busy and short of memory: the crate's build and tests are in its queue, and two trials are written and queued behind them.
+  - The first trial says what a larger packet inside breaks, the second what an app finds on a home network through the helper.

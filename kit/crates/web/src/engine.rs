@@ -17,20 +17,25 @@ use std::collections::{HashMap, VecDeque};
 use std::ffi::OsString;
 use std::io;
 use std::mem::replace;
-use std::os::fd::{AsRawFd, OwnedFd};
-use std::os::unix::process::CommandExt;
+#[cfg(target_os = "linux")]
+use std::os::fd::AsRawFd;
 use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, mpsc};
 use std::thread::{Builder, JoinHandle};
 use std::time::{Duration, Instant};
 
-use kit_core::surface::{Alpha, Cursor, DmabufPlane, Frame, FrameHandle, Input, Layer, SurfaceClient, SurfaceHold, SurfaceHost, SurfaceSize};
+#[cfg(target_os = "linux")]
+use kit_core::surface::DmabufPlane;
+use kit_core::surface::{Alpha, Caret, Cursor, Frame, FrameHandle, Input, Layer, SurfaceClient, SurfaceHold, SurfaceHost, SurfaceSize};
 
 use crate::ViewOptions;
 use crate::folder::{self, Folder};
-use crate::line::message::{ADDRESS, Answer, Asks, Command as Do, Life, TYPED, ToApp, ToEngine, fitting, lets_go, written};
-use crate::line::{End, Ledger, Line, NUMBER, Opened, Picture, Pixels, Room, UNSEEN, Verdict, WAITING_BYTES, pair, within};
+use crate::line::message::{ADDRESS, Answer, Asks, Command as Do, LIST, Life, TYPED, ToApp, ToEngine, fitting, lets_go, written};
+use crate::line::closing::is_held_up;
+use crate::line::{Arrived, End, Ledger, Line, NUMBER, Picture, Room, UNSEEN, Verdict, WAITING_BYTES, within};
+#[cfg(target_os = "linux")]
+use crate::line::{Opened, Pixels};
+use crate::program::{Far, How, Program, way};
 
 /// How long the engine may take to answer.
 pub const ANSWER: Duration = Duration::from_secs(5);
@@ -42,6 +47,15 @@ pub const IDLE: Duration = Duration::from_secs(10);
 pub const GRACE: Duration = Duration::from_secs(3);
 
 /// All that the engine's program gets of the app's variables.
+#[cfg(target_os = "macos")]
+const PASSED_ON: [&str; 8] = [
+    // Where a person's fonts and settings for them are, their language and time, and files of the moment.
+    "HOME", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "__CF_USER_TEXT_ENCODING",
+    // A trial's: switches.
+    "KIT_WEB_FLAGS",
+];
+/// All that the engine's program gets of the app's variables.
+#[cfg(target_os = "linux")]
 const PASSED_ON: [&str; 12] = [
     // Where a person's fonts and settings for them are, and their language and time.
     "HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_DIRS", "LANG", "LC_ALL", "LC_CTYPE", "TZ",
@@ -506,30 +520,6 @@ struct Client {
     shared: Arc<Shared>,
 }
 
-impl crate::WebView for View {
-    fn navigate(&self, url: &str) {
-        self.go(url);
-    }
-    fn back(&self) {
-        self.command(Do::Back);
-    }
-    fn forward(&self) {
-        self.command(Do::Forward);
-    }
-    fn reload(&self) {
-        View::reload(self);
-    }
-    fn stop(&self) {
-        self.command(Do::Stop);
-    }
-    fn eval(&self, script: &str) -> bool {
-        self.script(script)
-    }
-    fn close(&self) {
-        View::close(self);
-    }
-}
-
 impl SurfaceClient for Client {
     fn resized(&self, size: SurfaceSize) {
         let size = within(size);
@@ -580,10 +570,12 @@ fn in_parts(input: Input, mut say: impl FnMut(Input)) {
                 }
             }
         }
-        Input::Compose { mut text, cursor } => {
+        Input::Compose { mut text, cursor, mut parts } => {
             text.truncate(fitting(&text, TYPED).len());
-            let cursor = cursor.min(text.chars().count());
-            say(Input::Compose { text, cursor });
+            let end = text.chars().count();
+            parts.retain(|p| p.from < p.to && p.to <= end);
+            parts.truncate(LIST);
+            say(Input::Compose { text, cursor: cursor.min(end), parts });
         }
         input => say(input),
     }
@@ -798,8 +790,11 @@ impl Shared {
 
     /// Its line is there at once and the program a moment later: what is said meanwhile waits in the line.
     fn start(self: &Arc<Self>, s: &mut State) -> io::Result<Run> {
-        let (ours, theirs) = pair()?;
-        let line = Arc::new(Line::held(ours)?);
+        if is_held_up() {
+            return Err(io::Error::other("what engines before it left is still being closed"));
+        }
+        let (ours, theirs) = way()?;
+        let line = Arc::new(Line::held(ours));
         s.runs += 1;
         let number = s.runs;
         let (me, its) = (self.clone(), line.clone());
@@ -814,7 +809,7 @@ impl Shared {
     }
 
     /// The thread that starts the program and sees to its end.
-    fn mind(&self, number: u64, line: &Line<ToEngine, ToApp>, theirs: OwnedFd, before: Option<JoinHandle<()>>) {
+    fn mind(&self, number: u64, line: &Line<ToEngine, ToApp>, theirs: Far, before: Option<JoinHandle<()>>) {
         if let Some(before) = before {
             before.join().ok();
         }
@@ -834,8 +829,9 @@ impl Shared {
             }
         };
         line.begin(ToEngine::Hello { number: NUMBER, can: vec![], folder: folder.path.clone(), is_new: folder.is_new });
+        let how = How { program: &self.program, variables: &self.variables, shows_errors: self.shows_errors };
         // The program's end is held until the reason is told: the thread that reads takes its closing for the end.
-        let Ok(program) = self.spawn(&theirs) else {
+        let Ok(program) = Program::start(&how, &line.way, &theirs, Instant::now() + START) else {
             line.end(End::Broken("its program does not start"));
             return;
         };
@@ -863,7 +859,7 @@ impl Shared {
         drop(s);
         // The thread that reads ends with the line, whatever the program does.
         line.end(End::Closed);
-        kill(program);
+        program.end();
     }
 
     /// The engine does not answer. In one go for it and its pages: an answer that came between the two would
@@ -885,23 +881,6 @@ impl Shared {
             Some(t) => self.minder.wait_timeout(s, t.saturating_duration_since(Instant::now())).unwrap_or_else(PoisonError::into_inner).0,
             None => self.minder.wait(s).unwrap_or_else(PoisonError::into_inner),
         }
-    }
-
-    /// The program gets its end of the line as standard input, a process group of its own, the
-    /// variables written down above, and nothing else of the app's.
-    fn spawn(&self, theirs: &OwnedFd) -> io::Result<Child> {
-        let mut c = Command::new(&self.program);
-        c.env_clear().envs(self.variables.iter().map(|(n, v)| (n, v))).current_dir("/").process_group(0);
-        c.stdin(Stdio::from(theirs.try_clone()?)).stdout(Stdio::null()).stderr(if self.shows_errors { Stdio::inherit() } else { Stdio::null() });
-        // SAFETY: one system call between fork and exec, which touches no memory. Every descriptor from 3
-        // on closes at the exec, also those that someone in the app opened without saying so.
-        unsafe {
-            c.pre_exec(|| match libc::syscall(libc::SYS_close_range, 3, libc::c_uint::MAX, libc::CLOSE_RANGE_CLOEXEC) {
-                0 => Ok(()),
-                _ => Err(io::Error::last_os_error()),
-            });
-        }
-        c.spawn()
     }
 
     // -----------------------------------------------------------------------------------------
@@ -936,7 +915,7 @@ impl Shared {
     }
 
     /// Takes one message. An error ends the line.
-    fn take(self: &Arc<Self>, number: u64, message: ToApp, files: Vec<OwnedFd>, room: &mut Room) -> Result<(), End> {
+    fn take(self: &Arc<Self>, number: u64, message: ToApp, files: Vec<Arrived>, room: &mut Room) -> Result<(), End> {
         let for_surface = self.with(|s, after| s.take(self, number, message, after))?;
         let Some((surface, message)) = for_surface else { return Ok(()) };
         // In the order they came, and with nothing held: the surface may give a picture back at once.
@@ -944,17 +923,21 @@ impl Shared {
             ToApp::Picture(p) => return self.present(number, &*surface, &p, files, room),
             ToApp::Popup { place, .. } => surface.popup(place),
             ToApp::Cursor { cursor, .. } => surface.cursor(cursor),
-            ToApp::Caret { place, .. } => surface.caret(place),
+            ToApp::Caret { place, is_secret, .. } => surface.caret(place.map(|place| Caret { place, is_secret })),
             ToApp::FocusLeaves { forward, .. } => surface.focus_next(forward),
             _ => {}
         }
         Ok(())
     }
 
-    fn present(self: &Arc<Self>, run: u64, surface: &dyn SurfaceHold, p: &Picture, files: Vec<OwnedFd>, room: &mut Room) -> Result<(), End> {
+    fn present(self: &Arc<Self>, run: u64, surface: &dyn SurfaceHold, p: &Picture, files: Vec<Arrived>, room: &mut Room) -> Result<(), End> {
         let held = Box::new(Held { shared: self.clone(), run, page: p.page, picture: p.picture });
         let opened = p.open(files, room)?;
+        #[cfg(target_os = "macos")]
+        let handle = FrameHandle::IoSurface(opened.as_ptr());
+        #[cfg(target_os = "linux")]
         let planes: Vec<DmabufPlane>;
+        #[cfg(target_os = "linux")]
         let handle = match (&p.pixels, &opened) {
             (Pixels::Memory { stride }, Opened::Memory(data)) => FrameHandle::Bgra { data, stride: *stride },
             (Pixels::Card { fourcc, modifier, planes: said }, Opened::Card(files)) => {
@@ -1101,20 +1084,6 @@ impl State {
     }
 }
 
-fn kill(mut program: Child) {
-    let group = -(program.id() as libc::pid_t);
-    // SAFETY: a signal to the group that the program leads. Its number is still its own, as nobody has
-    // waited for the program yet.
-    unsafe { libc::kill(group, libc::SIGKILL) };
-    program.kill().ok();
-    // It runs no more. Its own end may still be held up, by what it had open or by who traces it, and then
-    // the next one does not wait for it.
-    let (tell, told) = mpsc::channel();
-    let waits = move || _ = tell.send(program.wait());
-    Builder::new().name("kit-web-waits".into()).spawn(waits).ok();
-    told.recv_timeout(GRACE).ok();
-}
-
-#[cfg(test)]
+#[cfg(all(test, target_os = "linux"))]
 #[path = "engine_tests.rs"]
 mod tests;

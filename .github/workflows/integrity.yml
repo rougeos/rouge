@@ -28,7 +28,7 @@ on:
       run-id: {type: string, required: true}
       kernel: {type: string, required: false, default: fdsdk}
       only: {type: string, required: false, default: ''}
-      # all, test or product: the groups of that half only
+      # all, test, product or web: the groups of that half only
       # (os/tests/integrity_groups.py).
       half: {type: string, required: false, default: all}
       # The base run built rouge-nvidia (D142): its artifact must be there.
@@ -149,6 +149,13 @@ jobs:
       env:
         GH_TOKEN: ${{ github.token }}
       run: os/tools/ci-get-artifact app-repo-x86_64 apprepo --run "$RUN_ID"
+    # The web engine's repository (web-engine.yml), for DL6 (T1662). A run by
+    # hand against an earlier base run may have none.
+    - name: Fetch web-repo-x86_64
+      if: contains(format(' {0} ', matrix.needs), ' webrepo ')
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: os/tools/ci-get-artifact web-repo-x86_64 webrepo --run "$RUN_ID"
     # Update test U3 (task T260): the TEST image of the newest successful
     # base run on main, the image a machine updated to this one would have.
     - name: Find main's newest green base run
@@ -333,8 +340,14 @@ jobs:
           sudo rm -rf /var/tmp/apprepo && sudo mkdir -p /var/tmp/apprepo
           zstd -d -c apprepo/app-repo-x86_64.tar.zst | sudo tar -C /var/tmp/apprepo -xf -
           sudo cp os/tools/app-publish os/tools/app-catalogue os/tests/app-delivery-guest.py os/tests/app-data-apart.py kit/packages/pictures/src/helper.ts /var/tmp/apprepo/
-          sudo mkfs.ext4 -q -L apprepo -d /var/tmp/apprepo out/apprepo.raw 4G
-          sudo rm -rf /var/tmp/apprepo apprepo
+          size=4G
+          if [[ " $NEEDS " == *" webrepo "* ]]; then
+            zstd -d -c webrepo/web-repo-x86_64.tar.zst | sudo tar -C /var/tmp/apprepo -xf -
+            sudo cp os/tests/web-delivery-guest.py /var/tmp/apprepo/
+            size=8G
+          fi
+          sudo mkfs.ext4 -q -L apprepo -d /var/tmp/apprepo out/apprepo.raw "$size"
+          sudo rm -rf /var/tmp/apprepo apprepo webrepo
         fi
         if [[ " $NEEDS " == *" imageold "* ]]; then
           # 24G as in updates.yml: bootc stages the whole new image beside the old.
@@ -438,7 +451,7 @@ jobs:
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       if: always()
       with:
-        name: ${{ env.HALF == 'product' && 'report-integrity-products-x86_64' || 'report-integrity-x86_64' }}
+        name: ${{ env.HALF == 'product' && 'report-integrity-products-x86_64' || env.HALF == 'web' && 'report-integrity-web-x86_64' || 'report-integrity-x86_64' }}
         path: out/
         retention-days: 14
     - name: Every job passed and sealing was deterministic

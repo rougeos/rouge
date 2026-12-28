@@ -533,10 +533,11 @@ and `unknown` are not "no disks": say that disks are not available.
 - `diskName` and `volumeName` make the words, the same in every app: the name in an isolate, its
   number when it is not 1, else its size and kind. Names are a stranger's text: log none, and put
   them into a message as a value. Printing a state does not show them.
-- `wasWriting` is `yes`, `no` or `notKnown`. **As of 2026-12-28, until the base's next image,** a
-  `no` beside a failed eject does not mean that nothing was lost.
-- **As of 2026-12-28, until the base's next image,** a volume that is `notReadable` right after its
-  disk was plugged in may only be early, by about a second.
+- `wasWriting` is `no` when nothing was open for writing since the last eject that ended `done`,
+  `yes` when the volume was being closed, and `notKnown` in every other case. Only `no` says that
+  nothing was lost.
+- A disk appears once its partitions are known, five seconds at most, so `notReadable` can be shown
+  at once. (A disk whose partitions take longer than that may still turn readable.)
 
 ### Opening a volume, ejecting a disk
 
@@ -582,8 +583,95 @@ const ended = await disks.eject(disk.attachment);
   The end is the newest one for that disk, which may be a later eject's than the one the call
   began: it does not say whose request succeeded.
 - A test plays the service with `startFakeDisks()` (`@rouge-kit/system/testing`): `plugIn`,
-  `unplug`, `setBusy`, `failNextEject`, `holdEject`, `holdCall`, `loseReply`, `restart`.
+  `unplug`, `setBusy`, `failNextEject`, `holdEject`, `holdCall`, `loseReply`, `setRest`,
+  `setTakingOut`, `restart`. `startFakeDisks({ isOlderService: true })` is the service without rests.
 - On a built system: `test/disksTrial.mjs`.
+
+### Can it be taken out, and volumes that rest
+
+Each disk has `takingOut: { now, since, why }`. `now` is `safe`, `notSafe` or `notKnown`, and only
+`safe` is a yes. An older service, a newer word and a file older than one already read are
+`notKnown`. What was said for an earlier `since` is over.
+
+The service closes a volume that nobody has used for a few seconds, so that the drive can be pulled
+out without an eject. It does so only where **every** `open` of the opening said `canRest: true`. A
+volume's `rest` in the state is `soon`, `closed`, `other` (a newer word) or absent.
+
+Who only looks (a list of files, a preview) lets go at a rest:
+
+```ts
+const opened = await disks.open(volume, { canRest: true });
+if (opened.kind !== "opened") return opened;
+const signal = opened.untilRest(); // a rest, and also an eject
+signal.addEventListener("abort", () => void opened.folder.close(), { once: true });
+// Later, when the state shows the same opening with no `rest`: it was given up.
+const next = await opened.again(); // no Open; a new folder, with signals of its own
+```
+
+- `again()` looks once. `resting`: the file says `soon`, so ask when `rest` is gone. `rested`: it was
+  closed for the rest, or a newer word was seen, so `disks.open` at the person's next use, never by
+  yourself. `refused` (`gone`, `closing`, `inUse`) and `notOpened` as they say.
+- A handle from `disks.open` while a rest is being tried is not aborted for that try: its open folder
+  is a use, and the rest is given up.
+- **What a person works with** (an open document, a copy) takes its own `disks.open`, keeps that
+  folder open, listens to `untilClosing()` alone and never to `untilRest()`. Say `canRest: true` there
+  too: without it the opening never rests, also after the work has ended. Closing one opened volume
+  touches no other. For a document that is only read by name, `keepFor` below does this.
+
+### A document that is open
+
+An app that reads a document by name again later, holding nothing open between (a viewer that reads a
+page at a time), says that it is open, once for each document:
+
+```ts
+const kept = disks.keepFor(path); // at once; do not wait for kept.held before showing
+// When the document is closed:
+await kept.release();
+```
+
+- On an open volume of an external disk it holds that volume, so the drive does not rest. Anywhere
+  else, and where there is no disk service, it holds nothing and asks nothing.
+- `held` says which: `notNeeded`, `kept` or `notKept` with the volume. None is an error for the app:
+  open the document all the same.
+- It never wakes or opens a closed volume. Where the drive rested before the document was opened, or
+  the volume's mount is gone, `held` is `notNeeded` and the app's own read of the path fails, as for
+  any file that is not there.
+- **A file dragged into another app's window** is not handed over by anything that could hold its
+  drive. The app the drag starts in holds it with `keepFor` from the start of the drag until a little
+  after the drop.
+- An eject goes through as without it: the hold lets go when the disk begins to be ejected, and takes
+  the volume again if the eject ends `busy`. It also lets go at a word about rest that is newer than
+  this client.
+
+## Bluetooth (`@rouge-kit/system/bluetooth`)
+
+The client of the base's Bluetooth service (T2252, `os/services/bluetooth`). The service answers the
+person at the screen outside a sandbox, and the setup of a new computer (keyboards and pointers only).
+The service is not on any image yet.
+
+- `bluetooth.state` (`useSystemValue`): `hasAdapter` and `isOn`, from a file, for an icon.
+- `bluetooth.details`: the power, `offLeavesNoKeyboard` and `offLeavesNoPointer`, and the devices in
+  the service's order. It is followed only while something reads it, so read it where the menu or the
+  window is drawn. `unknown` and `noService` are never "no devices". After a break it comes back by
+  itself.
+- `bluetooth.setPower`, `connect`, `disconnect`, `forget`: each ends once, as `done`, `refused` (not
+  accepted), `unavailable` (cannot be done now) or `notKnown`. Nothing is sent again by itself. Show
+  what `details` says, never what a call said. A `done` waits until `details` shows it, a second at
+  most.
+- `useAddDevice(onPairingEnd)`: pairing, for as long as the component is on screen; leaving cancels
+  everything. `state` is `asking`, `open` (searching, `found`, `pairing` with its question, `ended`) or
+  `ended` with a reason. `pair`, `answer` (`gone`: say nothing), `cancel`, `searchAgain` (after an end it
+  asks anew: call it on a press only) and `close`. `onPairingEnd` hears each end of a pairing once.
+  Count no time: the service says when a question has ended.
+- Read `may`, `isLastKeyboard` and `isLastPointer`; do not work them out.
+- `deviceName` makes the words for a row: the name set apart, or the word for its kind where it gives
+  none, and its number when that is not 1. `quotedDeviceName` is for inside a sentence, with the name in
+  the language's quotation marks. Put either into a message as a value.
+- A name is a stranger's text: log none. Printing a state does not show them.
+- A canvas entry or a test plays the service with `fakeBluetooth()`
+  (`@rouge-kit/system/bluetooth/testing`, no Node module); `startFakeBluetooth()` in
+  `@rouge-kit/system/testing` puts the same behind a real file and socket.
+- On a built system: `test/bluetoothTrial.mjs`.
 
 ## What the computer remembers
 
@@ -989,7 +1077,8 @@ const change = async () => {
 - **Only an error that says by its name that nothing was done is `refused`.** Any other is `notKnown`.
 - **A mistake rejects:** a password given as a text, or a call that the native part does not list.
 - **A service for another password is a line of that list** (`crates/core/src/password_calls.rs`), and a client here
-  whose `ServiceMethod` has `passwords: passwordCalls`.
+  whose `ServiceMethod` has `passwords: passwordCalls`. Its test holds it to the service's own file and
+  examples.
 
 A service that only one app asks is described in that app, as a `ServiceMethod`: the interface and the
 socket as its page gives them, and `read`, which turns the answer's JSON into a type. `read` throws at
@@ -1051,6 +1140,16 @@ in `ready`, `leave` while the folder is made, `confirm` and `leave` while the ke
 connection in memory, for the canvas and for tests, and `sampleRecoveryKey` for a single page. It refuses a
 `create` of a wrong form as the service does, whatever the script says. `isKeyShownBefore` begins as after a
 start again.
+
+## The questions about what an app may do
+
+`permissionQuestions` is for the desktop's own piece that draws them, and for nothing else: the service
+([`com.rougeos.Permissions`](../../../os/services/permissions/README.md)) takes one follower, and a new one takes the
+place of the old. `watch(onQuestion)` says the question to show now at once and at each change, `undefined` while
+there is none or it cannot be known, and returns the end of the watch. `shown(number)` says that it is on the
+screen; then `answer(number, [{ word, isYes }])` (a word left out is a no) or `close(number)`. Each ends as `done`,
+`gone` (it does not stand any more), `notDone` (nothing was kept; `reason`) or `notKnown` (the connection ended
+without a reply; nothing is sent again). A test takes `startFakePermissions()` of `@rouge-kit/system/testing`.
 
 ## Setting a value
 

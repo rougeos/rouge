@@ -8,9 +8,7 @@
 //! says all it says through [`Served::say`], which makes it fit and stops each page by itself.
 
 use std::collections::{HashMap, VecDeque};
-use std::fs::File;
 use std::io;
-use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{Builder, sleep};
 
@@ -19,7 +17,8 @@ use kit_core::surface::Layer;
 use crate::engine::{GRACE, POPUP};
 use crate::folder::Folder;
 use crate::line::message::{ADDRESS, Message, NAME, ToApp, ToEngine, WORDS, breaks, fitting, is_unseen, lets_go, written};
-use crate::line::{End, LENT, Line, NUMBER, PAGES, Picture, Pixels, WAITING, WAITING_BYTES};
+use crate::line::{End, Handle, LENT, Line, NUMBER, PAGES, Picture, Pixels, WAITING, WAITING_BYTES, Way};
+use crate::program::at_most;
 
 /// What a page may have open at once, of questions and of offers. The app takes twice as many.
 pub const OPEN: usize = 8;
@@ -53,29 +52,19 @@ struct Unheard {
     later: Vec<ToApp>,
 }
 
-/// Takes the line from standard input, exchanges hellos, and reads from then on. Gives back the folder
-/// for the engine's files too, which it removes at its end ([`Folder::remove`]). `wake` is called when something has come; [`Served::hear`] gives it.
+/// Takes the line that the app gave this program, and reads from then on. Gives back the folder for the engine's
+/// files too, which it removes at its end ([`Folder::remove`]). `wake` is called when something has come;
+/// [`Served::hear`] gives it. The engine is to say its hello once it has started ([`Served::hello`]).
 /// The last message is always [`ToEngine::End`]: the app asked for it, or is gone, or broke a rule. A
-/// program that is still there [`GRACE`] after its app went is killed, with all that it started.
-pub fn serve(can: Vec<String>, wake: impl Fn() + Send + 'static) -> io::Result<(Arc<Served>, Folder)> {
-    // SAFETY: standard input, which the framework made the line. The copy is ours alone and goes to no
-    // program that is started; in its place there is nothing to read.
-    let socket = unsafe {
-        let copy = libc::fcntl(0, libc::F_DUPFD_CLOEXEC, 3);
-        if copy < 0 {
-            return Err(io::Error::last_os_error());
-        }
-        let copy = OwnedFd::from_raw_fd(copy);
-        if libc::dup2(File::open("/dev/null")?.as_raw_fd(), 0) < 0 {
-            return Err(io::Error::last_os_error());
-        }
-        copy
-    };
-    let served = Arc::new(Served::new(Line::new(socket)?));
-    served.line.send(ToApp::Hello { number: NUMBER, can }, vec![]).ok();
-    // The app says its own before anything else, and before this program was started.
+/// program that is still there [`GRACE`] after its app went is killed, with all that it started, or after twice
+/// as long when its folder is not gone by then.
+pub fn serve(wake: impl Fn() + Send + 'static) -> io::Result<(Arc<Served>, Folder)> {
+    let served = Arc::new(Served::new(Line::new(Way::greet()?)));
+    // The app says its own hello before anything else, and before this program was started.
     let Ok((ToEngine::Hello { number: NUMBER, folder, is_new, .. }, _)) = served.line.next(&mut Vec::new()) else {
-        return Err(io::Error::other("no app of this number at standard input"));
+        // An app of another number is told which one this is.
+        served.hello(vec![]);
+        return Err(io::Error::other("no app of this number at the other end"));
     };
     let folder = Folder { path: folder, is_new };
     let (me, again) = (served.clone(), Folder { path: folder.path.clone(), is_new });
@@ -84,7 +73,8 @@ pub fn serve(can: Vec<String>, wake: impl Fn() + Send + 'static) -> io::Result<(
         me.keep(ToEngine::End);
         wake();
         sleep(GRACE);
-        again.remove();
+        // A file in it may be held up. The program ends all the same.
+        at_most(GRACE, "folder", move || again.remove());
         // SAFETY: a signal to the group that this program leads; without one there is no such group. Then the
         // program ends as it is: an abort may leave a file with all that a person's pages held.
         unsafe {
@@ -104,6 +94,12 @@ impl Served {
         Served { line, heard: Mutex::default(), pages: Mutex::default() }
     }
 
+    /// Says that the engine has started, and what it can. Until then it has the time that a start may take, and
+    /// from then on far less for each answer.
+    pub fn hello(&self, can: Vec<String>) {
+        self.line.send(ToApp::Hello { number: NUMBER, can }, vec![]).ok();
+    }
+
     /// What has come since the last call.
     pub fn hear(&self) -> VecDeque<ToEngine> {
         let mut heard = std::mem::take(&mut *lock(&self.heard));
@@ -114,7 +110,7 @@ impl Served {
 
     /// Says it for a page, as far as the page may. False when it was not said: the engine then does what it
     /// does when the app refuses. No window opens, no download begins, and the answer to the question is no.
-    pub fn say(&self, message: ToApp, files: Vec<OwnedFd>) -> bool {
+    pub fn say(&self, message: ToApp, files: Vec<Handle>) -> bool {
         let Some(message) = fit(message) else { return false };
         lock(&self.pages).say(message, files, &self.line)
     }
@@ -156,7 +152,7 @@ impl Served {
 }
 
 impl Pages {
-    fn say(&mut self, message: ToApp, files: Vec<OwnedFd>, line: &Line<ToApp, ToEngine>) -> bool {
+    fn say(&mut self, message: ToApp, files: Vec<Handle>, line: &Line<ToApp, ToEngine>) -> bool {
         let Some(page) = message.page() else { return line.send(message, files).is_ok() };
         let open = self.known.len();
         let bytes = message.event_bytes();
@@ -302,7 +298,7 @@ pub struct Lender {
 impl Lender {
     /// Numbers a picture and sends it, `picture` giving what it is made of. In one go: the app takes them in
     /// their order only, and an engine may draw on more than one thread. False when it is not sent.
-    pub fn send(&mut self, served: &Served, page: u32, layer: Layer, (width, height): (u32, u32), picture: impl FnOnce(u64) -> Option<(Pixels, Vec<OwnedFd>)>) -> bool {
+    pub fn send(&mut self, served: &Served, page: u32, layer: Layer, (width, height): (u32, u32), picture: impl FnOnce(u64) -> Option<(Pixels, Vec<Handle>)>) -> bool {
         let Some(number) = self.lend(layer, (width, height)) else { return false };
         let is_said = picture(number).is_some_and(|(pixels, files)| served.say(ToApp::Picture(Picture { page, layer, picture: number, width, height, pixels }), files));
         if !is_said {

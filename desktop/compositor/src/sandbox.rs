@@ -213,6 +213,7 @@ impl Comp {
             Ok(_) => {
                 *self.contexts.listening.entry(key).or_default() += 1;
                 tracing::info!("a sandbox's socket is listened to: {app:?}");
+                self.translate_ask(&app);
             }
             Err(e) => {
                 self.handle.remove(listener);

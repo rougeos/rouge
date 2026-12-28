@@ -78,6 +78,7 @@ What the compositor must do:
 7. **Take a new login session in its stride.** A crash is followed by a new session with a new id (below). The manager's `XDG_SESSION_ID` follows it; a program that kept the old value from before must not rely on it.
 8. **Tell the login service whether nobody is there** (T1552, [D430](../decisions/D430-when-an-unused-computer-sleeps.md)): the idle hint of its own session, in the sign-in screen's too. The base system puts the time without input in `/run/rouge/sleep/idle-after` (one line: whole seconds, or `never`) and replaces the file when it changes; two minutes after every session has said so, the login service puts the machine to sleep. What keeps the screen on holds it back. After a wake that nobody follows it is said at once.
    - A compositor that hangs could not take it back. So its unit is watched while it says that nobody is there, and only then: it sets `WATCHDOG_USEC=` to 5 minutes at run time, says `WATCHDOG=1` each minute, and sets it to 0 when somebody comes. (Tried with a stand-in under systemd 259, 2026-12-26: a hung one is ended with SIGABRT and started anew by `Restart=on-failure`.) A watch for the whole time (D173) would take its place.
+9. **Tell the login service whether the session is locked** (T2313): the `LockedHint` of its own session. The hint is the desktop's word, set after the lock is drawn on every screen and taken back before the first picture that shows the session. A session that starts locked says it as well; the sign-in screen says nothing. A login service that starts anew is told again. The account service reads it before it brings another person's session forward (T1940).
 
 A crash: the unit restarts the compositor, in a **new** logind session (new id, new scope; the old scope and what was left in it end). The person's service manager, their apps' processes and services, the sign-in and the open folder stay. **Nothing is promised to clients across a restart**: their connection to the dead compositor is gone, they exit, and restarting the ones that should come back is the desktop's. `StartLimitBurst=3` within 105 s counts starts, the first included: in a session's first 105 seconds the third death ends the session; later, three restarts within 105 seconds are allowed and the fourth death ends it. A compositor that fails before it is ready is started three times, then the session ends.
 
@@ -124,7 +125,7 @@ A copy of 200 photos should not be cut in half because its person signs out with
 - **An app takes a line when work begins:** `Inhibit("shutdown", <its name>, <the work, in the person's language>, "block-weak")` on `org.freedesktop.login1`. The answer is a file descriptor; closing it takes the line away, and so does the end of the app, a crash included.
 - **The desktop reads the list before a sign-out, a restart or a shutdown** (`ListInhibitors`): the kind, the text, the person and the process of each line. It takes the lines of the kind `shutdown` that belong to the person who is leaving, and shows one question: finish first, or end now.
 - **Which app it is comes from the process, never from the name in the line.** An app of the image and an installed app each run in a unit named after the app; the name in the line is whatever its writer chose.
-- **A line must never hold the person** at the screen, once they choose to end. This is not true yet. The login service ignores such a line only for its own account: with a line of another account, a restart or a shutdown asks for an administrator's password, and any ordinary program may take a full `block`, which holds its own person too. A rule in the image cannot repair it, because the login service does not say whose line is in the way, and the system's own must hold (firmware being written). So the desktop will not ask the login service: it makes one call to the base, which is built on a branch (T878).
+- **A line must never hold the person** at the screen, once they choose to end. The login service alone does not give this. It ignores such a line only for its own account: with a line of another account, a restart or a shutdown asks for an administrator's password, and any ordinary program may take a full `block`, which holds its own person too. A rule in the image cannot repair it, because the login service does not say whose line is in the way, and the system's own must hold (firmware being written). So the desktop does not ask the login service: it makes one call to a service of the base's, [rouge-leave](../os/services/leave/README.md) (T878), which passes the lines of people's programs and never the system's.
 - **With another person signed in,** a restart or a shutdown asks for an administrator's password, or a fingerprint where the computer can check one ([D422](../decisions/D422-a-restart-with-someone-else-signed-in.md)). The question names who is signed in, not what they are doing.
 - **The end itself is as above:** SIGTERM, then by force after 5 s, for every app; a unit that states a longer limit of its own has at most 30 s.
 - **The text is public.** Any program of any account can read every line. It says what the work is and how many, never the name of a file, a folder, a disk or a person.
@@ -133,6 +134,38 @@ A copy of 200 photos should not be cut in half because its person signs out with
 Tried on the image on 2026-12-23: a program in an app's own unit (`app-<id>.service`) adds such a line without a password. The list gives its text and its process, an account without any rights reads it too, and the line is gone when the unit stops. While it stands, the login service still answers that its own person can restart.
 
 Open: a sandboxed app cannot reach the login service. It could ask through the desktop portal's `Inhibit`, whose backend is ours to write (T341); whether a sandboxed app may ask the person to wait is the owner's to rule on. The dialog and the framework's side are the desktop's (T858).
+
+### Closing what cannot say it is unsaved (T933, T2200)
+
+An app that is not ours cannot take a line that says it has something unsaved, and the end is SIGTERM. So the desktop asks its windows to close first, and the app asks its own question. The compositor does the asking, on one order of its feed, since it has the windows. Our own apps save their state and are not asked.
+
+The order with the base's call:
+
+- **`com.rougeos.Leave.Prepare(what: "signOut" | "restart" | "shutDown")`**, on a connection that stays open. It looks at all that the call looks at and does nothing: `ready`, or `Held`, `AdministratorNeeded`, `NotAllowed`, `Failed` (`unknown`, `refused`). Later, when the service asks for the administrator's password itself, a reply `asking` with `continues` comes first, then `ready`. A state we do not know means wait.
+- **Every refusal of `Prepare` is shown before anything has closed,** so "Nothing has been closed" is true there.
+- **Then** the question about unfinished work, if there is any; then the windows; then `Restart()` (the call that was named) on that same connection, with the answers we know.
+- **The call looks at everything anew,** so `Held`, `AdministratorNeeded` and `Failed` can still come after the windows have closed: somebody signed in meanwhile, or a firmware update began. The person is told why, and never that nothing was closed. What has closed stays closed.
+- **The connection can end without a word,** also when another program of the same person prepares a call. Before the call was sent, that is as Cancel. After it was sent and before `begun`, nobody knows: the desktop waits as for a first call without a reply, and never sends it again by itself.
+
+The windows:
+
+1. The desktop reads the list of unfinished work.
+2. It orders "end begins" on the compositor's feed. Only the program declared for this may, once for each press.
+3. The compositor writes its record as at the press, not as final. That end does not expire by itself while the order stands.
+4. It asks each window whether it answers, then sends `xdg_toplevel` close to every mapped window of an app that is asked. This is not the person closing it: the record keeps the window.
+5. **Who is not asked:** an app that has named its windows to the compositor (the restore protocol) keeps what it shows. Every other app is asked. Nothing is decided by a name or a unit: a program that claims this falsely is only ended without being asked, as every program is today.
+6. **Closed** means unmapped or destroyed. An app that hides its window and runs on counts as closed.
+7. **A dialog in the way** is not sent close, and neither is the window it holds: that would answer the app's question for the person. Both are brought forward, and the window is asked once the dialog goes.
+8. A window that opens meanwhile is not asked. If its app was asked, it counts as remaining.
+9. **A window that does not answer** is named like the others, never passed over in silence.
+
+The bar is told what remains, the whole list at each change: each with its app or program, and whether it answers. After 1 s with something left it says "Restart is waiting for X", with Cancel and Restart Anyway. When nothing is left, or the person chose Anyway, the desktop calls `Restart()`.
+
+Cancel, a refusal, the lock, or the end of the desktop's program: the order is "end taken back". The record runs on from what is open then, and what has closed stays closed.
+
+**An end that waits for work** is ordered in two steps, since the press is long over when the work is done. `{"end":"later"}` takes the person's press at once and keeps it for that piece, and the `{"end":"begins"}` that comes when the work is done uses it. `{"end":"back"}`, the lock and the end of the piece's feed drop it. An order that is not taken is answered with `{"end":"refused"}`. The state line of the piece that may order an end says `"canEnd":true`, and the menu offers Restart, Shut Down and Sign Out only then.
+
+The compositor has no time limit of its own. The service closes the connection after ten minutes, when sleep is counted, or when the person is no longer at the screen, and the closing then stops as with Cancel. After the ten minutes a notice says that the restart was not done, and which app it waited for.
 
 ## 6. The sign-in screen (not built)
 
@@ -166,7 +199,7 @@ Agreed with the desktop's coordinator on 2026-12-19 (between the two coordinator
 
 ## 8. Tests
 
-- **G3** (integrity, graphics group, every base run): the whole path in a VM with a virtio display: create, sign in, `rouge-session start` with no option (ours, choosing pixman itself on the card's software EGL device), the logind session's properties, the compositor's user, scope, weight, session and devices, `graphical-session.target`, our client and a Flatpak app (`com.rougeos.test.Wayland`, only `sockets=wayland`, made by `os/tests/flatpak-repo.sh DIR wayland`) each drawing their colour on the screen as read through QEMU, then stop and sign-out, then sign-out alone with a session running, then with its compositor stopped by SIGSTOP.
+- **G3** (integrity, graphics group, every base run): the whole path in a VM with a virtio display: create, sign in, `rouge-session start` with no option (ours, choosing pixman itself on the card's software EGL device), the logind session's properties, the compositor's user, scope, weight, session and devices, `graphical-session.target`, our client and a Flatpak app (`org.rouge.Test.Wayland`, only `sockets=wayland`, made by `os/tests/flatpak-repo.sh DIR wayland`) each drawing their colour on the screen as read through QEMU, then stop and sign-out, then sign-out alone with a session running, then with its compositor stopped by SIGSTOP.
 - **G4**: records what else the session has (section 4).
 - **G32** (in G3's machine, after G24): what the portal's front end set for a connection that it made for an app stands (T2057, [flatpak-ceiling.md](../os/docs/flatpak-ceiling.md)), with `os/tests/portal-connection-guest.py`.
 - **G5**: a crash: ours killed is restarted in a new logind session, `graphical-session.target` goes down and up and a unit `PartOf=` it is restarted while a service of the person that is not runs on, our client draws again; the states sampled in the VM across the kill, with the target never active while the compositor is not ready; one live socket after the restart; a client connected at the kill exits; terminal 1's unit does not run; a restart with 13 s without a login session keeps the person's manager; the permission arrives at the first start and not after a crash, and a start with no file works; the third death within 90 seconds ends the session cleanly; ours failing before ready is started three times and ends the session.

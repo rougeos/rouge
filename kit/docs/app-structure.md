@@ -694,11 +694,12 @@ A whole one is `packages/components/test/app/severalWindows.tsx` (`Question`).
 
 ## The first click in a window behind
 
-The click that brings a window forward acts as any other (D213), with two exceptions that the framework
+The click that brings a window forward acts as any other (D213), with three exceptions that the framework
 makes by itself:
 
 - on text (a field, or text that can be selected) it moves no caret, drops no selection and moves no focus;
-- on a control marked `isDestructive` it does nothing.
+- on a control marked `isDestructive` it does nothing;
+- in a web view it does nothing at all: what a press does in a page is not the app's to say.
 
 So an app marks each button that destroys something (`Button`, `IconButton`, `Pressable`, `CommandButton`;
 `Dialog`'s `isDestructive` marks its confirm button). It writes no rule of its own. A right click opens its
@@ -753,9 +754,57 @@ design is [proposals/window-content-size.md](proposals/window-content-size.md)):
 - **An open window keeps its size** when its document is replaced, also by a `<Window>` with another
   `key` rendered in the same commit: that is the same window. One that closed and is rendered again
   is a new window, with its own first size.
-- Which size a window opens at, the first that is given: `--size`, `initialSize` (below),
-  `initialContentSize`, `size` in the declaration, the framework's default. Over all but `--size` goes the size that
-  the desktop kept for the window ("A window that is opened again is where it was").
+- Which size a window opens at, the first that is given: `--size`, `size` (below), `initialSize`,
+  `initialContentSize`, `size` in the declaration, the framework's default. Over all but `--size` and the
+  window's `size` goes the size that the desktop kept for the window ("A window that is opened again is where
+  it was").
+
+### A window that changes size while it is open
+
+Take `initialSize` for a window that only opens at a size the person chose before. Take `size` for one that
+changes form while it is open, such as a save dialog that opens out to browse (T2309).
+
+```tsx
+// `kept` is the size of the Browse form, from `onResizeEnd`.
+<Window parent={parent} isModal={isModal} isRestorable={false}
+  size={isSimple ? { width: 440, height: isReplacing ? 288 : problem ? 197 : 175 } : kept ?? { width: 980, height: 600 }}
+  minSize={isSimple ? { width: 440, height: 120 } : { width: 680, height: 360 }}
+  onResizeEnd={isSimple ? undefined : keep} onClose={cancel}>
+```
+
+- **The value counts.** A new object with the same width and height is no change. When the value changes,
+  the open window takes it: the same window, with the same content, parent and focus.
+- **It is never told as `onResizeEnd`.** The person may resize the window all the same, and keeps their size
+  until the app gives another value. What to keep, and for which form, is the app's: in the example the
+  desktop keeps nothing, since the window is not restored.
+- **The minimum changes in the same render**, where one form is smaller than another's.
+- **It is held to the screen's room and the smallest size.** While the window is maximized, tiled or full
+  screen nothing happens; the last value counts once it floats again.
+- **The top edge and the horizontal middle stay.** On Wayland this is the desktop's to do: ours does it for a
+  window with a `parent`, and leaves the top left of any other where it is.
+- There is no animation.
+
+#### A height that the content decides
+
+Give numbers where the app knows the height. Give `height: "content"` where a text decides it, such as a
+translated line that wraps, and put a `<WindowFit>` (the components') around what the window shows:
+
+```tsx
+<Window size={isSimple ? { width: 440, height: "content" } : kept ?? { width: 980, height: 600 }}>
+  <WindowFrame title={title} isAppWindow onClose={cancel}>
+    {isSimple ? <WindowFit>{options}{save}</WindowFit> : <Browser />}
+  </WindowFrame>
+</Window>
+```
+
+- **The window is as high as the `<WindowFit>`, with what is around the window's content** (its bar), and
+  takes that again whenever it changes.
+- **Nothing in a `<WindowFit>` fills.** A part that grows into the room it is given has no height of its
+  own; a list there has one the app gives.
+- **For a moment the new content shows in the window as it was** (two frames on Linux, one on macOS),
+  since the height is known only once the content is laid out: a line that comes is cut off meanwhile. With
+  numbers there is no such moment on Linux; macOS shows one frame of it for any new size.
+- With no `<WindowFit>` in the window it keeps its size, and in development the log says so.
 
 ### A window that opens at the size it kept
 

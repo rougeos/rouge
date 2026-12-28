@@ -5,7 +5,7 @@ import { ConcurrentRoot, DefaultEventPriority, DiscreteEventPriority, Continuous
 import { createContext, createElement, type ReactNode, type RefObject } from "react";
 // intl depends on nothing of ours (only on react): keep it so, or this import makes a cycle.
 import { onLanguageChange, t, textEngineTag } from "@rouge-kit/intl";
-import { commandLogoChanged, inWorker, loadHost, log, useSyncConsole, type NativeHost } from "./platform.ts";
+import { commandLogoChanged, inWorker, loadHost, log, shellLock, useSyncConsole, type NativeHost } from "./platform.ts";
 import type { AccessibleAction, FocusPlace, Glyph, ScrollPlace, TextCaret } from "./elements.ts";
 import { answerCutText, askCutText } from "./cutText.ts";
 import { answerHeldWindows, knowWindow } from "./forgottenWindows.ts";
@@ -24,7 +24,7 @@ import { elementOf, surfaceOf, type Surface } from "./surfaces.ts";
 import { cancelRelease, releaseSoon } from "./release.ts";
 import type { TNodeWire } from "./template.ts";
 import { uncaughtView } from "./uncaught.ts";
-import type { WindowSize } from "./window.tsx";
+import type { ContentHeightSize, WindowSize } from "./window.tsx";
 
 type Props = Record<string, any>;
 type Op = unknown[];
@@ -205,6 +205,32 @@ export function presentedIn(windowId: string, { signal }: { readonly signal?: Ab
       ask.sent = { claim, number: ++lastAsk };
       ops.push(["pi", root, lastAsk]);
       // A commit that changes nothing sends nothing by itself.
+      scheduleFlush();
+    });
+  });
+}
+
+const handedAnswers = new Map<number, (isHanded: boolean) => void>();
+
+/**
+ * Whether every `<ShellSurface>` that is shown has given the display server its picture with what this
+ * turn changed. Unlike `presentedIn` and `notifyOnNextCommit` it says nothing of the screen: the display
+ * server may show the picture later, or not at all. For a program that tells it on another line that a
+ * picture is there to be shown.
+ *
+ * Call it in the turn that makes the change, before or after it, or in an effect of what is to be drawn.
+ * With nothing left to change it is answered as soon as that is known.
+ *
+ * `isHanded` is false when a surface went before it had, and in an app that has none.
+ */
+export function surfacesHanded(): Promise<{ readonly isHanded: boolean }> {
+  const { mounted } = thread;
+  if (mounted?.down !== "no") return Promise.resolve({ isHanded: false });
+  return new Promise((resolve) => {
+    // As in `presentedIn`: the question goes in the batch of what this turn changed.
+    reconciler.updateContainer(mounted.element, mounted.root, null, () => {
+      handedAnswers.set(++lastAsk, (isHanded) => resolve({ isHanded }));
+      ops.push(["hd", lastAsk]);
       scheduleFlush();
     });
   });
@@ -443,6 +469,10 @@ function wireWindow(w: Props): Props {
   const first = goodSize("initialSize", w.initialSize, "it is not used");
   const content = goodSize("initialContentSize", w.initialContentSize, "the window opens at the size in the package file");
   const min = goodSize("minSize", w.minSize, "it is not used");
+  const byContent = (w.size as ContentHeightSize | undefined)?.height === "content" ? (w.size as ContentHeightSize).width : undefined;
+  // Its width is checked like any other; the height stands in for one.
+  const width = byContent === undefined ? undefined : goodSize("size", { width: byContent, height: 1 }, "it is not used")?.width;
+  const size = byContent === undefined ? goodSize("size", w.size as WindowSize | undefined, "it is not used") : undefined;
   if (w.id != null) knowWindow(w.id);
   return {
     ...(w.id != null && { id: w.id }),
@@ -451,9 +481,11 @@ function wireWindow(w: Props): Props {
     ...(w.isClosable === false && { closable: false }),
     ...(w.isMinimizable === false && { minimizable: false }),
     ...(first && { first_size: [first.width, first.height] }),
+    ...(size && { size: [size.width, size.height] }),
+    ...(width !== undefined && { size_content: width }),
     ...(content && { content_size: { width: content.width, height: content.height, ...(content.isProportional && { is_proportional: true }) } }),
     // In development, one that comes after the window is shown is said by the backend, which knows.
-    ...(content && process.env.NODE_ENV !== "production" && { tells_late_size: true }),
+    ...((content || width !== undefined) && process.env.NODE_ENV !== "production" && { tells_late_size: true }),
     ...(min && { min_size: [min.width, min.height] }),
     // Without a parent it holds nothing.
     ...(w.parent && { parent: w.parent.handle, ...(w.isModal && { modal: true }) }),
@@ -465,7 +497,7 @@ function wireWindow(w: Props): Props {
  *  desktop has of it. */
 function withAskedSize(node: HostNode, wire: Props): Props {
   if (!askedSizes.has(node) || !wire.window) return wire;
-  const { first_size: _first, content_size: _content, tells_late_size: _tells, ...rest } = wire.window;
+  const { first_size: _first, size: _size, size_content: _byContent, content_size: _content, tells_late_size: _tells, ...rest } = wire.window;
   return { ...wire, window: { ...rest, restorable: false } };
 }
 
@@ -808,6 +840,7 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p["aria-invalid"] ?? p.invalid) w.invalid = true;
   if (p["aria-sort"] === "ascending" || p["aria-sort"] === "descending") w.sort = p["aria-sort"];
   if (p["aria-multiselectable"]) w.multiselectable = true;
+  if (p["aria-hidden"]) w.assistive_hidden = true;
   if (p.accessibleActions?.length) w.actions = p.accessibleActions.map((a: AccessibleAction) => (a.isDisabled ? null : String(a.name)));
   if (p.pressSelects) w.press_selects = true;
   if (p.inactive) w.inactive = true;
@@ -834,6 +867,8 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p.windowRadius !== undefined) w.window_radius = p.windowRadius;
   if (p.isWindowMaterial) w.is_window_material = true;
   if (p.isWindowContent) w.is_window_content = true;
+  if (p.isWindowFit) w.is_window_fit = true;
+  if (p.isWindowFitRoom) w.is_window_fit_room = true;
   if (p.isDestructive) w.is_destructive = true;
   // A text whose children are strings and numbers only carries them as one string; one with
   // elements inside is a paragraph, whose children are its runs (docs/proposals/inline-text.md).
@@ -1192,7 +1227,7 @@ function inputOf(m: any): Input | undefined {
   if (m.t === "system-menu-closed") return { early: m.early, window: "a menu of the system's" };
   let top = nodes.get(m.id ?? m.root);
   while (top?.parent) top = top.parent;
-  if (top?.type !== "window") return { early: m.early };
+  if (top?.type !== "window") return { early: m.early, began: m.began === undefined ? undefined : { at: m.began, isRepeat: !!m.repeat } };
   const id = top.props.window?.id;
   return { early: m.early, window: id === undefined ? "the app's window" : `the window ${JSON.stringify(id)}` };
 }
@@ -1216,6 +1251,11 @@ function handle(m: any, traced = false) {
   if (m.t === "focusedfirst") {
     focusAnswers.get(m.ask)?.(m.found);
     focusAnswers.delete(m.ask);
+    return;
+  }
+  if (m.t === "handed") {
+    handedAnswers.get(m.ask)?.(m.handed);
+    handedAnswers.delete(m.ask);
     return;
   }
   if (m.t === "presentedin") return [...shownAsks].find((ask) => ask.sent?.number === m.ask)?.answer(m.shown);
@@ -1951,6 +1991,9 @@ function outOfStep(message: string) {
 // app anew. Once for each reload, so that an app that throws at every mount is not mounted for ever.
 function onUncaught(e: unknown) {
   log("uncaught", (e as Error)?.stack ?? e);
+  // The program that draws the locked screen: it has nothing on the screen any more, and says that to
+  // nobody. The compositor starts it again.
+  if (shellLock() !== undefined) host.exitNow?.(1);
   const mounted = thread.mounted;
   if (!(globalThis as any).__kitDevMode) {
     if (!goesOnAfterErrors()) host.appFailed?.(String(e), thread.hasDrawn);

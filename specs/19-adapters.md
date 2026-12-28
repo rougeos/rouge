@@ -63,7 +63,7 @@ Share discovery, authorization, status, version negotiation and disconnect handl
 
 For the Video player, try two servers with a library called Movies and a film with the same title and item number. Let the person distinguish the servers before choosing. If they switch accounts while the first library loads, a late reply must leave the new account’s list alone. Test that case again after disconnecting and reconnecting (T1685).
 
-In [Files](16-files-app.md), a cached folder listing, downloaded bytes and an unsynced local edit have different lifetimes. A cloud item may have no local path. Protect dirty copies from eviction and preserve conflicting versions on reconnect. Mounts, opening a file in another app, offline pinning and backup policy remain open.
+In [Files](16-files-app.md), cloud file adapters follow two paths (owner, 2026-12-28): they may belong to a configured system account (such as Apple or Google), or be exposed directly by an installed app in the manner of macOS File Provider extensions. A cached folder listing, downloaded bytes and an unsynced local edit have different lifetimes. A cloud item may have no local path. Protect dirty copies from eviction and preserve conflicting versions on reconnect. The app-exposed file provider contract, mounts, opening a file in another app, offline pinning and backup policy remain open.
 
 ## One click, even offline
 
@@ -81,6 +81,6 @@ The alternative of giving adapters direct database access would require cross-pr
 
 Keep the service that checks grants in the image. Check the selected adapter and its runtime against the signed deployment (T245). Test a new user offline, a newer per-user adapter, an image upgrade past that adapter and rollback (T288). Check the interface version before giving a worker an operation. The protocol list and the service interface are open.
 
-OS work includes a restricted connection under the [service rules](../os/docs/service.md), the [permission ceiling](../os/docs/flatpak-ceiling.md) and Q179. Background scheduling, battery and metered network limits remain open. T398 covers how the provider contributes a page to Settings independently of this choice.
+OS work includes a restricted connection under the [service rules](../os/docs/service.md), the [permission ceiling](../os/docs/flatpak-ceiling.md) and [D451](../decisions/D451-the-list-of-what-a-sandboxed-app-may-reach.md). Background scheduling, battery and metered network limits remain open. T398 covers how the provider contributes a page to Settings independently of this choice.
 
 First test two synthetic accounts from one provider with overlapping item IDs and one source from a second provider. Exercise the offline click, switch writers, update the adapter, revoke one account during a request and reconnect. Verify both the first frame and the persisted result after restart. Repeat with a local and a synchronized photo library to check that the shared interface has no dependency on mail.

@@ -1,11 +1,11 @@
 ---
 id: T2288
 title: Clear the framework's and the desktop's finished work folders
-status: in-progress
+status: done
 owner: t2288-folders
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T03:21Z
+updated: 2026-12-28T03:41Z
 ---
 
 ## Goal
@@ -16,10 +16,18 @@ A folder goes only when its task is done, its changes are on GitHub or on `main`
 
 ## Done when
 
-- [ ] Every finished work folder of this area that holds nothing of its own is gone, each looked at before
-- [ ] What stays is on a list with one line why, and what holds commits that are nowhere else stands first on it
-- [ ] The agents of the folders that went are no longer registered for messages
+- [x] Every finished work folder of this area that holds nothing of its own is gone, each looked at before
+- [x] What stays is on a list with one line why, and what holds commits that are nowhere else stands first on it
+- [x] The agents of the folders that went are no longer registered for messages
 
 ## Log
 
 - 2026-12-28T03:21Z assigned: t2288-folders
+- 2026-12-28T03:41Z checked: Every finished work folder of this area that holds nothing of its own is gone, each looked at before
+- 2026-12-28T03:41Z checked: What stays is on a list with one line why, and what holds commits that are nowhere else stands first on it
+- 2026-12-28T03:41Z checked: The agents of the folders that went are no longer registered for messages
+- 2026-12-28T03:41Z done
+
+## Result
+
+43 finished work folders are gone, each looked at first; what they held that no build makes again was kept. 611 folders are left in all areas: open work, folders in use, and 22 of this area with commits that are nowhere else, which nobody deletes by age. From now on a finished agent's folder goes when its work lands.

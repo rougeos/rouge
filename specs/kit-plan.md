@@ -14,37 +14,37 @@ This page stays short enough to read whole: a line goes out in the commit that c
 
 **What a person still misses:**
 
-- restarting, shutting down and signing out from the desktop (T2200, with the owner)
-- a key that switches apps and windows (T2208, with the owner)
-- the approved look of the locked screen (T2218); today it is a plain cover with a field
-- a dock (T780, with the owner) and minimizing a window (T1941, with the owner)
-- choosing a Wi-Fi network in the menu bar with a password (T1897, with the owner), the menus for sound, battery and Bluetooth (T2222, T2223, T2224)
-- typing Chinese and Korean (T1922, with the owner)
+- signing in from our own sign-in screen (T2326: choosing a person and signing in are on `main`, not yet tried on an image with the real account service)
+- restarting, shutting down and signing out from the desktop (T2200: built, `kit/t2200-close` then `kit/t2200-ask`; to be read and joined)
+- the approved look of the locked screen (T2218): on `main`, not yet in an image, where a plain cover with a field stands
+- a dock (T780: its look is approved, the prototype is ready to land, the real one is planned in nine pieces in its log) and minimizing a window (T1941, with the owner); the folder icons are with the owner (T1907)
+- the letters of a Wi-Fi password while it is typed (T1897: the field is on `main`, its Show Password switch is being repaired after its readings); then the menus of sound (T2222) and battery (T2223)
+- typing Chinese and Korean (T1922: text input in the compositor is built and checked, `kit/t1922-piece1d`; fcitx5 on its own line is the next piece)
 - a settings app (T372's design is with the owner; the apps' coordinator builds it)
 
 ## The builds
 
 What goes to `main` goes together in one tree that has had its whole run.
 
-- **The forty-seventh, on `main` (2026-12-28, 1df86d3c0):** the screen is locked before the computer sleeps (T2204), and dims, locks and goes dark by itself after ten minutes (T2205); the desktop's texts in the first release's eight languages (T2209); an app that is told to end finishes what it writes (T2231); the sound's volume in the desktop's database (T1864); the lock screen's look as a package of its own (T2218, first part; T1945); a dialog with one button and a menu that a key opens (for T2200 and T1790); one piece of the apps' own (T2249).
-- **The forty-eighth, on `main` (2026-12-28, 3631de379):** a hung menu bar is started again (T2211); the click that brings a window forward does not delete anything or move the caret (T2210); Korean lines break between words (T2236); three ends of Files' transfers (T2258, T2259, T2262); the Tasks app's clock by the person's region; the native module compiles with exactly the parts that the image names; how this part's pages and checks are laid out (T2268).
-- **The forty-ninth, having its run:** external disks for apps: what is there, open, eject (T2035); a monitor that leaves while the screen is dark keeps its windows (T2261); an app that is kept running and crashes again and again, shown against a real service manager (T714); a short run for a change to our apps alone (T2287); priority in the Tasks app (T2285).
-- **After it:** the program that draws the locked screen, and its line to the compositor (T2218); the web engine's program on macOS (T2054); what an app asks of a popover in a surface of its own (T2217); the calls for Bluetooth, whose service the base has on its `main` (T2224).
+- **The fifty-seventh, on `main` (2026-12-28, f2a40ee49):** a wrong value says why (T1900), the Wi-Fi password's field (T1897), Bluetooth's menu (T2224), the segmented control's motion (T1893), one set of spaces for fields, menus and dialogs (T454, T1612), table rows that open (T1661). Only the framework: no compositor change.
+- **The fifty-eighth, on `main` (2026-12-28, 658bf0896):** the question at an app's first start (T1734, switched off until the base's half is on), Command in others' apps (T1796), the key that locks (T2315's first piece), a drive that stays open for an open document (T2325's third and fourth pieces).
+- **The fifty-ninth, being tested:** restarting, shutting down and signing out (T2200), composed text in a page's fields (T2303, with T2054), the bar of a window that keeps the desktop's (T828), scroll bars beside round corners (T2336), the offer of the apps that did not come back (T1806), the dock's prototype (T780), section rows (T372), a tile's arrow (T2373). It has eight pieces, more than the rule below; each was checked on its own first.
+- **The sixtieth, being put together:** text input (T1922's first piece), a toolbar's spaces (T454); then the grid of icons (T777), one control for app icons (T2330), Show Password (T1897), and the client of the store's reads (T2377) when the base says that its interface is final.
 - **How trees are put together from now on (the lead coordinator, 2026-12-27):** three to five pieces, started when three are ready or the oldest has waited an hour; a red piece leaves at once. What unblocks the owner's or another part's work goes before polish, and no new design round starts while the owner's inbox is as full as it is.
 
 ## Next, in order
 
-1. **What a person misses first, once the owner has answered:** the system menu with the closing of windows before a session ends (T2200, T933, T1790), then the switcher (T2208), then the dock with minimizing (T780, T1941).
-2. **The lock, whole:** the program that draws it (T2218), what works while it is locked (T2219), its moves (T2220).
-3. **The bar's own menus:** the network's (T1897) sets the look; then sound (T2222), battery (T2223) and Bluetooth (T2224; the base's service is there, T2246), and the window for a network's sign-in page (T2161).
-4. **External disks** (T2035): the calls and the state for Files are in the forty-ninth; then the message that names who holds a disk (T111).
-5. **The web engine on macOS** (T2054), then what the browser needs of the component (T2184, T2186, T2228, T2239) and a page's scale on Linux (T1688).
-6. **Typing Chinese and Korean** (T1922), once the owner has answered: text input for other makers' apps comes with it (T332).
-7. **Several people signed in at once** (T1939, D252), after the lock's own drawing. The page's first two pieces are this area's.
+1. **What a person misses first:** the sign-in tried on an image (T2326); the first dialog of an app (T1734); restarting, shutting down and signing out, with the closing of windows before a session ends (T2200, T933); the dock with minimizing, in the nine pieces of T780's log (T780, T1941); the desktop's rounded corners on by default (T431, begun).
+2. **The lock, whole:** the program that draws it is on `main` (T2218); then what works while it is locked (T2219), its moves (T2220).
+3. **The bar's own menus:** the network's (T1897) sets the look; then sound (T2222), battery (T2223) and Bluetooth (T2224; the base's service is there, T2246), and the window for a network's sign-in page (T2161). Beside them the status icons of apps from the store (T2301), then their menus (T2300, after the owner's answer in T741).
+4. **External disks** (T2035): a drive that closes by itself when nobody uses it (T2325: two pieces on `main`, the third and the fourth in the fifty-eighth build), then the message that names who holds a disk (T111).
+5. **The web engine on macOS** (T2054), then what the browser needs of the component (T2184, T2186, T2228, T2239) and a page's scale on Linux (T1688, done).
+6. **Typing Chinese and Korean** (T1922; D263): the owner's condition holds in a trial. Next: text input in the compositor with a small engine of ours, fcitx5 on a line of its own, Korean with Control-Space and the menu bar's item, then the list of words and Chinese, then Settings. The base's packages can begin now. Text input for other makers' apps comes with it (T332), and text from a typing method in a page's field (T2303).
+7. **Several people signed in at once** (T1939, D252, D265). This area's pieces, in order: the compositor's half of the change (T2315, with the rest of T2326; its repairs are in, one whole run is left), before the base's (T1940); a desktop behind costs nothing (T2314); the locked screen shows the others (T2316); memory, an administrator's sign-out and the real screens (T2317, with the base's T2307).
 8. **Showing the screen to an app** (T2057 is the base's; ours are the sign, T110, and the picture of one window), and **an agent's own desktop** (T1927, T1952), both after the owner's answers.
 9. **Games:** holding the pointer (T1672, with the owner), then what the desktop does while a game is in front (T1961).
 
-**Small, whenever an agent is free, and none needs an answer:** whole pixels at a fractional scale (T361); a picture that a person looks at goes before the thumbnails (T681); a place in a song from the panel's line (T837); the app's name in the person's language (T2214, after its one question); a password field's dead key on macOS (T1979); a shadow that shows through its own box (T1875); a notice's title that runs right to left (T1889); screenshots in a chosen language (T1655); a link to one page of Settings (T646); arithmetic and units in the launcher (T143); the still ring with Reduce Motion (T1936); one name for one thing in what an app writes, after the renderer's move in January (T2291); plain tests that wait for a file's change (T2052).
+**Small, whenever an agent is free, and none needs an answer:** whole pixels at a fractional scale (T361); a picture that a person looks at goes before the thumbnails (T681); a place in a song from the panel's line (T837); the app's name in the person's language (T2214, after its one question); one control that draws an app's icon everywhere (T2330, asked for by the owner; begun); the folders in the owner's look, for the dock and Files (T1907, chosen on 2026-12-28), drawn in rows and tiles too (T2386), and the kinds of file in the same style (T1128); a split view whose app says which panel grows (T822, its design settled on 2026-12-28); a password field's dead key on macOS (T1979); a shadow that shows through its own box (T1875); a notice's title that runs right to left (T1889); screenshots in a chosen language (T1655); a link to one page of Settings (T646); arithmetic and units in the launcher (T143); the still ring with Reduce Motion (T1936); one name for one thing in what an app writes, after the renderer's move in January (T2291); plain tests that wait for a file's change (T2052).
 
 ## With the owner
 

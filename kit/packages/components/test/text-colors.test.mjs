@@ -37,10 +37,15 @@ const NAMES = new Set([...readFileSync(join(root, "kit/design/theme.css"), "utf8
 
 /** Colors with no name, on purpose: [file, color, why]. */
 const UNNAMED = [
+  ["shell-switcher/src/switcherPicture.tsx", "white", "on the veil over an icon, black in light and dark"],
   ["shell-menubar/src/clock.tsx", "white/90", "on the wallpaper, white in light and dark"],
   ["shell-menubar/src/focusedAppName.tsx", "white/90", "on the wallpaper, white in light and dark"],
   ["shell-menubar/src/systemMenu.tsx", "white/90", "on the wallpaper, white in light and dark"],
+  ["shell-menubar/src/sessionCover.tsx", "white/90", "on the black cover, white in light and dark"],
+  ["shell-menubar/src/sessionWaitingItem.tsx", "white/90", "on the bar's black, white in light and dark"],
   ["shell-menubar/src/topBar.tsx", "white/90", "on the wallpaper, white in light and dark"],
+  ["shell-menubar/src/statusItem.tsx", "white/90", "on the bar's black, white in light and dark"],
+  ["shell-menubar/src/statusItem.tsx", "white/58", "the same, secondary: not connected"],
   ["shell-menubar/src/overlayContent.tsx", "white", "on the black pill"],
   ["shell-menubar/src/overlayContent.tsx", "white/90", "on the black pill"],
   ["shell-menubar/src/overlayContent.tsx", "black", "a detail cut out of a white shape, on the black pill"],

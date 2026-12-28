@@ -2,7 +2,7 @@
 // on red where the notice is critical.
 import type { FC } from "react";
 import { AppIcon, Icon } from "@rouge-kit/components";
-import { alertTriangle, appWindow, batteryLow, hardDrive, type Icon as IconData } from "@rouge-kit/icons";
+import { alertTriangle, appWindow, batteryLow, hardDrive, rotateCcwClock, wifiOff, type Icon as IconData } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
 import type { AppIconFile } from "@rouge-kit/system";
 import type { NoticeView } from "./noticeView.ts";
@@ -19,6 +19,8 @@ const GLYPHS: Readonly<Record<NoticeView["kind"], IconData>> = {
   spaceLow: hardDrive,
   spaceOut: hardDrive,
   battery: batteryLow,
+  joinFailed: wifiOff,
+  appsLeft: rotateCcwClock,
 };
 
 //

@@ -92,7 +92,8 @@ test("work under way is served while it is watched, and sleep is one write", asy
   watch(loginSession.unfinishedWork, () => {});
   await until(() => current(loginSession.unfinishedWork).kind === "value", "the work");
   assert.deepEqual(current(loginSession.unfinishedWork).value, { apps: [{ app: "org.example.One", summaries: ["Copying"] }], hasOthers: true });
-  assert.match(readFileSync(logFile, "utf8"), /^session watch \["session.unfinishedWork"\]$/m);
+  // The stand-in's value comes with its start, before it reads what it is asked to watch.
+  await until(() => /^session watch \["session.unfinishedWork"\]$/m.test(readFileSync(logFile, "utf8")), "the watch in the helper's log");
   assert.deepEqual(await suspendComputer(), { kind: "done" });
 });
 

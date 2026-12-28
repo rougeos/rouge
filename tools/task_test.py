@@ -1009,6 +1009,65 @@ class TaskToolTest(unittest.TestCase):
         self.assertEqual(self.read(path), before)
         self.assertFalse(os.path.exists(self.store()))
 
+    def project(self, name, package=True, vite=0o755):
+        cwd = os.path.join(self.dir, name)
+        os.makedirs(os.path.join(cwd, "node_modules", ".bin"))
+        if package:
+            with open(os.path.join(cwd, "package.json"), "w") as f:
+                f.write("{}\n")
+        if vite is not None:
+            path = os.path.join(cwd, "node_modules", ".bin", "vite")
+            with open(path, "w") as f:
+                f.write("#!/bin/sh\n")
+            os.chmod(path, vite)
+        return cwd
+
+    def test_preview_dev_server(self):
+        import json
+        tid, path = self.new()
+        cwd = self.project("site")
+        self.ok("preview", tid, "--page", "The local site", "--dev-server", cwd, "--route", "/docs/a")
+        text = self.read(path)
+        self.assertIn("preview: page The local site\n", text)
+        self.assertNotIn(cwd, text)
+        with open(self.store()) as f:
+            self.assertEqual(json.load(f), {tid: {"devServer": {"cwd": cwd, "route": "/docs/a"}}})
+        self.assertEqual(json.loads(self.ok("preview", tid, "--print").stdout),
+                         {"id": tid, "title": "Scroll bar insets", "kind": "page", "name": "The local site", "url": None})
+        # without --route it opens at /; a folder given from where the tool is run is kept whole
+        self.ok("preview", tid, "--page", "The local site", "--dev-server", os.path.relpath(cwd))
+        with open(self.store()) as f:
+            entry = json.load(f)[tid]["devServer"]
+        self.assertEqual((os.path.realpath(entry["cwd"]), entry["route"]), (os.path.realpath(cwd), "/"))
+        self.assertTrue(os.path.isabs(entry["cwd"]))
+        # an address takes the project's place
+        self.ok("preview", tid, "--page", "P", "--url", "https://example.com/p")
+        with open(self.store()) as f:
+            self.assertEqual(json.load(f), {tid: {"url": "https://example.com/p"}})
+
+    def test_preview_dev_server_refusals(self):
+        tid, path = self.new()
+        before = self.read(path)
+        good = self.project("good")
+        page = ["--page", "P", "--dev-server"]
+        for folder, says in ((os.path.join(self.dir, "absent"), "no such folder"),
+                             (os.path.join(good, "package.json"), "no such folder"),
+                             (self.project("empty", package=False), "no web project"),
+                             (self.project("bare", vite=None), "no Vite installed"),
+                             (self.project("unrunnable", vite=0o644), "no Vite installed")):
+            self.assertIn(says, self.fails("preview", tid, *page, folder).stderr)
+        for args in (page + [good, "--route", "docs"],
+                     page + [good, "--route", ""],
+                     page + [good, "--url", "https://a.b"],
+                     page + [good, "--entry", "A"],
+                     ["--dev-server", good],                                  # no page's name
+                     ["--branch", "kit/x", "--route", "/", "--dev-server", good],
+                     ["--clear", "--dev-server", good],
+                     ["--print", "--dev-server", good]):
+            self.fails("preview", tid, *args)
+        self.assertEqual(self.read(path), before)
+        self.assertFalse(os.path.exists(self.store()))
+
     def test_preview_web(self):
         import json
         tid, path = self.new()

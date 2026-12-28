@@ -227,6 +227,11 @@ GROUPS = {
         # to DL5.
         "DL1",
     ],
+    # The web engine's extension (T1662): one boot. Needs the repository of
+    # web-engine.yml, whose job alone runs this group (half web).
+    "webengine": [
+        "DL6",
+    ],
     # The computer's networks over virtual radios (T898). Most of their time is
     # waiting, so each is a group of its own.
     "network": [
@@ -273,7 +278,7 @@ GROUPS = {
 
 # What a test needs beyond the sealed, installed TEST disk; the job makes it
 # only when a test of its group needs it.
-NEEDS = {"P0": "product", "PN": "nvidia", "PD": "product", "PC": "product", "U1": "imageb", "U3": "imageb imageold", "DL1": "apprepo"}
+NEEDS = {"P0": "product", "PN": "nvidia", "PD": "product", "PC": "product", "U1": "imageb", "U3": "imageb imageold", "DL1": "apprepo", "DL6": "apprepo webrepo"}
 
 # Tests that run only when they are asked for by their name or their group's:
 # they measure and judge nothing, so a full run has no use for them.
@@ -281,7 +286,7 @@ BY_NAME = {"NW0"}
 
 # The results a test must give, where one that is missing would otherwise go
 # unseen: the verdict fails without it (T1308).
-RECORDS = {"MG1": ("MG1",), "DL1": ("DL1", "DL2", "DL3", "DL4", "DL5")}
+RECORDS = {"MG1": ("MG1",), "DL1": ("DL1", "DL2", "DL3", "DL4", "DL5"), "DL6": ("DL6", "DL7", "DL8")}
 
 # Tests that boot no installed TEST disk of this run: those of the product
 # images (with P0, P1 and P2; task T084), and U3, which boots main's image and
@@ -294,13 +299,16 @@ NO_TEST_DISK = {"P0", "PN", "PD", "U3"}
 # for, the first group asked for that has a TEST disk.
 ONCE = "tamper-2"
 
-HALVES = ("all", "test", "product")
+HALVES = ("all", "test", "product", "web")
 
 
 def half_of(group):
     """The half of a base run whose integrity call runs this group: product
-    when a test of it needs a product image, else test."""
+    when a test of it needs a product image; web when one needs the web
+    engine's repository (web-engine.yml); else test."""
     needs = {n for t in GROUPS[group] for n in NEEDS.get(t, "").split()}
+    if "webrepo" in needs:
+        return "web"
     return "product" if needs & {"product", "nvidia"} else "test"
 
 

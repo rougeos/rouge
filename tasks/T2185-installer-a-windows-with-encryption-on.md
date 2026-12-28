@@ -1,12 +1,11 @@
 ---
 id: T2185
 title: Installer: a Windows with encryption on another disk is not locked out
-status: in-progress
+status: done
 owner: t1876-into
 area: os
 created: 2026-12-27
-updated: 2026-12-28T00:19Z
-blocked: Accepted; lands with the sixteenth joint branch.
+updated: 2026-12-28T06:04Z
 parent: T1558
 ---
 
@@ -73,3 +72,8 @@ Found while designing the installation beside Windows (T1619, `build/t1619/desig
   - The disk that was taken out and put back came back under the same kernel name with a new number, and Start was refused.
 - 2026-12-28T00:19Z Run 52188491428 on dc347a933 is green, read by the coordinator: a disk taken out and put back between the plan and the start has a new number, and nothing is installed (DiskChanged). Integrity, accounts and aarch64 have not run on this head; they run with the sixteenth joint branch.
 - 2026-12-28T00:19Z blocked: Accepted; lands with the sixteenth joint branch.
+- 2026-12-28T06:04Z done
+
+## Result
+
+On main with the sixteenth joint branch. The installer finds an encrypted Windows volume on any disk and says what to do in Windows first.

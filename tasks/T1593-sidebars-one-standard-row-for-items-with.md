@@ -2,10 +2,11 @@
 id: T1593
 title: Sidebars: one standard row for items with a title and a preview, the same in every app
 status: in-progress
-owner: t1593-sidebar-rows
+owner: t1593-build
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T01:19Z
+updated: 2026-12-28T12:46Z
+blocked: waiting for the owner's answer
 waiting: the owner
 preview: canvas kit/t1593-sidebar-rows: Sidebar items (compare); Sidebar items, narrow (compare)
 ---
@@ -20,6 +21,15 @@ Both use the library's `List`. It has two row forms: 52 pt with a person's disc,
 
 The look to start from is the one of Messages, which the owner has approved. A design round comes first.
 
+## Choice
+
+Is the row right now?
+
+1. Ship it
+2. Not yet, see my note
+
+Lean: 1
+
 ## Thread
 
 - 2026-12-26T08:32Z agent, iteration 1: One row for sidebar items with a title and a preview: the same spacing in Messages, Notes and Mail, with or without a picture. Mail adds a second line, the start of the body.
@@ -32,11 +42,15 @@ The look to start from is the one of Messages, which the owner has approved. A d
 - 2026-12-27T01:19Z agent, iteration 2: The first line of each row is a little bolder (medium), in all three. Without a picture, the text starts 6 pt further in; the right edge is as before.
   - Also fixed: the switches at the top did not rebuild the rows in the window, so Today and the line counts looked wrong there. Close the preview and open it again.
   - your turn: better? Are the weight and the left space right?
+- 2026-12-28T08:46Z owner: For the text only option, let's keep the padding symmetrical.
+- 2026-12-28T09:13Z agent, iteration 3: Rows that are only text now have the same room on both sides. Rows with a picture are unchanged
+  - look at Notes and Mail, where the time and the count end. A name that does not fit shows dots here; in the finished row it fades out, as elsewhere now
+  - your turn: is the row right now?
 
 ## Done when
 
-- [ ] A canvas entry shows one sidebar row for things with a title and a preview (a conversation, a note, a mail, an account), side by side in Messages, Notes and one more app, in light and dark, against what each draws today
-- [ ] The sizes are one set, written down: row height, space around the texts, space between the lines, the place of the time, the count and the picture, with and without a picture
+- [x] A canvas entry shows one sidebar row for things with a title and a preview (a conversation, a note, a mail, an account), side by side in Messages, Notes and one more app, in light and dark, against what each draws today
+- [x] The sizes are one set, written down: row height, space around the texts, space between the lines, the place of the time, the count and the picture, with and without a picture
 - [ ] The owner has said that the look is right
 - [ ] An app gets that row from the library without giving a size: List in a sidebar; the older forms are kept only where a list is not a sidebar
 - [ ] Messages and Notes draw it; the apps coordinator is told; an entry in kit/docs/changes.md
@@ -55,3 +69,17 @@ The look to start from is the one of Messages, which the owner has approved. A d
   - "I think the first row can be a little more bold."
   - "For the case without avatar: I think the text can have bigger padding on the left."
   - Iteration 2: title weight medium; rows without a picture or icon start 12 pt inside the highlight instead of 6. The entry's lists are made again on a switch (a list makes its row once).
+- 2026-12-28T09:00Z assigned: t1593-build
+- 2026-12-28T09:01Z Text-only rows: 12 pt inside the highlight on both sides (owner, 2026-12-28 08:46Z: "For the text only option, let's keep the padding symmetrical."). Rows with a picture unchanged. Looked at off screen, light and dark.
+- 2026-12-28T09:13Z asked: Is the row right now? (1: Ship it; 2: Not yet, see my note)
+- 2026-12-28T09:13Z reworded: Is the row right now? (1: Ship it; 2: Not yet, see my note)
+- 2026-12-28T09:13Z Iteration 3 posted with the question (kit/t1593-sidebar-rows, d1a91f634). Build begun on kit/t1593-build, plan accepted by kit-coordinator.
+- 2026-12-28T09:16Z Built on kit/t1593-build (f486d8744): the standard sidebar row in List, detail for a second line, check part sidebar-rows, change note (Act). Hosted job gh-52264335652 runs the type check, tests, behavior parts and seven faults.
+- 2026-12-28T10:25Z Built (kit/t1593-build). Check part sidebar-rows: 14 pass, 8 faults each seen red (hosted job gh-52274048167). Types and npm test pass. Merged main; whole kit run started by the push.
+- 2026-12-28T10:52Z The first whole run (52275539087) failed only in pictures: the canvas entry's three columns had no group of their own, so their names read as one row with the next search field. The entry now makes each a group (69b5c1844); the check is unchanged and passes at both scales (hosted job gh-52279082034). Main merged (551bf97a3); whole run with x86_64 started.
+- 2026-12-28T11:31Z Whole run 52279738312 on 551bf97a3 passed, arm64 and x86_64 (behavior: no FAIL; a few motion checks UNJUDGED on loaded machines).
+  - The sizes: row 52 pt, 67 with a second line under the subtitle; lines 16 and 15 pt apart; title 13 pt medium; time at the end of the title's line, count under it; without a picture or icon 12 pt inside the highlight on both sides, with one 6.
+  - Handed in on kit/t1593-build. The owner has not yet answered iteration 3's question.
+- 2026-12-28T11:31Z checked: A canvas entry shows one sidebar row for things with a title and a preview (a conversation, a note, a mail, an account), side by side in Messages, Notes and one more app, in light and dark, against what each draws today
+- 2026-12-28T11:31Z checked: The sizes are one set, written down: row height, space around the texts, space between the lines, the place of the time, the count and the picture, with and without a picture
+- 2026-12-28T12:46Z Handoff: kit/t1593-build 551bf97a3, built, whole run 52279738312 green. Nothing open but the owner's answer to iteration 3; then landing, and telling Apps and t454-build.

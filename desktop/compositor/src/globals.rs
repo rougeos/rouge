@@ -80,12 +80,34 @@ const TABLE: &[(&str, Rule)] = &[
     ("ext_idle_notifier_v1", Shell),
 ];
 
+/// All that the piece that draws the locked screen is offered (lock_program.rs): a surface, what is in
+/// it, and the pointer. Nothing of what is copied, of the person's being there, or of the other apps.
+const OF_LOCK: &[&str] = &[
+    "wl_compositor",
+    "wl_subcompositor",
+    "wl_shm",
+    "wl_seat",
+    "zwp_linux_dmabuf_v1",
+    "wp_presentation",
+    "wl_output",
+    "zxdg_output_manager_v1",
+    "wp_fractional_scale_manager_v1",
+    "wp_viewporter",
+    "wp_cursor_shape_manager_v1",
+    "zwlr_layer_shell_v1",
+    // Our framework does not start without it. A window of it ends the program.
+    "xdg_wm_base",
+];
+
 fn rule(interface: &str) -> Rule {
     TABLE.iter().find(|(name, _)| *name == interface).map_or(Shell, |(_, r)| *r)
 }
 
 /// Whether the client is offered the global of this interface.
 pub fn offered(interface: &str, client: &Client) -> bool {
+    if shell::draws_lock(client) {
+        return OF_LOCK.contains(&interface);
+    }
     match rule(interface) {
         All => true,
         NotApps => clients::app_of(client).is_none(),
@@ -101,6 +123,9 @@ mod tests {
     fn each_global_is_listed_once_and_an_unknown_one_is_the_shells() {
         for (i, (name, _)) in TABLE.iter().enumerate() {
             assert!(!TABLE[..i].iter().any(|(n, _)| n == name), "{name} is listed twice");
+        }
+        for name in OF_LOCK {
+            assert!(TABLE.iter().any(|(n, _)| n == name), "{name} is no global of ours");
         }
         assert_eq!(rule("not_a_global_of_ours"), Shell);
         assert_eq!(rule("zwlr_layer_shell_v1"), Shell);

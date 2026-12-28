@@ -34,7 +34,7 @@
 //!   cursor RGB                                   a 16x16 cursor of that color, set at each pointer enter
 //!   toplevel ... fullscreen                      set_fullscreen before the first commit
 //!   toplevel ... server                          ask for a server frame before the first commit
-//!   extra N W H RRGGBB [newbind] [child]         N more windows on this connection, mapped (newbind:
+//!   extra N W H RRGGBB [newbind] [child] [app=ID]         N more windows on this connection, mapped (newbind:
 //!                                                on a second xdg_wm_base; child: the window is their
 //!                                                parent); answers "extras N"
 //!   toplevel ... bounds                          its first size within the configure's bounds, if no size
@@ -190,8 +190,9 @@
 //!   configures                                   "configures N": the toplevel's configures seen in all
 //!   serial                                       "serial N": the last button or key event's serial
 //!                                                (`popup ... grab last` uses it)
-//!   layer NAME LAYER W H RRGGBB (NAME is the namespace) [anchor=tblr] [exclusive=N] [margin=N|T,R,B,L] [keyboard=none|ondemand|exclusive] [first] [zone-later=MS] [screen=N]
+//!   layer NAME LAYER W H RRGGBB (NAME is the namespace) [anchor=tblr] [exclusive=N] [margin=N|T,R,B,L] [keyboard=none|ondemand|exclusive] [first] [zone-later=MS] [screen=N] [argb]
 //!                                                (zone-later: the first commit without the zone, which comes MS after the configure with the buffer, as kit's does)
+//!                                                (argb: its picture has an alpha channel, all opaque)
 //!                                                a layer surface (background, bottom, top, overlay);
 //!                                                answers "configured W H"; first: its first buffer's
 //!                                                commit asks a frame callback and presentation feedback
@@ -207,15 +208,20 @@
 //!   layer-draw NAME W H RRGGBB                   a new picture, and that size asked for with it; a frame callback
 //!   layer-level NAME LAYER                       moved to another layer, committed
 //!   layer-unmap NAME                             its picture taken away: "configured" if that is answered with one, "none"
-//!   layer-map NAME W H RRGGBB                    shown again, as a new one: "configured W H", or "none" in 2 s
-//!   popup-ask NAME                               a popup of it asked for: "done N configured B", and destroyed
+//!   layer-map NAME W H RRGGBB [argb]             shown again, as a new one: "configured W H", or "none" in 2 s
+//!   popup-ask NAME [under]                       a popup of it asked for: "done N configured B", and destroyed
+//!                                                (under: and one of that popup)
+//!   layer-input NAME X Y W H                     its input region, committed
 //!   output-told                                  "enter N leave N": how often its surfaces were told of an output
 //!   outlive                                      the process ends with code 1; a child of its goes on with its connections
-//!   layer-frames NAME MS                         committed again with a frame callback each time the last one is
-//!                                                done, for MS ms: "done N"
+//!   layer-frames NAME MS [W H RRGGBB]            committed again with a frame callback each time the last one is
+//!                                                done, for MS ms: "done N" (with nothing drawn anew; or every
+//!                                                other time with a picture of that)
 //!   layer-destroy NAME [menu]                    destroy it (menu: the open popup first, in one batch)
 //!   keys                                         "keys K enter E releases R": key presses, keyboard enters and key releases seen
 //!   mods                                         "mods M": the modifiers held, as the keyboard last told (1: Shift)
+//!   keylog                                       "keylog K+M K-M ...": each key press and release since the last
+//!                                                `keylog`, as evdev code and the modifiers told before it
 //!   typed                                        "keymaps N locked L typed TEXT name NAME": the keymaps it was
 //!                                                given and the last one's layout, the locked modifiers as last
 //!                                                told (2: Caps Lock), and what its key presses wrote by that
@@ -226,7 +232,8 @@
 //!   pid                                          "pid N"
 //!   feed                                         the focused window's feed (ROUGE_SHELL_FEED), read now:
 //!                                                {"lines":[...],"partial":N,"eof":B}, every line so far;
-//!                                                "feed none" without the variable
+//!                                                "feed none" without the variable. The same for the locked
+//!                                                screen's line (ROUGE_SHELL_LOCK), and `feed-write`
 //!   feed-write [HEX]                             a write to the feed, of these bytes (a line with an x if
 //!                                                not said): "wrote" or "refused KIND"
 //!   title TEXT                                   the window's title set
@@ -313,6 +320,8 @@
 //!   clipboard                                    the seat's data device, as a toolkit makes at its start
 //!   copy TEXT                                    wl_data_device.set_selection with it (text/plain)
 //!   copy-picture N                               the same with N bytes of an image/png
+//!   copy-own TEXT                                as `copy`, and what this one copied stays TEXT also after
+//!                                                another of its copies that was not taken: "ok"
 //!   copy-drop | copy-none                        what it last copied destroyed; nothing copied any more: "ok"
 //!   types N LEN                                  the next copy or drag announces N types of LEN letters more, after
 //!                                                text/plain
@@ -650,6 +659,8 @@ struct State {
     /// offered to it, and the pipe it pastes from.
     clipboard: Option<(WlDataDeviceManager, WlDataDevice)>,
     copied: String,
+    /// What each of `copy-own` is, by its source.
+    copied_own: std::collections::HashMap<wayland_client::backend::ObjectId, String>,
     /// The size of the picture it copied instead (`copy-picture`).
     picture: usize,
     copy_source: Option<WlDataSource>,
@@ -673,6 +684,7 @@ struct State {
     enter_held: Vec<u32>,
     /// The modifiers held, as last told.
     mods_held: u32,
+    keylog: Vec<String>,
     /// What it makes of its keys by the keymap it was given (`typed`).
     xkb: Option<xkb::State>,
     keymaps: u32,
@@ -1183,6 +1195,15 @@ impl Dialogs {
                 }
                 "ok".into()
             }
+            // Drawn at another size of its own, with nothing asked of it.
+            ["size", name, w, h] => {
+                let win = &mut self.windows.get_mut(*name).unwrap().win;
+                (win.w, win.h) = (w.parse().unwrap(), h.parse().unwrap());
+                cx.draw(win);
+                win.surface.commit();
+                cx.roundtrip();
+                "ok".into()
+            }
             // Many small windows with these flags, shown together: over the
             // main one, each over the last (`chain`), or over none (`alone`).
             ["many", n, flags @ ..] => {
@@ -1539,8 +1560,9 @@ fn main() {
     };
     let mut frozen = false;
     // The focused window's feed, when started as a piece of the shell
-    // (the compositor's feed.rs): read only when asked (`feed`).
-    let mut feed: Option<std::fs::File> = std::env::var("ROUGE_SHELL_FEED").ok().and_then(|v| v.parse::<i32>().ok()).map(|fd| {
+    // (the compositor's feed.rs): read only when asked (`feed`). Or the line of
+    // the piece that draws the locked screen (lock_program.rs), which has no feed.
+    let mut feed: Option<std::fs::File> = std::env::var("ROUGE_SHELL_FEED").or_else(|_| std::env::var("ROUGE_SHELL_LOCK")).ok().and_then(|v| v.parse::<i32>().ok()).map(|fd| {
         // SAFETY: the descriptor the compositor handed us, ours from now on.
         let f = unsafe { std::fs::File::from_raw_fd(fd) };
         // SAFETY: fcntl on that descriptor.
@@ -1622,6 +1644,9 @@ fn main() {
                     let xdg = wm.get_xdg_surface(&surface, &cx.qh, ());
                     let toplevel = xdg.get_toplevel(&cx.qh, ());
                     toplevel.set_title("probe extra".into());
+                    if let Some(id) = more.iter().find_map(|o| o.strip_prefix("app=")) {
+                        toplevel.set_app_id(id.into());
+                    }
                     if more.contains(&"child") {
                         toplevel.set_parent(win.as_ref().map(|w| &w.toplevel));
                     }
@@ -3768,7 +3793,7 @@ fn main() {
                         ls.set_exclusive_zone(zone.unwrap_or(0));
                     }
                     let (bw, bh) = (if cw > 0 { cw } else { w } as i32, if ch > 0 { ch } else { h } as i32);
-                    let buf = cx.buffer(bw, bh, rgb);
+                    let buf = cx.layer_buffer(bw, bh, rgb, opts);
                     surface.attach(Some(&buf), 0, 0);
                     surface.damage_buffer(0, 0, bw, bh);
                     cx.state.layer_commit_at = Some(Instant::now());
@@ -3900,7 +3925,7 @@ fn main() {
                 if cx.state.layer_size.is_some() { "configured" } else { "none" }.into()
             }
             // And shown again, as a new one: the size it is told.
-            ["layer-map", name, w, h, rgb] => {
+            ["layer-map", name, w, h, rgb, opts @ ..] => {
                 let (w, h, rgb): (i32, i32, u32) = (w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
                 let (s, l) = &layers[*name];
                 l.set_size(w as u32, h as u32);
@@ -3913,7 +3938,7 @@ fn main() {
                 }
                 let told = cx.state.layer_size;
                 if told.is_some() {
-                    let buf = cx.buffer(w, h, rgb);
+                    let buf = cx.layer_buffer(w, h, rgb, opts);
                     s.attach(Some(&buf), 0, 0);
                     s.damage_buffer(0, 0, w, h);
                     s.commit();
@@ -3922,7 +3947,17 @@ fn main() {
                 told.map_or("none".into(), |(w, h)| format!("configured {w} {h}"))
             }
             // A popup of a layer surface that is asked for, and what comes of it.
-            ["popup-ask", name] => {
+            ["layer-input", name, of @ ..] => {
+                let of: Vec<i32> = of.iter().map(|v| v.parse().unwrap()).collect();
+                let r = cx.compositor.create_region(&cx.qh, ());
+                r.add(of[0], of[1], of[2], of[3]);
+                layers[*name].0.set_input_region(Some(&r));
+                r.destroy();
+                layers[*name].0.commit();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["popup-ask", name, under @ ..] => {
                 let before = cx.state.popup_done;
                 cx.state.popup_configured = false;
                 let pos: XdgPositioner = cx.wm.create_positioner(&cx.qh, ());
@@ -3932,9 +3967,19 @@ fn main() {
                 let xdg = cx.wm.get_xdg_surface(&surface, &cx.qh, ());
                 let p = xdg.get_popup(None, &pos, &cx.qh, ());
                 layers[*name].1.get_popup(&p);
+                let under = under.first().map(|_| {
+                    let surface = cx.compositor.create_surface(&cx.qh, ());
+                    let of = cx.wm.get_xdg_surface(&surface, &cx.qh, ());
+                    (of.get_popup(Some(&xdg), &pos, &cx.qh, ()), of, surface)
+                });
                 surface.commit();
                 cx.dispatch_for(Duration::from_millis(150));
                 let answer = format!("done {} configured {}", cx.state.popup_done - before, cx.state.popup_configured);
+                if let Some((p, of, surface)) = under {
+                    p.destroy();
+                    of.destroy();
+                    surface.destroy();
+                }
                 p.destroy();
                 xdg.destroy();
                 surface.destroy();
@@ -3965,13 +4010,21 @@ fn main() {
                 }
                 format!("pid {}", std::process::id())
             }
-            ["layer-frames", name, ms] => {
+            ["layer-frames", name, ms, new @ ..] => {
                 let s = layers[*name].0.clone();
+                let picture = if let [w, h, rgb] = new { Some(cx.layer_buffer(w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap(), &["argb"])) } else { None };
                 let (end, start) = (Instant::now() + Duration::from_millis(ms.parse().unwrap()), cx.state.done);
+                let mut is_new = false;
                 while Instant::now() < end {
                     let before = cx.state.done;
+                    is_new = !is_new;
                     s.frame(&cx.qh, ());
-                    s.damage_buffer(0, 0, 1, 1);
+                    if is_new && picture.is_some() {
+                        s.attach(picture.as_ref(), 0, 0);
+                    }
+                    if is_new || picture.is_none() {
+                        s.damage_buffer(0, 0, 1, 1);
+                    }
                     s.commit();
                     while cx.state.done == before && Instant::now() < end {
                         cx.dispatch_for(Duration::from_millis(5));
@@ -4053,6 +4106,15 @@ fn main() {
                 (cx.state.copied, cx.state.picture) = (words.join(" "), 0);
                 dev.set_selection(Some(&source), cx.state.input_serial);
                 cx.state.copy_source = Some(source);
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["copy-own", words @ ..] => {
+                let (mgr, dev) = cx.clipboard();
+                let source: WlDataSource = mgr.create_data_source(&cx.qh, ());
+                source.offer("text/plain".into());
+                cx.state.copied_own.insert(source.id(), words.join(" "));
+                dev.set_selection(Some(&source), cx.state.input_serial);
                 cx.roundtrip();
                 "ok".into()
             }
@@ -4208,6 +4270,10 @@ fn main() {
             ["mods"] => {
                 cx.dispatch_for(Duration::from_millis(100));
                 format!("mods {}", cx.state.mods_held)
+            }
+            ["keylog"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                format!("keylog {}", std::mem::take(&mut cx.state.keylog).join(" "))
             }
             ["enter-keys"] => {
                 cx.dispatch_for(Duration::from_millis(100));
@@ -4517,6 +4583,15 @@ impl Ctx {
         self.conn.flush().expect("flush");
         file.set_len(0).expect("cut");
         buf
+    }
+
+    /// A layer surface's picture: of one color, with an alpha channel (all opaque) for `argb`.
+    fn layer_buffer(&self, w: i32, h: i32, rgb: u32, opts: &[&str]) -> WlBuffer {
+        if opts.contains(&"argb") {
+            self.buffer_of(w, h, &(rgb | 0xff00_0000).to_le_bytes().repeat((w * h) as usize))
+        } else {
+            self.buffer(w, h, rgb)
+        }
     }
 
     fn buffer(&self, w: i32, h: i32, rgb: u32) -> WlBuffer {
@@ -4868,13 +4943,14 @@ impl Dispatch<wayland_client::protocol::wl_data_device::WlDataDevice, ()> for St
 }
 
 impl Dispatch<wayland_client::protocol::wl_data_source::WlDataSource, ()> for State {
-    fn event(st: &mut Self, _: &wayland_client::protocol::wl_data_source::WlDataSource, ev: wayland_client::protocol::wl_data_source::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(st: &mut Self, source: &wayland_client::protocol::wl_data_source::WlDataSource, ev: wayland_client::protocol::wl_data_source::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         match ev {
             wayland_client::protocol::wl_data_source::Event::Cancelled => st.drag_cancelled += 1,
             wayland_client::protocol::wl_data_source::Event::Send { fd, .. } => {
                 // (No byte of the picture is text's.)
                 let picture: Vec<u8> = (0..st.picture).map(|i| 0x80 | (i % 127) as u8).collect();
-                let what = if picture.is_empty() { st.copied.as_bytes() } else { &picture };
+                let text = st.copied_own.get(&wayland_client::Proxy::id(source)).unwrap_or(&st.copied);
+                let what = if picture.is_empty() { text.as_bytes() } else { &picture };
                 std::io::Write::write_all(&mut std::fs::File::from(fd), what).expect("what is copied");
             }
             _ => {}
@@ -4946,6 +5022,8 @@ impl Dispatch<WlKeyboard, ()> for State {
                 st.locked = 0;
             }
             wl_keyboard::Event::Key { serial, state, key, .. } => {
+                let sign = if state == WEnum::Value(wl_keyboard::KeyState::Pressed) { '+' } else { '-' };
+                st.keylog.push(format!("{key}{sign}{}", st.mods_held));
                 if state == WEnum::Value(wl_keyboard::KeyState::Pressed) {
                     if let Some(x) = &st.xkb {
                         st.typed.extend(x.key_get_utf8((key + 8).into()).chars().filter(|c| !c.is_control() && *c != ' '));

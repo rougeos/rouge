@@ -33,7 +33,11 @@ export { WindowControl, type WindowControlProps } from "./windowControl.tsx";
 export { WindowTitle, type WindowTitleProps } from "./windowTitle.tsx";
 export { WindowTitleRow, type WindowTitleRowProps } from "./windowTitleRow.tsx";
 export { WindowContent, type WindowContentProps } from "./windowContent.tsx";
-export { TOOLBAR_INSET, barMetrics, WindowChromeContext, useWindowLayout, useInWindowCard, type WindowChrome, type WindowLayout, type WindowChromePreview } from "./window-context.ts";
+export { WindowFit, type WindowFitProps } from "./windowFit.tsx";
+export {
+  TITLE_BALANCE, TITLE_BAR_HEIGHT, TOOLBAR_INSET, WINDOW_LIGHT, WINDOW_LIGHT_STEP, barMetrics, WindowChromeContext, useWindowLayout, useInWindowCard,
+  type TitleBarSize, type WindowChrome, type WindowLayout, type WindowChromePreview,
+} from "./window-context.ts";
 export { Shortcut, type ShortcutProps } from "./shortcut.tsx";
 export { formatShortcut, shortcutKeys, currentPlatform, type Platform } from "@rouge-kit/commands";
 export { SCALE, CONTROL_SIZES, DEFAULT_SIZE, useMetrics, type ControlSize, type ControlMetrics, type Scale } from "./scale.ts";
@@ -41,7 +45,7 @@ export { Menu, type MenuProps } from "./menu.tsx";
 export { MenuBar, type MenuBarProps, type MenuBarMenu } from "./menuBar.tsx";
 export { ContextMenu, type ContextMenuProps } from "./contextMenu.tsx";
 export { Select, type SelectProps, type SelectOption } from "./select.tsx";
-export { MENU_SIZE, SUBMENU_GAP, type MenuEntry } from "./menu-entry.ts";
+export { MENU_SIZE, SUBMENU_GAP, type MenuEntry, type MenuItem } from "./menu-entry.ts";
 export { CutTextTooltip, type CutTextTooltipProps } from "./cutTextTooltip.tsx";
 export { Tooltip, TOOLTIP_DELAY_MS, type TooltipProps } from "./tooltip.tsx";
 export { CommandButton, type CommandButtonProps } from "./commandButton.tsx";

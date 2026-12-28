@@ -24,6 +24,8 @@
 //!   is told all the same, and waits for nobody.
 //! - **Nobody is there** (away.rs) is told to it, of our own session, in the order it is
 //!   said. A refusal is one line in the log. It says that the machine is awake again.
+//! - **Our screen is locked** (lock.rs, `hint`) is told to it in the same way, and the newest
+//!   word to a login service that starts again.
 //! - **No answer within `LIMIT`:** the same from the start, on a new connection.
 //! - **Without it** (no bus, no such service, or one that went) the log says so once, and
 //!   the compositor's own order to stop is the word. An end that it told before stands,
@@ -65,6 +67,15 @@ const LOGIN: &str = "org.freedesktop.login1";
 const PATH: &str = "/org/freedesktop/login1";
 const MANAGER: &str = "org.freedesktop.login1.Manager";
 
+/// What the login service is told of our own session.
+#[derive(Clone, Copy)]
+pub enum Say {
+    /// Nobody is there (away.rs).
+    Nobody(bool),
+    /// The screen is locked (lock.rs).
+    Locked(bool),
+}
+
 enum Told {
     /// With our line, which is let go as it is dropped.
     Ends(Option<OwnedFd>),
@@ -87,7 +98,7 @@ enum Next {
     Ours(Message),
     /// Its name has another connection, or none.
     Owner(Message),
-    IsNobody(bool),
+    Says(Say),
     /// It is time to ask again for the line for a sleep.
     Again,
 }
@@ -109,13 +120,15 @@ struct Held {
     is_sleeping: bool,
     /// The log has it that a line for a sleep was refused.
     is_sleep_refused: bool,
-    /// What was said last.
+    /// What was said last, of each.
     is_nobody: Option<bool>,
+    is_locked: Option<bool>,
     is_refused: bool,
+    is_lock_refused: bool,
 }
 
-/// What is sent to it says whether nobody is there.
-pub fn start(handle: &LoopHandle<'static, Comp>) -> Result<UnboundedSender<bool>, String> {
+/// What is sent to it is told of our session.
+pub fn start(handle: &LoopHandle<'static, Comp>) -> Result<UnboundedSender<Say>, String> {
     let (tell, told) = channel();
     handle
         .insert_source(told, |event, _, state| match event {
@@ -126,7 +139,8 @@ pub fn start(handle: &LoopHandle<'static, Comp>) -> Result<UnboundedSender<bool>
             Event::Msg(Told::Held) => state.sleep_held(),
             // (Refused, it says so in the log.)
             Event::Msg(Told::Lock) => drop(state.lock_order("the login service")),
-            Event::Closed => {}
+            // (The thread has ended, and said why in the log.)
+            Event::Closed => state.sleep_unheard(),
         })
         .map_err(|e| e.to_string())?;
     let (say, mut says) = unbounded_channel();
@@ -147,13 +161,13 @@ pub fn start(handle: &LoopHandle<'static, Comp>) -> Result<UnboundedSender<bool>
             }
         });
         if let Err(e) = followed {
-            tracing::warn!("the login service does not tell us when the machine stops, and is not told that nobody is there: {e}");
+            tracing::warn!("the login service does not tell us when the machine stops, and is not told that nobody is there or that the screen is locked: {e}");
         }
     };
     thread::Builder::new().name("login".into()).spawn(follows).map(|_| say).map_err(|e| e.to_string())
 }
 
-async fn follow(tell: &Sender<Told>, says: &mut UnboundedReceiver<bool>, held: &mut Held) -> zbus::Result<()> {
+async fn follow(tell: &Sender<Told>, says: &mut UnboundedReceiver<Say>, held: &mut Held) -> zbus::Result<()> {
     let (bus, mut owners, mut owner) = in_time(async {
         let bus = Connection::system().await?;
         // Heard before it is asked who has the name, so that no change of it is missed.
@@ -194,7 +208,7 @@ async fn follow(tell: &Sender<Told>, says: &mut UnboundedReceiver<bool>, held: &
                 return Poll::Ready(Ok(Next::Again));
             }
             let gone = || zbus::Error::Failure("the compositor is gone".into());
-            says.poll_recv(cx).map(|said| said.map(Next::IsNobody).ok_or_else(gone))
+            says.poll_recv(cx).map(|said| said.map(Next::Says).ok_or_else(gone))
         });
         let told = match next.await? {
             Next::Said(word) => match word.header().member().map(|m| m.as_str()) {
@@ -221,9 +235,12 @@ async fn follow(tell: &Sender<Told>, says: &mut UnboundedReceiver<bool>, held: &
                 }
                 continue;
             }
-            Next::IsNobody(is_so) => {
-                held.is_nobody = Some(is_so);
-                in_time(hint(&ours, is_so, held)).await?;
+            Next::Says(say) => {
+                match say {
+                    Say::Nobody(is_so) => held.is_nobody = Some(is_so),
+                    Say::Locked(is_so) => held.is_locked = Some(is_so),
+                }
+                in_time(hint(&ours, say, held)).await?;
                 continue;
             }
             Next::Again => {
@@ -315,8 +332,8 @@ async fn begin(login: &Proxy<'_>, ours: &Proxy<'_>, owner: &str, tell: &Sender<T
         }
         take_sleep(login, tell, held).await;
     }
-    if let Some(is_so) = held.is_nobody {
-        hint(ours, is_so, held).await;
+    for say in [held.is_nobody.map(Say::Nobody), held.is_locked.map(Say::Locked)].into_iter().flatten() {
+        hint(ours, say, held).await;
     }
     Ok(Some(Words { manager, session }))
 }
@@ -338,12 +355,16 @@ async fn is_preparing(bus: &Connection, owner: &str, of: &str) -> bool {
     })
 }
 
-async fn hint(ours: &Proxy<'_>, is_nobody: bool, held: &mut Held) {
-    let r: zbus::Result<()> = ours.call("SetIdleHint", &(is_nobody,)).await;
+async fn hint(ours: &Proxy<'_>, say: Say, held: &mut Held) {
+    let (method, is_so, is_refused, what) = match say {
+        Say::Nobody(is_so) => ("SetIdleHint", is_so, &mut held.is_refused, "nobody is there"),
+        Say::Locked(is_so) => ("SetLockedHint", is_so, &mut held.is_lock_refused, "the screen is locked"),
+    };
+    let r: zbus::Result<()> = ours.call(method, &(is_so,)).await;
     if let Err(e) = r
-        && !std::mem::replace(&mut held.is_refused, true)
+        && !std::mem::replace(is_refused, true)
     {
-        tracing::warn!("the login service does not take from us whether nobody is there: {e}");
+        tracing::warn!("the login service does not take from us whether {what}: {e}");
     }
 }
 

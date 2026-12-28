@@ -1,13 +1,11 @@
 ---
 id: T2034
 title: External disks for Files — Identify accessible volumes and safely eject a whole device
-status: in-progress
+status: done
 owner: t2034-external-disks
 area: os
 created: 2026-12-27
-updated: 2026-12-28T03:15Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-28T09:04Z
 parent: T2031
 ---
 
@@ -19,13 +17,16 @@ Please assess the existing disk service and session permissions with Kit. Provid
 
 ## Choice
 
-Four rules for external disks: USB sticks, memory cards, disks in a case. A trial on the system is done, and I need your word before Files can use it.
+External disks: yes, two people can use one at the same time. Shall it work like that?
 
-When a disk opens (by itself, or when you click it) is a question of its own, in T2036.
+Today's trial version lets only one person at a time use a disk. I had recommended that so nobody else can read your stick. But a Mac and Windows let everybody who is signed in use it, and whoever sits at the computer can hold the stick in their hand anyway. So I change my recommendation.
 
-a) Whose is a disk when two people are signed in?
-Example: Ann opens a USB stick and copies a film to it. Then Bob comes to the front while Ann stays signed in.
-Recommended: a disk is nobody's until somebody opens it. Then it is theirs until it is closed. Bob sees "in use by Ann", and can neither read it nor eject it. Ann's copy goes on.
+a) Two people and one disk.
+Example: Ann opens a USB stick and copies a film to it. She stays signed in, and Bob comes to the computer.
+Recommended: Bob sees the stick, clicks it and uses it too. Ann's copy goes on.
+- Bob gets nothing without that click. As long as he has not opened the disk while sitting at the computer, none of his apps can read it.
+- Eject is for the whole disk. If Ann's copy still runs, Bob reads "Ann is still using this disk", and nothing is cut off.
+- It has to be built first. Until then the one who opened the disk has it alone.
 
 b) A disk that holds files of other people.
 Disks from a Linux computer remember who owns each file. A stick in the usual format does not, so this is rare.
@@ -36,18 +37,22 @@ Example: a photo app asks for a folder, and you pick the top of the stick.
 Recommended: not in the first version. Any folder on the disk, yes. The reason: an app that holds the whole disk also holds everything you put on it later, for other purposes.
 
 d) Erasing and formatting a disk.
-Recommended: not in the first version of Files, and closed to every program until we have designed it well. Today the Linux part under it lets any program of yours outside a sandbox erase a stick without asking. That is closed in any case.
+Recommended: not in the first version of Files. No program can do it until we have designed it well.
 
-1. All four as recommended
-2. I answer point by point
+1. All four as recommended: two people can use a disk together
+2. One person at a time, the rest as recommended
 3. Let an app have a whole disk too, the rest as recommended
 
 Lean: 1
 
+## Answer
+
+- 2026-12-28T08:27Z option 1: All four as recommended: two people can use a disk together; That works for now. But for the whole "only available after click", we'll have to see how that feels in practice. Agents might want access without needing the user to click first. We also need to decide how an app requests access to an external drive.
+
 ## Done when
 
-- [ ] Tell Apps and Kit which operations and access are available on the image, what changes for each attachment and how to handle an interrupted request.
-- [ ] Demonstrate with disposable media that a busy or partly unmounted disk cannot report a successful eject and a stale request cannot target a replacement. Check removal and reconnect, including read-only media.
+- [x] Tell Apps and Kit which operations and access are available on the image, what changes for each attachment and how to handle an interrupted request.
+- [x] Demonstrate with disposable media that a busy or partly unmounted disk cannot report a successful eject and a stale request cannot target a replacement. Check removal and reconnect, including read-only media.
 
 ## Log
 
@@ -293,3 +298,33 @@ Lean: 1
   - The round is pushed as ea4c0bec2 and its image builds. G29 follows five times on it.
 - 2026-12-28T03:04Z Correction: 177 of the 178 rows were right. The other red line was a message of the test about the tray, not a row.
 - 2026-12-28T03:15Z Each of the service's 91 rules was taken away once: each time a unit test is red. Two rules had none and have one now; 62 tests are green.
+- 2026-12-28T03:42Z The image of ea4c0bec2 is built and its G29 is green, all 178 rows: the first of five. The other four run side by side on it.
+- 2026-12-28T04:00Z G29 is green five times out of five on the image of the round, with all 178 rows each time.
+  - A card or a disc was never shown as one that cannot be read first: 15 card rows, 15 closings of the tray and 25 plug-ins.
+  - Part B is ready for review at 94ff230c6. After the image's commit it adds two unit tests and nothing else.
+- 2026-12-28T04:03Z checked: Demonstrate with disposable media that a busy or partly unmounted disk cannot report a successful eject and a stale request cannot target a replacement. Check removal and reconnect, including read-only media.
+- 2026-12-28T04:07Z Read whole and accepted; G29 passed five times out of five on the new image. Merged into the sixteenth joint branch, whose full run is 52221675647.
+- 2026-12-28T04:18Z Part B is accepted and merged into the sixteenth. Next: Kit's trial of its disk client against the real service on an image, with a virtual stick.
+- 2026-12-28T04:20Z Kit's trial is bundled from main at daccc5323, and Kit's arm64 module of the same day is at hand (run 52211272587; nothing that this client uses has changed between the two).
+  - It runs on a local aarch64 machine of the sixteenth's image, with one virtual stick, as the person at the screen.
+  - Waiting for that image: the job began at 04:07Z and usually takes a good hour.
+- 2026-12-28T05:15Z Kit's trial of its client passed against the real service, all four checks, on a stick with FAT and on one with exFAT.
+  - The image is the sixteenth's (run 52221675647, aarch64) on a local machine, the client is main's daccc5323, the native module is of run 52211272587.
+  - The file that the trial wrote was whole on the exFAT stick after the eject.
+  - It stays a check by hand: it needs a bundle and a module that the repository does not hold. How it is run is in os/docs/external-disks.md, on base/disks-gone.
+- 2026-12-28T06:04Z priority: high
+- 2026-12-28T06:04Z On main with the sixteenth joint branch: a disk appears once its partitions are known, and a disk that is pulled out while open is told as such.
+- 2026-12-28T06:26Z answered: option 2 (I answer point by point); Can't two people access the disk at the same time?
+- 2026-12-28T06:29Z asked: External disks: yes, two people can use one at the same time. Shall it work like that? Today's trial version lets only one person at a time use a disk. I had recommended that so nobody else can read your stick. But a Mac and Windows let everybody who is signed in use it, and whoever sits at the computer can hold the stick in their hand anyway. So I change my recommendation. a) Two people and one disk. Example: Ann opens a USB stick and copies a film to it. She stays signed in, and Bob comes to the computer. Recommended: Bob sees the stick, clicks it and uses it too. Ann's copy goes on. - Bob gets nothing without that click. As long as he has not opened the disk while sitting at the computer, none of his apps can read it. - Eject is for the whole disk. If Ann's copy still runs, Bob reads "Ann is still using this disk", and nothing is cut off. - It has to be built first. Until then the one who opened the disk has it alone. b) A disk that holds files of other people. Disks from a Linux computer remember who owns each file. A stick in the usual format does not, so this is rare. Recommended: open the disk and show what the rights on it allow. We never change the owners on it, because the disk may go back to where it came from. c) May an app get a whole external disk? Example: a photo app asks for a folder, and you pick the top of the stick. Recommended: not in the first version. Any folder on the disk, yes. The reason: an app that holds the whole disk also holds everything you put on it later, for other purposes. d) Erasing and formatting a disk. Recommended: not in the first version of Files. No program can do it until we have designed it well. (1: All four as recommended: two people can use a disk together; 2: One person at a time, the rest as recommended; 3: Let an app have a whole disk too, the rest as recommended)
+- 2026-12-28T06:30Z checked: Tell Apps and Kit which operations and access are available on the image, what changes for each attachment and how to handle an interrupted request.
+- 2026-12-28T06:30Z The owner asked whether two people can use a disk at the same time. They can, as on a Mac, and the question is in the inbox again with that as the recommendation.
+  - Today's service gives a disk to the person who opened it first. That stays until the owner has answered.
+  - How it would be built goes into the page of T2305. Item 1 is ticked: Apps and Kit were told with the sixteenth's landing.
+- 2026-12-28T08:27Z answered: option 1 (All four as recommended: two people can use a disk together); That works for now. But for the whole "only available after click", we'll have to see how that feels in practice. Agents might want access without needing the user to click first. We also need to decide how an app requests access to an external drive.
+- 2026-12-28T08:28Z The owner's rules are recorded as D456. Two people at one disk is built with T2305. How an app asks for a drive, and an agent without a click, is T2332. The service itself is on main.
+- 2026-12-28T08:28Z done
+- 2026-12-28T09:04Z priority: cleared
+
+## Result
+
+The disk service that Files uses is on main, and the owner's four rules are recorded (D456). Two people at one disk goes on in T2305, an app's own request for a drive in T2332.

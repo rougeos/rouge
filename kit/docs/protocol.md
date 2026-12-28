@@ -198,6 +198,7 @@ Node ids are unsigned 32-bit integers chosen by the client and never reused. Id 
 | `["ff", id, ask]` | Give the keyboard's focus to the node, or to the first thing inside it that can take it, and bring the node into view as `rv` does (`native.focusFirst`). What can take it: what says `focusable`, a pressable that does not refuse, a field, a range control, a surface, a template list with such rows; nothing hidden or disabled. Judged on the tree as the whole batch leaves it, and answered by the event `focusedfirst`; with nothing to focus, neither the focus nor a scroll moves. The ring follows `f`'s rule: drawn if the last input was the keyboard. |
 | `["fp", id, ask]` | Ask where what has the keyboard's focus inside the node is, in the frame now on screen (`native.focusPlace`). Answered by the event `focusplace`; moves nothing. A dialog asks it once it is open, so that nothing out of view keeps the focus (T915). |
 | `["pi", id, ask]` | Ask to be told once the window that the node is, or is in, shows a frame that holds this batch (`presentedIn`). Answered by the event `presentedin`, by that window alone. It draws a frame for it even if nothing in it changed. |
+| `["hd", ask]` | Ask to be told once every shell surface that is shown has given the display server its picture with this batch (`surfacesHanded`). Answered by the event `handed`. It says nothing of the screen, and draws no frame of its own where nothing changed. |
 | `["rd", id, start, delete, records]` | Splice a `tlist`'s records: remove `delete` records from `start` and insert `records` (JSON objects) there. |
 | `["sv", name, value]` | Set the shared value `name` (a number), the source of `bind`s, as a scroll or a drag sets one: what is bound to it follows in the frame that draws this batch, with no element rebuilt (`native.setValue`). A table's resizable columns bind every cell's width to one (`table.tsx`, T191). |
 | `["st", id, style]` | Define shared style `id` (a style object, as `tw`), below. |
@@ -255,6 +256,7 @@ Props are defined by what they mean, not by any renderer's types.
 | `checked`, `disabled`, `focusable` | States. `disabled` also selects the `disabled` style. |
 | `sort` | `ascending` or `descending`: how a column header sorts its table, reported to assistive technology (absent: not sorted by this column). |
 | `multiselectable` | Several options or rows inside may be selected at once (a list box, a grid); reported to assistive technology. |
+| `assistive_hidden` | The element and everything inside it is left out of what assistive technology and agents are told (`aria-hidden` in TSX). It still draws and takes input. Nothing in it may take the keyboard's focus: the log names what does. |
 | `actions` | What assistive technology can do with the node beside pressing it, by name, in order: `["Open"]`. Each sends `action`. Not reached by the pointer or a key; none while the node is disabled. `null` in the place of a name: not offered now, and the others keep their places. |
 | `press_selects` | A press selects the node and does nothing else (a list's row). Assistive technology hears whether it is `selected`, and is offered the press only while it is not: the platforms ask to take a node out of the selection by pressing it, and such a request is then refused. |
 | `expanded`, `selected`, `highlighted`, `invalid` | Component states: each selects its style variant (`open`, `selected`, `highlighted`, `invalid`) and is reported to assistive technology (expanded, selected, invalid). `expanded` is three-valued, as ARIA's is: absent for an element that does not expand (a leaf), `false` for a collapsed one (reported as collapsed), `true` for an expanded one; only `true` selects `open`. |
@@ -393,9 +395,11 @@ window's own controls go (`window_controls`), and says how round the window's co
   backend declares again what changed (a resize, a change of layout, light to dark) just before it
   hands a frame over, so that the frame and its shape are shown together. A maximized or fullscreen window keeps its
   declaration; the compositor decides what applies (no radius when maximized, nothing in full
-  screen). Before the window opens, the backend asks the compositor in a connection of its own
-  whether it offers the protocol, and closes it; a compositor that does not answer within 300 ms
-  is taken as one without it, and the app says so in one line.
+  screen). A window that keeps the compositor's frame says there only that it is drawn dark (T828),
+  that a button does nothing, or that it is drawn busy, each from the first time it is so. Before
+  the window opens, the backend asks the compositor in a connection of its own whether it offers the
+  protocol, and closes it; a compositor that does not answer within 300 ms is taken as one without
+  it, and the app says so in one line.
 - **Linux elsewhere, and other platforms for now:** nothing changes. The window keeps its frame,
   nothing moves it from the content, and the `window_controls` node takes no room. A node with
   `needs_window_controls` takes room exactly while the controls do, on every platform.
@@ -488,6 +492,15 @@ software painter (Linux without a GPU, and so the workflow's pictures and checks
 `scale`, `off` and `opacity` it draws. Frame costs and the measurements are in
 `docs/proposals/window-animations.md`, section 7.
 
+**An arc.** `arc`, an inline style property of an `icon`: it draws that share (0 to 1) of a ring
+in place of its glyph, from twelve o'clock, clockwise, the ring of radius 9 in the glyphs' 24 unit
+grid and its line the icon's `stroke` wide (the spinner, T1925). A share above none is at least a
+dot. In a later batch the arc travels to a new share at one speed for the element's `motion`
+duration, and lands at once without one. An icon that was on a `turn` loop and gets an `arc` goes
+over to it from where the loop has it, turning on to twelve as it takes its length. With an `arc`
+and a `turn` loop together the arc goes around, and turns on to twelve when the loop goes. With
+reduced motion it fades in place while it has the loop, and every share lands at once.
+
 ### Bindings on the drawing thread
 
 - `scroll_value: "feed"` on a `scroll` publishes its vertical offset as the value `feed`.
@@ -576,7 +589,7 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 
 | Event | Fields |
 | --- | --- |
-| `press` | `id`; `shift`, `cmd`, `alt`, each present (true) only when held for a press by the pointer: Shift-click extends a list's selection, `cmd` (Command on macOS, Control elsewhere) toggles a row; `count`, present only above 1: the press's place in a run of quick presses by the pointer (2 for the second press of a double press, which opens a list's row), counted against the platform's double-press interval; `early` ("An input that came too early") |
+| `press` | `id`; `shift`, `cmd`, `alt`, each present (true) only when held for a press by the pointer: Shift-click extends a list's selection, `cmd` (Command on macOS, Control elsewhere) toggles a row; `count`, present only above 1: the press's place in a run of quick presses by the pointer (2 for the second press of a double press, which opens a list's row), counted against the platform's double-press interval; `early` ("An input that came too early"); on a shell surface alone `began`, when the pointer or the key that made the press went down, in ms since 1970 as the program read it, and `repeat` for a held key that came again. `keydown` has `began` there too |
 | `dpress` | `id`, `early` |
 | `longpress` | `id`, and `shift`, `cmd`, `alt`, `early` as for `press`: the pointer held still on the node for half a second, sent while it is still down. No `press` follows when it lifts. A scroll under it, or a move off the node, sends neither. Never from a key or assistive technology |
 | `action` | `id`, `n`, `early`: assistive technology asked for the node's action at place `n` of its `actions` |
@@ -613,6 +626,7 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 | `focusplace` | `ask`, `rect`, `visible`: the answer to the op `fp` numbered `ask`, `[x, y, width, height]` in window points of what has the focus: all of it, and what the areas it scrolls in leave in view (no height or no width: out of view). Both absent when nothing in the node has the focus |
 | `presented` | `seq`, `ms` (wall clock, milliseconds since the epoch): the batch that asked is on the screen. Every shell surface it changed shows it, or in an app the first of the windows it changed (one that is wholly covered is given no frames); with none shown, the first that is |
 | `presentedin` | `ask`, `shown`: the answer to the op `pi` numbered `ask`. `shown`: a frame of that window with the batch is on the screen; one that the screen dropped does not count. Not `shown`: the window went before it had one, or the node is gone. A window that is hidden or wholly covered is given no frames, so it answers once it is seen |
+| `handed` | `ask`, `handed`: the answer to the op `hd` numbered `ask`. `handed`: each shell surface that is shown has committed its picture with the batch, whether or not the display server shows it. Not `handed`: one went, or could not, before it had, or none is shown |
 | `error` | `message` |
 | `ping` | `seq`: answer with `pong(seq)` on reaching it. Worker model only, and only while events wait for the app (docs/threads.md, "Busy state") |
 | `closed` | |

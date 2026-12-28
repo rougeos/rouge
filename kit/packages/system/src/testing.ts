@@ -13,6 +13,9 @@ import { accountsServiceOver, type AccountsService } from "./accountsService.ts"
 import { networkAt, type Network } from "./network.ts";
 import { disksAt, type Disks, type DisksPlaces } from "./disks.ts";
 import { answersAt, type Answers, type AnswerState, type AnswersRead, type AnswersSave, type AnswersService } from "./answersService.ts";
+import { bluetoothAt, type Bluetooth } from "./bluetooth.ts";
+import { fakeBluetoothService, type FakeBluetoothControls, type FakeBluetoothStart } from "./bluetoothTesting.ts";
+import { PERMISSIONS_SOCKET, permissionQuestionsAt, type PermissionQuestions } from "./permissionQuestions.ts";
 import { powerService } from "./powerService.ts";
 import { observeRunningApps as observe, type RunningApp } from "./runningApps.ts";
 import type { ServiceAddress, ServiceMethod } from "./serviceCall.ts";
@@ -632,6 +635,13 @@ export interface FakeDisks {
   readonly loseReply: () => void;
   /** The next call is left alone until `release`, then done. */
   readonly holdCall: () => { readonly release: () => void };
+  /** `soon`: the open volume is about to be closed. `closed`: it was closed for that. `undefined`:
+   *  the rest is given up. Any other word is a newer service's. It throws at `soon` where an `open` of
+   *  the opening did not say `canRest`. */
+  readonly setRest: (volume: string, rest: string | undefined) => void;
+  /** Says of the disk what the stand-in would not by itself, until it writes the file next.
+   *  `undefined`: nothing, as an older service. */
+  readonly setTakingOut: (attachment: string, takingOut: { readonly now: string; readonly why?: string } | undefined) => void;
   /** The service starts again: both lists are empty, and each open volume has another number. */
   readonly restart: () => void;
   readonly stop: () => Promise<void>;
@@ -642,18 +652,40 @@ type Json = Record<string, any>;
 /** A stand-in for the disk service (`disks`): it writes the state file before it answers, as the real
  *  one does. Its folders are no mounts, so the check for one is `isMountRoot`, which says yes unless
  *  a test says otherwise. */
-export async function startFakeDisks({ isMountRoot = async () => true }: Pick<DisksPlaces, "isMountRoot"> = {}): Promise<FakeDisks> {
+export async function startFakeDisks(
+  { isMountRoot = async () => true, isOlderService = false }: Pick<DisksPlaces, "isMountRoot"> & {
+    /** One that knows no rest and does not say whether a disk can be taken out. */
+    readonly isOlderService?: boolean;
+  } = {},
+): Promise<FakeDisks> {
   const folder = await mkdtemp(join(tmpdir(), "kit-"));
   const file = join(folder, "state.json");
   let count = 1000;
   let now: { disks: Json[]; ejected: Json[]; vanished: Json[] } = { disks: [], ejected: [], vanished: [] };
   const busy = new Set<string>();
+  /** The openings that may rest: each `open` of them agreed. */
+  const restable = new Map<number, boolean>();
+  /** The disks of which not everything may have been written. */
+  const unsettled = new Set<string>();
   let isFailing = false;
   let isLosing = false;
   let held: Promise<void> | undefined;
   let ejectHeld: Promise<void> | undefined;
 
-  const write = () => {
+  /** `taking_out` as the service keeps it: a new `since` at each change of `now`. */
+  const takingOutOf = (disk: Json, told?: { readonly now: string; readonly why?: string }) => {
+    const isInUse = disk.volumes.some((v: Json) => v.opening !== undefined);
+    const now = told?.now ?? (isInUse ? "not_safe" : unsettled.has(disk.attachment) ? "not_known" : "safe");
+    const why = told ? told.why : isInUse ? "open" : undefined;
+    const since = disk.taking_out?.now === now ? disk.taking_out.since : ++count;
+    disk.taking_out = { now, since, ...(why !== undefined && { why }) };
+  };
+
+  const write = (told?: { readonly disk: Json; readonly takingOut: { readonly now: string; readonly why?: string } | undefined }) => {
+    for (const disk of now.disks) {
+      if (isOlderService || (told?.disk === disk && !told.takingOut)) delete disk.taking_out;
+      else takingOutOf(disk, told?.disk === disk ? told.takingOut : undefined);
+    }
     writeFileSync(`${file}.new`, JSON.stringify({ version: 1, written: ++count, ...now }));
     renameSync(`${file}.new`, file);
   };
@@ -674,9 +706,12 @@ export async function startFakeDisks({ isMountRoot = async () => true }: Pick<Di
     volume.state = "closed";
     delete volume.opening;
     delete volume.folder;
+    delete volume.rest;
   };
 
   const open = async (call: FakeCall, id: string) => {
+    const { rests } = call.parameters;
+    if (isOlderService && rests !== undefined) return call.fail("BadRequest", {});
     const disk = now.disks.find((d) => d.volumes.some((v: Json) => v.volume === id));
     const volume = disk?.volumes.find((v: Json) => v.volume === id);
     const refused = !volume ? "gone" : disk!.closing ? "closing"
@@ -687,8 +722,11 @@ export async function startFakeDisks({ isMountRoot = async () => true }: Pick<Di
       const at = join(folder, `${id}-${opening}`);
       mkdirSync(at);
       Object.assign(volume, { state: "open", opening, folder: at });
+      delete volume.rest;
+      restable.set(opening, rests === true);
+      unsettled.delete(disk!.attachment);
       write();
-    }
+    } else if (rests !== true) restable.set(volume.opening, false);
     call.answer({ opening: volume.opening, folder: volume.folder });
   };
 
@@ -697,7 +735,10 @@ export async function startFakeDisks({ isMountRoot = async () => true }: Pick<Di
     if (!disk) return call.fail("Refused", { reason: "gone" });
     const eject = ++count;
     disk.closing = { eject, asked_by: "person", written: 0 };
-    for (const volume of disk.volumes) if (volume.state === "open") volume.state = "closing";
+    for (const volume of disk.volumes) {
+      if (volume.state === "open") volume.state = "closing";
+      delete volume.rest;
+    }
     write();
     const wait = ejectHeld;
     ejectHeld = undefined;
@@ -712,6 +753,8 @@ export async function startFakeDisks({ isMountRoot = async () => true }: Pick<Di
     delete disk.closing;
     const end = stillHeld.length ? "busy" : isFailing ? "failed" : "done";
     isFailing = false;
+    if (end === "failed") unsettled.add(disk.attachment);
+    else if (end === "done") unsettled.delete(disk.attachment);
     const entry = {
       ...formerOf(disk), eject, asked_by: "person", end,
       ...(end === "busy" && { busy: stillHeld }),
@@ -790,7 +833,21 @@ export async function startFakeDisks({ isMountRoot = async () => true }: Pick<Di
       held = promise;
       return { release };
     },
+    setRest: (id, rest) => {
+      const volume = now.disks.flatMap((d) => d.volumes).find((v) => v.volume === id);
+      if (!volume) throw new Error("No such volume");
+      if (rest === "soon" && !restable.get(volume.opening)) throw new Error("This opening did not agree to rest");
+      if (rest === "closed") close(volume);
+      if (rest === undefined) delete volume.rest;
+      else volume.rest = rest;
+      write();
+    },
+    setTakingOut: (attachment, takingOut) => {
+      const disk = now.disks.find((d) => d.attachment === attachment);
+      if (disk) write({ disk, takingOut });
+    },
     restart: () => {
+      for (const volume of now.disks.flatMap((d) => d.volumes)) delete volume.rest;
       now.ejected = [];
       now.vanished = [];
       for (const volume of now.disks.flatMap((d) => d.volumes)) if (volume.opening !== undefined) volume.opening = ++count;
@@ -800,5 +857,165 @@ export async function startFakeDisks({ isMountRoot = async () => true }: Pick<Di
       await service.stop();
       await rm(folder, { recursive: true, force: true });
     },
+  };
+}
+
+export interface FakeBluetoothSockets extends FakeBluetoothControls {
+  /** `bluetooth`, asked of this stand-in. */
+  readonly bluetooth: Bluetooth;
+  /** Its state file and its socket. */
+  readonly file: string;
+  readonly socket: string;
+  /** The file is put in its place whole, as a text. `undefined` removes it. */
+  readonly setFile: (text: string | undefined) => Promise<void>;
+  /** The service ends, with its socket; its folder and file stay. */
+  readonly end: () => Promise<void>;
+  /** It is there again. */
+  readonly start: () => Promise<void>;
+  /** Ends it for good, and removes its folder. */
+  readonly stop: () => Promise<void>;
+}
+
+/** The stand-in of `fakeBluetooth` behind a real state file and socket. It writes the file before it
+ *  answers a call that changes it. */
+export async function startFakeBluetooth(options: FakeBluetoothStart = {}): Promise<FakeBluetoothSockets> {
+  const folder = await mkdtemp(join(tmpdir(), "kit-"));
+  const file = join(folder, "bluetooth", "state.json");
+  const socket = join(folder, "service");
+  mkdirSync(dirname(file));
+  const put = (text: string) => {
+    writeFileSync(`${file}.new`, text);
+    renameSync(`${file}.new`, file);
+  };
+  const { serve, stateText, ...controls } = fakeBluetoothService(options, () => put(stateText()));
+  let service: FakeService | undefined;
+  const start = async () => {
+    service = await startFakeService({ interface: "com.rougeos.Bluetooth", socket: { path: "" } }, serve, folder);
+  };
+  const end = async () => {
+    await service?.stop();
+    service = undefined;
+  };
+  put(stateText());
+  await start();
+  return {
+    ...controls,
+    bluetooth: bluetoothAt({ file, socket }), file, socket, end, start,
+    setFile: async (text) => {
+      if (text === undefined) return rm(file, { force: true });
+      put(text);
+    },
+    stop: async () => {
+      await end();
+      await rm(folder, { recursive: true, force: true });
+    },
+  };
+}
+
+/** A question as the service writes it. */
+export interface FakeQuestion {
+  readonly number: string;
+  readonly kind: "first" | "update" | "alone";
+  readonly id: string;
+  readonly name: string;
+  readonly name_from: "source" | "app";
+  readonly source: string;
+  readonly maker: "ours" | "confirmed" | "not_confirmed";
+  readonly publisher?: string;
+  readonly risks: readonly string[];
+  readonly running: boolean;
+  readonly token?: string;
+  readonly permissions: readonly { readonly word: string; readonly on: boolean; readonly reason?: string }[];
+}
+
+export interface FakePermissions {
+  /** `permissionQuestions`, asked of this stand-in. */
+  readonly questions: PermissionQuestions;
+  /** XDG_RUNTIME_DIR for the desktop's piece under test. */
+  readonly folder: string;
+  /** Puts a question in the place of the one that stands, and returns its number. What `question` does
+   *  not say is a first start of a confirmed app that asks for your files. */
+  readonly ask: (question?: Partial<Omit<FakeQuestion, "number">>) => string;
+  /** The question that stands. */
+  readonly standing: () => FakeQuestion | undefined;
+  /** Nobody waits for it any more, as when its app was removed. */
+  readonly takeBack: () => void;
+  /** The number whose `Shown` came, while that question stands. */
+  readonly shown: () => string | undefined;
+  /** Each answer that was kept, and each close, in order. */
+  readonly said: readonly ({ readonly number: string; readonly answers: unknown } | { readonly number: string; readonly isClosed: true })[];
+  /** True: an answer is not kept (`Failed`), and the question stands. */
+  readonly refuse: (isRefused: boolean) => void;
+  readonly followers: () => number;
+  /** The calls that came, by method, in order. */
+  readonly calls: readonly string[];
+  readonly stop: () => Promise<void>;
+}
+
+/** A stand-in for the service of the questions (`com.rougeos.Permissions`): one follower, and an answer
+ *  or a close counts only after `Shown`. */
+export async function startFakePermissions(): Promise<FakePermissions> {
+  let standing: FakeQuestion | undefined;
+  let shown: string | undefined;
+  let follower: FakeCall | undefined;
+  let isRefused = false;
+  let count = 0;
+  const said: FakePermissions["said"][number][] = [];
+  const tell = () => follower?.progress(standing ? { question: standing } : {});
+  const take = (question: FakeQuestion | undefined) => {
+    standing = question;
+    shown = undefined;
+    tell();
+  };
+  const fake = await startFakeService({ interface: "com.rougeos.Permissions", socket: { perPerson: PERMISSIONS_SOCKET } }, (call) => {
+    if (call.method === "Watch" && call.isFollowed) {
+      follower?.close();
+      follower = call;
+      shown = undefined;
+      void call.left.then(() => {
+        if (follower === call) follower = undefined;
+      });
+      return tell();
+    }
+    const { number, answers } = call.parameters as { number?: string; answers?: { word: string; yes: boolean }[] };
+    const isStanding = standing !== undefined && standing.number === number && follower !== undefined;
+    if (call.method === "Shown") {
+      if (!isStanding) return call.fail("Gone");
+      shown = number;
+      return call.answer({});
+    }
+    if (call.method !== "Answer" && call.method !== "Close") return call.fail("BadRequest");
+    if (!isStanding || shown !== number) return call.fail("Gone");
+    if (call.method === "Close") {
+      said.push({ number: number!, isClosed: true });
+    } else {
+      if (!answers || answers.some(({ word }) => !standing!.permissions.some((one) => one.word === word))) return call.fail("BadRequest");
+      if (isRefused) return call.fail("Failed");
+      said.push({ number: number!, answers });
+    }
+    call.answer({});
+    take(undefined);
+  });
+  return {
+    questions: permissionQuestionsAt({ path: join(fake.folder, PERMISSIONS_SOCKET) }),
+    folder: fake.folder,
+    ask: (question) => {
+      const number = String(++count);
+      take({
+        number, kind: "first", id: "org.example.App", name: "App", name_from: "source", source: "Flathub", maker: "confirmed",
+        risks: [], running: false, permissions: [{ word: "files", on: true }], ...question,
+      });
+      return number;
+    },
+    standing: () => standing,
+    takeBack: () => take(undefined),
+    shown: () => shown,
+    said,
+    refuse: (value) => {
+      isRefused = value;
+    },
+    followers: () => (follower ? 1 : 0),
+    calls: fake.calls,
+    stop: fake.stop,
   };
 }

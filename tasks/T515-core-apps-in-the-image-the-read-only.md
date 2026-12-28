@@ -5,8 +5,7 @@ status: in-progress
 owner: our-apps agent
 area: os
 created: 2026-12-22
-updated: 2026-12-24T04:53Z
-blocked: Waits for its first stage, T527, which is built and tested and has one review point open with the coordinator. The second stage starts when that is on main.
+updated: 2026-12-28T13:56Z
 ---
 
 ## Goal
@@ -54,3 +53,6 @@ It waits for a first app of ours that exists as a Flatpak, and for where apps ar
   - Not needed for the first app of stage 2. To try before Files moves: whether its unit still follows it once Flatpak has put it in a scope.
 - 2026-12-24T03:13Z Full run 51489536684 on 4dfeb8131: green on every job but one test, R3 (a power cut during an update's room), which this branch does not touch (T1199). The branch still waits for its open review point; it gets a new full run on top of main before it lands.
 - 2026-12-24T04:53Z blocked: Waits for its first stage, T527, which is built and tested and has one review point open with the coordinator. The second stage starts when that is on main.
+- 2026-12-28T11:19Z blocked: Waits for the seventeenth joint branch, which has its first stage (T527). Then the second stage starts.
+- 2026-12-28T13:56Z unblocked
+- 2026-12-28T13:56Z Its first stage (T527) is on main with the seventeenth joint branch. The second stage, the image's own installation, can start.

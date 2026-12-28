@@ -278,9 +278,10 @@ impl Backend {
     }
 
     /// The check's (headless): the next `n` passes fail, as with a card that takes no frame.
-    pub fn set_fail_renders(&mut self, n: u32) {
+    /// Those of `screen` alone, where it is one.
+    pub fn set_fail_renders(&mut self, screen: Option<ScreenId>, n: u32) {
         if let Backend::Headless(h) = self {
-            h.fail_renders = n;
+            (h.fail_renders, h.fail_screen) = (n, screen);
         }
     }
 
@@ -527,6 +528,8 @@ pub struct Headless {
     /// Test only (ROUGE_COMPOSITOR_TEST_FAIL_RENDERS=N, headless only): the
     /// next N renders fail, for the check that frames still come after.
     fail_renders: u32,
+    /// The only screen whose renders those are (`test_fail_renders`); None: any.
+    fail_screen: Option<ScreenId>,
     /// Test only (ROUGE_COMPOSITOR_TEST_DMABUF_NODE, with test input): a node whose pictures
     /// are offered to clients, where the screen has no card of its own that would be. For buffers
     /// that the check itself fills in this node's memory, not for a client that draws with
@@ -561,6 +564,7 @@ impl Headless {
             desc,
             heads: vec![(ScreenId::FIRST, head)],
             fail_renders: test_hooks::parsed(Hook::FailRenders).unwrap_or(0),
+            fail_screen: None,
             test_node: test_hooks::var_os(Hook::DmabufNode)
                 .filter(|_| test_hooks::is_one(Hook::Input))
                 .and_then(|path| DrmNode::from_path(path).ok()),
@@ -768,6 +772,7 @@ impl Comp {
         }
         self.space.unmap_output(&output);
         self.lock.screen_goes(screen);
+        self.lock_program_off(&output);
         let to = self.main_screen();
         if self.cost_screen == screen {
             (self.cost, self.cost_screen) = (None, to);
@@ -954,9 +959,9 @@ impl Comp {
         let Backend::Headless(h) = &mut self.backend else { return };
         let head = head_of(&mut h.heads, screen);
         let age = head.age;
-        let injected = h.fail_renders > 0;
+        let injected = h.fail_renders > 0 && h.fail_screen.is_none_or(|only| only == screen);
         let is_told = h.test_fences;
-        h.fail_renders = h.fail_renders.saturating_sub(1);
+        h.fail_renders -= u32::from(injected);
         let (mut failed, mut spared, mut fence, mut is_measured) = (None, None, None, false);
         let result = if injected { Err("injected failure (test)".to_string()) } else { match (&mut h.gfx, &mut head.buffer) {
             (HeadlessGfx::Gles { renderer, .. }, Buffer::Gles(fb)) => {

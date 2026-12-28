@@ -154,7 +154,7 @@ one shown; one refused picture, one late picture and one the store has no room f
 set shown and as the first set) each leave the set to come in whole but for that one, and a piece
 shown afterwards is painted; a late picture is used when it comes, a refused one is asked for once,
 also when it leaves the screen and comes back; with 120 titles asked and none answered a button is
-painted at once; with 42 titled windows (55 pieces, over the 48 asked for) the front window and the
+painted at once; with 42 titled windows (51 pieces, over the 48 asked for) the front window and the
 pointer are painted (`painter_front`); a painter that destroys its link
 and binds again, and a replaced painter that binds again, are each `already_bound` (the new
 painter's set comes in untouched); with 40 pieces shown and the first 32 answers failed, the last
@@ -207,8 +207,8 @@ window looks like is read from one that is see-through from its first buffer.
 
 Then server frames (task T120, stage 3), by picture and by `windows`, with the test painter's
 styled pieces (each kind and state its own color, `--styled`): a probe that asks server side gets
-a frame with its bar above its content, and one that asks client side gets none; the bar's three
-pieces, three buttons on the left and the title where expected; the shadow around the bar and the
+a frame with its bar above its content, and one that asks client side gets none; the bar's
+ground, three buttons on the left and the title where expected; the shadow around the bar and the
 content (24 points and no further) and the frame's four corners rounded; the inactive pieces when
 the focus is elsewhere, the inactive shadow reaching 12 points, and the active ones again; a drag on the bar moves the window and the app sees no
 press; a drag just outside the right edge, and on the bar's top edge, resize; a double press on
@@ -218,11 +218,15 @@ nothing and does nothing; a held button shows its
 pressed piece and a release outside it does nothing; the close button sends close; a window whose
 app does not answer is moved and zoomed by its frame, and its close is only logged; the painter
 killed changes nothing on screen; at scale 2 the pieces are where expected; with no painter the
-frame is the fallback (a plain bar, gray buttons, no title), visibly paler when another window
+frame is the fallback (gray buttons, no title), its buttons visibly paler when another window
 has the focus; a window asking through KDE's protocol gets the same frame, and none when it asks
 for client side; a window that is hidden and shown again has the frame that its app asked for
 last, by either protocol, also while it was hidden or maximized meanwhile; and the frame time with six
 server-framed windows, with the same bounds and judged the same way.
+What the bar is behind them has a step of its own (T828, `bar_grounds`), over plain colors: our
+windows' fill over the blur, light, dark and tinted, with neither the window's content nor its
+shadow in it; the opaque color with the blur off, failing and past its caps, where 32 apps' own
+materials keep theirs; what is under the window showing through; the corners; and no blur at rest.
 Then a window's shape (task T120, stage 4, `shapes`), by picture and by `windows` (its `shape`
 field): set without a commit changes nothing, and at the commit the radius, drag region and
 controls are current; the buttons at the place asked; the corners cut and the shadow around; a
@@ -339,7 +343,12 @@ And the lock's password (T1516), in two steps, with a stand-in for the account s
   system key in the compositor's hand, locks after that key. With no place for a password in memory the cover says that
   none can be checked. With its memory shut, another process of the same user is refused it, and its map.
 
-Not checked there: the 45 s themselves (the limit is 1.5 s), a sleep in the middle of a check (the limit counts it by
+The sign-in screen has a step of its own, `greeter` (T2326; `test/steps/greeter.py`, whose head lists the faults that
+were seen), with the same stand-in as the service's other socket: the list and its changes, who is chosen, each end of
+a sign-in, one that is given up, also while its connection is still being made, and the limit that begins anew at each
+step, but not once it is over, and at no step twice. The longest list that the service can say is heard.
+
+Not checked there: the limits themselves (each is 1.5 s), a sleep in the middle of a check (the limit counts it by
 the clock that goes on), and what the image's own file rights add.
 
 And the lock (task T1360), in four steps, each started as on a screen, with a permission:
@@ -350,6 +359,10 @@ And the lock (task T1360), in four steps, each started as on a screen, with a pe
   order on, while the cover comes and under it. What was held, a menu, a drag and a window's move end. A key pressed
   before the lock or during it is in no keyboard enter after it. A window and a layer surface that come under the
   lock wait. A token from before it opens nothing, nor does a press on the bar. An order while an app opens.
+- `lock_line`, on both renderers for the first part: the check itself is the program that draws the locked screen. What
+  it is told and offered, the first locked frame, a password, the presses, a menu, the cover in its place; then it dies,
+  stands still, falls behind, is put aside, says what it may not, leaves a client behind, has a second screen, a sleep
+  with it, without its answer, and with a key between the two, and a main screen that leaves while dark.
 - `lock_cover`, on both renderers: over a red window that draws all the time, then over one that has stopped
   answering, the cover is whole within its time, and from then on no pixel is anything but the cover's. No frame
   is drawn under it, and no material is blurred. The pointer goes with the order. The desktop is the same after

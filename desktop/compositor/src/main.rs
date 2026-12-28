@@ -7,6 +7,7 @@
 // lints, still says what nothing at all reaches.
 #![cfg_attr(not(feature = "test-hooks"), allow(dead_code))]
 
+mod accounts_line;
 mod activation;
 mod app_scale;
 mod apps;
@@ -15,6 +16,7 @@ mod away;
 mod backend;
 mod behind;
 mod check;
+mod closing;
 mod clients;
 #[cfg(feature = "test-hooks")]
 mod control;
@@ -40,6 +42,7 @@ mod foreign;
 mod frames;
 mod glide;
 mod globals;
+mod greet;
 mod guard;
 mod grips;
 mod grips_show;
@@ -47,12 +50,14 @@ mod held_screens;
 mod idle;
 mod launched;
 mod launcher;
+mod menu_key;
 mod light;
 mod layout;
 mod login;
 mod mode;
 mod grabs;
 mod painter;
+mod questions;
 mod opening;
 mod password;
 mod pieces;
@@ -81,6 +86,7 @@ mod carried;
 mod fill;
 mod leaving;
 mod lock;
+mod lock_program;
 mod align;
 mod material;
 mod shape;
@@ -92,9 +98,12 @@ mod shortcut_key;
 mod socket_file;
 mod state;
 mod swipe;
+mod switcher;
+mod switcher_row;
 mod test_hooks;
 mod toolkit;
 mod touchpad;
+mod translate;
 mod unused;
 mod udev;
 mod waiting;
@@ -451,6 +460,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     let (control_path, _control_file) = args.test.control_socket(&runtime, &socket_name, &handle)?;
 
     let mut state = Comp::new(dh, handle, event_loop.get_signal(), socket_name.clone(), output, backend, control_path.clone(), start)?;
+    layout::name(&mut state);
     state.speed.is_taken = is_speed_taken;
     state.peers = clients::Peers::new(descriptors);
     // The shrink way's bound: the renderer's own limit too. The way asked
@@ -474,6 +484,9 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         None => pieces::read(&pieces::DEFAULT_FOLDERS.map(PathBuf::from), true),
         Some(dirs) => pieces::read(dirs, false),
     };
+    if !state.shell.iter().any(|p| p.lock) {
+        tracing::info!("no piece of the shell draws the locked screen: the cover is what is seen");
+    }
     state.shell.extend(args.shell.iter().cloned().map(|(cmd, reserves)| shell::ShellProc::new(cmd, reserves)));
     // Windows fade in where somebody looks, and where the check asks for it (entering.rs).
     state.entering.is_on = !args.headless || test_hooks::is_one(Hook::Entering);
@@ -516,6 +529,14 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
             state.launcher.patience = std::time::Duration::from_millis(ms);
             state.launcher.given_up = std::time::Duration::from_millis(5 * ms);
         }
+        // How long the bar has to open its menu at the key (menu_key.rs, PATIENCE), longer for the check.
+        if let Some(ms) = test_hooks::parsed(Hook::MenuKeyMs) {
+            state.menu_key.patience = Some(std::time::Duration::from_millis(ms));
+        }
+        // How long the program that draws the locked screen has to start (lock_program.rs, STARTS), shorter for the check.
+        if let Some(ms) = test_hooks::parsed(Hook::LockStartsMs) {
+            state.lock_program.starts = std::time::Duration::from_millis(ms);
+        }
         // How long an app's window is waited for (opening.rs, OPENING), shorter for the check.
         if let Some(ms) = test_hooks::parsed(Hook::OpeningMs) {
             state.opening.life = std::time::Duration::from_millis(ms);
@@ -529,13 +550,17 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         if let Some(ms) = test_hooks::parsed(Hook::PressMs) {
             state.activation.life = std::time::Duration::from_millis(ms);
         }
-        // How long an answer of the password's check is waited for (check.rs, LIMIT), shorter for the check.
+        // How long an answer of the password's check is waited for (check.rs and greet.rs), shorter for the check.
         if let Some(ms) = test_hooks::parsed(Hook::CheckMs) {
-            state.check.limit = std::time::Duration::from_millis(ms);
+            state.check.test_limit = Some(std::time::Duration::from_millis(ms));
         }
         // How long after a press what is copied is given (pasted.rs, PASTE_LIFE), shorter for the check.
         if let Some(ms) = test_hooks::parsed(Hook::PasteMs) {
             state.clipboard.life = std::time::Duration::from_millis(ms);
+        }
+        // How long a key is held before the row of apps is there (switcher_row.rs, AFTER), longer for the check.
+        if let Some(ms) = test_hooks::parsed(Hook::SwitcherMs) {
+            state.switcher_row.after = Some(std::time::Duration::from_millis(ms));
         }
     }
     // Locked from here on, or open: before any client is let in, and before the
@@ -562,11 +587,14 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     state.password = password;
     // Headless there is nobody to ask, but for the check's own stand-in.
     let service = match args.headless {
+        false if state.lock.is_greeter => Some(greet::SOCKET.into()),
         false => Some(check::SOCKET.into()),
         true => test_hooks::var_os(Hook::Check).filter(|_| state.test_input).map(PathBuf::from),
     };
-    if let Some(socket) = service {
-        state.check_start(socket);
+    match service {
+        Some(socket) if state.lock.is_greeter => state.greet_start(socket),
+        Some(socket) => state.check_start(socket),
+        None => {}
     }
     state.lock_field();
     if state.is_in_front() {
@@ -606,7 +634,13 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     state.manager = session::Manager::new(notify);
     let _ending_file = is_session.then(|| {
         match login::start(&state.handle) {
-            Ok(login) => state.away_start(login, test_hooks::var_os(Hook::IdleAfterFile)),
+            Ok(login) => {
+                // (The sign-in screen's session is one that the login service does not lock.)
+                if !state.lock.is_greeter {
+                    state.lock.tells(login.clone());
+                }
+                state.away_start(login, test_hooks::var_os(Hook::IdleAfterFile));
+            }
             Err(e) => tracing::warn!("the login service is not asked when the machine stops, nor told that nobody is there: {e}"),
         }
         // The person's or the computer's keyboard layout (layout.rs); without them the seat's own
@@ -618,8 +652,16 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     });
     // The key the person has chosen for shortcuts (shortcut_key.rs).
     let wait = std::time::Duration::from_millis(test_hooks::parsed(Hook::ShortcutKeyMs).unwrap_or(0));
-    if let Err(e) = shortcut_key::start(&mut state, test_hooks::var_os(Hook::ShortcutKeyFolder), wait) {
+    // An account with no choice yet is given one by its keyboards: in a person's session on a
+    // screen, and where the check lists some.
+    let is_screen = matches!(state.backend, Backend::Udev(_)) && !state.lock.is_greeter;
+    let devices = test_hooks::var_os(Hook::InputDevices).map(PathBuf::from).or_else(|| is_screen.then(|| PathBuf::from("/sys/class/input")));
+    if let Err(e) = shortcut_key::start(&mut state, test_hooks::var_os(Hook::ShortcutKeyFolder), wait, devices) {
         tracing::warn!("the key for shortcuts is not followed: {e}");
+    }
+    // Which apps of other makers are told Control where Command is held (translate.rs).
+    if let Err(e) = translate::start(&mut state) {
+        tracing::warn!("no app of another maker is given Command: {e}");
     }
     // What the screen does when nobody uses it, by the person's choice (unused.rs).
     let second = test_hooks::parsed(Hook::ScreenSecondMs).filter(|_| state.test_input).map(std::time::Duration::from_millis);
@@ -669,9 +711,12 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
                 state.activation_follow();
                 state.drag_follow();
                 state.drag_recheck();
+                state.lock_program_turn();
+                state.switcher_row_turn();
                 state.menu_takes_pointer_back();
                 state.pointer_follow();
                 state.restore_turn();
+                state.closing_follow();
                 state.sessions_follow();
                 state.behind_look();
                 let _ = state.dh.flush_clients();

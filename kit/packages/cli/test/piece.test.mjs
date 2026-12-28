@@ -63,7 +63,17 @@ test("the piece whose menu locks the screen says so after its feed (T1516)", () 
   const keys = text.split("\n").filter((l) => l.trim() && !l.startsWith("#")).map((l) => l.split("=")[0].trim());
   assert.deepEqual(keys, ["command", "order", "feed", "may_lock"]);
   assert.match(text, /^may_lock = yes$/m);
+  assert.match(shellPiece({ ...decl, ordersSessionEnd: true }, { name: "shell", installed: "/opt/shell" }), /^ends = yes$/m);
   assert.doesNotMatch(shellPiece({ ...decl, locksScreen: undefined }, { name: "shell", installed: "/opt/shell" }), /lock/);
+});
+
+test("the piece that draws the locked screen says so, and keeps no space (T2218)", () => {
+  const decl = { hasWindow: false, name: "Lock", drawsLock: true };
+  const text = shellPiece(decl, { name: "lock", installed: "/opt/lock", launcher: "/opt/bin/kit-react", order: 30 });
+  const keys = text.split("\n").filter((l) => l.trim() && !l.startsWith("#")).map((l) => l.split("=")[0].trim());
+  assert.deepEqual(keys, ["command", "order", "lock"]);
+  assert.match(text, /^lock = yes$/m);
+  assert.throws(() => shellPiece(decl, { name: "lock", installed: "/opt/lock", reserves: true }), /keeps no space/);
 });
 
 test("the piece that starts the last session's apps says so (T426)", () => {

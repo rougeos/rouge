@@ -1,12 +1,11 @@
 ---
 id: T1046
 title: Shell and apps: the first opening after an update or in a new account does not wait for drawing programs
-status: in-progress
-owner: t389-perf
+status: queued
+owner: unassigned
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T21:45Z
-blocked: The readings on the test PC, with T2213's pack, and on the laptop.
+updated: 2026-12-28T08:11Z
 ---
 
 ## Goal
@@ -67,3 +66,9 @@ This waits for T808's step 5. A real graphics card compiles its own programs, an
   - The desktop's program draws its own first frame later with them removed: 478 ms after its start against 190 (middle values). The whole start of the session took about 2.9 s both ways.
   - Still open on the laptop: how long the bar stands still, and the lock screen. The test PC's reading is to come.
 - 2026-12-27T21:45Z blocked: The readings on the test PC, with T2213's pack, and on the laptop.
+- 2026-12-28T03:50Z Read on one of the two real machines, from the base's fifteenth image, the launcher's key to its picture, five and five in turn: with the kept programs removed the first opening takes long enough to be noticed; with them kept it does not. The letter typed after it is the same both ways.
+  - So the task goes on: what is compiled ahead, when, and at what cost (items 3 to 5).
+  - The lock screen's first opening was not read.
+- 2026-12-28T03:50Z unblocked
+- 2026-12-28T05:33Z Waits for the measuring program of T2289, which reads the same openings on the test computer; then an agent takes items 3 to 5.
+- 2026-12-28T08:11Z Nobody works on it now. It goes on when the reading of what keeps the desktop awake (T2289) is back from the test computer.

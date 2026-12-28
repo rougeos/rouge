@@ -63,6 +63,7 @@ export const Launcher: FC<LauncherProps> = props => {
 | `keyboard` | `never` (default), `onPress`, `whileShown` | When it has the keyboard: never (presses on it leave the keyboard where it was); when pressed, as a window; or the whole time it is shown, no other app getting keys meanwhile. |
 | `pointer` | `all` (default), `none`, `regions` | Whether presses stop at it, go through to what is under it, or stop only at the elements inside it marked `takesPointer` (each its box) and go through elsewhere (T555). |
 | `display` | a display's name (its connector's, `HDMI-A-1`); none | The display it is on; none: the main display. One that is not there gives the main display too, with a line, until it is. |
+| `isDisplayRequired` | default false | With `display`: while there is no display of that name the surface is not shown, with a line, and it is once there is. A display that was just connected can be named to an app before its own connection knows it. |
 | `onClose` | a function | The display server took away a surface that was shown (its display went away), told once. The surface is hidden and its element stays: another `display`, or mounting it anew (another `key`), shows it again. |
 
 A `ShellSurface` takes `className`, `style` and `testID` too, and lays its children out as a view.
@@ -324,6 +325,14 @@ T1516) has `"canLock"` in its state line: `true` while a person's order to lock 
 each press, so it is sent as the menu's line is chosen, not later. A screen reader's action is no such
 press yet. What is typed at the lock is never on the feed, and Caps Lock is told once the screen opens.
 
+The one piece that declares `ordersSessionEnd` (the menu bar; `ends = yes`, T933) has `"canEnd":true`
+in its state line. Before a sign-out, a restart or a shutdown it says `{"end":"begins"}`, with a press
+as the lock's order: the compositor asks the other apps' windows to close and, while the order stands,
+says `"ending":{"left":[{"id":"…","answers":true}]}`, what is still open. An end that waits for work to
+finish says `{"end":"later"}` at the press, and `begins` when the work is done. `{"end":"back"}` takes it
+back, as the lock and the end of the feed do. An order that is not taken is answered
+`{"end":"refused"}`. In `@rouge-kit/shell-feed`: `watchEnding`, `watchEndRefused`, `orderEnd`.
+
 The parts of the desktop's one program (`apps/shell`) read the feed through one package,
 `@rouge-kit/shell-feed` (`apps/shell-feed`), which opens it once for the process: `watchFocus`,
 `watchCapsLock`, `watchSystemKeys` and `watchLauncher`. A part watches there in a controller, and
@@ -358,6 +367,23 @@ surface's `name`; its piece file then says `launcher = <the app's id>.<name>`.
   `comesBackOn={comeBack => …}` is called as the program starts, and `comeBack` mounts the part at
   once if it is away or left out (`apps/shell/src/onLauncherWanted.ts`).
 
+## The row of apps
+
+While a person goes between apps with Command-Tab, one shell surface of one piece draws the row of them
+(T2208; the reasons are in [proposals/switching-windows.md](proposals/switching-windows.md), what the
+compositor does in desktop/compositor/src/switcher_row.rs). The piece declares `switcherSurface`, the
+surface's `name`; its piece file then says `switcher = <the app's id>.<name>`.
+
+- The surface is mounted only while there is a choice. The compositor keeps it off the screen until the
+  piece has said that it drew the newest state and the key has been held for 150 ms, then puts it in the
+  middle of the main screen, over all windows. A tap never shows it.
+- It never has the keyboard, whatever it asks. A press on it is its own; one beside it ends the choice.
+- `watchSwitcher` gives the choice: `n`, the place `at`, and at most 64 apps in the order of the steps,
+  each `{id, stuck, asks}`; `null` when there is none. `saySwitcherDrawn(n)` once a picture of `n` is
+  committed, `chooseSwitched(n, at)` at a press on an app. A word about an older `n` is not taken.
+- A piece that is slow, gone or hung costs the picture alone: the key does the same without it.
+- The id of an app in no sandbox is what its window says of itself: show it, never trust it.
+
 ## The desktops' row
 
 A screen can have several desktops (T629, desktop/compositor/docs/proposals/several-desktops.md). The piece
@@ -372,6 +398,11 @@ The compositor can move the desktop's end edge in and show one surface of one pi
 Control Center (T1731, T1732; desktop/compositor/README.md). The piece declares `areaSurface`, the
 surface's `name`; its piece file then says `area = <the app's id>.<name>`.
 
+Control-Escape opens the system menu (T2200). The piece declares `menuSurface`, the `name` of the surface
+that has it, and its piece file says `menu = <the app's id>.<name>`. At the key the compositor gives that
+surface the keyboard and then the key; where no popup of it has taken the keyboard within 250 ms, the
+keyboard goes back (desktop/compositor/src/menu_key.rs).
+
 - The surface is mounted and drawn from the program's start, on the end edge, as wide as the column.
   The compositor keeps it off the screen until the edge is in. It draws no background: the black
   behind it is the compositor's.
@@ -383,11 +414,67 @@ surface's `name`; its piece file then says `area = <the app's id>.<name>`.
 - `sayMotion(isReduced)` says whether the compositor moves at all, at the start and at each change.
 - The column's own controller is `apps/shell-controls/src/useDesktopEdge.ts`.
 
+## The system's question
+
+The piece that declares `questionSurface` (its piece file: `questions = <the app's id>.<name>`) puts
+to the person what an app may do, at the app's first start (T1734): `apps/shell-questions`.
+
+- The service that keeps the answer is the base's (`permissionQuestions` of `@rouge-kit/system`). The
+  compositor is told what is up and the person's yes, on the feed (`watchQuestionFeed`,
+  `sayOfQuestion`), and says whether a question may be seen and whether the person's own press asked
+  for it (desktop/compositor/README.md).
+- An app's start, and a new build that asks for more, is a card in the middle. One thing the app wants
+  now (`alone`) is a notice in the corner, which never takes the keyboard by itself.
+- "See and change files in your folders" is the person's own folder. It leaves out what other apps keep,
+  the system's settings and external drives; the dialog does not say so, to keep the row one line.
+- A piece's press that must not be one from before what it shows asks `inputBegan()` of
+  `@rouge-kit/react/platform` (not among what an app imports): when the pointer or the key went down,
+  and whether it is a held key that came again. The time is when the program read it, as Linux's
+  window events carry none here. So the system's question asks the compositor before it does anything with
+  a press (`answered`, and `judged` in the feed): it counts only if it began half a second or more after
+  the question's surface was put up or uncovered, by the compositor's own clock. A press it never saw
+  (assistive technology's, which does not go through it) does not count.
+- In an image whose Flatpak ceiling has no `ask` line nothing is connected and there is no surface.
+- The compositor takes no touch input yet. When it does, a touch on the question's surface has to be told
+  where a press is (`question_pressed`, desktop/compositor/src/questions.rs), or a yes by touch is refused.
+
+## The locked screen
+
+One piece draws what is seen while the screen is locked (`drawsLock` in its declaration, `lock = yes` in
+its piece file; T2218): `apps/lock`. Under it is the compositor's own cover, which is drawn whenever
+the piece ends, hangs or has not answered. The password, its check and the opening are the
+compositor's alone: the piece is told how many characters are typed, never which, and has no word
+that opens the screen. Its `<ShellSurface>`s are one a display, named by the compositor, with
+`keyboard="never"`.
+
+It has no feed, but a line of its own (`ROUGE_SHELL_LOCK`, taken and closed as the feed is), whose
+words are in desktop/compositor/docs/proposals/lock-line.md. `shellLock()` of
+`@rouge-kit/react/platform` gives its number; `apps/lock/src/lockLine.ts` is the one that reads it.
+
+Each state it is told has to be answered once its pictures are with the compositor:
+
+```tsx
+useEffect(() => {
+  void surfacesHanded().then(({ isHanded }) => { if (isHanded) sayDrawn(state.number); });
+}, [state.number]);
+```
+
+`surfacesHanded()` answers when every surface of the program has given the display server the picture
+of all that was rendered before the call, seen or not. `presentedIn` waits for a picture to be on the
+screen, which one under the cover never is, so it would never answer here. `isHanded` is false when a
+surface is closed or cannot be drawn: then say nothing.
+
+An error that nothing catches ends this piece's process, in a render too, where any other piece stays
+with nothing drawn. The cover is seen meanwhile, and the compositor starts the piece again.
+
+The launcher closes this piece to the person's other programs before the app starts
+(`PR_SET_DUMPABLE`, the native `closeToOthers`), and does not start it where that fails.
+
 ## What a piece hands its children
 
 A piece is started with descriptors that are its own: its display connection (`WAYLAND_SOCKET`)
-and, for a piece that reads it, the feed. No program the piece starts (an app it opens, a helper)
-may hold them or find their numbers (T431). The launcher sees to it first, right after the native
+and, for a piece that reads it, the feed, or for the one that draws the locked screen, its line.
+No program the piece starts (an app it opens, a helper) may hold them or find their numbers (T431). The launcher sees to it first, right after the native
 module is loaded (only the app's declaration is read before, a file), in the main thread, before
 the app's code or anything else could start a program. Nothing fails open:
 
@@ -400,11 +487,11 @@ the app's code or anything else could start a program. Nothing fails open:
   line, since a piece cannot run without it;
 - a native module too old to have `closeOnExec` ends the start with one line naming it, while
   either variable is set;
-- `ROUGE_SHELL_FEED` is removed from the process's environment, and neither variable is in the
-  environment the app's thread starts with, which is what a child gets by default. Before this, a
+- `ROUGE_SHELL_FEED` and `ROUGE_SHELL_LOCK` are removed from the process's environment, and no such variable is
+  in the environment the app's thread starts with, which is what a child gets by default. Before this, a
   child had both variables (seen in `shell-feed`, 2026-12-22), and a child that is itself a
   Wayland client would have taken its own descriptor 3 for its display;
-- a feed handed to an app that does not declare `readsShellFeed` is closed, with a line: the
+- a feed handed to an app that does not declare `readsShellFeed`, or a line to one without `drawsLock`, is closed, with a line: the
   process does not hold an end it will never read;
 - for a piece that draws nothing (`hasSurfaces: false`, the painter) the renderer never connects,
   so the launcher removes `WAYLAND_SOCKET` too and keeps its number; `painter.serve` builds its
@@ -487,6 +574,9 @@ Declared once, in the `kit` section of the app's `package.json`:
 - **`locksScreen`**: with `readsShellFeed`, `true` for the one piece whose menu locks the screen (the
   menu bar; above). `kit-react shell-piece` writes `may_lock = yes`. The first piece in start order
   that asks has it. The default is `false`.
+- **`ordersSessionEnd`**: with `readsShellFeed`, `true` for the one piece that asks the other windows
+  to close before a session ends (the menu bar; above). `kit-react shell-piece` writes `ends = yes`. The
+  first piece in start order that asks has it. The default is `false`.
 - **`restoresApps`**: with `readsShellFeed`, `true` for the one piece that starts the apps of the
   last session again ([restoring-apps.md](proposals/restoring-apps.md)). `kit-react shell-piece`
   writes `restores = yes`. The default is `false`.
@@ -543,7 +633,8 @@ Each is a present limit of what is built, not a principle:
   once declaring `readsShellFeed` and once not. A child it starts, as the app starts and once its
   surface is shown, holds neither descriptor and has neither variable; the piece holds them
   close-on-exec; only the piece that declares it reads the feed's lines through `shellFeed()`, and
-  the other one no longer holds the feed. A piece that draws nothing: its children, before and
+  the other one no longer holds the feed. The same of the locked screen's line, for a piece that
+  declares `drawsLock` and one that does not. A piece that draws nothing: its children, before and
   after it asks to serve as the painter, have neither; it connects from the descriptor the
   launcher kept (refused under sway at the painter's interface) and holds it no more after. A
   feed's number that is not a socket is said and left open; a native module without

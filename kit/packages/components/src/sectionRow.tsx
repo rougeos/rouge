@@ -7,7 +7,9 @@
 // A row with `onPress` opens something ("Show All" too): it is one press target over the whole
 // width of the panel, with a chevron at its end, and takes no control. Its press fill, its
 // keyboard ring and the mark of a found row span that width, square between the panel's first
-// and last row.
+// and last row. While it is pressed, the lines above and under it hide, as the separators beside a
+// pressed table header or joined button do (owner, 2026-12-28, T372: "When section rows are
+// pressed, we should hide separators, like we do in other similar controls.").
 import { useContext, type FC, type ReactNode } from "react";
 import { chevronRight } from "@rouge-kit/icons";
 import { t, type Text } from "@rouge-kit/intl";
@@ -30,8 +32,13 @@ export interface SectionRowProps {
   readonly spokenLabel?: Text;
   /** A line under the label. */
   readonly detail?: Text;
+  /** The detail takes three lines at most: for a stranger's text. */
+  readonly isDetailClamped?: boolean;
   /** At the end, in the secondary ink. */
   readonly value?: Text;
+  /** The value is a number that stands over or under other rows' numbers: its digits line up with
+   *  theirs. Leave it out for a number alone among words (owner, 2026-12-28, T372). */
+  readonly isAlignedNumber?: boolean;
   /** At the start: an element about 28 pt square. */
   readonly picture?: ReactNode;
   /** The detail says that something is wrong, in the danger color. */
@@ -70,6 +77,7 @@ const Still = tiwi(Column)`
 
 // The ring is drawn inside the row, so that it covers no neighbour and stays on the panel.
 const Opening = tiwi(Pressable)`
+  group
   flex
   flex-col
   min-w-0
@@ -87,16 +95,26 @@ const Opening = tiwi(Pressable)`
   }}
 `;
 
-// The hairline stands 12 pt in from the panel's edges, above the row and outside its 40 pt.
-const Inset = tiwi(Column)`
-  mx-3
+// The hairline stands 12 pt in from the panel's edges, between two rows and in neither, so that it
+// hides while the row on either side of it is pressed. Hidden by ink, its point kept, so nothing moves.
+// Above a marked row it is a point of the mark, from edge to edge: rows marked together are one tint,
+// with no panel showing between them.
+const Line = tiwi.view`
+  h-px
+  shrink-0
 
   ${{
-    ruled: `
-      border-t
-      border-line-0
+    plain: `
+      mx-3
+      bg-line-0
+      adjacent-active:bg-transparent
     `,
+    marked: "bg-accent-tint",
   }}
+`;
+
+const Inset = tiwi(Column)`
+  px-3
 `;
 
 const Content = tiwi(Row)`
@@ -137,6 +155,7 @@ const Detail = tiwi.text`
   ${{
     warning: "text-danger",
     disabled: "opacity-disabled",
+    clamped: "line-clamp-3",
   }}
 `;
 
@@ -151,10 +170,10 @@ const Value = tiwi.text`
   text-xs
   text-secondary
   text-end
-  tabular-nums
   whitespace-normal
 
   ${{
+    aligned: "tabular-nums",
     disabled: "opacity-disabled",
   }}
 `;
@@ -177,34 +196,38 @@ const Chevron = tiwi.view`
 // and controls (test/checks.mjs, rowCentring).
 
 export const SectionRow: FC<SectionRowProps> = props => {
-  const { label, spokenLabel, detail, value, picture, isWarning, isWide, isDisabled, isMarked, isLabelOfControl, forceState, testID, children, onPress } = props;
+  const { label, spokenLabel, detail, isDetailClamped, value, isAlignedNumber, picture, isWarning, isWide, isDisabled, isMarked, isLabelOfControl, forceState, testID, children, onPress } = props;
   const place = useContext(SectionPlaceContext);
   const isFirst = place === "first" || place === "only";
   const isLast = place === "last" || place === "only";
 
   const content = (
-    <Inset role="none" $ruled={!isFirst} testID={testID && `${testID}-line`}>
+    <Inset role="none">
       <Content role="group" testID={testID && `${testID}-content`}>
         {picture !== undefined && <Start role="none" $disabled={isDisabled}>{picture}</Start>}
         <Labels role="group">
           <Label role={isLabelOfControl ? "none" : undefined} $disabled={isDisabled} testID={testID && `${testID}-label`}>{label}</Label>
-          {detail !== undefined && <Detail $warning={isWarning} $disabled={isDisabled} testID={testID && `${testID}-detail`}>{detail}</Detail>}
+          {detail !== undefined && <Detail $warning={isWarning} $disabled={isDisabled} $clamped={isDetailClamped} testID={testID && `${testID}-detail`}>{detail}</Detail>}
           {isWide && <Under role="none">{children}</Under>}
         </Labels>
-        {value !== undefined && <Value $disabled={isDisabled} testID={testID && `${testID}-value`}>{value}</Value>}
+        {value !== undefined && <Value $aligned={isAlignedNumber} $disabled={isDisabled} testID={testID && `${testID}-value`}>{value}</Value>}
         {!isWide && children}
         {onPress && <Chevron role="none" $disabled={isDisabled}><Icon icon={chevronRight} size={14} /></Chevron>}
       </Content>
     </Inset>
   );
 
-  if (!onPress) {
-    return <Still role="none" $first={isFirst} $last={isLast} $marked={isMarked} testID={testID}>{content}</Still>;
-  }
   return (
-    <Opening label={spokenLabel ?? label} description={detail !== undefined && value !== undefined ? t`${detail}, ${value}` : detail ?? value}
-      isDisabled={isDisabled} forceState={forceState} $first={isFirst} $last={isLast} $marked={isMarked} testID={testID} onPress={onPress}>
-      {content}
-    </Opening>
+    <>
+      {!isFirst && <Line role="none" $plain={!isMarked} $marked={isMarked} testID={testID && `${testID}-line`} />}
+      {onPress ? (
+        <Opening label={spokenLabel ?? label} description={detail !== undefined && value !== undefined ? t`${detail}, ${value}` : detail ?? value}
+          isDisabled={isDisabled} forceState={forceState} $first={isFirst} $last={isLast} $marked={isMarked} testID={testID} onPress={onPress}>
+          {content}
+        </Opening>
+      ) : (
+        <Still role="none" $first={isFirst} $last={isLast} $marked={isMarked} testID={testID}>{content}</Still>
+      )}
+    </>
   );
 };

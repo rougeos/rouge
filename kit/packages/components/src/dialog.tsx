@@ -107,14 +107,13 @@ const Scrim = tiwi.view`
   bg-scrim
 `;
 
-// surface-1 (dark: surface-2), a 0.5 pt line-2 edge, radius 20, the dialog shadow; 16 pt sides
-// and bottom, 14 pt top. The sides are its parts' own: the middle runs to the panel's edges.
+// surface-1 (dark: surface-2), a 0.5 pt line-2 edge, radius 20, the dialog shadow; a dialog's edge
+// (20 pt, T454) on every side. The sides are its parts' own: the middle runs to the panel's edges.
 const Panel = tiwi.view`
   flex
   flex-col
   max-h-full
-  pt-3.5
-  pb-4
+  py-dialog
   rounded-[20px]
   corner-continuous
   bg-surface-1
@@ -136,21 +135,24 @@ const Panel = tiwi.view`
 // one line (fixed)").
 const Title = tiwi.text`
   shrink-0
-  mx-4
+  mx-dialog
   text-xl
   font-semibold
   truncate-fade
 `;
 
+// The gaps round a description on its line of 19 (T1612): 10 under the title, 12 to what follows,
+// a dialog's edge (20) above the buttons. With no description the body is 12 under the title.
+//
 // What is between the title and the buttons. At rest at an end it has no fade there, so a dialog
 // that fits is drawn with none.
 const Middle = tiwi.scroll`
   flex
   flex-col
   shrink
-  gap-3
-  px-4
-  pb-4
+  gap-fields
+  px-dialog
+  pb-dialog
   focus-visible:ring-2
   ring-focus-ring
   ring-inset
@@ -159,7 +161,7 @@ const Middle = tiwi.scroll`
 
   ${{
     first: {
-      description: "pt-2",
+      description: "pt-2.5",
       body: "pt-3",
     },
   }}
@@ -168,6 +170,7 @@ const Middle = tiwi.scroll`
 const Description = tiwi.text`
   shrink-0
   text-xs
+  leading-[19px]
   text-secondary
   whitespace-normal
 `;
@@ -176,7 +179,7 @@ const Body = tiwi.view`
   flex
   flex-col
   shrink-0
-  gap-2
+  gap-fields
 `;
 
 // The second choice, then the pair: each at its own size, the pair taking the rest of the line, or
@@ -187,11 +190,11 @@ const Actions = tiwi.view`
   justify-end
   flex-wrap
   shrink-0
-  gap-2
-  mx-4
+  gap-controls
+  mx-dialog
 
   ${{
-    spaced: "mt-4",
+    spaced: "mt-dialog",
     // The second choice alone on its line stands at the left.
     second: "justify-start",
   }}
@@ -211,7 +214,7 @@ const Pair = tiwi.view`
   flex-row
   justify-end
   grow
-  gap-2
+  gap-controls
 `;
 
 //

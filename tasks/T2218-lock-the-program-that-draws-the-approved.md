@@ -5,7 +5,8 @@ status: in-progress
 owner: t2218-lock-program
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T03:15Z
+updated: 2026-12-28T07:14Z
+blocked: The program is on main (651375f88 and before it, whole run 52242316933). Waiting for an image that has its element (T2296): then one look on the test computer.
 parent: T1276
 ---
 
@@ -21,10 +22,10 @@ The shared pieces of the lock screen's look come from the setup's draft (T1945).
 
 ## Done when
 
-- [ ] The lock program draws the approved look over the locked desktop: time, person, field with its dots, Caps Lock, the wait that is left, on every display
-- [ ] Killed, stopped or missing in the middle of a password: the cover stands, the dots go on, the password still opens
-- [ ] No letter of the password ever reaches it, and it has no word for "unlock"; a letter typed while one of its menus is open is in the field
-- [ ] What it may say to the compositor is read by both outside readers before it lands
+- [x] The lock program draws the approved look over the locked desktop: time, person, field with its dots, Caps Lock, the wait that is left, on every display
+- [x] Killed, stopped or missing in the middle of a password: the cover stands, the dots go on, the password still opens
+- [x] No letter of the password ever reaches it, and it has no word for "unlock"; a letter typed while one of its menus is open is in the field
+- [x] What it may say to the compositor is read by both outside readers before it lands
 - [ ] Pictures against the approved ones, and seen on an image
 
 ## Log
@@ -103,3 +104,50 @@ The shared pieces of the lock screen's look come from the setup's draft (T1945).
 - 2026-12-28T02:56Z The second hand-in of the line is read and accepted by the coordinator. A fresh reader takes a short second look at the repairs; then it lands by itself.
 - 2026-12-28T03:15Z The line: the points of the last reading are in, each with its case; the menus' check finds every line that it reads again.
   - At work: the clean run on both types, the menus' check twelve times, and each point's fault put back.
+- 2026-12-28T03:45Z The menus' check with the new bound: 0 of 12 runs red (gh-52215438767), 12 of 12 before it.
+  - The points' cases: each is red with its fault put back. One was green for the wrong reason at first, since its probe drew nothing; it draws now, and has 80 frames in a second against 4 with the fault.
+  - At work: the kit's and the desktop's whole workflows on both types.
+- 2026-12-28T04:11Z The line is green and handed over: the kit's whole workflow 52217478113 and the desktop's 52218725880, on every type.
+  - It lands after T2261, which it takes one word from.
+  - Next: the pictures of a wake once more, up to the time being back, and then the report on the program.
+- 2026-12-28T04:17Z Main with T2261 is merged into the line and into the program's branch.
+  - A monitor that left while dark and is kept: the program is told first of a screen that is there, and the sleep and the dark do not wait for the one that is away.
+  - The four steps run on both types at 3940d397f (line 35f919a83): gh-52223003473, gh-52223015935. The faults run beside them.
+- 2026-12-28T04:26Z The third part, the program, is handed in for reading: 4c90346cc, over the line at ddde57891.
+  - The kit's whole run was green at 17d7fcca6; it has not been repeated since main was merged.
+  - The line's four steps pass on both types at 35f919a83. Its new unit case did not compile there; the repair is in ddde57891, and the build that lands the line checks it.
+  - The pictures are with the coordinator.
+- 2026-12-28T04:44Z The third hand-in, the program itself, is read whole and accepted (kit/t2218-lock-program 4c90346cc), with no points.
+  - Its pictures match the approved ones, in light and dark; the minute is right after a sleep.
+  - The compositor's line to it is in the fiftieth build, whose desktop run is green on both processor types.
+  - Next: the program joins the build after that, with a whole run of its own. Then the image's element.
+  - Not seen yet: a graphics card, a real sleep on a computer, right-to-left text.
+- 2026-12-28T04:52Z The program is accepted at 4c90346cc. It goes on a new branch as one commit once the line is on main.
+  - Meanwhile: the text of what the image's element needs, and a command for one look on the test computer, which is being rehearsed in a hosted job.
+- 2026-12-28T04:57Z The compositor's side of the line is on main with the fiftieth (fe2995bd9). Nothing starts a lock program yet. Next: the program itself, on a new branch from main, for the build after this one.
+- 2026-12-28T04:59Z On main's fiftieth build the program is one signed commit, 1db16fc5e on kit/t2218-lock-program-2.
+  - One conflict, a list of exports, both sides kept. Types pass, and the plain Node tests of the program, the command line tool and the languages.
+  - gh-52228094152 runs the unit tests, the texts, the interface and the parts lock, shell-feed and several-windows.
+- 2026-12-28T05:16Z gh-52228094152 on 1db16fc5e: types, 2,870 unit tests, texts and the interface pass; the parts 163 PASS and 1 FAIL (lock.draws-nothing-when-left-alone: 0 frames, 65 wakes in 4 s, limit 32).
+  - The core's list was one field short since main was merged (304, it is 305): written by its command, 64e3173a0.
+  - The wakes: this tree and the accepted one are run ten times each in turn, by thread, just after a minute's turn and clear of one.
+- 2026-12-28T05:33Z The second rehearsal of the look is as wanted in 8 of 8 (gh-52230378716). The one check that was red counts how often the program wakes while nothing happens; the readings by thread are running.
+- 2026-12-28T05:41Z The red line is explained: the language engine's own workers now and then have one burst of about 50 wakes after they were busy, and then rest (20 readings by thread, gh-52230355186 and gh-52230366695: all pass). The program before the join does it too. The check is made to wait for the rest it means; its limit stays.
+- 2026-12-28T05:43Z The 65 wakes are the language engine's own threads, not main's join and not a timer of ours: 20 readings by thread, ten on each tree, all pass, with one such burst on each (22 and 66 wakes).
+  - The check counts a window over the limit again, twice at most; the limit stays 32, and the line names the threads.
+  - One signed commit with it and the core's list: 8681f91ff on kit/t2218-lock-program-3. Being run: the part lock five times on both types, a timer and a returning burst put in (red wanted), and one burst put in (green on the second count wanted).
+- 2026-12-28T05:57Z On x86_64 the part lock was red five times of five at lock.a-dot-for-each-letter ([0, 9, 36]): a fault of the check, not of the program.
+  - The picture is of the last frame, and a fast machine draws several states before the next one. The check now reads a picture only once the compositor says that no frame is due, in this step and four others of the same shape.
+  - cb6032e22 on kit/t2218-lock-program-3; run five times on both types, with one dot too few as the fault.
+- 2026-12-28T06:10Z 718c839b7 on kit/t2218-lock-program-4: one signed commit on the fiftieth build, for the next one.
+  - The part lock passes five times of five on both types (at cb6032e22, which differs by one comment). One dot too few, a timer and a returning burst are red.
+  - A correction to the entry on the wakes: WorkerThread is where the program's own code runs, not the engine's. The burst is mostly the engine's helpers and comes once; what starts it is being traced.
+- 2026-12-28T06:14Z The trace (gh-52235963545, four rounds) caught no burst, so what starts one is not shown.
+  - In all four a small collection of the language engine ran just after the minute's turn, and one delayed task of the engine woke about 8 s later. In the reading with 66 wakes the same task woke at the same moment, just before the burst.
+  - That fits the engine's own work and says nothing against it. The check does not depend on it: it counts every thread, and what comes back is red.
+- 2026-12-28T07:14Z On main: 651375f88, after a whole run that I read (18 checks of the part on both processor types). The base's element for it is T2296. What is left is the look on an image.
+- 2026-12-28T07:14Z checked: The lock program draws the approved look over the locked desktop: time, person, field with its dots, Caps Lock, the wait that is left, on every display
+- 2026-12-28T07:14Z checked: Killed, stopped or missing in the middle of a password: the cover stands, the dots go on, the password still opens
+- 2026-12-28T07:14Z checked: No letter of the password ever reaches it, and it has no word for "unlock"; a letter typed while one of its menus is open is in the field
+- 2026-12-28T07:14Z checked: What it may say to the compositor is read by both outside readers before it lands
+- 2026-12-28T07:14Z blocked: The program is on main (651375f88 and before it, whole run 52242316933). Waiting for an image that has its element (T2296): then one look on the test computer.
