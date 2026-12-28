@@ -18,7 +18,7 @@ For [Software](17-first-party-apps.md#browsing-software), check a new install wh
 
 Try the first click on an installed system and decide what happens after power loss during sleep (T2036). Review the proposal for app and agent requests with OS and Kit (T2332). Use the [eject comparison](files-comparison.md#when-can-i-unplug-a-drive) and the idle drive trial (T2305) to check removal advice. Measure how quickly Files clears “Safe to unplug” when another app opens a drive. Check the status on returning to a session and help the person close the apps still using the drive (T2031, T2032, T111).
 
-Keep automatic closing off until a file handed to an app just before idle close can still be saved. Repeat the [handoff trial](16-files-app.md#external-disks) with Kit’s portal for Open With, dragging to an app and the file dialog (T2031, T2305, T2325).
+Keep automatic closing off until Kit holds each volume before delivering files and all 50 handoffs in the [joint trial](16-files-app.md#external-disks) pass again (T2031, T2305, T2325). Check Open With, a selection split between apps, dragging to an app and the file dialog. Retry only files known to have missed delivery because the volume closed.
 
 The eighteenth joint image is the first candidate for a test app to request a dialog from Files through Kit (T659). Verify which desktop it includes before testing. Sandboxed callers also need the portal front end in T1701.
 
@@ -38,7 +38,8 @@ Keep the live transfer window, sidebar, stopping a copy, skipped conflicts and c
 - Finish setup (T497), signed-in app resource use (T506), and Notes editing and recovery (T496, T978). Follow the [five parallel starts](../decisions/D515-first-apps-in-parallel.md).
 - Keep account access with the system. Settle the [adapter lifetime](adapter-access.md) in T2081 before connecting Mail, Calendar and Contacts. Coordinate the Google provider with Branding (T1951).
 - Start Video with local playback (T504), then browse a Plex or Jellyfin library (T1685). Compare DOCX, XLSX and PPTX round trips before choosing defaults for the [productivity suite](17-first-party-apps.md#productivity-suite) (T1636).
-- Coordinate Terminal with developer environments (T507, T742), the USB installer with OS (T745) and the agent manager with system actions (T746–T748). Confirm the app ID namespace before release ([D227](../decisions/D227-app-ids-under-com-rougeos.md)).
+- Coordinate Terminal with developer environments (T507, T742, T826). Check how Terminal handles interrupted sessions and Control-C with and without selected text (T1796).
+- Coordinate the USB installer with OS (T745) and the agent manager with system actions (T746–T748). Confirm the app ID namespace before release ([D227](../decisions/D227-app-ids-under-com-rougeos.md)).
 
 ## Evidence
 

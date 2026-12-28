@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T08:26Z
-blocked: Waiting for review of access iteration 8, Kit sizing fixes (T2309, T2324) and an installed caller trial. The sandboxed route also needs T1701 and T935.
+updated: 2026-12-28T09:55Z
+blocked: Waiting for the full main run, review of access iteration 8, taller Quick Look footers in T2324 and the installed caller trial. Sandboxed callers also need T1701 and T935.
 waiting: the owner
 parent: T651
 preview: canvas kit/t659-save-layout: Open with Access; Open with Read Only; Open a Read-Only Selection; Save in Downloads; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
@@ -373,3 +373,22 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-28T08:20Z T2322 is done. Kit verified the repair in 52249504200 on both architectures, including a control that failed for a genuine fall at twice the expected speed. Both unit and unit-rust jobs passed in the chooser merge run 52250656173 as well.
 - 2026-12-28T08:26Z Final verdict for main 52250656173 on bad9cdfec at 08:25:48 UTC was success. All 38 jobs that ran passed. Ten skipped. The checks took 24m35s after leaving the queue. The Files tree on origin/main still matches fac25cde4. Iteration 8 stays separate at 474a3ccb8 and production registration stays off.
   - The separate T2324 run 52254016209 includes 28dff50e0 and its arm64 unit job passed. Kit owns the remaining checks. The installed caller and portal trials are still open.
+- 2026-12-28T08:42Z Compared the full job results of Quick Look main run 52250656173 at bad9cdfec with Kit 52 run 52245872965. All job outcomes matched. Both unit-rust logs show the same ten audio readings falling to zero in 0.41 seconds, with no failures or unjudged results.
+  - T2322’s separate branch run 52249504200 passed both Rust jobs. Its two other unit jobs failed because the build key omitted the network examples. Kit 53 on main includes the network directory and passed those two jobs. The access preview remains separate at 474a3ccb8.
+- 2026-12-28T08:59Z unblocked: Kit 54 on main provides Window.size (T2309) and short-window Quick Look (T2324). Proceed with live resizing for the approved dialog. Iteration 8 still awaits review.
+- 2026-12-28T08:59Z Updated kit/t659-integration to main after 934a62375. The only change to Files since the previous integration was the agreed test for the Quick Look overlay. Keep the access preview at 474a3ccb8 separate and the production request listener off.
+  - Use explicit sizes for Simple Save including errors and replacement. Restore the person's Browse size on the same window. Check Quick Look in the short chooser, including taller rows, and distinguish an inline render from the installed trial.
+- 2026-12-28T09:03Z Verified that the Kit 54 branch run 52256811298 passed all 38 jobs that ran. Its apps, kit, desktop and workflow files match 934a62375. The 680 × 360 inline examples now show the entire missing-picture message and leave 12 pt above the buttons.
+  - In the offscreen app window the panel ends at 304 pt. Standard buttons start at 320 pt. A filename conflict moves the buttons to 298 pt and covers their top 6 pt. The File Type selector loses 24 pt alone and disappears behind the panel with an error. Sent Kit the measurements for T2324. This used generated rows in FileDialog, without the Preview wrapper. An installed caller remains to be tested.
+- 2026-12-28T09:03Z Signed and pushed 95bde1ddd on kit/t659-integration, limited to the dialog, its window and the recording host check. Save returns to 440 × 175 after Browse. The same modal request restores an 840 × 520 manual Browse size even after the compact form is resized. Checked validation, filters, destination hints and replacement. Open starts full.
+  - The new check failed on the old window code. My local rerun passed 179 tests with 25 skipped, plus Files types and structure. The four approved examples in two themes match the eight earlier images byte for byte. Native resize, screen bounds and focus still need the installed caller. Kept access iteration 8 separate and production off.
+- 2026-12-28T09:07Z Run 52262248957 selected the Apps checks in T2287. Both unit and both screen jobs started on the desktop 54 build inputs. Waiting for the verdict before merging.
+- 2026-12-28T09:10Z Read the successful Apps run 52262248957 on 95bde1ddd. Both unit jobs took 5m41s. Screen checks took 2m08s on arm64 and 2m35s on x86_64. Each passed 74 component checks and two conformance checks, with zero unjudged results or waits.
+  - The prospective merge changes only the two dialog files and their test. Main has no changes under apps, Kit, desktop or workflows since the branch point.
+- 2026-12-28T09:10Z Merged the reviewed change in 5abd40638 and pushed to main. Verified that the Files tree on origin/main matches 95bde1ddd and the production entry point still supplies only serveShowRequests. Access iteration 8 remains on kit/t659-save-layout at 474a3ccb8.
+  - The compact and Browse size changes use the same window. Check focus, screen bounds and native resizing with an installed caller. A taller footer can still overlap Quick Look at 680 × 360, now recorded in T2324.
+- 2026-12-28T09:11Z Full Kit run 52263335227 on 5abd40638 is queued behind desktop 54 run 52261210386. The attached watch covers the queue and the full run. The separate desktop workflow for 934a62375 passed all eight parts on each architecture.
+- 2026-12-28T09:11Z blocked: Waiting for the full main run, review of access iteration 8, taller Quick Look footers in T2324 and the installed caller trial. Sandboxed callers also need T1701 and T935.
+- 2026-12-28T09:18Z Kit reopened T2324 for the three taller footers and a wrapped notice. Keep explicit Save sizes on T2309. Kit measured two frames at the old size for content-based height on Linux, and none for explicit sizes there. The installed check and access review remain open.
+- 2026-12-28T09:31Z The full run 52263335227 started after desktop 54 passed in 52261210386. Both compositor jobs and the arm64 debug check passed. Both builds were running when checked.
+- 2026-12-28T09:55Z Kit T2325 will hold the selected volumes through the portal before the dialog replies. A confirmed idle close before delivery lets the dialog use the original selection to find the items again. Confirm identity and stop on removal, cancellation or uncertainty. This is a design agreement. The production listener stays off.
