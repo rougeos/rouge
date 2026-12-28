@@ -703,7 +703,7 @@ impl Comp {
             password: Default::default(),
             check: Default::default(),
             frame_draws: Default::default(),
-            shadows: Default::default(),
+            sliced: Default::default(),
             due_queued: false,
             wallpaper: crate::wallpaper::Wallpaper::new(crate::wallpaper::Source::None),
             feed: Default::default(),

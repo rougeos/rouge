@@ -194,6 +194,18 @@ def step(hc, renderer, target, work):
             hc.check(ok and byid(wid)["focused"] and s1["materials"] == 33 and s1["admitted"] == 32 and s1["kept"] == 32,
                   f"{name}: 32 apps' materials and a bar in front of them: {s1['admitted']} blurs of {s1['materials']}, the bar without: {got} (caps)")
             hc.check(hc.frames(ctl) - f0 >= 3 and s1["blurs"] == s0["blurs"], f"{name}: and nothing is blurred again for it at rest: {s1['blurs'] - s0['blurs']} (caps)")
+            # One that goes while its bar has no blur: as it fades, the bar is still the opaque tone.
+            q, qid = new(f"toplevel 160 80 {CONTENT} server")
+            v = byid(qid)
+            its = (v["x"] + 110, v["y"] - BAR // 2)
+            ok, got = becomes(*its, hc.BAR_OPAQUE)
+            hc.ask(ctl, {"cmd": "hold_leaving", "ms": 0})
+            q("close")
+            hc.wait_for(lambda: all(w["id"] != qid for w in windows()), 3)
+            left, after = len(hc.ask(ctl, {"cmd": "leaving"})["leaving"]["windows"]), at(rows(), *its)
+            hc.check(ok and left == 1 and hc.close(after, hc.BAR_OPAQUE), f"{name}: one that goes with no blur behind its bar: {got}, then as it leaves {after} ({left} leaving) (caps)")
+            hc.ask(ctl, {"cmd": "hold_leaving", "ms": None})
+            gone(q)
             for pr in [v for v in probes if v is not p]:
                 gone(pr)
             ok, got = becomes(*mid, light)
