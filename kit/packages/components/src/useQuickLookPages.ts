@@ -1,7 +1,7 @@
 // The pages of the PDF a Quick Look panel shows (T102, T1062): the first page first, then the pages
-// near what is in view, then the thumbnails near those in view, one at a time, each decoded by the base system's confined helper
-// (`readPicture`). As with a picture (useQuickLookPicture.ts), a showing is one life of the hook: the
-// panel keys the part that calls it by the item's id.
+// near what is in view, then the thumbnails near those in view, one at a time, each decoded by the
+// base system's confined helper (`readPicture`). As with a picture (useQuickLookPicture.ts), a showing
+// is one life of the hook: the panel keys the part that calls it by the item's id.
 //
 // The file is opened once and stays open for the showing, so every page is of one file. An open file
 // keeps its drive from being ejected: a caller that ejects one removes the panel first.
@@ -71,8 +71,8 @@ const WAITING: QuickLookPagesController = { count: undefined, shape: undefined, 
 const THUMBNAILS_AROUND = 4;
 const THUMBNAILS_KEPT = 20;
 
-/** The most memory the pages of a showing take, the one being read included and their thumbnails not. The app may hold
- *  256 MiB of pictures in all (`decodedImage`). */
+/** The most memory the pages of a showing take, the one being read included and their thumbnails
+ *  not. The app may hold 256 MiB of pictures in all (`decodedImage`). */
 export const PAGES_LIMIT = 48 * 1024 * 1024;
 
 const BYTES_PER_PIXEL = 4;

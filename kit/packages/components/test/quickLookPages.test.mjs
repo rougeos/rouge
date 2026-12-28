@@ -69,6 +69,7 @@ function document({ count = 12, scale = 2, shapes = {}, isMissing = false } = {}
     const answer = result => { if (!isAnswered) d.running--; isAnswered = true; resolve(result); };
     const ask = {
       ...request,
+      get isAnswered() { return isAnswered; },
       /** The page, fitted in the size asked for, or another answer. */
       gives: async (other) => {
         const shape = shapes[request.page] ?? LETTER;
@@ -103,6 +104,15 @@ function document({ count = 12, scale = 2, shapes = {}, isMissing = false } = {}
     let n = from;
     for (; n < d.asked.length; n++) await d.asked[n].gives();
     return d.asked.slice(from).map(ask => ask.page);
+  };
+  /** Answers what is asked for until `isThere`, however long the machine takes to ask: for a test of
+   *  many steps, where one that is slower than `settle` would come. */
+  d.readUntil = async isThere => {
+    for (let n = 0; n < 400 && !isThere(); n++) {
+      const ask = d.asked.at(-1);
+      await (ask.isAnswered ? settle() : ask.gives());
+    }
+    assert.ok(isThere(), "read in time");
   };
   /** `strip`: the thumbnails in view, where they show. */
   d.look = async (first, last = first, strip = undefined) => { d.reading.look({ first, last }, strip); await settle(); };
@@ -388,8 +398,7 @@ test("thumbnails far from those in view are let go, in a long document", async (
   await d.readAll();
   for (let first = 1; first < 390; first += 9) {
     await d.look(first, first, { first, last: first + 8 });
-    await d.readAll();
-    assert.ok(d.now().thumbnails.has(first));
+    await d.readUntil(() => d.now().thumbnails.has(first + 8));
   }
   assert.ok(d.now().thumbnails.size <= 50, String(d.now().thumbnails.size));
   assert.ok(d.most <= PAGES_LIMIT * 1.2);
