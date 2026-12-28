@@ -21,7 +21,7 @@ process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
 await build({
   stdin: {
     contents: `
-      export { AppIcons, appIcons, appIconVeils, decodeAppIcon, decodedSide, readAppIconsAhead, silhouette } from "./src/app-icons.ts";
+      export { AppIcons, appIcons, decodeAppIcon, decodedSide, iconShape, readAppIconsAhead } from "./src/app-icons.ts";
       export { AppIcon } from "./src/appIcon.tsx";
       export { useAppIcon } from "./src/useAppIcon.ts";
       export { useAppIcons } from "./src/useAppIcons.ts";
@@ -41,10 +41,12 @@ await build({
   plugins: [styleCompilerEsbuild()],
   logLevel: "error",
 });
-const { AppIcon, AppIcons, appIcons, appIconVeils, decodeAppIcon, decodedSide, fake, Fakes, readAppIconsAhead, silhouette, useAppIcon, useAppIcons } = await import(pathToFileURL(join(dir, "app-icons.mjs")).href);
+const { AppIcon, AppIcons, appIcons, decodeAppIcon, decodedSide, fake, Fakes, iconShape, readAppIconsAhead, useAppIcon, useAppIcons } = await import(pathToFileURL(join(dir, "app-icons.mjs")).href);
 
-// In the native module's place: a picture is only named by what holds it.
-globalThis.__kitHost = { putPixels: () => ({ id: 1, release() {} }) };
+// In the native module's place: a picture is only named by what holds it. The pixels it was last
+// given are kept, for what the decoding does to them.
+let put;
+globalThis.__kitHost = { putPixels: (width, height, rgba) => { put = rgba; return { id: 1, release() {} }; } };
 
 const iconOf = (name, stamp = "1") => ({ folder: "/icons", file: `${name}.svg`, stamp });
 const settled = () => new Promise((resolve) => setImmediate(resolve));
@@ -383,65 +385,98 @@ test("the stand-in, then the icon, at one size; the name only where it is given"
   act(() => shown.unmount());
 });
 
-test("a picture opaque into its four corners is given our tile; any other is drawn as it is", () => {
-  const side = 8, corners = [0, side - 1, side * (side - 1), side * side - 1];
-  const tiled = (picture) => {
-    let shown;
-    act(() => { shown = create(h(AppIcon, { icon: imageOf(picture), size: 1024 })); });
-    const [{ props }] = drawn(shown, "image");
-    act(() => shown.unmount());
-    return props.style?.radius === undefined ? "as it is" : [props.style.abs, props.style.w, props.style.radius];
-  };
-  assert.deepEqual(tiled(pixels(side)), [[96, 96], 832, 208]);
-  for (const corner of corners) {
-    assert.equal(tiled(pixels(side, [corner])), "as it is", `corner ${corner} is clear`);
+/** A picture 128 wide, opaque where `is` says so of a point of a box of 1024. */
+function cover(is, side = 128) {
+  const rgba = new Uint8Array(side * side * 4).fill(255);
+  for (let at = 0; at < side * side; at++) {
+    rgba[at * 4 + 3] = is((at % side + 0.5) * 1024 / side, (Math.floor(at / side) + 0.5) * 1024 / side) ? 255 : 0;
   }
-  assert.equal(tiled({ width: 8, height: 4, rgba: new Uint8Array(128).fill(255) }), "as it is", "no square");
+  return { width: side, height: side, rgba };
+}
+
+/** A square from `from` to 1024 - `from` with round corners of `radius`. */
+const roundSquare = (from, radius) => (x, y) => {
+  const [u, v] = [x, y].map((at) => Math.max(Math.abs(at - 512) - (512 - from - radius), 0));
+  return Math.max(Math.abs(x - 512), Math.abs(y - 512)) <= 512 - from && Math.hypot(u, v) <= radius;
+};
+
+/** How <AppIcon> draws a picture, 1024 wide: the tile under it, and where the picture is. */
+function drawing(picture) {
+  let shown;
+  act(() => { shown = create(h(AppIcon, { icon: imageOf(picture), size: 1024 })); });
+  const [{ props }] = drawn(shown, "image");
+  const tiles = drawn(shown, "view").filter((node) => node.props.style?.radius !== undefined);
+  act(() => shown.unmount());
+  return { at: [props.style.abs, props.style.w], radius: props.style.radius, under: tiles.map((node) => [node.props.style.abs, node.props.style.w, node.props.tw?.fill]) };
+}
+
+const OUR_TILE = [[96, 96], 832];
+
+test("a full square is scaled into our tile", () => {
+  const picture = cover(() => true);
+  assert.equal(iconShape(imageOf(picture)), "square");
+  assert.deepEqual(drawing(picture), { at: OUR_TILE, radius: 208, under: [] });
 });
 
-test("an app that does not answer: the veil in the icon's shape, or in our tile's", (t) => {
-  const asked = [];
-  t.mock.method(appIconVeils, "show", (icon) => {
-    asked.push(icon.file);
-    return () => {};
-  });
-  t.mock.method(appIconVeils, "image", () => veil);
+test("a picture opaque over our whole tile is cut to it, over our shadow, on no plate", () => {
+  // Ours, the store's catalog's, and a tile with smaller corners that reaches past our shape.
+  for (const [name, picture] of [["our shape", cover(roundSquare(96, 208))], ["a catalog's", cover(roundSquare(72, 140))], ["smaller corners", cover(roundSquare(80, 20))]]) {
+    assert.equal(iconShape(imageOf(picture)), "tile", name);
+    assert.deepEqual(drawing(picture), { at: [[0, 0], 1024], radius: undefined, under: [[...OUR_TILE, undefined]] }, name);
+  }
+});
+
+test("any other picture is shown whole on a plain tile", () => {
+  const others = {
+    round: cover((x, y) => Math.hypot(x - 512, y - 512) <= 500),
+    wide: cover((x, y) => Math.abs(y - 512) < 240),
+    "smaller than our tile": cover(roundSquare(120, 40)),
+    "a hole in it": cover((x, y) => Math.hypot(x - 512, y - 512) > 60),
+    "no square": { width: 8, height: 4, rgba: new Uint8Array(128).fill(255) },
+  };
+  for (const [name, picture] of Object.entries(others)) {
+    assert.equal(iconShape(imageOf(picture)), "other", name);
+    const { at, under } = drawing(picture);
+    const [[x, y], side] = at;
+    assert.deepEqual([Math.round(x * 10), Math.round(y * 10), Math.round(side * 10)], [1792, 1792, 6656], name);
+    assert.equal(under.length, 1, name);
+    assert.deepEqual(under[0].slice(0, 2), OUR_TILE, name);
+    assert.ok(under[0][2], `${name}: the plate is filled`);
+  }
+});
+
+test("the cut takes what is outside our tile, and softens its edge once", () => {
+  // At 48 pixels our tile's edge at 96 is the middle of the fifth.
+  const side = 48;
+  const at = (x, y) => (y * side + x) * 4 + 3;
+  const given = cover(roundSquare(40, 20), side);
+  given.rgba[at(30, 4)] = 100;
+  imageOf(given);
+  assert.deepEqual([put[at(24, 2)], put[at(5, 5)], put[at(24, 24)], put[at(24, 4)], put[at(30, 4)]], [0, 0, 255, 128, 100]);
+  assert.equal(given.rgba[at(24, 2)], 255, "the picture's own pixels are left");
+});
+
+test("an app that does not answer: our tile darkened, with a spinner", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  const veil = imageOf(pixels(2, [0]));
   let image;
   const of = (icon, isNotResponding) => {
     let shown;
     act(() => { shown = create(h(Fakes, { fakes: [fake(useAppIcon, () => ({ image }))] }, h(AppIcon, { icon, size: 48, isNotResponding }))); });
     return shown;
   };
-  /** The pictures drawn over the icon's own, and the views in black at 65%. */
-  const veils = (shown) => [
-    drawn(shown, "image").filter((node) => node.props.image.source.pixels === veil).length,
-    drawn(shown, "view").filter((node) => node.props.tw?.fill === "#000000a6").length,
-  ];
+  const veils = (shown) => drawn(shown, "view").filter((node) => node.props.tw?.fill === "#000000a6").length;
   const turning = (shown) => drawn(shown, "view").filter((node) => node.props.tw?.loop?.k === "spin").length;
 
-  image = imageOf(pixels(2, [0]));
+  image = imageOf(cover((x, y) => Math.hypot(x - 512, y - 512) <= 500));
   const answering = of(iconOf("a"), false);
-  assert.deepEqual([veils(answering), turning(answering), asked], [[0, 0], 0, []], "nothing is read for one that answers");
+  assert.deepEqual([veils(answering), turning(answering)], [0, 0]);
 
-  const shaped = of(iconOf("a"), true);
-  assert.deepEqual([veils(shaped), turning(shaped), asked], [[1, 0], 1, ["a.svg"]]);
+  const veiled = of(iconOf("a"), true);
+  assert.deepEqual([veils(veiled), turning(veiled)], [1, 1]);
   act(() => t.mock.timers.tick(10_000));
-  assert.equal(turning(shaped), 0, "after 10 s it stands still");
-
-  image = imageOf(pixels(2));
-  assert.deepEqual(veils(of(iconOf("b"), true)), [0, 1], "a full square is in our tile already");
+  assert.equal(turning(veiled), 0, "after 10 s it stands still");
   image = undefined;
-  assert.deepEqual(veils(of(undefined, true)), [0, 1], "as is the stand-in");
-  assert.deepEqual(asked, ["a.svg"]);
-});
-
-test("the veil's shape is the picture's, without what is as faint as a shadow", () => {
-  const rgba = Uint8Array.from([10, 20, 30, 0, 10, 20, 30, 77, 10, 20, 30, 80, 10, 20, 30, 255]);
-  const black = silhouette({ width: 4, height: 1, rgba }).rgba;
-  assert.deepEqual([...black], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 255]);
-  assert.equal(rgba[0], 10, "the picture's own pixels are left");
+  assert.equal(veils(of(undefined, true)), 1, "as is the stand-in");
 });
 
 test("places of nearly one size share a picture; a small one has its own", () => {
