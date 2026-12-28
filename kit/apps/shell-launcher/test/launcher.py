@@ -894,7 +894,7 @@ def heard():
     names = {"org.example.Files": "Files", "org.example.Settings": "Settings", "org.example.Songs": "Songs", "org.example.TaskManager": "Task Manager"}
     d = Desktop(BUNDLE, prepare=lambda desktop: desktop.install("org.example.Songs", "Songs"))
     try:
-        ready = bool(wait_for(lambda: d.now()["ready"], 40, 0.05)) and d.shows([*names])
+        ready = bool(wait_for(lambda: d.now()["ready"], 40, 0.05)) and bool(wait_for(lambda: sorted(d.listed()[0]) == sorted(names), 8, 0.05))
         client = Client(d.pid())
 
         def told(does, awaited):
