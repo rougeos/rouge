@@ -26400,9 +26400,14 @@ def screen_held(renderer, target, work):
 
         second = add()
         both = screens()
-        # A second window, on the second screen: the one the pointer is on.
-        move(SIZE[0] + 400)
-        c.menu("toplevel 200 150 33aa55")
+        # The window is dragged to the second screen.
+        at = next(w for w in ask(c.ctl, {"cmd": "windows"})["windows"] if w["mapped"])
+        button = lambda x, y, state: told_to(c.ctl, {"cmd": "test_button", "x": x, "y": y, "state": state})
+        button(at["x"] + 40, at["y"] + 30, "press")
+        c.win("serial")
+        c.win("move")
+        move(SIZE[0] + 300)
+        button(SIZE[0] + 300, 300, "release")
         assert wait_for(lambda: any(x >= SIZE[0] for x, _, _ in places().values()), 5), f"no window on the second screen: {places()}"
         there = places()
         leaves = lambda: told_to(c.ctl, {"cmd": "test_screen_leaves", "output": second})["held"]
