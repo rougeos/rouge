@@ -1409,13 +1409,15 @@ impl Comp {
             target = crate::app_scale::own_area(target, crate::app_scale::of(&root));
             target.loc = sub(target.loc, get_popup_toplevel_coords(&PopupKind::Xdg(popup.clone())));
         } else {
+            // Read before the map is held: it takes the map too.
+            let usable = self.usable_rect(screen);
             let map = layer_map_for_output(&self.screens[screen].output);
             if let Some(l) = map.layer_for_surface(&root, WindowSurfaceType::TOPLEVEL)
                 && let Some(geo) = map.layer_geometry(l)
             {
                 // From the layer surface's place, which is from its own screen's corner.
                 let corner = target.loc;
-                target = below_the_bar(target, self.usable_rect(screen), geo.loc.y);
+                target = below_the_bar(target, usable, geo.loc.y);
                 target.loc = sub(sub(target.loc, corner), add(get_popup_toplevel_coords(&PopupKind::Xdg(popup.clone())), geo.loc));
             }
         }
