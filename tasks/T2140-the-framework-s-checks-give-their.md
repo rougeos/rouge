@@ -5,7 +5,7 @@ status: in-progress
 owner: t2128-shorter-checks
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T21:42Z
+updated: 2026-12-27T23:55Z
 parent: T1394
 ---
 
@@ -90,3 +90,4 @@ At most 60 jobs of the whole project run at once, so more parts are worth it onl
   - conformance 396 and 394 s, conformance-frames 344 and 391 s (were 715 and 776 in one job); unit 432 s with state-room, unit-rust 595 s.
   - Same checks as the forty-fifth's 52170767696: every count equal, but for runner.speed, reported by both halves now; one x86_64 canvas.switch that was UNJUDGED passed.
   - The bound now: the build (270 s arm64, 365 s x86_64) and then a behaviour shard (up to 725 s).
+- 2026-12-27T23:55Z On main with f92f43261: conformance in two jobs, and the full disk's check beside the unit tests. Item 3's times are read from this run, the one before it and main's own.

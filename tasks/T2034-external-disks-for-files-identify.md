@@ -5,7 +5,7 @@ status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-27
-updated: 2026-12-27T21:34Z
+updated: 2026-12-27T23:19Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2031
@@ -234,3 +234,13 @@ Lean: 1
   - An eject says "done" only if the disk's count of errors is known and the same as at the opening, and nobody else can use the disk meanwhile.
   - One person can have eight requests under way, not more.
   - Left: the test on an image (G29, running), then the fifteenth joint branch.
+- 2026-12-27T22:57Z G29 on an image (run 52174586577): 169 of 170 rows as wanted, `lint (sources)` green.
+  - The red row was the test's own: it read a card's entry in the file a moment before the card's volumes were known. It waits for them now, as the other cases do.
+  - G29 runs again alone, in run 52184545837.
+- 2026-12-27T23:12Z Merged into the fifteenth joint branch; its full run is going, with the test of external disks in it.
+  - One small repair follows for the sixteenth: a disk that was just put in may say "not readable" for a moment, before its partitions are known.
+- 2026-12-27T23:15Z On base/external-disks-2, from the fifteenth joint branch: a disk that was just put in is not to be called "not readable" before its partitions are known.
+  - G29 reads the file from the first moment on now. It runs first against the service as it was, to show the rows red; the service's change and its unit tests come meanwhile.
+- 2026-12-27T23:19Z The disk service shows a disk once its partitions are known; one that is shown already stays as it was while they are looked for anew. After five seconds it is shown as it is known.
+  - 52 unit tests pass, and each of the ten new conditions was taken away once: a test was red for every one.
+  - It goes on an image as soon as the run with the service as it was (52186737079) has ended. The interface is as it was.

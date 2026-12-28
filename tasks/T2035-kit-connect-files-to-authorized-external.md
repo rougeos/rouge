@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T21:49Z
+updated: 2026-12-27T22:52Z
 blocked: the interface of the base's half (T2034)
 parent: T2031
 ---
@@ -50,3 +50,5 @@ For example, open the second volume of a USB disk in Files and choose a document
   - What was kept of the folder from before that result is not used any more: the first new "busy" for a disk takes back older listings, and a fresh reading is kept. A running copy or move goes on.
 - 2026-12-27T21:49Z From Apps' trial (T2207): letting go of what is held on a disk acts on all windows of one process, so a late or repeated call can take back a choice just made in another window. It works as documented; the apps' side shares one release for each closing and waits for it before a new choice.
   - To settle with this task: whether the call should name the closing that it belongs to, so that a late one can do no harm.
+- 2026-12-27T22:52Z From the apps' coordinator, for the client of the disks' service: three outcomes stay apart. No reply, or "not known": read the present list with the number from before the call. "Unavailable, busy": this request did nothing. Only "not ejected, busy" with a number names the volumes that are held.
+  - The service closes a further connection without a reply when eight are open, so a missing reply is ordinary.

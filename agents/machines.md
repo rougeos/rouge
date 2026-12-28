@@ -18,6 +18,18 @@ The full text of what [AGENTS.md](../AGENTS.md) gives in short. The owner's Mac,
 
 - Test lab: a physical x86_64 test machine (Alienware Aurora ACT1250, RTX 5080) is on the owner's network, with a KVM for its screen and keyboard and a smart plug for its power. How to reach it, the tools, and what was checked are in [lab/README.md](../lab/README.md). Credentials are in the gitignored `.env`; never print or commit them. The owner approved wiping that machine's whole disk on 2026-12-14; the approval covers that machine only. The owner is not next to the lab machines and must not be needed to get one out of a stuck state: before any step that could leave a machine unable to start or to boot our OS, know the way back that uses only the remote tools (the KVM, which may be restarted, the plug, SSH), and if there is none, do not take the step. A stuck machine is the agent's problem to solve with those tools. The lab machine is shared between workstreams: no test holds it for long (owner, 2026-12-15: "we're going to need that machine for more things, so you can't plan more long 70min tests like that. Find other ways to debug the problem."). Keep a test to a few minutes, and get evidence in ways that do not occupy the machine. The lab exists to test the OS. Do not investigate a machine's own quirks (firmware, TPM counters, the KVM) beyond what blocks the OS work: note them in a line, take the shortest safe way around, and move on.
 
+## A new worktree without the board
+
+A full worktree is about 7,400 files, and the owner's Mac runs short of memory for some minutes when several are made at once (measured twice on 2026-12-27). About 2,250 of the files are `tasks/`, which nobody edits in a worktree: `tools/task` writes to the main checkout from anywhere. So leave them out:
+
+```
+git worktree add --no-checkout build/worktrees/NAME -b BRANCH START
+git -C build/worktrees/NAME sparse-checkout set --no-cone '/*' '!/tasks/'
+git -C build/worktrees/NAME checkout
+```
+
+The files stay in the branch; only the copy on disk lacks them. A piece that touches one folder can leave out more, but the source checks (`os/tools/check-sources`) read the whole tree but for `tasks/`. A merge is made in a full worktree.
+
 ## Worktrees that are finished
 
 Every worktree is read by the editor's file watcher and the system's search index; 581 of them were registered on the owner's Mac on 2026-12-24, about half of that machine's load the day before (T1275). `tools/folders list` (about half a minute, changes nothing) says of each whether it `can go`, to `ask` first (something would be lost or could not be read, it was used in the last 3 hours, or another worktree links into it) or to `keep` (somebody is or may be using it, its task is open, it has a design round, or it is one that stays), and why. `tools/folders remove PATH` removes one that can go, by its whole path, after judging it again; `--yes-ask PATH` removes that one folder though it is `ask`, after printing what is lost. It never deletes a branch, and writes each removal to `build/folders-removed.txt`.
