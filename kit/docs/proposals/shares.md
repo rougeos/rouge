@@ -47,9 +47,12 @@ fault in it harms one app.
   other (read).
 - **If it crashes,** calls for looking are `interrupted`, changes are `notKnown` (section 3), and the next call starts a new one.
 
-**Open, and first to be tried:** a process that has written to a file and is ended may itself stay until the data has arrived.
-The app is gone from the screen then, but its unit and its sandbox still have a process in them. That could make the app look as
-if it ran, and hold up its next start.
+**An ended process can stay.** On Linux 7.0 a killed process that had written to a share stayed until 4 s after the server was back, and
+nothing could end it sooner; one that only read was gone at once (seen on a hosted runner; the image has 7.4 and is still to be
+tried). The app is gone from the screen then, but its unit still has a process in it, so it looks as if it ran. If the image does the same:
+
+- Outside a sandbox the process gets a unit of its own, so that the app's unit ends without it.
+- In a sandbox it cannot. The next start of the app must not wait for the old sandbox there.
 
 ## 2. How a call and a file's bytes pass
 
@@ -89,6 +92,9 @@ The base system asks the server itself, over a connection of its own that touche
 | `done`, `failed` with a code | As today |
 | `notBegun` | Nothing was done. It may be tried again |
 | `notKnown` | It may have been done or not. **Never repeat it by itself.** Read the folder again when the server is back |
+
+**A removal whose answer was lost can say "no such file" although it did the removing itself** (seen on Linux 7.0). So after an
+interruption that error is `notKnown` and not `failed`.
 
 After `notKnown` the call goes on in the process. Its real end is told once, later, if there is one (`result.later`).
 
@@ -211,12 +217,16 @@ call, which is how Files needs it anyway.
 
 ## 10. Open
 
-**First a trial against a real server,** written by Kit and run by the base system on the image:
+**First a trial against a real server.** The program is written and has run on a hosted runner (Linux 7.0, Samba 4.19; two kinds of share).
+The base system runs it on the image, whose kernel is newer.
 
-- Does an ended process stay until its data has arrived? If so, its app looks as if it still ran (section 1).
-- Does a rename in steps ever lose a file, whoever else works in the folder?
-- What does a call say whose answer was lost, and what is then true at the server?
-- Does reading past this computer's memory show what the server has (section 3)?
+| Question | On the runner |
+| --- | --- |
+| Does an ended process stay until its data has arrived? | Yes, if it had written (section 1) |
+| Two connections give one new name by a link at the same moment | One gets it, the other is told that it exists: 1,000 of 1,000. With the rename that is asked never to replace, a file was lost in 487 and in 500 of 500 |
+| Is a file lost by the rename in steps, if somebody saves or removes something between two steps? | None, in 240 tries at chosen moments and 1,000 against somebody who saves all the time. In 904 of these 1,000 an older version of the other person's file stayed under a name of ours |
+| What does a call say whose answer was lost? | Link and rename: done, and it was. Removal: "no such file", and it was done |
+| Does reading past this computer's memory show what the server has? | Yes after another connection's change, 200 of 200. After an end by force: **not seen yet**, the runner's kernel did not end the waits |
 
 | Question | Whose |
 | --- | --- |
