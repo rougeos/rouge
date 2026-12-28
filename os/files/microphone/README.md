@@ -15,7 +15,7 @@ In the TEST/dev image only (`os/files/product-absent`). The sound server's next 
 
 - **What the computer plays is not given,** whatever the answer ([D452](../../../decisions/D452-the-microphone-does-not-give-what-the-computer-plays.md)), nor what another program plays or records. An app that asks for it hears silence, and nobody is asked.
 - **A no while an app records** ends the sound within 60 ms.
-- **Programs outside a sandbox** are not held: the desktop's, a dev environment's. They do not see the silent microphone.
+- **Programs outside a sandbox** are not held: the desktop's, a dev environment's. They do not see the silent microphone. For that a program on the usual sound socket waits until the session manager looked at it, about 5 ms: without that nearly half of all listings had it.
 - **An app is known by the id that the sound server reads from its sandbox.** One that cannot be named gets no microphone.
 
 Why silence and not an error: most apps look for a microphone once, at their start or as a call begins, and give up on an error. Tried with six real apps, an app that heard silence had sound at the yes, without a restart.
