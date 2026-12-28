@@ -718,8 +718,9 @@ lines, in and out, are at the top of `menus/src/lib.rs`.
   of its own, which ends as another window comes to the front. Whatever opening a menu takes, it takes a second in all, and the whole
   menu for the launcher three, with what there is by then. Of an app that says more than 20 changes in a second, the rest
   is read once, a second later.
-- **What did not work is tried again** after 1, 2, 4 and 8 seconds, and then no more: the first reading of a menu, since an app may be on
-  the bus before its menu is, the subscription to its changes, and a question that the bus did not answer in time.
+- **What did not work is tried again** after 1, 2, 4 and 8 seconds, and then no more: the reading of a menu, since an app may be on
+  the bus before its menu is, the subscription to its changes, and a question that the bus did not answer in time. A change that the app
+  tells of does not go round those pauses, and after the last one it has the menu read again 8 seconds after the last time at the earliest.
 - **A menu that the person opened** is closed in the app whatever happens: also if the app was slow, if it could not
   be read, or if another window came to the front.
 - **A press** is sent once, to the window in front only, and never again. One that surely was not sent is answered `refused`.
@@ -730,6 +731,7 @@ lines, in and out, are at the top of `menus/src/lib.rs`.
 
 **The reader is in the helper's library** (`helper/src/menus/`), since the menu of an app's icon is read by it too. That one is
 itself a menu that the person has opened: the app is told so, it is read with all that is in it, and it is closed in the app as it closes here.
+What an app is told of a menu, `opened` and `closed`, is sent to its end once it is begun, whatever the person does meanwhile.
 
 `fake-menus/` is the same program with stand-in control groups, a stand-in app with menus, whose menu is a library for other
 stand-ins, and a reader of one menu as an icon's. None is ever shipped.
