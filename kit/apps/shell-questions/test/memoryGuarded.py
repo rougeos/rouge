@@ -71,6 +71,24 @@ class Guarded:
     def dims(self):
         return not near(self.outside(), self.plain, 8)
 
+    def first_seen(self, within=2):
+        """The pictures of the screen from the guard's word on: how many are dimmed with no question in them,
+        and the ms at which the first with it was asked for. All are taken before one is read, since to read
+        one takes longer than the question does to come."""
+        at, taken, bare = time.monotonic(), [], 0
+        self.guard.tell(*UNITS, enough=False)
+        while time.monotonic() - at < within:
+            taken.append((round((time.monotonic() - at) * 1000), ask(self.d.ctl, {"cmd": "picture"})["png"]))
+            time.sleep(0.005)
+        for ms, png in taken:
+            outside = pixel(png_rows(png, OUTSIDE[1] + 1), *OUTSIDE)
+            if near(outside, self.plain, 8):
+                continue
+            if not near(pixel(png_rows(png, INSIDE[1] + 1), *INSIDE), outside, 8):
+                return bare, ms
+            bare += 1
+        return bare, None
+
     def press(self, id):
         x, y, w, h = self.d.node(id)["bounds"]
         ask_ok(self.d.ctl, {"cmd": "test_click", "x": round(LEFT + x + w / 2), "y": round(TOP + y + h / 2)})
@@ -92,23 +110,14 @@ def the_whole_way():
         time.sleep(0.5)
         g.plain = g.outside()
 
-        # Each picture of the screen from the guard's word on, five times over.
         bare, times = 0, []
         for _ in range(5):
-            at = time.monotonic()
-            guard.tell(*UNITS, enough=False)
-            while time.monotonic() - at < 10:
-                rows = d.picture()
-                if not near(pixel(rows, *OUTSIDE), g.plain, 8):
-                    if near(pixel(rows, *INSIDE), pixel(rows, *OUTSIDE), 8):
-                        bare += 1
-                        continue
-                    times.append(round((time.monotonic() - at) * 1000))
-                    break
-            time.sleep(0.2)
+            without, ms = g.first_seen()
+            bare += without
+            times.append(ms)
             guard.tell()
             wait_for(lambda: g.question() is None and not g.dims(), 5, 0.02)
-        check("memory-guarded.dimmed-only-with-the-question", len(times) == 5 and bare == 0, {"dimmed without it": bare, "ms to the first picture with it": times})
+        check("memory-guarded.dimmed-only-with-the-question", None not in times and bare == 0, {"dimmed without it": bare, "ms to the first picture with it": times})
 
         guard.tell(*UNITS, enough=False)
         # (It has the keyboard from when it is seen, and the check reads that sooner than a picture.)
