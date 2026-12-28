@@ -11,6 +11,7 @@ pointer in test/app/tableEdit.tsx, read from the accessibility tree and the app'
     stays with its row, its draft and the focus, and nothing is committed;
   - the edited row is in the accent in every frame, from Return to the frame after the field is gone,
     and a row pressed elsewhere is drawn in it at once: never the gray of a table without the focus;
+  - started while the row is scrolled out of view: the row is brought back, with its field;
   - the row removed: the field goes, nothing is committed, and the table has the focus;
   - rows named by their names and sorted by them, as files are: after a name that moves the row, the
     row is selected in its new place, and the first Down or Up goes to its neighbor there (the
@@ -29,7 +30,7 @@ from focus_at_start import Sway  # noqa: E402
 from checks import check, failures  # noqa: E402
 from driving import click, key, typed, wait_for  # noqa: E402
 from rings import shades  # noqa: E402
-from reading import bounds, focused, node, out, walk  # noqa: E402
+from reading import bounds, focused, in_view, node, out, walk  # noqa: E402
 
 FIELD = "t-edit"
 
@@ -170,6 +171,17 @@ def main():
         time.sleep(0.2)
         pressed = shades(a, lambda: pointer("click"), "t-r5")
         check("table-edit.press.the-row-takes-the-color-at-once", value(a) is None and len(pressed) == 2 and pressed[1:] == opening, {"pressed": pressed, "the color": opening})
+
+        # Started while the row is scrolled out of view: the row is brought back with its field.
+        click(a, "t-r3")
+        a.inspect.call("scroll", id="t-list", y=3000)
+        time.sleep(0.4)
+        away = in_view(a, "t", "t-r3")
+        key("Return")
+        wait_for(lambda: value(a) is not None and in_view(a, "t", "t-r3")[0])
+        check("table-edit.started-away.opens-in-view", not away[0] and in_view(a, "t", "t-r3")[0] and focused(a) == [FIELD], {"before": away[1], "focused": focused(a), "value": value(a)})
+        key("Escape")
+        wait_for(lambda: value(a) is None)
 
         # The new names are neither first nor last, and neither are the rows the arrows must reach.
         a.inspect.act("do-names")

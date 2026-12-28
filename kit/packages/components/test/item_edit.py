@@ -35,7 +35,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 import caret as C  # noqa: E402
 from checks import check, failures  # noqa: E402
 from compositor import COMPOSITOR, wait_for  # noqa: E402
-from icon_grid import DOWN, END, LETTERS, RIGHT, SPACE, TAB, Person  # noqa: E402
+from icon_grid import DOWN, END, LETTERS, PAGEDOWN, RIGHT, TAB, UP, Person  # noqa: E402
 from kitapp import App, find  # noqa: E402
 from reading import bounds, focused, out, walk  # noqa: E402
 
@@ -155,6 +155,9 @@ def by_keys(e, view):
     e.typed(" item 9")
     s = e.state()
     e.check("typing.selects-nothing-and-runs-nothing", e.keeps("report item 9.txt") and s["selected"] == "n02" and s["looks"] == "0" and s["renames"] == "1", e.seen())
+    for code in (UP, DOWN, PAGEDOWN):
+        e.p.key(code)
+    e.check("typing.moving-keys-stay-in-the-field", e.keeps("report item 9.txt") and e.state()["selected"] == "n02", e.seen())
     e.end()
     s = e.state()
     e.check("return.commits-once", e.value() is None and s["commits"] == "n02:report item 9.txt" and s["renames"] == "1", s)
@@ -198,6 +201,13 @@ def refused(e, view):
     ok = left is not None and (x - 8 <= left <= x + 40 if view != "grid" else x + w / 2 - 150 <= left < x + w / 2)
     e.check("refused.the-reason-is-under-the-field", not check_quiet and len(under) > 10 and ok, {"quiet": len(check_quiet), "under": len(under), "sign": left, "field": [x, y, w, h]})
     e.check("refused.the-reason-is-said", "Name already in use." in e.said(), e.said())
+    # Just out of view, where the row and its field are still built.
+    ix, iy, iw, ih = e.p.rect(e.item(5))
+    e.scroll(iy - e.p.rect(view)[1] + ih + 3)
+    built = bounds(e.a, e.field())
+    gone = e.red("refused-just-out")
+    e.check("refused.the-reason-hides-just-out-of-view", bool(built) and not gone, {"field": built, "red": len(gone)})
+    e.scroll(0)
     e.click(e.item(9))
     wait_for(lambda: out(e.a, "refusals") == "2", 3)
     time.sleep(0.4)
@@ -312,7 +322,14 @@ def from_away(e, view):
     wait_for(lambda: e.value() is not None and e.in_view(e.item(2))[0], 3)
     ok, at = e.in_view(e.item(2))
     e.check("start-from-away.brought-into-view", ok and e.value() == "item 2.txt" and focused(e.a) == [e.field()], {"at": at, **e.seen()})
-    e.end(ESCAPE)
+    # Removed while out of view: nothing on the screen had the focus to hand back.
+    e.scroll(100000)
+    e.check("removed-while-away.it-is-away", not e.in_view(e.item(2))[0], e.in_view(e.item(2)))
+    e.a.inspect.act("do-remove")
+    e.p.settle()
+    wait_for(e.has_focus, 3)
+    time.sleep(0.3)
+    e.check("removed-while-away.focus-is-the-controls", e.has_focus() and e.value() is None and e.state()["commits"] == "", e.seen())
 
 
 def long_name(e, view):
