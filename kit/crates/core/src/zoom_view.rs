@@ -97,7 +97,8 @@ pub struct Shown {
 struct Pinch {
     /// The scale the fingers ask for, limits aside.
     asked: f32,
-    /// The content's point under them.
+    /// Where they are in the view, and the content's point under them.
+    place: [f32; 2],
     point: [f32; 2],
     /// How far out of its bounds the content is: what of it was when they took it is left, and
     /// what they scrolled past an edge since.
@@ -277,7 +278,6 @@ impl View {
             return false;
         }
         let was = self.is_laid_out().then(|| View::point(self.middle(), self.scale, self.at));
-        let (scale, at) = (self.scale, self.at);
         (self.port, self.pixel) = (port, pixel);
         self.way = None;
         if was.is_none() || self.zoom == Zoom::FIT {
@@ -293,9 +293,7 @@ impl View {
             }
         };
         if let Some(p) = &mut self.pinch {
-            // The fingers have not moved: they hold what is under them now.
-            let fingers = [0, 1].map(|axis| at[axis] + p.point[axis] * scale);
-            (p.asked, p.point, p.slack) = (self.scale, View::point(fingers, self.scale, self.at), [0.0; 2]);
+            (p.asked, p.point, p.slack) = (self.scale, View::point(p.place, self.scale, self.at), [0.0; 2]);
         }
         true
     }
@@ -363,7 +361,9 @@ impl View {
         }
         let out = self.out(self.scale, self.at);
         if let Some(p) = &mut self.pinch {
-            p.point = [0, 1].map(|axis| p.point[axis] + moved[axis] / self.scale);
+            // From where it is drawn, also where an edge held it back from the fingers.
+            let point = View::point(p.place, self.scale, self.at);
+            p.point = [0, 1].map(|axis| if moved[axis] != 0.0 { point[axis] } else { p.point[axis] });
             p.slack = out;
         }
         moved
@@ -385,6 +385,7 @@ impl View {
         (self.scale, self.at, self.way) = (scale, at, None);
         self.pinch = Some(Pinch {
             asked: self.asked(scale),
+            place,
             point: View::point(place, scale, at),
             slack,
             was_fit: self.zoom == Zoom::FIT,
@@ -394,7 +395,7 @@ impl View {
     /// They spread or closed by `by`, and are at `place`.
     pub fn pinched(&mut self, by: f32, place: [f32; 2]) {
         let Some(mut p) = self.pinch else { return };
-        p.asked = (p.asked * by).clamp(1e-3, 1e4);
+        (p.asked, p.place) = ((p.asked * by).clamp(1e-3, 1e4), place);
         let scale = self.stretched(p.asked);
         let keep = (1.0 - (scale / self.scale).ln().abs() / WEAR).max(0.0);
         // Less than a pixel is what rounding to whole ones left, and stays: the point under the
@@ -749,6 +750,18 @@ mod tests {
         v.scrolled([-30.0, 10.0], [0.0; 2], false);
         v.pinched(1.0, [400.0, 300.0]);
         near(&v.at(), &[at[0] + 30.0, at[1] - 10.0]);
+    }
+
+    #[test]
+    fn a_pan_during_a_pinch_at_an_edge_stays() {
+        let mut v = view([1440.0, 960.0], Zoom::Scale(3.0), [648.0, 450.0]);
+        v.scrolled([5000.0, 5000.0], [0.0; 2], false);
+        v.pinch([10.0, 10.0], v.scale(), v.at());
+        v.pinched(0.9, [10.0, 10.0]);
+        v.scrolled([-50.0, -40.0], [0.0; 2], false);
+        let at = v.at();
+        v.pinched(1.0, [10.0, 10.0]);
+        near(&v.at(), &at);
     }
 
     #[test]
