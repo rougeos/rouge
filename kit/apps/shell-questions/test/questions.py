@@ -386,7 +386,7 @@ def switched_on():
         client = Window(q.d, "behind", (WIDTH, 700), "02000000")
         behind = wait_for(lambda: next((w for w in q.windows() if w["app_id"] == "behind" and w["mapped"]), None), 10)
         is_behind = behind["x"] <= x and behind["x"] + behind["width"] >= x + w and behind["y"] + 8 <= y + h
-        is_blurred, how = launcher.blur_behind(q.d, "question", [x, y, w, h, 16], (x, y), round(h) - 6)
+        is_blurred, how = launcher.blur_behind(q.d, "question", [x, y, w, h, 14], (x, y), round(h) - 6)
         check("questions.desktop-blurred-behind", is_behind and is_blurred, {"window": behind, **how})
         client.close()
         q.press("question-close")
