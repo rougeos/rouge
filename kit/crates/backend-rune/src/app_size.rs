@@ -50,6 +50,13 @@ fn held(slot: Slot, size: (f32, f32), room: Option<(f32, f32)>) -> (f32, f32) {
     crate::content_size::held_size(slot, size, room)
 }
 
+/// Whether [`give`] is about to ask the platform for `size`.
+pub(crate) fn is_about_to_give(slot: Slot, size: Option<(f32, f32)>) -> bool {
+    let all = states();
+    let s = all.get(&slot);
+    size.is_some() && s.and_then(|s| s.given) != size && !s.is_some_and(|s| s.is_filling) && crate::first_content::is_shown(slot)
+}
+
 /// The app gives the window this size, or none any more. After `min_size::give` for the same batch:
 /// its minimum may have changed with it. True when the platform was asked for a size.
 pub(crate) fn give(slot: Slot, size: Option<(f32, f32)>, tx: &mut Tx) -> bool {
