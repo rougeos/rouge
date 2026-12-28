@@ -222,6 +222,40 @@ in the first frame. With `initialContentSize` the size is the one the window ope
 from the file, mount the box in the render that gives it: one there before is told its size in the
 window as it was, and a picture is asked for that nobody sees.
 
+### Our own drawings
+
+The library's icons in colors (`drawnIcons`: a folder, the kinds of file) are SVGs that our own code
+writes, since a folder's colors follow the accent. `drawOwnSvg(svg, side)` makes the pixels of one, a
+`DecodedImage`, at once and on the thread that asks (`@rouge-kit/react/own-svg`,
+`crates/backend-rune/src/own_svg.rs`). So a row's icon is there in the row's first frame, and ten thousand
+rows name the same few pictures.
+
+- **Not for a file, and not for an app.** What came from outside is decoded in the confined process
+  ([packages/pictures](../packages/pictures)). A text over 32 KiB is refused (our largest is 7 KB), and
+  so is a drawing that is not square. It is no part of what `@rouge-kit/react` exports.
+- **What it costs**, on a hosted arm64 runner, each the middle of eight drawings:
+
+  | The tile, in points | At scale 1 | At scale 2 |
+  | --- | --- | --- |
+  | 16 | 0.3 ms | 0.4 ms, 6 KB |
+  | 48 | 0.7 ms | 2.6 ms, 56 KB |
+  | 64 | 1.4 ms | 4.3 ms, 100 KB |
+  | 96 | 2.6 ms | 9.3 ms, 225 KB |
+
+- **`useDrawnIcons` of the library is what draws them**, for `Table`, `List`, `IconGrid` and `FolderIcon`:
+  one picture for each icon, size, accent and scale, whoever shows it. A turn draws for 8 ms at most and
+  finishes the picture it is at. The others come in the next turns, a frame each, and their places are
+  empty until then. What no control shows any more is let go.
+- **Why in turns.** A folder with six kinds of file that opens in the grid at 96 points, with nothing
+  drawn yet, from the press to the frame with its first tiles (`tests/bench/drawn_icons.py`, the middle of
+  12 on one hosted runner; all at once, of 6):
+
+  | | Scale 1 | Scale 2 |
+  | --- | --- | --- |
+  | signs | 25 ms | 26 ms |
+  | drawings, in turns | 35 ms, every icon there at 51 | 40 ms, every icon there at 73 |
+  | drawings, all at once | 36 ms | 67 ms |
+
 ## Formats
 
 PNG (and APNG's first frame), JPEG, WebP and SVG, and also GIF, BMP and ICO: all decoded by what
@@ -263,6 +297,9 @@ picture on its way to the GPU (`upload`) and per settle timer started (`docs/env
 - `packages/components/test/decoded_pixels.py`, the part `decoded-pixels`: the fits, the array
   written over and given away, the release, what a page of 2000 by 3000 costs, and 200 pictures of
   4 MiB dropped with no release. `table_pictures.py`, the part `table-pictures`: pictures in a table's rows.
+- `packages/components/test/drawn-icons.test.mjs`: our own drawings in rows and tiles: each drawn once,
+  in turns, and let go. `drawn_icons.py`, the part `drawn-icons`: each beside the same SVG drawn by the
+  renderer alone, at three scales. `tests/bench/drawn_icons.py`: what they cost beside signs.
 - `packages/components/test/images.py`, the behaviour part `images` (second shard), under sway:
   cover crops the sides, contain letterboxes, cover aligned left keeps the left end, a missing
   file draws the box alone and says why, each failure's kind (a missing file, a corrupt one,

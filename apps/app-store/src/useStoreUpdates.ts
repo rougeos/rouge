@@ -112,8 +112,7 @@ export const useStoreUpdates = controller(function useStoreUpdates(
     if (isBusy || verifying.current || (receipt && request.reading === reading)) return;
     const check = new AbortController();
     verifying.current = check;
-    void call(appsService.watch, {}, { signal: check.signal }).then(result => {
-      if (check.signal.aborted) return;
+    source.requests.freshWatch(call, check.signal, result => {
       verifying.current = undefined;
       if (result.kind !== "done" || result.value.jobs.some(isActiveGroup)) return;
       const live = current(source);
@@ -152,10 +151,10 @@ export const useStoreUpdates = controller(function useStoreUpdates(
       }
     });
   }
-  const updateAll = isBusy || request?.isPending ? undefined : () => start();
-  const updateNow = running?.by === "itself" && isInterruptible(running) && !request?.isPending
+  const updateAll = !store.canManage || isBusy || request?.isPending ? undefined : () => start();
+  const updateNow = store.canManage && running?.by === "itself" && isInterruptible(running) && !request?.isPending
     ? () => start(running.job) : undefined;
-  const cancel = job && running === job && request?.isPending && (!request.cancelReply || request.cancelReply.kind === "notSent") &&
+  const cancel = store.canManage && job && running === job && request?.isPending && (!request.cancelReply || request.cancelReply.kind === "notSent") &&
     isInterruptible(job) ? () => {
       const signal = take();
       if (!signal) return;

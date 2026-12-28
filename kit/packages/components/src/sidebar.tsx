@@ -37,13 +37,14 @@ import type { Icon as IconData } from "@rouge-kit/icons";
 import { chevronDown, chevronRight } from "@rouge-kit/icons";
 import { native, TemplateList, when, type HostNode, type KeyDownEvent, type ScrollPlace } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { useCallback, useEffect, useMemo, useRef, useState, type FC } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type FC } from "react";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { MENU_KEY, useRowMenu } from "./row-menu.ts";
 import { useKeepInView } from "./selectable.ts";
 import { useOnMaterial } from "./material-context.ts";
 import { ROW_INKS, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
 import { useSidebarEnds } from "./sidebar-ends.ts";
+import { PaneMarginContext } from "./window-context.ts";
 import { t, type Text } from "@rouge-kit/intl";
 
 //
@@ -285,6 +286,13 @@ const Rows = tiwi(TemplateList<Rec>)`
 
   ${{
     bounce: "bounce-always-y",
+    // In a split view the rows end where the pane's divider begins; the list goes on over it to the
+    // pane's end, where its scroll bar is.
+    reaching: `
+      pe-2.5
+      -me-2.5
+      w-auto
+    `,
   }}
 `;
 
@@ -313,9 +321,16 @@ const Lift = tiwi.view`
 const Outer = tiwi.view`
   flex
   flex-row
-  px-2.5
+  ps-2.5
   w-full
   h-full
+
+  ${{
+    end: {
+      own: "pe-2.5",
+      pane: "pe-0",
+    },
+  }}
 `;
 
 const Pill = tiwi.view`
@@ -794,6 +809,7 @@ export const Sidebar: FC<SidebarProps> = props => {
   // The list on the content panel's lines (T167, T176, T298; design/components.md, "Scroll edge
   // treatments"): its rows start on its top edge; the rest is every sidebar's (sidebar-ends.ts).
   const ends = useSidebarEnds();
+  const hasPaneMargin = useContext(PaneMarginContext);
   const insets = useMemo(() => ({ pt: topInset, ...ends }), [topInset, ends]);
 
   const n = Math.min(actions.length, 4);
@@ -834,6 +850,7 @@ export const Sidebar: FC<SidebarProps> = props => {
           },
           lift: <Lift />,
         }}
+        $reaching={hasPaneMargin}
         items={records}
         keyField="key"
         countedField="isItem"
@@ -859,7 +876,7 @@ export const Sidebar: FC<SidebarProps> = props => {
               </Header>
             ))}
             {when(r.isItem, (
-              <Outer role="none" onContextMenu={menu ? (at: { x: number; y: number }) => live.current.menu(String(r.key), at) : undefined}>
+              <Outer role="none" $end={hasPaneMargin ? "pane" : "own"} onContextMenu={menu ? (at: { x: number; y: number }) => live.current.menu(String(r.key), at) : undefined}>
                 <Pill
                   $behind={isOnMaterial ? "material" : "chrome"}
                   $tone={r.tone.is(...TONES)}

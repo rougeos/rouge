@@ -311,8 +311,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                     &fallback
                 }
             };
-            // A secure field draws dots.
-            if !p.secure {
+            // A secure field draws dots, but one that shows its letters.
+            if !p.secure || p.revealed {
                 crate::script_fonts::prepare(&edit.text);
             }
             // What an input method is composing is drawn before it is part of the text.
@@ -340,7 +340,12 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 e = e.selection_color(color(c.resolve(dark)))
             }
             if p.secure {
-                e = e.secure()
+                e = e.secure();
+                // The editor hears of a change after the tree does, and a frame may be drawn between the
+                // two: where the tree says dots, none draws letters.
+                if !p.revealed {
+                    e = e.revealed(false)
+                }
             }
             // Spelling: only when asked, and never in a secure field (the core's rule, T317).
             // `Correct` also corrects a slip when its word ends (autocorrect.rs; T343, D216).

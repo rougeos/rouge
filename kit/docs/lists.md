@@ -176,7 +176,8 @@ field read gives a placeholder. What the function returns is walked, components 
 - a field given to a styled component's variant (`$kind={f.kind.is("folder", "file")}`) makes
   the walker call the component once per value; where only the style differs, the node gets a
   **style chosen by the field** (`styles: [{by, cases}]`). A boolean variant needs no `.is`;
-- `when(cond, <El/>)` shows an element only for records where `cond` is truthy;
+- `when(cond, <El/>)` shows an element only for records where `cond` is truthy. One inside another
+  shows where both are, and so does a component that draws nothing for some values of a variant;
 - `onPress`, `onLongPress`, `onContextMenu` and `accessibleActions` handlers stay in JavaScript,
   numbered. A press on a template row, or on a part of it, sends `row` with the record's key and the
   handler's number, and for a secondary press where in the window it was; the handler then

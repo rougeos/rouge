@@ -36,9 +36,9 @@
     "CSzi3mag": {
       "source": "No Items",
       "where": [
-        "src/iconGrid.tsx:372",
-        "src/list.tsx:654",
-        "src/table.tsx:941"
+        "src/iconGrid.tsx:382",
+        "src/list.tsx:687",
+        "src/table.tsx:971"
       ],
       "state": "draft",
       "translation": "Nessun elemento"
@@ -46,9 +46,9 @@
     "1TNIigcr": {
       "source": "Open",
       "where": [
-        "src/iconGrid.tsx:583",
+        "src/iconGrid.tsx:595",
         "src/quickLookContent.tsx:150",
-        "src/table.tsx:1359"
+        "src/table.tsx:1397"
       ],
       "state": "draft",
       "translation": "Apri"
@@ -156,7 +156,7 @@
     "q4VEJjOs": {
       "source": "{$name}, {$at} of {$of}",
       "where": [
-        "src/sidebar.tsx:631"
+        "src/sidebar.tsx:646"
       ],
       "state": "draft",
       "translation": "{$name}, {$at} di {$of}"
@@ -164,8 +164,8 @@
     "9KhsGCcg": {
       "source": "Collapse {$name}",
       "where": [
-        "src/sidebar.tsx:684",
-        "src/table.tsx:1217"
+        "src/sidebar.tsx:699",
+        "src/table.tsx:1255"
       ],
       "state": "draft",
       "translation": "Comprimi {$name}"
@@ -173,8 +173,8 @@
     "D8kJDDim": {
       "source": "Expand {$name}",
       "where": [
-        "src/sidebar.tsx:684",
-        "src/table.tsx:1217"
+        "src/sidebar.tsx:699",
+        "src/table.tsx:1255"
       ],
       "state": "draft",
       "translation": "Espandi {$name}"
@@ -190,7 +190,8 @@
     "1T0hk7Db": {
       "source": "{$title} Width",
       "where": [
-        "src/table.tsx:1486"
+        "src/splitView.tsx:352",
+        "src/table.tsx:1526"
       ],
       "state": "draft",
       "translation": "Larghezza di {$title}"
@@ -198,7 +199,7 @@
     "xCJdfgN0": {
       "source": "Clear",
       "where": [
-        "src/textInput.tsx:244"
+        "src/textInput.tsx:246"
       ],
       "state": "draft",
       "translation": "Cancella"
