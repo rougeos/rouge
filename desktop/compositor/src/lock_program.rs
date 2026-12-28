@@ -257,8 +257,6 @@ pub struct LockProgram {
     /// Tab went to its bar, and nothing was typed since.
     has_bar: bool,
     press: Option<Instant>,
-    /// That was Return in the bar: the pointer can be anywhere.
-    is_by_key: bool,
     /// The last key for a level: which, when, and how many lines it still gives.
     level: Option<(Level, Instant, u8)>,
     /// The last two Escapes, with no other key since.
@@ -284,7 +282,6 @@ impl Default for LockProgram {
             has_menu: false,
             has_bar: false,
             press: None,
-            is_by_key: false,
             level: None,
             escapes: [None; 2],
             clock: None,
@@ -431,7 +428,7 @@ impl LockProgram {
                 self.menu_closes();
                 self.bar_closes();
             }
-            "return" => (self.press, self.is_by_key) = (Some(Instant::now()), true),
+            "return" => self.press = Some(Instant::now()),
             // From a menu back to the bar, and from there to the field.
             "" if self.has_menu => self.menu_closes(),
             "" => self.bar_closes(),
@@ -533,7 +530,7 @@ impl Comp {
     /// screen that takes keys too.
     fn lock_program_may_ask(&mut self) -> bool {
         let is_pressed = self.lock_program.takes_press() && self.between.takes_keys();
-        is_pressed && self.lock_program.is_seen() && (self.lock_program.is_by_key || self.screens.ids().any(|s| self.lock_program_has_pointer(s)))
+        is_pressed && self.lock_program.is_seen() && self.screens.ids().any(|s| self.lock_program_has_pointer(s))
     }
 
     /// The desktop's program says how a level stands: passed on for the pill, after a key for it alone.
@@ -889,7 +886,7 @@ impl Comp {
         }
         self.lock_program.bar_closes();
         // (One that wakes the lock has done so by now: `between_wakes`.)
-        (self.lock_program.press, self.lock_program.is_by_key) = (self.between.takes_keys().then(Instant::now), false);
+        self.lock_program.press = self.between.takes_keys().then(Instant::now);
         self.lock_program_button(button, ButtonState::Pressed, time);
         true
     }
@@ -1023,7 +1020,7 @@ mod tests {
         assert!(press(&mut p, keysyms::KEY_Tab) && press(&mut p, keysyms::KEY_Right) && press(&mut p, keysyms::KEY_ISO_Left_Tab));
         assert_eq!(told(&mut theirs), "{\"key\":\"tab\"}\n{\"key\":\"right\"}\n{\"key\":\"backtab\"}\n");
         assert!(!p.takes_press());
-        assert!(press(&mut p, keysyms::KEY_Return) && p.is_by_key && p.takes_press() && !p.takes_press(), "Return is a press, once");
+        assert!(press(&mut p, keysyms::KEY_Return) && p.takes_press() && !p.takes_press(), "Return is a press, once");
         assert_eq!(told(&mut theirs), "{\"key\":\"return\"}\n");
         // A letter, and the Return after it.
         press(&mut p, keysyms::KEY_Return);

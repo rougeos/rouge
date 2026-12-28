@@ -8,7 +8,7 @@ import json
 import os
 import time
 
-SECONDS = (10, 0)  # pixman and gles
+SECONDS = (7, 0)  # pixman and gles
 
 TAB, LEFT, RIGHT, SHIFT = 15, 105, 106, 42
 CLOSED, MENU_CLOSED = {"bar": "closed"}, {"menu": "closed"}
@@ -38,10 +38,11 @@ def step(hc, renderer, target, work):
             until(lambda t: t["stage"] == "locked" and c.program()["shown"] == 1, "the lock")
 
         def hears(does, *want):
-            """That it is told these at what is done now, and nothing else."""
+            """That it is told these at what is done now, and nothing else. (It draws meanwhile: were it
+            late, the cover would come, and close the bar by itself.)"""
             n = len(words())
             does()
-            hc.wait_for(lambda: len(words()) - n >= len(want), 1, 0.01)
+            hc.wait_for(lambda: d.answers() and len(words()) - n >= len(want), 1, 0.01)
             time.sleep(0.1)
             got = words()[n:]
             return got == list(want), got
@@ -56,8 +57,6 @@ def step(hc, renderer, target, work):
         d.up()
         ok, got = hears(press(TAB, hc.ENTER))
         say(ok and not has("bar"), f"open, Tab and Return are an app's: {got}")
-        # (The pointer is beside whatever is pressed with it later: Return needs none.)
-        hc.told_to(c.ctl, {"cmd": "test_motion", "x": hc.SIZE[0] - 1, "y": hc.SIZE[1] - 1})
         lock()
 
         ok, got = hears(press(LEFT, RIGHT, hc.ENTER))
@@ -82,7 +81,7 @@ def step(hc, renderer, target, work):
         ok, got = hears(press(TAB, hc.ENTER), key("tab"), key("return"))
         say(ok and len(asked()) == n and typed(3), f"Return in the bar is said, and asks for no password: {got}, {len(asked()) - n}")
         ok, got = hears(lambda: d.says({"menu": "open"}))
-        say(ok and hc.wait_for(lambda: has("menu"), 2), f"it is a press, wherever the pointer is: a menu may open: {got}")
+        say(ok and hc.wait_for(lambda: has("menu"), 2), f"it is a press: a menu may open: {got}")
         ok, got = hears(press(hc.ESCAPE), MENU_CLOSED)
         say(ok and has("bar") and typed(3), f"Escape closes the menu, and is back in the bar: {got}")
         ok, got = hears(lambda: d.says({"menu": "open"}), MENU_CLOSED)
