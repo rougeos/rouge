@@ -3,6 +3,9 @@
 //! rouge-signin) asks whether a password is right for that session's account.
 //! Nothing is opened, mounted, repaired or written by it.
 //!
+//! The compositor's words of a change between people also come here
+//! (between.rs).
+//!
 //! On the connection, any number of times: one line `{"op":"check","length":N}`,
 //! then the N bytes of the password; one line of answer. The bytes go into one
 //! locked block that is zeroed after every request. The one exception is the
@@ -16,6 +19,7 @@
 //! The compositor connects when the session starts and keeps the connection,
 //! so it knows before it locks that the check exists.
 
+use crate::between::{Out, Sessions, Word};
 use crate::form;
 use crate::tries::{self, Refused, Said};
 use serde_json::{json, Value};
@@ -39,7 +43,7 @@ const PER_ACCOUNT: usize = 4;
 const THREADS: usize = 32;
 /// The longest a request takes to arrive, from its first byte.
 const ARRIVE: Duration = Duration::from_secs(10);
-/// The longest request line (a real one is under 40 bytes).
+/// The longest request line (a real one is under 64 bytes, its end included).
 const LINE_MAX: usize = 64;
 
 /// What a check came to.
@@ -196,11 +200,37 @@ pub(crate) fn awaited(s: RawFd, leader: RawFd, end: Option<Instant>) -> Option<(
     }
 }
 
-/// The next request's line: the length it gives. The connection may be silent
+/// What a line asks.
+#[derive(Debug, PartialEq)]
+enum Request {
+    /// The password's bytes follow, this many.
+    Check(usize),
+    /// The compositor takes words.
+    People,
+    /// Somebody else is to be brought forward.
+    Change,
+    /// An answer to a word, with the change's number.
+    Said(Word, u64),
+}
+
+impl Request {
+    /// A field that is not known is passed over.
+    fn of(line: &[u8]) -> Option<Request> {
+        let v: Value = serde_json::from_slice(line).ok()?;
+        match v["op"].as_str()? {
+            "check" => v["length"].as_u64().filter(|l| (1..=form::MAX as u64).contains(l)).map(|l| Request::Check(l as usize)),
+            "people" => (v["version"].as_u64()? >= 1 && v["shown"].is_boolean()).then_some(Request::People),
+            "change" => (v["user"].is_null() || v["user"].is_string()).then_some(Request::Change),
+            op => Some(Request::Said(Word::of(op)?, v["change"].as_u64()?)),
+        }
+    }
+}
+
+/// The next request's line. The connection may be silent
 /// for as long as it likes before it, while the leader lives. Read a byte at a
 /// time, so that no byte of the password is taken with it. Err(None): the
 /// connection is over.
-fn read_line(s: &mut UnixStream, leader: RawFd, arrive: Duration) -> Result<(usize, Instant), Option<Answer>> {
+fn read_line(s: &mut UnixStream, leader: RawFd, arrive: Duration) -> Result<(Request, Instant), Option<Answer>> {
     let mut line = [0u8; LINE_MAX];
     awaited(s.as_raw_fd(), leader, None).ok_or(None)?;
     loop {
@@ -220,11 +250,7 @@ fn read_line(s: &mut UnixStream, leader: RawFd, arrive: Duration) -> Result<(usi
         read_by(s, &mut line[n..n + 1], end).ok_or(None)?;
         n += 1;
     }
-    let v: Value = serde_json::from_slice(&line[..n]).map_err(|_| Some(Answer::Unavailable("request")))?;
-    match v["length"].as_u64() {
-        Some(l) if v["op"] == "check" && (1..=form::MAX as u64).contains(&l) => Ok((l as usize, end)),
-        _ => Err(Some(Answer::Unavailable("request"))),
-    }
+    Request::of(&line[..n]).map(|r| (r, end)).ok_or(Some(Answer::Unavailable("request")))
 }
 
 /// Tell an admitted connection that it is, before anything is read; nothing
@@ -234,39 +260,75 @@ pub(crate) fn ready(s: &mut UnixStream, leader: RawFd) -> bool {
     !ended(leader) && s.write_all(b"{\"answer\":\"ready\"}\n").is_ok()
 }
 
-/// Answer the requests of an admitted connection until it ends, or the
-/// process of `leader` (a pidfd) does. `check` gets the password in its one
-/// form.
-pub fn serve(mut s: UnixStream, leader: RawFd, block: &mut Block, arrive: Duration, check: &dyn Fn(&UnixStream, &[u8]) -> Answer) {
-    let _ = s.set_write_timeout(Some(ARRIVE));
+/// Answer the requests of an admitted connection, one of `session`'s, until it
+/// ends, or the process of `leader` (a pidfd) does. `check` gets the password
+/// in its one form.
+pub fn serve(mut s: UnixStream, leader: RawFd, block: &mut Block, arrive: Duration, sessions: &Sessions, session: &str,
+             check: &dyn Fn(&UnixStream, &[u8]) -> Answer) {
+    // Every line goes out through it, a change's words too.
+    let Ok(out) = Out::new(&s, leader).map(Arc::new) else { return };
+    requests(&mut s, leader, block, arrive, sessions, session, &out, check);
+    sessions.gone(&out);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn requests(s: &mut UnixStream, leader: RawFd, block: &mut Block, arrive: Duration, sessions: &Sessions, session: &str,
+            out: &Arc<Out>, check: &dyn Fn(&UnixStream, &[u8]) -> Answer) {
+    let say = |a: &Answer| out.say(a.line().trim_end());
     // The place is held and the block is locked: a password can be asked.
-    if !ready(&mut s, leader) {
+    // `people`: a compositor may say its words here (between.rs).
+    if !out.say(r#"{"answer":"ready","people":1}"#) {
         return;
     }
+    // Words of a change are taken only from one that has said `people`.
+    let mut is_people = false;
     loop {
-        let (length, end) = match read_line(&mut s, leader, arrive) {
+        let (request, end) = match read_line(s, leader, arrive) {
             Ok(l) => l,
             Err(Some(a)) => {
-                let _ = s.write_all(a.line().as_bytes());
+                say(&a);
                 return;
             }
             Err(None) => return,
         };
-        let (raw, out) = block.parts();
+        let length = match request {
+            Request::Check(length) => length,
+            Request::People => {
+                is_people = true;
+                sessions.spoke(session, out);
+                continue;
+            }
+            Request::Change if is_people => {
+                // No change between two people is made yet.
+                if !say(&Answer::Unavailable("error")) {
+                    return;
+                }
+                continue;
+            }
+            Request::Said(word, change) if is_people => {
+                sessions.heard(session, change, word);
+                continue;
+            }
+            Request::Change | Request::Said(..) => {
+                say(&Answer::Unavailable("request"));
+                return;
+            }
+        };
+        let (raw, form) = block.parts();
         let mut answering = None;
-        let answer = read_by(&mut s, &mut raw[..length], end).map(|()| {
+        let answer = read_by(s, &mut raw[..length], end).map(|()| {
             // A stop of the service waits for this answer (own.rs, `Requests`),
             // from when its bytes are here: not for a caller that sends none.
             answering = Some(crate::own::under_way());
-            match std::str::from_utf8(&raw[..length]).ok().and_then(|t| form::write(t, out)) {
-                Some(n) => check(&s, &out[..n]),
+            match std::str::from_utf8(&raw[..length]).ok().and_then(|t| form::write(t, form)) {
+                Some(n) => check(s, &form[..n]),
                 None => Answer::Unavailable("request"),
             }
         });
         block.wipe();
         let Some(answer) = answer else { return };
         // Nothing is said once the leader has ended.
-        if ended(leader) || s.write_all(answer.line().as_bytes()).is_err() {
+        if !say(&answer) {
             return;
         }
         drop(answering);
@@ -296,11 +358,12 @@ pub(crate) fn listen(path: &str, owner: Option<u32>) -> io::Result<UnixListener>
 pub fn start(account: impl Fn(u32) -> Option<String> + Send + 'static,
              check: fn(&str, &UnixStream, &[u8]) -> Answer) -> io::Result<()> {
     let listener = listen(SOCKET, None)?;
+    let sessions = Arc::new(Sessions::default());
     std::thread::Builder::new().name("check".into()).spawn(move || {
-        let admit = |peer: &Real| caller(peer, &account);
-        accept(&listener, "password check", 1, &admit, Arc::new(move |name: String, stream, leader: OwnedFd| {
+        let admit = |peer: &Real| caller(peer, &account).map(|(name, s)| ((name, s.id.clone()), s));
+        accept(&listener, "password check", 1, &admit, Arc::new(move |(name, session): (String, String), stream, leader: OwnedFd| {
             match Block::new() {
-                Ok(mut block) => serve(stream, leader.as_raw_fd(), &mut block, ARRIVE, &|s, pw| {
+                Ok(mut block) => serve(stream, leader.as_raw_fd(), &mut block, ARRIVE, &sessions, &session, &|s, pw| {
                     counted(tries::shared(), &name, s, pw, Instant::now() + tries::WAIT, check)
                 }),
                 Err(e) => rouge_peer::log!("password check: no locked memory: {e}"),
@@ -498,7 +561,7 @@ mod tests {
             let (got, seen) = std::sync::mpsc::channel();
             let held = near.try_clone().unwrap();
             let t = std::thread::spawn(move || {
-                serve(far, fd.as_raw_fd(), &mut Block::new().unwrap(), ARRIVE, &|_, pw| {
+                serve(far, fd.as_raw_fd(), &mut Block::new().unwrap(), ARRIVE, &Sessions::default(), "1", &|_, pw| {
                     got.send(pw.to_vec()).unwrap();
                     Answer::Right
                 });
@@ -532,7 +595,7 @@ mod tests {
         (&near).write_all(&request(b"right")).unwrap();
         let mut left = Some(&mut leader);
         let left = std::cell::RefCell::new(&mut left);
-        serve(far, fd.as_raw_fd(), &mut Block::new().unwrap(), ARRIVE, &|_, _| {
+        serve(far, fd.as_raw_fd(), &mut Block::new().unwrap(), ARRIVE, &Sessions::default(), "1", &|_, _| {
             let l = left.borrow_mut().take().unwrap();
             l.kill().unwrap();
             l.wait().unwrap();
@@ -551,7 +614,7 @@ mod tests {
             let mut block = Block::new().unwrap();
             // This process stands for the leader.
             let leader = pidfd(std::process::id());
-            serve(far, leader.as_raw_fd(), &mut block, arrive, &|_, pw| {
+            serve(far, leader.as_raw_fd(), &mut block, arrive, &Sessions::default(), "1", &|_, pw| {
                 got.send(pw.to_vec()).unwrap();
                 if pw == b"right" { Answer::Right } else { Answer::Wrong(0) }
             });
@@ -562,7 +625,7 @@ mod tests {
         (near, seen, t)
     }
 
-    const READY: &[u8] = b"{\"answer\":\"ready\"}\n";
+    const READY: &[u8] = b"{\"answer\":\"ready\",\"people\":1}\n";
 
     /// The first line of an admitted connection, and nothing beyond it.
     fn told_ready(mut s: &UnixStream) {
@@ -588,7 +651,7 @@ mod tests {
         near.shutdown(std::net::Shutdown::Both).unwrap();
         let leader = pidfd(std::process::id());
         let start = Instant::now();
-        serve(far, leader.as_raw_fd(), &mut Block::new().unwrap(), ARRIVE, &|_, _| unreachable!());
+        serve(far, leader.as_raw_fd(), &mut Block::new().unwrap(), ARRIVE, &Sessions::default(), "1", &|_, _| unreachable!());
         assert!(start.elapsed() < Duration::from_secs(1));
     }
 
@@ -600,7 +663,7 @@ mod tests {
         child.kill().unwrap();
         child.wait().unwrap();
         let start = Instant::now();
-        serve(far, leader.as_raw_fd(), &mut Block::new().unwrap(), ARRIVE, &|_, _| unreachable!());
+        serve(far, leader.as_raw_fd(), &mut Block::new().unwrap(), ARRIVE, &Sessions::default(), "1", &|_, _| unreachable!());
         assert!(start.elapsed() < Duration::from_secs(1));
         let mut got = Vec::new();
         near.read_to_end(&mut got).unwrap();
@@ -688,6 +751,53 @@ mod tests {
             assert!(start.elapsed() >= arrive && start.elapsed() < Duration::from_secs(3), "{:?}", start.elapsed());
             assert!(seen.try_recv().is_err());
             assert!(block.iter().all(|b| *b == 0), "a part of a password stayed");
+        }
+    }
+
+    #[test]
+    fn a_word_said_during_a_check_arrives_whole_and_before_its_answer() {
+        let (near, far) = UnixStream::pair().unwrap();
+        let sessions = Arc::new(Sessions::default());
+        let (began, checking) = std::sync::mpsc::channel();
+        let (let_go, held) = std::sync::mpsc::channel::<()>();
+        let theirs = sessions.clone();
+        let t = std::thread::spawn(move || {
+            let leader = pidfd(std::process::id());
+            serve(far, leader.as_raw_fd(), &mut Block::new().unwrap(), ARRIVE, &theirs, "1", &|_, _| {
+                began.send(()).unwrap();
+                held.recv().unwrap();
+                Answer::Right
+            });
+        });
+        near.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        let mut r = BufReader::new(&near);
+        assert_eq!(answer(&mut r).as_bytes(), READY);
+        // Not one that has said `people`: nothing is said to it.
+        assert!(!sessions.say("1", "{\"say\":\"lock\",\"change\":1}"));
+        (&near).write_all(b"{\"op\":\"people\",\"version\":1,\"shown\":true}\n").unwrap();
+        (&near).write_all(&request(b"right")).unwrap();
+        checking.recv().unwrap();
+        assert!(sessions.say("1", "{\"say\":\"lock\",\"change\":1}"));
+        assert!(!sessions.say("2", "{\"say\":\"lock\",\"change\":1}"));
+        assert_eq!(answer(&mut r), "{\"say\":\"lock\",\"change\":1}\n");
+        let_go.send(()).unwrap();
+        assert_eq!(answer(&mut r), "{\"answer\":\"right\"}\n");
+        // A change is not made yet; an answer to none is passed over.
+        (&near).write_all(b"{\"op\":\"locked\",\"change\":1}\n{\"op\":\"change\",\"user\":\"tom\"}\n").unwrap();
+        assert_eq!(answer(&mut r), Answer::Unavailable("error").line());
+        near.shutdown(std::net::Shutdown::Write).unwrap();
+        t.join().unwrap();
+        assert!(!sessions.say("1", "{}"), "one that is gone");
+    }
+
+    #[test]
+    fn a_word_of_a_change_from_one_that_has_not_said_people_ends_the_connection() {
+        for bad in ["{\"op\":\"change\"}\n", "{\"op\":\"drawn\",\"change\":1}\n", "{\"op\":\"people\",\"shown\":true}\n",
+                    "{\"op\":\"drawn\"}\n"] {
+            let (s, _seen, t) = served(ARRIVE);
+            (&s).write_all(bad.as_bytes()).unwrap();
+            assert_eq!(answer(&mut BufReader::new(&s)), Answer::Unavailable("request").line(), "{bad:?}");
+            t.join().unwrap();
         }
     }
 
