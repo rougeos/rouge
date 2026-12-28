@@ -45,7 +45,8 @@ FAULTS = {
     "un-only-running": ([(TY, "            (_, Some(then)) => engine::on_its_thread(then),\n", "")], "with no method in the list what was learned"),
     "list-emptied": ([(TY, "s.as_array().map(Vec::as_slice))?;", "s.as_array().map(Vec::as_slice)).unwrap_or(&[]);")], "a list that can't be read"),
     # word_list.py
-    "wl-password": ([(TY, "(!field.kind.is_secret && !self.question_has_keyboard())", "(!self.question_has_keyboard())")], "it goes as the field becomes a password's"),
+    # (Either of the two is enough.)
+    "wl-password": ([(TY, "(!field.kind.is_secret && !self.question_has_keyboard())", "(!self.question_has_keyboard())"), (TY, "self.text_field().filter(|f| f.number == self.typing.field)?", "self.text_field()?")], "it goes as the field becomes a password's"),
     "wl-locked": ([(WL, "        let place = self.typing_offers().and_then(|_| self.text_place());\n", "        if self.lock.is_shut() {\n            return;\n        }\n        let place = self.typing_offers().and_then(|_| self.text_place());\n")], "it is never on the locked screen"),
     "wl-not-drawn": ([(WL, "        } else if is_drawn {\n            self.kept_show", "        } else {\n            self.kept_show")], "nothing said drawn it is not seen"),
     "wl-old-stays": ([(WL, "OLD: Duration = Duration::from_millis(150)", "OLD: Duration = Duration::from_millis(1500)")], "an old list goes after a while"),
@@ -58,7 +59,7 @@ FAULTS = {
     "wl-keyboard": ([("src/kept.rs", "current().keyboard_interactivity = KeyboardInteractivity::None", "current().keyboard_interactivity = KeyboardInteractivity::Exclusive")], "the keyboard stays with the app"),
     "wl-no-text": ([(WL, "text: caret.is_none().then(", "text: false.then(")], "with no caret it is told"),
     "wl-no-room": ([(WL, "(was_above || below.saturating_add(size.h) > end.y)", "was_above")], "with no room below it stands above"),
-    "wl-died": ([("src/kept.rs", "            if self.kept_piece(whose) == Some(i) {\n                self.kept_hide(whose);", "            if self.kept_piece(whose) == Some(i) {")], "its end takes the list alone"),
+    "wl-died": ([("src/kept.rs", "(kept.surface, kept.said, kept.drawn) = (None, 0, 0);", "kept.surface = None;")], "is not seen before it is said drawn"),
     # typing.py
     "keys-overtake": ([(ST, "        if self.typing.waits(crate::typing::Waiting::Key(code, state, time, field, std::time::Instant::now())) {\n", "        if false {\n")], "are done after it, in order"),
     "click-overtakes": ([(ST, "        if self.typing.waits(crate::typing::Waiting::Button(button, state, time)) {\n", "        if false {\n")], "are done after it, in order"),
