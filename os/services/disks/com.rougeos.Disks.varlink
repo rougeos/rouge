@@ -130,6 +130,7 @@ type TakingOut (now: Safety, since: int, why: ?Why)
 
 #   writing: something was written to the disk in the last two seconds.
 #   open: nothing was. That says nothing of the next moment.
+# Take a word that you do not know as if the field were not there.
 type Why (writing, open)
 
 #   safe: it can be taken out without an eject. Nothing on it is open, and
@@ -214,7 +215,8 @@ type VolumeState (closed, opening, open, closing, encrypted, not_readable, faile
 # answered as always: the opening that is there, or a new one if it was closed
 # already.
 #
-# Take a word that you do not know as if the field were not there.
+# Take a word that you do not know as `soon`, not as given up: let go, and take
+# the folder up only at its next use by the person.
 type Rest (soon, closed)
 
 #   switch: a switch on the card or the stick, or the disk as a whole.
@@ -240,6 +242,7 @@ type Closing (
 
 #   asking: something may still hold a volume. It has about a second to let go.
 #   writing: nothing holds one any more. What is left is being written out.
+# Take a word that you do not know as if the field were not there.
 type Step (asking, writing)
 
 #   person: Eject was called.

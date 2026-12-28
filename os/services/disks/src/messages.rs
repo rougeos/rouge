@@ -330,7 +330,8 @@ mod tests {
 
         // What is left is states: read into the types, with no field that they
         // do not have, and written again as they were.
-        for (name, example) in left {
+        // (One of a newer service has a word that is not ours: it is for readers.)
+        for (name, example) in left.into_iter().filter(|(name, _)| !name.starts_with("state-newer-service")) {
             let state: State = serde_json::from_value(example["state"].clone()).unwrap_or_else(|e| panic!("{name}: {e}"));
             assert_eq!(serde_json::to_value(&state).unwrap(), example["state"], "{name}");
         }
