@@ -37,6 +37,7 @@ const NAMES = new Set([...readFileSync(join(root, "kit/design/theme.css"), "utf8
 
 /** Colors with no name, on purpose: [file, color, why]. */
 const UNNAMED = [
+  ["shell-switcher/src/switcherPicture.tsx", "white", "on the veil over an icon, black in light and dark"],
   ["shell-menubar/src/clock.tsx", "white/90", "on the wallpaper, white in light and dark"],
   ["shell-menubar/src/focusedAppName.tsx", "white/90", "on the wallpaper, white in light and dark"],
   ["shell-menubar/src/systemMenu.tsx", "white/90", "on the wallpaper, white in light and dark"],
