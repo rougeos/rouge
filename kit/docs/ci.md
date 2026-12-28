@@ -975,7 +975,8 @@ jobs now start from an image that already holds all of that.
   about 17 s a job, nearly all of it the renderer's git repository from github.com.
 - **Bounds on what still downloads:** the pulls, 4 minutes a try, twice for the prepared image and
   three times for the base; dnf (fall-back only) drops a mirror slower than 256 KB/s for 20 s and
-  stops an attempt after 5 minutes, once more after that; the Node download, 20 s to connect, 2
+  stops an attempt after 5 minutes, once more after that; the tools of the steps `small state` and
+  `disks on real mounts`, the same with 150 s and 80 s an attempt (`tests/ci/install-tools.sh`); the Node download, 20 s to connect, 2
   minutes and at least 100 KB/s an attempt, three attempts; the renderer, the
   built files and our compositor come with `os/tools/ci-get-artifact`, which opens a connection
   again that is silent or slow for 30 s and gives up after 15 minutes; the other artifacts with the
