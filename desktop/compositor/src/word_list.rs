@@ -14,7 +14,7 @@
 //!   after `OLD`: its words are not those that the keys choose.
 //! - **Where** (`place`): under the caret where the word began, or above it where there is no room below; in
 //!   the middle of the window's bottom edge in an app that does not say. Whole, and inside the area that
-//!   windows may use.
+//!   windows may use: that part of the surface which takes the pointer, for its shadow is around it.
 //! - **Never** over the locked screen, nor for a password's field, one that has just become it included
 //!   (`typing_offers`).
 //! - No word is written to the log.
@@ -32,7 +32,7 @@ use smithay::{
     },
     utils::{Logical, Point, Rectangle, Size},
     wayland::{
-        compositor::with_states,
+        compositor::{RectangleKind, SurfaceAttributes, with_states},
         shell::wlr_layer::{Anchor, ExclusiveZone, LayerSurfaceCachedState, Margins},
     },
 };
@@ -40,6 +40,7 @@ use smithay::{
 use crate::{
     kept::{Kept, Whose},
     screens::ScreenId,
+    shape::sane_rect,
     state::Comp,
     typing::Words,
 };
@@ -60,7 +61,7 @@ pub struct WordList {
     caret: Option<Rect>,
     /// The words are still the first of this word.
     is_first: bool,
-    /// Where it stands on the screen, and whether that is above the caret.
+    /// Where it stands on the screen (`seen_in`), and whether that is above the caret.
     at: Point<i32, Logical>,
     is_above: bool,
     /// The person's last press was on it.
@@ -85,6 +86,18 @@ impl WordList {
         }
         told
     }
+}
+
+/// The part of the surface that the person sees as the list: what of it takes the pointer. Around that it has
+/// its shadow, which may lie outside the room.
+fn seen_in(surface: &WlSurface, size: Size<i32, Logical>) -> Rect {
+    let whole = Rectangle::from_size(size);
+    let taken = with_states(surface, |states| {
+        let mut attributes = states.cached_state.get::<SurfaceAttributes>();
+        let region = attributes.current().input_region.as_ref()?;
+        region.rects.iter().filter(|(kind, _)| matches!(kind, RectangleKind::Add)).map(|(_, r)| sane_rect(*r)).reduce(|a, b| a.merge(b))
+    });
+    taken.and_then(|r| r.intersection(whole)).filter(|r| !r.is_empty()).unwrap_or(whole)
 }
 
 /// The caret that counts, of the one that did and the one the app says now. In the same line it stays where
@@ -189,8 +202,9 @@ impl Comp {
     pub fn word_list_place(&mut self, surface: &WlSurface, size: Size<i32, Logical>) -> bool {
         let Some((caret, window)) = self.word_list_by() else { return false };
         let screen = self.word_list_screen();
-        let (at, is_above) = place(size, caret, window, self.usable_rect(screen), self.word_list.is_above);
-        let from_corner = at - self.output_rect(screen).loc;
+        let seen = seen_in(surface, size);
+        let (at, is_above) = place(seen.size, caret, window, self.usable_rect(screen), self.word_list.is_above);
+        let from_corner = at - seen.loc - self.output_rect(screen).loc;
         with_states(surface, |states| {
             let mut state = states.cached_state.get::<LayerSurfaceCachedState>();
             let state = state.current();

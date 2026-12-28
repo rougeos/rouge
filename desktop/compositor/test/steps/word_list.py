@@ -131,6 +131,14 @@ def step(hc, renderer, target, work):
         same, next_line = field_((70, 48, 2, 20)), field_((10, 80, 2, 16))
         say(same == [left + 40, top + 48 + 20 + GAP] and next_line == [left + 10, top + 80 + 16 + GAP], f"it stays where the word began, and goes with the word to the next line: {same}, {next_line}")
 
+        # What takes the pointer is the list, and the rest of the surface its shadow.
+        field_((40, 50, 2, 16))
+        whole = report()["at"]
+        piece(f"layer-input {NS} 10 6 180 100")
+        time.sleep(0.05)
+        inner = report()["at"]
+        say(whole == inner and until(lambda: color(inner[0] - 8, inner[1] + 40) == GREEN), f"with a shadow around it the list itself stands there: {whole}, {inner}")
+
         # A press on a word.
         now, (x, y) = told(), report()["at"]
         says(words="choose", n=now["n"], at=1)
@@ -172,7 +180,7 @@ def step(hc, renderer, target, work):
         unsaid = told()
         draws()
         at = report()["at"]
-        say(unsaid["text"] == "n" and at == [left + 50, top + 200 - 120 - GAP_AT_THE_BOTTOM], f"with no caret it is told what is unfinished, and stands at the bottom of the window: {unsaid.get('text')}, {at}")
+        say(unsaid["text"] == "n" and at == [left + (300 - 180) // 2, top + 200 - 100 - GAP_AT_THE_BOTTOM], f"with no caret it is told what is unfinished, and stands at the bottom of the window: {unsaid.get('text')}, {at}")
         a("t 0 caret=40,50,2,16 commit")
         said = until(lambda: "text" not in (told() or {}))
         draws()
