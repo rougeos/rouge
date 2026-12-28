@@ -116,7 +116,7 @@ test("the fields read are those of the base's interface", { skip: !existsSync(IN
 
 test("every list of the examples is read, and no word of theirs is dropped", () => {
   assert.ok(Object.keys(LISTS).length >= 18);
-  assert.equal(Object.keys(NEXT_LISTS).length, 7);
+  assert.equal(Object.keys(NEXT_LISTS).length, 8);
   for (const [name, list] of Object.entries({ ...LISTS, ...NEXT_LISTS })) {
     const { own, others, canAdd, isComplete } = readList(list);
     assert.equal(others.length, list.accounts.length - 1, name);
@@ -216,6 +216,20 @@ test("a service without a new password or advanced protection reads as before", 
   const { own, others } = readList(ADMINISTRATOR);
   assert.deepEqual([own.hasAdvancedProtection, own.events, own.eventCounts, own.resetWaitsFor], [undefined, [], [], undefined]);
   assert.ok([own, ...others].every((one) => !one.needsSignIn && !one.may.includes("resetPassword") && !one.may.includes("setAdvancedProtection")));
+});
+
+test("a reset that was not finished and protection that a repair turned on are told apart", () => {
+  const { own } = readList(NEXT_LISTS["list-own-protected-by-repair"]);
+  const eve = { signInName: "eve", displayName: "Eve" };
+  assert.deepEqual(own.events.map((event) => [event.what, event.by]),
+    [["protectionByRepair", undefined], ["passwordByAdministratorBegun", eve]]);
+  assert.deepEqual(own.eventCounts.map((count) => count.what), ["passwordByAdministratorBegun", "protectionByRepair"]);
+});
+
+test("an administrator whose own keys another knows may make nobody an administrator", () => {
+  const { others, canAdd } = readList(NEXT_LISTS["list-administrator-own-keys"]);
+  assert.ok(canAdd);
+  assert.deepEqual(others.map((one) => [one.signInName, one.may.includes("setAdministrator")]), [["ben", false], ["eve", true]]);
 });
 
 test("a word that is not known for what happened or what is waited for is kept as unknown", () => {

@@ -55,8 +55,8 @@ export interface AccountKeyboard {
 /** What happened to an account's password or recovery key. `unknown`: something that this app does not
  *  know, to say as "Something about your password or recovery key changed." */
 export type AccountEventKind =
-  | "passwordByAdministrator" | "passwordByRecoveryKey" | "passwordByRepair" | "recoveryKeyUsed"
-  | "newRecoveryKey" | "protectionOn" | "protectionOff" | "unknown";
+  | "passwordByAdministrator" | "passwordByAdministratorBegun" | "passwordByRecoveryKey" | "passwordByRepair"
+  | "recoveryKeyUsed" | "newRecoveryKey" | "protectionOn" | "protectionOff" | "protectionByRepair" | "unknown";
 
 /** Somebody else, as they were called then: to show as plain text. Without `displayName`, show
  *  `signInName`. */
@@ -110,8 +110,9 @@ export interface OwnAccount extends Account {
   readonly events: readonly AccountEvent[];
   readonly eventCounts: readonly AccountEventCount[];
   /** Why this administrator cannot give anybody a new password yet. `ownKeys`: another administrator
-   *  knows their password or recovery key, or may. `anotherAdministrator`: one of the others has to use
-   *  their password in Settings, or sign in, once. Undefined: nothing is waited for. */
+   *  knows their password or recovery key, or may; they can make nobody an administrator either (`add` with
+   *  the right, `setAdministrator`). `anotherAdministrator`: one of the others has to add, remove or change
+   *  an account with their password once; a sign-in is not enough. Undefined: nothing is waited for. */
   readonly resetWaitsFor: "ownKeys" | "anotherAdministrator" | "unknown" | undefined;
 }
 
@@ -135,6 +136,7 @@ const ACTIONS: Readonly<Record<string, AccountAction>> = {
 
 const EVENTS: Readonly<Record<string, AccountEventKind>> = {
   password_by_administrator: "passwordByAdministrator", password_by_recovery_key: "passwordByRecoveryKey",
+  password_by_administrator_begun: "passwordByAdministratorBegun", protection_by_repair: "protectionByRepair",
   password_by_repair: "passwordByRepair", recovery_key_used: "recoveryKeyUsed", new_recovery_key: "newRecoveryKey",
   protection_on: "protectionOn", protection_off: "protectionOff",
 };
