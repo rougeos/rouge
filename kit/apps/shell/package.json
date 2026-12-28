@@ -20,7 +20,7 @@
     "areaSurface": "column",
     "menuSurface": "menu-bar",
     "switcherSurface": "switcher",
-    "reservingSurfaces": ["menu-bar"],
+    "reservingSurfaces": ["menu-bar", "dock"],
     "languages": ["en", "de", "es", "fr", "it", "ko", "pt-BR", "zh-Hans"]
   },
   "scripts": {
@@ -32,6 +32,7 @@
     "@rouge-kit/apps": "*",
     "@rouge-kit/react": "*",
     "@rouge-kit/shell-controls": "*",
+    "@rouge-kit/shell-dock": "*",
     "@rouge-kit/shell-feed": "*",
     "@rouge-kit/shell-launcher": "*",
     "@rouge-kit/shell-menubar": "*",
