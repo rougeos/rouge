@@ -10,6 +10,10 @@ this program; this one holds the program:
   the pointer, asks for the check once, and a press beside it does nothing;
 - a key for the volume is followed by its pill, black, at the top of the main display, which goes by itself
   and is not in the picture that nobody sees (T2219);
+- the bar has the battery's sign and the network's, and never the network's name (T2219);
+- by the keys alone, Tab goes to its menu, which starts Sleep, Restart and Shut Down through the desktop's
+  program, the last two after a question; why one came to nothing is said; none of it costs the password
+  anything (T2219; what the menu, the question and the sentences say: lockScreen.test.mjs);
 - a wrong password is said; Caps Lock too; a wait is said while it runs and somebody sees it, and it ends
   with no word from the compositor;
 - locked, lit and left alone on battery, nothing is drawn;
@@ -29,7 +33,7 @@ workflow, where a missing one is a FAIL. Linux:
     python3 apps/lock/test/lock.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import collections, contextlib, json, os, re, shutil, signal, socket, subprocess, sys, tempfile, threading, time
+import base64, collections, contextlib, json, os, re, shutil, signal, socket, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -81,14 +85,24 @@ class Accounts:
                 s.sendall(b'{"answer":"right"}\n' if self.asked[-1] == PASSWORD else b'{"answer":"wrong","seconds":%d}\n' % self.wait)
 
 
-# The desktop's program, as far as the lock hears of it: a key for the volume makes it 56%.
+# The desktop's program, as far as the lock hears of it: a key for the volume makes it 56%, and what the person
+# starts at the lock comes to nothing, each for another reason; the file beside it says what it was asked for.
 DESKTOP = """import json, os, socket
+WHY = {"sleep": "failed", "restart": "work", "shutDown": "people"}
 feed = socket.socket(fileno=int(os.environ["ROUGE_SHELL_FEED"]))
 for line in feed.makefile():
-    if json.loads(line).get("key") == "volumeUp":
+    said = json.loads(line)
+    if said.get("key") == "volumeUp":
         feed.sendall(b'{"level":"volume","at":5625,"muted":false}\\n')
+    if "leave" in said:
+        with open(__file__ + ".leave", "a") as f:
+            f.write(said["leave"] + "\\n")
+        if said["leave"] in WHY:
+            feed.sendall(b'{"leaves":"%s"}\\n' % WHY[said["leave"]].encode())
 """
-VOLUME_UP = 115
+VOLUME_UP, TAB, DOWN = 115, 15, 108
+# What the program reads of the network (packages/system/src/network.ts), here a file of the check's.
+NETWORK = "/run/rouge/network/state.json"
 
 
 def pid_of_program():
@@ -115,9 +129,15 @@ def main():
             print(f"UNJUDGED lock: SKIPPED, no compositor at {where} (KIT_COMPOSITOR; the kit workflow builds it with every run of kit's jobs, T437)", flush=True)
         return
     work = tempfile.mkdtemp(prefix="kit-lock-", dir="/tmp")
-    shutil.copy(BUILT, BUNDLE)
+    built = open(BUILT).read()
+    if built.count(NETWORK) != 1:
+        check("lock.network", False, f"{NETWORK} is {built.count(NETWORK)} times in the bundle")
+        return
+    built = built.replace(NETWORK, f"{work}/network/state.json")
+    with open(BUNDLE, "w") as f:
+        f.write(built)
     try:
-        run(work)
+        run(work, built)
     finally:
         os.remove(BUNDLE)
         saved = os.path.join(KIT, "tests", "results", "lock")
@@ -128,7 +148,7 @@ def main():
         shutil.rmtree(work, ignore_errors=True)
 
 
-def run(work):
+def run(work, built):
     folder, credentials = (os.path.join(work, n) for n in ("shell.d", "credentials"))
     for made in (folder, credentials):
         os.makedirs(made)
@@ -142,7 +162,7 @@ def run(work):
     with open(os.path.join(work, "desktop.py"), "w") as f:
         f.write(DESKTOP)
     with open(os.path.join(folder, "desktop.shell"), "w") as f:
-        f.write(f"command = {sys.executable} {work}/desktop.py\nfeed = yes\nkeys = system\n")
+        f.write(f"command = {sys.executable} {work}/desktop.py\nfeed = yes\nends = yes\nkeys = system\n")
     # A session starts locked, but for the permission to open once: good for a minute here.
     with open(os.path.join(credentials, "permit"), "w") as f:
         f.write(f"{int((time.clock_gettime(time.CLOCK_BOOTTIME) + 60) * 1e6)}\n")
@@ -305,6 +325,97 @@ def run(work):
         back = wait_for(lambda: is_composed() and abs(corner() - shown) <= 5, 5, 0.1)
         check("lock.the-battery-is-the-power-services", bool(gone and back), {"white in the corner": shown, "less without the service": bool(gone), "again with it": bool(back), "now": corner()})
 
+        # The network's sign (T2219): that there is one, and how strong it is, and never which.
+        def network(**wifi):
+            os.makedirs(os.path.join(work, "network"), exist_ok=True)
+            state = {"version": 1, "kept": True, "saved": 2, "internet": "unknown", "cable": "unplugged", "wifi": wifi}
+            with open(os.path.join(work, "network.new"), "w") as f:
+                json.dump(state, f)
+            os.replace(os.path.join(work, "network.new"), os.path.join(work, "network", "state.json"))
+        def joined(name, bars):
+            network(on=True, joined={"name": {"text": name, "bytes": base64.b64encode(name.encode()).decode()}, "security": "password", "bars": bars, "network": "7f3a90c2"})
+        def bar(name=None):
+            rows = png_rows(picture(name))
+            return [pixel(rows, x, y) for y in range(20, 80, 2) for x in range(W * 3 // 4, W, 2)]
+        def comes(is_so, name=None):
+            return bool(wait_for(lambda: is_composed() and is_so(bar(name)), 5, 0.1))
+        without = bar()
+        joined("Home", 3)
+        came = comes(lambda b: b != without)
+        strong = bar("network")
+        joined("Another Network With A Long Name", 3)
+        time.sleep(1)
+        same = comes(lambda b: b == strong, "network-other-name")
+        joined("Home", 1)
+        weak = comes(lambda b: b not in (strong, without), "network-weak")
+        network(on=False)
+        off = comes(lambda b: b not in (strong, without), "network-off")
+        os.remove(os.path.join(work, "network", "state.json"))
+        os.rmdir(os.path.join(work, "network"))
+        gone = comes(lambda b: b == without, "network-gone")
+        check("lock.the-networks-sign-is-in-the-bar-and-never-its-name", came and same and weak and off and gone,
+              {"joined": came, "the same for another name": same, "fewer bars": weak, "Wi-Fi off": off, "no network service": gone})
+
+        # The bar's menu by the keys alone, and what it starts (T2219).
+        def key(*codes):
+            for code in codes:
+                told(cmd="test_key", code=code)
+        def orders():
+            with contextlib.suppress(FileNotFoundError):
+                return open(os.path.join(work, "desktop.py.leave")).read().split()
+            return []
+        # What is under the bar's end, light on the dark background: the menu, or the card of the question and of the
+        # sentences, which reaches further from the edge.
+        under = lambda rows: (white(rows, 76, 126, W - 120, W - 50), white(rows, 76, 126, W - 310, W - 250))
+        shows = lambda name=None: once(under, lambda n: n[1] > 300, name)
+        lists = lambda name=None: once(under, lambda n: n[0] > 300 and n[1] < 20, name)
+        bare = lambda name=None: once(under, lambda n: max(n) < 20, name)
+        at_first, plain = bare(), bar()
+        key(TAB)
+        ring = comes(lambda b: b != plain, "bar-ring")
+        key(ENTER)
+        menu = lists("bar-menu")
+        key(ESCAPE)
+        closed = bare("bar-menu-closed")
+        key(ESCAPE)
+        check("lock.tab-goes-to-the-bars-menu", None not in (at_first, menu, closed) and ring and comes(lambda b: b == plain) and program()["bar"] is False and abs(dots_in(png_rows(picture())) - six) <= 8,
+              {"under the bar": [at_first, menu, closed], "a ring": ring, "dots": dots_in(png_rows(picture())), "before": six, "program": program()})
+        saw = {}
+        for downs, what, asks in ((0, "sleep", False), (1, "restart", True), (2, "shutDown", True)):
+            n = len(orders())
+            key(TAB, ENTER)
+            menu = lists()
+            key(*[DOWN] * downs, ENTER)
+            question = asks and shows(f"{what}-question") is not None and orders()[n:] == []
+            if asks:
+                # Cancel, and once more.
+                key(TAB, ENTER)
+                question = question and bare() is not None and orders()[n:] == []
+                key(TAB, ENTER)
+                lists()
+                key(*[DOWN] * downs, ENTER)
+                question = question and shows() is not None
+                key(ENTER)
+            ordered = wait_for(lambda: orders()[n:n + 1] == [what], 5)
+            said = shows(f"{what}-came-to-nothing")
+            time.sleep(0.3)
+            stays = shows()
+            key(ESCAPE)
+            saw[what] = {"menu": bool(menu), "asked": question, "ordered": orders()[n:], "said": bool(said and stays), "gone at a key": bare() is not None}
+            check(f"lock.starts-{what}", bool(menu) and question == asks and bool(ordered) and set(orders()[n:]) <= {what, "back"} and bool(said and stays) and saw[what]["gone at a key"] and accounts.asked == [], saw[what])
+        # None of it costs the password anything.
+        typed(PASSWORD[:3])
+        key(TAB)
+        typed(PASSWORD[3:])
+        key(ENTER)
+        opened = wait_for(lambda: lock()["stage"] == "open", 5)
+        check("lock.from-the-bar-a-letter-is-the-passwords", bool(opened) and accounts.asked == [PASSWORD], {"opened": bool(opened), "asked": len(accounts.asked)})
+        told(cmd="lock")
+        wait_for(lambda: lock()["stage"] == "locked" and is_seen(), SOON)
+        typed(PASSWORD[:6])
+        once(dots_in, lambda n: abs(n - six) <= 8)
+        accounts.asked.clear()
+
         # The button for Return.
         def click(x, y):
             for state in ("press", "release"):
@@ -442,7 +553,6 @@ def run(work):
         check("lock.a-display-that-comes-at-its-start", *another_display("second-at-start"))
 
         # An error that nothing catches, planted where the line for Caps Lock is made.
-        built = open(BUILT).read()
         places = re.findall(f"([\"`]){MESSAGE}\\1", built)
         for how, error in (("a-render", '(()=>{throw Error("planted")})()'), ("a-timer", f'(setTimeout(()=>{{throw Error("planted")}},100),"{MESSAGE}")')):
             if lock()["stage"] == "open":
@@ -456,7 +566,8 @@ def run(work):
             told(cmd="test_key", code=CAPS)
             # (Well before the compositor ends one that does not answer.)
             ended = wait_for(lambda: pid_of_program() != faulty, 3, 0.005)
-            shutil.copy(BUILT, BUNDLE)
+            with open(BUNDLE, "w") as f:
+                f.write(built)
             told(cmd="test_key", code=CAPS)
             back = wait_for(is_seen, SOON)
             check(f"lock.an-error-in-{how}-ends-it", len(places) == 1 and bool(faulty) and bool(ended) and bool(back), {"places": len(places), "began": bool(faulty), "ended": bool(ended), "back": bool(back)})
