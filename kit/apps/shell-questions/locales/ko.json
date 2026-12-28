@@ -67,14 +67,6 @@
       "state": "draft",
       "translation": "저장되지 않았습니다. 다시 시도하세요."
     },
-    "vkQaoOdi": {
-      "source": "This app can use your files the next time you open it.",
-      "where": [
-        "src/questionCard.tsx:178"
-      ],
-      "state": "draft",
-      "translation": "이 앱은 다음에 열 때 파일을 사용할 수 있습니다."
-    },
     "OrOk7wt_": {
       "source": "From {$source}.",
       "where": [
@@ -114,6 +106,14 @@
       ],
       "state": "draft",
       "translation": "앱 ID: {$appId}."
+    },
+    "vkQaoOdi": {
+      "source": "This app can use your files the next time you open it.",
+      "where": [
+        "src/questionCard.tsx:190"
+      ],
+      "state": "draft",
+      "translation": "이 앱은 다음에 열 때 파일을 사용할 수 있습니다."
     },
     "6jcTK3Fa": {
       "source": "The app calls itself {$name}.",

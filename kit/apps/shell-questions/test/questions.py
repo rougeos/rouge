@@ -575,11 +575,12 @@ def heard():
         check("questions.heard.a-name-is-said-as-the-app-s-own", came and bool(about)
               and about == "(<'The publisher of this app isn\u2019t confirmed. From Flathub. The app calls itself Mail. Published by example.org, confirmed.'>,)", {"description": about})
 
-        # A copy is open: the note about files is said with the card, and again only when it comes back.
+        # A copy is open: the note about files is said with the card, and once when it comes back, as the
+        # card's changed description: a reader says that by itself.
         q.service.ask(None)
         q.goes()
         note = "This app can use your files the next time you open it."
-        noted = lambda e: len([l for l in e.lines if "Announcement" in l and note in l])
+        noted = lambda e: [sum(kind in l and note in l for l in e.lines) for kind in ("PropertyChange ('accessible-description'", "Announcement")]
         with reader.events() as e:
             q.service.ask(question("4", q.token(), running=True))
             came = q.comes() and q.shown("4")
@@ -592,7 +593,7 @@ def heard():
             q.d.key(SPACE)
             time.sleep(1.0)
         check("questions.heard.the-note-as-it-comes", came and bool(with_it) and with_it.endswith(f" {note} The app calls itself Mail.'>,)") and bool(without) and note not in without
-              and (at_first, noted(e)) == (0, 1), {"as the card comes": at_first, "as it comes back": noted(e), "description": with_it, "without files": without})
+              and (at_first, noted(e)) == ([0, 0], [1, 0]), {"as the card comes": at_first, "as it comes back": noted(e), "description": with_it, "without files": without})
 
         # An answer that was not saved.
         q.service.next["Answer"] = "refuse"

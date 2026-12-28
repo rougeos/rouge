@@ -175,10 +175,10 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
   const appId = plain(id);
   const isIdShown = nameFrom === "app" && givenName !== id;
   const failure = t`Not saved. Try again.`;
-  const heardNote = t`This app can use your files the next time you open it.`;
   // For who hears the card: with a description a screen reader says that and none of the card's texts, and
   // without one it leaves out the short ones, the app's name too. So all of them are in it, a sentence each.
   // The name is the app's own text: it is last, after words that say so, and nothing of ours comes after it.
+  // A screen reader says it all again when it changes: so the note, which comes and goes, has no role.
   const heard = [
     ...(isFailed ? [String(failure)] : []),
     ...riskLines(risks, false).map(({ text }) => String(text)),
@@ -187,7 +187,7 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
     ...(publisher === undefined && maker === "confirmed" ? [t.string`Publisher confirmed.`] : []),
     ...(permissions.length ? [] : [t.string`Asks for no permissions.`]),
     ...(isIdShown ? [t.string`Its ID is ${appId}.`] : []),
-    ...(hasNote ? [String(heardNote)] : []),
+    ...(hasNote ? [t.string`This app can use your files the next time you open it.`] : []),
     t.string`The app calls itself ${name}.`,
   ].join(" ").replace(/[\u2068\u2069]/g, "");
   const title = isUpdate ? t`This App Asks for More` : t`Open This App?`;
@@ -211,7 +211,7 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
         {permissions.length ? (
           <Middle testID="question-middle">
             <AskedList permissions={permissions} allowed={allowed} onChange={onChange} />
-            {hasNote ? <Note role="status" aria-label={heardNote}><Tr>{name} can use your files the next time you open it.</Tr></Note> : undefined}
+            {hasNote ? <Note><Tr>{name} can use your files the next time you open it.</Tr></Note> : undefined}
           </Middle>
         ) : <Nothing><Tr>Asks for no permissions</Tr></Nothing>}
         <Actions role="none" $failed={isFailed}>
