@@ -227,6 +227,10 @@ fn record(name: &str) -> Result<Record, String> {
 /// keyboards and what each is told of the accounts. One at a time, so the last
 /// to run writes what it read last.
 fn refresh() {
+    slow::timed("writing the lists of accounts", refresh_now)
+}
+
+fn refresh_now() {
     let _l = refresh_lock().lock().unwrap_or_else(|e| e.into_inner());
     match svc().area.records() {
         Ok(v) => {
@@ -351,7 +355,7 @@ fn lock_behind<'a>(ul: &'a Mutex<()>, name: &str, caller: Option<(&UnixStream, I
 fn with_user_locked<T>(name: &str, despite_repair: bool, f: impl FnOnce() -> Res<T>) -> Res<T> {
     // Recovery, then, for a password or record change, a refusal while the
     // account is in need of repair, read from its slots (final review, L3).
-    match steps::begin_request(&ctx(), name, despite_repair) {
+    match slow::timed("looking for a change that was cut", || steps::begin_request(&ctx(), name, despite_repair)) {
         Ok(Some(e)) if e.starts_with(steps::NEEDS_REPAIR) || steps::is_no_image(&e) => rouge_peer::log!("{name:?}: {e}"),
         Ok(Some(done)) => recovered(&done),
         Ok(None) => {}
@@ -554,6 +558,7 @@ fn op_create(req: &Value) -> R {
 }
 
 const MAKING: &str = "making the folder";
+const NOTING: &str = "noting the sign-in";
 
 /// A new account by `how`, with the ID it is given here. The caller holds the
 /// administrators' lock.
@@ -805,7 +810,7 @@ fn signin_with(name: &str, mut pw: impl Secret, noted: bool, caller: Option<&Uni
         if space::signing_all_out() {
             return Err(format!("Busy: the folder of {name} was not opened: stopped: the folder is being closed"));
         }
-        let cleared = folder::clear_stale(name)?;
+        let cleared = slow::timed("closing what was left open", || folder::clear_stale(name))?;
         // The full check before anything is opened, mounted or any user ID
         // used; then the volume is opened with the key it gave. Then, under
         // the space lock and before anything is mounted, the folder's file
@@ -813,10 +818,10 @@ fn signin_with(name: &str, mut pw: impl Secret, noted: bool, caller: Option<&Uni
         // what is free toward its share (spec 26 section 6.5).
         let dev = svc().disk.device(name)?;
         let (slot, by_key) = {
-            let (slot, vk) = steps::authenticate(&rec, &dev, pw.secret())?;
+            let (slot, vk) = slow::timed("checking the password", || steps::authenticate(&rec, &dev, pw.secret()))?;
             drop(pw);
-            let by_key = note_key_used(&rec, slot)?;
-            note_public(&rec, &vk);
+            let by_key = slow::timed(NOTING, || note_key_used(&rec, slot))?;
+            slow::timed(NOTING, || note_public(&rec, &vk));
             dev.activate_with_key(&folder::new_dm_name(name)?, &vk).map_err(maybe_full)?;
             (slot, by_key)
         };
@@ -838,15 +843,15 @@ fn signin_with(name: &str, mut pw: impl Secret, noted: bool, caller: Option<&Uni
                 let _space = space::lock_within(space::FOLDER_WAIT)
                     .ok_or_else(|| format!("Busy: the space of the partition is being rearranged; try again"))?;
                 let node = crate::dm::node(&folder::dm_name(name)?)?;
-                space::before_mount(name, dev.image(), &node).map_err(maybe_full)?
+                slow::timed("planning the folder's space", || space::before_mount(name, dev.image(), &node)).map_err(maybe_full)?
             };
             // A note that cannot be kept does not keep the person out: this
             // session is told all the same.
             let mark = |set: bool| note_lost(&svc().area, name, if set { Some(true) } else { lost });
             found = Some(plan.found);
-            let (top, set_aside) = folder::mount_top_at_sign_in(name, mark).map_err(maybe_full)?;
+            let (top, set_aside) = slow::timed("mounting the folder", || folder::mount_top_at_sign_in(name, mark)).map_err(maybe_full)?;
             HOOK.at("signin", name, 1)?;
-            let sized = space::after_mount(name, &mut plan, dev.image(), &top.to_string_lossy());
+            let sized = slow::timed("giving the folder its space", || space::after_mount(name, &mut plan, dev.image(), &top.to_string_lossy()));
             if plan.failed.is_some() {
                 found = None;
             }
@@ -878,12 +883,14 @@ fn signin_with(name: &str, mut pw: impl Secret, noted: bool, caller: Option<&Uni
         };
         drop(moving);
         drop(held);
-        let space_v = space::report()["open"][name].clone();
+        let space_v = slow::timed("measuring the space", space::report)["open"][name].clone();
         // Before there is a session to read it.
-        tell_session(Path::new(answer::NOTICES), name, (rec.uid, rec.gid), lost, set_aside, false);
-        let session = crate::session::at_signin(&home, rec.uid, rec.gid);
+        let session = slow::timed("making the session's files", || {
+            tell_session(Path::new(answer::NOTICES), name, (rec.uid, rec.gid), lost, set_aside, false);
+            crate::session::at_signin(&home, rec.uid, rec.gid)
+        });
         if noted {
-            note_signin(name, by_key);
+            slow::timed(NOTING, || note_signin(name, by_key));
         }
         let signins = svc().area.read_note(name).signin;
         // Its share comes with a pass: at once, not at the next tick.

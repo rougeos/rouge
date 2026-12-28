@@ -266,10 +266,10 @@ class Box:
         self.notes = res["notes"]
         self.begun.update({b[0]: b for b in res["begun"]})
         self.unsaid = res["unsaid"]
-        for t, op, user, ok, seconds, error, step in res["ends"]:
+        for t, op, user, ok, seconds, error, steps in res["ends"]:
             self.begun.pop(t, None)
             self.requests.append({"part": self.name, "boot": self.boot, "t": t, "op": op, "user": user, "ok": ok,
-                                  "seconds": seconds, "error": error, "step": step})
+                                  "seconds": seconds, "error": error, "steps": steps})
             if ahead is not None:
                 self.requests[-1]["at"] = round(t / 1e9 + ahead, 3)
         for r in self.requests:
@@ -328,6 +328,13 @@ def middle_slowest(s):
     return f"{s[len(s) // 2]:>8.2f} {s[-1]:>8.2f}" if s else f"{'-':>8} {'-':>8}"
 
 
+def split(r):
+    """The parts of the request `r` that took 0.05 s or more, and what has no
+    name, as the service's journal says it (os/accounts/src/slow.rs, `line`)."""
+    other = max(r["seconds"] - sum(t for _, t in r["steps"]), 0)
+    return "".join(f"{name} {t:.2f} s, " for name, t in r["steps"] if t >= 0.05) + f"other {other:.2f} s"
+
+
 def judge(requests, faults=(), limits=None, main=None, host=None, disk=None):
     """(what is wrong, the table's lines). Nothing collected is wrong too.
     `main`: the requests of a run of main, shown beside these, not judged.
@@ -359,10 +366,14 @@ def judge(requests, faults=(), limits=None, main=None, host=None, disk=None):
             if r.get("out") is None and r["seconds"] > most:
                 bad.append(f"{name} of {r['user']}: {r['seconds']:.1f} s, over its limit of {most} s ({r['part']}, boot {r['boot']}"
                            + (f", refused: {r['error']}" if not r["ok"] else "") + ")"
-                           + (f", {r['step'][1]:.1f} s of it {r['step'][0]}" if r.get("step") else "")
+                           + (f": {split(r)}" if r.get("steps") else "")
                            + (f"; {r['beside']}" if r.get("beside") else "")
                            + (f"; {speed(host)}" if host else "")
                            + (f"; {disk.beside(r)}" if disk else ""))
+    signins = [r for r in requests if r["op"] == "signin" and r.get("out") is None and r.get("steps")]
+    if signins:
+        r = max(signins, key=lambda r: r["seconds"])
+        lines.append(f"the slowest sign-in, of {r['user']} ({r['part']}, boot {r['boot']}), {r['seconds']:.2f} s: {split(r)}")
     if host:
         lines.append(speed(host))
     if disk:

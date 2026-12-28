@@ -278,20 +278,20 @@ def ops_log(start=0):
 
 def cmd_requests(start):
     """The service's log of requests from byte `start` on: the ends, as
-    [started, op, user, ok, seconds, error, longest step], and the starts with
+    [started, op, user, ok, seconds, error, steps with the longest first], and the starts with
     no end yet, as [started, op, user]. The host judges the times: the log is
     in memory and goes with the machine."""
     text = ops_log(start)
     ends, begun = [], {}
     for e in log_entries(text.decode("utf-8", "replace")):
         if isinstance(e, str):
-            ends.append([0, "a line that cannot be read", "", False, 0, e[:100], None])
+            ends.append([0, "a line that cannot be read", "", False, 0, e[:100], []])
         elif e.get("event") == "start":
             begun[e["t"]] = [int(e["t"]), e["op"], e["user"]]
         elif e.get("event") == "end":
             begun.pop(e["started"], None)
             ends.append([int(e["started"]), e["op"], e["user"], e["ok"], round(e["seconds"], 3), (e.get("error") or "")[:80],
-                         max(e.get("steps", {}).items(), key=lambda s: s[1], default=None)])
+                         sorted(e.get("steps", {}).items(), key=lambda s: -s[1])])
     try:
         with open(NOTES) as f:
             notes = [json.loads(line) for line in f]
