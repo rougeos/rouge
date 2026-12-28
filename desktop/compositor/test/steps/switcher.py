@@ -57,7 +57,7 @@ def kept(hc, renderer, target, work):
             got = open_, d.focused() and d.focused()["id"] != here
             say(got == (True, True), f"with the launcher open it goes and the switch is made: {got}")
 
-            here = d.focused()["id"]
+            here = (d.focused() or {}).get("id")
             c.menu("layer question overlay 100 100 00ff00 keyboard=exclusive")
             time.sleep(0.3)
             before = counted(c.menu)
@@ -66,7 +66,7 @@ def kept(hc, renderer, target, work):
             seen = counted(c.menu)[0] - before[0]
             c.menu("layer-destroy question")
             time.sleep(0.3)
-            got = seen, d.focused()["id"] == here
+            got = seen, (d.focused() or {}).get("id") == here
             say(got == (2, True), f"under a question of the system it does nothing, and the question sees Command alone: {got}")
 
             c.click_menu()
