@@ -471,6 +471,8 @@ In T1182, another empty directory took the new folder’s name while Files refre
 
 When a typed extension could replace a hidden one, show the complete names and offer separate buttons to use the new extension or keep both. Cancel returns to the draft. Show a forbidden character and an existing name in the same tooltip beside the field (T634, T887). Keep the draft and focus in place.
 
+**Under review in T634.** The preview also asks when a new, recognized extension appears just before a visible one. With `Map.jpg` in the editor, typing `Map.png` over the selected `Map` leaves `Map.png.jpg`. Offer **Use “.png”** and **Keep “.png.jpg”**. A dot in `Map.edit.jpg` or a change from `Trail.png.jpg` to `Ridge.png.jpg` still finishes inline.
+
 **Open.** Which extensions the list hides by default remains open.
 
 ## Cache trial
