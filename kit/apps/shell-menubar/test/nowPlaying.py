@@ -7,6 +7,8 @@ The bar as it ships (apps/shell), its system helper on a private session bus wit
   the item goes when the player does;
 - the pointer over the item brings the panel out, and its leaving takes it back; the panel's button
   reaches the player;
+- a press and a drag on the panel's line ask the player for that place, not for one in a song that
+  has changed under the pointer; where the player cannot go to a place the line takes no press;
 - the feed's media keys reach the player;
 - a volume change while the panel is out shows in the panel's own place, and the panel is back after;
 - the level's bars move with what the output plays, over the helper and a stand-in recording tool: a
@@ -77,7 +79,7 @@ class Player:
         """The methods called since the last look, waiting for `want` if it is given."""
         def read():
             self.said += self.proc.stdout.read() or b""
-            return [l.split()[-1] for l in self.said.decode().splitlines() if l.startswith("fake-player: called ")]
+            return [l.split("called ", 1)[1] for l in self.said.decode().splitlines() if l.startswith("fake-player: called ")]
         got = wait(read, lambda c: want is None or want in c, timeout)
         self.said = b""
         return got
@@ -279,6 +281,74 @@ def player_checks():
 
         lets_go("still-with-motion-reduced", lambda: appearance({"isMotionReduced": True}), lambda: appearance({}), still)
         lets_go("rests-while-the-panel-is-out", panel_out, lambda: pointer("move", *away), None)
+
+        # A place in the song, from the panel's line (T837).
+        length = 200.0
+        line = "bar-now-playing-position-line"
+        player.tell(status="Paused", title="Tide", length=int(length * 1e6))
+        wait(label, lambda l: l == "Paused: Tide, Nord")
+        player.calls()
+
+        def places(want=None, timeout=3):
+            """The places the player was asked for since the last look, in seconds."""
+            return [int(c.split()[1]) / 1e6 for c in player.calls(want, timeout) if c.startswith("SetPosition ")]
+
+        def along(share):
+            """The point at `share` of the line: the place that takes the press reaches 4 past each end."""
+            x, y, w, h = node(bar, line)["bounds"]
+            return int(x + 4 + share * (w - 8)), int(y + h / 2)
+
+        is_out = panel_out()
+        got = wait(lambda: node(bar, line), bool)
+        check("nowPlaying.line-is-a-slider",
+              is_out and got is not None and got.get("role") == "slider" and m.label(bar, line) == "Position",
+              {"panel": is_out, "node": got and {k: got.get(k) for k in ("role", "bounds")}})
+
+        def near(got, share):
+            # A point of the line is about a second of this song.
+            return len(got) == 1 and abs(got[0] - share * length) <= 3
+
+        pointer("move", *along(0.25))
+        time.sleep(0.2)
+        pointer("click")
+        clicked = places("SetPosition")
+        check("nowPlaying.line-press", near(clicked, 0.25), {"asked": clicked, "wanted": 0.25 * length})
+
+        time.sleep(1.5)
+        pointer("move", *along(0.4))
+        time.sleep(0.2)
+        pointer("down")
+        pointer("move", *along(0.6))
+        pointer("move", *along(0.75))
+        held = places(timeout=1)
+        pointer("up")
+        dragged = places("SetPosition")
+        check("nowPlaying.line-drag", held == [] and near(dragged, 0.75),
+              {"while held": held, "on release": dragged, "wanted": 0.75 * length})
+
+        time.sleep(1.5)
+        pointer("move", *along(0.5))
+        time.sleep(0.2)
+        pointer("down")
+        player.tell(title="Ebb")
+        time.sleep(1.0)
+        pointer("move", *along(0.6))
+        time.sleep(0.2)
+        pointer("up")
+        late = places(timeout=1.5)
+        check("nowPlaying.line-held-over-another-song", late == [], {"asked": late})
+
+        where = along(0.3)
+        player.tell(canSeek=False)
+        gone = wait(lambda: there(line), lambda t: not t)
+        shown = there("bar-now-playing-position")
+        pointer("move", *where)
+        time.sleep(0.2)
+        pointer("click")
+        asked = places(timeout=1.5)
+        check("nowPlaying.line-only-shows-where-it-cannot", not gone and shown and asked == [],
+              {"a slider": gone, "the position shown": shown, "asked": asked})
+        pointer("move", *away)
 
         player.stop()
         player = None

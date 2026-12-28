@@ -178,6 +178,7 @@ const PLAYING: NowPlaying = {
   canGoNext: true,
   canGoPrevious: true,
   canSeek: true,
+  track: 0,
   length: TRACK.length,
   position: { seconds: AT, at: 0, rate: 0 },
 };
@@ -469,7 +470,7 @@ const Screen: FC<ScreenProps> = props => {
   const player: NowPlayingController = {
     nowPlaying: first && {
       ...first,
-      ...(step === 0 ? {} : { title: song.title, artist: song.artist }),
+      ...(step === 0 ? {} : { track: step, title: song.title, artist: song.artist }),
       isPlaying: first.isPlaying !== isToggled,
       position: first.position && { seconds: place, at: 0, rate: 0 },
     },
@@ -715,7 +716,7 @@ export const NowPlayingToTry = entry("Menu bar: try now playing", () => {
   const isCapsOn = useRef(false);
   const listeners = useRef(new Set<(change: SystemChange) => void>()).current;
   const track = NOW_PLAYING_TRACKS[song % NOW_PLAYING_TRACKS.length] ?? TRACK;
-  const nowPlaying: NowPlaying = { ...PLAYING, title: track.title, artist: track.artist, length: track.length, isPlaying, position };
+  const nowPlaying: NowPlaying = { ...PLAYING, track: song, title: track.title, artist: track.artist, length: track.length, isPlaying, position };
   const moveTo = (seconds: number, isMoving: boolean) => setPosition({ seconds, at: performance.now(), rate: isMoving ? 1 : 0 });
   const go = (by: number) => {
     setSong((song + by + NOW_PLAYING_TRACKS.length) % NOW_PLAYING_TRACKS.length);
