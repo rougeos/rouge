@@ -19397,14 +19397,21 @@ def desktop_corners(renderer, target, work):
             setc(ctl, radius=R)
             turned = dmg() - a
             # A frame after that is not a whole one: the pointer moved.
-            a = dmg()
-            ask(ctl, {"cmd": "test_motion", "x": pw // 2, "y": ph // 2})
+            def pointer_moved():
+                a = dmg()
+                for x, y in ((pw // 2, ph // 2), (pw // 2 + 20, ph // 2 + 10)):
+                    ask(ctl, {"cmd": "test_motion", "x": x, "y": y})
+                    time.sleep(0.2)
+                return dmg() - a
+            moved = pointer_moved()
+            setc(ctl, radius=0)
+            # (The pointer is back where the first of the two moves left it from.)
+            ask(ctl, {"cmd": "test_motion", "x": 0, "y": ph // 2})
             time.sleep(0.2)
-            ask(ctl, {"cmd": "test_motion", "x": pw // 2 + 20, "y": ph // 2 + 10})
-            time.sleep(0.2)
-            moved = dmg() - a
+            moved_off = pointer_moved()
+            setc(ctl, radius=R)
             print(f"MEASURE {name}: damage, turning them on {turned} pixels (4 squares are {4 * side * side}; the output is {pw * ph}), "
-                  f"then the pointer moved twice {moved} (T431)", flush=True)
+                  f"then the pointer moved twice {moved}, with them off {moved_off} (T431)", flush=True)
             check(0 < moved < pw * ph // 4, f"{name}: with the corners on, a frame is not drawn whole: the pointer moved, {moved} pixels damaged (T431)")
             # Cost: the scene drawn in full, on and off.
             bench = lambda: sorted(ask(ctl, {"cmd": "bench", "frames": 60}, timeout=60)["ms"])
