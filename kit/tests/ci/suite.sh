@@ -79,6 +79,8 @@ unit)
   stage hosted-job "python3 tests/ci/unittest-lines.py ci.hosted-job tests/ci/hosted_job_test.py" || failed=1
   # How the behaviour shards are evened, and what says that they are not (tests/ci/shards.py, T1127).
   stage shards "python3 tests/ci/unittest-lines.py ci.shards tests/ci/shards_test.py" || failed=1
+  # Every picture check runs, whatever the one before it said (packages/components/test/snapshots.sh, T2415).
+  stage every-picture-check "python3 tests/ci/unittest-lines.py ci.every-picture-check tests/ci/snapshots_test.py" || failed=1
   # A wait that runs out says so, and the summary counts it (tests/lib/waits.py, T419).
   stage waits "python3 tests/ci/unittest-lines.py ci.waits tests/ci/waits_test.py" || failed=1
   # Importing the checks' library makes no folder on the machine (tests/lib/kitapp.py, T1171).
