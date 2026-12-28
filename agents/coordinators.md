@@ -75,6 +75,14 @@ The bridge queues a wake containing identifiers and event kinds. Read the actual
 
 A successful queue command can still report a failed resume. If delivery stalls, check the session job’s output and the pending identifiers in `build/codex-watch/`. Confirm the target, recover missed messages from the originals and restart the bridge. T2286 tested an idle receiver with an isolated board and mailbox, including consecutive events. Repeat that check with separate listener state when changing delivery. Keep test events off the project board.
 
+### Session rotation and compaction hygiene
+
+Never run a single coordinator session across hundreds of compactions (owner, 2026-12-28). Measured on 2026-12-28: a session kept alive across 447 compactions (2.46 GB log) snowballed its summary to 308 KB (~80k output tokens), causing each compaction to freeze the coordinator for 23–25 minutes every ~33 minutes and start every new window already >200k tokens full; a second session at 291 compactions (1.06 GB) grew to a 119 KB summary taking 3+ minutes every 15–20 minutes.
+
+- **Rotate fresh once a day (right after filing the daily report)**, or sooner whenever a coordinator's post-compaction context exceeds ~80k tokens, compaction takes more than ~60 seconds, or its session log grows past ~100 MB.
+- **How to hand off cleanly:** stop spawning new subagents, write a strictly `< 3 KB` handoff note to gitignored `build/handoff-<area>.md` containing **only** active in-flight branches/worktrees/CI runs and pending items not yet on `main`, and tell `lead-coordinator` (or the owner) that the tab is ready for a fresh session.
+- **Never duplicate durable history into handoffs or summaries:** completed tasks, past decisions, old builds, and prior days' answers already live on `main` in `tasks/`, `decisions/`, `specs/`, and `reports/`. The new session reads `AGENTS.md`, `agents/coordinators.md`, its working plan, and `build/handoff-<area>.md`, then restarts both `agentcom listen` and `tools/task listen`.
+
 ## Reusing the reference app
 
 The owner authorized reuse of code from the reference app in the Apps session on 2026-12-21 (T391), including the SQLite live queries, caching and synchronous refresh in [spec 10](../specs/10-reactive-data.md).
