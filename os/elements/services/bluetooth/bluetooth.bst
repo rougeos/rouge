@@ -9,6 +9,11 @@ sources:
 - kind: local
   path: services/bluetooth
   directory: services/bluetooth
+# Which folder an account has now: one file of the answers service's, as
+# rouge-network takes it (services/network/network.bst).
+- kind: local
+  path: services/answers/src/folder.rs
+  directory: services/answers/src
 - kind: local
   path: peer
   directory: peer
