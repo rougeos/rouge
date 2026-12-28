@@ -68,12 +68,13 @@ def run(renderer, work):
         return png_rows(ask(ctl, {"cmd": "picture"})["png"], TOP + HIGH)
 
     def on_the_way(word):
-        """The pictures while the plate comes or leaves."""
+        """The pictures while the plate comes or leaves; it is at rest after."""
         say(word)
         end, taken = time.monotonic() + 3.6, []
         while time.monotonic() < end:
             taken.append(stripes(picture(), MIDDLE))
             time.sleep(0.03)
+        app.idle(20, "panel")
         return taken
 
     try:
