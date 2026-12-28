@@ -1,0 +1,32 @@
+---
+id: T2452
+title: Start-up: a word on the screen when no desktop has come after 25 seconds
+status: in-progress
+owner: t2452-slow-start
+area: os
+created: 2026-12-28
+updated: 2026-12-28T19:27Z
+parent: T1540
+---
+
+## Goal
+
+On a product image the start-up picture stands still while the sign-in screen is tried again: up to two minutes, without a word.
+
+A person cannot tell that from a computer that hangs, and may hold the power button in the middle of it. After 25 seconds the screen should say that it is still starting. A usual start is over by then.
+
+Asked for by Kit for the start without a black moment (T1631). The screen of a computer that cannot start (T1540) stays what comes at the end.
+
+## Done when
+
+- [ ] On a product image a word stands on the screen when neither the sign-in screen nor the setup has come 25 s after the kernel's first line, and goes when one of them comes
+- [ ] It never comes over a sign-in screen, a setup or a person's session that is there
+- [ ] An image test holds it: a first attempt that fails, one that comes late, and a usual start that shows no word
+- [ ] The owner has chosen the words
+
+## Log
+
+- 2026-12-28T19:18Z It takes one more line with it: the setup of a new computer gives way to the screen of a computer that cannot start after 5 ends within 10 minutes (today 8 within 5). Kit's setup ends itself after 60 s without a picture, and would never reach today's limit (T1631).
+- 2026-12-28T19:26Z assigned: t2452-slow-start
+- 2026-12-28T19:26Z started
+- 2026-12-28T19:27Z A design page is written and waits for the coordinator's reading; nothing is built yet.

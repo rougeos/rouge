@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-28T11:19Z
+updated: 2026-12-28T19:17Z
 blocked: Left is the socket for an editor that is linked to an environment. It is part of T826, which is being built in pieces.
 ---
 
@@ -201,3 +201,4 @@ What starts without waiting for you: every account gets its own subordinate ID r
 - 2026-12-26T10:17Z blocked: Both open items have a task of their own. The socket for an app linked to an environment is part of T826, which has a question with the owner. The graphics card in a container is T1562: built and tested, it waits for its second outside reading (T1487).
 - 2026-12-28T11:19Z checked: The graphics card in a container on the lab desktop (Nvidia)
 - 2026-12-28T11:19Z blocked: Left is the socket for an editor that is linked to an environment. It is part of T826, which is being built in pieces.
+- 2026-12-28T19:17Z The design of dev environments (T826) is done and on main (specs/43). What is left here is built with its first piece.

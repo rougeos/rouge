@@ -5,7 +5,8 @@ status: in-progress
 owner: t1540-stop-round
 area: os
 created: 2026-12-25
-updated: 2026-12-28T14:04Z
+updated: 2026-12-28T19:13Z
+blocked: Its last piece, the rounded corners, lands with tonight's joint branch. After that only the web address of the help page is open, which the owner names in the morning.
 parent: T054
 ---
 
@@ -161,3 +162,7 @@ Lean: 1
 - 2026-12-28T13:09Z assigned: t1540-stop-round
 - 2026-12-28T14:02Z Rounded corners reviewed (base/stop-round 6e7bda1c5, not pushed): canvas now sized for the corner tiles too; C1 to C7 pass on aarch64, x86_64 booted in QEMU, the code read from each picture at full and half size. Waits for the coordinator's reading.
 - 2026-12-28T14:04Z Coordinator read the rounded corners; base/stop-round pushed with no run of its own (93511e81a), for the next landing and its full run. Left: the help page's address, which waits for the owner's answer on the domain.
+- 2026-12-28T15:44Z The rounded corners are in the nineteenth joint branch, whose checks C1 to C7 compare the pictures. Left: the web address of the help page, which the owner names in the morning.
+- 2026-12-28T17:24Z blocked: Its last piece, the rounded corners, lands with tonight's joint branch. After that only the web address of the help page is open, which the owner names in the morning.
+- 2026-12-28T18:50Z In tonight's landing. Its full run is in its tests since 18:37Z; it goes to main once the red rows, all of them faults of tests, are green with their repairs on the same image.
+- 2026-12-28T19:13Z The rounded corners are on main (c679471ad, run 52346729081). Left: the help page's address, which waits for the domain's name.
