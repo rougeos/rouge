@@ -179,7 +179,7 @@ class Person:
             left, top, w, h = nodes["grid-list"]["rect"]
             columns = max(1, int((w - 2 * INSET) / WIDTH))
             share = (w - 2 * INSET) / columns
-            wrong = [] if items else ["no items"]
+            wrong = []
             seen = []
             if items:
                 # Where the list is scrolled to, from any one item: all the others follow.
@@ -194,6 +194,8 @@ class Person:
                     is_there = i in items and abs(items[i][0] - x) <= 1 and abs(items[i][1] - y) <= 1
                     if not is_there:
                         wrong.append({"item": i + 1, "at": items.get(i, [None] * 2)[:2], "and not": [round(x, 1), round(y, 1)]})
+            if not seen:
+                wrong.append("no item in view")
             out.append({"width": w, "columns": columns, "seen": seen, "wrong": wrong})
         return out
 
@@ -489,7 +491,7 @@ def names_and_pictures(p):
 
 def large(p):
     p.reset("many")
-    cols = p.columns()
+    cols, line = p.columns(), p.line()
     built = len(p.items())
     check("icon-grid.many.only-near-the-view-is-built", 0 < built < 100, {"built": built, "of": 10000})
     p.click(1)
@@ -515,7 +517,6 @@ def large(p):
 
     # The core reads every item's key again when a record changes.
     before = keys_read()
-    line = p.rect(f"grid-{key_of(shown[0] + cols)}")[1] - p.rect(f"grid-{key_of(shown[0])}")[1]
     frames = p.frames(lambda: p.resize(-260), 10000, line)
     check_frames("many.each-frame-has-its-own-lines", frames, 8, 8)
     after, built = keys_read(), len(p.items())

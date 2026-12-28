@@ -73,6 +73,16 @@ const Page = tiwi(Column)`
   bg-surface-1
 `;
 
+// Where the grid is: the window, or a room narrower than one item.
+const Room = tiwi(Column)`
+  grow
+  min-h-0
+
+  ${{
+    narrow: "w-[100px]",
+  }}
+`;
+
 const Bar = tiwi(Row)`
   shrink-0
   gap-controls
@@ -133,9 +143,11 @@ const App: FC = () => {
           <Out id="out-looks" value={String(looks)} />
           <Out id="out-view" value={`${inView.length}:${inView[0] ?? ""}`} />
         </Bar>
-        <IconGrid key={count} label="Files" items={SETS[count]} itemKey={keyOf} title={nameOf} icon={iconOf} picture={picture} isDisabled={isLocked} isOpenable={isFolder}
-          className={count === "narrow" ? "w-[100px]" : undefined} selected={selected} shouldAutoFocus testID="grid" onSelectionChange={setSelected}
-          onOpen={keys => setOpened(o => [...o, ...keys])} onItemsInView={setInView} />
+        <Room role="none" $narrow={count === "narrow"}>
+          <IconGrid key={count} label="Files" items={SETS[count]} itemKey={keyOf} title={nameOf} icon={iconOf} picture={picture} isDisabled={isLocked} isOpenable={isFolder}
+            selected={selected} shouldAutoFocus testID="grid" onSelectionChange={setSelected}
+            onOpen={keys => setOpened(o => [...o, ...keys])} onItemsInView={setInView} />
+        </Room>
       </Page>
     </CommandWindow>
   );
