@@ -6495,6 +6495,31 @@ def windows_come_back(renderer, target, work):
         says(r == ((DONE, DONE), True, True) and sorted(e[:2] for e in s[0] if e[1]) == [("Film", "one"), ("Film", "two"), ("Last", "main"), ("Many", "one"), ("Many", "two")] and len(s[0]) == 6 and sum(e[2] for e in s[0]) == 1 and s[1] == ["main"],
              f"a second word of an end adds what opened since the first, takes nothing away, and has its own 45 s: {r}, {s}")
 
+        # The apps' units are stopped while the compositor is there (T2231): once an end is told, what
+        # each of them had stays in the file, also past the time in which a window counts as just gone.
+        for who, login in (("the account service", False), ("the login service", True)):
+            fills()
+            begin(login=login, speed=20)
+            if login:
+                wait_for(lambda: now["login"].lines, 5)
+            apps_of = fill()
+            settled()
+            was_written = on_disk()
+            if login:
+                now["login"].stops(True)
+                told_so = now["login"].is_let_go(0)
+            else:
+                told_so = answer(call()) == DONE
+            for p in apps_of:
+                p.p.terminate()
+                p.p.wait(5)
+            is_gone = bool(wait_for(lambda: not shown()[0], 3))
+            # (5 s of the compositor's are 250 ms here, and the file is written every 50.)
+            time.sleep(0.6)
+            r = told_so, is_gone, on_disk()
+            end()
+            says(r == (True, True, was_written) and len(was_written) == 5 and on_disk() == was_written, f"after the word of {who} the apps end, and every window is in the file still: {r}, then {on_disk()} (T2231)")
+
         # An app that calls its window by another name again and again.
         fills()
         begin(speed=60, write=30, every=500)

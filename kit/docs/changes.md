@@ -27,6 +27,14 @@ Each entry says what changed, and one of:
 - **New**: something an app can start using.
 - **Note**: nothing to change; worth knowing.
 
+## 2026-12-28: a database write under way is finished before the app's process ends (T2231)
+
+**Note.** A write through `@rouge-kit/live-query` that is under way, or waits for another's lock, as
+an app is told to end is now committed: the process waits for it, 4 s at most, instead of ending
+200 ms after it was told. Nothing to change. Not waited for: files being copied, a database opened
+by other means, a Rust app's own writes
+([app-structure.md](app-structure.md#when-the-process-ends)).
+
 ## 2026-12-28: a dialog with one button, and a menu that a key opens (T2200)
 
 - **New:** a `Dialog` without `onCancel` has its confirm button alone, which Return and Escape both
