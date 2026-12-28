@@ -13,8 +13,8 @@ import os, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import column  # noqa: E402 (it sets the paths to the rest)
-from column import BAR_HEIGHT, SCREEN_WIDTH, WIDTH, Column, ask, ask_ok, check, failures, find_words, pixel, wait_for  # noqa: E402
-from launcher import A, BACKSPACE, C, CTRL, LOGO, TAB, V  # noqa: E402
+from column import BAR_HEIGHT, SCREEN_WIDTH, WIDTH, Column, ask, ask_ok, check, failures, find_words, wait_for  # noqa: E402
+from launcher import A, C, CTRL, LOGO, TAB, V  # noqa: E402
 
 
 class Traced(column.Desktop):
@@ -98,45 +98,34 @@ def run(place):
             return next((found for child in node.get("children") or [] if (found := walk(child))), None)
         return walk(c.d.node(f"{anchor}-password"))
 
-    def box():
-        """The pixels of the question's field, which shows its letters."""
-        x, y, w, h = field()["bounds"]
-        rows = c.d.picture()
-        return [pixel(rows, i, j) for j in range(round(dy + y + 3), round(dy + y + h - 3)) for i in range(round(dx + x + 3), round(dx + x + w - 3))]
+    def value():
+        """What the field holds, which the tree says while the letters are shown."""
+        return (field() or {}).get("value") or ""
+
+    def holds(text):
+        return bool(wait_for(lambda: value() == text, 4, 0.1))
 
     def types(text):
-        """The field as it looks with this typed over all it held."""
         c.d.hold(held, A)
         c.d.type(text)
-        time.sleep(0.5)
-        seen_as = []
-        for _ in range(8):
-            seen_as.append(box())
-            time.sleep(0.13)
-        return seen_as
-
-    def looks(as_typed):
-        """Whether the field comes to look like one of those (the caret blinks)."""
-        return bool(wait_for(lambda: box() in as_typed, 4, 0.1))
+        return holds(text)
 
     def pastes():
         # The press on the switch took the keyboard off the field.
         click(field())
-        with_from, with_fromx = types("from"), types("fromx")
-        differ = with_from[0] not in with_fromx
+        typed = types("y")
         c.d.hold(held, A)
-        c.d.key(BACKSPACE)
-        time.sleep(0.3)
-        emptied = box() not in with_from
         c.d.hold(held, V)
-        check(f"{at}.paste.what-an-app-copied", differ and emptied and looks(with_from), {"emptied": emptied, "from_and_fromx_differ": differ})
+        got = holds("from")
+        check(f"{at}.paste.what-an-app-copied", typed and got, {"typed": typed, "field": value()})
         types("fromx")
         c.d.hold(held, A)
         c.d.hold(held, C)
         types("y")
         c.d.hold(held, A)
         c.d.hold(held, V)
-        print(f"DIAG {at}: after a copy in the password field a paste gives", "the field's own" if looks(with_fromx) else ("the app's still" if looks(with_from) else "neither"), flush=True)
+        got = holds("fromx")
+        check(f"{at}.paste.what-was-copied-in-the-field", got, value())
 
     def seen():
         """What a failure is read from."""

@@ -87,7 +87,20 @@ def run(desktop, held):
                 cwd=KIT, env=dict(env, KIT_SHELL="1", KIT_INSPECT=bar.path), stdout=log, stderr=subprocess.STDOUT)
         wait_for(lambda: os.path.exists(control), 15)
         ours = {"XDG_RUNTIME_DIR": place, "WAYLAND_DISPLAY": "paste", "XDG_CURRENT_DESKTOP": desktop}
-        wait_for(lambda: in_program("layer") and in_program("own") and len(windows()) == 1, 40)
+        ready = wait_for(lambda: in_program("layer") and in_program("own") and len(windows()) == 1, 40)
+        if not ready:
+            def ids(node, out):
+                out.append(node.get("id") or node.get("role"))
+                for child in node.get("children") or []:
+                    ids(child, out)
+                return out
+            said = {"windows": windows()}
+            for what, asked in (("tree", {}), ("bar", {"surface": "paste-bar"})):
+                try:
+                    said[what] = ids(bar.call("tree", **asked), [])
+                except Exception as error:  # noqa: BLE001
+                    said[what] = str(error)
+            raise RuntimeError(f"the program is not up: {said}")
         its_window = windows()[0]["id"]
         app = App(bundle=APP, size="400x300", painter="cpu", n=0, cwd=os.path.dirname(APP), env={"SHELL_TEST_MODE": "window", **ours})
         app.wait_first_frame(30)
