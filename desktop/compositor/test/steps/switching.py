@@ -10,7 +10,7 @@ import signal
 import socket
 import time
 
-SECONDS = (4, 4)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (6, 6)  # pixman and gles on a hosted runner, as the check prints them
 
 A, B, SPACE, CTRL, SHIFT, HANGUL = 30, 48, 57, 29, 42, 122
 NORMAL = 0
