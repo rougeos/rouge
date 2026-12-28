@@ -3812,8 +3812,6 @@ def cmd_shrink_died():
         end = time.time() + 60
         while not shrinking() and time.time() < end:
             time.sleep(0.01)
-        # A shrink that is refused is in this state for a moment only.
-        time.sleep(0.5)
         pid = resizing().split("\n")[0]
         d = {"data_mib": data, "below_mib": below >> 20, "size_mib": before,
              "running_at_kill": bool(pid) and shrinking()}
