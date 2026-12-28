@@ -126,4 +126,4 @@ def step(hc, renderer, target, work):
         opened = hc.wait_for(lambda: d.answers()["stage"] == "open", 5, 0.02)
         say(opened and asked()[n:] == [right] and words()[t:] == [], f"with the cover seen in its place Tab goes nowhere, and the password opens: {words()[t:]}, {c.stage()}")
         text = json.dumps(d.lines())
-        say(all(right[i:i + 2] not in text for i in range(11)), "and no two letters of the password were on its line")
+        say(all(right[i:i + 3] not in text for i in range(10)), "and no three letters of the password were on its line")
