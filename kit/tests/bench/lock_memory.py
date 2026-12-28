@@ -143,7 +143,7 @@ def key_to_frame(told, times=8, rest=4, before=lambda: None):
         assert told(cmd="test_key", code=14 if i % 2 else 30).get("ok")
         def drawn():
             p = told(cmd="lock_state")["program"]
-            return p["told"] > n and p["drawn"] == p["told"] and not told(cmd="frames")["frames"]["due"]
+            return p["told"] > n and p["drawn"] == p["told"] and not told(cmd="frames")["due"]
         if not wait_for(drawn, 5, 0.001):
             return None
         took.append((time.monotonic() - start) * 1000)
