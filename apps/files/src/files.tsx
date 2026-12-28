@@ -1,8 +1,9 @@
-import { useMemo, useState, type FC } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type FC } from "react";
 import { CommandScope, CommandWindow, useCommandRegistry } from "@rouge-kit/commands";
 import { Column, Dialog, Row, Sidebar, WindowContent, WindowFrame, type SidebarSection, type TableEdit } from "@rouge-kit/components";
 import { download, fileText, house, monitor } from "@rouge-kit/icons";
 import { plural, t, type Text } from "@rouge-kit/intl";
+import { native, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { BROWSER_MENUS, FILES_KEYMAP } from "./commands.ts";
 import { FilesTable } from "./filesTable.tsx";
@@ -73,6 +74,11 @@ const SidePane = tiwi(Column)`
   h-full
 `;
 
+const TablePane = tiwi(Column)`
+  grow
+  min-h-0
+`;
+
 const RenameProblem = tiwi.text`
   text-xs
   text-danger
@@ -120,6 +126,20 @@ export const Files: FC<FilesProps> = props => {
   const failure = problem && editProblem(problem);
   const hasCompleted = problem === "changed" || problem === "notSaved" || problem === "unverified";
 
+  // A dialog can outlive the inline field that would return focus to the
+  // table. Only reclaim it for the result of this dialog in this visit.
+  const table = useRef<HostNode>(null);
+  const pendingFocus = useRef<{ visit?: string; name: string } | undefined>(undefined);
+  useLayoutEffect(() => {
+    const target = pendingFocus.current;
+    if (!target || isSaving) return;
+    pendingFocus.current = undefined;
+    if (!editing && !problem && target.visit === contentKey && state.selected.length === 1
+      && state.selected[0] === target.name && table.current) {
+      void native.focusFirst(table.current);
+    }
+  }, [isSaving, editing, problem, contentKey, state]);
+
   // Freeze the original field text while the listing changes behind the edit.
   const beginRename = () => {
     const single = shown.length === 1 ? byName.get(shown[0]) : undefined;
@@ -132,6 +152,9 @@ export const Files: FC<FilesProps> = props => {
     }
   };
   const saveName = (name: string) => {
+    if (isConfirming || editing === "newFolder") {
+      pendingFocus.current = { visit: contentKey, name };
+    }
     setConfirming(false);
     edits.confirm(name);
   };
@@ -245,37 +268,39 @@ export const Files: FC<FilesProps> = props => {
             </CommandScope>
           </SidePane>
           <WindowContent testID={`${testID}-content`}>
-            <CommandScope name="table" isFocusScope className="grow">
-              <FilesTable
-                path={path}
-                contentKey={contentKey}
-                title={title}
-                snapshot={snapshot}
-                rows={rows}
-                details={details}
-                byName={byName}
-                selected={shown}
-                sort={sort}
-                edit={edit}
-                isBusy={holdEdit}
-                emptyText={snapshot === undefined ? t`Opening folder…` : snapshot.error ? t`Can’t open this folder`
-                  : search ? t`No matches` : t`This folder is empty`}
-                testID={`${testID}-table`}
-                onSelect={keys => {
-                  if (holdEdit) return;
-                  select(keys);
-                  if (keys.length === 1 && byName.get(keys[0])?.kind === "directory") {
-                    preload(path ? `${path}/${keys[0]}` : keys[0]);
-                  }
-                }}
-                onSort={next => {
-                  if (!holdEdit) changeSort(next);
-                }}
-                onOpen={key => {
-                  if (!holdEdit) openFolder(key, snapshot);
-                }}
-              />
-            </CommandScope>
+            <TablePane ref={table} role="none" testID={`${testID}-table-pane`}>
+              <CommandScope name="table" isFocusScope className="grow">
+                <FilesTable
+                  path={path}
+                  contentKey={contentKey}
+                  title={title}
+                  snapshot={snapshot}
+                  rows={rows}
+                  details={details}
+                  byName={byName}
+                  selected={shown}
+                  sort={sort}
+                  edit={edit}
+                  isBusy={holdEdit}
+                  emptyText={snapshot === undefined ? t`Opening folder…` : snapshot.error ? t`Can’t open this folder`
+                    : search ? t`No matches` : t`This folder is empty`}
+                  testID={`${testID}-table`}
+                  onSelect={keys => {
+                    if (holdEdit) return;
+                    select(keys);
+                    if (keys.length === 1 && byName.get(keys[0])?.kind === "directory") {
+                      preload(path ? `${path}/${keys[0]}` : keys[0]);
+                    }
+                  }}
+                  onSort={next => {
+                    if (!holdEdit) changeSort(next);
+                  }}
+                  onOpen={key => {
+                    if (!holdEdit) openFolder(key, snapshot);
+                  }}
+                />
+              </CommandScope>
+            </TablePane>
           </WindowContent>
         </Body>
         {isConfirming && renaming ? (
@@ -324,7 +349,7 @@ export const Files: FC<FilesProps> = props => {
             isSaving={isSaving}
             testID={`${testID}-name`}
             onChange={edits.clearProblem}
-            onSave={edits.confirm}
+            onSave={saveName}
             onCancel={edits.cancel}
           />
         ) : undefined}

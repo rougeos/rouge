@@ -183,6 +183,8 @@ def edits(app, home):
     capture("new-folder")
     click(app, "files-name-confirm")
     check("files-home.created", wait_for(lambda: selected("Travel")) and (home / "Travel").is_dir(), rows(app))
+    key("Up")
+    check("files-home.after-create", wait_for(lambda: selected("Pictures")), focused(app))
 
     source, taken = home / "A.txt", home / "Z.txt"
     click(app, "files-table-A.txt")
@@ -222,6 +224,8 @@ def edits(app, home):
     check("files-home.change-extension", wait_for(lambda: selected("Map.png")) and not taken.exists()
           and (home / "Map.png").read_bytes() == b"last" and not (home / "Map.png.txt").exists(), rows(app))
     capture("renamed")
+    key("Up")
+    check("files-home.after-extension", wait_for(lambda: selected("Lake.txt")), focused(app))
 
 
 def show_item(bundle):

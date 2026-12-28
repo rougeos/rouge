@@ -47,6 +47,7 @@ async function preview(t, screen = Actions.render()) {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   t.mock.method(native, "publishCommands", () => {});
   const focus = t.mock.method(native, "focus", () => {});
+  const focusFirst = t.mock.method(native, "focusFirst", async () => true);
   let tree;
   t.after(async () => {
     await act(() => tree?.unmount());
@@ -54,7 +55,8 @@ async function preview(t, screen = Actions.render()) {
   });
   await act(() => {
     tree = create(screen, {
-      createNodeMock: node => node.props.testID === "files-table-edit" ? { id: node.props.testID } : null,
+      createNodeMock: node => ["files-table-edit", "files-table-pane"].includes(node.props.testID)
+        ? { id: node.props.testID } : null,
     });
   });
   const { registry } = tree.root.findByType(CommandWindow).props;
@@ -70,6 +72,7 @@ async function preview(t, screen = Actions.render()) {
   const table = () => tree.root.findByType(Table).props;
   return {
     table, field, host, focus,
+    focusedPanes: () => focusFirst.mock.calls.map(call => call.arguments[0].id),
     dialog: () => tree.root.findByType(Dialog).props,
     toolbar: () => tree.root.findByType(FilesToolbar).props,
     select: (...keys) => act(() => table().onSelectionChange(keys)),
@@ -96,11 +99,13 @@ test("Return edits the displayed name and Cancel restores the draft and selected
   assert.match(String(ui.dialog().description), /“Lake at dusk.jpg” to “River.PNG” or “River.PNG.jpg”/);
   await act(() => ui.dialog().onCancel());
   assert.equal(ui.focus.mock.callCount(), 2);
+  assert.deepEqual(ui.focusedPanes(), []);
   assert.equal(ui.field().defaultValue, "River.PNG");
   assert.deepEqual(ui.field().initialSelection, { start: 6, end: 9 });
   await ui.submit();
   await act(() => ui.dialog().onConfirm());
   assert.deepEqual(ui.table().selected, ["River.PNG"]);
+  assert.deepEqual(ui.focusedPanes(), ["files-table-pane"]);
   assert.equal(ui.table().rows.find(row => row.name === "River.PNG").label, "River");
 });
 
@@ -125,6 +130,7 @@ test("visible Map.jpg keeps the same two choices even when blur and a row press 
   await ui.submit();
   await act(() => ui.dialog().alternate.onPress());
   assert.deepEqual(ui.table().selected, ["Map.png.jpg"]);
+  assert.deepEqual(ui.focusedPanes(), ["files-table-pane"]);
   await ui.rename();
   assert.equal(ui.field().defaultValue, "Map.png.jpg");
   await ui.submit();
@@ -165,6 +171,7 @@ test("ordinary stem edits stay quiet and invalid drafts keep the field and its r
   await ui.type("Sun.rise");
   await ui.submit();
   assert.deepEqual(ui.table().selected, ["Sun.rise.jpg"]);
+  assert.deepEqual(ui.focusedPanes(), []);
 });
 
 test("direct extension removal warns and restores a collapsed caret on Cancel", async t => {
@@ -194,6 +201,7 @@ test("New Folder validates names, supports cancel and creates a selected folder"
   assert.equal(field()["aria-invalid"], true);
   await act(() => ui.dialog().onCancel());
   assert.deepEqual(ui.table().selected, ["Map.jpg", "Map.pdf"]);
+  assert.deepEqual(ui.focusedPanes(), []);
   await act(() => ui.toolbar().actions.onNewFolder());
   await act(() => field().onChangeText("Flowers.jp"));
   assert.equal(ui.dialog().isConfirmDisabled, false);
@@ -202,12 +210,14 @@ test("New Folder validates names, supports cancel and creates a selected folder"
     field().onSubmit("Flowers.jpg");
   });
   assert.deepEqual(ui.table().selected, ["Flowers.jpg"]);
+  assert.deepEqual(ui.focusedPanes(), ["files-table-pane"]);
   assert.equal(ui.table().rows.find(row => row.name === "Flowers.jpg").kind, "directory");
   await ui.rename();
   assert.deepEqual(ui.field().initialSelection, { start: 0, end: 11 });
   await ui.type("Flowers.png");
   await ui.submit();
   assert.deepEqual(ui.table().selected, ["Flowers.png"]);
+  assert.deepEqual(ui.focusedPanes(), ["files-table-pane"]);
 });
 
 test("a late conflict restores the draft, a completed write with no verification only offers dismissal", async t => {
@@ -250,4 +260,52 @@ test("a late conflict restores the draft, a completed write with no verification
   await act(() => ui.dialog().onConfirm());
   assert.equal(ui.toolbar().actions.canRename, true);
   assert.deepEqual(apply.mock.calls.map(call => call.arguments[0]), ["Noon.jpg", "Afternoon.jpg"]);
+});
+
+test("a pending dialog focuses its completed selection once and leaves a later visit alone", async t => {
+  const db = await LiveDb.open(":memory:");
+  const browser = new FilesWindows(db).open();
+  browser.update({ selected: ["Dawn.jpg"] });
+  const rename = Promise.withResolvers();
+  const create = Promise.withResolvers();
+  let listing = { entries: [{ name: "Dawn.jpg", kind: "file" }] };
+  const cache = {
+    get: () => listing,
+    subscribe: () => () => {},
+    edits: {
+      prepareRename: async () => () => rename.promise,
+      prepareCreateFolder: async () => () => create.promise,
+    },
+  };
+  const ui = await preview(t, createElement(FolderCacheContext.Provider, { value: cache },
+    createElement(FilesWindowContext.Provider, { value: browser }, createElement(Files, { testID: "files" }))));
+  t.after(() => {
+    browser.finish("ended");
+    db.raw.close();
+  });
+  await ui.rename();
+  await ui.type("Day.png");
+  await ui.submit();
+  await act(() => ui.dialog().onConfirm());
+  assert.deepEqual(ui.focusedPanes(), []);
+  await act(async () => {
+    listing = { entries: [{ name: "Day.png", kind: "file" }] };
+    rename.resolve("confirmed");
+    await rename.promise;
+  });
+  assert.deepEqual(ui.table().selected, ["Day.png"]);
+  assert.deepEqual(ui.focusedPanes(), ["files-table-pane"]);
+  await ui.createFolder();
+  await act(() => ui.host("files-name-field").onChangeText("Album"));
+  await act(() => { ui.dialog().onConfirm(); });
+  await act(() => {
+    listing = { entries: [{ name: "Album", kind: "directory" }] };
+    browser.update({ path: "Pictures", selected: ["Album"] });
+  });
+  await act(async () => {
+    create.resolve("confirmed");
+    await create.promise;
+  });
+  assert.deepEqual(ui.table().selected, ["Album"]);
+  assert.deepEqual(ui.focusedPanes(), ["files-table-pane"]);
 });
