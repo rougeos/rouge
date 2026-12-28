@@ -559,8 +559,9 @@ def linux():
     from several_windows import Ours
     with tempfile.TemporaryDirectory(prefix="fc-", dir=os.path.join(KIT, "build")) as work:
         side = Ours(work)
-        # No --size: it would go over the size that the app gives `a`.
-        app = App(bundle=BUNDLE, size=None, cwd=KIT, env=side.env)
+        # No --size: it would go over the size that the app gives `a`. The painter as shipped: the checks'
+        # own draws no surface, and the window ends.
+        app = App(bundle=BUNDLE, size=None, cwd=KIT, env=side.env, painter="shipped")
         try:
             app.wait_first_frame(30)
             app.wait_sockets()
