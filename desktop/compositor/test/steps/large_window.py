@@ -193,13 +193,14 @@ def step(hc, renderer, target, work):
         a, one = app("one", width, height)
         # The probe puts a menu's middle at 10, 10 of its window. A little more than the window has there is hidden.
         a(f"popup-at {width // 2 - 10} {height - high + (high + 4) // 2 - 10} {width + 8} {high + 4} 22aa22")
-        got, told = seen(one)[0], a("frame 1000")
+        # (An app whose window is hidden is told of a frame a second.)
+        got, told = seen(one)[0], [a("frame 200") for _ in range(4)]
         top = (one["y"] + 20) * SCALE
         edge = next((i for i in range(top, (one["y"] + height) * SCALE - 40) if not hc.close(got[i], got[top], 3)), top)
         meant = (one["y"] + height / 2 + (height / 2 - high) * back(100)[1]) * SCALE
         between = [c for c in got[edge:edge + 20] if not hc.close(c, got[edge + 20], 3)]
-        say(abs(edge - meant) <= 3 and hc.close(got[edge + 20], (35, 135, 40), 3) and 1 <= len(between) <= 4 and told == "done 1",
-            f"one with a menu over its lower part, on its way back: at {edge}, {meant:.0f} is meant, from {got[top]} to {got[edge + 20]} by {between}, and its app is told of the frame: {told}")
+        say(abs(edge - meant) <= 3 and hc.close(got[edge + 20], (35, 135, 40), 3) and 1 <= len(between) <= 4 and told == ["done 1"] * 4,
+            f"one with a menu over its lower part, on its way back: at {edge}, {meant:.0f} is meant, from {got[top]} to {got[edge + 20]} by {between}, and its app is told of each frame: {told}")
         ask(cmd="hold_entering")
         a.close()
         still()
