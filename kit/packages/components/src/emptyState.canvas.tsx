@@ -9,7 +9,6 @@ import { Column } from "./column.tsx";
 import { EmptyState } from "./emptyState.tsx";
 import { Row } from "./row.tsx";
 import { Table, type TableColumn } from "./table.tsx";
-import { Text } from "./text.tsx";
 import { WindowContent } from "./windowContent.tsx";
 import { WindowFrame } from "./windowFrame.tsx";
 
@@ -55,6 +54,14 @@ const Pair = tiwi(Row)`
 
 const Panes = tiwi(Column)`
   gap-10
+`;
+
+const Note = tiwi.text`
+  w-[440px]
+
+  text-xs
+  text-secondary
+  whitespace-normal
 `;
 
 const Buttons = tiwi(Row)`
@@ -172,7 +179,7 @@ const Loading: FC = () => {
 
   return (
     <Stack>
-      <Text>Nothing for 0.3 s, then the spinner; never the texts before the answer is known.</Text>
+      <Note>Nothing for 0.3 s, then the spinner; never the texts before the answer is known.</Note>
       <WindowFrame title="Notes" layout="unified" width={440} height={300}>
         <WindowContent isAlone>
           <Answer key={run.count} after={run.after} />
@@ -188,4 +195,4 @@ const Loading: FC = () => {
 
 export const EmptyStates = entry("Empty state", () => <Apps />, { group: GROUP, size: [968, 1028], padding: 24 });
 export const EmptyStatesNarrow = entry("Empty state: narrow, long words", () => <Narrow />, { group: GROUP, size: [1048, 388], padding: 24 });
-export const EmptyStatesLoading = entry("Empty state: while loading", () => <Loading />, { group: GROUP, size: [488, 420], padding: 24, moving: true });
+export const EmptyStatesLoading = entry("Empty state: while loading", () => <Loading />, { group: GROUP, size: [488, 436], padding: 24, moving: true });

@@ -60,6 +60,11 @@ const Pane = tiwi(Column)`
   }}
 `;
 
+// Drawn in the frame that mounts the empty state.
+const Mark = tiwi.view`
+  bg-fill-2
+`;
+
 //
 // Component.
 //
@@ -81,7 +86,9 @@ const Loading: FC = () => {
       <Button testID="answer" onPress={() => setState("answered")}>Answer</Button>
       {state !== "before" && (
         <Pane $size="wide">
-          <Text testID="mark">Mounted</Text>
+          <Mark testID="mark">
+            <Text>Mounted</Text>
+          </Mark>
           <EmptyState title="No Notes Yet" description="The notes you write are kept on this device." isLoading={state === "loading"} testID="es" />
         </Pane>
       )}

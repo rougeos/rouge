@@ -51,7 +51,8 @@ def started(pane, **env):
 
 
 def box(a, id):
-    return node(a, id).get("bounds")
+    """As drawn: a view with no role of its own is not in the tree."""
+    return (a.inspect.drawn(id) or {}).get("bounds")
 
 
 def inside(part, pane):
