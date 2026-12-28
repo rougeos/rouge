@@ -5,10 +5,9 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T10:01Z
+updated: 2026-12-28T10:13Z
 parent: T117
 preview: canvas kit/t634-tip: Apps/Files/New folder and rename
-priority: high
 ---
 
 ## Goal
@@ -242,3 +241,12 @@ The design preview must work with sample items only. The actual operations are a
   - Approved Apps/Files/New folder and rename on kit/t634-tip at f360b9e40. The list and field show the same extension visibility. Select the part before a visible extension. Keep two extension choices and Cancel, the inline tooltip for invalid or duplicate names, and the sample’s New Folder dialog.
 - 2026-12-28T10:00Z checked: The owner can try New Folder, rename, cancellation and a name conflict through Open Preview and approves the design.
 - 2026-12-28T10:01Z Started kit/t634-integration from main at a230c8c07. Carry the approved field and folder dialog into the current Files window. Use the existing window and folder edit guards from T635 and T1187. Check edits while the folder changes and preserve the actual row key when a name is shortened.
+- 2026-12-28T10:04Z priority: cleared
+- 2026-12-28T10:05Z Found the Home window supplies a smaller folder interface that omits the edit operations. Connecting those only for Home. Other locations and file pickers keep their existing behavior.
+  - Added checks in the shipped Files test for folder creation, a rejected rename between two files with distinct contents, selection and keyboard navigation, and cancelling then accepting an extension change.
+- 2026-12-28T10:07Z The first 14 focused checks passed for name handling and folder rows. Added 35 draft translations in each of German and Korean. Both checked with no missing, stale or broken messages. The type check caught one possible completion value in the edit controller. Reviewing its handling before CI.
+- 2026-12-28T10:09Z The scoped type check and structure rules pass. Drew all nine Files entries in both appearances and inspected the approved example and minimum width. Checked that Map.jpg remains selected while Map.pdf appears, is filtered out, then disappears.
+  - Preparing displayed names for 10,000 JPEGs took 4.29 ms at the median of 17 generated lists. A folder of Markdown files took 0.29 ms. The result is reused for the same listing. The first wider local run had 122 passes, 12 skips and no failures. CI will check Linux operations.
+- 2026-12-28T10:12Z Pushed fcdc8f63d on kit/t634-integration. The expanded local run passed 170 checks with 32 skips. The last focused checks covered the real window controller, stale reads, keeping one selection in history and reading the actual extension of an escaped name.
+  - TypeScript, structure, translations and diff checks passed. Linux will exercise the shipping bundle with the keyboard and pointer and save a picture and tree at each of four steps.
+- 2026-12-28T10:13Z Watching Kit run 52273335276 at fcdc8f63d, started at 10:12 UTC. The branch is confined to Files. Kit 55 landed independently on main while this was under review. Checked the intervening changes for conflicts.
