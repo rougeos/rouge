@@ -41,6 +41,8 @@ const Plate = tiwi(Column)`
 `;
 
 const Typed = tiwi.text`
+  max-w-[480px]
+  truncate-fade
   mx-1
   px-2
   py-1
