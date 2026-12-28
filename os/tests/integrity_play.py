@@ -67,7 +67,7 @@ def t_greeter():
             "in a row within 12 s each; a session that ends, one killed past its limit and a sign-out each leave it in front; "
             "a sign-out waits 2 s more at most with the screen's unit hanging; its helper answers its compositor "
             "alone, signs in up to a shown frame, and leaves no folder, session or permission where it fails. "
-            "With the keyboard, the image's own sign-in screen, service and session: the chosen person's name stands "
+            "With the keyboard, the image's own sign-in screen on its plain cover, service and session: the chosen person's name stands "
             "over the field; a wrong password is told; the right one brings that person's desktop, in a session that starts "
             "locked and is opened by the sign-in; Right chooses the next person, who signs in too.")
     qsock = os.path.join(tempfile.mkdtemp(prefix="g20-"), "qmp.sock")
@@ -80,19 +80,24 @@ def t_greeter():
     for unit in ("rouge-screen.service", "rouge-screen@.service", "rouge-screen-late.service",
                  "rouge-screen-ended.service"):
         qmp += smbios_cred(f"systemd.unit-dropin.{unit}~90-g20", "[Service]\nEnvironment=ROUGE_SETUP_UNLESS=/usr\n")
+    # The plain cover alone, as an image without the program that draws the look (os/files/product-absent) has it: an
+    # empty file in the machine's folder takes that piece out. The look over it is G43's.
+    plain = smbios_cred("tmpfiles.extra", "d /etc/rouge 0755 root root -\nd /etc/rouge/shell.d 0755 root root -\n"
+                                          "f /etc/rouge/shell.d/lock.shell 0644 root root -\n")
     ev, checks = [], {}
     t0 = time.time()
 
-    def cover(name, limit):
+    def cover(name, limit, has_look=False):
         """Whether the screen is the sign-in screen's cover: one dark ground
         with the lock's sign in its middle and nothing else lit, but for the
-        chosen person's name and the password's field under it."""
+        chosen person's name and the password's field under it. With
+        `has_look`: the look over it, whose time stands elsewhere."""
         end = time.time() + limit
         while True:
             w, h, px = screendump(qsock, name)
             lit = [(i % w, i // w) for i in range(w * h) if px[3 * i + 1] > 0x80]
             parts = cover_parts(lit, w, h)
-            if parts["middle"] > 100 and not parts["rest"]:
+            if parts["rest"] > 1000 if has_look else parts["middle"] > 100 and not parts["rest"]:
                 return True
             if time.time() > end:
                 ev.append(f"--- {name}: {w}x{h}, lit pixels {parts}")
@@ -108,7 +113,7 @@ def t_greeter():
         ev.append(f"--- {name}\n{out[-5000:]}")
 
     d = overlay("G20")
-    v = vm(d, "G20", extra_args=["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800"] + qmp)
+    v = vm(d, "G20", extra_args=["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800"] + qmp + plain)
     try:
         v.start()
         v.login(300)
@@ -176,7 +181,7 @@ def t_greeter():
         checks["firmware framebuffer only: the sign-in screen within the timer's time and 10 s"] = \
             v.run("(for i in $(seq 100); do systemctl -q is-active rouge-greeter && exit 0; sleep 0.2; done; exit 1)",
                   timeout=60)[0] == 0
-        checks["firmware framebuffer only: the screen shows it"] = cover("G20-fb", 15)
+        checks["firmware framebuffer only: the screen shows it, with its look"] = cover("G20-fb", 30, has_look=True)
         _, out = v.run("journalctl -b -u rouge-screen-late -u rouge-greeter -o short-monotonic --no-pager | tail -15")
         ev.append(f"--- firmware framebuffer\n{out}")
         v.poweroff()
