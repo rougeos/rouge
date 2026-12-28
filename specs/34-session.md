@@ -135,7 +135,7 @@ Tried on the image on 2026-12-23: a program in an app's own unit (`app-<id>.serv
 
 Open: a sandboxed app cannot reach the login service. It could ask through the desktop portal's `Inhibit`, whose backend is ours to write (T341); whether a sandboxed app may ask the person to wait is the owner's to rule on. The dialog and the framework's side are the desktop's (T858).
 
-### Closing what cannot say it is unsaved (T933, agreed, not built)
+### Closing what cannot say it is unsaved (T933, T2200)
 
 An app that is not ours cannot take a line that says it has something unsaved, and the end is SIGTERM. So the desktop asks its windows to close first, and the app asks its own question. The compositor does the asking, on one order of its feed, since it has the windows. Our own apps save their state and are not asked.
 
@@ -162,6 +162,8 @@ The windows:
 The bar is told what remains, the whole list at each change: each with its app or program, and whether it answers. After 1 s with something left it says "Restart is waiting for X", with Cancel and Restart Anyway. When nothing is left, or the person chose Anyway, the desktop calls `Restart()`.
 
 Cancel, a refusal, the lock, or the end of the desktop's program: the order is "end taken back". The record runs on from what is open then, and what has closed stays closed.
+
+**An end that waits for work** is ordered in two steps, since the press is long over when the work is done. `{"end":"later"}` takes the person's press at once and keeps it for that piece, and the `{"end":"begins"}` that comes when the work is done uses it. `{"end":"back"}`, the lock and the end of the piece's feed drop it. An order that is not taken is answered with `{"end":"refused"}`. The state line of the piece that may order an end says `"canEnd":true`, and the menu offers Restart, Shut Down and Sign Out only then.
 
 The compositor has no time limit of its own. The service closes the connection after ten minutes, when sleep is counted, or when the person is no longer at the screen, and the closing then stops as with Cancel. After the ten minutes a notice says that the restart was not done, and which app it waited for.
 
@@ -197,7 +199,7 @@ Agreed with the desktop's coordinator on 2026-12-19 (between the two coordinator
 
 ## 8. Tests
 
-- **G3** (integrity, graphics group, every base run): the whole path in a VM with a virtio display: create, sign in, `rouge-session start` with no option (ours, choosing pixman itself on the card's software EGL device), the logind session's properties, the compositor's user, scope, weight, session and devices, `graphical-session.target`, our client and a Flatpak app (`com.rougeos.test.Wayland`, only `sockets=wayland`, made by `os/tests/flatpak-repo.sh DIR wayland`) each drawing their colour on the screen as read through QEMU, then stop and sign-out, then sign-out alone with a session running, then with its compositor stopped by SIGSTOP.
+- **G3** (integrity, graphics group, every base run): the whole path in a VM with a virtio display: create, sign in, `rouge-session start` with no option (ours, choosing pixman itself on the card's software EGL device), the logind session's properties, the compositor's user, scope, weight, session and devices, `graphical-session.target`, our client and a Flatpak app (`org.rouge.Test.Wayland`, only `sockets=wayland`, made by `os/tests/flatpak-repo.sh DIR wayland`) each drawing their colour on the screen as read through QEMU, then stop and sign-out, then sign-out alone with a session running, then with its compositor stopped by SIGSTOP.
 - **G4**: records what else the session has (section 4).
 - **G32** (in G3's machine, after G24): what the portal's front end set for a connection that it made for an app stands (T2057, [flatpak-ceiling.md](../os/docs/flatpak-ceiling.md)), with `os/tests/portal-connection-guest.py`.
 - **G5**: a crash: ours killed is restarted in a new logind session, `graphical-session.target` goes down and up and a unit `PartOf=` it is restarted while a service of the person that is not runs on, our client draws again; the states sampled in the VM across the kill, with the target never active while the compositor is not ready; one live socket after the restart; a client connected at the kill exits; terminal 1's unit does not run; a restart with 13 s without a login session keeps the person's manager; the permission arrives at the first start and not after a crash, and a start with no file works; the third death within 90 seconds ends the session cleanly; ours failing before ready is started three times and ends the session.

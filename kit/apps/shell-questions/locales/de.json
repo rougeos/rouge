@@ -1,0 +1,215 @@
+{
+  "language": "de",
+  "messages": {
+    "ptREeJcr": {
+      "source": "See and change files in your folders",
+      "where": [
+        "src/askedList.tsx:43"
+      ],
+      "state": "draft",
+      "translation": "Ordnerinhalte ansehen und ändern"
+    },
+    "xsjaRO2G": {
+      "source": "Record video with the camera",
+      "where": [
+        "src/askedList.tsx:44"
+      ],
+      "state": "draft",
+      "translation": "Mit der Kamera Videos aufnehmen"
+    },
+    "7cO_hXZD": {
+      "source": "Record sound with the microphone",
+      "where": [
+        "src/askedList.tsx:45"
+      ],
+      "state": "draft",
+      "translation": "Mit dem Mikrofon Ton aufnehmen"
+    },
+    "pK1uRYVh": {
+      "source": "Know where you are",
+      "where": [
+        "src/askedList.tsx:46"
+      ],
+      "state": "draft",
+      "translation": "Wissen, wo du bist"
+    },
+    "zEQ5gBK7": {
+      "source": "Send you notifications",
+      "where": [
+        "src/askedList.tsx:47"
+      ],
+      "state": "draft",
+      "translation": "Dir Mitteilungen senden"
+    },
+    "z95ZuAAd": {
+      "source": "Keep running when closed",
+      "where": [
+        "src/askedList.tsx:48"
+      ],
+      "state": "draft",
+      "translation": "Nach dem Schließen weiterlaufen"
+    },
+    "E_3lt8CF": {
+      "source": "“{$reason}”",
+      "where": [
+        "src/askedList.tsx:57",
+        "src/questionNotice.tsx:107"
+      ],
+      "state": "draft",
+      "translation": "„{$reason}“"
+    },
+    "vPGvwLVU": {
+      "source": "This App Asks for More",
+      "where": [
+        "src/questionCard.tsx:183"
+      ],
+      "state": "draft",
+      "translation": "Diese App möchte mehr"
+    },
+    "C4M6g0p9": {
+      "source": "Open This App?",
+      "where": [
+        "src/questionCard.tsx:183"
+      ],
+      "state": "draft",
+      "translation": "Diese App öffnen?"
+    },
+    "EdYkfkUc": {
+      "source": "From {$source}",
+      "where": [
+        "src/questionCard.tsx:195"
+      ],
+      "state": "draft",
+      "translation": "Von {$source}"
+    },
+    "n5SCNUEL": {
+      "source": "Published by {$publisher}, confirmed",
+      "where": [
+        "src/questionCard.tsx:196"
+      ],
+      "state": "draft",
+      "translation": "Herausgegeben von {$publisher}, bestätigt"
+    },
+    "VFaTveGF": {
+      "source": "Publisher confirmed",
+      "where": [
+        "src/questionCard.tsx:197"
+      ],
+      "state": "draft",
+      "translation": "Herausgeber bestätigt"
+    },
+    "HXzdwiyU": {
+      "source": "{$name} can use your files the next time you open it.",
+      "where": [
+        "src/questionCard.tsx:205"
+      ],
+      "state": "draft",
+      "translation": "{$name} kann deine Dateien beim nächsten Öffnen verwenden."
+    },
+    "P2p6E97G": {
+      "source": "Asks for no permissions",
+      "where": [
+        "src/questionCard.tsx:207"
+      ],
+      "state": "draft",
+      "translation": "Möchte keine Berechtigungen"
+    },
+    "qbBDg1Zo": {
+      "source": "Not saved. Try again.",
+      "where": [
+        "src/questionCard.tsx:209",
+        "src/questionNotice.tsx:109"
+      ],
+      "state": "draft",
+      "translation": "Nicht gesichert. Versuche es erneut."
+    },
+    "3_XRacQ5": {
+      "source": "Not Now",
+      "where": [
+        "src/questionCard.tsx:211"
+      ],
+      "state": "draft",
+      "translation": "Nicht jetzt"
+    },
+    "DoPI_oIz": {
+      "source": "Don’t Open",
+      "where": [
+        "src/questionCard.tsx:211"
+      ],
+      "state": "draft",
+      "translation": "Nicht öffnen"
+    },
+    "DPfwMqDW": {
+      "source": "Done",
+      "where": [
+        "src/questionCard.tsx:215"
+      ],
+      "state": "draft",
+      "translation": "Fertig"
+    },
+    "1TNIigcr": {
+      "source": "Open",
+      "where": [
+        "src/questionCard.tsx:215"
+      ],
+      "state": "draft",
+      "translation": "Öffnen"
+    },
+    "8Cmm9mQB": {
+      "source": "{$name} wants to record sound with the microphone",
+      "where": [
+        "src/questionNotice.tsx:99"
+      ],
+      "state": "draft",
+      "translation": "{$name} möchte mit dem Mikrofon Ton aufnehmen"
+    },
+    "OaGi8B66": {
+      "source": "Don’t Allow",
+      "where": [
+        "src/questionNotice.tsx:111"
+      ],
+      "state": "draft",
+      "translation": "Nicht erlauben"
+    },
+    "h7peZQWL": {
+      "source": "Allow",
+      "where": [
+        "src/questionNotice.tsx:112"
+      ],
+      "state": "draft",
+      "translation": "Erlauben"
+    },
+    "WD58TDgr": {
+      "source": "The publisher of this app isn’t confirmed.",
+      "where": [
+        "src/riskWarning.tsx:71"
+      ],
+      "state": "draft",
+      "translation": "Der Herausgeber dieser App ist nicht bestätigt."
+    },
+    "2yk6-W5K": {
+      "source": "Where this app comes from isn’t known.",
+      "where": [
+        "src/riskWarning.tsx:77"
+      ],
+      "state": "draft",
+      "translation": "Es ist nicht bekannt, woher diese App stammt."
+    },
+    "BpXBll0o": {
+      "source": "Allow this only if you trust the app.",
+      "where": [
+        "src/riskWarning.tsx:83"
+      ],
+      "state": "draft",
+      "translation": "Erlaube das nur, wenn du der App vertraust."
+    },
+    "rdY_lIQX": {
+      "source": "Open this app only if you trust it.",
+      "where": [
+        "src/riskWarning.tsx:83"
+      ],
+      "state": "draft",
+      "translation": "Öffne diese App nur, wenn du ihr vertraust."
+    }
+  }
+}

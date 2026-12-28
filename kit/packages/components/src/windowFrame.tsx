@@ -12,7 +12,9 @@
 // window's edges (owner, 2026-12-18, T126: "the same space above and below the controls that we
 // have on the sides"): 44 with the toolbar's large controls (28), 40 with regular ones
 // (`toolbarSize`); the lights stay centred on the controls and on the diagonal (22, or 20). The
-// accent itself, then the accent
+// short title bar (`titleBarSize`) is the desktop's own, over an app that has no frame of ours: 32
+// px, the first light's centre 16 from both edges (owner, 2026-12-28, T828). The controls' colours
+// are the accent itself, then the accent
 // under black at 18% and 34% (derived from the accent token, so a configured accent reaches
 // them); inactive controls fill-4; the window radius (`rounded-window`, 18: macOS 27's corner,
 // measured; tokens.md, "Corners") continuous; a 0.5 px line-2 hairline; the dialog
@@ -41,8 +43,8 @@ import { useContext, useState, type FC, type ReactNode } from "react";
 import { OnMaterial } from "./material-context.ts";
 import { TOOLBAR_SIZE, ToolbarSizeContext, useMetrics, type ControlSize } from "./scale.ts";
 import {
-  AppWindowContext, barMetrics, TOOLBAR_INSET, WINDOW_RADIUS, WindowChromeContext, WindowChromePreviewContext, WindowLayoutContext,
-  type WindowChromePreview, type WindowLayout,
+  AppWindowContext, barMetrics, TITLE_BALANCE, TITLE_BAR_HEIGHT, TOOLBAR_INSET, WINDOW_LIGHT, WINDOW_RADIUS, WindowChromeContext,
+  WindowChromePreviewContext, WindowLayoutContext, type TitleBarSize, type WindowChromePreview, type WindowLayout,
 } from "./window-context.ts";
 import { WindowControl } from "./windowControl.tsx";
 import { WindowTitleRow } from "./windowTitleRow.tsx";
@@ -53,12 +55,9 @@ import { t, type Text } from "@rouge-kit/intl";
 //
 
 /** Where a bar starts its content when no controls are at its start (the app's own window, whose
- *  title bar is the platform's or which is in full screen): the bar's gap. */
-const APP_BAR_START = 12;
-
-/** What the drawn controls take more of the bar than its other end keeps free (WindowTitleRow's
- *  `balance`): the lights' 52 and the bar's gap. */
-const TITLE_BALANCE = 64;
+ *  title bar is the platform's or which is in full screen): as far as the last control is from
+ *  the end. */
+const APP_BAR_START = TOOLBAR_INSET;
 
 //
 // Props.
@@ -94,6 +93,9 @@ export interface WindowFrameProps {
   /** The size of the toolbar's controls that are given none, and so the bar's height (the
    *  controls plus the toolbar inset above and below). Default: TOOLBAR_SIZE (large). */
   readonly toolbarSize?: ControlSize;
+  /** The title bar's height, without a toolbar. `short` is the bar that the desktop draws over the
+   *  window of an app that has no frame of ours; a window of our own keeps `regular`, the default. */
+  readonly titleBarSize?: TitleBarSize;
   readonly width?: number;
   readonly height?: number;
   /** The announced names of the controls and their group (defaults: "Close", "Minimize", "Zoom", "Window Controls"). */
@@ -177,7 +179,8 @@ const Frame = tiwi.view`
 `;
 
 // The first light's centre is the controls' start padding + 6 (the group's -4 margin, then half
-// its 20 px hit area): 13 puts it 19 from the start in the 38 px bar; with a toolbar the padding
+// its 20 px hit area): 13 puts it 19 from the start in the 38 px bar, and 10 puts it 16 from it in
+// the short one; with a toolbar the padding
 // is set from the bar's height (barMetrics), so the light sits as far from the start as from the
 // top. Unified, the bar has no line and no background of its own: the frame's shows through it.
 // Divided, its line is under the bar's height; without a toolbar the bar adds a point above to
@@ -191,7 +194,10 @@ const Bar = tiwi.view`
   gap-3
 
   ${{
-    title: "h-[38px]",
+    title: {
+      regular: "h-[38px]",
+      short: "h-8",
+    },
     pad: {
       "no-start": `
         ps-[13px]
@@ -201,6 +207,7 @@ const Bar = tiwi.view`
         ps-3
         pe-[13px]
       `,
+      short: "px-2.5",
       yes: "",
     },
     layout: {
@@ -255,7 +262,7 @@ const Body = tiwi.view`
 export const WindowFrame: FC<WindowFrameProps> = props => {
   const {
     title, isActive = true, isAppWindow, isClosable = true, isMinimizable = true, shouldShowGlyphs, layout = "divided", controls = "start", chromePreview,
-    toolbarSize = TOOLBAR_SIZE, width = 480, height = 320, closeLabel = t`Close`, minimizeLabel = t`Minimize`,
+    toolbarSize = TOOLBAR_SIZE, titleBarSize = "regular", width = 480, height = 320, closeLabel = t`Close`, minimizeLabel = t`Minimize`,
     zoomLabel = t`Zoom`, controlsLabel = t`Window Controls`, testID, toolbar, menuBar, children, onClose, onMinimize, onZoom,
   } = props;
   const [isOver, setIsOver] = useState(false);
@@ -266,13 +273,14 @@ export const WindowFrame: FC<WindowFrameProps> = props => {
   // With a toolbar: as tall as the controls and the inset above and below them (the divided
   // layout's line under that), the lights' padding putting the first one's centre on the
   // diagonal, the inset at the other end. pl and pr are the core's padding names (D75).
-  // The first light's start edge: the padding, less the group's margin, plus the hit area's
-  // margin round the light (13 in the 38 px bar; with a toolbar, the padding).
-  const lightStart = toolbar ? bar.lightCentre - 6 : 13;
+  // The first light's centre, from the top and from the start edge, and its start edge: the
+  // padding, less the group's margin, plus the hit area's margin round the light.
+  const lightCentre = toolbar ? bar.lightCentre : TITLE_BAR_HEIGHT[titleBarSize] / 2;
+  const lightStart = lightCentre - WINDOW_LIGHT / 2;
   const barStyle = isAppWindow && toolbar
     ? { h: bar.height + (layout === "divided" ? 1 : 0), pl: APP_BAR_START, pr: TOOLBAR_INSET }
     : toolbar
-    ? { h: bar.height + (layout === "divided" ? 1 : 0), ...(controls === "start" ? { pl: bar.lightCentre - 6, pr: TOOLBAR_INSET } : { pl: TOOLBAR_INSET, pr: bar.lightCentre - 6 }) }
+    ? { h: bar.height + (layout === "divided" ? 1 : 0), ...(controls === "start" ? { pl: lightStart, pr: TOOLBAR_INSET } : { pl: TOOLBAR_INSET, pr: lightStart }) }
     : undefined;
   const light = (kind: "close" | "minimize" | "zoom", label: Text, onPress?: () => void, isDisabled = false) => (
     <WindowControl key={kind} kind={kind} isDisabled={isDisabled} isOff={!isActive && !hasGlyphs} hasGlyph={hasGlyphs} label={label}
@@ -283,8 +291,8 @@ export const WindowFrame: FC<WindowFrameProps> = props => {
   const lights = isAppWindow ? (
     // The window's own controls, where the drawn lights would be: their start edge and center
     // line, from the window's top-start corner, which the bar's is.
-    <ControlsRoom role="none" windowControls={{ start: lightStart, center: toolbar ? bar.lightCentre : 19 }}
-      style={{ ml: lightStart - (toolbar ? APP_BAR_START : 13) }} testID={testID && `${testID}-controls`} />
+    <ControlsRoom role="none" windowControls={{ start: lightStart, center: lightCentre }}
+      style={{ ml: toolbar ? lightStart - APP_BAR_START : 0 }} testID={testID && `${testID}-controls`} />
   ) : (
     <Lights onHoverChange={setIsOver} role="group" aria-label={controlsLabel}>
       {controls === "end" ? order.reverse() : order}
@@ -307,7 +315,7 @@ export const WindowFrame: FC<WindowFrameProps> = props => {
       {/* The unified layout's bar and sidebar are on the window's material (material-context.ts);
           its content card is not (windowContent.tsx). */}
       <OnMaterial.Provider value={layout === "unified"}>
-        <Bar $title={!toolbar} $pad={toolbar ? "yes" : `no-${at}`} $layout={layout} $nudge={!toolbar && layout === "divided"} ref={chrome.barRef} style={barStyle} movesWindow={isAppWindow}>
+        <Bar $title={toolbar ? undefined : titleBarSize} $pad={toolbar ? "yes" : titleBarSize === "short" ? "short" : `no-${at}`} $layout={layout} $nudge={!toolbar && layout === "divided"} ref={chrome.barRef} style={barStyle} movesWindow={isAppWindow}>
           {/* The controls' corner is physical, a design choice (D62), not a reading direction:
               when right to left is mapped (Q86), this row must keep them where `controls` says. */}
           {at === "start" ? lights : undefined}

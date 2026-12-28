@@ -5,7 +5,8 @@ status: in-progress
 owner: t1491-module
 area: os
 created: 2026-12-27
-updated: 2026-12-28T11:41Z
+updated: 2026-12-28T13:22Z
+blocked: Ready in the seventeenth joint branch. Judged on main's first build after that landing.
 parent: T2098
 ---
 
@@ -65,3 +66,4 @@ The cause, measured in T2098: main takes a module only from a run of the head th
   - aarch64 had no such entry, compiled, and main took it.
   - Repair ready for reading: a branch restores the module by its exact key only.
 - 2026-12-28T11:41Z Repaired in the seventeenth joint branch: a branch takes the module from a cache only under its exact name, so that it always has one of its own to hand on. Seen when main builds after that landing.
+- 2026-12-28T13:22Z blocked: Ready in the seventeenth joint branch. Judged on main's first build after that landing.

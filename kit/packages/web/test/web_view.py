@@ -13,6 +13,8 @@ number of steps it took, and its page is black.
 - `two`: two views have one engine, both say when it is gone, and each comes back by its own Reload;
 - `closed`: a view is closed at once, also while its engine does not answer;
 - `list`: a page that ends with its list open, by itself or with its engine, takes the list along;
+- `writes`: what an input method of the session composes is in the page's field, and is gone
+  when it is given up;
 - `gone`: no engine is left when the app quits or is killed;
 - `folder`: two apps have two folders, each in the app's own cache; an app without folders has one for
   this run, which goes with it, whatever the app writes into its variables later;
@@ -28,7 +30,7 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from checks import check, failures  # noqa: E402
 from driving import click, key, typed, wait_for  # noqa: E402
-from kitapp import App, find, screenshot  # noqa: E402
+from kitapp import App, centre, find, pointer, screenshot, send_input  # noqa: E402
 from png import read  # noqa: E402
 from reading import focused, out, walk  # noqa: E402
 
@@ -224,6 +226,38 @@ def lists():
     a.stop()
 
 
+def writes():
+    """What an input method of the session makes, in a page that says it has a field."""
+    a = start(6, WEB_START="stand-in:writes")
+    # What is written in the page, and what is being composed there.
+    text = lambda: (out(a, "title") or "").partition(" [")[2].rstrip("]")
+    is_text = lambda wanted: within(5, lambda: text() == wanted)[0]
+    ready = is_text("|")
+    # The input method first, so that the compositor activates it as the page takes text.
+    send_input("ime-start\n")
+    time.sleep(0.3)
+    try:
+        # The upper half is a field, the lower one a password's.
+        x, y = centre(a, "page")
+        pointer("move", int(x), int(y - find(a.tree(), "page")["bounds"][3] / 4))
+        pointer("click")
+        time.sleep(0.5)
+        send_input("preedit n\u00e9\n")
+        composed = is_text("|n\u00e9")
+        send_input("ime n\u00e9!\n")
+        check("web.writes.composed", ready and composed and is_text("n\u00e9!|"), (ready, composed, text()))
+        send_input("preedit e\n")
+        composed = is_text("n\u00e9!|e")
+        send_input("preedit \n")
+        check("web.writes.given-up", composed and is_text("n\u00e9!|"), (composed, text()))
+        typed("x")
+        check("web.writes.a-key-is-a-key", is_text("n\u00e9!x|"), text())
+    finally:
+        send_input("ime-stop\n")
+        time.sleep(0.3)
+        a.stop()
+
+
 def gone(a, how):
     pid = loaded(a)[0]
     begun = time.time()
@@ -302,6 +336,7 @@ def main():
     two(a)
     closed(a)
     lists()
+    writes()
     flood(a)
     gone(a, "quits")
     for how in ("killed", "quits-while-silent"):

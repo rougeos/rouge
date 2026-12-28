@@ -5,7 +5,7 @@ status: in-progress
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T09:58Z
+updated: 2026-12-28T13:28Z
 preview: canvas kit/t614-notch-title: Desktop: a new song's title under the notch, three speeds
 ---
 
@@ -62,6 +62,7 @@ Lean: 1
   - your turn, two answers: which speed for the black (I still recommend 0.3 s, our standard for a change of size)? And should the panel take 0.3 s like the black, or stay as you saw it? I would give both the same time; I can put the panel in this preview at both speeds if you want to see it first
 - 2026-12-28T09:58Z owner: The animation isn't really correct. Just like with the now playing card, the content should come down as it blurs.
   - And the content inside the pill should also come down with it.
+- 2026-12-28T12:56Z agent, state: working on it: the title and what is in the pill come down with the black as the blur clears, like the now playing card
 
 ## Done when
 
@@ -112,3 +113,19 @@ Lean: 1
   - compared with the real motion in a headless canvas (gh-52041932799), both ways: sizes within 0.03 points, the title's fade the same, the artwork beside the notch within 0.01 points; seven real frames next to the held ones look the same
   - not tried: dragging the slider by hand in the preview's window, which only the owner opens
   - asked with it: whether the panel beside the notch takes 0.3 s or stays at 0.15 s, as it was judged (T1908 is the fault behind it)
+- 2026-12-28T12:56Z started
+- 2026-12-28T13:06Z The title comes down with the black, on the branch at e25e7d057; main is merged in, and the preview needs no new native module (main's fits)
+  - the pill's content hangs from the black's lower edge: 26 points down, as wide as the black at every moment, its blur of 6 points and its fade clearing on the black's own spring
+  - the bar's artwork and level come down 27 points into their places in the pill while they fade with a blur in 0.1 s; before, they stopped after 8
+  - back the same way; the bar's own two show again near the end, as the card's do
+  - the notch is drawn solid: what passes behind it is not seen, as on the real one
+  - three hosted jobs compare it with the held frames before it is posted
+- 2026-12-28T13:17Z The first comparison with real frames found a fault on the way out: the title began up to 25 points wider than the black (gh-52301617205)
+  - its start width was still moving when it set off; it now lands at once
+  - all else was within 0.02 points of the held frames, both ways, at the three speeds; the same three jobs run again
+- 2026-12-28T13:25Z The title's start was still too wide at 0.3 and 0.5 s (gh-52303023197): landing at once is lost when another change reaches the renderer in the same frame, and the level's bars change all the time
+  - the title now has no spring until it sets off, so nothing can move its start
+  - the notch entry's stills are the same as main's (gh-52303076268); the three jobs run again
+- 2026-12-28T13:28Z The cause of the title's wide start is being tested, not only read (gh-52304858447)
+  - asked by the coordinator: if it holds, it is a fault of the framework and gets its own task
+  - the smallest example moves a box with `instantly`, alone and next to an ordinary change; the title of the commit before is run with the level's timers on and stopped

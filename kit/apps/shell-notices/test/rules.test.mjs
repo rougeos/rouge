@@ -619,3 +619,93 @@ test("a join that failed is a banner that is kept nowhere, and waits for an open
   notices.joinFailed("Studio");
   assert.deepEqual(rows(), []);
 });
+
+// The offer of the apps the person had open (T1806).
+
+const here = id => id !== "removed";
+const offerOf = rows => rows().filter(row => row.kind === "appsLeft");
+const counts = rows => offerOf(rows).map(row => JSON.parse(row.data));
+
+async function offering() {
+  const at = path();
+  const answers = [];
+  const made = await make(at);
+  const notices = createNotices(made.store, () => made.clock.now, word => answers.push(word));
+  /** Whether anything of the offer is in the file, or beside it. */
+  const inFile = () => readdirSync(dirname(at)).some(name => readFileSync(join(dirname(at), name)).includes("appsLeft"));
+  const banners = () => notices.banners().map(id => made.rows().find(row => row.id === id)?.kind);
+  return { ...made, notices, banners, answers, inFile };
+}
+
+test("the offer is one notice with two counts, no app's id, and nothing in the file", async () => {
+  const { notices, rows, banners, inFile } = await offering();
+  notices.offer(["org.example.Mail", "removed", "org.example.Notes"], here);
+  assert.deepEqual(counts(rows), [{ apps: 2, gone: 1 }]);
+  assert.equal(JSON.stringify(rows()).includes("org.example"), false);
+  assert.deepEqual(banners(), ["appsLeft"]);
+  notices.offer(["org.example.Mail", "removed"], here);
+  assert.equal(offerOf(rows).length, 1);
+  assert.deepEqual(counts(rows), [{ apps: 1, gone: 1 }]);
+  notices.expire(notices.banners()[0]);
+  assert.equal(offerOf(rows).length, 1, "the banner goes, the notice stays");
+  notices.setColumnOpen(true);
+  notices.setColumnOpen(false);
+  assert.equal(offerOf(rows)[0].isSeen, 1);
+  assert.equal(inFile(), false, "nothing of the offer in the file, also once it was seen");
+});
+
+test("Open takes the offer once, however often it is pressed", async () => {
+  const { notices, rows, answers } = await offering();
+  notices.offer(["a", "removed"], here);
+  const [{ id }] = offerOf(rows);
+  notices.openOffer(id);
+  notices.openOffer(id);
+  assert.deepEqual(answers, ["open"]);
+  assert.deepEqual(offerOf(rows), []);
+  // A line that was on its way still names it.
+  notices.offer(["a"], here);
+  assert.deepEqual(offerOf(rows), []);
+  // It is gone, and later there is one again.
+  notices.offer([], here);
+  notices.offer(["a"], here);
+  assert.equal(offerOf(rows).length, 1);
+});
+
+test("Not Now, and a clear, say no to the offer; the desktop's own removal says nothing", async () => {
+  const { notices, rows, answers } = await offering();
+  notices.offer(["a"], here);
+  notices.clear([offerOf(rows)[0].id]);
+  assert.deepEqual(answers, ["dismiss"]);
+  notices.offer(["a"], here);
+  assert.deepEqual(offerOf(rows), []);
+  notices.offer([], here);
+  notices.offer(["a"], here);
+  notices.offer(["removed"], here);
+  assert.deepEqual(offerOf(rows), [], "none that could still be opened");
+  notices.offer(["a"], here);
+  notices.offer([], here);
+  assert.deepEqual(offerOf(rows), []);
+  notices.runs([fault("a")], anyApp);
+  notices.clear(rows().map(row => row.id));
+  assert.deepEqual(answers, ["dismiss"], "another notice's clear is none of the offer's");
+});
+
+test("behind the lock there is no banner of the offer; it comes at the unlock, unless Do Not Disturb is on", async () => {
+  const { notices, banners } = await offering();
+  notices.setLocked(true);
+  notices.offer(["a"], here);
+  assert.deepEqual(banners(), []);
+  notices.setLocked(false);
+  assert.deepEqual(banners(), ["appsLeft"]);
+  notices.setLocked(true);
+  notices.setLocked(false);
+  assert.deepEqual(banners(), ["appsLeft"], "a banner that the lock took comes back");
+
+  const quiet = await offering();
+  quiet.notices.setDoNotDisturb(true);
+  quiet.notices.setLocked(true);
+  quiet.notices.offer(["a"], here);
+  quiet.notices.setLocked(false);
+  assert.deepEqual(quiet.banners(), []);
+  assert.equal(offerOf(quiet.rows).length, 1);
+});

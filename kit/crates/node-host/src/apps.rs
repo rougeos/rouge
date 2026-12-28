@@ -104,6 +104,7 @@ impl From<Outcome> for AppsAnswer {
             Outcome::Refused(RefusedBy::TooMany) => AppsAnswer { reason: Some("tooMany".into()), ..answer("refused") },
             Outcome::NoAnswer(app) => of_app("noAnswer", app),
             Outcome::StartFailed(app) => of_app("startFailed", app),
+            Outcome::ClosedBeforeDelivery => answer("closedBeforeDelivery"),
         }
     }
 }

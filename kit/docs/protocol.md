@@ -256,6 +256,7 @@ Props are defined by what they mean, not by any renderer's types.
 | `checked`, `disabled`, `focusable` | States. `disabled` also selects the `disabled` style. |
 | `sort` | `ascending` or `descending`: how a column header sorts its table, reported to assistive technology (absent: not sorted by this column). |
 | `multiselectable` | Several options or rows inside may be selected at once (a list box, a grid); reported to assistive technology. |
+| `assistive_hidden` | The element and everything inside it is left out of what assistive technology and agents are told (`aria-hidden` in TSX). It still draws and takes input. Nothing in it may take the keyboard's focus: the log names what does. |
 | `actions` | What assistive technology can do with the node beside pressing it, by name, in order: `["Open"]`. Each sends `action`. Not reached by the pointer or a key; none while the node is disabled. `null` in the place of a name: not offered now, and the others keep their places. |
 | `press_selects` | A press selects the node and does nothing else (a list's row). Assistive technology hears whether it is `selected`, and is offered the press only while it is not: the platforms ask to take a node out of the selection by pressing it, and such a request is then refused. |
 | `expanded`, `selected`, `highlighted`, `invalid` | Component states: each selects its style variant (`open`, `selected`, `highlighted`, `invalid`) and is reported to assistive technology (expanded, selected, invalid). `expanded` is three-valued, as ARIA's is: absent for an element that does not expand (a leaf), `false` for a collapsed one (reported as collapsed), `true` for an expanded one; only `true` selects `open`. |
@@ -394,9 +395,11 @@ window's own controls go (`window_controls`), and says how round the window's co
   backend declares again what changed (a resize, a change of layout, light to dark) just before it
   hands a frame over, so that the frame and its shape are shown together. A maximized or fullscreen window keeps its
   declaration; the compositor decides what applies (no radius when maximized, nothing in full
-  screen). Before the window opens, the backend asks the compositor in a connection of its own
-  whether it offers the protocol, and closes it; a compositor that does not answer within 300 ms
-  is taken as one without it, and the app says so in one line.
+  screen). A window that keeps the compositor's frame says there only that it is drawn dark (T828),
+  that a button does nothing, or that it is drawn busy, each from the first time it is so. Before
+  the window opens, the backend asks the compositor in a connection of its own whether it offers the
+  protocol, and closes it; a compositor that does not answer within 300 ms is taken as one without
+  it, and the app says so in one line.
 - **Linux elsewhere, and other platforms for now:** nothing changes. The window keeps its frame,
   nothing moves it from the content, and the `window_controls` node takes no room. A node with
   `needs_window_controls` takes room exactly while the controls do, on every platform.
@@ -586,7 +589,7 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 
 | Event | Fields |
 | --- | --- |
-| `press` | `id`; `shift`, `cmd`, `alt`, each present (true) only when held for a press by the pointer: Shift-click extends a list's selection, `cmd` (Command on macOS, Control elsewhere) toggles a row; `count`, present only above 1: the press's place in a run of quick presses by the pointer (2 for the second press of a double press, which opens a list's row), counted against the platform's double-press interval; `early` ("An input that came too early") |
+| `press` | `id`; `shift`, `cmd`, `alt`, each present (true) only when held for a press by the pointer: Shift-click extends a list's selection, `cmd` (Command on macOS, Control elsewhere) toggles a row; `count`, present only above 1: the press's place in a run of quick presses by the pointer (2 for the second press of a double press, which opens a list's row), counted against the platform's double-press interval; `early` ("An input that came too early"); on a shell surface alone `began`, when the pointer or the key that made the press went down, in ms since 1970 as the program read it, and `repeat` for a held key that came again. `keydown` has `began` there too |
 | `dpress` | `id`, `early` |
 | `longpress` | `id`, and `shift`, `cmd`, `alt`, `early` as for `press`: the pointer held still on the node for half a second, sent while it is still down. No `press` follows when it lifts. A scroll under it, or a move off the node, sends neither. Never from a key or assistive technology |
 | `action` | `id`, `n`, `early`: assistive technology asked for the node's action at place `n` of its `actions` |

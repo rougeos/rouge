@@ -21,9 +21,10 @@ checked on it: os/tests/stock-platform.py.
 REPO is the repository os/elements/delivery/repo.bst makes, PUBLISH is
 os/tools/app-publish. The last line of each is JSON: {"checks": {name: bool},
 "evidence": text}, and from `beside` also "close": where the close button of
-the app's window is, which is pressed from outside. Nothing is written to the image: the folder of trusted keys
-and the folder of our sources, both empty in it, are stood in for with bind
-mounts. The two keys are made here and end with the machine. The disk
+the app's window is, which is pressed from outside. Nothing is written to the
+image: the folder of trusted keys and the folder of our sources, both empty in
+it, and the list of the ids kept for the image's own apps are stood in for with
+bind mounts. The two keys are made here and end with the machine. The disk
 is mounted at /run/apprepo, writable, and what is written to it is thrown away.
 """
 import importlib.util
@@ -49,6 +50,7 @@ RELEASE = "1.0.0"  # the version every app here is published as
 OVERRIDES = "/usr/share/rouge/flatpak/overrides"
 KEYS = "/usr/share/ostree/trusted.gpg.d"
 SOURCES = "/usr/share/rouge/flatpak/sources"
+RESERVED = "/usr/share/rouge/flatpak/reserved-ids"
 UNIT = "rouge-flatpak-remotes.service"
 SCRIPT = "/usr/libexec/rouge/flatpak-remotes"
 SPAWN = "/run/apprepo/platform/usr/bin/flatpak-spawn"  # the stock Platform's (repo.bst)
@@ -154,8 +156,8 @@ def trust(*names):
         shutil.copy(f"{WORK}/{n}.gpg", f"{WORK}/trusted/{n}.gpg")
 
 
-def publish(built, *names, new=False):
-    args = " ".join(f"--key {key(n)}" for n in names) + (" --one-key" if len(names) == 1 else "") + (" --new" if new else "")
+def publish(built, *names, new=False, extra=""):
+    args = " ".join(f"--key {key(n)}" for n in names) + (" --one-key" if len(names) == 1 else "") + (" --new" if new else "") + f" {extra}"
     apps = sh(f"ostree --repo={built} refs | sed -n 's|^app/\\([^/]*\\)/.*|\\1|p'", check=True)[1]
     args += "".join(f" --release {a}={RELEASE}" for a in apps.split())
     p = f"{WORK}/app-publish"
@@ -205,6 +207,14 @@ def platform():
     arch = sh("flatpak --default-arch", check=True)[1]
     rt = f"{WORK}/platform"
     sh(PLATFORM.replace("@RT@", rt).replace("@KIT@", f"{WORK}/framework/files").replace("@SPAWN@", SPAWN), check=True)
+    # With the web engine's repository on the disk (T1662), the libraries that
+    # the engine links and the image lacks, from freedesktop-sdk too.
+    if os.path.isdir("/run/apprepo/web"):
+        sh(f"cp -a --update=none /run/apprepo/platform/usr/. {rt}/files/", check=True)
+        # And a graphics driver that runs on the processor: the framework
+        # draws a web view's surface with none, and the window is never shown.
+        # A real Platform brings Mesa's as its GL extension.
+        note("the software graphics driver", sh(PLATFORM.split("for b in")[0].replace("@RT@", rt) + DRIVER.replace("@RT@", rt), check=True)[1])
     with open(f"{rt}/metadata", "w") as f:
         f.write(f"[Runtime]\nname=org.freedesktop.Platform\nruntime=org.freedesktop.Platform/{arch}/{branch}\n"
                 f"sdk=org.freedesktop.Sdk/{arch}/{branch}\n")
@@ -272,6 +282,21 @@ printf 'include /run/flatpak/ld.so.conf.d/app-*.conf\ninclude /app/etc/ld.so.con
 """
 
 
+# Mesa's Vulkan driver for the processor (lavapipe), from the image, with what
+# it loads. Stops when the image has none.
+DRIVER = r"""
+j=$(find -L /usr/share/vulkan/icd.d /usr/lib/*/GL -name 'lvp_icd*.json' 2>/dev/null | head -1)
+[ -n "$j" ] || { echo "no lavapipe in the image"; find / -xdev -name '*icd*.json' 2>/dev/null; exit 1; }
+lib=$(sed -n 's/.*"library_path"[^"]*"\([^"]*\)".*/\1/p' "$j")
+case $lib in /*) ;; *) lib=$(find -L /usr/lib -name "${lib##*/}" | head -1) ;; esac
+echo "$j -> $lib"
+with "$lib"
+mkdir -p $rt/share/vulkan/icd.d
+printf '{"file_format_version": "1.0.0", "ICD": {"library_path": "%s", "api_version": "1.3.0"}}\n' "$lib" > $rt/share/vulkan/icd.d/lvp.json
+dirname "$lib" >> $rt/etc/ld.so.conf
+"""
+
+
 def setup(repo, tool, option=None):
     if option not in (None, "--stock-platform"):
         raise ValueError(f"setup has no option {option}")
@@ -295,6 +320,10 @@ def setup(repo, tool, option=None):
     trust("a")
     open(f"{WORK}/sources/{NAME}.source", "w").write(f"url={URL}\ntitle=Test source\n")
     sh(f"mount --bind {WORK}/trusted {KEYS} && mount --bind {WORK}/sources {SOURCES}", check=True)
+    # The TEST app has an id of ours, which only the image's own copy may have
+    # (T527, F17): a list with another name stands in for the image's.
+    sh(f"printf 'rouge-reserved-ids 1\\norg.rouge.DlNobody\\n' > {WORK}/reserved-ids && chmod 644 {WORK}/reserved-ids && "
+       f"mount --bind {WORK}/reserved-ids {RESERVED}", check=True)
     sh(f"cp -a {repo} {WORK}/built", check=True)
     _, refs = sh(f"ostree --repo={WORK}/built refs", check=True)
     framework = next(r for r in refs.splitlines() if r.startswith("runtime/"))
