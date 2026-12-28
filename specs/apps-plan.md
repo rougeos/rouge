@@ -17,7 +17,7 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
 
 Bring Settings to the test PC (T498, T2387). Open Power and Sound from the launcher, check the readings against the desktop controls and confirm that missing hardware and an unavailable service look different. Ship working pages while the visual review in T372 continues.
 
-For Settings accounts, use the system password field to change your own password (T1825, T498). Check the available actions on each account with Kit (T2406, T2424). Adding a person, getting a new recovery key and turning on advanced protection wait for the system to show and confirm a key in T1984.
+For Settings accounts, let the signed-in person change their own password (T2446, T498). Kit keeps the text of all three fields private (T1825). Check the available actions on each account with Kit (T2406, T2424). Adding a person, getting a new recovery key and turning on advanced protection wait for the system to show and confirm a key in T1984.
 
 For Files New Window (T1709), verify the focused window’s shortcut, independent navigation, both close orders and restoration of both folders on restart. Keep the preview’s File button out of the toolbar. Check desktop menu invocation with Kit in T2369.
 

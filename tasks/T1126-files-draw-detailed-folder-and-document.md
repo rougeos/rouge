@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-28T17:18Z
-blocked: Waiting for the remaining Kit 64 checks on both architectures and the installed image. Compare the folder and document icons and file types in each view.
+updated: 2026-12-28T17:40Z
+blocked: Waiting for image 21 on the test PC to compare folder and document drawings and file types in each Files view.
 parent: T775
 ---
 
@@ -105,3 +105,5 @@ Draw original scalable artwork for the file types that Folder Views actually sho
   - Reran the three Large Icons tests on this revision. All passed with no skips. Kit is checking the merged grid on hosted runners. The Kit 64 landing is still pending.
 - 2026-12-28T17:18Z Kit 64 landed at 642944739. The complete Files tree matches 66c56df9c. Main run 52345559535 is in progress. OS plans to include this desktop in image 21.
 - 2026-12-28T17:18Z blocked: Waiting for the remaining Kit 64 checks on both architectures and the installed image. Compare the folder and document icons and file types in each view.
+- 2026-12-28T17:40Z Main at 642944739 passed the complete Kit run 52345559535 and desktop run 52345565233 on arm64 and x86_64. The Files and launcher jobs passed on both. Image 21 still needs an installed review.
+- 2026-12-28T17:40Z blocked: Waiting for image 21 on the test PC to compare folder and document drawings and file types in each Files view.
