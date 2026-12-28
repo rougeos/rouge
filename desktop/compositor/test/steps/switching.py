@@ -392,8 +392,9 @@ def step(hc, renderer, target, work):
             done = hc.wait_for(lambda: file_has() == said and is_ready(), 5, 0.01)
             took, left = time.monotonic() - since, sorted(os.listdir(words)) if os.path.exists(words) else None
             now = method()
-            say(bool(stops and done) and is_gone(pid) and left == [] and is_there() and now["starts"] == starts + 1,
-                f"{what}asked to forget, it ends, its folder is emptied and no other, and the file asks no more: {left}, {took:.1f} s, {file_has()}")
+            ended = [bool(stops), bool(done), is_gone(pid), is_there(), now["starts"] - starts]
+            say(ended == [True, True, True, True, 1] and left == [],
+                f"{what}asked to forget, it ends, its folder is emptied and no other, and the file asks no more: {left}, {took:.1f} s, {file_has()}, {ended}")
             does()
             field()
             word = types(A)
