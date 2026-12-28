@@ -30,11 +30,17 @@ def step(hc, renderer, target, work):
         listeners[name].listen(4)
         with open(os.path.join(folder, name + ".shell"), "w") as f:
             f.write(f"command = {probe} --connect {path}\n{keys}")
+    # (With a notify socket the start asks the session's manager first: a stand-in, that agrees.)
+    os.mkdir(os.path.join(rt, "bin"))
+    with open(os.path.join(rt, "bin", "systemctl"), "w") as f:
+        f.write("#!/bin/sh\n")
+    os.chmod(f.name, 0o755)
     told = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
     told.bind(os.path.join(rt, "notify"))
     started = time.monotonic()
     comp, ctl, cenv, log = hc.start(renderer, target, rt, f"wayland-dock-hides-{renderer}",
-                                    {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "NOTIFY_SOCKET": os.path.join(rt, "notify")}, ("--shell-folders", folder))
+                                    {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "NOTIFY_SOCKET": os.path.join(rt, "notify"), "PATH": os.path.join(rt, "bin") + ":" + os.environ["PATH"]},
+                                    ("--shell-folders", folder))
     cenv.pop("NOTIFY_SOCKET")
     W, H = hc.SIZE
     MID, EDGE, REST = W // 2, H - 1, H - OVER - HEIGHT
@@ -150,7 +156,12 @@ def step(hc, renderer, target, work):
         held = top()
         button("release", MID, 200)
         gone = hc.wait_for(lambda: top() is None, LEAVES + MOVES + 0.5)
-        say(held == REST and gone, f"it stays while a button is held that was pressed on it, and goes after: {held}, {gone}")
+        out()
+        point(MID, 200)
+        button("press", MID, 200)
+        other = hc.wait_for(lambda: top() is None, LEAVES + MOVES + 0.5)
+        button("release", MID, 200)
+        say(held == REST and gone and other, f"it stays while a button is held that was pressed on it, and goes after; not for one pressed elsewhere: {held}, {gone}, {other}")
         button("press", MID, 200)
         point(MID, EDGE, 0.6)
         held = top()

@@ -220,7 +220,8 @@ class Dock(Desktop):
         here is of one color."""
         x, y = (round(v) for v in self.place("launcher"))
         rows = self.picture()
-        return any(not near(pixel(rows, x + off, y), pixel(rows, x - 20, y)) for off in range(-18, 20))
+        # (Above its middle, which is between the four squares of the sign.)
+        return any(not near(pixel(rows, x + off, y - 6), pixel(rows, x - 20, y - 6)) for off in range(-18, 20))
 
     def on_mark(self, id):
         """A point of the red mark at a tile's corner, which is drawn and not in the tree, beside its sign."""
@@ -597,15 +598,14 @@ def hides():
         d.press("launcher", RIGHT)
         line = wait_for(lambda: d.node(f"{top}-hide"), 5, 0.02) or {}
         menu = [r.get("label") for r in (d.node(top) or {}).get("children") or [] if r.get("label")]
+        there = d.is_seen()
         d.press("launcher-place-menu-hide")
-        whole = wait_for(lambda: d.usable() == 0 and ends() == 0, 5, 0.02)
-        time.sleep(1)
-        stays = d.is_seen()
-        x, y = d.place("launcher")
-        d.over(x, 200)
+        # The pointer is over the dock then, where the menu was.
+        whole = wait_for(lambda: d.usable() == 0 and notes.say("frame 100") and ends() == 0, 5, 0.02)
         went = gone()
-        check("dock.hides", before == 88 and line.get("label") == "Hide the Dock Automatically" and bool(whole) and stays and went,
-              {"window_ends_over_the_edge": [before, ends()], "kept": d.usable(), "menu": menu, "line": {k: line.get(k) for k in ("label", "states")}, "seen_with_the_pointer_on_it": stays, "gone_after": went})
+        x, y = d.place("launcher")
+        check("dock.hides", before == 88 and line.get("label") == "Hide the Dock Automatically" and there and bool(whole) and went,
+              {"window_ends_over_the_edge": [before, ends()], "kept": d.usable(), "menu": menu, "line": {k: line.get(k) for k in ("label", "states")}, "seen_before": there, "gone_after": went})
         d.over(x, SCREEN[1] - 1)
         comes = came()
         d.press("launcher", RIGHT)
@@ -617,18 +617,21 @@ def hides():
         went = gone()
         check("dock.comes-at-the-edge-and-stays-for-its-menu", comes and "checked" in (line.get("states") or []) and stays and went, {"comes": comes, "states": line.get("states"), "stays": stays, "goes": went})
 
-        # An app that ends before its window, started from elsewhere; and another at once.
-        looks = []
+        # An app that ends before its window, started without the pointer; and another at once.
+        looks, says = [], []
         for id, start in ((MAIL, "7" * 32), (FILES, "8" * 32)):
+            d.app.act(f"dock-{id}", surface="dock")
+            opening = bool(wait_for(lambda: "is opening" in (d.said(id) or ""), 2, 0.02)) and not d.is_seen()
             manager.tells(id, start)
             time.sleep(0.3)
             manager.tells(id, start, "failed", "exit-code", 1, 1)
-            said = bool(wait_for(lambda: d.said(id), 3, 0.02)), d.said(id)
-            looks.append((*said, came() if id == MAIL else d.is_seen()))
-            time.sleep(2)
-            looks.append(d.is_seen())
-            looks.append(bool(wait_for(lambda: not d.is_seen(), 4, 0.05)))
-        check("dock.is-shown-for-a-mark", [l if isinstance(l, bool) else l[2] for l in looks] == [True, True, True, False, False, True], {"told_seen_and_gone": looks})
+            wait_for(lambda: "could not open" in (d.said(id) or ""), 3, 0.02)
+            says.append((opening, d.said(id)))
+            seen = came()
+            time.sleep(1)
+            looks.append((seen, d.is_seen(), gone() if id == FILES else bool(wait_for(lambda: not d.is_seen(), 5, 0.05))))
+        check("dock.is-shown-for-a-mark", says == [(True, "Mail could not open"), (True, "Files could not open")] and looks == [(True, True, True), (False, False, True)],
+              {"away_while_it_opens_and_said": says, "comes_stays_and_goes": looks})
         file = d.kept_file()
         notes.close()
         d.stop("hides")

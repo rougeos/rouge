@@ -11,7 +11,8 @@
 //!   button held. Its width is that of its input region. For one that is there already it comes as the button
 //!   is let go.
 //! - **It goes** `LEAVES` after the pointer has left it and what lies under it. It stays while a popup of its is
-//!   open, while it has the keyboard, and while a button is held. A popup and the keyboard bring it too.
+//!   open, while it has the keyboard, and while a button is held that went down on it. A popup and the keyboard bring
+//!   it too.
 //! - **The piece's word** `{"dock":"look"}` brings it for `LOOK`: something is to be seen there that the person
 //!   waits for (an app that could not open). It is heard once in `LOOK_EVERY`, and nothing is kept of one that
 //!   comes while it cannot be shown.
@@ -204,9 +205,7 @@ impl Comp {
         let is_on_it = reach.is_some_and(|r| if self.hiding.is_out { r.contains(pos) } else { calls(r, pos) && !is_held });
         if is_on_it {
             self.hiding_comes();
-        } else if self.hiding.is_out && is_held {
-            self.hiding_waits_no_more();
-        } else if self.hiding.is_out && self.hiding.goes.is_none() {
+        } else if self.hiding.is_out && !is_held && self.hiding.goes.is_none() {
             let now = Instant::now();
             let stays = self.hiding.looks_until.map_or(Duration::ZERO, |until| until.saturating_duration_since(now)).max(LEAVES);
             let timer = self.handle.insert_source(Timer::from_deadline(now + stays), |_, _, state: &mut Comp| {
