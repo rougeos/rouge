@@ -29,8 +29,9 @@
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { native, TemplateList, when, type DecodedImage } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { useContext, useLayoutEffect, useMemo, useRef, type FC } from "react";
+import { useContext, useLayoutEffect, useMemo, useRef, type FC, type ReactNode } from "react";
 import { CutTextTooltip } from "./cutTextTooltip.tsx";
+import { EmptyContent } from "./emptyContent.tsx";
 import { isDrawnIcon, type DrawnIcon } from "./drawn-icons.ts";
 import { DrawnIconPicture } from "./drawnIconPicture.tsx";
 import type { FocusRingPlacement } from "./focus.ts";
@@ -175,6 +176,11 @@ export interface ListProps {
    *  `fill`, or `tint` (selection-look.ts). A SelectionLookContext above sets it for every list inside. */
   readonly look?: SelectionLook;
   readonly emptyText?: Text;
+  /** Shown in the place of `emptyText` when there are no items, as the table's: centered inside the
+   *  list, an EmptyState as a pane has it. Tab goes from the list to its controls, and their keys are
+   *  theirs: while it is shown the list claims none. When a button in it has the focus and goes or is
+   *  disabled, the list takes the focus, so that the arrows work at once. */
+  readonly emptyContent?: ReactNode;
   /** When its rows fit, a drag still stretches the list and springs it back (`bounce-always-y` on
    *  its rows). Off by default: a list with nothing to scroll does not move. */
   readonly shouldBounce?: boolean;
@@ -684,7 +690,7 @@ export const List: FC<ListProps> = props => {
   const {
     label, items, selectionMode = "single", selected, defaultSelected, size = DEFAULT_SIZE, rowHeight: rowHeightGiven,
     isAlternating = false, accessoryPlacement = "center", titleCut = "end", reveal, contentKey, look: ownLook = "accent",
-    emptyText = t`No Items`, shouldBounce = false, isInSidebar = false, shouldAutoFocus, focusRing = "row", forceState, className,
+    emptyText = t`No Items`, emptyContent, shouldBounce = false, isInSidebar = false, shouldAutoFocus, focusRing = "row", forceState, className,
     testID = "list", onSelectionChange,
   } = props;
   const forced = useForced(forceState);
@@ -775,6 +781,8 @@ export const List: FC<ListProps> = props => {
     }
   }, [shown, contentKey, items.length === 0]);
 
+  const hasEmptyContent = items.length === 0 && emptyContent != null && emptyContent !== false;
+
   return (
     <Rows
       ref={s.wrapRef}
@@ -789,13 +797,16 @@ export const List: FC<ListProps> = props => {
       focusable
       autoFocus={shouldAutoFocus}
       forceState={forced.forceState}
-      keys={SELECTABLE_KEYS}
+      // The controls of an empty list keep their keys: the list would take their Space.
+      keys={hasEmptyContent ? undefined : SELECTABLE_KEYS}
       onKeyDown={s.onKey}
       onFocus={() => s.setFocused(true)}
       onBlur={() => s.setFocused(false)}
     >
       <Body ref={s.bodyRef} $width={hasPaneMargin ? "pane" : "box"} measure role="none">
-        {items.length === 0 ? (
+        {hasEmptyContent ? (
+          <EmptyContent holder={s.wrapRef}>{emptyContent}</EmptyContent>
+        ) : items.length === 0 ? (
           <EmptyLayout role="none"><Empty $material={isOnMaterial} testID={`${testID}-empty`}>{emptyText}</Empty></EmptyLayout>
         ) : (
           <CutNames isEnabled={titleCut === "middle"} testID={testID}>
