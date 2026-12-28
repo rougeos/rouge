@@ -99,6 +99,11 @@ GROUPS = {
         # BT4 (T2246): a person's session and BlueZ: one start, with a
         # session, 84 s in run 52201283471.
         "BT4",
+        # BS5 (T2252): the questions of a pairing between two virtual controllers:
+        # one start, ten pairings.
+        "BS5",
+        # BS1 to BS4, BS6 to BS13 (T2252): the service rouge-bluetooth.
+        "BS1",
         # NW1 to NW3 (T897): a cable works by itself from the first start, a Wi-Fi
         # network joined once is joined again after a restart with nobody signed
         # in, and the cable works without the machine area. Three starts, 75 s in

@@ -276,6 +276,9 @@ cache_elements() {
   # The computer's networks (task T898), with what the base gives the service:
   # TEST/dev image only for now; a small Rust build.
   printf '%s\n' services/network/network.bst rouge/network-rights.bst
+  # The computer's Bluetooth (task T2252), with what the base gives the
+  # service: TEST/dev image only for now; a small Rust build.
+  printf '%s\n' services/bluetooth/bluetooth.bst rouge/bluetooth-rights.bst
   # Whether a network wants a sign-in page (task T751), with that service.
   echo services/online/online.bst
   # External disks (task T2034), with what the base gives the service:

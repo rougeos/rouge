@@ -68,6 +68,10 @@ depends:
 # the base gives it (rouge/network-rights.bst): TEST/dev image only until both
 # outside readings are done (os/files/product-absent).
 - services/network/network.bst
+# The computer's Bluetooth (T2252), with what the base gives it
+# (rouge/bluetooth-rights.bst): TEST/dev image only until both outside
+# readings are done.
+- services/bluetooth/bluetooth.bst
 # Whether a network wants a sign-in page, for that service (task T751).
 - services/online/online.bst
 # External disks for the person at the screen (task T2034), with what the base
