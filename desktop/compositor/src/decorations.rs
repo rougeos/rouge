@@ -592,7 +592,6 @@ impl Comp {
         if self.frame_part(&w, pos) != Some(Part::Button(held.part)) {
             return true;
         }
-        let Some(tl) = w.toplevel().cloned() else { return true };
         match held.part {
             // What draws a window that shows it by itself can still close it (T662), also if it takes the
             // word back while the button is held.
