@@ -71,7 +71,7 @@ const FAKES = [
 
 const Sheet = tiwi(Row)`
   items-start
-  gap-6
+  gap-4
   p-6
   bg-surface-2
 `;
