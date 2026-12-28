@@ -119,6 +119,9 @@
 //!   without `keys = system` has neither. The names, and that `repeat`
 //!   comes on every key line, are the version's: a reader ignores a line
 //!   with keys it does not know.
+//! - **Another session in front** (T2489): the state line of that piece carries
+//!   `"behind":true` meanwhile, so that it can pause what plays (D265). It is not
+//!   there while the session is in front, locked or not.
 //! - **What a key made of a level** (T2219): while the screen is locked that
 //!   state line carries `"levels":true`, and the piece says, by the rules below,
 //!   what its own pill would show: `{"level":"volume","at":4375,"muted":false}`,
@@ -213,7 +216,11 @@
 //!   that `backs` went up and no line had the edge in before it. While the edge is
 //!   away, `"why"` says why the last one is over: `asked`, `press`, `keyboard`,
 //!   `lock`, `fullScreen`, `surface` or `screen`.
-//!   Its state line also says `"locked"`: whether the screen is locked (T1781); and
+//!   Its state line also says `"locked"`: whether the screen is locked (T1781);
+//!   `"wakes":2` (T1866): how often the computer woke since the compositor started, or a sleep
+//!   was called off, for what shows the time of day: the clock that programs' timers run on
+//!   stands still in a sleep. A count, so that none is lost to a slow reader; the first one a piece
+//!   reads is where it starts from, and no wake; and
 //!   `"desktops":{"all":[1,3],"inSight":3}` (T629, desktops.rs): the main screen's desktops, from left
 //!   to right, each by a number that is never used again, and the one shown. It says
 //!   `{"desktop":3}` to go there, at the person's press on the bar.
@@ -229,6 +236,11 @@
 //! - **The system's questions** (T1734, questions.rs): the piece whose file gives `questions`
 //!   has `"question":{"mayShow":true}` in its state line, and says what became of the one it
 //!   shows; the words are in questions.rs.
+//! - **The key that goes to what waits** (T2431, waiting_key.rs): the piece whose file gives `banners`
+//!   is told where it went, a line of its own each time: `{"waiting":"question"}`, `"banner"` or
+//!   `"nothing"`.
+//! - **The paused apps** (T1485, paused.rs): the piece whose file gives `memory` has `"memory"` in its state
+//!   line while memory has run out, and may end one or let all go on; the words are in docs/memory-line.md.
 //! - **Its limit**: a piece runs as the person's user, so another process of
 //!   the same user that can inspect it (ptrace, its descriptors under /proc)
 //!   could read the feed through it, as it could the piece's display
@@ -414,6 +426,8 @@ pub struct Feed {
     caps_lock: bool,
     /// The key lines built, for the control socket's `feed`.
     keys: u64,
+    /// How often the computer woke.
+    wakes: u64,
     /// `TAKEN_WITHIN`, or the check's (main.rs).
     pub taken_within: Option<Duration>,
 }
@@ -459,6 +473,8 @@ struct Conn {
     area: bool,
     /// Its file gives `questions`.
     questions: bool,
+    /// Its file gives `memory`.
+    memory: bool,
     /// What it says is read; the line not yet whole.
     is_heard: bool,
     heard: Vec<u8>,
@@ -475,7 +491,7 @@ struct Conn {
 /// keys), what keeps the screen on, how the launcher's panel stands, which apps
 /// come back, whether the screen can be locked, where the desktop's area ends,
 /// how each app is, what an end waits for, the row of the open apps, the person's windows,
-/// the system's question, and where the front window's menus are. Read by name: a field added does not move another's.
+/// the system's question, the paused apps, and where the front window's menus are. Read by name: a field added does not move another's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 struct Kind {
     keys: bool,
@@ -491,6 +507,7 @@ struct Kind {
     words: bool,
     dock: bool,
     questions: bool,
+    memory: bool,
 }
 
 impl Conn {
@@ -509,6 +526,7 @@ impl Conn {
             words: self.words,
             dock: self.dock,
             questions: self.questions,
+            memory: self.memory,
         }
     }
 
@@ -531,9 +549,10 @@ impl Conn {
                     Said::Restore(_) => self.restores,
                     Said::AppMenu(_) => self.app_menus,
                     Said::Lock(_) => self.may_lock,
-                    Said::End(_) | Said::Leaves(_) => self.ends,
+                    Said::End(_) | Said::Leaves(_) | Said::Joins(_) => self.ends,
                     Said::Area(_) | Said::Motion(_) | Said::Desktop(_) | Said::Method(_) => self.area,
                     Said::Question(_) => self.questions,
+                    Said::Memory(_) => self.memory,
                 };
                 if said.iter().all(is_its) { Ok(said) } else { Err(NOT_KNOWN) }
             }
@@ -753,6 +772,7 @@ enum Said {
     End(EndOrder),
     /// Of the same: what became of what was started at the locked screen (leave.rs).
     Leaves(LeavesIs),
+    Joins(JoinsIs),
     /// Of the piece that may move the edge of the desktop's area (edge.rs).
     Area(edge::Say),
     Motion(MotionIs),
@@ -762,6 +782,8 @@ enum Said {
     Method(crate::typing::Say),
     /// Of the piece that draws the system's questions (questions.rs).
     Question(crate::questions::Say),
+    /// Of the piece that asks about the paused apps (paused.rs).
+    Memory(crate::paused::Say),
 }
 
 /// `{"motion":"reduced"}`, `{"motion":"full"}`: whether the person wants less of it.
@@ -800,6 +822,14 @@ enum End {
 #[serde(deny_unknown_fields)]
 struct LeavesIs {
     leaves: crate::leave::Came,
+    n: u64,
+}
+
+/// `{"joins":"done","n":5}`, `"failed"`.
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct JoinsIs {
+    joins: crate::leave::Joined,
     n: u64,
 }
 
@@ -970,8 +1000,9 @@ impl Comp {
             words: p.words.is_some(),
             dock: p.dock.is_some(),
             questions: p.questions.is_some(),
+            memory: p.memory.is_some(),
         };
-        let Kind { keys, awake, launcher, restores, app_menus, may_lock, area, apps, ends, switcher, words, dock, questions } = kind;
+        let Kind { keys, awake, launcher, restores, app_menus, may_lock, area, apps, ends, switcher, words, dock, questions, memory } = kind;
         if apps {
             self.launches_look();
         }
@@ -980,9 +1011,9 @@ impl Comp {
         }
         let queue = Queue::new(self.feed_line(kind));
         let levels = self.lock.is_shut();
-        let conn = Conn { stream, queue, watch: None, generation, keys, awake, launcher, restores, app_menus, may_lock, area, apps, ends, switcher, words, dock, questions, is_heard: false, heard: Vec::new(), is_current: false, unread_since: None, levels };
+        let conn = Conn { stream, queue, watch: None, generation, keys, awake, launcher, restores, app_menus, may_lock, area, apps, ends, switcher, words, dock, questions, memory, is_heard: false, heard: Vec::new(), is_current: false, unread_since: None, levels };
         self.feed.conns.insert(i, conn);
-        if keys || awake || launcher || restores || app_menus || may_lock || area || apps || ends || switcher || words || dock || questions {
+        if keys || awake || launcher || restores || app_menus || may_lock || area || apps || ends || switcher || words || dock || questions || memory {
             self.feed_listen(i);
         }
         self.feed_flush(i);
@@ -1036,12 +1067,14 @@ impl Comp {
                         Said::Lock(_) => locks = true,
                         Said::End(o) => ends.push(o),
                         Said::Leaves(l) => self.leave_said(crate::leave::Order { piece: i, generation, n: l.n }, l.leaves),
+                        Said::Joins(j) => self.join_said(crate::leave::Order { piece: i, generation, n: j.n }, j.joins),
                         Said::Area(s) => self.edge_said(s),
                         Said::Desktop(s) => self.desktop_said(s),
                         Said::Method(s) => self.typing_said(s),
                         Said::Motion(m) => self.motion_said(m.motion == Motion::Reduced),
                         // In the order said, as an answer is judged by the last press.
                         Said::Question(s) => self.question_said(i, s),
+                        Said::Memory(s) => self.memory_said(i, s),
                     }
                 }
                 self.apps_said(apps);
@@ -1188,8 +1221,9 @@ impl Comp {
                 Said::Apps(s) => _ = apps.insert(s),
                 Said::Restore(s) => restore.push(s),
                 Said::Lock(_) => locks = true,
-                // (Its feed goes: an order of its ends with it, closing.rs.)
-                Said::End(_) | Said::Leaves(_) => {}
+                // (Its feed goes: an order of its ends with it, closing.rs. The question about the paused
+                // apps comes back with the program, paused.rs.)
+                Said::End(_) | Said::Leaves(_) | Said::Joins(_) | Said::Memory(_) => {}
             }
         }
         if c.awake {
@@ -1346,9 +1380,9 @@ impl Comp {
 
     /// A line to the piece that may order an end, on what was started at the locked screen, with the order's
     /// number: the piece, and which feed of its. None: there is none.
-    pub fn feed_leave(&mut self, what: serde_json::Value, n: u64) -> Option<(usize, u64)> {
+    pub fn feed_order(&mut self, line: &serde_json::Value) -> Option<(usize, u64)> {
         let (&i, c) = self.feed.conns.iter_mut().find(|(_, c)| c.ends)?;
-        c.queue.push_event(serde_json::json!({"leave": what, "n": n}).to_string());
+        c.queue.push_event(line.to_string());
         let (generation, is_free) = (c.generation, c.watch.is_none());
         if is_free {
             self.feed_flush(i);
@@ -1408,7 +1442,23 @@ impl Comp {
     /// the piece that asks.
     pub fn feed_area(&mut self) {
         self.question_look();
-        if self.feed.conns.values().any(|c| c.area || c.questions || c.keys) {
+        self.memory_look();
+        if self.feed.conns.values().any(|c| c.area || c.questions || c.keys || c.memory) {
+            self.feed_update();
+        }
+    }
+
+    /// What is paused has changed, or is about to end (paused.rs).
+    pub fn feed_memory(&mut self) {
+        if self.feed.conns.values().any(|c| c.memory) {
+            self.feed_update();
+        }
+    }
+
+    /// The computer woke, or its sleep was called off.
+    pub fn feed_woke(&mut self) {
+        self.feed.wakes += 1;
+        if self.feed.conns.values().any(|c| c.area) {
             self.feed_update();
         }
     }
@@ -1654,7 +1704,7 @@ impl Comp {
 
     /// The state line of a piece of that kind.
     fn feed_line(&self, kind: Kind) -> String {
-        let Kind { keys, awake, launcher, restores, app_menus, may_lock, area, apps, ends, switcher, words, dock, questions } = kind;
+        let Kind { keys, awake, launcher, restores, app_menus, may_lock, area, apps, ends, switcher, words, dock, questions, memory } = kind;
         let mut v = match self.feed_focused() {
             Some(s) => serde_json::json!({"focus": {"app_id": app_told(s).unwrap_or_default(), "title": claims(s).1}}),
             None => serde_json::json!({"focus": null}),
@@ -1685,6 +1735,9 @@ impl Comp {
         }
         if keys && self.lock.is_shut() {
             v["levels"] = true.into();
+        }
+        if keys && self.is_behind() {
+            v["behind"] = true.into();
         }
         if awake {
             v["awake"] = self.awake.list();
@@ -1723,6 +1776,7 @@ impl Comp {
             v["area"] = self.edge.told();
             // What lies beside the area shows nothing of the person's behind a lock.
             v["locked"] = self.lock.is_shut().into();
+            v["wakes"] = self.feed.wakes.into();
             v["desktops"] = self.desktops_told();
             if let Some(typing) = &self.typing.told {
                 v["typing"] = typing.clone();
@@ -1730,6 +1784,9 @@ impl Comp {
         }
         if questions {
             v["question"] = self.question_told();
+        }
+        if memory && let Some(told) = self.memory_told() {
+            v["memory"] = told;
         }
         v.to_string()
     }
@@ -1886,7 +1943,7 @@ mod tests {
                 let (stream, theirs) = pair(true).unwrap();
                 UnixStream::from(theirs).write_all(&[b"{\"apps\":\"ask\"}\n", line].concat()).unwrap();
                 let queue = Queue::new(String::new());
-                let mut c = Conn { stream, queue, watch: None, generation: 0, keys, awake: true, apps: true, restores: true, app_menus: true, may_lock, ends: true, launcher: true, switcher: true, words, dock, area, questions: true, is_heard: true, heard: Vec::new(), is_current: false, unread_since: None, levels: false };
+                let mut c = Conn { stream, queue, watch: None, generation: 0, keys, awake: true, apps: true, restores: true, app_menus: true, may_lock, ends: true, launcher: true, switcher: true, words, dock, area, questions: true, memory: true, is_heard: true, heard: Vec::new(), is_current: false, unread_since: None, levels: false };
                 assert_eq!(c.hear().map(|said| said.len()), if is_its { Ok(2) } else { Err(NOT_KNOWN) });
             }
         }

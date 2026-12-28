@@ -67,6 +67,9 @@ struct Surface {
     is_said_taller: bool,
     /// The display it names is not there: it is on the main one, or waits for it (`needs_display`).
     is_elsewhere: bool,
+    /// The Wayland surface that the display server was told is opaque, by its number.
+    #[cfg(target_os = "linux")]
+    told_opaque: Option<u64>,
 }
 
 struct Declared {
@@ -371,6 +374,10 @@ fn spec(overlay: &'static str, slot: Slot, s: &ShellSurface) -> OverlaySpec<Host
             crate::view::keys_drawn(rt);
             crate::rows::frame_drawn(rt);
             crate::material::frame_drawn(slot);
+            #[cfg(target_os = "linux")]
+            tell_opaque(slot);
+            #[cfg(target_os = "linux")]
+            crate::window_pictures::frame_drawn(slot);
         })
         .options(options)
         .keyboard_dispatch(crate::platform::INPUT_AT_ONCE.0)
@@ -385,6 +392,27 @@ fn spec(overlay: &'static str, slot: Slot, s: &ShellSurface) -> OverlaySpec<Host
     // renderer has no call for it on an overlay, whose elements would fade in and out.
     spec.runtime.presence_opt_in = true;
     spec
+}
+
+/// After a drawn frame, when its Wayland surface is there: the display server is told whether the surface
+/// `slot` is opaque (`ShellSurface::opaque`), once for each Wayland surface that it has.
+#[cfg(target_os = "linux")]
+fn tell_opaque(slot: Slot) {
+    // (The renderer is asked with the table let go.)
+    let Some(overlay) = table().of_slot(slot).filter(|s| s.asked.opaque || s.told_opaque.is_some()).map(|s| s.handle.clone()) else { return };
+    let Some((display, surface, number)) = overlay.wayland_surface() else { return };
+    let is_opaque = {
+        let mut table = table();
+        let Some(s) = table.of_slot(slot) else { return };
+        let now = s.asked.opaque.then_some(number);
+        if std::mem::replace(&mut s.told_opaque, now) == now {
+            return;
+        }
+        now.is_some()
+    };
+    crate::opaque::tell(display, surface, is_opaque);
+    // (It goes with a commit.)
+    drawers::draw_anyway(slot);
 }
 
 /// Whether it takes the keyboard when it is pressed, which its overlay is made with.
@@ -670,7 +698,7 @@ impl Table {
                 true
             });
         }
-        self.surfaces.push(Surface { slot, overlay, handle, node, asked, phase: Phase::Made, is_ever_shown: false, is_said_taller: false, is_elsewhere: false });
+        self.surfaces.push(Surface { slot, overlay, handle, node, asked, phase: Phase::Made, is_ever_shown: false, is_said_taller: false, is_elsewhere: false, #[cfg(target_os = "linux")] told_opaque: None });
         slot
     }
 

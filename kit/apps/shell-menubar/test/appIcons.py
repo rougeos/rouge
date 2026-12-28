@@ -269,8 +269,11 @@ def icons():
         x, y, w, h = item["bounds"]
         middle = lambda: pixel(b.d.picture(), round(x + w / 2), round(y + h / 2))
         is_drawn = bool(wait_for(lambda: near(middle(), GREEN, 12), 5, 0.1))
-        check("app-icons.shown", shown and is_drawn and clock() == there and x + w <= there[0],
-              {"item": item, "its_middle": middle(), "clock_before": there, "clock": clock()})
+        # (By the clock's right end: its box is as wide as the time in it, and the minute may turn meanwhile.)
+        now = clock() or [0, 0, 0, 0]
+        has_stayed = bool(there) and abs(now[0] + now[2] - there[0] - there[2]) < 0.5
+        check("app-icons.shown", shown and is_drawn and has_stayed and x + w <= now[0],
+              {"item": item, "its_middle": middle(), "clock_before": there, "clock": now})
         b.keep("one")
 
         sync = b.app(SYNC)
