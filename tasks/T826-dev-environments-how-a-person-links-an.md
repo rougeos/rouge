@@ -5,7 +5,7 @@ status: in-progress
 owner: t826-dev-env
 area: os
 created: 2026-12-23
-updated: 2026-12-28T08:57Z
+updated: 2026-12-28T09:24Z
 ---
 
 ## Goal
@@ -131,3 +131,4 @@ Lean: 1
   - Handing them in is not enough: an LC_ variable that names a locale the container lacks turns whole programs to plain English. The locale has to be in the container too.
 - 2026-12-28T08:55Z answered: option 1 (All three as recommended); I don't fully understand what "see your terminals in that environment mean"... What does it "see"? What API does it use?
 - 2026-12-28T08:57Z The owner's answer (all three as recommended) is read. Next: the design updated, the effect of one network per person (T2143), the session keeper trial, and task texts for the build pieces.
+- 2026-12-28T09:24Z The design says what one network per person (T2143) changes: no forwarding of ports of our own; the engine starts inside the person's network. The keeper trial is running; its first pass is being repeated after two faults in the test itself.

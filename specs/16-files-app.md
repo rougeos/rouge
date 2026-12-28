@@ -9,6 +9,7 @@ The owner chose Files as the first app in T118 on 2026-12-22. The first read-onl
 - **Its keyboard shortcuts follow Finder's** (D63; compared on the macOS test VM in task T081).
 - **Requests from other apps ([D504](../decisions/D504-files-refused-folder-requests.md), T594).** When another app asks Files to show a folder outside Home, return an error so the requesting app can explain the refusal. Leave the Files view unchanged and open no new window. Kit and Files enforce this on `main` (T630, T632). T631 checks the result in the installed image.
 - **It may run with no window open, unseen (owner, 2026-12-17).** "The "nothing runs unseen" rule doesn't apply to our own system apps, especially the Files app, as its such a core part of the DE." So the folder cache of D91 can be kept by the Files app itself or by a service of the desktop, with no indicator (D85's refinement).
+- **Cloud file adapters and app file providers (owner, 2026-12-28).** Files will support adapters for cloud storage in the same way Mail and Calendar support adapters ([19-adapters.md](19-adapters.md)). A cloud file adapter may come from a configured system account (such as Apple or Google), or be exposed directly by an installed app, in the manner of macOS File Provider extensions. Design and delivery remain future work under Q209.
 
 Decided elsewhere and binding here: the file manager shows a user's `user` folder as Home (`04-state-model.md`); a selected file can be seen at once without opening an app (Quick Look, D168, task T102); earlier versions of a file or folder are shown from snapshots and backups (`09-agent-safety-snapshots.md`, `20-backup.md`).
 
@@ -50,6 +51,7 @@ The current service gives the disk to the first person who opens it. Shared use 
 **Sidebar and dialogs under review (T2031, T2032).** The [comparison of five systems and user reports](files-comparison.md#when-can-i-unplug-a-drive) informs the removal and wake choices in T2036.
 
 - **Connect.** Show the disk in the sidebar and let the person open its volumes. For example, Photos and Archive can share one drive. Distinguish another drive called Photos. Keep Home and Favorites usable while a volume opens or fails. Explain a locked, unsupported or read-only volume and offer only actions it supports.
+- **Cannot read a volume.** For `not_readable` (Kit `notReadable`), say that Files cannot read this volume. A healthy filesystem spanning two disks can give this result. Do not diagnose damage or offer to erase the disk.
 - **Use a file.** Use the same volume in Files and the Open and Save dialogs. A sandboxed editor receives the chosen document through the existing handoff ([D239](../decisions/D239-a-file-given-to-an-app.md), D521). A read-only volume can be a copy source. Never offer it as a writable destination.
 - **Eject.** Identify the whole disk and all volumes affected. Release idle previews and folder handles. If a transfer is running, keep its progress visible. When another app holds the disk, the system can name the app and offer a retry ([D88](../decisions/D088-in-use-messages-name-the-responsible-app.md), D173, T111). Show that it is safe to unplug only after the system confirms the entire device is ready. A timeout, partial unmount or disappearance cannot establish that.
 - **Disconnect.** Retire the old listings, previews and pending actions in every affected window and dialog. Keep the user’s work on other disks intact. If the disk vanished during a copy, explain what may be incomplete. An interrupted move keeps the original under [D548](../decisions/D548-files-verified-move.md). A replacement with the same label or mount location must never receive a pending write.
@@ -71,13 +73,13 @@ The current service gives the disk to the first person who opens it. Shared use 
 
 Clear the label when Files asks to open a volume. Discard stale replies and refresh the state on resuming a session. For an open from another app, measure the delay from the service changing its report to Files redrawing the sidebar. A disk that leaves the list still needs its own matching eject result.
 
-**Idle close trial (T2031, T2035, T2036, T2305, T2325).** OS, Kit and Apps agreed to try closing an idle volume after five seconds if every opener opted in. The trial has three steps.
+**Idle close trial (T2031, T2035, T2036, T2305, T2325).** If every opener opted in, the service can try closing a volume after a few quiet seconds. It waits longer when the drive sees repeated use. Files follows the service’s report and shows no countdown.
 
 1. When an open volume reports `rest: soon`, release its idle folder handles, watchers and previews. Other volumes stay usable. Active copies, document grants and pending handoffs keep the volume open. An idle close never asks an app to quit.
 2. If the service abandons the close, `rest` clears and the volume stays open with the same opening and folder. Kit can reacquire the root once with `again()`. Check the attachment, volume, opening and folder before and after. Create a fresh reader. Skip the service’s `Open` call.
 3. If the volume closes with `rest: closed`, keep the folder’s relative path and a list for display only, in memory for this account, attachment and volume. Discard the live selection, old grants and pending actions. On deliberate use, open once and check the new listing before acting. A watcher, search or preview cannot reopen it. Clear the list on removal, lost access or uncertain identity.
 
-If `rest` has an unfamiliar value, release the idle reader once and wait for deliberate use. Even if the field disappears next, do not reacquire the reader automatically. The service schedules attempts at least five seconds apart for the same opening. Elapsed time alone cannot confirm the outcome.
+If `rest` has an unfamiliar value, release the idle reader once and wait for deliberate use. Even if the field disappears next, do not reacquire the reader automatically. The service schedules retries. Elapsed time alone cannot confirm the outcome.
 
 Refresh the reason a disk is busy even when `since` stays the same. Recent writes can stop while the disk remains in use.
 
@@ -87,7 +89,13 @@ In the OS trial, a delayed save failed after the kernel dropped cached data. A f
 
 For each `soon` attempt, the service needs confirmation from every desktop that has the volume open. Each desktop portal checks grants afresh with the documents portal. If nothing is held, it sends `MayRest(volume, written)` for that reading. Files never sends it. A missing, late or stale confirmation keeps the volume open. A file handed over after confirmation must still prevent the unmount.
 
-Keep automatic closing off until the service and portal pass a joint trial. Hand a file to an app through Open With, wait through the idle warning before the first read, then read and save it. Repeat with the portal delayed and again after a portal restart. After a refused eject, save on the same opening. In Preview, turn the page after the idle warning and check that closing the document releases the volume.
+**Handoff before idle close (T2305, T2325).** Keep automatic closing off. In the joint virtual machine trial, saves succeeded once the portal held the volume. Of 50 files handed to an app outside the dialog in the second before idle close, eight apps failed to start and one save failed.
+
+Before delivering a file, wait for confirmation that the volume will stay open for the receiving app. This includes Open, Open With, a selection split between apps, dragging to an app and returning a file from a dialog. Kit is working out where to acquire that hold.
+
+Keep the volume’s `opening` number with the selection. Once the hold is confirmed, check that the same attachment and volume are still open with that number. Otherwise discard the old path. If an idle close interrupted a request before delivery, reopen the same volume for that request, find the item by its relative path and verify its identity again. Stop on removal, eject, cancellation or uncertain identity. Never repeat a delivery whose outcome is unknown.
+
+Repeat the trial during the last second before idle close. Check that cancelling or failing to start an app releases its hold without affecting other recipients. Wait through the idle warning before the first read, then read and save. Repeat with the portal delayed and again after a portal restart. After a refused eject, save on the same opening. In Preview, turn the page after the idle warning and check that closing the document releases the volume.
 
 Check a drive still mounted in a development environment after the desktop closes its view. A second mount blocks “Safe to unplug” even after an explicit eject. If the service cannot account for every view, the status stays unknown. On a slow drive, measure copy progress and the final wait for writes separately (T2323).
 
@@ -580,7 +588,7 @@ Apply the [folder sort](#folder-sort-options) within each group. Save only the s
   - Evicting older Columns pictures first kept all 480 grid pictures and took 244 ms on the last return. The cost appeared on an immediate revisit in Columns. Only 31 of 240 pictures could be reused there, down from 170. After reading both listings again, either rule retained 31. These are three-run medians on arm64 in temporary memory-backed storage with simulated scrolling. Which view gets priority remains open.
 - **Dragging between disks (T1931, Q541).** Should a drop always copy, or should a modifier request a move? The [verification rules](#copy-and-move-progress) apply whenever Move is offered.
 
-- **Cloud storage (Q209).** The owner included Files in the [adapter discussion](19-adapters.md) on 2026-12-21. How other apps open a cloud item, offline access and the scope of backups remain open.
+- **Cloud storage (Q209).** Files will support cloud file adapters both from system accounts (such as Apple and Google) and exposed directly by installed apps, like macOS File Provider extensions (owner, 2026-12-28; [19-adapters.md](19-adapters.md)). The provider contract, how other apps open a cloud item, offline access and the scope of backups remain open.
 - **Q205:** what "nothing hidden" means for programs that write dot-files to a home, in and out of containers, and whether it covers the other places files are shown.
 - **Q206:** the folder cache: heuristics, budget, what is cached, where it lives and what keeps it with no window open (within D86; D85 does not apply to our own system apps), and how "instant" is measured.
 - **Q31** (the OS coordinator's): whether `apps` and `config` show in the file manager. D90 bears on it: nothing is hidden where the Files app shows a folder.
