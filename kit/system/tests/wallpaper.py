@@ -29,6 +29,10 @@ if "error" in asked:
 w, h = map(int, sys.argv[sys.argv.index("--fill") + 1].split("x"))
 print(json.dumps({{"protocol": 1, "kind": "png", "width": w, "height": h, "color": "srgb"}}), flush=True)
 sys.stdout.buffer.write(bytes(w * h * 4 - asked.get("short", 0)))
+if "stays" in asked:
+    sys.stdout.flush()
+    os.close(1)
+    time.sleep(asked["stays"])
 """)
 os.chmod(decoder, 0o700)
 # (LC_CTYPE is Python's own, set as it starts with no language.)
@@ -142,6 +146,20 @@ class Helper:
             return None
 
 
+def is_tried(count):
+    """A picture more than `count` has come to the picture helper's place."""
+    end = time.monotonic() + 10
+    while len(tries()) == count and time.monotonic() < end:
+        time.sleep(0.02)
+
+
+# A picture helper that never ends, with nothing newer chosen: judged at the end.
+hung_account = Account()
+hung = Helper(hung_account)
+hung_from, hung_id = time.monotonic(), hung.send({"picture": picture("hung", wait=60)})
+is_tried(0)
+os.unlink(tried)
+
 account = Account()
 helper = Helper(account)
 report(helper.first == {"protocol": 1, "family": "wallpaper"} and helper.value == {}, "no-file-is-the-gradient", (helper.first, helper.value))
@@ -155,8 +173,8 @@ report(answer == ("done", None) and account.copy() == "beach", "a-choice-is-a-co
 report(helper.told({"picture": os.path.join(account.copies, name)}), "an-app-is-told-where-the-copy-is", helper.value)
 mode = stat.S_IMODE(os.stat(os.path.join(account.copies, name)).st_mode) if account.there() else None
 report(mode == 0o600, "the-copy-is-the-persons-alone", mode)
-report(tries() == [["beach", ["--fill", "64x64", "--kinds", "jpeg,png,webp,avif,jxl,tiff,bmp,gif"], []]],
-       "it-is-drawn-once-with-nothing-of-ours", tries())
+report(tries() == [["beach", ["--fill", "3840x2160", "--kinds", "jpeg,png,webp,avif,jxl,tiff,bmp,gif"], []]],
+       "it-is-drawn-once-as-large-as-a-screen-with-nothing-of-ours", tries())
 os.unlink(beach)
 hills = os.path.join(root, "link")
 os.symlink(picture("hills"), hills)
@@ -181,8 +199,11 @@ def refuses(name, path, wanted):
 
 for word in ("unsupported", "damaged", "tooLarge", "outOfTime"):
     refuses(f"the-picture-helper-says-{word}", picture(f"bad-{word}", error=word), ("refused", word))
-for word in ("cannotConfine", "badRequest", "failed"):
-    refuses(f"the-picture-helper-says-{word}", picture(f"bad-{word}", error=word), ("unavailable", f"the picture helper: {word}"))
+# (The last is no word of the picture helper's: it can come from the file.)
+for word, told in (("cannotConfine",) * 2, ("badRequest",) * 2, ("failed",) * 2, ("beach", "failed")):
+    refuses(f"the-picture-helper-says-{word}", picture(f"bad-{word}", error=word), ("unavailable", f"the picture helper: {told}"))
+picture("00000000000000a1", account.copies)
+refuses("a-refusal-too-removes-what-was-left", picture("bad", error="damaged"), ("refused", "damaged"))
 refuses("the-picture-helper-says-less-than-a-picture", picture("short", short=1), ("unavailable", "the picture helper: failed"))
 refuses("nothing-is-there", os.path.join(root, "gone.jpg"), ("refused", "notFound"))
 refuses("a-folder", root, ("refused", "notAFile"))
@@ -210,27 +231,47 @@ answers = [helper.answer(helper.send(w)) for w in wrong]
 report(answers == [("invalid", None)] * len(wrong) and account.file() == before, "what-the-key-does-not-take-is-invalid", answers)
 
 # What a writer that was ended left is removed; what one is making, and what is not ours, stays.
-left, making, mine = "a1", "a2", "mine.txt"
-for name in (left, making, mine):
+left, making, unread = "00000000000000a1", "00000000000000a2", "00000000000000a3"
+mine = ["a4", "mine.txt"]
+for name in (left, making, unread, *mine):
     picture(name, account.copies)
+os.chmod(os.path.join(account.copies, unread), 0)
 held = os.open(os.path.join(account.copies, making), os.O_RDONLY)
 fcntl.flock(held, fcntl.LOCK_EX)
 answer = helper.choose(hills)
 name = (account.file() or {}).get("picture") or "none"
-report(answer == ("done", None) and account.there() == sorted([name, making, mine]), "what-was-left-goes-and-what-is-being-made-stays", (answer, account.there()))
+report(answer == ("done", None) and account.there() == sorted([name, making, unread, *mine]), "what-was-left-goes-and-what-is-being-made-or-not-ours-stays", (answer, account.there()))
 os.close(held)
-os.unlink(os.path.join(account.copies, mine))
+for name in (unread, *mine):
+    os.unlink(os.path.join(account.copies, name))
 
 # A newer choice while one is made.
 count = len(tries())
-ids = [helper.send({"picture": picture("slow", wait=1.5)})]
-end = time.monotonic() + 10
-while len(tries()) == count and time.monotonic() < end:
-    time.sleep(0.02)
+ids = [helper.send({"picture": picture("slow", wait=60)})]
+is_tried(count)
 ids += [helper.send({"picture": picture(n)}) for n in ("second", "third")]
 answers = [helper.answer(i) for i in ids]
 report(answers == [("superseded", None), ("superseded", None), ("done", None)] and account.copy() == "third", "the-newest-choice-wins", (answers, account.there()))
 report([t[0] for t in tries()[count:]] == ["slow", "third"], "one-that-is-over-is-not-tried", tries()[count:])
+
+# The same after a whole picture. And the gradient, when it is over before its turn, changes nothing.
+count = len(tries())
+ids = [helper.send({"picture": picture("stays", stays=60)})]
+is_tried(count)
+time.sleep(0.5)  # All of its picture has come by then.
+ids += [helper.send({"picture": p}) for p in (None, picture("bad", error="damaged"))]
+answers = [helper.answer(i) for i in ids]
+report(answers == [("superseded", None), ("superseded", None), ("refused", "damaged")] and account.copy() == "third", "the-gradient-too-is-overtaken", (answers, account.file(), account.there()))
+
+# What is no write of the source's ends none that is.
+count = len(tries())
+id = helper.send({"picture": picture("whole", wait=0.7)})
+is_tried(count)
+wrong = helper.answer(helper.send({"picture": "beach.jpg"}))
+helper.proc.stdin.write(b"not a write\n")
+helper.proc.stdin.flush()
+answer = helper.answer(id)
+report(wrong == ("invalid", None) and answer == ("done", None) and account.copy() == "whole", "what-is-no-write-ends-none", (wrong, answer, account.there()))
 
 helper.told({"picture": os.path.join(account.copies, (account.file() or {}).get("picture") or "none")})
 time.sleep(0.5)
@@ -250,7 +291,7 @@ said = helper.log.read().decode()
 report(said == "", "no-line-says-what-was-chosen", said)
 
 # What is in the file is a copy's name, or nothing.
-for text in ("../screen.json", "/etc/passwd", "..", "A1"):
+for text in ("../screen.json", "/etc/passwd", "..", "A1", "a1"):
     with open(account.path, "w") as f:
         json.dump({"picture": text}, f)
     helper = Helper(account)
@@ -277,6 +318,11 @@ report({a[0] if a else None for a in answers} <= {"done", "superseded"} and answ
        "two-helpers-at-once-leave-one-copy", (answers, account.file(), account.there()))
 for h in two:
     h.stop()
+
+line = hung.next(max(0.1, hung_from + 25 - time.monotonic())) or {}
+report((line.get("write"), line.get("result"), line.get("detail")) == (hung_id, "unavailable", "the picture helper: failed") and hung_account.there() == [],
+       "a-picture-helper-that-hangs-has-an-end", (line, hung_account.there()))
+hung.stop()
 
 shutil.rmtree(root, ignore_errors=True)
 sys.exit(1 if failed else 0)

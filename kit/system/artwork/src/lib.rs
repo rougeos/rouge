@@ -172,7 +172,10 @@ fn picture(process: &Process, address: Address, outside: &Outside) -> Option<Vec
             bytes::sealed(folder::open(&app, &path)?)?
         }
     };
-    decode::decode(&outside.decoder, file, SIDE, &["--max-source", "4096", "--max-seconds", "3"]).ok()
+    let mut pixels = Vec::with_capacity(SIDE * SIDE * 4);
+    // (The run's own limit ends this program, and the decoder with it.)
+    decode::decode(&outside.decoder, file, (SIDE, SIDE), &["--max-source", "4096", "--max-seconds", "3"], &|| false, &mut pixels).ok()?;
+    Some(pixels)
 }
 
 #[cfg(test)]

@@ -468,7 +468,7 @@ shares no build with the renderer.
   - **The choice** is `~/config/desktop/wallpaper.json`, `{"picture":"NAME"}`: NAME is the desktop's
     own copy of the picture, in `~/config/desktop/wallpapers/`. The system helper makes both
     ([its README](../../kit/system/README.md#wallpaper)). We follow the file as we follow the other
-    choices, and write neither. A name has only the characters `0-9a-f`, so no other file can be
+    choices, and write neither. A name is 16 of the characters `0-9a-f`, so no other file can be
     meant. A file that cannot be taken changes nothing; one with no picture is the gradient.
   - **It is never decoded here.** The base's [picture helper](../../os/docs/picture-helper.md) does
     it in its sandbox, for each size of screen once: at exactly the screen's pixels, filled without
@@ -486,18 +486,25 @@ shares no build with the renderer.
   - **While it changes** there is, for a moment, one picture more in our memory and one more with
     the renderer: at 4K 33 MB each. Ours goes back to the system as soon as the renderer has it. The
     software renderer keeps the memory of one picture for the next change. The helper's own memory
-    is its own, 1 GiB at most.
+    is its own, 1 GiB at most. A picture goes with the last screen of its size; while a screen has none
+    of its own, the largest stays for it.
   - **What it takes** at 3840x2160 on a hosted machine (4 arm64 processors; the helper without its
     outer sandbox, about 5 ms more): 0.17 s for a JPEG of 12 megapixels, 0.30 s for one of 48, 0.41 s
     for a PNG and 0.46 s for an AVIF of 24, and 0.02 to 0.03 s of ours to mix it and find its color.
     The desktop's bar comes about 1.4 s after the compositor's start, and the opening after that.
   - **What cannot be shown** (the copy gone, a picture refused, a helper that hangs) is the
     gradient, with one line in the log. It is not tried again until something is chosen or the
-    session starts.
+    session starts. For one size of several it is the largest picture there is, its middle.
   - **Its mean** is the windows' tint, that of the main screen's picture, and a material's blur is
     of the picture.
-  - **The locked screen** shows nothing of it: its cover is over all. **The sign-in screen** reads
-    no choice and shows the gradient.
+  - **The locked screen** shows nothing of it, nor its tint: its cover is over all, and what the
+    program of the locked screen draws has no fill of ours. **The sign-in screen** reads no choice and
+    shows the gradient.
+  - **Known limits**: a program of the same person can put a link or a mount in the place of the copies'
+    folder. It reaches nothing by it that it could not reach itself, and a folder that is linked
+    elsewhere on purpose works. On a mount that never answers the wallpaper's thread waits for good, and
+    no other picture is shown in that session; the desktop does not wait. And a copy is tried at 4K
+    before it is the choice (the system helper), so on a larger screen it can still fail.
 - **The desktop's rounded corners** (task T431; `src/corners.rs`; the canvas's look in
   `kit/docs/screen-corners.md`). On by default, all four, at the windows' radius of 18 points
   (`FRAME_RADIUS`; the owner, 2026-12-28). With the radius at 0 nothing of it is in the scene, and

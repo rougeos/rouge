@@ -20,7 +20,11 @@ Each of these is a fault that was put back and seen here:
 14. a second picture for a second screen of the same size;
 15. a new picture that is no new element of the scene;
 16. the memory of a picture kept after a change;
-17. the tint of a main screen that has gone.
+17. the tint of a main screen that has gone;
+18. a picture that failed while the file named another, of which nobody is told;
+19. pictures of sizes that have gone kept for as long as another is made;
+20. the picture that stands in for a size that failed, let go of;
+21. the time without a picture counted from a choice that was given up.
 
 What this cannot try, and an image's test has to: the picture helper itself, with its sandbox."""
 
@@ -41,8 +45,8 @@ w, h = map(int, sys.argv[sys.argv.index("--fill") + 1].split("x"))
 note = lambda *what: os.write(os.open(NOTED, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600), (json.dumps(what) + "\\n").encode())
 note("asked", asked["blue"], [w, h], sys.argv[1:], sorted(set(os.environ) - {"LC_CTYPE"}), os.getpid())
 time.sleep(asked.get("wait", 0))
-if "error" in asked:
-    print(json.dumps({"protocol": 1, "error": asked["error"], "detail": "of the file"}))
+if "error" in asked or asked.get("fails_at") == [w, h]:
+    print(json.dumps({"protocol": 1, "error": asked.get("error", "damaged"), "detail": "of the file"}))
     sys.exit(1)
 W0, H0 = asked["size"]
 by = max(w / W0, h / H0)
@@ -121,7 +125,7 @@ def step(hc, renderer, target, work):
             os.rename(path + ".new", path)
 
         def choose(self, blue, size=WIDE, is_there=True, **more):
-            name = f"{next(names):x}"
+            name = f"{next(names):016x}"
             if is_there:
                 with open(os.path.join(self.copies, name), "w") as f:
                     json.dump({"blue": blue, "size": size, **more}, f)
@@ -284,6 +288,50 @@ def step(hc, renderer, target, work):
         say(w and hc.close(before, mean(picture(140), W, H), 2) and hc.close(got, want, 2) and not hc.close(before, want, 2) and rgb(d.do("material")["tint"]) == got,
             f"the main screen gone, the tint is that of the one that is it now, {want}: {before}, then {got}")
 
+    # Sizes that come and go while pictures are made.
+    with Desk("sizes", first={"blue": 140, "wait": 0.6, "fails_at": [440, 500]}) as d:
+        def add(w, h, asked):
+            name = d.do("test_screen_add", width=w, height=h)["output"]
+            hc.wait_for(lambda: len(d.notes()) == asked, 8, 0.02)
+            return name
+        d.until(lambda w: w["loads"] == 1)
+        first = add(400, 300, 2)
+        add(420, 300, 3)
+        d.do("test_screen_remove", output=first)
+        d.do("test_screen_add", width=440, height=300)
+        w = d.until(lambda w: w["loads"] == 3)
+        say(w and w["pictures"] == [[W, H], [420, 300]], f"a size that goes while another's picture is made takes its own with it: {w and w['pictures']}")
+        d.until(lambda w: w["loads"] == 4)
+        d.do("test_screen_set", output="HEADLESS-1", width=440, height=500)
+        w = d.until(lambda w: w["failures"] == 1)
+        time.sleep(0.4)
+        now, e = d.wall(), off(d, picture(140, via=(W, H)), "HEADLESS-1")
+        say(w and now["pictures"] == [[W, H], [420, 300], [440, 300]] and e[0] <= 4 and len(d.notes()) == 5, f"one that fails for a size leaves the one shown there, and is not asked for again: {e}, {now}, {len(d.notes())} asked")
+        got = rgb(now["color"])
+        say(hc.close(got, mean(picture(140), W, H), 2) and rgb(d.do("material")["tint"]) == got, f"whose mean is the tint: {got}")
+
+    # What the file says is heard late here. The choice fails while the file names another, and nobody hears of that one.
+    with Desk("back", env={"ROUGE_COMPOSITOR_TEST_SHORTCUT_KEY_MS": "1500"}) as d:
+        def fails_unheard(blue):
+            asked = len(d.notes())
+            name = d.choose(blue, error="damaged", wait=0.3)
+            hc.wait_for(lambda: len(d.notes()) > asked, 8, 0.02)
+            d.write(json.dumps({"picture": "00000000000000b2"}))
+            time.sleep(0.6)
+            return name
+        name = fails_unheard(40)
+        with open(os.path.join(d.copies, name), "w") as f:
+            json.dump({"blue": 40, "size": WIDE}, f)
+        d.write(json.dumps({"picture": name}))
+        w = d.until(lambda w: w["loads"] == 1)
+        time.sleep(0.2)
+        say(w and w["failures"] == 0 and hc.pixel(d.rows()[2], 5, 5)[2] == 40, f"the file back at a choice that has failed meanwhile: it is made after all: {d.wall()}")
+        time.sleep(1.8)
+        fails_unheard(90)
+        d.write('{"pic')
+        w = d.until(lambda w: w["failures"] == 1 and w["shows"] == "gradient")
+        say(w and d.logged("the chosen picture is not shown") == 1, f"or a file that cannot be taken: the gradient, said once: {d.wall()}")
+
     # 5. A change, looked at while the renderer is given the parts, on a screen of eight.
     big = (2560, 1600)
     with Desk("change", env={"ROUGE_COMPOSITOR_TEST_WALLPAPER_PART_MS": "60"}, args=("--size", f"{big[0]}x{big[1]}"), first={"blue": 40}) as d:
@@ -440,10 +488,11 @@ def step(hc, renderer, target, work):
             yield d
 
     with locked("locked") as d:
+        before = d.rows()
         d.choose(40)
         w = d.until(lambda w: w["loads"] == 1)
         time.sleep(0.2)
-        say(w and is_covered(d), f"locked, a picture is made and nothing of it is seen: {is_covered(d)}, {d.wall()}")
+        say(w and is_covered(d) and d.rows() == before, f"locked, a picture is made and nothing of it is seen, not by a pixel: {is_covered(d)}, {d.rows() == before}, {d.wall()}")
         d.do("unlock")
         seen, end = [], time.monotonic() + 5
         while time.monotonic() < end and hc.lock_state(d.ctl)["stage"] != "open":
@@ -467,6 +516,18 @@ def step(hc, renderer, target, work):
         time.sleep(0.2)
         said, e = d.logged("before its picture"), off(d, picture(40))
         say(e[0] <= 1.6 and said == 1, f"which then comes, and the log says how late: {e}, {said}")
+
+    with locked("given-up") as d:
+        d.choose(10, wait=60)
+        d.do("unlock")
+        opened = hc.stage_is(d.ctl, "open")
+        d.write("{}")
+        time.sleep(1.5)
+        d.choose(40)
+        w = d.until(lambda w: w["loads"] == 1)
+        with open(d.log, errors="replace") as f:
+            late = [int(ms) for ms in re.findall(r"was shown (\d+) ms before its picture", f.read())]
+        say(opened and w and not [ms for ms in late if ms > 1000], f"one that was given up for the gradient is not what the next is late by: {late} ms")
 
     # 11. Nothing has given a permission to open this one.
     os.mkdir(os.path.join(rt, "credentials"), 0o700)

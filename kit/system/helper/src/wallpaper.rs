@@ -6,17 +6,18 @@
 //! that is gone, and no sign-in waits for it. The file names the copy, never a path, so that the
 //! compositor opens nothing else.
 //!
-//! - The copy is made first, and the picture helper draws it once, small. What cannot be drawn
-//!   never becomes the choice, and the wallpaper there was stays.
-//! - Then the file names it, and the copies that the file does not name are removed.
+//! - The copy is made first, and the picture helper draws it once, as large as a screen. What cannot
+//!   be drawn never becomes the choice, and the wallpaper there was stays.
+//! - Then the file names it.
 //! - A copy is locked by its writer until the file names it. One that is neither named nor locked
-//!   was left by a writer that was ended.
+//!   was left, by a choice before this one or by a writer that was ended, and is removed.
 //!
 //! The writes have a thread of their own, for a picture on a slow disk or a server: a newer choice
 //! ends the copying of the one before it, which is answered `superseded`.
 use std::ffi::OsStr;
 use std::fs::{self, File};
 use std::io::{self, Read};
+use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
@@ -40,8 +41,9 @@ const FOLDER: &str = "wallpapers";
 const MOST: u64 = 512 * 1024 * 1024;
 /// What is copied between two looks for a newer choice.
 const PART: u64 = 8 * 1024 * 1024;
-/// The side of the square that a copy is tried at.
-const TRIED: usize = 64;
+/// The size that a copy is tried at, a 4K screen's: a small one says nothing of the memory and the
+/// time that a large one takes.
+const TRIED: (usize, usize) = (3840, 2160);
 /// The kinds of pictures taken; the compositor asks for the same (desktop/compositor, chosen.rs).
 /// Not a PDF, which is a document, nor an SVG, which is a drawing by a much larger decoder.
 const KINDS: [&str; 2] = ["--kinds", "jpeg,png,webp,avif,jxl,tiff,bmp,gif"];
@@ -51,9 +53,9 @@ pub fn takes(key: &str, value: &Json) -> Option<bool> {
     (key == KEY).then(|| value.as_str().is_some_and(is_name))
 }
 
-/// The names given here: nothing with a dot or a slash in it.
+/// The names given here (`begin`): nothing with a dot or a slash in it.
 fn is_name(name: &str) -> bool {
-    (1..=32).contains(&name.len()) && name.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    name.len() == 16 && name.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 /// An app is told where the copy is, to show it.
@@ -62,17 +64,29 @@ pub fn told(folder: &Path, set: &Map<String, Json>) -> Map<String, Json> {
     copy.and_then(|copy| Some((KEY.into(), copy.to_str()?.into()))).into_iter().collect()
 }
 
+/// A write that is understood.
+struct Write {
+    /// Its number among them: with a larger one, this is over.
+    turn: u64,
+    id: u64,
+    folder: PathBuf,
+    /// None: the gradient.
+    picture: Option<PathBuf>,
+}
+
 pub fn run(decoder: PathBuf) -> ExitCode {
     let newest = Arc::new(AtomicU64::new(0));
-    let (give, take) = channel::<Option<(u64, PathBuf, Vec<u8>)>>();
+    let (give, take) = channel::<Option<Write>>();
     let latest = newest.clone();
     std::thread::Builder::new()
         .name("kit-system-wallpaper".into())
         .spawn(move || {
-            for asked in take {
+            for write in take {
                 // The input has ended, and what it asked for before is done.
-                let Some((turn, folder, line)) = asked else { std::process::exit(0) };
-                write_line(&folder, &line, &decoder, &|| latest.load(Ordering::Relaxed) != turn);
+                let Some(Write { turn, id, folder, picture }) = write else { std::process::exit(0) };
+                let end = set(&folder, picture.as_deref(), &decoder, &|| latest.load(Ordering::Relaxed) != turn);
+                clear(&folder);
+                settings_file::answer(&WALLPAPER, id, Some(end));
             }
         })
         .expect("a thread for the writes");
@@ -80,8 +94,13 @@ pub fn run(decoder: PathBuf) -> ExitCode {
     settings_file::run_with(
         &WALLPAPER,
         move |folder, line| {
+            let Some((id, change)) = settings_file::asked(&WALLPAPER, &line) else { return };
+            // One that is not understood ends none that is.
+            let Some(picture) = change.and_then(|(key, value)| picture_of(&key, &value)) else {
+                return settings_file::answer(&WALLPAPER, id, None);
+            };
             let turn = newest.fetch_add(1, Ordering::Relaxed) + 1;
-            let _ = give.send(Some((turn, folder.into(), line)));
+            let _ = give.send(Some(Write { turn, id, folder: folder.into(), picture }));
         },
         move || {
             let _ = end.send(None);
@@ -89,18 +108,21 @@ pub fn run(decoder: PathBuf) -> ExitCode {
     )
 }
 
-fn write_line(folder: &Path, line: &[u8], decoder: &Path, is_over: &dyn Fn() -> bool) {
-    let Some((id, change)) = settings_file::asked(&WALLPAPER, line) else {
-        return;
-    };
-    let end = change.filter(|(key, _)| key == KEY).and_then(|(_, value)| match value {
-        Json::Null => Some(name_copy(folder, &Json::Null)),
-        value => path(&value).map(|path| choose(folder, &path, decoder, is_over)),
-    });
-    if matches!(end, Some(Ok(()))) {
-        clear(folder);
+/// What a write asks for: a picture's path, or none. None: it is not one that the source takes.
+fn picture_of(key: &str, value: &Json) -> Option<Option<PathBuf>> {
+    match value {
+        _ if key != KEY => None,
+        Json::Null => Some(None),
+        value => path(value).map(Some),
     }
-    settings_file::answer(&WALLPAPER, id, end);
+}
+
+fn set(folder: &Path, picture: Option<&Path>, decoder: &Path, is_over: &dyn Fn() -> bool) -> Result<(), Failure> {
+    match picture {
+        _ if is_over() => Err(superseded()),
+        Some(path) => choose(folder, path, decoder, is_over),
+        None => name_copy(folder, &Json::Null),
+    }
 }
 
 /// The path that a write names, from the root: text, or its bytes as numbers where they are not UTF-8.
@@ -123,8 +145,10 @@ fn choose(folder: &Path, path: &Path, decoder: &Path, is_over: &dyn Fn() -> bool
     let (name, copy) = begin(folder, &copies)?;
     let at = copies.join(&name);
     let end = fill(&from, &copy, is_over)
-        .and_then(|()| try_out(&at, decoder))
+        .and_then(|()| try_out(&copy, decoder, is_over))
         .and_then(|()| if is_over() { Err(superseded()) } else { Ok(()) })
+        // Its name is on the disk before the file has it.
+        .and_then(|()| File::open(&copies).and_then(|copies| copies.sync_all()).map_err(unavailable))
         .and_then(|()| name_copy(folder, &name.into()));
     if end.is_err() {
         let _ = fs::remove_file(&at);
@@ -166,10 +190,16 @@ fn picture(path: &Path) -> Result<File, Failure> {
 fn begin(folder: &Path, copies: &Path) -> Result<(String, File), Failure> {
     let _held = settings_file::lock(folder)?;
     // By the time, so that no name comes twice: a name that is another picture's would not be read again.
-    let name = format!("{:x}", SystemTime::UNIX_EPOCH.elapsed().map_err(unavailable)?.as_nanos());
-    let copy = File::options().write(true).create_new(true).mode(0o600).open(copies.join(&name)).map_err(|e| not_written(e, unavailable))?;
-    flock(&copy, FlockOperation::NonBlockingLockExclusive).map_err(unavailable)?;
-    Ok((name, copy))
+    let name = format!("{:016x}", SystemTime::UNIX_EPOCH.elapsed().map_err(unavailable)?.as_nanos());
+    let at = copies.join(&name);
+    let copy = File::options().write(true).create_new(true).mode(0o600).open(&at).map_err(|e| not_written(e, unavailable))?;
+    match flock(&copy, FlockOperation::NonBlockingLockExclusive) {
+        Ok(()) => Ok((name, copy)),
+        Err(e) => {
+            let _ = fs::remove_file(&at);
+            Err(unavailable(e))
+        }
+    }
 }
 
 /// All of `from` into `to`, and onto the disk. On one disk the two share what they hold, where the
@@ -200,17 +230,20 @@ fn not_written(e: io::Error, other: fn(io::Error) -> Failure) -> Failure {
     }
 }
 
-/// Has the copy drawn once, small. Its own fault is `refused`; the helper's is `unavailable`.
-fn try_out(copy: &Path, decoder: &Path) -> Result<(), Failure> {
-    let copy = File::open(copy).map_err(unavailable)?;
-    match decode(decoder, copy, TRIED, &KINDS) {
-        Ok(_) => Ok(()),
+/// Has the copy drawn once, for nobody to see. Its own fault is `refused`; the helper's is `unavailable`.
+fn try_out(copy: &File, decoder: &Path, is_over: &dyn Fn() -> bool) -> Result<(), Failure> {
+    // What was written, whatever has its name by now, and open for reading only: the helper takes no other.
+    let copy = File::open(format!("/proc/self/fd/{}", copy.as_raw_fd())).map_err(unavailable)?;
+    match decode(decoder, copy, TRIED, &KINDS, is_over, &mut io::sink()) {
+        Ok(()) => Ok(()),
+        Err(_) if is_over() => Err(superseded()),
         Err(word) if ["unsupported", "damaged", "tooLarge", "outOfTime"].contains(&word.as_str()) => Err(refused(word)),
         Err(word) => Err(unavailable(format!("the picture helper: {word}"))),
     }
 }
 
-/// Removes the copies that the file does not name, but for those a writer still holds.
+/// Removes the copies that the file does not name, each only once it is locked here: so no writer is
+/// at it. What cannot be opened or locked stays.
 fn clear(folder: &Path) {
     let Ok(_held) = settings_file::lock(folder) else { return };
     let named = match WALLPAPER.read(folder) {
@@ -227,8 +260,8 @@ fn clear(folder: &Path) {
         }
         let at = copies.join(&name);
         let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::NOCTTY | OFlags::CLOEXEC;
-        let is_held = open(&at, flags, Mode::empty()).is_ok_and(|copy| flock(&copy, FlockOperation::NonBlockingLockExclusive) == Err(Errno::WOULDBLOCK));
-        if !is_held {
+        let is_left = open(&at, flags, Mode::empty()).is_ok_and(|copy| flock(&copy, FlockOperation::NonBlockingLockExclusive).is_ok());
+        if is_left {
             let _ = fs::remove_file(&at);
         }
     }
@@ -248,16 +281,17 @@ mod tests {
             (json!(".."), false),
             (json!("../screen.json"), false),
             (json!("/etc/passwd"), false),
-            (json!("18A5"), false),
-            (json!("18a5.png"), false),
-            (json!("18a5\u{0}"), false),
-            (json!("1".repeat(33)), false),
+            (json!("18A5B0C2D3E4F501"), false),
+            (json!("18a5b0c2d3e4.png"), false),
+            (json!("18a5b0c2d3e4f50\u{0}"), false),
+            (json!("18a5"), false),
+            (json!("1".repeat(17)), false),
             (json!(18), false),
             (json!(null), false),
         ] {
             assert_eq!(takes("picture", &value), Some(fits), "{value}");
         }
-        assert_eq!(takes("other", &json!("18a5")), None);
+        assert_eq!(takes("other", &json!("18a5b0c2d3e4f501")), None);
     }
 
     #[test]
@@ -267,6 +301,27 @@ mod tests {
         for value in [json!(""), json!("a.jpg"), json!("~/a.jpg"), json!("/a\u{0}b"), json!([47, 256]), json!([47, -1]), json!([]), json!({}), json!(true)] {
             assert_eq!(path(&value), None, "{value}");
         }
+    }
+
+    #[test]
+    fn what_was_written_is_tried_whatever_has_its_name() {
+        let at = std::env::temp_dir().join(format!("t1528-tried-{}", std::process::id()));
+        fs::create_dir(&at).unwrap();
+        let (script, decoder, name) = (at.join("script"), at.join("decoder"), at.join("copy"));
+        let line = r#"{"protocol":1,"width":3840,"height":2160,"color":"srgb"}"#;
+        fs::write(&script, format!("#!/bin/sh\nread -r a\n[ \"$a\" = ours ] || exit 1\necho '{line}'\nexec /usr/bin/head -c 33177600 /dev/zero\n")).unwrap();
+        // Written by another program: a child that another test starts meanwhile would hold a file of
+        // ours open for writing, and it could not be run.
+        assert!(std::process::Command::new("/usr/bin/install").args(["-m", "700"]).args([&script, &decoder]).status().unwrap().success());
+        let copy = File::create_new(&name).unwrap();
+        io::Write::write_all(&mut &copy, b"ours\n").unwrap();
+        fs::remove_file(&name).unwrap();
+        fs::write(&name, "another\n").unwrap();
+        let end = try_out(&copy, &decoder, &|| false);
+        let other = try_out(&File::options().write(true).open(&name).unwrap(), &decoder, &|| false);
+        fs::remove_dir_all(&at).unwrap();
+        assert_eq!(end, Ok(()));
+        assert!(other.is_err());
     }
 
     #[test]

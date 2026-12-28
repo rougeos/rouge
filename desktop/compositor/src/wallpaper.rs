@@ -195,8 +195,11 @@ impl Wallpaper {
 
     /// The picture for a pass of `px` pixels: the one made for it, else the largest there is.
     fn at(&self, px: Size<i32, Physical>) -> Option<&Picture> {
-        let largest = || self.pictures.iter().max_by_key(|p| i64::from(p.size.0) * i64::from(p.size.1));
-        self.pictures.iter().find(|p| p.px == px).or_else(largest)
+        self.pictures.iter().find(|p| p.px == px).or_else(|| self.largest())
+    }
+
+    pub fn largest(&self) -> Option<&Picture> {
+        self.pictures.iter().max_by_key(|p| i64::from(p.size.0) * i64::from(p.size.1))
     }
 
     /// The color of what such a pass shows.

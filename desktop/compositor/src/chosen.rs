@@ -65,6 +65,8 @@ const LINE_MOST: u64 = 1024;
 const TIME: Duration = Duration::from_secs(15);
 /// How long a picture that nobody wants any more may go on.
 const LOOK: Duration = Duration::from_millis(100);
+/// The helper's words for an error (os/docs/picture-helper.md, "Errors").
+const WORDS: [&str; 9] = ["unsupported", "damaged", "noSuchPage", "tooLarge", "outOfTime", "cannotConfine", "locked", "badRequest", "failed"];
 /// Between two parts given to the renderer: whatever else is due comes first.
 const PART_PAUSE: Duration = Duration::from_millis(1);
 
@@ -90,9 +92,16 @@ pub struct Loaded {
     took: Duration,
 }
 
+/// Every ask that is still wanted has one.
 struct Answer {
     turn: u64,
-    made: Result<Loaded, String>,
+    made: Result<Loaded, Unmade>,
+}
+
+struct Unmade {
+    why: String,
+    /// The file names another by now.
+    is_replaced: bool,
 }
 
 /// What is followed, and how far it is. `Default`: nothing is.
@@ -132,7 +141,7 @@ fn named(file: &Path) -> Option<Option<String>> {
 
 /// The names that the system helper gives.
 fn is_name(name: &str) -> bool {
-    (1..=32).contains(&name.len()) && name.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    name.len() == 16 && name.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 /// The size asked of the helper for a pass of `px` pixels: the same, or what it gives at most, in
@@ -201,13 +210,19 @@ fn serve(folder: &Path, helper: &Path, asks: mpsc::Receiver<Ask>, turn: &AtomicU
             over_gradient(&mut pixels, size.0 as usize, size.1 as usize);
             pixels
         });
-        // A copy goes when another is chosen, which we hear a moment later.
-        let is_replaced = || ask.name.is_some() && named(&folder.join(NAME)).is_some_and(|name| name != ask.name);
-        if is_over() || (pixels.is_err() && is_replaced()) {
-            continue;
-        }
-        let made = pixels.map(|pixels| Loaded { color: mean(&pixels), name: ask.name, px: ask.px, size, pixels, took: from.elapsed() });
-        if give.send(Answer { turn: ask.turn, made }).is_err() {
+        let made = match pixels {
+            Ok(pixels) => Ok(Loaded { color: mean(&pixels), name: ask.name, px: ask.px, size, pixels, took: from.elapsed() }),
+            Err(why) => {
+                // A copy goes when another is chosen, which the loop hears a moment later: it is given that.
+                let is_replaced = ask.name.is_some() && named(&folder.join(NAME)).is_some_and(|name| name != ask.name);
+                let end = Instant::now() + LOOK;
+                while is_replaced && !is_over() && Instant::now() < end {
+                    thread::sleep(Duration::from_millis(5));
+                }
+                Err(Unmade { why, is_replaced })
+            }
+        };
+        if !is_over() && give.send(Answer { turn: ask.turn, made }).is_err() {
             return;
         }
     }
@@ -312,9 +327,8 @@ fn read_answer(from: impl Read, size: (i32, i32)) -> Result<Vec<u8>, String> {
         return Err("the picture helper speaks another protocol".into());
     }
     if !says["error"].is_null() {
-        // Its word alone: the rest can come from the file.
-        let word = says["error"].as_str().filter(|w| w.len() <= 32 && w.bytes().all(|b| b.is_ascii_alphabetic()));
-        return Err(word.unwrap_or("failed").into());
+        // One of its words alone: anything else can come from the file.
+        return Err(WORDS.into_iter().find(|word| says["error"] == *word).unwrap_or("failed").into());
     }
     if says["width"] != size.0 || says["height"] != size.1 || says["color"] != "srgb" {
         return Err("the picture helper answers another picture than asked".into());
@@ -343,11 +357,16 @@ impl Wallpaper {
         self.is_shown() && self.pictures.iter().any(|p| p.px == px)
     }
 
-    /// Lets go of the pictures of sizes that no screen has any more, once there is one that is wanted.
-    fn keep(&mut self, is_wanted: impl Fn(&Size<i32, Physical>) -> bool) {
-        if self.is_shown() && self.pictures.iter().any(|p| is_wanted(&p.px)) {
-            self.pictures.retain(|p| is_wanted(&p.px));
+    /// Lets go of the pictures of sizes that no screen has any more. While a size has none of its own the
+    /// largest stays, which is what is shown there (`at`): so nothing on a screen changes by this. With
+    /// no screen lit, all stay for the next one.
+    fn keep(&mut self, sizes: &[Option<Size<i32, Physical>>]) {
+        if sizes.iter().all(Option::is_none) {
+            return;
         }
+        let is_missing = sizes.iter().flatten().any(|px| self.pictures.iter().all(|p| p.px != *px));
+        let largest = self.largest().filter(|_| is_missing).map(|p| p.px);
+        self.pictures.retain(|p| sizes.contains(&Some(p.px)) || largest == Some(p.px));
     }
 
     /// Ends what is under way: the helper, and a picture that the renderer has a part of.
@@ -374,6 +393,9 @@ impl Comp {
     fn wallpaper_show(&mut self, name: Option<String>) {
         let c = &mut self.wallpaper.chosen;
         (c.name, c.failed) = (name, Vec::new());
+        if c.name.is_none() {
+            self.wallpaper.shown_without.take();
+        }
         self.wallpaper.stop();
         self.wallpaper_next();
     }
@@ -384,6 +406,7 @@ impl Comp {
         let sizes = self.wallpaper_sizes();
         let w = &mut self.wallpaper;
         w.chosen.sizes = sizes;
+        w.keep(&sizes);
         // The gradient is made by the first frame that shows it; after a picture it comes the same way as one.
         if w.chosen.name.is_none() && !w.has_pictures() {
             return;
@@ -395,7 +418,7 @@ impl Comp {
             None => {}
         }
         let next = sizes.iter().flatten().find(|px| !w.has(**px) && !w.chosen.failed.contains(px)).copied();
-        let Some(px) = next else { return w.keep(is_wanted) };
+        let Some(px) = next else { return };
         let turn = w.chosen.turn.fetch_add(1, Ordering::Relaxed) + 1;
         let ask = Ask { turn, name: w.chosen.name.clone(), px, is_first: !w.has_pictures() };
         if w.chosen.asks.as_ref().is_some_and(|asks| asks.send(ask).is_ok()) {
@@ -433,7 +456,12 @@ impl Comp {
             return;
         }
         match answer.made {
-            Err(why) => self.wallpaper_failed(&why),
+            // It is asked for again: by then another is chosen, or this one is the choice after all.
+            Err(Unmade { is_replaced: true, .. }) => {
+                self.wallpaper.stop();
+                self.wallpaper_next();
+            }
+            Err(Unmade { why, .. }) => self.wallpaper_failed(&why),
             Ok(loaded) => {
                 self.wallpaper.coming = Some(loaded.into());
                 if std::mem::replace(&mut self.wallpaper.chosen.is_giving, true) {
@@ -498,9 +526,11 @@ impl Comp {
             tracing::warn!("wallpaper: no picture of {}x{} ({why}): the one there is, stretched", px.w, px.h);
             self.wallpaper.chosen.failed.push(px);
             self.wallpaper_next();
+            // The screens can be others since the last look.
+            self.wallpaper_color();
+            self.schedule_redraw();
         } else {
             tracing::warn!("wallpaper: the chosen picture is not shown ({why}): the gradient instead");
-            self.wallpaper.shown_without.take();
             if self.wallpaper.chosen.name.is_some() {
                 self.wallpaper_show(None);
             } else {
@@ -528,16 +558,17 @@ mod tests {
         let copy = |name: &str| Some(Some(name.to_string()));
         for (text, name) in [
             (r#"{"picture":"18a5b0c2d3e4f501"}"#, copy("18a5b0c2d3e4f501")),
-            (r#"{"picture":"18a5","later":1}"#, copy("18a5")),
+            (r#"{"picture":"18a5b0c2d3e4f501","later":1}"#, copy("18a5b0c2d3e4f501")),
             (r#"{"picture":null}"#, Some(None)),
             ("{}", Some(None)),
             (r#"{"picture":""}"#, None),
             (r#"{"picture":".."}"#, None),
             (r#"{"picture":"../screen"}"#, None),
             (r#"{"picture":"/etc/passwd"}"#, None),
-            (r#"{"picture":"18A5"}"#, None),
-            (r#"{"picture":"18a5\u0000"}"#, None),
-            (r#"{"picture":"111111111111111111111111111111111"}"#, None),
+            (r#"{"picture":"18A5B0C2D3E4F501"}"#, None),
+            (r#"{"picture":"18a5b0c2d3e4f50\u0000"}"#, None),
+            (r#"{"picture":"18a5"}"#, None),
+            (r#"{"picture":"18a5b0c2d3e4f5011"}"#, None),
             (r#"{"picture":18}"#, None),
             ("{", None),
             ("[]", None),
@@ -603,7 +634,10 @@ mod tests {
     #[test]
     fn the_log_has_the_helpers_word_alone() {
         assert_eq!(answer("{\"protocol\":1,\"error\":\"damaged\",\"detail\":\"from the file\"}\n", 0), Err("damaged".into()));
-        for word in ["\"two words\"", "\"a\\nb\"", "7", "\"\\u001b[2J\""] {
+        for word in WORDS {
+            assert_eq!(answer(&format!("{{\"protocol\":1,\"error\":\"{word}\"}}\n"), 0), Err(word.into()));
+        }
+        for word in ["\"beach\"", "\"\"", "\"a\\nb\"", "7", "\"\\u001b[2J\""] {
             assert_eq!(answer(&format!("{{\"protocol\":1,\"error\":{word}}}\n"), 0), Err("failed".into()), "{word}");
         }
     }
