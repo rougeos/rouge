@@ -249,6 +249,16 @@ def judge_own_home(o):
                                and person.get("told") not in (None, ["absent"], [""]) and out("person_files").split() == ["theirs", "1"],
         "a copy by the portal": "spawned=saved=saved" in out("sub") and "spawned=saved=absent" in out("sub_sandbox"),
         "two at once": out("at_once_seen").split() == ["second=two"],
+        # The person's folder is given at one start and not at the next.
+        "without the person's folder again": "tried=no" in out("left_try").splitlines() and "ran=yes" in out("left_try").splitlines()
+                                             and seen("left_look").get("ran") == ["yes"] and not seen("left_look").get("in_user"),
+        "one copy with it, one without": "tried=no" in out("hold_try").splitlines() and out("held").split() == ["late=yes", "late"],
+        "files of the app's own under its name": out("hold_names").split() == ["home/user", "fg-mine"]
+                                                 and "fg-own-home" in seen("hold_person").get("in_user", [])
+                                                 and seen("alone_without").get("in_user") == ["fg-mine"]
+                                                 and "user.set-aside" in seen("alone_person").get("entry", [])
+                                                 and "fg-own-home" in seen("alone_person").get("in_user", [])
+                                                 and out("alone_names").split() == ["home/user", "home/user.set-aside", "mine"],
         "a link or a file in the way": out("in_place").split() == ["in", "in", "mine", "two", "/home/u1/user/fg-target", "deep"]
                                        and o.get("target") == "",
         "a link for the folder": refused("linked_home") and refused("linked_config"),
@@ -900,12 +910,15 @@ def part_fp():
            "start, in home/ of its own folder (the person's, 0700, an ordinary folder, so in a snapshot), where of the "
            "folders mounted in its Home only the names are left; the declared folder is found again, in data/. It finds in its Home "
            "what it was always shown (apps with its own folder, config, and user, which is empty where it is not given that) and no marker laid in the person's; "
-           "given ~/user, it writes the person's and is told where the standard folders are, else it is told nothing. A copy that the "
+           "given ~/user, it writes the person's and is told where the standard folders are, else it is told nothing. At a start without "
+           "~/user after one with it, a write to ~/user fails and does not land in home/, also while a copy that has the folder runs, "
+           "and that copy still writes the person's; files of the app's own in home/user are set aside, not hidden, when the person's "
+           "folder comes there, but not while another copy runs. A copy that the "
            "portal starts has the same Home, one shut off with --sandbox does not; two running at once share it. A link "
            "or a file that the app left where a folder it declares has to be is set aside, and not followed; with a link "
            "in the place of home/ or config/ it does not start, and the link's target is untouched. With --persist=. its Home is data/, as "
            "before. --delete-data deletes it (our Flatpak's patch 0016; without it the Home is in memory and lost when the app ends)",
-           bool(oh) and all(f29.values()), ", ".join(f"{k} {v}" for k, v in f29.items()) + "\n" + json.dumps(oh, indent=1)[:9000])
+           bool(oh) and all(f29.values()), ", ".join(f"{k} {v}" for k, v in f29.items()) + "\n" + json.dumps(oh, indent=1)[:14000])
 
     # F27: the video decoder's files (patch 0013, D442).
     vd = r.get("video_decoder", {})

@@ -684,6 +684,10 @@ case "$1" in
         org.freedesktop.portal.Documents Add hbb 3 true false 3<"$f" 2>&1)"
     done ;;
   put) echo "$3" > "$HOME/$2" ;;
+  try) { echo x > "$HOME/user/fg-tried"; } 2>/dev/null && echo tried=yes || echo tried=no ;;
+  hold) echo here > "$HOME/fg-holds"; SECONDS=0
+    until [ -e "$HOME/fg-release" ] || (( SECONDS > 90 )); do read -rt 0.2 <> <(:); done
+    { echo late > "$HOME/user/fg-late"; } 2>/dev/null && echo late=yes > "$XDG_DATA_HOME/fg-held" || echo late=no > "$XDG_DATA_HOME/fg-held" ;;
   wait) echo here > "$HOME/fg-first"; SECONDS=0
     until [ -e "$HOME/fg-second" ] || (( SECONDS > 60 )); do read -rt 0.2 <> <(:); done
     has second "$HOME/fg-second" > "$XDG_DATA_HOME/fg-waited" ;;
@@ -772,6 +776,36 @@ def own_home(user):
     res["at_once_seen"] = host("cat data/fg-waited")
     as_user(user, "systemctl --user stop fg-own-home.service")
 
+    # A start that is given nothing of the person's (the flag takes back all the
+    # overrides give) after one that was given their folder, whose name is left
+    # in home/: the app must not save there what it says is in theirs.
+    nothing = "--nofilesystem=host:reset"
+    res["left_try"] = inside("try", nothing)
+    res["left_look"] = inside("look", nothing)
+    # The same while a copy that has the person's folder runs, which keeps it;
+    # then a copy that finds files of the app's own under that name, as one
+    # without the folder can make them. The name is not touched while the first
+    # copy runs; at the next start alone it is set aside, and hidden no longer.
+    res["hold"] = as_user(user, f"systemd-run --user --collect --unit=fg-own-home flatpak run {person} --command=bash {app} "
+                                f"-c \"$(cat {WORK}/own-home.sh)\" x hold")
+    for _ in range(60):
+        if os.path.exists(f"{own}/fg-holds"):
+            break
+        time.sleep(0.5)
+    res["hold_try"] = inside("try", nothing)
+    as_user(user, f"mkdir -p {own}/user && echo mine > {own}/user/fg-mine")
+    res["hold_person"] = inside("look", person)
+    res["hold_names"] = host("ls -d home/user*; ls -A home/user")
+    res["hold_release"] = inside("put fg-release x", nothing)
+    for _ in range(120):
+        if os.path.exists(f"{top}/data/fg-held") and as_user(user, "systemctl --user is-active fg-own-home.service")[0] != 0:
+            break
+        time.sleep(0.5)
+    res["held"] = host(f"cat data/fg-held {home}/user/fg-late")
+    res["alone_without"] = inside("look", nothing)
+    res["alone_person"] = inside("look", person)
+    res["alone_names"] = host("ls -d home/user*; ls -A home/user; cat home/user.set-aside/fg-mine")
+
     # What the app left in the place of a folder that it declares later: a
     # link to a folder of the person's, and a file. Flatpak mounts no folder
     # that is declared below one that the person's Home lacks: that one is an
@@ -794,7 +828,7 @@ def own_home(user):
 
     res["uninstall"] = as_user(user, f"flatpak uninstall --user -y --noninteractive --delete-data {app}", timeout=600)
     res["left"] = os.path.exists(top)
-    as_user(user, f"rm -rf {target} {home}/user/fg-own-home {home}/apps/fg-own-other " + " ".join(markers[:5]))
+    as_user(user, f"rm -rf {target} {home}/user/fg-own-home {home}/user/fg-late {home}/user/fg-tried {home}/apps/fg-own-other " + " ".join(markers[:5]))
     return res
 
 

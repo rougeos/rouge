@@ -145,7 +145,9 @@ An app's files are in `~/apps/<id>/` (T756, [D513](../../decisions/D513-app-data
   - The app has it as its Home only. `~/apps/<id>/home` is not there for it.
   - The person's own Home is no more to be seen than before. What an app is given of it (`user/`) is mounted in this Home, beside `apps/` and `config/`, which hold what they always did. Those two are in memory: what an app writes directly in them goes with it, as before.
   - On the disk each of these leaves an empty folder of its name in `home/`, and so does a folder that the app declares.
-  - A folder that an app declares (`--persist`) stays in `data/`. If the app had left a link or a file in its place in `home/`, that is renamed to `<name>.set-aside`, not followed and not deleted, and the journal says so.
+  - An app that had `user/` at one start and not at the next finds an empty folder there that it cannot write. So it cannot take the folder for the person's and save in its own Home what it says is in theirs. The name is not removed: that would take the person's folder from a copy of the app that still runs with it.
+  - An app without `user/` may make a folder of that name itself, and its files there are kept. When the person's folder comes to stand there, the app's is renamed to `user.set-aside`, so that nothing is hidden, and the journal says so. While another copy of the app runs, that waits for the next start.
+  - A folder that an app declares (`--persist`) stays in `data/`. If the app had left a link, a file or a folder with something in it in its place in `home/`, that is renamed to `<name>.set-aside`, not followed and not deleted, and the journal says so.
   - Flatpak leaves out a declared folder below one that the person's Home does not have, such as `.local/share/x`. Such a folder went with the app before. It is now a folder of `home/` like any other, and kept.
   - An app that declares its whole Home (`--persist=.`) has it in `data/`, as before, and gets no `home/`.
   - Copies of the app that run at once share it, and so does one that the app starts through the portal. One started shut off (`--sandbox`) has a Home in memory.
