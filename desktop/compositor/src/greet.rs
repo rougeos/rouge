@@ -35,7 +35,6 @@ use smithay::input::keyboard::{Keysym, ModifiersState, keysyms};
 use crate::{
     accounts_line::{AccountsLine, Holder},
     lock::Sign,
-    password::Did,
     state::Comp,
 };
 
