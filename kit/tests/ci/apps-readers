@@ -20,3 +20,4 @@ kit/apps/website-shots/src/preview.canvas.tsx apps-screens
 kit/packages/components/test/starts_gone.py none
 kit/tests/bench/memory.py none
 kit/tests/bench/pools.py none
+# trial: a change under kit/ (T2287)
