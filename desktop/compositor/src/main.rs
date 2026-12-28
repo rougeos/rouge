@@ -53,6 +53,7 @@ mod guard;
 mod grips;
 mod grips_show;
 mod held_screens;
+mod hiding;
 mod idle;
 mod launched;
 mod launcher;

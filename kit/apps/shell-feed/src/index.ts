@@ -71,7 +71,8 @@
 //   `"windows":[{"window":12,"id":"…","title":"…","front":true}]` (`program` in place of `id` for what is no
 //   app): the person's windows on every desktop, the one used last first, dialogs left out, 64 at most. The program
 //   says `{"bring":12}` for a press of the person's: that window comes forward. What a window is
-//   called is private: no line of a log here has it.
+//   called is private: no line of a log here has it. It says `{"dock":"look"}` too, as an app that could
+//   not open gets its mark: a dock that hides is shown for a few seconds.
 //
 // - For the piece that may order an end (`ordersSessionEnd`, `ends = yes`; T933), the state line
 //   also says `"canEnd":true`, and while an order stands `"ending":{"left":[{"id":"…","answers":true}]}`
@@ -765,6 +766,14 @@ export function bringWindow(window: number): void {
   // (Anything else is no word to the compositor, which would hear nothing more of this program.)
   if (toldWindows !== undefined && Number.isSafeInteger(window) && window >= 0) {
     sayBack("a window could not be brought forward", { bring: window });
+  }
+}
+
+/** Has a dock that hides shown for a moment: there is something in it to be seen now. It is heard once in
+ *  10 seconds, and not while a window covers the screen; for a dock that does not hide it is nothing. */
+export function showDock(): void {
+  if (toldWindows !== undefined) {
+    sayBack("the dock could not be shown", { dock: "look" });
   }
 }
 

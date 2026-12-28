@@ -98,15 +98,17 @@ if (process.argv[2] === "area") {
   });
 } else if (process.argv[2] === "windows") {
   globalThis.__kitShellFeed = 3;
-  const { bringWindow, watchWindows } = await import("../src/index.ts");
+  const { bringWindow, showDock, watchWindows } = await import("../src/index.ts");
   // Before any line: nothing is said.
   bringWindow(1);
+  showDock();
   watchWindows((windows) => {
     process.stdout.write(`SAW ${JSON.stringify(windows ?? null)}\n`);
     if (windows?.length === 2) {
       // No number of a window's: the compositor would hear nothing more.
       [Number.NaN, Infinity, 1.5, -1, 2 ** 60].forEach(bringWindow);
       bringWindow(windows[1].window);
+      showDock();
     }
   });
 } else if (process.argv[2] === "program") {
@@ -288,7 +290,7 @@ if (process.argv[2] === "area") {
     const { saw, back } = await seen([...lines, `${lines[2].slice(0, -20)}\n`, "x".repeat(300_000)], "windows");
     const told = [{ window: 9, app: { program: 3 }, title: "Another private title", isInFront: true, isMinimized: false }, { window: 4, app: { id: "com.example.Mail" }, title: "A private title", isInFront: false, isMinimized: true }];
     assert.deepEqual(saw, [[], told, null, [told[1]], null]);
-    assert.equal(back, '{"bring":4}\n');
+    assert.equal(back, '{"bring":4}\n{"dock":"look"}\n');
     assert.match(logged, /not JSON.*\n[^]*no line end/);
     assert.doesNotMatch(logged, /private/);
   });

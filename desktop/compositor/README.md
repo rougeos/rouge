@@ -883,8 +883,9 @@ shares no build with the renderer.
       whether motion is reduced. One piece has it, as with the launcher.
     - `dock` (optional, needs `feed = yes`): the namespace of the layer surface of the piece's that shows
       the person's windows; written as `launcher`, and a name of its own. The piece is told of them on its
-      feed, titles too, and brings one forward at a press on it (below, "The dock's windows"). One piece
-      has it, as with the launcher (T2390).
+      feed, titles too, and brings one forward at a press on it (below, "The dock's windows"). While the
+      surface keeps no room it hides (below, "A dock that hides"). One piece has it, as with the launcher
+      (T2390).
     - `questions` (optional, needs `feed = yes`): the namespace of the layer surface of the piece's that
       shows the system's questions, on its feed (`src/questions.rs`, T1734); written as `launcher`, and a
       name of its own. One piece has it, as with the launcher.
@@ -1613,7 +1614,8 @@ shares no build with the renderer.
       surfaces holds a non-zero exclusive zone in the layout, so that the usable area has changed
       for it; with `zones` in its file, when each surface named there does, so that the first windows
       are placed clear of the menu bar and of the dock, though one program draws both and one comes
-      before the other (T780). Its first commit does not count: a kit shell surface sends no zone until it has
+      before the other (T780). A dock that hides keeps none, and is in with its first commit. For any other the first
+      commit does not count: a kit shell surface sends no zone until it has
       laid itself out, after its first frame (measured: the first commit and the first two
       buffers carry none, the zone comes on the third commit). Binding the painter's global does
       not count for it either. In the play image's start on the Mac VM, where the strip's
@@ -1983,12 +1985,31 @@ What a client can and cannot do today:
     comes or goes) it is made four times a second at most, so that no app can have the dock drawn all the time;
     `windows_made` in the control socket's `feed` counts it. While the screen is locked it is not made,
     and no line has it.
-  - The piece may write one word, `{"bring":12}`: that window comes forward with the keyboard, and its desktop
+  - The piece may write `{"bring":12}`: that window comes forward with the keyboard, and its desktop
     with it, and is minimized no more. It needs a press of the person's on the piece, and each is good for
     one. It does nothing where the key that switches windows would not (the screen is locked, a question of the
     system's has the keyboard, or Command-Tab is held), nor for a number that no window has.
+  - Its other word is `{"dock":"look"}`, for an app that could not open: a dock that hides (below) is shown for
+    4 s. It needs no press, and is heard once in 10 s.
   - The feed goes to the process that the compositor started, as a descriptor. Another that runs the same command
     has none, and is an ordinary client. The limit is the one named at the focused window's feed, below.
+- **A dock that hides** (T780, `src/hiding.rs`): the surface that a piece's file names as its `dock`, along the
+  bottom, is off the screen while it keeps no room (no exclusive zone), until the pointer is at the edge.
+  - *Who decides:* the piece says only whether it keeps room. The compositor moves the surface by itself, so the
+    dock comes at the next frame whatever its program does, and the program draws nothing for it. It is told of
+    neither the coming nor the going.
+  - *It comes* as the pointer is in the last 3 points of the screen, within the width of its input region, with
+    no button held; for a popup of its own; and with the keyboard. *It goes* 300 ms after the pointer has left it
+    and what lies under it, but not while a popup or the keyboard holds it. The 300 ms do not begin while any
+    button is held; one that goes down once they have begun changes nothing.
+  - *Not over a full-screen window*, nor behind the lock.
+  - *Away*, its surface is in the layout as before, with its size and its buffer: minimized windows stay in it,
+    and popups are placed as if it were out. It takes no pointer, and no frame is drawn for it.
+  - *From its first picture on:* a surface that is new and keeps no room is away. One that is on the screen as it
+    gives its room back stays until the pointer has left it. The session's start waits for its first commit, as
+    it does for the room of one that stays.
+  - *A screen reader* is told of it by its program, which does not know that it is away: it finds the dock's
+    items where they are when it is out, and can press them. Reading there does not bring it.
 - **A touchpad's hold** (T449, pointer-gestures, offered to every client): a client that asks for
   a hold object learns, while the pointer's focus is one of its surfaces, that fingers rest on the
   touchpad without moving, whether one or two, and when they lift or start to move (the event
