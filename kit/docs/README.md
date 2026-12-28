@@ -157,6 +157,10 @@ reference; the parts dated in their text are records.
 | [proposals/web-view-frames.md](proposals/web-view-frames.md) | A page's picture from the engine to our screen on Linux (T1660; a study): the way of a frame, its pace, films, memory; its code follows in a later build |
 | [proposals/kept-props.md](proposals/kept-props.md) | What the core keeps of what it was sent, weighed: a list's records, equal class lists, the other props (T1100); the first two are built |
 | [screen-corners.md](screen-corners.md) | A look to try: the whole desktop rounded at its corners (T133) |
+| [proposals/launcher.md](proposals/launcher.md) | The launcher's first step (T972): who shows the installed apps, the key, the surface, what it shows, kept warm, its checks. Ruled on and being built. |
+| [proposals/paged-scrolling.md](proposals/paged-scrolling.md) | A scroll area that moves by pages (T1605): the props, what a stroke, the wheel and the keys do, what it takes to build. The shape is agreed, nothing is built. |
+| [proposals/live-visualizer.md](proposals/live-visualizer.md) | A few bars from the sound the computer plays (T1614): how the sound is read, when, how far the bars lag, what an app can learn through it. Step 1 accepted; step 2 is `sound.levels` in `kit/system`. |
+| [proposals/app-frame-cost.md](proposals/app-frame-cost.md) | What an app's own frame costs and what to cut (T1568): measured and ranked. The first cut is made, the others are proposals. |
 
 ## The design language
 
