@@ -33,7 +33,7 @@ const TYPE_ALL: Duration = Duration::from_secs(120);
 const CONNECT: Duration = Duration::from_secs(30);
 /// How often things are looked at without anything heard: the kernel's side
 /// (a keyboard plugged in, a switch) says nothing on the bus.
-const LOOK: Duration = Duration::from_secs(2);
+const LOOK: Duration = Duration::from_millis(if cfg!(test) { 100 } else { 2000 });
 const ERROR_REJECTED: &str = "org.bluez.Error.Rejected";
 const ERROR_CANCELED: &str = "org.bluez.Error.Canceled";
 /// The one bit that the service keeps: the person switched Bluetooth off.

@@ -45,6 +45,8 @@ struct World {
     /// A question to ask about this device.
     to_ask: Option<String>,
     to_authorize: Option<String>,
+    /// How often the list was read.
+    reads: u32,
     /// CancelPairing answers, and the Pair goes on waiting.
     is_slow_to_cancel: bool,
     /// Calls that are refused, by member.
@@ -147,7 +149,10 @@ impl World {
                 ]);
                 server.reply(&header, &all).await.unwrap();
             }
-            "GetManagedObjects" => server.reply(&header, &self.objects()).await.unwrap(),
+            "GetManagedObjects" => {
+                self.reads += 1;
+                server.reply(&header, &self.objects()).await.unwrap()
+            }
             "Set" => {
                 let (_, name, v): (String, String, Value) = body.deserialize().unwrap();
                 let is = bool::try_from(v).unwrap();
@@ -505,4 +510,15 @@ fn outside_an_add_the_adapter_is_not_pairable() {
     bed.hub.orders.send(Order::Closed { session }).unwrap();
     bed.until("gone", |t| t.add.is_none().then_some(()));
     assert!(!is_pairable());
+}
+
+#[test]
+fn with_nobody_watching_nothing_is_read_by_the_clock() {
+    let bed = bed("quiet", None, |_| {});
+    std::thread::sleep(Duration::from_millis(100));
+    let before = bed.world(|w| w.reads);
+    std::thread::sleep(Duration::from_millis(600));
+    // `bed.world` itself says that something changed: one read for each.
+    let after = bed.world(|w| w.reads);
+    assert!(after - before <= 1, "{before} then {after}");
 }
