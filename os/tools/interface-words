@@ -27,6 +27,7 @@ PROSE = {"caption", "description", "detail", "details", "explanation", "hint", "
 EXCEPTIONS = {
     "com.rougeos.Apps: Source.title": "a source's own name, such as Flathub",
     "com.rougeos.Apps: About.title": "a source's own name, such as Flathub",
+    "com.rougeos.Bluetooth: Name.text": "the name that its maker or its owner gave the device",
     "com.rougeos.Disks: Name.text": "the name that whoever made or named the disk gave it",
     "com.rougeos.Network: Name.text": "the network's own name",
     "com.rougeos.Permissions: Permission.reason": "the app's own words, and shown as the app's",

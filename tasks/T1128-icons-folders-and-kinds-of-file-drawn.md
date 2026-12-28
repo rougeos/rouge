@@ -5,7 +5,8 @@ status: in-progress
 owner: t224-icons
 area: kit
 created: 2026-12-24
-updated: 2026-12-27T03:30Z
+updated: 2026-12-28T02:39Z
+blocked: Waits for the owner's look at the folder icons (T1907); the kinds of file follow in the same style.
 parent: T775
 preview: canvas kit/t1128-folders: Folder icon: four options
 ---
@@ -127,3 +128,4 @@ Which of the four folder drawings? Withdrawn as it is asked: the owner answered 
   - so Files shows option 1, Line, until T1907's folder is chosen and in
   - its drawings at 16, 64 and 96 are on kit/t1128-folders, unchanged
   - the other remark of that message, the pill around a name in the icon view, is for Files' own agent
+- 2026-12-28T02:39Z blocked: Waits for the owner's look at the folder icons (T1907); the kinds of file follow in the same style.

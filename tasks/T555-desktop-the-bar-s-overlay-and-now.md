@@ -1,11 +1,11 @@
 ---
 id: T555
 title: Desktop: the bar's overlay and now playing as a real shell piece
-status: in-progress
+status: queued
 owner: t555-bar-housing
 area: kit
 created: 2026-12-22
-updated: 2026-12-27T07:09Z
+updated: 2026-12-28T02:39Z
 preview: canvas kit/t555-now-playing: Menu bar: try now playing
 ---
 
@@ -363,3 +363,4 @@ What is not known yet and comes first, as a short written design: where each val
 - 2026-12-27T07:09Z What plays is on main as c4cf5b951, with the desktop's thirty-eighth build: the bar as tall as the camera housing, the level bars at rest, the panel.
   - The whole run is green on both processor types, with the new part of the check (18 lines).
   - The live level bars are T1614, which can start now.
+- 2026-12-28T02:39Z Back in the queue: nobody works on it. Left is the overlay for volume and brightness on a running session.

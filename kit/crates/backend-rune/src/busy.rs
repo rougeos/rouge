@@ -244,6 +244,8 @@ pub fn has_reached(count: u64) -> bool {
 /// waiting are timed from now: an app that answers is slow, not stuck.
 pub fn pong(seq: u64) {
     #[cfg(target_os = "linux")]
+    crate::hung::answered();
+    #[cfg(target_os = "linux")]
     crate::ping::code_turned();
     let is_news = ANSWERED.fetch_max(seq, Ordering::AcqRel) < seq;
     input_answered(ANSWERED.load(Ordering::Acquire));
@@ -593,6 +595,28 @@ pub fn gone() -> bool {
 /// The window has closed; the app's thread is expected to end with the process.
 pub fn closing() {
     CLOSING.store(true, Ordering::Release);
+}
+
+/// The window has closed and the process is ending.
+#[cfg(target_os = "linux")]
+pub(crate) fn is_closing() -> bool {
+    CLOSING.load(Ordering::Acquire)
+}
+
+/// In the behaviour checks' build only (hung.rs, `hooks`): holds the log's lock for good, and says
+/// on `held` that it has it.
+#[cfg(all(feature = "test-hooks", target_os = "linux"))]
+pub(crate) fn hold_the_log(held: std::sync::mpsc::Sender<()>) {
+    let _lock = LOG.lock().unwrap();
+    let _ = held.send(());
+    loop {
+        std::thread::park();
+    }
+}
+
+#[cfg(all(feature = "test-hooks", target_os = "linux"))]
+pub(crate) fn wait_for_the_log() {
+    drop(LOG.lock());
 }
 
 /// The app's JavaScript thread has ended (node-host's cleanup hook on the worker's environment):
