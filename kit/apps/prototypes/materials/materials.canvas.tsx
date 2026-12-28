@@ -355,7 +355,7 @@ export const BarOverScrolling = entry("Materials: a bar over scrolling content",
     <BarWindow testID="mat-bar-window" style={{ w: 720, h: 480 }}>
       {/* The window's 12 pt corners clip the list at both ends of its bar: the bar keeps clear
           of them (12 - 5.5; kit/docs/scrolling.md, "The corner's clearance"). */}
-      <scroll testID="mat-bar-scroller" style={{ abs: [0, 0], w: 720, h: 480 }}>
+      <scroll testID="mat-bar-scroller" style={{ abs: [0, 0], w: 719, h: 479 }}>
         <Cards style={{ w: 720 }}>
           {CARDS.map((i) => <Card key={i} i={i} />)}
         </Cards>

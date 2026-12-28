@@ -196,7 +196,7 @@ const Card = tiwi.view`
   flex
   flex-col
   h-[364px]
-  rounded-2xl
+  rounded-3xl
   overflow-hidden
   bg-surface-1
 `;
@@ -215,7 +215,7 @@ const BareBox = tiwi.view`
   flex
   flex-col
   h-[364px]
-  rounded-2xl
+  rounded-3xl
 `;
 
 const SquareBox = tiwi.view`

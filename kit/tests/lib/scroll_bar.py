@@ -331,11 +331,11 @@ def insets(c, check, inset, hold, fade):
     track leaves at either end, at rest, dragged against an end and stretched past one. A list
     with 20 point continuous corners keeps its knob 14.5 points from each end (the corner's
     clearance, 20 - 5.5: kit/docs/scrolling.md, "Insets"); a list under a 44 point bar
-    (scroll-bar-inset-t-11) starts it on the bar's edge and ends it 2.5 points from the end: its
+    (scroll-bar-inset-t-11) starts it on the bar's edge and ends it 3.5 points from the end: its
     frame has a 10 point corner, 1 point beside and below the list (T2336)."""
     c.open("Scroll bar: insets", ["bar-round", "bar-under"])
     time.sleep(0.5)
-    for list_id, ends in (("bar-round", (14.5, 14.5)), ("bar-under", (44, 2.5))):
+    for list_id, ends in (("bar-round", (14.5, 14.5)), ("bar-under", (44, 3.5))):
         b = c.node(list_id)["bounds"]
         H = b[3]
         lo, hi = ends[0], H - ends[1]
@@ -418,7 +418,7 @@ def corners(c, check):
         pointer("scroll", step)
         time.sleep(0.25)
 
-    for title, list_id, clear, mid_y in (("Materials: a bar over scrolling content", "mat-bar-scroller", 6.5, 400),
+    for title, list_id, clear, mid_y in (("Materials: a bar over scrolling content", "mat-bar-scroller", 6.0, 400),
                                          ("Table: 10,000 rows", "table-long-list", 4.5, 120000)):
         c.open(title, [list_id])
         time.sleep(0.5)
@@ -457,13 +457,17 @@ def frames(c, check):
         pointer("move", *c.screen(b, b[2] / 2, b[3] / 2))
         time.sleep(0.15)
         got = []
-        for step in (-20000, 20000):
-            # To the end, then a step back and there again, which shows the bar at that end.
+        for y, step in ((0, -15), (10_000_000, 15)):
+            # To the end, then a step away and back again, which shows the bar there.
+            c.call("scroll", id=list_id, y=y)
+            time.sleep(0.2)
+            pointer("scroll", -step)
+            time.sleep(0.1)
             pointer("scroll", step)
-            time.sleep(0.15)
+            time.sleep(0.25)
             a, s = c.strip(b, keep=os.environ.get("KIT_KEEP_INSETS") and f"{list_id}-{step}", darker_only=True)[2:]
             kn = knob(a, s, floor=0.1)
-            got.append(kn and round(kn["top"] if step < 0 else b[3] - kn["top"] - kn["len"], 1))
+            got.append(kn and round(kn["top"] if y == 0 else b[3] - kn["top"] - kn["len"], 1))
         # The picture's knob reads up to a point low at the top (the insets check's bias).
         ok = all(g is not None and abs(g - w) <= 1.5 for g, w in zip(got, ends))
         check(f"scroll-bar.corner.frame-{name}", ok, {"want_from_ends": ends, "got": got})

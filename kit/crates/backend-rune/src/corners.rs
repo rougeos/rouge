@@ -118,14 +118,16 @@ pub(crate) fn cut() {
 /// Whether a box `past` points further in than the list's end, and `beside` points further in than
 /// the side its bar runs along, has a corner of radius `r` that the bar meets: the room the bar's
 /// end then needs, from the list's own end. Seen from `beside` points in, the corner is that much
-/// smaller.
+/// smaller, and as far of the way down as it is in from the side, it is the same corner within
+/// the other (as a border's inside is): only what is further down than that is room already.
 fn need(r: f32, beside: f32, past: f32) -> f32 {
     let r_there = r - beside.max(0.0);
     // Further past the frame's end than its corner, the end is cropped away whole.
     if r_there <= 0.0 || past <= -r {
         return 0.0;
     }
-    (clearance(r_there) - past).max(0.0)
+    let room = if past > 0.0 { (past - beside.max(0.0)).max(0.0) } else { past };
+    (clearance(r_there) - room).max(0.0)
 }
 
 /// What a list laid out at `list` finds at the two ends of one bar. `pad`: its content inset at
@@ -210,6 +212,8 @@ mod tests {
         assert_eq!(at([0.0, 4.0, 200.0, 292.0]), [6.5, 6.5]);
         // Far enough in from the side that the corner does not reach the bar.
         assert_eq!(at([0.0, 0.0, 184.0, 300.0]), [0.0, 0.0]);
+        // Inside a border, or a padding as wide at both: the inner corner, from the list's end.
+        assert_eq!(at([2.0, 2.0, 196.0, 296.0]), [8.5, 8.5]);
         // Longer than the frame, which crops it: the bar ends inside what is seen.
         assert_eq!(at([0.0, 0.0, 200.0, 308.0]), [10.5, 18.5]);
     }
