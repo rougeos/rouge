@@ -2,10 +2,10 @@
 id: T1897
 title: Desktop: the Wi-Fi menu, its tile and the data for Settings, over the base's network service
 status: in-progress
-owner: t1897-network
+owner: t1897-show
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T12:47Z
+updated: 2026-12-28T13:14Z
 parent: T193
 preview: canvas kit/t1897-password-field: Desktop/Wi-Fi/Password, with Show Password; Desktop/Wi-Fi/Password, without Show Password; Desktop/Wi-Fi/Password, wrong; Desktop/Wi-Fi/Password, joining
 ---
@@ -156,3 +156,8 @@ Lean: 1
 - 2026-12-28T12:21Z Run 52290646775: every arm64 job green but unit-rust, which wanted the new revealed prop in packages/cli/interface/core.json; added (fa4a5578b) with main merged. New whole run started.
 - 2026-12-28T12:41Z Run 52293865077 on fa4a5578b: every job that counts is green; head sent to kit-coordinator for the two readers. x86_64 still running.
 - 2026-12-28T12:47Z Handoff before the coordinator restarts. Ready to land: the field, kit/t1897-password-field 2732cd296. Show Password: kit/t1897-show-password fa4a5578b, arm64 green, x86_64 of run 52293865077 still to read, both outside readers to read it. Then the D465 client types once OS's commit is on main.
+- 2026-12-28T13:05Z assigned: t1897-show
+- 2026-12-28T13:05Z The field is on main with the 57th build (f2a40ee49): a network that needs a password asks for it where it was chosen.
+  - Show Password: both readings received, judged. The repairs are begun on a branch of its own from main, kit/t1897-show.
+- 2026-12-28T13:05Z t1897-show begins the Show Password repairs on kit/t1897-show from origin/main.
+- 2026-12-28T13:14Z Show Password: the repairs are written on kit/t1897-show (338244672). On the question's keyboard: the bar is never told of it, so the dismissal of the popover is the rule there (coordinator's yes). Node tests pass with their faults red. Hosted job gh-52302640798 runs the rest.

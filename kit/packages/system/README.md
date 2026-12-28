@@ -616,7 +616,32 @@ const next = await opened.again(); // no Open; a new folder, with signals of its
 - **What a person works with** (an open document, a copy) takes its own `disks.open`, keeps that
   folder open, listens to `untilClosing()` alone and never to `untilRest()`. Say `canRest: true` there
   too: without it the opening never rests, also after the work has ended. Closing one opened volume
-  touches no other.
+  touches no other. For a document that is only read by name, `keepFor` below does this.
+
+### A document that is open
+
+An app that reads a document by name again later, holding nothing open between (a viewer that reads a
+page at a time), says that it is open, once for each document:
+
+```ts
+const kept = disks.keepFor(path); // at once; do not wait for kept.held before showing
+// When the document is closed:
+await kept.release();
+```
+
+- On an open volume of an external disk it holds that volume, so the drive does not rest. Anywhere
+  else, and where there is no disk service, it holds nothing and asks nothing.
+- `held` says which: `notNeeded`, `kept` or `notKept` with the volume. None is an error for the app:
+  open the document all the same.
+- It never wakes or opens a closed volume. Where the drive rested before the document was opened, or
+  the volume's mount is gone, `held` is `notNeeded` and the app's own read of the path fails, as for
+  any file that is not there.
+- **A file dragged into another app's window** is not handed over by anything that could hold its
+  drive. The app the drag starts in holds it with `keepFor` from the start of the drag until a little
+  after the drop.
+- An eject goes through as without it: the hold lets go when the disk begins to be ejected, and takes
+  the volume again if the eject ends `busy`. It also lets go at a word about rest that is newer than
+  this client.
 
 ## Bluetooth (`@rouge-kit/system/bluetooth`)
 
@@ -1115,6 +1140,16 @@ in `ready`, `leave` while the folder is made, `confirm` and `leave` while the ke
 connection in memory, for the canvas and for tests, and `sampleRecoveryKey` for a single page. It refuses a
 `create` of a wrong form as the service does, whatever the script says. `isKeyShownBefore` begins as after a
 start again.
+
+## The questions about what an app may do
+
+`permissionQuestions` is for the desktop's own piece that draws them, and for nothing else: the service
+([`com.rougeos.Permissions`](../../../os/services/permissions/README.md)) takes one follower, and a new one takes the
+place of the old. `watch(onQuestion)` says the question to show now at once and at each change, `undefined` while
+there is none or it cannot be known, and returns the end of the watch. `shown(number)` says that it is on the
+screen; then `answer(number, [{ word, isYes }])` (a word left out is a no) or `close(number)`. Each ends as `done`,
+`gone` (it does not stand any more), `notDone` (nothing was kept; `reason`) or `notKnown` (the connection ended
+without a reply; nothing is sent again). A test takes `startFakePermissions()` of `@rouge-kit/system/testing`.
 
 ## Setting a value
 

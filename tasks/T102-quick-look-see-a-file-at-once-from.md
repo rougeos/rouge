@@ -5,7 +5,7 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-17
-updated: 2026-12-28T13:02Z
+updated: 2026-12-28T13:23Z
 blocked: waiting for the owner's answer
 waiting: the owner
 preview: canvas kit/t102-pages-round: PDF: Before and Now; Picture in a Panel: Over a List; Picture to the Edges: Over a List
@@ -31,7 +31,7 @@ Created by the OS coordinator from the owner's message; the kit coordinator owns
 
 Quick Look for PDFs: is this design right?
 
-Open Preview shows the last version beside the new one. What changed is in this task's thread, iteration 2.
+Open Preview shows the first version beside the new one. What changed is in this task's thread, iterations 2 and 3.
 
 If you choose 1, I write the checks and it goes into Files.
 
@@ -68,6 +68,9 @@ Lean: 1
   - Not in this preview yet: the scroll bar that keeps clear of the rounded corners. That comes with T2336, for every list at once.
   - The gray close button is in T650, iteration 11, so here it still has the accent color.
   - your turn: is this right, or what should change?
+- 2026-12-28T13:23Z agent, iteration 3: A wide page now fills the width of the panel and is as high as its own shape, so there is no gray above or below it (page 4). The next page is 8 points under it, as everywhere.
+  - Its thumbnail follows the same rule.
+  - your turn: is this right now, or what should change?
 
 ## Done when
 
@@ -456,3 +459,7 @@ Lean: 1
 - 2026-12-28T10:18Z asked: Quick Look for PDFs: is this design right? Open Preview shows the last version beside the new one. What changed is in this task's thread, iteration 2. If you choose 1, I write the checks and it goes into Files. (1: Yes, as it is; 2: Almost, see my note)
 - 2026-12-28T10:18Z Iteration 2 is with the owner, with a question, at 63ae79121 on kit/t102-pages-round. The preview has its module from run 52273217209 and compiles nothing.
 - 2026-12-28T13:02Z Iteration 3 in work (b on kit/t102-pages-round): the owner's remark in T1938 (11:09Z) on the letterboxed wide page. Each page is now as high as its own shape; thumbnails too. 52 plain tests pass, 1 skipped; a trial in a real window on a hosted runner follows.
+- 2026-12-28T13:22Z Iteration 3 is ready on kit/t102-pages-round (a66738525), not posted: it waits for the coordinator's yes.
+  - A wide page fills the panel's width, as high as its own shape, with 8 points to the next page; its thumbnail too.
+  - In a real window on hosted arm64: 58 of 58 points in light (gh-52301654795) and in dark (gh-52302822073): Page Up and Down, the page named, the marked thumbnail, and a page above the view that gets its height late moves nothing. No Rust changed.
+- 2026-12-28T13:23Z reworded: Quick Look for PDFs: is this design right? Open Preview shows the first version beside the new one. What changed is in this task's thread, iterations 2 and 3. If you choose 1, I write the checks and it goes into Files. (1: Yes, as it is; 2: Almost, see my note)

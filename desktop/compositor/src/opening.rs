@@ -123,7 +123,7 @@ impl Comp {
         self.opening.press = press;
         let panel = self.launcher.opening();
         let until = self.activation.presses.made(press).map(|at| at + self.opening.life).filter(|u| *u > Instant::now());
-        let Some(until) = until.filter(|_| panel.is_some() || !self.keyboard_is_kept()) else { return };
+        let Some(until) = until.filter(|_| panel.is_some() || !self.keyboard_is_kept() || self.question_has_keyboard()) else { return };
         self.opening_over("another app opens");
         let timer = self.handle.insert_source(Timer::from_deadline(until), |_, _, state| {
             if let Some(w) = &mut state.opening.wait {
@@ -141,6 +141,11 @@ impl Comp {
         self.opening.wait =
             Some(Wait { had, is_taken: false, panel, is_typed, is_pressed: false, is_asked: false, is_pictured: false, picture: None, timer });
         self.opening_take();
+    }
+
+    /// Whether the app that opens was started with that press of the person's.
+    pub fn opening_is_of(&self, press: u64) -> bool {
+        self.is_opening() && self.opening.press == press
     }
 
     /// Whether an app opens.
