@@ -487,6 +487,15 @@ def bs13(check):
     device = pairs_anew("ann", check)
     mine = whose("ann", "me")
     check("BS13", "whoever paired it reads me, and may forget it", "forget" in mine.get("may", []), mine)
+    # What is kept of who paired it outlasts bluetoothd. No link is left up over
+    # its restart (see run), and the device no longer advertises: bluetoothd
+    # powers its controllers off as it stops (see Device.stop).
+    ask("ann", call=["Disconnect", {"device": mine.get("device", "")}])
+    device.stop()
+    sh("systemctl", "restart", "bluetooth.service")
+    time.sleep(3)
+    mine = whose("ann", "me")
+    check("BS13", "and still does after bluetoothd has started anew", "forget" in mine.get("may", []), mine)
     front("bob")
     theirs = whose("bob", "another")
     check("BS13", "another person reads another, and may not", "may" in theirs and "forget" not in theirs["may"], theirs)
@@ -498,7 +507,6 @@ def bs13(check):
     got = ask("bob", call=["Forget", {"device": admin.get("device", "")}])
     check("BS13", "and does", "error" not in got and not is_paired(path), got)
     sh("rouge-accounts", "admin", "bob", "off", timeout=60)
-    device.stop()
 
     # Carol pairs it anew: the name that the others have seen does nothing.
     PEOPLE["carol"] = 9
@@ -525,6 +533,7 @@ def bs13(check):
 
 
 def run():
+    """Stop a device that advertises (Device.stop) before bluetoothd is restarted: it is not heard again."""
     os.makedirs(RUN, exist_ok=True)
     os.chmod(RUN, 0o1777)
     names()
