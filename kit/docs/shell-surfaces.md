@@ -503,6 +503,12 @@ says `{"choose": …}`, and the compositor decides. It runs there as a user that
 draws has to do without the session bus, the accounts' list of a person, and anything in a home folder:
 the people come from the compositor alone, and a person's color from their sign-in name.
 
+**Another person can be asked for from one's own locked screen** (T2316; `between` in `lockLine.ts`),
+where the account service offers it: a button beside the bar says `{"choose": null}`. While the change
+runs there is no field, and nor is there on a screen that came to the front without being picked. That
+one says after a second how the field comes: not at once, as a screen that was picked has none either
+until its first picture is seen.
+
 The launcher closes this piece to the person's other programs before the app starts
 (`PR_SET_DUMPABLE`, the native `closeToOthers`), and does not start it where that fails.
 

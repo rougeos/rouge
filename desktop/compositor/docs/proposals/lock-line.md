@@ -47,7 +47,7 @@ Where the account service knows of a change between people, a locked state has f
 | `field` | False: there is no field, and no key counts. Nobody picked this screen, and a press on it or Escape brings the field; or another person is asked for; or, at the sign-in screen, the chosen one is signed in, and Return brings their own locked screen |
 | `others` | Somebody else can be asked for, with `choose`. Where it is false nothing of that is shown |
 | `change` | Somebody is asked for, and their screen is not there yet. `check` is `ready` at first, and nothing is shown in the field's place. 1.5 s after the service has begun it is `wait`: "One moment…" |
-| `why` | Beside `cannot`, of a change that came to nothing: `silent` ("Tom's desktop does not answer"), `memory`, and else "Cannot change now". Null for a password. Beside `wait` it is `closing` (they are being signed out), or null: another change runs, "One moment…" |
+| `why` | Beside `cannot`, of a change that came to nothing: `silent` ("Tom's desktop does not answer", or "The sign-in screen does not answer" where nobody was named), `memory`, and else "Cannot change now". Null for a password. Beside `wait` it is `closing` (they are being signed out), or null: another change runs, or another check. "Try again in a moment" is said for both |
 
 At the sign-in screen, and only there, a state has four more (T2326):
 
