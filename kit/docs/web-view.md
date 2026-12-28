@@ -116,9 +116,15 @@ A program that is started there can only be given what any other program gets th
 moment. So it is given a door: a port for one greeting. The kernel says who greets, and only the program that we
 started is let in (`a_stranger_is_not_let_in`). Its greeting brings a right to one answer, and the answer brings
 both ports. The app makes them, so but for that one answer it never sends to a port that the engine names
-(`a_greeting_brings_one_right_to_one_answer`). After that nobody else has a way to either side. Strangers may
-have left it no room at the door; then it is started once more by itself
-(`a_program_that_found_no_room_is_started_once_more`).
+(`a_greeting_brings_one_right_to_one_answer`). In that moment the door goes, with what waits at it, and nothing
+that came there counts as the engine's (`what_waits_at_a_door_that_is_gone_is_not_the_engines`). So nobody else
+has a way to either side. What the app had registered for the programs it starts is back after the start
+(`what_was_registered_before_is_there_after_a_start`).
+
+Strangers may leave the program no room at the door. So a door is given up after 16 messages of theirs, or one
+that is longer than any of ours (`a_door_with_too_many_strangers_is_given_up`), and when the program ended outside
+after some had come. It is started once more by itself then
+(`a_program_that_found_no_room_is_started_once_more`), and a second time is a start that failed.
 
 **The app takes the engine's messages as hostile**, because the engine runs the web's code. The engine's
 side uses the same code with the same limits, but it trusts its app in one thing: where its files are, as
@@ -140,7 +146,7 @@ download's name is counted in its own bytes, as a folder does.
 | What | The app ends the line at | What the engine's side does before | Check (`crates/web`) |
 | --- | --- | --- | --- |
 | A message | more than 64 KiB or 4 files, or another number of files than it says | nothing longer comes about: its texts are cut (below) | `a_hostile_message_ends_the_line_and_leaves_nothing_open` |
-| A file | anything but memory and a graphics card's buffer; on macOS anything but a surface, as large as the message says and laid out as pictures are | it sends no other | `a_file_that_is_no_pictures_ends_the_line`, `what_no_message_of_ours_has_ends_the_line`, `a_surface_is_what_it_says`, `a_surface_of_another_shape_is_refused` |
+| A file | anything but memory and a graphics card's buffer; on macOS anything but a surface, as large as the message says and laid out as pictures are, and not much longer than its rows | it sends no other | `a_file_that_is_no_pictures_ends_the_line`, `what_no_message_of_ours_has_ends_the_line`, `a_surface_is_what_it_says`, `a_surface_of_another_shape_is_refused` |
 | An address | 32 KiB | one that is longer is told as whose it is: `https://a.example/`, `blob:https://a.example/`, or `data:` | `an_address_is_told_whole_or_as_whose_it_is` |
 | A title, a name, a reason | 1 KiB | cut, between two letters | `a_page_at_its_limits_takes_no_other_along` |
 | Who asks | 1 KiB | the question is refused: a part of an origin is somebody else's | `what_does_not_fit_is_made_to_or_left_out` |
@@ -200,24 +206,30 @@ download's name is counted in its own bytes, as a folder does.
   wait has a thread of its own: one reads the line and hands pictures to the graphics card, one starts and ends
   the program, and one more removes a folder.
 - **An engine whose app is gone ends by itself.** A thread that does nothing else reads the line, and ends
-  the program within 3 s of the line's end, also while a page holds the engine's own thread.
+  the program within 3 s of the line's end, also while a page holds the engine's own thread, or within 6 s when
+  its folder cannot be removed by then.
 - **When it is gone, its pages stop**: each keeps its last picture, address and title, and comes back when
-  it is reloaded. Nothing starts it again by itself, so an engine that dies at each start is tried once a
-  press. The next one starts when the one before has ended, as both use the same folder, or 3 s after that one
-  was killed.
+  it is reloaded or another address is opened in it. Nothing starts it again by itself, so an engine that dies
+  at each start is tried once a press. The next one starts when the one before has ended, as both use the same
+  folder, or 3 s after that one was killed.
 - **What broken engines leave has an end.** What one sent that is no picture is closed out of the way, and may
   take its time. While four such closings have been held up for a second or more, in the whole app, no other
-  engine is started: its page stays stopped, as after any start that fails, and the next press tries again
-  (`line/closing.rs`, `no_engine_is_started_while_too_much_is_held_up`).
-- **When it does not answer for 5 s its pages say so**; a start may take 30 s. The question goes along with input, a command or a
+  engine is started: its page stays stopped, as after any start that fails, and a press starts one again only
+  once what is held up has been closed (`line/closing.rs`, `no_engine_is_started_while_too_much_is_held_up`).
+- **When it does not answer for 5 s its pages say so**; a start may take 30 s, until the engine says that it has
+  started (`an_engine_that_starts_slowly_has_the_time_to`). The question goes along with input, a command or a
   load, so an app that is left alone has no timer. What a person does over the page meanwhile is not done
   later. The page and its window close at once all the same. Reload is the way out: it ends that engine,
   with every page in it, and opens this page in a new one.
 - **It gets nothing else of the app's**: its end of the line (on Linux as standard input), a process group of its own,
   the variables listed in `PASSED_ON` (`engine.rs`), and no other descriptor. Its own errors go nowhere,
-  as they may hold addresses; `KIT_WEB_ENGINE_ERRORS=1` lets them through for a trial.
+  as they may hold addresses; `KIT_WEB_ENGINE_ERRORS=1` lets them through for a trial. On macOS nobody who looks
+  after the app's own faults is told of the engine's (`the_engine_gets_nothing_else_of_the_apps`). The system still
+  writes its report of an engine that crashed, in `/Library/Logs/DiagnosticReports` and not in the person's own
+  folder. The way to the system's services (the bootstrap port) and the permissions that a person gave are the
+  app's there today, and the walls' task changes that.
 - **All pages are in one engine**, so a page that ends the engine takes the others along. They come back
-  one by one, each by its own reload.
+  one by one, each by its own reload or a new address.
 
 The app is told where the program is by `KIT_WEB_ENGINE` until it has a package (T1662). The program finds
 its library and resources beside itself.

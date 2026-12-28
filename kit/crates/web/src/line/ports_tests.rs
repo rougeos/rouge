@@ -4,6 +4,7 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use super::super::Line;
+use super::super::message::tests::alone;
 use super::super::message::{ToApp, ToEngine};
 use super::*;
 
@@ -15,6 +16,9 @@ const RIGHT_SEND: u32 = 0;
 
 unsafe extern "C" {
     fn mach_port_get_refs(task: Name, name: Name, right: u32, refs: *mut u32) -> Code;
+    fn mach_port_get_attributes(task: Name, name: Name, flavor: Code, info: *mut u32, count: *mut u32) -> Code;
+    fn mach_port_get_set_status(task: Name, set: Name, members: *mut *mut Name, count: *mut u32) -> Code;
+    fn mach_vm_allocate(task: Name, at: *mut u64, size: u64, flags: Code) -> Code;
     fn IOSurfaceIsInUse(surface: *mut c_void) -> bool;
     fn IOSurfaceGetID(surface: *mut c_void) -> u32;
 }
@@ -88,6 +92,31 @@ fn only(port: &Port, most: u32) {
         std::thread::yield_now();
     }
     assert_eq!(holds(port), most);
+}
+
+/// The door that this process was given. Rights to one port share one name, so it is the port's name too.
+fn door() -> io::Result<Right> {
+    Ok(registered()?.into_iter().flatten().next().unwrap())
+}
+
+/// How many messages wait at a port of this process.
+fn waiting(port: Name) -> u32 {
+    // `mach_port_status_t`: the fifth of its ten words.
+    let (mut status, mut count) = ([0; 10], 10);
+    // SAFETY: a name of ours, and room for the answer (MACH_PORT_RECEIVE_STATUS).
+    ok(unsafe { mach_port_get_attributes(me(), port, 2, status.as_mut_ptr(), &raw mut count) }).unwrap();
+    status[4]
+}
+
+/// How many ports a side hears.
+fn heard(side: &Way) -> u32 {
+    let (mut members, mut count) = (std::ptr::null_mut(), 0);
+    // SAFETY: a set of ours. The list is the caller's, who gives it back.
+    unsafe {
+        ok(mach_port_get_set_status(me(), side.all.0, &raw mut members, &raw mut count)).unwrap();
+        vm_deallocate(me(), members as usize, count as usize * size_of::<Name>());
+    }
+    count
 }
 
 fn text(rights: usize) -> Vec<u8> {
@@ -241,30 +270,79 @@ fn what_no_message_of_ours_has_ends_the_line() {
     }
 }
 
+/// A message to that port with something else than a right: where it is, what a descriptor says of itself, and
+/// how much it is.
+fn describes(to: Name, (at, about, length): (usize, u32, u32)) -> (Vec<u64>, u32) {
+    let mut room = Vec::new();
+    // Room for one of them, which is a little longer than a right's.
+    let size = write(&mut room, MESSAGE, (to, COPY_SEND), &[(0, 0), (0, 0)], b"");
+    put_word(&mut room, HEADER, 1);
+    // SAFETY: a place in the message, for an address.
+    unsafe { room.as_mut_ptr().cast::<u8>().add(RIGHTS).cast::<usize>().write_unaligned(at) };
+    put_word(&mut room, RIGHTS + 8, about);
+    put_word(&mut room, RIGHTS + 12, length);
+    (room, size)
+}
+
+/// Memory, by its kind in the last byte, which is mapped and not copied.
+const MEMORY: u32 = 1 << 24 | 1 << 8;
+
 #[test]
 fn memory_and_lists_in_a_message_are_refused() {
     let port = Port::new().unwrap();
     let own = port.right().unwrap();
     let (page, list) = (vec![1u8; 4096], [own.name(); 2]);
-    // What a descriptor says of itself: its kind in the last byte, how a right is given before that.
-    let memory = (page.as_ptr() as usize, 1 << 24, 4096);
+    let memory = (page.as_ptr() as usize, MEMORY, 4096);
+    // How a right is given comes before the kind.
     let rights = (list.as_ptr() as usize, 2 << 24 | u32::from(COPY_SEND) << 16, 2);
-    for (at, about, length) in [memory, rights] {
+    for it in [memory, rights] {
         let (app, engine) = joined();
-        raw(&engine, |room, size| {
-            let mut m = Vec::new();
-            // Room for one of them, which is a little longer than a right's.
-            *size = write(&mut m, MESSAGE, (lock(&engine.theirs).port.as_ref().unwrap().name(), COPY_SEND), &[(0, 0), (0, 0)], b"");
-            put_word(&mut m, HEADER, 1);
-            // SAFETY: a place in the message, for an address.
-            unsafe { m.as_mut_ptr().cast::<u8>().add(RIGHTS).cast::<usize>().write_unaligned(at) };
-            put_word(&mut m, RIGHTS + 8, about);
-            put_word(&mut m, RIGHTS + 12, length);
-            *room = m;
-        }, &[], MESSAGE);
+        let (mut room, size) = describes(lock(&engine.theirs).port.as_ref().unwrap().name(), it);
+        send(&mut room, size, 0, 0).unwrap();
         assert_eq!(next(&app).err(), Some(End::Broken("a right of another kind")));
         only(&port, 1);
     }
+}
+
+/// Not a test of its own: it leaves no room in its memory, so it has a process to itself.
+#[test]
+#[ignore = "started by what_cannot_be_unpacked_ends_the_line_or_is_a_strangers"]
+fn a_process_without_room() {
+    const MUCH: u64 = 1 << 31;
+    // Pages that nobody writes to take no memory.
+    let takes = |size: u64| {
+        let mut at = 0;
+        // SAFETY: new memory, anywhere, and room for its address.
+        (unsafe { mach_vm_allocate(me(), &raw mut at, size, 1) } == 0).then_some(at)
+    };
+    let much = (takes(MUCH).unwrap() as usize, MEMORY, MUCH as u32);
+    let app = Way::new().unwrap();
+    let mut answer = None;
+    app.start(|| {
+        let (mut room, size) = describes(door()?.name(), much);
+        send(&mut room, size, 0, 0)?;
+        answer = Some(Way::knock()?);
+        Ok(std::process::id() as libc::pid_t)
+    })
+    .unwrap();
+    let mut size = 1 << 47;
+    while size >= MUCH {
+        if takes(size).is_none() {
+            size /= 2;
+        }
+    }
+    assert!(nothing(&app), "a stranger's, while there is a door");
+    assert_eq!(lock(&app.door).door.as_ref().unwrap().strangers, 1);
+    meets(&app);
+    let engine = Way::enter(&answer.unwrap()).unwrap();
+    let (mut room, size) = describes(lock(&engine.theirs).port.as_ref().unwrap().name(), much);
+    send(&mut room, size, 0, 0).unwrap();
+    assert_eq!(next(&app).err(), Some(End::Broken("a message that cannot be unpacked")));
+}
+
+#[test]
+fn what_cannot_be_unpacked_ends_the_line_or_is_a_strangers() {
+    alone("line::ports::tests::a_process_without_room");
 }
 
 /// Sends to the door that this process was given, past everything that `knock` does.
@@ -276,16 +354,16 @@ fn at_the_door(door: &Right, what: i32, rights: &[(Name, u8)], length: usize) ->
 
 #[test]
 fn a_stranger_is_not_let_in() {
+    const FEW: u32 = STRANGERS - 1;
     let app = Way::new().unwrap();
     let mut program = None;
     let mut strangers = Vec::new();
     let (_far, slow) = slow_to_close();
-    // This process greets, and fills the door, while the program that was started is another.
+    // This process greets, among others, while the program that was started is another.
     app.start(|| {
-        let door = registered()?.remove(0);
+        let door = door()?;
         at_the_door(&door, 77, &[(slow.name(), COPY_SEND)], 2)?;
-        at_the_door(&door, 77, &[], ROOM)?;
-        for _ in 0..QUEUE - 3 {
+        for _ in 2..FEW {
             at_the_door(&door, 77, &[], 2)?;
         }
         strangers.push(Way::knock()?);
@@ -297,7 +375,7 @@ fn a_stranger_is_not_let_in() {
     .unwrap();
     drop(slow);
     let start = Instant::now();
-    for _ in 0..QUEUE {
+    for _ in 0..FEW {
         assert!(nothing(&app));
         assert_eq!(app.put(b"secret", &[]), Ok(Put::Full));
     }
@@ -309,7 +387,7 @@ fn a_stranger_is_not_let_in() {
     // It may have found no room, so another one is started, on the same line.
     std::thread::scope(|s| {
         s.spawn(|| {
-            while lock(&app.door).door.as_ref().is_some_and(|d| !d.is_given_up) {
+            while lock(&app.door).door.is_some() {
                 assert!(nothing(&app));
             }
         });
@@ -327,6 +405,98 @@ fn a_stranger_is_not_let_in() {
     assert_eq!(next(&engine).unwrap().0, b"hello");
 }
 
+/// Each stranger may cost a thread, and one whose message is too long is not even read.
+#[test]
+fn a_door_with_too_many_strangers_is_given_up() {
+    let port = Port::new().unwrap();
+    let own = port.right().unwrap();
+    for (strangers, length) in [(STRANGERS, 2), (1, ROOM)] {
+        let begins = |app: &Way| {
+            app.start(|| {
+                let door = door()?;
+                (0..strangers).try_for_each(|_| at_the_door(&door, 77, &[(own.name(), COPY_SEND)], length))?;
+                // It lives on, and was never at the door.
+                Ok(std::os::unix::process::parent_id() as libc::pid_t)
+            })
+            .unwrap();
+        };
+        let app = Way::new().unwrap();
+        begins(&app);
+        let start = Instant::now();
+        (0..strangers).for_each(|_| assert!(nothing(&app)));
+        assert!(app.was_crowded_out(start + LONG) && start.elapsed() < SOON, "{:?}", start.elapsed());
+        only(&port, 1);
+        // One more start, on the same line. Nobody asks for a third.
+        begins(&app);
+        assert!(!app.was_crowded_out(Instant::now()));
+        (1..strangers).for_each(|_| assert!(nothing(&app)));
+        assert_eq!(next(&app).err(), Some(End::Broken("no room at the door")));
+        only(&port, 1);
+    }
+}
+
+/// What waits behind the greeting, or comes in that moment, is not the engine's: by then the door is gone.
+#[test]
+fn what_waits_at_a_door_that_is_gone_is_not_the_engines() {
+    let port = Port::new().unwrap();
+    let start = |app: &Way, greets: bool| {
+        let (mut answer, mut at) = (None, 0);
+        app.start(|| {
+            let door = door()?;
+            at = door.name();
+            if greets {
+                answer = Some(Way::knock()?);
+            }
+            // Anybody may write as well as an engine does.
+            at_the_door(&door, MESSAGE, &[], 2)?;
+            at_the_door(&door, GREETING, &[(port.0, MAKE_SEND_ONCE)], 0)?;
+            Ok(std::process::id() as libc::pid_t)
+        })
+        .unwrap();
+        (answer, at)
+    };
+    for round in 0..200 {
+        let app = Way::new().unwrap();
+        let (answer, _) = start(&app, true);
+        meets(&app);
+        assert_eq!(heard(&app), 2, "round {round}: its own port and the kernel's, from then on");
+        let engine = Way::enter(&answer.unwrap()).unwrap();
+        engine.put(b"first", &[]).unwrap();
+        assert_eq!(next(&app).unwrap().0, b"first", "round {round}");
+    }
+    // One that is received already when the door goes.
+    let app = Way::new().unwrap();
+    let (_, door) = start(&app, false);
+    std::thread::scope(|s| {
+        let mut entry = lock(&app.door);
+        let reads = s.spawn(|| nothing(&app));
+        while waiting(door) > 1 {
+            std::thread::yield_now();
+        }
+        entry.door = None;
+        drop(entry);
+        assert!(reads.join().unwrap());
+    });
+}
+
+/// Not a test of its own: what is registered counts for a whole process.
+#[test]
+#[ignore = "started by what_was_registered_before_is_there_after_a_start"]
+fn a_process_with_ports_of_its_own() {
+    let port = Port::new().unwrap();
+    let own = port.right().unwrap();
+    register(&[0, own.name()]).unwrap();
+    let app = Way::new().unwrap();
+    knocks(&app);
+    let names: Vec<_> = registered().unwrap().iter().map(|r| r.as_ref().map_or(0, Right::name)).collect();
+    assert_eq!(names[..2], [0, own.name()], "each in its place");
+}
+
+#[test]
+fn what_was_registered_before_is_there_after_a_start() {
+    alone("line::ports::tests::a_process_with_ports_of_its_own");
+}
+
 #[test]
 fn a_greeting_brings_one_right_to_one_answer() {
     let port = Port::new().unwrap();
@@ -334,7 +504,7 @@ fn a_greeting_brings_one_right_to_one_answer() {
     let (once, any) = ((port.0, MAKE_SEND_ONCE), (own.name(), COPY_SEND));
     for (what, rights) in [(GREETING, &[any][..]), (GREETING, &[]), (GREETING, &[once, once]), (WELCOME, &[once]), (MESSAGE, &[])] {
         let app = Way::new().unwrap();
-        app.start(|| at_the_door(&registered()?.remove(0), what, rights, 0).map(|()| std::process::id() as libc::pid_t)).unwrap();
+        app.start(|| at_the_door(&door()?, what, rights, 0).map(|()| std::process::id() as libc::pid_t)).unwrap();
         assert!(matches!(app.receive(&mut Vec::new(), Put::Sent), Err(End::Broken(_))), "{what} with {}", rights.len());
         only(&port, 1);
     }
@@ -349,7 +519,7 @@ fn what_waits_at_the_door_holds_nobody_up() {
         let mut answer = None;
         let started = app.start(|| {
             // It takes the door away from what this program starts.
-            let door = registered()?.remove(0);
+            let door = door()?;
             answer = Some(Way::knock()?);
             at_the_door(&door, 77, &[(slow.name(), COPY_SEND)], 2)?;
             Ok(pid)
@@ -404,7 +574,7 @@ fn a_program_that_ends_outside_is_the_end() {
 fn the_other_side() {
     let Ok(role) = std::env::var("KIT_PORTS_TEST") else { return };
     let answer = Way::knock().unwrap();
-    assert!(registered().unwrap().is_empty(), "what this program starts gets nothing");
+    assert!(registered().unwrap().iter().all(Option::is_none), "what this program starts gets nothing");
     if role == "leaves" {
         drop(answer);
         // SAFETY: stops this process, which has no other test.
@@ -426,8 +596,9 @@ fn the_other_side() {
 fn a_program_is_let_in_and_its_end_is_seen() {
     for role in ["greets", "leaves", "answers", "is killed"] {
         let app = Way::new().unwrap();
-        let mut program = None;
+        let (mut program, mut at) = (None, 0);
         app.start(|| {
+            at = door()?.name();
             let mut c = Command::new(std::env::current_exe()?);
             c.args(["--ignored", "--exact", "line::ports::tests::the_other_side"]).env("KIT_PORTS_TEST", role).stdout(std::process::Stdio::null());
             let child = c.spawn()?;
@@ -439,7 +610,7 @@ fn a_program_is_let_in_and_its_end_is_seen() {
         let mut program = program.unwrap();
         {
             let _alone = lock(&STARTS);
-            assert!(registered().unwrap().is_empty(), "the door is registered for the start only");
+            assert!(registered().unwrap().iter().flatten().all(|r| r.name() != at), "the door is registered for the start only");
         }
         if role == "leaves" {
             // Its greeting is at the door by then, with a port that is gone, and the program is there.

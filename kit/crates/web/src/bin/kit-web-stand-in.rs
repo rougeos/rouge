@@ -27,9 +27,15 @@
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 fn main() {
+    use std::time::Duration;
+
+    use kit_web::engine::ANSWER;
+
     let name = std::env::args().next().unwrap_or_default();
     match name.rsplit('/').next() {
-        Some("kit-web-stand-in") => stand_in::engine(),
+        Some("kit-web-stand-in") => stand_in::engine(Duration::ZERO),
+        // Longer than a started engine may take to answer.
+        Some("slow-to-start") => stand_in::engine(ANSWER + Duration::from_secs(1)),
         #[cfg(target_os = "macos")]
         Some("crowded") => stand_in::crowded(&name),
         Some(other) => stand_in::by_hand(other),
@@ -45,6 +51,7 @@ mod stand_in {
     use std::collections::{BTreeMap, VecDeque};
     use std::sync::Arc;
     use std::sync::mpsc::sync_channel;
+    use std::time::Duration;
 
     use kit_core::surface::{Cursor, Input, Layer, SurfaceSize};
     use kit_web::folder::Folder;
@@ -79,9 +86,11 @@ mod stand_in {
         folder: Folder,
     }
 
-    pub fn engine() {
+    pub fn engine(starts_in: Duration) {
         let (wake, woken) = sync_channel(1);
-        let Ok((served, folder)) = serve(vec![], move || _ = wake.try_send(())) else { return };
+        let Ok((served, folder)) = serve(move || _ = wake.try_send(())) else { return };
+        std::thread::sleep(starts_in);
+        served.hello(vec![]);
         let mut it = StandIn { served, pages: BTreeMap::new(), offered: 0, given: 0, folder };
         for () in woken {
             for message in it.served.hear() {
@@ -389,13 +398,14 @@ mod stand_in {
         (Pixels::Surface, vec![surface.right().expect("its port")])
     }
 
-    /// The descriptors that this program has beside its own, its variables, and whether it leads its group.
+    /// The descriptors that this program has beside its own, its variables, whether it leads its group, and of how
+    /// many kinds of its faults somebody else is told.
     fn itself() -> String {
         // SAFETY: a question about this process.
         let leads = unsafe { libc::getpgrp() } == std::process::id() as i32;
         let names: Vec<_> = std::env::vars().map(|(n, _)| n).collect();
         let files = files();
-        format!("leads {leads}; variables {}; files {}", names.join(" "), files.join(" "))
+        format!("leads {leads}; variables {}; files {}; faults {}", names.join(" "), files.join(" "), faults())
     }
 
     #[cfg(target_os = "linux")]
@@ -415,12 +425,31 @@ mod stand_in {
         (0..256).filter_map(path_of).collect()
     }
 
+    #[cfg(target_os = "linux")]
+    fn faults() -> u32 {
+        // There is no such thing.
+        0
+    }
+
+    #[cfg(target_os = "macos")]
+    fn faults() -> u32 {
+        unsafe extern "C" {
+            static mach_task_self_: u32;
+            fn task_get_exception_ports(task: u32, kinds: u32, each: *mut u32, count: *mut u32, ports: *mut u32, how: *mut i32, state: *mut i32) -> i32;
+        }
+        let (mut each, mut count, mut ports, mut how, mut state) = ([0; 14], 14, [0; 14], [0; 14], [0; 14]);
+        // SAFETY: a question about this process, with room for an answer for every kind there is.
+        let asked = unsafe { task_get_exception_ports(mach_task_self_, (1 << 14) - 2, each.as_mut_ptr(), &raw mut count, ports.as_mut_ptr(), how.as_mut_ptr(), state.as_mut_ptr()) };
+        assert_eq!(asked, 0);
+        each.iter().zip(ports).take(count as usize).filter(|(_, port)| *port != 0).map(|(kinds, _)| kinds.count_ones()).sum()
+    }
+
     /// The first time a stranger comes to the door, and this program finds no room there.
     #[cfg(target_os = "macos")]
     pub fn crowded(name: &str) {
         use std::os::unix::process::CommandExt;
         if std::fs::File::create_new(format!("{name}.seen")).is_err() {
-            return engine();
+            return engine(Duration::ZERO);
         }
         // It is given the door as this program was, and greets like any that speaks by itself.
         std::process::Command::new(name).arg0("a-stranger").status().expect("a stranger");

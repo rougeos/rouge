@@ -4,6 +4,7 @@ use super::*;
 unsafe extern "C" {
     static kIOSurfaceElementWidth: *const c_void;
     static kIOSurfaceElementHeight: *const c_void;
+    static kIOSurfaceAllocSize: *const c_void;
 }
 
 #[test]
@@ -51,4 +52,11 @@ fn a_surface_of_another_shape_is_refused() {
     for other in [("a pixel's bytes", 1), ("a pixel's bytes", 3), ("format", rgba), ("row", 2689), ("row", STRIDE + 128), ("across", 2), ("down", 2)] {
         assert!(!made(other).unwrap().is(640, 480), "{other:?}");
     }
+    let long = |rows: u32| {
+        // SAFETY: as above.
+        let names = unsafe { [kIOSurfaceWidth, kIOSurfaceHeight, kIOSurfaceBytesPerElement, kIOSurfacePixelFormat, kIOSurfaceAllocSize] };
+        Surface::with(&names, &[640, 480, 4, BGRA, 2560 * rows]).unwrap()
+    };
+    assert!(long(512).is(640, 480), "with room for a few rows more");
+    assert!(!long(1000).is(640, 480), "it may be small to look at, and take any amount");
 }

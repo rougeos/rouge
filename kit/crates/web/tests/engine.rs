@@ -417,6 +417,20 @@ fn a_program_that_does_not_start_is_a_page_that_stopped() {
     p.stops_again("and says so again");
 }
 
+/// It says that it is there once it has started, and until then it is not asked whether it still is.
+#[test]
+fn an_engine_that_starts_slowly_has_the_time_to() {
+    let engine = engine_named("slow-to-start");
+    let start = Instant::now();
+    let mut p = open(&engine, "");
+    p.until("loaded", |p| {
+        assert!(p.state.standing == Standing::Live, "after {:?}", start.elapsed());
+        !p.state.is_loading && p.shown(|s| s.pictures) > 0
+    });
+    assert!(start.elapsed() > ANSWER);
+    engine.quit();
+}
+
 /// What another part of the app starts at the same moment may take the room at the door (`line::ports`).
 #[cfg(target_os = "macos")]
 #[test]
@@ -668,17 +682,40 @@ fn the_engine_ends_after_the_last_page() {
     engine.quit();
 }
 
+/// Somebody in the app is told of its faults, of every kind, or nobody is.
+#[cfg(target_os = "macos")]
+fn looks_after_faults(is_on: bool) {
+    unsafe extern "C" {
+        static mach_task_self_: u32;
+        fn mach_port_allocate(task: u32, right: u32, name: *mut u32) -> i32;
+        fn mach_port_insert_right(task: u32, name: u32, right: u32, how: u32) -> i32;
+        fn task_set_exception_ports(task: u32, kinds: u32, port: u32, how: i32, state: i32) -> i32;
+    }
+    let mut port = 0;
+    // SAFETY: a new port of this process, with a right to send to it, for its own faults. EXCEPTION_DEFAULT, 1.
+    unsafe {
+        if is_on {
+            assert_eq!((mach_port_allocate(mach_task_self_, 1, &raw mut port), mach_port_insert_right(mach_task_self_, port, port, 20)), (0, 0));
+        }
+        assert_eq!(task_set_exception_ports(mach_task_self_, (1 << 14) - 2, port, 1, 0), 0);
+    }
+}
+
 #[test]
 fn the_engine_gets_nothing_else_of_the_apps() {
     // A file that someone in the app left open for every program it starts.
     // SAFETY: a call with a path that lives through it.
     assert!(unsafe { libc::open(c"/etc/hosts".as_ptr(), libc::O_RDONLY) } > 2);
+    #[cfg(target_os = "macos")]
+    looks_after_faults(true);
     let engine = engine();
     let mut p = open(&engine, "itself");
     p.until("what it got", |p| p.state.title.starts_with("leads"));
+    #[cfg(target_os = "macos")]
+    looks_after_faults(false);
     let title = &p.state.title;
-    let [leads, variables, files] = title.split("; ").collect::<Vec<_>>()[..] else { panic!("{title}") };
-    assert_eq!(leads, "leads true");
+    let [leads, variables, files, faults] = title.split("; ").collect::<Vec<_>>()[..] else { panic!("{title}") };
+    assert_eq!((leads, faults), ("leads true", "faults 0"));
     #[cfg(target_os = "linux")]
     let known = ["HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_DIRS", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "XDG_RUNTIME_DIR", "WAYLAND_DISPLAY", "LD_LIBRARY_PATH", "KIT_WEB_FLAGS"];
     #[cfg(target_os = "macos")]

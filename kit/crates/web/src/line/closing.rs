@@ -4,9 +4,10 @@
 //! kind goes through here**, and so does whatever such things may still wait in: to a thread that nobody waits
 //! for. No thread that holds a lock of the line's or the engine's ever closes one.
 //!
-//! A line has few of them, for the first message with something that is no picture, which ends it, and for its
-//! own end. One message may bring thousands of things, and until they are closed they take room in the app. So
-//! there is no other engine while [`MOST`] are held up.
+//! A line has few of them: for what strangers send to its door on macOS, which has an end too, for the first
+//! message with something that is no picture, which ends it, and for its own end. One message may bring
+//! thousands of things, and until they are closed they take room in the app. So there is no other engine while
+//! [`MOST`] are held up.
 
 use std::mem::ManuallyDrop;
 use std::ops::Deref;
@@ -28,16 +29,28 @@ fn under_way() -> MutexGuard<'static, Vec<Weak<Instant>>> {
 /// Closes it, whatever it is, on a thread of its own.
 pub(crate) fn let_go<T: Send + 'static>(it: T) {
     let began = Arc::new(Instant::now());
-    under_way().push(Arc::downgrade(&began));
-    // The mark goes after `it`. Without a thread both stay, and this one still does not wait.
-    let both = ManuallyDrop::new((it, began));
-    Builder::new().name("kit-web-closes".into()).spawn(move || drop(ManuallyDrop::into_inner(both))).ok();
+    let mut all = under_way();
+    clean(&mut all);
+    all.push(Arc::downgrade(&began));
+    drop(all);
+    // Without a thread `it` stays, as this one still does not wait. Its mark goes: nobody will ever close it.
+    let it = ManuallyDrop::new(it);
+    let closes = move || {
+        drop(ManuallyDrop::into_inner(it));
+        drop(began);
+    };
+    Builder::new().name("kit-web-closes".into()).spawn(closes).ok();
+}
+
+/// Leaves out those that are done.
+fn clean(all: &mut Vec<Weak<Instant>>) {
+    all.retain(|began| began.strong_count() > 0);
 }
 
 /// Whether so much is held up that no other engine should be started.
 pub(crate) fn is_held_up() -> bool {
     let mut all = under_way();
-    all.retain(|began| began.strong_count() > 0);
+    clean(&mut all);
     all.iter().filter_map(Weak::upgrade).filter(|began| began.elapsed() >= SLOW).count() >= MOST
 }
 
@@ -66,3 +79,7 @@ impl<T: Send + 'static> Drop for Apart<T> {
         let_go(unsafe { ManuallyDrop::take(&mut self.it) });
     }
 }
+
+#[cfg(test)]
+#[path = "closing_tests.rs"]
+mod tests;

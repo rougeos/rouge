@@ -74,10 +74,18 @@ pub fn within(size: SurfaceSize) -> SurfaceSize {
     if width == 0.0 || height == 0.0 {
         return UNSEEN;
     }
-    let scale = if size.scale.is_finite() { size.scale.clamp(1.0, 16.0) } else { 1.0 };
-    let most = (SIDE as f32 / width.max(height)).min((PIXELS as f32 / (width * height)).sqrt());
-    // A little less than the most, as an engine rounds a side up.
-    SurfaceSize { width, height, scale: scale.min(most * 0.999) }
+    let fits = |scale: f32| {
+        // An engine rounds a side up.
+        let (across, down) = ((width * scale).ceil(), (height * scale).ceil());
+        across.max(down) <= SIDE as f32 && across as u64 * down as u64 <= PIXELS.into()
+    };
+    let mut scale = if size.scale.is_finite() { size.scale.clamp(1.0, 16.0) } else { 1.0 };
+    if !fits(scale) {
+        // For the same reason a little less than the most.
+        let most = (SIDE as f32 / width.max(height)).min((PIXELS as f32 / (width * height)).sqrt()) * 0.999;
+        scale = if fits(1.0) { most.max(1.0) } else { most };
+    }
+    SurfaceSize { width, height, scale }
 }
 
 impl Picture {

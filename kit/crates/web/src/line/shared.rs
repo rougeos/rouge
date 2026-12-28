@@ -11,6 +11,8 @@ use super::ports::{Name, Right};
 
 /// `BGRA` as the system writes it (kCVPixelFormatType_32BGRA).
 const BGRA: u32 = u32::from_be_bytes(*b"BGRA");
+/// How much longer than twice its rows a surface may be: a graphics card lines up the end too.
+const SPARE: usize = 1 << 16;
 /// kCFNumberSInt32Type
 const NUMBER: isize = 3;
 
@@ -32,6 +34,7 @@ unsafe extern "C" {
     fn IOSurfaceGetElementWidth(surface: *mut c_void) -> usize;
     fn IOSurfaceGetElementHeight(surface: *mut c_void) -> usize;
     fn IOSurfaceGetBytesPerRow(surface: *mut c_void) -> usize;
+    fn IOSurfaceGetAllocSize(surface: *mut c_void) -> usize;
     fn IOSurfaceAlignProperty(property: *const c_void, value: usize) -> usize;
     fn IOSurfaceGetBaseAddress(surface: *mut c_void) -> *mut u8;
     fn IOSurfaceLock(surface: *mut c_void, options: u32, seed: *mut u32) -> i32;
@@ -142,6 +145,7 @@ impl Surface {
                 && (IOSurfaceGetElementWidth(self.0), IOSurfaceGetElementHeight(self.0)) == (1, 1)
                 && (width * 4..=STRIDE as usize).contains(&row)
                 && IOSurfaceAlignProperty(kIOSurfaceBytesPerRow, row) == row
+                && IOSurfaceGetAllocSize(self.0) <= row * height * 2 + SPARE
         }
     }
 

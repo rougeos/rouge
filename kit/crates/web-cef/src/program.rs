@@ -64,7 +64,7 @@ pub fn main() {
     if code >= 0 {
         std::process::exit(code);
     }
-    let (served, folder) = match serve(vec![], wake) {
+    let (served, folder) = match serve(wake) {
         Ok(served) => served,
         Err(e) => {
             eprintln!("kit-web-engine: {e}");
@@ -96,6 +96,9 @@ pub fn main() {
         std::process::exit(1);
     }
     ENGINE.with(|e| *e.borrow_mut() = Some(engine));
+    if let Some(served) = SERVED.get() {
+        served.hello(vec![]);
+    }
     // What came before there was a thread to hear it.
     IS_POSTED.store(false, Ordering::Release);
     wake();

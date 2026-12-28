@@ -250,7 +250,12 @@ fn only_what_the_newer_one_replaces_is_merged() {
 
 /// Runs a test that is ignored, in a process of its own.
 pub fn alone(test: &str) {
-    let out = std::process::Command::new(std::env::current_exe().unwrap()).args(["--ignored", "--exact", test, "--nocapture"]).output().unwrap();
+    alone_with(test, &[]);
+}
+
+/// The same with these variables too.
+pub fn alone_with(test: &str, variables: &[(&str, &str)]) {
+    let out = std::process::Command::new(std::env::current_exe().unwrap()).args(["--ignored", "--exact", test, "--nocapture"]).envs(variables.iter().copied()).output().unwrap();
     let said = String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
     assert!(out.status.success() && said.contains("1 passed"), "{said}");
 }

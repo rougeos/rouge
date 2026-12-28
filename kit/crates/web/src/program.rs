@@ -9,7 +9,7 @@ use std::io;
 use std::path::Path;
 use std::sync::mpsc;
 use std::thread::Builder;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use crate::engine::GRACE;
 use crate::line::Way;
@@ -35,14 +35,21 @@ pub fn end(pid: libc::pid_t) {
     }
     // It runs no more. Its own end may still be held up, by what it had open or by who traces it, and then
     // the next one does not wait for it.
-    let (tell, told) = mpsc::channel();
-    let waits = move || {
+    at_most(GRACE, "kit-web-waits", move || {
         // SAFETY: waits for a child of this process, and asks for nothing else.
         while unsafe { libc::waitpid(pid, std::ptr::null_mut(), 0) } < 0 && io::Error::last_os_error().kind() == io::ErrorKind::Interrupted {}
+    });
+}
+
+/// Does what somebody else may hold up, on a thread of its own, and waits so long for it at most.
+pub fn at_most(limit: Duration, name: &str, it: impl FnOnce() + Send + 'static) {
+    let (tell, told) = mpsc::channel();
+    let does = move || {
+        it();
         tell.send(()).ok();
     };
-    Builder::new().name("kit-web-waits".into()).spawn(waits).ok();
-    told.recv_timeout(GRACE).ok();
+    Builder::new().name(name.into()).spawn(does).ok();
+    told.recv_timeout(limit).ok();
 }
 
 #[cfg(target_os = "linux")]
@@ -124,7 +131,13 @@ mod macos {
 
     unsafe extern "C" {
         fn posix_spawn_file_actions_addinherit_np(actions: *mut libc::posix_spawn_file_actions_t, file: c_int) -> c_int;
+        fn posix_spawnattr_setexceptionports_np(attributes: *mut libc::posix_spawnattr_t, kinds: u32, port: u32, how: c_int, state: c_int) -> c_int;
     }
+
+    /// Every fault that a process can be told of in a program's place, by <mach/exception_types.h>. What is called
+    /// "all" there leaves out two: a crash (10), and the end after it (13). By the last the system tells the reporter
+    /// of the person, so its report of this program comes among the machine's instead.
+    const FAULTS: u32 = (1 << 14) - 2;
 
     const HOW: c_int = libc::POSIX_SPAWN_CLOEXEC_DEFAULT | libc::POSIX_SPAWN_SETPGROUP | libc::POSIX_SPAWN_SETSIGDEF | libc::POSIX_SPAWN_SETSIGMASK;
 
@@ -147,6 +160,8 @@ mod macos {
                 check(libc::posix_spawnattr_setsigdefault(&raw mut attributes, &raw const all))?;
                 check(libc::posix_spawnattr_setsigmask(&raw mut attributes, &raw const none))?;
                 check(libc::posix_spawnattr_setpgroup(&raw mut attributes, 0))?;
+                // Whoever looks after the app's own faults is not told of the program's, and the program has no way there.
+                check(posix_spawnattr_setexceptionports_np(&raw mut attributes, FAULTS, 0, 0, 0))?;
                 check(libc::posix_spawn_file_actions_addopen(&raw mut actions, 0, c"/dev/null".as_ptr(), libc::O_RDONLY, 0))?;
                 check(libc::posix_spawn_file_actions_addopen(&raw mut actions, 1, c"/dev/null".as_ptr(), libc::O_WRONLY, 0))?;
                 check(if how.shows_errors {
@@ -167,5 +182,22 @@ mod macos {
     /// These calls give back the error itself.
     fn check(answer: c_int) -> io::Result<()> {
         if answer == 0 { Ok(()) } else { Err(io::Error::from_raw_os_error(answer)) }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_never_ends_is_waited_for_so_long_at_most() {
+        let start = Instant::now();
+        at_most(Duration::from_millis(50), "never", || {
+            loop {
+                std::thread::park();
+            }
+        });
+        assert!(start.elapsed() < GRACE);
+        at_most(Duration::MAX, "ends", || {});
     }
 }
