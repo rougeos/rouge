@@ -298,3 +298,14 @@ test("an id whose unit name would be over systemd's 255 bytes is refused when th
   assert.throws(() => withApp({ id: `com.rougeos.a${"-b".repeat(60)}` }, readDeclaration), /255/);
   assert.equal(withApp({ id: `com.rougeos.${"a".repeat(230)}` }, readDeclaration).id.length, 242);
 });
+
+test("kit.usesAppsService: a boolean, for an app of ours with a window", () => {
+  const read = (kit) => withApp(kit, readDeclaration);
+  assert.equal(read({ id: "com.rougeos.Software", usesAppsService: true }).usesAppsService, true);
+  assert.equal(read({ id: "com.rougeos.Software", usesAppsService: false }).usesAppsService, undefined);
+  assert.throws(() => read({ id: "com.rougeos.Software", usesAppsService: "xdg-run/x" }), /usesAppsService must be true or false/);
+  assert.throws(() => read({ id: "com.rougeos.Software", hasWindow: false, usesAppsService: true }), /usesAppsService is for an app with a window/);
+  for (const id of ["org.example.Software", "com.rougeosx.Software", undefined]) {
+    assert.throws(() => read({ id, usesAppsService: true }), /usesAppsService is for our own apps/, String(id));
+  }
+});
