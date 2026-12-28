@@ -151,8 +151,12 @@ desktop are to be one program (D236, not built yet), so with one store of decode
   which they were first shown. One that is left before its turn is not read; one that is left while it is
   read is kept.
 - **Read ahead** (T972): an app that will show many, as the launcher does, has them read before that, with
-  `readAppIconsAhead(icons, side)`. They wait for every icon that is shown, take no place from one, stop at
-  the 16 MiB, and are read once each, a broken one too. An icon that is no longer among them goes.
+  `readAppIconsAhead(reader, icons, size, scale)`. They wait for every icon that is shown, take no place from
+  one, stop at the 16 MiB, and are read once each, a broken one too. An icon that is no longer among them goes.
+- **Several readers in one program** (T1641): the desktop's launcher and its row of open apps both read ahead,
+  at 48 and at 87 points, from the one store. Each names itself and has a list of its own, which the other
+  neither ends nor lets go of. The smaller pictures come first. At scale 2 the two take 37 and 147 KB an app
+  **(C)**: 7.4 MB for 40 apps, and from some 90 apps on the last of the row's are read as they are shown.
 - **One picture for two sizes** (T972): `<AppIcon size={22} decodedSize={48}>` draws the picture of a larger
   place that shows the same apps, instead of having each decoded twice.
 - **The time.** The base measured 9 ms for the smallest PNG and 32 ms for an SVG with text at a large

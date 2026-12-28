@@ -19740,7 +19740,7 @@ def focus_after_menu(renderer, target, work):
     listener.bind(sock)
     listener.listen(4)
     probe = os.path.join(target, "examples", "probe-client")
-    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-focus-menu", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"},
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-focus-menu", {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PING_MS": "600"},
                                  ("--shell", f"{probe} --connect {sock}"))
     probes, sh = [], None
     focused = lambda: [w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["focused"]]
@@ -19769,6 +19769,8 @@ def focus_after_menu(renderer, target, work):
             a.close()
             probes.remove(a)
             time.sleep(0.2)
+
+        inside = lambda w, x, y: w["x"] <= x < w["x"] + w["width"] and w["y"] <= y < w["y"] + w["height"]
 
         def reaches_b(what):
             k0 = count(b)
@@ -19829,6 +19831,55 @@ def focus_after_menu(renderer, target, work):
         time.sleep(0.2)
         reaches_b("the layer gone, A unmapped")
         gone(a)
+
+        # 5. A menu that a press in A opens while the layer surface has the
+        # keyboard: however it ends, the layer has it again, and A is not told
+        # that it has it (`tells`: the library tells it in those two); the layer
+        # gone, A has it, or the dialog that A's app opened over it.
+        a, r = opened()
+        shown = lambda: [w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]]
+        wa = [w for w in shown() if w["id"] != wb["id"]][-1]
+        spots = [(x, y) for y in range(110, SIZE[1], 4) for x in range(110, SIZE[0], 4)]
+        only = lambda w, o: next((x, y) for x, y in spots if inside(w, x, y) and not inside(o, x, y))
+        in_a, in_b = only(wa, wb), only(wb, wa)
+        press = lambda at: ask(ctl, {"cmd": "test_click", "x": at[0], "y": at[1]})
+
+        def stops_answering():
+            a("freeze")
+            # (An app is asked at most once a second whether it is there.)
+            stuck = wait_for(lambda: not next(w for w in shown() if w["id"] == wa["id"])["answering"] or not ask(ctl, {"cmd": "test_key", "code": 30}), 4, 0.3)
+            a("thaw")
+            check(stuck, f"{renderer}: A's app stopped answering with its menu open (T441)")
+
+        def way_out():
+            for code in (29, 125):
+                ask(ctl, {"cmd": "test_key", "code": code, "state": "press"})
+            press(in_a)
+            for code in (125, 29):
+                ask(ctl, {"cmd": "test_key", "code": code, "state": "release"})
+
+        for what, ends, tells in (("its app closed it", lambda: a("popup-destroy"), False), ("a press outside closed it", lambda: press(in_b), False),
+                                  ("its app stopped answering", stops_answering, True), ("the way out ended it", way_out, True),
+                                  ("a dialog of its app closed it", lambda: a("d open own 120 80 aa5533 modal over=main"), False)):
+            sh("layer kb overlay 100 100 00ff00 anchor=tl keyboard=exclusive")
+            a("popup-destroy")
+            press(in_a)
+            r = a(f"popup 40 40 ff0000 grab {a('serial').split()[-1]}")
+            told = a("keys").split()[3]
+            ends()
+            time.sleep(0.2)
+            s0, a0 = int(sh("keys").split()[1]), count(a)
+            ask(ctl, {"cmd": "test_key", "code": 30})
+            s1, (_, a1, _, now, *_) = int(sh("keys").split()[1]), a("keys").split()
+            check(r == "ok done 0" and s1 == s0 + 1 and int(a1) == a0 and focused() == [],
+                  f"{renderer}: a menu of A's opened under an exclusive layer surface, and {what}: the key goes to the layer: {r}, layer {s0}->{s1}, A {a0}->{a1}, focused {focused()} (T441)")
+            check(tells or now == told, f"{renderer}: {what}: and A is not told meanwhile that it has the keyboard: {told}->{now} (T441)")
+            sh("layer-destroy kb")
+            time.sleep(0.2)
+            now = [w["id"] for w in shown()]
+            its = [i for i in now if i not in (wa["id"], wb["id"])] or [wa["id"]]
+            check(focused() == its and len(now) == (3 if "dialog" in what else 2),
+                  f"{renderer}: the layer gone after that, A or its dialog has the keyboard: focused {focused()}, wanted {its}, of {now} (T441)")
     finally:
         for pr in probes:
             pr.close()
@@ -23333,6 +23384,23 @@ def pointer_lookup(renderer, target, work):
     check(passed[0] > 0, f"{renderer}: windows that are not near were passed over: {passed[0]} times (T1039)")
 
 
+def to_and_fro(ctl, first, second):
+    """For 2.5 s the keyboard goes to and fro between the two windows, each with a long title of its
+    own: a line each time. (Titles that change make four lines a second only, T2402.) The title of
+    the window that has it at the end."""
+    titles = [c + "\U0001d54f" * 511 for c in "ab"]
+    for probe, title in zip((first, second), titles):
+        probe("title-hex " + title.encode().hex())
+    ids = sorted(w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"])
+    ids = (ids[0], ids[-1])
+    end, i = time.monotonic() + 2.5, 0
+    while time.monotonic() < end:
+        ask(ctl, {"cmd": "test_focus", "id": ids[i % 2]})
+        i += 1
+        time.sleep(0.02)
+    return titles[(i - 1) % 2]
+
+
 def focus_feed(renderer, target, work):
     """T431: the focused window, for the shell's pieces that ask for it only
     (feed.rs). A piece whose file says `feed = yes` gets an inherited
@@ -23509,21 +23577,20 @@ def focus_feed(renderer, target, work):
         print(f"MEASURE {renderer}: 10,000 titles of the focused window built {b2 - b1} lines, {len(feed()['lines']) - n} read (T431 feed)", flush=True)
         check(0 < b2 - b1 <= 1000 and last()["focus"]["title"].startswith("009999"),
               f"{renderer}: 10,000 titles of the focused window build a line a turn at most: {b2 - b1} (T431 feed)")
-        # A title a roundtrip, so a turn each: still about 60 lines a second.
+        # A title a roundtrip, so a turn each: still four lines a second (T2402).
         a = time.monotonic()
         o("title-each 5000 40")
         wait_for(lambda: (last() or {}).get("focus", {}) and last()["focus"]["title"].startswith("004999"), 3)
         took, b3 = time.monotonic() - a, built()
-        allowed = int(took / 0.016) + 3
+        allowed = int(took * 4) + 2
         print(f"MEASURE {renderer}: 5,000 titles each followed by a roundtrip took {took * 1000:.0f} ms and built {b3 - b2} lines (allowed {allowed}) (T431 feed)", flush=True)
         check(0 < b3 - b2 <= allowed and last()["focus"]["title"].startswith("004999"),
-              f"{renderer}: a title a turn builds a line every 16 ms at most, the last the latest: {b3 - b2} in {took * 1000:.0f} ms (T431 feed)")
+              f"{renderer}: a title a turn builds four lines a second at most, the last the latest: {b3 - b2} in {took * 1000:.0f} ms (T431 feed)")
 
-        # A piece that does not read: 2.5 s of titles of 512 characters of
-        # four bytes, at about 60 lines a second, fill its socket.
+        # A piece that does not read: 2.5 s of lines with a title of 512
+        # characters of four bytes, about 50 a second, fill its socket.
         n, b0 = len(feed()["lines"]), built()
-        r = o("title-for 2500 512")
-        latest = f"{int(r.split()[-1]) - 1:06}" if r.startswith("ok ") else "?"
+        latest = to_and_fro(ctl, o, o2)
         a = time.monotonic()
         info = ask(ctl, {"cmd": "info"}, timeout=5)
         answered = time.monotonic() - a
@@ -23564,10 +23631,11 @@ def focus_feed(renderer, target, work):
         except OSError as e:
             check(False, f"{renderer}: the pieces started again, with the fault: {e!r} (T431 feed)")
             return
-        o = Probe(target, cenv)
-        probes.append(o)
+        o, o2 = Probe(target, cenv), Probe(target, cenv)
+        probes.extend((o, o2))
         o("toplevel 300 200 3355aa")
-        o("title-for 2500 512")
+        o2("toplevel 200 150 aa5533")
+        to_and_fro(ctl, o, o2)
         info = ask(ctl, {"cmd": "info"}, timeout=5)
         f = wait_for(lambda: (lambda v: v if v.get("eof") else None)(feed()), 3) or feed()
         text = open(os.path.join(rt, "wayland-feed-fault.log")).read()

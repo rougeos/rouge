@@ -1,4 +1,4 @@
-import { useContext, type FC } from "react";
+import { useContext, type FC, type ReactNode } from "react";
 import { SelectAll, useCommandHandler } from "@rouge-kit/commands";
 import { IconGrid, type TableSort } from "@rouge-kit/components";
 import type { Text } from "@rouge-kit/intl";
@@ -33,7 +33,7 @@ export interface FilesIconsProps {
   readonly selected: readonly string[];
   readonly sort: TableSort;
   readonly isBusy: boolean;
-  readonly emptyText: Text;
+  readonly emptyContent: ReactNode;
   readonly testID: string;
   readonly onSelect: (keys: string[]) => void;
   readonly onOpen: (name: string) => void;
@@ -45,7 +45,7 @@ export interface FilesIconsProps {
 
 export const FilesIcons: FC<FilesIconsProps> = props => {
   const {
-    path, contentKey, title, snapshot, rows, byName, selected, sort, isBusy, emptyText, testID, onSelect, onOpen,
+    path, contentKey, title, snapshot, rows, byName, selected, sort, isBusy, emptyContent, testID, onSelect, onOpen,
   } = props;
   const cache = useContext(FolderCacheContext);
   const pixels = Math.ceil(ICON_SIZE * useDisplayScale());
@@ -68,7 +68,7 @@ export const FilesIcons: FC<FilesIconsProps> = props => {
       isOpenable={openable}
       iconSize={ICON_SIZE}
       selected={selected}
-      emptyText={emptyText}
+      emptyContent={emptyContent}
       shouldAutoFocus
       reveal={selected.length === 1 ? selected[0] : undefined}
       contentKey={`${sort.column}/${sort.direction}/${contentKey ?? path}`}

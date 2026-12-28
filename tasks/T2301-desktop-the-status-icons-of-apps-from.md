@@ -5,7 +5,7 @@ status: in-progress
 owner: t2301-status-icons
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T15:58Z
+updated: 2026-12-28T17:17Z
 ---
 
 ## Goal
@@ -66,3 +66,33 @@ It belongs to the rule that no app runs in the background unseen (D85), and to t
 - 2026-12-28T15:58Z Piece 1 is accepted by the coordinator. The icons go into the bar with the bar's own rows alone; two changes asked for and made (330047caf, 71f4596b9).
   - An app with a window on the screen has Force Quit in the place of Quit, read as the menu opens and again at the press; one that goes on is said to in the heading.
   - A check of the running bar, with stand-ins for the apps and the service manager: 13 lines, 6 faults. Not run yet.
+- 2026-12-28T16:37Z The icons are in the bar with Open and Quit: ready to be joined at d64b5e262.
+  - In the running desktop under our compositor: 13 passed, 0 failed, and 7 faults each seen red (gh-52335519455). Types, 25 tests and 9 canvas entries (gh-52338059418).
+  - Not proven: x86_64, and the image, with a real app from the store and the real service manager.
+  - Still to come: the app's own menu rows (T741's reader), registrations kept over a restart, the rule of T486.
+- 2026-12-28T16:38Z The plan of piece 4 is with the coordinator, with four questions; nothing of it is built.
+  - First, a gap of piece 2: with more than eight icons the others are in nobody's sight. An item with their number takes the first place; picking an app in its menu brings its icon into the bar.
+  - Then icons kept over a restart of the desktop, as hints that are looked up again.
+  - Then the rule: a start in a sandbox that had a window and has neither a window nor an icon for 10 s is asked to stop. Never while the compositor, the service manager or the icons are unknown.
+  - To be seen on the image before it is switched on: the windows of an X11 app are told as that app's (T919).
+- 2026-12-28T16:39Z Kit coordinator: the icons in the bar are read and accepted, and joined to the 64th build. Next: the plan for what is kept over a restart.
+- 2026-12-28T16:40Z The bar's part is read by the coordinator and joined to the 64th's tree (d64b5e262). The plan of piece 4 is agreed:
+  - The item for the icons with no place comes first (written, e580c0329; its check is running).
+  - An app that never had a window is left alone: that is Q200, the owner's.
+  - An app is asked to stop, and killed 30 s after that; a window or an icon that comes in between does not call it back. One with unfinished work is waited for, however long.
+  - At first a line in the log stands in place of the end. The end itself lands only after a trial on the image that the coordinator and I have both read.
+  - For the trial: the longest time an app is without a window between two of its own, before 10 s is kept; and an app that plays sound with its window closed, which this ends.
+  - A window that is minimized, hidden or on another desktop is a window. A plain test for each.
+  - What is kept over a restart: 32 lines at most, readable by the person's account alone, and a line that is too long is dropped.
+- 2026-12-28T16:54Z Written on the branch, each in a check now and not proven yet:
+  - The icons with no place: an item that says how many, whose menu brings one in (e580c0329). Two runs of its check ended before anything was checked, through mistakes of mine (a translation, a build); the third runs.
+  - The icons are kept over a restart of the desktop, in their order, and the helper says when they are whole (2403adf2c to d-head).
+  - The compositor tells since when a window of an app waits to be shown. Without that, an app that closes its login window while the next one loads would count as one with no window.
+  - The rule of T486, for the trial: the desktop's program writes in its log which app it would end, and ends none (945f5fdff).
+  - Found on the way and repaired: a value that is served on demand could be an old one at the next watch (95d08244a).
+- 2026-12-28T17:07Z The item for the icons with no place is proven on aarch64 (57a7ebbeb, gh-52341580083): app-icons 14 passed, 0 failed, the types clean, four faults put in and each caught. Its pictures are looked at.
+  - (In the entry before this one, the commits of the kept icons are 2403adf2c to 57a7ebbeb.)
+  - The kept icons: six of seven faults caught in gh-52341306318, but my check then stopped halfway by a mistake of its own. Repaired (82862d254), and it runs again whole.
+- 2026-12-28T17:16Z The kept icons are proven on aarch64 (82862d254, gh-52342845207): clippy, 165 unit tests, 70 lines of the check, nine faults each caught. The prompt for both outside readers is with the coordinator.
+  - The trial of T486 is green in its clean runs (gh-52341332503). Two of its seven faults were not caught, so two of the checks proved nothing; repaired in 77c3e7023, and running.
+- 2026-12-28T17:17Z On main with the 64th build (642944739). Icons of apps from the store, with Open and Quit. Left: the app's own menu, a ninth icon, and the trial with real apps on an image.

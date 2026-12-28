@@ -7,6 +7,7 @@ import { createContext, createElement, type ReactNode, type RefObject } from "re
 import { onLanguageChange, t, textEngineTag } from "@rouge-kit/intl";
 import { commandLogoChanged, inWorker, loadHost, log, shellLock, useSyncConsole, type NativeHost } from "./platform.ts";
 import type { AccessibleAction, FocusPlace, Glyph, ScrollPlace, TextCaret } from "./elements.ts";
+import { answerCopy, askCopy } from "./copyText.ts";
 import { answerCutText, askCutText } from "./cutText.ts";
 import { answerHeldWindows, knowWindow } from "./forgottenWindows.ts";
 import { answerLaunchEnvironment, dropWaitingShows, holdLaunches, readLaunch, releaseLaunches, runLaunch, waitingShows, type SentLaunch } from "./launch.ts";
@@ -1315,6 +1316,7 @@ function handle(m: any, traced = false) {
   // Before the trace below: what it carries is never written to a log (launch.ts).
   if (m.t === "activationtoken") return answerLaunchEnvironment(m.req, m.environment);
   if (m.t === "heldwindows") return answerHeldWindows(m.req, m.windows);
+  if (m.t === "copied") return answerCopy(m.req, m.taken);
   if (m.t === "cuttext") return answerCutText(m.req, m.text === undefined ? undefined : { text: m.text, rect: m.rect });
   if (m.t === "displayscale") return setDisplayScale(m.scale, m.root);
   if (m.t === "commandkey") return commandLogoChanged();
@@ -2181,6 +2183,10 @@ export const native = {
    *  reads it, Undo takes back a step. The field tells of it as of typing. One it can do nothing
    *  with changes nothing, and a disabled field ignores them all. */
   edit: (n: HostNode, edit: FieldEdit) => { ops.push(["ed", n.id, edit]); scheduleFlush(); },
+  /** Puts plain text on the clipboard. It is for the answer to a press or a key: the system may
+   *  refuse it at any other time. Resolves with whether the text was taken, so that "Copied" is
+   *  said only then. */
+  copy: (text: string): Promise<boolean> => askCopy(text),
   value: (name: string) => request<number | null>({ op: "value", name }),
   /** Sets a shared value, the source of `bind`s: what is bound to it follows in the frame that
    *  draws this update, with no element rendered again (a table's column widths, bound by its

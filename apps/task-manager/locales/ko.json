@@ -1,0 +1,349 @@
+{
+  "language": "ko",
+  "messages": {
+    "6W41Xqii": {
+      "source": "Task Manager",
+      "where": [
+        "src/taskManager.tsx:47",
+        "src/taskManager.tsx:201"
+      ],
+      "state": "draft",
+      "translation": "작업 관리자"
+    },
+    "o1Gk17Oj": {
+      "source": "File",
+      "context": "menu title",
+      "where": [
+        "src/taskManager.tsx:48"
+      ],
+      "state": "draft",
+      "translation": "파일"
+    },
+    "LMUw1UeG": {
+      "source": "App",
+      "where": [
+        "src/taskManager.tsx:54"
+      ],
+      "state": "draft",
+      "translation": "앱"
+    },
+    "Zwk7-O_w": {
+      "source": "{$name} · {$started}",
+      "where": [
+        "src/taskManager.tsx:60"
+      ],
+      "state": "draft",
+      "translation": "{$name} · {$started}"
+    },
+    "M_W6RFTr": {
+      "source": {
+        "match": [
+          "count"
+        ],
+        "one": "{$name} · {$count} process",
+        "other": "{$name} · {$count} processes"
+      },
+      "where": [
+        "src/taskManager.tsx:62"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "count"
+        ],
+        "other": "{$name} · 프로세스 {$count}개"
+      }
+    },
+    "FSbpS7bj": {
+      "source": "CPU",
+      "where": [
+        "src/taskManager.tsx:68"
+      ],
+      "state": "draft",
+      "translation": "CPU"
+    },
+    "h47p9LbO": {
+      "source": "—",
+      "where": [
+        "src/taskManager.tsx:69",
+        "src/taskManager.tsx:73",
+        "src/taskManager.tsx:155"
+      ],
+      "state": "draft",
+      "translation": "—"
+    },
+    "v8o-RnTE": {
+      "source": "Memory",
+      "where": [
+        "src/taskManager.tsx:72"
+      ],
+      "state": "draft",
+      "translation": "메모리"
+    },
+    "Pwqkdw1v": {
+      "source": "Loading…",
+      "where": [
+        "src/taskManager.tsx:203"
+      ],
+      "state": "draft",
+      "translation": "불러오는 중…"
+    },
+    "jqzUyMi-": {
+      "source": "Unavailable",
+      "where": [
+        "src/taskManager.tsx:204"
+      ],
+      "state": "draft",
+      "translation": "사용할 수 없음"
+    },
+    "AV1fq5rS": {
+      "source": {
+        "match": [
+          "count"
+        ],
+        "one": "{$count} match",
+        "other": "{$count} matches"
+      },
+      "where": [
+        "src/taskManager.tsx:205"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "count"
+        ],
+        "other": "검색 결과 {$count}개"
+      }
+    },
+    "mny7OAjI": {
+      "source": {
+        "match": [
+          "count"
+        ],
+        "one": "{$count} running app",
+        "other": "{$count} running apps"
+      },
+      "where": [
+        "src/taskManager.tsx:206"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "count"
+        ],
+        "other": "실행 중인 앱 {$count}개"
+      }
+    },
+    "5z2iNaNl": {
+      "source": "Reading app activity…",
+      "where": [
+        "src/taskManager.tsx:207"
+      ],
+      "state": "draft",
+      "translation": "앱 활동을 불러오는 중…"
+    },
+    "-XPgdnFh": {
+      "source": "App activity is unavailable",
+      "where": [
+        "src/taskManager.tsx:208"
+      ],
+      "state": "draft",
+      "translation": "앱 활동을 확인할 수 없습니다"
+    },
+    "qZyFplxQ": {
+      "source": "No matching apps",
+      "where": [
+        "src/taskManager.tsx:209"
+      ],
+      "state": "draft",
+      "translation": "일치하는 앱 없음"
+    },
+    "jrKAkvF-": {
+      "source": "No running apps",
+      "where": [
+        "src/taskManager.tsx:209"
+      ],
+      "state": "draft",
+      "translation": "실행 중인 앱 없음"
+    },
+    "w1Dj-KtZ": {
+      "source": "Quit the {$name} process started at {$started}",
+      "where": [
+        "src/taskManager.tsx:213"
+      ],
+      "state": "draft",
+      "translation": "{$name} 프로세스 종료(시작 시각 {$started})"
+    },
+    "EjQaAg0i": {
+      "source": {
+        "match": [
+          "processes"
+        ],
+        "one": "Quit {$processes} process of {$name}",
+        "other": "Quit {$processes} processes of {$name}"
+      },
+      "where": [
+        "src/taskManager.tsx:214"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "processes"
+        ],
+        "other": "{$name} 프로세스 {$processes}개 종료"
+      }
+    },
+    "YhDVQU2t": {
+      "source": "Quit {$name}",
+      "where": [
+        "src/taskManager.tsx:215"
+      ],
+      "state": "draft",
+      "translation": "{$name} 종료"
+    },
+    "sQoLn0Hf": {
+      "source": "Quit",
+      "where": [
+        "src/taskManager.tsx:215",
+        "src/taskManager.tsx:240"
+      ],
+      "state": "draft",
+      "translation": "종료"
+    },
+    "uC584h3K": {
+      "source": "Force Quit the {$name} process started at {$started}…",
+      "where": [
+        "src/taskManager.tsx:216"
+      ],
+      "state": "draft",
+      "translation": "{$name} 프로세스 강제 종료(시작 시각 {$started})…"
+    },
+    "tVsTTlrS": {
+      "source": {
+        "match": [
+          "processes"
+        ],
+        "one": "Force Quit {$processes} process of {$name}…",
+        "other": "Force Quit {$processes} processes of {$name}…"
+      },
+      "where": [
+        "src/taskManager.tsx:217"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "processes"
+        ],
+        "other": "{$name} 프로세스 {$processes}개 강제 종료…"
+      }
+    },
+    "rSYlvtMf": {
+      "source": "Force Quit {$name}…",
+      "where": [
+        "src/taskManager.tsx:218"
+      ],
+      "state": "draft",
+      "translation": "{$name} 강제 종료…"
+    },
+    "nUqJRCS4": {
+      "source": "Force Quit…",
+      "where": [
+        "src/taskManager.tsx:218",
+        "src/taskManager.tsx:244"
+      ],
+      "state": "draft",
+      "translation": "강제 종료…"
+    },
+    "U1AcJzcR": {
+      "source": "App Actions",
+      "where": [
+        "src/taskManager.tsx:233"
+      ],
+      "state": "draft",
+      "translation": "앱 동작"
+    },
+    "nzYH6z1I": {
+      "source": "Search apps",
+      "where": [
+        "src/taskManager.tsx:250"
+      ],
+      "state": "draft",
+      "translation": "앱 검색"
+    },
+    "KujtjC5y": {
+      "source": "Find",
+      "where": [
+        "src/taskManager.tsx:251"
+      ],
+      "state": "draft",
+      "translation": "검색"
+    },
+    "yLFoq0Pe": {
+      "source": "Running apps",
+      "where": [
+        "src/taskManager.tsx:264"
+      ],
+      "state": "draft",
+      "translation": "실행 중인 앱"
+    },
+    "g4n9LEWQ": {
+      "source": "Force Quit Process?",
+      "where": [
+        "src/taskManager.tsx:292"
+      ],
+      "state": "draft",
+      "translation": "프로세스를 강제 종료할까요?"
+    },
+    "rzDfU4fE": {
+      "source": "Force Quit App?",
+      "where": [
+        "src/taskManager.tsx:292"
+      ],
+      "state": "draft",
+      "translation": "앱을 강제 종료할까요?"
+    },
+    "cBLzI8eV": {
+      "source": "The “{$name}” process started at {$started} will close immediately. Unsaved work in this process will be lost.",
+      "where": [
+        "src/taskManager.tsx:294"
+      ],
+      "state": "draft",
+      "translation": "‘{$name}’ 프로세스(시작 시각 {$started})가 즉시 종료됩니다. 이 프로세스에서 저장하지 않은 작업은 사라집니다."
+    },
+    "GNZGgjgF": {
+      "source": {
+        "match": [
+          "processes"
+        ],
+        "one": "{$processes} process of “{$name}” will close immediately. Unsaved work in these processes will be lost.",
+        "other": "{$processes} processes of “{$name}” will close immediately. Unsaved work in these processes will be lost."
+      },
+      "where": [
+        "src/taskManager.tsx:296"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "processes"
+        ],
+        "other": "‘{$name}’ 프로세스 {$processes}개가 즉시 종료됩니다. 해당 프로세스에서 저장하지 않은 작업은 사라집니다."
+      }
+    },
+    "GLBX-ri_": {
+      "source": "“{$name}” will close immediately. Unsaved work in this app will be lost.",
+      "where": [
+        "src/taskManager.tsx:297"
+      ],
+      "state": "draft",
+      "translation": "‘{$name}’ 앱이 즉시 종료됩니다. 이 앱에서 저장하지 않은 작업은 사라집니다."
+    },
+    "h3wZdcxK": {
+      "source": "Force Quit",
+      "where": [
+        "src/taskManager.tsx:298"
+      ],
+      "state": "draft",
+      "translation": "강제 종료"
+    }
+  }
+}

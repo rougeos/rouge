@@ -3,16 +3,38 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { Socket } from "node:net";
 import { fileURLToPath } from "node:url";
+
+const MANY = 50_000;
 
 if (process.argv[2] === "program") {
   globalThis.__kitShellLock = 3;
-  const { askForCheck, sayDrawn, watchLevel, watchLock } = await import("../src/lockLine.ts");
+  // It says when it has read a piece, so that the next one comes by itself, however busy the computer is.
+  const { emit } = Socket.prototype;
+  Socket.prototype.emit = function (name, ...values) {
+    const wasHeard = emit.call(this, name, ...values);
+    if (name === "data") {
+      process.stdout.write("READ\n");
+    }
+    return wasHeard;
+  };
+  const { askForCheck, askForPerson, sayDrawn, watchLevel, watchLock } = await import("../src/lockLine.ts");
   const heard = state => {
+    if (state.typed === 4) {
+      // More than the socket holds, while nobody reads it.
+      for (let i = 0; i < MANY; i += 1) {
+        sayDrawn(state.number);
+      }
+      return;
+    }
     process.stdout.write(`SAW ${JSON.stringify(state)}\n`);
     sayDrawn(state.number);
     if (state.typed === 2) {
       askForCheck();
+    }
+    if (state.typed === 3) {
+      askForPerson("tom");
     }
   };
   watchLevel(change => process.stdout.write(`LEVEL ${JSON.stringify(change)}\n`));
@@ -20,22 +42,31 @@ if (process.argv[2] === "program") {
 } else {
   const STATE = { n: 1, stage: "locked", rests: false, screens: ["eDP-1", "DP-2"], typed: 0, caps: false, layout: "English (US)", check: "ready", until: null };
 
-  /** What the program says on its output and on the line for these pieces of text, each written by itself. */
-  const run = async (pieces) => {
+  /** What the program says on its output and on the line for these pieces of text, each written by itself. The line
+   *  is read once all of them are written, where it is `late`. */
+  const run = async (pieces, { late = false } = {}) => {
     const child = spawn(process.execPath, [fileURLToPath(import.meta.url), "program"], { stdio: ["ignore", "pipe", "pipe", "pipe"] });
     let out = "", logged = "", said = "";
     child.stdout.on("data", d => { out += d; });
     child.stderr.on("data", d => { logged += d; });
-    child.stdio[3].on("data", d => { said += d; });
+    const listen = () => child.stdio[3].on("data", d => { said += d; });
+    if (!late) {
+      listen();
+    }
     child.stdio[3].on("error", () => {});
     await new Promise(done => child.stdout.once("data", done));
-    for (const piece of pieces) {
+    for (const [i, piece] of pieces.entries()) {
       child.stdio[3].write(piece);
-      await new Promise(done => setTimeout(done, 30));
+      while (out.split("READ\n").length - 1 <= i) {
+        await new Promise(done => setTimeout(done, 1));
+      }
     }
     // With the line's end the program has nothing left to wait for, and ends by itself.
     const isOver = new Promise(done => child.once("close", done));
     child.stdio[3].end();
+    if (late) {
+      listen();
+    }
     await isOver;
     const lines = out.split("\n");
     const levels = lines.filter(l => l.startsWith("LEVEL ")).map(l => JSON.parse(l.slice(6)));
@@ -44,22 +75,46 @@ if (process.argv[2] === "program") {
   const line = o => `${JSON.stringify(o)}\n`;
 
   test("each state is told once and can be answered, however its text is cut", async () => {
-    const text = line({ lock: 1 }) + line(STATE) + line({ ...STATE, n: 2, typed: 2, caps: true, check: "wait", until: 90 });
-    const { first, saw, said } = await run([text.slice(0, 5), text.slice(5, 60), text.slice(60)]);
+    const [one, two] = [line({ lock: 1 }) + line(STATE), line({ ...STATE, n: 2, typed: 2, caps: true, check: "wait", until: 90 })];
+    const { first, saw, said } = await run([one.slice(0, 5), one.slice(5, 60), one.slice(60) + two.slice(0, 9), two.slice(9)]);
     assert.equal(first, "NOW null");
     assert.deepEqual(saw, [
-      { number: 1, stage: "locked", isResting: false, screens: ["eDP-1", "DP-2"], typed: 0, isCapsLockOn: false, layout: "English (US)", check: "ready" },
-      { number: 2, stage: "locked", isResting: false, screens: ["eDP-1", "DP-2"], typed: 2, isCapsLockOn: true, layout: "English (US)", check: "wait", until: 90 },
+      { number: 1, stage: "locked", isResting: false, screens: ["eDP-1", "DP-2"], typed: 0, typings: 0, isCapsLockOn: false, layout: "English (US)", check: "ready" },
+      { number: 2, stage: "locked", isResting: false, screens: ["eDP-1", "DP-2"], typed: 2, typings: 1, isCapsLockOn: true, layout: "English (US)", check: "wait", until: 90 },
     ]);
     assert.equal(said, '{"drawn":1}\n{"drawn":2}\n{"submit":"now"}\n');
+  });
+
+  test("the way to another person is told whole, or the line is left out", async () => {
+    const way = { field: false, others: true, change: false, why: null };
+    const bad = [line({ ...STATE, field: true }), line({ ...STATE, ...way, others: 1 }), line({ ...STATE, ...way, why: 7 })];
+    const { saw, said } = await run([line({ lock: 1 }), ...bad, line({ ...STATE, ...way, n: 2 }), line({ ...STATE, ...way, n: 3, check: "cannot", field: true, why: "silent" })]);
+    assert.deepEqual(saw.map(({ number, between }) => ({ number, between })), [
+      { number: 2, between: { hasField: false, hasOthers: true, isChanging: false } },
+      { number: 3, between: { hasField: true, hasOthers: true, isChanging: false, why: "silent" } },
+    ]);
+    assert.equal(said, '{"drawn":2}\n{"drawn":3}\n');
+  });
+
+  test("of several that come together the newest whole one is told and answered, and what was typed meanwhile counts", async () => {
+    const text = line({ lock: 1 }) + line(STATE) + line({ ...STATE, n: 2, typed: 1 }) + line({ ...STATE, n: 3 }) + line({ key: "down" }) + line({ ...STATE, n: 4, stage: "ajar" });
+    const { saw, said } = await run([text, line({ ...STATE, n: 5 })]);
+    assert.deepEqual(saw.map(s => [s.number, s.typed, s.typings]), [[3, 0, 1], [5, 0, 1]]);
+    assert.equal(said, '{"drawn":3}\n{"drawn":5}\n');
+  });
+
+  test("what the compositor does not take at once is said whole, later", async () => {
+    const { said } = await run([line({ lock: 1 }), line({ ...STATE, n: 2, typed: 4 }), line({ ...STATE, n: 3 })], { late: true });
+    assert.equal(said, '{"drawn":2}\n'.repeat(MANY) + '{"drawn":3}\n');
   });
 
   test("a line that is not understood is left out, and is not answered", async () => {
     const bad = [
       "rubbish\n", "7\n", "null\n", line({ key: "down" }), line({ ...STATE, stage: "ajar" }), line({ ...STATE, check: "maybe" }), line({ ...STATE, screens: [] }),
       line({ ...STATE, typed: "4" }), line({ ...STATE, layout: undefined }), line({ ...STATE, typed: -1 }), line({ ...STATE, rests: undefined }), line({ ...STATE, until: "soon" }),
+      line({ ...STATE, typed: 14 }), line({ ...STATE, screens: ["eDP-1", "eDP-1"] }),
     ];
-    const { saw, said } = await run([line({ lock: 1 }) + bad.join(""), line({ ...STATE, n: 9 })]);
+    const { saw, said } = await run([line({ lock: 1 }), ...bad, line({ ...STATE, n: 9 })]);
     assert.deepEqual(saw.map(s => s.number), [9]);
     assert.equal(said, '{"drawn":9}\n');
   });
@@ -67,10 +122,13 @@ if (process.argv[2] === "program") {
   test("what a key made of a level is told between the states, and is not answered (T2219)", async () => {
     const level = { level: "volume", at: 4375, muted: true };
     const bad = [{ ...level, at: 10_001 }, { ...level, at: 0.5 }, { ...level, muted: undefined }, { ...level, level: "microphone" }, { ...level, level: undefined }];
-    const { levels, saw, said } = await run([line(level) + line({ lock: 1 }) + line(STATE) + line(level), ...bad.map(line), line({ level: "brightness", at: 10_000, muted: false })]);
-    // (The first came before the version.)
-    assert.deepEqual(levels, [{ kind: "volume", level: 0.4375, isMuted: true }, { kind: "brightness", level: 1 }]);
+    const [whole, light] = [{ kind: "volume", level: 0.4375, isMuted: true }, { kind: "brightness", level: 1 }];
+    const { levels, saw, said } = await run([line({ lock: 1 }) + line(STATE) + line(level), ...bad.map(line), line({ level: "brightness", at: 10_000, muted: false })]);
+    assert.deepEqual(levels, [whole, light]);
     assert.deepEqual([saw.length, said], [1, '{"drawn":1}\n']);
+    // Of several that come together the newest, whichever side of a state it is on.
+    const together = await run([line({ lock: 1 }), line({ ...level, at: 0 }) + line(level) + line(STATE), line({ ...STATE, n: 2 }) + line(level)]);
+    assert.deepEqual([together.levels, together.said], [[whole, whole], '{"drawn":1}\n{"drawn":2}\n']);
   });
 
   test("of another version nothing is read, and it is said once", async () => {
@@ -78,5 +136,62 @@ if (process.argv[2] === "program") {
     assert.deepEqual([saw, said], [[], ""]);
     assert.equal(log.length, 1);
     assert.match(log[0], /another version/);
+  });
+
+  const ANN = { user: "ann", name: "Ann Example", state: "inactive", unsaved: false };
+  const TOM = { user: "tom", name: null, state: "active", unsaved: true };
+  const GREETER = { ...STATE, people: [ANN, TOM], chosen: "ann", step: null, why: null };
+
+  /** What is told for each of these states, each written by itself. */
+  const greeter = async (...states) => run([line({ lock: 1 }), ...states.map((change, i) => line({ ...GREETER, n: i + 1, ...change }))]);
+
+  test("the sign-in screen's people, who is chosen and the step are told, and a person can be asked for", async () => {
+    const closing = [ANN, TOM].map(p => ({ ...p, state: "closing" }));
+    const { saw, said } = await greeter(
+      {}, { typed: 3, chosen: null }, { check: "checking", step: "checking", people: closing }, { check: "checking", step: "starting" },
+      { check: "checking", step: "showing" }, { check: "cannot", why: "space" }, { check: "cannot", why: "moon" }, { people: closing },
+    );
+    assert.deepEqual(saw[0].signIn, {
+      people: [
+        { user: "ann", name: "Ann Example", isNameShared: false, isSignedIn: false, isSigningOut: false, hasUnsaved: false },
+        { user: "tom", name: "tom", isNameShared: false, isSignedIn: true, isSigningOut: false, hasUnsaved: true },
+      ],
+      chosen: "ann", hasField: true, canContinue: false, isStarting: false,
+    });
+    assert.deepEqual(saw.map(({ signIn: s }) => [s.chosen, s.hasField, s.isStarting, s.why]), [
+      // (The third: the field stays while a sign-in runs, also where everybody is being signed out.)
+      ["ann", true, false, undefined], [undefined, false, false, undefined], ["ann", true, false, undefined], ["ann", true, true, undefined],
+      ["ann", true, true, undefined], ["ann", true, false, "space"], ["ann", true, false, "moon"], ["ann", false, false, undefined],
+    ]);
+    assert.equal(said, '{"drawn":1}\n{"drawn":2}\n{"choose":"tom"}\n' + [3, 4, 5, 6, 7, 8].map(n => `{"drawn":${n}}\n`).join(""));
+  });
+
+  test("with no field, somebody who is signed in can go on to their own locked screen, but not while a change runs", async () => {
+    const way = { field: false, others: true, change: false };
+    const { saw } = await greeter({ ...way }, { ...way, chosen: "tom" }, { ...way, chosen: "tom", change: true }, { ...way, field: true, chosen: "tom" }, { chosen: "tom" });
+    assert.deepEqual(saw.map(({ signIn: s }) => [s.hasField, s.canContinue]), [[false, false], [false, true], [false, false], [true, false], [true, false]]);
+  });
+
+  test("a name is one line that can be seen, and two people who read the same are told apart", async () => {
+    const names = {
+      a: "Ann\n\tExample\u2028", b: "\u202Eelpmaxe\u2069 nnA\u200F", c: "", d: " \u200B\u2066\u3164", e: "Alex Smith", f: "alex\u00A0\u200DＳmith ", g: "Alex Smithe", h: null, i: "H",
+    };
+    const { saw: [{ signIn }] } = await greeter({ chosen: null, people: Object.entries(names).map(([user, name]) => ({ ...ANN, user, name })) });
+    assert.deepEqual(signIn.people.map(p => [p.user, p.name, p.isNameShared]), [
+      ["a", "Ann Example", false], ["b", "elpmaxe nnA", false], ["c", "c", false], ["d", "d", false],
+      ["e", "Alex Smith", true], ["f", "alex\u00A0\u200DＳmith", true], ["g", "Alex Smithe", false], ["h", "h", true], ["i", "H", true],
+    ]);
+  });
+
+  test("a sign-in screen that is not told whole is left out, and is not answered", async () => {
+    const bad = [
+      { people: undefined }, { people: 7 }, { people: "ann" }, { people: [ANN, null] }, { people: [{ ...ANN, user: undefined }] }, { people: [{ ...ANN, name: 7 }] },
+      { people: [{ ...ANN, unsaved: "no" }] }, { people: [{ ...ANN, state: null }] }, { chosen: 0 }, { chosen: undefined }, { step: 1 }, { step: undefined }, { why: {} }, { why: undefined },
+      { chosen: "nobody" }, { people: [] }, { people: [ANN, { ...TOM, user: "ann" }] }, { step: "dancing" },
+    ];
+    // The first ones before it is known to be the sign-in screen's line, and all of them after that.
+    const { saw, said } = await greeter(...bad, { n: 40 }, ...bad, { people: undefined, chosen: undefined, step: undefined, why: undefined }, { n: 90, people: [{ ...ANN, state: "sleeping" }] });
+    assert.deepEqual(saw.map(s => s.number), [40, 90]);
+    assert.equal(said, '{"drawn":40}\n{"drawn":90}\n');
   });
 }

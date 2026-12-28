@@ -832,6 +832,33 @@ def greeter(hc, renderer, target, rt, say):
             time.sleep(0.1)
             say(until(lambda t: is_its(), 1) and took < 1.8, f"and one Escape after {ways[0]} puts nothing aside: {is_its()}, {took:.1f} s after the first (from 1.8 s on, the check itself was too slow)")
 
+    # Its button for Return, as the meaning of that changes: the chosen one has a field, and then is signed in.
+    picked = {"say": "get_ready", "change": 1, "picked": True, "user": mei}
+    with screen("wayland-greeter-returns", limit=6, draws=True, others=True, greets=picked) as (a, l):
+        d = l.d
+        until = lambda pred, within=3: bool(hc.wait_for(lambda: pred(d.answers()), within, 0.02))
+        button = lambda state: hc.told_to(l.ctl, {"cmd": "test_button", "x": 40, "y": 300, "state": state})
+        changes = lambda: [asks for _, asks in a.words if asks["op"] == "change"]
+
+        def lets_go():
+            button("release")
+            d.says({"submit": "now"})
+            time.sleep(0.3)
+
+        assert until(lambda t: t.get("people")) and d.up() == "configured %d %d" % hc.SIZE, f"it is told of nobody: {d.told()}"
+        assert until(lambda t: (t["chosen"], t.get("field")) == (mei, True) and l.keys() == "take", 5), f"nobody can sign in: {d.told()}"
+        l.types("ve")
+        ok = until(lambda t: t["typed"] == 2)
+        button("press")
+        a.people = [{**p, "state": "active"} if p["user"] == mei else p for p in everyone]
+        ok = until(lambda t: t["field"] is False) and ok
+        lets_go()
+        early = changes(), len(a.tries)
+        button("press")
+        lets_go()
+        say(ok and early == ([], 0) and changes() == [{"op": "change", "user": mei}] and not a.tries,
+            f"pressed for a password and let go as they are signed in, it does nothing; pressed then, it asks for their own locked screen: {early}, {changes()}, {len(a.tries)}")
+
     # A service that comes and goes.
     with screen("wayland-greeter-comes-and-goes") as (a, l):
         assert hc.wait_for(lambda: l.words(), 5, 0.01), "no `people`"

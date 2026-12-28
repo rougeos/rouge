@@ -5,7 +5,7 @@ status: in-progress
 owner: t2315-between-people
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T15:49Z
+updated: 2026-12-28T16:58Z
 waiting: the owner
 parent: T1939
 preview: canvas kit/t2316-somebody-else: Somebody else can come; Nobody picked it: no field; Somebody else is asked for; The change came to nothing: no answer
@@ -65,3 +65,11 @@ In an image for people the others' pictures stay switched off until the base's p
   - On the head merged with T2398's 7117a8772: the locked screen 17 lines, the sign-in screen 22, this part 11, none failed (gh-52328205887). The locked screen against the approved design: 0 pixels differ in six pictures, the bar's corner left out (gh-52329159501). All on arm64.
   - The two pages are up to date. It waits for T2398's round of repairs, which touches the same files; then one clean round again and the hand-over.
 - 2026-12-28T15:49Z checked: With the clock an hour further on while a desktop was behind, its first picture has the right time; seen red once
+- 2026-12-28T16:43Z t2315-between-people: T2398's second round (ef42ac8f3) is merged: 5a8fa88f1, pushed. Types, 21 plain tests and the messages in seven languages are clean.
+  - Three hosted jobs run with the compositor built from the branch: the clean round with the pictures (gh-52339661293), and the 15 faults again, as the merge touched the code under most of them (gh-52339673100, gh-52339687249).
+- 2026-12-28T16:51Z t2315-between-people: Clean round of 5a8fa88f1 on arm64 (gh-52339661293), with the compositor built from the branch: lock 17, sign-in 32, between 11 lines, 0 failed, 0 unjudged; 37 pictures, the six approved ones with 0 pixels of difference.
+  - The head is with kit-coordinator for the 65th build. The 15 faults still run.
+- 2026-12-28T16:52Z Kit coordinator: the first part is read and accepted for the 65th build.
+- 2026-12-28T16:52Z t2315-between-people: kit-coordinator has accepted the first part at 5a8fa88f1 for the 65th build, as one piece with T2398's ef42ac8f3.
+  - Next, when the 64th build is on main (about 17:15Z): merge main once, change the `busy` row of between-people-line.md, and run lock, sign-in and between again on that head. Heads close about 21:00Z.
+- 2026-12-28T16:58Z t2315-between-people: All 15 faults were put back on 5a8fa88f1 and each was caught by the line meant for it, in whole rounds (gh-52339673100, gh-52339687249, arm64).

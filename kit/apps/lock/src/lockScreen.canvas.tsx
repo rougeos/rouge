@@ -5,10 +5,11 @@ import type { FC } from "react";
 import { entry, isSnapshot } from "@rouge-kit/canvas";
 import { fake, Fakes } from "@rouge-kit/react";
 import type { SystemChange } from "@rouge-kit/shell-menubar/overlay";
-import type { LockState } from "./lockLine.ts";
+import type { Between, LockState } from "./lockLine.ts";
 import { LockScreen } from "./lockScreen.tsx";
 import { lockTimeAt } from "./lockTimeAt.ts";
 import { useBattery } from "./useBattery.ts";
+import { useFieldHint } from "./useFieldHint.ts";
 import { useLockTime } from "./useLockTime.ts";
 import { useLevel } from "./useLevel.ts";
 import { useNetwork } from "./useNetwork.ts";
@@ -26,19 +27,22 @@ const W = 1440;
 const H = 900;
 
 const LOCKED: LockState = {
-  number: 1, stage: "locked", isResting: false, screens: ["eDP-1"], typed: 0, isCapsLockOn: false, layout: "English (US)", check: "ready", until: undefined,
+  number: 1, stage: "locked", isResting: false, screens: ["eDP-1"], typed: 0, typings: 0, isCapsLockOn: false, layout: "English (US)", check: "ready", until: undefined,
+  signIn: undefined, between: undefined,
 };
+const BETWEEN: Between = { hasField: true, hasOthers: true, isChanging: false, why: undefined };
 
 const noop = () => undefined;
 
 const fakes = [
-  fake(usePerson, () => ({ name: "Ada Brennan", color: "#3b82c4" })),
+  fake(usePerson, () => ({ person: { user: "ada", name: "Ada Brennan", color: "#3b82c4", isNameShared: false, isSignedIn: true, isSigningOut: false, hasUnsaved: false } })),
   fake(useBattery, () => ({ battery: { level: 82, state: "discharging" as const } })),
   fake(useNetwork, () => ({ connection: { kind: "wifi" as const, bars: 3 as const } })),
   fake(useLockTime, (isShown: boolean) => (isShown ? lockTimeAt(new Date(2026, 2, 3, 10, 24)) : undefined)),
   fake(useSceneMotion, () => ({ isMoving: !isSnapshot() })),
-  fake(useWait, (until: number | undefined) => ({ left: until })),
+  fake(useWait, (until: number | undefined) => ({ left: until, isUnknown: false })),
   fake(useSlowCheck, () => ({ isSlow: false })),
+  fake(useFieldHint, (isWithout: boolean) => ({ isShown: isWithout })),
 ];
 
 //
@@ -49,6 +53,8 @@ interface ScreenProps {
   readonly state?: Partial<LockState>;
   /** What a key has just changed. */
   readonly change?: SystemChange;
+  /** Given: there is a way to another person. */
+  readonly between?: Partial<Between>;
   readonly isOther?: boolean;
 }
 
@@ -57,11 +63,11 @@ interface ScreenProps {
 //
 
 const Screen: FC<ScreenProps> = props => {
-  const { state, change, isOther } = props;
+  const { state, change, between, isOther } = props;
 
   return (
     <Fakes fakes={[...fakes, fake(useLevel, () => ({ change, isShown: change !== undefined }))]}>
-      <LockScreen w={W} h={H} state={{ ...LOCKED, ...state }} isMain={!isOther} onSubmit={noop} />
+      <LockScreen w={W} h={H} state={{ ...LOCKED, ...state, between: between && { ...BETWEEN, ...between } }} isMain={!isOther} onSubmit={noop} onChoose={noop} />
     </Fakes>
   );
 };
@@ -85,3 +91,11 @@ export const Muted = entry("Volume, muted", () => <Screen change={{ kind: "volum
 export const Brightness = entry("Brightness, after its key", () => <Screen change={{ kind: "brightness", level: 0.75 }} />, OPTIONS);
 export const Resting = entry("Nobody sees it: no time", () => <Screen state={{ isResting: true }} />, OPTIONS);
 export const OtherDisplay = entry("Another display", () => <Screen isOther />, OPTIONS);
+
+export const Others = entry("Somebody else can come", () => <Screen between={{}} />, OPTIONS);
+export const Unpicked = entry("Nobody picked it: no field", () => <Screen between={{ hasField: false }} />, OPTIONS);
+export const Changing = entry("Somebody else is asked for", () => <Screen state={{ check: "wait" }} between={{ hasField: false, isChanging: true }} />, OPTIONS);
+export const Silent = entry("The change came to nothing: no answer", () => <Screen state={{ check: "cannot" }} between={{ hasField: false, why: "silent" }} />, OPTIONS);
+export const NoRoom = entry("The change came to nothing: memory", () => <Screen state={{ check: "cannot" }} between={{ why: "memory" }} />, OPTIONS);
+export const CannotChange = entry("The change came to nothing", () => <Screen state={{ check: "cannot" }} between={{ why: "error" }} />, OPTIONS);
+export const BusyChange = entry("Busy with another change", () => <Screen state={{ check: "wait" }} between={{}} />, OPTIONS);

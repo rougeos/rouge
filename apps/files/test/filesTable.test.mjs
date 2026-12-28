@@ -75,7 +75,7 @@ test("Browse Home offers Open on directory rows and only for one selected folder
     await act(() => tree.update(createElement(CommandWindow, { registry, isActive: false },
       createElement(FilesTable, {
         rows: entries, byName: new Map(entries.map(entry => [entry.name, entry])), selected: selection,
-        path: "", title: "Home", emptyText: "Empty", testID: "files",
+        path: "", title: "Home", emptyContent: undefined, testID: "files",
         sort: { column: "name", direction: "ascending" },
         onOpen: name => opened.push(name), onSelect: names => selected.push(names), onSort: () => {},
       }))));
@@ -133,7 +133,7 @@ test("the Name column requests a middle cut and keeps the full text and selectio
     tree = create(createElement(CommandWindow, { registry, isActive: false },
       createElement(FilesTable, {
         rows, byName: new Map(rows.map(row => [row.name, row])), selected: [names[2]],
-        path: "", title: "Maps", emptyText: "Empty", testID: "files",
+        path: "", title: "Maps", emptyContent: undefined, testID: "files",
         sort: { column: "name", direction: "ascending" },
         onOpen: () => {}, onSelect: keys => selected.push(keys), onSort: () => {},
       })));
@@ -172,7 +172,7 @@ test("the Name icon follows the stored suffix when two labels need disambiguatio
     tree = create(createElement(CommandWindow, { registry, isActive: false },
       createElement(FilesTable, {
         rows, byName: new Map(rows.map(row => [row.name, row])), selected: [rows[0].name],
-        path: "", title: "Home", emptyText: "Empty", testID: "files",
+        path: "", title: "Home", emptyContent: undefined, testID: "files",
         sort: { column: "name", direction: "ascending" },
         onOpen: () => {}, onSelect: () => {}, onSort: () => {},
       })));

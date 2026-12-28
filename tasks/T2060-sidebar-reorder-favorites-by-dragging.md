@@ -5,7 +5,7 @@ status: in-progress
 owner: t2060-sidebar-rows
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T15:59Z
+updated: 2026-12-28T16:13Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T1690
@@ -102,3 +102,4 @@ Lean: 1
 - 2026-12-28T15:35Z gh-52325815935 green (clippy, row-reorder-sidebar in 94/0). Head for the 63rd: 78f369911.
 - 2026-12-28T15:44Z For the 64th: 7de3de5e3 (base 8f2aa4d65): a menu closed with nothing chosen no longer leaves a row to be announced; hosted run gh-52328931695.
 - 2026-12-28T15:59Z Kit coordinator: on main with the 63rd build (0076a2596). Whole runs of kit and of the compositor green on arm64 but for one known line of a check (T2396); x86_64 runs on main now.
+- 2026-12-28T16:13Z gh-52332533840 (857765c15) green: clean 43/0; with the dismissal not told, the pushed row is said ('Projects, 4 of 6') and that check alone goes red.

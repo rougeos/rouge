@@ -15,6 +15,9 @@ is its own check's (desktop/compositor/test/headless-check.py, `launcher`); here
   comes before it, and the app gets a token that brings its window in front; an app installed or
   removed while the panel is away is right at the next opening;
 - an app that is in the person's Flatpak folder alone, or in the system's, is listed and Return runs it;
+- a sum typed shows its answer as it is typed; Return copies it, and the panel stays and says so for a
+  moment; another app pastes it, and what an app's window copies with `native.copy` a third one pastes;
+  an app that the text also finds stays first and selected (T143);
 - an app that cannot start: the panel comes back to say so, once; if something was typed meanwhile it
   stays away, and says so at the next opening;
 - at another scale, where the screen is lower than it, the panel is right in its first picture;
@@ -67,7 +70,10 @@ HELPERS = [h for h in (os.environ.get("KIT_SYSTEM_HELPER"), os.path.join(KIT, "t
                        os.path.join(KIT, "system", "target", "release", "kit-system")) if h]
 HELPER = next((h for h in HELPERS if os.access(h, os.X_OK)), None)
 SCREEN, PLATE = (1200, 800), (560, 488)
+# The side, in pixels, that the row of apps has its icons read ahead at (shell-switcher's useIconsAhead.ts).
+ROW_SIDE = 96
 LOGO, SPACE, ESC, ENTER, DOWN, BACKSPACE, PAGE_DOWN = 125, 57, 1, 28, 108, 14, 109
+SHIFT, CTRL, TAB, V = 42, 29, 15, 47
 CODES = dict(zip("qwertyuiop", range(16, 26))) | dict(zip("asdfghjkl", range(30, 39))) | dict(zip("zxcvbnm", range(44, 51)))
 # The menu bar's black, between its mark and its middle.
 BAR = (200, 14)
@@ -591,7 +597,8 @@ def pointer_and_closing():
 
 
 def icons_are_there():
-    """With every app's icon read while the panel is away."""
+    """With every app's icon read while the panel is away: the launcher's own, and those of the row of apps
+    (shell-switcher), which the same program reads ahead at another size, from the same store (T1641)."""
     work = tempfile.mkdtemp(prefix="kit-launcher-icons-", dir="/tmp")
     program, noted = os.path.join(work, "picture-helper"), os.path.join(work, "noted")
     with open(program, "w") as f:
@@ -624,8 +631,9 @@ def icons_are_there():
         ready_at = time.time()
         page = [id for id in d.listed()[0] if id in colors] if wait_for(lambda: len(d.listed()[0]) == 20, 8, 0.02) else []
         all_read = wait_for(lambda: len(reads()) >= 60, 30)
+        row_read = wait_for(lambda: len(reads(ROW_SIDE)) >= 60, 10)
         time.sleep(1)
-        done, from_ = reads(), time.time()
+        done, row, from_ = reads(), reads(ROW_SIDE), time.time()
         frames = lambda: [ask(d.ctl, {"cmd": "frames"})["frames"]["drawn"], d.app.frames()]
         before = frames()
         time.sleep(2)
@@ -637,7 +645,8 @@ def icons_are_there():
               and min(n[2] for n in ahead) >= max(ready_at, *(n[3] for n in shown)) - 0.05 and at_once <= 2,
               {"apps": len(colors), "read": len(done), "on_the_page": len(page), "at_once": at_once,
                "first_ahead_after_ready_ms": round((min((n[2] for n in ahead), default=0) - ready_at) * 1000), "last_shown_after_ready_ms": round((max((n[3] for n in shown), default=0) - ready_at) * 1000)})
-        check("launcher.icons.then-nothing-runs", reads() == done and all(0 <= a - b <= ticks for a, b in zip(after, before)),
+        check("launcher.icons.the-row-of-apps-has-its-own-too", bool(row_read) and sorted(n[0] for n in row) == sorted(colors), {"apps": len(colors), "read": len(row), "the_launcher_s": len(done)})
+        check("launcher.icons.then-nothing-runs", reads() == done and reads(ROW_SIDE) == row and all(0 <= a - b <= ticks for a, b in zip(after, before)),
               {"read_meanwhile": len(reads()) - len(done), "screen_and_app_frames": [before, after], "minutes_begun": ticks})
 
         # The first picture that has a letter's results. Under the field: a small part of the names, which is
@@ -674,7 +683,7 @@ def icons_are_there():
         for first, second in ("mu", "ph", "cl"):
             d.is_ready()
             d.chord()
-            time.sleep(0.6)
+            time.sleep(0.3)  # the panel is there, and its caret first blinks after 0.65 s
             costs[first] = cost(CODES[first])
             d.key(CODES[second])
             time.sleep(0.3)
@@ -685,9 +694,10 @@ def icons_are_there():
         check("launcher.icons.two-frames-a-letter", all(1 <= c["frames"] <= 2 + c["minutes_begun"] and c["rows"] > c.get("rows_before", 0) for c in costs.values()), costs)
 
         add(d, 60)
-        one_more = wait_for(lambda: len(reads()) > 60, 10)
+        one_more = wait_for(lambda: len(reads()) > 60 and len(reads(ROW_SIDE)) > 60, 10)
         time.sleep(1)
-        check("launcher.icons.only-the-new-app-s", bool(one_more) and [n[0] for n in reads()[60:]] == ["org.example.App60"], {"read": [n[0] for n in reads()[60:]]})
+        news = [[n[0] for n in reads(side)[60:]] for side in (48, ROW_SIDE)]
+        check("launcher.icons.only-the-new-app-s", bool(one_more) and news == [["org.example.App60"]] * 2, {"read": news})
 
         # Another scale, so all of them anew. Twice the panel is opened before they are: once the program is at
         # that scale and waits with those ahead, and once the first of these is read. Both times only what it
@@ -712,6 +722,123 @@ def icons_are_there():
     finally:
         d.stop("icons")
         shutil.rmtree(work, ignore_errors=True)
+
+
+def sums():
+    """A sum typed in the panel (T143), its answer pasted in a window, and `native.copy` from a window
+    pasted in a second one."""
+    told = []
+
+    def prepare(d):
+        command, file = d.marks("orange")
+        d.install("org.example.Orange", "100% Orange Juice", command)
+        told.append(file)
+
+    d = Desktop(BUNDLE, prepare=prepare)
+    other, third = None, None
+    digits = dict(zip("123456789", range(2, 11))) | {"0": 11}
+    # On the compositor's keys: "*" and "%" are Shift with 8 and 5.
+    shifted = {"*": 9, "%": 6}
+
+    def enter_text(text):
+        for c in text:
+            if c in shifted:
+                d.key(SHIFT, "press")
+                d.key(shifted[c])
+                d.key(SHIFT, "release")
+            else:
+                d.key(digits[c])
+
+    def paste():
+        d.key(CTRL, "press")
+        d.key(V)
+        d.key(CTRL, "release")
+
+    def states(id):
+        return (d.node(id) or {}).get("states") or []
+
+    def label(id):
+        return (d.node(id) or {}).get("label")
+
+    def its(node):
+        return None if other is None else (find(other.tree(), node) or {})
+
+    try:
+        d.is_ready()
+        d.chord()
+        enter_text("12*7")
+        shown = wait_for(lambda: label("launcher-answer") == "12*7 equals 84", 5, 0.02)
+        check("launcher.sum.shown-while-typing", bool(shown) and "selected" in states("launcher-answer") and label("launcher-none") is None,
+              {"field": d.field(), "row": d.node("launcher-answer")})
+        d.key(ENTER)
+        said = wait_for(lambda: label("launcher-copied"), 3, 0.02)
+        check("launcher.sum.return-copies-and-the-panel-stays", said == "Copied" and d.now()["open"] and d.field() == "12*7",
+              {"said": said, "open": d.now()["open"], "field": d.field()})
+        check("launcher.sum.copied-is-said-for-a-moment", bool(said) and bool(wait_for(lambda: label("launcher-copied") is None, 4, 0.05)) and d.now()["open"],
+              {"still": label("launcher-copied"), "open": d.now()["open"]})
+        d.key(ESC)
+        d.key(ESC)
+        d.is_closed()
+
+        other = window(d.ours)
+        wait_for(d.focused, 10)
+        d.key(TAB)
+        time.sleep(0.3)
+        paste()
+        got = wait_for(lambda: its("sh-field").get("value") == "84", 5, 0.05)
+        check("launcher.sum.another-app-pastes-it", bool(got), {"its_field": its("sh-field").get("value"), "focused": d.focused()})
+        d.key(ENTER)
+        taken = wait_for(lambda: its("sh-copied").get("label") == "true", 5, 0.05)
+        # A second instance, in front and with the keyboard, as one the person opens.
+        before = d.focused()
+        token = ask(d.ctl, {"cmd": "test_token"})["token"]
+        third = window({**d.ours, "KIT_NEW_INSTANCE": "1", "XDG_ACTIVATION_TOKEN": token}, n=1)
+        wait_for(lambda: d.focused() and d.focused() != before, 10)
+        d.key(TAB)
+        time.sleep(0.3)
+        paste()
+        of_third = lambda: (find(third.tree(), "sh-field") or {}).get("value")
+        pasted = wait_for(lambda: of_third() == "from a window", 5, 0.05)
+        check("launcher.copy.from-an-apps-window", bool(taken and pasted), {"its_answer": its("sh-copied").get("label"), "pasted": of_third()})
+
+        d.is_ready()
+        d.chord()
+        wait_for(lambda: d.now()["open"], 5, 0.02)
+        enter_text("100%")
+        wait_for(lambda: d.node("launcher-answer"), 5, 0.02)
+        order = []
+
+        def walk(node):
+            if node.get("id") in ("launcher-org.example.Orange", "launcher-answer"):
+                order.append(node["id"])
+            for child in node.get("children") or []:
+                walk(child)
+        walk(d.tree())
+        is_first = order == ["launcher-org.example.Orange", "launcher-answer"] and "selected" in states(order[0]) and "selected" not in states("launcher-answer")
+        seen = {"order": order, "answer": d.node("launcher-answer")}
+        # What Return does, not only what is drawn selected: it starts the app.
+        d.key(ENTER)
+        ran = bool(wait_for(lambda: os.path.exists(told[0]), 10))
+        check("launcher.sum.an-app-the-text-finds-stays-first", is_first and ran and d.is_closed(), {**seen, "started": ran})
+
+        if d.now()["open"]:  # by a fault above: what follows has it away
+            d.chord()
+            d.is_closed()
+        d.is_ready()
+        d.chord()
+        wait_for(lambda: d.field() == "", 3, 0.02)
+        enter_text("100%")
+        wait_for(lambda: d.node("launcher-answer"), 5, 0.02)
+        d.key(DOWN)
+        chosen = wait_for(lambda: "selected" in states("launcher-answer"), 3, 0.02)
+        d.key(ENTER)
+        said = wait_for(lambda: label("launcher-copied"), 3, 0.02)
+        check("launcher.sum.the-arrows-reach-it", bool(chosen) and said == "Copied" and d.now()["open"], {"chosen": bool(chosen), "said": said})
+    finally:
+        for app in (third, other):
+            if app is not None:
+                app.stop()
+        d.stop("sums")
 
 
 def broken_for_good():
@@ -769,6 +896,7 @@ def main():
     as_it_ships()
     pointer_and_closing()
     icons_are_there()
+    sums()
     broken_for_good()
     print(f"{len(failures)} failures", flush=True)
     return len(failures)
