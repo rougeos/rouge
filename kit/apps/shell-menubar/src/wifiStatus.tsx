@@ -27,8 +27,6 @@ interface WifiStatusProps {
 }
 
 //
-
-//
 // Component.
 //
 
