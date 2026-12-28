@@ -1,14 +1,24 @@
 #!/bin/sh
-# What `bootc install` finds under the name bootctl where the start-up partition
-# stays another system's (rouge-install --into-boot, task T1619): our boot loader
-# is put there under its own name, and nothing else is written. systemd's bootctl
-# would also replace the file the firmware falls back to, which is the other
-# system's. This takes the one call that bootc 1.17.6 makes (crates/lib/src/
-# bootloader.rs, install_systemd_boot) and refuses any other: a bootc that asks
-# for something else has to be read again first.
+# What `bootc install` finds in the place of bootctl where the start-up partition
+# stays another system's (rouge-install --into-boot, task T1619). systemd's would
+# also replace the file the firmware falls back to, which is the other system's.
+# This one writes nothing on that partition: it keeps the image's boot loader for
+# rouge-install, which puts it there. It takes the one call that bootc 1.17.6
+# makes (crates/lib/src/bootloader.rs, install_systemd_boot), once, and refuses
+# any other: a bootc that asks for something else has to be read again first.
 set -eu
 if [ $# != 8 ] || [ "$1 $2 $4 $5 $6 $7 $8" != "install --root --esp-path /boot --no-variables --random-seed no" ]; then
     echo "bootctl of rouge-install: not the call it is made for: $*" >&2
     exit 1
 fi
-exec "${ROUGE_TEST_SHARED_EFI:-/usr/libexec/rouge/shared-efi}" put "$3/usr/lib/systemd/boot/efi" "$3$5"
+from=$3/usr/lib/systemd/boot/efi
+set -- "$from"/systemd-boot*.efi.signed
+[ -e "$1" ] || set -- "$from"/systemd-boot*.efi
+if [ $# != 1 ] || [ ! -f "$1" ]; then
+    echo "bootctl of rouge-install: the image has not one boot loader: $*" >&2
+    exit 1
+fi
+kept=${ROUGE_TEST_KEPT:-/run/rouge-install-loader}
+name=${1##*/}
+mkdir "$kept"
+cp "$1" "$kept/${name%.signed}"

@@ -1,19 +1,19 @@
 #!/bin/sh
 # Our boot loader on a start-up partition that stays another system's (Windows,
-# task T1619). It is one file there, EFI/systemd/systemd-boot<arch>.efi. Nothing
-# of ours writes, replaces or deletes any other, but the name that one has while
-# it is written (.new). So bootctl never runs on such a partition: it also
-# replaces the file the firmware falls back to, and puts one where there is none.
+# task T1619). It is one file there, EFI/ROUGE/BOOT<ARCH>.EFI, in a folder of our
+# own, and BOOT<ARCH>.NEW while it is written. Nothing of ours writes, replaces or
+# deletes any other. So bootctl never runs on such a partition: it also replaces
+# the file the firmware falls back to, and puts one where there is none.
 #
-#   shared-efi                what systemd-boot-update.service runs. Where /efi is
-#                             in use it is such a partition, mounted read-only. It
-#                             is opened only where our loader there is of an older
-#                             version than this system's, or a cut left something.
-#                             Elsewhere: bootctl, as systemd has it.
-#   shared-efi close          read-only again, whatever became of what opened it
-#                             (ExecStopPost=, here and of rouge-update keys)
-#   shared-efi put FROM EFI   our loader from the folder FROM onto the partition
-#                             at EFI, for the installer (into-boot/bootctl)
+# Where /efi is in use it is such a partition, mounted read-only. On an installed
+# system this alone opens it, writes there and shuts it, one at a time:
+#
+#   shared-efi           what systemd-boot-update.service runs: our loader there
+#                        is replaced where it is of an older version than this
+#                        system's, and what a cut left goes. Where /efi is not in
+#                        use: bootctl, as systemd has it.
+#   shared-efi replace   replaced whatever it is (rouge-update keys)
+#   shared-efi close     shut, whatever became of what opened it (ExecStopPost=)
 #
 # What is older goes by bootctl's rule (systemd 261, bootctl-install.c): the same
 # version in other bytes (built or signed anew) and a higher one (after going
@@ -23,21 +23,15 @@ set -eu
 efi=${ROUGE_TEST_EFI:-/efi}
 from=${ROUGE_TEST_LOADER:-/usr/lib/systemd/boot/efi}
 options=nosuid,nodev,noexec,noatime,nosymfollow
+how=${1:-update}
 
+# By what the file system says of itself. Where that cannot be told: an error.
 close() {
-    case ",$(findmnt -nro OPTIONS -t vfat -M "$efi")," in
-    *,rw,*) mount -o "remount,ro,$options" "$efi" ;;
+    state=$(findmnt -nro FSTYPE,FS-OPTIONS -M "$efi") || return 1
+    case "$state," in
+    *"vfat ro,"*) ;;
+    *"vfat "*) mount -o "remount,ro,$options" "$efi" ;;
     esac
-}
-
-put() { # FILE THERE
-    mkdir -p "${2%/*}"
-    if cp "$1" "$2.new" && sync "$2.new" && mv -f "$2.new" "$2"; then
-        sync "${2%/*}"
-    else
-        rm -f "$2.new"
-        return 1
-    fi
 }
 
 # "systemd-boot 261.5" of a program that says so, else nothing.
@@ -53,34 +47,42 @@ older() { # THERE NEW
         systemd-analyze compare-versions "${new_#* }" gt "${there#* }" >/dev/null
 }
 
-case "${1:-}" in
-close)
-    close
-    exit
-    ;;
-put)
-    for new in "$2"/systemd-boot*.efi; do
-        name=${new##*/}
-        [ ! -e "$new.signed" ] || new=$new.signed
-        put "$new" "$3/EFI/systemd/$name"
-    done
-    exit
-    ;;
-esac
-
-mountpoint -q "$efi" || exec bootctl --variables=no --graceful update
+if ! mountpoint -q "$efi"; then
+    case $how in
+    update) exec bootctl --variables=no --graceful update ;;
+    close) exit 0 ;;
+    esac
+    echo "shared-efi: $efi is not in use" >&2
+    exit 1
+fi
+umask 077
+exec 9>"${ROUGE_TEST_LOCK:-/run/rouge-shared-efi.lock}"
+flock -w 60 9
 trap 'close || exit 1' EXIT
-trap 'exit 1' TERM
-for new in "$from"/systemd-boot*.efi.signed; do
-    [ -e "$new" ] || continue
-    loader=$efi/EFI/systemd/$(basename "$new" .signed)
-    if older "$loader" "$new"; then
-        mount -o "remount,rw,$options" "$efi"
-        put "$new" "$loader"
-        echo "shared-efi: our boot loader is replaced with this version's"
-    elif [ -e "$loader.new" ]; then
-        mount -o "remount,rw,$options" "$efi"
-        rm -f "$loader.new"
-        sync "${loader%/*}"
+trap 'exit 1' HUP INT TERM
+[ "$how" != close ] || exit 0
+
+set -- "$from"/systemd-boot*.efi.signed
+[ -e "$1" ] || exit 0
+if [ $# != 1 ]; then
+    echo "shared-efi: this system has more than one boot loader" >&2
+    exit 1
+fi
+arch=${1##*/systemd-boot}
+half=$efi/EFI/ROUGE/BOOT$(printf %s "${arch%.efi.signed}" | tr '[:lower:]' '[:upper:]')
+loader=$half.EFI
+half=$half.NEW
+if [ "$how" = replace ] || older "$loader" "$1"; then
+    mount -o "remount,rw,$options" "$efi"
+    mkdir -p "${loader%/*}"
+    if ! { cp "$1" "$half" && sync "$half" && mv -f "$half" "$loader"; }; then
+        rm -f "$half"
+        exit 1
     fi
-done
+    sync "${loader%/*}"
+    echo "shared-efi: our boot loader is replaced with this version's"
+elif [ -e "$half" ]; then
+    mount -o "remount,rw,$options" "$efi"
+    rm -f "$half"
+    sync "${half%/*}"
+fi

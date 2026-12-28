@@ -173,28 +173,33 @@ Other systems use the same tools and the same folders, so without a proof those 
 
 | Given | What it must be | What is done to it |
 | --- | --- | --- |
-| `--into-esp` | the other system's EFI system partition: FAT32 with 5 MiB free, and no file in `EFI/systemd`, `EFI/Linux` or `loader` | one file is added, our boot loader: `EFI/systemd/systemd-bootx64.efi` |
+| `--into-esp` | the other system's EFI system partition: FAT32 with 5 MiB free, no damage, and no file in `EFI/systemd`, `EFI/Linux` or `loader` | one file is added, our boot loader: `EFI/ROUGE/BOOTX64.EFI` (`BOOTAA64.EFI`) |
 | `--into-boot` | an extended boot partition (XBOOTLDR): empty, or FAT32 with 512 MiB free. Best made 1 GiB | as `--into-esp` above: the boot images, their entries and the screen of a computer that cannot start |
 
-**The rule: one file.** On that start-up partition nothing of ours writes, replaces or deletes any other file than our boot loader, and the name that it has until it is whole (the same with `.new`).
+**The rule: one file, in a folder of our own.** On that start-up partition nothing of ours writes, replaces or deletes a file outside `EFI/ROUGE`. In it there is our boot loader, and until that is whole the same with `.NEW`. What is in that folder is ours by its place. Its names are short and in capitals, because FAT keeps a longer name in several pieces, and a cut can leave a file with some of them.
 
 - `bootctl` never writes there. `bootctl install` and `bootctl update` also write the fallback file (`EFI/BOOT/BOOTX64.EFI`), which the firmware starts when it has lost its list and which is Windows' own.
-- `bootc install` calls `bootctl` by its name. With `--into-boot` it finds ours first (`/usr/libexec/rouge/into-boot/bootctl`). That one takes exactly the call that bootc 1.17.6 makes, puts our loader there, and refuses any other call.
-- Every file there is compared with a list made right before `bootc` starts. The installation fails if one differs, or if anything but our loader has come. A later `bootc` that no longer calls `bootctl` by its name is found that way, by test I19.
+- `bootc install` calls `bootctl`. With `--into-boot` the installer puts ours over it first (`/usr/libexec/rouge/into-boot/bootctl`, a bind mount that only the installer and what it starts can see); where that fails nothing has been written yet. Ours takes exactly the call that bootc 1.17.6 makes, once, keeps the image's signed loader for the installer, and writes nothing on the partition.
+- The installer adds the loader itself, as the last thing before the system gets its name.
+- Every file there is compared with a list made right before `bootc` starts. The installation fails if one differs, if anything but our loader has come, or if that is not the image's. The promise is each file's bytes and name; the date on which a file was last read, which FAT keeps too, is not looked at.
 - Our loader has no settings there (`loader/loader.conf`): without that file it does what `bootctl`'s own, which holds only comments, tells it.
 - **The firmware's list is not changed.** Our system starts once its loader has an entry there, which the installer does not write yet.
 
-**After a power cut** there can only be our loader, whole or not, and the folders made for it. The root names both partitions and those folders right before `bootc` starts. The next run for the same two partitions removes exactly these, and nothing else:
+**Its file system must be in order.** Before the first installation the check (`fsck.vfat -n`, which writes nothing) may find one thing, the mark that the partition was not unmounted. Anything else refuses it, also what would harm no file: the system that uses the partition has to check it (in Windows, the drive's error check). No refusal ever says to make this partition anew.
 
-- A folder that was there before stays, and so does a file of anybody else's: with one where our loader goes, the partition is refused.
-- Damage to the file system refuses the partition, except in our own folder. That is repaired first (`fsck.vfat -a`), since the kernel stops writing at a broken file. What the repair finds without a name (`FSCK0000.REC` and so on) goes too, also in the run after a second cut. Files by such a name that were there before our loader stay: the root names them.
+**After a power cut** there can only be what is in `EFI/ROUGE`. The root names both partitions, and keeps a copy of our loader, right before the first write there. The next run for the same two partitions does this:
 
-**On the installed computer** the boot partition is at `/boot` and the start-up partition at `/efi` (systemd's own rule). `/efi` is mounted read-only, so that a start of ours changes no bit of it, not even FAT's mark that it is in use. Two things open it, for our loader alone:
+- It checks the partition. Damage outside our folder refuses it. Where nothing is broken nothing is repaired.
+- Damage in our folder is repaired first (`fsck.vfat -a`), since the kernel stops writing at a broken file. The repair is of the whole file system: if somebody else broke something harmless there in between, it mends that too.
+- What the repair finds without a name (`FSCK0000.REC` and so on) goes only if its bytes are a piece of our loader. Any other stays, whoever made it. So does one of less than a sector.
+- What is in our folder goes, and the folder stays: it is needed again. Then the partition must pass the first check.
 
-- a loader of a later version than ours there (`/usr/libexec/rouge/shared-efi`, which `systemd-boot-update.service` runs instead of `bootctl`). The same version built or signed anew opens nothing.
-- the replacing of our loader when its signing key was withdrawn (`rouge-update keys`).
+**On the installed computer** the boot partition is at `/boot` and the start-up partition at `/efi` (systemd's own rule). `/efi` is mounted read-only, so that a start of ours changes no bit of it, not even FAT's mark that it is in use. One program opens it, for our loader alone (`/usr/libexec/rouge/shared-efi`), one at a time:
 
-Each shuts it again at once. If that fails it is said, and no key is withdrawn after it. If the program is killed meanwhile, its unit shuts it (`ExecStopPost=`). No random seed for the loader is kept there. As on any computer, `fsck.vfat` looks at the partition at a start and writes only where it finds something.
+- where our loader there is of an older version than this system's. `systemd-boot-update.service` runs it instead of `bootctl`. The same version built or signed anew opens nothing.
+- where our loader's signing key was withdrawn (`rouge-update keys`).
+
+It shuts the partition again at once, also when it is stopped. If that fails it is said. If it is killed, its unit shuts the partition (`ExecStopPost=`). Before a key is withdrawn the partition is seen to be read-only, whoever had opened it. No random seed for the loader is kept there. As on any computer, `fsck.vfat` looks at the partition at a start and writes only where it finds something.
 
 **An empty partition** is one in which no file system or other signature is recognised. That does not prove that it holds nothing, so the question says when it is not all zeros where it was looked at.
 
@@ -574,9 +579,9 @@ Updates tests I17 and I18 (same part; task T2016) start that stick with one bit 
 
 Updates test I19 (`--install-windows`, part IW; task T1619) installs beside a stand-in for Windows: its partitions as Windows lays them out, a start-up partition of 100 MB with files named as its own, a boot partition and a root. No Windows runs. The stand-in for its start-up program is one that the firmware takes under Secure Boot and that says on the console that it runs.
 
-- The power is cut once our loader is seen on the start-up partition. Every file there is as before, and the other system starts by its own entry before anything is recovered.
+- The power is cut once our loader is on the start-up partition and the system has no name yet. Every file there is as before, and the other system starts by its own entry before anything is recovered.
 - A file of somebody else's in `loader` then refuses the partition, and nothing changes. Without it the next run installs, here beside a system that has no fallback file by then. There is none afterwards, nor after the first start of ours.
-- The firmware that knows nothing of ours starts the other system by its fallback file. With an entry for our loader, which the test writes, ours starts with Secure Boot on.
+- The firmware that knows nothing of ours starts the other system by its fallback file. With an entry for our loader, which the test writes, ours starts with Secure Boot on. Its first setup reads our boot partition, not the loader's.
 - From right after the installation on, a start, a power cut in it and a shut-down change no bit of the start-up partition. Nor do a later loader of the same version, an update, a version that fails three times in the initramfs and is left by itself, that version taken again, and going back.
 - An older loader of ours there is replaced, and nothing else. So is one whose signing key the update withdraws. The partition is read-only again after each. Nothing outside the three partitions changes at all.
 

@@ -1566,7 +1566,7 @@ def t_between(between, newest, later):
 
 # What the programs on the EFI partition are signed with, by the image's own
 # reader; "-" where there is none.
-SIGNERS = ("e=$(bootctl --print-esp-path); for f in $e/EFI/systemd/systemd-boot*.efi $e/EFI/BOOT/BOOT*.EFI "
+SIGNERS = ("e=$(bootctl --print-esp-path); for f in $e/EFI/systemd/systemd-boot*.efi $e/EFI/BOOT/BOOT*.EFI $e/EFI/ROUGE/BOOT*.EFI "
            "$e/EFI/Linux/*.efi $e/EFI/Linux/bootc/*.efi; do echo \"SIGNER ${f#$e/} "
            "$(python3 -I /usr/lib/rouge/update/rouge_signer.py signer $f 2>/dev/null || echo -)\"; done")
 LISTED = ("python3 -I -c 'import sys; sys.path.insert(0, \"/usr/lib/rouge/update\"); import rouge_signer as r; "
@@ -2728,6 +2728,11 @@ def place(name, a, k):
         renamed.append(1)
         return "rename"
     if name == "udevadm" and renamed: return "done"
+def stop(here):
+    if here in stops:
+        stops.remove(here)
+        print("\\nSTOPPED-AT " + here.upper(), flush=True)
+        sys.stdin.readline()
 def sh(name, *a, **k):
     here = place(name, a, k)
     if here == "install":
@@ -2736,12 +2741,16 @@ def sh(name, *a, **k):
     if here == "checked" and peak:
         grew = [max(p[i] for p in peak) - peak[0][i] for i in (0, 1)]
         print(f"\\nHELD var_tmp={grew[0]} shmem={grew[1]} samples={len(peak)}", flush=True)
-    if here in stops:
-        stops.remove(here)
-        print("\\nSTOPPED-AT " + here.upper(), flush=True)
-        sys.stdin.readline()
+    stop(here)
     return real(name, *a, **k)
 ri.sh = sh
+# Beside another system: our loader is on its start-up partition, and our
+# system has no name yet.
+add = ri.Install.add_loader
+def add_loader(self, *a):
+    add(self, *a)
+    stop("loader")
+ri.Install.add_loader = add_loader
 sys.exit(ri.main(sys.argv[2:]))
 """
 UNFINISHED_LINE = "An installation on this disk did not finish"
@@ -3439,7 +3448,7 @@ def t_install_windows():
     from integrity import Verdicts
     MIB = 1 << 20
     follow = f"{REGISTRY}/rouge-test:follow"
-    V = Verdicts({"I19": ["set up", "the question", "the other system starts after a cut", "cut in bootc's install", "somebody else's file",
+    V = Verdicts({"I19": ["set up", "the question", "the other system starts after a cut", "cut before the name", "somebody else's file",
                           "installs after the cut", "starts", "an ordinary start", "the other system starts", "an older loader",
                           "another build of the loader", "update", "a version that does not start", "back", "a withdrawn key",
                           "the rest as it was"]})
@@ -3483,9 +3492,10 @@ def t_install_windows():
             "head -c 20000000 /dev/urandom >EFI/HP/update.bin")
     # What is ours there: a folder and a file. Every path in lower case: FAT
     # tells no difference.
-    FOLDER, THERE = "efi/systemd", "efi/systemd/systemd-bootx64.efi"
+    FOLDER, THERE = "efi/rouge", "efi/rouge/bootx64.efi"
     LIST = ("(find . -type f -exec sha256sum {} +; find . -mindepth 1 -type d -printf 'dir  %p\\n') | tr A-Z a-z | sort -k2")
-    OURS, NEW = "/efi/EFI/systemd/systemd-bootx64.efi", "/usr/lib/systemd/boot/efi/systemd-bootx64.efi.signed"
+    OURS, NEW = "/efi/EFI/ROUGE/BOOTX64.EFI", "/usr/lib/systemd/boot/efi/systemd-bootx64.efi.signed"
+    STICK = '{"version":1,"timeZone":"Europe/Berlin"}'
     INTO = f"--follow {follow} --from-self --into-esp {ids['1']} --into-boot {ids['4']} --into-root {ids['5']}"
 
     def files_of(text):
@@ -3571,39 +3581,35 @@ def t_install_windows():
              and "This is for tests" in out and same,
              f"answered with the disk's name, not the partition's: status {rc}, the disk's hash unchanged: {same}\n{out.strip()[-2200:]}")
 
-        # The power goes while bootc installs, once our loader is seen on the
-        # other system's start-up partition: from here on something of ours is
-        # there without a system behind it.
+        # The power goes once our loader is on the other system's start-up
+        # partition: something of ours is there without a system behind it.
         mark = v.mark()
-        v.send(f"python3 /run/stop.py install {INTO} /dev/{dev['b']}; printf '\\n%s %s\\n' ENDED \"$?\"\n")
-        for want, answer, limit in ((r"Type the root partition's name", dev["root"] + "\n", 300), ("STOPPED-AT INSTALL", "\n", 1800)):
+        v.send(f"python3 /run/stop.py install,loader {INTO} /dev/{dev['b']}; printf '\\n%s %s\\n' ENDED \"$?\"\n")
+        early = []
+        for want, answer, limit in ((r"Type the root partition's name", dev["root"] + "\n", 300), ("STOPPED-AT INSTALL", "\n", 1800),
+                                    ("STOPPED-AT LOADER", "", 1800)):
             if v.wait([want, r"ENDED \d+"], limit, since=mark)[0] != want:
                 raise RuntimeError(f"did not get to '{want}': {v.text()[-1500:]}")
+            early.append(loader_seen())
             v.send(answer)
-        t0 = time.time()
-        while not loader_seen():
-            if time.time() > t0 + 1800 or re.search(r"ENDED \d+", v.text()[mark:]):
-                raise RuntimeError(f"our loader never came to the other system's start-up partition: {v.text()[-1500:]}")
-            time.sleep(0.2)
         v.power_cut()
-        took = time.time() - t0
         time.sleep(3)
         good, told = other_starts("/EFI/Microsoft/Boot/bootmgfw.efi")
         note("the other system starts after a cut", good, f"by its own entry, before anything is recovered: {told}")
         v = up()
         good, extra, told = left(files_of(look(v, 1, LIST)))
         names = look(v, 5, "cat .start-up-partition", "ro,subvolid=5").lower().split("\n")
-        note("cut in bootc's install", good and set(extra) <= {FOLDER, THERE, f"{THERE}.new"} and len(names) == 2
-             and names[0].strip() == ids["4"] and names[1].split() == [ids["1"], FOLDER],
-             f"cut {took:.0f} s into `bootc install`, once our loader was seen there: {told}; the root names {names}")
+        note("cut before the name", good and extra == [FOLDER, THERE] and early == [False, False, True]
+             and [n.strip() for n in names] == [ids["4"], ids["1"]],
+             f"seen there before `bootc install`, and at the cut: {early[1:]}; {told}; the root names {names}")
 
-        # Somebody else's file where our loader goes: the unfinished
+        # Somebody else's file where a loader like ours reads: the unfinished
         # installation in the root changes nothing about that.
         look(v, 1, "mkdir loader && echo x >loader/other.conf", "rw")
         whole = content_hash(disk)
         rc, out = v.run(f"rouge-install {INTO} /dev/{dev['b']} </dev/null 2>&1", timeout=300)
         same = content_hash(disk) == whole
-        note("somebody else's file", rc not in (0, None) and "has files where our boot loader goes (loader/other.conf)" in out and same,
+        note("somebody else's file", rc not in (0, None) and "has files where a boot loader like ours reads (loader/other.conf)" in out and same,
              f"status {rc}, the disk's hash unchanged: {same}\n{out.strip()[-600:]}")
         # And from here on the other system has no fallback file.
         look(v, 1, "rm loader/other.conf && rmdir loader && rm -r EFI/Boot", "rw")
@@ -3620,9 +3626,11 @@ def t_install_windows():
         note("installs after the cut", rc == 0 and f"Installed on /dev/{dev['root']}" in out and "in these partitions did not finish" in out
              and good and extra == [FOLDER, THERE] and whose and same
              and "./EFI/Linux/bootc/" in boot and "./loader/entries/bootc_" in boot and "cannot-start.words" not in boot
-             and not {".start-up-partition", "@os-unfinished"} & set(tops) and "@os" in tops,
+             and not {".start-up-partition", ".start-up-loader", "@os-unfinished"} & set(tops) and "@os" in tops,
              f"beside a system without a fallback file: status {rc}; {told}; the loader is the image's: {whose}; the firmware's list as before: "
              f"{same}; on the root: {tops}; on the boot partition:\n{boot}\n{out.strip()[-2500:]}")
+        # What the installer's stick leaves for the first start's setup.
+        look(v, 4, f"mkdir -p loader/rouge && echo '{STICK}' >loader/rouge/setup.json", "rw")
         v.poweroff()
     except Exception as e:  # noqa: BLE001
         note("harness", False, f"harness error: {e!r}")
@@ -3634,7 +3642,7 @@ def t_install_windows():
     try:
         # From right after the installation on.
         bits = esp_bits()
-        start_entry(mm, "Rouge", disk, 1, "/EFI/systemd/systemd-bootx64.efi")
+        start_entry(mm, "Rouge", disk, 1, "/EFI/ROUGE/BOOTX64.EFI")
         v = mm.start()
         v.login(300)
         ver, fol = booted_digest(v), followed(v)
@@ -3661,11 +3669,14 @@ def t_install_windows():
             """left(), of the running system."""
             return left(files_of(v.run(f"ls /efi >/dev/null; cd /efi && {LIST}; cd /")[1]))
         good, told = mounts(v)
-        _, asks = v.run("systemctl show -P Result rouge-setup.service 2>/dev/null; journalctl -b -p err -o cat --no-pager | tail -5")
+        # The first start's setup reads our boot partition, not the loader's.
+        _, asks = v.run("systemctl restart rouge-setup-suggestions.service; echo FETCH=$(systemctl show -P Result rouge-setup-suggestions.service) "
+                        "$(cat /run/rouge/setup/suggestions.json); journalctl -b -p err -o cat --no-pager | tail -5")
         v.run(INSECURE)
         ok, names = uncounted(v)
         kept, extra, files = theirs(v)
-        note("starts", ver == state.get("digest") and bool(ver) and fol == follow and good and kept and extra == [FOLDER, THERE],
+        note("starts", ver == state.get("digest") and bool(ver) and fol == follow and good and kept and extra == [FOLDER, THERE]
+             and f"FETCH=success {STICK}" in asks,
              f"composefs digest {ver} (the installer's {state.get('digest')}); follows {fol}\n{told}\nno fallback file came: {files}\n"
              f"{asks.strip()[-600:]}")
         t0 = time.time()
@@ -3676,7 +3687,7 @@ def t_install_windows():
         v = mm.start()
         v.login(300)
         v.run(INSECURE)
-        v.run("ls /efi >/dev/null; sleep 30")
+        v.run("ls /efi >/dev/null; sleep 30; sync")
         in_use = esp_bits() == bits
         mm.vm.power_cut()
         after_cut = esp_bits() == bits
@@ -3718,7 +3729,7 @@ def t_install_windows():
         v.login(300)
         v.run(INSECURE)
         good, told = mounts(v)
-        v.run("sleep 30")
+        v.run("sleep 30; sync")
         in_use = esp_bits() == bits
         _, now = v.run(f"sha256sum <{OURS}; cmp -s {OURS} {NEW} || echo OTHER; journalctl -b -o cat --no-pager -u systemd-boot-update | tail -8")
         note("another build of the loader", bool(re.match(r"[0-9a-f]{64}", out.strip())) and out.strip()[:64] in now and "OTHER" in now
@@ -3773,7 +3784,7 @@ def t_install_windows():
         came = reboot_until_login(v)[0]
         ok, names = uncounted(v)
         waits, said_ = withdrawal(v, "waits")
-        who, want = signers_on(v).get("EFI/systemd/systemd-bootx64.efi"), signer_of("three")
+        who, want = signers_on(v).get("EFI/ROUGE/BOOTX64.EFI"), signer_of("three")
         image = v.run(f"cmp -s {OURS} {NEW} && echo IMAGE")[1]
         good, told = mounts(v)
         kept, extra, files = theirs(v)
@@ -3800,7 +3811,7 @@ def t_install_windows():
         mm.stop()
     record("I19", "Beside another system, whose start-up partition stays its own",
            "A disk as Windows lays it out (stand-ins for its files, no Windows) with a boot partition of 1 GiB and an empty root of 23 GiB "
-           "made in its free room. Cut in `bootc install` once our loader is seen on the start-up partition, every file there is as before, "
+           "made in its free room. Cut once our loader is on the start-up partition and the system has no name yet, every file there is as before, "
            "and the other system starts by its own entry; with somebody else's file in `loader` the next run is refused, and without it "
            "installs, here with no fallback file there, and none comes. Then every file is as before, with our loader besides, and nothing "
            "outside the given partitions changed. With an "
