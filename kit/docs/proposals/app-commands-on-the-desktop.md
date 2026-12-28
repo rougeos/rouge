@@ -1,6 +1,6 @@
 # App menus on the desktop: the bar and the launcher (T741, T2300)
 
-**Status: a proposal. The compositor's part and `rouge-menus` are written, on branches ("Build order").** The direction is the owner's (2026-12-28): no protocol of our own.
+**Status: a proposal. The compositor's part, `rouge-menus` and our apps' export are written, on branches ("Build order").** The direction is the owner's (2026-12-28): no protocol of our own.
 Our apps export their menus by `com.canonical.dbusmenu`, as Qt apps do, and the desktop has one path for both.
 No app may read or press another's menu. An app that declares its commands (D220) does nothing more.
 
@@ -66,8 +66,9 @@ arrive first. Agents get nothing by any of this (T747).
 
 ## Who may ask an app
 
-**Our apps answer the desktop alone.** Every call on the menu object, its properties and introspection included, is
-refused unless the sender is the present owner of `com.canonical.AppMenu.Registrar`, which the app follows. Signals
+**Our apps answer the desktop alone.** Every call of the menu interface is refused, with nothing of it read, unless the
+sender is the present owner of `com.canonical.AppMenu.Registrar`, which the app follows. The object has no properties.
+What the bus library answers to anyone (`Introspect`, `Ping`) says how many windows have menus, and no word of them. Signals
 are **addressed to that owner**, never broadcast: a broadcast `ItemsPropertiesUpdated` carries titles to any
 listener. A sandboxed app cannot own that name. A program outside a sandbox can, so the desktop takes it at the
 start of the session and allows no replacement.
@@ -208,8 +209,8 @@ side.
 3. **Compositor:** the global, the address on the feed, the hand-over. Written, on a branch of its own.
 4. **`rouge-menus`:** registrar (Qt 5 and Electron come only by it), checks, reading, limits. Written, on a branch of its
    own. Both outside readers before it merges.
-5. **Framework export**, with what changed between two publications, the sender check and addressed signals. Both
-   outside readers. A window's menus are fixed when it opens, so what changes is only gray, ticks and titles.
+5. **Framework export**, with what changed between two publications, the sender check and addressed signals. Written, on a
+   branch of its own. Both outside readers before it merges. A window has an address only once it has drawn a frame and has menus.
 6. **Launcher:** the front app's commands (the round-2 design).
 7. **Bar:** menus that open and follow changes (D80).
 8. Menus in Files and Preview (apps).
