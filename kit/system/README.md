@@ -593,13 +593,16 @@ one icon.
 | What is bounded | At |
 | --- | --- |
 | Icons | 4 an app, 32 in all |
-| Registrations | 8 at once and one more every 5 s an app, then none for a minute; 4 looked into at once for a connection, 64 in all |
+| Registrations | 8 at once and one more every 5 s an app, then none for a minute; 4 not answered yet for a connection; 16 looked into at once, and up to 2,048 wait for their turn |
 | What a connection sends | 200 messages at once and 50 a second, then nothing heard for 10 s and its icons read once |
 | A call | 1 KB, its address 255 bytes |
 | A title | 128 characters, cleaned as a song's |
 | A picture | 4 MB an answer, 512 a side, and a size that is that of its pixels |
 | Reads | four a second for an icon, 16 at once |
 | Lines to the bar | ten a second |
+
+What one app sends holds up another's registration, and does not have it refused: for that more than 2,048 have to
+wait at once, from more than 500 connections. An icon that is there stays.
 
 Its memory is not bounded by the length of a message: the bus library reads each whole before it is
 looked at, up to the bus's own limit, and it is let go at once.

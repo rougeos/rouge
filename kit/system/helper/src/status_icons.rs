@@ -13,7 +13,8 @@
 //!
 //! The value: `icons`, each with its `id` (a number, never given again), its `app`, and what the app
 //! says of it (status_icon.rs). One is told once it was read, or once it did not answer in time.
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::hash_map::Entry;
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::time::Duration;
 
 use futures_lite::{StreamExt, future};
@@ -44,10 +45,14 @@ const ICONS: usize = 32;
 /// The longest call that is opened, and the longest name or path that is taken, in bytes.
 const CALL: usize = 1024;
 const ADDRESS: usize = 255;
-/// The registrations that are looked into at once, those of one connection among them.
-const ASKING: usize = 64;
-/// How long the bus has to say whose a connection is.
+/// The registrations that are looked into at once, and those that wait for their turn behind them, so that
+/// one app's many hold up another's and do not have it refused.
+const ASKING: usize = 16;
+const IN_LINE: usize = 2048;
+/// How long the bus has for each answer on whose a connection is, and how long a name that changed
+/// hands is remembered: longer than all of a registration's answers may take.
 const WHOSE: Duration = Duration::from_secs(2);
+const REMEMBERED: Duration = Duration::from_secs(10);
 /// The icons read at once, and the least time between two reads of one.
 const READS: usize = 16;
 const READ_GAP: Duration = Duration::from_millis(250);
@@ -87,6 +92,8 @@ struct Asked {
     name: String,
     unique: String,
     path: String,
+    /// When the bus was first asked of it.
+    since: Instant,
 }
 
 /// The sandbox behind a connection: the app, and which of its running instances.
@@ -166,7 +173,7 @@ async fn serve(mut conn: Connection, group_of: GroupOf) -> Option<Failure> {
                 Some(due) => until = Some(until.map_or(due, |until| until.min(due))),
                 None => {
                     desk.is_changed = false;
-                    let line = desk.line();
+                    let line = desk.told();
                     if line != last {
                         lines::send(&line);
                         (last, told_at) = (line, Some(now));
@@ -247,10 +254,12 @@ struct Desk {
     icons: BTreeMap<u64, Icon>,
     last_id: u64,
     is_changed: bool,
-    /// Whose registrations are being looked into, and who has each name that changed hands meanwhile
-    /// (empty for nobody).
-    asking: Vec<String>,
-    changed: HashMap<String, String>,
+    /// The registrations not answered yet: how many each connection has, how many are being looked
+    /// into, and the others in their order.
+    unanswered: HashMap<String, usize>,
+    asking: usize,
+    line: VecDeque<Asked>,
+    changed: Changed,
     connections: Spent,
     apps: Spent,
     /// The refusals said in the log: each once.
@@ -261,10 +270,10 @@ impl Desk {
     fn new(conn: Connection, ends: Sender<End>, group_of: GroupOf) -> Desk {
         let (connections, apps) = (Spent::new(MESSAGES), Spent::new(REGISTRATIONS));
         // (The first line says that there are none.)
-        Desk { conn, ends, group_of, has_name: false, icons: BTreeMap::new(), last_id: 0, is_changed: true, asking: Vec::new(), changed: HashMap::new(), connections, apps, said: BTreeSet::new() }
+        Desk { conn, ends, group_of, has_name: false, icons: BTreeMap::new(), last_id: 0, is_changed: true, unanswered: HashMap::new(), asking: 0, line: VecDeque::new(), changed: Changed::default(), connections, apps, said: BTreeSet::new() }
     }
 
-    fn line(&self) -> Json {
+    fn told(&self) -> Json {
         let icon = |(id, icon): (&u64, &Icon)| {
             let mut told = icon.look.as_ref()?.told();
             (told["id"], told["app"]) = ((*id).into(), icon.app.as_str().into());
@@ -340,7 +349,7 @@ impl Desk {
             if header.member().is_some_and(|member| member == "NameOwnerChanged")
                 && let Ok((name, _, new)) = message.body().deserialize::<(String, String, String)>()
             {
-                self.left(name, &new).await;
+                self.left(name, new, now).await;
             }
             return;
         }
@@ -370,12 +379,10 @@ impl Desk {
     }
 
     /// A name has another owner, or none.
-    async fn left(&mut self, name: String, new: &str) {
+    async fn left(&mut self, name: String, new: String, now: Instant) {
         self.remove(|_, icon| icon.unique == name || icon.name == name && icon.unique != new).await;
         // (A name that is being asked about may be an icon's by the time the answer is here.)
-        if !self.asking.is_empty() {
-            self.changed.insert(name, new.to_string());
-        }
+        self.changed.keep(name, new, now);
     }
 
     async fn remove(&mut self, is_over: impl Fn(&u64, &Icon) -> bool) {
@@ -403,7 +410,7 @@ impl Desk {
             (NAME | "", "RegisterStatusNotifierItem") => {
                 let asked = body.deserialize::<&str>().ok().and_then(|given| address(given, &caller));
                 let Some((name, path)) = asked else { return self.refuse(call, NOT_READ).await };
-                self.ask(Asked { call: call.clone(), caller, unique: name.clone(), name, path }).await;
+                self.ask(Asked { call: call.clone(), caller, unique: name.clone(), name, path, since: Instant::now() }).await;
             }
             (NAME | "", "RegisterStatusNotifierHost") => self.refuse(call, NO_HOST).await,
             (PROPERTIES | "", "Get") => match body.deserialize::<(&str, &str)>().ok().and_then(|(of, name)| self.property(of, name, &caller)) {
@@ -436,27 +443,39 @@ impl Desk {
         }
     }
 
-    /// Asks the bus whose the icon is.
-    async fn ask(&mut self, mut asked: Asked) {
-        if self.asking.len() >= ASKING || self.asking.iter().filter(|caller| **caller == asked.caller).count() >= ICONS_EACH {
+    /// Has it asked of the bus whose the icon is, once it is this one's turn.
+    async fn ask(&mut self, asked: Asked) {
+        let its_others = self.unanswered.get(&asked.caller).copied().unwrap_or_default();
+        if its_others >= ICONS_EACH || self.line.len() >= IN_LINE {
             return self.refuse(&asked.call, TOO_MANY).await;
         }
-        self.asking.push(asked.caller.clone());
-        let (conn, ends, group_of) = (self.conn.clone(), self.ends.clone(), self.group_of);
-        tokio::spawn(async move {
-            let owner = whose(&conn, group_of, &mut asked).await;
-            let _ = ends.send(End::Whose(asked, owner)).await;
-        });
+        self.unanswered.insert(asked.caller.clone(), its_others + 1);
+        self.line.push_back(asked);
+        self.ask_next();
+    }
+
+    fn ask_next(&mut self) {
+        while self.asking < ASKING && let Some(mut asked) = self.line.pop_front() {
+            self.asking += 1;
+            asked.since = Instant::now();
+            let (conn, ends, group_of) = (self.conn.clone(), self.ends.clone(), self.group_of);
+            tokio::spawn(async move {
+                let owner = whose(&conn, group_of, &mut asked).await;
+                let _ = ends.send(End::Whose(asked, owner)).await;
+            });
+        }
     }
 
     async fn known(&mut self, asked: Asked, owner: Result<Owner, Refusal>, now: Instant) {
-        if let Some(at) = self.asking.iter().position(|caller| *caller == asked.caller) {
-            self.asking.swap_remove(at);
+        self.asking -= 1;
+        self.ask_next();
+        if let Entry::Occupied(mut its) = self.unanswered.entry(asked.caller.clone()) {
+            *its.get_mut() -= 1;
+            if *its.get() == 0 {
+                its.remove();
+            }
         }
-        let is_gone = [&asked.unique, &asked.name].into_iter().any(|name| self.changed.get(name).is_some_and(|owner| *owner != asked.unique));
-        if self.asking.is_empty() {
-            self.changed.clear();
-        }
+        let is_gone = [&asked.unique, &asked.name].into_iter().any(|name| self.changed.has_another(name, &asked.unique, asked.since));
         let done = match owner {
             _ if is_gone => Err(NOBODY),
             Ok((app, _)) => self.add(&asked, app, now),
@@ -574,6 +593,29 @@ async fn follow(conn: &Connection, method: &str, rules: &[String]) {
     }
 }
 
+/// The names that changed hands of late: who has each now (nobody, where that is empty), and since when.
+#[derive(Default)]
+struct Changed {
+    of: HashMap<String, (String, Instant)>,
+    /// The old ones are looked for when there are so many.
+    most: usize,
+}
+
+impl Changed {
+    fn keep(&mut self, name: String, owner: String, now: Instant) {
+        if self.of.len() >= self.most {
+            self.of.retain(|_, (_, since)| *since + REMEMBERED >= now);
+            self.most = (self.of.len() * 2).max(256);
+        }
+        self.of.insert(name, (owner, now));
+    }
+
+    /// Whether it went to another than `owner` after `since`.
+    fn has_another(&self, name: &str, owner: &str, since: Instant) -> bool {
+        self.of.get(name).is_some_and(|(now, at)| now != owner && *at >= since)
+    }
+}
+
 /// So many at once, one more each `each`; past that nothing is heard for `pause`.
 #[derive(Clone, Copy)]
 struct Limit {
@@ -609,9 +651,9 @@ impl Spent {
         let Limit { at_once, each, pause } = self.limit;
         if self.of.len() >= KEPT && !self.of.contains_key(who) {
             self.of.retain(|_, (paid, deaf)| *paid > now || deaf.is_some_and(|until| until > now));
-            // As many as that at once is no app's doing but an attack's: who is new waits.
+            // Never at another's cost: with as many as that over at once, who is new is heard uncounted.
             if self.of.len() >= KEPT {
-                return Heard::No;
+                return Heard::Yes;
             }
         }
         let (paid, deaf) = self.of.entry(who.to_string()).or_insert((now, None));
@@ -676,8 +718,30 @@ mod tests {
         for i in 0..KEPT {
             assert_eq!(spent.spend(&i.to_string(), t), Heard::Yes);
         }
-        assert_eq!((spent.spend("new", t), spent.spend("7", t)), (Heard::No, Heard::Yes));
-        assert_eq!(spent.spend("new", t + Duration::from_secs(1)), Heard::Yes);
-        assert_eq!(spent.of.len(), 1);
+        assert_eq!((spent.spend("new", t), spent.of.len()), (Heard::Yes, KEPT));
+        assert_eq!((spent.spend("new", t + Duration::from_secs(1)), spent.of.len()), (Heard::Yes, 1));
+    }
+
+    #[test]
+    fn a_name_that_changed_hands_is_remembered_for_a_while() {
+        let t = Instant::now();
+        let mut changed = Changed::default();
+        changed.keep("a.b".into(), ":1.2".into(), t);
+        changed.keep(":1.1".into(), String::new(), t);
+        let has_another = |changed: &Changed, name: &str, owner: &str| changed.has_another(name, owner, t);
+        assert!(has_another(&changed, "a.b", ":1.1") && !has_another(&changed, "a.b", ":1.2") && has_another(&changed, ":1.1", ":1.1") && !has_another(&changed, ":1.2", ":1.2"));
+        // What was before does not count, nor any but the last one to have it.
+        assert!(!changed.has_another("a.b", ":1.1", t + Duration::from_millis(1)));
+        changed.keep("a.b".into(), ":1.1".into(), t);
+        assert!(!has_another(&changed, "a.b", ":1.1"));
+        for n in 0..1000 {
+            changed.keep(format!(":2.{n}"), String::new(), t);
+        }
+        assert_eq!(changed.of.len(), 1002);
+        let later = t + REMEMBERED + Duration::from_millis(1);
+        for n in 0..1000 {
+            changed.keep(format!(":3.{n}"), String::new(), later);
+        }
+        assert_eq!(changed.of.len(), 1000);
     }
 }

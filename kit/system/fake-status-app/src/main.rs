@@ -22,6 +22,8 @@
 //!   its properties with `"ask":"*"`; its description with `"ask":"Introspect"`.
 //! - `{"listen":true}`: prints `heard` and the name of every signal that is said at the watcher's path.
 //! - `{"churn":N}`: N times a new connection registers `/a` and goes; prints `churned` and how many were taken.
+//! - `{"crowd":N}`: N connections more, that register four icons each all at once; prints `crowding` as all of
+//!   that is sent, and waits for no answer.
 //! - `{"hold":true}`: answers no read from now on. `{"sayReads":true}`: prints `read /a Title` for each.
 use std::collections::HashMap;
 use std::io::BufRead;
@@ -212,6 +214,19 @@ impl App {
                 one.close().await?;
             }
             println!("churned {taken}");
+        }
+        if let Some(count) = line["crowd"].as_u64() {
+            let first = self.connections.len();
+            for _ in 0..count {
+                self.connect().await?;
+            }
+            for one in &self.connections[first..] {
+                for path in ["/a", "/b", "/c", "/d"] {
+                    let call = Message::method_call(WATCHER_PATH, "RegisterStatusNotifierItem")?.destination(WATCHER)?.interface(WATCHER)?;
+                    one.send(&call.build(&(path,))?).await?;
+                }
+            }
+            println!("crowding");
         }
         if line["close"] == true {
             self.connections.remove(from).close().await?;
