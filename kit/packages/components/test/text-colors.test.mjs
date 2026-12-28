@@ -56,6 +56,7 @@ const UNNAMED = [
   ["shell-menubar/src/nowPlayingSource.tsx", "white/50", "on the black panel"],
   ["shell-controls/src/levelBar.tsx", "black", "on the accent's fill, black in light and dark"],
   ["shell-notices/src/noticeTile.tsx", "white", "on the tile's own color"],
+  ["settings/src/areaTile.tsx", "white", "on the tile's own color, white in light and dark"],
   ["shell-painter/src/cursorPiece.tsx", "white", "the pointer's drawing"],
   ["shell-painter/src/cursorPiece.tsx", "black", "the pointer's drawing"],
   ["shell-painter/src/cursorPiece.tsx", "[#828282]", "the pointer's drawing"],
