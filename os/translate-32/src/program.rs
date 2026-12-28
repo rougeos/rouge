@@ -267,9 +267,10 @@ fn load_part(file: u32, part: &elf::Part, moved: u32, protection: u32) -> Option
     }
     let end = start + part.memory_size;
     if part.memory_size > part.file_size {
-        // The rest of the last page came from the file too.
+        // The rest of the last page came from the file too. All of it is cleared, as the kernel does, and not
+        // only what the program asks for: the C library's loader takes its first memory from behind its end.
         let zeros = [0u8; PAGE as usize];
-        let rest = empty_from.min(end).saturating_sub(file_end);
+        let rest = empty_from.saturating_sub(file_end);
         if part.file_size > 0 && protection & WRITE != 0 {
             guest::write_bytes(file_end, &zeros[..rest as usize]).ok()?;
         }
