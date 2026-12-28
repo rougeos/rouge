@@ -82,10 +82,13 @@ class Desk:
     def __init__(self, hc, target, ctl, cenv, dock, screen):
         self.hc, self.target, self.ctl, self.cenv, self.dock, self.screen, self.probes = hc, target, ctl, cenv, dock, screen, []
         dock(f"layer {DOCK} top {screen[0]} {HEIGHT} 222222 anchor=blr exclusive={HEIGHT} keyboard=none")
-        dock(f"material layer:{DOCK} rects {' '.join(str(v) for v in BAR)} 20")
-        dock(f"layer-commit {DOCK}")
+        self.bar(True)
         self.ask(cmd="test_motion", x=1, y=1)
         time.sleep(0.3)
+
+    def bar(self, is_there):
+        self.dock(f"material layer:{DOCK} rects {' '.join(str(v) for v in BAR) + ' 20' if is_there else ''}".strip())
+        self.dock(f"layer-commit {DOCK}")
 
     def ask(self, **req):
         return self.hc.told_to(self.ctl, req)
@@ -333,7 +336,7 @@ def paths(hc, d, say):
 
 
 def times(hc, renderer, d, say):
-    """The time of a pass, for one window that fills a sharp screen, a small one, and three at once."""
+    """The time of a pass at 4K and scale 2, for a small window and one that nearly fills the screen, beside the fade's."""
     slot = [900, 1020, 48, 32]
 
     def cost(does):
@@ -343,14 +346,19 @@ def times(hc, renderer, d, say):
         d.still()
         steps = d.ask(cmd="frame_cost")["cost"]["steps"]
         d.ask(cmd="frame_cost", mode="off")
-        return steps
+        # Milliseconds a pass, all its steps together: in the middle, and what 99 of 100 stay under at most.
+        return {"frames": max(v["n"] for v in steps.values()), **{k: round(sum(v[k + "_us"] for v in steps.values()) / 1000, 2) for k in ("mean", "p99")}}
 
     sizes = {"small": (420, 300), "large": (1800, 960)}
     for what, (w, h) in sizes.items():
         p, i = d.app(w, h)
         for named in (False, True):
+            # With no place and no bar there is no way to go: the fade in place.
             d.slot(*([(i, *slot)] if named else []))
+            d.bar(named)
+            set_off = d.ways()["set_off"]
             away = cost(lambda: d.minimize(p, i))
             back = cost(lambda: d.bring(i))
+            assert d.ways()["set_off"] == set_off + 2 * named, "it did not go the way that is measured"
             print(f"MEASURE window_way {renderer} {what} {'way' if named else 'fade'}: away {away}, back {back}", flush=True)
         p("drop-main")
