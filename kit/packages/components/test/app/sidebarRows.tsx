@@ -5,7 +5,7 @@ import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { folder } from "@rouge-kit/icons";
-import { Button, Column, List, Row, type ListItem } from "../../src/index.ts";
+import { Button, Column, List, Row, SelectionLookContext, type ListItem } from "../../src/index.ts";
 
 //
 // Constants.
@@ -61,7 +61,10 @@ export const SidebarRows: FC = () => {
         <Box><List testID="icons" label="Icons" items={ICONS} isInSidebar className="grow" /></Box>
       </Stack>
       <Stack>
-        <Box><List testID="details" label="Details" items={DETAILS} isInSidebar defaultSelected={["a"]} forceState={["focus"]} className="grow" /></Box>
+        {/* Drawn as focused: the selected row is on the accent. */}
+        <SelectionLookContext.Provider value={{ focus: true }}>
+          <Box><List testID="details" label="Details" items={DETAILS} isInSidebar defaultSelected={["a"]} className="grow" /></Box>
+        </SelectionLookContext.Provider>
         <Box><List testID="grows" label="Grows" items={hasDetail ? DETAILS : PLAIN} isInSidebar className="grow" /></Box>
         <Button testID="grow" onPress={() => setHasDetail(true)}>Add a second line</Button>
       </Stack>
