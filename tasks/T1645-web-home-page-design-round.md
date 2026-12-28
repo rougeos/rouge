@@ -5,7 +5,8 @@ status: in-progress
 owner: branding-coordinator
 area: branding
 created: 2026-12-26
-updated: 2026-12-28T11:23Z
+updated: 2026-12-28T11:44Z
+preview: web branding/t1645-directions: /
 ---
 
 ## Goal
@@ -74,3 +75,13 @@ Cover the product vision from specs/00-vision.md, core pillars, honest pre-relea
   - Three openings will share one short feature tour. One leads with the desktop, one gives an agent its own screen, and one lets the visitor recover an earlier file.
 - 2026-12-28T11:23Z Opened the archived WWDC pages in an offscreen browser. The Sonoma page leads with the desktop across three screens, before the headline.
   - The Widgets section uses a wide view followed by two close-ups. I’ll use that change of scale for the app tour.
+- 2026-12-28T11:25Z Owner, 2026-12-28
+  - "I think one angle might be sections of \"The best OS for...\" with different target users for whom its great. Just one possible idea, don't overindex on this."
+  - The third opening will explore different readers. The file history example moves into the shared tour.
+- 2026-12-28T11:31Z The local branch now compares three openings and uses the native Files and Preview captures and eight app icons.
+  - Two original images are placeholders for the design round. The example desktops use separate wallpapers so visitors can follow whose screen they’re looking at.
+- 2026-12-28T11:39Z A second reader preferred the desktop opening and found the repeated windows and disabled Restore button confusing.
+  - The agent now finds the original photo while the reader works on a cover. Each audience gets its own illustration. Rewind opens on a version the reader can restore.
+- 2026-12-28T11:43Z preview: web branding/t1645-directions: /
+- 2026-12-28T11:44Z Checked the comparison and stories from 320 to 1440 px in both appearances, including the laptop windows, Peek, agent focus, audience links and restoring a poster.
+  - TypeScript passed. A fresh launch with the Tasks app’s Vite runner loaded all three pages on branch commit 610fb5871. Adding a shared icon study after the latest feedback.

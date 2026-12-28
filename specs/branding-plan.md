@@ -4,8 +4,9 @@
 
 ## First review
 
-- **Home (T1645).** The owner rejected the pitch, writing and design of the second homepage on December 28. Start from `main`. Show three ways into a single OS feature tour side by side. The first opens on the desktop, the second shows how an agent works on its own desktop, and the third lets a visitor go back to an earlier file.
+- **Home (T1645).** The owner rejected the pitch, writing and design of the second homepage on December 28. Start from `main`. Show three ways into a single OS feature tour side by side. Open on the desktop, follow an agent looking for the original photo for a book cover, or let families, designers and developers pick a story. Each tour lets the reader restore an earlier poster in Rewind.
 - **Cosmos (T1663).** The owner asked for different styles side by side. Compare the openings at the same size, with a way to open each at full size. Back and Forward are already in the preview app (T2350).
+- **Feature icons (T2374).** With Kit and Apps, try one SVG per approved feature in a Settings example and in the tour. Reuse the T224 tile, material and small-size checks. Keep this study separate from the outstanding name and localization choices (T1675).
 - **Next.** Settle the home direction before adapting it for other audiences or building out the rest of the site. Leave the guide, audience pages and decision archive available for review on their own branches. Keep previews local under T1647.
 
 The owner, 2026-12-26: "As the branding coordinator, you'll also be responsible for the public website for rouge. This will be in the monorepo, deployed as a cloudlfare worker. We'll use tanstack start as the framework, with Vite/React. We're still quite a ways to a release, but we need to start the work now so that we can iterate."
@@ -17,6 +18,13 @@ The owner, 2026-12-26, on stack: "The tech stack is cloudflare/tanstack start/vi
 The owner, 2026-12-26, on visual direction and structure: "One example of a well executed website: https://olo-desktop.com/ I like the user guide execution. But it's a completely different style. I think because of our OS design, we'll take inspiration from the pages Apple uses to list new OS features when they announce the betas at WWDC" And, clarifying the era the same day: "(I like the Apple's web design from 3-4 years ago more than the latest crop, to be clear)." And on feel and motion: "modern, futuristic, but not too heavy: I don't want full scroll hacking with 3D visuals. I prefer a straightforward scrolling page with delightful touches everywhere (except maybe for the user guide)."
 
 Branding owns the visual identity and public pages under `web/`. Communications owns outreach and launch planning. Private materials stay out of this repository. Accounts, sync and hosted services belong to a separate team.
+
+## Visual references for this round
+
+The owner, 2026-12-28: "And yeah I think these classic Apple pages do a better job than the latest Golden Gate one."
+
+- The archived [Ventura](https://web.archive.org/web/20220609203829/https://www.apple.com/macos/macos-ventura-preview/) and [Sonoma](https://web.archive.org/web/20230609231804/https://www.apple.com/macos/sonoma-preview/) previews show the desktop before the headline. Look at the change of scale from the whole screen to Widgets in Sonoma.
+- Compare the feature sections in [iOS 16](https://web.archive.org/web/20220611221812/https://www.apple.com/ios/ios-16-preview/), [iOS 17](https://web.archive.org/web/20230610000210/https://www.apple.com/ios/ios-17-preview/) and [iPadOS 17](https://web.archive.org/web/20230609173130/https://www.apple.com/ipados/ipados-17-preview/) with the [current macOS page](https://www.apple.com/os/macos/). Archived media can be incomplete.
 
 ## Cross-area seams (recorded 2026-12-26)
 

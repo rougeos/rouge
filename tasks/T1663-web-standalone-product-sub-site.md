@@ -5,7 +5,9 @@ status: in-progress
 owner: branding-coordinator
 area: branding
 created: 2026-12-26
-updated: 2026-12-28T11:21Z
+updated: 2026-12-28T11:37Z
+waiting: the owner
+preview: web branding/t1663-cosmos-directions: /cosmos
 ---
 
 ## Goal
@@ -70,6 +72,9 @@ Each sub-site shares the Rouge visual family (surfaces, hairlines, Inter/Fira Co
 - 2026-12-28T10:01Z agent, state: Heard — two things right away:
   - 1. Adding Back and Forward navigation buttons (plus standard keyboard shortcuts) to the web preview app and landing that on main first.
   - 2. Going back to the drawing board on /cosmos with a side-by-side multi-style direction canvas (5 genuinely distinct popular web styles you can compare at a glance and open full-screen) so you can point us straight at the visual direction you want.
+- 2026-12-28T11:37Z agent, iteration 5: All five Cosmos designs now fit side by side. Each starts with a different way to use the browser.
+  - Choose Compare two to enlarge a pair, or open one to use it. Try moving the tabs in A and searching them in C. The browser scenes use sample pages.
+  - your turn: Which opening makes you want to try Cosmos? A letter and the detail worth keeping are enough.
 
 ## Done when
 
@@ -133,3 +138,12 @@ Each sub-site shares the Rouge visual family (surfaces, hairlines, Inter/Fira Co
 - 2026-12-28T11:18Z The unpublished comparison on this branch shows two full pages and part of a third at desktop width. All five open with the same pitch.
   - I’m fitting all five openings into the comparison and giving each its own browser story. The interactive windows still use sample pages pending T2058.
 - 2026-12-28T11:21Z Found a local five-way comparison that had never reached the thread. Reviewing it against the brief for distinct choices side by side.
+- 2026-12-28T11:24Z Implemented a five-page overview and a two-page comparison with a selector on each side. Each opening now shows a different reason to use the browser.
+  - The mobile review exposed crowding in the top bar and a collision between layout controls and the window at 320 px. Adjusted the spacing and moved the window into normal page flow.
+  - TypeScript passed. Checking revised offscreen views.
+- 2026-12-28T11:28Z All five homepage designs now fit one desktop overview. Compare two enlarges any pair, and opening a design preserves the selected section.
+  - Checked both appearances and the five pages at 320, 390, 1080 and 1440 px offscreen. TypeScript passed. Tab search, the mobile sidebar and switching pairs in the Agents section worked.
+  - The browser scenes use sample pages pending T2058. Favorites is an experiment under Q543 and comparing tabs with an agent is a planned feature.
+- 2026-12-28T11:37Z Reviewed the running comparison at desktop width. The left and right selectors follow the same section in both pages.
+  - Saved the local round at a3c3ebda7. The public site is unchanged.
+- 2026-12-28T11:37Z preview: web branding/t1663-cosmos-directions: /cosmos
