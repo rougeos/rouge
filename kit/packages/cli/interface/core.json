@@ -9,7 +9,7 @@
   "counts": {
     "events": 51,
     "examples": 111,
-    "fields": 307,
+    "fields": 308,
     "kinds": 13,
     "listen": 20,
     "operations": 23,
@@ -315,6 +315,7 @@
       "actions": "list of text or null",
       "active_descendant": "text or null",
       "appearance": "props::Appearance or null",
+      "assistive_hidden": "bool",
       "autofocus": "bool",
       "bind": "list of props::Bind or null",
       "cancel_action": "bool",
