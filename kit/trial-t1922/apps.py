@@ -389,13 +389,15 @@ def marks():
     assert len(places) >= len(DEAD), (len(places), len(DEAD))
     codes = {name: code for name, (code, _) in zip(DEAD, places)}
     folder = os.path.join(WORK, "xkb"); os.makedirs(os.path.join(folder, "symbols"))
-    keys = [f"key {place} {{ [ dead_{name} ] }};" for name, (_, place) in zip(DEAD, places)] + ["key <AB08> { [ e ] };", "key <AB09> { [ Cyrillic_hardsign ] };", "key <AB10> { [ q ] };"]
+    keys = [f"key {place} {{ [ dead_{name} ] }};" for name, (_, place) in zip(DEAD, places)] + ["key <AB06> { [ o ] };", "key <AB07> { [ u ] };", "key <AB08> { [ e ] };", "key <AB09> { [ Cyrillic_hardsign ] };", "key <AB10> { [ q ] };"]
     with open(os.path.join(folder, "symbols", "trialdead"), "w") as f:
         f.write('default partial alphanumeric_keys\nxkb_symbols "basic" {\n include "us(basic)"\n name[Group1]="Trial";\n' + "\n".join(keys) + "\n};\n")
     os.environ.update(XKB_CONFIG_EXTRA_PATH=folder, XKB_DEFAULT_LAYOUT="trialdead", XKB_DEFAULT_VARIANT="", XKB_DEFAULT_OPTIONS="")
     e, hard, q = 51, 52, 53
+    both = [(a, b) for a in ("circumflex", "breve", "horn") for b in ("acute", "grave", "hook", "tilde", "belowdot")] + [(a, b) for a in ("diaeresis", "macron", "tilde") for b in ("acute", "grave", "macron", "caron", "diaeresis") if a != b]
     rows = [((d,), l) for d in DEAD for l in ("e", "hard", "q")] + [((a, b), l) for a, b in zip(DEAD, DEAD[1:]) for l in ("e", "q")]
-    letters = {"e": e, "hard": hard, "q": q}
+    rows += [(pair, l) for a, b in both for pair in ((a, b), (b, a)) for l in ("a", "e", "o", "u")]
+    letters = {"e": e, "hard": hard, "q": q, "a": KEY_A, "o": 49, "u": 50}
     out = {}
     for when, added in (("itself", False), ("ours", True)):
         app = App("gtk4", added=added)
