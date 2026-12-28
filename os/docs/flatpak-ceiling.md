@@ -46,7 +46,8 @@ grant file it counts only where the image has a ceiling: without one nothing is
 granted, this included, and a product image has none yet. A grant only raises
 the limit: the override for every app resets the folders an app asks for, so
 the image also gives Software the socket in an override of its own
-(`/usr/share/rouge/flatpak/overrides/com.rougeos.Store`). What a
+(`/usr/share/rouge/flatpak/overrides/com.rougeos.Store`), which also takes
+away the person's folder: Software gets the socket and no file of theirs. What a
 person allowed is asked of `rouge-answers` at each start, never read from a
 file. Without an answer within 5 seconds nothing is added.
 

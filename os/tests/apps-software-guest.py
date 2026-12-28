@@ -118,7 +118,8 @@ mode, given = sys.argv[1], [json.loads(a) for a in sys.argv[2:]]
 if mode == "look":
     with open("/.flatpak-info") as f:
         path = next(line.partition("=")[2].strip() for line in f if line.startswith("app-path="))
-    show(folder=sorted(os.listdir(FOLDER)) if os.path.isdir(FOLDER) else None, path=path)
+    show(folder=sorted(os.listdir(FOLDER)) if os.path.isdir(FOLDER) else None, path=path,
+         person=[os.path.exists(a) for a in given])
 elif mode == "refused":
     show(list=said(Call("List").next()))
 elif mode == "use":
@@ -218,10 +219,13 @@ def sandboxed(s, note, evidence, grant, source, repo, work):
 
     named = fg.sh(f"sed '1d; /^#/d; /^$/d' {fg.CEIL_SHARE}/software; stat -c '%U %a %F' {fg.CEIL_GRANTS}/{STORE} && "
                   f"cmp {fg.CEIL_SHARE}/grants/{STORE} {fg.CEIL_GRANTS}/{STORE} && echo same")
+    # The reset (and the host entry it implies) and the socket, nothing else.
     override = fg.sh(f"cat /var/lib/flatpak/overrides/{STORE}")
     note("F31: the image names Software, and the start of the computer put its grant and its override in place",
          named[1].splitlines() == [STORE, "root 644 regular file", "same"]
-         and override[1].split() == ["[Context]", f"filesystems={SOCKET};"], (named, override))
+         and len(override[1].split()) == 2 and override[1].split()[0] == "[Context]"
+         and sorted(filter(None, override[1].split()[1].removeprefix("filesystems=").split(";")))
+         == sorted(["!host", "!host:reset", SOCKET]), (named, override))
 
     icons = {64: png(64), 128: png(128)}
     made = export(work, repo, icons, "Beside", OTHER), export(work, repo, icons, "Store stand-in")
@@ -270,8 +274,12 @@ def sandboxed(s, note, evidence, grant, source, repo, work):
             time.sleep(0.1)
         return {"raw": said}
 
-    seen = run("look")
-    note("F31: its sandbox has the one socket of the service", seen.get("folder") == ["apps"], seen)
+    # A file of the person's, which the sandbox must not show.
+    mine = f"{home}/user/fg-software.mine"
+    fg.as_user(user, f"touch {mine}")
+    seen = run("look", mine)
+    note("F31: its sandbox has the one socket of the service, and nothing of the person's folder",
+         seen.get("folder") == ["apps"] and seen.get("person") == [False], seen)
 
     # The file that Text gives, from outside.
     listed = s.one("List")[0]
@@ -333,6 +341,6 @@ def sandboxed(s, note, evidence, grant, source, repo, work):
     evidence.append(f"--- F31: what it took (recorded, not judged)\nthe text of {LARGE} bytes in ms {[t.get('ms') for t in measured.get('text', [])]}; "
                     f"24 pictures of 64 in ms {measured.get('art')}; of 128 {measured.get('large')}; a picture is {len(icons[64])} and {len(icons[128])} bytes\n"
                     f"{'' if 'text' in measured else measured}")
-    cleared = fg.sh(f"umount {fg.CEIL_SHARE} && rm -rf {share} {work}/store {work}/large {CONF} {out_file} {home}/user/fg-software.text")
+    cleared = fg.sh(f"umount {fg.CEIL_SHARE} && rm -rf {share} {work}/store {work}/large {CONF} {out_file} {mine} {home}/user/fg-software.text")
     note("F31: nothing of the stand-in is left", cleared[0] == 0, cleared)
     s.restart()
