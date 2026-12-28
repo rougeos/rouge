@@ -114,10 +114,26 @@
       "state": "draft",
       "translation": "{$name}无法打开"
     },
+    "eYxSSCA6": {
+      "source": "{$name} could not ask what it may do",
+      "where": [
+        "src/dockMenus.ts:71"
+      ],
+      "state": "draft",
+      "translation": "{$name}无法询问它可以做什么"
+    },
+    "gDo2rqVZ": {
+      "source": "{$name} changed while you were asked about it",
+      "where": [
+        "src/dockMenus.ts:73"
+      ],
+      "state": "draft",
+      "translation": "询问您时{$name}发生了变化"
+    },
     "T3Mld1qj": {
       "source": "Window",
       "where": [
-        "src/dockRow.ts:89"
+        "src/dockRow.ts:94"
       ],
       "state": "draft",
       "translation": "窗口"
