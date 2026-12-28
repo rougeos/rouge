@@ -32,6 +32,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use crate::app_folders::{AppFolders, app_folders};
+use crate::drive_hold::{DriveHold, Word};
 use crate::entries::{self, Defaults, Entry, Folder, Locale, Owner};
 use crate::launch::{self, Refusal};
 use crate::opens::{self, MimeDb, PathKind};
@@ -163,6 +164,8 @@ pub enum Outcome {
     NoAnswer(App),
     /// It could not be started, or needs a terminal, which nothing here gives it.
     StartFailed(App),
+    /// The file's drive was closed before the file was handed over: nothing went out.
+    ClosedBeforeDelivery,
 }
 
 /// The apps for a file: those that declare its kind, by name, and the default's id among them, or
@@ -579,12 +582,14 @@ pub struct Handing<'a> {
     is_start: bool,
     /// Such an app's start was asked for ([`Handing::may_start`]).
     is_started: Cell<bool>,
+    /// The unit that was asked to start the app ([`Handing::starts_in`]).
+    unit: Cell<Option<String>>,
     places: &'a Places,
 }
 
 impl<'a> Handing<'a> {
     fn new(request: &'a Request, files: &'a [usize], app: App, places: &'a Places) -> Handing<'a> {
-        Handing { request, files, app, is_in_front: false, is_start: false, is_started: Cell::new(false), places }
+        Handing { request, files, app, is_in_front: false, is_start: false, is_started: Cell::new(false), unit: Cell::new(None), places }
     }
 
     /// The token of the person's press, for this app to come forward with, waited for [`PRESS_WITHIN`].
@@ -610,6 +615,11 @@ impl<'a> Handing<'a> {
     /// Whether this is a start that nobody pressed for, which the app is to be told.
     pub fn is_without_press(&self) -> bool {
         self.is_start && self.request.state().is_without_press
+    }
+
+    /// Says which unit is asked to start the app with these files.
+    pub fn starts_in(&self, unit: &str) {
+        self.unit.set(Some(unit.to_owned()));
     }
 
     /// Whether the request was given up.
@@ -1077,8 +1087,10 @@ pub fn open(paths: &[PathBuf], with: Option<&str>, places: &Places, disks: &Disk
     // Each app with its files, in the order of its first. One that it cannot be given is not among them:
     // it needs no start, and no app comes forward for it.
     let mut parcels: Vec<Parcel> = Vec::new();
+    let closed = closed_since(paths, &files, places);
     for (i, file) in files.iter().enumerate() {
         match file.as_ref().map_err(Outcome::clone).and_then(|kinds| apps.app_for(kinds, with)) {
+            Err(_) if closed.contains(&i) => request.set(&[i], Stage::Answered(Outcome::ClosedBeforeDelivery)),
             Err(outcome) => request.set(&[i], Stage::Answered(outcome)),
             Ok(app) if !app.can_be_given(&paths[i], places) => request.set(&[i], Stage::Answered(Outcome::NameNotCarried(App::from(&app.entry)))),
             Ok(app) => match parcels.iter_mut().find(|p| p.app.entry.id == app.entry.id) {
@@ -1100,7 +1112,7 @@ pub fn open(paths: &[PathBuf], with: Option<&str>, places: &Places, disks: &Disk
         }
     });
     let front = parcels.first().map(|p| p.app.entry.id.as_str()).unwrap_or_default();
-    let handover = &Handover { paths, files: &files, front, places, deliver, request };
+    let handover = &Handover { paths, files: &files, front, places, disks, deliver, request };
     // At the same time, so that an app that hangs holds up no other. With no thread to be had for some,
     // those are reached from this one, once all the others are under way.
     std::thread::scope(|s| {
@@ -1110,6 +1122,23 @@ pub fn open(paths: &[PathBuf], with: Option<&str>, places: &Places, disks: &Disk
         left.into_iter().chain([last]).for_each(|parcel| handover.hand(parcel));
     });
     request.state().outcomes()
+}
+
+/// Which of the files that are missing were on a drive that has been closed since.
+fn closed_since(paths: &[PathBuf], files: &[Result<Vec<Kind>, Outcome>], places: &Places) -> Vec<usize> {
+    let missing: Vec<usize> = files.iter().enumerate().filter(|(_, file)| matches!(file, Err(Outcome::FileMissing))).map(|(i, _)| i).collect();
+    if missing.is_empty() {
+        return Vec::new();
+    }
+    let (_, words) = hold_drives(places, "", paths, &missing);
+    missing.into_iter().zip(words).filter(|(_, word)| *word == Word::Closed).map(|(i, _)| i).collect()
+}
+
+/// Asks the portal to hold the volumes of the files `of` for `app` ([`crate::drive_hold`]).
+fn hold_drives(places: &Places, app: &str, paths: &[PathBuf], of: &[usize]) -> (DriveHold, Vec<Word>) {
+    let folder = places.env.iter().find(|(name, _)| name == "XDG_RUNTIME_DIR").map(|(_, folder)| PathBuf::from(folder));
+    let uris: Vec<String> = of.iter().map(|&i| entries::file_uri(paths[i].as_os_str().as_encoded_bytes())).collect();
+    DriveHold::take(folder.filter(|folder| folder.is_absolute()), app, &uris)
 }
 
 /// An app, and which of a request's files go to it.
@@ -1129,6 +1158,24 @@ impl Parcel<'_> {
     }
 }
 
+/// What of a parcel went out.
+#[derive(Default)]
+struct WentOut {
+    /// An app has files of it, or may have.
+    is_out: bool,
+    /// The units that were asked to start the app.
+    units: Vec<String>,
+}
+
+impl WentOut {
+    fn note(&mut self, reply: &Reply, handing: &Handing) {
+        if matches!(reply, Reply::Taken | Reply::TakenByRunning | Reply::NoAnswer) {
+            self.is_out = true;
+            self.units.extend(handing.unit.take());
+        }
+    }
+}
+
 /// A request whose files have each their app.
 struct Handover<'a> {
     paths: &'a [PathBuf],
@@ -1136,23 +1183,51 @@ struct Handover<'a> {
     /// The app that comes forward, by its id: that of the first file that goes to one.
     front: &'a str,
     places: &'a Places,
+    disks: &'a Disks,
     deliver: &'a dyn Deliver,
     request: &'a Request,
 }
 
 impl Handover<'_> {
-    /// Hands `parcel` over, and notes the answer of each of its files.
+    /// Hands `parcel` over, and notes the answer of each of its files. Its drives are held first; where
+    /// one was closed before that, none of the parcel goes.
     fn hand(&self, parcel: &Parcel) {
+        let entry = &parcel.app.entry;
+        let (hold, words) = hold_drives(self.places, &entry.id, self.paths, &parcel.files);
+        let is_closed = parcel.files.iter().zip(words).any(|(&i, word)| match word {
+            Word::Held => !self.is_there(i),
+            Word::Closed => true,
+            Word::Other => false,
+        });
+        if is_closed {
+            return self.request.answer(parcel.files.iter().map(|&i| (i, Outcome::ClosedBeforeDelivery)).collect());
+        }
+        let mut sent = WentOut::default();
+        self.send(parcel, &mut sent);
+        if sent.is_out {
+            hold.handed(&sent.units);
+        }
+    }
+
+    /// Whether the file is still there. A disk that does not answer has not said no.
+    fn is_there(&self, i: usize) -> bool {
+        let path = self.paths[i].clone();
+        self.disks.files.run("kit-open-look", LOOK_WITHIN, move || path.exists()).unwrap_or(true)
+    }
+
+    fn send(&self, parcel: &Parcel, sent: &mut WentOut) {
         let entry = &parcel.app.entry;
         if entry.is_reached_on_bus() {
             let uris: Vec<String> = parcel.files.iter().map(|&i| entries::file_uri(self.paths[i].as_os_str().as_encoded_bytes())).collect();
-            let reply = self.deliver.on_bus(&entry.id, entry.is_image, &uris, &self.handing(entry, &parcel.files));
+            let handing = self.handing(entry, &parcel.files);
+            let reply = self.deliver.on_bus(&entry.id, entry.is_image, &uris, &handing);
+            sent.note(&reply, &handing);
             self.settle(entry, &parcel.files, reply);
         } else if entry.takes_several() {
-            self.settle(entry, &parcel.files, self.start(parcel.app, &parcel.files));
+            self.settle(entry, &parcel.files, self.start(parcel.app, &parcel.files, sent));
         } else {
             for (i, file) in parcel.files.iter().enumerate() {
-                let reply = self.start(parcel.app, std::slice::from_ref(file));
+                let reply = self.start(parcel.app, std::slice::from_ref(file), sent);
                 let is_over = matches!(reply, Reply::NoAnswer | Reply::NotStarted);
                 self.settle(entry, std::slice::from_ref(file), reply);
                 // What did not answer for one, or would not start it, is not asked for the next, each for
@@ -1174,10 +1249,15 @@ impl Handover<'_> {
     }
 
     /// One start of the app's program with `files`.
-    fn start(&self, app: &Installed, files: &[usize]) -> Reply {
+    fn start(&self, app: &Installed, files: &[usize], sent: &mut WentOut) -> Reply {
         let paths: Vec<&Path> = files.iter().map(|&i| self.paths[i].as_path()).collect();
         match app.command(&paths, self.places) {
-            Some(command) => self.deliver.start(&app.entry.id, &command, &self.handing(&app.entry, files)),
+            Some(command) => {
+                let handing = self.handing(&app.entry, files);
+                let reply = self.deliver.start(&app.entry.id, &command, &handing);
+                sent.note(&reply, &handing);
+                reply
+            }
             None => Reply::NotStarted,
         }
     }
@@ -1470,6 +1550,7 @@ mod tests {
             Outcome::Delivered(a) => format!("to {}", a.id),
             Outcome::Canceled => "canceled".into(),
             Outcome::FileMissing => "missing".into(),
+            Outcome::ClosedBeforeDelivery => "closed".into(),
             Outcome::NoApp { .. } => "no app".into(),
             Outcome::NeedsChoice { .. } => "choice".into(),
             Outcome::NameNotCarried(a) => format!("name: {}", a.id),
@@ -1521,6 +1602,80 @@ mod tests {
 
     fn app(id: &str) -> App {
         App { id: id.into(), name: id.into() }
+    }
+
+    /// The desktop's portal as the hold of a drive sees it: it answers `words`, after it has done
+    /// `first`, and keeps what it heard until the connection ended.
+    #[cfg(unix)]
+    fn stand_in_portal(w: &World, words: &'static [&'static str], first: impl FnOnce() + Send + 'static) -> (Places, std::thread::JoinHandle<Vec<String>>) {
+        use std::io::{BufRead, BufReader, Write};
+        let folder = w.0.join("run");
+        fs::create_dir_all(folder.join("rouge-portal")).unwrap();
+        let listener = std::os::unix::net::UnixListener::bind(folder.join(crate::drive_hold::SOCKET)).unwrap();
+        let heard = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut lines = BufReader::new(stream.try_clone().unwrap()).lines().map(Result::unwrap);
+            let asked = lines.next().unwrap();
+            first();
+            writeln!(stream, "{}", serde_json::json!({ "paths": words })).unwrap();
+            std::iter::once(asked).chain(lines).collect()
+        });
+        let mut places = w.places();
+        places.env.push(("XDG_RUNTIME_DIR".into(), folder.into()));
+        (places, heard)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_file_goes_with_its_drive_held_and_the_portal_hears_that_it_went() {
+        let w = World::new("h1");
+        w.app("flatpak", "org.a", "image/png");
+        let file = w.put("files/a.png", "x");
+        for (reply, is_out) in [(Reply::Taken, true), (Reply::NoAnswer, true), (Reply::NotStarted, false), (Reply::Refused("no".into()), false)] {
+            let (places, heard) = stand_in_portal(&w, &["held"], || {});
+            let sent = Sent::new(reply.clone());
+            open_one(&file, None, &places, &sent, &Request::new(1));
+            assert_eq!(sent.lines().len(), 1, "{reply:?}");
+            let heard = heard.join().unwrap();
+            assert!(heard[0].contains(r#""app":"org.a""#) && heard[0].contains("/files/a.png"), "{heard:?}");
+            assert_eq!(&heard[1..], &[r#"{"handed":[]}"#][..usize::from(is_out)], "{reply:?}");
+            fs::remove_file(w.0.join("run").join(crate::drive_hold::SOCKET)).unwrap();
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_file_whose_drive_closed_before_it_was_held_does_not_go() {
+        let w = World::new("h2");
+        w.app("flatpak", "org.a", "image/png");
+        // Said closed; said held and gone when it is looked at again.
+        for (words, is_removed) in [(&["closed"] as &[_], false), (&["held"], true)] {
+            let file = w.put("files/a.png", "x");
+            let gone = file.clone();
+            let (places, heard) = stand_in_portal(&w, words, move || {
+                if is_removed {
+                    fs::remove_file(gone).unwrap();
+                }
+            });
+            let sent = Sent::new(Reply::Taken);
+            assert_eq!(open_one(&file, None, &places, &sent, &Request::new(1)), Outcome::ClosedBeforeDelivery, "{words:?}");
+            assert_eq!(sent.lines(), Vec::<String>::new());
+            assert_eq!(heard.join().unwrap().len(), 1);
+            fs::remove_file(w.0.join("run").join(crate::drive_hold::SOCKET)).unwrap();
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_missing_file_of_a_drive_that_closed_says_so() {
+        let w = World::new("h3");
+        w.app("flatpak", "org.a", "image/png");
+        for (words, outcome) in [(&["closed"] as &[_], Outcome::ClosedBeforeDelivery), (&["other"], Outcome::FileMissing)] {
+            let (places, heard) = stand_in_portal(&w, words, || {});
+            assert_eq!(open_one(&w.0.join("files/gone.png"), None, &places, &Sent::new(Reply::Taken), &Request::new(1)), outcome);
+            heard.join().unwrap();
+            fs::remove_file(w.0.join("run").join(crate::drive_hold::SOCKET)).unwrap();
+        }
     }
 
     fn ask(apps: &[&str], reason: Reason) -> Outcome {

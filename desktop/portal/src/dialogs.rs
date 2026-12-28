@@ -95,6 +95,9 @@ pub enum Event {
     Looked(u64, Result<Found, &'static str>),
     /// The entry of a request's app has been read.
     Entry(u64, Entry),
+    /// What was chosen is held: these are the addresses to answer with. None: its drive was closed
+    /// meanwhile and could not be opened again.
+    Held(u64, Option<Vec<String>>),
 }
 
 /// What decides, where a message is read, whether it comes to the dialogs. It knows who may ask and
@@ -215,6 +218,8 @@ enum Stage {
     Asked(Asked),
     /// Files has answered. The choice is here until it is its turn.
     Looking { choice: Option<Choice>, end: Instant },
+    /// What was chosen is looked at, and its drive is being held (disks.rs).
+    Holding { is_writable: bool },
 }
 
 /// What is known of the asking app.
@@ -396,6 +401,7 @@ impl Dialogs {
             Event::Answered(call, serial, message) => self.answered(call, serial, &message, now)?,
             Event::Looked(id, found) => self.looked(id, found, now)?,
             Event::Entry(id, entry) => self.learned(id, entry, now),
+            Event::Held(id, uris) => self.held(id, uris, now)?,
         }
         self.go_on(now)
     }
@@ -629,16 +635,28 @@ impl Dialogs {
     fn looked(&mut self, id: u64, found: Result<Found, &'static str>, now: Instant) -> zbus::Result<()> {
         self.looks.remove(&id);
         // A request that ended meanwhile has nobody to tell.
-        let Some(open) = self.requests.get(&id) else { return Ok(()) };
+        let Some(open) = self.requests.get_mut(&id) else { return Ok(()) };
         match found {
             Ok(found) => {
-                // Without a wait: where it is not heard, the disks' file is looked at again before a rest.
-                let _ = self.disks.try_send(disks::Event::Gave(open.request.app.clone(), found.uris.clone()));
-                let results = open.request.results(found.uris, found.is_writable && open.may_save, open.filter);
-                self.finish(id, DONE, results)
+                open.stage = Stage::Holding { is_writable: found.is_writable };
+                let (disks, tell, app) = (self.disks.clone(), self.tell.clone(), open.request.app.clone());
+                // Not waited for here: a closed volume takes a moment to open.
+                tokio::spawn(async move {
+                    let uris = disks::hold_chosen(disks, disks::SOCKET.into(), app, found.uris).await;
+                    let _ = tell.send(Event::Held(id, uris)).await;
+                });
+                Ok(())
             }
             Err(reason) => self.drop_with(id, reason, now),
         }
+    }
+
+    fn held(&mut self, id: u64, uris: Option<Vec<String>>, now: Instant) -> zbus::Result<()> {
+        let Some(open) = self.requests.get(&id) else { return Ok(()) };
+        let Stage::Holding { is_writable } = open.stage else { return Ok(()) };
+        let Some(uris) = uris else { return self.drop_with(id, "the drive with the chosen files was closed", now) };
+        let results = open.request.results(uris, is_writable && open.may_save, open.filter);
+        self.finish(id, DONE, results)
     }
 
     // ---- Who holds which name.
@@ -776,6 +794,7 @@ impl Dialogs {
                     }
                 }
                 Stage::Looking { end, .. } => next.push(after(now, BETWEEN_LOOKS).min(*end)),
+                Stage::Holding { .. } => {}
             }
         }
         Ok(next.into_iter().min())
@@ -848,7 +867,7 @@ impl Dialogs {
         let is_its = |open: &Open| match &open.stage {
             Stage::Waiting => true,
             Stage::Asked(asked) => Some(&asked.owner) == self.files.owner.as_ref(),
-            Stage::Looking { .. } => false,
+            Stage::Looking { .. } | Stage::Holding { .. } => false,
         };
         let ids: Vec<u64> = self.requests.iter().filter(|(_, open)| is_its(open)).map(|(id, _)| *id).collect();
         ids.into_iter().try_for_each(|id| self.fail(id, reason, now))

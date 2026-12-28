@@ -93,6 +93,18 @@ fn report() -> Option<PathBuf> {
     runtime_folder().map(|folder| folder.join("rouge-portal/holds.json"))
 }
 
+/// Where Kit asks for the drive of a file it is about to hand over (`disks/hand_over.rs`). Without the
+/// socket, everything else works.
+fn hold_for_callers(tell: mpsc::Sender<disks::Event>) {
+    let Some(socket) = runtime_folder().map(|folder| folder.join(disks::HOLD_SOCKET)) else { return };
+    // What is there is of an earlier run.
+    let _ = std::fs::remove_file(&socket);
+    match tokio::net::UnixListener::bind(&socket) {
+        Ok(listener) => drop(tokio::spawn(disks::listen(listener, tell, disks::ON_THE_WAY))),
+        Err(error) => say(format_args!("a file on its way to an app cannot hold its drive: {error}")),
+    }
+}
+
 fn runtime_folder() -> Option<PathBuf> {
     std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).filter(|folder| folder.is_absolute())
 }
@@ -133,6 +145,7 @@ async fn serve(
         let (awake, told) = Awake::new(connection.clone(), awake_gate, awake_events);
         let (awake, told) = (tokio::spawn(awake.run()), tokio::spawn(told));
         let dialogs = tokio::spawn(Dialogs::new(connection.clone(), gate, events, tell, tell_disks.clone()).await?.run());
+        hold_for_callers(tell_disks.clone());
         let keeper = disks::Keeper::new(places(), report(), tell_disks);
         let disks = tokio::spawn(disks::run(connection.clone(), keeper, of_disks));
         let mut tasks = [("the file dialogs", dialogs), ("the requests to keep the screen on", awake), ("what tells the compositor of them", told), ("the files on external disks", disks)];

@@ -39,6 +39,33 @@ pub struct Signs {
     pids: Vec<Pid>,
 }
 
+impl Signs {
+    pub fn of(events: Vec<PathBuf>) -> Self {
+        Self { events, pids: Vec::new() }
+    }
+}
+
+/// `cgroup.events` of the unit `name` under the person's `app.slice`, where it has processes.
+pub fn unit_events(places: &Places, name: &str) -> Option<PathBuf> {
+    if !name.starts_with("app-") || !name.ends_with(".service") || name.contains('/') {
+        return None;
+    }
+    find(&places.slice, name, DEPTH).map(|unit| unit.join("cgroup.events")).filter(|events| is_populated(events))
+}
+
+fn find(folder: &Path, name: &str, depth: u8) -> Option<PathBuf> {
+    let depth = depth.checked_sub(1)?;
+    let here = folder.join(name);
+    if here.is_dir() {
+        return Some(here);
+    }
+    fs::read_dir(folder).into_iter().flatten().flatten().filter(|entry| entry.file_name().to_str().is_some_and(|name| name.ends_with(".slice"))).find_map(|slice| find(&slice.path(), name, depth))
+}
+
+fn is_populated(events: &Path) -> bool {
+    fs::read_to_string(events).is_ok_and(|text| text.lines().any(|line| line == "populated 1"))
+}
+
 /// None where the person's `app.slice` cannot be read: which apps run is then not known, which is
 /// not that none does.
 pub fn running(places: &Places) -> Option<BTreeMap<String, Signs>> {
@@ -71,7 +98,7 @@ fn scopes(folder: &Path, depth: u8, apps: &mut BTreeMap<String, Signs>) {
             scopes(&entry.path(), depth, apps);
         } else if let Some(app) = app_of(name) {
             let events = entry.path().join("cgroup.events");
-            if fs::read_to_string(&events).is_ok_and(|text| text.lines().any(|line| line == "populated 1")) {
+            if is_populated(&events) {
                 apps.entry(app).or_default().events.push(events);
             }
         }
@@ -129,6 +156,15 @@ impl Wakes {
             });
         }
         Self { scopes, watched: HashSet::new(), pids: HashMap::new(), tell }
+    }
+
+    /// Wakes at `when`.
+    pub fn at(&self, when: tokio::time::Instant) {
+        let tell = self.tell.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep_until(when).await;
+            let _ = tell.send(Event::Ran).await;
+        });
     }
 
     /// Whether any of it was not watched before: what it says is then to be read once more, for what
