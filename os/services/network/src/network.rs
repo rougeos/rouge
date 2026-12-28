@@ -56,6 +56,8 @@ const ROUNDS: usize = 8;
 const TIDY_AGAIN: Duration = Duration::from_secs(600);
 const UNANSWERED_AGAIN: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 10 });
 const SAVED_MAX: usize = 300;
+/// So often is a network given an address, while it is as it was.
+const GIVEN_MAX: u8 = 3;
 /// Until it is asked once more who has come to the screen, or Wi-Fi is set for
 /// them, where that failed; and from one look to the next at who is there, where
 /// nobody says that it is somebody else.
@@ -228,6 +230,10 @@ struct Network<'a> {
     /// What was asked for each profile, and until when `tidy` does not ask it
     /// again. One that could not be saved can still be taken away.
     asked: HashMap<(Act, String), Instant>,
+    /// How often a network was given an address, by its uuid, and how it was
+    /// then. One that does not keep it would be written to for ever: each write
+    /// is heard as a change.
+    given: HashMap<String, (u8, Profile)>,
     /// What was tried for a join that was given up, by its uuid. It can be
     /// joined all the same, and is never saved: only taken away.
     given_up: HashSet<String>,
@@ -281,6 +287,7 @@ pub async fn serve(hub: &Hub, file: StateFile, people: People, bus: zbus::Connec
         fault: None,
         wrong: HashSet::new(),
         asked: HashMap::new(),
+        given: HashMap::new(),
         given_up: HashSet::new(),
         bars: HashMap::new(),
         joined_bars: None,
@@ -630,14 +637,16 @@ impl Network<'_> {
         let Some(now) = &self.now else { return };
         self.asked.retain(|(_, path), until| Instant::now() < *until && now.profiles.iter().any(|p| p.path == *path));
         self.given_up.retain(|uuid| now.profiles.iter().any(|p| p.uuid == *uuid));
+        self.given.retain(|uuid, _| now.profiles.iter().any(|p| p.uuid == *uuid));
         let joined = now.radio.as_ref().and_then(|r| r.joined.as_ref());
         let ours = self.join.as_ref().and_then(Join::profile);
         let is_joined = |p: &Profile| joined.is_some_and(|j| j.profile == p.path && j.step == Step::Joined);
+        let wants_address = |p: &Profile| p.address.is_none() && self.times_given(p) < GIVEN_MAX;
         let act = |p: &Profile| {
             if p.is_saved {
                 let stays = now.saved(|q| q.network == p.network).filter(|q| is_joined(q) || q.turn > p.turn);
                 let is_over = stays.is_some_and(|q| q.is_ours && q.path != p.path);
-                if is_over { Some(Act::Delete) } else { p.address.is_none().then_some(Act::GiveAddress) }
+                if is_over { Some(Act::Delete) } else { wants_address(p).then_some(Act::GiveAddress) }
             } else if self.given_up.contains(&p.uuid) {
                 Some(Act::Delete)
             } else if !p.is_ours {
@@ -661,7 +670,13 @@ impl Network<'_> {
         }
     }
 
+    /// None, once somebody has changed it.
+    fn times_given(&self, profile: &Profile) -> u8 {
+        self.given.get(&profile.uuid).filter(|(_, was)| was == profile).map_or(0, |(times, _)| *times)
+    }
+
     async fn give_address(&mut self, profile: &Profile) {
+        self.given.insert(profile.uuid.clone(), (self.times_given(profile) + 1, profile.clone()));
         let given = self.manager.set_address(profile, &manager::new_address()).await;
         self.note_asked(Act::GiveAddress, &profile.path, &given);
         if let Err(e) = given {

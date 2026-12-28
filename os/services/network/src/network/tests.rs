@@ -98,6 +98,8 @@ struct World {
     loses: BTreeSet<&'static str>,
     /// Who is at the screen.
     at: Arc<Mutex<Option<u32>>>,
+    /// Takes a write, and the network has no address all the same.
+    keeps_no_address: bool,
     /// What happens at the next call of this one, before it is looked at.
     then: Option<Then>,
     /// A look around finds what is there, and nobody says when it is over.
@@ -368,6 +370,9 @@ impl World {
                     // All of it anew, but for a password that is not sent.
                     let password = kept.settings.get_mut("802-11-wireless-security").and_then(|l| l.remove("psk"));
                     kept.settings = settings;
+                    if self.keeps_no_address {
+                        kept.settings.get_mut("802-11-wireless").unwrap().remove("assigned-mac-address");
+                    }
                     if let (Some(lock), Some(password)) = (kept.settings.get_mut("802-11-wireless-security"), password) {
                         lock.entry("psk".into()).or_insert(password);
                     }
@@ -1389,6 +1394,37 @@ fn what_root_has_written_since_stays() {
     assert_eq!(bed.change(&all["Home"], Some(false)), unavailable(Unavailable::Failed));
     assert!(matches!(bed.change(&all["Home"], Some(false)), Reply::Changed { .. }));
     assert!(is_edited(&bed, "Home"));
+}
+
+/// A yes each time, and each is heard as a change.
+#[test]
+fn an_address_that_is_not_kept_is_not_given_for_ever() {
+    let bed = bed("not-kept", |w| {
+        at_home(w);
+        let path = w.keep("Made by hand", "Cafe", None, true);
+        w.profiles.get_mut(&path).unwrap().settings.get_mut("802-11-wireless").unwrap().remove("assigned-mac-address");
+        w.keeps_no_address = true;
+    });
+    bed.until_on("Home");
+    let tries = |bed: &Bed, least: usize| {
+        let count = |bed: &Bed| bed.world(|w| w.calls.iter().filter(|c| *c == "Update2").count());
+        bed.until("tried", |_| count(bed) >= least);
+        std::thread::sleep(Duration::from_millis(400));
+        count(bed)
+    };
+    assert_eq!(tries(&bed, 3), 3);
+    // A tool that writes the same again, each time.
+    bed.world(|w| w.edits("Cafe"));
+    assert_eq!(tries(&bed, 3), 3);
+    // Changed by somebody, and it can keep one now.
+    bed.world(|w| {
+        w.keeps_no_address = false;
+        let kept = w.profiles.values_mut().find(|k| ssid(&k.settings) == b"Cafe").unwrap();
+        kept.settings.get_mut("connection").unwrap().insert("autoconnect".into(), Value::from(false).try_to_owned().unwrap());
+        w.edits("Cafe");
+    });
+    bed.until("an address", |_| bed.saved().0["Cafe"]["address"].is_string());
+    assert_eq!(tries(&bed, 4), 4);
 }
 
 #[test]

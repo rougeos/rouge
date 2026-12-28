@@ -63,7 +63,7 @@ Both are in one file, `people.json` in the service's folder of the machine area.
 - **A file that cannot be read** counts as empty, and the log says so: everybody has Wi-Fi on, and each network is `unknown`.
 - **The computer's start.** NetworkManager reads the switch from a file of its own, which is in the machine area too ([os/files/network](../../files/network)): Wi-Fi that was left off is off from the first moment. Where that file is broken or missing, NetworkManager starts with Wi-Fi on, until the person who has it off comes to the screen.
 
-**The hardware address.** Each network sees another one, which is made up when the network is saved and stays the same. It is in the network's profile. One that has none, saved before this or by root's own tools, is given one at once, and sees it from the next join on; until then NetworkManager makes up another one for each join. So none sees the card's own, unless root wrote `permanent` there. A cable does.
+**The hardware address.** Each network sees another one, which is made up when the network is saved and stays the same. It is in the network's profile. One that has none, saved before this or by root's own tools, is given one at once, and sees it from the next join on; until then NetworkManager makes up another one for each join. One that does not keep it is given one three times, and then not again until somebody has changed it or the service starts. So none sees the card's own, unless root wrote `permanent` there. A cable does.
 
 ## Threat list
 
