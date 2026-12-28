@@ -3963,6 +3963,8 @@ def t_install_windows():
         mark = v.mark()
         v.send("\nsystemctl reboot\n")
         p, _ = v.wait([OTHER_SAYS, vmtest.LOGIN], 300, since=mark)
+        if p == OTHER_SAYS:
+            person_times.cut(v, "this restart is to end in the other system")
         text = re.sub(r"\x1b\[[0-9;=]*[A-Za-z]", " ", v.text()[mark:])
         shown, begun = "Boot in 5s" in text, re.findall(r"BdsDxe: starting (Boot[0-9A-F]{4})", text)
         note("Windows by default: a restart", p == OTHER_SAYS and shown and begun[:2] == ["Boot0077", "Boot0078"],
