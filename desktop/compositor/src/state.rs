@@ -3542,20 +3542,28 @@ impl Comp {
 
     /// The keyboard once a menu's grab has ended. `root`: the window or the
     /// layer surface the menu hangs from; `had`: `ClientGrab::had`.
-    /// While an app opens, to nobody, whatever the menu was of (opening.rs).
-    /// Else to the root, if it is a window on screen or a layer surface that
-    /// takes the keyboard. A bar never takes it: back to the window that had it
-    /// (`give_back`), which stayed active while the menu had the keyboard; or to
-    /// nobody, if nobody had it as the menu opened and no window is active now,
-    /// so that a menu opened and closed activates nothing (T879). With the root
-    /// gone, back too, or on to the top (T441).
+    /// While a layer surface holds it exclusively, to that one, whatever the
+    /// menu was of: a press in a window under it opens a menu too. While an app
+    /// opens, to nobody (opening.rs). Else to the root, if it is a window on
+    /// screen or a layer surface that takes the keyboard. A bar never takes it:
+    /// back to the window that had it (`give_back`), which stayed active while
+    /// the menu had the keyboard; or to nobody, if nobody had it as the menu
+    /// opened and no window is active now, so that a menu opened and closed
+    /// activates nothing (T879). With the root gone, back too, or on to the top
+    /// (T441).
     pub fn keyboard_after_menu(&mut self, root: Option<WlSurface>, had: Option<WlSurface>) {
         // The menu ends as the screen is locked: who had it is known (lock.rs).
         if self.lock.is_shut() {
             return;
         }
-        let is_exclusive = self.exclusive_layer().is_some();
-        if self.is_opening() && !is_exclusive {
+        if self.exclusive_layer().is_some() {
+            // And back to who had it, after.
+            if had.is_some() {
+                self.focus_return = had;
+            }
+            return self.keyboard_to_top();
+        }
+        if self.is_opening() {
             return self.opening_take();
         }
         let keyboard = self.seat.get_keyboard().unwrap();
@@ -3568,14 +3576,7 @@ impl Comp {
                     self.give_keyboard(Some(r), smithay::utils::SERIAL_COUNTER.next_serial());
                 }
             }
-            Some(r) if had.is_none() && !self.top_is_active() && self.layer_of(&r).is_some() && !is_exclusive => self.keyboard_to_nobody(),
-            // To the surface that takes it from the menu, and back after.
-            _ if is_exclusive => {
-                if had.is_some() {
-                    self.focus_return = had;
-                }
-                self.keyboard_to_top();
-            }
+            Some(r) if had.is_none() && !self.top_is_active() && self.layer_of(&r).is_some() => self.keyboard_to_nobody(),
             _ => {
                 if !self.give_back(had.as_ref()) {
                     self.keyboard_to_top();

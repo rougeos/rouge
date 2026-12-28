@@ -19684,6 +19684,8 @@ def focus_after_menu(renderer, target, work):
             probes.remove(a)
             time.sleep(0.2)
 
+        inside = lambda w, x, y: w["x"] <= x < w["x"] + w["width"] and w["y"] <= y < w["y"] + w["height"]
+
         def reaches_b(what):
             k0 = count(b)
             ask(ctl, {"cmd": "test_key", "code": 30})
@@ -19743,6 +19745,30 @@ def focus_after_menu(renderer, target, work):
         time.sleep(0.2)
         reaches_b("the layer gone, A unmapped")
         gone(a)
+
+        # 5. A menu that a press in A opens while the layer surface has the
+        # keyboard: once it has closed, the layer has it again; the layer
+        # gone, A.
+        a, r = opened()
+        wa = [w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"] and w["id"] != wb["id"]][-1]
+        spots = [(x, y) for y in range(110, SIZE[1], 4) for x in range(110, SIZE[0], 4)]
+        only = lambda w, o: next((x, y) for x, y in spots if inside(w, x, y) and not inside(o, x, y))
+        in_a, in_b = only(wa, wb), only(wb, wa)
+        for what, ends in (("its app closed it", lambda: a("popup-destroy")), ("a press outside closed it", lambda: ask(ctl, {"cmd": "test_click", "x": in_b[0], "y": in_b[1]}))):
+            sh("layer kb overlay 100 100 00ff00 anchor=tl keyboard=exclusive")
+            a("popup-destroy")
+            ask(ctl, {"cmd": "test_click", "x": in_a[0], "y": in_a[1]})
+            r = a(f"popup 40 40 ff0000 grab {a('serial').split()[-1]}")
+            ends()
+            time.sleep(0.2)
+            s0, a0 = int(sh("keys").split()[1]), count(a)
+            ask(ctl, {"cmd": "test_key", "code": 30})
+            s1, a1 = int(sh("keys").split()[1]), count(a)
+            check(r == "ok done 0" and s1 == s0 + 1 and a1 == a0 and focused() == [],
+                  f"{renderer}: a menu of A's opened under an exclusive layer surface, and {what}: the key goes to the layer: {r}, layer {s0}->{s1}, A {a0}->{a1}, focused {focused()} (T441)")
+            sh("layer-destroy kb")
+            time.sleep(0.2)
+            check(focused() == [wa["id"]], f"{renderer}: the layer gone after that, A has the keyboard: focused {focused()}, A is {wa['id']} (T441)")
     finally:
         for pr in probes:
             pr.close()
