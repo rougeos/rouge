@@ -1331,8 +1331,10 @@ def asked_bad():
     d, a = plugged("BAD01")
     p = open_it("asked-bad-open", ANN, a)
     person(ANN, "sh", f"rm -f {p}/*.bin; sync -f {p}")
-    person(ANN, "big", f"{p}/bad.bin", 80)
+    # Counted from before the copy: no more than 16 MiB wait in memory (T2323), so the
+    # disk refuses the write while the copy is still going, and not at the flush.
     n = errors(d)
+    person(ANN, "big", f"{p}/bad.bin", 80)
     person(ANN, "sh", f"sync -f {p}")
     say("asked-bad-write", "ann: 80 MB, written out", "errors" if errors(d) > n else "no error")
     for _ in range(3):
