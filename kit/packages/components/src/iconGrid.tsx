@@ -17,7 +17,9 @@
 // the icon keeps its ink; the name's is as tall as a row of a list.
 //
 // A name too long for its two lines is cut in its middle, so that its end stays, and is shown whole
-// in a tooltip. A picture has the corner and the hairline of the table's (owner, T642).
+// in a tooltip. A picture has the corner and the hairline of the table's (owner, T642). An icon that is
+// a drawing in colors (drawn-icons.ts: a folder) has neither, and is the ordinary one when it is
+// selected too, since the shape behind it is gray (T2386).
 //
 // A press on the empty ground between and after the items clears the selection, unless Shift or
 // Command is held, and gives the grid the focus.
@@ -28,6 +30,8 @@ import { Image, native, TemplateList, when, type DecodedImage, type KeyDownEvent
 import { tiwi } from "@rouge-kit/style";
 import { Column } from "./column.tsx";
 import { CutTextTooltip } from "./cutTextTooltip.tsx";
+import { isDrawnIcon, type DrawnIcon } from "./drawn-icons.ts";
+import { DrawnIconPicture } from "./drawnIconPicture.tsx";
 import { FitCount } from "./fitCount.tsx";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { Row } from "./row.tsx";
@@ -35,6 +39,7 @@ import { useMetrics, wrappingLabelStyle } from "./scale.ts";
 import { GRID_KEYS, useSelectable } from "./selectable.ts";
 import { selectionFamily, selectionShowsFocus, useFocusPreview, useSelectionLook, type SelectionLook } from "./selection-look.ts";
 import type { SelectionMode } from "./selection.ts";
+import { useDrawnIcons } from "./useDrawnIcons.ts";
 
 //
 // Types.
@@ -55,9 +60,11 @@ type Ink = (typeof INKS)[number];
 interface Cell {
   readonly key: string;
   readonly title: string;
-  readonly icon: IconData;
+  readonly icon: IconData | DrawnIcon;
   readonly ink: Ink;
   readonly picture: DecodedImage | null;
+  /** The icon's, when it is a drawing. */
+  readonly drawing: DecodedImage | undefined;
   readonly sel: Sel;
   readonly isSelected: boolean;
   /** The keyboard's item, when it draws the focus ring. */
@@ -72,7 +79,8 @@ interface Cell {
 type Line = { readonly key: string }
   & { readonly [P in `p${Place}`]: boolean }
   & { readonly [P in `k${Place}` | `t${Place}`]: string }
-  & { readonly [P in `g${Place}`]: IconData }
+  & { readonly [P in `g${Place}`]: IconData | undefined }
+  & { readonly [P in `d${Place}`]: DecodedImage | undefined }
   & { readonly [P in `i${Place}`]: Ink }
   & { readonly [P in `m${Place}`]: DecodedImage | null }
   & { readonly [P in `s${Place}`]: Sel }
@@ -110,7 +118,9 @@ export interface IconGridProps<T> {
   readonly itemKey: (item: T) => string;
   /** The whole name; the grid cuts it. Type-select goes by it. */
   readonly title: (item: T) => string;
-  readonly icon: (item: T) => IconData;
+  /** A sign in one ink, or a drawing in colors (`drawnIcons.folder`), which takes no `iconTone` and has
+   *  no filled twin. One grid may have both. */
+  readonly icon: (item: T) => IconData | DrawnIcon;
   /** The icons are drawn as their filled twins, where they have one. */
   readonly isIconFilled?: boolean;
   /** As the table's `iconTone`. */
@@ -396,6 +406,7 @@ export function IconGrid<T>(props: IconGridProps<T>) {
   const isFocused = s.focused || !!forced.forceState?.includes("focus") || isPreview;
   const look = useSelectionLook(ownLook, "list");
   const family = selectionFamily(look, isFocused);
+  const drawnOf = useDrawnIcons(iconSize);
 
   // The template's handlers are captured once: they reach the current props through this.
   const open = useRef((_key: string) => {});
@@ -486,15 +497,16 @@ export function IconGrid<T>(props: IconGridProps<T>) {
       const cells = items.slice(l * columns, (l + 1) * columns).map((item, i): Cell & { item: T } => {
         const k = order[l * columns + i]!;
         const isSelected = s.state.selected.has(k);
+        const shown = icon(item);
         return {
-          item, key: k, title: title(item), icon: icon(item), picture: pictures?.[l * columns + i] ?? null, isSelected,
+          item, key: k, title: title(item), icon: shown, drawing: isDrawnIcon(shown) ? drawnOf(shown, false) : undefined, picture: pictures?.[l * columns + i] ?? null, isSelected,
           sel: disabled.has(k) ? "off" : isSelected ? family : "rest",
           ink: iconTone?.(item) ?? "secondary",
           isCursor: s.state.cursor === k && !(isSelected && selectionShowsFocus(look)),
           isShut: shut.has(k),
         };
       });
-      const sources = [columns, ...cells.flatMap((c) => [c.item, c.picture, c.sel, c.isCursor, c.isShut])];
+      const sources = [columns, ...cells.flatMap((c) => [c.item, c.picture, c.drawing, c.sel, c.isCursor, c.isShut])];
       const old = cache.current.get(key);
       if (old && old.sources.length === sources.length && old.sources.every((v, i) => v === sources[i])) {
         next.set(key, old);
@@ -506,7 +518,7 @@ export function IconGrid<T>(props: IconGridProps<T>) {
         fields[`p${i}`] = true;
         if (c) {
           Object.assign(fields, {
-            [`k${i}`]: c.key, [`t${i}`]: c.title, [`g${i}`]: c.icon, [`i${i}`]: c.ink, [`m${i}`]: c.picture,
+            [`k${i}`]: c.key, [`t${i}`]: c.title, [`g${i}`]: isDrawnIcon(c.icon) ? undefined : c.icon, [`d${i}`]: c.drawing, [`i${i}`]: c.ink, [`m${i}`]: c.picture,
             [`s${i}`]: c.sel, [`o${i}`]: c.isSelected, [`c${i}`]: c.isCursor, [`x${i}`]: c.isShut,
             // A disabled item fades whole, as a list's row does.
             [`f${i}`]: c.sel === "off",
@@ -519,7 +531,7 @@ export function IconGrid<T>(props: IconGridProps<T>) {
     });
     cache.current = next;
     return out;
-  }, [items, order, columns, s.state.selected, s.state.cursor, disabled, family, look, title, icon, iconTone, pictures, shut]);
+  }, [items, order, columns, s.state.selected, s.state.cursor, disabled, family, look, title, icon, iconTone, pictures, drawnOf, shut]);
 
   const text = { size: m.text, lh: m.line };
   // Selected or not, so that a selection moves nothing.
@@ -589,7 +601,8 @@ export function IconGrid<T>(props: IconGridProps<T>) {
                           <Cursor role="none" $cur={r[`c${i}`]} />
                           <IconBox role="none" $ink={r[`i${i}`].is(...INKS)} style={box}>
                             <IconBack role="none" $sel={r[`s${i}`].is(...SELS)} />
-                            {when(r[`m${i}`].not(), <Glyph glyph={r[`g${i}`]} filled={isIconFilled} stroke={1.25} style={box} />)}
+                            {when(r[`m${i}`].not(), when(r[`g${i}`], <Glyph glyph={r[`g${i}`]} filled={isIconFilled} stroke={1.25} style={box} />))}
+                            {when(r[`m${i}`].not(), when(r[`d${i}`], <DrawnIconPicture picture={r[`d${i}`]} size={iconSize} windows="all" testID={`${testID}-${r[`k${i}`]}-drawing`} />))}
                             {when(r[`m${i}`], <Picture source={{ pixels: r[`m${i}`] }} $size={`${iconSize}`} testID={`${testID}-${r[`k${i}`]}-picture`} isDecorative />)}
                           </IconBox>
                           <NameBox role="none" $sel={r[`s${i}`].is(...SELS)} style={namePadding}>

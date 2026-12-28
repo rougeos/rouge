@@ -20,7 +20,8 @@
     "@rouge-kit/shell-controls": "*",
     "@rouge-kit/shell-db": "*",
     "@rouge-kit/shell-feed": "*",
-        "@rouge-kit/shell-notices": "*",
+    "@rouge-kit/shell-launcher": "*",
+    "@rouge-kit/shell-notices": "*",
     "@rouge-kit/style": "*",
     "@rouge-kit/system": "*"
   },

@@ -1,0 +1,49 @@
+import type { FC } from "react";
+import { t } from "@rouge-kit/intl";
+import { tiwi } from "@rouge-kit/style";
+import type { StoreActionsController } from "./useStoreActions.ts";
+import type { StoreUpdatesController } from "./useStoreUpdates.ts";
+
+//
+// Props.
+//
+
+interface JobNoticeProps {
+  readonly controller: StoreActionsController | StoreUpdatesController;
+}
+
+//
+// Style.
+//
+
+const Message = tiwi.text`
+  text-[14px]
+  leading-5
+  text-secondary
+  whitespace-normal
+`;
+
+//
+// Component.
+//
+
+export const JobNotice: FC<JobNoticeProps> = props => {
+  const { controller } = props;
+  const { request, job } = controller;
+  const reply = request?.reply.kind;
+  const cancellation = request?.cancelReply?.kind;
+  const message = job?.step === "failed"
+    ? job.error === "BadSignature" ? t`Software couldn’t verify a package signature.`
+    : job.error === "Offline" ? t`You’re offline. Try again when you’re connected.`
+    : t`Software couldn’t finish the operation.`
+    : job?.step === "cancelled" ? t`Canceled.`
+    : job?.step === "done" ? job.kind === "remove" ? t`App removed.` : undefined
+    : cancellation === "sending" || cancellation === "done" ? t`Canceling…`
+    : cancellation ? t`Software couldn’t confirm cancellation. The job may continue.`
+    : reply === "unknown" ? t`Software couldn’t confirm the result. Reload to check before trying again.`
+    : reply === "notSent" || reply === "failed" ? t`Software couldn’t start the operation. Reload to check the app.`
+    : reply === "sending" ? t`Sending request…`
+    : reply === "done" && !job ? t`Job accepted. Its current status is unavailable.`
+    : undefined;
+  return message && <Message role="status">{message}</Message>;
+};

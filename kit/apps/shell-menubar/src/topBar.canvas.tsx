@@ -33,6 +33,8 @@ import { useFocusedApp, type FocusedApp } from "./useFocusedApp.ts";
 import { useWifi } from "@rouge-kit/shell-controls/useWifi";
 import { bluetoothFixture, fixtureHeadphones } from "@rouge-kit/shell-controls/bluetoothFixture";
 import { useBluetooth } from "@rouge-kit/shell-controls/useBluetooth";
+import { soundFixture } from "@rouge-kit/shell-controls/soundFixture";
+import { useSound } from "@rouge-kit/shell-controls/useSound";
 import { useNowPlaying, type NowPlayingController } from "./useNowPlaying.ts";
 import { useNowPlayingLevels } from "./useNowPlayingLevels.ts";
 import { NowPlayingArtwork } from "./nowPlayingArtwork.tsx";
@@ -215,6 +217,7 @@ const fakesOf = (state: State, center: Center, player: NowPlayingController, des
     failure: undefined, question: undefined, setOn: () => undefined, join: () => undefined,
   })),
   fake(useBluetooth, () => bluetoothFixture([fixtureHeadphones])),
+  fake(useSound, () => soundFixture()),
   fake(useDoNotDisturb, () => ({ isOn: false, set: () => undefined })),
   fake(useHasNewNotices, () => false),
   fake(useBarCenter, () =>
