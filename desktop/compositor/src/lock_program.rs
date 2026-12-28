@@ -37,6 +37,17 @@
 //! - **A menu** of its has the arrows and Tab, said on the line (`{"key":"down"}`): it never has the
 //!   keyboard. What is typed closes the menu, and is the password's. Escape closes it too, and so
 //!   does Return, which it is told of: the next Return is the password's.
+//! - **Tab goes from the field to its bar** (T2219), and the arrows, Tab and Return are then said on the
+//!   line as for a menu. The first character that is typed is the password's all the same, and brings the
+//!   person back to the field, so that the Return after it is the password's too. Escape goes back and
+//!   empties nothing. Return in the bar, or on something in a menu, counts as a press on the program.
+//! - **What it can start** without the password is the list in leave.rs, and nothing else: `{"start":"restart"}`,
+//!   after a press, and `{"answer":"yes"}` or `{"answer":"no"}` to the question that then stands in its state. That
+//!   question has the arrows, Tab and Return as a menu has, once its picture is here. A press that began before
+//!   that is no yes to it, and those keys are nobody's until then.
+//! - **None of the three stays** (a menu, the bar, the question) once a password is checked, somebody else is
+//!   asked for or the screen goes dark: `Comp::lock_program_is_free`.
+//! - **Each key it is told of** is a state too, with one more in `keys`, which it answers as any other.
 //! - **A key for the volume or a light** (T2219) is the desktop's program's to act on, locked or not. What
 //!   that says the level is then (feed.rs, `LevelIs`) comes on this line too, for the pill:
 //!   `{"level":"volume","at":4375,"muted":false}`, an event and no state. It comes only while this program is
@@ -75,6 +86,7 @@ use crate::{
     feed::{self, Level, LevelIs, SystemKey},
     greet::Who,
     launcher::{is_configured, tell_size},
+    leave::{Leave, Start},
     lock::{Sign, Stage},
     password::Did,
     screens::ScreenId,
@@ -96,6 +108,11 @@ pub const SETTLES: Duration = Duration::from_millis(300);
 const PRESS_LIFE: Duration = Duration::from_secs(1);
 /// The button that presses something of the program's: the first one.
 const BTN_LEFT: u32 = 0x110;
+/// Of a key's names (`named`), those that something here goes by.
+pub const TAB: &str = "tab";
+pub const BACKTAB: &str = "backtab";
+pub const RETURN: &str = "return";
+pub const ESCAPE: &str = "escape";
 /// How long after a key for a level it is told how that level stands, and how often: as it was, no longer
 /// muted, as it is, and once more.
 const LEVEL_LIFE: Duration = Duration::from_secs(1);
@@ -122,6 +139,10 @@ struct Told {
     until: Option<u64>,
     /// Where the account service knows of a change between people (between.rs).
     way: Option<Way>,
+    /// What was started here, as `Leave::told` says it.
+    leave: Option<serde_json::Value>,
+    /// How many keys it was sent: a state to draw for each, so that one that hangs with them is seen to be late.
+    keys: u64,
     /// At the sign-in screen.
     who: Option<Who>,
 }
@@ -143,10 +164,13 @@ impl Told {
     fn line(&self, n: u64) -> serde_json::Value {
         let mut line = json!({
             "n": n, "stage": self.stage.name(), "rests": self.rests, "screens": self.screens,
-            "typed": self.typed, "caps": self.is_caps, "layout": self.layout, "check": self.check, "until": self.until,
+            "typed": self.typed, "caps": self.is_caps, "layout": self.layout, "check": self.check, "until": self.until, "keys": self.keys,
         });
         if let Some(way) = &self.way {
             (line["field"], line["others"], line["change"], line["why"]) = (json!(way.has_field), json!(way.has_others), json!(way.is_asked), json!(way.why));
+        }
+        if let Some(leave) = &self.leave {
+            line["leave"] = leave.clone();
         }
         if let Some(who) = &self.who {
             who.add_to(&mut line);
@@ -155,12 +179,34 @@ impl Told {
     }
 }
 
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Answer {
+    Yes,
+    No,
+}
+
 /// What Return does now, and so the program's button for it: a password for whom, or, with no field, nothing
 /// or their own locked screen.
 #[derive(Debug, Clone, Default, PartialEq)]
 struct Returns {
     whose: Option<String>,
     has_field: bool,
+}
+
+/// Something of it was pressed, by the pointer or by Return in its bar, a menu or its question.
+#[derive(Debug, Clone, PartialEq)]
+struct Press {
+    /// When it began, or the button was let go. None: it opened a menu under the button, which is still held.
+    at: Option<Instant>,
+    /// What Return did as it began. (For Return itself: with no field and nobody, it is no press on the button
+    /// for it.)
+    did: Returns,
+    /// The question that was on the screen as it began (`Comp::leave_question`).
+    question: Option<u64>,
+    is_button: bool,
+    /// It opened a menu. What is left of it is for one of its items.
+    has_opened: bool,
 }
 
 /// What it says, one line each.
@@ -172,6 +218,17 @@ enum Say {
     /// None: somebody else, who is picked at the sign-in screen.
     Choose(Option<String>),
     Menu(Menu),
+    /// Its last stop was passed: the keys are the field's again.
+    Bar(Closed),
+    /// One of the list of what can be started here, and the answer to its question (leave.rs).
+    Start(Start),
+    Answer(Answer),
+}
+
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Closed {
+    Closed,
 }
 
 #[derive(Debug, PartialEq, serde::Deserialize)]
@@ -254,8 +311,12 @@ pub struct LockProgram {
     /// Why it is ended, at the end of this turn of the loop.
     fault: Option<&'static str>,
     has_menu: bool,
-    /// When something of it was pressed or let go last, and what Return did as it was pressed.
-    press: Option<(Instant, Returns)>,
+    /// Tab went to its bar, and nothing was typed since.
+    has_bar: bool,
+    /// The last press, until it is used up.
+    press: Option<Press>,
+    /// How many keys it was sent.
+    keys: u64,
     /// The last key for a level: which, when, and how many lines it still gives.
     level: Option<(Level, Instant, u8)>,
     /// The last two Escapes, with no other key since.
@@ -279,7 +340,9 @@ impl Default for LockProgram {
             is_put_away: false,
             fault: None,
             has_menu: false,
+            has_bar: false,
             press: None,
+            keys: 0,
             level: None,
             escapes: [None; 2],
             clock: None,
@@ -359,9 +422,28 @@ impl LockProgram {
         }
     }
 
-    /// The press that what it asks for comes from, which is then used up: what Return did then.
-    fn takes_press(&mut self) -> Option<Returns> {
-        self.press.take().filter(|(at, _)| at.elapsed() < PRESS_LIFE).map(|(_, returns)| returns)
+    /// Tab, at the field: its bar has the keys, this one first.
+    pub fn bar_opens(&mut self) {
+        self.has_bar |= self.is_seen() && !self.has_menu;
+    }
+
+    fn bar_closes(&mut self) {
+        if std::mem::take(&mut self.has_bar) {
+            self.send(&json!({"bar": "closed"}));
+        }
+    }
+
+    /// The press that what it asks for comes from, which is then used up.
+    fn takes_press(&mut self) -> Option<Press> {
+        self.press.take().filter(|p| p.at.is_some_and(|at| at.elapsed() < PRESS_LIFE))
+    }
+
+    /// The button is let go. A press that is used up stays so, but for the one that opened a menu: over an item
+    /// of it, the same button chooses that one as it is let go.
+    fn let_go(&mut self) {
+        if let Some(press) = self.press.as_mut().filter(|p| p.is_button) {
+            press.at = Some(Instant::now());
+        }
     }
 
     /// A system key went to the desktop's program behind the lock, pressed or repeated.
@@ -382,13 +464,11 @@ impl LockProgram {
         }
     }
 
-    /// A key pressed at the lock, before the password has it. Whether it is for
-    /// the program's menu.
-    pub fn key(&mut self, syms: &[Keysym], held: &ModifiersState) -> bool {
+    /// A key pressed at the lock, whosever it is then: what was pressed before it is over, and Escape three
+    /// times puts the program aside whatever stands.
+    pub fn any_key(&mut self, name: Option<&str>) {
         self.press = None;
-        let sym = if let [one] = syms { *one } else { Keysym::NoSymbol };
-        let is_plain = !(held.ctrl || held.alt || held.logo);
-        if sym.raw() == keysyms::KEY_Escape && is_plain {
+        if name == Some(ESCAPE) {
             let now = Instant::now();
             if self.escapes[0].is_some_and(|first| now - first < ESCAPES) && self.line.is_some() {
                 (self.is_aside, self.level) = (true, None);
@@ -397,34 +477,41 @@ impl LockProgram {
         } else {
             self.escapes = [None; 2];
         }
-        if !self.has_menu || !is_plain {
+    }
+
+    /// Whether that key is for its menu or its bar, before the password has it.
+    pub fn key(&mut self, name: &'static str) -> bool {
+        if !(self.has_menu || self.has_bar) {
             return false;
         }
-        let key = match sym.raw() {
-            keysyms::KEY_Up => "up",
-            keysyms::KEY_Down => "down",
-            keysyms::KEY_Left => "left",
-            keysyms::KEY_Right => "right",
-            keysyms::KEY_Tab => "tab",
-            keysyms::KEY_ISO_Left_Tab => "backtab",
-            keysyms::KEY_Return | keysyms::KEY_KP_Enter => "return",
-            keysyms::KEY_Escape => "",
-            _ => return false,
-        };
-        if !key.is_empty() {
-            self.send(&json!({"key": key}));
+        match name {
+            // From a menu back to the bar, and from there to the field.
+            ESCAPE if self.has_menu => self.menu_closes(),
+            ESCAPE => self.bar_closes(),
+            _ => self.sends_key(name, None),
         }
         // One Return is a menu's at most: the next is the password's, whatever it does.
-        if matches!(key, "return" | "") {
+        if name == RETURN && self.has_menu {
             self.menu_closes();
+            self.bar_closes();
         }
         true
     }
 
-    /// And after it: what is typed closes the menu.
+    /// It is told of a key, of the question if that has the keys.
+    pub fn sends_key(&mut self, name: &'static str, question: Option<u64>) {
+        self.send(&json!({"key": name}));
+        self.keys += 1;
+        if name == RETURN {
+            self.press = Some(Press { at: Some(Instant::now()), did: Returns::default(), question, is_button: false, has_opened: false });
+        }
+    }
+
+    /// And after it: what is typed closes the menu, and is back at the field.
     pub fn typed(&mut self, did: &Did) {
         if *did != Did::Nothing {
             self.menu_closes();
+            self.bar_closes();
         }
     }
 
@@ -433,9 +520,27 @@ impl LockProgram {
         let l = self.line.as_ref();
         json!({
             "runs": l.is_some(), "shown": self.seen.map_or(0, |(screens, _)| screens.count_ones()), "surfaces": self.surfaces.len(),
-            "told": l.map(|l| l.n), "drawn": l.map(|l| l.drawn), "late": self.late.is_some(), "aside": self.is_aside, "away": self.is_put_away, "menu": self.has_menu,
+            "told": l.map(|l| l.n), "drawn": l.map(|l| l.drawn), "late": self.late.is_some(), "aside": self.is_aside, "away": self.is_put_away, "menu": self.has_menu, "bar": self.has_bar,
         })
     }
+}
+
+/// The name of a key that a menu, the bar or the question has, as the program is told it. (Of Escape it is told
+/// only what that closes.)
+pub fn named(syms: &[Keysym], held: &ModifiersState) -> Option<&'static str> {
+    let [sym] = syms else { return None };
+    let name = match sym.raw() {
+        keysyms::KEY_Up => "up",
+        keysyms::KEY_Down => "down",
+        keysyms::KEY_Left => "left",
+        keysyms::KEY_Right => "right",
+        keysyms::KEY_Tab => TAB,
+        keysyms::KEY_ISO_Left_Tab => BACKTAB,
+        keysyms::KEY_Return | keysyms::KEY_KP_Enter => RETURN,
+        keysyms::KEY_Escape => ESCAPE,
+        _ => return None,
+    };
+    (!(held.ctrl || held.alt || held.logo)).then_some(name)
 }
 
 impl Comp {
@@ -462,7 +567,7 @@ impl Comp {
         self.lock_program_unwatch();
         let p = &mut self.lock_program;
         p.surfaces.clear();
-        (p.late, p.fault, p.has_menu, p.press, p.level) = (None, None, false, None, None);
+        (p.late, p.fault, p.has_menu, p.has_bar, p.press, p.level) = (None, None, false, false, None, None);
         if let Some(l) = p.line.take() {
             feed::close(l.stream);
         }
@@ -496,11 +601,32 @@ impl Comp {
                         None => {}
                     }
                 }
+                Say::Bar(Closed::Closed) => self.lock_program.has_bar = false,
+                Say::Start(what) => {
+                    if self.lock_program_may_ask().is_some() && self.lock_program_is_free() {
+                        self.leave_starts(what);
+                    }
+                }
+                // (By a press that began with the question there to be read.)
+                Say::Answer(Answer::Yes) => {
+                    let of = self.lock_program_may_ask().and_then(|p| p.question);
+                    if of.is_some() && of == self.leave_question() && self.lock_program_is_free() {
+                        self.leave_answered(true);
+                    }
+                }
+                Say::Answer(Answer::No) => self.leave_answered(false),
                 Say::Menu(Menu::Closed) => self.lock_program.has_menu = false,
                 Say::Menu(Menu::Open) => {
                     self.lock_program.has_menu = true;
-                    if self.lock_program_may_ask().is_none() {
-                        self.lock_program.menu_closes();
+                    match self.lock_program_may_ask() {
+                        Some(press) if !press.has_opened => {
+                            // Its button chooses as it is let go, which it may have been by now.
+                            let is_down = self.buttons_down.contains(&BTN_LEFT) && !self.kept_presses.contains(&BTN_LEFT);
+                            let at = press.at.filter(|_| press.is_button && !is_down);
+                            self.lock_program.press = Some(Press { at, has_opened: true, ..press });
+                            self.leave_asks_no_more();
+                        }
+                        _ => self.lock_program.menu_closes(),
                     }
                 }
             }
@@ -509,10 +635,24 @@ impl Comp {
     }
 
     /// Whether what it asks for counts: it comes from a press on it, and it is what the person sees, on a
-    /// screen that takes keys too. Then what Return did as it was pressed.
-    fn lock_program_may_ask(&mut self) -> Option<Returns> {
+    /// screen that takes keys too.
+    fn lock_program_may_ask(&mut self) -> Option<Press> {
         let is_seen = self.between.takes_keys() && self.lock_program.is_seen() && self.screens.ids().any(|s| self.lock_program_has_pointer(s));
         self.lock_program.takes_press().filter(|_| is_seen)
+    }
+
+    /// Whether something may be started or confirmed here now: the lock takes keys, on a screen that is lit, and
+    /// neither a password is checked nor somebody else asked for. A menu, the bar and the question stand no
+    /// longer than that.
+    pub fn lock_program_is_free(&self) -> bool {
+        let is_lit = self.lock.is_shut() && !self.lock.rests() && !self.unused.rests();
+        is_lit && self.between.takes_keys() && !self.between.changes() && !self.check.runs()
+    }
+
+    fn lock_program_folds(&mut self) {
+        self.lock_program.menu_closes();
+        self.lock_program.bar_closes();
+        self.leave_asks_no_more();
     }
 
     /// The desktop's program says how a level stands: passed on for the pill, after a key for it alone.
@@ -533,7 +673,7 @@ impl Comp {
     /// It has a button for Return. A press that began while Return did something else counts for nothing.
     fn lock_program_submits(&mut self) {
         let has_question = self.password.dots() > 0 || self.greet_signed_in().is_some();
-        let is_same = self.lock_program_may_ask().is_some_and(|did| did == self.lock_program_returns());
+        let is_same = self.lock_program_may_ask().is_some_and(|p| !p.has_opened && p.did == self.lock_program_returns());
         if is_same && !self.check.runs() && !self.between.changes() && has_question {
             self.lock_typed(Did::Ask);
         }
@@ -544,6 +684,9 @@ impl Comp {
     pub fn lock_program_turn(&mut self) {
         let Some(i) = self.shell.iter().position(|p| p.lock) else { return };
         self.lock_program_drew(i);
+        if !self.lock_program_is_free() {
+            self.lock_program_folds();
+        }
         self.lock_program_tell();
         self.lock_program_look();
         if let Some(why) = self.lock_program.fault.take() {
@@ -558,7 +701,7 @@ impl Comp {
             return;
         }
         if self.lock.is_shut() && seen == 0 {
-            self.lock_program.menu_closes();
+            self.lock_program_folds();
             self.lock_program_leaves();
         }
         self.pointer_recheck = true;
@@ -597,7 +740,8 @@ impl Comp {
             l.waits.push_back((l.n, Instant::now()));
         }
         if l.told.as_ref() == Some(&now) && !is_stale {
-            return;
+            let n = l.n;
+            return self.leave_is_told(n);
         }
         l.n += 1;
         if is_stale || l.n == 1 {
@@ -614,12 +758,13 @@ impl Comp {
         if now.typed > 0 && l.drawn < l.whose {
             l.fresh = l.fresh.max(l.whose);
         }
-        let (line, at) = (now.line(l.n), Instant::now());
+        let (line, at, n) = (now.line(l.n), Instant::now(), l.n);
         (l.told, l.told_at) = (Some(now), Some(at));
         if is_looked_at {
             l.waits.push_back((l.n, at));
         }
         self.lock_program.send(&line);
+        self.leave_is_told(n);
     }
 
     /// The screen with the time and the field: the main one, but not one that is away (held_screens.rs).
@@ -632,8 +777,9 @@ impl Comp {
         let others = self.screens.ids().filter(|s| *s != main);
         let screens = std::iter::once(main).chain(others).map(|s| self.screens[s].output.name()).collect();
         let layout = self.layouts.name.clone();
+        let keys = self.lock_program.keys;
         if stage == Stage::Open {
-            return Told { stage, rests: true, screens, typed: 0, is_caps: false, layout, check: "ready", until: None, way: None, who: None };
+            return Told { stage, rests: true, screens, typed: 0, is_caps: false, layout, check: "ready", until: None, way: None, leave: None, keys, who: None };
         }
         let (typed, sign) = self.lock.typed();
         let check = match sign {
@@ -657,7 +803,7 @@ impl Comp {
             is_asked: self.between.changes(),
             why: self.check.greet.why.clone().filter(|_| self.lock.said.is_some()),
         });
-        Told { stage, rests, screens, typed, is_caps, layout, check, until: self.lock.until, way, who: self.greet_who() }
+        Told { stage, rests, screens, typed, is_caps, layout, check, until: self.lock.until, way, leave: self.leave.as_ref().map(Leave::told), keys, who: self.greet_who() }
     }
 
     fn lock_program_unwatch(&mut self) {
@@ -723,7 +869,9 @@ impl Comp {
 
     /// Another session comes to the front, or a sleep: what was begun on it counts no more after that.
     pub fn lock_program_forgets(&mut self) {
+        self.leave_over();
         self.lock_program.menu_closes();
+        self.lock_program.bar_closes();
         // (Their clock stands still in a sleep.)
         (self.lock_program.press, self.lock_program.escapes, self.lock_program.level) = (None, [None; 2], None);
         // The sign-in screen never opens, so that it is never locked anew either. What was drawn before
@@ -743,7 +891,7 @@ impl Comp {
     /// takes its place: a button held on it is let go for it, and its own release is
     /// nobody's.
     pub fn lock_program_leaves(&mut self) {
-        (self.lock_program.has_menu, self.lock_program.press) = (false, None);
+        (self.lock_program.has_menu, self.lock_program.has_bar, self.lock_program.press) = (false, false, None);
         let held: Vec<u32> = self.buttons_down.iter().copied().filter(|b| !self.kept_presses.contains(b)).collect();
         for button in &held {
             self.lock_program_release(*button, InputTime::now());
@@ -877,9 +1025,11 @@ impl Comp {
         if !self.lock_program_has_pointer(self.pointer_screen()) || !self.lock_program_is_pointed_at() {
             return false;
         }
+        self.lock_program.bar_closes();
         // (One that wakes the lock has done so by now: `between_wakes`.)
         if button == BTN_LEFT {
-            self.lock_program.press = self.between.takes_keys().then(|| (Instant::now(), self.lock_program_returns()));
+            let press = || Press { at: Some(Instant::now()), did: self.lock_program_returns(), question: self.leave_question(), is_button: true, has_opened: false };
+            self.lock_program.press = self.between.takes_keys().then(press);
         }
         self.lock_program_button(button, ButtonState::Pressed, time);
         true
@@ -889,8 +1039,8 @@ impl Comp {
     /// the program is gone: it reaches nobody then.
     pub fn lock_program_release(&mut self, button: u32, time: InputTime) {
         // (What a button does it does at the release.)
-        if let Some((at, _)) = self.lock_program.press.as_mut().filter(|_| button == BTN_LEFT) {
-            *at = Instant::now();
+        if button == BTN_LEFT {
+            self.lock_program.let_go();
         }
         self.lock_program_button(button, ButtonState::Released, time);
     }
@@ -918,20 +1068,25 @@ mod tests {
         assert_eq!(heard(r#"{"choose":null}"#), Some(vec![Say::Choose(None)]));
         assert_eq!(heard(r#"{"menu":"open"}"#), Some(vec![Say::Menu(Menu::Open)]));
         assert_eq!(heard(r#"{"menu":"closed"}"#), Some(vec![Say::Menu(Menu::Closed)]));
-        for bad in [r#"{"drawn":-1}"#, r#"{"drawn":"7"}"#, r#"{"submit":"open"}"#, r#""submit""#, r#"{"choose":7}"#, r#"{"unlock":"now"}"#, r#"{"stage":"open"}"#, r#"{"drawn":7,"unlock":"now"}"#, "{}", "", "7"] {
+        assert_eq!(heard(r#"{"bar":"closed"}"#), Some(vec![Say::Bar(Closed::Closed)]));
+        assert_eq!(heard(r#"{"start":"shutDown"}"#), Some(vec![Say::Start(Start::ShutDown)]));
+        assert_eq!(heard(r#"{"answer":"yes"}"#), Some(vec![Say::Answer(Answer::Yes)]));
+        for bad in [r#"{"start":"signOut"}"#, r#"{"start":"org.example.App"}"#, r#"{"answer":"now"}"#, r#"{"bar":"open"}"#, r#"{"drawn":-1}"#, r#"{"drawn":"7"}"#, r#"{"submit":"open"}"#, r#""submit""#, r#"{"choose":7}"#, r#"{"unlock":"now"}"#, r#"{"stage":"open"}"#, r#"{"drawn":7,"unlock":"now"}"#, "{}", "", "7"] {
             assert_eq!(heard(bad), None, "{bad}");
         }
     }
 
     #[test]
     fn a_state_says_how_many_and_never_what() {
-        let told = Told { stage: Stage::Locked, rests: false, screens: vec!["eDP-1".into(), "DP-2".into()], typed: 4, is_caps: true, layout: "German".into(), check: "wrong", until: Some(90), way: None, who: None };
-        let is = json!({"n": 3, "stage": "locked", "rests": false, "screens": ["eDP-1", "DP-2"], "typed": 4, "caps": true, "layout": "German", "check": "wrong", "until": 90});
+        let told = Told { stage: Stage::Locked, rests: false, screens: vec!["eDP-1".into(), "DP-2".into()], typed: 4, is_caps: true, layout: "German".into(), check: "wrong", until: Some(90), way: None, leave: None, keys: 7, who: None };
+        let is = json!({"n": 3, "stage": "locked", "rests": false, "screens": ["eDP-1", "DP-2"], "typed": 4, "caps": true, "layout": "German", "check": "wrong", "until": 90, "keys": 7});
         assert_eq!(told.line(3), is);
     }
 
     fn press(p: &mut LockProgram, sym: u32) -> bool {
-        p.key(&[Keysym::new(sym)], &ModifiersState::default())
+        let name = named(&[Keysym::new(sym)], &ModifiersState::default());
+        p.any_key(name);
+        name.is_some_and(|name| p.key(name))
     }
 
     /// One with a line, whose other end is given.
@@ -992,7 +1147,7 @@ mod tests {
             assert!(!press(&mut p, other), "{other}");
         }
         let held = ModifiersState { ctrl: true, ..Default::default() };
-        assert!(!p.key(&[Keysym::new(keysyms::KEY_Down)], &held));
+        assert_eq!(named(&[Keysym::new(keysyms::KEY_Down)], &held), None);
         assert!(p.has_menu);
         assert_eq!(told(&mut theirs), "", "and it is told of none");
         p.typed(&Did::Nothing);
@@ -1003,6 +1158,41 @@ mod tests {
         p.has_menu = true;
         assert!(press(&mut p, keysyms::KEY_Escape) && !p.has_menu, "Escape closes it, and leaves what is typed");
         assert!(!press(&mut p, keysyms::KEY_Escape));
+    }
+
+    #[test]
+    fn the_bar_has_the_keys_until_something_is_typed() {
+        let (mut p, mut theirs) = program();
+        p.bar_opens();
+        assert!(!p.has_bar, "not while the cover is seen");
+        p.seen = Some((1, Stage::Locked));
+        p.bar_opens();
+        assert!(press(&mut p, keysyms::KEY_Tab) && press(&mut p, keysyms::KEY_Right) && press(&mut p, keysyms::KEY_ISO_Left_Tab));
+        assert_eq!(told(&mut theirs), "{\"key\":\"tab\"}\n{\"key\":\"right\"}\n{\"key\":\"backtab\"}\n");
+        assert_eq!(p.takes_press(), None);
+        assert!(press(&mut p, keysyms::KEY_Return) && p.takes_press().is_some() && p.takes_press().is_none(), "Return is a press, once");
+        assert_eq!(told(&mut theirs), "{\"key\":\"return\"}\n");
+        // A letter, and the Return after it.
+        press(&mut p, keysyms::KEY_Return);
+        assert!(!press(&mut p, keysyms::KEY_a) && p.takes_press().is_none(), "a letter is the password's, and ends what Return began");
+        p.typed(&Did::Changed);
+        assert!(!press(&mut p, keysyms::KEY_Return), "and so is the Return after it");
+        assert_eq!(told(&mut theirs), "{\"key\":\"return\"}\n{\"bar\":\"closed\"}\n");
+        // Shift alone types nothing.
+        p.bar_opens();
+        assert!(!press(&mut p, keysyms::KEY_Shift_L));
+        p.typed(&Did::Nothing);
+        assert!(press(&mut p, keysyms::KEY_ISO_Left_Tab));
+        assert!(press(&mut p, keysyms::KEY_Escape) && !p.has_bar, "Escape goes to the field, and is not the password's");
+        assert_eq!(told(&mut theirs), "{\"key\":\"backtab\"}\n{\"bar\":\"closed\"}\n");
+        // A menu that was opened from it.
+        p.bar_opens();
+        p.has_menu = true;
+        assert!(press(&mut p, keysyms::KEY_Escape) && !p.has_menu && p.has_bar);
+        p.has_menu = true;
+        assert!(press(&mut p, keysyms::KEY_Return) && !p.has_menu && !p.has_bar, "the next Return is the password's");
+        assert!(p.takes_press().is_some() && p.takes_press().is_none(), "and this one is a press, for what it was on");
+        assert_eq!(told(&mut theirs), "{\"menu\":\"closed\"}\n{\"key\":\"return\"}\n{\"menu\":\"closed\"}\n{\"bar\":\"closed\"}\n");
     }
 
     #[test]
@@ -1063,7 +1253,7 @@ mod tests {
         let (mut p, _theirs) = program();
         let l = p.line.as_mut().unwrap();
         assert!(!l.is_at_rest(), "told nothing");
-        let of = |rests| Told { stage: Stage::Locked, rests, screens: Vec::new(), typed: 0, is_caps: false, layout: String::new(), check: "ready", until: None, way: None, who: None };
+        let of = |rests| Told { stage: Stage::Locked, rests, screens: Vec::new(), typed: 0, is_caps: false, layout: String::new(), check: "ready", until: None, way: None, leave: None, keys: 0, who: None };
         (l.told, l.n, l.rest, l.drawn) = (Some(of(true)), 7, 6, 5);
         assert!(!l.is_at_rest(), "it has drawn what was before it");
         l.drawn = 6;
@@ -1109,15 +1299,32 @@ mod tests {
     fn a_press_is_good_once_and_not_for_long() {
         let mut p = LockProgram::default();
         let ann = Returns { whose: Some("ann".into()), has_field: true };
-        let of = |ago: Duration| Some((Instant::now().checked_sub(ago).unwrap(), ann.clone()));
-        assert_eq!(p.takes_press(), None);
-        p.press = of(Duration::ZERO);
-        assert_eq!((p.takes_press(), p.takes_press()), (Some(ann.clone()), None));
-        p.press = of(PRESS_LIFE);
-        assert_eq!(p.takes_press(), None);
+        let of = |at, is_button| Some(Press { at, did: ann.clone(), question: None, is_button, has_opened: false });
+        let ago = |ago: Duration| of(Instant::now().checked_sub(ago), true);
+        let took = |p: &mut LockProgram| p.takes_press().map(|p| p.did);
+        assert_eq!(took(&mut p), None);
+        p.press = ago(Duration::ZERO);
+        assert_eq!((took(&mut p), took(&mut p)), (Some(ann.clone()), None));
+        p.press = ago(PRESS_LIFE);
+        assert_eq!(took(&mut p), None);
+        // Used up, it stays so as it is let go, but for one that opened a menu.
+        p.press = ago(Duration::ZERO);
+        assert_eq!(took(&mut p), Some(ann.clone()));
+        p.let_go();
+        assert_eq!(took(&mut p), None);
+        p.press = of(None, true);
+        assert_eq!(took(&mut p), None);
+        p.press = of(None, true);
+        p.let_go();
+        assert_eq!((took(&mut p), took(&mut p)), (Some(ann.clone()), None));
+        // Return's does not, whatever button is let go meanwhile.
+        p.press = of(None, false);
+        p.let_go();
+        assert_eq!(took(&mut p), None);
         // A key after it ends it.
-        p.press = of(Duration::ZERO);
+        p.press = ago(Duration::ZERO);
         press(&mut p, keysyms::KEY_a);
+        p.let_go();
         assert_eq!(p.takes_press(), None);
     }
 }

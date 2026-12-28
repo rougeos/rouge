@@ -665,6 +665,13 @@ shares no build with the renderer.
     - It is told the lock's state and how many characters are typed, 13 at most, and never which. It has no keyboard and
       no word that opens the screen. Return and a menu's keys it gets only after a press on it, once for each, and
       while it is what is seen. A Return ends its menu, so at worst one is lost to it: the next is the password's.
+    - **Tab goes from the password's field to its bar** (T2219), and the first character typed is back at the field,
+      with the Return after it (step file `lock_bar`).
+    - **Sleep, Restart and Shut Down are all it can start** (T2219; `src/leave.rs` has the list), each with a press on
+      it, and before the last two the person is asked. Yes needs a press that began when the question was on the screen.
+      The desktop's program does it, and may close the windows behind the lock for that alone. Each order has a number,
+      `{"leave":"restart","n":4}`, which is in all that is said back of it, `{"end":"begins","n":4}` and
+      `{"leaves":"work","n":4}`: a word of an earlier one means nothing (step file `lock_leave`).
     - What it may not say ends it, as a window of its does, and 5 s without an answer. It is started again as any piece.
     - Before a sleep, and before the screens go dark, its picture without the time has to be on the screen, or the
       cover, which it is after 0.3 s. Then what it drew before is not shown again afterwards: it has an old time on it.
@@ -915,7 +922,8 @@ shares no build with the renderer.
       `{"end":"refused"}`, and the state line says `"canEnd":true`. While the order stands the record of
       what is open does not change or expire, apps that have named no window are sent close (not a
       dialog, nor the window it holds), and the feed says what is left. The lock, or the piece's
-      feed going, takes the order back. One piece has it, the first that asks.
+      feed going, takes the order back. One piece has it, the first that asks. It is also the one that does what the
+      person starts at the locked screen (`src/leave.rs`).
     - `menu` (optional): the namespace of the layer surface of the piece's that is the menu bar,
       written as `launcher` and not the same name. Control-Escape gives that surface the keyboard,
       then the key, so that the bar opens its menu with a popup of its own (`src/menu_key.rs`). If no

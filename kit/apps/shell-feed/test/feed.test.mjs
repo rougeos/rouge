@@ -124,6 +124,17 @@ if (process.argv[2] === "area") {
       showDock();
     }
   });
+} else if (process.argv[2] === "leaves") {
+  globalThis.__kitShellFeed = 3;
+  const { orderEnd, sayLeaves, watchLeave } = await import("../src/index.ts");
+  watchLeave((order, number) => {
+    process.stdout.write(`SAW ${JSON.stringify([order, number])}\n`);
+    if (order === "restart") {
+      orderEnd("begins", number);
+      orderEnd("begins");
+      sayLeaves("work", number);
+    }
+  });
 } else if (process.argv[2] === "program") {
   globalThis.__kitShellFeed = 3;
   const { askForLauncher, launcherOpening, watchCapsLock, watchFocus, watchLauncher, watchSystemKeys } = await import("../src/index.ts");
@@ -165,6 +176,20 @@ if (process.argv[2] === "area") {
     logged += out.split("\n").filter((l) => !l.startsWith("SAW ")).join("\n");
     return { saw, back };
   };
+
+  test("what is started at the locked screen comes with its number, which goes back with each word of it", async () => {
+    const lines = [
+      { feed: 1 },
+      { focus: null, canEnd: true },
+      { leave: "restart", n: 7 },
+      { leave: "back", n: 7 },
+      { leave: "signOut", n: 8 },
+      { leave: "sleep" },
+    ].map((l) => `${JSON.stringify(l)}\n`);
+    const { saw, back } = await seen(lines, "leaves");
+    assert.deepEqual(saw, [["restart", 7], ["back", 7]]);
+    assert.equal(back, '{"end":"begins","n":7}\n{"end":"begins"}\n{"leaves":"work","n":7}\n');
+  });
 
   test("the state, the keys and the launcher's panel come in order; what is not known is skipped", async () => {
     const lines = [

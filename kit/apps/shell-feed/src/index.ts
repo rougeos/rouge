@@ -241,6 +241,14 @@ export interface ToldProgram {
   readonly answers: boolean;
 }
 
+/** What the person started at the locked screen, for this program to do; `back`: it is taken back, as they
+ *  came in or went. */
+export type LeaveOrder = "sleep" | "restart" | "shutDown" | "back";
+
+/** Why such an order came to nothing: an app has work under way or a window did not close; others are
+ *  signed in; anything else. No name goes with it, as anybody can read the locked screen. */
+export type LeaveRefusal = "work" | "people" | "failed";
+
 /** A window of the person's, on any desktop. */
 export interface ToldWindow {
   /** The compositor's number for it, never given to another. */
@@ -271,6 +279,8 @@ const FEED_VERSION = 1;
 
 /** The keys the desktop acts on; a key line naming another is skipped. */
 const SYSTEM_KEYS: ReadonlySet<string> = new Set<SystemKey>(["volumeUp", "volumeDown", "mute", "brightnessUp", "brightnessDown", "keyboardLightUp", "keyboardLightDown", "play", "next", "previous"]);
+
+const LEAVE_ORDERS = ["sleep", "restart", "shutDown", "back"] as const satisfies readonly LeaveOrder[];
 
 /** More characters than this without a line end are no line of the feed: they are dropped, and that is
  *  said. Counted as a string here has them, where one of the longest titles is twice its characters. The
@@ -311,6 +321,7 @@ let question: QuestionFeed | undefined;
 let focus: FocusedApp | undefined;
 const endingListeners = new Set<(ending: Ending) => void>();
 const endRefusedListeners = new Set<() => void>();
+const leaveListeners = new Set<(order: LeaveOrder, number: number) => void>();
 let ending: Ending = { canEnd: false, left: undefined };
 let capsLock: boolean | undefined;
 let launcher: LauncherState | undefined;
@@ -656,6 +667,11 @@ function openFeed(): void {
     if (message.end === "refused") {
       endRefusedListeners.forEach((listener) => listener());
     }
+    const order = LEAVE_ORDERS.find((o) => o === message.leave);
+    const { n } = message;
+    if (order !== undefined && typeof n === "number") {
+      leaveListeners.forEach((listener) => listener(order, n));
+    }
     if ("switcher" in message) {
       publishSwitcher(switcherOf(message.switcher));
     }
@@ -869,6 +885,19 @@ export function sayOfOffer(word: "open" | "dismiss"): void {
   }
 }
 
+/** Each thing that the person starts at the locked screen, with the order's number (T2219); returns the way to
+ *  stop. */
+export function watchLeave(listener: (order: LeaveOrder, number: number) => void): () => void {
+  openFeed();
+  leaveListeners.add(listener);
+  return () => leaveListeners.delete(listener);
+}
+
+/** Says why the one of that number came to nothing. Once another has begun it is passed over. */
+export function sayLeaves(why: LeaveRefusal, number: number): void {
+  sayBack("the locked screen could not be told why the computer stays on", { leaves: why, n: number });
+}
+
 /** Says of an app that was to be started that it runs, or that it could not be or has ended. */
 export function sayOfApp(word: "started" | "failed", id: string): void {
   const fd = shellFeed();
@@ -970,15 +999,15 @@ export function watchEndRefused(listener: () => void): () => void {
   return () => endRefusedListeners.delete(listener);
 }
 
-/** `begins` and `later` need a press of the person's on this program; `back` takes the order back.
- *  Says whether the line was sent. */
-export function orderEnd(word: "begins" | "later" | "back"): boolean {
+/** `begins` and `later` need a press of the person's on this program; `back` takes the order back. `number`: the
+ *  end is for what was started at the locked screen, which needs no press. Says whether the line was sent. */
+export function orderEnd(word: "begins" | "later" | "back", number?: number): boolean {
   const fd = shellFeed();
   if (fd === undefined || !ending.canEnd) {
     return false;
   }
   try {
-    writeSync(fd, `${JSON.stringify({ end: word })}\n`);
+    writeSync(fd, `${JSON.stringify({ end: word, n: number })}\n`);
     return true;
   } catch (e) {
     log(`[shell-feed] the end could not be ordered: ${(e as Error).message}`);
