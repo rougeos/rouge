@@ -35,9 +35,11 @@ fi
 # The repository's second copy of every file goes: an artifact keeps no hard
 # links, and apps start from the deployed files (T288, build trial of T515).
 # (By the shell's own patterns: the build's sandbox has no find.)
+# One command a folder: the Platform's files, some 16,000, are too long a list for
+# one.
 shopt -s nullglob dotglob
-rm -f "$out"/repo/objects/*/*.file
-rm -rf "$out"/repo/tmp/* "$out"/.removed/*
+for d in "$out"/repo/objects/*/; do rm -f "$d"*.file; done
+for d in "$out"/repo/tmp/* "$out"/.removed/*; do rm -rf "$d"; done
 shopt -u nullglob dotglob
 # With no system helper a person's Flatpak treats the repository as its own,
 # and writes this line when it is missing: on a read-only disk, every command

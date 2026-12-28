@@ -92,7 +92,8 @@ config:
     echo "$framework" | cut -d/ -f4 > framework-branch
     python3 -I check-rights.py rights "%{core}" %{arch} "$(cat framework-branch)" %{platform-branch}
     # The check refuses, too: one line more in an app's metadata stops it.
-    cp -a "%{core}" red
+    mkdir red
+    cp -a "%{core}/app" red/
     app=$(ls red/app | head -1)
     printf '[Context]\nfilesystems=host;\n' >> "red/app/$app/current/active/metadata"
     # It has to stop, and for this line: a check that could not run fails too.
