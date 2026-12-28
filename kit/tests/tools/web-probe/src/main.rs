@@ -58,9 +58,8 @@ struct Log {
     keeps_pixels: bool,
     /// The newest picture from memory of the page and of its list: width, height, BGRA rows.
     pixels: [Option<(u32, u32, Vec<u8>)>; 2],
-    /// Where the page last said its list and its text's caret are, in points of the view.
+    /// Where the page last said its list is, in points of the view.
     popup: Option<[f32; 4]>,
-    caret: Option<[f32; 4]>,
 }
 
 struct Tap {
@@ -122,7 +121,6 @@ impl SurfaceHold for TapHold {
         self.inner.focus_next(forward)
     }
     fn caret(&self, rect: Option<[f32; 4]>) {
-        self.log.0.lock().unwrap().caret = rect;
         self.inner.caret(rect)
     }
     fn clear(&self) {

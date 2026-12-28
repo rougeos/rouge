@@ -99,6 +99,7 @@ div{left:40px;top:200px;width:120px;height:40px;background:#f0f}
 <script>
 addEventListener('click',e=>{document.title='click:'+e.target.id+':'+e.clientX+','+e.clientY});
 const says=()=>'is:'+devicePixelRatio+':'+innerWidth+'x'+innerHeight;
+const letter=()=>{const c=document.createElement('canvas').getContext('2d');c.font='16px sans-serif';return c.measureText('m').width};
 document.title='ready';
 </script></body></html>"##;
 

@@ -48,6 +48,18 @@ fn is(p: &Probe, v: usize, scale: f32, x: f32, y: f32, colour: [u8; 3]) -> bool 
     x < *w && y < *h && data[((y * *w + x) * 4) as usize..][..3] == colour
 }
 
+/// The pixel column after the last dark one in the field, in the newest picture from memory.
+fn ink_ends(p: &Probe, v: usize) -> Option<f32> {
+    let log = p.log(v).0.lock().unwrap();
+    let (w, h, data) = log.pixels[0].as_ref()?;
+    // Inside the field, which is 300 by 32 points at 20, 20. A picture at another scale is scanned by its own.
+    let scale = *w as f32 / SIZE.0 as f32;
+    let (from, to) = ((20.0 * scale) as u32, ((320.0 * scale) as u32).min(*w));
+    let rows = (22.0 * scale) as u32..((50.0 * scale) as u32).min(*h);
+    let is_dark = |x: u32| rows.clone().any(|y| data[((y * *w + x) * 4) as usize..][..2].iter().all(|c| *c < 100));
+    (from..to).rev().find(|x| is_dark(*x)).map(|x| (x + 1) as f32)
+}
+
 /// A block's own pixels are its colour right up to its edges, and the pixels beyond them are white.
 fn is_block_at(p: &Probe, v: usize, scale: f32, [left, top, width, height]: [f32; 4], colour: [u8; 3]) -> bool {
     let inside = 1.0 / scale;
@@ -100,21 +112,21 @@ fn presses(p: &Probe, v: usize, scale: f32, step: &str) {
     let is_there = is_block_at(p, v, scale, [40.0, 200.0, 120.0, 40.0], MAGENTA);
     check(&format!("scales.{step}.a-press-lands-where-it-is-drawn"), click.as_deref() == Some("click:block:159,239") && is_there, (click, is_there));
 
+    // Text in the field: its ink ends where the page says its letters do, and a press between two of them puts
+    // the caret there.
     p.inject(v, Input::Focus { on: true });
     let since = Instant::now();
-    p.views[v].1.eval("field.value = ''");
-    press(p, v, 30.0, 36.0);
-    let click = p.title_since(v, since, "click:", LIMIT).map(|t| t.1);
-    p.log(v).0.lock().unwrap().caret = None;
-    p.inject(v, Input::Compose { text: "mm".into(), cursor: 2 });
-    p.wait(v, LIMIT, |l| l.caret.is_some());
+    p.views[v].1.eval("field.value = 'm'.repeat(10); document.title = 'letter:' + letter()");
+    let letter: f32 = p.title_since(v, since, "letter:", LIMIT).and_then(|t| t.1[7..].parse().ok()).unwrap_or(0.0);
     std::thread::sleep(Duration::from_millis(500));
-    let caret = p.log(v).0.lock().unwrap().caret;
-    // In the field, past the two letters, and the field is drawn around it.
-    let is_in = caret.is_some_and(|[x, y, _, h]| (30.0..80.0).contains(&x) && y >= 20.0 && y + h <= 52.0 && is(p, v, scale, x + 20.0, y + 1.0, CYAN));
-    let is_there = is(p, v, scale, 319.0, 51.0, CYAN) && is(p, v, scale, 320.0, 51.0, WHITE);
-    check(&format!("scales.{step}.the-caret-is-where-the-field-is-drawn"), click.as_deref() == Some("click:field:30,36") && is_in && is_there, (click, caret, is_in, is_there));
-    p.inject(v, Input::Compose { text: String::new(), cursor: 0 });
+    let ends = ink_ends(p, v).map(|x| x / scale);
+    press(p, v, 20.0 + 5.0 * letter, 36.0);
+    let since = Instant::now();
+    p.views[v].1.eval("document.title = 'caret:' + field.selectionStart");
+    let caret = p.title_since(v, since, "caret:", LIMIT).map(|t| t.1);
+    let is_there = letter > 0.0 && ends.is_some_and(|x| (x - (20.0 + 10.0 * letter)).abs() < letter / 2.0);
+    check(&format!("scales.{step}.the-caret-goes-where-the-letters-are-drawn"), caret.as_deref() == Some("caret:5") && is_there, (caret, ends, letter));
+    p.views[v].1.eval("field.value = ''");
 
     // The list has a picture of its own, under the closed one.
     p.log(v).0.lock().unwrap().popup = None;
