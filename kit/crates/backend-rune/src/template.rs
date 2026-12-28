@@ -62,6 +62,10 @@ struct Scratch {
 const KEEP_ROWS: usize = 1200;
 /// A list whose items lie side by side can show more than that at once. It keeps this many views of
 /// them: what is left after a third has gone is still more than the renderer builds around a view.
+///
+/// Measured in the largest case, an icon grid of 10,000 files at 48 pt in a window of 3,800 by 2,100
+/// points, about 630 items in view: the app has 91 MB in use as the grid opens, and 158 MB after eight
+/// views of scrolling, 18 MB more than when a row held a whole line of them (T2395).
 const KEEP_VIEWS: usize = 6;
 
 impl Scratch {
