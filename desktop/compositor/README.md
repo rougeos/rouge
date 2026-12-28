@@ -44,7 +44,11 @@ shares no build with the renderer.
     - Not while the screen is locked, at the sign-in screen, or while a question of the system has
       the keyboard. A press of a button, a swipe, the lock, a dark screen or another session ends a
       choice with nothing switched.
-    - Nothing of it is written to the log. The row of icons that shows the choice is not built yet.
+    - Nothing of it is written to the log. While the key is held, the desktop's program draws the row
+      of apps (`src/switcher_row.rs`; kit/docs/shell-surfaces.md, "The row of apps"). It is told the
+      apps in order and the place in its feed, and the row is on the screen only with a picture of the
+      newest state, 150 ms after the first key at the soonest. A tap shows nothing, and a program that
+      is slow or gone leaves the key as it is.
   - **The keyboard's layout** (T1774, `src/layout.rs`) is the person's own, else the computer's. The
     person's is `/run/rouge/keyboard/<uid>.json`, `{"layout":"ch","variant":"fr"}` (D421; the base
     system writes it, 4 KiB at most), read at the start and at each change. The computer's is
