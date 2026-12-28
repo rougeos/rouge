@@ -66,14 +66,15 @@ export const WindowPicture: FC<WindowPictureProps> = props => {
   const badge = Math.round(tile * 0.42);
   const side = badge * DRAWN;
   const [badgeStart, badgeTop] = [tile - badge + 3 - (side - badge) / 2, tile - badge + 1 - (side - badge) / 2];
-  // A point more on each side, for the frame's line.
-  const x = badgeStart - start - 1;
-  const front = [direction === "rtl" ? width - x - side - 2 : x, badgeTop - top - 1, side + 2, side + 2] as const;
+  // The icon's tile and its shadow, from inside the frame's line. Not the file's whole square: while the bar
+  // grows it paints its background there too.
+  const [x, y, cut] = [tile - badge - start, tile - badge - top - 2, badge + 4];
+  const front = [direction === "rtl" ? width - 2 - x - cut : x, y, cut, cut, badge / 4 + 2] as const;
 
   return (
     <>
       <Frame role="none" style={{ abs: [start, top], w: width, h: height }}>
-        <Place window={window} front={isHeld ? [0, 0, width, height] : front} testID={testID} />
+        <Place window={window} front={isHeld ? [0, 0, width, height, 0] : front} testID={testID} />
       </Frame>
       <Badge role="none" style={{ abs: [badgeStart, badgeTop], w: side, h: side }}><AppIcon icon={icon} size={side} /></Badge>
     </>

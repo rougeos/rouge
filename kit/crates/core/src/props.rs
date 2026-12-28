@@ -743,9 +743,9 @@ pub struct WindowPicture {
     /// The compositor's number for the window.
     pub window: u64,
     /// Where what the surface draws stays in front of the picture, from the element's corner: x, y,
-    /// width and height, in points.
+    /// width, height and the radius of its corners, in points.
     #[serde(default)]
-    pub front: Option<[f32; 4]>,
+    pub front: Option<[f32; 5]>,
 }
 
 /// A range control's value and bounds: `v` between `min` and `max`, moved `step` at a time.

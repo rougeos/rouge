@@ -71,7 +71,7 @@ def step(hc, renderer, target, work):
         """What the compositor has of them."""
         return ask(cmd="window_pictures")["window_pictures"]
 
-    def place(i, x, y, w, h, radius=0, front=(0, 0, 0, 0)):
+    def place(i, x, y, w, h, radius=0, front=(0, 0, 0, 0, 0)):
         return [i >> 32, i & 0xFFFFFFFF, *(round(v * 256) for v in (x, y, w, h, radius, *front))]
 
     def name(*places, piece="dock", layer=DOCK, commit=True):
@@ -114,17 +114,19 @@ def step(hc, renderer, target, work):
         nothing = {(28, 10): COLOR, (56, 10): COLOR, (82, 14): COLOR, (82, 40): COLOR}
         say(not off(see(), nothing), f"and none is seen before it said where: {off(see(), nothing)}")
 
-        # Their places. A has something of the dock's in front at its corner, which it names far too large.
-        at_a, at_b = place(A, 20, 6, 48, 24, 8, (36, 14, 200, 200)), place(B, 70, 6, 24, 48, 3)
+        # Their places. A has something of the dock's in front at its corner, round there, which it names far too large.
+        at_a, at_b = place(A, 20, 6, 48, 24, 8, (36, 14, 200, 200, 8)), place(B, 70, 6, 24, 48, 3)
         name(at_a, at_b, commit=False)
         early = off(see(), nothing)
         pieces["dock"](f"pictures {DOCK} commit")
         shown = {(30, 9): PART, (40, 15): PART, (48, 9): WIDE, (64, 16): WIDE, (24, 26): WIDE, (54, 26): WIDE,
                  (82, 8): TALL, (72, 30): TALL, (92, 50): TALL,
                  # Round it, at its round corners, and what is in front.
-                 (20, 6): COLOR, (21, 7): COLOR, (67, 6): COLOR, (18, 18): COLOR, (69, 18): COLOR, (40, 4): COLOR, (40, 31): COLOR, (58, 22): COLOR, (66, 28): COLOR}
+                 (20, 6): COLOR, (21, 7): COLOR, (67, 6): COLOR, (18, 18): COLOR, (69, 18): COLOR, (40, 4): COLOR, (40, 31): COLOR, (61, 24): COLOR, (66, 28): COLOR,
+                 # The corner of what is in front.
+                 (56, 20): WIDE, (57, 20): WIDE, (56, 21): WIDE}
         bad = hc.wait_for(lambda: not off(see(), shown), 2) or off(see(), shown)
-        say(not early and bad is True, f"each is where the dock says from its commit on, whole and with round corners, and what the dock has in front is cut to its place: {early}, {bad}")
+        say(not early and bad is True, f"each is where the dock says from its commit on, whole and with round corners, and what the dock has in front is too, and cut to its place: {early}, {bad}")
 
         # A menu of the dock's.
         pieces["dock"](f"popup-of {DOCK} 74 40 30 22aa22")

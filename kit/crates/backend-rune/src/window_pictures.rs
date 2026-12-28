@@ -5,7 +5,7 @@
 //!
 //! Only in a program of shell surfaces, and the compositor draws them in the dock's alone. The places are told
 //! as the material's rectangles are (material.rs): with the frame that has them where they land at once, and one
-//! frame late while an element moves on a curve. With another compositor there is nobody to tell.
+//! frame late as an element appears and while it moves on a curve. With another compositor there is nobody to tell.
 //!
 //! Our objects are kept as the material's are: by the surface's slot, for the surface that it is shown in now.
 
@@ -52,7 +52,7 @@ const PLACES_MAX: usize = 64;
 const UNITS: f32 = 256.0;
 
 /// A place as it is told.
-type Told = [i32; 11];
+type Told = [i32; 12];
 
 struct Place {
     part: Part,
@@ -64,9 +64,9 @@ impl Place {
     fn told(&self, at: [f32; 4]) -> Option<Told> {
         let units = |v: f32| (v * UNITS).round() as i32;
         let [x, y, w, h] = at.map(units);
-        let [fx, fy, fw, fh] = self.picture.front.unwrap_or_default().map(units);
+        let [fx, fy, fw, fh, fr] = self.picture.front.unwrap_or_default().map(units);
         let window = self.picture.window;
-        has_area(&at).then_some([(window >> 32) as i32, window as i32, x, y, w, h, units(self.part.corner.unwrap_or(0) as f32), fx, fy, fw, fh])
+        has_area(&at).then_some([(window >> 32) as i32, window as i32, x, y, w, h, units(self.part.corner.unwrap_or(0) as f32), fx, fy, fw, fh, fr])
     }
 }
 
@@ -172,15 +172,10 @@ impl Made {
 /// A node as it is built: when it is a picture's place, where it is drawn is published. `lands`: as the
 /// material's (material.rs).
 pub(crate) fn element(e: El, slot: Slot, n: &Node, id: NodeId, lands: bool) -> El {
-    if !crate::shell::active() {
-        return e;
-    }
+    // (One that is a place no more is let go of as the next frame is built.)
+    let Some(picture) = n.props.window_picture.filter(|_| crate::shell::active()) else { return e };
     let made = MADE.with(|all| all.of(slot));
     let mut places = made.places.borrow_mut();
-    let Some(picture) = n.props.window_picture else {
-        places.remove(&id);
-        return e;
-    };
     let place = places.entry(id).or_insert_with(|| Place { part: Part::new(), picture });
     place.picture = picture;
     place.part.lands = lands;

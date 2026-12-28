@@ -274,7 +274,7 @@
 //!   material win|popup rects X Y W H R [...]     set_rects on the surface's material object (made on first
 //!                                                use; nothing committed): "ok" or "dead ..."
 //!   pictures LAYER places N...                   rouge_window_pictures_v1's set_places on that layer surface, with
-//!                                                these int32 as they are, eleven a place (nothing committed)
+//!                                                these int32 as they are, twelve a place (nothing committed)
 //!   pictures LAYER commit | second | destroy | gone
 //!                                                commit the surface; a second object for it; destroy the
 //!                                                object; the surface destroyed, then a set_places

@@ -47,14 +47,15 @@
     </request>
     <request name="set_places">
       <description summary="where each window's picture belongs">
-        Replaces the whole set; an empty array is none (the default). Eleven
+        Replaces the whole set; an empty array is none (the default). Twelve
         32-bit integers a place, all but the first two in 256ths of a point:
         - the window's number, as the feed has it, its upper half first;
         - x, y, width, height, in the surface's local coordinates;
         - the radius of its corners, brought into 0 to 32 points;
         - x, y, width, height of the part of the place where the surface's own
-          pixels stay in front of the picture, from the place's corner and cut
-          to the place; with no area, there is none.
+          pixels stay in front of the picture, from the place's corner; it is
+          drawn within the place only, and with no area there is none;
+        - the radius of that part's corners, brought into 0 to 32 points.
 
         The picture fills its place, over the surface's own pixels and under
         its popups. Nothing is drawn for a window that is not minimized or has

@@ -256,14 +256,16 @@ size in pixels (`ToldWindow.picture`), and what the dock says is where it belong
 ```tsx
 import { WindowPicturePlace } from "@rouge-kit/react/window-picture";
 
-<WindowPicturePlace window={12} front={[28, 14, 20, 20]} style={{ w: 48, h: 30, radius: 3 }} />
+<WindowPicturePlace window={12} front={[28, 14, 20, 20, 5]} style={{ w: 48, h: 30, radius: 3 }} />
 ```
 
 - **The picture fills the element**, over all that the surface draws there and under its menus, cut to the
   element's corners (`corner-continuous`, one radius). A border of the element's own is under it: a line round
   the picture is another element's, round this one.
-- **`front`** is the part of the element where what the surface draws stays in front of the picture: the app's
-  icon at its corner, or the whole of it while a press darkens the tile.
+- **`front`** is the part of the element where what the surface draws stays in front of the picture, with the
+  radius of its corners last: the app's icon at its corner, or the whole of it while a press darkens the tile. It
+  is as close round what is meant as it can be: a bar that paints its own background there, as it does while it
+  grows, is in front of the picture too.
 - Only the surface that the piece's file names as the dock has any drawn. In every other, in a window and with
   another compositor the element is empty.
 - An element that moves on a curve has its picture one frame behind it, as the material is.

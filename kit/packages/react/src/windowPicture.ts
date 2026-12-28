@@ -11,9 +11,9 @@ import type { CompiledStyle } from "./elements.ts";
 export interface WindowPicturePlaceProps {
   /** The compositor's number for the window (`ToldWindow.window`). */
   readonly window: number;
-  /** Where what the dock draws stays in front of the picture: x, y, width and height, in points from this
-   *  place's left top corner. */
-  readonly front?: readonly [number, number, number, number];
+  /** Where what the dock draws stays in front of the picture: x, y, width, height and the radius of its
+   *  corners, in points from this place's left top corner. */
+  readonly front?: readonly [number, number, number, number, number];
   readonly className?: string;
   readonly style?: CompiledStyle;
   readonly testID?: string;

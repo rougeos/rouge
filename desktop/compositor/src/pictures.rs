@@ -13,8 +13,8 @@
 //! - **Where.** On the dock's own surface alone (`pictures_look`), over its pixels: the dock paints its
 //!   bar's background itself while the bar grows, and a picture under that would be seen through it.
 //!   What the dock has in front of a picture, as an app's icon at its corner, is a part of the place that
-//!   it names: its pixels are drawn there once more. Its popups are in front of all, and on the locked
-//!   screen there is no dock.
+//!   it names: its pixels are drawn there once more, with round corners, or that background would show
+//!   round the icon. Its popups are in front of all, and on the locked screen there is no dock.
 
 use std::{
     collections::{HashMap, HashSet},
@@ -102,8 +102,9 @@ struct Place {
     window: u64,
     at: Points,
     radius: f64,
-    /// Where the surface's own pixels stay in front, from the place's corner, within it.
-    front: Option<Points>,
+    /// Where the surface's own pixels stay in front, from the place's corner, and the radius of its corners. It is
+    /// drawn within the place alone.
+    front: Option<(Points, f64)>,
 }
 
 /// A surface's places, double-buffered.
@@ -126,7 +127,7 @@ fn places_of(surface: &WlSurface) -> Vec<Place> {
 
 /// The places of a `set_places` array, those that can be drawn; none where it is not one.
 fn parse(places: &[u8]) -> Option<Vec<Place>> {
-    const REC: usize = 11 * 4;
+    const REC: usize = 12 * 4;
     if !places.len().is_multiple_of(REC) || places.len() / REC > PLACES_MAX {
         return None;
     }
@@ -140,7 +141,7 @@ fn parse(places: &[u8]) -> Option<Vec<Place>> {
             window: (u64::from(v[0] as u32) << 32) | u64::from(v[1] as u32),
             at,
             radius: points(v[6]).clamp(0.0, RADIUS_MAX),
-            front: rect(&v[7..11]).intersection(Rectangle::from_size(at.size)).filter(|r| !r.is_empty()),
+            front: Some(rect(&v[7..11])).filter(|r| r.intersection(Rectangle::from_size(at.size)).is_some_and(|r| !r.is_empty())).map(|r| (r, points(v[11]).clamp(0.0, RADIUS_MAX))),
         }
     });
     Some(all.filter(|p| !p.at.is_empty() && p.at.size.w <= PLACE_MAX && p.at.size.h <= PLACE_MAX && seen.insert(p.window)).collect())
@@ -289,15 +290,18 @@ impl WindowPictures {
             let picture = LeavingElement::new(r.context_id(), tex.clone(), small.id.clone(), small.commit, 1.0, rect);
             let clip = RoundClip { rect, radius: place.radius * scale, corners: [true; 4], dim: 0.0 };
             out.push(OutElems::WindowPicture(Rounded::new(picture, clip)));
-            fronts.extend(place.front.map(|f| px(Rectangle::new(place.at.loc + f.loc, f.size))));
+            fronts.extend(place.front.and_then(|(f, radius)| {
+                let whole = px(Rectangle::new(place.at.loc + f.loc, f.size));
+                Some((whole.intersection(rect)?, RoundClip { rect: whole, radius: radius * scale, corners: [true; 4], dim: 0.0 }))
+            }));
         }
         if !fronts.is_empty() {
             let app = App::of(surface);
-            let front = |r: &mut R, cut: Rect| -> Vec<OutElem<R>> {
+            let front = |r: &mut R, cut: Rect, clip: RoundClip| -> Vec<OutElem<R>> {
                 let own: Vec<AppSurface<R>> = render_elements_from_surface_tree(r, surface, at, scale, 1.0, Kind::Unspecified);
-                own.into_iter().filter_map(|e| CropRenderElement::from_element(e, scale, cut)).map(|e| OutElems::Crop(Counted::new(app, e))).collect()
+                own.into_iter().filter_map(|e| CropRenderElement::from_element(e, scale, cut)).map(|e| OutElems::Rounded(Counted::new(app, Rounded::new(e, clip)))).collect()
             };
-            let before: Vec<OutElem<R>> = fronts.into_iter().flat_map(|cut| front(r, cut)).collect();
+            let before: Vec<OutElem<R>> = fronts.into_iter().flat_map(|(cut, clip)| front(r, cut, clip)).collect();
             out.splice(0..0, before);
         }
         out
@@ -440,25 +444,28 @@ mod tests {
 
     #[test]
     fn places_are_bounded_where_they_enter() {
-        let units = |v: [i32; 11]| -> Vec<i32> { v.iter().enumerate().map(|(i, v)| if i < 2 { *v } else { v * UNITS }).collect() };
-        let one = units([0, 7, 10, 20, 48, 32, 3, 30, 15, 40, 40]);
+        let units = |v: [i32; 12]| -> Vec<i32> { v.iter().enumerate().map(|(i, v)| if i < 2 { *v } else { v * UNITS }).collect() };
+        let one = units([0, 7, 10, 20, 48, 32, 3, 30, 15, 40, 40, 99]);
         let p = parse(&bytes(&one)).unwrap();
         assert_eq!((p.len(), p[0].window, p[0].at), (1, 7, Rectangle::new((10.0, 20.0).into(), (48.0, 32.0).into())));
-        // The part in front is cut to the place, and one beside it is none.
-        assert_eq!(p[0].front, Some(Rectangle::new((30.0, 15.0).into(), (18.0, 17.0).into())));
-        assert_eq!(parse(&bytes(&units([0, 7, 10, 20, 48, 32, 3, 48, 0, 5, 5]))).unwrap()[0].front, None);
+        // The part in front, with its corners. One beside the place, or with no area, is none.
+        assert_eq!(p[0].front, Some((Rectangle::new((30.0, 15.0).into(), (40.0, 40.0).into()), RADIUS_MAX)));
+        for beside in [[48, 0, 5, 5], [-5, 0, 5, 5], [5, 5, 0, 5]] {
+            let [x, y, w, h] = beside;
+            assert_eq!(parse(&bytes(&units([0, 7, 10, 20, 48, 32, 3, x, y, w, h, 2]))).unwrap()[0].front, None, "{beside:?}");
+        }
         // The number's two halves.
-        assert_eq!(parse(&bytes(&[1, -1, 0, 0, 1, 1, 99, 0, 0, 0, 0])).unwrap()[0].window, 0x1_ffff_ffff);
-        assert_eq!(parse(&bytes(&[1, -1, 0, 0, 1, 1, i32::MAX, 0, 0, 0, 0])).unwrap()[0].radius, RADIUS_MAX);
+        assert_eq!(parse(&bytes(&[1, -1, 0, 0, 1, 1, 99, 0, 0, 0, 0, 0])).unwrap()[0].window, 0x1_ffff_ffff);
+        assert_eq!(parse(&bytes(&[1, -1, 0, 0, 1, 1, i32::MAX, 0, 0, 0, 0, 0])).unwrap()[0].radius, RADIUS_MAX);
         // Between two points.
-        assert_eq!(parse(&bytes(&[0, 7, 128, -64, 12160, 256, 0, 0, 0, 0, 0])).unwrap()[0].at, Rectangle::new((0.5, -0.25).into(), (47.5, 1.0).into()));
+        assert_eq!(parse(&bytes(&[0, 7, 128, -64, 12160, 256, 0, 0, 0, 0, 0, 0])).unwrap()[0].at, Rectangle::new((0.5, -0.25).into(), (47.5, 1.0).into()));
         // Not whole, and too many.
-        assert_eq!(parse(&bytes(&one[..10])), None);
+        assert_eq!(parse(&bytes(&one[..11])), None);
         assert_eq!(parse(&bytes(&one.repeat(PLACES_MAX + 1))), None);
         // A second place of a window, one with no area, and one that is too large.
         assert_eq!(parse(&bytes(&one.repeat(2))).unwrap().len(), 1);
         for (w, h) in [(0, 5), (5, -5), (64 * UNITS + 1, 5), (5, i32::MAX)] {
-            assert_eq!(parse(&bytes(&[0, 7, i32::MIN, i32::MAX, w, h, 0, i32::MIN, i32::MAX, i32::MAX, i32::MAX])), Some(Vec::new()), "{w} by {h}");
+            assert_eq!(parse(&bytes(&[0, 7, i32::MIN, i32::MAX, w, h, 0, i32::MIN, i32::MAX, i32::MAX, i32::MAX, i32::MAX])), Some(Vec::new()), "{w} by {h}");
         }
     }
 
