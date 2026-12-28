@@ -1404,7 +1404,8 @@ jobs:
         printf '%s\n' "$out"
         { echo; echo "os.mac.script-fonts: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL) ' || true; } >> "$GITHUB_STEP_SUMMARY"
         exit "$code"
-    - name: The web engine's line on a Mac, with a stand-in for the engine (macos.web, T2054)
+    - &mac-web
+      name: The web engine's line on a Mac, with a stand-in for the engine (macos.web, T2054)
       # The tests of crates/web: its ports, and the start, the end and the pages of a program that
       # stands in for the engine. No window, and no browser.
       if: ${{ !cancelled() }}
@@ -1458,12 +1459,12 @@ jobs:
         path: build/ci-logs
         retention-days: 14
 
-  # The same checks on macOS 27 (T1034), which has shown faults that macOS 15 does not. It builds
-  # nothing of ours: it takes the module that the job above built, so one module is judged on both. On
-  # main and with `ci macos`, not on every branch run: the organization has five macOS runners at a time.
-  # It decides no run yet; `ci status` prints its red lines. The label follows Xcode and not the
-  # system (under this name it was macOS 26 until September 2026), so the job says what it ran on, and
-  # fails when that is not macOS 27.
+  # The same checks on macOS 27 (T1034), which has shown faults that macOS 15 does not. It takes the
+  # module that the job above built, so one module is judged on both, and compiles only what macos.web
+  # tests (crates/web). On main and with `ci macos`, not on every branch run: the organization has five
+  # macOS runners at a time. It decides no run yet; `ci status` prints its red lines. The label follows
+  # Xcode and not the system (under this name it was macOS 26 until September 2026), so the job says what
+  # it ran on, and fails when that is not macOS 27.
   macos-27:
     name: macos-27 (arm64)
     needs: macos
@@ -1512,6 +1513,7 @@ jobs:
     - *mac-blur-layers
     - *mac-description
     - *mac-script-fonts
+    - *mac-web
     - *mac-fs
     - name: A font registered from its file is in memory once (os.mac.font-memory, T653, T1080)
       # In this job alone: a font copied into a second buffer costs twice its size on macOS 27, and

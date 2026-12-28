@@ -1003,9 +1003,10 @@ it with the compiler's error as FAIL lines while the Linux jobs of the same comm
 ### The same checks on macOS 27
 
 The job `macos-27 (arm64)` runs every check above once more on macOS 27 (T1034), because the checks
-on macOS 15 missed two faults that only 27 shows (T653, T991). It compiles no Rust: the macOS job
+on macOS 15 missed two faults that only 27 shows (T653, T991). The macOS job
 hands it the native module and the flick's window (the artifact `kit-mac-checks`, kept 3 days), so
-one module is judged on both systems. What a check needs of Swift is compiled there, with Xcode 27.
+one module is judged on both systems. The one Rust that it compiles is `crates/web`, for `macos.web`.
+What a check needs of Swift is compiled there, with Xcode 27.
 
 - **When.** On `main`, and on a branch with `kit/tests/tools/ci macos`; not on every branch run. The
   organization has five macOS runners at a time, for all its repositories. The job takes one of them
