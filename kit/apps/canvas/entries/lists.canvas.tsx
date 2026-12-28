@@ -33,7 +33,7 @@ const files: File[] = Array.from({ length: 2000 }, (_, i) => {
 
 const messages: Message[] = Array.from({ length: 2000 }, (_, i) => {
   const from = PEOPLE[i % PEOPLE.length]!;
-  return { id: i + 1, from, initials: from.split(" ").map((w) => w[0]).join(""), hue: (["a", "b", "c"] as const)[i % 3]!,
+  return { id: i + 1, from, initials: initialsOf(from), hue: (["a", "b", "c"] as const)[i % 3]!,
     subject: `Re: ${NAMES[(i * 5) % 8]} (${i + 1})`, preview: "Here is where we landed after the call; two things are still open.",
     at: NOW - i * 37 * 60_000, unread: i % 4 === 0 };
 });

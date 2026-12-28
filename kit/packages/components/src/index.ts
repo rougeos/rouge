@@ -10,6 +10,7 @@ export { Link } from "./link.tsx";
 export { Icon, IconContext, type IconProps, type IconMetrics } from "./icon.tsx";
 export { AppIcon, type AppIconProps } from "./appIcon.tsx";
 export { decodeAppIcon, readAppIconsAhead } from "./app-icons.ts";
+export { initialsOf } from "./personInitials.ts";
 export { useAppIcon, type AppIconController } from "./useAppIcon.ts";
 export { useAppIcons, type AppIconsController } from "./useAppIcons.ts";
 export { FolderIcon, type FolderIconProps } from "./folderIcon.tsx";

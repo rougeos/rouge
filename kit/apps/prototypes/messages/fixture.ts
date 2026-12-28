@@ -4,6 +4,7 @@
 // messages to a few dozen, last written from a minute to a few weeks ago, and three have unread
 // messages. Generated the same way every time (a seeded sequence), so pictures and tests repeat.
 // No JSX here: it runs under plain Node for the unit tests.
+import { initialsOf } from "@rouge-kit/components/person-initials";
 
 /** The time the entry sees (`now`): the messages are set before it. */
 export const NOW = "2026-01-15T16:40:00Z";
@@ -132,8 +133,7 @@ const q = (s: string) => `'${s.replace(/'/g, "''")}'`;
 /** The fixture as SQL, for the canvas's `db` setting. */
 export function buildFixture(): string {
   const people = PEOPLE.map((name, i) => {
-    const initials = name.split(" ").map((w) => w[0]).join("");
-    return `(${i + 1}, ${q(name)}, ${q(initials)})`;
+    return `(${i + 1}, ${q(name)}, ${q(initialsOf(name))})`;
   });
   const messages = buildMessages().map((m) => `(${m.id}, ${m.conversation}, ${m.mine}, ${q(m.body)}, ${m.at}, ${m.read})`);
   return [
