@@ -80,7 +80,13 @@ def step(hc, renderer, target, work):
         return bool(hc.wait_for(lambda: count() >= times, 5))
 
     def press_on_bar():
+        """Until the probe has the button: a token it asks for before names an older press."""
+        def buttons():
+            return int(desk("pointer").split()[3])
+
+        before = buttons()
         click(10, 10)
+        hc.check(bool(hc.wait_for(lambda: buttons() > before, 5)), f"{renderer}: the bar has the press (set-up) (T1734)")
 
     def press_on_question(after=0.6):
         """Half a second after what was last put there, or `after` seconds."""
@@ -160,6 +166,9 @@ def step(hc, renderer, target, work):
         hc.check(first_refused and bar_refused and unpressed == up and becomes({"mayShow": True, "up": "1", "asked": False}, question) == {"mayShow": True, "up": "1", "asked": False},
                  f"{renderer}: a press counts neither before one on the question's surface nor after one on the piece's bar: {unpressed} {question()} (T1734)")
 
+        press_on_question()
+        press_on_bar()
+        hc.check(counts("1") is False, f"{renderer}: a press on the question counts no more once another went elsewhere: {question()} (T1734)")
         press_on_question()
         counted = counts("1")
         unsaved = opening()
@@ -290,6 +299,14 @@ def step(hc, renderer, target, work):
         yes = counts("11")
         say(question="down", number="11", saved=True)
         hc.check(yes is True and becomes({"mayShow": True}, question) == {"mayShow": True}, f"{renderer}: a press half a second on is: {question()} (T1734)")
+
+        say(question="up", number="13", app=APP, token=start_token())
+        becomes({"mayShow": True, "up": "13", "asked": True}, question)
+        press_on_bar()
+        say(question="down", number="13", saved=True)
+        over = becomes({"mayShow": True}, question)
+        hc.check(over == {"mayShow": True} and APP not in opening(),
+                 f"{renderer}: saved with no press that counted opens no app: {over} {opening()} (T1734)")
 
         # Behind the lock no press counts, and a yes said to be saved then opens nothing.
         say(question="up", number="10", app=APP, token=start_token())
