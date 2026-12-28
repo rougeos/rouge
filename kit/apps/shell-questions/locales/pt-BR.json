@@ -1,0 +1,206 @@
+{
+  "language": "pt-BR",
+  "messages": {
+    "UKB_kyuR": {
+      "source": "See and change your Documents, Downloads and other folders",
+      "where": [
+        "src/askedList.tsx:42"
+      ],
+      "state": "draft",
+      "translation": "Ver e alterar as pastas Documentos, Downloads e outras"
+    },
+    "xsjaRO2G": {
+      "source": "Record video with the camera",
+      "where": [
+        "src/askedList.tsx:43"
+      ],
+      "state": "draft",
+      "translation": "Gravar vídeo com a câmera"
+    },
+    "7cO_hXZD": {
+      "source": "Record sound with the microphone",
+      "where": [
+        "src/askedList.tsx:44"
+      ],
+      "state": "draft",
+      "translation": "Gravar som com o microfone"
+    },
+    "pK1uRYVh": {
+      "source": "Know where you are",
+      "where": [
+        "src/askedList.tsx:45"
+      ],
+      "state": "draft",
+      "translation": "Saber onde você está"
+    },
+    "zEQ5gBK7": {
+      "source": "Send you notifications",
+      "where": [
+        "src/askedList.tsx:46"
+      ],
+      "state": "draft",
+      "translation": "Enviar notificações"
+    },
+    "z95ZuAAd": {
+      "source": "Keep running when closed",
+      "where": [
+        "src/askedList.tsx:47"
+      ],
+      "state": "draft",
+      "translation": "Continuar em execução ao ser fechado"
+    },
+    "hlKLeZV1": {
+      "source": "Not what other apps keep for themselves",
+      "where": [
+        "src/askedList.tsx:51"
+      ],
+      "state": "draft",
+      "translation": "Não inclui o que outros apps guardam para si"
+    },
+    "E_3lt8CF": {
+      "source": "“{$reason}”",
+      "where": [
+        "src/askedList.tsx:57",
+        "src/questionCard.tsx:186"
+      ],
+      "state": "draft",
+      "translation": "“{$reason}”"
+    },
+    "gvAbNgDS": {
+      "source": "Allow the Microphone?",
+      "where": [
+        "src/questionCard.tsx:161"
+      ],
+      "state": "draft",
+      "translation": "Permitir o microfone?"
+    },
+    "Dz8owKBD": {
+      "source": "Allow This?",
+      "where": [
+        "src/questionCard.tsx:161"
+      ],
+      "state": "draft",
+      "translation": "Permitir?"
+    },
+    "vPGvwLVU": {
+      "source": "This App Asks for More",
+      "where": [
+        "src/questionCard.tsx:161"
+      ],
+      "state": "draft",
+      "translation": "Este app pede mais"
+    },
+    "C4M6g0p9": {
+      "source": "Open This App?",
+      "where": [
+        "src/questionCard.tsx:161"
+      ],
+      "state": "draft",
+      "translation": "Abrir este app?"
+    },
+    "EdYkfkUc": {
+      "source": "From {$source}",
+      "where": [
+        "src/questionCard.tsx:173"
+      ],
+      "state": "draft",
+      "translation": "De {$source}"
+    },
+    "n5SCNUEL": {
+      "source": "Published by {$publisher}, confirmed",
+      "where": [
+        "src/questionCard.tsx:174"
+      ],
+      "state": "draft",
+      "translation": "Publicado por {$publisher}, confirmado"
+    },
+    "VFaTveGF": {
+      "source": "Publisher confirmed",
+      "where": [
+        "src/questionCard.tsx:175"
+      ],
+      "state": "draft",
+      "translation": "Editor confirmado"
+    },
+    "WD58TDgr": {
+      "source": "The publisher of this app isn’t confirmed.",
+      "where": [
+        "src/questionCard.tsx:181"
+      ],
+      "state": "draft",
+      "translation": "O editor deste app não está confirmado."
+    },
+    "2yk6-W5K": {
+      "source": "Where this app comes from isn’t known.",
+      "where": [
+        "src/questionCard.tsx:182"
+      ],
+      "state": "draft",
+      "translation": "Não se sabe de onde vem este app."
+    },
+    "rdY_lIQX": {
+      "source": "Open this app only if you trust it.",
+      "where": [
+        "src/questionCard.tsx:183"
+      ],
+      "state": "draft",
+      "translation": "Abra este app somente se confiar nele."
+    },
+    "qbBDg1Zo": {
+      "source": "Not saved. Try again.",
+      "where": [
+        "src/questionCard.tsx:193"
+      ],
+      "state": "draft",
+      "translation": "Não foi salvo. Tente de novo."
+    },
+    "OaGi8B66": {
+      "source": "Don’t Allow",
+      "where": [
+        "src/questionCard.tsx:194"
+      ],
+      "state": "draft",
+      "translation": "Não permitir"
+    },
+    "3_XRacQ5": {
+      "source": "Not Now",
+      "where": [
+        "src/questionCard.tsx:194"
+      ],
+      "state": "draft",
+      "translation": "Agora não"
+    },
+    "DoPI_oIz": {
+      "source": "Don’t Open",
+      "where": [
+        "src/questionCard.tsx:194"
+      ],
+      "state": "draft",
+      "translation": "Não abrir"
+    },
+    "h7peZQWL": {
+      "source": "Allow",
+      "where": [
+        "src/questionCard.tsx:198"
+      ],
+      "state": "draft",
+      "translation": "Permitir"
+    },
+    "DPfwMqDW": {
+      "source": "Done",
+      "where": [
+        "src/questionCard.tsx:198"
+      ],
+      "state": "draft",
+      "translation": "Concluído"
+    },
+    "1TNIigcr": {
+      "source": "Open",
+      "where": [
+        "src/questionCard.tsx:198"
+      ],
+      "state": "draft",
+      "translation": "Abrir"
+    }
+  }
+}
