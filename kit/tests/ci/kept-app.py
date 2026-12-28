@@ -270,8 +270,18 @@ def cases():
     first = Press()
     check("input-arrives", answered(first) and first.answer == "started" and app_is_up(), str(first))
 
-    # Ten deaths before the name, then an app that takes a second to own it.
-    reset(dies=10, slow=1)
+    # The two racing: a start that dies, and 50 ms after its helper's stop a next one that takes a second
+    # to own the name, so that a helper still about would find the name free.
+    reset(dies=1, slow=1)
+    short_waits()
+    ctl("start", "--no-block", UNIT)
+    pump(app_is_up, 6)
+    seen = ["begun" if e[0] == "begun" else "free" if not e[1] else "app" if e[1] in stand_ins() else "helper"
+            for e in events]
+    check("beside.helper-gone-before-next-start", seen == ["begun", "helper", "free", "begun", "app"], " ".join(seen))
+
+    # Ten deaths before the name, then back by itself.
+    reset(dies=10)
     short_waits()
     at = time.monotonic()
     ctl("start", "--no-block", UNIT)
@@ -354,6 +364,8 @@ def cases():
             bad.append(f"round {i}: {one}; {two}")
         for p in (one, two):
             tally[p.answer] = tally.get(p.answer, 0) + 1
+        if bad:
+            break  # a call that hangs takes its 8 s in every round
     check("rounds.answered", not bad, "; ".join(bad) or f"20 rounds (seed {seed}): {tally}")
 
     reset()
