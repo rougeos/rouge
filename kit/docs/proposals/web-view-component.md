@@ -350,7 +350,7 @@ export const BrowserTab: FC<BrowserTabProps> = props => {
           {state.found ? <Text><Tr>{state.found.at} of {state.found.count}</Tr></Text> : null}
         </Row>
       ) : null}
-      {state.question ? <PageQuestion question={state.question} /> : null}
+      {state.question ? <PageQuestion key={state.question.number} question={state.question} /> : null}
       {state.life === "crashed" || state.error ? (
         <Failure>
           <Text>{state.error ? <Tr>The page did not load.</Tr> : <Tr>The page stopped working.</Tr>}</Text>
@@ -434,7 +434,7 @@ Without the key React keeps the button and gives it the new question's handler, 
 Asked for by Apps, 2026-12-27. **Nothing of this exists.** A `<WebView>` that is taken away takes its page along, with its history and what was typed (seen by Apps in the real engine). That a page lives without its view is the first version's (section 8); the record is the second's.
 
 ```ts
-interface WebVisit { readonly number: number; readonly address: string; readonly title: string }   // one committed visit; an address seen twice is two numbers
+interface WebVisit { readonly number: number; readonly address: string; readonly title: string }   // one entry of the page's history: an address opened twice is two, going Back is the first one again
 interface WebRecord {                             // plain data: an app writes it to its database as it is
   readonly profile: string;                       // the profile's own id, made with its folder: not its name
   readonly address: string;                       // of the visit it was taken at, readable without the engine
@@ -452,13 +452,21 @@ recordFits(record, profile): "whole" | "addressOnly" | "otherProfile";
 - **A visit that sent a form** is shown again without sending it. Where the site cannot do that, the page asks first (a question, 2.4).
 - **A private page gives none.**
 
-**Saving it.** Call `keep()` after each `onVisit`, and write the answer where the tab still is:
+**Saving it.** Ask after each `onVisit`, Back and Forward included. Which save is newer is the app's to count, one count a tab, taken before the ask:
 
-```sql
-UPDATE tabs SET record = ?, visit = ? WHERE id = ? AND visit < ?
+```ts
+const save = async (tab: Tab): Promise<void> => {
+  const turn = ++tab.saves;                       // starts from the row's `saved` when the tab comes back
+  const kept = await tab.page.keep();
+  if (kept.kind === "kept") {
+    db.run("UPDATE tabs SET record = ?, saved = ? WHERE id = ? AND saved < ?", [kept.record, turn, tab.id, turn]);
+  }
+};
 ```
 
-The tab's `id` is the app's own, made anew for each opening. A record that arrives after Close finds no row and changes nothing. One that is overtaken by a later one changes nothing either. When the engine has gone, the record written before still holds.
+- **A visit's number does not say it.** A, then B, then Back is at A again, with A's number: the save of B may arrive last, and must not win. Two saves of A, with a scroll between them, have one number too. The numbers hold while the page lives; a page that is opened from a record has new ones.
+- **After a restart** the tab keeps its row, its `id` and its count, and goes on from there. A tab that was closed and is opened anew is another row, with another `id`.
+- A record that arrives after Close finds no row and changes nothing. One that a later one has overtaken changes nothing either. When the engine has gone, the record written before still holds.
 
 **Opening it.**
 
