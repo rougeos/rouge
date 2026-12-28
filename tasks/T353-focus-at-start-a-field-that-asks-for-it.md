@@ -1,12 +1,11 @@
 ---
 id: T353
 title: Focus at start: a field that asks for it has no focus when its window opens under our compositor
-status: in-progress
+status: done
 owner: framework agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T02:06Z
-blocked: the coordinator: no agent is at work on it. The fix is on main; what is left is the coordinator's look at the Messages prototype's focus on the booted image, with the next play image
+updated: 2026-12-27T21:33Z
 ---
 
 ## Goal
@@ -21,7 +20,7 @@ Not yet known: whether it is a fault of that app, of focus at start on Linux in 
 
 - [x] The cause, with evidence: which of the app, the framework's focus at start, or the window's keyboard focus arriving late
 - [x] A check, written first and seen to fail: a window whose field asks for the focus at start has it once the window is active, under the test compositor and under ours
-- [ ] The fix; Messages on the image takes typed keys at once
+- [x] The fix; Messages on the image takes typed keys at once
 
 ## Log
 
@@ -38,3 +37,9 @@ Not yet known: whether it is a fault of that app, of focus at start on Linux in 
 - 2026-12-21T16:07Z checked: The cause, with evidence: which of the app, the framework's focus at start, or the window's keyboard focus arriving late
 - 2026-12-21T16:07Z checked: A check, written first and seen to fail: a window whose field asks for the focus at start has it once the window is active, under the test compositor and under ours
 - 2026-12-22T02:06Z blocked: the coordinator: no agent is at work on it. The fix is on main; what is left is the coordinator's look at the Messages prototype's focus on the booted image, with the next play image
+- 2026-12-27T21:33Z checked: The fix; Messages on the image takes typed keys at once
+- 2026-12-27T21:33Z done
+
+## Result
+
+A field that asks for the keyboard as its window opens has it. On the image: base run 52153791241 on main, read in its log. Messages is started, and what is typed then, with no press before, is in its field.

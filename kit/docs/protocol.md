@@ -161,6 +161,9 @@ decided per batch. The rule is in `crates/core/src/motion.rs` (`plan`), with uni
   classes such a curve is accepted and times the entrance and exit alone, exactly: the style
   compiler gives it as `presence: {"d": seconds, "e": [x1, y1, x2, y2]}`, and the element's other
   changes land at once. A motion of duration zero (`transition-none`) asks for no motion.
+  A motion with `"travel": true` is Move's (`motion-move`, `motion-move-out`): under reduced
+  motion, an element whose place changes (its `abs` edges or `off`) fades in at the new one
+  (docs/motion.md, "Reduced motion and travel").
 - **What never moves:** the appearance switch (light to dark) lands at once, colours included; an
   `input`'s text set from the client; a `scrollTo` (`["s", id, x, y]`) and a `show`
   (`["sh", id, place]`), which jump; the
@@ -190,10 +193,12 @@ Node ids are unsigned 32-bit integers chosen by the client and never reused. Id 
 | `["sh", id, place]` | Show a place in a list, a scroll view or a `multiline` `input` at once, in the frame that draws this batch: `"start"`, `"end"` (its left and right ends for a scroll view that scrolls sideways only, its top and bottom for any other), `{"offset": points}` from its start, along the same way (one that scrolls both ways keeps its place sideways), or `{"offset": {"x", "y"}}` both ways, as the `scroll` event tells it, `{"row": key}` (a template list's record, centred unless already in view), `{"visible": key}` (that record brought into view by the smallest move, none if it is already fully visible: the keyboard moving a selection), or `{"top": {"key": key, "inset": 8}}` (that record's row as the first in view: its top `inset` points below the list's edge, or, with no `inset`, clear of the list's whole `scroll-fade` there; as far as the list scrolls, near its end). Sent with the ops that change the rows, the new rows are first drawn at that place. |
 | `["it", id, text]` | Insert text at an input's caret, over its selection, as a paste does: one undo step, told with `input` and then `selection`. A one-line input takes line breaks as a space. While an input method composes in the input, the text waits, and goes in after what was composed. A `disabled` input ignores it, and so does a `secure` one, which answers no `caret` request either (`native.insertText`). |
 | `["ed", id, edit]` | Do an edit in an input as the edit's key does there: `undo`, `redo`, `cut`, `copy`, `paste` or `selectAll`. Told as the key's is (`input`, `selection`). One it can do nothing with changes nothing, the clipboard included; a `disabled` input ignores them all (`native.edit`; T1094). |
+| `["cp", id]` | Empty a password field (`password.clear()`; D248). Any other input ignores it. |
 | `["rv", id]` | Bring any node into view by the smallest move, both ways, at once, in the frame that draws this batch: in the nearest scroll view around it that scrolls up and down, and the nearest that scrolls sideways. A node already in full view moves nothing. (`native.reveal`; a template list's row: `sh` with `visible`.) |
 | `["ff", id, ask]` | Give the keyboard's focus to the node, or to the first thing inside it that can take it, and bring the node into view as `rv` does (`native.focusFirst`). What can take it: what says `focusable`, a pressable that does not refuse, a field, a range control, a surface, a template list with such rows; nothing hidden or disabled. Judged on the tree as the whole batch leaves it, and answered by the event `focusedfirst`; with nothing to focus, neither the focus nor a scroll moves. The ring follows `f`'s rule: drawn if the last input was the keyboard. |
 | `["fp", id, ask]` | Ask where what has the keyboard's focus inside the node is, in the frame now on screen (`native.focusPlace`). Answered by the event `focusplace`; moves nothing. A dialog asks it once it is open, so that nothing out of view keeps the focus (T915). |
 | `["pi", id, ask]` | Ask to be told once the window that the node is, or is in, shows a frame that holds this batch (`presentedIn`). Answered by the event `presentedin`, by that window alone. It draws a frame for it even if nothing in it changed. |
+| `["hd", ask]` | Ask to be told once every shell surface that is shown has given the display server its picture with this batch (`surfacesHanded`). Answered by the event `handed`. It says nothing of the screen, and draws no frame of its own where nothing changed. |
 | `["rd", id, start, delete, records]` | Splice a `tlist`'s records: remove `delete` records from `start` and insert `records` (JSON objects) there. |
 | `["sv", name, value]` | Set the shared value `name` (a number), the source of `bind`s, as a scroll or a drag sets one: what is bound to it follows in the frame that draws this batch, with no element rebuilt (`native.setValue`). A table's resizable columns bind every cell's width to one (`table.tsx`, T191). |
 | `["st", id, style]` | Define shared style `id` (a style object, as `tw`), below. |
@@ -264,7 +269,7 @@ Props are defined by what they mean, not by any renderer's types.
 | `cancel_action` | The window's cancel action: Escape presses it, unless an open popup or the focused field uses Escape first. A dialog's or sheet's Cancel button carries it. |
 | `focus_group` | Arrow keys move focus among the focusable nodes inside; Tab enters at the chosen one (a `selected` node, or a `checked` radio; the first where there is none) and leaves the group. |
 | `focus_follows` | In a focus group, moving focus also presses the node focused (a radio group: selection follows focus). |
-| `keys` | Key names this node handles while it or a descendant has focus; with the key bit in `ev`, each sends `keydown` and does nothing else. A name is the key as in the `keydown` event, for the key with no Command or Control held; a chord is named in the one notation (`Mod+a`: Command on macOS, Control elsewhere; `Ctrl+a`: Control on macOS), and the node claims only the chords it names, so any other Command or Control chord goes on to the window's `key` event and the app's commands ([commands.md](commands.md)). On an `input` the node sees them before the field's own editing (Escape). `*` stands for any typed printable character without Command or Control (type-ahead); its `keydown` carries the character. |
+| `keys` | Key names this node handles while it or a descendant has focus; with the key bit in `ev`, each sends `keydown` and does nothing else. A name is the key as in the `keydown` event, for the key with no Command or Control held; a chord is named in the one notation (`Mod+a`: Command on macOS, Control elsewhere; `Ctrl+a`: Control on macOS), and the node claims only the chords it names, so any other Command or Control chord goes on to the window's `key` event and the app's commands ([commands.md](commands.md)). On an `input` the node sees them before the field's own editing (Escape). `*` stands for any typed printable character without Command or Control (type-ahead); its `keydown` carries the character. `ContextMenu` is the menu key and Shift F10: claimed by none, they send `context` ([overlays.md](overlays.md)). |
 | `force` | `["press"]`, `["focus"]` or both: paint as if pressed or keyboard-focused whatever input does (previews and snapshots; the components honour it only inside a preview). |
 | `ev` | Bit mask of the events the client listens to: press 1, input 2, submit 4, focus 8, hover 16, scroll 32, double press 64, measure 128, zoom 256, key 512, dismiss 1024, context 2048, adjust 4096, track 8192, pointer 16384, load 32768, loadfailed 65536, focuswithin 131072, selection 262144, longpress 524288. |
 | `range` | `{"v", "min", "max", "step"}`: a range control's value and bounds, for assistive technology (a slider). |
@@ -272,6 +277,7 @@ Props are defined by what they mean, not by any renderer's types.
 | `text` | A `text` node's own text (instead of `raw` children). A `text` with children is a paragraph: its content is its children in order (`raw` text, `text` runs, `icon`s), and it carries no `text` of its own. A run takes only text styles (size, weight, colour, italic, monospace, letter spacing, ligatures, tabular digits, underline), a pressed colour and a keyboard focus ring; the core ignores the rest, with a warning on standard error naming the property and the element. A run with the press bit in `ev` is a link: a Tab stop, pressed by the pointer, Return or Space (`press` with the run's id). An icon in a paragraph is one em of its run, centred on its capitals, in its run's colour. |
 | `slot` | A run's name for its place in a message: an arrangement the core gives the paragraph (localization) fills this run with its words by this name (`kit_core::paragraph`). |
 | `value`, `placeholder`, `secure`, `multiline` | An input's initial text and configuration. |
+| `password` | `{"key": number, "repeats": key}`: the input asks for a password, whose text the client is never told (see "Passwords"). `key` is the client's number for it; `repeats`, optional, the one it has to be the same as. The input is `secure` and of one line, and takes no `v`. |
 | `autofocus` | An element that takes the keyboard focus as it appears: an input, or a focusable element such as a list (T094). It is the first such element that a batch creates, and only when nothing in the window has the focus and the batch moves none. It never takes it this way inside an `ignores_autofocus` node. On an input in a modal, it is the control the modal focuses as it opens. |
 | `ignores_autofocus` | An element inside this node, at any depth, that has `autofocus` does not take the focus as it appears; this is for a preview, such as the canvas's stage. Nothing else changes: a press, Tab, a focus the app asks for, and a modal's own focus as it opens work as everywhere. |
 | `spelling` | What an input does with misspelled words, with the platform's spell checker: `check` marks them; `correct` also corrects a typing slip when the correction is near certain (D216), and until that rule exists marks exactly as `check` does; absent (or `off`) does nothing. Never anything in a `secure` input, whatever it is given (its text is not handed to a checker). |
@@ -305,6 +311,7 @@ Props are defined by what they mean, not by any renderer's types.
 | `moves_window` | In a window opened without its title bar: pressing and dragging the node moves the window, as a title bar does; the controls and fields inside it keep their presses, and a double press does what the platform does on a title bar (on macOS, what System Settings says: zoom, minimize or nothing). Elsewhere it does nothing ("The window's title bar", below). |
 | `floating_panel` | A panel beside the work: a press on the node does not reach what is under it, and leaves the keyboard focus where it is, also a press on a control in it that takes no focus (`focusable: false`). A field in it still takes the focus. It does not place the node, draw it above others, handle Escape or close it, and it is not modal. |
 | `window_controls` | `{"start", "center"}`: in a window opened without its title bar, the window's own controls go here, the first one's start edge at `start` and their vertical center at `center`, in window points from the window's top and start edge. The backend makes the node as wide as the controls, and takes it out of the layout when the window has none over its content ("The window's title bar", below). |
+| `needs_window_controls` | The node takes room only while the window has controls of its own over its content, and is out of the layout otherwise: so that where it has none (full screen, the platform's title bar) an app sees its window's title centered. The components' `WindowTitleRow` says it for the room that balances the controls; an app does not. |
 | `window_radius` | In a window opened without its title bar: the window's corners are this round, in points, where the platform rounds and shades the window for the app (on Linux, our compositor). Elsewhere it does nothing ("The window's title bar", below). |
 | `is_window_material` | This element's background is the material of its window or shell surface: where the platform blurs what is behind it (on Linux, our compositor), it is asked to, behind this element, and `translucent:` styles apply. Elsewhere it does nothing ("The window's material", below). |
 | `is_window_content` | This element is the window's content, inside its bar and insets: what a batch's `content_size` is the size of. The backend measures what the window draws around it. Of one inside another, the inner counts; with none, the content is the whole window. |
@@ -391,7 +398,8 @@ window's own controls go (`window_controls`), and says how round the window's co
   whether it offers the protocol, and closes it; a compositor that does not answer within 300 ms
   is taken as one without it, and the app says so in one line.
 - **Linux elsewhere, and other platforms for now:** nothing changes. The window keeps its frame,
-  nothing moves it from the content, and the `window_controls` node takes no room.
+  nothing moves it from the content, and the `window_controls` node takes no room. A node with
+  `needs_window_controls` takes room exactly while the controls do, on every platform.
 
 #### The window's material
 
@@ -447,7 +455,8 @@ the unit in which a Rust `str` is indexed and `str::rfind` answers.
 ### Style objects
 
 The shape `@rouge-kit/style` emits, decoded by `crates/core/src/style.rs` (the field list there
-is the reference). Lengths are in points; `"full"`, `"fit"` and percentages such as `"50%"` are
+is the reference; any other key is dropped, and in development an inline `style` that holds one is
+named in the log). Lengths are in points; `"full"`, `"fit"` and percentages such as `"50%"` are
 accepted for widths and heights. Colours are `"#rrggbbaa"` (or `#rgb`, `#rrggbb`), or
 `{"l": light, "d": dark}` for a colour that follows the appearance. Nested style objects apply
 conditionally and are resolved by the core: `dark`, in the dark appearance (the window's, or the
@@ -480,6 +489,15 @@ software painter (Linux without a GPU, and so the workflow's pictures and checks
 `scale`, `off` and `opacity` it draws. Frame costs and the measurements are in
 `docs/proposals/window-animations.md`, section 7.
 
+**An arc.** `arc`, an inline style property of an `icon`: it draws that share (0 to 1) of a ring
+in place of its glyph, from twelve o'clock, clockwise, the ring of radius 9 in the glyphs' 24 unit
+grid and its line the icon's `stroke` wide (the spinner, T1925). A share above none is at least a
+dot. In a later batch the arc travels to a new share at one speed for the element's `motion`
+duration, and lands at once without one. An icon that was on a `turn` loop and gets an `arc` goes
+over to it from where the loop has it, turning on to twelve as it takes its length. With an `arc`
+and a `turn` loop together the arc goes around, and turns on to twelve when the loop goes. With
+reduced motion it fades in place while it has the loop, and every share lands at once.
+
 ### Bindings on the drawing thread
 
 - `scroll_value: "feed"` on a `scroll` publishes its vertical offset as the value `feed`.
@@ -501,6 +519,27 @@ software painter (Linux without a GPU, and so the workflow's pictures and checks
 
 No event reaches the client and no rebuild runs while these move.
 
+## Switched off
+
+A node that is `disabled` takes no input, and cannot get the keyboard's focus by Tab, a press or an
+op. A node that is switched off while it has the focus (a field or a button of a form that is being
+sent) keeps it, so that what the person still types goes nowhere else:
+
+- every key ends there, unheard: letters, Space, Return (the window's default action included),
+  Backspace, Delete, the arrows. No `keys` of a node around it and no `key` event hears them;
+- a field's text stays as it is: no paste, cut or undo by their keys, nothing from an input method,
+  and no `ed` op, one sent in the batch that switches it off included;
+- Escape, Tab, Shift+Tab and keys with Command or Control work as if the window had the keyboard, so
+  a dialog can be cancelled while something is sent, and Tab goes on from the node's place;
+- it looks and is told as disabled: no focus ring, caret, hover or press look; a press, the
+  pointer's or a screen reader's, does nothing;
+- enabled again it has the focus, with its caret and selection;
+- once the focus has left it (Tab, a press elsewhere, an op that moves it, a dialog that opens), it is
+  disabled as any other node. So does an op that moves the focus in the same batch.
+
+This holds too for a node with the focus inside a node that is switched off. A node that leaves the
+tree loses the focus as any other does.
+
 ## Inputs
 
 An `input` is abstract in the protocol: the client sees its text, never a composition. The native
@@ -514,6 +553,33 @@ than the field's latest edit, and an answer equal to the field's text (an echo),
 client never undoes typing; an answer to the latest edit that differs (the client rejected or
 reformatted the edit) replaces the text.
 
+### Passwords
+
+An `input` with `password` asks for a password that the client never has (D248,
+[proposals/password-field.md](proposals/password-field.md)). Its text is in the native side's editor alone.
+
+- It sends no `input` and no `selection`, and its `submit` has an empty `v`. `password` says what the
+  client may know, when it changes.
+- Of the keys pressed in it, `keydown` and `key` tell Enter, Escape, Tab and those with Command or
+  Control, wherever in the tree a node's `keys` ask for more. The others end in the field, or are told
+  to nobody.
+- `disabled` while it has the focus, it keeps the focus as any element does ([Switched off](#switched-off)).
+- It takes 1,024 bytes. A letter or a paste that does not fit goes in not at all.
+- It keeps the first `password` it is given, for good: another one, or none, is a warning and changes
+  nothing. Of two inputs with the same `key`, a mistake of the client's, the newer one is repeated.
+- It is emptied by `cp`, when it leaves the tree, and after five minutes without a key in it, the machine's
+  sleep included. What repeats it is told of before the `password` event that says so.
+- From before the first letter is in until the last is wiped, the process's own limit for a core dump is
+  zero.
+- The inspect tree says `empty` or `filled` among its states, and nothing else of it.
+- It goes out in one way: `callWithPasswords(method, others, fields)`, one of the native module's functions, sends one
+  of the calls that `crates/core/src/password_calls.rs` lists. `fields` has a list for each password: its input, by
+  `id` and `key`, and after it every input that has to hold the same (what it repeats, and all that repeat that).
+  These have to be the very ones that the tree has. `others` is a JSON object with the rest. The answer is the open
+  connection, or why nothing was sent. It is sent once, with what the inputs hold then: all of a list have to hold
+  the same, one that repeats another needs that one there, and a new password needs a second one in any case. On
+  Linux the keys pressed after the event that it answers wait for it.
+
 ## Events
 
 JSON strings passed to `onEvent`, with `t` naming the event.
@@ -525,6 +591,7 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 | `longpress` | `id`, and `shift`, `cmd`, `alt`, `early` as for `press`: the pointer held still on the node for half a second, sent while it is still down. No `press` follows when it lifts. A scroll under it, or a move off the node, sends neither. Never from a key or assistive technology |
 | `action` | `id`, `n`, `early`: assistive technology asked for the node's action at place `n` of its `actions` |
 | `input`, `submit` | `id`, `v` (text), `seq`; `submit` has `early` too |
+| `password` | `id`, `empty`, `same`: whether a password field holds nothing, and whether it holds the same as the one it repeats (never while empty). Sent when either changes. `expired`, present (true) only when it was emptied because nobody had touched it for five minutes |
 | `focus`, `hover` | `id`, `on` |
 | `focuswithin` | `id`, `on`: the focus entered the node or a descendant (true), or left the subtree (false): it moved elsewhere in the window, or the focused descendant was removed; a move between two descendants sends nothing, nor does the window losing the keyboard (the focus stays where it is in the window, as for `focus`). With the focuswithin bit only; the node does not become focusable |
 | `scroll` | `id`, `x`, `y` (with the scroll bit only); a `multiline` input's too, as its text scrolls |
@@ -547,13 +614,16 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 | `windowresized` | `width`, `height`, in points: the person resized the window by an edge or a corner, and has let go. Sent once a drag, and only when the size changed; never for a size the app, the framework or the display server chose, nor for a window that is maximized, tiled or full screen. `root`: the window's node, absent when it has none. `<Window onResizeEnd>` |
 | `windowshown` | `root`, `ms`, `shown`: the first frame with the content of a window's node is on the screen, since `ms` on the wall clock. Once for each node, however long its window was held for its content; its loading state counts. `shown`: `display`, the time is the display's own; `sent`, the display gives none, and `ms` is when this was said. A frame that never reached the screen is not told: the next one is (but on a Mac whose display gives no times, where the two cannot be told apart: `sent`) |
 | `windowfocus` | `root`, `on`, `ms`: the window of the node, or the shell surface that the node is, has the keyboard (`on`), or has it no more, since `ms` on the wall clock. It comes in order with what was typed. A menu of the window's own that takes the keyboard changes nothing. A node hears nothing until its window has it, and at once when it takes over a window that does |
+| `commandkey` | No fields. The person's key for shortcuts changed (D257): the module's `isCommandLogo` has another answer, and what shows a shortcut is drawn again. Not among the events the app answers for |
 | `displayscale` | `scale`: the pixels a point of the display the window is on, 1.5 included, sent when it changes. An app takes it to be 1 until told: one that connects when it is known already is told at once, unless it is 1. `root`: the node of the window or the shell surface it is about, absent for a window that has none; each node is told its first, 1 too. A scale in 120ths, as displays give theirs, is the nearest double to it (4/3, not 1.3333334). No zoom of the app's counts, and an off-screen picture sends none. Not among the events the app answers for ("Busy state"). The React client's `useDisplayScale` |
+| `motionreduced` | `on`: whether the person has Reduce Motion on, sent when it changes, and as the app connects when it is known already and on. An app takes it to be off until told. Not among the events the app answers for ("Busy state"). The React client's `useIsMotionReduced` |
 | `size` | `id`, `w`, `h`: the laid-out size in points, borders included, of a node with `follows_size`: after its first layout, then when it changes, at most once a frame. Not where a motion is on its way there, and not sent for a move, a scroll or another scale of the display that leaves the points alone. Hiding the node sends nothing: a size of 0 by 0 is never sent. A window that waits for its content while `loading` is laid out for it before its first frame, after each batch that changes something; of the sizes tried while the window takes its content's, only the last is sent. An `image` or a `shell_surface` tells a change of more than half a point, any other node every change |
 | `drag` | `id` (the `draggable` node, not its handle), `phase` (`down`, `move`, `up`), `placed` (`[x, y]`, the place its constraints gave, from its parent's start edge and top; when canceled, its place at the press), `room` (`[x, y]`, its parent's size less its own), `canceled`, `input` (as `track`'s). Sent for every input that drags a `draggable` node. A handle that listens for `track` too gets that event after, with the same `input` |
 | `focusedfirst` | `ask`, `found`: the answer to the op `ff` numbered `ask`, whether the node held something that can take the focus |
 | `focusplace` | `ask`, `rect`, `visible`: the answer to the op `fp` numbered `ask`, `[x, y, width, height]` in window points of what has the focus: all of it, and what the areas it scrolls in leave in view (no height or no width: out of view). Both absent when nothing in the node has the focus |
 | `presented` | `seq`, `ms` (wall clock, milliseconds since the epoch): the batch that asked is on the screen. Every shell surface it changed shows it, or in an app the first of the windows it changed (one that is wholly covered is given no frames); with none shown, the first that is |
 | `presentedin` | `ask`, `shown`: the answer to the op `pi` numbered `ask`. `shown`: a frame of that window with the batch is on the screen; one that the screen dropped does not count. Not `shown`: the window went before it had one, or the node is gone. A window that is hidden or wholly covered is given no frames, so it answers once it is seen |
+| `handed` | `ask`, `handed`: the answer to the op `hd` numbered `ask`. `handed`: each shell surface that is shown has committed its picture with the batch, whether or not the display server shows it. Not `handed`: one went, or could not, before it had, or none is shown |
 | `error` | `message` |
 | `ping` | `seq`: answer with `pong(seq)` on reaching it. Worker model only, and only while events wait for the app (docs/threads.md, "Busy state") |
 | `closed` | |
@@ -598,7 +668,7 @@ delivered in the same turn), so a press, a release and a cancel (`track` `down` 
 never merged or reordered, and the last move before a release is delivered before it. An app
 that keeps up sees every event, one turn later. Not merged:
 
-- `key`, `keydown`, `navigate`, `input`, `submit`, `press`, `dpress`, `longpress`, `action`, `row`, `context`, `dismiss`, `focus`:
+- `key`, `keydown`, `navigate`, `input`, `password`, `submit`, `press`, `dpress`, `longpress`, `action`, `row`, `context`, `dismiss`, `focus`:
   each one matters.
 - `adjust`: steps, which would have to be added up, mixed with limits and set values.
 - `zoom`: each `change` multiplies the zoom about its own point; merging two would have to

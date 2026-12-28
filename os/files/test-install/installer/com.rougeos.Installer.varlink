@@ -12,16 +12,21 @@ type Note (code: string, names: [string]string, sentence: string)
 # Why nothing can be installed on this computer (Computer.refusal, ComputerRefused):
 #   no_chip (): there is no security chip, or it is switched off.
 #   chip_unusable (): the chip does not work for this system.
+#   chip_of_windows (): the same, and a drive that Windows encrypted is in the
+#     computer: never advise to clear the chip, that would lock the drive.
 #   not_uefi (): the computer does not start by UEFI.
 #   low_memory (needed_bytes, memory_bytes): too little memory.
+#   source (): the stick is damaged, said as soon as it is known (see Start).
 # Why a disk is not offered (Disk.note, DiskRefused):
 #   unreadable (): the disk cannot be read, or not in time.
 #   running (): the installer runs from this disk.
 #   running_unknown (): which disk the installer runs from cannot be told.
 #   partition (): it is a partition, not a whole disk.
 #   kind (): it is not a plain physical disk.
-#   sector_size (sector_bytes): its sectors are not 512 bytes.
-#   too_small (needed_bytes, size_bytes): it is too small.
+#   sector_size (sector_bytes): its sectors are not 512 or 4096 bytes.
+#   too_small (needed_bytes, size_bytes): it is too small. needed_bytes is the
+#     size such a disk is sold as (64 GB: 64000000000), and one up to 5 % under
+#     it is still taken.
 #   read_only (): it is write-protected.
 #   in_use (): something on the running system holds it.
 #   firmware_raid (): the computer's firmware made it part of a RAID set.
@@ -29,13 +34,29 @@ type Note (code: string, names: [string]string, sentence: string)
 # Why a disk is shared (Disk.note, InstallPlan.note; verdict erase_shared):
 #   set (kind): it belongs to a set, which may have other disks.
 #   set_raid (kind): the same, for a RAID set, whose disks are not counted.
+# Why an installation stops for Windows (InstallPlan.windows), each with the
+# disk that the drive is on. disk is its Disk.id as a string, the same number
+# as in the last answer of Probe. A screen finds its row by that alone, never by
+# the order, the sentence or the model: two disks can have the same, or none.
+# Only a disk that was taken out and put back since, or whose medium changed, has
+# a new id, which the list does not hold. The screen then calls Probe again and
+# shows that list; the plan stays good. If it is not there either, Plan again.
+#   windows_active (disk, model, serial, size_bytes): Windows encrypted a drive
+#     on it, and the drive's protection is on.
+#   windows_no_key (disk, model, serial, size_bytes): the same, and it has no
+#     recovery key: if Windows asks for one, nobody can open the drive.
+#   windows_unknown (disk, model, serial, size_bytes): whether there is such a
+#     drive on it, or whether its protection is on, cannot be read.
 # Why a call failed:
 #   cannot_check (): the computer or the disk could not be checked.
-#   source (): the system on the stick cannot be read (Plan).
-#   disk_changed (): the disk is not as it was when chosen (Start).
-#   start (): the installation could not be started (Start).
+#   source (): the system on the stick cannot be read (Plan; and Watch, where
+#     disk_untouched says whether that showed before the disk was erased).
+#   disk_changed (): the disk is not as it was when chosen, or another came, or
+#     changed, for which InstallPlan.windows would say more now: choose again
+#     (Start; and Watch, state failed, with nothing written).
 #   restart (): the computer could not be restarted (Restart).
 # Why an installation ended (Watch, state failed):
+#   start (): it could not be started; nothing was written.
 #   not_started (): it failed before anything was written.
 #   stopped (): it was stopped; disk_untouched says whether anything was written.
 #   erasing (): the disk could not be erased.
@@ -53,11 +74,22 @@ type Computer (
   secure_boot: (on, off, setup_mode, unknown),
   chip: (works, none, unusable),
   # Why nothing can be installed here at all; null when something can.
-  refusal: ?Note
+  refusal: ?Note,
+  # A drive that Windows encrypted is here and its protection is paused: its
+  # key lies open on it until the protection is on again, as a rule when Windows
+  # starts. So the last words of every ending are "start Windows once, and look
+  # that the protection is on for every drive (manage-bde -status)", when the
+  # person is refused, turns back or switches off too. After a Start, Watch's
+  # start_windows counts.
+  # Say how: our system starts by itself, and our start menu does not list
+  # Windows on another disk. It is chosen in the computer's own start menu
+  # (often F12, F11, F9 or Esc, right after switching on).
+  start_windows: bool
 )
 
 type Disk (
-  # The kernel's sequence number: never reused while the stick runs.
+  # The kernel's sequence number: never reused while the stick runs, and the
+  # same in every answer until the disk is taken out or its medium changed.
   id: int,
   model: ?string,
   serial: ?string,
@@ -71,14 +103,41 @@ type Disk (
   note: ?Note
 )
 
-# What Start will do, whole. swap_bytes is the service's own choice.
+# What Start will do, whole. swap_bytes is the service's own choice, and so is
+# the system: the one for Nvidia cards where the computer has a card that
+# Nvidia's driver supports, else the standard one. Nobody is asked. follows is
+# the name that system takes its updates from.
 type InstallPlan (
   plan: string,
   disk: Disk,
   swap_bytes: int,
   system_version: ?string,
   follows: string,
-  note: ?Note
+  note: ?Note,
+  # The disks that stay and hold a drive which Windows may open only with its
+  # recovery key (48 digits) afterwards. Not empty: the screens stop here and
+  # say what to do in Windows first (os/docs/install.md, section 3; for
+  # windows_no_key a recovery key is made there first), or to unplug a drive
+  # that belongs to another computer, and Plan again. A person
+  # who has the key, or gave the drive up, says so in one confirmation that
+  # names the disk; without it Start is refused.
+  windows: []Note,
+  # Whether a paused drive is on a disk that stays.
+  start_windows: bool
+)
+
+# What the person told the stick, for the installed computer's setup to start
+# from (os/docs/setup.md). A missing key or null is unknown, and false is not
+# the same as unknown. A variant of "" is the layout's plain one. layout and
+# variant may be lists, as systemd-localed has them.
+type Answers (
+  # As "de_DE.UTF-8"; 64 characters at most.
+  language: ?string,
+  # 128 characters at most, each.
+  keyboard: ?(layout: string, variant: string),
+  # As "Europe/Berlin" or "Etc/UTC"; 64 characters at most.
+  timeZone: ?string,
+  accessibility: ?(largerText: ?bool, moreContrast: ?bool, lessMotion: ?bool)
 )
 
 method Probe() -> (computer: Computer, disks: []Disk)
@@ -86,20 +145,40 @@ method Probe() -> (computer: Computer, disks: []Disk)
 # Looks only. Writes nothing.
 method Plan(disk: int) -> (plan: InstallPlan)
 
-# The point of no return.
-method Start(plan: string) -> ()
+# The point of no return. answers: a preselection for the installed computer's
+# setup, never more; one that is not of its form is InvalidParameter with the
+# field as its parameter ("answers.timeZone"), and nothing is touched.
+# A second Start of the same plan is Busy while the installation runs and
+# UnknownPlan after it: a screen whose answer was lost joins with Watch, whose
+# plan says which run it is, and does not send Start again.
+# The service reads the whole stick before it erases a disk: in the background
+# from the first Probe on (or the first Plan or Start, if one comes earlier).
+# A Start that comes before the end of that waits for it, in the step checking.
+# windows_confirmed: what the person confirmed of InstallPlan.windows. Without
+# it a plan that has any is refused (WindowsNotConfirmed) and stays good.
+# Every disk is looked at again, here and once more before the first write:
+# one that came since, or changed, and would add to InstallPlan.windows is
+# disk_changed. One that was taken away stops nothing.
+method Start(plan: string, answers: ?Answers, windows_confirmed: ?bool) -> ()
 
-# With "more": one reply at once with the state as it is, then one at each
-# change, until it ends. Anyone who joins late gets the same first reply.
+# With "more": one reply at once with the state as it is, then another whenever
+# it has changed, until it ends. Each is the newest state: who reads slowly may
+# miss a percentage or a short step, never the end. Anyone who joins late gets
+# the same first reply.
 method Watch() -> (
   state: (idle, running, installed, failed),
   plan: ?InstallPlan,
+  # checking: nothing is written yet. There is no way back from it all the same:
+  # no call ends a run, and Restart is Busy as in every other step.
   step: ?(checking, erasing, formatting, copying, installing, verifying, finishing),
-  # 0 to 100, only where it is measured; else null.
+  # 0 to 100: how much of the stick was read, in checking and only while that
+  # is waited for; else null.
   percent: ?int,
   # failed: what happened. disk_untouched says whether anything was written.
   note: ?Note,
-  disk_untouched: bool
+  disk_untouched: bool,
+  # installed and failed: say "start Windows once" last (Computer).
+  start_windows: bool
 )
 
 # Refused while an installation runs.
@@ -113,5 +192,6 @@ error ComputerRefused (note: Note)
 error UnknownDisk ()
 error DiskRefused (note: Note)
 error UnknownPlan ()
+error WindowsNotConfirmed ()
 error DiskChanged (note: Note)
 error CannotCheck (note: Note)

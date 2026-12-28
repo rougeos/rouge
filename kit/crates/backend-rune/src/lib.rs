@@ -19,6 +19,8 @@ macro_rules! eprintln {
 }
 
 mod activation;
+mod app_size;
+mod arc;
 mod autocorrect;
 #[cfg(target_os = "linux")]
 mod bus;
@@ -36,10 +38,13 @@ mod drawers;
 mod first_content;
 mod first_rows;
 mod front;
+mod graphics_drivers;
 mod group_focus;
 mod group_press;
 mod caret;
 mod host;
+#[cfg(target_os = "linux")]
+mod hung;
 mod icons;
 mod image;
 mod inspect;
@@ -49,12 +54,14 @@ mod live;
 mod material;
 mod min_size;
 mod motion;
+mod motion_reduced;
 mod multiline;
 mod overlay;
 mod paint;
 #[cfg(target_os = "linux")]
 mod painter;
 mod paragraph;
+mod password;
 mod picture;
 #[cfg(target_os = "linux")]
 mod ping;
@@ -75,12 +82,19 @@ mod scroll_record;
 pub mod surface;
 mod system_menus;
 mod resized;
+#[cfg(test)]
+mod renderer_faults;
+#[cfg(test)]
+mod renderer_limits;
+#[cfg(all(test, target_os = "linux"))]
+mod renderer_signals;
 mod restore;
 mod rows;
 mod scene;
 mod script_fonts;
 mod shape;
 mod shell;
+mod shortcut_key;
 mod signals;
 #[cfg(target_os = "linux")]
 mod start;
@@ -483,13 +497,22 @@ pub(crate) fn app_for(slot: Slot) -> App<Host> {
     app.on_activated(activation::activated)
 }
 
+pub use graphics_drivers::keep_graphics_drivers;
+
 fn run_loop(w: WindowSpec) {
+    // First: a start that hangs is ended too.
+    #[cfg(target_os = "linux")]
+    if w.ends_when_hung {
+        hung::start();
+    }
+    // For a program written in Rust, which has no launcher; the launcher has done it by now.
+    keep_graphics_drivers();
     // This thread draws, in an app written in Rust too.
     #[cfg(target_os = "linux")]
     kit_core::turns::ask_for_short_turns();
     // Before the first runtime, which takes the platform's set of keys as it is made.
     if w.is_command_logo {
-        rune_core::keys::set_command_is_logo();
+        rune_core::keys::set_command_is_logo(true);
     }
     if w.shell {
         // Exits with status 69 where no shell surface can be had, before anything opens.
@@ -514,8 +537,8 @@ fn run_loop(w: WindowSpec) {
         code.map(|f| leak(format!("{f}, {mono}, monospace"))).unwrap_or(mono),
     ));
     script_fonts::set(&w.fonts.scripts);
-    // Square selection highlights (paint::selection_look), set before the first frame.
-    paint::selection_look();
+    // Square selection highlights and the size of emoji, set before the first frame.
+    paint::text_look();
     window::start(w.title_bar, w.shell);
     first_content::set_holds(!w.shell && !w.test_shows_before_content);
     first_content::set_opening_size((w.width, w.height));
@@ -545,6 +568,8 @@ fn run_loop(w: WindowSpec) {
     #[cfg(feature = "overlay-surfaces")]
     let app = app.on_close(|_h: &mut Host, _tx| popups::parent_closed(OWN_WINDOW));
     let _ = HANDLE.set(Handle { app: app.handle() });
+    // Kept for the life of the program.
+    let _shortcut_key = w.is_command_logo.then(|| shortcut_key::follow(app.handle()));
     // Before any launch is handed over (launches.rs).
     launches::ask_the_desktop(if shape::can_restore() { window_names::kept_session() } else { None });
     if !w.shell {
@@ -626,6 +651,10 @@ impl Backend for RuneBackend {
         picture::render(spec, batch, done)
     }
 
+    fn call_with_passwords(&self, call: kit_core::password_calls::PasswordCall, done: kit_core::password_calls::Done) {
+        password::call(call, done);
+    }
+
     #[cfg(target_os = "linux")]
     fn painter_serve(&self, set: &str, display: Option<i32>, sink: kit_core::painter::Sink) -> Result<(), String> {
         painter::serve(set, display, sink)
@@ -644,6 +673,7 @@ impl Backend for RuneBackend {
     fn set_sink(&self, sink: EventSink) {
         launches::connected(|| *SINK.lock().unwrap() = Some(sink));
         display_scale::connected();
+        motion_reduced::connected();
         if let Some(h) = HANDLE.get().filter(|_| !shell::active()) {
             h.app.update_if(windows::connected);
         }
@@ -764,11 +794,11 @@ impl Backend for RuneBackend {
         let seq = batch.seq;
         let b = Arc::new(batch);
         rows::submitted(b.clone());
-        busy::batch_submitted();
+        let batch_number = busy::batch_submitted();
         h.app.update_if(move |host, tx| {
             rows::applying(seq);
             let batch = Arc::try_unwrap(b).unwrap_or_else(|b| (*b).clone());
-            let landing = Rc::new(host::Landing { input });
+            let landing = Rc::new(host::Landing { input, batch: batch_number });
             let held = rows::held(host, tx);
             let is_drawn_again = host.apply_batch(batch, &landing, tx);
             rows::settle(host, held);

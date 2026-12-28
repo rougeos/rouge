@@ -6,7 +6,7 @@ date: 2026-12-23
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D255]
 refines: [D184, D506]
 specs:
   - kit/docs/proposals/settings-links.md
@@ -63,7 +63,7 @@ The owner chose the recommended answer and gave no reason of their own. The reco
 
 - **A web page or a message can hold such a link too.** Pressed, it opens a page of Settings, and no more.
 - **Holding to the press needs the token** that the compositor gives for one (T511). Until a sandboxed app's request carries it, apps that are not ours do not have this.
-- **Sandboxed apps also wait for the portal's request to open a link,** which has not been ruled on.
+- **Sandboxed apps also wait for the portal's request to open a link,** which has not been ruled on. (Ruled on since for web links, on a press: [D255](D255-web-pages-inside-apps.md).)
 - **A public list of names to keep.** Once an app uses one, it has to go on working when Settings is laid out anew.
 
 ## Still open

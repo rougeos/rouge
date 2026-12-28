@@ -5,9 +5,7 @@ status: in-progress
 owner: t826-dev-env
 area: os
 created: 2026-12-23
-updated: 2026-12-27T02:20Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-28T09:24Z
 ---
 
 ## Goal
@@ -42,6 +40,20 @@ c) May a linked editor see your terminals of that environment?
 2. I answer point by point
 
 Lean: 1
+
+## Answer
+
+- 2026-12-28T08:55Z option 1: All three as recommended; I don't fully understand what "see your terminals in that environment mean"... What does it "see"? What API does it use?
+
+## Thread
+
+- 2026-12-28T08:56Z agent: You asked what an editor would "see" of your terminals, and with what API. There is no API for it, and it is shown nothing by itself. The wording was mine, and it was poor.
+  - What it is about: a terminal in our Terminal app is a shell that runs inside the environment, for example the one where your web server runs. When you link an editor to that environment, the commands that the editor runs run in there too, side by side with your shells and as the same user.
+  - So it is as with tmux on a Mac today: any program you run as yourself can ask tmux for the text on the screen, or send keys to it. In the same way, a command run by the editor, or by one of its extensions, could read the text of your terminals in that environment and type into them. We would not offer it to editors and would not list it for them. We only do not build a wall inside the environment.
+  - What it can never reach this way: terminals of another environment, other apps, the screen, or anything outside the environment.
+  - Where it matters: if you type a password into a terminal there, a bad extension of a linked editor could read it. For things that should not know of each other, use two environments.
+  - A wall between them would mean a larger program of ours outside the environment, and the editor could still change the programs your shells start. So I keep to your choice, option 1. If this changes your mind, say so here; nothing of it is built yet.
+  - The dialog will say it better: "Editor can read and change everything in work, including what you type in its terminals."
 
 ## Done when
 
@@ -114,3 +126,9 @@ Lean: 1
   - What starts an app in an environment are options put right before the app's id, one string an argument, never through a shell; a folder with a space in its name is the test.
   - An environment that is gone and an app that is no longer linked are two different answers.
   - The dialogs are one design round with the permission dialog (T1734). Nothing starts before the switch for dev mode.
+- 2026-12-28T02:01Z From T172, for whoever builds the environments and their terminal: a container gets none of the person's language variables by itself (LANG, LANGUAGE, PANGO_LANGUAGE, LC_*).
+  - Podman does not pass them on, and the plain Debian and Fedora images have only the locales C and C.UTF-8.
+  - Handing them in is not enough: an LC_ variable that names a locale the container lacks turns whole programs to plain English. The locale has to be in the container too.
+- 2026-12-28T08:55Z answered: option 1 (All three as recommended); I don't fully understand what "see your terminals in that environment mean"... What does it "see"? What API does it use?
+- 2026-12-28T08:57Z The owner's answer (all three as recommended) is read. Next: the design updated, the effect of one network per person (T2143), the session keeper trial, and task texts for the build pieces.
+- 2026-12-28T09:24Z The design says what one network per person (T2143) changes: no forwarding of ports of our own; the engine starts inside the person's network. The keeper trial is running; its first pass is being repeated after two faults in the test itself.

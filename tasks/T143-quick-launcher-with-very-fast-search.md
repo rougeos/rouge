@@ -1,12 +1,11 @@
 ---
 id: T143
 title: Quick launcher with very fast search: apps first, then files, with arithmetic and unit conversion (D174)
-status: in-progress
-owner: launcher agent
+status: queued
+owner: kit-coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T11:01Z
-blocked: the coordinator: no agent is at work on it. The owner called the combined launcher 'good as a starting point' (2026-12-19); building it for real waits for the shell pieces on the image
+updated: 2026-12-27T23:20Z
 ---
 
 ## Goal
@@ -124,3 +123,7 @@ Smaller points you can answer in a note: whether the empty field shows nothing (
   - This task keeps the rest: speed targets and how they are measured, ranking, the file index through the base system's service, and the build as a piece of the shell after brick 3 of specs/kit-plan.md.
 - 2026-12-22T02:06Z blocked: the coordinator: no agent is at work on it. The owner called the combined launcher 'good as a starting point' (2026-12-19); building it for real waits for the shell pieces on the image
 - 2026-12-23T11:01Z The owner, 2026-12-23 (T607): "Having an app's menu items show in the quick launch is a nice add (let's try it!)." It has a task of its own, which uses this launcher; the search should leave room for a third kind of result beside apps and files.
+- 2026-12-27T21:40Z unblocked
+- 2026-12-27T21:40Z Can go on: the launcher is on the image. Left: arithmetic and units among the results.
+- 2026-12-27T23:20Z assigned: kit-coordinator
+- 2026-12-27T23:20Z Back in the queue: it can go on since today, and nobody is at work on it yet.

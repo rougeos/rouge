@@ -65,6 +65,7 @@ The fields, each on one line as `key: value`, with no quoting, nesting or lists:
 | `waiting` | no | `the owner`, while the task waits for the owner's answer in the inbox; removed by the answer |
 | `parent` | no | The id of the task this one is part of |
 | `preview` | no | What the app's button opens for a design round: `canvas <branch>: <entry title>[; <entry title>...]`, `web <branch>: <route>` or `page <short name>` (see "Previews and the thread") |
+| `priority` | no | `high`, for a task on the critical path, listed first; absent when normal, and no other value. It is the last field of the block. Set and cleared only by the lead coordinator (see "Priority") |
 
 The body's sections are `## Goal`, `## Done when` (a checklist), `## Log` (one dated entry per event, newest last; `tools/task` appends them) and `## Result`. `Goal` is required; the others are added when there is something to put in them. A reader must accept a file with a missing optional section, and show a file whose fields it cannot read as a broken task rather than hide it.
 
@@ -92,6 +93,17 @@ Lean: 2
 A task in a design round may also have a `## Thread` section, after `Answer` (below, "Previews and the thread").
 
 `Choice` is the question, then the options as a numbered list counted from 1 (at least two), then an optional `Lean: N` naming the option the asker leans to. An open question is the question alone, with no list and no `Lean`. `Answer` has one line per answer, either `option N: <the option's text>` (with `; note` after it when the owner added one) or `wrote: <text>`, newest last: the last line is the answer and the earlier ones stay as history. The order of sections is Goal, Choice, Answer, Thread, Done when, Log, Result. The app shows the lean as "(Recommended)" and never preselects it.
+
+## Priority
+
+The owner asked on 2026-12-27 for a flag that puts critical-path tasks at the top of the Tasks app, so that the owner can unblock them first (T2285).
+
+- **Only the lead coordinator sets or clears it:** `tools/task priority ID --by lead-coordinator`, and with `--clear`. Without `--by lead-coordinator` it is refused; as with `done --by coordinator`, this is a guard against habit, not against a forged name. Another coordinator asks the lead coordinator over agentcom.
+- A change writes one log entry, `priority: high` or `priority: cleared`, and `updated`. Setting what is set, or clearing what is not, says so and writes nothing.
+- `inbox` (and `list --waiting`) and `list` put priority tasks first, each part in its usual order (`inbox`: oldest question first; `list`: by number), and mark them `(priority)` before the title. `inbox --json` has `priority`: `"high"` or `null`.
+- A done task keeps the field as history and is listed with the others.
+- The flag's log entry is not work on the task: it does not reset `quiet`, and it does not count as the coordinator having seen an owner's answer.
+- A copy of `tools/task` or of the app from before the field keeps it when it writes a task and ignores it when it reads one. That older `validate` alone reports it, as an unknown field.
 
 ## Previews and the thread
 
@@ -158,6 +170,7 @@ tools/task unblock T012
 tools/task check T012 2                          # ticks the second item of "Done when"
 tools/task done T012 "what was built, where"     # status done, clears blocked, writes Result (its lines and paragraphs kept)
 tools/task assign T012 --owner "scrolling agent" # gives an unassigned task to an agent, a log line
+tools/task priority T012 [--clear] --by lead-coordinator   # critical path, listed first; the lead coordinator only
 tools/task ask T026 "How tall is a sidebar row?" [--option "24 pt" --option "28 pt"] [--lean 2]
                                                  # writes Choice; waiting: the owner, blocked on the answer
                                                  # (choose is the same command)
@@ -239,7 +252,7 @@ What a name has been told is kept in `build/task-listen/<name>.json` of the chec
 - `listen --who` prints each name, what it listens to, and whether it is listening (with its process), exited (when, and why: told events, timed out, stopped) or dead (its process is gone without a word). It is the coordinator's check that its listener runs.
 - A file caught half written keeps its last good reading and is read again a second later, as in `watch`. While nothing changes a listener costs one stat of the folder a second, and a pass over the tasks it holds in memory every 15 seconds for the clock (`quiet`, `unread`); a pass over the whole board, started fresh, takes about a quarter of a second.
 
-**`inbox`** is what waits on the owner, oldest first (`list --waiting` prints the same): `T026  kit  2026-12-21T09:02Z  Sidebar rows: How tall is a sidebar row?`. `--json` gives `id`, `area`, `title`, `owner`, `since`, `question`, `options`, `lean`, `round` (whether the task has a thread).
+**`inbox`** is what waits on the owner, priority tasks first and then oldest first (`list --waiting` prints the same): `T026  kit  2026-12-21T09:02Z  Sidebar rows: How tall is a sidebar row?`. `--json` gives `id`, `area`, `title`, `owner`, `since`, `question`, `options`, `lean`, `round` (whether the task has a thread), `priority`.
 
 **`status`** is the tasks in progress, one a line: `T021  kit agent  items 1/2  last entry 2h10m ago  quiet; only the last item open  Last open`. Its flags are:
 

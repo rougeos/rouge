@@ -1,12 +1,11 @@
 ---
 id: T1920
 title: Files — Confirm Show after an unwatched folder finishes its read
-status: in-progress
+status: done
 owner: Files request agent
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T03:35Z
-blocked: Waiting for Kit to test c6dc45250 on both Linux architectures and land it after the preceding pair.
+updated: 2026-12-27T05:42Z
 parent: T1918
 ---
 
@@ -19,7 +18,7 @@ Check again that the intended window, exact listing, visit and selected item sti
 ## Done when
 
 - [x] The stable row earns confirmation in either order of the read and frame. A working watch needs no extra wait and a negative frame never earns confirmation.
-- [ ] The two replacement cases, a new visit, a different window, Close, cancellation and request expiry cannot produce a false confirmation. Reuse the recorded launcher cases and check both Linux targets.
+- [x] The two replacement cases, a new visit, a different window, Close, cancellation and request expiry cannot produce a false confirmation. Reuse the recorded launcher cases and check both Linux targets.
 
 ## Log
 
@@ -36,3 +35,12 @@ Check again that the intended window, exact listing, visit and selected item sti
   - The Files table regression, 88 launch, 48 saved window and 36 folder cache cases passed on the Mac. Type checking passed. 35 platform cases await Linux.
 - 2026-12-27T02:48Z blocked: Waiting for Kit to test c6dc45250 on both Linux architectures and land it after the preceding pair.
 - 2026-12-27T03:35Z Kit confirmed c6dc45250 in combined run 37 with T1932. The checks will run on hosted machines.
+- 2026-12-27T05:42Z unblocked: Kit landed the reviewed change in 2688557da.
+- 2026-12-27T05:42Z I compared the landed patch and the Files tree on main with build 37b (564202448, run 52060409537). The tree matched (0a1c45b04). I read both Linux unit logs. Each passed 728 of 729 Files tests with zero failures. Only the case for an absent icon helper was skipped.
+  - Both targets ran the unwatched folder test and the expiry case. The earlier held-read replays covered replacements, closing, cancellation and leaving the visit. The installed first visible frame is still tracked separately in T1438.
+- 2026-12-27T05:42Z checked: The two replacement cases, a new visit, a different window, Close, cancellation and request expiry cannot produce a false confirmation. Reuse the recorded launcher cases and check both Linux targets.
+- 2026-12-27T05:42Z done
+
+## Result
+
+Files now waits for the folder read already in progress before confirming the requested item. The original deadline still applies. Landed in 2688557da.

@@ -319,3 +319,5 @@ export const FlushThumbnails = entry("Picture to the Edges: PDF with Thumbnails"
 export const FlushLocked = entry("Picture to the Edges: Locked PDF", () => <Preview><Still look="flush" name={LOCKED} /></Preview>, settings);
 export const InsetPages = entry("Picture in a Panel: PDF", () => <Preview><Still look="inset" name="Garden plan.pdf" /></Preview>, { ...settings, keywords: ["pages", "document"] });
 export const InsetThumbnails = entry("Picture in a Panel: PDF with Thumbnails", () => <Preview><Still look="inset" name="Garden plan.pdf" hasThumbnails /></Preview>, { ...settings, keywords: ["pages", "document"] });
+// The room between the bars of a file chooser at its smallest, 680 by 360 points (T2324).
+export const LittleRoom = entry("Picture in a Panel: Little Room", () => <Preview><Still look="inset" name="Garden plan.pdf" hasThumbnails /></Preview>, { ...settings, size: [508, 264], keywords: ["pages", "document"] });

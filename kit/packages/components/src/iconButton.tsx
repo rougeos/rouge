@@ -133,7 +133,7 @@ const IconButtonFrame = tiwi.view`
 /** A button that shows an icon, named by its label; a toggle when given `isChecked`. */
 export const IconButton: FC<IconButtonProps> = props => {
   const {
-    label, icon, isIconFilled, variant, size, isChecked, isRound, isBare, isDisabled, isDefault, isCancel, isOpen, popup, shortcut,
+    label, icon, isIconFilled, variant, size, isChecked, isRound, isBare, isDisabled, isDefault, isCancel, isDestructive, isOpen, popup, shortcut,
     forceState, testID, onPress, onTrack,
   } = props;
   const joined = useContext(JoinedContext);
@@ -141,7 +141,8 @@ export const IconButton: FC<IconButtonProps> = props => {
   const m = useMetrics(useControlSize(size ?? joined?.size));
   const isInToolbar = useInToolbar();
   const press: PressableInput = {
-    label, isDisabled, isDefault, isCancel, isOpen, popup, shortcut, forceState, testID, onPress, onTrack, isPressed: isChecked,
+    label, isDisabled, isDefault, isCancel, isDestructive, isOpen, popup, shortcut, forceState, testID, onPress, onTrack, isPressed: isChecked,
+    hasPressHold: true,
   };
   const host = usePressable(press);
   const glyph = (

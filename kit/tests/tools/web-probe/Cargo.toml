@@ -12,3 +12,6 @@ kit-backend-rune = { workspace = true, features = ["hunspell"] }
 kit-web.workspace = true
 kit-web-cef = { path = "../../../crates/web-cef" }
 serde_json.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"

@@ -35,7 +35,7 @@ Rune, `docs/backend.md`). What is not built is listed at the end.
 
 ```
 overlay: { anchor?: key, at?: [x, y], side?: "top"|"bottom"|"start"|"end",
-           align?: "start"|"center"|"end", gap?: pt, margin?: pt (8), fit?: bool,
+           align?: "start"|"center"|"end", gap?: pt, margin?: pt (8), fit?: bool, within?: key,
            modal?: bool, outside?: bool (true), restore?: bool (true), passive?: bool }
 ```
 
@@ -50,6 +50,10 @@ frame that draws it draws it in place.
 - `side`, `align`, `gap`: where it goes. It flips to the opposite side when the chosen side has
   no room, and shifts along the side to stay `margin` points inside the window.
 - `fit`: at most as long as the room on its side.
+- `within`: the key of a node that it stays inside instead of the window, `margin` points in; with
+  `fit` it is no longer than that node leaves, along the side too. It is worked out in the same layout
+  pass, so it follows when that node moves or changes size. Quick Look's panel stays so between a
+  window's bars (T2324). Such an overlay is always drawn in the window, never in a surface of its own.
 - `modal`: focus moves to its first focusable node and stays inside (Tab cycles). With no
   anchor (a dialog), a field that asks for the focus is brought into view in the area that scrolls
   around it. What is below cannot be pressed or focused. Escape sends `dismiss`; with `outside` (a menu), so does a press
@@ -73,7 +77,9 @@ included.
   client closes the overlay by removing it.
 - `context` (bit 2048): `{"t": "context", "id", "x", "y"}` on a secondary press (right-click, or
   Control-click on a Mac) on the node; `x` and `y` are the pointer in window points. A context
-  menu opens there.
+  menu opens there. The menu key and Shift F10 send it too, for the focused element or the nearest
+  around it that listens, at that element's bottom start corner, where no `keys` claim `ContextMenu`.
+  A template row's says its record (`row`, [lists.md](lists.md), "A menu for the rows").
 
 ### `keys: ["*"]`
 
@@ -95,6 +101,23 @@ An overlay's motion is its own style, as any element's ([motion.md](motion.md)):
   it. It takes no press, hover or key while it fades, what is behind it can be pressed, and the
   focus goes back in that same commit. The press outside that closes a menu is still not passed on;
   the next one is.
+- **A chosen row blinks while its menu leaves** (T1592; the owner, 2026-12-26: "For menus: One
+  blink, 100ms, when the menu leaves."). From the choice the menu takes nothing more. The choice
+  runs once that is drawn, a frame later and 50 ms at most (`native.afterDrawn`); on Linux what is
+  pressed or typed meanwhile is held and arrives after it. The menu goes from the tree as any
+  does, its picture stays 0.1 s (`exit-delay-100`), the chosen row unlit for half and lit for half
+  (`loop-blink`), then leaves by the standard exit. Reduce Motion: the blink stays. On macOS no key
+  is held, so a choice by Return or Space has no blink. A menu that another replaces, or that goes
+  with its page, goes at once. In a surface of its own the popup is told it is finished
+  (`rouge_popup_exit_v1` version 2, `finish`) at the choice, before the choice runs: its grabs
+  end, here and in the renderer (`PopupHost::release_grab`), so that the keys after it are the
+  window's and what opens next has the keyboard; it takes no input, it is drawn, and it is
+  destroyed 0.1 s after the menu has left the tree, or when another menu opens in the same window.
+  The menus above a submenu leave with it. A key pressed in the same instant as the choice is
+  already on its way to the menu's surface, and is lost: the window has the keyboard back about
+  4 ms after Return (3.5 to 4.3 ms, hosted arm64), sooner than a person types the next key (T2001).
+  On a compositor without version 2
+  the popup goes at once.
 - **A menu that takes another's place.** In a commit that opens a menu or a list box, whatever that
   commit closes goes at once: along a menu bar, or between submenus, two menus are never drawn
   together. A dialog that a choice opens does not cut the menu's fade.
@@ -171,7 +194,8 @@ Checked by `packages/components/test/menu_exit.py`, and `os.surface.exit` for a 
   longer over the trigger, as AppKit moves a pop-up menu onto the screen (it scrolls one taller
   than the screen; ours cannot scroll yet, below). The placement below the trigger was put to the
   owner beside it and is gone (T125: "The select should be over the trigger, like on macOS").
-- Context menu: `{at: pointer, side: end, align: start, modal, restore: false}`.
+- Context menu: `{at: pointer, side: end, align: start, modal, restore: false}`; for a list's rows, asked
+  for by the keyboard: `{anchor: the row, side: bottom, align: start, gap: 2, modal, restore: false}`.
 - Popover: `{anchor, side: bottom, gap: 4, modal}`, closed by a press outside or Escape.
 - Tooltip: `{anchor, side: top, align: center, gap: 2, passive}`, opened by the component after
   700 ms of rest (at once within 400 ms of another closing). A regular control's height, corner,
@@ -217,6 +241,27 @@ changes for a component or an app.
   path reaches the image by a change of that element when the switch's default changes.
 - Dialogs and their scrim stay in the window. The default waits for the list in the design's
   section 16.
+- **What a popup can hold.** A popup's content runs in a runtime of its own, which reaches the
+  window's state only while that is lent to it: in an event or a frame of the popup, and not in the
+  layout of the window that would open it. A text field's handlers ask for that state as the popup
+  is measured (its text, the focus it takes), so a popup whose content has one, or has what hears
+  of the focus, opens at the window's next poll, with the state lent (popups.rs,
+  `needs_state`). So a popover holds fields, secure ones too, whether they are there as it opens or
+  arrive later (T2043). A handler of another kind that a layout calls has to be named there. What
+  takes the focus while the popup is measured is not the popup: neither that focus nor its loss as
+  the popup takes the content is told to the app (`popups::is_focus_told`).
+- **What the app asks of a popup.** The window's tree has the popup's elements, its runtime draws
+  them: what the app asks to be done to a node in an overlay that has a popup (`Tx::focus`, a
+  password's `focus()`, `focusFirst`, a scroll, a reveal, an edit) is held and done on the popup's own
+  (popups.rs, `route`), once that is open (T2217). The last request for the focus wins, and one for
+  a popup that is gone is dropped, with "nothing found" for one that waits for an answer. A blur
+  takes the focus from the window and from each popup, and opens none. What only asks
+  (`focusPlace`, `presentedIn`) is still answered from the window, which finds nothing of a
+  popup's there: a menu's choice waits for the place of its row as its sign that a frame is drawn
+  (`native.afterDrawn`), and answered by the popup it ran at another time, and what it copied was
+  lost.
+- **macOS and X11.** Popups in surfaces of their own are built for them and read, not run: the
+  checks of this file run on Wayland.
 
 Its price, from the press to the menu's first frame, against the same menu drawn in the window
 (medians, our compositor, remote run 20261223-003630-0c11):

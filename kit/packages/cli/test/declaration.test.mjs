@@ -2,8 +2,8 @@
 // sets from it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -58,7 +58,15 @@ test("the declaration is read and checked", () => {
   assert.equal(withApp({ id: "com.rougeos.MenuBar", hasWindow: false, readsShellFeed: true, takesSystemKeys: true }, readDeclaration).takesSystemKeys, true);
   assert.throws(() => withApp({ hasWindow: false, takesSystemKeys: true }, readDeclaration), /needs kit.readsShellFeed/);
   assert.throws(() => withApp({ hasWindow: false, readsShellFeed: true, takesSystemKeys: "yes" }, readDeclaration), /takesSystemKeys must/);
+  // Ending itself when it hangs, for a piece only (T2211): an app that hangs is the person's to end.
+  assert.equal(withApp({ hasWindow: false, endsWhenHung: true }, readDeclaration).endsWhenHung, true);
+  assert.throws(() => withApp({ endsWhenHung: true }, readDeclaration), /endsWhenHung is only for a piece/);
+  assert.throws(() => withApp({ hasWindow: false, endsWhenHung: "yes" }, readDeclaration), /endsWhenHung must/);
   // Who locks the screen, asked for on that feed (T1516).
+  assert.equal(withApp({ id: "com.rougeos.Lock", hasWindow: false, drawsLock: true }, readDeclaration).drawsLock, true);
+  assert.throws(() => withApp({ drawsLock: true }, readDeclaration), /drawsLock is only for a piece/);
+  assert.throws(() => withApp({ hasWindow: false, drawsLock: "yes" }, readDeclaration), /drawsLock must/);
+  assert.throws(() => withApp({ hasWindow: false, drawsLock: true, readsShellFeed: true }, readDeclaration), /is told nothing else/);
   const locks = { hasWindow: false, readsShellFeed: true, locksScreen: true };
   assert.equal(withApp(locks, readDeclaration).locksScreen, true);
   assert.throws(() => withApp({ ...locks, readsShellFeed: false }, readDeclaration), /needs kit.readsShellFeed/);
@@ -69,6 +77,11 @@ test("the declaration is read and checked", () => {
   assert.throws(() => withApp({ ...launcher, readsShellFeed: false }, readDeclaration), /needs kit.readsShellFeed/);
   assert.throws(() => withApp({ ...launcher, id: undefined }, readDeclaration), /needs kit.id/);
   for (const name of ["", "the launcher", true]) assert.throws(() => withApp({ ...launcher, launcherSurface: name }, readDeclaration), /launcherSurface must/);
+  // Who shows what keeps the screen on, told on that feed (T868).
+  const awake = { hasWindow: false, readsShellFeed: true, showsAwakeApps: true };
+  assert.equal(withApp(awake, readDeclaration).showsAwakeApps, true);
+  assert.throws(() => withApp({ ...awake, readsShellFeed: false }, readDeclaration), /needs kit.readsShellFeed/);
+  assert.throws(() => withApp({ ...awake, showsAwakeApps: "yes" }, readDeclaration), /showsAwakeApps must/);
   // The column's surface, shown as the compositor moves the desktop's edge (T1732).
   const area = { ...launcher, launcherSurface: undefined, areaSurface: "column" };
   assert.equal(withApp(area, readDeclaration).areaSurface, "column");
@@ -187,6 +200,39 @@ test("only Settings declares the links to its pages, and no app another scheme (
   // Nor as a kind of file it opens, which would put it in the desktop entry all the same.
   for (const kind of ["x-scheme-handler/https", "X-Scheme-Handler/rouge-settings", "x-scheme-handler/*"]) {
     assert.throws(() => withApp({ opens: [kind] }, readDeclaration), /is a scheme of links/, kind);
+  }
+});
+
+test("the app's one compiled helper has a plain name and a purpose (T2067)", () => {
+  const helper = { name: "catalog-reader", purpose: "Reads the catalog of apps" };
+  assert.deepEqual(withApp({ helper }, readDeclaration).helper, helper);
+  assert.equal(withApp({}, readDeclaration).helper, undefined);
+  for (const name of [undefined, "", "Reader", "-reader", "reader-", "a--b", "../reader", "a/b", "a.b", "a b", "1st", "a".repeat(33), ["a"]]) {
+    assert.throws(() => withApp({ helper: { ...helper, name } }, readDeclaration), /kit\.helper\.name must be/, String(name));
+  }
+  for (const purpose of [undefined, "", " ", "a\nb", 1]) assert.throws(() => withApp({ helper: { ...helper, purpose } }, readDeclaration), /kit\.helper\.purpose must be one line/);
+  for (const none of [null, "catalog-reader", [helper, helper]]) assert.throws(() => withApp({ helper: none }, readDeclaration), /kit\.helper\.name must be/);
+  assert.throws(() => withApp({ helper: { ...helper, args: [] } }, readDeclaration), /a field other than name and purpose: args/);
+  assert.throws(() => withApp({ helper, hasWindow: false }, readDeclaration), /kit\.helper is for an app with a window/);
+});
+
+test("the launcher names the app's helper where it lies, and none that is not there", () => {
+  const helper = { name: "catalog-reader", purpose: "Reads the catalog of apps" };
+  const saved = { ...process.env };
+  const dir = mkdtempSync(join(tmpdir(), "kit-helper-"));
+  const put = (path) => { mkdirSync(dirname(join(dir, path)), { recursive: true }); writeFileSync(join(dir, path), ""); return join(dir, path); };
+  const told = (decl) => { applyDeclaration({ id: "com.rougeos.Tasks", ...decl }, { dir }); return process.env.KIT_APP_HELPER; };
+  try {
+    process.env.KIT_APP_HELPER = "/usr/bin/true"; // from outside: never believed
+    assert.equal(told({ helper }), undefined);
+    const built = put("catalog-reader/target/release/catalog-reader");
+    assert.equal(told({ helper }), built);
+    const packaged = put("bin/catalog-reader");
+    assert.equal(told({ helper }), packaged);
+    assert.equal(told({}), undefined);
+  } finally {
+    process.env = saved;
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 

@@ -5,8 +5,8 @@ status: in-progress
 owner: t291-motion-round
 area: kit
 created: 2026-12-21
-updated: 2026-12-27T02:08Z
-blocked: Ready to land; waits for the coordinator's build
+updated: 2026-12-27T03:45Z
+blocked: The framework's own repair touches the renderer's layout; it is made after the renderer's move in January (T385).
 preview: canvas kit/t338-compare: Desktop: now playing as the track changes
 ---
 
@@ -127,3 +127,5 @@ Lean: 1
   - How fast that pill grows is the owner's open question in T614 and is not touched.
   - Ready to land: 8db12dcc2 on kit/t338-now-playing-width.
 - 2026-12-27T02:08Z blocked: Ready to land; waits for the coordinator's build
+- 2026-12-27T03:45Z The now playing item's width is on main in 07ddb7870 (the thirty-sixth). What is left is the framework's own repair for a leaving element, kept on kit/t338-leaving-place, and with it the lock screen's workaround.
+- 2026-12-27T03:45Z blocked: The framework's own repair touches the renderer's layout; it is made after the renderer's move in January (T385).

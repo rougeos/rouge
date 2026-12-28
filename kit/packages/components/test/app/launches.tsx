@@ -33,6 +33,7 @@ import { appFolders } from "@rouge-kit/system";
 //
 
 const OUT = process.env.LAUNCHES_OUT ?? "";
+const SAYS_PRESS = process.env.LAUNCHES_SAY_PRESS === "1";
 
 const note = (line: object) => {
   if (OUT) appendFileSync(OUT, JSON.stringify({ ...line, at: Date.now() }) + "\n");
@@ -92,7 +93,9 @@ const App: FC = () => {
   useEffect(
     () =>
       onLaunch((launch) => {
-        note({ event: "launch", launch, release: release() });
+        // An activate's `isByPress` is written only for the check that asks for it: the others compare
+        // the launch whole, whoever pressed.
+        note({ event: "launch", launch: launch.kind === "activate" && !SAYS_PRESS ? { kind: launch.kind } : launch, release: release() });
         const odd = launch.kind === "open" ? launch.paths.filter((path) => typeof path !== "string") : [];
         if (odd.length > 0) note({ event: "odd", files: odd.map((path) => statSync(path).ino) });
         if (launch.kind === "action" && launch.name === "quit") {

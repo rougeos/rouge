@@ -53,10 +53,10 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: eed399c4134919481df6e72964e49cafc0b9098b
+  ref: 1df86d3c08c873a0e3988f008cd67ac7fa64cc4a
 - kind: cargo-vendor
   manifest: kit/Cargo.toml
-  ref: f35b47964b58d0ecc2c1e912e01b0fcf4c72883b1f0ccebc65ca5c57e463ccd3
+  ref: 2ca69ba723bddc3d24d9205d1ee324aa9822eaacba3217c2f9543f79187b6aec
 - kind: local
   path: files/kit
   directory: os-files
@@ -100,11 +100,24 @@ variables:
 environment:
   MAXJOBS: '%{max-jobs}'
   CARGO_HOME: '%{build-root}/.cargo-home'
+  # Kit's release profile has Cargo remove the symbols as it links, and then no
+  # copy would hold them. Said here, the last word wins: BuildStream's strip
+  # step moves them to the element's debug files, which no image has, so that
+  # a crash's offsets can be named (T1888). In RUSTFLAGS and not in the
+  # profile, which Cargo hashes into every symbol: the code stays as it was.
+  RUSTFLAGS: '%{rust_target_flags} -C strip=none'
 
 environment-nocache:
 - MAXJOBS
 
 config:
+  # The strip step also leaves a packed copy of the function names in the
+  # module (.gnu_debugdata, 1.7 MB): taken out, the names are in the debug
+  # files alone.
+  strip-commands:
+  - '%{strip-binaries}'
+  - objcopy --remove-section=.gnu_debugdata "%{install-root}%{kitdir}/kit_node_host.node"
+
   build-commands:
   - |
     cd kit
@@ -114,13 +127,13 @@ config:
     {
       echo "rustc=$(rustc --version)"; echo "cargo=$(cargo --version)"
       echo "processors=$(nproc)"; echo "jobs=%{kit-jobs}"
-      echo "features=--no-default-features --features hunspell (rune-hunspell, T042)"
+      echo "features=--no-default-features --features hunspell,overlay-surfaces (rune-hunspell, T042; menus in a surface of their own, T535)"
       echo "kit's release profile:"; while IFS= read -r l; do case "$l" in '[profile.release'*) p=1 ;; '') p= ;; esac; [ -n "${p:-}" ] && echo "$l"; done < Cargo.toml
     }
     # What the compile took (T257) is printed in the log and never installed:
     # its seconds and processors differ from one build to the next (T264).
     bash ../os-files/build-measured ../kit-build-memory.txt \
-      cargo build --release --frozen --offline -p kit-node-host --no-default-features --features hunspell --jobs "%{kit-jobs}"
+      cargo build --release --frozen --offline -p kit-node-host --no-default-features --features hunspell,overlay-surfaces --jobs "%{kit-jobs}"
 
   install-commands:
   - install -Dm755 kit/target/release/libkit_node_host.so "%{install-root}%{kitdir}/kit_node_host.node"
@@ -139,6 +152,8 @@ config:
   - install -Dm644 kit/fonts/files/RougeSystemThai.ttf "%{install-root}%{kitdir}/fonts/RougeSystemThai.ttf"
   - install -Dm644 kit/fonts/files/RougeSystemKorean.ttf "%{install-root}%{kitdir}/fonts/RougeSystemKorean.ttf"
   - install -Dm644 LICENSE "%{install-root}%{licensedir}/LICENSE"
+  # Tailwind's colors and sizes are compiled into the module (kit/crates/style-resolve).
+  - install -Dm644 kit/crates/style-resolve/assets/LICENSE-tailwindcss "%{install-root}%{licensedir}/tailwindcss/LICENSE"
   - install -Dm644 kit/fonts/files/Inter-LICENSE.txt "%{install-root}%{licensedir}/fonts/Inter-LICENSE.txt"
   - install -Dm644 kit/fonts/files/FiraCode-LICENSE.txt "%{install-root}%{licensedir}/fonts/FiraCode-LICENSE.txt"
   - install -Dm644 kit/fonts/files/RougeSystemThai-LICENSE.txt "%{install-root}%{licensedir}/fonts/RougeSystemThai-LICENSE.txt"
@@ -188,7 +203,7 @@ config:
     [ "$have" -eq "$want" ] || { echo "licences: $have vendored folders, $want packages in the lock file"; exit 1; }
     # To a file first: in a pipe, a failed cargo tree would leave an empty
     # list and a check that passes.
-    (cd kit && cargo tree --frozen --offline -p kit-node-host --no-default-features --features hunspell -e normal,build \
+    (cd kit && cargo tree --frozen --offline -p kit-node-host --no-default-features --features hunspell,overlay-surfaces -e normal,build \
        --prefix none --format '{p}|{l}') > compiled.raw
     sort -u compiled.raw > compiled.txt
     mkdir -p "$out"
@@ -227,3 +242,6 @@ config:
     done < compiled.txt
     [ "$n" -gt 0 ] || { echo "licences: no compiled crate was listed"; exit 1; }
     echo "licences: $have vendored crates ($want in the lock file); $n compiled crates with their licence files, $ours of our own"
+    # What is inside the module and brings no license text (T1738): by os/files/license-texts, read
+    # from the same commit as the lock file. It stops the build when a text is missing.
+    bash os/files/license-texts/collect . compiled.raw kit/Cargo.lock "$v" "%{install-root}%{licensedir}"

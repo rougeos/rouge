@@ -36,6 +36,7 @@ use crate::{
     render::{BG, ShrinkCache, compose_gles, compose_pixman, read_back, snapshot},
     screens::{SCREENS_MAX, ScreenId, ScreenState},
     state::Comp,
+    test_hooks::{self, Hook},
     udev::{ScreenRenderer, Udev},
 };
 
@@ -148,9 +149,9 @@ impl Backend {
         }
     }
 
-    /// The picture of a popup that is being destroyed, as the last frame drew it, and its place
-    /// in the pass's pixels (leaving.rs).
-    pub fn keep_popup(&mut self, screen: ScreenId, last: &crate::leaving::Last<'_>) -> Result<(crate::leaving::Picture, smithay::utils::Rectangle<i32, Physical>), String> {
+    /// The picture of a popup or a window that goes, as the last frame drew it, and its place in
+    /// the pass's pixels (leaving.rs).
+    pub fn keep(&mut self, screen: ScreenId, last: &crate::leaving::Last<'_>) -> Result<(crate::leaving::Picture, smithay::utils::Rectangle<i32, Physical>), String> {
         use crate::leaving::{keep_gles, keep_pixman};
         match self {
             Backend::Headless(h) => {
@@ -170,11 +171,27 @@ impl Backend {
         }
     }
 
+    /// Whether the processor draws.
+    pub fn is_pixman(&self) -> bool {
+        match self {
+            Backend::Headless(h) => matches!(h.gfx, HeadlessGfx::Pixman { .. }),
+            Backend::Udev(u) => matches!(u.renderer, ScreenRenderer::Pixman(_)),
+        }
+    }
+
     /// Whether the screen is ours (always, headless).
     pub fn is_active(&self) -> bool {
         match self {
             Backend::Headless(_) => true,
             Backend::Udev(u) => u.active,
+        }
+    }
+
+    /// Every screen off with its place on the card kept, or on again (unused.rs). Headless
+    /// screens have nothing to switch: nothing is drawn on them either way (render.rs).
+    pub fn set_screens_on(&mut self, on: bool) {
+        if let Backend::Udev(u) = self {
+            u.set_screens_on(on);
         }
     }
 
@@ -224,7 +241,7 @@ impl Backend {
     pub fn round_program(&mut self) {
         match self {
             Backend::Headless(h) => {
-                let without = std::env::var("ROUGE_COMPOSITOR_TEST_NO_ROUND_PROGRAM").as_deref() == Ok("1");
+                let without = test_hooks::is_one(Hook::NoRoundProgram);
                 match &mut h.gfx {
                     HeadlessGfx::Gles { .. } if without => tracing::info!("no rounding program (test): windows' corners are cut on the processor"),
                     HeadlessGfx::Gles { renderer, .. } => crate::render::round_program(renderer),
@@ -257,6 +274,14 @@ impl Backend {
             for (_, head) in h.heads.iter_mut().filter(|(id, _)| screen.is_none_or(|s| s == *id)) {
                 *(if once { &mut head.draw_once } else { &mut head.draw_time }) = Duration::from_millis(ms);
             }
+        }
+    }
+
+    /// The check's (headless): the next `n` passes fail, as with a card that takes no frame.
+    /// Those of `screen` alone, where it is one.
+    pub fn set_fail_renders(&mut self, screen: Option<ScreenId>, n: u32) {
+        if let Backend::Headless(h) = self {
+            (h.fail_renders, h.fail_screen) = (n, screen);
         }
     }
 
@@ -503,6 +528,8 @@ pub struct Headless {
     /// Test only (ROUGE_COMPOSITOR_TEST_FAIL_RENDERS=N, headless only): the
     /// next N renders fail, for the check that frames still come after.
     fail_renders: u32,
+    /// The only screen whose renders those are (`test_fail_renders`); None: any.
+    fail_screen: Option<ScreenId>,
     /// Test only (ROUGE_COMPOSITOR_TEST_DMABUF_NODE, with test input): a node whose pictures
     /// are offered to clients, where the screen has no card of its own that would be. For buffers
     /// that the check itself fills in this node's memory, not for a client that draws with
@@ -536,12 +563,13 @@ impl Headless {
             gfx,
             desc,
             heads: vec![(ScreenId::FIRST, head)],
-            fail_renders: std::env::var("ROUGE_COMPOSITOR_TEST_FAIL_RENDERS").ok().and_then(|v| v.parse().ok()).unwrap_or(0),
-            test_node: std::env::var_os("ROUGE_COMPOSITOR_TEST_DMABUF_NODE")
-                .filter(|_| std::env::var("ROUGE_COMPOSITOR_TEST_INPUT").as_deref() == Ok("1"))
+            fail_renders: test_hooks::parsed(Hook::FailRenders).unwrap_or(0),
+            fail_screen: None,
+            test_node: test_hooks::var_os(Hook::DmabufNode)
+                .filter(|_| test_hooks::is_one(Hook::Input))
                 .and_then(|path| DrmNode::from_path(path).ok()),
-            test_fences: std::env::var("ROUGE_COMPOSITOR_TEST_FENCES").as_deref() == Ok("1")
-                && std::env::var("ROUGE_COMPOSITOR_TEST_INPUT").as_deref() == Ok("1"),
+            test_fences: test_hooks::is_one(Hook::Fences)
+                && test_hooks::is_one(Hook::Input),
         })
     }
 }
@@ -563,9 +591,9 @@ impl Head {
             damage: OutputDamageTracker::from_output(output),
             age: 0,
             next_refresh: None,
-            flips: (std::env::var("ROUGE_COMPOSITOR_TEST_FLIPS").as_deref() == Ok("1")).then(|| Flips { epoch: Instant::now(), pending: false }),
+            flips: test_hooks::is_one(Hook::Flips).then(|| Flips { epoch: Instant::now(), pending: false }),
             seq: 0,
-            draw_time: Duration::from_millis(std::env::var("ROUGE_COMPOSITOR_TEST_DRAW_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(0)),
+            draw_time: Duration::from_millis(test_hooks::parsed(Hook::DrawMs).unwrap_or(0)),
             draw_once: Duration::ZERO,
             shrink: ShrinkCache::default(),
         })
@@ -685,6 +713,7 @@ impl Comp {
         (state.desktop_corners.radius, state.desktop_corners.top_only) = (corners.radius, corners.top_only);
         self.screens.add(id, state);
         self.lock.screen_comes(id);
+        self.unused_wake();
         self.layers_changed();
         self.pointer_moved = true;
         self.schedule_redraw();
@@ -743,10 +772,15 @@ impl Comp {
         }
         self.space.unmap_output(&output);
         self.lock.screen_goes(screen);
+        self.lock_program_off(&output);
         let to = self.main_screen();
         if self.cost_screen == screen {
             (self.cost, self.cost_screen) = (None, to);
         }
+        // Its windows in sight are so still, on the main screen's desktop; its other desktops are
+        // that screen's, whole.
+        self.screens[to].row.join(gone.row);
+        self.tidy_desktops();
         // The layer surfaces that named no output were on the main one: with it gone they are on
         // the next, and so is the room held for a shell process that is away. One that named this
         // output is closed.
@@ -842,6 +876,7 @@ impl Comp {
         }
         self.screens[screen].is_dark = false;
         self.lock.screen_comes(screen);
+        self.unused_wake();
         self.screens[screen].output.set_preferred(mode);
         self.change_screen(screen, scale, None, Some(mode))?;
         self.backend.redraw_all();
@@ -924,9 +959,9 @@ impl Comp {
         let Backend::Headless(h) = &mut self.backend else { return };
         let head = head_of(&mut h.heads, screen);
         let age = head.age;
-        let injected = h.fail_renders > 0;
+        let injected = h.fail_renders > 0 && h.fail_screen.is_none_or(|only| only == screen);
         let is_told = h.test_fences;
-        h.fail_renders = h.fail_renders.saturating_sub(1);
+        h.fail_renders -= u32::from(injected);
         let (mut failed, mut spared, mut fence, mut is_measured) = (None, None, None, false);
         let result = if injected { Err("injected failure (test)".to_string()) } else { match (&mut h.gfx, &mut head.buffer) {
             (HeadlessGfx::Gles { renderer, .. }, Buffer::Gles(fb)) => {
@@ -1030,6 +1065,7 @@ impl Comp {
                     let mut fb = self.take_feedback(screen, &states);
                     let (ms, hw) = (self.ms_since_start(), self.has_window());
                     self.screens[screen].frames.drawn(ms, t.elapsed(), hw);
+                    self.note_seen(screen, &states);
                     self.launcher.queued(&states);
                     self.lock.queued(screen);
                     match flip {
@@ -1038,6 +1074,7 @@ impl Comp {
                             fb.presented(self.screens[screen].pass_began, Refresh::fixed(frame), seq, wp_presentation_feedback::Kind::empty());
                             self.launcher.on_screen(std::time::Duration::from(self.screens[screen].pass_began) + frame.mul_f64(refreshes));
                             self.lock.on_screen(screen);
+                            self.unused_shown();
                         }
                     }
                 } else {
@@ -1080,6 +1117,7 @@ impl Comp {
         fb.presented(time, Refresh::fixed(self.frame_duration(screen)), seq, flags);
         self.launcher.on_screen(time.into());
         self.lock.on_screen(screen);
+        self.unused_shown();
         self.refreshed(screen, at, true);
     }
 

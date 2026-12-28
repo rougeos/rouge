@@ -85,8 +85,9 @@ export interface QuickLookProps {
    *  nothing at the end of its list. */
   readonly onStep: (by: -1 | 1) => void;
   /** The person asked, in the panel, to open the item it names, `item`, with its app. While the
-   *  panel waits for a picture that is not the one chosen. */
-  readonly onOpen: (item: QuickLookItem) => void;
+   *  panel waits for a picture that is not the one chosen. Left out, the panel has no Open button: a
+   *  file chooser's preview must not start another app. */
+  readonly onOpen?: (item: QuickLookItem) => void;
   /** The person showed or hid the thumbnails. Without it the panel has no button for them. */
   readonly onThumbnailsChange?: (areShown: boolean) => void;
   /** Dismissed, by Escape or the panel's close button. It draws nothing from here on; the caller
@@ -182,8 +183,9 @@ const Status = tiwi.text`
 //
 
 /** The file shown over its window until it is dismissed. Render it while shown, inside a
- *  `CommandWindow` whose shortcut table has `CloseQuickLook`. In a preview it draws in place, over
- *  its container. */
+ *  `CommandWindow` whose shortcut table has `CloseQuickLook`, and beside the files, in the element
+ *  that lies between the window's bars: the panel stays within that element's height, above and
+ *  below, also when a bar grows. In a preview it draws in place, over its container. */
 export const QuickLook: FC<QuickLookProps> = props => {
   const { item, look = "flush", areThumbnailsShown = false, testID, onThumbnailsChange, onClose } = props;
   const [isClosed, setIsClosed] = useState(false);

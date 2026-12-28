@@ -79,7 +79,7 @@ const Trigger = tiwi.view`
 `;
 
 const Value = tiwi.text`
-  truncate
+  truncate-fade
 `;
 
 const Chevron = tiwi.view`

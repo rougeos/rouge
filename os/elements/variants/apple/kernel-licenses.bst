@@ -11,8 +11,8 @@ kind: manual
 sources:
 - kind: git_repo
   url: github:rougeos/linux-apple.git
-  track: rouge-apple-7.4-rev5
-  ref: rouge-apple-7.4.0-rev5-0-g21e3071a55fb6c39668c246fba0006c1cdedb54b
+  track: rouge-apple-7.4-rev7
+  ref: rouge-apple-7.4.0-rev7-0-g005b00ff71d2d7164ca659a59a543c6911d17971
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/runtime-gnu.bst

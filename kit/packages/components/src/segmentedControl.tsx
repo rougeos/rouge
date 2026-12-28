@@ -140,7 +140,7 @@ const Segment = tiwi.view`
 `;
 
 const Label = tiwi.text`
-  truncate
+  truncate-fade
 `;
 
 //

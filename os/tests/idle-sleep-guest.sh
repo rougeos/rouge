@@ -4,6 +4,8 @@
 # since each keeps the computer awake. logind's two minutes are 8 s here, the
 # image's times 14 s, the suspend is a stand-in that notes itself, and the
 # compositor is a sign-in of type wayland whose idle hint this script sets.
+# Who may change the times is asked anew each time: g23admin loses the right
+# while a program of theirs watches, and that program asks for a change.
 # Writes "name=ok" or "name=fail" to /run/g23/result, and its evidence to
 # /run/g23/log. A step that sets up and fails ends the run.
 set -u
@@ -12,7 +14,7 @@ mkdir -p $d
 exec >$d/log 2>&1
 : >$d/result
 : >$d/slept
-rm -f $d/watch
+rm -f $d/watch $d/taken
 area=/var/lib/rouge/area/services/sleep
 history=$area/history
 wait_file=/run/rouge/sleep/idle-after
@@ -143,7 +145,7 @@ logind_wait() {
     systemctl restart systemd-logind
 }
 
-check image_says_never says never
+check image_says_a_time says 1680
 must mountpoint -q /var/lib/rouge/area
 # The stand-in suspend counts its successes as the kernel does, in a file laid
 # over the kernel's; while fail is there, it counts none.
@@ -263,12 +265,38 @@ r=$(boxed SetTimes '{"plugged":1800}')
 echo "$r"
 check sandbox_may_not_set says_in NotAllowed "$r"
 
+# The right taken while a program of theirs watches, in a sign-in that began with
+# it: the next message says no, and so does a change that this program asks for.
+cat >$d/held.sh <<'EOF2'
+id -nG
+varlinkctl call --more --timeout=infinity --json=short "$1" com.rougeos.Sleep.Watch '{}' &
+while [ ! -e "$2/taken" ]; do sleep 0.2; done
+sleep 2
+id -nG
+varlinkctl call --json=short "$1" com.rougeos.Sleep.SetTimes '{"plugged":1800}'
+kill $!
+EOF2
+chmod 755 $d/held.sh
+systemd-run --quiet --collect --wait --pipe -p PAMName=login -p User=g23admin sh $d/held.sh $socket $d >$d/held 2>&1 &
+sleep 3
+must usermod -G '' g23admin
+must varlinkctl call --json=short $socket com.rougeos.Sleep.SetTimes '{"battery":700}'
+: >$d/taken
+wait $!
+cat $d/held
+check right_taken_in_its_session sh -c "[ \$(grep -cw wheel $d/held) = 2 ]"
+check right_taken_watcher_told sh -c "grep -q '\"battery\":14,.*\"may_set\":true' $d/held && grep -q '\"battery\":700,.*\"may_set\":false' $d/held"
+check right_taken_may_not_set sh -c "grep -q NotAllowed $d/held && ! grep -q plugged=1800 $area/times"
+must usermod -G wheel g23admin
+must varlinkctl call --json=short $socket com.rougeos.Sleep.SetTimes '{"battery":600}'
+
 # Never, long after the last wake as far as the guard knows.
 forget
 must idle true
 as g23admin SetTimes '{"plugged":0}'
-check never_said says never
+check never_says_a_time says 1680
 check never_stays stays
+check never_hint_true hint_is true
 # A wake that nobody follows, with never.
 by_hand
 check never_wake_sleeps sleeps $((n + 2)) 25
@@ -300,7 +328,7 @@ cat $d/watch
 must logind_wait infinity
 sleep 3
 busctl get-property org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager IdleActionUSec
-check infinity_says_never says never
+check infinity_says_a_time says 1680
 must idle true
 n=$(slept)
 must systemctl suspend

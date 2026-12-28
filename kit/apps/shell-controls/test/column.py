@@ -11,6 +11,9 @@ file as `kit-react shell-piece` writes it. How the compositor moves the edge is 
 - Dark Mode, and Reduce Motion by the Accessibility tile's menu, are written to the appearance file,
   one key each, and read back; Escape with the menu open closes the menu alone; the compositor is
   told of the motion, and from then on the edge is in or away with nothing between;
+- the Keep Awake tile (T868): a press is the person's hour, told until when, and ends by itself; a window that
+  asks is named as the launcher names its app, two are "2 apps", a press stops them and the next allows them,
+  the menu stops one; a covered window and one that has quit are not named; no line of the log names an app;
 - the brightness bar sets the power service's display and follows it; the volume bar sets the sound
   server's output; with no power service and no sound server their bars are not there, and the
   battery's tile is not there with no UPower.
@@ -23,7 +26,7 @@ missing one is a FAIL. Linux:
     python3 apps/shell-controls/test/column.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import json, os, shutil, sys, time
+import json, os, re, select, shutil, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -37,7 +40,13 @@ from menubar import STANDIN, FakePower, sound_state, writes  # noqa: E402
 
 WIDTH, SCREEN_WIDTH, BAR_HEIGHT = 392, 1200, 28
 ESC, TAB, ENTER, SPACE, LEFT, RIGHT, DOWN = 1, 15, 28, 57, 105, 106, 108
-TILES = ["control-center-do-not-disturb", "control-center-accessibility", "control-center-dark"]
+TILES = ["control-center-do-not-disturb", "control-center-accessibility", "control-center-dark", "control-center-keep-awake"]
+AWAKE = TILES[3]
+# A window that asks to keep the screen on: our compositor's test client, beside its binary.
+PROBE = os.path.join(os.path.dirname(COMPOSITOR), "probe-client")
+if not os.path.exists(PROBE):
+    PROBE = os.path.join(os.path.dirname(COMPOSITOR), "examples", "probe-client")
+HOLD_MS = 6000
 
 
 def find_words(node, words):
@@ -50,7 +59,7 @@ def find_words(node, words):
 class Column:
     """The desktop with a maximized window, and the column in it."""
 
-    def __init__(self, services):
+    def __init__(self, services, compositor_env=None):
         self.power = self.sound = None
         env = {"KIT_SYSTEM_TOOLS": STANDIN}
         if services:
@@ -67,7 +76,7 @@ class Column:
 
         if not services:
             env["FAKE_SOUND"] = "/nonexistent"
-        self.d = Desktop(BUNDLE, env, prepare=prepare)
+        self.d = Desktop(BUNDLE, env, prepare=prepare, compositor_env=compositor_env)
         self.opened = []
 
     def windows(self):
@@ -304,6 +313,148 @@ def without_services():
         c.stop("bare")
 
 
+class Asking:
+    """A window of an app that asks to keep the screen on (probe-client), as the compositor names it."""
+
+    def __init__(self, c, id):
+        ask_ok(c.d.ctl, {"cmd": "test_units", "entries": c.d.at("image", "share", "applications"),
+                         "group": f"/user.slice/user-1000.slice/user@1000.service/app.slice/app-{id}-1.scope"})
+        self.p = subprocess.Popen([PROBE], env=dict(os.environ, **c.d.ours), stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+        for line in ("toplevel 200 150 aa5533", "keep-awake on", "frame 1000"):
+            self(line)
+        # A window that opens with no press stays behind the maximized one, covered whole.
+        self(f"activate {ask(c.d.ctl, {'cmd': 'test_token'})['token']}")
+        self("frame 1000")
+
+    def __call__(self, line):
+        self.p.stdin.write(line + "\n")
+        self.p.stdin.flush()
+        r, _, _ = select.select([self.p.stdout], [], [], 10)
+        return self.p.stdout.readline().strip() if r else "(no answer)"
+
+    def quit(self):
+        if self.p.poll() is None:
+            self.p.kill()
+            self.p.wait()
+
+
+def keep_awake():
+    """The tile over our compositor, with windows that ask."""
+    c = Column(services=False, compositor_env={"ROUGE_COMPOSITOR_TEST_HOLD_MS": str(HOLD_MS)})
+    apps = []
+    label = lambda: (c.d.node(AWAKE) or {}).get("label")
+    kept = lambda: ask(c.d.ctl, {"cmd": "test_idle"})["awake"]
+    chevron = lambda: (c.d.node(f"{AWAKE}-detail") or {}).get("label")
+
+    def says(words, awake, timeout=8):
+        """The tile's words, and whether the compositor keeps the screen on."""
+        ok = bool(wait_for(lambda: label() == words and kept() == awake, timeout, 0.05))
+        return ok, (label(), kept())
+
+    def keys(*codes):
+        for code in codes:
+            c.d.key(code)
+            time.sleep(0.15)
+
+    try:
+        for id, name in (("org.example.Film", "Film"), ("org.example.Slides", "Slides")):
+            c.d.install(id, name, image=True)
+        ready = bool(wait_for(lambda: c.d.node("menu-bar-clock"), 30)) and c.maximized()
+        if ready:
+            c.press_clock()
+        is_in = ready and c.is_in()
+        ok, r = says("Keep Awake, Off", False)
+        check("column.keep-awake-is-there-and-off", bool(is_in) and ok and chevron() is None, {"in": is_in, "tile": r, "chevron": chevron()})
+
+        t0 = time.monotonic()
+        c.press(AWAKE)
+        until = wait_for(lambda: re.fullmatch(r"Keep Awake, Until (\d{1,2}):(\d\d) (AM|PM)", label() or "") and kept(), 8, 0.05)
+        words = label()
+        now = time.localtime(time.time() + HOLD_MS / 1000)
+        said = re.fullmatch(r".*Until (\d{1,2}):(\d\d) (AM|PM)", words or "")
+        near_end = bool(said) and abs((int(said[1]) % 12 + (12 if said[3] == "PM" else 0)) * 60 + int(said[2]) - (now.tm_hour * 60 + now.tm_min)) <= 1
+        check("column.keep-awake-a-press-is-the-hour-with-its-end", bool(until) and near_end, {"tile": words, "wanted": (now.tm_hour, now.tm_min), "kept": kept()})
+        ok, r = says("Keep Awake, Off", False, HOLD_MS / 1000 + 5)
+        t = time.monotonic() - t0
+        check("column.keep-awake-the-hour-ends", ok and t >= HOLD_MS / 1000 - 0.5, {"tile": r, "after": round(t, 1)})
+        c.press(AWAKE)
+        on = bool(wait_for(lambda: "Until" in (label() or "") and kept(), 8, 0.05))
+        c.press(AWAKE)
+        ok, r = says("Keep Awake, Off", False, 3)
+        check("column.keep-awake-a-second-press-ends-the-hour", on and ok, {"was_on": on, "tile": r})
+
+        # A window that asks. (It opens in front, and the column is over the desktop's end only.)
+        film = Asking(c, "org.example.Film")
+        apps.append(film)
+        ok, r = says("Keep Awake, Film", True)
+        check("column.keep-awake-names-the-app", ok and chevron() == "Keep Awake Options for Film", {"tile": r, "chevron": chevron()})
+        c.press(AWAKE)
+        ok, r = says("Keep Awake, Off", False)
+        stopped = ask(c.d.ctl, {"cmd": "test_idle"})["stops"]
+        check("column.keep-awake-a-press-stops-it", ok and stopped == 1 and chevron() == "Keep Awake Options for Film", {"tile": r, "stops": stopped, "chevron": chevron()})
+        c.press(AWAKE)
+        ok, r = says("Keep Awake, Film", True)
+        stopped = ask(c.d.ctl, {"cmd": "test_idle"})["stops"]
+        check("column.keep-awake-the-next-allows-it", ok and stopped == 0, {"tile": r, "stops": stopped})
+
+        slides = Asking(c, "org.example.Slides")
+        apps.append(slides)
+        ok, r = says("Keep Awake, 2 apps", True)
+        check("column.keep-awake-says-how-many", ok and chevron() == "Keep Awake Options for 2 apps", {"tile": r, "chevron": chevron()})
+        c.press(f"{AWAKE}-detail")
+        rows = wait_for(lambda: all(find_words(c.d.tree(), w) for w in ("For 1 hour", "Film", "Slides")), 3, 0.05)
+        time.sleep(0.2)
+
+        def ends(node):
+            x, _, w, _ = (node or {}).get("bounds", (0, 0, 0, 0))
+            return x + w
+
+        def menu_of(node):
+            if node.get("role") == "menu":
+                return node
+            return next((found for child in node.get("children") or [] if (found := menu_of(child))), None)
+
+        menu, arrow = menu_of(c.d.tree()), c.d.node(f"{AWAKE}-detail")
+        check("column.keep-awake-the-menu-ends-where-the-tile-ends", bool(menu) and abs(ends(menu) - ends(arrow)) <= 1,
+              {"menu": (menu or {}).get("bounds"), "arrow": (arrow or {}).get("bounds")})
+        keys(DOWN, DOWN, DOWN, ENTER)  # the hour, Film, Slides
+        ok, r = says("Keep Awake, Film", True)
+        check("column.keep-awake-the-menu-stops-one", bool(rows) and ok, {"rows": bool(rows), "tile": r})
+        c.press(AWAKE)
+        ok, r = says("Keep Awake, Off", False)
+        c.press(AWAKE)
+        ok2, r2 = says("Keep Awake, 2 apps", True)
+        check("column.keep-awake-a-press-stops-all-and-allows-all", ok and ok2, {"stopped": r, "allowed": r2})
+
+        # Covered whole by the maximized window: neither is named, and the column is opened again after it.
+        # (The first press closes the column, the second brings the maximized window forward.)
+        ask_ok(c.d.ctl, {"cmd": "test_click", "x": 20, "y": 700})
+        c.is_back()
+        ask_ok(c.d.ctl, {"cmd": "test_click", "x": 20, "y": 700})
+        front = bool(wait_for(lambda: not kept(), 5, 0.05))
+        c.press_clock()
+        c.is_in()
+        ok, r = says("Keep Awake, Off", False)
+        check("column.keep-awake-a-covered-window-is-not-named", front and ok and chevron() is None, {"covered": front, "tile": r, "chevron": chevron()})
+        film.quit()
+        slides.quit()
+        third = Asking(c, "org.example.Film")
+        apps.append(third)
+        ok, r = says("Keep Awake, Film", True)
+        third.quit()
+        ok2, r2 = says("Keep Awake, Off", False)
+        check("column.keep-awake-an-app-that-has-quit-is-not-named", ok and ok2 and chevron() is None, {"asked": r, "quit": r2, "chevron": chevron()})
+        named = [l for l in c.d.text().splitlines() if ("keep the screen" in l or "keeping the screen" in l) and "org.example" in l]
+        stopped_said = "an app is stopped from keeping the screen on" in c.d.text()
+        check("column.keep-awake-no-line-of-the-log-names-the-app", stopped_said and not named, {"said": stopped_said, "named": named[:4]})
+    finally:
+        for a in apps:
+            a.quit()
+        if failures:
+            print(c.d.text()[-3000:], flush=True)
+        c.stop("awake")
+
+
 def main():
     if not os.path.exists(BUNDLE):
         check("column.app", False, f"no bundle at {os.path.relpath(BUNDLE, KIT)} (behaviour.sh builds it)")
@@ -317,6 +468,12 @@ def main():
     else:
         with_services()
         without_services()
+        if os.access(PROBE, os.X_OK):
+            keep_awake()
+        elif os.path.exists(os.path.join(KIT, "target", "compositor", "required")):
+            check("column.probe-client", False, f"no probe-client beside {os.path.relpath(COMPOSITOR, KIT)}")
+        else:
+            print("UNJUDGED column.keep-awake: SKIPPED, no probe-client beside the compositor", flush=True)
     print(f"{len(failures)} failures", flush=True)
     return len(failures)
 

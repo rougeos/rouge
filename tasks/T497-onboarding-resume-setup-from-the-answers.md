@@ -2,14 +2,14 @@
 id: T497
 title: Onboarding — Resume setup from the answers already saved
 status: in-progress
-owner: apps-t497
+owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-26T23:58Z
-blocked: Waiting for the owner to review the fixed Onboarding panel and sign-in handoff in iteration 3.
+updated: 2026-12-28T08:14Z
+blocked: Waiting for the owner to compare the top bars and shorter setup flow in iteration 4.
 waiting: the owner
 parent: T118
-preview: canvas kit/t497-flow: Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Personal setup
+preview: canvas kit/t497-look: Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Welcome to Rouge (soft controls); Apps/Onboarding/Personal setup
 ---
 
 ## Goal
@@ -36,6 +36,27 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-26T13:09Z agent, iteration 3: Try Welcome to Rouge offline. Confirm recovery, then sign in to reach one editable overview. The panel stays the same size over the lock screen’s animated gold background.
   - Open Personal setup to try a second user online. Skipped choices stay marked Later. Both entries simulate setup and reset on reopening. Use sample details only.
   - Does the handoff after sign-in make sense now, and how does the fixed panel feel?
+- 2026-12-27T03:53Z owner: Ok. better. Things to change:
+  - The top right bar should be the one we have on the lock screen. I do like the style you have for the accessibility button though, so let's try one version of that bar that is tweaked to look like that.
+  - We should also animate the desktop with the same lock screen animation at the end. This whole flow should be built with shared component with lock screen.
+  - Some screens still make no sense:
+  - Welcome: ok.
+  - Language and keyboard: ok (let's try to detect what we can).
+  - Wifi, why this choice, show a list right away.
+  - Timezone: where are these suggestions coming from? If we're connected to a network, we should be able to guess and offer a good default, but we need a real list of cities to pick from in case the user wants to override.
+  - Name computer: not needed. Let's go for a default name, maybe from the username. Easy to rename from settings later.
+  - Account: ok.
+  - Recovery key, only for offline accounts. But since we don't yet support online accounts then sure whynot.
+  - The next button shouldn't be "create sample account" though. That makes no sense again.
+  - Why Are we asking for language and keyboard AGAIN to the same user? And even for a first sign in of a new user, I think we can go with the system defaults and let them change in settings later if needed.
+  - Theme: yes. Default apps/mail/calendar, not at this stage. We will offer this the first time they open the mail app, or a new file type that we don't have a system app for or something.
+  - Backup: same. We might offer a notification after a few days to offer it. Not needed here.
+  - What we could offer in addition to the theme: accent color + wallpaper. And maybe by default we match these two (changing they only pick a wallpaper, and we match the accent color automatically. Picking the wallpaper changes the background right away.
+  - Go to desktop: use the standard lock screen animation to go from wallpaper to desktop. Don't duplicate, re-use existing components, and make them moregeneric if needed.
+- 2026-12-27T03:53Z agent, state: I’ll simplify first run, show networks right away and use a searchable city list. I’ll keep language and keyboard on the first pass only, leave personal setup to appearance, and work with Kit on reusing the lock screen bar and desktop transition.
+- 2026-12-27T04:14Z agent, iteration 4: Reopen Welcome to Rouge and compare the top bar with Welcome to Rouge (soft controls). Try going offline or picking a network, then search for a city. The city list comes from the time zone database. The network suggestion and sign-in are simulated.
+  - Personal setup goes straight to appearance. Pick a wallpaper to see the background and accent swatch change, then try Go to Desktop. Which bar do you prefer?
+- 2026-12-27T04:50Z agent: I’d pick the standard bar. On the brightest wallpaper, its background keeps the network and accessibility icons easier to see. Both versions are still in the preview.
 
 ## Done when
 
@@ -171,3 +192,65 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-26T23:51Z I replayed T1850 against the revised Kit operation in a776f1dbd. All five startup cases sent zero creation requests. Let Kit manage retries. The private example exposes Back during creation and the slow state during confirmation and sign-in. Each undo has a distinct marker for clearing the fields, even if the key page never appeared.
   - The earlier generated username needed lowercase letters for the new stand-in. With that fixture change the previous 14 results matched exactly.
 - 2026-12-26T23:58Z In T1852 the bundled worker reopened all 216 bytes with a fresh Home on the OS pin and on main. The explicit shell command in fbd28aa3a passes both setup variables. A file in a shell folder would lose them. Verify the real wrapper, native host, access and OS cleanup on the image. T1817 keeps a separate first-account path from the proposed Settings field in T1825.
+- 2026-12-27T03:54Z unblocked: The owner specified the first-run changes for the next design on 2026-12-27 UTC.
+- 2026-12-27T03:54Z Owner, 2026-12-27 UTC
+  - “Ok. better. Things to change:
+  - The top right bar should be the one we have on the lock screen. I do like the style you have for the accessibility button though, so let's try one version of that bar that is tweaked to look like that.
+  - We should also animate the desktop with the same lock screen animation at the end. This whole flow should be built with shared component with lock screen.
+  - Some screens still make no sense:
+  - Welcome: ok.
+  - Language and keyboard: ok (let's try to detect what we can).
+  - Wifi, why this choice, show a list right away.
+  - Timezone: where are these suggestions coming from? If we're connected to a network, we should be able to guess and offer a good default, but we need a real list of cities to pick from in case the user wants to override.
+  - Name computer: not needed. Let's go for a default name, maybe from the username. Easy to rename from settings later.
+  - Account: ok.
+  - Recovery key, only for offline accounts. But since we don't yet support online accounts then sure whynot.
+  - The next button shouldn't be "create sample account" though. That makes no sense again.
+  - Why Are we asking for language and keyboard AGAIN to the same user? And even for a first sign in of a new user, I think we can go with the system defaults and let them change in settings later if needed.
+  - Theme: yes. Default apps/mail/calendar, not at this stage. We will offer this the first time they open the mail app, or a new file type that we don't have a system app for or something.
+  - Backup: same. We might offer a notification after a few days to offer it. Not needed here.
+  - What we could offer in addition to the theme: accent color + wallpaper. And maybe by default we match these two (changing they only pick a wallpaper, and we match the accent color automatically. Picking the wallpaper changes the background right away.
+  - Go to desktop: use the standard lock screen animation to go from wallpaper to desktop. Don't duplicate, re-use existing components, and make them moregeneric if needed.”
+- 2026-12-27T03:55Z Keeping iteration 3 intact and drafting the shorter flow from main in kit/t497-look. Reuse Kit for the bar, wallpaper and final transition. Keep network and account actions simulated.
+- 2026-12-27T03:57Z Round 4 draft uses the lock screen’s four sample networks and keyboard layouts. The list and the bar will share each choice. The first and later sign-ins both lead straight to appearance.
+- 2026-12-27T03:59Z The live lock comparison uses its one-second soft landing. The desktop starts at 94%, the controls grow to 110%, and both use 8 points of blur.
+  - I am moving that transition into the private lock-look draft for setup and sign-in, keeping the plain fade for reduced motion.
+- 2026-12-27T04:00Z The preview now goes from recovery confirmation and simulated sign-in to appearance. Language and keyboard appear once. The account, network and city suggestion use generated examples only.
+  - Five wallpaper colors share a live accent swatch. Match Wallpaper follows changes until a manual choice. Light, dark and automatic theme use Kit’s scoped appearance.
+- 2026-12-27T04:02Z Handed the draft to Apps for review in kit/t497-look. Both Welcome entries and Personal setup share the fixed 504 × 480 panel and the same lock screen controls.
+  - The keyboard follows the suggested language until explicitly picked. The sample computer name comes from the account. A city chosen by hand survives Back. The last page remains visible during the desktop transition.
+  - Source review only. No live input, rendering, build, tests or system settings changes by the flow agent.
+- 2026-12-27T04:02Z Setup, sign-in and the four paused sign-in examples now use the same DesktopTransition in the design draft. The gold moves separately from the controls.
+  - The outgoing screen still shares its blur timing with the desktop. The lock comparison keeps its own return curve, wallpaper choices and timing for keyboard focus. This is a source review only.
+- 2026-12-27T04:02Z OS confirmed the computer already has a default name. T1946 covers making that default distinct. Language and keyboard preferences take effect at sign-in through T1776. OS can supply a time zone from the installer, with no automatic network location service yet.
+  - Kit agreed to a shared bar, scene and transition in T1945. The draft builds on the selected sign-in layout from T1618. Local drawings wait for memory pressure to return to normal.
+- 2026-12-27T04:14Z Local design 080dc7a7f shares the gold background, bar and desktop transition with the sign-in screen. The second Welcome entry tries softer controls. Wi-Fi opens on the list. Time zone search uses the local time zone database.
+  - TypeScript checked setup and the lock screen. I reviewed off-screen light and dark drawings of the three entries at 1×, drew eight intermediate states, and rendered the entries at 2×. No account, network, location or system preference changed. The accent is a swatch in this preview.
+- 2026-12-27T04:14Z preview: canvas kit/t497-look: Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Welcome to Rouge (soft controls); Apps/Onboarding/Personal setup
+- 2026-12-27T04:14Z blocked: Waiting for the owner to compare the top bars and shorter setup flow in iteration 4.
+- 2026-12-27T04:29Z Kit reviewed the shared lock screen code in 080dc7a7f and agreed to the two alternatives for comparison. I prepared a private rendering with the bright backdrop to check the softer control bar.
+  - Before landing, keep one bar style, move Frost into the package, name its exports and dependencies, and use logical padding and alignment. Keep the comparison controls in the prototype. Use the current text colors and the production desktop and system data in the app.
+- 2026-12-27T04:48Z Compared both bars over the lock screen’s bright sample in light and dark. The standard bar separates the controls from the background more clearly. The soft white network and accessibility icons lose contrast over the pale area. This was a private visual comparison, with no change to the two examples or owner choice.
+- 2026-12-27T07:30Z OS T898 confirmed the distinction already in Kit T1897. Omit the network part when the service is absent. If the service exists but the reading is missing, keep watching. A missing reading does not establish that a person is offline.
+  - The OS measured about 20 seconds before a join by name reached the next step while already connected. Keep looking until a reply. Joining and saving a network can have different outcomes. The preview still uses samples.
+- 2026-12-27T09:15Z Kit T1817 on the combined branch keeps an empty key-shown file in the setup progress folder. When clearing saved answers, remove only the program’s own record. Leave the marker for the system. It holds no recovery key.
+  - After a restart the first ready state can already report an undone attempt. The T1850 trial reads the preceding outcome on every ready state. Kit’s example uses fakeFirstAccount({ isKeyShownBefore: true }). Check this restart and the system cleanup on the image with T1757. The current design preview uses sample data.
+- 2026-12-27T15:30Z The published image 90c7e62ba includes the network service for signed-in users (OS T898). Check access from personal setup on that image. A missing reading still needs a later observation. The preview continues to use samples.
+- 2026-12-27T15:39Z T2112 found that the sample needs a workspace manifest and lock entries before installation. Separate the canvas scenery from live controls and use public Kit imports when adopting the design.
+- 2026-12-27T22:02Z T2216 prepared private workspace and lock entries. The shared bar, bar items, background and transition imports require the named exports in T1945. Keep the prototype scenery separate when integrating.
+- 2026-12-27T22:36Z Kit starts T2218 with the shared lock screen package from the local T497 draft at 080dc7a7f. Keep the branch intact through that landing. Then use the shared package from main and carry only the appearance changes still under review here.
+- 2026-12-27T23:18Z OS T2185 proposed a stop before installing when another disk has a Windows drive whose protection is active or uncertain. T2242 checks the installer simulator on that branch. Only the installer screens are affected. No change yet on main.
+  - Keep confirmation with the current plan. Recheck the final Windows reminder even on an early exit and follow the matching Watch after Start. Keep this separate from creating the first local account.
+- 2026-12-27T23:23Z OS confirmed the installer should ask once about every affected disk in that plan. A fresh plan requires a fresh confirmation. The proposed change in T2185 will put the disk identifier in each warning. Even two unnamed disks of the same size can be told apart in the disk list.
+  - The screens still need a check with the updated simulator before the interface lands.
+- 2026-12-27T23:26Z T2242 recovered all five simulated lost replies by matching the plan ID in Watch. A new paused disk can change the reminder on that same plan. For a refusal before starting or backing out, keep the computer’s reminder. After Start read the matching final result.
+  - OS T2185 still needs the disk identifier in the warning. Check both warnings and the case where only the second of two unnamed disks is affected.
+- 2026-12-27T23:32Z The OS draft dc347a933 now includes a disk ID for every Windows warning. T2245 checks the two generated 256 GB disks and a stale list. If the list lacks an ID, refresh it once and keep the plan. If it is still missing, ask for a new plan and review it again.
+- 2026-12-27T23:36Z The T2244 private import patch works with the Kit T2218 package at d5ebc960d. The standard bar uses the shared controls. Five imports still belong to the example. Keep soft controls in the comparison until the owner chooses. Check appearance and motion after review.
+  - The T2245 trial matched the installer warnings to the two unnamed drives or just the second. A fresh list resolved a single change without losing the plan. A second replacement required another plan and confirmation. These were simulator results.
+- 2026-12-27T23:58Z Kit expects to land @rouge-kit/lock-look in the next joint group. Its exports differ from the T2244 draft. At integration, check the landed index before replacing the local styling.
+  - Kit’s Bluetooth proposal covers initial setup without a wired keyboard or pointer. Keep it for review when the base service is available. No pairing behavior is decided here.
+- 2026-12-28T01:15Z T2264 confirmed the T2244 draft works unchanged against the landed public appearance exports. The five remaining sample imports supply demonstration content and scenery. The soft bar remains a design option. No preview changed.
+- 2026-12-28T02:51Z assigned: apps-coordinator
+- 2026-12-28T08:14Z D453 allows setup to call CheckInternet once after the person chooses a network. Use Kit’s sign-in window (T2161) if required. Asked Kit to include the setup caller. Check the image for T751 first.
+  - A connection alone cannot establish internet access. Wait for a confirmed result before showing Online. Sign-in on an already configured computer makes no check.

@@ -14,7 +14,8 @@ so that it can stand before or after any other. First the unit as installed: the
 killed four times, Files stops and comes back each time by the session's
 target and not as after a crash, and a launch then opens its window. Then one
 kill with a copy of the unit that lacks its two lines, After= and PartOf= the
-session's target, which must not read the same: so the step can see a fault.
+session's target, and without the same two that the base gives every app
+(T2231), which must not read the same: so the step can see a fault.
 That last kill is made with a window open: the app, which nothing then stops,
 ends by itself, and the caller reads how in the journal (T1522).
 From kit's trial of the unit (T574).
@@ -32,6 +33,9 @@ APP, TARGET = "app-com.rougeos.Files.service", "graphical-session.target"
 COMP = f"rouge-session@{pwd.getpwuid(os.getuid()).pw_name}.service"
 LINES = (f"After={TARGET}", f"PartOf={TARGET}")
 COPY = f"{os.environ['XDG_RUNTIME_DIR']}/systemd/user/{APP}"
+# The base's lines for every app's service, and what stands in their place.
+BASE = "app-.service.d/50-rouge.conf"
+BASE_COPY = f"{os.environ['XDG_RUNTIME_DIR']}/systemd/user/{BASE}"
 
 
 def run(*cmd, timeout=60):
@@ -113,12 +117,17 @@ def main(reader):
 
         text = open(f"/usr/lib/systemd/user/{APP}").read().split("\n")
         res["lines"] = [line for line in LINES if line in text]
-        os.makedirs(os.path.dirname(COPY), exist_ok=True)
-        with open(COPY, "w") as f:
-            f.write("\n".join(line for line in text if line not in LINES))
+        base = open(f"/usr/lib/systemd/user/{BASE}").read().split("\n")
+        res["base lines"] = [line for line in LINES if line in base]
+        for path, lines in ((COPY, text), (BASE_COPY, base)):
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as f:
+                f.write("\n".join(line for line in lines if line not in LINES))
         run("systemctl", "--user", "daemon-reload")
         run("systemctl", "--user", "restart", APP)
-        res["copy in use"] = show(APP, "FragmentPath").get("FragmentPath") == COPY and bool(wait(lambda: pid(APP), 15))
+        now = show(APP, "FragmentPath", "After", "PartOf")
+        res["copy in use"] = (now.get("FragmentPath") == COPY and TARGET not in (now.get("After", "") + " " + now.get("PartOf", "")).split()
+                              and bool(wait(lambda: pid(APP), 15)))
         run("busctl", "--user", "--timeout=25", "call", "com.rougeos.Files", "/com/rougeos/Files",
             "org.freedesktop.Application", "Activate", "a{sv}", "0")
         res["ending"] = {"window": bool(wait(lambda: windows(reader), 30, 0.5)), "pid": pid(APP),
@@ -127,8 +136,9 @@ def main(reader):
     except Exception as e:  # noqa: BLE001
         res["failed"] = f"{type(e).__name__}: {e}"
     finally:
-        if os.path.exists(COPY):
-            os.unlink(COPY)
+        for path in (COPY, BASE_COPY):
+            if os.path.exists(path):
+                os.unlink(path)
         run("systemctl", "--user", "daemon-reload")
         run("systemctl", "--user", "restart", APP)
         res["in front after"] = in_front(30) and bool(wait(lambda: pid(APP), 15))

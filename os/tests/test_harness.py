@@ -7,7 +7,9 @@ here starts a machine.
 Written after the second crash-consistency review (finding 9), which
 reproduced each case below against the harness by mocking the client."""
 
+import ast
 import contextlib
+import glob
 import importlib.machinery
 import importlib.util
 import json
@@ -15,6 +17,7 @@ import os
 import pty
 import pwd
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -42,6 +45,25 @@ sys.path.insert(0, HERE)  # integrity.py imports integrity_groups from its own f
 integ = load("integrity_host", "integrity.py")
 vmtest = load("vmtest_host", "../tools/vmtest.py")
 upd = load("updates_host", "updates.py")
+
+
+class NamesOfTheHarness(unittest.TestCase):
+    """A test that names a variable like a function it calls (`record`) loses
+    its verdict at its end, after twenty minutes of a machine."""
+
+    def test_no_test_hides_a_function_that_it_calls(self):
+        for file in sorted(glob.glob(os.path.join(HERE, "integrity*.py")) + glob.glob(os.path.join(HERE, "accounts*.py"))):
+            with open(file) as f:
+                tree = ast.parse(f.read())
+            for fn in tree.body:
+                if not isinstance(fn, ast.FunctionDef):
+                    continue
+                names = [n for n in ast.walk(fn) if isinstance(n, ast.Name)]
+                made = {n.id for n in names if isinstance(n.ctx, ast.Store)}
+                text = {n.targets[0].id for n in ast.walk(fn) if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name)
+                        and isinstance(n.value, (ast.Constant, ast.JoinedStr, ast.List, ast.Dict, ast.Tuple))}
+                called = {n.func.id for n in ast.walk(fn) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
+                self.assertEqual(sorted(made & text & called), [], f"{os.path.basename(file)}: {fn.name}")
 
 
 class Replies(unittest.TestCase):
@@ -109,6 +131,163 @@ class ShellVM(vmtest.VM):
             os.kill(self.pid, signal.SIGKILL)
         os.waitpid(self.pid, 0)
         os.close(self.fd)
+
+
+class FullJobs(unittest.TestCase):
+    """The full test's jobs are smaller than its parts (task T2270): together
+    they still run every count, and the verdict wants each job's line."""
+
+    def test_the_jobs_together_run_the_full_counts(self):
+        # Spec 04 section 14.1 and spec 26 section 12.
+        self.assertEqual(host.FULL, {"A": 1000, "B": 100, "C": 1, "C_meta": 25, "D": 200, "E": 100, "F": 100,
+                                     "F_power": 10, "P_power": 300, "P_kill": 350})
+        for name, shares in host.FULL_SHARES.items():
+            self.assertEqual(sum(shares), host.FULL[host.SHARED_COUNT[name]], name)
+        # F empties the records at every second restart, and half its power
+        # cuts follow such a restart: in each job too.
+        self.assertFalse([n for n in host.FULL_SHARES["F"] + host.FULL_SHARES["F_power"] if n % 2])
+        self.assertEqual(host.table_faults(), [])
+
+    def test_the_verdict_wants_a_line_of_every_job(self):
+        stress = {name for kind, name in host.wanted("full") if kind == "stress"}
+        jobs = {f"{name}-{j + 1}" for name, shares in host.FULL_SHARES.items() if name != "F_power"
+                for j in range(len(shares))}
+        self.assertEqual(stress, jobs | {"B-restart", "C", "D", "E"})
+        ids = {name for kind, name in host.wanted("full") if kind == "id"}
+        self.assertEqual(ids, {i for p in host.TABLE for i in p.ids})
+
+
+@contextlib.contextmanager
+def everywhere(**names):
+    """Replaces names in every file of the tests that has them: what a part
+    reads may be in another file than the table's."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    # load() does not put the table's own file in sys.modules.
+    modules = [host] + [m for m in list(sys.modules.values())
+                        if os.path.dirname(getattr(m, "__file__", None) or "") == here and m.__name__ != __name__]
+    # COUNTS has no value until main() gives it one.
+    patches = [unittest.mock.patch.object(m, n, v, create=n == "COUNTS") for m in modules
+               for n, v in names.items() if hasattr(m, n) or (n == "COUNTS" and hasattr(m, "A"))]
+    for p in patches:
+        p.start()
+    try:
+        yield
+    finally:
+        for p in reversed(patches):
+            p.stop()
+
+
+class Rows(unittest.TestCase):
+    """Every row of the table gets as far as its first machine, with the
+    counts of the run it belongs to (T2270: two rows passed a part a name
+    where it takes a job's number, and only a run would have said so)."""
+
+    class Started(BaseException):
+        """Raised in place of a machine. No part's own handler takes it."""
+
+    def test_every_row_reaches_its_first_machine(self):
+        def stop(*args, **kwargs):
+            raise self.Started
+
+        args = unittest.mock.Mock(out=tempfile.mkdtemp(), seed="1")
+        self.addCleanup(shutil.rmtree, args.out, ignore_errors=True)
+        for part in host.TABLE:
+            for short, job in ((True, part.short), (False, part.full)):
+                if not job:
+                    continue
+                args.short = short
+                counts = host.SHORT if short else host.FULL
+                with self.subTest(part=part.name, short=short), \
+                        everywhere(A=args, COUNTS=counts, new_box=stop, Box=stop), \
+                        self.assertRaises(self.Started):
+                    part.run()
+
+
+class VariableStore(unittest.TestCase):
+    """The firmware's variable store is tidied before a machine's 31st start
+    (T2270)."""
+
+    @staticmethod
+    def entry(state, data):
+        name = "X\0".encode("utf-16-le")
+        head = bytearray(60)
+        head[:3] = b"\xaa\x55" + bytes([state])
+        head[36:44] = len(name).to_bytes(4, "little") + len(data).to_bytes(4, "little")
+        return bytes(head) + name + data
+
+    def test_the_live_entries_stay_byte_for_byte(self):
+        head = bytearray(0x48)
+        head[0x28:0x2C], head[0x30:0x32] = b"_FVH", b"\x48\x00"
+        head += bytes.fromhex("782cf3aa7b949a43a1802e144ec37792") + (4096).to_bytes(4, "little") + bytes(8)
+        live, moved = self.entry(0x3F, b"abc"), self.entry(0x3E, b"de")
+        body = b""
+        for e in (self.entry(0x3C, b"old"), live, self.entry(0x3D, b"gone"), moved):
+            body += e + b"\xff" * (-len(e) % 4)
+        with tempfile.NamedTemporaryFile(delete=False) as f:
+            f.write(bytes(head) + body + b"\xff" * (4096 - 28 - len(body)) + b"behind the store")
+        self.addCleanup(os.unlink, f.name)
+        host.vmtest.tidy_vars(f.name)
+        with open(f.name, "rb") as g:
+            after = g.read()
+        kept = live + b"\xff" * (-len(live) % 4) + moved
+        self.assertEqual(after, bytes(head) + kept + b"\xff" * (4096 - 28 - len(kept)) + b"behind the store")
+
+    def test_a_machine_is_tidied_before_every_thirtieth_start_more(self):
+        tidied = []
+        box = host.Box.__new__(host.Box)
+        box.starts, box.boots, box.boot_seconds, box.vars = 0, 0, [], "vars"
+        box.vm, box.times = unittest.mock.MagicMock(), unittest.mock.Mock()
+        box.vm.return_value.login.return_value = 1.0
+        with unittest.mock.patch.object(sys.modules["vmtest"], "tidy_vars", lambda p: tidied.append(box.starts)), \
+                everywhere(A=unittest.mock.Mock()):
+            for _ in range(91):
+                box.boot(prepare=False)
+        self.assertEqual(tidied, [30, 60, 90])
+
+
+class Pushes(unittest.TestCase):
+    """A file sent over the console arrives gzipped and is checked (T2270),
+    by both ways of pushing; the console here is a shell of this computer."""
+
+    def setUp(self):
+        self.shell = ShellVM()
+        self.addCleanup(self.shell.stop)
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.box = host.Box.__new__(host.Box)
+        self.box.v = self.shell
+        # A terminal here may take lines of 1,024 bytes at most (macOS); the
+        # guest's serial console takes a push's commands whole.
+        self.shell.send("stty -icanon\n")
+        # Every byte, and more than one command's worth after gzip.
+        self.raw = bytes(range(256)) * 4 + os.urandom(12000)
+        self.src = os.path.join(self.dir.name, "src")
+        with open(self.src, "wb") as f:
+            f.write(self.raw)
+
+    def arrived(self, dst):
+        with open(dst, "rb") as f:
+            self.assertEqual(f.read(), self.raw)
+        self.assertFalse(os.path.exists(dst + ".b64"))
+
+    def test_both_ways_bring_the_file(self):
+        a, b = os.path.join(self.dir.name, "a"), os.path.join(self.dir.name, "b")
+        self.box.push(self.src, a)
+        self.arrived(a)
+        integ.push_file(self.shell, self.src, b)
+        self.arrived(b)
+
+    def test_another_file_than_the_named_one_is_refused(self):
+        dst = os.path.join(self.dir.name, "c")
+        text, unpack = vmtest.packed(self.raw, dst)
+        for sent, said in ((vmtest.packed(self.raw + b"x", dst)[0], "is not what the host sent"),
+                           (text[:-400], "cannot be unpacked")):
+            with open(dst + ".b64", "w") as f:
+                f.write(sent)
+            rc, out = self.shell.run(unpack, timeout=30)
+            self.assertNotEqual(rc, 0)
+            self.assertIn(f"push: {dst} {said}", out)
+            self.assertFalse(os.path.exists(dst))
 
 
 class Answers(unittest.TestCase):
@@ -350,9 +529,10 @@ class TamperWaits(unittest.TestCase):
 
     def test_a_refused_start_ends_on_its_evidence(self):
         for first in (FW_REFUSED, FW_LOADER_REFUSED):
-            logged_in, how, took = self.wait([(0.1, first), (0.2, FW_NEXT)], integ.FIRMWARE_REFUSED)
+            # Far from the limit, also on a machine that is slow at the moment.
+            logged_in, how, took = self.wait([(0.1, first), (0.2, FW_NEXT)], integ.FIRMWARE_REFUSED, wait_s=60)
             self.assertFalse(logged_in, how)
-            self.assertLess(took, 1.5, how)
+            self.assertLess(took, 30, how)
 
     def test_a_login_after_the_evidence_is_seen(self):
         # A tampered image that reaches a login all the same fails its test.
@@ -362,9 +542,14 @@ class TamperWaits(unittest.TestCase):
 
     def test_an_untampered_start_logs_in(self):
         for refused in (integ.FIRMWARE_REFUSED, integ.PID1_FROZEN, integ.REBOOTED_TWICE, None):
-            logged_in, how, took = self.wait([(0.1, NORMAL_START), (0.3, LOGIN_LINE)], refused)
+            logged_in, how, took = self.wait([(0.1, NORMAL_START), (0.3, LOGIN_LINE)], refused, wait_s=60)
             self.assertTrue(logged_in, how)
-            self.assertLess(took, 1.0, how)
+            self.assertLess(took, 30, how)
+
+    def test_a_kernel_message_inside_the_line_hides_no_login(self):
+        for n in range(1, len(LOGIN_LINE) - 1):
+            line = LOGIN_LINE[:n] + "[    7.894216] clocksource: Watchdog remote CPU 2 read timed out\r\n" + LOGIN_LINE[n:]
+            self.assertTrue(re.search(integ.LOGIN, line), line)
 
     def test_no_evidence_waits_the_whole_limit(self):
         logged_in, how, took = self.wait([(0.1, NORMAL_START)], integ.FIRMWARE_REFUSED, wait_s=1.0)
@@ -575,6 +760,21 @@ class Scrub(unittest.TestCase):
         v = V([self.TOLD, "not asked for"])
         self.assertFalse(upd.scrub(v, "/x")[0])
         self.assertEqual(v.answers, ["not asked for"])
+
+
+class KernelFaults(unittest.TestCase):
+    """crash-guest.py's picking of the kernel's lines (T1888)."""
+
+    def test_a_fault_is_told_under_the_thread_that_made_it(self):
+        faults = load("crash_guest", "crash-guest.py").faults
+        # The process was 2328; the kernel names its thread, 2340.
+        fault = ("WorkerThread[2340]: segfault at 0 ip 00007f0000001234 sp 00007f0000002000 error 4 "
+                 "in kit_node_host.node[1234,7f0000000000+2000000] likely on CPU 1")
+        trap = "traps: node-MainThread[77] general protection fault ip:1 sp:2 error:0 in node[1,0+1]"
+        code, other = "Code: 48 8b 00 <48> 8b 00", "usb 1-1: new device"
+        self.assertEqual(faults([other, fault, other, code, "Code: not after a fault", trap, code, other]),
+                         [fault, code, trap, code])
+        self.assertEqual(faults([other, code]), [])
 
 
 if __name__ == "__main__":

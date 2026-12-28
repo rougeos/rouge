@@ -165,7 +165,7 @@ const Picture = tiwi(Image)`
 `;
 
 const Reason = tiwi.text`
-  text-sm
+  text-xs
   text-secondary
 `;
 

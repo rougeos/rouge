@@ -114,14 +114,14 @@ function files() {
 
 /** The panel over a caller that records what it is told, and does not remove the panel. Files are
  *  read with `read`, or with the system's own reader for `null`. */
-function shown(item, read = reader().read) {
+function shown(item, read = reader().read, { hasOpen = true } = {}) {
   const said = [];
   let areThumbnailsShown = false;
   const registry = new m.CommandRegistry({ keymap: KEYMAP, onError: (e) => { throw new Error(e.message); } });
   // No host lays the panel out here: the room it has is given.
   const fakes = [m.fake(m.useViewSize, () => ROOM), ...(read ? [m.fake(m.useQuickLookPicture, (it) => m.usePictureReadBy(it, read)), m.fake(m.useQuickLookPages, (it, inView, small) => m.usePagesReadBy(it, inView, small, read))] : [])];
   const tree = (it) => h(m.CommandPlaceContext.Provider, { value: { registry, scope: registry.root } }, h(m.Fakes, { fakes }, it && h(m.QuickLook, {
-    item: it, testID: "ql", onStep: (by) => said.push(by), onOpen: () => said.push(`open ${it.id}`), onClose: () => said.push("close"),
+    item: it, testID: "ql", onStep: (by) => said.push(by), onOpen: hasOpen ? () => said.push(`open ${it.id}`) : undefined, onClose: () => said.push("close"),
     areThumbnailsShown, onThumbnailsChange: (areShown) => { areThumbnailsShown = areShown; said.push(areShown ? "thumbnails" : "no thumbnails"); },
   })));
   let r;
@@ -139,6 +139,9 @@ function shown(item, read = reader().read) {
     part,
     /** How far down its own box is, of a page's place. */
     placeOf: (id) => { let n = part(id); while (n && !n.props.style?.abs) n = n.parent; return n?.props.style.abs[1]; },
+    /** The names of the panel's controls, as a screen reader hears them. */
+    controls: () => r.root.findAll((n) => typeof n.type === "string" && n.props.testID?.startsWith("ql-") && n.props.onPress).map((n) => n.props["aria-label"].message),
+    key: (key, held = {}) => act(() => { registry.key({ key, shift: false, cmd: false, alt: false, ctrl: false, ...held }); }),
     /** Asserted on in place of the element itself, whose printing in a failure never ends. */
     has: (id) => part(id) !== undefined,
     show: (it) => act(() => r.update(tree(it))),
@@ -159,6 +162,17 @@ function shown(item, read = reader().read) {
     unmount: () => act(() => r.unmount()),
   };
 }
+
+test("without onOpen there is no Open button, none of the keys that open a file does anything, and the other controls stay", () => {
+  const p = shown(files().item("a"), reader().read, { hasOpen: false });
+  assert.ok(!p.has("open"));
+  assert.deepEqual(p.controls(), ["Close Quick Look"]);
+  p.key("Enter");
+  p.key("o", { cmd: true });
+  p.key("ArrowDown", { cmd: true });
+  assert.deepEqual(p.said, []);
+  p.unmount();
+});
 
 test("dismissed more than once before it is drawn again, it says so once", () => {
   const p = shown(files().item("a"));

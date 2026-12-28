@@ -121,7 +121,7 @@ const Tail = tiwi.view`
 `;
 
 const Plain = tiwi.text`
-  truncate
+  truncate-fade
   min-w-0
   shrink
 `;

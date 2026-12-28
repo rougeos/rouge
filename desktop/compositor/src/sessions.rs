@@ -156,12 +156,21 @@ pub struct InSession {
     pub rank: Option<usize>,
     /// When the person asked for it to be closed.
     pub closed: Option<Duration>,
+    /// A person has seen it (restore.rs, `note_seen`).
+    pub is_seen: bool,
+    /// It came back by itself, by the last session's record.
+    pub is_brought: bool,
 }
 
 impl InSession {
     /// The name that it has, or had.
     pub fn last_name(&self) -> Option<Name> {
         self.named.as_ref().map(Named::name).or_else(|| self.had.clone())
+    }
+
+    /// Its size at its last commit with a picture.
+    pub fn size(&self) -> Option<Size<i32, Logical>> {
+        self.noted.map(|(size, _)| size)
     }
 }
 

@@ -19,6 +19,15 @@ sources:
 - kind: cargo-vendor
   manifest: services/secrets/Cargo.toml
   ref: 3bd22ef6697d00dd0919140c5918e3fc538529370aa2d5544a62f9780bfabc23
+- kind: local
+  path: files/license-texts/collect
+  directory: license-texts
+- kind: local
+  path: files/license-texts/texts
+  directory: license-texts/texts
+- kind: local
+  path: files/license-texts/index.d/secrets
+  directory: license-texts
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-rust.bst
@@ -97,3 +106,12 @@ config:
     done
     # The build sandbox has coreutils but no sed or grep: plain shell above.
     echo "licences: $have vendored crates, $want packages of the lock file besides ours, $n folders"
+  # A crate that is built and brings no license text is given one by its line
+  # in files/license-texts/index.d/secrets, or stops the build (T1730).
+  - |
+    set -eu
+    # To a file first: in a pipe, a failed cargo tree would leave an empty
+    # list and a check that passes.
+    cargo tree --frozen --offline --manifest-path services/secrets/Cargo.toml -e normal,build \
+      --prefix none --format '{p}|{l}' > compiled.raw
+    bash license-texts/collect - compiled.raw services/secrets/Cargo.lock .cargo-home/vendor "%{install-root}%{licensedir}"

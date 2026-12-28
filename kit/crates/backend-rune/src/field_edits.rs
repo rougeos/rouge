@@ -25,12 +25,34 @@ const EDITS: [FieldEdit; 6] = [FieldEdit::Undo, FieldEdit::Redo, FieldEdit::Cut,
 #[derive(Default)]
 pub(crate) struct FieldEdits {
     /// What had the focus when a field or a menu last gained or lost it.
-    focused: Option<NodeId>,
+    pub(crate) focused: Option<NodeId>,
+    /// What was switched off while it had the keyboard, and keeps it ([`Host::keeps_keyboard`]).
+    pub(crate) kept: Option<NodeId>,
+    /// What had the focus at the app's last batch: looked up again only once the focus has moved.
+    had_focus: Option<NodeId>,
     /// The field the edits go to, and which of [`EDITS`] it can do, as the app was last told.
     told: Cell<Option<(NodeId, [bool; 6])>>,
     /// A field that an edit was just done in: its caret is brought into view once a frame has drawn
     /// the edit ([`show_caret`]).
     edited: Option<NodeId>,
+}
+
+/// How an element is switched off in the renderer.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Off {
+    No,
+    /// It takes no input and can't get the keyboard.
+    Fully,
+    /// It is the element that keeps the keyboard, or a switched-off one around it: it takes no
+    /// input, and the keyboard stays where it is. The renderer gives the focus of what is fully
+    /// disabled to the next element, where what the person still types would go.
+    Around,
+}
+
+/// Whether a key pressed on what keeps the keyboard works as if the window had it: Escape, Tab
+/// and those with Command or Control. Every other one goes nowhere.
+pub(crate) fn passes_on(k: &KeyEvent) -> bool {
+    matches!(k.key, Key::Escape | Key::Tab) || k.mods.cmd || k.mods.ctrl || k.mods.logo
 }
 
 /// Whether an element is a menu that takes the focus from the field it opens over. One in a surface
@@ -96,6 +118,40 @@ pub(crate) fn show_caret(rt: &Runtime<Host>) {
 }
 
 impl Host {
+    pub(crate) fn off(&self, id: NodeId) -> Off {
+        let tree = self.tree();
+        let is_disabled = |id| tree.nodes.get(&id).is_some_and(|n| n.props.disabled);
+        let Some(kept) = self.field_edits.kept else { return if is_disabled(id) { Off::Fully } else { Off::No } };
+        if tree.is_inside(kept, id) {
+            return if is_disabled(id) || id == kept { Off::Around } else { Off::No };
+        }
+        // What is switched off around the keyboard no longer passes that down, so everything else
+        // inside it is told itself.
+        let mut around = std::iter::successors(tree.nodes.get(&id).map(|n| n.parent), |p| tree.nodes.get(p).map(|n| n.parent));
+        if is_disabled(id) || around.any(|p| is_disabled(p) && tree.is_inside(kept, p)) { Off::Fully } else { Off::No }
+    }
+
+    /// What of the kept keyboard a built subtree of `id` depends on.
+    pub(crate) fn keyboard_mark(&self, id: NodeId) -> u64 {
+        let is_around = self.field_edits.kept.is_some_and(|kept| self.tree().is_inside(kept, id));
+        (self.off(id) as u64) << 1 | u64::from(is_around)
+    }
+
+    /// Called with each batch of the app's: `current` is what has the focus now. When that is
+    /// switched off it keeps the keyboard, until the focus moves (view.rs).
+    pub(crate) fn keeps_keyboard(&mut self, current: Option<&str>) {
+        let tree = self.tree();
+        let id = current.and_then(|key| {
+            // Finding a key walks the whole tree, and this runs with every batch of the app's.
+            let is_still = |id: &NodeId| tree.nodes.get(id).is_some_and(|n| n.key == key) && tree.root_of(*id) == Some(self.root);
+            self.field_edits.had_focus.filter(is_still).or_else(|| tree.find_key_in(self.root, key))
+        });
+        let kept = id.filter(|id| tree.is_disabled_within(*id));
+        drop(tree);
+        self.field_edits.had_focus = id;
+        self.field_edits.kept = kept;
+    }
+
     /// A field or a menu gained or lost the focus, or the window has the keyboard again.
     pub(crate) fn focus_moved(&mut self, tx: &Tx) {
         self.field_edits.focused = tx.focused().and_then(|key| self.tree().find_key_in(self.root, key));
@@ -117,12 +173,17 @@ impl Host {
 
     /// Does an edit in a field, as the edit's key does there.
     pub(crate) fn edit_field(&mut self, id: NodeId, edit: FieldEdit, tx: &mut Tx) {
+        crate::password::admits(self, id, "");
+        // Asked for before the field was switched off, in the same batch.
+        if !self.tree().takes_edits(id) && edit != FieldEdit::Copy {
+            return;
+        }
         let Some(e) = self.editors.get_mut(&id) else { return };
         let (key, shift) = match edit {
             // Read off this thread: it goes in once it is there.
             FieldEdit::Paste => {
                 return tx.read_clipboard(move |h: &mut Host, content, _tx| {
-                    if !content.has_plain() || !h.tree().takes_edits(id) {
+                    if !content.has_plain() || !h.tree().takes_edits(id) || !crate::password::admits(h, id, content.text()) {
                         return;
                     }
                     let Some(e) = h.editors.get_mut(&id) else { return };
@@ -142,7 +203,12 @@ impl Host {
         let is_changed = e.content_revision() != before;
         // With nothing selected, what is in the clipboard stays.
         if let Some(text) = out.copy.filter(|t| !t.is_empty()) {
-            tx.copy(text);
+            // (A copy that was not made is said, and nothing of what it was.)
+            tx.copy_then(text, |_: &mut Host, result, _| {
+                if let Err(e) = result {
+                    eprintln!("kit: what was copied in a field was not put on the clipboard: {e}");
+                }
+            });
         }
         self.field_edits.edited = Some(id);
         if is_changed {

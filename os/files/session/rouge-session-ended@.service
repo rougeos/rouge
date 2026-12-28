@@ -1,0 +1,14 @@
+# A person's session (spec 34; task T1980): the session of %i has ended
+# (OnSuccess= and OnFailure= of its unit). Root's mark of it, which
+# rouge-screen-ended.path watches. One unit a person, so that two that end at
+# once leave two marks.
+[Unit]
+Description=Note that the session of %i has ended
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/install -D -m 600 /dev/null /run/rouge-screen.ended/%i
+# As every rouge-* service of the system (os/docs/service.md, T1228).
+SystemCallFilter=~@aio
+SystemCallErrorNumber=EPERM
