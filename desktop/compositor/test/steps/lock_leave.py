@@ -65,7 +65,7 @@ def step(hc, renderer, target, work):
 
         until(lambda t: t.get("stage") == "open", "its first state")
         d.up()
-        d.says({"start": "restart"})
+        d.says({"start": "restart"}, {"start": "sleep"})
         say(stays() and orders() == [], f"open, nothing is started: {d.told().get('leave')}, {orders()}")
         lock()
 
@@ -97,9 +97,12 @@ def step(hc, renderer, target, work):
         say(is_() and orders() == [], f"and so does no: {d.told().get('leave')}")
         starts("restart")
         is_("restart", **{"is": "asks"})
-        for event in ("away", "front"):
-            hc.told_to(c.ctl, {"cmd": "test_lock", "event": event})
-        until(lambda t: not t["rests"] and c.program()["shown"] == 1, "the end of its rest")
+        def away():
+            for event in ("away", "front"):
+                hc.told_to(c.ctl, {"cmd": "test_lock", "event": event})
+            until(lambda t: not t["rests"] and c.program()["shown"] == 1, "the end of its rest")
+
+        away()
         say(is_() and orders() == [], f"another person's session: {d.told().get('leave')}")
         starts("restart")
         is_("restart", **{"is": "asks"})
@@ -160,6 +163,9 @@ def step(hc, renderer, target, work):
         ok = goes()
         desk_says({"leaves": "people"})
         say(ok and is_("shutDown", **{"is": "people"}), f"others are signed in: {d.told().get('leave')}")
+        ok, n = goes(), len(orders())
+        away()
+        say(ok and is_() and orders()[n:] == ["back"], f"and with one under way it is taken back: {d.told().get('leave')}, {orders()[n:]}")
         ok, n = goes(), len(orders())
         desk_says({"end": "begins"})
         hc.wait_for(lambda: left(), 2)
