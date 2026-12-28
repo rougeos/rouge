@@ -26377,7 +26377,7 @@ def lock_table(renderer, target, work):
 
 def screen_held(renderer, target, work):
     """T2261: a screen that leaves while dark is not taken for an unplugged one
-    (held.rs). A second of the times is 200 ms here and the choice 30 s: dark at
+    (held_screens.rs). A second of the times is 200 ms here and the choice 30 s: dark at
     6 s, and 2 s to come back once lit. Nothing of it depends on the renderer."""
     if renderer != "pixman":
         return

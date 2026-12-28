@@ -435,7 +435,7 @@ enum Request {
     TestScreenAdd { width: u32, height: u32, refresh: Option<u32>, scale: Option<f64> },
     /// A headless screen goes (screens.rs); the last one leaves none until the next is added.
     TestScreenRemove { output: String },
-    /// A headless screen leaves the bus as a monitor does: held while dark (held.rs), else
+    /// A headless screen leaves the bus as a monitor does: held while dark (held_screens.rs), else
     /// removed. And it is there again, if it was held.
     TestScreenLeaves { output: String },
     TestScreenBack { output: String },

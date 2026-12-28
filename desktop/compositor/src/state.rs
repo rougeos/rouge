@@ -233,7 +233,7 @@ pub struct Comp {
     pub shortcut_key: crate::shortcut_key::ShortcutKey,
     /// What the screen does when nobody uses the machine (unused.rs).
     pub unused: crate::unused::Unused,
-    /// Screens that left while dark (held.rs).
+    /// Screens that left while dark (held_screens.rs).
     pub held_screens: crate::held_screens::HeldScreens,
     /// Who started us, as a unit (session.rs).
     pub manager: crate::session::Manager,
@@ -573,7 +573,7 @@ impl Comp {
             socket_name,
             dh,
             toolkits: crate::toolkit::Reads::new(&handle),
-            held_screens: Default::default(),
+            held: Default::default(),
             handle,
             loop_signal,
             // Room for nobody until main says the limit.

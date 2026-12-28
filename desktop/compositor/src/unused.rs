@@ -232,7 +232,7 @@ impl Comp {
         if self.lock.is_shut() {
             self.undim();
         } else if self.is_holding() {
-            // What is shown now is for a person to use (held.rs). (After the lock's own work.)
+            // What is shown now is for a person to use (held_screens.rs). (After the lock's own work.)
             self.handle.insert_idle(|state| state.held_over());
         }
         self.unused_times(false);

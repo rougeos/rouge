@@ -1505,7 +1505,7 @@ impl Comp {
             }
         }
         for (id, _) in gone {
-            // (Held: one that left while dark, held.rs.)
+            // (Held: one that left while dark, held_screens.rs.)
             if self.held_gone(id) {
                 continue;
             }
@@ -1520,7 +1520,7 @@ impl Comp {
         {
             return;
         }
-        // A new monitor waits while one is held and the screens are dark (held.rs).
+        // A new monitor waits while one is held and the screens are dark (held_screens.rs).
         let is_waiting_lit = self.unused.is_off() && self.is_holding();
         for info in connected.iter().filter(|_| !is_waiting_lit) {
             let Backend::Udev(u) = &mut self.backend else { return };
