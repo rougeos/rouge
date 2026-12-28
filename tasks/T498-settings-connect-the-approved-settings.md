@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-28T22:57Z
+updated: 2026-12-28T23:01Z
 blocked: Waiting for T372 design approval, a live change and the clean installation check. The updated test PC passed the launcher and readings check.
 parent: T118
 ---
@@ -266,3 +266,4 @@ Kit is designing the layout in T372. Start with one real setting or status, such
   - Check all ten kinds, number duplicates once, keep a real device called “Speakers” unchanged and preserve the full name for missing or unknown kinds. Keep the order and selection independent of translation.
 - 2026-12-28T22:57Z Desktop 66 includes Kit’s protected key display (T1984) and Dev Mode reader (T2458). An installed recovery trial remains. Show the key in the window or a dialog, wait for full display before confirmation and end the offer on dismissal.
   - For the signed-in account only, check the capability and distinguish unavailable from Off. The service is planned for image 23. Keyboard layouts and typing methods follow in desktop 67 (T2481, T1922).
+- 2026-12-28T23:01Z Kit confirmed Apps owns the Settings call for desktop 68. The T2492 author will send the branch, commit and change note when published. Use the shared label only for display and keep device identity independent of language.
