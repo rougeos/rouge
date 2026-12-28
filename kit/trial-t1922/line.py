@@ -37,7 +37,8 @@ def point(ok, what, seen=""):
 
 
 class Line:
-    def __init__(self, name, methods, config=None, fresh=True, data=None, args=()):
+    def __init__(self, name, methods, config=None, fresh=True, data=None, args=(), before=None):
+        self.before = before or (lambda _: [])
         self.dir, self.asked, self.names, self.conns = f"{WORK}/{name}", {}, {}, []
         if fresh:
             shutil.rmtree(self.dir, ignore_errors=True)
@@ -110,7 +111,7 @@ class Line:
                    LIBIME_MODEL_DIRS=(f"{self.data}/libime:" if self.data else "") + f"{ROOT}/usr/lib64/libime")
         self.conns, self.names, self.closed = [], {}, None
         at = time.monotonic()
-        self.engine = subprocess.Popen([f"{ROOT}/usr/bin/fcitx5", "--disable", ",".join(OFF)] + self.args, env=env, stdin=subprocess.DEVNULL,
+        self.engine = subprocess.Popen(self.before(self.dir) + [f"{ROOT}/usr/bin/fcitx5", "--disable", ",".join(OFF)] + self.args, env=env, stdin=subprocess.DEVNULL,
                                        stdout=open(f"{self.dir}/engine.log", "a"), stderr=subprocess.STDOUT)
         self.until(lambda: "org.fcitx.Fcitx5" in self.names, 20, "name taken")
         self.who, self.conn = self.names["org.fcitx.Fcitx5"]
@@ -545,7 +546,57 @@ def silent():
         w.close()
 
 
-ROUNDS = {f.__name__: f for f in (line, ends, learned, words, silent)}
+def shut(d):
+    """Its limits: nothing but the system's files to read, its own folder to write, the one socket, no network."""
+    bwrap = shutil.which("bwrap") or f"{ROOT}/usr/bin/bwrap"
+    links = [a for l in ("lib", "lib64", "bin", "sbin") if os.path.islink("/" + l) for a in ("--symlink", os.readlink("/" + l), "/" + l)]
+    return [bwrap, "--unshare-all", "--die-with-parent", "--new-session", "--ro-bind", "/usr", "/usr", *links, "--ro-bind-try", "/etc/ld.so.cache", "/etc/ld.so.cache",
+            "--proc", "/proc", "--dev", "/dev", "--ro-bind", ROOT, ROOT, "--ro-bind", d, d, "--bind", f"{d}/config", f"{d}/config", "--bind", f"{d}/data", f"{d}/data"]
+
+
+def limits():
+    print("\n######## G. In its limits: one folder to write, one socket, no network")
+    probe = "import os,socket,sys\nd=sys.argv[1]\n" + """
+def can(f):
+    try: f(); return True
+    except OSError as e: return e.strerror
+print('home seen', os.path.exists(sys.argv[2]))
+print('write beside', can(lambda: open(d + '/home/x', 'w')))
+print('write its own', can(lambda: open(d + '/data/x', 'w')))
+print('network', can(lambda: socket.create_connection(('1.1.1.1', 53), 2)))
+print('links', sorted(os.listdir('/sys/class/net')) if os.path.isdir('/sys/class/net') else 'none seen')
+print('processes', len([p for p in os.listdir('/proc') if p.isdigit()]))
+"""
+    d = f"{WORK}/limits-probe"
+    for s in ("home", "config", "data"):
+        os.makedirs(f"{d}/{s}", exist_ok=True)
+    r = subprocess.run(shut(d) + [sys.executable, "-c", probe, d, HERE], capture_output=True, text=True, timeout=30)
+    if r.returncode:
+        raise Broken("this runner makes no such limits: " + r.stderr.strip()[-300:])
+    said = dict(l.split(" ", 1) if l.startswith(("network", "links", "processes")) else l.rsplit(" ", 1) if l.startswith("home") else (" ".join(l.split()[:2]) if l.startswith("write beside") else "write its own", l.split(maxsplit=2 if l.startswith("write beside") else 3)[-1]) for l in r.stdout.splitlines())
+    print("   a small program in the same limits:", said)
+    point(said["home seen"] == "False" and said["write beside"] != "True" and said["write its own"] == "True" and said["network"] != "True", "the limits hold")
+    for method, keys, shown in (("hangul", "gksrmf ", "한글"), ("pinyin", "nihao ", "你好"), ("chewing", "su3cl3", None)):
+        free, w = Line("free-" + method, ["keyboard-us", method], SILENT), Line("shut-" + method, ["keyboard-us", method], SILENT, before=shut)
+        try:
+            for l in (free, w):
+                l.keys(keys)
+                l.pump(0.05)
+            point((w.text, w.unfinished) == (free.text, free.unfinished) and (shown is None or shown in w.text), f"it types as without them, {method}", (w.text, w.unfinished, f"ready in {w.ready:.0f} ms, without {free.ready:.0f}"))
+            if method == "pinyin":
+                for _ in range(3):
+                    w.keys("nihao")
+                    w.ic("SelectCandidate", GLib.Variant("(i)", (w.rows().index("拟好"),)))
+                    w.pump(0.02)
+                w.control("Save")
+                point(os.path.exists(f"{w.dir}/data/fcitx5/pinyin/user.history"), "and keeps what it learned in its folder")
+            print("   its own words on standard error:", len(open(f"{w.dir}/engine.log").read().splitlines()), "lines;", [l[-110:] for l in open(f"{w.dir}/engine.log").read().splitlines() if re.search("rror|fail|denied|[Cc]annot", l)][:4])
+        finally:
+            free.close()
+            w.close()
+
+
+ROUNDS = {f.__name__: f for f in (line, ends, learned, words, silent, limits)}
 broken = 0
 for name in sys.argv[1:] or ROUNDS:
     try:

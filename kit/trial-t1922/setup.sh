@@ -5,7 +5,7 @@ set -euo pipefail
 T=$(git rev-parse --show-toplevel); D=$T/build/t1922
 mkdir -p "$D/rpms" "$D/root"
 dnf download -q --resolve --setopt=cachedir="$D/cache" --setopt=install_weak_deps=False --destdir "$D/rpms" \
-  fcitx5 fcitx5-hangul fcitx5-chinese-addons fcitx5-chewing dbus-tools foot "$@" >"$D/dnf.log" 2>&1 || { tail -20 "$D/dnf.log"; exit 9; }
+  fcitx5 fcitx5-hangul fcitx5-chinese-addons fcitx5-chewing dbus-tools foot bubblewrap "$@" >"$D/dnf.log" 2>&1 || { tail -20 "$D/dnf.log"; exit 9; }
 cd "$D/root"
 for r in "$D"/rpms/*.rpm; do rpm2archive - <"$r" | tar xzf -; done
 echo "== packages fetched: name | version | installed bytes | license"
