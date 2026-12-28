@@ -135,7 +135,7 @@ Tried on the image on 2026-12-23: a program in an app's own unit (`app-<id>.serv
 
 Open: a sandboxed app cannot reach the login service. It could ask through the desktop portal's `Inhibit`, whose backend is ours to write (T341); whether a sandboxed app may ask the person to wait is the owner's to rule on. The dialog and the framework's side are the desktop's (T858).
 
-### Closing what cannot say it is unsaved (T933, agreed, not built)
+### Closing what cannot say it is unsaved (T933, T2200)
 
 An app that is not ours cannot take a line that says it has something unsaved, and the end is SIGTERM. So the desktop asks its windows to close first, and the app asks its own question. The compositor does the asking, on one order of its feed, since it has the windows. Our own apps save their state and are not asked.
 
@@ -162,6 +162,8 @@ The windows:
 The bar is told what remains, the whole list at each change: each with its app or program, and whether it answers. After 1 s with something left it says "Restart is waiting for X", with Cancel and Restart Anyway. When nothing is left, or the person chose Anyway, the desktop calls `Restart()`.
 
 Cancel, a refusal, the lock, or the end of the desktop's program: the order is "end taken back". The record runs on from what is open then, and what has closed stays closed.
+
+**An end that waits for work** is ordered in two steps, since the press is long over when the work is done. `{"end":"later"}` takes the person's press at once and keeps it for that piece, and the `{"end":"begins"}` that comes when the work is done uses it. `{"end":"back"}`, the lock and the end of the piece's feed drop it. An order that is not taken is answered with `{"end":"refused"}`. The state line of the piece that may order an end says `"canEnd":true`, and the menu offers Restart, Shut Down and Sign Out only then.
 
 The compositor has no time limit of its own. The service closes the connection after ten minutes, when sleep is counted, or when the person is no longer at the screen, and the closing then stops as with Cancel. After the ten minutes a notice says that the restart was not done, and which app it waited for.
 
