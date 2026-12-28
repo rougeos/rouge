@@ -539,8 +539,11 @@ impl Scrolled {
                 Some(to) => offset[axis] - to[axis],
                 None => went[axis] - (is_left - left),
             };
-            self.left[axis] = is_left;
-            own_past[axis] = is_past - is_left;
+            // They scrolled on in the frame that made the box smaller: within the old one's ends
+            // is no stretch past the new one's.
+            let is_cut_off = is_past - past(axis, offset[axis], self.max);
+            self.left[axis] = if is_cut_off * is_past > 0.0 && is_cut_off.abs() > is_left.abs() { is_cut_off } else { is_left };
+            own_past[axis] = is_past - self.left[axis];
         }
         (self.offset, self.max) = (offset, max);
         let moved = if by == By::Layout || !self.is_theirs { [0.0; 2] } else { view.scrolled(own, own_past, by == By::Return) };
@@ -824,6 +827,22 @@ mod tests {
             s.told([offset, 300.0], [864.0, 495.0], By::Return, &mut v);
             near(&v.at(), &at);
         }
+    }
+
+    #[test]
+    fn a_pan_in_the_frame_of_a_smaller_box_stops_at_the_edge() {
+        // Pinched from 200% to 100% with the box of 200% still there, and two fingers go on 900 to
+        // the far side in the frame that lays out the smaller one.
+        let (mut v, mut s) = scrolled_to([100.0, 100.0]);
+        v.command(Zoom::Scale(1.0), None);
+        s.taken();
+        s.told([1000.0, 100.0], [216.0, 90.0], By::Person, &mut v);
+        near(&v.at(), &[-216.0, v.at()[1]]);
+        // They go on: only this is the stretch. And its way back takes nothing with it.
+        s.told([1010.0, 100.0], [216.0, 90.0], By::Person, &mut v);
+        near(&v.at(), &[-226.0, v.at()[1]]);
+        s.told([500.0, 100.0], [216.0, 90.0], By::Return, &mut v);
+        near(&v.at(), &[-216.0, v.at()[1]]);
     }
 
     #[test]

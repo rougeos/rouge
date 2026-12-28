@@ -21,7 +21,7 @@ Named cases, then random sequences from a fixed seed: `ZOOM_SEED`, `ZOOM_SEQUENC
 Without the compositor's binary an UNJUDGED line, as the other checks under it (pinch.py).
 
     python3 packages/components/test/zoom_jump.py            # after building test/app/zoomJump.tsx"""
-import json, math, os, random, shutil, signal, subprocess, sys, tempfile, time
+import contextlib, json, math, os, random, shutil, signal, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -159,6 +159,19 @@ class Stand:
         self.did.append("lift")
         self.scroll(0, 0)
 
+    @contextlib.contextmanager
+    def stopped(self):
+        """The app draws no frame of what is done in here, and has it all for its next one."""
+        pids = family(self.app.p.pid)
+        for pid in pids:
+            os.kill(pid, signal.SIGSTOP)
+        try:
+            yield
+            time.sleep(0.05)
+        finally:
+            for pid in pids:
+                os.kill(pid, signal.SIGCONT)
+
     def pinch(self, scales, gaps=(10,), moves=(), points=(), is_held=False):
         """`scales` since the begin, one a change, after `gaps` ms each. `moves`: what two fingers
         scroll with each change; `points`: where the pointer goes with it; `is_held`: the app draws
@@ -166,10 +179,7 @@ class Stand:
         self.did.append(f"pinch to {scales[-1]:.3g} in {len(scales)}, gaps {[round(g) for g in gaps]}"
                         + (", moving" if moves else "") + (", pointer moving" if points else "") + (", within one frame" if is_held else ""))
         self.is_pointed |= bool(points)
-        pids = family(self.app.p.pid) if is_held else []
-        for pid in pids:
-            os.kill(pid, signal.SIGSTOP)
-        try:
+        with self.stopped() if is_held else contextlib.nullcontext():
             self.pinch_event("begin", fingers=2)
             for i, scale in enumerate(scales):
                 time.sleep(gaps[i % len(gaps)] / 1000)
@@ -183,11 +193,6 @@ class Stand:
             self.pinch_event("end")
             if moves:
                 self.scroll(0, 0)
-            if is_held:
-                time.sleep(0.05)
-        finally:
-            for pid in pids:
-                os.kill(pid, signal.SIGCONT)
 
     def wheel_zoom(self, clicks):
         self.did.append(f"control wheel {clicks}")
@@ -342,6 +347,14 @@ CORNERS = {"near corner": (BAND, BAND), "far corner": (648 - BAND, 450 - BAND), 
 UNEVEN = (8, 25, 11, 70, 9, 9, 16, 120, 8)
 
 
+def pan_in_the_frame(s):
+    """Two fingers scroll on before the smaller content's own edges are laid out."""
+    with s.stopped():
+        s.pinch(ramp(0.5, 3))
+        s.pan(-300, -400, steps=4, is_lifted=False)
+    s.lift()
+
+
 def named():
     """(name, how it starts, what is done)."""
     for how, is_held in (("drawn as it goes", False), ("within one frame", True)):
@@ -357,6 +370,7 @@ def named():
     yield "a pinch ending in a fling", zoomed, lambda s: (s.pinch(ramp(0.6, 6)), s.fling(300, 220))
     for ms in (0, 10, 20, 30):
         yield f"a fling to the far edge {ms} ms after a pinch", zoomed, lambda s, ms=ms: (s.pinch(ramp(0.6, 6)), s.wait(ms), s.fling(-300, -220))
+    yield "a pan within the frame of a pinch's end", zoomed, pan_in_the_frame
     yield "a pinch out ending in a fling", zoomed, lambda s: (s.pinch(ramp(0.15, 6)), s.fling(-380, -220))
     yield "uneven times", zoomed, lambda s: s.pinch(ramp(0.12, 18), gaps=UNEVEN)
     for where, place in CORNERS.items():
