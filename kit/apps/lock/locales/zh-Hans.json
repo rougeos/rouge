@@ -185,21 +185,21 @@
       "state": "draft",
       "translation": "电池 {$level}%，正在充电"
     },
-    "3p1k0obZ": {
-      "source": "Battery {$level}%",
+    "P9EkMFNh": {
+      "source": "Battery {$level}%, on power",
       "where": [
         "src/lockStatus.tsx:18"
       ],
       "state": "draft",
-      "translation": "电池 {$level}%"
+      "translation": "电池 {$level}%，已接通电源"
     },
-    "P9EkMFNh": {
-      "source": "Battery {$level}%, on power",
+    "3p1k0obZ": {
+      "source": "Battery {$level}%",
       "where": [
         "src/lockStatus.tsx:19"
       ],
       "state": "draft",
-      "translation": "电池 {$level}%，已接通电源"
+      "translation": "电池 {$level}%"
     },
     "h98u9N0x": {
       "source": "{$level}%",

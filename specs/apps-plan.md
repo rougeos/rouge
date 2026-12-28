@@ -51,9 +51,11 @@ Kit’s combined run 52210602832 passed. The Files and Software changes are on m
 
 Use the [short CI path](../kit/docs/ci.md#a-change-to-our-apps-alone) for eligible changes under `apps/` (T2287). Apps reviews the unit and screen jobs on arm64 and x86_64 and can [land a green run](../agents/ci.md) directly. Mixed changes and missing compatible builds take the full route. Watch the full run on `main` and fix or revert a failing Apps change immediately.
 
-Image 19 includes the Files changes from image 18 and pins Files and Settings to Kit 62 (T2391). Open Files from the launcher. In a generated Home, check that creating a folder and renaming one item leave the selection on the right row (T635, T1187). Try a conflicting name and a change of extension ([D560](../decisions/D560-files-rename-visible-name.md)), then move up one row with the keyboard.
+Image 19 includes the Files changes from image 18 and pins Files and Settings to Kit 63 with the compositor repair (T2391, T2432). Open Files from the launcher. In a generated Home, check that creating a folder and renaming one item leave the selection on the right row (T635, T1187). Try a conflicting name and a change of extension ([D560](../decisions/D560-files-rename-visible-name.md)), then move up one row with the keyboard.
 
 Check the Files sidebar and drawings together in Kit 64 (T875, T822, T1126). Check that each window keeps its width after a drag and a restart, and that narrowing a window or cancelling a drag leaves that preference alone. In Columns, hide the sidebar with the keyboard and check that Down still selects in the current folder (T2426).
+
+Use Kit’s shared empty pane in the Files browser (T866, T951). Keep the current view in place in List (T871), Large Icons and Columns (T2440). Check Retry and Go Up after a failed read, and Clear Search when nothing matches. Verify keyboard focus in a small window and recovery against a real folder.
 
 Keep the live transfer window, sidebar, stopping a copy, skipped conflicts and completed warnings together in T797 and T856. Revisit interrupted transfers there (T1689). Keep shortcut menus and reordering together in T1690 with T2060. Open With stays in T644.
 

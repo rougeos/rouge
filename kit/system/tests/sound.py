@@ -151,7 +151,7 @@ try:
     control("plug 62")
     v = devices(out.next())
     name = v and len(v["outputs"]) == 3 and v["outputs"][2]["name"]
-    report(name == ("StudioDisplay " + "x" * 300)[:200], "name-cleaned-and-bounded", repr(name)[:80])
+    report(name == ("Studio Display " + "x" * 300)[:200], "name-cleaned-and-bounded", repr(name)[:80])
 
     # One is chosen: the tool is given its number, and what is shown is what is read back.
     answer, v = devices_write(60001, {"output": 30})
