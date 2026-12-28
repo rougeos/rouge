@@ -302,6 +302,9 @@ enum Request {
     /// For the check: the app with the keyboard asked for its field, or no more (`ask`); a text put
     /// in the field of a number (text_input.rs, `Put`); and what that answers, with the field in use.
     TestText { ask: Option<bool>, field: Option<u64>, #[serde(default)] finished: String, #[serde(default)] unfinished: String, marked: Option<[usize; 2]> },
+    /// A small typing method (small_method.rs) turned on or off, and what it does with the next
+    /// questions. Answers how many were started and asked, what waits, and what it still owes.
+    TestTyping { on: Option<bool>, how: Option<crate::small_method::How> },
     /// For the check: `event` sleep, away or front.
     TestLock { event: String },
     /// Test input, refused unless the check turned it on (headless only).
@@ -1199,6 +1202,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             | Request::TestLookup { .. }
             | Request::TestQuietOver
             | Request::TestText { .. }
+            | Request::TestTyping { .. }
             | Request::TestLock { .. }
             | Request::TestStall { .. }
             | Request::TestRadius { .. }
@@ -1289,6 +1293,16 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                        "caret": f.caret.map(|c| [c.loc.x, c.loc.y, c.size.w, c.size.h])})
             });
             json!({"ok": true, "put": is_put, "field": field, "inputs": state.text.count()})
+        }
+        Request::TestTyping { on, how } => {
+            if let Some(on) = on {
+                state.typing_turns(on);
+            }
+            if let (Some(how), Some(method)) = (how, state.typing.method.as_mut()) {
+                method.how = how;
+            }
+            let t = &state.typing;
+            json!({"ok": true, "on": t.is_on(), "starts": t.starts, "asked": t.asked, "waiting": t.waiting(), "is_busy": t.is_busy(), "is_late": t.is_late()})
         }
         Request::TestLock { event } => {
             let event = match event.as_str() {

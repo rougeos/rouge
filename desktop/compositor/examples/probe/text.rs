@@ -10,6 +10,9 @@
 //!                     without the commits
 //!   t told            what each was told since the last time: "0:enter:main 0:unfinished:TEXT:B:E
 //!                     0:finished:TEXT 0:done:SERIAL 0:leave:other", or "-"
+//!   t heard           (test/steps/typing.py) the same, and between it, as it came, what the keyboard
+//!                     and the pointer said: "+30 -30" for a key, "press release", and "gone here" as
+//!                     the keyboard left a surface and came to one; as a list, for a text has spaces
 
 use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, delegate_noop};
 use wayland_protocols::wp::text_input::zv3::client::{
@@ -18,6 +21,12 @@ use wayland_protocols::wp::text_input::zv3::client::{
 };
 
 use super::{Ctx, State, Win};
+
+/// One thing that came, in the order in which it did.
+pub enum Heard {
+    Text(usize, Event),
+    Other(String),
+}
 
 #[derive(Default)]
 pub struct Texts {
@@ -36,23 +45,34 @@ impl Texts {
                 manager.destroy();
                 self.ends(cx, format!("inputs {}", self.inputs.len()))
             }
-            ["told"] => {
+            [how @ ("told" | "heard")] => {
                 cx.roundtrip();
                 let main = main.map(|w| w.surface.id());
-                let told: Vec<String> = std::mem::take(&mut cx.state.texts)
+                let told: Vec<String> = std::mem::take(&mut cx.state.heard)
                     .iter()
-                    .map(|(i, ev)| match ev {
-                        Event::Enter { surface } | Event::Leave { surface } => {
-                            let what = if matches!(ev, Event::Enter { .. }) { "enter" } else { "leave" };
-                            format!("{i}:{what}:{}", if Some(surface.id()) == main { "main" } else { "other" })
+                    .filter(|heard| *how == "heard" || matches!(heard, Heard::Text(..)))
+                    .map(|heard| {
+                        let (i, ev) = match heard {
+                            Heard::Text(i, ev) => (i, ev),
+                            Heard::Other(what) => return what.clone(),
+                        };
+                        match ev {
+                            Event::Enter { surface } | Event::Leave { surface } => {
+                                let what = if matches!(ev, Event::Enter { .. }) { "enter" } else { "leave" };
+                                format!("{i}:{what}:{}", if Some(surface.id()) == main { "main" } else { "other" })
+                            }
+                            Event::PreeditString { text, cursor_begin, cursor_end } => format!("{i}:unfinished:{}:{cursor_begin}:{cursor_end}", text.as_deref().unwrap_or("")),
+                            Event::CommitString { text } => format!("{i}:finished:{}", text.as_deref().unwrap_or("")),
+                            Event::Done { serial } => format!("{i}:done:{serial}"),
+                            ev => format!("{i}:{ev:?}"),
                         }
-                        Event::PreeditString { text, cursor_begin, cursor_end } => format!("{i}:unfinished:{}:{cursor_begin}:{cursor_end}", text.as_deref().unwrap_or("")),
-                        Event::CommitString { text } => format!("{i}:finished:{}", text.as_deref().unwrap_or("")),
-                        Event::Done { serial } => format!("{i}:done:{serial}"),
-                        ev => format!("{i}:{ev:?}"),
                     })
                     .collect();
-                if told.is_empty() { "-".into() } else { told.join(" ") }
+                match *how {
+                    "heard" => serde_json::json!(told).to_string(),
+                    _ if told.is_empty() => "-".into(),
+                    _ => told.join(" "),
+                }
             }
             ["flood", i, n, how @ ..] => {
                 let input = &self.inputs[i.parse::<usize>().unwrap()];
@@ -103,7 +123,7 @@ impl Texts {
 
 impl Dispatch<ZwpTextInputV3, usize> for State {
     fn event(st: &mut Self, _: &ZwpTextInputV3, ev: Event, i: &usize, _: &Connection, _: &QueueHandle<Self>) {
-        st.texts.push((*i, ev));
+        st.heard.push(Heard::Text(*i, ev));
     }
 }
 delegate_noop!(State: ZwpTextInputManagerV3);

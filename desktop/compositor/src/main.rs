@@ -94,7 +94,9 @@ mod socket_file;
 mod state;
 mod swipe;
 mod text_input;
+mod typing;
 mod test_hooks;
+mod small_method;
 mod toolkit;
 mod touchpad;
 mod unused;
@@ -676,6 +678,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     } else {
         event_loop
             .run(None, &mut state, |state| {
+                state.typing_goes_on();
                 state.activation_follow();
                 state.drag_follow();
                 state.drag_recheck();

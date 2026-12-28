@@ -2198,6 +2198,7 @@ impl Comp {
                 {
                     lit.is_over = true;
                 }
+                self.typing_settles();
                 // Held keys and grabs end with the pause: their releases
                 // would never come.
                 let time = smithay::backend::input::InputTime::now();
@@ -2499,6 +2500,15 @@ impl Comp {
         Ok(())
     }
 
+    /// A key asked for another terminal.
+    pub fn change_vt(&mut self, vt: i32) {
+        if let Backend::Udev(u) = &mut self.backend
+            && let Err(e) = u.session.change_vt(vt)
+        {
+            tracing::warn!("switch to VT {vt}: {e}");
+        }
+    }
+
     fn on_input(&mut self, event: InputEvent<LibinputInputBackend>) {
         if of_the_person(&event) {
             self.person_input();
@@ -2512,19 +2522,14 @@ impl Comp {
                 if (pressed && count != 1) || (!pressed && count != 0) {
                     return;
                 }
-                let vt = self.key_input(event.key_code(), event.state(), event.time());
-                if let Some(vt) = vt.filter(|v| *v > 0)
-                    && let Backend::Udev(u) = &mut self.backend
-                    && let Err(e) = u.session.change_vt(vt)
-                {
-                    tracing::warn!("switch to VT {vt}: {e}");
-                }
+                self.key_input(event.key_code(), event.state(), event.time());
             }
             // (A screen that was dark is only lit: the pointer stays.)
             InputEvent::PointerMotion { .. } | InputEvent::PointerMotionAbsolute { .. } if self.unused.only_lights => {}
             InputEvent::PointerMotion { event } => {
                 let pointer = self.seat.get_pointer().unwrap();
-                let pos = self.in_screens(pointer.current_location() + event.delta());
+                let from = self.typing.pointer_goes_to().unwrap_or(pointer.current_location());
+                let pos = self.in_screens(from + event.delta());
                 self.pointer_to(pos, event.time());
             }
             InputEvent::PointerMotionAbsolute { event } => {

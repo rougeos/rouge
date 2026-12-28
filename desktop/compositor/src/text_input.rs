@@ -227,8 +227,8 @@ impl Comp {
         }
     }
 
-    /// The keyboard has come to a surface or gone from all (`focus_changed`). It may have come to the
-    /// one it had just left: that app was told both, and is told both here.
+    /// The keyboard has come to a surface (`focus_changed`) or gone from all (`give_keyboard`). It may
+    /// have come to the one it had just left: that app was told both, and is told both here.
     pub fn text_moves(&mut self) {
         if let Some((surface, client)) = self.text.on.take() {
             for input in self.text.of(&client) {
@@ -253,7 +253,7 @@ impl Comp {
     /// None too when the app has two: nobody guesses between them.
     fn text_in_use(&self) -> Option<(&WlSurface, &ZwpTextInputV3, u32, Kept)> {
         let (surface, client) = self.text.on.as_ref()?;
-        // (The library tells of the keyboard's going to nobody only through `keyboard_to_nobody`.)
+        // (A menu's grab, which is the library's, may take the keyboard from all without a word.)
         if self.seat.text_input().focus().as_ref() != Some(surface) {
             return None;
         }
