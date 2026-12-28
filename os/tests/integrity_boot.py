@@ -1323,9 +1323,12 @@ def t_update():
             time.sleep(2)
             quiet(v)
             _, s2 = v.run("cat /usr/lib/rouge/stamp; bootc status 2>&1 | head -30; cat /proc/cmdline; "
+                          "flatpak list --installation=rouge --app --columns=application,installation; "
                           f"echo \"home file: $(cat {HOMES}/rouge-u1-marker 2>&1)\"")
             ev.append(f"after reboot:\n{s2}")
             ok &= "image B" in s2 and "home file: written-before-update" in s2
+            # The image's own apps are still there after the update (T515, G34).
+            ok &= re.search(r"^com\.rougeos\.TestSample\s", s2, re.M) is not None
             _, rb = v.run("bootc rollback 2>&1 | tail -5; echo rc=$?")
             ev.append(f"rollback:\n{rb}")
             m = v.mark()
@@ -1534,6 +1537,41 @@ G33_GENERATORS = [
     "/usr/lib/systemd/user-generators/podman-user-generator",
     "/usr/lib/systemd/user-generators/systemd-xdg-autostart-generator",
 ]
+
+
+def t_typing():
+    """G37 (task T2308): fcitx5 with its Korean and pinyin engines as the image
+    holds them, in typing-guest.py."""
+    crit = ("The image holds of fcitx5 and its Korean and pinyin engines, with the libraries and data they load, the files "
+            "of rouge/typing.bst's list and no other: none for a bus, a session or a service, none that starts by itself "
+            "and none setuid; their license texts are there. A signed-in person's program may make a user namespace. In "
+            "the limits that the desktop will start it in, as a copy of them, and with a dbus-daemon in the compositor's "
+            "place, fcitx5 starts, types one Korean syllable, types Chinese by pinyin with words alone among the choices, "
+            "writes what it learns into the person's folder for it and nothing else, and ends with "
+            "the program that started it")
+    checks_wanted = ["the files are the list's and no other", "the license texts are there", "none of them is setuid or setgid",
+                     "a person's program may make a user namespace", "fcitx5 starts in the limits",
+                     "one Korean syllable is typed", "it is in the limits itself",
+                     "pinyin's first choice for nihao is ni hao in Chinese", "a number takes the second choice, which is words",
+                     "zhongguo is typed in Chinese", "what is learned is written in the person's folder for it, and nothing else",
+                     "it ends with the program that started it"]
+    d = overlay("G37")
+    with vm(d, "G37") as v:
+        v.login(300)
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "typing-guest.py"),
+                  "/run/typing-guest.py")
+        # The script runs once more as the person, who must be able to read it.
+        v.run("chmod 644 /run/typing-guest.py", check=True)
+        _, out = v.run("python3 -I /run/typing-guest.py", timeout=600)
+        v.poweroff()
+    try:
+        got = json.loads(out.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        got = {}
+    checks = got.get("checks") or {}
+    bad = [c for c in checks_wanted if checks.get(c) is not True] + [c for c in checks if c not in checks_wanted]
+    record("G37", "fcitx5 in the image is what is written down, and types Korean and Chinese", crit, not bad,
+           f"not so, or not said: {bad}\n" + (json.dumps(got.get("seen"), indent=1, ensure_ascii=False) if got else out[-3000:]))
 
 
 def t_start_places():
