@@ -1254,7 +1254,7 @@ impl Comp {
         // What the windows say may be another since.
         self.feed.attention = self.asking();
         let kinds: HashSet<Kind> = self.feed.conns.values().map(Conn::kind).collect();
-        if kinds.iter().any(|(.., apps)| *apps) {
+        if kinds.iter().any(|(.., apps, _)| *apps) {
             self.launches_look();
         }
         let lines: HashMap<Kind, String> = kinds.into_iter().map(|k| (k, self.feed_line(k))).collect();
