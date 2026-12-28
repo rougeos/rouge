@@ -1,12 +1,11 @@
 ---
 id: T2419
 title: Files — Explain a refused name in New Folder and Save As
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-28
-updated: 2026-12-28T16:11Z
-blocked: Waiting for Kit build 64 to check 62c86af76 on arm64 and x86_64 and land it on main. Check the Files results and merged code before closing.
+updated: 2026-12-28T18:05Z
 parent: T659
 ---
 
@@ -22,7 +21,7 @@ Keep the existing rules for valid names, overwriting files and access. Leave the
 
 - [x] New Folder and both Save layouts show one explanation at the name field without moving other controls. Submitting an invalid name focuses the field. Editing clears the explanation.
 - [x] Check Return and pointer submission, folder navigation, conflicts and replacement. Invalid input never creates a folder or hands over a destination. A disk or service failure still has its own notice.
-- [ ] Review the running dialogs and the accessibility tree. Check both Linux architectures with Kit and keep the access design and production switch separate.
+- [x] Review the running dialogs and the accessibility tree. Check both Linux architectures with Kit and keep the access design and production switch separate.
 
 ## Log
 
@@ -49,3 +48,18 @@ Keep the existing rules for valid names, overwriting files and access. Leave the
   - The change touches only Files. The production listener stays off. The separate access preview is still on 474a3ccb8.
 - 2026-12-28T15:34Z blocked: Waiting for Kit build 64 to check 62c86af76 on arm64 and x86_64 and land it on main. Check the Files results and merged code before closing.
 - 2026-12-28T16:11Z The name fields are also in the Files trial a60b9c4be. Linux arm64 52333161340 and x86_64 52333146511 each passed 831 unit tests with one Mac-only skip and all 108 desktop checks. The combined Kit 64 build is still ahead.
+- 2026-12-28T17:17Z On main with the 64th build (642944739). Left: the review of the running dialogs, with the apps' coordinator.
+- 2026-12-28T18:03Z unblocked: Kit 64 landed at 642944739. The Files tree matches 66c56df9c, and the four name-field source files match 62c86af76. Main runs 52345559535 and 52345565233 passed on arm64 and x86_64. Rechecking the dialogs from main offscreen.
+- 2026-12-28T18:05Z Ran the dialogs offscreen from a fresh install of main 2c62e1055 with the Kit 64 native module. Checked the pictures and accessibility trees in light and dark with an empty folder name and a slash in both Save layouts.
+  - The name field had focus, an invalid state and the reason in its description. Fields and buttons stayed in place. In Simple Save the tooltip overlapped part of Where until focus moved there. The description remained available after focus moved.
+  - A simulated disk timeout had its own alert. No name field was marked invalid for that failure. Access iteration 8 and the production switch are unchanged.
+- 2026-12-28T18:05Z checked: Review the running dialogs and the accessibility tree. Check both Linux architectures with Kit and keep the access design and production switch separate.
+- 2026-12-28T18:05Z done
+
+## Result
+
+New Folder and both Save As layouts explain a refused name at the field. A disk failure has its own alert.
+
+The change landed with Kit 64 at 642944739. Both Linux architectures passed. The offscreen review from main covered focus, the accessibility descriptions and the positions of the controls.
+
+Production dialogs remain off. T659 tracks the access review separately.

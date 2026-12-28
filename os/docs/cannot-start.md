@@ -29,7 +29,7 @@ A UEFI application of ours in one C file, built with clang and lld-link from fre
 
 ## How it looks
 
-With the firmware's graphics the program draws the screen itself. One block in the middle: the words on the left, the QR code on the right, under the words where the screen is too narrow. The first line of a screen is its heading; a bar marks the chosen line.
+With the firmware's graphics the program draws the screen itself. One block in the middle: the words on the left, the QR code (on a white square with round corners) on the right, under the words where the screen is too narrow. The first line of a screen is its heading; a bar marks the chosen line.
 
 The letters are Inter's, the desktop's font (SIL Open Font License 1.1, its text installed in `/usr/share/licenses/rouge-cannot-start/`). `glyphs.c` rasterises them at build time with FreeType: only the characters the two screens use, smooth edges in 16 steps, run-length packed, at a body and a heading size for screens about 768, 1080, 1600 and 2160 pixels high. The height picks the pair.
 
