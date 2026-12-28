@@ -201,7 +201,15 @@ For either choice, tie the handoff to this account and connection. If the connec
 
 **During a break in the connection.** Keep Home and the rest of Files usable. Mark an old listing as unavailable and pause edits. Distinguish reconnecting, a required sign-in, lost access and a missing share. On a verified return, refresh the folder, discard late replies from the old connection and restore selection only for the same item.
 
-Draw the sidebar from the system’s report, without reading a folder on the server. A missing report leaves the state unknown. Use `@rouge-kit/fs` for work on the share. Kit will isolate each connection in its own process (T2381) so a stalled read leaves Home and other shares usable.
+Draw the sidebar from the system’s report, without reading a folder on the server. A missing report leaves the state unknown and prevents new operations. Before Files or the chooser browses shares, `@rouge-kit/fs` must isolate each connection in its own process (T2381) so a stalled read leaves Home and other shares usable.
+
+**Slow reads.** If opening a folder takes two seconds and the server still answers, show that Files is waiting. End the read as interrupted if the system reports a lost connection or the wait reaches 30 seconds. A read timeout says nothing about whether a save reached the server.
+
+**Changes to files.** Disable Rename and Move where the server cannot guarantee an existing destination will survive a name conflict ([D505](../decisions/D505-rename-without-overwriting.md)). Explain why. Offer Copy separately only if it can create the destination safely and keep the original. Checking the name first leaves time for another person to create a file there.
+
+If a change never started, offer Retry. If it might have happened, refresh the folder when the connection returns. Never repeat the change automatically.
+
+**Unconfirmed saves.** Keep the local draft until the server confirms the save. After an uncertain result, Kit can compare the exact revision sent with the destination on the same verified connection. A match in the local cache alone cannot confirm a save. If the contents differ, keep the draft and let the person inspect both versions. A late success for an earlier edit cannot clear newer changes.
 
 A password request during an interrupted save must keep the pending writes visible. Dismiss the request if the connection it belongs to has ended. After a crash or power cut, name the affected share and explain which changes may be missing. A successful reconnection alone cannot confirm a save.
 

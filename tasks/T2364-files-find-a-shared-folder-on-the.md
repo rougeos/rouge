@@ -5,7 +5,7 @@ status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-28
-updated: 2026-12-28T14:58Z
+updated: 2026-12-28T15:10Z
 parent: T104
 ---
 
@@ -55,6 +55,8 @@ This is the design proposal. The preview and implementation follow agreement on 
   - Stage 1 access through the document portal depends on two checks. Kit checks its file dialog portal in T2381. OS checks the shared document portal against an unreachable server in T104. If it stalls, use the later direct handoff. OS has the open choices for Q164.
 - 2026-12-28T14:57Z checked: Agree with OS and Kit on the information Files and the chooser need for a sandboxed video editor, a broken connection and a safe recovery. Pass open choices to OS for the single T104 proposal.
 - 2026-12-28T14:58Z done
+- 2026-12-28T15:10Z Follow-up with Kit T2381 and OS T104. Files and the chooser need isolated calls per connection before browsing shares. Show slow reads after two seconds if the server still answers. Stop the read after 30 seconds. A save stays pending separately.
+  - D505 rules out Rename or Move where another file could be overwritten. For an uncertain save, compare the exact revision with the server without repeating the write. Keep local work if the outcome is still unknown.
 
 ## Result
 
