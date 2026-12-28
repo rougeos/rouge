@@ -1,7 +1,7 @@
 // @rouge-kit/system: system values for a TSX app (D228; the study is
 // docs/proposals/system-values.md, the helper kit/system/README.md), the app's own folders, and calls
 // to the system's own services (T817).
-export { isolated } from "./strangerName.ts";
+export { cleaned, isolated } from "./strangerName.ts";
 export { appFolders } from "./appFolders.ts";
 export type { AppFolders } from "./appFolders.ts";
 export { appHelper } from "./appHelper.ts";
@@ -10,10 +10,10 @@ export { suspendComputer } from "./suspendComputer.ts";
 export type { SleepResult } from "./suspendComputer.ts";
 export { LEAVE_COVER_MS, leave, leaveService, prepareLeave } from "./leaveService.ts";
 export type { LeaveEnd, LeaveFailure, LeaveHolder, LeaveOptions, LeaveState, PreparedLeave } from "./leaveService.ts";
-export { appearance, apps, brightness, computer, folders, keyboard, mediaPositionAt, networkSettings, loginSession, notices, player, power, screenLock, sound, statusIcons, storage } from "./sources.ts";
+export { appearance, apps, brightness, computer, folders, keyboard, mediaPositionAt, networkSettings, loginSession, notices, player, power, screenLock, sound, statusIcons, storage, wallpaper } from "./sources.ts";
 export type {
   AppearanceSettings, AppearanceWrite, AppEnd, AppIconFile, AppNames, AppRun, AppRuns, Battery, BatteryState, BatteryWarning, ComputerKeyboard, HelperSource, Kept, KeyboardSettings, KeyboardWrite, MediaArtwork, MediaArtworkPixels, MediaPlayer, MediaPlayerAction, MediaPlayerState, MediaPlayerWrite, MediaPosition, NamedApp, NetworkSettings, NetworkSettingsWrite, OwnSource, Remembered, ScreenSettings, ScreenWrite, SessionNotices,
-  SessionWork, SoundDevice, SoundDevices, SoundDevicesWrite, SoundOutput, SoundOutputWrite, Source, StatusIcon, StatusIcons, StorageAccount, StorageFigure, StorageReason, StorageReport, SystemValue, WritableHelperSource, WritableOwnSource, WritableSource,
+  SessionWork, SoundDevice, SoundDevices, SoundDevicesWrite, SoundOutput, SoundOutputWrite, Source, StatusIcon, StatusIcons, StorageAccount, StorageFigure, StorageReason, StorageReport, SystemValue, WallpaperRefusal, WallpaperSettings, WallpaperWrite, WritableHelperSource, WritableOwnSource, WritableSource,
 } from "./sources.ts";
 export type { RunningApp } from "./runningApps.ts";
 export type { FolderPath, StandardFolders } from "./standardFolders.ts";
@@ -47,7 +47,10 @@ export type {
   InstalledAccess, InstalledApp, InstalledApps, OfferedApp, OpenBuild, RefusedPermission,
 } from "./appsService.ts";
 export { accounts, accountsAt } from "./accountsList.ts";
-export type { Account, AccountAction, AccountKeyboard, AccountList, AccountReading, Accounts, OwnAccount } from "./accountsList.ts";
+export type {
+  Account, AccountAction, AccountEvent, AccountEventCount, AccountEventKind, AccountKeyboard, AccountList, AccountPerson, AccountReading,
+  Accounts, OwnAccount,
+} from "./accountsList.ts";
 export { network, networkAt } from "./network.ts";
 export type {
   JoinResult, JoinTarget, NearbyEndReason, NearbyNetworks, NearbySource, Network, NetworkFailure, NetworkPlaces, NetworkResult,

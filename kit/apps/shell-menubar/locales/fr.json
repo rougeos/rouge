@@ -210,7 +210,7 @@
     "O_44acap": {
       "source": "{$date}  {$time}",
       "where": [
-        "src/clock.tsx:70"
+        "src/clock.tsx:82"
       ],
       "state": "draft",
       "translation": "{$date}  {$time}"
@@ -218,7 +218,7 @@
     "YtWZv3Sq": {
       "source": "Do Not Disturb is on",
       "where": [
-        "src/clock.tsx:74"
+        "src/clock.tsx:92"
       ],
       "state": "draft",
       "translation": "Ne pas déranger est activé"
@@ -226,7 +226,7 @@
     "1dPuqti2": {
       "source": "Controls and Notifications",
       "where": [
-        "src/clock.tsx:76"
+        "src/clock.tsx:95"
       ],
       "state": "draft",
       "translation": "Commandes et notifications"
@@ -234,7 +234,7 @@
     "FmVxc3hk": {
       "source": "{$words}, new notifications",
       "where": [
-        "src/clock.tsx:76"
+        "src/clock.tsx:95"
       ],
       "state": "draft",
       "translation": "{$words}, nouvelles notifications"
@@ -961,7 +961,7 @@
     "H09FjAtE": {
       "source": "Menu bar",
       "where": [
-        "src/topBar.tsx:106"
+        "src/topBar.tsx:109"
       ],
       "state": "draft",
       "translation": "Barre des menus"
@@ -969,7 +969,7 @@
     "uAQUqIoZ": {
       "source": "Status",
       "where": [
-        "src/topBar.tsx:114"
+        "src/topBar.tsx:118"
       ],
       "state": "draft",
       "translation": "État"

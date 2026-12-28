@@ -1,0 +1,5 @@
+rouge-flatpak-grant 1
+# What Software (the file `software`) may have beyond every app's ceiling
+# (os/docs/flatpak-ceiling.md): the one socket on which rouge-apps answers. Not
+# its folder, where the service's own parts have theirs.
+filesystem xdg-run/rouge-apps/apps:ro
