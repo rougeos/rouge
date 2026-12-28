@@ -12,7 +12,9 @@
 # and no certificate is built in, MODULE_SIG_FORCE is on, an empty slot is
 # reserved for one certificate (SYSTEM_EXTRA_CERTIFICATE), BuildStream's
 # stripping is off, kernel headers and vmlinux are not installed in the
-# image, and the riscv-only patch is not applied.
+# image, and the riscv-only patch is not applied. A few options are ours
+# too (routes, the packet filter, no network over a cable between two
+# computers), and the virtual Wi-Fi radio is in the test images alone.
 #
 # Signing is a separate step that takes the key from outside (spec 21
 # section 6.4; os/tools/seal-image): it writes the module certificate into
@@ -182,6 +184,20 @@ config:
       enable NET_VENDOR_AQUANTIA
       module AQTION
     fi
+    # A table of routes for each link (specs/42-networks.md) and rules by
+    # person (T1114), over IPv4 and IPv6; a router's word on how much it is
+    # preferred, for a cable that is put back (IPV6_ROUTER_PREF, T2345); the
+    # packet filter's match by control group (T1114). x86_64 has some of
+    # these without us, aarch64 does not.
+    enable IP_ADVANCED_ROUTER
+    enable IP_MULTIPLE_TABLES
+    enable IPV6_MULTIPLE_TABLES
+    enable IPV6_ROUTER_PREF
+    module NFT_SOCKET
+    # Nothing of ours offers a network over a cable between two computers.
+    # fdsdk builds it, so its wish for it is taken off the list checked below.
+    sed -i '/^USB4_NET$/d' expected-configs
+    remove USB4_NET
     # A 512 KiB kernel log (fdsdk keeps the 256 KiB default): a desktop with
     # many devices fills more of it at boot than a virtual machine does
     # (spec 25; also the lab's first update that changes the kernel).
@@ -229,6 +245,13 @@ config:
     done
     [ "${missing_configs}" = 0 ]
     if grep -qx 'CONFIG_LOGO=y' .config; then echo "the kernel's own logo is on" >&2; exit 1; fi
+    # What we asked for above, read in the settings that are built, on both
+    # processors, so that none is lost without a word.
+    for want in IP_ADVANCED_ROUTER=y IP_MULTIPLE_TABLES=y IPV6_MULTIPLE_TABLES=y \
+                IPV6_ROUTER_PREF=y 'NFT_SOCKET=[ym]' MAC80211_HWSIM=m; do
+      grep -qx "CONFIG_${want}" .config || { echo "the kernel's settings lack CONFIG_${want}" >&2; exit 1; }
+    done
+    if grep -q '^CONFIG_USB4_NET=' .config; then echo "CONFIG_USB4_NET is on" >&2; exit 1; fi
     grep -E '^CONFIG_(MODULE_SIG|MODULE_SIG_FORCE|MODULE_SIG_ALL|MODULE_SIG_KEY|MODULE_SIG_SHA512|MODULE_SIG_HASH|SECURITY_LOCKDOWN_LSM|SECURITY_LOCKDOWN_LSM_EARLY|SYSTEM_TRUSTED_KEYS|SYSTEM_EXTRA_CERTIFICATE|SYSTEM_EXTRA_CERTIFICATE_SIZE|LOG_BUF_SHIFT|SECURITY_YAMA|UCLAMP_TASK|FRAMEBUFFER_CONSOLE_DEFERRED_TAKEOVER|LSM|USB_STORAGE|USB_UAS|TIGON3|AQTION|EXPERT|DPM_WATCHDOG[A-Z_]*|PANIC_TIMEOUT|KERNEL_[A-Z0-9]+|EFI_ZBOOT|MODULE_COMPRESS_[A-Z]+)=' .config
 
     # Build and install.
@@ -264,6 +287,12 @@ config:
     install -m644 Module.symvers "${kit}/Module.symvers"
     du -sh "${kit}"
 
+    # The virtual Wi-Fi radio is for the test images alone (split domain
+    # rouge-test, below). It stays where it is, so that they load it by name;
+    # the check says when its place has changed.
+    [ -f "%{install-root}%{indep-libdir}/modules/${release}/kernel/drivers/net/wireless/virtual/mac80211_hwsim.ko" ] ||
+      { echo "mac80211_hwsim.ko is not where the split rules name it" >&2; exit 1; }
+
     # TEST IMAGE ONLY: a module with a device whose suspend or resume never
     # returns, for the VM tests of the suspend watchdog (spec 22). Built
     # against this tree, after the kit, installed outside the kernel's own
@@ -286,3 +315,4 @@ public:
       rouge-test:
       - '%{indep-libdir}/modules/*/rouge-test'
       - '%{indep-libdir}/modules/*/rouge-test/**'
+      - '%{indep-libdir}/modules/*/kernel/drivers/net/wireless/virtual/mac80211_hwsim.ko'

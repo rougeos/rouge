@@ -1,0 +1,5 @@
+# Nothing of ours offers a network over a cable between two computers, and the
+# kernel is built without it (kernel/linux.bst). It does not greet another
+# computer at such a cable either (T1917). Docks, screens and disks are as
+# before.
+kargs = ["thunderbolt.xdomain=0"]
