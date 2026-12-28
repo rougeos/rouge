@@ -425,6 +425,9 @@ pub struct Passes {
     pub left_out: Vec<bool>,
 }
 
+/// How long between the two readings that must agree on a shortage.
+const AGREE: Duration = Duration::from_millis(200);
+
 /// The take-back's passes, for a sign-in's need (G3) and for the room
 /// request (H2): at most three, each measured again; a folder that gave
 /// nothing, was busy or failed is left out of the later ones, so that one
@@ -440,7 +443,14 @@ pub fn take_back_passes(names: &[String], keep: u64, short: &mut dyn FnMut() -> 
     let mut p = Passes { left_out: vec![false; n], ..Passes::default() };
     let mut took = false;
     for pass in 0..=3 {
-        let s = match short() {
+        let mut read = short();
+        // Before the first folder is asked: a second reading must agree, as
+        // one can be short for a moment. One wait, whoever is asked later.
+        if pass == 0 && matches!(read, Ok(1..)) {
+            std::thread::sleep(AGREE);
+            read = short().map(|again| again.min(*read.as_ref().unwrap_or(&0)));
+        }
+        let s = match read {
             Ok(s) => s,
             Err(e) => {
                 p.failed = true;
@@ -989,7 +999,7 @@ static CHANGING: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::ne
 #[cfg(test)]
 thread_local!(static COMMITS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) });
 
-/// The root tests have this thread's nth reading of the partition fail.
+// The root tests have this thread's nth reading of the partition fail.
 #[cfg(test)]
 thread_local!(static FAIL_READ: std::cell::Cell<u32> = const { std::cell::Cell::new(0) });
 
@@ -4404,6 +4414,20 @@ mod tests {
                                  &mut |_, _| shrunk("u", 1, Some(Ok(big.size)), true), &|| false);
         assert!(p.busy, "{p:?}");
         assert_eq!(room_verdict(0, G, p.busy || p.exhausted, p.failed, p.late), "Busy");
+    }
+
+    #[test]
+    fn no_folder_is_asked_for_a_shortage_one_reading_saw() {
+        let names = vec!["d0".to_string()];
+        let big = h(8 * G, 4 * G);
+        let mut readings = [G, 0].into_iter();
+        let mut asked = 0;
+        let p = take_back_passes(&names, 0, &mut || Ok(readings.next().unwrap_or(0)), &mut |_| Some(Ok(big)),
+                                 &mut |_, _| {
+                                     asked += 1;
+                                     Shrunk::To(G)
+                                 }, &|| false);
+        assert_eq!(asked, 0, "{p:?}");
     }
 
     #[test]
