@@ -70,6 +70,8 @@ HELPERS = [h for h in (os.environ.get("KIT_SYSTEM_HELPER"), os.path.join(KIT, "t
                        os.path.join(KIT, "system", "target", "release", "kit-system")) if h]
 HELPER = next((h for h in HELPERS if os.access(h, os.X_OK)), None)
 SCREEN, PLATE = (1200, 800), (560, 488)
+# The side, in pixels, that the row of apps has its icons read ahead at (shell-switcher's useIconsAhead.ts).
+ROW_SIDE = 96
 LOGO, SPACE, ESC, ENTER, DOWN, BACKSPACE, PAGE_DOWN = 125, 57, 1, 28, 108, 14, 109
 SHIFT, CTRL, TAB, V = 42, 29, 15, 47
 CODES = dict(zip("qwertyuiop", range(16, 26))) | dict(zip("asdfghjkl", range(30, 39))) | dict(zip("zxcvbnm", range(44, 51)))
@@ -595,7 +597,8 @@ def pointer_and_closing():
 
 
 def icons_are_there():
-    """With every app's icon read while the panel is away."""
+    """With every app's icon read while the panel is away: the launcher's own, and those of the row of apps
+    (shell-switcher), which the same program reads ahead at another size, from the same store (T1641)."""
     work = tempfile.mkdtemp(prefix="kit-launcher-icons-", dir="/tmp")
     program, noted = os.path.join(work, "picture-helper"), os.path.join(work, "noted")
     with open(program, "w") as f:
@@ -628,8 +631,9 @@ def icons_are_there():
         ready_at = time.time()
         page = [id for id in d.listed()[0] if id in colors] if wait_for(lambda: len(d.listed()[0]) == 20, 8, 0.02) else []
         all_read = wait_for(lambda: len(reads()) >= 60, 30)
+        row_read = wait_for(lambda: len(reads(ROW_SIDE)) >= 60, 10)
         time.sleep(1)
-        done, from_ = reads(), time.time()
+        done, row, from_ = reads(), reads(ROW_SIDE), time.time()
         frames = lambda: [ask(d.ctl, {"cmd": "frames"})["frames"]["drawn"], d.app.frames()]
         before = frames()
         time.sleep(2)
@@ -641,7 +645,8 @@ def icons_are_there():
               and min(n[2] for n in ahead) >= max(ready_at, *(n[3] for n in shown)) - 0.05 and at_once <= 2,
               {"apps": len(colors), "read": len(done), "on_the_page": len(page), "at_once": at_once,
                "first_ahead_after_ready_ms": round((min((n[2] for n in ahead), default=0) - ready_at) * 1000), "last_shown_after_ready_ms": round((max((n[3] for n in shown), default=0) - ready_at) * 1000)})
-        check("launcher.icons.then-nothing-runs", reads() == done and all(0 <= a - b <= ticks for a, b in zip(after, before)),
+        check("launcher.icons.the-row-of-apps-has-its-own-too", bool(row_read) and sorted(n[0] for n in row) == sorted(colors), {"apps": len(colors), "read": len(row), "the_launcher_s": len(done)})
+        check("launcher.icons.then-nothing-runs", reads() == done and reads(ROW_SIDE) == row and all(0 <= a - b <= ticks for a, b in zip(after, before)),
               {"read_meanwhile": len(reads()) - len(done), "screen_and_app_frames": [before, after], "minutes_begun": ticks})
 
         # The first picture that has a letter's results. Under the field: a small part of the names, which is
@@ -678,7 +683,7 @@ def icons_are_there():
         for first, second in ("mu", "ph", "cl"):
             d.is_ready()
             d.chord()
-            time.sleep(0.6)
+            time.sleep(0.3)  # the panel is there, and its caret first blinks after 0.65 s
             costs[first] = cost(CODES[first])
             d.key(CODES[second])
             time.sleep(0.3)
@@ -689,9 +694,10 @@ def icons_are_there():
         check("launcher.icons.two-frames-a-letter", all(1 <= c["frames"] <= 2 + c["minutes_begun"] and c["rows"] > c.get("rows_before", 0) for c in costs.values()), costs)
 
         add(d, 60)
-        one_more = wait_for(lambda: len(reads()) > 60, 10)
+        one_more = wait_for(lambda: len(reads()) > 60 and len(reads(ROW_SIDE)) > 60, 10)
         time.sleep(1)
-        check("launcher.icons.only-the-new-app-s", bool(one_more) and [n[0] for n in reads()[60:]] == ["org.example.App60"], {"read": [n[0] for n in reads()[60:]]})
+        news = [[n[0] for n in reads(side)[60:]] for side in (48, ROW_SIDE)]
+        check("launcher.icons.only-the-new-app-s", bool(one_more) and news == [["org.example.App60"]] * 2, {"read": news})
 
         # Another scale, so all of them anew. Twice the panel is opened before they are: once the program is at
         # that scale and waits with those ahead, and once the first of these is read. Both times only what it
