@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-28T19:16Z
-blocked: Waiting for the installation through image 21 at c679471ad. Compare both close orders and the position on reopening from the launcher with T1709 and T1706.
+updated: 2026-12-28T21:00Z
+blocked: Waiting for T1706 to close Downloads first and Documents last, reopen from the launcher and check that Ctrl+N places the next window separately.
 parent: T423
 ---
 
@@ -24,7 +24,7 @@ Waits for the owner's answer on T423, question 1. The framework needs no change:
 
 - [x] Files is closed with its last window and opened again: the window is where it was, with the size it had
 - [ ] With two windows closed one after the other, the first new one takes the place of the last closed; the next is placed as new
-- [ ] After a restart with windows open, each still comes back at its own place
+- [x] After a restart with windows open, each still comes back at its own place
 
 ## Log
 
@@ -81,3 +81,7 @@ Waits for the owner's answer on T423, question 1. The framework needs no change:
 - 2026-12-28T11:57Z blocked: OS scheduled both close orders and both windows after a fresh sign-in on joint image 18. The seventeenth predates the new launcher.
 - 2026-12-28T15:32Z blocked: Waiting for the installed Files run after OS moves the test PC from image 17 to 19. Check both close orders, reopen from the launcher and restore both windows after sign-in with T1709 and T1706.
 - 2026-12-28T19:16Z blocked: Waiting for the installation through image 21 at c679471ad. Compare both close orders and the position on reopening from the launcher with T1709 and T1706.
+- 2026-12-28T21:00Z Compared full desktop pictures before sign-out, after sign-in and after relaunch on 1.20261228.8253 (Kit 64). Both 980 × 600 windows returned once at their original positions. Documents was at (246, 139) and Downloads at (1242, 527).
+  - After closing Documents and then Downloads, Home opened at (1242, 527). OS has the request to reverse the close order and open a second window.
+- 2026-12-28T21:00Z checked: After a restart with windows open, each still comes back at its own place
+- 2026-12-28T21:00Z blocked: Waiting for T1706 to close Downloads first and Documents last, reopen from the launcher and check that Ctrl+N places the next window separately.

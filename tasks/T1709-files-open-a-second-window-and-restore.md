@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-28T19:16Z
-blocked: Waiting for OS to install the combined image through 21 and check two windows from the launcher with T1490 and T1706. T2369 covers the desktop menu.
+updated: 2026-12-28T21:01Z
+blocked: Waiting for the remaining installed selection and focus evidence with T1706. Two-window sign-in restore is confirmed for placement, folders and views.
 parent: T1490
 preview: canvas kit/t1709-new-window: Apps/Files/New Window
 ---
@@ -136,3 +136,6 @@ Keep ordinary activation and folder Open distinct from New Window. T1684 covers 
   - This was one window. Check independent folders, both close orders and two restored windows on Station01. The revised image at ad9aa997d5 keeps the same Files sources.
 - 2026-12-28T19:16Z OS merged images 18 through 21 at c679471ad. Files is pinned to Kit 64 at 642944739. Requested one installed trial covering two folders, two saved views, window positions, both close orders and a fresh sign-in. The title change in T2451 comes later.
 - 2026-12-28T19:16Z blocked: Waiting for OS to install the combined image through 21 and check two windows from the launcher with T1490 and T1706. T2369 covers the desktop menu.
+- 2026-12-28T21:01Z On the installed desktop from main (1.20261228.8253, Kit 64), the launcher opened Files. I compared the Ctrl+N, pre-sign-out, sign-in and relaunch pictures. The second Home window opened 32 points right and down. Documents and Downloads came back once each, in different views, at their original sizes and positions.
+  - The folders were empty and two development windows covered part of the desktop. The earlier checks on both processors verified focus and file selection. Asked for any installed evidence of those details and the reverse closing order.
+- 2026-12-28T21:01Z blocked: Waiting for the remaining installed selection and focus evidence with T1706. Two-window sign-in restore is confirmed for placement, folders and views.

@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-28T19:16Z
-blocked: Waiting for the installed launcher and Power and Sound readings on the combined image through 21 with T2387. Design review remains open in T372.
+updated: 2026-12-28T21:01Z
+blocked: Waiting for T372 design approval, a live change and the clean installation check. The updated test PC passed the launcher and readings check.
 parent: T118
 ---
 
@@ -229,3 +229,19 @@ Kit is designing the layout in T372. Start with one real setting or status, such
 - 2026-12-28T18:14Z Kit handed the Settings password page to Apps. T2446 covers changing your own password using Kit’s existing fields. The design stays open under T372.
 - 2026-12-28T19:16Z Settings and the dock are on main at c679471ad. Both use Kit 64. OS reports the virtual machine opened Settings by name and from the launcher in 52346729081. Requested Power and Sound on the installed system.
 - 2026-12-28T19:16Z blocked: Waiting for the installed launcher and Power and Sound readings on the combined image through 21 with T2387. Design review remains open in T372.
+- 2026-12-28T19:48Z Reviewed the T1922 proposal and keyboard.settings on kit/t1922-settings at 6ff0beccd. Kit plans the interface for build 67. When the Settings page starts, ask Kit to supply the names of open apps that need to reopen after the first method is added.
+  - Show the account’s layout first and keep it fixed. Save the whole ordered list of additions, up to 16 without duplicates. Preserve unfamiliar methods and layouts when adding or removing Korean or Pinyin.
+  - Ask before clearing learned words for all methods and show progress until isForgettingWords clears. Pinyin learns words. Korean alone does not need this action.
+- 2026-12-28T20:09Z Reviewed SetDevMode on the OS branch at fe7786490 (T2352). Only show the control when the signed-in administrator’s own row allows it. On needs a current revision and a password. Off takes no password. An absent state is unknown. The change depends on Kit reading the new row and the system including the service.
+- 2026-12-28T20:10Z Kit expects T2458 and T1984 with build 66. Reviewed the recovery key interface at 97665c7198. Keep the key on screen in the window or a dialog until confirmed. A hidden or clipped key cannot be confirmed. Once the view goes away the offer expires. The app receives no key text.
+- 2026-12-28T20:22Z Kit added developer mode support to the combined build 66 branch at 58bb0afc18 (T2458). The Settings switch is still pending. Show it only when the signed-in account allows setDevMode.
+  - A loaded account without that permission gets no switch. If the account list itself is unavailable, preserve running environments and start none. Turning on can use a password or recovery key through Kit’s private field. Allow retry if the service is busy. Turning off sends no password.
+  - OS targets image 23 for T2352. The installed checks AC19 and AC20 are still pending.
+- 2026-12-28T20:28Z Compared the reviewed developer mode interface at a7531071e with fe7786490 and Kit T2458. The declarations match. While administrator rights are being removed, the account reports developer mode off and drops setDevMode. Hide the switch then.
+  - If the service has no account file for the caller, even an unchanged request returns NotKnown. Read the account again and leave any retry to the person. The switch and installed checks remain pending for image 23.
+- 2026-12-28T20:35Z Checked the cable status clarification in T2345 against Kit’s network reader. Settings has no live cable display yet. For several ports the service reports the best connection. A missing file means the state is unknown. The new manager can report no port after five seconds while discovery continues.
+  - A connected cable can stay without an address indefinitely. Show that condition without a countdown. A port with an address can still lack internet access. Read internet separately.
+- 2026-12-28T21:01Z Reviewed Power and Sound screenshots, both boot logs and the system menu trial on test PC image 1.20261228.8253 from main (T2387). Power showed no battery and a 30-minute sleep timer. Sound showed the digital output, 40% volume and mute off. The launcher, menu and dock brought up the same Settings window. Both keyboard and pointer gave Settings focus.
+  - The test PC was updated from image 7974 and used a fresh account. This did not exercise a live change. The two menu accessibility failures belong to Kit T2200.
+  - The output label includes the entire chipset description. Asked OS to provide a clearer name shared by all apps, keeping different outputs distinguishable.
+- 2026-12-28T21:01Z blocked: Waiting for T372 design approval, a live change and the clean installation check. The updated test PC passed the launcher and readings check.

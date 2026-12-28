@@ -5,8 +5,8 @@ status: in-progress
 owner: Files placement agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-28T19:16Z
-blocked: Waiting for the measured bounds in both close orders on the combined image through 21 with T1490 and T1709.
+updated: 2026-12-28T21:00Z
+blocked: Waiting for the reverse close order and a second window beside the reopened one on the test PC.
 parent: T1490
 ---
 
@@ -51,3 +51,6 @@ Use the delivered Files launcher on a compatible installed image when available.
 - 2026-12-28T11:57Z blocked: Waiting for measured bounds from the installed desktop on joint image 18. OS will check both close orders alongside T1490 and T1709.
 - 2026-12-28T15:32Z blocked: Waiting for measured bounds on image 19, now the next installation after 17. OS will check both close orders with T1490 and T1709.
 - 2026-12-28T19:16Z blocked: Waiting for the measured bounds in both close orders on the combined image through 21 with T1490 and T1709.
+- 2026-12-28T21:00Z On image 1.20261228.8253 with Kit 64 at 642944739, the launcher opened Files and Ctrl+N offset the second window by 32 points in each direction. I compared full desktop pictures. Both 980 × 600 windows kept their positions at (246, 139) and (1242, 527) through sign-out and sign-in.
+  - Closing the left window first and the right one last placed Home at (1242, 527) on the next launch. Asked OS to check the other order and the new neighbor.
+- 2026-12-28T21:00Z blocked: Waiting for the reverse close order and a second window beside the reopened one on the test PC.

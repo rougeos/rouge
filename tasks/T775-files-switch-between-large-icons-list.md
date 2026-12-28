@@ -5,8 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T19:16Z
-blocked: Waiting for the combined image through 21 to check keyboard focus, live folders and two saved views after sign-in with T776 and T786. T650 covers Quick Look.
+updated: 2026-12-28T21:00Z
+blocked: Waiting for Kit 66 to land inline Rename and for installed keyboard and live folder checks with T776. T650 covers Quick Look.
 parent: T117
 preview: canvas kit/t775-files-art: Folder Views
 ---
@@ -201,3 +201,20 @@ Use the same folder, selection and search across three views. Large icons follow
 - 2026-12-28T18:08Z T2382 reports 107 of 107 editing checks passed on x86_64 at 6fbcadac6 in run 52351742189. The control brings an offscreen item into view and returns to a refused name without changing selection. Files needs no extra scroll step.
   - Verified that the Kit 65 branch uses the shared focus handling in IconGrid, List and Table. This checks the controls. Files still needs the integrated checks and the installed trial.
 - 2026-12-28T19:16Z blocked: Waiting for the combined image through 21 to check keyboard focus, live folders and two saved views after sign-in with T776 and T786. T650 covers Quick Look.
+- 2026-12-28T19:34Z The new-account folders test that exceeded three seconds on the Mac passed in the full Files suite on both hosted machines at bbd12b3f1.
+  - Run 52364435827 took 29 ms for that test on arm64 and 52364675220 took 20 ms on x86_64. The test file is unchanged in Kit 65 at 1c167502b. The installed focus check is still pending.
+- 2026-12-28T20:03Z Reviewed Kit’s new ItemEdit and the shared press handling on 3d698d72c. Adapt the approved Files views to use it. Preserve the current confirmation for extension changes, the exact filename behind the label and the active window’s saved view.
+- 2026-12-28T20:03Z unblocked
+- 2026-12-28T20:06Z The first integration type checks. List still starts with the shortened name when the extension is hidden. Large Icons and Columns keep the visible extension and select the stem (D560). The grid and active column use the original item key throughout.
+- 2026-12-28T20:09Z Types, 738 Files tests and all six component structure checks passed on the Mac. The bundle built without warnings. The Mac skipped 100 tests, including Linux filesystem cases.
+  - Kit will take the change with the 66th build after both Linux trials. Signed 4d5e48939 on kit/t775-inline from 3d698d72c. It includes the view checks, the updated Files guide and the plan.
+- 2026-12-28T20:10Z Started 52375985861 on arm64 and 52375988004 on x86_64 from 4d5e48939. Each runs the Files suite, then renames a real file in each view under the headless desktop. Check focus, the rejected draft and Cancel, saved bytes, the next keyboard selection and window restoration.
+- 2026-12-28T20:14Z On 4d5e48939 both hosted trials passed types, 838 Files tests and 142 desktop checks. The one skipped test needs a missing helper and passed on the Mac. The ten new checks include a rejected name followed by a click, Escape, a real rename with unchanged contents and the next key in each view.
+  - Reviewed the two editors. Columns selects Lake in Lake.txt and Large Icons selects Shore in Shore.txt. All 16 screenshots and their trees match across arm64 and x86_64. Sent the signed change to Kit for build 66.
+- 2026-12-28T20:14Z blocked: Waiting for Kit 66 to include in-place Rename. The installed checks still need focus, live folders and two views restored after sign-in with T776 and T786. T650 covers Quick Look.
+- 2026-12-28T20:16Z Kit confirmed the change, documentation and plan are in the combined tree for build 66. This is still awaiting the combined checks and landing.
+- 2026-12-28T20:16Z Compared 4949179079 on the Kit 66 branch with 4d5e48939. All ten Files, test and documentation files are identical.
+- 2026-12-28T20:18Z Correction to the 18:08 entry. The Kit author confirmed in T2382 that the 107 control checks in 52351742189 ran on arm64. I had recorded x86_64.
+  - I checked the runner metadata for the separate Files trials on 4d5e489390. Run 52375985861 used arm64 and 52375988004 used x86_64. All ten new inline Rename checks passed in each.
+- 2026-12-28T21:00Z T786 passed on test PC image 1.20261228.8253 (Kit 64). The launcher and Ctrl+N showed Home in List. Two windows set to Columns and Large Icons kept those views independently after sign-in. This image predates inline Rename.
+- 2026-12-28T21:00Z blocked: Waiting for Kit 66 to land inline Rename and for installed keyboard and live folder checks with T776. T650 covers Quick Look.

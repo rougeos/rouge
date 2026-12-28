@@ -5,7 +5,8 @@ status: in-progress
 owner: Files columns agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T13:00Z
+updated: 2026-12-28T21:01Z
+blocked: Check native keyboard focus and interrupted folder reads with T775 on the installed image. T2382 covers editing within columns.
 parent: T775
 ---
 
@@ -19,7 +20,7 @@ Keep every column tied to the same directory and navigation model as list and ic
 
 - [x] Give the shared design sample a columns view with parent folders, child contents, file selection, long names and a narrow window. Preserve the original full names and keys.
 - [ ] Connect to the real directory cache. Check movement between columns, Back and Forward, disappeared or replaced folders, partial reads, focus and keyboard navigation after design approval.
-- [ ] Review with the other views and land on verified Linux results. No separate saved copy of the file hierarchy.
+- [x] Review with the other views and land on verified Linux results. No separate saved copy of the file hierarchy.
 
 ## Log
 
@@ -56,3 +57,21 @@ Keep every column tied to the same directory and navigation model as list and ic
 - 2026-12-28T12:58Z started: Integrating approved Columns with the live active listing, neighboring folder cache and keyboard navigation in the shared T775 worktree.
 - 2026-12-28T13:00Z The approved panes use Kit List, which has selection and keyboard controls but no inline editor. Coordinated the temporary List view for Rename with the browser integration.
   - The active pane will take the browser’s rows and exact byte title. Only neighboring panes use useFolderColumn. File details use the same thumbnail queue as List and Large Icons.
+- 2026-12-28T13:05Z Wired the approved pane layout and keyboard movement to the browser’s selection and navigation. The active pane reuses its search and sort order. Selecting a file requests its preview through the shared thumbnail queue.
+  - A child pane now also checks the listing it came from. An ancestor stays available when the current folder disappears.
+- 2026-12-28T13:08Z Three targeted Columns tests passed in the combined worktree through the Apps lock. They exercise real Kit List controls, Files navigation, SQLite state and a directory cache. Additional checks cover slow reads, stale visits and exact byte names.
+  - Long paths would otherwise subscribe to every ancestor, beyond the cache’s 16 directory watches. Checking how to keep the visible strip and adjacent navigation responsive.
+- 2026-12-28T13:10Z Five focused tests passed, including a 32-level path scrolled back to an early ancestor, one visit for a multiple selection and a late thumbnail arriving after a new choice. Only the end and the area around scrolled panes subscribe to listings.
+  - Strict TypeScript and the Kit component and controller structure checks passed. Three related navigation tests passed. One Linux-only desktop byte-name case skipped on macOS. The headless tests assert focus and reveal targets. Native and Linux verification stays with T775.
+- 2026-12-28T13:10Z The combined Files suite found a timing issue when the child pane first opens. Its heading is present but the two expected entries have not arrived yet. Checking the real folder reader and the test’s wait for its results.
+- 2026-12-28T13:11Z The combined Files suite caught a timing assumption in the first test. The fixture had preloaded Work, but a watch can invalidate that preload before the pane appears.
+  - The test now starts cold and waits for current cache entries and the corresponding mounted lists before sending each gesture. Repeating the focused run under the Apps lock.
+- 2026-12-28T13:12Z All ten repeats passed under the shared Apps lock, five tests each, including the previously failing directory read. The tests send each navigation gesture once.
+- 2026-12-28T13:15Z The combined Files suite passed with 902938700, including the cold folder read. Native focus and selection testing on Linux remains open.
+- 2026-12-28T13:17Z blocked: The local integration is in 902938700. Check native focus, live columns and the view switch with T775 after Kit’s grid and editor reach main.
+- 2026-12-28T15:15Z Verified the Files tree in Kit 62 on main at 00733f960 matches 902938700. The active folder uses the browser rows. Neighboring columns subscribe to the same directory cache and reject selection from an old listing.
+  - In 52317358443 on both architectures, switching to Columns showed the Documents contents. Adding and deleting Plan.md updated the child column. Switching back to List kept Documents selected. The five column tests include keyboard movement and returning to an ancestor when a folder disappears.
+- 2026-12-28T15:15Z checked: Review with the other views and land on verified Linux results. No separate saved copy of the file hierarchy.
+- 2026-12-28T15:15Z blocked: Check native keyboard focus and interrupted folder reads with T775 on the installed image. T2382 covers editing within columns.
+- 2026-12-28T20:14Z The T775 Linux trials 52375985861 and 52375988004 selected Lake in Lake.txt in the current column. A rejected draft stayed in place on a click. Escape and successful Rename both returned focus to the column. The next Up selected Guide.md. Repeat on an installed image with Kit 66.
+- 2026-12-28T21:01Z In the installed test PC pictures on 1.20261228.8253, Documents stayed selected in the first column. Its empty folder stayed visible in the next column after signing back in. The other window stayed in Large Icons. Keyboard movement, interrupted reads and inline Rename need separate checks.
