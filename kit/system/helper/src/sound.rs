@@ -41,6 +41,7 @@ use serde_json::{Map, Value as Json, json};
 use crate::dump::{Piece, Splitter};
 use crate::levels::Levels;
 use crate::lines;
+use crate::player::clean;
 
 const SOURCE: &str = "sound.output";
 const DEVICES: &str = "sound.devices";
@@ -660,11 +661,10 @@ impl Model {
     }
 }
 
-/// A device's name as it is shown. It comes from hardware or from any local program: no control
-/// character, nothing that turns the direction of the text around it, and bounded.
+/// A device's name as it is shown. It comes from hardware or from any local program, so it is cleaned
+/// as a player's text is (`player::clean`). The first of the node's names with something left.
 fn shown_name(node: &Node) -> Option<String> {
-    let is_kept = |c: &char| !c.is_control() && !matches!(c, '\u{200e}' | '\u{200f}' | '\u{2028}' | '\u{2029}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
-    node.names.iter().flatten().map(|s| s.chars().filter(is_kept).take(MAX_NAME).collect::<String>().trim().to_string()).find(|s| !s.is_empty())
+    node.names.iter().flatten().find_map(|s| clean(s, MAX_NAME))
 }
 
 #[cfg(test)]
@@ -828,12 +828,12 @@ mod tests {
         let mut m = Model::default();
         m.apply(defaults("x"));
         let long = "n".repeat(5000);
-        for (id, description) in [(1, "Desk\n\u{1b}[31m\u{202e}Speakers\t"), (2, long.as_str()), (3, "\u{0}\u{7}")] {
+        for (id, description) in [(1, "Desk\n\u{1b}[31m\u{61c}\u{202e}Speakers\t"), (2, long.as_str()), (3, "\u{0}\u{7}")] {
             m.apply(json!({ "id": id, "type": "PipeWire:Interface:Node",
                             "info": { "props": { "node.name": format!("sink-{id}"), "node.description": description, "media.class": "Audio/Sink" } } }));
         }
         let outputs = m.devices_line()["value"]["outputs"].clone();
-        assert_eq!(outputs[0]["name"], json!("Desk[31mSpeakers"));
+        assert_eq!(outputs[0]["name"], json!("Desk  [31mSpeakers"));
         assert_eq!(outputs[1]["name"].as_str().map(|s| s.len()), Some(MAX_NAME));
         // Nothing left of a name: the next one of the node's.
         assert_eq!(outputs[2]["name"], json!("sink-3"));
