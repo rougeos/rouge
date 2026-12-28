@@ -405,8 +405,14 @@ impl Comp {
     fn show(&mut self, windows: &[Window]) {
         for w in windows {
             self.space.put(w, None);
-            tell(w, true);
+            tell(w, !self.is_behind());
         }
+    }
+
+    /// The apps of these windows are told whether anybody sees them: on the desktop in sight, and while
+    /// no other session is in front (unseen.rs).
+    pub fn tell_seen<'a>(&self, windows: impl Iterator<Item = &'a Window>) {
+        self.configure_all(windows.inspect(|w| tell(w, self.space.is_in_sight(w) && !self.is_behind())));
     }
 
     /// What those windows' apps are to be told goes out now, if anything changed. A window that has not

@@ -112,6 +112,7 @@ mod small_method;
 mod toolkit;
 mod touchpad;
 mod translate;
+mod unseen;
 mod unused;
 mod udev;
 mod waiting;
