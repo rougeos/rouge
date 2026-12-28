@@ -134,13 +134,15 @@ def step(hc, renderer, target, work):
             say(n <= most and 3 <= made <= most, f"{what}: {n} lines, and the list was made {made} times, in {took:.1f} s")
 
         def flips(until):
+            # (One change a line's time, so that each could be told.)
             while time.monotonic() < until:
-                notes("d over dlg main")
-                notes("d over dlg none")
-                time.sleep(0.02)
+                for over in ("main", "none"):
+                    notes(f"d over dlg {over}")
+                    time.sleep(0.025)
 
         notes("d open dlg 120 80 cc2222")
         time.sleep(0.5)
+        assert focused() not in (None, *ids.values()), "the window that flips does not have the keyboard"
         often("a window that is a dialog and none in turn", flips)
         notes("d close dlg")
         often("a program behind, in no sandbox, with a title that goes on changing", lambda _: plain("title-for 2000 20"))
