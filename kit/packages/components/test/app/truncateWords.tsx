@@ -92,7 +92,6 @@ const Plain = tiwi.text`
   w-full
   text-sm
   text-primary
-  whitespace-nowrap
 `;
 
 // Drawn, one over the other: what is not drawn has no place in the inspect tree.
