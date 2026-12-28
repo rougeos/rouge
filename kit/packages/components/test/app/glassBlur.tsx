@@ -12,7 +12,7 @@ import { tiwi } from "@rouge-kit/style";
 const GROUNDS = ["flat", "end", "stripes"] as const;
 const STRIPES = Array.from({ length: 16 }, (_, i) => i);
 const HELD = { opacity: 0.5, blur: 8 };
-const SMALLER = { opacity: 0.5, blur: 8, scale: 0.98 };
+const HALF = { opacity: 0.5 };
 
 //
 // Style.
@@ -76,12 +76,11 @@ const Around = tiwi.view`
   h-[56px]
 `;
 
+// The glass alone, drawn in from the card's sides by once or twice the blur: what a repair that
+// moves the glass's outline under the tint would look like.
 const Inside = tiwi.view`
-  absolute
-  inset-0
-  bg-material
   backdrop-material
-  rounded-2xl
+  rounded-lg
   corner-continuous
 `;
 
@@ -104,8 +103,10 @@ const App: FC = () => {
       <Card testID="gb-rest" $glass style={at(0)} />
       <Card testID="gb-plain" style={{ ...at(1), ...HELD }} />
       <Card testID="gb-glass" $glass style={{ ...at(2), ...HELD }} />
-      <Card testID="gb-smaller" $glass style={{ ...at(3), ...SMALLER }} />
-      <Around testID="gb-around" style={{ ...at(4), ...HELD }}><Inside /></Around>
+      <Around style={{ ...at(3), ...HALF }}><Inside style={{ abs: [8, 8], w: 224, h: 40 }} /></Around>
+      <Card testID="gb-once" style={{ ...at(3), ...HELD }} />
+      <Around style={{ ...at(4), ...HALF }}><Inside style={{ abs: [16, 16], w: 208, h: 24 }} /></Around>
+      <Card testID="gb-twice" style={{ ...at(4), ...HELD }} />
     </>
   );
   return (

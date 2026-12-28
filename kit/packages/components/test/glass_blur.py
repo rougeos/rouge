@@ -15,7 +15,7 @@ import png  # noqa: E402
 
 SHOTS = os.environ.get("KIT_JOB_FILES") or os.path.join(KIT, "tests", "results", "glass-blur")
 X, W, H, NEAR = 160, 240, 56, 5
-ROWS = {"rest": 60, "plain": 200, "glass": 340, "smaller": 480, "around": 620}
+ROWS = {"rest": 60, "plain": 200, "glass": 340, "once": 480, "twice": 620}
 
 
 def line(rows, y):
@@ -29,8 +29,10 @@ def column(rows, y):
     return [[sum(rows[v][x][c] for x in range(270, 279)) / 9 for c in range(3)] for v in range(y - 40, y + H + 40)]
 
 
-def step(values, at):
-    return round(max(abs(values[i + 1][c] - values[i][c]) for i in range(at - NEAR, at + NEAR) for c in range(3)), 1)
+def step(values, at, inward=1):
+    # From 5 pt outside to 20 inside.
+    lo, hi = (at - NEAR, at + 20) if inward > 0 else (at - 20, at + NEAR)
+    return round(max(abs(values[i + 1][c] - values[i][c]) for i in range(lo, hi) for c in range(3)), 1)
 
 
 def less(a, b):
@@ -55,16 +57,16 @@ def main():
                 assert (w, h) == (640, 760), (w, h)
                 plain, plain_down = line(rows, ROWS["plain"]), column(rows, ROWS["plain"])
                 bare = line(rows, 130 - H // 2)
-                for name in ("rest", "plain", "glass", "smaller", "around"):
+                for name in ("rest", "plain", "glass", "once", "twice"):
                     across, down = line(rows, ROWS[name]), column(rows, ROWS[name])
                     if name == "plain":
                         across = less(across, bare)
                     else:
                         across, down = less(across, plain), less(down, plain_down)
-                    print(f"SEEN {painter} {ground} {name}: start {step(across, X)}, end {step(across, X + W)}, top {step(down, 40)}, bottom {step(down, 40 + H)}", flush=True)
-                    if name in ("glass", "around"):
+                    print(f"SEEN {painter} {ground} {name}: start {step(across, X)}, end {step(across, X + W, -1)}, top {step(down, 40)}, bottom {step(down, 40 + H, -1)}", flush=True)
+                    if name in ("glass", "once", "twice"):
                         for side, at in (("start", X), ("end", X + W)):
-                            print(f"  {side}, 6 pt out to 6 in or on:", " ".join(f"{max(across[i], key=abs):.0f}" for i in range(at - 8, at + 8)))
+                            print(f"  {side}, 20 pt before to 20 after:", " ".join(f"{max(across[i], key=abs):.0f}" for i in range(at - 20, at + 20)))
                     seen += 1
             print(f"SEEN {painter} drawn on:", (a.inspect.call("window").get("drawnOn") or {}).get("on"))
         finally:
