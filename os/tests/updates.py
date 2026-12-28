@@ -3439,7 +3439,7 @@ def t_install_windows():
     MIB = 1 << 20
     follow = f"{REGISTRY}/rouge-test:follow"
     V = Verdicts({"I19": ["set up", "the question", "cut in bootc's install", "installs after the cut", "the other system starts",
-                          "starts", "an ordinary start", "update", "a version that does not start", "back", "the rest as it was"]})
+                          "starts", "an ordinary start", "an older loader", "another build of the loader", "update", "a version that does not start", "back", "the rest as it was"]})
     note = lambda key, good, line: V.note("I19", key, good, line)  # noqa: E731
     ids = {n: f"{n * 8}-aaaa-4bbb-8ccc-0123456789ab" for n in "145"}
     # As Windows lays a disk out, in MiB, with room made behind its own
@@ -3621,6 +3621,36 @@ def t_install_windows():
              f"entries {names}; the shut-down took {took:.0f} s; not one bit of the other system's start-up partition changes in a start of ours: "
              f"{in_use}, nor by a power cut in it: {after_cut}\n{told}")
 
+        # The loader there made one of an older version: replaced, as bootctl
+        # does it, which keeps the old one beside it. Then one of the same
+        # version in other bytes: PE's own checksum, which no signature covers,
+        # so the firmware takes it as it would another build signed anew.
+        OURS, NEW = "/efi/EFI/systemd/systemd-bootx64.efi", "/usr/lib/systemd/boot/efi/systemd-bootx64.efi.signed"
+        change = ("import sys\nd, word = open(sys.argv[1], 'rb').read(), b'LoaderInfo: systemd-boot '\n"
+                  "if sys.argv[2] == 'older':\n    d = d.replace(word + b'2', word + b'1')\n"
+                  "else:\n    d = bytearray(d)\n    d[int.from_bytes(d[60:64], 'little') + 88] ^= 1\nopen(sys.argv[1], 'wb').write(d)\n")
+        v.run(f"echo {base64.b64encode(change.encode()).decode()} | base64 -d >/run/change.py")
+        _, out = v.run(f"mount -o remount,rw /efi && python3 /run/change.py {OURS} older && mount -o remount,ro /efi; "
+                       f"cmp -s {OURS} {NEW} || echo OLDER; systemctl restart systemd-boot-update.service; "
+                       f"cmp -s {OURS} {NEW} && echo REPLACED; ls /efi/EFI/systemd; journalctl -b -o cat --no-pager -u systemd-boot-update | tail -12")
+        good, told = mounts(v)
+        note("an older loader", "OLDER" in out and "REPLACED" in out and good, f"{out.strip()}\n{told}")
+        _, out = v.run(f"mount -o remount,rw /efi && rm -f /efi/EFI/systemd/systemd-boot-fallbackx64.efi && python3 /run/change.py {OURS} build && "
+                       f"mount -o remount,ro /efi; sha256sum <{OURS}")
+        v.poweroff()
+        bits = esp_bits()
+        mm.stop()
+        v = mm.start()
+        v.login(300)
+        v.run(INSECURE)
+        good, told = mounts(v)
+        v.run("sleep 30")
+        in_use = esp_bits() == bits
+        _, now = v.run(f"sha256sum <{OURS}; cmp -s {OURS} {NEW} || echo OTHER; journalctl -b -o cat --no-pager -u systemd-boot-update | tail -8")
+        note("another build of the loader", bool(re.match(r"[0-9a-f]{64}", out.strip())) and out.strip()[:64] in now and "OTHER" in now
+             and in_use and good, f"the same version in other bytes, before and after a start: {out.strip()}, {now.strip()}\n"
+             f"not one bit of the start-up partition changed in it: {in_use}\n{told}")
+
         a = image_digest(v)
         ev = V.ev["I19"]
         staged = follow_to(v, "two", ev)
@@ -3666,7 +3696,7 @@ def t_install_windows():
         kept = {p: h for p, h in now.items() if p in state["files"]} == state["files"]
         note("the rest as it was", same and kept and bit and sorted(set(now) - set(state["files"])) == LOADERS,
              f"after all of it: every byte outside the three given partitions as before: {same}; the other system's files: {kept}; its start-up "
-             f"partition, every bit since our first start ended: {bit}; besides its files: {sorted(set(now) - set(state['files']))}")
+             f"partition, every bit since that build was put there: {bit}; besides its files: {sorted(set(now) - set(state['files']))}")
     except Exception as e:  # noqa: BLE001
         note("harness", False, f"harness error: {e!r}")
     finally:
@@ -3677,7 +3707,8 @@ def t_install_windows():
            "the root has a copy; the next run installs, and then every file is as before, with our loader and its settings "
            "besides, and nothing outside the given partitions changed. The firmware that knows nothing of ours starts the other system. With an "
            "entry for our loader and Secure Boot on ours starts: the boot partition at /boot, the other start-up partition at /efi, read-only. "
-           "A start, a power cut in it and a shut-down change no bit there, nor do an update, a version that fails three times in "
+           "A loader of an older version there is replaced; one of the same version in other bytes stays, and starts. "
+           "A start, a power cut in it and a shut-down change no bit there, with that other build too, nor do an update, a version that fails three times in "
            "the initramfs and is left by itself, that version again, and going back",
            "pass" if V.passed("I19") else "fail", "\n".join(V.ev["I19"]))
     os.unlink(disk)

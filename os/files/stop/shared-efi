@@ -1,22 +1,46 @@
 #!/bin/sh
 # The boot loader on a start-up partition that another system shares (Windows,
 # task T1619). There it is at /efi, mounted read-only, so that an ordinary start
-# of ours writes nothing on it. Only when the loader on it is not this image's
-# is it made writable, for `bootctl update`, and read-only again however that
-# ends. systemd-boot-update.service then finds nothing left to do. Elsewhere
-# /efi is an empty folder and nothing happens.
+# of ours writes nothing on it. Only where `bootctl update` would write is it
+# made writable, for that, and read-only again however that ends.
+# systemd-boot-update.service then finds nothing left to do. Elsewhere /efi is
+# an empty folder and nothing happens.
+#
+# Where bootctl writes (systemd 261, bootctl-install.c): nowhere while
+# EFI/systemd is empty; else in that folder and in the fallback's place, where
+# there is no file, or a systemd-boot of a lower version. The same version in
+# other bytes (built or signed anew), a higher one (after going back) and
+# another system's program are left. Going by the bytes would open the
+# partition at every start then.
 # The ROUGE_TEST_ variables are for its test (rouge-update self-test).
 set -eu
 efi=${ROUGE_TEST_EFI:-/efi}
 from=${ROUGE_TEST_LOADER:-/usr/lib/systemd/boot/efi}
 mountpoint -q "$efi" || exit 0
+[ -n "$(ls -A "$efi/EFI/systemd" 2>/dev/null)" ] || exit 0
 
-differs=
+# "systemd-boot 261.5" of a program that says so, else nothing.
+info() {
+    LC_ALL=C grep -a -o '#### LoaderInfo: [^#]* ####' "$1" | head -n 1 | sed 's/^#### LoaderInfo: //; s/ ####$//'
+}
+
+writes() { # NEW THERE
+    [ -e "$2" ] || return 0
+    ours=$(info "$1")
+    there=$(info "$2")
+    [ -n "$ours" ] && [ -n "$there" ] && [ "$ours" != "$there" ] && [ "${ours%% *}" = "${there%% *}" ] &&
+        systemd-analyze compare-versions "${ours#* }" gt "${there#* }" >/dev/null
+}
+
+open=
 for new in "$from"/systemd-boot*.efi.signed; do
-    old=$efi/EFI/systemd/$(basename "$new" .signed)
-    [ -f "$old" ] && [ "$(sha256sum <"$new")" = "$(sha256sum <"$old")" ] || differs=1
+    name=$(basename "$new" .signed)
+    fallback=$(echo "BOOT${name#systemd-boot}" | tr a-z A-Z)
+    if writes "$new" "$efi/EFI/systemd/$name" || writes "$new" "$efi/EFI/BOOT/$fallback"; then
+        open=1
+    fi
 done
-[ -n "$differs" ] || exit 0
+[ -n "$open" ] || exit 0
 
 trap 'mount -o remount,ro,nosuid,nodev,noexec "$efi"' EXIT
 trap 'exit 1' TERM

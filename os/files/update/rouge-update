@@ -4029,28 +4029,51 @@ def self_test_keep_screen(check):
 
         # shared-efi, with programs that write down how they were called.
         script = os.path.join(os.path.dirname(script), "shared-efi")
-        efi, image, asked, tools = (os.path.join(d, n) for n in ("efi", "image", "asked", "tools"))
-        os.makedirs(os.path.join(efi, "EFI", "systemd"))
-        os.mkdir(image)
+        asked, tools = os.path.join(d, "asked"), os.path.join(d, "tools")
         os.mkdir(tools)
 
-        def shared(there, mounted=True, updates=0):
-            for name, does in (("mount", 'echo "$2"'), ("bootctl", f'echo "$3"; exit {updates}'), ("mountpoint", f"exit {int(not mounted)}")):
+        def boot_loader(version, build=b"", product="systemd-boot"):
+            return b"MZ\0" + build + f"\0#### LoaderInfo: {product} {version} ####\0".encode()
+        windows = b"MZ another system's program"
+
+        def shared(there, fallback=windows, beside=None, new=boot_loader("261.5"), mounted=True, updates=0):
+            for name, does in (("mount", 'echo "$2" >>"$asked"'), ("bootctl", f'echo "$3" >>"$asked"; exit {updates}'),
+                               ("mountpoint", f"exit {int(not mounted)}"),
+                               ("systemd-analyze", '[ "$1 $3" = "compare-versions gt" ] && [ "$2" != "$4" ] && '
+                                                   '[ "$(printf "%s\\n" "$2" "$4" | sort -V | tail -n 1)" = "$2" ]')):
                 with open(os.path.join(tools, name), "w") as f:
-                    f.write(f'#!/bin/sh\nexec >>"{asked}"\n{does}\n')
+                    f.write(f'#!/bin/sh\nasked="{asked}"\n{does}\n')
                 os.chmod(os.path.join(tools, name), 0o755)
-            for path, data in ((os.path.join(image, "systemd-bootx64.efi.signed"), b"a"),
-                               (os.path.join(efi, "EFI", "systemd", "systemd-bootx64.efi"), there), (asked, b"")):
-                with open(path, "wb") as f:
-                    f.write(data)
+            efi, image = os.path.join(d, "efi"), os.path.join(d, "image")
+            for folder in (efi, image):
+                shutil.rmtree(folder, ignore_errors=True)
+            for path, data in ((os.path.join(image, "systemd-bootx64.efi.signed"), new),
+                               (os.path.join(efi, "EFI", "systemd", "systemd-bootx64.efi"), there),
+                               (os.path.join(efi, "EFI", "systemd", "systemd-boot-fallbackx64.efi"), beside),
+                               (os.path.join(efi, "EFI", "BOOT", "BOOTX64.EFI"), fallback), (asked, b"")):
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                if data is not None:
+                    with open(path, "wb") as f:
+                        f.write(data)
             env = dict(os.environ, ROUGE_TEST_EFI=efi, ROUGE_TEST_LOADER=image, PATH=f"{tools}:{os.environ['PATH']}")
             rc = subprocess.run(["/bin/sh", script], env=env, check=False).returncode
             with open(asked) as f:
                 return rc, [x.split(",")[1] if "," in x else x for x in f.read().split()]
-        check("shared EFI partition: the image's loader is there: not opened", lambda: shared(b"a") == (0, []))
-        check("  another one is: opened, brought up to date, shut", lambda: shared(b"b") == (0, ["rw", "update", "ro"]))
-        check("  shut too when that fails", lambda: shared(b"b", updates=1) == (1, ["rw", "update", "ro"]))
-        check("  no partition of its own: nothing", lambda: shared(b"b", mounted=False) == (0, []))
+        shut, opened = (0, []), (0, ["rw", "update", "ro"])
+        check("shared EFI partition: the image's loader is there: not opened", lambda: shared(boot_loader("261.5")) == shut)
+        check("  the same version in other bytes: not opened", lambda: shared(boot_loader("261.5", b"signed anew")) == shut)
+        check("  a newer one: not opened", lambda: shared(boot_loader("261.10")) == shut)
+        check("  an older one: opened, brought up to date, shut", lambda: shared(boot_loader("261.4")) == opened)
+        check("  shut too when that fails", lambda: shared(boot_loader("260"), updates=1) == (1, ["rw", "update", "ro"]))
+        check("  none, and another file of systemd's: opened", lambda: shared(None, beside=boot_loader("261.4")) == opened)
+        check("  nothing of systemd's, where bootctl writes nothing: not opened", lambda: shared(None) == shut)
+        check("  one that says no version: not opened", lambda: shared(b"MZ no word") == shut)
+        check("  another product's: not opened", lambda: shared(boot_loader("1", product="other-boot")) == shut)
+        check("  the image's says no version: not opened", lambda: shared(boot_loader("1"), new=b"MZ no word") == shut)
+        check("  an older one of ours in the fallback's place: opened", lambda: shared(
+            boot_loader("261.5"), fallback=boot_loader("261.4")) == opened)
+        check("  no fallback, which bootctl then writes: opened", lambda: shared(boot_loader("261.5"), fallback=None) == opened)
+        check("  no partition of its own: nothing", lambda: shared(boot_loader("260"), mounted=False) == shut)
 
 
 def self_test_refusal(check):

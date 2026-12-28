@@ -182,7 +182,7 @@ Other systems use the same tools and the same folders, so without a proof those 
 - A fallback file that is by then another whole program, and not our loader, is left: Windows may have put a newer one there.
 - **The firmware's list is not changed.** Our system starts once its loader has an entry there, which the installer does not write yet.
 
-On the installed computer the boot partition is at `/boot` and the start-up partition at `/efi` (systemd's own rule). `/efi` is mounted read-only, so that a start of ours changes no bit of it, not even FAT's mark that it is in use. Two things open it for their own write: a boot loader other than this version's (`/usr/libexec/rouge/shared-efi`, before `systemd-boot-update.service`), and the replacing of a loader whose signing key was withdrawn (`rouge-update keys`). No random seed for the loader is kept there. As on any computer, `fsck.vfat` looks at it at a start and writes only where it finds something.
+On the installed computer the boot partition is at `/boot` and the start-up partition at `/efi` (systemd's own rule). `/efi` is mounted read-only, so that a start of ours changes no bit of it, not even FAT's mark that it is in use. Two things open it for their own write: a boot loader of a later version than the one there (`/usr/libexec/rouge/shared-efi`, before `systemd-boot-update.service`; by the rule of `bootctl update`, so the same version built or signed anew opens nothing), and the replacing of a loader whose signing key was withdrawn (`rouge-update keys`). No random seed for the loader is kept there. As on any computer, `fsck.vfat` looks at it at a start and writes only where it finds something.
 
 **An empty partition** is one in which no file system or other signature is recognised. That does not prove that it holds nothing, so the question says when it is not all zeros where it was looked at.
 
@@ -290,7 +290,7 @@ The words we propose for the confirmation: "I have the recovery key for the Wind
 
 **The smallest disk** the screens ask for is in `/usr/lib/rouge/installer/smallest-disk`, in bytes, as such a disk is sold. One up to 5 % smaller is taken, since built-in flash is often a little smaller than its name. The engine's own 24 GiB hold whatever the file says, and without the file no disk is offered. The TEST image's file says 24 GiB; the product's will say 64 GB.
 
-**Little room** ([D463](../../decisions/D463-installing-beside-windows.md)): on a disk of less than 100 GB, `Plan` says in `warnings` how much is left for the person's own files (`little_room`): the size less 21 GB for the system, its next version and the core apps of both. The screens show it before the last question, and it stops nothing. The command prints the same as a `NOTE`.
+**Little room** ([D463](../../decisions/D463-installing-beside-windows.md)): on a disk of less than 100 GB, `Plan` says in `warnings` how much is left for the person's own files (`little_room`): the size less the plan's swap, and less 21 GB for the system, its next version and the core apps of both. The screens show it before the last question, and it stops nothing. The command prints the same as a `NOTE`.
 
 **The screens without a stick.** `python3 os/tests/installer-standin.py /tmp/installer.sock` answers the same interface on that socket, on Linux or macOS, without root, with made-up disks and touching none. A second word says how the run ends (`installed`, `failed_early`, `failed_late`, `room_short`, `discard_stuck`, `disk_changed`, `disk_came`, `stopped`), or that the stick is damaged: found early (`stick_early`), while a `Start` waits (`stick_waiting`), or only after the erase (`stick_late`). With `--slow-stick` every run waits for the stick. With `--windows STATE` one of the disks holds a drive that Windows encrypted (`active`, `no_key`, `unknown` or `paused`). With `--unnamed both` there are two more disks of one size, without a model or a serial, and of both it cannot be read whether Windows encrypted a drive there; with `--unnamed second`, of the second alone. `--help` says more. A run takes 20 s (`--seconds`).
 
@@ -564,7 +564,8 @@ Updates test I19 (`--install-windows`, part IW; task T1619) installs beside a st
 
 - The power is cut 8 s into `bootc install`; then every file there but the fallback one is as before, and the root holds a copy of all. The next run installs.
 - The firmware that knows nothing of ours starts the other system. With an entry for our loader, which the test writes, ours starts with Secure Boot on.
-- A start, a power cut in it and a shut-down change no bit of the start-up partition; nor do an update, a version that fails three times in the initramfs and is left by itself, that version taken again, and going back. Nothing outside the three partitions changes at all.
+- A loader of an older version there is replaced, and the partition is read-only again. One of the same version in other bytes, whose signature is good, stays, and starts.
+- A start, a power cut in it and a shut-down change no bit of the start-up partition, with that other build there too; nor do an update, a version that fails three times in the initramfs and is left by itself, that version taken again, and going back. Nothing outside the three partitions changes at all.
 
 Not shown: a real Nvidia card, and the product's two images on one stick.
 

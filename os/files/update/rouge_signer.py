@@ -38,6 +38,7 @@ then the one step that touches the computer.
 """
 import contextlib
 import datetime
+import errno
 import hashlib
 import json
 import os
@@ -530,10 +531,13 @@ def replace(path, data, sync_folder):
 
 
 @contextlib.contextmanager
-def writable(esp):
-    """The EFI partition while a file on it changes: where another system
-    shares it, it is mounted read-only (T1619)."""
-    shut = os.statvfs(esp).f_flag & os.ST_RDONLY
+def writable(c):
+    """The EFI partition while a file on it changes. Where another system
+    shares it, and our boot images have a partition of their own, it is mounted
+    read-only (T1619) and is opened for that. An EFI partition that is all ours
+    is read-only only when the kernel found it damaged: that stays shut."""
+    esp = c["esp"]
+    shut = c["boot"] != esp and os.statvfs(esp).f_flag & os.ST_RDONLY
 
     def remount(how, check):
         subprocess.run(["mount", "-o", f"remount,{how},nosuid,nodev,noexec", esp], check=check, stdin=subprocess.DEVNULL,
@@ -605,7 +609,7 @@ def withdraw_now(dep, c):
     places = loader_places(esp, c["arch"], c.get("started"))
     for path, by_place in places:
         if os.path.lexists(path + ".new"):
-            with writable(esp):
+            with writable(c):
                 os.unlink(path + ".new")
         there = inspect(path)
         if there is None and not by_place:
@@ -613,7 +617,7 @@ def withdraw_now(dep, c):
         if there is not None and not (by_place or there["boot"]):
             continue
         if there is None or there["signers"] is None or there["signers"] & ever:
-            with writable(esp):
+            with writable(c):
                 replace(path, own, c["sync_folder"])
             c["say"](f"the boot loader at {path[len(esp):]} is replaced with this version's")
 
@@ -1085,12 +1089,12 @@ def scenarios(d, shutil):
         finally:
             os.statvfs, subprocess.run = real, real_run
 
-    def no_room():
-        dep, c, s = computer()
+    def no_room(error=28, **over):
+        dep, c, s = computer(**over)
         real = os.fsync
 
         def full(fd):
-            raise OSError(28, "No space left on device")
+            raise OSError(error, os.strerror(error))
         os.fsync = full
         try:
             state, why = withdraw(dep, c)
@@ -1138,10 +1142,12 @@ def scenarios(d, shutil):
         ("  so does an older screen there", lambda: waits("cannot start", apart=True,
                                                         screen=made_program(b"s", key=b"key1"))),
         ("a shared EFI partition: opened for the loader, and shut again", lambda: opened(
-            lambda: given(other=None))),
-        ("  shut again too where the loader cannot be written", lambda: opened(no_room)),
+            lambda: given(other=None, apart=True))),
+        ("  shut again too where the loader cannot be written", lambda: opened(lambda: no_room(apart=True))),
         ("  and one that cannot be opened: waits, nothing touched", lambda: opened(lambda: waits(
-            "cannot be written", warns=True), fails=True, want=("rw",))),
+            "cannot be written", warns=True, apart=True), fails=True, want=("rw",))),
+        ("an EFI partition that is all ours and read-only (damaged): stays shut, waits", lambda: opened(
+            lambda: no_room(errno.EROFS), want=())),
         ("no kept version", lambda: waits("no version to go back", has_kept=False)),
         ("an update staged", lambda: waits("staged", staged={"digest": "s"})),
         ("this version is itself of the older key", lambda: waits("this version itself", own=loader(b"key1"),
