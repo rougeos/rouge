@@ -5,7 +5,7 @@ status: queued
 owner: Apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-28T12:22Z
+updated: 2026-12-28T12:37Z
 blocked: The helper worked in an OS test app. Waiting for Software’s signed package with T516 stage C access to catalog data on both Linux architectures.
 parent: T1003
 ---
@@ -53,3 +53,4 @@ Verify the display and search against a known catalog, including the language an
 - 2026-12-27T20:54Z OS group 14 landed in 8cfe21dde. The launcher supplies the packaged catalog reader through appHelper(). A checkout without a built helper can still return undefined.
   - The signed Software package, access to catalog data in T516 stage C and installed readings on both Linux architectures remain open.
 - 2026-12-28T12:22Z T2377 tracks the Kit bindings for T516 stage C. Verify the service supplies one complete marked catalog to Software and replace a catalog during the read. The Store gets no access to the source folder.
+- 2026-12-28T12:37Z T508 now passes a compressed example from OS through the native Mac reader to SQLite. Both catalog entries and their icon declarations matched. No source folder was used. A failed publication rolled back both tables. The installed checks remain open.

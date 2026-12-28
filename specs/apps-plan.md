@@ -21,7 +21,9 @@ After T1709, review the [choice between a temporary window and Retry](16-files-a
 
 The owner approved [Task Manager](17-first-party-apps.md#task-manager) iteration 6 (T506). Connect the expandable rows (T1661) and app icons (T2337) to the launches behind each total (T1151). Check that collapsing a selected child clears the action and that a replacement launch stays open if the original exits during confirmation. Verify Quit with unsaved work (T662). Once the app, entry and icon land, check the installed window with OS on a clean image, including a second signed-in account (T853).
 
-For [Software](17-first-party-apps.md#browsing-software), check a new install where FlatPort and Flathub offer the same app. Choose Flathub, refresh the catalog and verify the source before installing and again on update (T1600, T851). Compare the available offers on both architectures and check the recorded test scope against the signed FlatPort catalog.
+The owner approved [Software](17-first-party-apps.md#browsing-software) iteration 7 for v1 (T508). First connect the catalog and icon calls (T516, T2377). Check the signed package on both architectures, including cancellation during import and reopening the last complete catalog (T2069).
+
+When the service can check permissions and install apps, choose Flathub for an app also offered by FlatPort. Refresh the catalog and verify the source before installing and again on update (T1600, T851). Compare the available offers on both architectures and check the recorded test scope against the signed FlatPort catalog.
 
 Try the first click on an installed system and decide what happens after power loss during sleep (T2036). Review the proposal for app and agent requests with OS and Kit (T2332). Use the [eject comparison](files-comparison.md#when-can-i-unplug-a-drive) and the idle drive trial (T2305) to check removal advice. Measure how quickly Files clears “Safe to unplug” when another app opens a drive. Check the status on returning to a session and help the person close the apps still using the drive (T2031, T2032, T111).
 

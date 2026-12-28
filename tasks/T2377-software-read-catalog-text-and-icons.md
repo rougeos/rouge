@@ -5,7 +5,7 @@ status: queued
 owner: Kit coordinator
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T12:22Z
+updated: 2026-12-28T12:32Z
 parent: T516
 ---
 
@@ -21,3 +21,8 @@ For Art, keep the requested size and identity for each catalog or installed icon
 
 - [ ] Test a complete catalog, a mid-read replacement and cancellation against the OS examples. No folder access from Software.
 - [ ] Verify a missing icon among valid ones and a changed catalog. Give Apps the Kit types and method names for the installed test.
+
+## Log
+
+- 2026-12-28T12:30Z OS plans to share Text and Art signatures and example replies before implementation, based on the seventeenth joint branch. They are planned for the eighteenth image. Apps is tracking integration on T508 and T2069.
+- 2026-12-28T12:32Z OS supplied the interface and 21 example exchanges at 7ccf8a9a1 on base/store-reads. Text and Art require a final done answer before Apps may keep any results. An installed icon uses the app id, place and commit from List.

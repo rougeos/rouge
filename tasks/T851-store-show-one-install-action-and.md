@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T12:21Z
+updated: 2026-12-28T12:40Z
+blocked: Waiting for the signed Software package and T516 access to Look, Access and changes after the read-only stage. Confirm one request, recovery and staged updates from a clean installation.
 parent: T508
 ---
 
@@ -143,3 +144,10 @@ Show when an update is installed while the earlier version is still running. Kee
   - A retained removal or reinstall blocks an older update result, even for the same source and build. Watch alone cannot detect a same-source replacement made outside the service. The installed window remains unverified.
 - 2026-12-28T12:17Z The live controller now follows one shared job stream. It reads the action guards on the selected page and matches active jobs and recent updates to a source as well as an app ID.
 - 2026-12-28T12:21Z The live search test selected the second of two suppliers offering the same app. The service selected its beta branch. Two presses produced one Install request for that supplier and commit. This used Kit decoders and a generated reply, with no installation.
+- 2026-12-28T12:30Z Library stayed usable with no catalog text. Opening an installed app requested only its current access. When it was reinstalled, the old Remove action did nothing. Two presses on the new action sent one request for that installation only.
+  - Checked with generated replies. The signed Linux launcher and the service still need testing together.
+- 2026-12-28T12:32Z All 227 Software tests passed locally, including the active update when the old update offer disappears and the replacement during Remove. The 470 KiB app bundle built with no warnings.
+  - The first OS delivery covers List, Watch, Text and Art. Current access, offers and changes still need the later service permissions.
+- 2026-12-28T12:40Z The installed Library, app page, job progress, pending changes and update history are connected locally in ea971145b. Watch supplies retained jobs without completion times. Software shows recent confirmed updates without inventing dates.
+  - The read-only service test showed no Install action after Look was denied. A signed installation, lost-reply check and both Linux targets remain open.
+- 2026-12-28T12:40Z blocked: Waiting for the signed Software package and T516 access to Look, Access and changes after the read-only stage. Confirm one request, recovery and staged updates from a clean installation.
