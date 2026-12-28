@@ -171,7 +171,9 @@ something starts it again. An app that hangs is the person's to end (T662).
   most, and never gives up. A program that hangs some minutes after each start is started at once
   each time, for as long as it does. Each time is one line in the log. The windows, and the space
   of the bar, stay as they are all the while.
-- **What is lost.** What a crash loses: an open menu, what was typed in the launcher.
+- **What is lost.** What a crash loses: an open menu, what was typed in the launcher. An app's
+  notice that the desktop had not stored comes again from the portal's receiver, which is a service
+  of its own, and a write to the desktop's database that was cut short is undone (it is in WAL).
 - **The cost at rest.** One wake-up each 10 s of three threads. At rest the watching thread
   lets the kernel move its own by up to a second, beside others.
 - **Not done.** No longer rest while nothing is drawn or heard: telling that needs more than one
