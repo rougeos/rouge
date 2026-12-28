@@ -1,6 +1,6 @@
 # The sound menu under the bar's item and the column's tile, with its volume row and its choice of
 # output and microphone, over the system helper and its stand-in sound server (T2222).
-part sound-menu 16
+part sound-menu 8
 build() {
   (cd "$kit/apps/shell-controls/test/app" && timeout 120 node "$cli" build --entry soundMenu.tsx --css ../../../shell/src/app.css --out dist/soundMenu.mjs) || return
   if [ -x "$kit/target/addon/kit-system" ] || [ -x "$kit/system/target/release/kit-system" ]; then
