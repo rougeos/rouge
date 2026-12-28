@@ -4,15 +4,47 @@
   "version": "0.0.0",
   "type": "module",
   "license": "MIT",
+  "description": "Find, install and update apps",
+  "kit": {
+    "id": "com.rougeos.Store",
+    "name": "Software",
+    "summary": "Find, install and update apps",
+    "description": "Search the catalog, review app permissions and manage installed apps.",
+    "icon": "icon.svg",
+    "hasWindow": true,
+    "size": [
+      1024,
+      724
+    ],
+    "titleBar": "hidden",
+    "minSize": [
+      640,
+      360
+    ],
+    "helper": {
+      "name": "catalog-reader",
+      "purpose": "Reads the catalog of apps"
+    }
+  },
   "scripts": {
-    "test": "node --test test/*.test.mjs"
+    "dev": "kit-react dev",
+    "build": "kit-react build",
+    "test": "node --test test/*.test.mjs",
+    "start": "kit-react start --bundle dist/app.mjs"
   },
   "dependencies": {
+    "@rouge-kit/canvas": "*",
+    "@rouge-kit/components": "*",
+    "@rouge-kit/icons": "*",
+    "@rouge-kit/intl": "*",
     "@rouge-kit/live-query": "*",
+    "@rouge-kit/pictures": "*",
     "@rouge-kit/react": "*",
+    "@rouge-kit/style": "*",
     "@rouge-kit/system": "*"
   },
   "devDependencies": {
+    "@rouge-kit/cli": "*",
     "react-test-renderer": "19.3.1"
   }
 }

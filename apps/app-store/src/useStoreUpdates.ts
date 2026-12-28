@@ -112,8 +112,7 @@ export const useStoreUpdates = controller(function useStoreUpdates(
     if (isBusy || verifying.current || (receipt && request.reading === reading)) return;
     const check = new AbortController();
     verifying.current = check;
-    void call(appsService.watch, {}, { signal: check.signal }).then(result => {
-      if (check.signal.aborted) return;
+    source.requests.freshWatch(call, check.signal, result => {
       verifying.current = undefined;
       if (result.kind !== "done" || result.value.jobs.some(isActiveGroup)) return;
       const live = current(source);
