@@ -133,10 +133,11 @@ def step(hc, renderer, target, work):
         say(orders() == [], f"and the next is asked for nothing: {orders()}")
 
         # What is no saved network's id.
-        press()
         pid = d.pid
-        d.says({"join": "../n1"})
-        is_ended = born().pid != pid
+        joins("../n1")
+        # (It goes on answering: one that does not is ended for that.)
+        was = hc.wait_for(lambda: "join" in d.answers(), 1, 0.02)
+        is_ended = not was and born().pid != pid
         say(is_ended and orders() == [], f"a word that is no id ends it: {is_ended}, {orders()}")
         for p in desks[1:]:
             p.close()
