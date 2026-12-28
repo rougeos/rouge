@@ -384,6 +384,17 @@ surface's `name`; its piece file then says `area = <the app's id>.<name>`.
 - `sayMotion(isReduced)` says whether the compositor moves at all, at the start and at each change.
 - The column's own controller is `apps/shell-controls/src/useDesktopEdge.ts`.
 
+## The system's question
+
+The piece that declares `questionSurface` (its piece file: `questions = <the app's id>.<name>`) puts
+to the person what an app may do, at the app's first start (T1734): `apps/shell-questions`.
+
+- The service that keeps the answer is the base's (`permissionQuestions` of `@rouge-kit/system`). The
+  compositor is told what is up and the person's yes, on the feed (`watchQuestionFeed`,
+  `sayOfQuestion`), and says whether a question may be seen and whether the person's own press asked
+  for it (desktop/compositor/README.md).
+- In an image whose Flatpak ceiling has no `ask` line nothing is connected and there is no surface.
+
 ## The locked screen
 
 One piece draws what is seen while the screen is locked (`drawsLock` in its declaration, `lock = yes` in
