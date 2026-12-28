@@ -43,7 +43,8 @@ export const PermissionList: FC<PermissionListProps> = props => {
   return (
     <Section testID={testID}>
       {permissions.map(({ word, reason }) => (
-        <SectionRow key={word} label={text.words[word]} detail={reason === undefined ? undefined : text.appSays(reason)} isLabelOfControl
+        <SectionRow key={word} label={text.words[word]} isLabelOfControl
+          detail={[reason === undefined ? undefined : text.appSays(reason), word === "files" ? text.filesNote : undefined].filter(Boolean).join("\n") || undefined}
           picture={<Glyph role="none"><Icon icon={GLYPH[word]} size={16} stroke={1.75} /></Glyph>} testID={`${testID}-${word}`}>
           <Switch label={text.words[word]} isChecked={allowed.has(word)} testID={`${testID}-${word}-switch`} onChange={isAllowed => onChange(word, isAllowed)} />
         </SectionRow>
