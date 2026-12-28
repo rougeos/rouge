@@ -149,6 +149,11 @@ impl File {
         }
     }
 
+    /// Whether this person can read how this eject ended.
+    pub fn tells(&self, eject: u64) -> bool {
+        self.is_written && self.state.ejected.iter().any(|e| e.eject == eject)
+    }
+
     /// Of a disk that this person found in the file: how its eject ended.
     /// `busy`: the volumes that are held.
     pub fn ejected(&mut self, attachment: &str, end: &End) {

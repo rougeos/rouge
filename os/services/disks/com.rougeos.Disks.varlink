@@ -124,8 +124,8 @@ type Disk (
 
 # since: new each time `now` changes, from the one count. So it goes up at every
 #   new use. What was said for an earlier number is over: show it no more.
-# why: only with `not_safe`. Absent: not known. It can change without a new
-#   `since`.
+# why: only with `not_safe`. Absent: not known, as when the count of what is
+#   written to the disk cannot be read. It can change without a new `since`.
 type TakingOut (now: Safety, since: int, why: ?Why)
 
 #   writing: something was written to the disk in the last two seconds.
@@ -134,8 +134,8 @@ type TakingOut (now: Safety, since: int, why: ?Why)
 type Why (writing, open)
 
 #   safe: it can be taken out without an eject. Nothing on it is open, and
-#     everything is written. Before anything on it is opened, for anybody, the
-#     file says `not_safe`.
+#     everything is written. The word is taken back first, and only then is
+#     anything on it opened, for anybody: every file says `not_safe` by then.
 #   not_safe: something on it is open, being opened or being closed, by you or
 #     by somebody else. It does not say that something is being written.
 #   not_known: nothing on it is open, but not everything may have been written.
@@ -192,8 +192,9 @@ type Volume (
 type VolumeState (closed, opening, open, closing, encrypted, not_readable, failed)
 
 # A volume at rest: the service has closed it because nobody used it. It does so
-# only when each Open of the opening agreed to that (`rests`), and nothing has
-# moved on the disk for a few seconds. It is no eject: the disk has no `closing`.
+# only when each Open of the opening agreed to that (`rests`), and nothing was read
+# from it or written to it for a few seconds. It is no eject: the disk has no
+# `closing`.
 #
 #   soon: only with `open`. It is about to be closed. A reader that only looks
 #     lets go of the folder now. After about a second it is closed, if the desktop
@@ -203,14 +204,16 @@ type VolumeState (closed, opening, open, closing, encrypted, not_readable, faile
 #     without asking anybody. Whether the disk can be taken out, `taking_out`
 #     says, and nothing else.
 #     Only whoever had it open finds this in their file. It is gone when the
-#     volume is opened, when the disk is ejected, when they sign out and when the
-#     service starts again: it is `closed` like any other then.
+#     volume is opened, when the disk is ejected, when they sign out, when the
+#     computer is switched off and when the service starts again: it is `closed`
+#     like any other then.
 #
 # Given up: the field is gone, and the volume is `open` with the same `opening`
 # and `folder`. It was never away. Take the folder up again, without Open. While
-# the file says `soon`, the try has not ended. The next `soon` of an opening comes
-# 10 seconds after that, then after 30 seconds, one minute, two, and then every 5
-# minutes, whatever moves on the disk. A call of MayRest shortens that.
+# the file says `soon`, the try has not ended. That can take longer than a second:
+# 20 seconds more if udisks ends in the middle of it. The next `soon` of an opening
+# comes 10 seconds after the try, then after 30 seconds, one minute, two, and then
+# every 5 minutes, whatever moves on the disk. A call of MayRest shortens that.
 #
 # Do not let go at `soon` of what a person works with: an open document, a copy, a
 # file that was handed to an app which still runs. An Open during `soon` is
@@ -305,9 +308,11 @@ type Vanished (
 )
 
 # Whether something was still to be written when it went.
-#   no: nothing was open for writing since the last eject that ended `done`.
-#   yes: it was being closed.
-#   not_known: it was open for writing, or its last eject did not end `done`.
+#   no: nothing was open for writing since the last eject that ended `done`, or
+#     since the last rest after which the disk was `safe`.
+#   yes: a volume that was open for writing was being closed, by an eject or for
+#     a rest.
+#   not_known: it was open for writing, or its last eject or rest did not end so.
 type Writing (no, yes, not_known)
 
 
@@ -335,9 +340,13 @@ method Open(volume: string, rests: ?bool) -> (opening: int, folder: string, read
 # is_soon: true: the volume is closed at the end of this `soon`, if nothing holds
 #   it by then. So a file that is handed over after this call keeps it open too, if
 #   you hold it from then on. While you hold something, you need not call.
-#   false: it is not about to be closed, or the number is of an earlier `soon`.
-#   Nothing is closed. The next `soon` waits for a few quiet seconds only. So call
-#   it too when you have let go of the last file that you held.
+#   false: nothing is closed for this call.
+#     Where the volume is open and not about to be closed, the next `soon` waits for
+#     a few quiet seconds only. So call it too when you have let go of the last file
+#     that you held.
+#     Where the number is not of a file that says this `soon`, nothing changes: it
+#     needs a call with the number of one that does.
+#     While the computer is being switched off it is always false.
 # An older service answers BadRequest. It never says `soon` either.
 method MayRest(volume: string, written: int) -> (is_soon: bool)
 

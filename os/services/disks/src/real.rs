@@ -102,12 +102,13 @@ impl Base for Real {
         self.device.still(&disk.device)
     }
 
-    fn written(&self, disk: &Disk) -> u64 {
+    fn written(&self, disk: &Disk) -> Option<u64> {
         self.device.written(&disk.device)
     }
 
-    fn moved(&self, disk: &Disk) -> Option<u64> {
-        self.device.moved(&disk.device)
+    fn moved(&self, volume: &Volume) -> Option<u64> {
+        // udisks calls it as the kernel does.
+        self.device.moved(volume.path.rsplit('/').next()?)
     }
 
     fn is_writing(&self, disk: &Disk) -> bool {

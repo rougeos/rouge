@@ -607,6 +607,12 @@ mod tests {
         assert_eq!(is(&all[0]), (Some("SanDisk Ultra".into()), Kind::Stick, vec![(0, Content::Files)], true));
         assert_eq!(is(&all[1]), (Some("SanDisk Card".into()), Kind::Card, vec![(0, Content::Unreadable)], false));
         assert_eq!(is(&all[2]), (None, Kind::Stick, vec![(0, Content::Unreadable)], false));
+        // As at a pull: udev has forgotten it, and udisks not yet. It never stays without its
+        // name.
+        list.label(0, "HOLIDAY");
+        assert_eq!(list.read(&[])[0].volumes[0].name, Name::of(b"HOLIDAY"));
+        fs::remove_file(list.device.udev.join("b8:0")).unwrap();
+        assert_eq!(list.read(&[]).iter().map(|d| d.seq).collect::<Vec<_>>(), [42, 43]);
     }
 
     /// The kernel has its partitions at once, and udisks one after the other.

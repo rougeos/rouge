@@ -188,17 +188,18 @@ impl Device {
         parts.filter_map(|e| e.file_name().into_string().ok()).collect()
     }
 
-    pub fn written(&self, device: &str) -> u64 {
-        // The seventh: sectors of 512 bytes, whatever the disk's own are.
-        let stat = self.read(device, "stat").unwrap_or_default();
-        stat.split_ascii_whitespace().nth(6).and_then(|n| n.parse::<u64>().ok()).unwrap_or(0).saturating_mul(512)
+    fn stat(&self, device: &str, number: usize) -> Option<u64> {
+        self.read(device, "stat")?.split_ascii_whitespace().nth(number)?.parse().ok()
     }
 
-    /// The third and the seventh: sectors read and written.
+    pub fn written(&self, device: &str) -> Option<u64> {
+        // The seventh: sectors of 512 bytes, whatever the disk's own are.
+        Some(self.stat(device, 6)?.saturating_mul(512))
+    }
+
+    /// The third and the seventh: sectors read and written. Of a partition, its own.
     pub fn moved(&self, device: &str) -> Option<u64> {
-        let stat = self.read(device, "stat")?;
-        let number = |n| stat.split_ascii_whitespace().nth(n)?.parse::<u64>().ok();
-        Some(number(2)?.wrapping_add(number(6)?))
+        Some(self.stat(device, 2)?.wrapping_add(self.stat(device, 6)?))
     }
 
     /// The second: the writes that the disk has been given and has not answered.
@@ -270,7 +271,8 @@ mod tests {
         fs::write(root.join("kernel/uevent_seqnum"), "4163\n").unwrap();
         fs::write(root.join("b8:16"), "S:disk/by-id/x\nE:ROUGE_LABELS=no\nE:ROUGE_LABEL=MY\\x20DISK\nE:ROUGE_EXTERNAL=1\n").unwrap();
         let device = Device { sys: root.clone(), udev: root.clone(), mounts: root.join("none") };
-        assert_eq!((device.seq("sdb"), device.written("sdb"), device.last_event()), (Some(41), 160 * 512, Some(4163)));
+        assert_eq!((device.seq("sdb"), device.written("sdb"), device.last_event()), (Some(41), Some(160 * 512), Some(4163)));
+        assert_eq!((device.moved("sdb"), device.moved("sdb1"), device.written("sdb1")), (Some(240), None, None), "what cannot be read is not nothing");
         assert_eq!(device.errors("sdb"), Errors::Counted(31, 2));
         // One that cannot be read is not one that is not counted.
         for file in ["device/ioerr_cnt", "device/iotmo_cnt"] {

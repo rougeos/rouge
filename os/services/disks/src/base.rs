@@ -216,14 +216,17 @@ impl Records {
             None => self.of.remove(&seq),
         };
         while self.of.len() > Records::MOST {
-            let oldest = self.of.pop_first().map_or(0, |(seq, _)| seq);
+            // Not the one that is wanted now, however old it is.
+            let Some(oldest) = self.of.keys().copied().find(|s| *s != seq) else { break };
+            self.of.remove(&oldest);
             self.untold.remove(&oldest);
             self.lost_below = self.lost_below.max(oldest + 1);
         }
     }
 
+    /// Also of one that is not in here any more: that can have been so.
     pub fn is_untold(&self, seq: u64) -> bool {
-        self.untold.contains(&seq)
+        self.untold.contains(&seq) || (seq < self.lost_below && !self.of.contains_key(&seq))
     }
 
     pub fn set_untold(&mut self, seq: u64, is_untold: bool) {
@@ -281,11 +284,11 @@ pub trait Base: 'static {
     fn errors(&self, disk: &Disk) -> Errors;
     /// None: something is on its way to it, or that cannot be told.
     fn still(&self, disk: &Disk) -> Option<Still>;
-    /// Bytes written to it since it was plugged in.
-    fn written(&self, disk: &Disk) -> u64;
-    /// A number that changes with everything that is read from it or written to it.
+    /// Bytes written to it since it was plugged in. None: not known.
+    fn written(&self, disk: &Disk) -> Option<u64>;
+    /// A number that changes with everything that is read from a volume or written to it.
     /// None: it cannot be read.
-    fn moved(&self, disk: &Disk) -> Option<u64>;
+    fn moved(&self, volume: &Volume) -> Option<u64>;
     /// Whether something is being written to it at this moment.
     fn is_writing(&self, disk: &Disk) -> bool;
     /// Whether the volume at this folder can only be read now. None: there is
