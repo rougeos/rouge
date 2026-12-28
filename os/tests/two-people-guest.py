@@ -264,7 +264,8 @@ def crash(user):
 def locked_mark():
     """The login service's mark of a locked session (T2313, T2296): B's, in
     front, is locked, then its compositor killed. The TEST image's sessions
-    start open (--start open), after a crash too."""
+    start open (--start open), after a crash too. The compositor says locked
+    once the locked screen was seen, so the mark is waited for."""
     def mark(sid):
         return out(f"loginctl show-session {sid} -p LockedHint --value")
     old = session(B)["Id"]
