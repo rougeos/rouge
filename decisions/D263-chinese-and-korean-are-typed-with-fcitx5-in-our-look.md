@@ -61,8 +61,8 @@ The answer was "Yes, except the ones I name", and it names nothing about which C
 
 ## What stays open
 
-- Whether the condition holds in practice. By its source, fcitx5 hands the words, their labels, the highlighted one, the unfinished text and the cursor's place to another program that draws them, and takes back the choice. If something it shows cannot be ours, the question goes back to the owner.
-- Where the Chinese word list comes from. The maker of a competing one says it derives from a commercial product. It is settled before anything ships.
+- Whether the condition holds in our own desktop. In a trial of 2026-12-28 everything that fcitx5 and its Korean and Chinese engines can show was either handed over as text for us to draw, or could be left out. If something it shows cannot be ours after all, the question goes back to the owner.
+- Which Chinese word list we ship. Its maker states a license (LGPL) and names no source, and an older open list under a share-alike license is in it. It is settled before anything ships. (This record first repeated a claim that the list derives from a commercial product. On a second look the page cited for it does not say so, and nothing else was found for it.)
 - Whether the key made for switching on Korean keyboards switches as well.
 
 ## Where the detail lives

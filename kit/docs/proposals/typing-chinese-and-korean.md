@@ -40,7 +40,7 @@ Sizes are one distribution's x86_64 packages ([package search][arch]) [R]. **Mem
 What they type well and badly (thin evidence):
 
 - **Korean.** libhangul is what both common frameworks use, with two-set and three-set layouts [J]. It does not predict. Reports are about order: a space landing before the last syllable in some apps ([1][kr1], [2][kr2]) [R].
-- **libime.** It forgives neighboring-key typos, but its statistics are small and dated, so long sentences go wrong more often ([a project that sells a bigger model][wx]) [R]. The same page calls its word list derived from Sogou's, a commercial product. **The list's origin must be settled before we ship it.**
+- **libime.** It forgives neighboring-key typos, but its statistics are small and dated, so long sentences go wrong more often ([a project that sells a bigger model][wx]) [R]. **The origin of its word list must be settled before we ship it.** (A claim about that origin stood here; the page cited for it does not hold it, and it is taken out.)
 - **Rime.** Very adjustable, set up by editing files. With rime-ice it is what enthusiasts pick [J]. Without an extra model its long sentences are no better ([same page][wx]) [R].
 - **libpinyin.** Reported weak on long sentences ([a third party's tool][imd]) [R].
 

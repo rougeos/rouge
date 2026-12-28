@@ -480,3 +480,4 @@ Most of the desktop's and the UI framework's decisions are D40 to D99 and D200 t
 | [D261](D261-a-persons-settings-are-one-readable-file.md) | A person's settings are one readable file with what they changed | decided | 2026-12-27 |
 | [D262](D262-the-languages-of-the-first-release.md) | The languages of the first release | decided | 2026-12-27 |
 | [D263](D263-chinese-and-korean-are-typed-with-fcitx5-in-our-look.md) | Chinese and Korean are typed with fcitx5, in our look, and Control-Space switches | decided | 2026-12-28 |
+| [D264](D264-a-row-of-icons-switches-between-apps.md) | A row of icons switches between apps, and a second key between one app's windows | decided | 2026-12-28 |
