@@ -5,7 +5,7 @@ status: in-progress
 owner: t807-apps-service
 area: os
 created: 2026-12-28
-updated: 2026-12-28T06:06Z
+updated: 2026-12-28T09:08Z
 parent: T1910
 ---
 
@@ -32,10 +32,10 @@ Apps does the other half: the question before an app is removed with its data sa
 
 ## Done when
 
-- [ ] An app's Home is a folder of its own on the disk: a file saved there by an app with its own dialog is there after the app was closed and started again
-- [ ] The app sees nothing more of the person's real Home than before, and what it is told of the standard folders is unchanged
-- [ ] Folders that an app declares to keep are found again after the update, in an account made before it
-- [ ] An image test covers it and was seen red on an image without it
+- [x] An app's Home is a folder of its own on the disk: a file saved there by an app with its own dialog is there after the app was closed and started again
+- [x] The app sees nothing more of the person's real Home than before, and what it is told of the standard folders is unchanged
+- [x] Folders that an app declares to keep are found again after the update, in an account made before it
+- [x] An image test covers it and was seen red on an image without it
 - [ ] GIMP and one browser were looked at on the test PC
 
 ## Log
@@ -52,3 +52,29 @@ Apps does the other half: the question before an app is removed with its data sa
 - 2026-12-28T06:06Z Red as wanted: F29 on the seventeenth joint branch's image, which lacks the patch (run 52234089823). 9 of its 12 verdicts fail, the same as by hand: what the app saved is gone at the next start.
   - F3 failed in that run too, by a fault of the new test: its clean-up removed a folder that F3 needs later. Repaired; the next run has to show F3 green.
   - The image with the patch is still being built.
+- 2026-12-28T06:58Z The image with the patch is built (run 52234076097, all green). The tests on it run now: all account tests with F29 and F3, and the groups memory and play (run 52243716687).
+- 2026-12-28T07:39Z Read whole by the coordinator; its own test F29 is green in all twelve checks (run 52243716687). Two older tests found a trap that is repaired before it lands:
+  - After one start with the person's files, an empty folder named `user` stays in the app's Home. A later start without them could save there, and the next yes would hide that document from the app.
+  - Nothing of the person's files is reached by it.
+- 2026-12-28T07:44Z Run 52243716687: F29 passes in all twelve checks and F3 passes again. RP4, RP5 and G7 are red.
+  - G7 is a fault of the test itself, repaired in base/joint-17 since: this branch takes it by a merge.
+  - RP4 and RP5 are right: a start with the person's files leaves the empty name user in home/. A later start without them finds an ordinary folder there and writes into it, where the write used to fail.
+  - Tried: a name removed or renamed from outside takes the mount from a copy of the app that still runs with it. So the name stays, and gets an empty folder over it that cannot be written.
+  - A folder of that name with the app's own files is set aside when the person's comes to stand there, and only while no other copy runs.
+- 2026-12-28T07:58Z Repaired in 3b577169b, and base/joint-17 (a7491d434) merged: the head is 53732420e, run 52252209322 (image, account tests, memory and play).
+  - An empty folder that cannot be written now lies over user in home/ at a start without the person's files. The name stays on the disk.
+  - Files of the app's own under that name are renamed to user.set-aside when the person's folder comes there, and only while no other copy of the app runs.
+  - F29 has three new checks. By hand, all three fail on the patch as it was, and all fifteen pass with the repair. What an app sees in its Home is otherwise the same as before the change.
+  - Still to come: the run, and the new checks seen red on an image of the earlier patch.
+- 2026-12-28T07:58Z Correction: the merge took base/joint-17 at 91626d29a, not a7491d434, which is in it.
+  - Part FP also runs by hand with the new checks on the image of run 52243716687, which has the patch as it was. That is the red run for the three new checks.
+- 2026-12-28T08:18Z Red run 52252308999: part FP with the new checks, on the image that has the patch without the repair (run 52243716687). F29 fails there in its three new checks and passes its other twelve.
+  - Seven other tests are red in it as well: F1, F2, F9, F13, F14, F17, F18. They look like the joint branch's newer tests on an older image; run 52252209322, on an image of its own, has to show that they pass.
+- 2026-12-28T09:08Z checked: An app's Home is a folder of its own on the disk: a file saved there by an app with its own dialog is there after the app was closed and started again
+- 2026-12-28T09:08Z checked: The app sees nothing more of the person's real Home than before, and what it is told of the standard folders is unchanged
+- 2026-12-28T09:08Z checked: Folders that an app declares to keep are found again after the update, in an account made before it
+- 2026-12-28T09:08Z checked: An image test covers it and was seen red on an image without it
+- 2026-12-28T09:08Z Run 52252209322 on 53732420e is green: the image, all account tests, the groups memory and play.
+  - F29 passes in all fifteen checks. F3, RP4, RP5, DL4 and G7 pass, and so do the seven tests that were red on the older image in run 52252308999.
+  - Items 1 to 4 are done. Item 5 is open: GIMP and a browser on the test PC, which is not for this agent to touch.
+  - This run names its jobs, so it is no verdict for landing: that is the full run of the eighteenth joint branch.

@@ -1,13 +1,13 @@
 ---
 id: T898
 title: rouge-network: anyone signed in saves and forgets networks, and nobody reads a password
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-27T20:50Z
-waiting: the owner
+updated: 2026-12-28T09:48Z
 parent: T197
+priority: high
 ---
 
 ## Goal
@@ -36,6 +36,10 @@ d) Who may change networks at all? You said earlier that any signed-in user join
 2. I answer point by point
 
 Lean: 1
+
+## Answer
+
+- 2026-12-28T09:45Z option 2: I answer point by point; A. Only administrators. B. We could remember per account. C. Yes. D. Yes.
 
 ## Done when
 
@@ -198,3 +202,10 @@ Lean: 1
   - It adds 94 to 102 s to the group network-calls. The service is unchanged.
 - 2026-12-27T17:42Z NW18 accepted at 6936ea9cf (run 52143401517 green): a network saved during a new computer's setup is there at the next start, before anybody signs in. It lands with the fourteenth joint branch.
 - 2026-12-27T20:50Z On main with the fourteenth joint branch: the setup can save a network before there is an account (NW18). Left: the owner's answer on the four rules.
+- 2026-12-28T09:04Z priority: high
+- 2026-12-28T09:45Z answered: option 2 (I answer point by point); A. Only administrators. B. We could remember per account. C. Yes. D. Yes.
+- 2026-12-28T09:48Z done
+
+## Result
+
+The service is on main. The owner's four rules are recorded (D462); the three that are not built yet are T2344.

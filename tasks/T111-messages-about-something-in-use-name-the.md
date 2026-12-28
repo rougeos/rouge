@@ -5,21 +5,28 @@ status: queued
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T19:36Z
+updated: 2026-12-28T08:30Z
 ---
 
 ## Goal
 
 D88 (owner, 2026-12-17): "We should never present dialogs like X port is already in use or Y file is in use and cant be deleted without also naming the responsible app. These messages are useless to users and frustrating."
 
-The principle, and how the system finds who holds a thing, are the OS coordinator's (T113). An app is never told who the holder is (D173): the system names it, in its own errors and dialogs.
+The owner, 2026-12-28, on removable disks (T2036): "When trying to eject, have a clear message indicating WHAT is using it, and maybe offering to kill that process and eject after".
 
-So what is left here is one small piece, as proposed in specs/32-guarantees-base-system.md, section 1.2:
-- the framework's error dialog does not draw such a message itself. It hands the target, as the app sees it (a path, a port), to our portal backend;
-- the backend finds the holder, and the shell draws the message with its name, or with the plain words for a part of the system;
-- the app learns only that the message was shown and what the user chose (try again, cancel).
+The principle, and how the system finds who holds a thing, are the base system's (T113). An app is never told who the holder is (D173): the system names it, in its own dialogs.
 
-It waits for T113: finding the holder was built there as a service, which is parked and comes back as a library.
+**First case: a disk that cannot be ejected yet.** Agreed with the apps' and the base's coordinators on 2026-12-28:
+- Files hands over the disk and "eject", and nothing else.
+- It learns one of three results: ejected; not ejected, because the person stopped; failed.
+- The desktop's own dialog names the app: "“Atlas” can't be ejected yet. Photos is using it." with Show Photos, Quit and Eject, and Cancel. With several apps it is a short list with Quit All and Eject.
+- Quitting is the ordinary asking to close. An app with unsaved work comes to the front with its question, and the eject waits. If the person presses Cancel there, also in that app's save dialog, the whole thing stops, and nothing is tried again by itself.
+- No app is ended by force. Offering that for an app that does not answer is a question for the owner, and comes with the dialog.
+- Programs of the system that only read the disk let go before anybody is named.
+
+It waits for the base's proposal on what is known of a disk in use (T2305). The dialog's look goes to the owner with that proposal, not before.
+
+**Then the other cases**, as proposed in specs/32-guarantees-base-system.md, section 1.2: a file, a port or a device. The framework's error dialog hands the target to our portal backend, the backend finds the holder, and the shell draws the message. The app learns only that the message was shown and what the person chose.
 
 ## Done when
 
@@ -49,3 +56,16 @@ It waits for T113: finding the holder was built there as a service, which is par
 - 2026-12-23T19:35Z reworded item 2 of 'Done when'; it was: The framework has a way to ask who holds a file, a port or a device, and its standard error dialog names the app; a check holds a case of each.
 - 2026-12-23T19:35Z reworded the title; it was: Messages about something in use name the app that holds it (D88)
 - 2026-12-23T19:36Z reworded the title; it was: "In use" errors of an app: the shell draws the message and names the holder (D88)
+- 2026-12-28T06:57Z reworded the goal; it was:
+  - D88 (owner, 2026-12-17): "We should never present dialogs like X port is already in use or Y file is in use and cant be deleted without also naming the responsible app. These messages are useless to users and frustrating."
+  - The principle, and how the system finds who holds a thing, are the OS coordinator's (T113). An app is never told who the holder is (D173): the system names it, in its own errors and dialogs.
+  - So what is left here is one small piece, as proposed in specs/32-guarantees-base-system.md, section 1.2:
+  - the framework's error dialog does not draw such a message itself. It hands the target, as the app sees it (a path, a port), to our portal backend;
+  - the backend finds the holder, and the shell draws the message with its name, or with the plain words for a part of the system;
+  - the app learns only that the message was shown and what the user chose (try again, cancel).
+  - It waits for T113: finding the holder was built there as a service, which is parked and comes back as a library.
+- 2026-12-28T06:57Z The disk that cannot be ejected is the first case, agreed with the apps' and the base's coordinators; the text says what is handed over, the three results and what a cancel does. It waits for T2305.
+- 2026-12-28T08:30Z Agreed with Apps and OS on 2026-12-28, for the look that goes to the owner:
+  - A drive that another person of this computer uses too: the dialog names that person, leaves their work alone, and offers nothing against their apps (D456).
+  - Apps that were given a file on the drive and still run are named as a warning, not as a refusal: such an app may still have it open, and a later save could fail. Cancel, and an explicit choice to go on.
+  - Cancel sends no eject, and a save after it still works.

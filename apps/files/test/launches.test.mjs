@@ -48,7 +48,7 @@ await build({
     setup(b) {
       b.onResolve({ filter: /^(node:os|@rouge-kit\/apps)$/ }, ({ importer }) =>
         importer.endsWith("/main.tsx") ? { path: "host", namespace: "test" } : undefined);
-      b.onResolve({ filter: /^(test-host|@rouge-kit\/react|\.\/files\.tsx)$/ }, ({ path, importer }) =>
+      b.onResolve({ filter: /^(test-host|@rouge-kit\/react|\.\/(?:files|fileDialogs)\.tsx)$/ }, ({ path, importer }) =>
         path === "test-host" || importer.endsWith("/startFiles.tsx") ? { path: "host", namespace: "test" } : undefined);
       b.onLoad({ filter: /.*/, namespace: "test" }, () => ({
         resolveDir: app,
@@ -64,6 +64,7 @@ await build({
           export const homedir = () => host.home;
           export const onLaunch = fn => { host.launch = fn; return () => {}; };
           export const onClosing = fn => { host.finish = fn; return () => {}; };
+          export const FileDialogs = () => null;
           export const isWindowlessStart = () => host.windowless ?? false;
           export const render = element => host.render(element);
           export const log = message => host.log?.(message);
@@ -2618,6 +2619,7 @@ test("caller loss, local Cancel and shutdown retire pins without confusing the n
   const { server, get } = fileRequestServer(session);
   const request = { id: "a", kind: "open", picks: "files", allowsSeveral: false, filters: [] };
   await assert.rejects(server.choose({ ...request, picks: "folders" }, chooserTurn().turn));
+  await assert.rejects(server.choose({ ...request, access: "save" }, chooserTurn().turn));
   await assert.rejects(server.choose({ ...request, kind: "saveSeveral" }, chooserTurn().turn));
   let previous;
   for (const reason of ["lost", "cancel", "shutdown"]) {

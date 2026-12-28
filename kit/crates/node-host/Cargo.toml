@@ -28,11 +28,6 @@ libc = "0.2"
 kit-web = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
 
-# On Linux the engine is a program of its own. Here it is in the module still (T2054), so its binaries
-# must be fetched to build it (crates/web-cef/fetch.sh).
-[target.'cfg(not(target_os = "linux"))'.dependencies]
-kit-web-cef = { path = "../web-cef", optional = true }
-
 [features]
 default = ["hunspell", "overlay-surfaces"]
 # Spell checking in the renderer (crates/backend-rune/Cargo.toml); off in the image's build.
@@ -40,7 +35,7 @@ hunspell = ["kit-backend-rune/hunspell"]
 # Overlays in a surface of their own (crates/backend-rune/Cargo.toml, T535): built in, used only
 # with KIT_OVERLAY_SURFACES=1. The image's build names its own features (os/elements/kit/node-host.bst).
 overlay-surfaces = ["kit-backend-rune/overlay-surfaces"]
-web = ["dep:kit-web", "dep:kit-web-cef", "dep:serde_json"]
+web = ["dep:kit-web", "dep:serde_json"]
 # Per-frame timings by stage, for measurements (crates/backend-rune/Cargo.toml).
 frame-profile = ["kit-backend-rune/frame-profile"]
 # What the behaviour checks set that a shipped app must never read (crates/backend-rune/Cargo.toml):

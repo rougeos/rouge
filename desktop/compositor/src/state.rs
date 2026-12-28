@@ -98,6 +98,9 @@ pub struct WinData {
     pub wants_frame: bool,
     /// It never has been, since then (apps.rs, `now`).
     pub waiting: Option<std::time::Duration>,
+    /// When it last got the keyboard, by the switcher's count (switcher.rs); 0: never, and below 0:
+    /// it has since gone behind the others of its app.
+    pub used: i64,
     /// Its step in the cascade from the centre, while it is shown there.
     pub step: Option<i32>,
     /// The output it was on when that screen went, by name, and its place from that screen's
@@ -384,6 +387,8 @@ pub struct Comp {
     pub speed: crate::speed::Speed,
     /// The held system key that repeats, and its timer.
     pub key_repeat: Option<KeyRepeat>,
+    /// The key that switches apps and windows (switcher.rs).
+    pub switcher: crate::switcher::Switcher,
     /// The longest a held system key repeats (`key_repeat_start`).
     pub repeat_limit: std::time::Duration,
     /// The control socket's open connections, and whether a picture is
@@ -658,6 +663,7 @@ impl Comp {
             opening: Default::default(),
             speed: Default::default(),
             key_repeat: None,
+            switcher: Default::default(),
             repeat_limit: REPEAT_LIMIT,
             control_conns: 0,
             control_picture_busy: false,
@@ -853,10 +859,10 @@ impl Comp {
     }
 
     /// Whether no window gets the keyboard now: a layer surface holds it
-    /// exclusively, or the screen is locked. The window that would have it waits
+    /// exclusively, the screen is locked, or an app is being chosen. The window that would have it waits
     /// (`focus_return`).
     pub fn keyboard_is_kept(&self) -> bool {
-        self.lock.is_shut() || self.exclusive_layer().is_some()
+        self.lock.is_shut() || self.exclusive_layer().is_some() || self.switching().is_some()
     }
 
     /// Give the keyboard to a layer surface, remembering who had it, so that it
@@ -864,6 +870,7 @@ impl Comp {
     /// While the screen is locked it is not remembered: one that holds the
     /// keyboard exclusively has it as the lock opens.
     pub fn focus_layer(&mut self, surface: &WlSurface) {
+        self.switcher_cancel();
         let kb = self.seat.get_keyboard().unwrap();
         if !self.lock.is_shut() && kb.current_focus().as_ref() != Some(surface) {
             self.focus_return = self.keyboard_had();
@@ -1764,6 +1771,7 @@ impl Comp {
         let number = code.raw().saturating_sub(8);
         if !pressed {
             self.activation.presses.went_up(number, std::time::Instant::now());
+            self.switcher_up(number);
         }
         let kb = self.seat.get_keyboard().unwrap();
         let focus = kb.current_focus();
@@ -1777,6 +1785,8 @@ impl Comp {
         let mut stroke = Stroke::Command;
         let mut is_launcher = false;
         let mut desktop = None;
+        // What the key that switches apps asks (switcher.rs).
+        let mut switch = None;
         // An app opens, and nobody has the keyboard, or still the launcher it
         // was started from (opening.rs): this key is dropped, and whether it
         // was Escape.
@@ -1830,6 +1840,9 @@ impl Comp {
             } else if crate::lock::is_key(|| crate::layout::letter_of(&keysym), held) {
                 is_lock = true;
                 KeyFate::Locked
+            } else if let Some(act) = crate::switcher::act_of(number, first, held, data.shortcut_key, data.switching()) {
+                switch = Some(act);
+                KeyFate::Dropped
             } else if data.drag.is_some() && sym == keysyms::KEY_Escape && !(held.ctrl || held.alt || held.logo) {
                 ends_drag = true;
                 KeyFate::Dropped
@@ -1894,7 +1907,9 @@ impl Comp {
         // any key under the lock, also one that goes to another terminal.
         // A modifier or a release names the press before it.
         let to = keyed.filter(|_| kept.is_none() && modifier.is_some());
-        if pressed && modifier == Some(false) && !is_locked && (kept != Some(0) || is_launcher) {
+        // The first press of a choice of app or window is the person's, as the launcher's key is.
+        let is_switch = self.switching().is_none() && matches!(switch, Some(crate::switcher::Act::Tab(..) | crate::switcher::Act::Window(..)));
+        if pressed && modifier == Some(false) && !is_locked && (kept != Some(0) || is_launcher || is_switch) {
             let now = std::time::Instant::now();
             self.activation.presses.pressed(now, crate::launched::step_now(), stroke);
             if let Some(c) = to {
@@ -1926,9 +1941,16 @@ impl Comp {
         self.lock_typed(typed);
         // Last: they may move the keyboard, which the next key then follows.
         if is_launcher {
+            self.switcher_cancel();
             self.launcher_key(time);
         }
+        if let Some(act) = switch {
+            self.switcher_act(act, number);
+        }
+        let held = kb.modifier_state();
+        self.switcher_modifiers(&held);
         if let Some(way) = desktop {
+            self.switcher_cancel();
             self.step_desktop(self.pointer_screen(), way);
         }
         if is_lock {
@@ -2019,6 +2041,11 @@ impl Comp {
     /// (launcher.rs), and for all that its release does.
     pub fn button_input(&mut self, button: u32, state: smithay::backend::input::ButtonState, time: smithay::backend::input::InputTime) {
         let is_down = state == smithay::backend::input::ButtonState::Pressed;
+        // A new press takes the choice of app back, and goes on as any press; one held from
+        // before goes on too, with what it drags.
+        if is_down {
+            self.switcher_cancel();
+        }
         if !is_down {
             self.activation.presses.went_up(button, std::time::Instant::now());
         }
@@ -2920,6 +2947,8 @@ impl CompositorHandler for Comp {
         {
             window.on_commit();
             if root == *surface {
+                // Whether this commit may draw a size that was asked of it.
+                let was_asked = window.user_data().get::<RefCell<WinData>>().is_some_and(|d| d.borrow().asked().is_some());
                 if let Some(d) = window.user_data().get::<RefCell<WinData>>()
                     && !window.toplevel().is_some_and(crate::mode::is_ack_waiting)
                 {
@@ -2930,6 +2959,7 @@ impl CompositorHandler for Comp {
                     self.map_if_ready(&window);
                     self.mode_commit(&window);
                     size_left(&window);
+                    self.dialog_sized(&window, was_asked);
                     self.session_commit(&window, true);
                 } else {
                     self.session_commit(&window, false);
@@ -3704,7 +3734,7 @@ impl XdgShellHandler for Comp {
         let window = Window::new_wayland_window(surface);
         let id = self.next_window_id;
         self.next_window_id += 1;
-        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, wants_frame, waiting: Some(crate::apps::now()), step: None, was_on: None, radius: None, frame: Default::default(), passes: Default::default(), fit: None, drawing: None, taken: None, placed_size: None, touched: false, home: None, opened_by: None, attention: false, unasked: false, modal: false, over: None, dialogs: Vec::new(), belonged: None, session: Default::default() }));
+        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, wants_frame, waiting: Some(crate::apps::now()), step: None, was_on: None, radius: None, frame: Default::default(), passes: Default::default(), fit: None, drawing: None, taken: None, placed_size: None, touched: false, home: None, opened_by: None, attention: false, unasked: false, modal: false, over: None, dialogs: Vec::new(), belonged: None, session: Default::default(), used: 0 }));
         self.unmapped.push(window);
     }
 
@@ -4153,6 +4183,7 @@ impl SeatHandler for Comp {
         self.copy_follows(client);
         if let Some(f) = focused {
             crate::behind::keep_more(&self.dh, f);
+            self.switcher_used(f);
         }
         // A window with the keyboard has the attention it asked for.
         if let Some(w) = focused.and_then(|f| self.window_of(f))

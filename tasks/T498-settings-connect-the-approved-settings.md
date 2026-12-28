@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-28T06:07Z
+updated: 2026-12-28T09:55Z
 blocked: The T372 design, approved screen integration and a clean installed app following real UPower changes still need verification.
 parent: T118
 ---
@@ -135,3 +135,11 @@ Kit is designing the layout in T372. Start with one real setting or status, such
   - When the OS reports capture requests, compare an app that records with one that only plays sound. Check the first launch after reinstall and withdrawing access while recording. The live check still needs T1733, T2299 and the approved T372 design.
 - 2026-12-28T06:07Z The sixteenth base merge 8277486f4 includes session language and region (T172) and desktop 47 with automatic lock (T2205). When the Settings controls are connected, check a newly opened app in the same session and after signing in again. The new language and formats take effect at the next sign-in.
   - Check the ten-minute default, an explicit interval and reset on the installed system. A successful save alone cannot demonstrate the screen locked.
+- 2026-12-28T07:31Z The lead coordinator decided in D452 that the microphone permission covers only microphone input. Recording the computer’s own audio will need its own question in T2320.
+  - In the T2299 trial check silence before answering, microphone input alone after approval and withdrawal while playback continues. No change to the review layout.
+- 2026-12-28T07:55Z Read the proposed Reasons(id) call in OS 5080a9d98 (T2299). About is unchanged. Attribute the localized line to the app. The package supplies it and the system has not verified it. The service selects one line of up to 120 characters with an English fallback.
+  - Check a missing reason and a reason without a matching request. Use Access for the installed app’s requests and Answers for the saved choices. Wait for the interface on main and a matching image before the installed check.
+- 2026-12-28T08:44Z T2334 will need a per-app Settings switch for allowing devices on the home network to reach the app (D454). Kit owns the prompt. A program listening on all addresses has not given consent. The switch also covers UDP where the service cannot infer when to ask.
+  - Wait for the OS interface and the Kit design before integrating. Keep this separate from checking internet access in T2159.
+- 2026-12-28T09:55Z For later Settings screens, read D462 and T2344. Only an administrator can forget a saved network. Follow the account at the screen for Wi-Fi and the current network for its hardware address. The service changes are pending. Keep this separate from the automatic sign-in check in T2159.
+  - In the revised T826 design, Settings has no list of forwarded ports. Distinguish retrying a command after linking from reopening an app for its folder and engine access. When unlinking, explain that folder access can last until the app closes. Settings can read why a session ended after reconnecting.
