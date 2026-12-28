@@ -226,17 +226,18 @@ def run(work):
 
     def while_it_crosses(code, back):
         """An arrow, and once that is drawn the key `code`: how many crossings there were before and in the end, and whether
-        somebody was leaving after each of the two. Only a try that was shorter than the fade says anything; `back` undoes one."""
+        somebody was still leaving after the key. Only a try that was shorter than the fade says anything; `back` undoes one."""
         took = []
         for _ in range(10):
             time.sleep(0.4)
-            was, seen, t0 = crossings(), [], time.monotonic()
+            was, t0 = crossings(), time.monotonic()
             for key in (RIGHT, code):
                 keys(key)
                 wait_for(is_seen, 5, 0.002)
-                seen.append(leaving())
+            seen = leaving()
             took.append(round(time.monotonic() - t0, 3))
-            if took[-1] < 0.3:
+            # (0.3 s, and the renderer lets go of what leaves a little before: too faint to see.)
+            if took[-1] < 0.25:
                 time.sleep(0.4)
                 return {"crossings": [was, crossings()], "leaving": seen, "took": took}
             keys(*back)
@@ -346,7 +347,7 @@ def run(work):
         keys(LEFT, LEFT)
         letter = while_it_crosses(KEYS["a"], (ESCAPE, LEFT))
         if "crossings" in two and "crossings" in letter:
-            check("sign-in.a-choice-and-a-letter-while-the-name-crosses", ok and two["crossings"][1] == two["crossings"][0] + 1 and letter["crossings"][1] == 0 and letter["leaving"] == [True, False],
+            check("sign-in.a-choice-and-a-letter-while-the-name-crosses", ok and two["crossings"][1] == two["crossings"][0] + 1 and two["leaving"] and letter["crossings"][1] == 0 and not letter["leaving"],
                   {"two choices": two, "a letter": letter, "says": saw})
         else:
             print(f"UNJUDGED sign-in.a-choice-and-a-letter-while-the-name-crosses: no try was shorter than the fade: {two, letter}", flush=True)
