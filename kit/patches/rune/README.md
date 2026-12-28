@@ -462,6 +462,9 @@ Patches added after this base, with the checks their authors named (not reverted
 | A popup asks for its grab with the latest press, not with an older one (`popup-grab-older-press.patch`, `6fa58996`, in the pin from `6dc0e9b9`) | behaviour `bar-walk` (`bar-walk.after-a-press`), red without it | T1790 |
 | A layer surface says that it has the keyboard (`shell-surface-says-its-focus.patch`, `11461fd3`, in the pin from `6dc0e9b9`) | behaviour `launcher` (`launcher.heard.the-field-as-it-opens`, `.each-result-selected`; that it says so too when the keyboard goes: `.nothing-once-it-is-away`), red without it | T2430 |
 | A layer surface pastes (`clipboard-on-surfaces.patch`, `6dc0e9b9`, in the pin from `6dc0e9b9`) | behaviour `paste-surfaces` and `launcher` (`launcher.paste.*`), red without it | T2429 |
+| A layer surface that is on no screen says so (`layer-surface-off-screen.patch`, `852aa258`, in the pin from `f69051a1`) | behaviour `dock` (`dock.a-screen-reader-is-told-that-it-is-away`), red without it | T2450 |
+| A field in a popup copies and pastes (`clipboard-in-popups.patch`, `572bdc92`, in the pin from `f69051a1`) | behaviour `wifi-question` (`*.paste.what-an-app-copied`) and `paste-surfaces` (`paste.*.popover.*`), red without it | T2429 |
+| A layer surface says what is live in it as it comes (`surface-says-what-is-live-as-it-comes.patch`, `f69051a1`, in the pin from `f69051a1`) | behaviour `notices` (`notices.heard.the-first`), `questions` (`questions.heard.one-that-comes-by-itself`, `.nothing-of-one-that-goes-at-once`) and `several-surfaces` (`several.display.its-words-once`), red without it | T2431 |
 
 ## Worth offering upstream
 
@@ -597,6 +600,9 @@ This is the renderer's part of the running list of patches that their own projec
 | A popup asks for its grab with the latest press, not with an older one (`popup-grab-older-press.patch`, `6fa58996`) | yes | a plain fault: after a key, an old press of the pointer counts as the newest again |
 | A layer surface says that it has the keyboard (`shell-surface-says-its-focus.patch`, `11461fd3`) | yes | without it a screen reader is told nothing of the focus in a layer surface, a launcher or a panel; windows and popups say it already |
 | A layer surface pastes (`clipboard-on-surfaces.patch`, `6dc0e9b9`) | yes | a program of layer surfaces can copy and not paste, on every compositor without data-control |
+| A layer surface that is on no screen says so (`layer-surface-off-screen.patch`, `852aa258`) | yes | a plain gap: a surface that its compositor took off the screen is read as showing |
+| A field in a popup copies and pastes (`clipboard-in-popups.patch`, `572bdc92`) | yes | a plain fault: a popup's runtime asks for the clipboard and nobody answers |
+| A layer surface says what is live in it as it comes (`surface-says-what-is-live-as-it-comes.patch`, `f69051a1`) | yes | a surface that is shown for what it says, as a notification is, is never heard |
 
 ## The patches
 
@@ -3546,9 +3552,59 @@ size.
   for it: nothing could be pasted into the launcher.
 - **Bounds**: as a window's read: on a thread of the clipboard's own, and ended after 1.5 s where the source
   sends nothing.
-- **Not covered**: a field in a popover of such a surface (the question for a network's password). A paste
-  there asks for no read at all, which is another fault.
+- **Not covered**: a field in a popover of such a surface: `clipboard-in-popups.patch`, below.
 - **Tests**: none in the renderer. In the framework: behaviour `paste-surfaces` and `launcher`
   (`launcher.paste.*`), red without it.
 - **Upstream**: a candidate, not reported.
 - **In the pin** since 2026-12-28: `6dc0e9b9` (in `6dc0e9b9`, tag `pin-2026-12-28e`), on `11461fd3`.
+
+### A layer surface that is on no screen says so (T2450)
+
+- **What**: `layer-surface-off-screen.patch`, in `rune-host` (`platform/layer_shell`, `overlay/any_host.rs`,
+  `a11y_host`) and `rune-a11y`. As the compositor says that a layer surface left its last output
+  (`wl_surface.leave`), nothing in its accessibility tree is `Showing` any more, and all that was hears so
+  (`StateChanged`); as it enters one, it is again. The tree stays, answers, and can be pressed.
+- **Why**: the desktop's dock hides below the screen's edge by the compositor's hand, with its program drawing
+  nothing for it. A screen reader was told that its items were showing all the time.
+- **Unchanged**: windows, popups, other systems, and a surface that no output was named for yet. The surface keeps
+  its size, its scale and its buffers, and no frame is asked for.
+- **Tests**: none in the renderer. In the framework: behaviour `dock`
+  (`dock.a-screen-reader-is-told-that-it-is-away`), red without it.
+- **Upstream**: a candidate, not reported.
+- **In the pin** since 2026-12-28: `852aa258` (in `f69051a1`, tag `pin-2026-12-28f`), on `6dc0e9b9`.
+
+### A field in a popup copies and pastes (T2429)
+
+- **What**: `clipboard-in-popups.patch`. Each popup of a `PopupHost` has a clipboard of its own, served with the
+  host's poll: what its runtime asks is flushed after the frames, and what was read is given to it before them.
+- **Why**: a popup's runtime is its own, and nothing took its clipboard requests. In a popover of the desktop, the
+  question for a network's password, Control-V put nothing in, and nothing could be copied there.
+- **Tests**: none in the renderer. In the framework: behaviour `wifi-question` (`*.paste.what-an-app-copied`) and
+  `paste-surfaces` (`paste.*.popover.*`), red without it.
+- **Upstream**: a candidate, not reported.
+- **In the pin** since 2026-12-28: `572bdc92` (in `f69051a1`, tag `pin-2026-12-28f`), on `852aa258`.
+
+### A surface that comes says what is live in it (T2431)
+
+- **What**: `surface-says-what-is-live-as-it-comes.patch`, in `rune-a11y`'s Linux adapter and `rune-host`'s
+  overlays. The live regions that a layer surface comes with are announced, each once, by its outermost
+  element (`TreeAdapter::say_live_regions`), when it has stood for a second (`STANDS`). Until then nothing
+  live in it is announced, and then all as it is by then.
+- **Why**: only what was added to a tree later was announced. A surface that is shown for what it says, as
+  the first notification is, came with it and was never heard. The second is for one that goes at once: its
+  words would be heard after it.
+- **Not again**: an overlay keeps when its content came (`OverlayCore::came`), until the app hides it. A
+  surface that takes its place meanwhile, as on another display, waits only for what is left of the
+  second, and says nothing after it.
+- **Off the screen** by then (`layer-surface-off-screen.patch`): it does not say what it came with, then or later,
+  and says what is new as always. Known by reading alone: no check sees it yet.
+- **Unchanged**: a window, which a client reads as it opens; a popup; and a client that starts while the
+  surface stands, which is told nothing by itself.
+- **macOS**: unchanged, as the code is Linux's alone. By reading, the adapter there announces no live
+  region of a first tree either.
+- **Tests**: `adapter_tests::what_a_surface_comes_with_is_announced_once_it_has_stood` in the renderer, never
+  compiled here. `notices.heard.the-first`, `questions.heard.one-that-comes-by-itself`, `.once`,
+  `.nothing-of-one-that-goes-at-once` and `.nothing-as-a-reader-comes-later`,
+  `several.display.its-words-once`, `description.window-opens`.
+- **Upstream**: not reported.
+- **In the pin** since 2026-12-28: `f69051a1` (in `f69051a1`, tag `pin-2026-12-28f`), on `572bdc92`.

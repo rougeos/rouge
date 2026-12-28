@@ -1,0 +1,48 @@
+diff --git a/crates/rune-shell/src/popup/host.rs b/crates/rune-shell/src/popup/host.rs
+index 697cf4fa..46c2f7ca 100644
+--- a/crates/rune-shell/src/popup/host.rs
++++ b/crates/rune-shell/src/popup/host.rs
+@@ -121,6 +121,8 @@ struct PopupEntry {
+     frame_wait: PendingFrameWait,
+     content: Option<Box<PopupContent>>,
+     access: access::PopupAccess,
++    /// What gets what its runtime copies out, and what it pastes in.
++    clipboard: crate::clipboard::Client,
+ }
+ 
+ impl PopupEntry {
+@@ -569,6 +571,7 @@ impl PopupHost {
+                 frame_wait: PendingFrameWait::None,
+                 content: None,
+                 access: access::PopupAccess::default(),
++                clipboard: Default::default(),
+             },
+         );
+         self.order.push(id);
+diff --git a/crates/rune-shell/src/popup/host/access.rs b/crates/rune-shell/src/popup/host/access.rs
+index abf6ad96..d32762e6 100644
+--- a/crates/rune-shell/src/popup/host/access.rs
++++ b/crates/rune-shell/src/popup/host/access.rs
+@@ -87,7 +87,13 @@ impl PopupHost {
+             if let Some(wake) = wake {
+                 entry.access.offer(|| self.backend.as_ref().access_adapter(*id, Arc::clone(wake)));
+             }
+-            if entry.access.hear(content.core_mut()) {
++            let mut heard = entry.access.hear(content.core_mut());
++            // A popup's runtime is its own, so its clipboard is served here too.
++            if let Some(wake) = wake {
++                entry.clipboard.connect(Arc::clone(wake));
++                heard |= entry.clipboard.receive_core(content.core_mut());
++            }
++            if heard {
+                 content.mark_deferred_dirty();
+             }
+         }
+@@ -98,6 +104,7 @@ impl PopupHost {
+         for entry in self.entries.values_mut() {
+             if let Some(content) = entry.content.as_deref_mut() {
+                 entry.access.tell(content.core_mut());
++                entry.clipboard.flush_core(content.core_mut());
+             }
+         }
+         // The popup that loses the focus says so before the one that gains it.
