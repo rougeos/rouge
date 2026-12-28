@@ -1861,11 +1861,13 @@ AC = {
              "nobody can, no slot is left over, and the person can allow it again"),
     "AC19": ("An administrator switches dev mode on and off for themself", "refused with no try: on without a password, off with one, an old press, "
              "anybody who is no administrator; a sandbox too; a wrong password is one; done: their own file says so at the reply and another "
-             "administrator's never does; on already nothing changes; a restart of the service leaves it; off needs no password and any revision "
-             "does; the recovery key does as the password; the service killed before the change is written down and after: off, and on"),
+             "administrator's never does; on already nothing changes; a restart of the service, which signs everybody out, leaves it; off needs no "
+             "password and any revision does; the recovery key does as the password; the service killed before the change is written down and after: "
+             "off, and on"),
     "AC20": ("Dev mode goes with the right of an administrator", "taken by another administrator, by the person and by root's request, each with dev "
-             "mode on: the record and their file say off with it, and off when the right is given again; the service killed as it is written down: "
-             "both are gone at the next start; a folder taken back in: off, and the folder's copy does not have it"),
+             "mode on: the record and their file say off with it, and off when the right is given again; a file written while the right is being "
+             "taken says off; the service killed then: both are gone at the next start; a folder taken back in: off, and the folder's copy does not "
+             "have it"),
 }
 
 
