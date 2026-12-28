@@ -82,7 +82,9 @@ merges. So it keeps what a service may install small, and reads little.
         registered or a reserved name; a kernel module's option that gives
         a power to a user number (its name ends in _uid) is one of
         MODULE_UIDS below, set once, with the number of the service named
-        there, and that service's unit is in the image.
+        there, and that service's unit is in the image. In an image with
+        Flatpak, org.freedesktop.Flatpak is rouge-environments' and nobody
+        else's, and Flatpak's own helper is not there.
 
 Patterns: `*` is any run of characters but `/`, `**` any run at all,
 `{name}` the service's name. Exit status 0 when everything passes, 1
@@ -778,6 +780,44 @@ def check_portal(name, top, files, bad):
                 bad.append(f"{PORTAL_CONF}: default={conf['default']}; it must be {PORTAL_DEFAULT}")
 
 
+def check_bus_names(root, bad):
+    """In an image with Flatpak, each name of BUS_NAMES is the service's: its
+    bus file starts its unit, no other bus file or user unit claims the name,
+    and nothing of Flatpak's own helper is there."""
+    if not os.path.lexists(os.path.join(root, "usr/bin/flatpak")):
+        return
+    for name, bus_name in BUS_NAMES.items():
+        unit = f"usr/lib/systemd/user/{name}.service"
+        ours = f"usr/share/dbus-1/services/{bus_name}.service"
+        if not os.path.isfile(os.path.join(root, unit)):
+            bad.append(f"{unit}: is not in an image with Flatpak; `flatpak run` asks {bus_name} at every start")
+        bus = key_file(root, ours, "D-BUS Service", bad)
+        if bus is not None and (bus.get("SystemdService") != f"{name}.service" or bus.get("Exec") != "/bin/false"):
+            bad.append(f"{ours}: must start {name}.service and nothing else")
+        for folder in ("usr/share/dbus-1/services", "usr/local/share/dbus-1/services", "etc/dbus-1/services"):
+            for path in sorted(glob.glob(os.path.join(root, folder, "*"))):
+                rel = os.path.relpath(path, root)
+                if rel != ours and re.search(rf"^\s*Name\s*=\s*{re.escape(bus_name)}\s*$", text_of(path), re.M):
+                    bad.append(f"{rel}: claims {bus_name}, which {name} answers")
+        for folder in ("usr/lib/systemd/user", "usr/local/lib/systemd/user", "etc/systemd/user"):
+            for path in sorted(glob.glob(os.path.join(root, folder, "**", "*"), recursive=True)):
+                rel = os.path.relpath(path, root)
+                if rel != unit and os.path.isfile(path) \
+                        and re.search(rf"^\s*BusName\s*=\s*{re.escape(bus_name)}\s*$", text_of(path), re.M):
+                    bad.append(f"{rel}: BusName={bus_name}, which {name} answers")
+    for rel in ("usr/libexec/flatpak-session-helper", "usr/lib/systemd/user/flatpak-session-helper.service"):
+        if os.path.lexists(os.path.join(root, rel)):
+            bad.append(f"{rel}: Flatpak's own helper runs a caller's command on the computer (T2355, D457)")
+
+
+def text_of(path):
+    """A file's text; nothing for what is no regular file."""
+    if not os.path.isfile(path):
+        return ""
+    with open(path, encoding="utf-8", errors="replace") as f:
+        return f.read()
+
+
 def check_portal_folder(root, bad):
     """An image holds no .portal file but ours, and no settings of the front
     end but ours: it would take another for whatever ours leave unanswered,
@@ -1161,6 +1201,7 @@ def cmd_users(root):
         check_base_units(root, users, reserved, bad)
         check_module_uids(root, users, bad)
         check_portal_folder(root, bad)
+        check_bus_names(root, bad)
     return report(bad)
 
 

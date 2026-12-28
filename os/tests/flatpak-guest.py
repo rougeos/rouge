@@ -656,6 +656,184 @@ def aside(user):
     return res
 
 
+# --- F32: who answers org.freedesktop.Flatpak (T2355, D457) ---------------------
+
+F32_APP = "org.rouge.Test.Ceil.None"
+F32_TALK = "org.rouge.Test.Ask.FlatpakTalk"
+F32_NAME = "org.freedesktop.Flatpak"
+F32_RESOLVER = "nameserver 192.0.2.32"
+F32_DENIED = "this app is not linked to a dev environment"
+# Inside the app, bash alone: whether its trust store holds the computer's
+# added authority and the runtime's own, whether it was given the certificate
+# socket, and the zone and the resolver it is told of.
+F32_LOOK = r'''look() {
+  added=0 runtime=0 socket=0 zone=none resolver=0
+  while read -r key value; do
+    [ "$key" = label: ] || continue
+    [ "$value" = "F32 added" ] && added=1
+    [ "$value" = "F32 runtime" ] && runtime=1
+  done < <(trust list --filter=ca-anchors 2>/dev/null)
+  [ -S /run/flatpak/p11-kit/pkcs11 ] && socket=1
+  [ -r /run/host/monitor/timezone ] && zone=$(< /run/host/monitor/timezone)
+  while read -r line; do [ "$line" = "nameserver 192.0.2.32" ] && resolver=1; done < /etc/resolv.conf
+  echo "added=$added runtime=$runtime socket=$socket zone=$zone resolver=$resolver"
+}
+'''
+
+
+def f32_line(text):
+    lines = [l for l in text.splitlines() if l.startswith("added=")]
+    return dict(f.split("=", 1) for f in lines[-1].split()) if lines else {}
+
+
+def f32_wait(read, want, timeout=60):
+    """The last line, as soon as it holds all of `want`."""
+    end = time.time() + timeout
+    while True:
+        seen = f32_line(read())
+        if all(seen.get(k) == v for k, v in want.items()) or time.time() > end:
+            return seen
+        time.sleep(0.5)
+
+
+def f32_once(user, script):
+    """One start of the app that looks once."""
+    rc, out = as_user(user, f"flatpak run --command=bash {F32_APP} -c \"$(cat {script})\" 2>&1", timeout=300)
+    return {"rc": rc, "out": out[-600:], **f32_line(out)}
+
+
+def f32_owner(user):
+    rc, out = as_user(user, f"busctl --user call {F32_NAME} /org/freedesktop/Flatpak/SessionHelper "
+                            f"org.freedesktop.DBus.Peer Ping 2>&1; busctl --user status {F32_NAME} 2>&1")
+    said = kv(out)
+    return {"unit": said.get("UserUnit"), "pid": said.get("PID"), "out": out[-600:]}
+
+
+def f32_old(user):
+    """Processes of the person that are Flatpak's helper, or its certificate server."""
+    rc, out = sh(f"pgrep -u {uid_of(user)} -af 'flatpak-session-helper|p11-kit server|p11-kit-server'")
+    return out.splitlines()
+
+
+def environments(user, pw):
+    res = {}
+    runtime = f"/run/user/{uid_of(user)}"
+    log = f"{runtime}/fg-f32.log"
+    loop, once, host = f"{WORK}/f32-loop.sh", f"{WORK}/f32-once.sh", f"{WORK}/f32-call.sh"
+    marker = f"{runtime}/fg-f32-ran"
+    call = (f"gdbus call --session --timeout 20 --dest {F32_NAME} --object-path /org/freedesktop/Flatpak/Development "
+            f"--method org.freedesktop.Flatpak.Development.HostCommand \"b'/'\" \"[b'/usr/bin/touch', b'{marker}']\" "
+            "\"@a{uh} {}\" \"@a{ss} {}\" 0 2>&1")
+    # A second with nothing to read is bash's own wait: the runtime has no sleep.
+    for path, text in ((loop, F32_LOOK + "exec 3<> <(:)\nwhile :; do look; read -r -t 1 -u 3; done\n"),
+                       (once, F32_LOOK + "look\n"), (host, call + "\n")):
+        with open(path, "w") as f:
+            f.write(text)
+        os.chmod(path, 0o644)
+    res["install"] = [as_user(user, f"flatpak install --user -y --noninteractive rouge-test {a} 2>&1", timeout=600)
+                      for a in (F32_APP, F32_TALK)]
+
+    # a. The name is our unit's, and nothing of the old helper is in the image.
+    res["owner"] = f32_owner(user)
+    res["upstream_files"] = [p for p in ("/usr/libexec/flatpak-session-helper",
+                                         "/usr/lib/systemd/user/flatpak-session-helper.service") if os.path.exists(p)]
+    res["bus_files"] = sh(f"grep -l '^Name={F32_NAME}$' /usr/share/dbus-1/services/*")[1].splitlines()
+    res["bus_file"] = sh(f"cat /usr/share/dbus-1/services/{F32_NAME}.service")[1]
+
+    # c. An authority added to the computer. `trust anchor` ends with 1 here
+    # after it has stored (no extract command): what counts is the list.
+    sh(f"openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 2 -subj '/CN=F32 added' "
+       f"-addext basicConstraints=critical,CA:TRUE -keyout /dev/null -out {WORK}/f32-ca.pem")
+    res["anchor"] = sh(f"trust anchor --store {WORK}/f32-ca.pem 2>&1")
+    res["anchor_on_computer"] = sh("trust list --filter=ca-anchors")[1].count("F32 added")
+
+    zone = os.readlink("/etc/localtime")
+    resolver = os.path.realpath("/etc/resolv.conf")
+    with open(resolver) as f:
+        resolver_before = f.read()
+
+    def set_zone(target):
+        os.symlink(target, "/etc/.fg-localtime")
+        os.rename("/etc/.fg-localtime", "/etc/localtime")
+
+    def read_log():
+        try:
+            with open(log) as f:
+                return f.read()
+        except OSError:
+            return ""
+
+    try:
+        set_zone("/usr/share/zoneinfo/Europe/Paris")
+        res["app"] = as_user(user, f"systemd-run --user --collect --unit=fg-f32 sh -c 'exec flatpak run --command=bash "
+                                   f"{F32_APP} -c \"$(cat {loop})\" > {log} 2>&1'")
+        res["start"] = f32_wait(read_log, {"added": "1", "zone": "Europe/Paris"})
+
+        # b. A running app is told of a change of zone and resolver.
+        set_zone("/usr/share/zoneinfo/Asia/Tokyo")
+        with open(resolver, "a") as f:
+            f.write(F32_RESOLVER + "\n")
+        res["changed"] = f32_wait(read_log, {"zone": "Asia/Tokyo", "resolver": "1"})
+
+        # d. Killed, the service comes back; the app keeps its files and its
+        # certificates, also while there is no service at all.
+        res["pid_before"] = f32_owner(user)["pid"]
+        res["kill"] = as_user(user, "systemctl --user kill -s KILL rouge-environments.service")
+        for _ in range(60):
+            res["pid_after"] = as_user(user, "systemctl --user show -P MainPID rouge-environments.service")[1].strip()
+            if res["pid_after"] not in ("0", "", res["pid_before"]):
+                break
+            time.sleep(0.5)
+        set_zone("/usr/share/zoneinfo/America/Lima")
+        res["after_kill"] = f32_wait(read_log, {"zone": "America/Lima"})
+        res["stop"] = as_user(user, "systemctl --user stop rouge-environments.service")
+        time.sleep(1)
+        mark = len(read_log())
+        res["stopped"] = f32_wait(lambda: read_log()[mark:], {"added": "1"}, 30)
+        res["app_log"] = read_log()[-1200:]
+        res["app_stop"] = as_user(user, f"flatpak kill {F32_APP}; systemctl --user stop fg-f32.service 2>&1")
+
+        # e. Nothing runs on the computer through the name.
+        inside = f"flatpak run --command=bash {F32_TALK} -c \"$(cat {host})\" 2>&1"
+        res["host_person"] = as_user(user, call)
+        res["host_spawn_person"] = as_user(user, f"flatpak-spawn --host touch {marker} 2>&1")
+        res["host_app"] = as_user(user, inside, timeout=300)
+        grant = f"{CEIL_GRANTS}/{F32_TALK}"
+        os.makedirs(CEIL_GRANTS, mode=0o755, exist_ok=True)
+        with open(grant, "w") as f:
+            f.write(f"rouge-flatpak-grant 1\ntalk {F32_NAME}\n")
+        os.chmod(grant, 0o644)
+        res["host_app_granted"] = as_user(user, inside, timeout=300)
+        res["host_spawn_app"] = as_user(user, f"flatpak run --command=flatpak-spawn {F32_TALK} --host touch {marker} 2>&1",
+                                        timeout=300)
+        os.unlink(grant)
+        res["ran"] = os.path.exists(marker)
+
+        # f. No server for the certificates: the runtime's own, never none.
+        reload = " && systemctl --user daemon-reload"
+        as_user(user, "systemctl --user mask --runtime 'rouge-environments-certs@.service'" + reload)
+        res["no_server"] = f32_once(user, once)
+        as_user(user, "systemctl --user unmask --runtime 'rouge-environments-certs@.service'" + reload)
+        res["server_again"] = f32_once(user, once)
+        # And no service at all: the app still starts.
+        as_user(user, "systemctl --user mask --runtime --now rouge-environments.service" + reload)
+        res["no_service"] = f32_once(user, once)
+        as_user(user, "systemctl --user unmask --runtime rouge-environments.service" + reload)
+
+        # A new sign-in: the name is ours again, no other helper runs.
+        res["cycle"] = cycle(user, pw)
+        res["owner_after"] = f32_owner(user)
+        res["old_after"] = f32_old(user)
+    finally:
+        set_zone(zone)
+        with open(resolver, "w") as f:
+            f.write(resolver_before)
+        sh(f"trust anchor --remove {WORK}/f32-ca.pem")
+        res["uninstall"] = [as_user(user, f"flatpak uninstall --user -y --noninteractive {a} 2>&1", timeout=600)
+                            for a in (F32_APP, F32_TALK)]
+    return res
+
+
 # --- F26: the standard folders, told to an app (patch 0012; T1958) ------------
 
 # Inside the app: what it is told, a file saved where it takes Downloads to
@@ -2927,6 +3105,8 @@ def main():
     step("portal", lambda: portal(user))
     step("message_size", lambda: message_size(user))
     step("aside", lambda: aside(user))
+    # Signs the user out and in again.
+    step("environments", lambda: environments(user, pw))
     step("dirs", lambda: dirs(user))
     step("video_decoder", lambda: video_decoder(user))
     step("ceiling", lambda: ceiling(user))

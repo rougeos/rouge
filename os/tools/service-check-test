@@ -310,6 +310,16 @@ def environments(fx, old="", new=""):
     return fx.paths("rouge-environments", element="services/environments/environments.bst")
 
 
+def image_flatpak(fx, extra=(), gone=None):
+    """An image with Flatpak and the service that takes its name."""
+    files = {"usr/bin/flatpak": "x\n", f"{USER_UNIT}/rouge-environments.service": NO_AIO + "BusName=org.freedesktop.Flatpak\n",
+             FBUS: FTEXT, **dict(extra)}
+    for rel, text in files.items():
+        if rel != gone:
+            fx.write(fx.root, rel, text)
+    return fx.users()
+
+
 def image_portal(fx, name):
     fx.write(fx.root, name, "[portal]\n")
     return fx.users()
@@ -544,6 +554,13 @@ CASES = [
     ("flatpak's name: the same name in another service is refused", "", lambda fx: (fx.write(fx.out, FBUS, FTEXT), allow(fx, FBUS), fx.paths())[-1], 1, f"{FBUS}: outside the paths a service may use"),
     ("flatpak's name: a program in Exec=", "", lambda fx: environments(fx, "/bin/false", "/bin/sh"), 1, "it must be /bin/false"),
     ("flatpak's name: another's unit", "", lambda fx: environments(fx, "rouge-environments.service", "pipewire.service"), 1, "is not one of the service's own user units"),
+    ("ok: flatpak's name: an image with it", "", image_flatpak, 0, ""),
+    ("flatpak's name: an image without our unit", "", lambda fx: image_flatpak(fx, gone=f"{USER_UNIT}/rouge-environments.service"), 1, "is not in an image with Flatpak"),
+    ("flatpak's name: an image without the bus file", "", lambda fx: image_flatpak(fx, gone=FBUS), 1, f"{FBUS}: is not there"),
+    ("flatpak's name: an image where the bus file starts another unit", "", lambda fx: image_flatpak(fx, [(FBUS, FTEXT.replace("rouge-environments", "pipewire"))]), 1, "must start rouge-environments.service"),
+    ("flatpak's name: a second bus file claims it", "", lambda fx: image_flatpak(fx, [("usr/share/dbus-1/services/other.service", FTEXT)]), 1, "other.service: claims org.freedesktop.Flatpak"),
+    ("flatpak's name: a second unit claims it", "", lambda fx: image_flatpak(fx, [(f"{USER_UNIT}/other.service", NO_AIO + "BusName=org.freedesktop.Flatpak\n")]), 1, "other.service: BusName=org.freedesktop.Flatpak"),
+    ("flatpak's name: Flatpak's own helper is there", "", lambda fx: image_flatpak(fx, [("usr/libexec/flatpak-session-helper", "x\n")]), 1, "usr/libexec/flatpak-session-helper: Flatpak's own helper"),
     ("ok: portals: an image with ours", "", lambda fx: image_portal(fx, "usr/share/xdg-desktop-portal/portals/rouge-secrets.portal"), 0, ""),
     ("ok: portals: an image with our settings", "", lambda fx: image_portal(fx, PCONF), 0, ""),
     ("portals: an image with another's", "", lambda fx: image_portal(fx, "usr/share/xdg-desktop-portal/portals/gtk.portal"), 1, "portals/gtk.portal: not ours"),
