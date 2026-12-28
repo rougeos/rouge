@@ -216,10 +216,20 @@ That was with the Wayland way under another desktop. **In our compositor,** with
 
 In the first three the Returns come after the text that was typed after them, and in Firefox they are lost.
 
-**So the next text is to wait until the app has read the key** (piece 2b). An app does not say when it has dealt with a key, but it answers a ping once it has read what came before. Two bounds:
+**So the next text is to wait until the app has read the key** (piece 2b). An app does not say when it has dealt with a key, but it answers a ping once it has read what came before. In a trial, three lines typed 40 ms a key while the app stands still, 8 times each [M]:
 
-- in an app that answers at once a person does not feel it;
-- one that does not answer costs 250 ms once, and not at every key: after that nothing waits until it answers again.
+| Wrong, of 8 | Still for 0.2 s | 0.44 s | 0.9 s |
+| --- | --- | --- | --- |
+| GTK 3, GTK 4 and Qt 6, each: no wait / up to 250 ms / up to 1 s | 0 / 0 / 0 | 8 / 8 / 0 | 8 / 8 / 0 |
+| Firefox | 8 / 0 / 0 | 8 / 8 / 0 | 8 / 8 / 0 |
+| Chromium, Electron and ours, each | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+
+- **All at once,** with no pause: Qt 6 was wrong 8 times, Firefox 6 and GTK 3 twice. With either wait none was, in any of the seven.
+- **A person does not feel it** in an app that answers: a key's text is in the app as soon as without it, 40 ms after a Return. The key waited about 2 ms or less in the middle, and 7 at the most.
+- **An app that never answers** costs the longest wait once. After that nothing waits until it answers again.
+- **GTK 4 needs it in English too,** with the method off, once a person has added one: its letters go as text then (section 5).
+
+A pause longer than the wait mixes up the lines as before, so how long it may be is what is left to settle.
 
 ## 7. The list of words
 
@@ -294,7 +304,7 @@ As [status-items 4.6](../../../../kit/design/status-items.md) has it, and only w
 | Its next start | At once. It was ready again after 51 or 52 ms, in 6 of 6 tries [M]. The next word is typed in the method again |
 | If it ends three times in a minute | It is not started again by itself. The menu says "Korean stopped working", with Try Again |
 
-If it ends, its line closes. That was known after 0.7 ms [M], and the same follows without the wait.
+If it ends, its line closes. That was known after 0.7 ms [M], and the same follows without the wait. What it had said before that is read first, and counts.
 
 **If the app itself moves away from the field,** the unfinished text is the app's to keep or drop. When the *person* moves away, by a click or another window, the word is finished first [J].
 
@@ -455,6 +465,9 @@ Hosted arm64 machines, Fedora 44's packages, unpacked and not installed. Throwaw
 | [52308882142](https://github.com/rougeos/rouge/actions/runs/52308882142) | The same: ours | 18 of 18 |
 | [52309871650](https://github.com/rougeos/rouge/actions/runs/52309871650) | Its limits, on a hosted machine that is no container, with Ubuntu's older fcitx5; the same with a limit taken out, five times | 19 points, all as expected; each of the five seen. A core limit of 0 still starts a program that takes core dumps, and 1 does not |
 | [52311111180](https://github.com/rougeos/rouge/actions/runs/52311111180) | The same on x86_64, with a limit taken out twice | 19, all as expected; both seen |
+| [52311906852](https://github.com/rougeos/rouge/actions/runs/52311906852) | Text after a Return waits for the app, none, 250 ms or 1 s at the most: GTK 3, GTK 4, Qt 6 | Section 6. With 1 s none is wrong |
+| [52311941216](https://github.com/rougeos/rouge/actions/runs/52311941216) | The same: Firefox, Chromium, Electron | The same |
+| [52311972220](https://github.com/rougeos/rouge/actions/runs/52311972220) | The same: ours | None is wrong with any of them |
 
 **Not tried:** apps of wxWidgets, and GIMP: they have SDL open without drawing with it, so they are taken for SDL's and get no Korean or Chinese; fcitx5 with our compositor as the base will build it (tried with Fedora's and, in its limits, Ubuntu's older one); pinyin and zhuyin from our compositor, and in its limits; any of this on a real computer; how long the desktop's program takes to draw a new list; Cangjie and other table methods; a build of fcitx5 without Wayland and X11; the figures on a slow or full computer.
 
