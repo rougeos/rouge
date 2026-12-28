@@ -151,17 +151,37 @@ const StatesColumn: FC<AppearanceColumnProps> = props => {
       <Line>{sizes.map(size => <AppIcon key={size} icon={approvedIconFile("Files")} size={size} label="Files" />)}</Line>
       <Label>An app with none</Label>
       <Line>{sizes.map(size => <AppIcon key={size} icon={undefined} size={size} label="Unknown" />)}</Line>
-      <Label>Does not answer</Label>
+    </Sheet>
+  );
+};
+
+const NotAnsweringColumn: FC<AppearanceColumnProps> = props => {
+  const { appearance } = props;
+
+  return (
+    <Sheet appearance={appearance}>
+      <Label>Ours, and an app with no icon</Label>
       <Line>
         {SIX.map(app => <AppIcon key={app} icon={approvedIconFile(app)} size={87} isNotResponding label={app} />)}
         <AppIcon icon={undefined} size={87} isNotResponding label="Unknown" />
       </Line>
-      <Label>Does not answer, over white and over dark</Label>
+      <Label>Over white and over dark</Label>
       <Card $ground="white">{SIX.slice(0, 4).map(app => <AppIcon key={app} icon={approvedIconFile(app)} size={59} isNotResponding />)}</Card>
       <Card $ground="dark">{SIX.slice(0, 4).map(app => <AppIcon key={app} icon={approvedIconFile(app)} size={59} isNotResponding />)}</Card>
+      <Label>Other makers'</Label>
+      <Line>{Object.keys(OTHERS).map(name => <AppIcon key={name} icon={made(name)} size={96} isNotResponding label={name} />)}</Line>
     </Sheet>
   );
 };
+
+const NotAnswering: FC = () => (
+  <Fakes fakes={approvedIconFakes(OTHERS)}>
+    <Appearances>
+      <NotAnsweringColumn appearance="light" />
+      <NotAnsweringColumn appearance="dark" />
+    </Appearances>
+  </Fakes>
+);
 
 const States: FC = () => (
   <Fakes fakes={approvedIconFakes(OTHERS)}>
@@ -213,8 +233,6 @@ const MakersColumn: FC<AppearanceColumnProps> = props => {
           </Line>
         </Column>
       ))}
-      <Label>Does not answer</Label>
-      <Line>{names.map(name => <AppIcon key={name} icon={made(name)} size={96} isNotResponding label={name} />)}</Line>
       <Label>A full square: as it is (A), and in our tile (B, what is drawn)</Label>
       <Line>
         <Plain source={{ pixels: square }} isDecorative style={{ w: 96, h: 96 }} />
@@ -260,7 +278,9 @@ const Sharpness: FC = () => (
 
 const GROUP = "Components/App Icon";
 
-export const InstalledAppIcon = entry("Sizes and states", () => <Preview><States /></Preview>, { group: GROUP, size: "content" });
+export const InstalledAppIcon = entry("Sizes", () => <Preview><States /></Preview>, { group: GROUP, size: "content" });
+// Its spinners turn.
+export const DoesNotAnswer = entry("Does not answer", () => <Preview><NotAnswering /></Preview>, { group: GROUP, size: "content", moving: true });
 export const InPlaces = entry("In each place", () => <Preview><Places /></Preview>, { group: GROUP, size: "content" });
 export const OtherMakers = entry("Other makers' shapes", () => <Preview><Makers /></Preview>, { group: GROUP, size: "content" });
 export const DecodedSizes = entry("Drawn smaller than decoded", () => <Preview><Sharpness /></Preview>, { group: GROUP, size: "content" });
