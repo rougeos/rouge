@@ -3177,7 +3177,7 @@ size.
 - **Upstream**: a candidate.
 - **In the pin** since 2026-12-24: `451f0b41` (in `451f0b41`, tag `pin-2026-12-24l`), on `32f6fcd0`.
 
-### A screen reader's own command opens a context menu (T2195, proposed)
+### A screen reader's own command opens a context menu (T2195)
 
 - **What**: an element with a secondary press already carries `ShowContextMenu` in the accessibility tree, and the runtime performs it. Neither adapter offered it. On Linux it is now the AT-SPI action `show menu`, last in the element's list, so that no number of another action changes; on an element with no other action it is the only one. On macOS the element answers `accessibilityPerformShowMenu`, which VoiceOver's command for a menu calls; a table's cell answers it for its row, as VoiceOver's cursor stands on cells and never on rows. `El::a11y_actions` also takes `Action::ShowContextMenu`: the backend names it for a chosen row, which offers no press and lost its menu with it.
 - **Proof**: behaviour `row-menu` and `row-menu-sidebar`. The renderer's unit tests for it are written and not run here.
