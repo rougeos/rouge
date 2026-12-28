@@ -21,6 +21,9 @@
   an app opens;
 - Keep in Dock is there after a restart, from the first picture of the dock on;
 - the button opens the launcher, and a press on it while the launcher is there closes it;
+- one that hides, chosen in the menu of that button, keeps no room, from the first start after it too: a
+  zoomed window has the whole height; it is away until the pointer is at the screen's edge over it, stays for
+  its menu, and is shown for a few seconds as an app could not open, once;
 - with the compositor's feed cut, the kept apps stay and no dot does; at rest nothing is drawn.
 
 Which app a window is of is said to the compositor by the check (`test_units`), as there is no service
@@ -125,12 +128,26 @@ class Dock(Desktop):
         more["compositor_env"] = {"ROUGE_COMPOSITOR_TEST_PING_MS": "500", "ROUGE_COMPOSITOR_TEST_LATE_MS": "1200", **more.get("compositor_env", {})}
         super().__init__(bundle, prepare=prepare, **more)
         self.windows = []
+        # How tall its surface is, where that cannot be told from the room it keeps.
+        self.height = None
 
     def file(self):
         return self.at("home", "config", "desktop", "desktop.db")
 
     def downloads(self):
         return self.at("home", "user", "Downloads")
+
+    def kept_file(self):
+        """What the desktop's file holds now, from a copy: the program has the file for itself."""
+        time.sleep(0.5)
+        os.mkdir(self.at("copy"))
+        for path in glob.glob(self.file() + "*"):
+            shutil.copy(path, self.at("copy"))
+        db = sqlite3.connect(self.at("copy", "desktop.db"))
+        print("MEASURE dock: the file has", db.execute("SELECT count(*) FROM dockApps").fetchone()[0], "kept apps", flush=True)
+        file = db.serialize()
+        db.close()
+        return file
 
     def usable(self):
         """How far the windows' area ends over the screen's bottom."""
@@ -183,7 +200,7 @@ class Dock(Desktop):
         node = find(wait_for(self.tree, 5, 0.02) or {}, f"dock-{id}")
         assert node, f"{id} is not in the dock: {self.row()}"
         x, y, w, h = node["bounds"]
-        surface = self.usable() + OVER
+        surface = self.height or self.usable() + OVER
         return x + w / 2, SCREEN[1] - surface + y + h / 2
 
     def still(self, id):
@@ -194,6 +211,13 @@ class Dock(Desktop):
             now = self.node(f"dock-{id}")
             return now if was and now and was["bounds"] == now["bounds"] else None
         return wait_for(look, 5, 0.02)
+
+    def is_seen(self):
+        """Whether it is on the screen, in its place: by the sign on the launcher's tile. What is behind it
+        here is of one color."""
+        x, y = (round(v) for v in self.place("launcher"))
+        rows = self.picture()
+        return any(not near(pixel(rows, x + off, y), pixel(rows, x - 20, y)) for off in range(-18, 20))
 
     def on_mark(self, id):
         """A point of the red mark at a tile's corner, which is drawn and not in the tree, beside its sign."""
@@ -482,15 +506,7 @@ def after_a_restart():
         _, rows = first.menu(MAIL)
         first.pick(rows, "Keep in Dock")
         wait_for(lambda: MAIL not in first.row(), 5)
-        time.sleep(0.5)
-        # From a copy: the program has the file for itself.
-        os.mkdir(first.at("copy"))
-        for path in glob.glob(first.file() + "*"):
-            shutil.copy(path, first.at("copy"))
-        db = sqlite3.connect(first.at("copy", "desktop.db"))
-        print("MEASURE dock: the file has", db.execute("SELECT count(*) FROM dockApps").fetchone()[0], "kept apps", flush=True)
-        file = db.serialize()
-        db.close()
+        file = first.kept_file()
     finally:
         first.stop("first")
     second = Dock(file=file)
@@ -554,6 +570,77 @@ def small():
         front.close()
     finally:
         d.stop("small")
+
+
+def hides():
+    """One that hides: chosen in its menu, with a zoomed window, and in the next start."""
+    if FAKE_UNITS is None:
+        check("dock.hides", False, "no stand-in for the service manager (kit-system-fake-units) beside the system helper")
+        return
+    manager, d = Manager(FAKE_UNITS), None
+    gone = lambda: bool(wait_for(lambda: not d.is_seen(), 3, 0.05))  # noqa: E731
+    came = lambda: bool(wait_for(lambda: d.is_seen(), 3, 0.05))  # noqa: E731
+    top = "dock-launcher-place-menu"
+    try:
+        d = Dock(compositor_env={"DBUS_SESSION_BUS_ADDRESS": manager.address})
+        d.is_there()
+        wait_for(lambda: d.row() == KEPT, 10)
+        d.height = d.usable() + OVER
+        notes = d.open(NOTES)
+        notes.say("maximize")
+        notes.say("frame 500")
+        ends = lambda: next(SCREEN[1] - w["y"] - w["height"] for w in ask(d.ctl, {"cmd": "windows"})["windows"] if w["app_id"] == NOTES)  # noqa: E731
+        before = ends()
+        d.press("launcher", RIGHT)
+        line = wait_for(lambda: d.node(f"{top}-hide"), 5, 0.02) or {}
+        menu = [r.get("label") for r in (d.node(top) or {}).get("children") or [] if r.get("label")]
+        d.press("launcher-place-menu-hide")
+        whole = wait_for(lambda: d.usable() == 0 and ends() == 0, 5, 0.02)
+        time.sleep(1)
+        stays = d.is_seen()
+        x, y = d.place("launcher")
+        d.over(x, 200)
+        went = gone()
+        check("dock.hides", before == 88 and line.get("label") == "Hide the Dock Automatically" and bool(whole) and stays and went,
+              {"window_ends_over_the_edge": [before, ends()], "kept": d.usable(), "menu": menu, "line": {k: line.get(k) for k in ("label", "states")}, "seen_with_the_pointer_on_it": stays, "gone_after": went})
+        d.over(x, SCREEN[1] - 1)
+        comes = came()
+        d.press("launcher", RIGHT)
+        line = wait_for(lambda: d.node(f"{top}-hide"), 5, 0.02) or {}
+        d.over(x, 200)
+        time.sleep(1.5)
+        stays = d.is_seen()
+        d.away("launcher")
+        went = gone()
+        check("dock.comes-at-the-edge-and-stays-for-its-menu", comes and "checked" in (line.get("states") or []) and stays and went, {"comes": comes, "states": line.get("states"), "stays": stays, "goes": went})
+
+        # An app that ends before its window, started from elsewhere; and another at once.
+        looks = []
+        for id, start in ((MAIL, "7" * 32), (FILES, "8" * 32)):
+            manager.tells(id, start)
+            time.sleep(0.3)
+            manager.tells(id, start, "failed", "exit-code", 1, 1)
+            said = bool(wait_for(lambda: d.said(id), 3, 0.02)), d.said(id)
+            looks.append((*said, came() if id == MAIL else d.is_seen()))
+            time.sleep(2)
+            looks.append(d.is_seen())
+            looks.append(bool(wait_for(lambda: not d.is_seen(), 4, 0.05)))
+        check("dock.is-shown-for-a-mark", [l if isinstance(l, bool) else l[2] for l in looks] == [True, True, True, False, False, True], {"told_seen_and_gone": looks})
+        file = d.kept_file()
+        notes.close()
+        d.stop("hides")
+        d = Dock(file=file, env={"KIT_SHELL_TRACE": "1"})
+        d.height = 88 + OVER
+        wait_for(lambda: d.row() == KEPT, 30)
+        areas = re.findall(r"the usable area is now \S+ \d+x(\d+)", d.text())
+        seen = d.is_seen()
+        d.over(x, SCREEN[1] - 1)
+        comes = came()
+        check("dock.hides-after-a-restart", set(areas) <= {str(SCREEN[1] - 28)} and d.usable() == 0 and not seen and comes, {"areas": areas, "kept": d.usable(), "seen": seen, "comes": comes})
+    finally:
+        if d is not None:
+            d.stop("hides-again")
+        manager.stop()
 
 
 class Unasked(Window):
@@ -693,7 +780,7 @@ def main():
         required = os.path.exists(os.path.join(KIT, "target", "compositor", "required"))
         print(f"{'FAIL' if required else 'UNJUDGED'} dock: no compositor at {COMPOSITOR}", flush=True)
         return int(required)
-    for part in (as_it_ships, after_a_restart, small, with_a_manager):
+    for part in (as_it_ships, after_a_restart, small, hides, with_a_manager):
         part()
     return len(failures)
 

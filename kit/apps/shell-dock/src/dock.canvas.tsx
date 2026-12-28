@@ -127,7 +127,7 @@ const Shown: FC<ShownProps> = props => {
     >
       <Screen role="none" style={{ w: WIDTH, h: height }}>
         <Wallpaper role="none" style={{ abs: [0, height - AREA] }}><WallpaperField wallpaper={WALLPAPERS.warm} w={WIDTH} h={AREA} /></Wallpaper>
-        <Bottom role="none" style={{ abs: [0, room], w: WIDTH, h: surfaceHeight(size) }}><DockBar size={size} areFoldersOpen={room > 0} testID="dock" /></Bottom>
+        <Bottom role="none" style={{ abs: [0, room], w: WIDTH, h: surfaceHeight(size) }}><DockBar size={size} isHiding={false} areFoldersOpen={room > 0} testID="dock" onHide={nothing} /></Bottom>
       </Screen>
     </Fakes>
   );

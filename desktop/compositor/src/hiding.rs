@@ -48,6 +48,8 @@ use crate::{
 
 /// The strip along the screen's bottom that calls it, in points.
 const EDGE: f64 = 3.0;
+/// What is seen over the part that takes the pointer: its shadow, in points.
+const SHADOW: i32 = 12;
 /// How long it stays after the pointer has left it, so that one that slips off it does not lose it.
 const LEAVES: Duration = Duration::from_millis(300);
 /// How long it stays for the piece's word, and how often that is heard at most.
@@ -153,8 +155,9 @@ impl Comp {
             return;
         };
         let screen = self.surface_screen(l.wl_surface());
-        let top = layer_map_for_output(&self.screens[screen].output).layer_geometry(&l).map_or(0, |g| g.loc.y);
-        let far = f64::from(self.output_rect(screen).size.h.saturating_sub(top).max(0));
+        let place = layer_map_for_output(&self.screens[screen].output).layer_geometry(&l).unwrap_or_default();
+        let over = input_area(l.wl_surface()).map_or(0, |a| a.loc.y.saturating_sub(SHADOW).clamp(0, place.size.h));
+        let far = f64::from(self.output_rect(screen).size.h.saturating_sub(place.loc.y + over).max(0));
         if !self.hiding.is_it(l.wl_surface()) {
             self.hiding_waits_no_more();
             self.hiding = Hiding { is_out: has_buffer(l.wl_surface()), dock: Some(l), looked: self.hiding.looked, ..Default::default() };
