@@ -69,15 +69,11 @@ const FAKES = [
 // Style.
 //
 
-const Sheet = tiwi(Column)`
+const Sheet = tiwi(Row)`
+  items-start
   gap-6
   p-6
   bg-surface-2
-`;
-
-const Across = tiwi(Row)`
-  items-start
-  gap-6
 `;
 
 const Place = tiwi(Column)`
@@ -100,13 +96,12 @@ const Grid = tiwi(Row)`
   flex-wrap
   items-start
   gap-4
-  w-[1184px]
+  w-[784px]
 `;
 
-const Store = tiwi(Row)`
-  flex-wrap
+const Store = tiwi(Column)`
   gap-2
-  w-[760px]
+  w-[300px]
 `;
 
 const Rows = tiwi.view`
@@ -124,59 +119,59 @@ const Rows = tiwi.view`
 const Places: FC = () => (
   <Fakes fakes={FAKES}>
     <Sheet>
-      <Across>
+      <Column className="gap-6">
         <Place>
           <Name>Launcher</Name>
           <LauncherPanel testID="launcher" onClose={nothing} />
         </Place>
-        <Column className="gap-6">
-          <Place>
-            <Name>Row of apps</Name>
-            <SwitcherRow items={APPS.map(name => ({ key: name, name, icon: approvedIconFile(name), isStuck: false, isAsking: false }))} selected={1} width={760} testID="switcher" onPick={nothing} />
-          </Place>
-          <Place>
-            <Name>Dock</Name>
-            <Dock role="none" style={{ w: 760, h: surfaceHeight("regular") }}>
-              <DockBar size="regular" testID="dock" />
-            </Dock>
-          </Place>
-          <Place>
-            <Name>Software</Name>
-            <Store role="none">
-              {APPS.map(name => (
-                <AppTile key={name} app={{ id: idOf(name), name, summary: "An app of this system", category: 0, icon: approvedIcon(name) }} onPress={nothing} />
-              ))}
-            </Store>
-          </Place>
-          <Place>
-            <Name>A table's rows</Name>
-            <Rows role="none">
-              <Table className="grow" testID="rows" label="Apps" rows={ROWS} rowKey={row => row.name} columns={COLUMNS} />
-            </Rows>
-          </Place>
-        </Column>
         <Place>
-          <Name>Banners</Name>
-          {BANNERS.map(view => <NoticeBanner key={view.id} notice={view} testID={`banner-${view.id}`} onOpen={nothing} onExpire={nothing} onClear={nothing} />)}
+          <Name>A table's rows</Name>
+          <Rows role="none">
+            <Table className="grow" testID="rows" label="Apps" rows={ROWS} rowKey={row => row.name} columns={COLUMNS} />
+          </Rows>
         </Place>
-      </Across>
+      </Column>
+      <Column className="gap-6">
+        <Place>
+          <Name>Row of apps</Name>
+          <SwitcherRow items={APPS.map(name => ({ key: name, name, icon: approvedIconFile(name), isStuck: false, isAsking: false }))} selected={1} width={784} testID="switcher" onPick={nothing} />
+        </Place>
+        <Place>
+          <Name>Dock</Name>
+          <Dock role="none" style={{ w: 784, h: surfaceHeight("regular") }}>
+            <DockBar size="regular" testID="dock" />
+          </Dock>
+        </Place>
+        <Place>
+          <Name>The question at a first start</Name>
+          <Grid>
+            {APPS.map(name => (
+              <QuestionCard
+                key={name}
+                view={{
+                  question: { number: name, kind: "first", id: idOf(name), name, nameFrom: "source", source: "Rouge", maker: "ours", risks: [], isRunning: false, permissions: [] },
+                  isAsked: false, isDefault: false, allowed: new Set(), isFailed: false, drawing: 1,
+                }}
+                onChange={nothing}
+                onAnswer={nothing}
+                onRefuse={nothing}
+                onClose={nothing}
+              />
+            ))}
+          </Grid>
+        </Place>
+      </Column>
       <Place>
-        <Name>The question at a first start</Name>
-        <Grid>
+        <Name>Banners</Name>
+        {BANNERS.map(view => <NoticeBanner key={view.id} notice={view} testID={`banner-${view.id}`} onOpen={nothing} onExpire={nothing} onClear={nothing} />)}
+      </Place>
+      <Place>
+        <Name>Software</Name>
+        <Store role="none">
           {APPS.map(name => (
-            <QuestionCard
-              key={name}
-              view={{
-                question: { number: name, kind: "first", id: idOf(name), name, nameFrom: "source", source: "Rouge", maker: "ours", risks: [], isRunning: false, permissions: [] },
-                isAsked: false, isDefault: false, allowed: new Set(), isFailed: false, drawing: 1,
-              }}
-              onChange={nothing}
-              onAnswer={nothing}
-              onRefuse={nothing}
-              onClose={nothing}
-            />
+            <AppTile key={name} app={{ id: idOf(name), name, summary: "An app of this system", category: 0, icon: approvedIcon(name) }} onPress={nothing} />
           ))}
-        </Grid>
+        </Store>
       </Place>
     </Sheet>
   </Fakes>
@@ -187,3 +182,15 @@ const Places: FC = () => (
 //
 
 export const SixApps = entry("Six apps in every place", () => <Places />, { group: "Desktop/App icons", size: "content" });
+
+/** Software's tile for an app whose catalog has no picture, beside one that has. */
+export const NoIcon = entry("Software: an app with no icon", () => (
+  <Fakes fakes={FAKES}>
+    <Sheet>
+      <Store role="none">
+        <AppTile app={{ id: idOf("Files"), name: "Files", summary: "An app of this system", category: 0, icon: approvedIcon("Files") }} onPress={nothing} />
+        <AppTile app={{ id: "org.example.Chess", name: "Chess", summary: "Play a game", category: 0 }} onPress={nothing} />
+      </Store>
+    </Sheet>
+  </Fakes>
+), { group: "Desktop/App icons", size: "content" });
