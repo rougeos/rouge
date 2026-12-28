@@ -7,6 +7,7 @@ import { Column, CrossFade } from "@rouge-kit/components";
 import { tiwi } from "@rouge-kit/style";
 import type { LockState } from "./lockLine.ts";
 import type { LockedPerson } from "./usePerson.ts";
+import { useFieldHint } from "./useFieldHint.ts";
 import { PERSON_FADE_MS, usePersonFade } from "./usePersonFade.ts";
 import { useSlowCheck } from "./useSlowCheck.ts";
 import { useWait } from "./useWait.ts";
@@ -32,10 +33,14 @@ function waitMessage(seconds: number): Text {
     : t`Too many attempts. Try again in ${plural(hours, { one: "# hour", other: "# hours" })} ${plural(minutes, { one: "# minute", other: "# minutes" })}.`;
 }
 
-/** Why a password was not taken, by the compositor's word for it. A word without a sentence of its own says
- *  what holds for each of them. */
-function cannotMessage(why: string | undefined): Text {
+/** Why a password was not taken, or a change to another person came to nothing, by the compositor's word for
+ *  it. A word without a sentence of its own says what holds for each of them. */
+function cannotMessage({ signIn, between }: LockState, name: string): Text {
+  const why = signIn?.why ?? between?.why;
+
   switch (why) {
+    // Asked for from one's own locked screen, it is the sign-in screen that did not come.
+    case "silent": return signIn ? t`${name}’s desktop does not answer.` : t`The sign-in screen does not answer.`;
     case "memory": return t`There is not enough memory to open another desktop.`;
     case "space": return t`There is not enough room to open this account.`;
     // The word is the short code for whoever helps.
@@ -43,7 +48,7 @@ function cannotMessage(why: string | undefined): Text {
     case "repair":
     case "account": return t`This account cannot be opened (${why}).`;
     case "desktop": return t`The desktop did not start.`;
-    default: return t`The password cannot be checked now.`;
+    default: return signIn || why === undefined ? t`The password cannot be checked now.` : t`Cannot change now.`;
   }
 }
 
@@ -83,21 +88,27 @@ const Across = tiwi(Column)`
 export const LockPassword: FC<LockPasswordProps> = props => {
   const { person, top, state, onSubmit } = props;
   const { user, name, color } = person;
-  const { check, isCapsLockOn, isResting, signIn, typed, until } = state;
+  const { between, check, isCapsLockOn, isResting, signIn, typed, until } = state;
   const isChecking = check === "checking";
   const { left } = useWait(until, !isResting);
   const { isSlow } = useSlowCheck(isChecking && !isResting);
   const { restKey, fadeKey } = usePersonFade(user, typed);
-  const isCapsLock = check === "ready" && isCapsLockOn;
+  const hasField = (signIn ?? between)?.hasField !== false;
+  const isChanging = between?.isChanging === true;
+  const { isShown: isHintShown } = useFieldHint(!hasField && !signIn && !isChanging && !isResting);
+  const isCapsLock = hasField && check === "ready" && isCapsLockOn;
   // While a wait runs its time is said, also while something is typed: the recovery key is taken then too.
   const message = signIn?.isStarting ? t`Signing in…`
     : isChecking ? (isSlow ? t`Still checking. This takes longer than usual.` : t`Checking…`)
-    : check === "cannot" ? cannotMessage(signIn?.why)
+    : isChanging ? (check === "wait" ? t`One moment…` : undefined)
+    : check === "cannot" ? cannotMessage(state, name)
     : isCapsLock ? t`Caps Lock is on`
     : left !== undefined ? waitMessage(left)
     : check === "wrong" ? t`Incorrect password. Try again.`
-    : check === "wait" && signIn?.why === "closing" ? t`Still signing out. Try again in a moment.`
-    : check === "wait" && until === undefined ? t`Still checking. Try again in a moment.`
+    : check === "wait" && (signIn ?? between)?.why === "closing" ? t`Still signing out. Try again in a moment.`
+    // The line has one word for another check that runs and for another change.
+    : check === "wait" && until === undefined ? (between ? t`Try again in a moment.` : t`Still checking. Try again in a moment.`)
+    : isHintShown ? t`Click or press Escape to enter your password.`
     : undefined;
 
   // `abs`: start, top, end, bottom.
@@ -110,7 +121,7 @@ export const LockPassword: FC<LockPasswordProps> = props => {
       </Across>
       <Across role="none" style={{ abs: [0, top + PROMPT.person + PROMPT.gap, 0, null] }}>
         <LockPrompt message={message} isCapsLock={isCapsLock} note={noteOf(person)} isNoteFading={signIn !== undefined}>
-          {signIn?.hasField === false ? undefined : (
+          {!hasField ? undefined : (
             <LockField
               label={t`Password for ${name}`}
               placeholder={t`Password`}

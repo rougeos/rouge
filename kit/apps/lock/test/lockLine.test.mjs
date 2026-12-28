@@ -53,6 +53,17 @@ if (process.argv[2] === "program") {
     assert.equal(said, '{"drawn":1}\n{"drawn":2}\n{"submit":"now"}\n');
   });
 
+  test("the way to another person is told whole, or the line is left out", async () => {
+    const way = { field: false, others: true, change: false, why: null };
+    const bad = [line({ ...STATE, field: true }), line({ ...STATE, ...way, others: 1 }), line({ ...STATE, ...way, why: 7 })];
+    const { saw, said } = await run([line({ lock: 1 }) + bad.join("") + line({ ...STATE, ...way, n: 2 }), line({ ...STATE, ...way, n: 3, check: "cannot", field: true, why: "silent" })]);
+    assert.deepEqual(saw.map(({ number, between }) => ({ number, between })), [
+      { number: 2, between: { hasField: false, hasOthers: true, isChanging: false } },
+      { number: 3, between: { hasField: true, hasOthers: true, isChanging: false, why: "silent" } },
+    ]);
+    assert.equal(said, '{"drawn":2}\n{"drawn":3}\n');
+  });
+
   test("a line that is not understood is left out, and is not answered", async () => {
     const bad = [
       "rubbish\n", "7\n", "null\n", line({ key: "down" }), line({ ...STATE, stage: "ajar" }), line({ ...STATE, check: "maybe" }), line({ ...STATE, screens: [] }),
@@ -83,7 +94,7 @@ if (process.argv[2] === "program") {
       { ...GREETER, n: 4, check: "checking", step: "starting" },
       { ...GREETER, n: 5, check: "cannot", why: "space" },
       { ...GREETER, n: 6, people: closing },
-      { ...GREETER, n: 7, field: false },
+      { ...GREETER, n: 7, field: false, others: false, change: false },
       { ...STATE, n: 8 },
     ].map(line).join("")]);
     assert.deepEqual(saw[0].signIn, {

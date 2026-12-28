@@ -9,6 +9,7 @@ import { useBattery } from "@rouge-kit/system/battery";
 import type { LockState, SignIn, SignInPerson } from "./lockLine.ts";
 import { LockScreen } from "./lockScreen.tsx";
 import { lockTimeAt } from "./lockTimeAt.ts";
+import { useFieldHint } from "./useFieldHint.ts";
 import { useLockTime } from "./useLockTime.ts";
 import { useNetwork } from "./useNetwork.ts";
 import { useSceneMotion } from "./useSceneMotion.ts";
@@ -24,7 +25,7 @@ const H = 900;
 
 const READY: LockState = {
   number: 1, stage: "locked", isResting: false, screens: ["eDP-1"], typed: 0, isCapsLockOn: false, layout: "English (US)", check: "ready", until: undefined,
-  signIn: undefined,
+  signIn: undefined, between: undefined,
 };
 
 const person = (user: string, name: string): SignInPerson => ({ user, name, isSignedIn: false, isSigningOut: false, hasUnsaved: false });
@@ -41,6 +42,7 @@ const fakes = [
   fake(useSceneMotion, () => ({ isMoving: !isSnapshot() })),
   fake(useWait, (until: number | undefined) => ({ left: until })),
   fake(useSlowCheck, () => ({ isSlow: false })),
+  fake(useFieldHint, () => ({ isShown: false })),
 ];
 
 //
@@ -61,7 +63,7 @@ interface ScreenProps {
 
 const Screen: FC<ScreenProps> = props => {
   const { people = PEOPLE, first = "ada", state, signIn } = props;
-  const [chosen, setChosen] = useState(first);
+  const [chosen, setChosen] = useState<string | undefined>(first);
   const isChosen = people.some(p => p.user === chosen);
   const whole: SignIn = { people, chosen: isChosen ? chosen : undefined, hasField: isChosen, isStarting: false, why: undefined, ...signIn };
 

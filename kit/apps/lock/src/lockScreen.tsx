@@ -12,6 +12,7 @@ import type { LockState } from "./lockLine.ts";
 import { LockPassword } from "./lockPassword.tsx";
 import { LockStatus } from "./lockStatus.tsx";
 import { SignInPeople } from "./signInPeople.tsx";
+import { SomebodyElse } from "./somebodyElse.tsx";
 import { useLockTime } from "./useLockTime.ts";
 import { usePerson } from "./usePerson.ts";
 import { useSceneMotion } from "./useSceneMotion.ts";
@@ -35,8 +36,8 @@ interface LockScreenProps {
   /** The display with the time and the person; the others have the background alone. */
   readonly isMain: boolean;
   readonly onSubmit: () => void;
-  /** At the sign-in screen: by the sign-in name. */
-  readonly onChoose: (user: string) => void;
+  /** By the sign-in name; undefined: somebody else, picked at the sign-in screen. */
+  readonly onChoose: (user: string | undefined) => void;
 }
 
 //
@@ -54,7 +55,7 @@ const Across = tiwi(Column)`
 
 export const LockScreen: FC<LockScreenProps> = props => {
   const { w, h, state, isMain, onSubmit, onChoose } = props;
-  const { isResting, layout, number, signIn } = state;
+  const { between, isResting, layout, number, signIn } = state;
   const { person } = usePerson(signIn);
   const color = person?.color ?? NOBODY;
   const { battery } = useBattery(!isResting);
@@ -81,7 +82,9 @@ export const LockScreen: FC<LockScreenProps> = props => {
           <>
             {person ? <LockPassword person={person} top={promptTop(h, PROMPT_HEIGHT)} state={state} onSubmit={onSubmit} /> : undefined}
             <LockStatus inset={barInset(CORNERS)} battery={battery} layout={layout} isResting={isResting}>
-              {signIn ? <SignInPeople signIn={signIn} onChoose={onChoose} /> : undefined}
+              {signIn ? <SignInPeople signIn={signIn} onChoose={onChoose} />
+                : between?.hasOthers ? <SomebodyElse isDisabled={between.isChanging} onPress={() => onChoose(undefined)} />
+                : undefined}
             </LockStatus>
           </>
         ) : undefined,

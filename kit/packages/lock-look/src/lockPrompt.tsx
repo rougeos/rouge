@@ -24,7 +24,7 @@ interface LockPromptProps {
   /** At 1% (as good as not drawn) but focused: the screen at rest, where a key brings it. Not 0:
    *  the renderer leaves a field drawn at 0 out of the focus, and the key would go nowhere. */
   readonly isHidden?: boolean;
-  /** The field. */
+  /** The field; undefined: there is none now, and its place stays empty. */
   readonly children: ReactNode;
 }
 
@@ -42,8 +42,10 @@ const Layout = tiwi(Column)`
   }}
 `;
 
+// As tall as the field, which may be missing: the line under it stays where it is.
 const FieldRow = tiwi(Row)`
   w-full
+  h-7
   items-center
 `;
 

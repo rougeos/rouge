@@ -50,6 +50,20 @@ export interface SignIn {
   readonly why: string | undefined;
 }
 
+/** The way to another person, where the account service knows one (T2315). */
+export interface Between {
+  /** What is typed counts, so there is a field. There is none on a screen that nobody picked, before a press
+   *  on it or Escape, nor while a change runs. */
+  readonly hasField: boolean;
+  /** Somebody else can be asked for. */
+  readonly hasOthers: boolean;
+  /** Somebody else is asked for, and their screen is not there yet. `check` is `wait` once that takes long. */
+  readonly isChanging: boolean;
+  /** Beside `cannot` and `wait`, the service's word for why the last change came to nothing; undefined where
+   *  it was the password, or no reason was given. */
+  readonly why: string | undefined;
+}
+
 export interface LockState {
   /** The state's number, for `sayDrawn`. */
   readonly number: number;
@@ -69,6 +83,8 @@ export interface LockState {
   readonly until: number | undefined;
   /** Undefined: this is a person's own locked screen. */
   readonly signIn: SignIn | undefined;
+  /** Undefined: there is no way to another person. */
+  readonly between: Between | undefined;
 }
 
 //
@@ -112,16 +128,24 @@ function signInOf({ people: all, chosen, step, why, check, field }: Record<strin
   };
 }
 
+/** What a line tells of the way to another person; undefined where it does not tell it whole. */
+function betweenOf({ field, others, change, why }: Record<string, unknown>): Between | undefined {
+  return typeof field === "boolean" && typeof others === "boolean" && typeof change === "boolean" && isTextOrNull(why)
+    ? { hasField: field, hasOthers: others, isChanging: change, why: why ?? undefined }
+    : undefined;
+}
+
 /** The state that a line tells; undefined for one that tells none. */
 function stateOf(line: Record<string, unknown>): LockState | undefined {
   const { n, stage, rests, screens, typed, caps, layout, check, until } = line;
   const isStage = STAGES.find(s => s === stage);
   const signIn = "people" in line ? signInOf(line) : undefined;
+  const between = "field" in line ? betweenOf(line) : undefined;
   const isCheck = CHECKS.find(c => c === check);
   const isWhole = isCount(n) && isStage !== undefined && isCheck !== undefined && typeof rests === "boolean" && typeof caps === "boolean" && typeof layout === "string"
     && isCount(typed) && (until === null || isCount(until)) && Array.isArray(screens) && screens.length > 0 && screens.every(s => typeof s === "string")
-    && "people" in line === (signIn !== undefined);
-  return isWhole ? { number: n, stage: isStage, isResting: rests, screens, typed, isCapsLockOn: caps, layout, check: isCheck, until: until ?? undefined, signIn } : undefined;
+    && "people" in line === (signIn !== undefined) && "field" in line === (between !== undefined);
+  return isWhole ? { number: n, stage: isStage, isResting: rests, screens, typed, isCapsLockOn: caps, layout, check: isCheck, until: until ?? undefined, signIn, between } : undefined;
 }
 
 function openLine(): void {
@@ -190,6 +214,6 @@ export const sayDrawn = (number: number): void => say({ drawn: number });
 /** Return, by the pointer: it counts once for a press on this program that the compositor saw. */
 export const askForCheck = (): void => say({ submit: "now" });
 
-/** At the sign-in screen: this person, by the sign-in name. It counts once for a press on this program that
- *  the compositor saw, and the compositor decides. */
-export const askForPerson = (user: string): void => say({ choose: user });
+/** This person, by the sign-in name; undefined: somebody else, who is then picked at the sign-in screen. It
+ *  counts once for a press on this program that the compositor saw, and the compositor decides. */
+export const askForPerson = (user: string | undefined): void => say({ choose: user ?? null });
