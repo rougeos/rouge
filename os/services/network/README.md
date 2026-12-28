@@ -56,7 +56,7 @@ A network is saved for the whole computer: everybody at the screen may join it, 
 Both are in one file, `people.json` in the service's folder of the machine area. An account in it is its number and the UUID of its encrypted folder.
 
 - **When nothing changes.** Nobody is at the screen, their account cannot be told (it is tried again every 10 s), or the service starts anew in the middle of a session: Wi-Fi stays as it is.
-- **An account that is gone** stays in the file until the next start of the service or the next change of person. Then its networks are `unknown`. Where its number was given again, they read `another` until the new person first comes to the screen, and never `me`.
+- **An account that is gone** stays in the file until the service starts anew, another person comes to the screen, or somebody asks for the list. Then its networks are `unknown`. Where its number was given again, they read `another` until the new person first comes to the screen, and never `me`.
 - **The order.** Who saved a network is written before the network is. A cut in between leaves a note about a network that is not there, and never a network that seems to be somebody else's. The note goes with the next network that is saved.
 - **A file that cannot be read** counts as empty, and the log says so: everybody has Wi-Fi on, and each network is `unknown`.
 - **The computer's start.** NetworkManager reads the switch from a file of its own, which is in the machine area too ([os/files/network](../../files/network)): Wi-Fi that was left off is off from the first moment. Where that file is broken or missing, NetworkManager starts with Wi-Fi on, until the person who has it off comes to the screen.

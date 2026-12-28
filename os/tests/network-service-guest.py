@@ -1336,7 +1336,8 @@ def watch(name, seconds):
 
 
 def rules(check):
-    """Three people, none an administrator at first."""
+    """Three people. None is an administrator at first; the second one is at
+    the end."""
     PEOPLE["carol"] = 10
     must("rouge-accounts", "signin", "carol", env={**os.environ, "PASSWORD": "nw-password"}, timeout=200)
     front("ann")
@@ -1419,8 +1420,7 @@ def rules(check):
     check("an administrator may forget each, from the next call on", now == {HOME: ("another", True), WORK: ("unknown", True)}, now)
     got = forgets("bob", WORK), forgets("bob", HOME)
     check("and does", [end(g) for g in got] == ["done", "done"] and saved() == [], [got, saved()])
-    must("rouge-accounts", "admin", "bob", "off", timeout=60)
-    check("nobody's password was needed, or told", RIGHT not in "\n".join(REPLIES) and b64(RIGHT) not in "\n".join(REPLIES))
+    check("no reply held a password", RIGHT not in "\n".join(REPLIES) and b64(RIGHT) not in "\n".join(REPLIES))
     front("ann")
     no_station(2)
 
@@ -1504,7 +1504,8 @@ def after_rules(check):
     check("it is still theirs", (row["network"], row["saved_by"], "forget" in row["may"]) == (was["home"], "me", True), [row, was])
     check("and sees the address that it saw before", row["address"] == was["address"] and was["address"] in seen_by(1) and own not in seen_by(1), [row, was, own, seen_by(1)])
     front("bob")
-    check("for the second person it is another's", told("bob") == {HOME: ("another", False)} and until(lambda: wifi() == {"on": False}, 15), told("bob"))
+    # Who is an administrator since the first start.
+    check("for the second person it is another's", told("bob") == {HOME: ("another", True)} and until(lambda: wifi() == {"on": False}, 15), told("bob"))
     front("ann")
     until(lambda: wifi().get("on"), 15)
     got = forgets("ann", HOME)

@@ -431,7 +431,12 @@ async fn stand_in(prepare: impl FnOnce(&mut World) + Send + 'static, mut to_do: 
         prepare(&mut world);
         world.out.clear();
         let mut calls = MessageStream::from(&server);
+        let mut due = (None, tokio::time::Instant::now());
         loop {
+            // From when it is due, however much is asked meanwhile.
+            if due.0 != world.due {
+                due = (world.due.clone(), tokio::time::Instant::now() + Duration::from_millis(15));
+            }
             tokio::select! {
                 call = calls.next() => {
                     let Some(Ok(call)) = call else { return };
@@ -443,7 +448,7 @@ async fn stand_in(prepare: impl FnOnce(&mut World) + Send + 'static, mut to_do: 
                     }
                 }
                 task = to_do.recv() => match task { Some(task) => task(&mut world), None => return },
-                () = tokio::time::sleep(Duration::from_millis(15)), if world.due.is_some() => world.meet(),
+                () = tokio::time::sleep_until(due.1), if world.due.is_some() => world.meet(),
             }
             for signal in world.out.drain(..) {
                 server.send(&signal).await.unwrap();
@@ -1280,6 +1285,22 @@ fn each_person_finds_wifi_as_they_left_it() {
     assert!(!on(&bed));
     bed.world(|w| w.refuses.clear());
     bed.until("on after all", |s| s["wifi"]["on"] == true);
+}
+
+/// Somebody whose account can be told only later: until then what they said
+/// holds, and it is not set back afterwards.
+#[test]
+fn what_a_person_said_is_not_set_back_once_they_can_be_told() {
+    let bed = bed("later", at_home);
+    bed.until_on("Home");
+    let (there, away) = (bed.folder.join("sys/fs/btrfs").join(TWO), bed.folder.join("away"));
+    std::fs::rename(&there, &away).unwrap();
+    bed.comes(Some(1001));
+    assert_eq!(bed.ask_as(BOB, Wish::SetWifi(false)), Reply::Done);
+    std::fs::rename(&away, &there).unwrap();
+    // Longer than until the next try.
+    std::thread::sleep(PERSON_AGAIN + Duration::from_millis(500));
+    assert_eq!(bed.state()["wifi"]["on"], false);
 }
 
 /// A service that starts anew in the middle of a session changes nothing, and
