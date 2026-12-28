@@ -100,6 +100,21 @@ def pids(pattern):
     return [int(p) for p in sh(f"pgrep -f -- '{pattern}'")[1].split()]
 
 
+def page_processes():
+    """The processes the engine's zygote forked: the pages' own among them. A
+    forked one keeps its zygote's command line, so only its parent tells."""
+    rows = [l.split(None, 2) for l in sh("ps -eo pid=,ppid=,args=")[1].splitlines()]
+    zygotes = {r[0] for r in rows if len(r) == 3 and "/app/lib/web-engine/kit-web-engine" in r[2]
+               and "--type=zygote" in r[2] and "--no-zygote-sandbox" not in r[2]}
+    zygotes -= {r[0] for r in rows if r[1] in zygotes}
+    return [int(r[0]) for r in rows if r[1] in zygotes]
+
+
+def shown(u):
+    """Whether the app's window has a size: one that never drew has none."""
+    return any(w[0] == APP and w[1] > 0 for w in u.windows("width") or [])
+
+
 def inside():
     """The open app's root folder as the machine reaches it, or None."""
     _, out = sh("for p in $(pgrep -f -- /app/); do [ -e /proc/$p/root/.flatpak-info ] && "
@@ -126,6 +141,18 @@ def start(u):
     if "firstFrameMs" not in said:
         diagnose(u)
     return said
+
+
+def compare(u):
+    """No window on the screen: what the app says, beside the app without a web view."""
+    for n, app in enumerate((APP, "com.rougeos.TestSample")):
+        unit = f"web-delivery-compare-{n}"
+        u.background(unit, f"exec flatpak run --user --env=RUST_LOG=info --env=KIT_WEB_DEBUG=1 {app}")
+        time.sleep(30)
+        note(f"{app}: the windows", u.windows("width", "height", "mapped"))
+        note(f"{app}: its output", u.direct("journalctl", "--user", "-u", unit, "-o", "cat", "--no-pager", "-n", "40")[1])
+        u(f"flatpak kill {app}; true")
+        u.direct("systemctl", "--user", "stop", unit)
 
 
 def diagnose(u):
@@ -160,20 +187,24 @@ def draws(user):
     note("the windows", u.windows("title", "focused", "in_sight", "width", "height"))
     note("the processes", sh("ps -eo pid,ppid,stat,args | grep -E 'web-engine|kit|type=' | grep -v grep | cut -c1-220")[1])
     checks["the app's page is drawn and reports its title"] = said.get("title") == "web page drawn" and "firstFrameMs" in said
-    checks["its window is open"] = APP in (u.windows() or [])
-    checks["the engine runs, with a process for the page, from the extension"] = bool(pids("--type=renderer")) and bool(pids("/app/lib/web-engine/kit-web-engine"))
+    checks["its window is shown"] = shown(u)
+    checks["the engine runs, with a process for the page, from the extension"] = bool(page_processes())
+    if not shown(u):
+        stop(u)
+        compare(u)
+        said = start(u)
 
 
 def crash(user):
     u = base.User(user)
     before = inside()
-    renderers = pids("--type=renderer")
+    renderers = page_processes()
     for p in renderers:
         sh(f"kill -SEGV {p}")
     time.sleep(8)
-    note("the page's processes, before and after", f"{renderers} -> {pids('--type=renderer')}")
-    checks["the page's process crashed"] = bool(renderers) and not set(renderers) & set(pids("--type=renderer"))
-    checks["and the app stays, with its window"] = before is not None and inside() is not None and APP in (u.windows() or [])
+    note("the page's processes, before and after", f"{renderers} -> {page_processes()}")
+    checks["the page's process crashed"] = bool(renderers) and not set(renderers) & set(page_processes())
+    checks["and the app stays, with its window"] = before is not None and inside() is not None and shown(u)
     stop(u)
 
 
