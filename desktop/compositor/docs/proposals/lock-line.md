@@ -25,7 +25,7 @@ this file goes.
 First `{"lock":1}`, the version. Then the whole state each time it changes, with a number:
 
 ```json
-{"n":7,"stage":"locked","rests":false,"screens":["eDP-1","HDMI-A-1"],"typed":4,"caps":false,"layout":"English (US)","check":"ready","until":null}
+{"n":7,"stage":"locked","rests":false,"screens":["eDP-1","HDMI-A-1"],"typed":4,"caps":false,"layout":"English (US)","check":"ready","until":null,"keys":0}
 ```
 
 | Word | Meaning |
@@ -38,6 +38,7 @@ First `{"lock":1}`, the version. Then the whole state each time it changes, with
 | `layout` | What the keyboard types with now, by its name in the keyboard's data |
 | `check` | `ready`, `checking`, `wrong`, `wait`, `cannot`. `wait` with no `until`: the service is still busy with another check |
 | `until` | When the next password can be tried, in seconds since the machine started, sleeps included. It needs no line for each second, nor for its end: a time that is past is a wait that is over |
+| `keys` | How many of the keys below it was told of so far. Nothing is drawn for it |
 
 Where the account service knows of a change between people, a locked state has four more (T2315;
 [between-people-line.md](between-people-line.md)):
@@ -70,7 +71,22 @@ While the screen is open, nothing that is typed is in it, so typing in an app se
 
 Two more lines come while it has a menu: `{"key":"down"}` (also `up`, `left`, `right`, `tab`,
 `backtab`, `return`) and `{"menu":"closed"}`. A `return` ends the menu, and `closed` follows it: no menu
-needs a second one, and at worst one Return is lost to a menu that nobody sees.
+needs a second one, and at worst one Return is lost to a menu that nobody sees. After each key comes a state with
+one more in `keys`, which is answered as any other: so a program that hangs with a menu is seen to.
+
+**A menu, the bar and a question are closed** as a password is checked, as somebody else is asked for, and before the
+screen goes dark. So the key that lights it again finds nothing open.
+
+**Tab goes from the password's field to the bar** (T2219), but for the sign-in screen, whose bar has nothing for the keys. The program is told of that Tab, or `backtab`, and
+from there on of the same keys as in a menu, until `{"bar":"closed"}`:
+
+- The first character that is typed is the password's, as if nothing had been, and closes the bar. So the Return
+  after it is the password's too.
+- Escape goes back to the field, and empties nothing. So does a press of the pointer, a sleep, another person's session, and
+  the cover in the program's place.
+- Return in the bar, or on something in a menu, counts as a press on the program, for one word (below), wherever
+  the pointer is.
+- A menu that was opened from the bar: Escape goes back to the bar, and Return on something in it closes both.
 
 After a key for the volume, the screen's light or the keyboard's, one line says how that stands, for the
 pill (T2219): `{"level":"volume","at":4375,"muted":false}`, also `"brightness"` and `"keyboard"`, in hundredths
@@ -84,6 +100,20 @@ of a percent.
   person's session, an unlock, or the cover.
 - None comes while the program rests or the cover is seen in its place. The key does what it does all the same.
 
+**What was started here without the password** (T2219, `leave.rs`) is in the state while it stands, as `leave`:
+`{"what":"restart","is":"asks","closed":false}`. `what` is one of the whole list, `sleep`, `restart` and `shutDown`.
+
+| `is` | Meaning |
+| --- | --- |
+| `asks` | The question, before a restart or a shutdown: open apps will be closed. The program shows it with its two buttons, and has the keys as in a menu once it has said that it has drawn it: those keys are nobody's before that. It is over with `answer`, Escape, a character that is typed, 10 s without a key of its own, a menu that opens, a check, a dark screen, a sleep, another session, the way in, and the cover |
+| `goes` | The desktop's program does it |
+| `work` | It came to nothing, as an app has work under way or did not close: the person is to unlock first |
+| `people` | It came to nothing, as others are signed in |
+| `failed` | It came to nothing |
+
+The last three stand until the next key, or for 10 s. `closed` says that apps were asked to close before that. No
+name and no number of anything is told.
+
 ## What it says
 
 | Line | Counts |
@@ -92,8 +122,15 @@ of a percent.
 | `{"submit":"now"}` | Return. After a press on it, once for each press, and not with an empty field, but for somebody who is signed in |
 | `{"choose":"tom"}` | At the sign-in screen: this person is chosen, by the sign-in name. After a press on it, once for each press, and only one of `people`. It empties the field and gives up a sign-in that runs. **On a person's own locked screen**, with `others`: the service is asked to bring that person forward. It empties the field and ends a check. Null is somebody else, who is then picked at the sign-in screen. While `change` is true it counts nowhere |
 | `{"menu":"open"}`, `{"menu":"closed"}` | `open` after a press on it, once for each press; else it is answered with `closed` |
+| `{"start":"restart"}` | One of the list above. After a press on it, once for each press, not while a password is checked, and never at the sign-in screen, which has no desktop to do it. Sleep goes on at once, and the others have the question first |
+| `{"answer":"yes"}`, `{"answer":"no"}` | To that question. `yes` after a press on it that began when the question was drawn |
+| `{"bar":"closed"}` | Tab went past the bar's last stop, or `backtab` before its first: the keys are the field's again. It is not answered |
 
-A press is one of the first button. It is good for 1 s, counted again from its release, and until the next key, and for
+A press is one of the first button. It counts once. Only one that opened a menu
+counts once more as it is let go: the menu opens under a held button, and the item that it is let go over is chosen.
+That is so too where it is let go before the menu has said that it is open. It opens no other menu then, and is no
+`submit`. Return has no such second time.
+It is good for 1 s, counted again from its release, and until the next key, and for
 `submit` only while Return does what it did as it was pressed: the same person is chosen, and there is a field as there
 was. It is over at a sleep and as another
 session comes to the front, and so is a menu (`closed`). While no key counts, a press only brings the field, where
@@ -147,4 +184,3 @@ As the page's table has it, with these numbers:
 - A program that stands still while nothing is sent to it is noticed only at the next state: a typed
   character, a sleep. Until then its clock may be old.
 - A menu's letters: one that is typed goes to the password, so a menu has no type to select.
-- Which key goes from the field to the bar (T2219).

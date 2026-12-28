@@ -26773,7 +26773,7 @@ class LockDrawer:
 
 
 @contextlib.contextmanager
-def lock_draws(renderer, target, rt, name, right, env=None, permit=30):
+def lock_draws(renderer, target, rt, name, right, env=None, permit=30, pieces={}):
     """`lock_with`, and a piece that draws the locked screen. `born()` waits for
     its next start."""
     path = os.path.join(rt, name + ".draws")
@@ -26787,7 +26787,7 @@ def lock_draws(renderer, target, rt, name, right, env=None, permit=30):
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener:
         listener.bind(path)
         listener.listen(4)
-        with lock_with(renderer, target, rt, name, right, env, permit, pieces={"draws": f"command = {probe} --connect {path}\nlock = yes\n"}) as c:
+        with lock_with(renderer, target, rt, name, right, env, permit, pieces={"draws": f"command = {probe} --connect {path}\nlock = yes\n", **pieces}) as c:
             c.program = lambda: ask(c.ctl, {"cmd": "lock_state"})["program"]
             try:
                 yield c, born
@@ -26901,7 +26901,7 @@ def lock_line(renderer, target, work):
         d = born()
         told(d, lambda t: t.get("stage") == "open", "its first state")
         main = [o["name"] for o in ask(c.ctl, {"cmd": "scale"})["outputs"]]
-        rest = {"stage": "open", "rests": True, "screens": main, "typed": 0, "caps": False, "layout": "English (US)", "check": "ready", "until": None}
+        rest = {"stage": "open", "rests": True, "screens": main, "typed": 0, "caps": False, "layout": "English (US)", "check": "ready", "until": None, "keys": 0}
         say(d.lines()[0] == {"lock": 1} and {k: v for k, v in d.told().items() if k != "n"} == rest, f"open, it is told the version and to rest: {d.lines()}")
         has = set(d.p("globals").split())
         say({"zwlr_layer_shell_v1", "wl_seat"} <= has <= MAY_HAVE, f"it is offered what it draws with and nothing else: {sorted(has - MAY_HAVE)}")
@@ -27018,9 +27018,9 @@ def lock_line(renderer, target, work):
         say(hears(k, CLOSED) and not has_menu(), f"a press is good for one: {words()[k:]}")
         click(c, d)
         d.says({"menu": "open"}, {"submit": "now"})
-        must(wait_for(has_menu, 2), "a menu")
+        stands = wait_for(has_menu, 2)
         time.sleep(0.3)
-        say(len(c.accounts.asked) == n + 1, f"and not for a menu and Return: asked {len(c.accounts.asked) - n} times")
+        say(stands and has_menu() and len(c.accounts.asked) == n + 1, f"and not for a menu and Return: {has_menu()}, asked {len(c.accounts.asked) - n} times")
         k = len(words())
         press(c.ctl, DOWN, ENTER)
         ok = hears(k, {"key": "down"}, {"key": "return"}, CLOSED)
@@ -27120,7 +27120,7 @@ def lock_line(renderer, target, work):
         held = c.win("pointer").split()[3]
         button(c, "release", mid)
         say(buttons(d) == ups and ups % 2 == 0 and c.win("pointer").split()[3] == held, f"a button held on it is let go for it, and its release is nobody's: {ups}, {c.win('pointer')}")
-        say(until(d, lambda t: {k: v for k, v in t.items() if k != "n"} == rest) and red(c.look()), f"open, the desktop is there and it rests: {d.told()}")
+        say(until(d, lambda t: {k: v for k, v in t.items() if k != "n"} == {**rest, "keys": t["keys"]}) and red(c.look()), f"open, the desktop is there and it rests: {d.told()}")
 
         if renderer == "gles":
             return
@@ -28259,6 +28259,36 @@ def screen_unused(renderer, target, work):
             say(old == 0 and not c.program()["late"], f"lit, its picture of before is at no moment shown: {old}, {c.program()}")
             ok = bool(wait_for(lambda: (t := d.answers())["typed"] == 1 and not t["rests"], 3))
             say(ok and wait_for(its, 2) and not screen()["is_off"], f"the key that lights it is typed, and the program is there again: {d.told()}, {seen()}")
+
+            # What was open on it goes as the dark comes, so that a key that lights it finds nothing (T2219).
+            def click():
+                for state in ("press", "release"):
+                    told_to(c.ctl, {"cmd": "test_button", "x": SIZE[0] // 2, "y": SIZE[1] // 2, "state": state})
+
+            def answered(want):
+                return bool(wait_for(lambda: want(d.answers()) and (p := c.program())["drawn"] == p["told"], 2, 0.02))
+
+            press(c.ctl, ESCAPE)
+            press(c.ctl, 15, ENTER)
+            d.says({"menu": "open"})
+            ok = answered(lambda t: c.program()["menu"] and c.program()["bar"])
+            due()
+            p, _ = c.program(), d.answers()
+            wait_for(lambda: screen()["is_off"], 1, 0.01)
+            n = len(d.lines())
+            press(c.ctl, ENTER)
+            keys = lambda: [l for l in d.lines()[n:] if "key" in l]
+            lit = answered(lambda t: not t["rests"])
+            say(ok and not (p["late"] or p["menu"] or p["bar"]) and lit and keys() == [], f"a menu and the bar are closed as the dark comes, and the Return that lights it is not theirs: {ok}, {p}, {lit}, {keys()}")
+            click()
+            d.says({"start": "restart"})
+            ok = answered(lambda t: t.get("leave", {}).get("is") == "asks")
+            due()
+            t, _ = d.told(), d.answers()
+            say(ok and "leave" not in t, f"and so is the question before a restart: {ok}, {t}")
+            wait_for(lambda: screen()["is_off"], 1, 0.01)
+            touch()
+            assert answered(lambda t: not t["rests"]), d.told()
 
             # The login service is heard no more while the machine sleeps and the screen is dark.
             due()
@@ -33445,7 +33475,7 @@ STEP_SECONDS = {
     "pasted": (10, 10), "row_carries": (10, 10), "screens": (10, 10), "stage1": (10, 10), "window_align": (20, 0),
     "desktops_row": (9, 9), "launcher_edges": (9, 9), "named_app": (8, 9), "run": (8, 9), "focus_after_menu": (8, 8),
     "focus_feed": (8, 8), "screens_own": (8, 8), "touchpad_replay": (8, 8), "buffers_held": (7, 7),
-    "lock_table": (14, 0), "lock_sleep": (50, 0), "screen_unused": (85, 0), "screen_held": (45, 0), "lock_line": (96, 18), "scales": (7, 7), "pointer_lookup": (12, 0), "popup_grabs": (6, 6), "pinches": (5, 6),
+    "lock_table": (14, 0), "lock_sleep": (50, 0), "screen_unused": (99, 0), "screen_held": (45, 0), "lock_line": (96, 18), "scales": (7, 7), "pointer_lookup": (12, 0), "popup_grabs": (6, 6), "pinches": (5, 6),
     "asked_unread": (5, 5), "connections": (5, 5), "desktops_long": (10, 0), "fill_wallpaper": (5, 5),
     "first_place": (5, 5), "holds": (5, 5), "key_release": (8, 0), "material_shared": (0, 8), "outermost": (4, 4),
     "pieces": (4, 4), "keyboard_lock_key": (6, 0), "sandboxed": (3, 3), "scrolling": (3, 3), "lock_starts": (5, 0),

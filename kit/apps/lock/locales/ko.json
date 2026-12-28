@@ -19,6 +19,122 @@
       "state": "draft",
       "translation": "({$user})"
     },
+    "kqX_TGv3": {
+      "source": "Some apps are still open. Unlock the screen first.",
+      "where": [
+        "src/lockLeave.tsx:19"
+      ],
+      "state": "draft",
+      "translation": "일부 앱이 아직 열려 있습니다. 먼저 화면 잠금을 해제하십시오."
+    },
+    "OPRGkqKw": {
+      "source": "Other people are signed in. Unlock the screen first.",
+      "where": [
+        "src/lockLeave.tsx:22"
+      ],
+      "state": "draft",
+      "translation": "다른 사람이 로그인되어 있습니다. 먼저 화면 잠금을 해제하십시오."
+    },
+    "9yqusutl": {
+      "source": "The computer could not go to sleep.",
+      "where": [
+        "src/lockLeave.tsx:24"
+      ],
+      "state": "draft",
+      "translation": "컴퓨터를 잠자기 상태로 전환할 수 없습니다."
+    },
+    "aYZy0131": {
+      "source": "The computer could not be restarted.",
+      "where": [
+        "src/lockLeave.tsx:25"
+      ],
+      "state": "draft",
+      "translation": "컴퓨터를 재시동할 수 없습니다."
+    },
+    "xVRuq6_o": {
+      "source": "The computer could not be shut down.",
+      "where": [
+        "src/lockLeave.tsx:26"
+      ],
+      "state": "draft",
+      "translation": "컴퓨터를 종료할 수 없습니다."
+    },
+    "ADctrKOY": {
+      "source": "Restart?",
+      "where": [
+        "src/lockLeave.tsx:89",
+        "src/lockLeave.tsx:92"
+      ],
+      "state": "draft",
+      "translation": "재시동하겠습니까?"
+    },
+    "4cRu0Drf": {
+      "source": "Shut Down?",
+      "where": [
+        "src/lockLeave.tsx:89",
+        "src/lockLeave.tsx:92"
+      ],
+      "state": "draft",
+      "translation": "시스템을 종료하겠습니까?"
+    },
+    "Sq_3-RoA": {
+      "source": "Open apps will be closed.",
+      "where": [
+        "src/lockLeave.tsx:93"
+      ],
+      "state": "draft",
+      "translation": "열려 있는 앱이 닫힙니다."
+    },
+    "dEgA5A3C": {
+      "source": "Cancel",
+      "where": [
+        "src/lockLeave.tsx:96"
+      ],
+      "state": "draft",
+      "translation": "취소"
+    },
+    "6z9W13KB": {
+      "source": "Restart",
+      "where": [
+        "src/lockLeave.tsx:99",
+        "src/lockStatus.tsx:79"
+      ],
+      "state": "draft",
+      "translation": "재시동"
+    },
+    "ptoeFx-w": {
+      "source": "Shut Down",
+      "where": [
+        "src/lockLeave.tsx:99",
+        "src/lockStatus.tsx:80"
+      ],
+      "state": "draft",
+      "translation": "시스템 종료"
+    },
+    "fvg2KTA4": {
+      "source": "Restarting…",
+      "where": [
+        "src/lockLeave.tsx:104"
+      ],
+      "state": "draft",
+      "translation": "재시동 중…"
+    },
+    "XfjWYGc4": {
+      "source": "Shutting down…",
+      "where": [
+        "src/lockLeave.tsx:104"
+      ],
+      "state": "draft",
+      "translation": "시스템 종료 중…"
+    },
+    "c-BHuTSt": {
+      "source": "Some apps may have been closed.",
+      "where": [
+        "src/lockLeave.tsx:108"
+      ],
+      "state": "draft",
+      "translation": "일부 앱이 닫혔을 수 있습니다."
+    },
     "-6Au6Kbx": {
       "source": {
         "match": [
@@ -343,7 +459,7 @@
     "7rM91dac": {
       "source": "Battery {$level}%, charging",
       "where": [
-        "src/lockStatus.tsx:17"
+        "src/lockStatus.tsx:24"
       ],
       "state": "draft",
       "translation": "배터리 {$level}%, 충전 중"
@@ -351,7 +467,7 @@
     "P9EkMFNh": {
       "source": "Battery {$level}%, on power",
       "where": [
-        "src/lockStatus.tsx:18"
+        "src/lockStatus.tsx:25"
       ],
       "state": "draft",
       "translation": "배터리 {$level}%, 전원 연결됨"
@@ -359,7 +475,7 @@
     "3p1k0obZ": {
       "source": "Battery {$level}%",
       "where": [
-        "src/lockStatus.tsx:19"
+        "src/lockStatus.tsx:26"
       ],
       "state": "draft",
       "translation": "배터리 {$level}%"
@@ -367,7 +483,7 @@
     "h98u9N0x": {
       "source": "{$level}%",
       "where": [
-        "src/lockStatus.tsx:21"
+        "src/lockStatus.tsx:28"
       ],
       "state": "draft",
       "translation": "{$level}%"
@@ -375,7 +491,7 @@
     "xrb3FG7l": {
       "source": "Ethernet: Connected",
       "where": [
-        "src/lockStatus.tsx:25"
+        "src/lockStatus.tsx:32"
       ],
       "state": "draft",
       "translation": "이더넷: 연결됨"
@@ -383,7 +499,7 @@
     "eTvNmg3k": {
       "source": "Wi-Fi: Connected",
       "where": [
-        "src/lockStatus.tsx:26"
+        "src/lockStatus.tsx:33"
       ],
       "state": "draft",
       "translation": "Wi-Fi: 연결됨"
@@ -391,7 +507,7 @@
     "eGHsyvTn": {
       "source": "Wi-Fi: Off",
       "where": [
-        "src/lockStatus.tsx:27"
+        "src/lockStatus.tsx:34"
       ],
       "state": "draft",
       "translation": "Wi-Fi: 꺼짐"
@@ -399,7 +515,7 @@
     "kzelo34L": {
       "source": "Wi-Fi: Not Connected",
       "where": [
-        "src/lockStatus.tsx:28"
+        "src/lockStatus.tsx:35"
       ],
       "state": "draft",
       "translation": "Wi-Fi: 연결 안 됨"
@@ -407,15 +523,31 @@
     "DmwYzpAN": {
       "source": "Keyboard Layout: {$layout}",
       "where": [
-        "src/lockStatus.tsx:57"
+        "src/lockStatus.tsx:74"
       ],
       "state": "draft",
       "translation": "키보드 배열: {$layout}"
     },
+    "NHfDC5II": {
+      "source": "Power",
+      "where": [
+        "src/lockStatus.tsx:76"
+      ],
+      "state": "draft",
+      "translation": "전원"
+    },
+    "57mYwImI": {
+      "source": "Sleep",
+      "where": [
+        "src/lockStatus.tsx:78"
+      ],
+      "state": "draft",
+      "translation": "잠자기"
+    },
     "D-NlUCFN": {
       "source": "System",
       "where": [
-        "src/lockStatus.tsx:60"
+        "src/lockStatus.tsx:96"
       ],
       "state": "draft",
       "translation": "시스템"
@@ -466,8 +598,8 @@
     "Tl4dGus5": {
       "source": "Sign In as Someone Else",
       "where": [
-        "src/somebodyElse.tsx:53",
-        "src/somebodyElse.tsx:54"
+        "src/somebodyElse.tsx:60",
+        "src/somebodyElse.tsx:61"
       ],
       "state": "draft",
       "translation": "다른 사람으로 로그인"

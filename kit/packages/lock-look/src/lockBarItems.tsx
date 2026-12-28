@@ -1,7 +1,8 @@
 // What stands in the lock screen's bar. A status is a sign: it opens nothing, so it has no press, no
 // focus and no button's role; one without a text says its name in a tooltip.
 import type { FC } from "react";
-import { Button, Icon, IconButton, Menu, Row, Text, Tooltip, type MenuEntry } from "@rouge-kit/components";
+import { Button, Icon, IconButton, Menu, PressableContext, Row, Text, Tooltip, type MenuEntry } from "@rouge-kit/components";
+import type { KeyDownEvent } from "@rouge-kit/react";
 import type { Icon as IconData } from "@rouge-kit/icons";
 import type { Text as Label } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
@@ -28,12 +29,27 @@ export type LockBarItem = Named & (
     }
 );
 
+/** The bar's keys, where its surface never has the keyboard and is told of them (the locked screen). Items
+ *  go by their `testID`. */
+export interface LockBarKeys {
+  /** The item that they are on. */
+  readonly stop: string | undefined;
+  /** Each new number opens the menu of `stop`, or closes it. */
+  readonly request: { readonly stop: string; readonly number: number } | undefined;
+  /** Where the open menu puts its key handler. */
+  readonly menuKeys: { current: ((e: Pick<KeyDownEvent, "key">) => void) | null };
+  /** The element that fills the surface: the menus are drawn inside it. */
+  readonly room: string;
+  readonly onOpenChange: (stop: string, isOpen: boolean) => void;
+}
+
 //
 // Props.
 //
 
 interface LockBarItemsProps {
   readonly items: readonly LockBarItem[];
+  readonly keys?: LockBarKeys;
 }
 
 //
@@ -55,7 +71,7 @@ const Status = tiwi(Row)`
 //
 
 export const LockBarItems: FC<LockBarItemsProps> = props => {
-  const { items } = props;
+  const { items, keys } = props;
 
   return (
     <>
@@ -73,7 +89,11 @@ export const LockBarItems: FC<LockBarItemsProps> = props => {
           );
         }
         if (item.kind === "button") {
-          return <IconButton key={item.testID} icon={item.icon} label={item.label} isRound testID={item.testID} onPress={item.onPress} />;
+          return (
+            <PressableContext.Provider key={item.testID} value={{ hasKeys: keys?.stop === item.testID }}>
+              <IconButton icon={item.icon} label={item.label} isRound testID={item.testID} onPress={item.onPress} />
+            </PressableContext.Provider>
+          );
         }
         const name = item.triggerLabel ?? item.label;
         return (
@@ -82,11 +102,16 @@ export const LockBarItems: FC<LockBarItemsProps> = props => {
             label={item.label}
             align="end"
             entries={item.entries}
+            openRequest={keys?.request?.stop === item.testID ? keys.request.number : undefined}
+            keysTo={keys?.menuKeys}
+            hasKeys={keys?.stop === item.testID}
+            within={keys?.room}
             testID={item.testID}
             trigger={typeof item.trigger === "string"
               ? <Button isPill label={name}>{item.trigger}</Button>
               : <IconButton icon={item.trigger} label={name} isRound />}
             onAction={item.onAction}
+            onOpenChange={keys && (isOpen => keys.onOpenChange(item.testID, isOpen))}
           />
         );
       })}

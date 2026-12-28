@@ -19,7 +19,7 @@ if (process.argv[2] === "program") {
     }
     return wasHeard;
   };
-  const { askForCheck, askForPerson, sayDrawn, watchLevel, watchLock } = await import("../src/lockLine.ts");
+  const { askForCheck, askForPerson, sayDrawn, watchKeys, watchLevel, watchLock } = await import("../src/lockLine.ts");
   const heard = state => {
     if (state.typed === 4) {
       // More than the socket holds, while nobody reads it.
@@ -38,6 +38,7 @@ if (process.argv[2] === "program") {
     }
   };
   watchLevel(change => process.stdout.write(`LEVEL ${JSON.stringify(change)}\n`));
+  watchKeys(key => process.stdout.write(`KEY ${JSON.stringify(key)}\n`));
   process.stdout.write(`NOW ${JSON.stringify(watchLock(heard).now ?? null)}\n`);
 } else {
   const STATE = { n: 1, stage: "locked", rests: false, screens: ["eDP-1", "DP-2"], typed: 0, caps: false, layout: "English (US)", check: "ready", until: null };
@@ -70,7 +71,8 @@ if (process.argv[2] === "program") {
     await isOver;
     const lines = out.split("\n");
     const levels = lines.filter(l => l.startsWith("LEVEL ")).map(l => JSON.parse(l.slice(6)));
-    return { levels, saw: lines.filter(l => l.startsWith("SAW ")).map(l => JSON.parse(l.slice(4))), first: lines[0], said, log: logged.split("\n").filter(l => l !== "") };
+    const keys = lines.filter(l => l.startsWith("KEY ")).map(l => JSON.parse(l.slice(4)));
+    return { levels, keys, saw: lines.filter(l => l.startsWith("SAW ")).map(l => JSON.parse(l.slice(4))), first: lines[0], said, log: logged.split("\n").filter(l => l !== "") };
   };
   const line = o => `${JSON.stringify(o)}\n`;
 
@@ -129,6 +131,14 @@ if (process.argv[2] === "program") {
     // Of several that come together the newest, whichever side of a state it is on.
     const together = await run([line({ lock: 1 }), line({ ...level, at: 0 }) + line(level) + line(STATE), line({ ...STATE, n: 2 }) + line(level)]);
     assert.deepEqual([together.levels, together.said], [[whole, whole], '{"drawn":1}\n{"drawn":2}\n']);
+  });
+
+  test("each key of the bar's is told, in order, however many come together (T2219)", async () => {
+    const all = [{ key: "tab" }, { key: "return" }, { menu: "closed" }, { bar: "closed" }];
+    const bad = [{ key: "a" }, { menu: "open" }, { key: 7 }, { n: 1, key: "tab" }];
+    const { keys, saw, said } = await run([line({ lock: 1 }) + all.map(line).join("") + line(STATE) + line({ key: "down" }), ...bad.map(line), line({ key: "up" })]);
+    assert.deepEqual(keys, ["tab", "return", "menuClosed", "barClosed", "down", "up"]);
+    assert.deepEqual([saw.length, said], [1, '{"drawn":1}\n']);
   });
 
   test("of another version nothing is read, and it is said once", async () => {

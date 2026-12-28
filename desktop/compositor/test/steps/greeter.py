@@ -27,7 +27,9 @@ Each of these is a fault that was put back and seen here:
 23. a choice that counts after a press of another button than the first;
 24. a letter for the next person under the picture of the one before;
 25. the setup of a new computer taken for this screen (T2432);
-26. a level told of a key that no desktop's program has.
+26. a level told of a key that no desktop's program has;
+27. a restart that is asked for here, where no desktop could do it;
+28. a Tab that takes the arrows from the choice.
 
 What this cannot try, and an image's test has to: that the service takes the compositor of the
 sign-in screen for what it is, and that the session it starts comes to the front."""
@@ -472,6 +474,18 @@ def program(hc, renderer, target, rt, say, right, everyone):
             d.says({"choose": other})
         time.sleep(0.3)
         say(d.answers()["chosen"] == tom and hc.ask(ctl, {"cmd": "lock_state"})["program"]["runs"], f"one who is not in the list is not chosen, and it goes on: {d.told()['chosen']}")
+
+        # Nothing is started here, and Tab has no bar to go to (T2219).
+        n = len(d.lines())
+        hc.press(ctl, 15)
+        for what in ("restart", "sleep"):
+            click()
+            d.says({"start": what})
+            time.sleep(0.3)
+        came = [l for l in d.lines()[n:] if l.get("leave")]
+        say(came == [], f"nothing is started here: {came}")
+        came = [l for l in d.lines()[n:] if "key" in l or "bar" in l]
+        say(came == [] and not hc.ask(ctl, {"cmd": "lock_state"})["program"]["bar"], f"and Tab goes nowhere: {came}")
 
         # Another is chosen, and it stands still for less than the second it has.
         def seen():

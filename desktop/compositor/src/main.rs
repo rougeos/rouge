@@ -66,6 +66,7 @@ mod menu_key;
 mod minimize;
 mod light;
 mod layout;
+mod leave;
 mod login;
 mod mode;
 mod grabs;
@@ -785,6 +786,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
                 state.keyboard_follow();
                 state.pointer_follow();
                 state.restore_turn();
+                state.leave_follow();
                 state.closing_follow();
                 state.minimizing_follow();
                 state.sessions_follow();

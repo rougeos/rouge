@@ -8,11 +8,11 @@ import { barInset, clockTop, dayTop, LeavingScreen, LockClock, LockDay, personCo
 import { tiwi } from "@rouge-kit/style";
 import { CORNERS, LockGold, TIME } from "./lockGold.tsx";
 import type { LockState } from "./lockLine.ts";
+import { LockLeave } from "./lockLeave.tsx";
 import { LockLevel } from "./lockLevel.tsx";
 import { LockPassword } from "./lockPassword.tsx";
 import { LockStatus } from "./lockStatus.tsx";
-import { SignInPeople } from "./signInPeople.tsx";
-import { SomebodyElse } from "./somebodyElse.tsx";
+import { SCREEN } from "./useBarKeys.ts";
 import { useBattery } from "./useBattery.ts";
 import { useLockTime } from "./useLockTime.ts";
 import { usePerson } from "./usePerson.ts";
@@ -56,7 +56,7 @@ const Across = tiwi(Column)`
 
 export const LockScreen: FC<LockScreenProps> = props => {
   const { w, h, state, isMain, onSubmit, onChoose } = props;
-  const { between, isResting, layout, number, signIn } = state;
+  const { isResting, leave, number, signIn } = state;
   const { person } = usePerson(signIn);
   const color = person?.color ?? NOBODY;
   const { battery } = useBattery(!isResting);
@@ -65,7 +65,7 @@ export const LockScreen: FC<LockScreenProps> = props => {
 
   // `leaving`: the way into the desktop is T2220's. `abs`: start, top, end, bottom.
   return (
-    <LeavingScreen w={w} h={h} testID="lock" label={!isMain ? undefined : signIn ? t`Sign In` : t`Lock Screen`} leaving={undefined} isTimeInScene>
+    <LeavingScreen w={w} h={h} testID={SCREEN} label={!isMain ? undefined : signIn ? t`Sign In` : t`Lock Screen`} leaving={undefined} isTimeInScene>
       {() => ({
         background: <LockGold w={w} h={h} color={color} isMoving={isMoving} part={isMain ? "behind" : "whole"} />,
         clock: now ? (
@@ -82,11 +82,8 @@ export const LockScreen: FC<LockScreenProps> = props => {
         content: isMain ? (
           <>
             {person ? <LockPassword person={person} top={promptTop(h, PROMPT_HEIGHT)} state={state} onSubmit={onSubmit} /> : undefined}
-            <LockStatus inset={barInset(CORNERS)} battery={battery} layout={layout} isResting={isResting}>
-              {signIn ? <SignInPeople signIn={signIn} onChoose={onChoose} />
-                : between?.hasOthers ? <SomebodyElse isDisabled={between.isChanging} onPress={() => onChoose(undefined)} />
-                : undefined}
-            </LockStatus>
+            <LockStatus inset={barInset(CORNERS)} battery={battery} state={state} onChoose={onChoose} />
+            <LockLeave inset={barInset(CORNERS)} leave={leave} />
             <LockLevel w={w} h={h} isResting={isResting} />
           </>
         ) : undefined,
