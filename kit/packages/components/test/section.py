@@ -36,8 +36,9 @@ def drawn(a, id):
 
 
 def lines(a, rows):
-    """Each row's height beyond its 40 pt of content: the line above it."""
-    return {r: round(drawn(a, f"{r}-line")[3] - drawn(a, f"{r}-content")[3], 2) for r in rows}
+    """The height of the line above each row, 0 where there is none, and of the row beyond its 40 pt."""
+    tree = a.tree()
+    return {r: round((drawn(a, f"{r}-line")[3] if find(tree, f"{r}-line") else 0) + drawn(a, r)[3] - drawn(a, f"{r}-content")[3], 2) for r in rows}
 
 
 def picture(a, rect, name):
