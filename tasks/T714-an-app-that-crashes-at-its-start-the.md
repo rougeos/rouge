@@ -1,11 +1,11 @@
 ---
 id: T714
 title: An app that crashes at its start: the launch is answered at once
-status: queued
-owner: kit-coordinator
+status: in-progress
+owner: t714-kept-app
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T23:33Z
+updated: 2026-12-28T01:19Z
 ---
 
 ## Goal
@@ -146,3 +146,6 @@ A way that works, tried there: when the app's unit fails, a small helper takes t
   - What is left has no check yet: an app that is kept running and crashes again and again, with a press in that time; and the helper beside the next start of the app. The manager runs the helper before it starts the app again, so the two cannot meet by design, but nothing shows it.
   - A small piece for a later agent.
 - 2026-12-27T23:33Z assigned: kit-coordinator
+- 2026-12-28T01:18Z assigned: t714-kept-app
+- 2026-12-28T01:18Z started
+- 2026-12-28T01:19Z Items 2 and 3 (t714-kept-app). Read in systemd's source, not yet measured: a start asked for while a unit waits for its restart is run at once from systemd 257 (the image has 261); 255, the version on GitHub's runner, leaves it until the timer. So the check needs a newer manager than the runner's. The restart counter is not reset by a good run. Plan sent to the coordinator.

@@ -987,9 +987,10 @@ def cut():
 def cut_after():
     a = notes()["cut"]
     wait(lambda: log_of(ANN, "cut"), 60)
-    say("cut-eject", "ann: the eject that was under way", words(*told(log_of(ANN, "cut"))))
+    reply = words(*told(log_of(ANN, "cut")))
+    say("cut-eject", "ann: the eject that was under way", reply)
     wait(lambda: of(ANN, "vanished", a), 10)
-    say("cut-file", "ann's file", f"{ended(of(ANN, 'ejected', a))}; {vanished(of(ANN, 'vanished', a))}")
+    say("cut-file", "the same, and ann's file", f"{reply}: {ended(of(ANN, 'ejected', a))}; {vanished(of(ANN, 'vanished', a))}")
 
 
 def killed():

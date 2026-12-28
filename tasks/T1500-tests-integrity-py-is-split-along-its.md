@@ -5,7 +5,7 @@ status: in-progress
 owner: t1500-split
 area: os
 created: 2026-12-24
-updated: 2026-12-27T23:24Z
+updated: 2026-12-28T01:28Z
 parent: T1389
 ---
 
@@ -28,3 +28,8 @@ When: after the open branches that touch integrity.py have landed or their owner
 - 2026-12-27T23:16Z Work started on base/test-split: the split is made by a script that can run on any later state of the two files.
 - 2026-12-27T23:23Z Split made by script on base/test-split: ten files for integrity.py's tests and harness, integrity.py keeps TESTS and main. Comparer: same TESTS, record() ids, check names, definition texts and group plans. check-sources 33 passed, 0 failed, 3 not run here. Hand runs on built images are next.
 - 2026-12-27T23:24Z Repeatability: the script run twice gives the same output, and on a scratch merge of base/wifi-helper, base/leave-prepare and kit/t2213-image-lines (not pushed) the comparer says the same: 63 tests, unit tests pass.
+- 2026-12-28T00:37Z Hand run integrity.yml on base/test-split, run 52193498587, against run 52185682085's images: 143 results each, same IDs, titles, criteria and check names. Red in mine: S1 and G8, red in that run too with the same failing check. MG1 and X2 passed in mine and failed there.
+- 2026-12-28T01:28Z Read by the coordinator: `guest_lib.py` and the guard (a6d4878e8), and the comparisons. Accepted.
+  - The guard refuses unless the machine is virtual and runs the TEST image.
+  - The script runs last on the sixteenth joint branch, so that no branch in flight is broken.
+  - The accounts test at full counts did not end in 75 minutes a job; that is a task of its own.

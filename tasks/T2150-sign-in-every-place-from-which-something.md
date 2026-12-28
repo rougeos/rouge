@@ -1,12 +1,11 @@
 ---
 id: T2150
 title: Sign-in: every place from which something of a person's starts by itself
-status: in-progress
+status: done
 owner: os-start-places
 area: os
 created: 2026-12-27
-updated: 2026-12-27T20:50Z
-blocked: T2157, after which spec 32 names the places as they then are
+updated: 2026-12-28T01:45Z
 parent: T114
 ---
 
@@ -21,7 +20,7 @@ This piece only finds out and writes down. The list itself, its question to the 
 ## Done when
 
 - [x] Every place that the manager loads units, timers, sockets and generators from, read on the TEST image, with who may write to it
-- [ ] A test on the image plants a harmless unit in each place that a person or their apps can write to, and says which of them start at the next sign-in
+- [x] A test on the image plants a harmless unit in each place that a person or their apps can write to, and says which of them start at the next sign-in
 - [ ] Spec 32 section 3.2 names the real places, and what the list has to do about each
 
 ## Log
@@ -35,3 +34,11 @@ This piece only finds out and writes down. The list itself, its question to the 
 - 2026-12-27T18:17Z Read and accepted. The test G33 is in the fourteenth joint branch. What a sign-in reads that nobody needs is taken away in T2157; spec 32 section 3.2 gets its text when that is done.
 - 2026-12-27T18:17Z blocked: T2157, after which spec 32 names the places as they then are
 - 2026-12-27T20:50Z On main with the fourteenth joint branch: the list is held on every image (G33). The spec's text comes with the next one (T2157).
+- 2026-12-28T01:45Z unblocked
+- 2026-12-28T01:45Z checked: Every place that the manager loads units, timers, sockets and generators from, read on the TEST image, with who may write to it
+- 2026-12-28T01:45Z checked: A test on the image plants a harmless unit in each place that a person or their apps can write to, and says which of them start at the next sign-in
+- 2026-12-28T01:45Z done
+
+## Result
+
+The list of places is held on every image (G33), and spec 32 section 3.2 names them as they are now. On main with the fifteenth joint branch.

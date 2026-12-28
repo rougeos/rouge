@@ -1,11 +1,11 @@
 ---
 id: T1662
 title: Delivery: the web engine as a package of its own, shared by the browser and the apps
-status: queued
-owner: os-coordinator
+status: in-progress
+owner: t1662-web-engine
 area: os
 created: 2026-12-26
-updated: 2026-12-26T14:05Z
+updated: 2026-12-28T01:41Z
 parent: T1656
 ---
 
@@ -34,3 +34,7 @@ Its branch is the number of the interface between the framework and the engine, 
 - 2026-12-26T14:05Z Two more points of the desktop's page on the engine belong here.
   - An app that starts a smaller sandbox after its engine was updated would get the new engine's files under the old program. Flatpak's portal already holds the app's own build for this case; it would hold the engine's too. The trial of T1674 shows the app's own build is held: ten pages opened after the package was replaced ran the program that was open.
   - One copy of the engine for all accounts, before the browser is public (about 400 MB, most of it new with each repair). It is the same question as the 1.4 GB per account of T1017.
+- 2026-12-28T01:33Z assigned: t1662-web-engine
+- 2026-12-28T01:40Z started
+- 2026-12-28T01:40Z Step 1, the design. Tried with Flatpak 1.18.6: an extension that is updated in place under an open app leaves that app an empty folder, unless the extension ships a file at files/<its directory>/.ref. With it the old files stay, and the app sees a mark that a newer one is installed.
+- 2026-12-28T01:41Z The design is on base/web-engine, os/docs/web-engine-delivery.md. Waiting for the OS coordinator to read it before anything is built.
