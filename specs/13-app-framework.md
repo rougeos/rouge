@@ -159,6 +159,8 @@ Why this and not fine-grained signals where components run once: the owner asked
 
 **Decided, D273 (owner, 2026-12-28): how a wrong value says why.** A red border; while the field has the keyboard, a red ring and the reason in a bubble right under it, which moves nothing. One component, for a text field, a password, a text area and a name in a table. The record: [D273](../decisions/D273-a-refused-value-says-why-beside-its-field.md).
 
+**Decided, D274 (owner, 2026-12-28): a segmented control's selection moves.** It stretches to the chosen segment in 0.2 s; with Reduce Motion nothing travels. The record: [D274](../decisions/D274-the-segmented-controls-selection-moves.md).
+
 **Decided, D201 (owner, 2026-12-21): what the library gains first**, from the inventory against SwiftUI (`kit/docs/proposals/controls-inventory.md`): the form controls a settings app needs, with a standard settings panel and a standard about panel that an app fills in; pickers for dates and colors; data display, lists and search; of the lively pieces, only the animated number. Navigation and presentation (split views, inspectors, tabs, sheets) become library components once they feel right in our own apps; system views wait, and the file and folder dialogs are built once the Files app is under way.
 
 ### 8.1 The canvas (D61)
