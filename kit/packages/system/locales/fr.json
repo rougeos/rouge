@@ -1,0 +1,59 @@
+{
+  "language": "fr",
+  "messages": {
+    "YhU7dwef": {
+      "source": "{$name} ({$number})",
+      "note": "Two disks or volumes have the same name: this is the second, third and so on",
+      "where": [
+        "src/diskNames.ts:10"
+      ],
+      "state": "draft",
+      "translation": "{$name} ({$number})"
+    },
+    "s85N_ZNi": {
+      "source": "{$size} USB Drive",
+      "note": "A disk without a name: a USB flash drive, after its size",
+      "where": [
+        "src/diskNames.ts:16"
+      ],
+      "state": "draft",
+      "translation": "Clé USB de {$size}"
+    },
+    "lm8Ya07G": {
+      "source": "{$size} Disk",
+      "note": "A disk without a name: an external hard disk or SSD, after its size",
+      "where": [
+        "src/diskNames.ts:18"
+      ],
+      "state": "draft",
+      "translation": "Disque de {$size}"
+    },
+    "b-qNoXwG": {
+      "source": "{$size} Card",
+      "note": "A memory card without a name, after its size",
+      "where": [
+        "src/diskNames.ts:20"
+      ],
+      "state": "draft",
+      "translation": "Carte de {$size}"
+    },
+    "lnuPnJnr": {
+      "source": "Disc",
+      "note": "A CD, DVD or Blu-ray disc without a name",
+      "where": [
+        "src/diskNames.ts:22"
+      ],
+      "state": "draft",
+      "translation": "Disque optique"
+    },
+    "yeil0Z6E": {
+      "source": "{$size} Volume",
+      "note": "A part of a disk without a label, after its size",
+      "where": [
+        "src/diskNames.ts:34"
+      ],
+      "state": "draft",
+      "translation": "Volume de {$size}"
+    }
+  }
+}

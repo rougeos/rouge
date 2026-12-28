@@ -115,8 +115,10 @@ started from the prepared image when there is one.
 | behaviour-1 to -10 | the behaviour checks in ten shards (below): the parts of `packages/components/test/behaviour.sh` (the components, the prototypes' behaviour, the settled checks, the lists, the caret's height, blur), `apps/tasks/test/behaviour.sh`, `apps/canvas/test/worker.sh` (the app's thread does not stop behind a live window) |
 | behaviour (arm64 only) | no container, about 10 s once the shards end: every part ran in exactly one shard and every shard passed (`tests/ci/shards.py check`); the shards' counts summed in one line, and every FAIL line |
 | pictures | in one session at scale 2, `packages/components/test/snapshots.sh`; then `apps/canvas/test/restart.sh`, `apps/canvas/test/switches.sh` and `packages/components/test/cap-centring.mjs` (labels centered by their cap height, in a headless canvas of its own); the snapshot folders are uploaded as `kit-pictures-<arch>` |
+| unit: a kept app | after the suite, in a container of its own of the box's image, booted with systemd as its first process (`tests/ci/kept-app.sh`): the unit that `service-files.mjs` writes for a kept app, under a user manager (259; the runner's own 255 does not start a waiting unit when asked) and dbus-daemon, with the image's launcher script and the built native module; a stand-in for the app. That it comes back after repeated crashes, that a press does not wait for the manager's timer, and that `did-not-start` is gone before the next start (T714). About 30 s |
 | unit-rust: volumes | on the runner itself, after the suite (`tests/ci/fs-volumes.sh`): images of btrfs, ext4, exFAT and FAT mounted as root, for what a file operation answers after a remount; then `kit_core::fs`'s own checks on btrfs and on ext4, and that of a new name chosen in a dialog on all four |
 | unit: small state | on the runner itself, after the suite (`tests/ci/state-room.sh`): a privileged container of the suite's image mounts a small btrfs volume, makes the app's `reserved` folder as the system does, and fills the volume while an app writes through `LiveDb.openState` (`packages/live-query/trial/full-volume.mjs`; T2063) |
+| unit: disks on real mounts | on the runner itself, after the suite (`tests/ci/disks-mounts.sh`): a privileged container of the suite's image mounts small FAT volumes and a bind mount, for what `@rouge-kit/system/disks` gives as an opened volume and that a volume is not held once an app has let go (`packages/system/test/disksMounts.mjs`; T2035) |
 | conformance, conformance-frames | `tests/conformance/run.sh --job NAME`, with the `scroll_trace` the build job made. Two jobs side by side, each with its own session (T2140): `conformance-frames` runs the groups that `FRAMES` in `tests/conformance/run.py` names (the first frames, the lists, `clean-install` and others, about half of the time), `conformance` every other one. Each group's line says how long it took |
 | macos (arm64) | on a hosted macOS runner, from the start of the run (on a branch, only when needed, below): `crates/node-host/build-addon.sh`, the native module for macOS (below) |
 | macos-27 (arm64) | on `main` and with `ci macos`, after the macOS job: its checks once more on macOS 27, with the module it built; decides no run (below) |
@@ -402,6 +404,48 @@ reports its own counts. The task tool does not read runs.
 
 The renderer's own test suite is never compiled or run here (nor anywhere: it is a 14 GB
 compile). The renderer is only built as a dependency.
+
+## A change to our apps alone
+
+**The short path** (T2287). A `kit/` branch whose diff against `main` holds files under `apps/` and
+otherwise only prose (Markdown outside the workflow's paths: the Tasks app's fixture is not prose) is
+judged by the jobs that read `apps/`, and nothing is built:
+
+| Job, on arm64 and on x86_64 at once | What reads `apps/` there |
+| --- | --- |
+| `apps unit` | the whole `unit` suite: the apps' own tests (`npm test`), their types against the framework (`npm run typecheck`, `tsc -p kit`, whose list holds `../apps/*/src`), their translations, the structure rules |
+| `apps apps-screens` | the behaviour part `files-home`, and the conformance group `clean-install` (a fresh copy of the repository, installed, every canvas entry under `kit/` and `apps/` drawn) |
+
+`kit/tests/ci/apps-readers` is the list of what reads `apps/`, and `tests/ci/plan_test.py` is red when
+a file under `kit/` or `tools/` begins to read it and is not there. `apps/` is the repository's
+folder; `kit/apps/` is the framework's and goes the whole way.
+
+**What it runs on.** The native module, the system helper, the checks' tools and our compositor
+come from a run of `main` (`kit/tests/ci/built.sh`, which `kit-job.yml` uses too). The run is taken
+only when its key is the commit's: `kit/crates`, `kit/system`, the Cargo manifests, lock and
+settings, every file a crate reads from outside its folder (`plan_test.py` holds the list to them:
+the theme, the fonts, the style's utilities, the declaration script, the compositor's protocols), the
+checks' own programs (`vinput`, `web-probe`, the refusing driver), the toolchain, the container
+(`box-base`, `setup-fedora.sh`, `box.sh`, `renderer.sh`), the workflow, and the commands of the build
+stage in `suite.sh`; for the compositor also `desktop/compositor`, `portal` and `touchpad`. The
+runner's own image is not in it. Without such a run for both processor types, among the last twenty
+of `main` (the files are kept 7 days), **the whole run starts**, and the plan job says so in one
+line.
+
+The whole run is also what starts by hand, on a word in the message (`[x86_64]`), and on `main`.
+On the short path x86_64 counts as arm64 does. Who may land by it: [agents/ci.md](../../agents/ci.md).
+
+**Measured** (2026-12-27, one run of each, runners free; push to verdict):
+
+| | Short path | Whole run, x86_64 at once |
+| --- | --- | --- |
+| Push to verdict | 6 min 25 s | 18 min 20 s |
+| Of it, waiting for a runner | about 20 s | about 10 s |
+| Jobs | the plan and 4 | the plan and about 35 |
+| Longest job | `apps unit`, 5 min 50 s (`apps-screens` 2 min 30 s) | the builds, 4 to 6 min, then the tests after them, up to 12 min |
+
+The short one was red, on a test of the Files app broken on purpose; a green one runs the same
+steps. When runners are busy, the waiting is what grows, and 4 jobs find room sooner than 35.
 
 ## The behaviour shards
 

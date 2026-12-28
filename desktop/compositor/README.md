@@ -600,6 +600,9 @@ shares no build with the renderer.
   - **The first input on a dark screen only lights it**: a button or a touchpad's scroll or gesture
     reaches nobody, the pointer stays. A key reaches no app either; on a locked screen it is typed
     into the password's field. A lid, a new screen, a wake and the session's return light it too.
+  - **A screen that leaves while dark** (T2261; `src/held_screens.rs`) is kept with its windows, for monitors that
+    leave the bus when their signal stops. Lit, it has 10 s to come back, or until the lock opens; then it
+    goes as an unplugged one. A monitor back under another connector number counts as new.
   - **Lit again** with a picture drawn then, in the commit that makes the CRTC active, so that none
     from before the dark is shown. All CRTCs go dark in one commit.
   - **A monitor that leaves the bus when dark** (DisplayPort) reads as a pulled cable: with more than
