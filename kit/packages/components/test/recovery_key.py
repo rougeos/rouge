@@ -23,7 +23,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from checks import check, failures  # noqa: E402
 from driving import click, key, typed, wait_for  # noqa: E402
-from kitapp import App, results_folder  # noqa: E402
+from kitapp import App, find, results_folder  # noqa: E402
 from password import scan  # noqa: E402
 from reading import node, out  # noqa: E402
 
@@ -110,10 +110,13 @@ def ask(a, service):
     return service.key
 
 
-def drawn(a):
-    a.inspect.act("do-look")
-    a.inspect.idle(2)
-    return out(a, "drawn")
+def drawn(a, surface=None):
+    """`surface`: the first window's name, while there is a second: then it has to be said."""
+    a.inspect.act("do-look", surface=surface)
+    a.inspect.idle(2, surface=surface)
+    if surface is None:
+        return out(a, "drawn")
+    return (find(a.inspect.call("tree", surface=surface), "out-drawn") or {}).get("label", "")[len("out-drawn="):]
 
 
 def copies(a, word):
@@ -173,11 +176,12 @@ def once_drawn(a, service):
     ):
         word = ask(a, service)
         a.inspect.act(show)
-        a.inspect.idle(10)
+        main = "main" if show == "do-window" else None
+        a.inspect.idle(10, surface=main)
         # A window of its own draws its first frame in its own time.
-        wait_for(lambda: drawn(a) == "yes")
-        was = drawn(a)
-        a.inspect.act(act)
+        wait_for(lambda: drawn(a, main) == "yes")
+        was = drawn(a, main)
+        a.inspect.act(act, surface=main)
         a.inspect.idle(10)
         now = drawn(a)
         # Measured, not held: what drawing leaves in the renderer's own memory.
