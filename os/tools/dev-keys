@@ -1,14 +1,16 @@
 #!/bin/bash
 # The development image's signing keys (spec 21 section 5, D440, D107, T2294):
-# two offline root keys, and the keys in GitHub that a root has issued. TEST
-# keys: no product machine may trust them.
+# two holders' offline roots, and the keys in GitHub that a root has issued.
+# Each holder has a start-up root (the firmware's db), a KEK and an image root
+# (the image policy). db never holds an image root, so an image key starts no
+# computer. TEST keys: no product machine may trust them.
 #
 # Run by the owner on a Mac, in a plain terminal with no agent in it. How, in
 # one page: os/docs/dev-keys.md.
 #
 #   os/tools/dev-keys new ROOT1_DIR ROOT2_DIR PUBLIC_DIR
-#       makes the two roots (each in a folder of its own, locked with a
-#       passphrase typed here), generation 1 of the two signing keys and the
+#       makes the two holders' roots (each holder's in a folder of its own,
+#       locked with a passphrase typed here), generation 1 of the two signing keys and the
 #       module key; sends the three private keys to GitHub's secrets; writes
 #       the public files under PUBLIC_DIR.
 #   os/tools/dev-keys next ROOT_DIR PUBLIC_DIR
@@ -22,7 +24,7 @@
 # whose image policy is then raised to the new generation too.
 #
 # The two files to put away are rouge-dev-root-1.locked and -2.locked: each a
-# holder's root key and KEK, locked with that holder's passphrase. A first run
+# holder's start-up root key, KEK and image root key, locked with that holder's passphrase. A first run
 # that stops half way says what to delete, and does not go on over it; over a
 # finished set it changes nothing and names nothing to delete.
 #
@@ -62,6 +64,10 @@ unfinished=
 next_out=
 staged=
 typing=
+# One run at a time on a PUBLIC_DIR.
+held=
+hold() { mkdir "$1/.dev-keys.lock" 2>/dev/null || die "another run is at work on $1 (if none is: rmdir $1/.dev-keys.lock)"; held=$1/.dev-keys.lock; }
+unhold() { [ -z "${held}" ] || rmdir "${held}" 2>/dev/null || true; held=; }
 leave() {
   [ -z "${typing}" ] || stty echo < /dev/tty
   [ -z "${unfinished}" ] || [ ! -f "${unfinished}" ] || to_delete "${unfinished}"
@@ -78,7 +84,7 @@ leave() {
     } >&2
   fi
 }
-trap 'leave; rm -rf "${work}"' EXIT
+trap 'leave; unhold; rm -rf "${work}"' EXIT
 
 # -- a first run that did not finish ----------------------------------------------
 
@@ -159,7 +165,7 @@ ask() {
   [ "${phrase}" = "${again}" ] || die "the two differ; nothing was written"
 }
 
-# $1 the two private keys of one holder (PEM), $2 file. The passphrase reaches
+# $1 the three private keys of one holder (PEM), $2 file. The passphrase reaches
 # openssl through a pipe.
 lock() {
   printf '%s\n' "$1" | "${openssl}" enc -aes-256-cbc -md sha256 -pbkdf2 -iter "${rounds}" -salt \
@@ -169,7 +175,8 @@ unlock() {
   "${openssl}" enc -d -aes-256-cbc -md sha256 -pbkdf2 -iter "${rounds}" \
     -pass file:<(printf '%s\n' "${phrase}") -in "$1" 2>/dev/null
 }
-# $1 what unlock gave, $2 which key: 1 the root's, 2 the KEK's.
+# $1 what unlock gave, $2 which key: 1 the start-up root's, 2 the KEK's, 3 the
+# image root's.
 key_of() { printf '%s\n' "$1" | awk -v want="$2" '/BEGIN/ {n++} n == want'; }
 
 # -- keys and certificates ------------------------------------------------------
@@ -238,33 +245,27 @@ tbs_hash() {
   tail -c +$((at + 1)) "${work}/cert.der" | head -c "${len}" | "${openssl}" dgst -sha256 | sed 's/^.*= *//'
 }
 
-# $1 KEK's private key, $2 KEK's certificate, $3 out, then every certificate to
-# withdraw.
+# $1 certificate to withdraw, $2 KEK's private key, $3 KEK's certificate, $4 out.
 notice() {
-  local zero=00000000000000000000000000000000 kek=$1 kek_crt=$2 to=$3 list= count=0 stamp at signed hash crt
+  local zero=00000000000000000000000000000000 list stamp at signed hash
   local year month day hour minute second
-  shift 3
-  for crt in "$@"; do
-    hash=$(tbs_hash "${crt}") || die "${crt} cannot be read"
-    [ "${#hash}" = 64 ] || die "${crt} cannot be read"
-    # An entry: owner 0, the hash, revocation time 0.
-    list="${list}${zero}${hash}${zero}"; count=$((count + 1))
-  done
-  # One EFI_SIGNATURE_LIST of EFI_CERT_X509_SHA256 entries.
-  list="92a4d23bc0967940b420fcf98ef103ed$(le32 $((28 + 64 * count)))$(le32 0)$(le32 64)${list}"
+  hash=$(tbs_hash "$1") || die "the certificate to withdraw cannot be read"
+  [ "${#hash}" = 64 ] || die "the certificate to withdraw cannot be read"
+  # One EFI_CERT_X509_SHA256 entry: owner 0, the hash, revocation time 0.
+  list="92a4d23bc0967940b420fcf98ef103ed$(le32 92)$(le32 0)$(le32 64)${zero}${hash}${zero}"
   read -r year month day hour minute second <<< "$(date -u '+%Y %m %d %H %M %S')"
   stamp="$(le16 $((10#${year})))$(printf '%02x%02x%02x%02x%02x' $((10#${month})) $((10#${day})) $((10#${hour})) $((10#${minute})) $((10#${second})))000000000000000000"
   # What is signed: the variable's name and GUID, the attributes, the time, the list.
   bytes "640062007800cbb219d73a3d9645a3bcdad00e67656f67000000${stamp}${list}" > "${work}/message"
   "${openssl}" smime -sign -binary -noattr -md sha256 -outform DER -in "${work}/message" \
-    -signer "${kek_crt}" -inkey <(printf '%s\n' "${kek}") -out "${work}/sig.der"
+    -signer "$3" -inkey <(printf '%s\n' "$2") -out "${work}/sig.der"
   # Firmware takes the bare SignedData, without its ContentInfo wrapper.
   at=$("${openssl}" asn1parse -inform DER -in "${work}/sig.der" | sed -n 's/^ *\([0-9]*\):d=2 .*cons: SEQUENCE.*/\1/p' | head -1)
   [ -n "${at}" ] || die "a signature of an unknown shape"
   tail -c +$((at + 1)) "${work}/sig.der" > "${work}/signed"
   signed=$(hex "${work}/signed")
-  bytes "${stamp}$(le32 $((24 + ${#signed} / 2)))0002f10e9dd2af4adf68ee498aa9347d375665a7${signed}${list}" > "${to}"
-  chmod 644 "${to}"
+  bytes "${stamp}$(le32 $((24 + ${#signed} / 2)))0002f10e9dd2af4adf68ee498aa9347d375665a7${signed}${list}" > "$4"
+  chmod 644 "$4"
 }
 
 # -- the two commands --------------------------------------------------------------
@@ -279,17 +280,17 @@ outside_git() {
   done
 }
 
-# Generation $1 of the two signing keys, issued by root $2 (number) with key
-# $3; public files under $4. Leaves the private keys in db_key and sign_key.
+# Generation $1 of the two signing keys, issued by holder $2's (number) roots,
+# whose keys are $3 (start-up) and $5 (image); public files under $4. Leaves the private keys in db_key and sign_key.
 db_key=
 sign_key=
 generation() {
-  local gen=$1 n=$2 root_key=$3 out=$4
+  local gen=$1 n=$2 root_key=$3 out=$4 image_key=$5
   db_key=$(rsa 2048)
   issue "${db_key}" "Rouge LAB TEST db generation ${gen} - DO NOT TRUST" "${root_key}" "${out}/${boot}/offline-$n.crt" "${out}/${boot}/db.crt.new" ""
   matches "${db_key}" "${out}/${boot}/db.crt.new" || die "the boot key and its certificate do not match"
   sign_key=$(rsa 3072)
-  issue "${sign_key}" "Rouge TEST dev image generation ${gen} - DO NOT TRUST" "${root_key}" "${out}/${boot}/offline-$n.crt" \
+  issue "${sign_key}" "Rouge TEST dev image generation ${gen} - DO NOT TRUST" "${image_key}" "${out}/${boot}/image-$n.crt" \
     "${out}/${policy}/TEST-dev-sign.crt.new" "$(names "${gen}")"
   matches "${sign_key}" "${out}/${policy}/TEST-dev-sign.crt.new" || die "the image key and its certificate do not match"
 }
@@ -315,7 +316,7 @@ publish_generation() {
 fingerprints() {
   local out=$1 f
   local print list=
-  for f in offline-1 offline-2 KEK-1 KEK-2 db module; do
+  for f in offline-1 offline-2 KEK-1 KEK-2 image-1 image-2 db module; do
     print=$(fingerprint "${out}/${boot}/$f.crt") || die "${out}/${boot}/$f.crt cannot be read"
     list="${list}$f: ${print}
 "
@@ -327,12 +328,13 @@ fingerprints() {
 
 cmd_new() {
   [ $# = 3 ] || usage
-  local r1=$1 r2=$2 out=$3 n dir key kek module_key next_key both root1_key=
+  local r1=$1 r2=$2 out=$3 n dir key kek image module_key next_key both root1_key= image1_key=
   github_ready
   mkdir -p "$r1" "$r2"
   [ "$(cd "$r1" && pwd -P)" != "$(cd "$r2" && pwd -P)" ] || die "the two roots need two different folders, best on two different disks"
   outside_git "$r1"; outside_git "$r2"
   local marker=$out/UNFINISHED present=
+  [ ! -d "$out/.dev-keys.lock" ] || hold "$out"
   if [ -f "${marker}" ]; then
     to_delete "${marker}"
     die "a run that stopped before its end left this; nothing was changed"
@@ -359,6 +361,7 @@ cmd_new() {
     case ${full}/ in "${out}"/*) die "a root's folder must not be in PUBLIC_DIR: what is there is committed" ;; esac
     case ${out}/ in "${full}"/*) die "PUBLIC_DIR must not be in a root's folder" ;; esac
   done
+  hold "${out}"
   # Before anything is made, so that a mistyped passphrase leaves nothing.
   ask "root 1" new
   : > "${marker}"
@@ -372,22 +375,27 @@ cmd_new() {
     self_signed "${kek}" "Rouge LAB TEST KEK $n - DO NOT TRUST" "${out}/${boot}/KEK-$n.crt" ""
     full=$(cd "${dir}" && pwd -P) || die "${dir} cannot be entered"
     echo "file ${full}/rouge-dev-root-$n.locked" >> "${marker}"
+    image=$(rsa 2048)
+    self_signed "${image}" "Rouge LAB TEST image $n - DO NOT TRUST" "${out}/${boot}/image-$n.crt" ca
     lock "${key}
-${kek}" "${dir}/rouge-dev-root-$n.locked"
+${kek}
+${image}" "${dir}/rouge-dev-root-$n.locked"
     # Read back from the folder, with the passphrase typed again.
     ask "root $n once more, to check that the file opens"
     both=$(unlock "${dir}/rouge-dev-root-$n.locked") || die "the passphrase does not open ${dir}/rouge-dev-root-$n.locked"
     matches "$(key_of "${both}" 1)" "${out}/${boot}/offline-$n.crt" || die "${dir}/rouge-dev-root-$n.locked does not hold the root's key"
     matches "$(key_of "${both}" 2)" "${out}/${boot}/KEK-$n.crt" || die "${dir}/rouge-dev-root-$n.locked does not hold the KEK's key"
+    matches "$(key_of "${both}" 3)" "${out}/${boot}/image-$n.crt" || die "${dir}/rouge-dev-root-$n.locked does not hold the image root's key"
     both=
     echo "root $n is in ${dir}/rouge-dev-root-$n.locked, and was read back"
-    [ "$n" != 1 ] || root1_key=${key}
+    [ "$n" != 1 ] || { root1_key=${key}; image1_key=${image}; }
     stop_at "after root $n"
   done
   phrase=
   loud
   cat "${out}/${boot}/KEK-1.crt" "${out}/${boot}/KEK-2.crt" > "${out}/${boot}/KEK.crt"
-  cat "${out}/${boot}/offline-1.crt" "${out}/${boot}/offline-2.crt" > "${out}/${policy}/TEST-dev-roots.pem"
+  # What the image policy trusts: the image roots, which db never holds.
+  cat "${out}/${boot}/image-1.crt" "${out}/${boot}/image-2.crt" > "${out}/${policy}/TEST-dev-roots.pem"
 
   module_key=$(rsa 4096)
   self_signed "${module_key}" "Rouge LAB TEST module signing - DO NOT TRUST" "${out}/${boot}/module.crt" code
@@ -400,8 +408,8 @@ ${kek}" "${dir}/rouge-dev-root-$n.locked"
   next_key=
   uuidgen | tr 'A-Z' 'a-z' > "${out}/${boot}/guid"
 
-  generation 1 1 "${root1_key}" "${out}"
-  root1_key=
+  generation 1 1 "${root1_key}" "${out}" "${image1_key}"
+  root1_key= image1_key=
   # Noted before it is sent: a send that fails half way is deleted too.
   echo "secret DEV_MODULE_KEY lab-signing" >> "${marker}"
   printf '%s\n' "${module_key}" | secret_set lab-signing DEV_MODULE_KEY
@@ -420,11 +428,12 @@ ${kek}" "${dir}/rouge-dev-root-$n.locked"
   fingerprints "${out}"
   echo
   echo "Done. Put away: ${r1}/rouge-dev-root-1.locked and ${r2}/rouge-dev-root-2.locked, with their passphrases."
+  unhold
 }
 
 cmd_next() {
   [ $# = 2 ] || usage
-  local dir=$1 out=$2 n= gen key kek name both
+  local dir=$1 out=$2 n= gen key kek image name both
   github_ready
   for n in 1 2; do [ ! -f "${dir}/rouge-dev-root-$n.locked" ] || break; n=; done
   [ -n "$n" ] || die "${dir} holds no root (rouge-dev-root-1.locked or rouge-dev-root-2.locked)"
@@ -432,23 +441,25 @@ cmd_next() {
   [ -f "${out}/${boot}/generation" ] || die "${out}/${boot}/generation is missing"
   gen=$(cat "${out}/${boot}/generation")
   case ${gen} in *[!0-9]*|'') die "${out}/${boot}/generation is not a number" ;; esac
+  hold "${out}"
   ask "root $n"
   both=$(unlock "${dir}/rouge-dev-root-$n.locked") || die "the passphrase does not open ${dir}/rouge-dev-root-$n.locked"
-  key=$(key_of "${both}" 1); kek=$(key_of "${both}" 2); both=
+  key=$(key_of "${both}" 1); kek=$(key_of "${both}" 2); image=$(key_of "${both}" 3); both=
   loud
   matches "${key}" "${out}/${boot}/offline-$n.crt" && matches "${kek}" "${out}/${boot}/KEK-$n.crt" \
+    && matches "${image}" "${out}/${boot}/image-$n.crt" \
     || die "the passphrase is wrong, or ${dir}/rouge-dev-root-$n.locked is not the root of ${out}/${boot}"
   phrase=
   # The notice is made first: it names the certificate about to be replaced.
   name="${out}/${dbx}/$(date -u +%Y%m%d)-generation-${gen}.auth"
   [ ! -e "${name}" ] || die "${name} exists"
-  # Both of this generation's certificates: firmware knows a root's leaves apart
-  # by their hash, not by what they were issued for.
-  notice "${kek}" "${out}/${boot}/KEK-$n.crt" "${work}/notice.auth" "${out}/${boot}/db.crt" "${out}/${policy}/TEST-dev-sign.crt"
+  # For the boot key alone: the last image key is retired by the image's policy
+  # asking for the new generation.
+  notice "${out}/${boot}/db.crt" "${kek}" "${out}/${boot}/KEK-$n.crt" "${work}/notice.auth"
   kek=
   next_out=${out}
-  generation "$((gen + 1))" "$n" "${key}" "${out}"
-  key=
+  generation "$((gen + 1))" "$n" "${key}" "${out}" "${image}"
+  key= image=
   mkdir -p "${out}/${dbx}"
   cp "${work}/notice.auth" "${name}.new"; chmod 644 "${name}.new"
   echo "$((gen + 1))" > "${out}/${boot}/generation.new"
@@ -469,7 +480,11 @@ cmd_next() {
   echo "Generation $((gen + 1)). The image's policy is to ask for gen-$((gen + 1))@rouge-dev.invalid, in the same commit as these files."
   echo "Commit what changed under ${out}, the notice ${name} included."
   fingerprints "${out}"
+  unhold
 }
+
+# Whether one of the roots in $1 issued $2.
+chain() { "${openssl}" verify -purpose any -CAfile "$1" "$2" >/dev/null 2>&1; }
 
 cmd_rehearse() {
   [ $# = 1 ] || usage
@@ -488,12 +503,12 @@ cmd_rehearse() {
   local at said rc
   for at in "after root 1" "after the first secret"; do
     set +e
-    said=$( (set -e; trap leave EXIT; DEV_KEYS_STOP=$at; cmd_new "$d/root-1" "$d/root-2" "$d/public") 2>&1 ); rc=$?
+    said=$( (set -e; trap 'leave; unhold' EXIT; DEV_KEYS_STOP=$at; cmd_new "$d/root-1" "$d/root-2" "$d/public") 2>&1 ); rc=$?
     set -e
     [ $rc != 0 ] || die "did not stop $at"
     case ${said} in *"NOT FINISHED"*"rm -rf"*) ;; *) die "stopped $at without saying what to delete: ${said}" ;; esac
     set +e
-    said=$( (set -e; trap leave EXIT; cmd_new "$d/root-1" "$d/root-2" "$d/public") 2>&1 ); rc=$?
+    said=$( (set -e; trap 'leave; unhold' EXIT; cmd_new "$d/root-1" "$d/root-2" "$d/public") 2>&1 ); rc=$?
     set -e
     [ $rc != 0 ] || die "went on over what a run stopped $at left"
     case ${said} in *"NOT FINISHED"*"left this"*) ;; *) die "refused for another reason: ${said}" ;; esac
@@ -507,7 +522,7 @@ cmd_rehearse() {
   local again
   for again in "$d/public" "$d/another-public"; do
     set +e
-    said=$( (set -e; trap leave EXIT; cmd_new "$d/root-1" "$d/root-2" "$again") 2>&1 ); rc=$?
+    said=$( (set -e; trap 'leave; unhold' EXIT; cmd_new "$d/root-1" "$d/root-2" "$again") 2>&1 ); rc=$?
     set -e
     [ $rc != 0 ] || die "went on over a finished set"
     case ${said} in *"rm -"*|*"secret delete"*) die "over a finished set it says what to delete: ${said}" ;; esac
@@ -515,7 +530,7 @@ cmd_rehearse() {
   done
   # And with empty folders while GitHub holds the set's secrets.
   set +e
-  said=$( (set -e; trap leave EXIT; cmd_new "$d/new-1" "$d/new-2" "$d/new-public") 2>&1 ); rc=$?
+  said=$( (set -e; trap 'leave; unhold' EXIT; cmd_new "$d/new-1" "$d/new-2" "$d/new-public") 2>&1 ); rc=$?
   set -e
   [ $rc != 0 ] || die "made a second set over the secrets in use"
   case ${said} in *"rm -"*|*"secret delete"*) die "over secrets in use it says what to delete: ${said}" ;; esac
@@ -528,7 +543,7 @@ cmd_rehearse() {
   cp -R "$d/public" "$d/kept-public"; cp -R "$d/github" "$d/kept-github"
   for refused in DEV_DB_KEY DEV_SIGN_KEY; do
     set +e
-    said=$( (set -e; trap leave EXIT; DEV_KEYS_REFUSE=$refused; cmd_next "$d/root-2" "$d/public") 2>&1 ); rc=$?
+    said=$( (set -e; trap 'leave; unhold' EXIT; DEV_KEYS_REFUSE=$refused; cmd_next "$d/root-2" "$d/public") 2>&1 ); rc=$?
     set -e
     [ $rc != 0 ] || die "next ended well though GitHub did not take $refused"
     case ${said} in *"did not take $refused"*"Run it again"*) ;; *) die "did not say what to do about $refused: ${said}" ;; esac
@@ -557,9 +572,13 @@ cmd_rehearse() {
     "${openssl}" x509 -in "${cert}" -noout -pubkey > "${work}/payload.pub"
     "${openssl}" dgst -sha256 -verify "${work}/payload.pub" -signature "${work}/payload.sig" "${work}/payload" >/dev/null \
       || die "the signature does not check"
-    "${openssl}" verify -purpose any -CAfile "$d/public$g/${policy}/TEST-dev-roots.pem" "${cert}" >/dev/null \
-      || die "no root issued the image key's certificate"
-    echo "signed and checked against the roots: $(fingerprint "${cert}")"
+    # Each leaf against its own roots, and not against the other's.
+    cat "$d/public$g/${boot}/offline-1.crt" "$d/public$g/${boot}/offline-2.crt" > "${work}/db.pem"
+    chain "$d/public$g/${policy}/TEST-dev-roots.pem" "${cert}" || die "no image root issued the image key's certificate"
+    ! chain "${work}/db.pem" "${cert}" || die "db's roots take the image key: it could start a computer"
+    chain "${work}/db.pem" "$d/public$g/${boot}/db.crt" || die "no start-up root issued the boot key's certificate"
+    ! chain "$d/public$g/${policy}/TEST-dev-roots.pem" "$d/public$g/${boot}/db.crt" || die "the image roots take the boot key"
+    echo "signed and checked, each against its own roots only: $(fingerprint "${cert}")"
   done
   echo "rehearsal in $d (throwaway keys). Full check: os/tools/dev-keys-check $1"
 }

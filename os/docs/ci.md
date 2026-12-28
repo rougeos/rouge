@@ -195,12 +195,12 @@ A version names a build: a tag already written is never moved, so a second run o
 A computer with the TEST/dev image takes from `ghcr.io/rougeos/rouge-dev` only what is signed with a TEST key whose certificate one of two offline roots issued (`os/files/image-policy`; [spec 21](../../specs/21-boot-integrity.md) section 8). The owner's script and what it writes: [dev-keys.md](dev-keys.md).
 
 - On `main`, the job `dev sign` writes the index, signs it and both images (`os/tools/dev-publish sign`; only the two digests that the run's dev jobs pushed), and reads them back with the policy and the skopeo inside the images (`verify`). `dev tag` needs it, so `latest` and the version tag do not move without a signature. A run whose tests failed is still signed: a signature says who published an image, and the tags say which one passed.
-- The private key is the secret `DEV_SIGN_KEY` (plain PEM) of the environment `dev-image-signing`, which admits runs of `main` only; `dev sign` is the one job that names it. Its certificate is `os/files/image-policy/TEST-dev-sign.crt`, public.
+- The private key is the secret `DEV_SIGN_KEY` (plain PEM) of the environment `dev-image-signing`, which admits runs of `main` only; `dev sign` is the one job that names it. Its certificate is `os/files/image-policy/TEST-dev-sign.crt`, public, issued by an image root, which no firmware holds.
 - skopeo cannot attach a certificate to a signature. `sign` lets skopeo write the signatures with a key made for the run, then puts the real key's signature and its certificate in that signature's place.
 - The runner's skopeo (1.13) does not know a `pki` policy, so the read-back runs the image's own.
 - On a branch, `dev tag`'s rehearsal makes keys with `os/tools/dev-keys --rehearse` and signs against its own registry: the unsigned image is refused, then one signed by a key of other roots, then ours is taken. `os/tools/dev-keys-check` does the same without a run, and the policy of the generation before and after.
 - A hardware variant's image (`rouge-dev:apple`, task T1877; [hardware-variant.md](hardware-variant.md)) is signed and read back by the same job, by the digest that `variant dev` pushed.
-- To replace the key, a root issues the next generation (`os/tools/dev-keys next`), and one commit puts the new certificate and `gen-N` in the policy. A computer on an older image takes the new key; once it runs the new image it refuses the older ones.
+- To replace the key, an image root issues the next generation (`os/tools/dev-keys next`), and one commit puts the new certificate and `gen-N` in the policy. A computer on an older image takes the new key; once it runs the new image it refuses the older ones.
 
 ## Versions that may not be skipped (D417)
 
