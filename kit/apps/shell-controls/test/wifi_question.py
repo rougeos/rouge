@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """The question for a network's password at the bar's item and the column's tile (T1897), in the desktop's
-own shell surfaces under our compositor: with "Show Password" on, the keyboard taken by a window closes it,
-and after a lock it is closed or back at dots; opened again it starts as dots. The Wi-Fi is made up
+own shell surfaces under our compositor: with "Show Password" on, a press on the window beside it closes it
+(while it is open the keyboard is its own, and leaves it only with it), and after a lock it is closed or back at dots; opened again it starts as dots. The Wi-Fi is made up
 (apps/shell/test/app/wifiQuestion.tsx). The compositor's binary as for the column's check. Linux:
 
-    python3 apps/shell-controls/test/wifi_question.py
+    python3 apps/shell-controls/test/wifi_question.py [bar] [column]
 
+With no place named, both.
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
 import os, sys, time
 
@@ -103,9 +104,11 @@ def run(place):
         check(f"{at}.control-shown", opened == "shown", opened if opened == "shown" else (opened, seen() if ready else {}))
         if opened != "shown":
             return
-        ask_ok(c.d.ctl, {"cmd": "test_focus", "id": window})
+        # A press on the window, well away from the question: what takes the keyboard from a popover.
+        ask_ok(c.d.ctl, {"cmd": "test_click", "x": 200, "y": 500})
         closed = bool(wait_for(lambda: c.d.node(f"{anchor}-password") is None, 3))
-        check(f"{at}.the-keyboard-taken-closes-it", closed and c.d.focused() == [window],
+        has_keyboard = bool(wait_for(lambda: c.d.focused() == [window], 3))
+        check(f"{at}.the-keyboard-taken-closes-it", closed and has_keyboard,
               {"closed": closed, "on": is_on(), "focused": c.d.focused(), "window": window})
 
         if place == "column" and c.d.node("control-center") is None:
@@ -136,7 +139,7 @@ def main():
         else:
             print("UNJUDGED wifi-question: SKIPPED, no compositor (KIT_COMPOSITOR)", flush=True)
         return len(failures)
-    for place in ("bar", "column"):
+    for place in sys.argv[1:] or ("bar", "column"):
         try:
             run(place)
         except Exception as e:  # noqa: BLE001: a step that got stuck is a failure of its own
