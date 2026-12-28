@@ -2,13 +2,14 @@
 // service (T2252, com.rougeos.Bluetooth in os/services/bluetooth), which alone speaks to what drives
 // it. `bluetooth.state` is what an icon needs, from the file; `bluetooth.details` the power and the
 // devices, followed only while somebody reads them; `setPower`, `connect`, `disconnect` and `forget`
-// what can be asked.
+// what can be asked; `bluetooth.add()` pairing a new device.
 //
 // A screen shows the details, never what a call said. A call's end changes nothing that is shown; a
 // call that is `done` resolves once the details show what it did, or a second later, so that a control
 // does not jump back for a moment.
 //
 // A device's name is in no log line and no error.
+import { bluetoothAdd, type BluetoothAdd } from "./bluetoothAdd.ts";
 import { bluetoothFailureOf, CALL_MS, MAX_BYTES, NAME, type BluetoothResult } from "./bluetoothService.ts";
 import { readBluetoothState, readDetails, type BluetoothDetails, type BluetoothState } from "./bluetoothState.ts";
 import { followAlways } from "./followAlways.ts";
@@ -22,6 +23,7 @@ export type {
   PairingEnd, PairingEndWord, PairingQuestion, QuestionKind,
 } from "./bluetoothState.ts";
 export type { BluetoothRefusal, BluetoothResult, BluetoothUnavailable } from "./bluetoothService.ts";
+export type { AddEndReason, AddState, AnswerResult, BluetoothAdd } from "./bluetoothAdd.ts";
 
 export interface Bluetooth {
   /** `noService`: there is no Bluetooth service here. It and `unknown` are not "no Bluetooth". */
@@ -35,6 +37,8 @@ export interface Bluetooth {
   readonly disconnect: (device: string) => Promise<BluetoothResult>;
   /** The computer forgets the device, for everybody who uses it. */
   readonly forget: (device: string) => Promise<BluetoothResult>;
+  /** A new pairing window's call: nothing is sent until its state is read. */
+  readonly add: () => BluetoothAdd;
 }
 
 /** How the service is reached: over its file and socket, or a stand-in's memory. */
@@ -153,6 +157,7 @@ export function bluetoothOver(wire: BluetoothWire): Bluetooth {
     connect: (device) => call(connect, { device }, (now) => linkOf(now, device) === "connected"),
     disconnect: (device) => call(disconnect, { device }, (now) => linkOf(now, device) !== "connected"),
     forget: (device) => call(forget, { device }, (now) => linkOf(now, device) === undefined),
+    add: () => bluetoothAdd(wire),
   };
 }
 
@@ -169,3 +174,4 @@ export function bluetoothAt({ file, socket }: BluetoothPlaces): Bluetooth {
 
 /** Where the service is. */
 export const bluetooth: Bluetooth = bluetoothAt({ file: "/run/rouge/bluetooth/state.json", socket: "/run/rouge-bluetooth/socket" });
+export { useAddDevice, type AddDevice } from "./useAddDevice.ts";
