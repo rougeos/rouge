@@ -484,7 +484,7 @@ const ExportFields: FC<ExportFieldsProps> = props => {
 // as I'm going to want to tweak the icon spacing."). Its row spacing was settled on this page.
 export const Dropdowns = entry("Dropdowns", () => (
   <Stage>
-    <Note>Every dropdown, open: menus, a submenu, a menu bar's menu, a context menu and a select. A row: 10 pt of padding, the icon (14 pt) and 9 pt to the label; a row without an icon keeps the space, so labels line up. A shortcut, a check and a submenu's chevron end at the row's end padding; a row that can be checked draws no shortcut. A submenu lies 4 pt over its menu, its first row on its item (the owner settled these here, 2026-12-21).</Note>
+    <Note>Every dropdown, open: menus, a submenu, a menu bar's menu, a context menu and a select. A row: 8 pt of padding, as a regular control's, the icon (14 pt) and 8 pt to the label; a row without an icon keeps the space, so labels line up. A shortcut, a check and a submenu's chevron end at the row's end padding; a row that can be checked draws no shortcut. A submenu lies 4 pt over its menu, its first row on its item (the owner settled these here, 2026-12-21).</Note>
     <DropdownLine>
       <DropdownColumn $width="short">
         <Caption>Icons, short labels</Caption>
@@ -570,7 +570,7 @@ export const MenuBarOpen = entry("Menu bar", () => (
 // its label where the trigger's is.
 export const SelectOpen = entry("Select: open", () => (
   <Stage>
-    <Note>The list opens over its trigger, as a pop-up button on a Mac: the chosen row lies over the trigger with its label exactly where the trigger's label is, and the list goes on above and below it. Its rows are the trigger's height and text (24 pt and 13 / 18 at the regular size; 20 pt and 12 / 16 at small), so the label does not move or change size. Where the window has no room above or below, the list shifts to stay inside it and the chosen row is no longer over the trigger, as AppKit moves a pop-up menu onto the screen. The list is as wide as the trigger plus the room to line the labels up.</Note>
+    <Note>The list opens over its trigger, as a pop-up button on a Mac: the chosen row lies over the trigger with its label exactly where the trigger's label is, and the list goes on above and below it. Its rows are the trigger's height and text (24 pt and 13 / 18 at the regular size; 20 pt and 12 / 16 at small), so the label does not move or change size. Where the window has no room above or below, the list shifts to stay inside it and the chosen row is no longer over the trigger, as AppKit moves a pop-up menu onto the screen. The list is as wide as the trigger and 4 pt at each side, so the chosen row is the trigger's shape.</Note>
     <Top6>
       <Labeled>
         <Text $weight="medium">Regular</Text>
