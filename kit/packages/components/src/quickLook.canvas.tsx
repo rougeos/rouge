@@ -7,7 +7,7 @@ import { entry } from "@rouge-kit/canvas";
 import {
   CloseQuickLook, CommandScope, CommandWindow, defineShortcuts, NextPage, PreviousPage, ShowQuickLook, STANDARD_SHORTCUTS, useCommandHandler, useCommandRegistry,
 } from "@rouge-kit/commands";
-import { decodedImage, fake, Fakes, type DecodedImage } from "@rouge-kit/react";
+import { decodedImage, fake, Fakes, Image, type DecodedImage } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { fileText, image } from "@rouge-kit/icons";
 import { Column } from "./column.tsx";
@@ -16,9 +16,12 @@ import { Preview } from "./preview.tsx";
 import { QuickLook, type QuickLookItem } from "./quickLook.tsx";
 import { drawSamplePage, readLockedSample, readSamplePage } from "./quickLookSamplePages.ts";
 import { LARGEST_PICTURE, type QuickLookLook } from "./quickLookSize.ts";
+import { Row } from "./row.tsx";
 import { SegmentedControl } from "./segmentedControl.tsx";
 import { usePagesReadBy, useQuickLookPages, type QuickLookPage, type QuickLookPagesController } from "./useQuickLookPages.ts";
 import { useQuickLookPicture, type QuickLookPictureController } from "./useQuickLookPicture.ts";
+import { WindowControl } from "./windowControl.tsx";
+import { WindowTitle } from "./windowTitle.tsx";
 
 //
 // Types.
@@ -217,6 +220,76 @@ const Note = tiwi.text`
   whitespace-normal
 `;
 
+// The round's first iteration of a PDF's pages, drawn here only to compare with (T102).
+const Halves = tiwi(Row)`
+  w-full
+  h-full
+  gap-6
+  p-6
+`;
+
+const Half = tiwi(Column)`
+  relative
+  h-full
+  items-center
+  gap-3
+
+  ${{
+    is: {
+      before: "w-[560px]",
+      now: "flex-1",
+    },
+  }}
+`;
+
+const Caption = tiwi.text`
+  text-sm
+  text-secondary
+`;
+
+const Place = tiwi(Column)`
+  relative
+  w-full
+  flex-1
+  min-h-0
+`;
+
+const FirstPanel = tiwi(Column)`
+  w-full
+  flex-1
+  min-h-0
+  mb-4
+  rounded-window
+  corner-continuous
+  overflow-hidden
+  bg-material
+  ring-[0.5px]
+  ring-line-2
+`;
+
+const FirstBar = tiwi(Row)`
+  shrink-0
+  items-center
+  justify-between
+  h-[38px]
+  px-[13px]
+`;
+
+const FirstPages = tiwi.scroll`
+  flex-1
+  min-h-0
+  mx-2
+  mb-2
+  rounded-window-card
+  corner-continuous
+  bg-surface-3
+`;
+
+const FirstColumn = tiwi(Column)`
+  gap-3
+  p-3
+`;
+
 //
 // Component.
 //
@@ -292,6 +365,55 @@ const Still: FC<StillProps> = props => {
   );
 };
 
+const FirstIteration: FC = () => (
+  <FirstPanel role="none">
+    <FirstBar role="none">
+      <WindowControl kind="close" label="Close" onPress={() => {}} />
+      <WindowTitle title="Garden plan.pdf" />
+      <Caption>Page 1 of 12</Caption>
+    </FirstBar>
+    <FirstPages role="group" aria-label="Pages, before">
+      <FirstColumn role="none">
+        {[...drawnPages().pages.values()].map((page, at) => page.kind === "picture" ? (
+          <Image key={at} source={{ pixels: page.pixels }} fit="contain" isDecorative style={{ w: 520, h: 693 }} />
+        ) : undefined)}
+      </FirstColumn>
+    </FirstPages>
+  </FirstPanel>
+);
+
+const BeforeAndNow: FC = () => {
+  const registry = useCommandRegistry(KEYMAP);
+  const [areThumbnailsShown, setAreThumbnailsShown] = useState(true);
+
+  return (
+    <CommandWindow registry={registry}>
+      <Halves role="none">
+        <Half $is="before" role="none">
+          <Caption>Before</Caption>
+          <FirstIteration />
+        </Half>
+        <Half $is="now" role="none">
+          <Caption>Now</Caption>
+          <Place role="none">
+            <Fakes fakes={[PAGES]}>
+              <QuickLook
+                item={sampleOf("Garden plan.pdf")!.item}
+                look="inset"
+                areThumbnailsShown={areThumbnailsShown}
+                testID="ql-now"
+                onStep={() => {}}
+                onThumbnailsChange={setAreThumbnailsShown}
+                onClose={() => {}}
+              />
+            </Fakes>
+          </Place>
+        </Half>
+      </Halves>
+    </CommandWindow>
+  );
+};
+
 //
 // Entries.
 //
@@ -321,3 +443,4 @@ export const InsetPages = entry("Picture in a Panel: PDF", () => <Preview><Still
 export const InsetThumbnails = entry("Picture in a Panel: PDF with Thumbnails", () => <Preview><Still look="inset" name="Garden plan.pdf" hasThumbnails /></Preview>, { ...settings, keywords: ["pages", "document"] });
 // The room between the bars of a file chooser at its smallest, 680 by 360 points (T2324).
 export const LittleRoom = entry("Picture in a Panel: Little Room", () => <Preview><Still look="inset" name="Garden plan.pdf" hasThumbnails /></Preview>, { ...settings, size: [508, 264], keywords: ["pages", "document"] });
+export const PagesCompared = entry("PDF: Before and Now", () => <Preview><BeforeAndNow /></Preview>, { ...settings, size: [1340, 660], moving: true, keywords: ["pages", "document"] });
