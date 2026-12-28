@@ -63,6 +63,8 @@ struct Arc {
     trim: Tween<[f32; 2]>,
     /// The turn's track; none for an arc that has not turned.
     turn: Option<Tween<f32>>,
+    /// The angle of a turn that is coming to rest at twelve, or has come to it.
+    rest: Travel,
     /// The period and when the turn began, while it turns.
     turning: Option<(f64, Instant)>,
 }
@@ -115,8 +117,8 @@ fn track(from: f32, to: f32, seconds: f64) -> Tween<f32> {
     Tween::linear(from, to, Duration::from_secs_f64(seconds))
 }
 
-fn endless(period: f64) -> Tween<f32> {
-    track(0.0, TURNS * TAU, f64::from(TURNS) * period)
+fn endless(from: f32, period: f64) -> Tween<f32> {
+    track(from, from + TURNS * TAU, f64::from(TURNS) * period)
 }
 
 fn trim(travel: Travel) -> Tween<[f32; 2]> {
@@ -153,13 +155,17 @@ pub(crate) fn element(id: NodeId, share: f32, st: &mut Style, size: f32, stroke:
             // An icon that was turning goes on as this arc, as if it had been one.
             let travel = resting(if came_from.is_some() { TURNING } else { share });
             let turning = came_from.or(period.map(|p| (p, Instant::now())));
-            Arc { travel, trim: trim(travel), turn: turning.map(|(p, _)| endless(p)), turning }
+            Arc { travel, trim: trim(travel), turn: turning.map(|(p, _)| endless(0.0, p)), rest: resting(0.0), turning }
         });
         let mut handover = None;
         match (arc.turning, period) {
             (None, Some(p)) => {
-                arc.turn = Some(endless(p));
-                arc.turning = Some((p, Instant::now()));
+                // On from where it is: a share may still be on its way to twelve.
+                let at = arc.rest.now() % TAU;
+                arc.turn = Some(endless(at, p));
+                let now = Instant::now();
+                let behind = Duration::from_secs_f64(f64::from(at / TAU) * p);
+                arc.turning = Some((p, now.checked_sub(behind).unwrap_or(now)));
                 handover = Some(HANDOVER);
             }
             (Some((p, since)), None) => {
@@ -172,6 +178,7 @@ pub(crate) fn element(id: NodeId, share: f32, st: &mut Style, size: f32, stroke:
                     let done = (since.elapsed().as_secs_f64() / p).fract();
                     let seconds = (1.0 - done) * p;
                     arc.turn = Some(track(done as f32 * TAU, TAU, seconds));
+                    arc.rest = Travel { from: done as f32 * TAU, to: TAU, since: Instant::now(), seconds: seconds as f32 };
                     handover = Some((seconds as f32).max(HANDOVER));
                 }
             }

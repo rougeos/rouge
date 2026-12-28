@@ -29,8 +29,8 @@ const VALUES: [string, number][] = [
 /** A share each second, in steps of uneven size, as a download gives them; it rests when done. */
 const STEPS = [0.04, 0.11, 0.17, 0.31, 0.36, 0.52, 0.6, 0.66, 0.83, 0.95, 1, 1, 0];
 
-/** Two seconds of not knowing, then the shares. */
-const LATER = [undefined, undefined, 0.15, 0.3, 0.55, 0.8, 1, 1];
+/** As a download that is then installed: not known, the shares, and not known again. */
+const LATER = [undefined, undefined, 0.15, 0.3, 0.55, 0.8, 1, undefined, undefined, undefined];
 
 //
 // Style.

@@ -17,11 +17,16 @@ With a `value` (T1925), the arc read from the window's pixels, in degrees clockw
 - `spinner.travel`: it moves to a new share, forward and never past it.
 - `spinner.down`: a share that goes down is set at once.
 - `spinner.reduced`: with reduced motion every share is set at once.
+- `spinner.back`: told the total is not known again, the same arc turns again, and takes a share
+  again; it is one arc in every picture and its start never jumps.
+- `spinner.midway`: the same while the arc is still on its way to twelve.
+- `spinner.zero`: a share of none that stays is the faint ring alone, and a progress bar at 0.
+- `spinner.reader`: over AT-SPI, busy without a number, then with the number, then without again.
 
     python3 spinner.py
 
 Exit status: the number of failures."""
-import math, os, subprocess, sys, tempfile, time
+import math, os, re, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -107,6 +112,106 @@ def told(a, to, folder):
     return arc(a, folder)
 
 
+def shots(a, folder, name, seconds, taken):
+    """Pictures over `seconds`, each with its time, added to `taken`; they are read later."""
+    end = time.time() + seconds
+    while time.time() < end:
+        before = time.time()
+        path = shoot(a, folder, f"{name}-{len(taken)}")
+        taken.append(((before + time.time()) / 2, path))
+        time.sleep(0.1)
+
+
+def pressed(a, folder, name, taken, to, seconds):
+    a.action(f"to-{to}")
+    shots(a, folder, name, seconds, taken)
+
+
+def jumps(read_back):
+    """The steps where the arc's start is not where its turn would have it: a turn every 0.96 s,
+    or at rest at twelve."""
+    off = lambda a, b: abs((a - b + 180) % 360 - 180)
+    out = []
+    for (t, (_, start, _)), (u, (_, after, _)) in zip(read_back, read_back[1:]):
+        turned = (u - t) * 360 / 0.96
+        arrived = off(after, 356) <= 6 and (356 - start) % 360 <= turned + 90
+        if off((after - start) % 360, turned % 360) > 90 and not arrived:
+            out.append((start, after, round(u - t, 2)))
+    return out
+
+
+def back(a, folder):
+    box = find(a.tree(), "share")["bounds"]
+    node = lambda: find(a.tree(), "share")
+    seen = lambda taken: [(t, read(path, box)) for t, path in taken]
+
+    # At rest on a share, then not known, then a share.
+    a.action("to-75")
+    time.sleep(2.6)
+    first = []
+    shots(a, folder, "back", 0.3, first)
+    turned = time.time()
+    pressed(a, folder, "back", first, "none", 1.5)
+    busy = [node().get("role"), node().get("value")]
+    turning = seen(first)
+    pressed(a, folder, "back", first, 42, 2.0)
+    all_back = seen(first)
+    length = turning[-1][1][2]
+    check("spinner.back", all(v[0] == 1 for _, v in all_back) and not jumps(all_back) and busy == ["status", None]
+          and 110 <= length <= 140 and len({v[1] for _, v in turning[-5:]}) > 2 and all_back[-1][1][1] >= 345,
+          {"pieces": sorted({v[0] for _, v in all_back}), "jumps": jumps(all_back)[:4], "turning": busy, "arc turning": length,
+           "at rest": all_back[-1][1]})
+
+    # Turned back while the arc is still on its way to twelve: a share is given a quarter turn
+    # after the turn began at twelve, and taken back before it is there.
+    a.action("to-75")
+    time.sleep(2.6)
+    a.action("to-none")
+    time.sleep(0.24 + 0.96)
+    taken = []
+    pressed(a, folder, "midway", taken, 25, 0.3)
+    pressed(a, folder, "midway", taken, "none", 1.0)
+    midway = seen(taken)
+    check("spinner.midway", all(v[0] == 1 for _, v in midway) and not jumps(midway),
+          {"pieces": sorted({v[0] for _, v in midway}), "jumps": jumps(midway)[:4]})
+
+    a.action("to-0")
+    time.sleep(2.6)
+    none = [arc(a, folder)]
+    time.sleep(1.2)
+    none.append(arc(a, folder))
+    x, y, w, h = box
+    width, _, rows = png.read(shoot(a, folder))
+    scale = width / 640
+    faint = rows[int((y + h / 2 + 12) * scale)][int((x + w / 2) * scale)] != rows[int(y * scale)][int(x * scale)]
+    zero = [node().get("role"), node().get("value")]
+    check("spinner.zero", all(v[2] == 0 for v in none) and faint and zero == ["progressbar", "0"],
+          {"arcs": none, "faint ring": faint, "node": zero})
+
+
+def reader(a):
+    """What AT-SPI says of the spinner while its total is not known, known, and not known again."""
+    from atspi import Client
+    client = Client(a.p.pid)
+
+    def said():
+        n = next((n for n in client.walk() if n["name"] == "Loading"), None)
+        if n is None:
+            return None
+        value = client.prop(n["path"], "Value", "CurrentValue")
+        number = re.search(r"<(?:double )?([0-9.]+)>", value)
+        return (n["role"], float(number.group(1)) if number else None)
+
+    heard = []
+    for to in ("none", 42, "none"):
+        a.action(f"to-{to}")
+        time.sleep(1.5)
+        heard.append(said())
+    busy, known, again = heard
+    check("spinner.reader", None not in heard and known[0] == "progress bar" and known[1] == 42
+          and busy[0] != "progress bar" and again == busy, {"busy": busy, "known": known, "again": again})
+
+
 def shares(a, folder):
     from_twelve = lambda s: s[0] == 1 and (s[1] >= 345 or s[1] <= 5)
     a.action("show")
@@ -143,6 +248,9 @@ def shares(a, folder):
     down = told(a, 10, folder)[2]
     check("spinner.down", 35 <= down <= 60, {"degrees in the first frame": down})
 
+    reader(a)
+    back(a, folder)
+
     a.inspect.call("reduced_motion", on=True)
     time.sleep(2.6)
     reduced = told(a, 75, folder)[2]
@@ -161,7 +269,7 @@ def main():
             run(a)
         finally:
             a.stop()
-        a = App(bundle=os.path.join(HERE, "app", "dist", "spinner.mjs"), tab="share", size="640x480", painter="cpu", n=1)
+        a = App(bundle=os.path.join(HERE, "app", "dist", "spinner.mjs"), tab="share", size="640x240", painter="cpu", n=1)
         try:
             a.wait_first_frame()
             a.wait_sockets()
