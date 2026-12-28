@@ -6,7 +6,10 @@
 # file access (both of which the system's global override must take
 # away). Signed with a throwaway key made here.
 #
-#   flatpak-repo.sh DIR [wayland]
+#   flatpak-repo.sh DIR [wayland|net]
+#
+# With "net" (the network test, integrity G35, task T2143), the runtime also
+# holds the machine's python3 and its library.
 #
 # With "wayland" (the session test, integrity G3; spec 34), there is also
 # org.rouge.Test.Sound (G24), and the runtime also
@@ -45,8 +48,9 @@ for loader in /lib64/ld-linux-x86-64.so.2 /lib/ld-linux-aarch64.so.1; do
 done
 # With "wayland" also the sound tools of org.rouge.Test.Sound (G24).
 for bin in /usr/bin/bash /usr/bin/gdbus /usr/bin/busctl /usr/bin/fc-match /usr/bin/genl /usr/bin/od /usr/bin/trust /usr/bin/flatpak-spawn \
-    ${with_wayland:+/usr/bin/pactl /usr/bin/pacat /usr/bin/head /usr/bin/wc \
-    /usr/bin/dbus-test-tool /usr/bin/sleep}; do
+    $([ "$with_wayland" = wayland ] && echo /usr/bin/pactl /usr/bin/pacat /usr/bin/head /usr/bin/wc \
+      /usr/bin/dbus-test-tool /usr/bin/sleep) \
+    $([ "$with_wayland" = net ] && echo /usr/bin/python3); do
   [ -e "$bin" ] || continue
   cp -L "$bin" "$rt$bin"
   for p in $("$loader" --list "$bin" | grep -o '/[^ ]*') "$loader"; do
@@ -76,6 +80,22 @@ done
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 3650 -subj "/CN=F32 runtime" \
   -addext basicConstraints=critical,CA:TRUE -keyout /dev/null \
   -out "$rt/usr/share/pki/ca-trust-source/anchors/f32-runtime.pem" 2>/dev/null
+if [ "$with_wayland" = net ]; then
+  # Python's own library and what its compiled modules link (G35, task T2143).
+  lib=$(python3 -c 'import sysconfig; print(sysconfig.get_path("stdlib"))')
+  mkdir -p "$rt$lib"
+  cp -a "$lib/." "$rt$lib/"
+  rm -rf "$rt$lib/test" "$rt$lib/site-packages"
+  for so in "$lib"/lib-dynload/*.so; do
+    for p in $("$loader" --list "$so" | grep -o '/[^ ]*'); do
+      for q in "$p" "$(readlink -f "$p")"; do
+        rel=${q#/usr}
+        mkdir -p "$rt/usr$(dirname "$rel")"
+        cp -L "$q" "$rt/usr$rel"
+      done
+    done
+  done
+fi
 if [ "$with_wayland" = wayland ]; then
   [ -x "$gfx" ] || { echo "no $gfx" >&2; exit 1; }
   cp -L "$gfx" "$rt/usr/bin/rouge-gfx-client"

@@ -2441,6 +2441,53 @@ def t_two_people():
     record("G27", title, crit, bool(checks) and all(checks.values()), f"checks: {checks}\n" + "\n".join(head + ev))
 
 
+def t_person_net():
+    """G35 (task T2143): the network of a signed-in person's apps and
+    containers (os/tests/person-net-guest.py)."""
+    title = "A person's apps and containers have a network of their own"
+    crit = ("Two signed-in people each have one. From a sandboxed app with the right to use the network: outside is "
+            "reached over IPv4 and IPv6, TCP and UDP, by a datagram larger than a packet too; no address of this computer is, nor the other person's "
+            "listeners, over TCP, UDP (alone or to many) or by an echo, and nothing sent to many leaves by the line; two apps of one person reach each other; names "
+            "the computer knows are answered, and by the forwarder over UDP and TCP one that only a resolver outside "
+            "knows; one app runs across the network's coming, going and changing, with a long transfer unchanged; neither the "
+            "app nor a child it has made by the portal's Spawn can change an address, a route or a rule. A container "
+            "of Podman's service is in the same network and reaches nothing of the computer either. The holder ended, "
+            "an app and a container that run keep their network; stopped by hand, it makes a new one, which the helper "
+            "takes up. The computer starting with no network, the helper or pasta alone ended, the computer's rules "
+            "flushed, a helper without either of its restrictions, no holder or one that does not answer, and every "
+            "fault of the launcher's file end in no network or no start, never in the computer's network, and no "
+            "start waits longer than its bound. A person without subordinate numbers has a network. With IPv6 alone an IPv4 "
+            "connection fails at once")
+    here = os.path.dirname(os.path.abspath(__file__))
+    ev, checks = [], {}
+    t0 = time.time()
+    v = vm(overlay("G35"), "G35", memory=4096)
+    try:
+        v.start()
+        v.login(300)
+        v.run("mkdir -p /run/g35 && chmod 755 /run/g35", check=True)
+        for name in ("person-net-guest.py", "person-net-probe.py", "flatpak-repo.sh"):
+            push_file(v, os.path.join(here, name), f"/run/g35/{name}")
+        v.run("chmod 644 /run/g35/*.py /run/g35/*.sh", check=True)
+        for part in ("setup", "look", "broken", "containers", "ipv6"):
+            rc, out = v.run(f"python3 -I /run/g35/person-net-guest.py {part} 2>&1", timeout=1800)
+            out = out.replace("\r", "")
+            for n, ok in re.findall(r"^check (.+?): (True|False)", out, re.M):
+                checks[n] = ok == "True" and checks.get(n, True)
+            if rc != 0 or not re.search(rf"^end {part}$", out, re.M):
+                checks[f"the guest ran to its end: {part}"] = False
+            ev.append(f"--- {part}  [{time.time() - t0:.0f} s]\n{out[-8000:]}")
+            print(ev[-1], flush=True)
+        v.poweroff()
+    except (vmtest.Timeout, RuntimeError, IndexError) as e:
+        ev.append(f"--- the test ended early: {type(e).__name__}: {e}\n{tail(v)}")
+        checks["ran to its end"] = False
+    finally:
+        v.stop()
+    record("G35", title, crit, bool(checks) and all(checks.values()),
+           f"checks: {checks}\n" + "\n".join(ev))
+
+
 def t_app_view():
     """G28 (task T1983): with two people signed in as in G27, what an app of one
     can learn about the other's programs, and a dev environment's container too
@@ -2448,8 +2495,8 @@ def t_app_view():
     title = "Two people signed in at once: an app of one learns nothing about the other's programs"
     crit = ("A sandboxed app with the permissions of an ordinary app but the right to use the network, and a container "
             "without a network, of one of two signed-in people: neither sees anything of the other person's programs or "
-            "of the system's services that is not in its list. What comes with the right to use the network is counted "
-            "here and decided in T2143. The same look finds the other's program where nothing hides it and for root, and "
+            "of the system's services that is not in its list, and nor does an app with the right to use the network, "
+            "which is in its person's own network (T2143). The same look finds the other's program where nothing hides it and for root, and "
             "is red for an app once the image's permission ceiling gives it the system bus")
     here = os.path.dirname(os.path.abspath(__file__))
     args = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", *smbios_cred("rouge.test.greeter", "1")]

@@ -217,6 +217,8 @@ GROUPS = {
         "IW1",
         # What an app of one of them can learn about the other's programs (T1983): one boot.
         "G28",
+        # The network of a person's apps and containers (T2143): one boot.
+        "G35",
         # A desktop that hangs is ended by its unit's watch and starts again, locked
         # (T2442): one start, about three minutes, most of them waiting for the watch.
         # Here and not in graphics, which took 14.1 minutes against this group's 9.2 in

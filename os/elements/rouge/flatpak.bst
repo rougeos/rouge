@@ -117,6 +117,10 @@ config:
       patch -p1 --no-backup-if-mismatch -i "$p"
     done
     rm -r .rouge-patches
+  # A sandbox without the person's network gets `--unshare-net` ahead of
+  # Flatpak's own arguments (os/person-net): none of them may take it back.
+  - |
+    if grep -rn -- '--share-net' common app portal; then exit 1; fi
   - |
     meson setup %{conf-root} %{build-dir} \
       --prefix=%{prefix} \
