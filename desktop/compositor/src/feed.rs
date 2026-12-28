@@ -422,6 +422,8 @@ struct Conn {
     is_current: bool,
     /// Since when something sent is not read, while a timer looks at it.
     unread_since: Option<Instant>,
+    /// The state it was given last is one behind the lock, which asks for the levels.
+    levels: bool,
 }
 
 /// What a piece's state line holds beside the focus: Caps Lock (it has the
@@ -506,6 +508,8 @@ struct Queue {
     /// The key lines not yet started, oldest first: every one goes, in
     /// order, before the state; at most `EVENTS_MAX`.
     events: VecDeque<String>,
+    /// The key lines wait for the next state, which goes first (`Comp::feed_key`).
+    is_state_first: bool,
     /// Key lines were dropped since the queue was last empty.
     dropping: bool,
 }
@@ -518,6 +522,7 @@ impl Queue {
             pending: Some(state),
             started: String::new(),
             events: VecDeque::new(),
+            is_state_first: false,
             dropping: false,
         }
     }
@@ -539,6 +544,7 @@ impl Queue {
     /// line last started is not offered again.
     fn offer(&mut self, line: &str) {
         self.pending = (line != self.started).then(|| line.to_string());
+        self.is_state_first &= self.pending.is_some();
     }
 
     /// Writes what `w` takes now. Ok(true): all sent; Ok(false): `w` is
@@ -547,8 +553,11 @@ impl Queue {
         loop {
             if self.out.is_empty() {
                 // The first state goes before any key line; after it, key
-                // lines go first.
-                let first = self.started.is_empty() && self.pending.is_some();
+                // lines go first, but for those that wait for a state.
+                if self.is_state_first && self.pending.is_none() {
+                    return Ok(true);
+                }
+                let first = (self.started.is_empty() || self.is_state_first) && self.pending.is_some();
                 let next = if first { None } else { self.events.pop_front() };
                 let (line, is_event) = match next {
                     Some(e) => (e, true),
@@ -565,7 +574,7 @@ impl Queue {
                     Ok(0) => return Err(ErrorKind::WriteZero.into()),
                     Ok(n) => {
                         if !is_event {
-                            self.started = line;
+                            (self.started, self.is_state_first) = (line, false);
                         }
                         self.out = bytes[n..].to_vec();
                     }
@@ -877,7 +886,8 @@ impl Comp {
             self.launches_look();
         }
         let queue = Queue::new(self.feed_line(kind));
-        let conn = Conn { stream, queue, watch: None, generation, keys, awake, launcher, restores, may_lock, area, apps, ends, switcher, questions, is_heard: false, heard: Vec::new(), is_current: false, unread_since: None };
+        let levels = self.lock.is_shut();
+        let conn = Conn { stream, queue, watch: None, generation, keys, awake, launcher, restores, may_lock, area, apps, ends, switcher, questions, is_heard: false, heard: Vec::new(), is_current: false, unread_since: None, levels };
         self.feed.conns.insert(i, conn);
         if keys || awake || launcher || restores || may_lock || area || apps || ends || switcher || questions {
             self.feed_listen(i);
@@ -1166,20 +1176,29 @@ impl Comp {
     /// lines before it. With none running, it is lost. True when it was
     /// queued for an open feed.
     pub fn feed_key(&mut self, key: SystemKey, repeat: bool) -> bool {
-        self.lock_program.level_key(key);
         let line = serde_json::json!({"key": key.name(), "repeat": repeat}).to_string();
+        let is_shut = self.lock.is_shut();
         self.feed.keys += 1;
         let ids: Vec<usize> = self.feed.conns.iter().filter(|(_, c)| c.keys).map(|(&i, _)| i).collect();
-        let mut queued = false;
+        let (mut queued, mut waits) = (false, false);
         for i in ids {
             let Some(c) = self.feed.conns.get_mut(&i) else { continue };
             if c.queue.push_event(line.clone()) {
                 tracing::warn!("shell process `{}`: it does not read its feed: past {EVENTS_MAX} system keys not yet sent, the oldest are dropped", self.shell[i].name());
             }
-            if c.watch.is_none() {
+            // Right after the lock: the piece hears first that it is asked for the levels.
+            if is_shut && !c.levels {
+                (c.queue.is_state_first, waits) = (true, true);
+            } else if c.watch.is_none() {
                 self.feed_flush(i);
             }
             queued |= self.feed.conns.contains_key(&i);
+        }
+        if waits {
+            self.feed_update();
+        }
+        if queued && is_shut && !self.lock.rests() {
+            self.lock_program.level_key(key);
         }
         queued
     }
@@ -1437,9 +1456,11 @@ impl Comp {
         self.feed.built += 1;
         self.feed.last_sent = Some(Instant::now());
         let ids: Vec<usize> = self.feed.conns.keys().copied().collect();
+        let is_shut = self.lock.is_shut();
         for i in ids {
             let Some(c) = self.feed.conns.get_mut(&i) else { continue };
             let Some(line) = lines.get(&c.kind()) else { continue };
+            c.levels = is_shut;
             c.queue.offer(line);
             if c.watch.is_none() {
                 self.feed_flush(i);
@@ -1655,7 +1676,7 @@ mod tests {
                 let (stream, theirs) = pair(true).unwrap();
                 UnixStream::from(theirs).write_all(&[b"{\"apps\":\"ask\"}\n", line].concat()).unwrap();
                 let queue = Queue::new(String::new());
-                let mut c = Conn { stream, queue, watch: None, generation: 0, keys: area, awake: true, apps: true, restores: true, may_lock, ends: true, launcher: true, switcher: true, area, questions: true, is_heard: true, heard: Vec::new(), is_current: false, unread_since: None };
+                let mut c = Conn { stream, queue, watch: None, generation: 0, keys: area, awake: true, apps: true, restores: true, may_lock, ends: true, launcher: true, switcher: true, area, questions: true, is_heard: true, heard: Vec::new(), is_current: false, unread_since: None, levels: false };
                 assert_eq!(c.hear().map(|said| said.len()), if is_its { Ok(2) } else { Err(NOT_KNOWN) });
             }
         }
@@ -1920,6 +1941,29 @@ mod tests {
         assert_eq!(lines(&w), ["{\"feed\":1}", "S", "k1", "k2", "B"]);
         // A key line is not a state: the state after it is not sent again.
         q.push_event("k3".into());
+        q.offer("B");
+        assert!(q.flush(&mut w).unwrap());
+        assert_eq!(lines(&w)[5..], ["k3"]);
+    }
+
+    #[test]
+    fn a_key_line_can_wait_for_the_state_that_goes_first() {
+        let mut q = Queue::new("S".into());
+        let mut w = Script { takes: vec![usize::MAX, usize::MAX, 0], got: vec![] };
+        q.flush(&mut w).unwrap();
+        // The socket is full as the state comes, and that state still goes first.
+        q.push_event("k1".into());
+        q.is_state_first = true;
+        assert!(q.flush(&mut w).unwrap(), "there is nothing to write yet");
+        q.offer("A");
+        assert!(!q.flush(&mut w).unwrap());
+        q.push_event("k2".into());
+        q.offer("B");
+        assert!(q.flush(&mut w).unwrap());
+        assert_eq!(lines(&w)[2..], ["B", "k1", "k2"]);
+        // That is for one state, also where it is the one before again.
+        q.push_event("k3".into());
+        q.is_state_first = true;
         q.offer("B");
         assert!(q.flush(&mut w).unwrap());
         assert_eq!(lines(&w)[5..], ["k3"]);

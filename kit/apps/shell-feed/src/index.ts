@@ -639,7 +639,8 @@ export function watchSystemKeys(listener: (key: SystemKey, isRepeat: boolean) =>
  *  compositor passes it on just after such a key alone. Sent only while it asks for it, which is while
  *  the screen is locked. */
 export function sayLevel({ kind, level, isMuted }: SystemLevel): void {
-  if (areLevelsWanted) {
+  // (A line with no number in it ends what the compositor hears from this program.)
+  if (areLevelsWanted && Number.isFinite(level)) {
     const at = Math.round(Math.min(1, Math.max(0, level)) * 10_000);
     sayBack("a level could not be said", { level: kind, at, muted: isMuted });
   }
