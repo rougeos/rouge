@@ -1222,7 +1222,7 @@ def t_play():
             "with no variable naming Flatpak's folders (XDG_DATA_DIRS, FLATPAK_*) in any of the shell's programs (T1284); stop "
             "and sign-out exit 0. Before that sign-out Files is closed, the tests' Flatpak app started and in sight, then Files opened and pressed; after it the person "
             "signs in again and the session is started (rouge-dev-apps.service masked): within 90 s, with nothing pressed, that app "
-            "has one window again and Files one, in front of it and with the keyboard (T1806); then the logo key with W closes "
+            "has one window again and Files one, in front of it and with the keyboard (T1806); then Control with W closes "
             "Files' window (T1796). A sandboxed app is given our emoji font for emoji, at its version; Files on a folder and a GTK window each stand with a line with an emoji and one without, pictured in G7-emoji.png (Files) and, once Files' window is closed, in G7-emoji-gtk.png (the tests' app ended too), to be looked at (T131). Recorded: the time from that key to the panel's first frame; pictures G7-launcher.png, G7-launcher-typed.png, G7-launcher-quagga.png, G7-launcher-zebra.png, G7-play.png, G7-fitted.png, G7-spelling.png, G7-japanese.png, G7-before-tall.png, G7-cursor-*.png, G7-opened.png and G7-return.png, the journal's 'could not paint' lines, and "
             "ours' lines on the session's pause and return. The locked screen's program (kit/apps/lock, T2296) is a piece "
             "of the shell, ours' child; on the control socket it runs and has drawn, and is seen on no screen while the "
@@ -3306,16 +3306,17 @@ def t_play():
                         "| grep -i 'last session\\|come back\\|comes back' | tail -5 | cut -c1-300")
         ev.append(f"--- what the desktop says of it: {said}")
 
-        # T1796: in our apps the logo key is Command. With W it closes Files' window.
+        # T1796: an account starts with Control as the key for shortcuts where no Mac's keyboard is
+        # there, as in this machine. In our apps, with W, it closes Files' window.
         qmp_input([[{"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": k}}}]
                    for k, down in (("ctrl", True), ("w", True), ("w", False), ("ctrl", False))])
         end = time.time() + 20
         while time.time() < end and any(is_files(w) for w in windows()):
             time.sleep(1)
         ok_w, shut, error = windows_checked()
-        checks["the logo key with W, Command in our apps, closes Files' window"] = (
+        checks["Control with W, the key for shortcuts in our apps here, closes Files' window"] = (
             focused == ["com.rougeos.Files"] and ok_w and not any(is_files(w) for w in shut))
-        ev.append(f"--- after the logo key and W: {json.dumps(shut)[:2000]} {error}")
+        ev.append(f"--- after Control and W: {json.dumps(shut)[:2000]} {error}")
         ev.append(f"--- from the second sign-in to here: {round(time.time() - t_again)} s")
 
         # T131: the system's emoji font. A sandboxed app is given ours too, and a picture
