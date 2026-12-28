@@ -9,7 +9,7 @@ import { Button, Column, Dialog, Icon, Preview, ProgressBar, Row, SegmentedContr
 import { approvedIconFakes, approvedIconFile } from "@rouge-kit/components/canvas-icons";
 import { addKeyListener, fake, Fakes, type Fake } from "@rouge-kit/react";
 import { useDoNotDisturb, useHasNewNotices } from "@rouge-kit/shell-notices";
-import { useBattery } from "@rouge-kit/system/battery";
+import { useBattery } from "@rouge-kit/shell-db/battery";
 import { tiwi } from "@rouge-kit/style";
 import { PLAIN_BAR } from "./barShape.ts";
 import { SessionCover } from "./sessionCover.tsx";
@@ -275,7 +275,7 @@ const Desk: FC<{ readonly kind: Case; readonly show: Show; readonly row: Session
     fake(useFocusedApp, () => ({ app: { appId: "org.example.Writer", title: "Letter to the Landlord" } })),
     fake(useAppName, () => ({ name: "LibreOffice Writer" })),
     fake(useClock, () => ({ now: Date.UTC(2026, 0, 15, 16, 40), offset: 0 })),
-    fake(useBattery, () => ({ battery: { level: 82, state: "discharging" } })),
+    fake(useBattery, () => ({ battery: { percentage: 82, state: "discharging", timeToEmpty: undefined, timeToFull: undefined } })),
     fake(useDoNotDisturb, () => ({ isOn: false, set: () => undefined })),
     fake(useHasNewNotices, () => false),
   ];

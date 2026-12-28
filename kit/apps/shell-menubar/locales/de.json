@@ -835,6 +835,86 @@
       ],
       "state": "draft",
       "translation": "WLAN {$name}"
+    },
+    "r5XYtYC8": {
+      "source": "Battery",
+      "where": [
+        "src/batteryStatus.tsx:1"
+      ],
+      "state": "draft",
+      "translation": "Batterie"
+    },
+    "h98u9N0x": {
+      "source": "{$level}%",
+      "where": [
+        "src/batteryStatus.tsx:1"
+      ],
+      "state": "draft",
+      "translation": "{$level} %"
+    },
+    "pfGRYaXn": {
+      "source": "Power Source: Battery",
+      "where": [
+        "src/batteryStatus.tsx:1"
+      ],
+      "state": "draft",
+      "translation": "Stromquelle: Batterie"
+    },
+    "Spij5Vw6": {
+      "source": "Power Source: Power Adapter",
+      "where": [
+        "src/batteryStatus.tsx:1"
+      ],
+      "state": "draft",
+      "translation": "Stromquelle: Netzteil"
+    },
+    "pjEZdPTi": {
+      "source": "Fully Charged",
+      "where": [
+        "src/batteryStatus.tsx:1"
+      ],
+      "state": "draft",
+      "translation": "Vollständig geladen"
+    },
+    "hmd-FsKT": {
+      "source": "Not Charging",
+      "where": [
+        "src/batteryStatus.tsx:1"
+      ],
+      "state": "draft",
+      "translation": "Wird nicht geladen"
+    },
+    "wAO8Ad6z": {
+      "source": "Charging",
+      "where": [
+        "src/batteryStatus.tsx:1"
+      ],
+      "state": "draft",
+      "translation": "Wird geladen"
+    },
+    "GK4QWmNm": {
+      "source": "{$time} Until Full",
+      "where": [
+        "src/batteryStatus.tsx:1"
+      ],
+      "state": "draft",
+      "translation": "Voll in {$time}"
+    },
+    "6molEG6e": {
+      "source": "About {$time} Left",
+      "where": [
+        "src/batteryStatus.tsx:1"
+      ],
+      "state": "draft",
+      "translation": "Noch etwa {$time}"
+    },
+    "kzPIz8ow": {
+      "source": "Battery Settings…",
+      "where": [
+        "src/batteryStatus.tsx:1"
+      ],
+      "state": "draft",
+      "translation": "Batterieeinstellungen …"
     }
   }
 }

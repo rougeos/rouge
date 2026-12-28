@@ -36,6 +36,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from checks import check, failures  # noqa: E402
 from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
 from pixels import near, pixel, png_rows  # noqa: E402
+from upower import FAKE_POWER, UPower  # noqa: E402
 
 BUILT = os.path.join(APP, "dist", "app.mjs")
 BUNDLE = os.path.join(APP, "dist", "check.mjs")  # a copy, which gets an error planted in it
@@ -88,6 +89,9 @@ def pid_of_program():
 
 
 def main():
+    if FAKE_POWER is None:
+        check("lock.power", False, "no stand-in power service: kit/system's release build has it")
+        return
     if not os.path.exists(BUILT):
         check("lock.app", False, f"no bundle at {os.path.relpath(BUILT, KIT)} (behaviour.sh builds it)")
         return
@@ -113,21 +117,22 @@ def main():
 
 
 def run(work):
-    folder, credentials, battery = (os.path.join(work, n) for n in ("shell.d", "credentials", "power/BAT0"))
-    for made in (folder, credentials, battery):
+    folder, credentials = (os.path.join(work, n) for n in ("shell.d", "credentials"))
+    for made in (folder, credentials):
         os.makedirs(made)
-    # On battery the background stands still, so that what is drawn is what changed.
-    for name, value in {"type": "Battery", "scope": "System", "present": "1", "capacity": "82", "status": "Discharging"}.items():
-        with open(os.path.join(battery, name), "w") as f:
-            f.write(value + "\n")
+    # On battery the background stands still, so that what is drawn is what changed. The stand-in of the power
+    # service starts so: on battery.
+    upower = UPower()
+    upower.start()
     with open(os.path.join(folder, "lock.shell"), "w") as f:
-        f.write(f"command = {shutil.which('node')} {CLI} start --app {APP} --bundle {BUNDLE} --power-supply {work}/power\nlock = yes\n")
+        f.write(f"command = {shutil.which('node')} {CLI} start --app {APP} --bundle {BUNDLE}\nlock = yes\n")
     # A session starts locked, but for the permission to open once: good for a minute here.
     with open(os.path.join(credentials, "permit"), "w") as f:
         f.write(f"{int((time.clock_gettime(time.CLOCK_BOOTTIME) + 60) * 1e6)}\n")
     accounts = Accounts(os.path.join(work, "accounts"))
     env = dict(os.environ, XDG_RUNTIME_DIR=work, ROUGE_COMPOSITOR_TEST_INPUT="1", CREDENTIALS_DIRECTORY=credentials,
-               ROUGE_COMPOSITOR_TEST_CHECK=os.path.join(work, "accounts"), KIT_LANG="en")
+               ROUGE_COMPOSITOR_TEST_CHECK=os.path.join(work, "accounts"), KIT_LANG="en",
+               DBUS_SYSTEM_BUS_ADDRESS=upower.address)
     env.setdefault("KIT_ADDON", os.path.join(KIT, "target", "addon", "kit_node_host.node"))
     env.pop("WAYLAND_DISPLAY", None)
     env.pop("NOTIFY_SOCKET", None)
@@ -273,6 +278,17 @@ def run(work):
                 break
         check("lock.draws-nothing-when-left-alone", is_still and is_quiet, {"again": len(looks) - 1, "looks": looks})
 
+        # The battery in the bar, at the top's end, is the power service's: its sign and figure go with
+        # the service and come back with it (T2223).
+        corner = lambda name=None: white(png_rows(picture(name)), 0, 100, W * 3 // 4, W)
+        shown = corner("battery")
+        upower.stop()
+        gone = wait_for(lambda: is_composed() and corner() < shown - 10, 5, 0.1)
+        picture("battery-gone")
+        upower.start()
+        back = wait_for(lambda: is_composed() and abs(corner() - shown) <= 5, 5, 0.1)
+        check("lock.the-battery-is-the-power-services", bool(gone and back), {"white in the corner": shown, "less without the service": bool(gone), "again with it": bool(back), "now": corner()})
+
         # The button for Return.
         def click(x, y):
             for state in ("press", "release"):
@@ -397,6 +413,7 @@ def run(work):
         except subprocess.TimeoutExpired:
             comp.kill()
         log.close()
+        upower.close()
 
 
 if __name__ == "__main__":
