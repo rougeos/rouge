@@ -197,7 +197,7 @@ A computer with the TEST/dev image takes from `ghcr.io/rougeos/rouge-dev` only w
 - On `main`, the job `dev sign` writes the index, signs it and both images (`os/tools/dev-publish sign`; only the two digests that the run's dev jobs pushed), and reads them back with the policy inside the images (`verify`). `dev tag` needs it, so `latest` and the version tag do not move without a signature. A run whose tests failed is still signed: a signature says who published an image, and the tags say which one passed.
 - The private key and its passphrase are the secrets `DEV_IMAGE_KEY` and `DEV_IMAGE_KEY_PASSPHRASE` of the environment `dev-image-signing`, which admits runs of `main` only. `dev sign` is the one job that names it.
 - On a branch, `dev tag`'s rehearsal signs against its own registry with a key it makes, after checking that the unsigned image is refused.
-- A hardware variant's image (`rouge-dev:apple`, task T1877; [hardware-variant.md](hardware-variant.md)) is signed and read back by the same job, by the digest that `variant dev` pushed.
+- A hardware variant's image has a name of its own (`rouge-apple-dev`, D449; [hardware-variant.md](hardware-variant.md)). It is signed and read back by the same job, by the digest that `variant dev` pushed. The image's policy asks each name for its own signature, so a computer refuses another kind's image; the rehearsal shows it both ways round.
 - The read-back asks key by key: the runner's skopeo (1.13) does not know `keyPaths`, which the image's own does.
 - To change keys: publish an image that holds the new public key beside the old one, signed with the old; sign with the new one only once the computers have it.
 
