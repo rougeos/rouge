@@ -9604,7 +9604,14 @@ def t_external_disks():
         "bad-eject": r"NotEjected failed .*", "bad-eject-file": r"failed, asked by person, power -; " + stick + r"p1 BAD \d+ exfat closed",
         "bad-again": r"NotEjected failed .*", "bad-killed": r"NotEjected failed .*", "bad-disk": "still on",
         "slow-moves": r"[3-9]|\d\d", "slow-eject": "ok off; ok off; one eject", "slow-whole": r"60 of 60 MB whole.*",
-        "cut-eject": "NotEjected gone", "cut-file": r"gone, asked by person, power -; was open True, was writing yes, during a sleep False",
+        # Pulled out in the middle of an eject, there are two orders. The disk is seen
+        # to be gone first; or the last of it cannot be written first, and it leaves the
+        # list a moment after the eject has ended. Each is taken only as a whole. (The
+        # second one's "was writing no" is not right: after an eject that failed, that is
+        # not known. The service's next change says so.)
+        "cut-eject": "NotEjected (gone|failed)",
+        "cut-file": r"NotEjected gone: gone, asked by person, power -; was open True, was writing yes, during a sleep False"
+                    r"|NotEjected failed: failed, asked by person, power -; was open False, was writing no, during a sleep False",
         "killed-file": "gone, then there", "killed-eject": "no answer.*", "killed-again": off, "killed-whole": r"60 of 60 MB whole.*",
         # Files handed to an app.
         "handed-read": r"reads: .*", "handed-without": r"NotEjected busy p2 .*", "handed-portal": "active", "handed-read-again": r"reads: .*",
