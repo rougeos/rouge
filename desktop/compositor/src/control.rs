@@ -860,6 +860,10 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 "shortcut_key": format!("{:?}", state.shortcut_key).to_lowercase(),
                 // The core's speed asked for the thread that draws (speed.rs).
                 "speed": {"full": state.speed.is_full, "calls": state.speed.calls, "wakes": state.speed.wakes},
+                // Another session is in front, and how often who asked for a frame was answered then (unseen.rs).
+                "behind": {"is": state.is_behind(), "wakes": state.unseen.wakes},
+                // The signs of life that the service manager had (alive.rs).
+                "alive": state.alive.report(),
                 "grabs": {
                     "pointer": state.seat.get_pointer().is_some_and(|p| p.is_grabbed()),
                     "keyboard": state.seat.get_keyboard().is_some_and(|k| k.is_grabbed()),

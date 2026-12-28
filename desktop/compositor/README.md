@@ -87,6 +87,15 @@ shares no build with the renderer.
     its own, every millisecond, for up to 200 ms. When a frame is refused all the same, the kernel's
     state is read again: the other session may have ended meanwhile, which turns the screen off, and
     only a full commit turns it on again (T1324).
+  - **While another session is in front** (T2314, `src/unseen.rs`) nobody sees anything of this one, and it
+    costs next to nothing:
+    - No frame is begun. The return draws a whole one.
+    - Whoever asked for a frame hears once a second that it may draw, all in one wake-up: the apps' windows on
+      every desktop, the shell's pieces, the program that draws the locked screen. So a program that does
+      everything in one thread goes on. Where nobody asks, nothing wakes the compositor.
+    - Every app is told that nobody sees its windows (`suspended` of xdg-shell), and that somebody does again
+      before the first frame is back. A window that opens meanwhile is told once its first picture is there.
+    - The login service is told that nobody is there ("The machine sleeps by itself", below).
   - Started behind another session (T1324), it gets ready there. It opens the card, makes its
     renderer, reads the connector and its mode, and says `READY=1` as usual. The output's buffers
     and the first test of its setting wait until the session comes to the front: a card may refuse
@@ -598,6 +607,9 @@ shares no build with the renderer.
     - Before a sleep, and before the screens go dark, its picture without the time has to be on the screen, or the
       cover, which it is after 0.3 s. Then what it drew before is not shown again afterwards: it has an old time on it.
     - It is offered fewer globals than any other piece (`OF_LOCK` in `src/globals.rs`).
+    - **The system keys go on** (T2219): the desktop's program acts on them, locked or not. While it is locked that
+      program is asked how a level stands after its key (`"levels"` on its feed), and the one that draws the locked
+      screen is told, for its pill: within 1 s of such a key, and only while it is seen (step file `lock_levels`).
   - **Several people signed in at once** (T1939, D252): designed, nothing of it built.
     [docs/proposals/several-people.md](docs/proposals/several-people.md) has the change from one to another, what a
     desktop behind may do and costs, and the pieces in order;
@@ -1400,7 +1412,8 @@ shares no build with the renderer.
   they are compiled, but no check draws them until a real screen runs it. The frame log counts
   these frames (`spared`), and the log says so at first and then at each power of two. A frame with nothing to draw is paced at the output's
   rate, so a client that commits without damage cannot make the compositor spin. A surface shown
-  nowhere (covered) gets its frame callbacks once a second, also on an idle screen. One that only
+  nowhere (covered) gets its frame callbacks once a second, also on an idle screen (all of them in one
+  wake-up while another session is in front, `src/unseen.rs`). One that only
   a material's blur shows is not covered: it is told of each frame, and its feedback is
   `presented`, like one on the screen (T1514; `render.rs`, `seen_through`: what the blur of each
   material the pass shows draws of what is behind it, so nothing hidden there by an opaque window
@@ -1642,9 +1655,30 @@ shares no build with the renderer.
   - No such file, or another word in it, is `never`, with a line in the log.
   - After a wake that nobody follows it says so at once, also with `never` and while a film is on, so that the
     2 minutes count from the wake. A sleep that was called off is no wake.
-  - It says at its start that somebody is there. One that hangs cannot take its word back, so its unit is watched
-    while it says that nobody is there, and only then (`WATCHDOG_USEC`): after 5 minutes without a sign of life,
-    of which there is one a minute, the service manager ends it and starts it anew.
+  - While another session is in front it says at once, and at a start there, that nobody is there, whatever keeps
+    the screen on: the one in front speaks for the person (T2314). Back in front it says that somebody may be, before any
+    input, and the time counts from then.
+  - It says at its start that somebody is there. One that hangs cannot take its word back: it is ended (next).
+- **A desktop that hangs** (T2425, D173, `src/alive.rs`) is ended by the service manager and started anew, as after a
+  crash. From `READY=1` on its unit is watched (`WATCHDOG_USEC`, set at run time), and only a loop that turns gives a
+  sign of life (`WATCHDOG=1`).
+  - With somebody there it is ended after 30 s without a sign, of which there is one each 10 s at the least. With
+    nobody there it is 5 minutes, and one a minute, so that the machine can rest.
+  - A sign goes with a turn that the loop makes anyway, once half of that time is over. A timer wakes the loop for one
+    only when nothing else did.
+  - The longest that the loop went without a turn was 1.9 s, with the memory used up and swapping (measured 2026-12-28
+    on hosted machines, drawn in software). With 40 busy programs a core and a session's weights
+    ([spec 34](../../specs/34-session.md)) it was 0.8 s. As an equal of those programs it was up to 35 s: the weight that
+    `session-up` gives is part of this.
+  - A graphics driver that starts its chip anew holds up whoever waits for a picture. By its own limits it begins with
+    that before the 30 s are over: 2 s for amdgpu (`amdgpu_device_get_job_timeout_settings`), 5 s for xe
+    (`xe_hw_engine.c`), 10 s for nouveau (`NOUVEAU_SCHED_JOB_TIMEOUT_MS`), 20 s at the most for i915
+    (`DRM_I915_REQUEST_TIMEOUT`), read in the source of Linux 7.4. How long a chip then takes is not measured, and the
+    limits of Nvidia's and Apple's drivers were not looked up.
+  - **Known limit:** a compositor that a graphics driver holds in the kernel and never lets go cannot be ended by a
+    signal, and so not by this. Only starting the machine anew helps then.
+  - Asleep, the service manager's clock and ours both stand still.
+  - `info` on the control socket tells of it (`alive`): the signs, and how many of them the timer woke the loop for.
 - **Keeping the screen on** (T868, D241, `src/awake.rs`):
   - Any app may ask for it, with a surface (`zwp_idle_inhibit_manager_v1`). It holds only while the last
     frame showed that surface and the session has the screen. Hidden, covered whole, or gone, it

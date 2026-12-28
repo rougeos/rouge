@@ -80,6 +80,8 @@ import { native, SurfaceContext, useIsCommandLogo, type AdjustEvent, type KeyDow
 import { tiwi } from "@rouge-kit/style";
 import { useContext, useEffect, useRef, useState, type FC, type ReactNode } from "react";
 import { AppIcon } from "./appIcon.tsx";
+import { isDrawnIcon } from "./drawn-icons.ts";
+import { DrawnIconPicture } from "./drawnIconPicture.tsx";
 import { Icon, IconContext } from "./icon.tsx";
 import { headingsOf, isMenuItem, SUBMENU_GAP, SUBMENU_GRACE_MS, SUBMENU_OPEN_MS, APEX_STEP, type MenuEntry, type MenuItem } from "./menu-entry.ts";
 import { isInside, useAnchorKey, type MenuDrive, type Pt } from "./menu-hold.ts";
@@ -87,6 +89,7 @@ import { useInPreview } from "./preview.tsx";
 import { labelStyle, useMetrics, type ControlSize } from "./scale.ts";
 import { Slider } from "./slider.tsx";
 import { Switch } from "./switch.tsx";
+import { useDrawnIcons } from "./useDrawnIcons.ts";
 import type { Text } from "@rouge-kit/intl";
 
 //
@@ -116,13 +119,15 @@ function towardRect(a: Pt, p: Pt, r: [number, number, number, number]) {
   return !(neg && pos);
 }
 
+const systemIcon = ({ icon }: MenuItem) => (icon && !isDrawnIcon(icon) ? icon : undefined);
+
 /** The entries as the system's menu takes them. */
 function systemEntries(entries: MenuEntry[], isOn: (e: MenuItem) => boolean): SystemMenuEntry[] {
   return entries.filter((e) => !isMenuItem(e) || e.level === undefined).map((e) => {
     if ("separator" in e) return { separator: true };
     if ("group" in e) return { group: e.group };
-    if (e.submenu) return { label: String(e.label), icon: e.icon, isDisabled: e.isDisabled, entries: systemEntries(e.submenu, isOn) };
-    return { value: e.value, label: String(e.label), icon: e.icon, shortcut: e.shortcut, isDisabled: e.isDisabled, isChecked: e.isSwitchedOn ?? isOn(e), isDestructive: e.isDestructive };
+    if (e.submenu) return { label: String(e.label), icon: systemIcon(e), isDisabled: e.isDisabled, entries: systemEntries(e.submenu, isOn) };
+    return { value: e.value, label: String(e.label), icon: systemIcon(e), shortcut: e.shortcut, isDisabled: e.isDisabled, isChecked: e.isSwitchedOn ?? isOn(e), isDestructive: e.isDestructive };
   });
 }
 
@@ -370,6 +375,9 @@ export const MenuList: FC<MenuListProps> = props => {
   const showSub = (next: typeof sub) => { openSubNow.current = next; setSub(next); };
   const typed = useRef({ text: "", at: 0 });
   const hasIcons = items.some((i) => i.icon || i.app);
+  // Its tile, as an app's icon, is a little larger than a sign: the drawing fills less of its box.
+  const drawnSize = m.icon + 2;
+  const drawnOf = useDrawnIcons(drawnSize);
   const isPreview = useInPreview();
   const lk = useAnchorKey(testID);
   const subSurface = useRef<any>(null);
@@ -672,7 +680,7 @@ export const MenuList: FC<MenuListProps> = props => {
                 style={{ ...text, h: m.height, pl: m.pad, pr: m.pad, radius: m.radius }}
               >
                 {chosen === e.value ? <Blink role="none" testID={`${lk}-${e.value}-blink`} style={{ radius: m.radius }} /> : undefined}
-                {hasIcons && !isSwitch(e) && !notes.has(e.value) ? <Slot $at="lead" style={slotStyle}>{e.app ? <AppIcon icon={e.app.file} size={m.icon + 4} /> : e.icon ? <Icon icon={e.icon} /> : undefined}</Slot> : undefined}
+                {hasIcons && !isSwitch(e) && !notes.has(e.value) ? <Slot $at="lead" style={slotStyle}>{e.app ? <AppIcon icon={e.app.file} size={m.icon + 4} /> : !e.icon ? undefined : isDrawnIcon(e.icon) ? <DrawnIconPicture picture={drawnOf(e.icon, false)} size={drawnSize} windows="all" testID={`${lk}-${e.value}-drawing`} /> : <Icon icon={e.icon} />}</Slot> : undefined}
                 {isSlider(e) ? (
                   <SliderSlot role="none">
                     <Slider label={e.label} value={e.level} isDrawnInRow isDisabled={e.isDisabled} testID={`${lk}-${e.value}-slider`} onChange={(level) => setLevel(e, level)} />

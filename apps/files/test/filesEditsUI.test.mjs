@@ -79,6 +79,7 @@ async function preview(t, screen = Actions.render()) {
   const host = testID => tree.root.find(node => typeof node.type === "string" && node.props.testID === testID).props;
   const field = () => host("files-table-edit");
   const table = () => tree.root.findByType(Table).props;
+  const focusedFirst = () => native.focusFirst.mock.calls.map(call => call.arguments[0].id);
   return {
     table, field, host, focus: native.focus, registry,
     recoveryActions: () => tree.root.findAllByType(EmptyState)
@@ -92,7 +93,9 @@ async function preview(t, screen = Actions.render()) {
     switchTo: view => act(() => host(`files-toolbar-view-${view}`).onPress()),
     icons: () => tree.root.findByType(IconGrid).props,
     column: index => tree.root.findAllByType(List).find(node => node.props.testID === `files-columns-${index}`).props,
-    focusedPanes: () => native.focusFirst.mock.calls.map(call => call.arguments[0].id),
+    focusedPanes: () => focusedFirst().filter(id => id !== "files-table-edit"),
+    /** How often a field in its row took the focus: as it opened, and each time it was given it back. */
+    fieldFocuses: () => focusedFirst().filter(id => id === "files-table-edit").length,
     dialog: () => tree.root.findByType(Dialog).props,
     toolbar: () => tree.root.findByType(FilesToolbar).props,
     select: (...keys) => act(() => table().onSelectionChange(keys)),
@@ -435,7 +438,7 @@ test("Return edits the displayed name and Cancel restores the draft and selected
   assert.equal(String(ui.dialog().alternate.label), "Keep “.PNG.jpg”");
   assert.match(String(ui.dialog().description), /“Lake at dusk.jpg” to “River.PNG” or “River.PNG.jpg”/);
   await act(() => ui.dialog().onCancel());
-  assert.equal(ui.focus.mock.callCount(), 2);
+  assert.equal(ui.fieldFocuses(), 2);
   assert.deepEqual(ui.focusedPanes(), []);
   assert.equal(ui.field().defaultValue, "River.PNG");
   assert.deepEqual(ui.field().initialSelection, { start: 6, end: 9 });
@@ -454,6 +457,7 @@ test("visible Map.jpg keeps the same two choices even when blur and a row press 
   assert.deepEqual(ui.field().initialSelection, { start: 0, end: 3 });
   await ui.type("Map.png.jpg");
   await act(() => {
+    ui.field().onFocus();
     ui.field().onBlur();
     ui.table().onSelectionChange(["Projects"]);
     ui.table().onOpen(["Projects"]);
@@ -644,7 +648,7 @@ test("a late conflict restores the draft, a completed write with no verification
   assert.equal(await ui.createFolder(), false);
   await act(() => pending.reject(Object.assign(new Error(), { code: "EEXIST" })));
   assert.equal(ui.field().defaultValue, "Noon");
-  assert.equal(ui.focus.mock.callCount(), 2);
+  assert.equal(ui.fieldFocuses(), 2);
   assert.deepEqual(ui.field().initialSelection, { start: 0, end: 4 });
   assert.equal(String(ui.table().edit.error), "An item with this name already exists.");
   await ui.submit();

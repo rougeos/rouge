@@ -117,6 +117,12 @@
 //!   without `keys = system` has neither. The names, and that `repeat`
 //!   comes on every key line, are the version's: a reader ignores a line
 //!   with keys it does not know.
+//! - **What a key made of a level** (T2219): while the screen is locked that
+//!   state line carries `"levels":true`, and the piece says, by the rules below,
+//!   what its own pill would show: `{"level":"volume","at":4375,"muted":false}`,
+//!   or `"brightness"` or `"keyboard"`, in hundredths of a percent. The program that
+//!   draws the locked screen is told it only just after such a key
+//!   (lock_program.rs, `Comp::lock_program_level`); nothing else is done with it.
 //! - **What keeps the screen on** (T868, awake.rs): for a piece whose file also
 //!   says `awake = yes`, the state line carries
 //!   `"awake":[{"id":"org.example.Video","stopped":false}]`: every app whose
@@ -344,6 +350,40 @@ impl SystemKey {
     pub fn repeats(self) -> bool {
         matches!(self, Self::VolumeUp | Self::VolumeDown | Self::BrightnessUp | Self::BrightnessDown | Self::KeyboardLightUp | Self::KeyboardLightDown)
     }
+
+    /// The level that it changes, which a pill shows.
+    pub fn level(self) -> Option<Level> {
+        Some(match self {
+            Self::VolumeUp | Self::VolumeDown | Self::Mute => Level::Volume,
+            Self::BrightnessUp | Self::BrightnessDown => Level::Brightness,
+            Self::KeyboardLightUp | Self::KeyboardLightDown => Level::Keyboard,
+            Self::MicMute | Self::Play | Self::Next | Self::Previous => return None,
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Level {
+    Volume,
+    Brightness,
+    Keyboard,
+}
+
+/// `{"level":"volume","at":4375,"muted":false}`: how a level stands, in hundredths of a percent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct LevelIs {
+    pub level: Level,
+    #[serde(deserialize_with = "hundredths")]
+    at: u16,
+    muted: bool,
+}
+
+/// No more than the whole.
+fn hundredths<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u16, D::Error> {
+    let at: u16 = serde::Deserialize::deserialize(d)?;
+    if at <= 10_000 { Ok(at) } else { Err(serde::de::Error::custom("more than the whole")) }
 }
 
 #[derive(Default)]
@@ -418,6 +458,8 @@ struct Conn {
     is_current: bool,
     /// Since when something sent is not read, while a timer looks at it.
     unread_since: Option<Instant>,
+    /// The state it was given last is one behind the lock, which asks for the levels.
+    levels: bool,
 }
 
 /// What a piece's state line holds beside the focus: Caps Lock (it has the
@@ -468,6 +510,7 @@ impl Conn {
                 let said = hear(&mut self.heard, &chunk[..n])?;
                 // What another piece may say is no word of this one's.
                 let is_its = |s: &Said| match s {
+                    Said::Level(_) => self.keys,
                     Said::Awake(_) => self.awake,
                     Said::Launcher(_) => self.launcher,
                     Said::Switcher(_) => self.switcher,
@@ -507,6 +550,8 @@ struct Queue {
     /// The key lines not yet started, oldest first: every one goes, in
     /// order, before the state; at most `EVENTS_MAX`.
     events: VecDeque<String>,
+    /// The key lines wait for the next state, which goes first (`Comp::feed_key`).
+    is_state_first: bool,
     /// Key lines were dropped since the queue was last empty.
     dropping: bool,
 }
@@ -519,6 +564,7 @@ impl Queue {
             pending: Some(state),
             started: String::new(),
             events: VecDeque::new(),
+            is_state_first: false,
             dropping: false,
         }
     }
@@ -540,6 +586,7 @@ impl Queue {
     /// line last started is not offered again.
     fn offer(&mut self, line: &str) {
         self.pending = (line != self.started).then(|| line.to_string());
+        self.is_state_first &= self.pending.is_some();
     }
 
     /// Writes what `w` takes now. Ok(true): all sent; Ok(false): `w` is
@@ -548,8 +595,11 @@ impl Queue {
         loop {
             if self.out.is_empty() {
                 // The first state goes before any key line; after it, key
-                // lines go first.
-                let first = self.started.is_empty() && self.pending.is_some();
+                // lines go first, but for those that wait for a state.
+                if self.is_state_first && self.pending.is_none() {
+                    return Ok(true);
+                }
+                let first = (self.started.is_empty() || self.is_state_first) && self.pending.is_some();
                 let next = if first { None } else { self.events.pop_front() };
                 let (line, is_event) = match next {
                     Some(e) => (e, true),
@@ -566,7 +616,7 @@ impl Queue {
                     Ok(0) => return Err(ErrorKind::WriteZero.into()),
                     Ok(n) => {
                         if !is_event {
-                            self.started = line;
+                            (self.started, self.is_state_first) = (line, false);
                         }
                         self.out = bytes[n..].to_vec();
                     }
@@ -667,6 +717,8 @@ const NOT_KNOWN: &str = "a line that is not known";
 #[derive(Debug, PartialEq, serde::Deserialize)]
 #[serde(untagged)]
 enum Said {
+    /// Of the piece with `keys = system` (lock_program.rs).
+    Level(LevelIs),
     /// Of a piece with `awake = yes` (awake.rs).
     Awake(Say),
     /// Of the piece that has the launcher (launcher.rs).
@@ -890,9 +942,10 @@ impl Comp {
             self.dock_look();
         }
         let queue = Queue::new(self.feed_line(kind));
-        let conn = Conn { stream, queue, watch: None, generation, keys, awake, launcher, restores, app_menus, may_lock, area, apps, ends, switcher, dock, questions, is_heard: false, heard: Vec::new(), is_current: false, unread_since: None };
+        let levels = self.lock.is_shut();
+        let conn = Conn { stream, queue, watch: None, generation, keys, awake, launcher, restores, app_menus, may_lock, area, apps, ends, switcher, dock, questions, is_heard: false, heard: Vec::new(), is_current: false, unread_since: None, levels };
         self.feed.conns.insert(i, conn);
-        if awake || launcher || restores || app_menus || may_lock || area || apps || ends || switcher || dock || questions {
+        if keys || awake || launcher || restores || app_menus || may_lock || area || apps || ends || switcher || dock || questions {
             self.feed_listen(i);
         }
         self.feed_flush(i);
@@ -929,6 +982,7 @@ impl Comp {
                 let (mut awake, mut apps, mut restore, mut locks) = (Vec::new(), BTreeSet::new(), Vec::new(), false);
                 for s in said {
                     match s {
+                        Said::Level(l) => self.lock_program_level(&l),
                         Said::Awake(s) => awake.push(s),
                         Said::Launcher(Ask { opening: Some(n), .. }) => self.launcher_asked(n),
                         Said::Launcher(_) => self.feed_launcher_opens(i),
@@ -1088,7 +1142,7 @@ impl Comp {
         for s in said {
             match s {
                 Said::Awake(s) => awake.push(s),
-                Said::Launcher(_) | Said::Switcher(_) | Said::Dock(_) | Said::AppMenu(_) | Said::Area(_) | Said::Desktop(_) | Said::Question(_) => {}
+                Said::Level(_) | Said::Launcher(_) | Said::Switcher(_) | Said::Dock(_) | Said::AppMenu(_) | Said::Area(_) | Said::Desktop(_) | Said::Question(_) => {}
                 Said::Motion(m) => self.motion_said(m.motion == Motion::Reduced),
                 Said::Apps(s) => _ = apps.insert(s),
                 Said::Restore(s) => restore.push(s),
@@ -1184,18 +1238,28 @@ impl Comp {
     /// queued for an open feed.
     pub fn feed_key(&mut self, key: SystemKey, repeat: bool) -> bool {
         let line = serde_json::json!({"key": key.name(), "repeat": repeat}).to_string();
+        let is_shut = self.lock.is_shut();
         self.feed.keys += 1;
         let ids: Vec<usize> = self.feed.conns.iter().filter(|(_, c)| c.keys).map(|(&i, _)| i).collect();
-        let mut queued = false;
+        let (mut queued, mut waits) = (false, false);
         for i in ids {
             let Some(c) = self.feed.conns.get_mut(&i) else { continue };
             if c.queue.push_event(line.clone()) {
                 tracing::warn!("shell process `{}`: it does not read its feed: past {EVENTS_MAX} system keys not yet sent, the oldest are dropped", self.shell[i].name());
             }
-            if c.watch.is_none() {
+            // Right after the lock: the piece hears first that it is asked for the levels.
+            if is_shut && !c.levels {
+                (c.queue.is_state_first, waits) = (true, true);
+            } else if c.watch.is_none() {
                 self.feed_flush(i);
             }
             queued |= self.feed.conns.contains_key(&i);
+        }
+        if waits {
+            self.feed_update();
+        }
+        if queued && is_shut && !self.lock.rests() {
+            self.lock_program.level_key(key);
         }
         queued
     }
@@ -1284,7 +1348,7 @@ impl Comp {
     /// the piece that asks.
     pub fn feed_area(&mut self) {
         self.question_look();
-        if self.feed.conns.values().any(|c| c.area || c.questions) {
+        if self.feed.conns.values().any(|c| c.area || c.questions || c.keys) {
             self.feed_update();
         }
     }
@@ -1516,9 +1580,11 @@ impl Comp {
         self.feed.built += 1;
         self.feed.last_sent = Some(Instant::now());
         let ids: Vec<usize> = self.feed.conns.keys().copied().collect();
+        let is_shut = self.lock.is_shut();
         for i in ids {
             let Some(c) = self.feed.conns.get_mut(&i) else { continue };
             let Some(line) = lines.get(&c.kind()) else { continue };
+            c.levels = is_shut;
             c.queue.offer(line);
             if c.watch.is_none() {
                 self.feed_flush(i);
@@ -1556,6 +1622,9 @@ impl Comp {
         }
         if keys {
             v["capsLock"] = self.feed.caps_lock.into();
+        }
+        if keys && self.lock.is_shut() {
+            v["levels"] = true.into();
         }
         if awake {
             v["awake"] = self.awake.list();
@@ -1709,6 +1778,18 @@ mod tests {
         for bad in [&br#"{"lock":"open"}"#[..], br#"{"lock":true}"#, br#"{"lock":"now","unlock":"now"}"#, br#"{"unlock":"now"}"#] {
             assert_eq!(heard(&[bad, b"\n"].concat(), CHUNK), (0, Err(NOT_KNOWN)));
         }
+        // How a level stands.
+        assert_eq!(heard(b"{\"level\":\"volume\",\"at\":10000,\"muted\":true}\n{\"level\":\"keyboard\",\"at\":0,\"muted\":false}\n", CHUNK), (2, Ok(())));
+        for bad in [
+            &br#"{"level":"volume","at":10001,"muted":false}"#[..],
+            br#"{"level":"volume","at":-1,"muted":false}"#,
+            br#"{"level":"volume","at":0.5,"muted":false}"#,
+            br#"{"level":"volume","at":1}"#,
+            br#"{"level":"microphone","at":1,"muted":false}"#,
+            br#"{"level":"volume","at":1,"muted":false,"app":"org.a.A"}"#,
+        ] {
+            assert_eq!(heard(&[bad, b"\n"].concat(), CHUNK), (0, Err(NOT_KNOWN)));
+        }
         // The desktop's area, and motion.
         assert_eq!(heard(b"{\"area\":\"in\",\"end\":392}\n{\"area\":\"back\"}\n{\"motion\":\"reduced\"}\n{\"motion\":\"full\"}\n", CHUNK), (4, Ok(())));
         for bad in [&br#"{"area":"in"}"#[..], br#"{"area":"in","end":0}"#, br#"{"motion":"none"}"#, br#"{"motion":true}"#, br#"{"motion":"full","area":"back"}"#] {
@@ -1730,13 +1811,14 @@ mod tests {
 
     #[test]
     fn only_the_piece_that_may_say_a_word_is_heard_on_it() {
-        // T1516, T1731, and T2390.
-        for (may_lock, area, dock) in [(true, true, true), (false, true, true), (true, false, true), (true, true, false)] {
-            for (line, is_its) in [(&b"{\"lock\":\"now\"}\n"[..], may_lock), (b"{\"area\":\"back\"}\n", area), (b"{\"motion\":\"full\"}\n", area), (b"{\"bring\":3}\n", dock)] {
+        // T1516, T1731, T2390, and T2219.
+        let level = b"{\"level\":\"volume\",\"at\":5,\"muted\":false}\n";
+        for (may_lock, area, dock, keys) in [(true, true, true, true), (false, true, true, true), (true, false, true, true), (true, true, false, true), (true, true, true, false)] {
+            for (line, is_its) in [(&b"{\"lock\":\"now\"}\n"[..], may_lock), (b"{\"area\":\"back\"}\n", area), (b"{\"motion\":\"full\"}\n", area), (b"{\"bring\":3}\n", dock), (level, keys)] {
                 let (stream, theirs) = pair(true).unwrap();
                 UnixStream::from(theirs).write_all(&[b"{\"apps\":\"ask\"}\n", line].concat()).unwrap();
                 let queue = Queue::new(String::new());
-                let mut c = Conn { stream, queue, watch: None, generation: 0, keys: true, awake: true, apps: true, restores: true, app_menus: true, may_lock, ends: true, launcher: true, switcher: true, dock, area, questions: true, is_heard: true, heard: Vec::new(), is_current: false, unread_since: None };
+                let mut c = Conn { stream, queue, watch: None, generation: 0, keys, awake: true, apps: true, restores: true, app_menus: true, may_lock, ends: true, launcher: true, switcher: true, dock, area, questions: true, is_heard: true, heard: Vec::new(), is_current: false, unread_since: None, levels: false };
                 assert_eq!(c.hear().map(|said| said.len()), if is_its { Ok(2) } else { Err(NOT_KNOWN) });
             }
         }
@@ -1840,7 +1922,7 @@ mod tests {
         let (ours, theirs) = pair(false).unwrap();
         fill(&ours);
         // A was sent, B blocked, then A again: nothing waits.
-        let mut q = Queue { out: Vec::new(), pending: None, started: "A".into(), events: VecDeque::new(), dropping: false };
+        let mut q = Queue { out: Vec::new(), pending: None, started: "A".into(), events: VecDeque::new(), is_state_first: false, dropping: false };
         q.offer("B");
         assert_eq!(on_writable(&mut q, &ours, false), Wake::Keep);
         q.offer("A");
@@ -1851,7 +1933,7 @@ mod tests {
         assert_eq!(on_writable(&mut q, &ours, false), Wake::Drop);
         // And what the loop reports as an error drops it too.
         let (ours, _theirs) = pair(false).unwrap();
-        let mut q = Queue { out: Vec::new(), pending: None, started: "A".into(), events: VecDeque::new(), dropping: false };
+        let mut q = Queue { out: Vec::new(), pending: None, started: "A".into(), events: VecDeque::new(), is_state_first: false, dropping: false };
         assert_eq!(on_writable(&mut q, &ours, true), Wake::Drop);
     }
 
@@ -1868,7 +1950,7 @@ mod tests {
         assert!(!woken(&ours, 0), "a full socket with its reader's end open wakes nothing");
         drop(copy);
         assert!(woken(&ours, 5000), "the last close wakes the watch");
-        let mut q = Queue { out: Vec::new(), pending: None, started: "A".into(), events: VecDeque::new(), dropping: false };
+        let mut q = Queue { out: Vec::new(), pending: None, started: "A".into(), events: VecDeque::new(), is_state_first: false, dropping: false };
         assert_eq!(on_writable(&mut q, &ours, false), Wake::Drop);
     }
 
@@ -2001,6 +2083,29 @@ mod tests {
         assert_eq!(lines(&w), ["{\"feed\":1}", "S", "k1", "k2", "B"]);
         // A key line is not a state: the state after it is not sent again.
         q.push_event("k3".into());
+        q.offer("B");
+        assert!(q.flush(&mut w).unwrap());
+        assert_eq!(lines(&w)[5..], ["k3"]);
+    }
+
+    #[test]
+    fn a_key_line_can_wait_for_the_state_that_goes_first() {
+        let mut q = Queue::new("S".into());
+        let mut w = Script { takes: vec![usize::MAX, usize::MAX, 0], got: vec![] };
+        q.flush(&mut w).unwrap();
+        // The socket is full as the state comes, and that state still goes first.
+        q.push_event("k1".into());
+        q.is_state_first = true;
+        assert!(q.flush(&mut w).unwrap(), "there is nothing to write yet");
+        q.offer("A");
+        assert!(!q.flush(&mut w).unwrap());
+        q.push_event("k2".into());
+        q.offer("B");
+        assert!(q.flush(&mut w).unwrap());
+        assert_eq!(lines(&w)[2..], ["B", "k1", "k2"]);
+        // That is for one state, also where it is the one before again.
+        q.push_event("k3".into());
+        q.is_state_first = true;
         q.offer("B");
         assert!(q.flush(&mut w).unwrap());
         assert_eq!(lines(&w)[5..], ["k3"]);

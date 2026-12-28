@@ -29,7 +29,7 @@ const LONG = "quarterly figures and forecast for the northern region final versi
 const make = (n: number): readonly Item[] => Array.from({ length: n }, (_, i) => ({
   id: `n${String(i + 1).padStart(2, "0")}`, name: i === 2 ? LONG : `item ${i + 1}.txt`,
 }));
-const SETS = { few: make(6), base: make(40) };
+const SETS = { few: make(6), base: make(40), many: make(200) };
 // An item's key is its name.
 const FILES: readonly Item[] = ["apple.txt", "grape.txt", "lemon.txt", "mango.txt", "peach.txt"].map(name => ({ id: name, name }));
 
@@ -176,6 +176,7 @@ const App: FC = () => {
           <Button testID="do-list" onPress={() => show("list", SETS.base, false)}>List</Button>
           <Button testID="do-rows" onPress={() => show("rows", SETS.base, false)}>Rows</Button>
           <Button testID="do-few" onPress={() => show(view, SETS.few, false)}>Few</Button>
+          <Button testID="do-many" onPress={() => show(view, SETS.many, false)}>Many</Button>
           <Button testID="do-names" onPress={() => show(view, FILES, true)}>Names</Button>
           <Button testID="do-add" onPress={() => setItems([{ id: `a${items.length}`, name: "added.txt" }, ...items])}>Add</Button>
           <Button testID="do-reverse" onPress={() => setItems([...items].reverse())}>Reverse</Button>

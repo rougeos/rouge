@@ -333,7 +333,9 @@ on), and each system key is a line of its own, `{"key":"volumeUp","repeat":false
 `volumeUp`, `volumeDown`, `mute`, `micMute`, `brightnessUp`, `brightnessDown`,
 `keyboardLightUp`, `keyboardLightDown`, `play`, `next` and `previous`; a key line is an event,
 not a state, so every one comes, in order, and a held level repeats from the compositor
-(`"repeat":true`). While a piece takes them, no app gets those keys.
+(`"repeat":true`). While a piece takes them, no app gets those keys. While the screen is locked its state
+line has `"levels":true` too, and it says what a key made of a level,
+`{"level":"volume","at":4375,"muted":false}` (`sayLevel`; T2219): the locked screen shows it.
 
 The one piece that also declares `locksScreen` (the menu bar; `may_lock = yes` in its piece file,
 T1516) has `"canLock"` in its state line: `true` while a person's order to lock the screen is taken,
@@ -522,6 +524,10 @@ useEffect(() => {
   void surfacesHanded().then(({ isHanded }) => { if (isHanded) sayDrawn(state.number); });
 }, [state.number]);
 ```
+
+Between the states the line says how loud or how bright it is after a key for that (`watchLevel`; T2219). The
+pill for it is the menu bar's own, `OverlayPill` of `@rouge-kit/shell-menubar/overlayPill`. It is an event,
+which is not answered.
 
 `surfacesHanded()` answers when every surface of the program has given the display server the picture
 of all that was rendered before the call, seen or not. `presentedIn` waits for a picture to be on the

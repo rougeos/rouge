@@ -116,7 +116,7 @@ test("the fields read are those of the base's interface", { skip: !existsSync(IN
 
 test("every list of the examples is read, and no word of theirs is dropped", () => {
   assert.ok(Object.keys(LISTS).length >= 18);
-  assert.equal(Object.keys(NEXT_LISTS).length, 8);
+  assert.equal(Object.keys(NEXT_LISTS).length, 9);
   for (const [name, list] of Object.entries({ ...LISTS, ...NEXT_LISTS })) {
     const { own, others, canAdd, isComplete } = readList(list);
     assert.equal(others.length, list.accounts.length - 1, name);
@@ -224,6 +224,12 @@ test("a reset that was not finished and protection that a repair turned on are t
   assert.deepEqual(own.events.map((event) => [event.what, event.by]),
     [["protectionByRepair", undefined], ["passwordByAdministratorBegun", eve]]);
   assert.deepEqual(own.eventCounts.map((count) => count.what), ["passwordByAdministratorBegun", "protectionByRepair"]);
+});
+
+test("a password of one's own in the place of one that an administrator had is told", () => {
+  const { own } = readList(NEXT_LISTS["list-own-password-of-ones-own"]);
+  assert.deepEqual(own.events[0], { what: "ownPassword", time: 1798462800, isNew: true, by: undefined });
+  assert.deepEqual(own.eventCounts[1], { what: "ownPassword", count: 1, time: 1798462800 });
 });
 
 test("an administrator whose own keys another knows may make nobody an administrator", () => {
