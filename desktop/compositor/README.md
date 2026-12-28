@@ -619,8 +619,9 @@ shares no build with the renderer.
     the log or on the control socket.
   - **The lock's program** is told the people, who is chosen, the step of a sign-in and why the last one came to nothing,
     and may choose somebody after a press on it (`docs/proposals/lock-line.md`).
-  - **Not built yet**: a start with no other program and no socket for one. Keys are the computer's own layout, for
-    everyone.
+  - **Nobody else is served**: of the shell's pieces only the one that draws the locked screen is started, and there is no
+    Wayland socket, no name for one in the service manager's environment, and no socket for the session's end.
+  - Keys are the computer's own layout, for everyone.
   - **The check**: a connection to `/run/rouge/accounts-check`, opened at the start and kept
     ([spec 26](../../specs/26-account-service.md), 18.4). There is a check once the service has said
     `{"answer":"ready"}` on it. A lost connection is opened again after 1 s, then after twice as long each time, up

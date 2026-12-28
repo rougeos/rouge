@@ -57,8 +57,9 @@ it: such a program may be a nuisance here, but gets neither the password nor an 
 
 - **Who and where.** A system user, `rouge-greeter`, with no folder of a person's and no rights but one: to ask the
   helper below. `rouge-greeter.service` gives it a session of class `greeter` on terminal 1. [OS]
-- **What runs in it.** The same compositor binary with `--greeter`: it starts locked and has no way to open; starts the
-  lock program and nothing else; has no socket for other programs, no X11, no launcher and no control socket.
+- **What runs in it.** The same compositor binary, which knows it by its session's class: it starts locked and has no
+  way to open; starts the lock program and nothing else; has no socket for other programs, no X11, no launcher and no
+  control socket.
 - **The helper.** A small root program behind a socket that only `rouge-greeter` can open. It stays, and takes one
   sign-in at a time. It signs the person in, starts their session, watches the handover below and passes back what
   happens. It also passes on the list of accounts, less what the screen has no use for (who is an administrator). [OS]

@@ -14,7 +14,9 @@ Each of these is a fault that was put back and seen here:
 10. the name of another on the screen than the one who is asked for;
 11. a choice of the program's that counts without a press on it;
 12. one that does not give up the sign-in that runs;
-13. a reason that stays when its sign has gone.
+13. a reason that stays when its sign has gone;
+14. another piece of the shell started here;
+15. a socket that any program can come to.
 
 What this cannot try, and an image's test has to: that the service takes the compositor of the
 sign-in screen for what it is, and that the session it starts comes to the front."""
@@ -264,21 +266,28 @@ def program(hc, renderer, target, rt, say, right, everyone):
     folder, path, sock = (os.path.join(rt, n) for n in ("shell.d", "draws", "accounts-2"))
     os.mkdir(folder, 0o700)
     probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
-    with open(os.path.join(folder, "draws.shell"), "w") as f:
-        f.write(f"command = {probe} --connect {path}\nlock = yes\n")
+    others = [os.path.join(rt, n) for n in ("a-piece-ran", "a-command-ran")]
+    for piece, text in (("draws", f"command = {probe} --connect {path}\nlock = yes\n"), ("another", f"command = /usr/bin/touch {others[0]}\n")):
+        with open(os.path.join(folder, piece + ".shell"), "w") as f:
+            f.write(text)
     env = {"XDG_SESSION_CLASS": "greeter", "ROUGE_COMPOSITOR_TEST_CHECK": sock, "ROUGE_COMPOSITOR_TEST_CHECK_MS": str(int(LIMIT_S * 1000))}
     a, d = hc.Accounts(sock, right, everyone), None
     a.last = mei
     listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     listener.bind(path)
     listener.listen(4)
-    comp, ctl, _, log = hc.lock_start(renderer, target, rt, "wayland-greeter-2", None, env, ("--shell-folders", folder))
+    comp, ctl, _, log = hc.lock_start(renderer, target, rt, "wayland-greeter-2", None, env, ("--shell-folders", folder, "--shell", f"/usr/bin/touch {others[1]}"))
     try:
         d = hc.LockDrawer(listener, 10)
         until = lambda pred, timeout=3: bool(hc.wait_for(lambda: pred(d.answers()), timeout, 0.03))
         assert until(lambda t: t.get("people")), f"it is told of nobody: {d.told()}"
         assert d.up() == "configured %d %d" % hc.SIZE, "its surface"
         assert until(lambda t: hc.ask(ctl, {"cmd": "lock_state"})["program"]["shown"] == 1), "it is not seen"
+
+        # Nobody else is served here.
+        ran, here = [os.path.basename(p) for p in others if os.path.exists(p)], sorted(n for n in os.listdir(rt) if n.startswith("wayland-greeter-2"))
+        say(not ran, f"no other piece of the shell is started: {ran}")
+        say(here == ["wayland-greeter-2" + end for end in (".control", ".credentials", ".log")], f"and there is no socket but the check's own: {here}")
 
         def click():
             n = d.p("pointer").split()[3]
