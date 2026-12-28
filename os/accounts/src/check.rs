@@ -23,7 +23,7 @@
 //! The compositor connects when the session starts and keeps the connection,
 //! so it knows before it locks that the check exists.
 
-use crate::between::{Out, Sessions, Word};
+use crate::between::{Out, Sessions, Spoke, Word};
 use crate::form;
 use crate::tries::{self, Refused, Said};
 use serde_json::{json, Value};
@@ -49,8 +49,8 @@ const PER_ACCOUNT: usize = 4;
 const THREADS: usize = 32;
 /// The longest a request takes to arrive, from its first byte.
 const ARRIVE: Duration = Duration::from_secs(10);
-/// The longest request line (a real one is under 64 bytes, its end included).
-const LINE_MAX: usize = 64;
+/// The longest request line, its end included.
+const LINE_MAX: usize = 256;
 
 /// What a check came to.
 #[derive(Debug, PartialEq)]
@@ -213,8 +213,8 @@ enum Request {
     Check(usize),
     /// The compositor takes words.
     People,
-    /// Somebody else is to be brought forward.
-    Change,
+    /// Somebody else is to be brought forward: this account, or the greeter.
+    Change(Option<String>),
     /// An answer to a word, with the change's number.
     Said(Word, u64),
 }
@@ -226,7 +226,7 @@ impl Request {
         match v["op"].as_str()? {
             "check" => v["length"].as_u64().filter(|l| (1..=form::MAX as u64).contains(l)).map(|l| Request::Check(l as usize)),
             "people" => (v["version"].as_u64()? >= 1 && v["shown"].is_boolean()).then_some(Request::People),
-            "change" => (v["user"].is_null() || v["user"].is_string()).then_some(Request::Change),
+            "change" => (v["user"].is_null() || v["user"].is_string()).then(|| Request::Change(v["user"].as_str().map(String::from))),
             op => Some(Request::Said(Word::of(op)?, v["change"].as_u64()?)),
         }
     }
@@ -266,11 +266,11 @@ pub(crate) fn ready(s: &mut UnixStream, leader: RawFd) -> bool {
     !ended(leader) && s.write_all(b"{\"answer\":\"ready\"}\n").is_ok()
 }
 
-/// Answer the requests of an admitted connection, one of `session`'s, until it
-/// ends, or the process of `leader` (a pidfd) does. `check` gets the password
-/// in its one form.
-pub fn serve(mut s: UnixStream, leader: RawFd, block: &mut Block, arrive: Duration, sessions: &Sessions, session: &str,
-             check: &dyn Fn(&UnixStream, &[u8]) -> Answer) {
+/// Answer the requests of an admitted connection, one of `session`'s (its
+/// number and its account), until it ends, or the process of `leader` (a
+/// pidfd) does. `check` gets the password in its one form.
+pub fn serve(mut s: UnixStream, leader: RawFd, block: &mut Block, arrive: Duration, sessions: &Arc<Sessions>,
+             session: (&str, &str), check: &dyn Fn(&UnixStream, &[u8]) -> Answer) {
     // Every line goes out through it, a change's words too.
     let Ok(out) = Out::new(&s, leader).map(Arc::new) else { return };
     requests(&mut s, leader, block, arrive, sessions, session, &out, check);
@@ -278,12 +278,14 @@ pub fn serve(mut s: UnixStream, leader: RawFd, block: &mut Block, arrive: Durati
 }
 
 #[allow(clippy::too_many_arguments)]
-fn requests(s: &mut UnixStream, leader: RawFd, block: &mut Block, arrive: Duration, sessions: &Sessions, session: &str,
-            out: &Arc<Out>, check: &dyn Fn(&UnixStream, &[u8]) -> Answer) {
+fn requests(s: &mut UnixStream, leader: RawFd, block: &mut Block, arrive: Duration, sessions: &Arc<Sessions>,
+            (session, name): (&str, &str), out: &Arc<Out>, check: &dyn Fn(&UnixStream, &[u8]) -> Answer) {
     let say = |a: &Answer| out.say(a.line().trim_end());
     // The place is held and the block is locked: a password can be asked.
-    // `people`: a compositor may say its words here (between.rs).
-    if !out.say(r#"{"answer":"ready","people":1}"#) {
+    // `people`: a compositor may say its words here; `others`: changes between
+    // people are made here (between.rs).
+    let others = if sessions.makes_changes() { r#","others":true"# } else { "" };
+    if !out.say(&format!(r#"{{"answer":"ready","people":1{others}}}"#)) {
         return;
     }
     // Words of a change are taken only from one that has said `people`.
@@ -301,21 +303,19 @@ fn requests(s: &mut UnixStream, leader: RawFd, block: &mut Block, arrive: Durati
             Request::Check(length) => length,
             Request::People => {
                 is_people = true;
-                sessions.spoke(session, out);
+                sessions.spoke(session, name, out);
                 continue;
             }
-            Request::Change if is_people => {
-                // No change between two people is made yet.
-                if !say(&Answer::Unavailable("error")) {
-                    return;
-                }
+            Request::Change(user) if is_people => {
+                let from = Spoke { session: session.into(), name: name.into(), out: out.clone() };
+                sessions.change(from, user.as_deref());
                 continue;
             }
             Request::Said(word, change) if is_people => {
                 sessions.heard(session, change, word);
                 continue;
             }
-            Request::Change | Request::Said(..) => {
+            Request::Change(_) | Request::Said(..) => {
                 say(&Answer::Unavailable("request"));
                 return;
             }
@@ -392,12 +392,12 @@ pub fn start(account: impl Fn(u32) -> Option<String> + Send + 'static,
     // Without the group there is no socket: never one that is open to all.
     let gid = gid_of(GROUP).ok_or_else(|| io::Error::other("no group rouge-lock"))?;
     let listener = listen(SOCKET, Open::Group(gid))?;
-    let sessions = Arc::new(Sessions::default());
+    let sessions = Arc::new(Sessions::of_the_image());
     std::thread::Builder::new().name("check".into()).spawn(move || {
         let admit = |peer: &Real| caller(peer, &account).map(|(name, s)| ((name, s.id.clone()), s));
         accept(&listener, "password check", 1, &admit, Arc::new(move |(name, session): (String, String), stream, leader: OwnedFd| {
             match Block::new() {
-                Ok(mut block) => serve(stream, leader.as_raw_fd(), &mut block, ARRIVE, &sessions, &session, &|s, pw| {
+                Ok(mut block) => serve(stream, leader.as_raw_fd(), &mut block, ARRIVE, &sessions, (&session, &name), &|s, pw| {
                     counted(tries::shared(), &name, s, pw, Instant::now() + tries::WAIT, check)
                 }),
                 Err(e) => rouge_peer::log!("password check: no locked memory: {e}"),
@@ -607,7 +607,7 @@ mod tests {
             let (got, seen) = std::sync::mpsc::channel();
             let held = near.try_clone().unwrap();
             let t = std::thread::spawn(move || {
-                serve(far, fd.as_raw_fd(), &mut Block::new().unwrap(), ARRIVE, &Sessions::default(), "1", &|_, pw| {
+                serve(far, fd.as_raw_fd(), &mut Block::new().unwrap(), ARRIVE, &Arc::default(), ("1", "ann"), &|_, pw| {
                     got.send(pw.to_vec()).unwrap();
                     Answer::Right
                 });
@@ -641,7 +641,7 @@ mod tests {
         (&near).write_all(&request(b"right")).unwrap();
         let mut left = Some(&mut leader);
         let left = std::cell::RefCell::new(&mut left);
-        serve(far, fd.as_raw_fd(), &mut Block::new().unwrap(), ARRIVE, &Sessions::default(), "1", &|_, _| {
+        serve(far, fd.as_raw_fd(), &mut Block::new().unwrap(), ARRIVE, &Arc::default(), ("1", "ann"), &|_, _| {
             let l = left.borrow_mut().take().unwrap();
             l.kill().unwrap();
             l.wait().unwrap();
@@ -660,7 +660,7 @@ mod tests {
             let mut block = Block::new().unwrap();
             // This process stands for the leader.
             let leader = pidfd(std::process::id());
-            serve(far, leader.as_raw_fd(), &mut block, arrive, &Sessions::default(), "1", &|_, pw| {
+            serve(far, leader.as_raw_fd(), &mut block, arrive, &Arc::default(), ("1", "ann"), &|_, pw| {
                 got.send(pw.to_vec()).unwrap();
                 if pw == b"right" { Answer::Right } else { Answer::Wrong(0) }
             });
@@ -697,7 +697,7 @@ mod tests {
         near.shutdown(std::net::Shutdown::Both).unwrap();
         let leader = pidfd(std::process::id());
         let start = Instant::now();
-        serve(far, leader.as_raw_fd(), &mut Block::new().unwrap(), ARRIVE, &Sessions::default(), "1", &|_, _| unreachable!());
+        serve(far, leader.as_raw_fd(), &mut Block::new().unwrap(), ARRIVE, &Arc::default(), ("1", "ann"), &|_, _| unreachable!());
         assert!(start.elapsed() < Duration::from_secs(1));
     }
 
@@ -709,7 +709,7 @@ mod tests {
         child.kill().unwrap();
         child.wait().unwrap();
         let start = Instant::now();
-        serve(far, leader.as_raw_fd(), &mut Block::new().unwrap(), ARRIVE, &Sessions::default(), "1", &|_, _| unreachable!());
+        serve(far, leader.as_raw_fd(), &mut Block::new().unwrap(), ARRIVE, &Arc::default(), ("1", "ann"), &|_, _| unreachable!());
         assert!(start.elapsed() < Duration::from_secs(1));
         let mut got = Vec::new();
         near.read_to_end(&mut got).unwrap();
@@ -809,7 +809,7 @@ mod tests {
         let theirs = sessions.clone();
         let t = std::thread::spawn(move || {
             let leader = pidfd(std::process::id());
-            serve(far, leader.as_raw_fd(), &mut Block::new().unwrap(), ARRIVE, &theirs, "1", &|_, _| {
+            serve(far, leader.as_raw_fd(), &mut Block::new().unwrap(), ARRIVE, &theirs, ("1", "ann"), &|_, _| {
                 began.send(()).unwrap();
                 held.recv().unwrap();
                 Answer::Right
