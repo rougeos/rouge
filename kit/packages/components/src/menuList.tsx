@@ -363,6 +363,9 @@ export const MenuList: FC<MenuListProps> = props => {
   }
   const own = useRef<any>(null);
   const [hi, setHi] = useState<string | null>(initial ?? openSubmenu ?? null);
+  // The same, for the keys: two can come before React has drawn the first (an arrow, and Return).
+  const hiNow = useRef(hi);
+  const light = (v: string | null) => { hiNow.current = v; setHi(v); };
   const [sub, setSub] = useState<{ value: string; hasKeys: boolean } | null>(openSubmenu ? { value: openSubmenu, hasKeys: false } : null);
   // The same, for the pointer and the keys: a timer opens and closes a submenu, and the pointer can
   // reach another row before React has drawn that.
@@ -417,7 +420,7 @@ export const MenuList: FC<MenuListProps> = props => {
     if (chosenNow.current) return;
     if (isPreview || !own.current) return onPick(v);
     leave(v);
-    setHi(v);
+    light(v);
     setChosen(v);
     native.afterDrawn(own.current, () => answer.current.onPick(v));
   };
@@ -437,7 +440,7 @@ export const MenuList: FC<MenuListProps> = props => {
     clearOpen();
     clearGrace();
     setAreKeysInSub(hasKeys);
-    setHi(v);
+    light(v);
     showSub({ value: v, hasKeys });
   };
   // Highlight an item (the pointer or the keys): another item's submenu closes at once, this
@@ -446,7 +449,7 @@ export const MenuList: FC<MenuListProps> = props => {
     clearGrace();
     clearOpen();
     t.current.pending = undefined;
-    setHi(v);
+    light(v);
     if (openSubNow.current && openSubNow.current.value !== v) { showSub(null); setAreKeysInSub(false); }
     const it = itemOf(v);
     if (v && it?.submenu && !it.isDisabled && openSubNow.current?.value !== v) t.current.open = setTimeout(() => openSub(v, false), SUBMENU_OPEN_MS);
@@ -495,7 +498,7 @@ export const MenuList: FC<MenuListProps> = props => {
         return;
       }
       clearOpen();
-      setHi((h) => (h === v ? null : h));
+      if (hiNow.current === v) light(null);
       return;
     }
     setAreKeysInSub(false);
@@ -532,6 +535,7 @@ export const MenuList: FC<MenuListProps> = props => {
 
   const move = (by: number) => {
     if (!enabled.length) return;
+    const hi = hiNow.current;
     const at = enabled.findIndex((i) => i.value === hi);
     const next = at < 0 ? (by > 0 ? 0 : enabled.length - 1) : Math.min(enabled.length - 1, Math.max(0, at + by));
     highlight(enabled[next].value);
@@ -539,6 +543,7 @@ export const MenuList: FC<MenuListProps> = props => {
   const onKey = (e: Pick<KeyDownEvent, "key">) => {
     if (chosenNow.current) return;
     if (openSubNow.current && areKeysInSub && childKeys.current) return childKeys.current(e);
+    const hi = hiNow.current;
     const it = itemOf(hi);
     switch (e.key) {
       case "ArrowDown": return move(1);
@@ -710,7 +715,7 @@ export const MenuList: FC<MenuListProps> = props => {
           onClose={onClose}
           onBack={() => { setAreKeysInSub(false); showSub(null); }}
           onLeaving={leave}
-          onPointerInside={() => { clearGrace(); clearOpen(); t.current.pending = undefined; setAreKeysInSub(true); setHi(sub.value); }}
+          onPointerInside={() => { clearGrace(); clearOpen(); t.current.pending = undefined; setAreKeysInSub(true); light(sub.value); }}
           surfaceRef={subSurface}
           drive={childDrive}
           size={size}

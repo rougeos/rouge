@@ -57,7 +57,8 @@ function screen(t, { state = {}, connection = { kind: "wifi", bars: 3 } } = {}) 
   t.mock.method(m.native, "rect", () => null);
   t.mock.method(m.native, "setValue", () => {});
   // A chosen row blinks first where a menu is ours to draw.
-  t.mock.method(m.native, "afterDrawn", (_, then) => then());
+  const waiting = [];
+  t.mock.method(m.native, "afterDrawn", (_, then) => waiting.push(then));
   m.said.length = 0;
   const fakes = [m.fake(m.usePerson, () => ({ name: "Ada", color: "#3b82c4" })), m.fake(m.useBattery, () => ({ battery: { level: 82, state: "discharging" } })), m.fake(m.useNetwork, () => ({ connection }))];
   const page = next => h(m.Fakes, { fakes }, h(m.LockScreen, { w: 1440, h: 900, state: { ...LOCKED, ...next }, isMain: true, onSubmit() {} }));
@@ -70,6 +71,10 @@ function screen(t, { state = {}, connection = { kind: "wifi", bars: 3 } } = {}) 
     now: next => act(() => r.update(page(next))),
     /** Each by itself, as they come. */
     key: (...names) => names.forEach(name => act(() => m.key(name))),
+    /** All of them before React has drawn what the first did, as they come from a fast hand. */
+    together: (...names) => act(() => m.key(...names)),
+    /** The chosen row has blinked, once. */
+    drawn: () => act(() => waiting.splice(0).forEach(then => then())),
     /** What was said since the last time. */
     said: () => m.said.splice(0),
     host: id => all(p => p.testID === id)[0]?.props,
@@ -101,10 +106,25 @@ test("Tab goes to the menu, which has Sleep, Restart and Shut Down and nothing e
     assert.deepEqual(s.lit(), [name]);
     // (Return ends the menu's keys, which the compositor says at once.)
     s.key("return", "menuClosed", "barClosed");
+    // It is there for the blink (macOS has none: menuList.tsx).
+    assert.equal(s.entries().length, process.platform === "darwin" ? 0 : 3);
+    s.drawn();
     assert.deepEqual([s.said().toSorted(), s.entries(), s.ringed()], [["menu closes", `start ${what}`], [], []]);
     s.key("tab", "return");
     s.said();
   }
+});
+
+test("an arrow and Return in one go choose what the arrow went to", t => {
+  const s = screen(t);
+  s.key("tab", "return");
+  s.said();
+  s.together("down", "down", "return", "menuClosed", "barClosed");
+  s.drawn();
+  assert.deepEqual(s.said().toSorted(), ["menu closes", "start shutDown"]);
+  s.now({ leave: { what: "shutDown", is: "asks", hasClosed: false } });
+  s.together("tab", "return");
+  assert.deepEqual(s.said(), ["no"]);
 });
 
 test("Escape in the menu closes it and stays in the bar; Tab past the last stop is the field again, both ways", t => {
