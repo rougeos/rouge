@@ -2734,7 +2734,7 @@ pub struct Activating {
 pub struct LastPress {
     serial: Serial,
     button: u32,
-    surface: WlSurface,
+    pub(crate) surface: WlSurface,
 }
 
 /// A grab given to a client (`Comp::client_grab`).
