@@ -5,7 +5,7 @@ status: in-progress
 owner: t1733-answers
 area: os
 created: 2026-12-28
-updated: 2026-12-28T12:09Z
+updated: 2026-12-28T12:47Z
 parent: T1733
 ---
 
@@ -118,3 +118,7 @@ First a trial, since two things are only read and not tried: what well-known app
   - Kit's own test needs its few lines for the reasons in the same push: they are written, as a commit of their own.
 - 2026-12-28T12:09Z The apps' service passes its tests with `reasons` inside `About` (142 of 142).
   - The rule is being tried in the lab: silence for what the computer plays now comes from a second silent source that the sound server never lists.
+- 2026-12-28T12:47Z Stopped for a restart of the session. All 21 review points are written and committed on the work branch, not pushed.
+  - In the lab the rule holds: a recording that asks not to be moved follows a yes and a no, and a link made by hand is refused or taken down.
+  - Open: an app that asks for what the computer plays gets nothing where it should get silence.
+  - Not run yet with the last state: the image test, the plugin's limits, the older sound server, real apps.

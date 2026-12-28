@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T12:40Z
+updated: 2026-12-28T12:48Z
 parent: T1901
 ---
 
@@ -58,3 +58,6 @@ Whoever builds it has not read NetworkManager's code (D411).
 - 2026-12-28T12:40Z The trial's open question is answered: with the cable under systemd-networkd, apps are told 'online' and 'offline' as today.
   - The settings for cables and three groups of tests are written and read; they run on an image next. The image does not start systemd-networkd yet.
   - When a cable has no address yet, it is asked for again every 4 seconds.
+- 2026-12-28T12:47Z Pushed to base/networkd-cable: d5914d073, with main merged, the three points in specs/42-networks.md, and one list for the numbers of rules and tables. The run of base has the first virtual machine and x86_64 for the cable's tests; nobody has read it yet.
+  - Still open: what networkd tells an address server of the computer's name, against today. The session ends here; the next step is to read that run.
+- 2026-12-28T12:48Z The run's number is 52298120124.

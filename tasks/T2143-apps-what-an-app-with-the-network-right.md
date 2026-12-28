@@ -5,7 +5,7 @@ status: in-progress
 owner: t1983-proc-list
 area: os
 created: 2026-12-27
-updated: 2026-12-28T12:14Z
+updated: 2026-12-28T12:46Z
 parent: T1940
 ---
 
@@ -103,3 +103,4 @@ Lean: 1
   - The part that holds the network can end and come back without running apps losing it.
   - More room for name lookups, limits for the helper, and addresses inside that do not collide with a home or office network.
   - The test asks more: one app that keeps running while the network comes and goes, and the same from inside a container.
+- 2026-12-28T12:46Z The repairs from the two readings are written and committed on the branch, not pushed. The session restarts: a handoff is in the build folder.

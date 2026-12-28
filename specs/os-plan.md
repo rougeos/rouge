@@ -305,6 +305,11 @@ Beside it, small pieces that need nobody's answer, started on 2026-12-25 while t
   - adding a person to a computer (T1813's fourth stage), who may forget a saved network and each person's own Wi-Fi switch (T2344, D462, D465), and the Bluetooth service (T2252, D465);
   - the sign that a USB drive nobody opened may be pulled out (T2305's first piece), and the desktop's next version with a second window of Files (T1709);
   - FlatPort as a second source of other makers' apps (T1600), and the program that writes our start-up keys (T2361).
+- **Then the nineteenth: the desktop's fifty-sixth version** (main at 4c377e2b6), with the sign-in screen of our own (T2326), the row of apps (T2208), windows as high as their content (T2309) and Quick Look between the bars (T2324). What the base does for it:
+  - `launcher.bst` names the switcher beside the menu: `switcher = com.rougeos.Shell.switcher`;
+  - the unit of the sign-in screen loses `--no-shell-folders`, and the test image shows our sign-in screen by default;
+  - the check G20 types with real keys against the account service. Nothing of that screen has met a real service yet;
+  - when the choice of the shortcut key lands (T1796), a computer without a Mac keyboard starts with Control: `os/tests/integrity_play.py` presses Control-W there, and our packages are built again.
 - **The web engine's own updates (T2378):** the service fetches a newer engine by itself, shown on an image. After the eighteenth, and before the browser is public.
 - **The program that draws the locked screen (T2296, for Kit's T2218):** its element comes with the seventeenth. Until then the plain cover is seen.
 - **A second source of other makers' apps, FlatPort (T1600, [D459](../decisions/D459-three-sources-of-apps-in-one-order.md)).** The order of the sources is written in the image, its keys reach accounts that exist already, and it can sign or offer nothing of ours. It goes with the eighteenth if it is ready, and not before its set of keys is settled.

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-28T12:32Z
+updated: 2026-12-28T12:50Z
 ---
 
 ## Goal
@@ -116,3 +116,6 @@ Lean: 1
   - The time limits of the same part, read on the runner: an account's creation 3.7 s (limit 7), a sign-in 1.8 s at most (limit 5), a start 15.6 s (limit 30).
   - The repairs of the two readings are written; their unit tests pass (151). They are tried whole on this Mac before anything is pushed.
 - 2026-12-28T12:32Z The full run at 02d234b56 is green on every job. The eight repairs from both readings are written and accepted: a fault in the image's order of sources means that no source of others' is used, and a source that gives apps only never gives an app the runtime it runs on. One more run on an image, then it goes into the eighteenth.
+- 2026-12-28T12:48Z The repairs are accepted. One small addition is committed locally: the sign-in script holds a source's name to 255 characters, as the service does, with a test. Left before the push: the whole tests on it, the mutations 6 to 16, the test with only the build's tools, F30 on a local machine.
+- 2026-12-28T12:48Z The whole tests pass on the last local commit: 152 passed, 0 failed. Left before the push: the mutations 6 to 16, the test with only the build's tools, F30 on a local machine.
+- 2026-12-28T12:50Z FlatPort's own file now writes its name as Flatport. Keys, address and the source's name are as before. To look at before the push: whether our file shows the name the same way.

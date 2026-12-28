@@ -5,7 +5,7 @@ status: in-progress
 owner: t1876-into
 area: os
 created: 2026-12-26
-updated: 2026-12-28T12:31Z
+updated: 2026-12-28T12:47Z
 parent: T1558
 ---
 
@@ -128,3 +128,4 @@ Lean: 1
 - 2026-12-28T12:21Z A simpler rule for the other system's start-up partition, after the review: one file of ours goes there and nothing else is ever written.
   - So nothing has to be copied or put back any more. The code is being made smaller for it.
 - 2026-12-28T12:31Z The image with the installer's part beside another system is built. Its three installer tests are started on it by hand (IW beside a stand-in for Windows, IG, I).
+- 2026-12-28T12:47Z The test beside a stand-in for Windows passes on the built image in its first form (14.5 min); the two other installer tests are still running. Review points repaired in a local commit, not pushed: its trial on loop disks and the new form of the test have not run yet.

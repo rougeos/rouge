@@ -5,7 +5,7 @@ status: in-progress
 owner: t516 agent
 area: os
 created: 2026-12-22
-updated: 2026-12-28T12:31Z
+updated: 2026-12-28T12:48Z
 ---
 
 ## Goal
@@ -218,3 +218,4 @@ The part that only reads (what is installed, what an app would get) is being bui
 - 2026-12-28T12:30Z Stage C, the read-only half, is begun on branch base/store-reads: first the interface alone, the two calls Text and Art with 21 whole examples (os/services/apps/examples.jsonl). The code follows.
 - 2026-12-28T12:30Z unblocked
 - 2026-12-28T12:31Z The interface of the two calls is written, read by the coordinator and with Kit and Apps. The code follows. An installed app is named without its branch, which is the one real difference from the page Apps agreed to.
+- 2026-12-28T12:48Z Stage C: the code of Text and Art, who may call, the image's files, tests and the page are written and committed locally as work in progress. Not compiled yet: the first run waits for the shared lock.

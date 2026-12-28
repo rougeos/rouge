@@ -5,7 +5,7 @@ status: in-progress
 owner: t-network-service
 area: os
 created: 2026-12-28
-updated: 2026-12-28T12:40Z
+updated: 2026-12-28T12:50Z
 parent: T197
 ---
 
@@ -26,7 +26,7 @@ The fourth rule, that only the person at the screen changes networks, is built.
 - [x] A person who neither saved a network nor is an administrator cannot forget it by any call; whoever saved it first can, and an administrator can forget any (D465). Who is one is asked anew at each call
 - [x] Two people with different choices each find Wi-Fi as they left it, after a sign-out, a switch and a restart, and a removed account leaves nothing behind
 - [x] Two networks see two addresses, neither of them the card's own, and one network sees the same one again after a restart
-- [ ] Kit and Apps have the changed words of the interface before they are on main, with an example of each
+- [x] Kit and Apps have the changed words of the interface before they are on main, with an example of each
 
 ## Log
 
@@ -59,3 +59,5 @@ The fourth rule, that only the person at the screen changes networks, is built.
 - 2026-12-28T12:40Z The image run is green: the calls for the saved networks, who may forget one, each person's own Wi-Fi switch, and an address of its own for each network (45 checks). The code is read; both outside readings are under way.
 - 2026-12-28T12:40Z reworded item 1 of 'Done when'; it was: A person who is no administrator cannot forget a network by any call, and an administrator can; who is one is asked anew at each call
 - 2026-12-28T12:40Z checked: A person who neither saved a network nor is an administrator cannot forget it by any call; whoever saved it first can, and an administrator can forget any (D465). Who is one is asked anew at each call
+- 2026-12-28T12:50Z checked: Kit and Apps have the changed words of the interface before they are on main, with an example of each
+- 2026-12-28T12:50Z The words of the interface are with the desktop's and the apps' coordinators, and the desktop accepted them. One of two outside readings is in; both are judged together next.

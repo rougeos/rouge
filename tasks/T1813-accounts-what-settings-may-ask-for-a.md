@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-28T12:17Z
+updated: 2026-12-28T12:47Z
 parent: T863
 ---
 
@@ -253,3 +253,7 @@ The switch for a person's app data (D534, T1607) goes its own way: an administra
 - 2026-12-28T12:17Z Adding a person from Settings, and a new recovery key: all thirteen review points are repaired, read by the coordinator and accepted. 33 deliberate faults were put into the code, and the tests caught every one.
   - Left are the tests on an image. Then it goes into the eighteenth image, and the reset of a forgotten password (T2341) starts on top of it.
   - Kit and Apps know what changes for a page of theirs.
+- 2026-12-28T12:47Z Stage 4 is accepted by the coordinator; the evidence is not whole yet.
+  - accounts-root is green on c4ca93127, and all 33 deliberate faults are caught.
+  - Of the two tests that need a shutdown, one passed. The other was ended at its time limit on a very busy machine, and has to run again.
+  - The image tests (run 52292167922) are in progress. The session ends here; what is left is in the handoff.

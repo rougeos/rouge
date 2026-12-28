@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-28T12:31Z
+updated: 2026-12-28T12:50Z
 parent: T193
 ---
 
@@ -71,3 +71,5 @@ The interface file and its examples come first. Kit reads them before anything i
 - 2026-12-28T12:21Z Who may forget a device is coded and committed locally (33 unit tests and clippy pass), with image row BS13.
   - Waiting for the coordinator to read the diff before the push.
 - 2026-12-28T12:31Z Who paired a device is kept, and only that person or an administrator may forget it (D465). Read and accepted; its image run is under way. The new lines of the interface are with Kit.
+- 2026-12-28T12:50Z Pushed fc2d85800 (the element now brings the shared file): run 52298445629.
+  - The session restarts; the next steps are in build/t2246/handoff.md.

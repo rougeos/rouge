@@ -5,7 +5,7 @@ status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-28
-updated: 2026-12-28T11:59Z
+updated: 2026-12-28T12:47Z
 parent: T2034
 ---
 
@@ -143,3 +143,7 @@ First a design with a trial, at most one page: when a drive at rest can honestly
   - A loss at a rest counts as told only once somebody who is signed in can read it
   - Everything that keeps a volume from its rest is looked at once more right before it is closed
   - 94 unit tests pass. Next: each repair taken out by itself, to see its test fail, then the image test
+- 2026-12-28T12:47Z The session is restarted, so the work stops here for now:
+  - The repair is committed locally on base/disks-refused (d06c074f5), not pushed: 94 unit tests and the source checks pass
+  - Left: three of the repairs still have to be taken out once to see their test fail, and the image test of the commit before (run 52285736142) has to be read
+  - After that the change goes to its readers, then to an image test of its own

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-28
-updated: 2026-12-28T11:30Z
+updated: 2026-12-28T12:47Z
 parent: T2034
 ---
 
@@ -47,3 +47,5 @@ It never errs the other way: a drive is not called ejected when something is mis
 - 2026-12-28T11:30Z On base/disks-refused (e7692a8cd), its run is 52285736142. It has G29's new cases: a question that the disk does not know, the firmware updater's start, the same on a disk that did lose a write, and a hard disk in a USB case without partitions. None of the four has run on an image before
   - The run also reads the limit of a card in a reader (T2323)
   - The other four file systems' rounds wait for a machine, 30 minutes at the most
+- 2026-12-28T12:47Z The rule is pushed on base/disks-refused; its image test, run 52285736142, was still going at 12:48 UTC.
+  - Left: reading that run, and the long rounds on exFAT, NTFS, ext4 and Btrfs
