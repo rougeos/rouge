@@ -4,6 +4,7 @@
     os/tools/flatpak-ceiling-lint test|product FILE
     os/tools/flatpak-ceiling-lint test|product --absent
     os/tools/flatpak-ceiling-lint folders ROOT
+    os/tools/flatpak-ceiling-lint compare TEST-FILE PRODUCT-FILE
     os/tools/flatpak-ceiling-lint self-test
 
 Reads the ceiling as our Flatpak reads it (the same header, kinds and line
@@ -27,7 +28,10 @@ socket (the raw socket passes every name and portal rule); fallback-x11
 is X11 (an app that does not ask for Wayland gets X11 through it even in
 a Wayland session), so it may only be listed with x11. No ceiling may give
 inherit-wayland-socket, by name or by socket OPEN-ANY: this socket is never
-given. "folders ROOT"
+given. "compare" holds
+the product's list to the TEST image's: the same lines, but for what the TEST
+list marks (its #yes block) and the product's "ask" lines. So a line that a
+ruling adds to one is added to the other. "folders ROOT"
 checks, in an image unpacked at ROOT, that the folders holding the
 ceiling are root's and not writable by others, and that tmpfiles makes
 the grants' folders root's, 0755.
@@ -258,6 +262,24 @@ def lint(image, data):
     return 0
 
 
+def compare(test, product):
+    """Whether the product's list holds the TEST list's lines; returns the exit status."""
+    lines = lambda data: {l for l in data.decode("latin-1").split("\n")[1:] if l and not l.startswith("#")}
+    marked, errors = parse(test)
+    errors += parse(product)[1]
+    ours, theirs = lines(test), lines(product)
+    excused = {line for _, line, _ in marked}
+    unruled = {line for _, line, why in marked if why != BLOCKS["#yes"]}
+    errors += [f"{l}: in the TEST list, not in the product's" for l in sorted(ours - theirs - excused)]
+    errors += [f"{l}: in the product's list, not in the TEST list" for l in sorted(theirs - ours)
+               if not l.startswith("ask ")]
+    errors += [f"{l}: in the product's list, and not ruled in the TEST list" for l in sorted(theirs & unruled)]
+    for e in errors:
+        print(f"flatpak-ceiling: compare: {e}", file=sys.stderr)
+    print(f"flatpak-ceiling: compare: {'refused' if errors else 'the lists agree'}")
+    return 1 if errors else 0
+
+
 def folders(root):
     """The folders above the ceiling, and the grants' folders as tmpfiles
     makes them. Returns the exit status."""
@@ -386,6 +408,22 @@ def self_test():
         ok = got == want
         bad += not ok
         print(f"self-test: {'ok  ' if ok else 'FAIL'} {name}: exit {got}, want {want}", file=sys.stderr)
+    listed = good + b"#yes\nfilesystem ~/user\n#end\n"
+    product = good  # its two "ask" lines are the ones that the TEST list lacks
+    tested = listed.replace(b"ask files\nask notifications\n", b"")
+    pairs = [
+        ("compare: the #yes block and the ask lines differ", tested, product, 0),
+        ("compare: a line of the TEST list is missing", tested + b"talk org.example.New\n", product, 1),
+        ("compare: a line of the product's alone", tested, product + b"talk org.example.New\n", 1),
+        ("compare: a line not ruled stays out", tested + b"#open\ntalk org.example.New\n#end\n", product, 0),
+        ("compare: a line not ruled, in the product's", tested + b"#open\ntalk org.example.New\n#end\n",
+         product + b"talk org.example.New\n", 1),
+    ]
+    for name, test, ships, want in pairs:
+        got = compare(test, ships)
+        ok = got == want
+        bad += not ok
+        print(f"self-test: {'ok  ' if ok else 'FAIL'} {name}: exit {got}, want {want}", file=sys.stderr)
     with open(PATCH) as f:
         asked = asked_in_patch(f.read())
     ok = asked == (USER_WHOLE, USER_FOLDERS)
@@ -397,6 +435,9 @@ def self_test():
 def main(argv):
     if argv[1:] == ["self-test"]:
         return self_test()
+    if len(argv) == 4 and argv[1] == "compare":
+        with open(argv[2], "rb") as test, open(argv[3], "rb") as product:
+            return compare(test.read(), product.read())
     if len(argv) == 3 and argv[1] == "folders":
         return folders(argv[2].rstrip("/"))
     if len(argv) != 3 or argv[1] not in ("test", "product"):
