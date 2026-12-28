@@ -616,12 +616,15 @@ impl Comp {
         Ok(())
     }
 
-    /// And what came of it.
+    /// And what came of it. Behind another session nobody sees that, and as this one comes to the front, which may
+    /// be hours later, it is long over.
     pub fn between_answered(&mut self, answer: Answer) -> Result<(), &'static str> {
         tracing::info!("the change to another person: {answer:?}");
         let (sign, why) = self.between.change.as_ref().and_then(|c| c.ends(answer)).ok_or(TURN)?;
         self.between_change_over();
-        (self.lock.said, self.check.greet.why) = (sign, why);
+        if self.lock.is_in_front() {
+            (self.lock.said, self.check.greet.why) = (sign, why);
+        }
         self.lock_field();
         Ok(())
     }

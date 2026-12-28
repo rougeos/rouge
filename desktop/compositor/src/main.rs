@@ -56,6 +56,7 @@ mod launched;
 mod launcher;
 mod letters;
 mod menu_key;
+mod minimize;
 mod light;
 mod layout;
 mod login;
@@ -754,6 +755,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
                 state.pointer_follow();
                 state.restore_turn();
                 state.closing_follow();
+                state.minimizing_follow();
                 state.sessions_follow();
                 state.behind_look();
                 let _ = state.dh.flush_clients();

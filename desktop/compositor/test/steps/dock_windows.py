@@ -134,10 +134,12 @@ def step(hc, renderer, target, work):
             say(n <= most and 3 <= made <= most, f"{what}: {n} lines, and the list was made {made} times, in {took:.1f} s")
 
         def flips(until):
-            # (One change a line's time, so that each could be told.)
+            # (One change a line's time, and another program's title with each: that has a line go out for the
+            # bar, in which the list would be too.)
             while time.monotonic() < until:
                 for over in ("main", "none"):
                     notes(f"d over dlg {over}")
+                    plain(f"title {PRIVATE} {time.monotonic()}")
                     time.sleep(0.025)
 
         notes("d open dlg 120 80 cc2222")
