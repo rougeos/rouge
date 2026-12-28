@@ -63,6 +63,7 @@ export const Launcher: FC<LauncherProps> = props => {
 | `keyboard` | `never` (default), `onPress`, `whileShown` | When it has the keyboard: never (presses on it leave the keyboard where it was); when pressed, as a window; or the whole time it is shown, no other app getting keys meanwhile. |
 | `pointer` | `all` (default), `none`, `regions` | Whether presses stop at it, go through to what is under it, or stop only at the elements inside it marked `takesPointer` (each its box) and go through elsewhere (T555). |
 | `display` | a display's name (its connector's, `HDMI-A-1`); none | The display it is on; none: the main display. One that is not there gives the main display too, with a line, until it is. |
+| `isDisplayRequired` | default false | With `display`: while there is no display of that name the surface is not shown, with a line, and it is once there is. A display that was just connected can be named to an app before its own connection knows it. |
 | `onClose` | a function | The display server took away a surface that was shown (its display went away), told once. The surface is hidden and its element stays: another `display`, or mounting it anew (another `key`), shows it again. |
 
 A `ShellSurface` takes `className`, `style` and `testID` too, and lays its children out as a view.

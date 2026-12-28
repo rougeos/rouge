@@ -11,7 +11,8 @@ this program; this one holds the program:
 - a wrong password is said; Caps Lock too; a wait is said while it runs and somebody sees it, and it ends
   with no word from the compositor;
 - locked, lit and left alone on battery, nothing is drawn;
-- a second display has the background alone, and its going leaves the first as it was;
+- a second display has the background alone, and its going leaves the first as it was, also one that
+  comes just as the program starts;
 - while nobody sees it (another session in front here; a sleep is the same to it) the time is gone from the
   picture, and it is back after that;
 - killed in the middle of a password, and stopped in the middle of one: the cover has the dots, nothing
@@ -171,6 +172,30 @@ def run(work):
         """The compositor's own picture: one color from edge to edge."""
         return all(near(pixel(rows, x, y), COVER) for x, y in ((4, 4), (W - 5, 4), (4, H - 5), (W - 5, H - 5), (W // 2, H // 4)))
 
+    def another_display(name):
+        """A display more, and gone: whether both have a picture of the program's, and what each shows."""
+        second = told(cmd="test_screen_add", width=800, height=600)["output"]
+        # (Less than the compositor waits before it ends a program that does not answer.)
+        both = bool(wait_for(lambda: answered() and program()["shown"] == 2, 4, 0.01))
+        first, other = png_rows(picture(f"{name}-first")), png_rows(picture(name, output=second))
+        # The background is lighter in its middle than the cover, or a surface with nothing in it.
+        saw = {"both": both, "the time on the first": time_in(first), "white on the other": white(other, 0, 600, 0, 800), "the other's middle": pixel(other, 400, 300)}
+        told(cmd="test_screen_remove", output=second)
+        saw["after it"] = bool(wait_for(is_seen, SOON))
+        return both and saw["the time on the first"] > 300 and saw["white on the other"] < 40 and min(saw["the other's middle"]) > 21 and saw["after it"], saw
+
+    def wakes(pid, seconds):
+        """How often the program's threads woke in that time."""
+        def count():
+            n = 0
+            for thread in os.listdir(f"/proc/{pid}/task"):
+                with contextlib.suppress(OSError), open(f"/proc/{pid}/task/{thread}/status") as f:
+                    n += sum(int(line.split()[1]) for line in f if line.startswith("voluntary_ctxt"))
+            return n
+        before = count()
+        time.sleep(seconds)
+        return count() - before
+
     # The time's line, above the middle; the field without its button, light with dark dots; the line
     # under it, white when it says something and grey when it is the note.
     time_in = lambda rows: white(rows, H // 10, H // 10 + 116, W // 4, W * 3 // 4)
@@ -184,9 +209,10 @@ def run(work):
         # Open: ready, and at rest.
         time.sleep(1)
         frames, p = drawn_frames(), program()
-        time.sleep(3)
-        check("lock.rests-while-open", lock()["stage"] == "open" and p["shown"] == 0 and drawn_frames() == frames and program()["told"] == p["told"],
-              {"stage": lock()["stage"], "program": p, "frames": drawn_frames() - frames})
+        # (What it draws is under the desktop, and in no frame of the compositor's: so its wakes are counted.)
+        woke = wakes(pid_of_program(), 5)
+        check("lock.rests-while-open", lock()["stage"] == "open" and p["shown"] == 0 and drawn_frames() == frames and program()["told"] == p["told"] and woke < 40,
+              {"stage": lock()["stage"], "program": p, "frames": drawn_frames() - frames, "wakes in 5 s": woke})
 
         # Locked: each picture from the first locked one on is the program's.
         told(cmd="lock")
@@ -262,13 +288,7 @@ def run(work):
         check("lock.says-that-caps-lock-is-on", off < 20 and on > 40 and message_in(png_rows(picture())) < 20, {"white in the line under the field": [off, on]})
 
         # A display more, and gone.
-        second = told(cmd="test_screen_add", width=800, height=600)["output"]
-        both = wait_for(lambda: answered() and program()["shown"] == 2, SOON)
-        rows = png_rows(picture("second", output=second))
-        other = {"cover": all(near(pixel(rows, x, y), COVER) for x, y in ((4, 4), (795, 4), (4, 595))), "white": white(rows, 0, 600, 0, 800)}
-        told(cmd="test_screen_remove", output=second)
-        one = wait_for(is_seen, SOON)
-        check("lock.another-display-has-the-background-alone", bool(both) and not other["cover"] and other["white"] < 40 and bool(one), {"both": bool(both), "its picture": other, "after it": program()})
+        check("lock.another-display-has-the-background-alone", *another_display("second"))
 
         # Nobody sees it, and then again.
         before = time_in(png_rows(picture()))
@@ -308,6 +328,15 @@ def run(work):
             opened = wait_for(lambda: lock()["stage"] == "open", 5)
             check(f"lock.{how}-in-the-middle-of-a-password", 6 in dots and bool(again) and bool(opened) and accounts.asked[n:] == [PASSWORD],
                   {"pictures": len(shots), "the cover's dots": dots, "started again": bool(again), "opened": bool(opened), "asked": len(accounts.asked) - n})
+
+        # A display that comes just as the program starts: it is told of it before its own connection knows it.
+        if lock()["stage"] == "open":
+            told(cmd="lock")
+            wait_for(lambda: lock()["stage"] == "locked" and is_seen(), SOON)
+        os.kill(pid_of_program(), signal.SIGKILL)
+        wait_for(lambda: program()["shown"] == 0, 4, 0.005)
+        wait_for(lambda: program()["shown"] == 1, SOON, 0.005)
+        check("lock.a-display-that-comes-at-its-start", *another_display("second-at-start"))
 
         # An error that nothing catches, planted where the line for Caps Lock is made.
         built = open(BUILT).read()

@@ -66,7 +66,7 @@ struct Surface {
     is_ever_shown: bool,
     /// Its content was laid out larger than its thickness, which has been said.
     is_said_taller: bool,
-    /// The display it names is not there: it is on the main one.
+    /// The display it names is not there: it is on the main one, or waits for it (`needs_display`).
     is_elsewhere: bool,
 }
 
@@ -118,7 +118,8 @@ impl Surface {
     fn look_for_display(&mut self) {
         let missing = self.asked.display.as_deref().filter(|name| named_display(name).is_none());
         if let Some(name) = missing {
-            eprintln!("kit: shell surface {}: there is no display {name:?}; it is on the main display", self.asked.name);
+            let place = if self.asked.needs_display { "it is not shown until there is" } else { "it is on the main display" };
+            eprintln!("kit: shell surface {}: there is no display {name:?}; {place}", self.asked.name);
         }
         self.is_elsewhere = missing.is_some();
     }
@@ -362,13 +363,20 @@ fn display(s: &ShellSurface) -> DisplayTarget {
     s.display.as_deref().and_then(named_display).unwrap_or(DisplayTarget::Primary)
 }
 
-/// A display came, went or changed: a surface that names one that was not there goes to it. One
-/// whose display went is hidden by the renderer, and its app told ([`taken_away`]).
+/// A display came, went or changed: a surface that names one that was not there goes to it, and is
+/// shown now if it waited for it. One whose display went is hidden by the renderer, and its app told
+/// ([`taken_away`]).
 pub(crate) fn displays_changed(_e: &rune::DisplayEvent, _displays: &[rune::Display]) {
-    for s in table().surfaces.iter_mut().filter(|s| s.is_elsewhere) {
+    let mut table = table();
+    let Table { surfaces, shows, .. } = &mut *table;
+    for s in surfaces.iter_mut().filter(|s| s.is_elsewhere) {
         if let Some(target) = s.asked.display.as_deref().and_then(named_display) {
             s.is_elsewhere = false;
             s.handle.set_display(target);
+            if s.asked.needs_display && !s.is_requested() {
+                *shows += 1;
+                show(s, *shows);
+            }
         }
     }
 }
@@ -733,7 +741,8 @@ impl Table {
             }
             s.look_for_display();
         }
-        if !was_requested {
+        let is_shown = !was_requested && !(s.asked.needs_display && s.is_elsewhere);
+        if is_shown {
             show(s, number);
         }
         if wants_keys && !had_keys {
@@ -741,7 +750,7 @@ impl Table {
         } else if !wants_keys && had_keys {
             s.handle.release_keys();
         }
-        if !was_requested {
+        if is_shown {
             self.shows = number;
         }
         is_new_root

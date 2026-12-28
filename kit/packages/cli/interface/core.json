@@ -431,6 +431,7 @@
       "keyboard": "shell::Keyboard",
       "level": "shell::Level, needed",
       "name": "text, needed",
+      "needsDisplay": "bool",
       "offset": "number",
       "pointer": "shell::Pointer",
       "reservedThickness": "number or null",

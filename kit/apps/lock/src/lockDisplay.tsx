@@ -2,6 +2,8 @@
 //
 // Only the elements that ask for it hear the pointer: elsewhere there is nothing to press, and the
 // compositor shows no other cursor. It never has the keyboard, which the compositor keeps for itself.
+//
+// It is on its own display or nowhere: on another it would take the place of the one there.
 import { useEffect, useRef, type FC, type ReactNode } from "react";
 import { ShellSurface, useViewSize, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -45,7 +47,7 @@ export const LockDisplay: FC<LockDisplayProps> = props => {
   }, [name, isSized, onDrawn]);
 
   return (
-    <ShellSurface name={`lock-${name}`} display={name} level="aboveAll" keyboard="never" pointer="regions">
+    <ShellSurface name={`lock-${name}`} display={name} isDisplayRequired level="aboveAll" keyboard="never" pointer="regions">
       <Layout ref={box} role="none">
         {size ? children(size.width, size.height) : undefined}
       </Layout>
