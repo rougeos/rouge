@@ -26,11 +26,11 @@ export interface SelectOption {
 // Constants.
 //
 
-/** The list starts 4.5 pt into the surface: its 0.5 pt edge and 4 pt of padding (menuList.tsx,
- *  Surface and Row); rows and group labels are the size's height, a separator 8.5 pt. */
+/** The rows start 4.5 pt into the surface, from above and from the sides: its 0.5 pt edge and 4 pt
+ *  round them (menuList.tsx, Surface and Row). Rows and group labels are the size's height, a
+ *  separator 8.5 pt. A row has the trigger's side padding, so one laid over the trigger is its
+ *  shape (T454). */
 const LIST_PAD = 4.5;
-/** From the surface's outer edge to a row's label: the 0.5 pt edge, the row's inset and side padding. */
-const LABEL_INSET = 0.5 + 4 + 10;
 
 //
 // Props.
@@ -142,7 +142,7 @@ export const Select: FC<SelectProps> = props => {
     if ("value" in o && o.value === current) break;
     above += "separator" in o ? 8.5 : m.height;
   }
-  const at = { abs: [m.pad - LABEL_INSET, -(LIST_PAD + above)] };
+  const at = { abs: [-LIST_PAD, -(LIST_PAD + above)] };
   const host = usePressable({
     label, isDisabled, forceState, testID, popup: "listbox", isOpen: !!open,
     onPress: () => { if (!hold.isOurs()) show(); }, onTrack: hold.onTrack,
@@ -172,7 +172,7 @@ export const Select: FC<SelectProps> = props => {
           overlay={{ anchor: `${key}-at`, side: "end", align: "start", gap: 0, modal: !hold.isHeld, restore: false }}
           initial={current || undefined}
           selected={current}
-          minWidth={open.width + 2 * (LABEL_INSET - m.pad)}
+          minWidth={open.width + 2 * LIST_PAD}
           size={size}
           drive={hold.drive}
           testID={`${key}-list`}

@@ -5,7 +5,7 @@ status: in-progress
 owner: t224-icons
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T12:38Z
+updated: 2026-12-28T12:56Z
 parent: T1128
 preview: canvas kit/t1907-folder-icons: Folder icons: 1 Front tab; Folder icons: 1 Front tab, a color for each kind; Folder icons: 1 Front tab, green; Folder icons: 2 Pocket; Folder icons: a download under way
 ---
@@ -72,6 +72,7 @@ Lean: 1
   - The specialized icons are childish, we need something more mature.
   - Height might be too low vs app icons.
   - Placement of the download bar is bad (too low vs folder) Maybe helped if the folder is taller.
+- 2026-12-28T12:56Z agent, state: read your answer; drawing a taller front-tab folder in the accent, with quieter marks and the download bar placed anew
 
 ## Done when
 
