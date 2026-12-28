@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """The dock (T780) as it ships, in the desktop's one program under our compositor:
 
-- the piece's file names it among the surfaces that keep room, and the windows' area ends 88 points over
-  the screen's bottom, 76 with the small size; its tiles, gaps and place are the settled ones, on whole
-  points;
+- the piece's file names it among the surfaces that keep room, which it asks for with the menu bar's and
+  not after the first frame (T2434), and the windows' area ends 88 points over the screen's bottom, 76
+  with the small size; its tiles, gaps and place are the settled ones, on whole points;
 - the kept apps that are installed, in their order, then the others that run, each for as long;
 - a press starts an app, which gets a token; its dot is there from then on, and after 0.3 s it is said to
   be opening; a press on one that opens, or on the app in front, starts nothing; a press on one behind
@@ -19,7 +19,7 @@
 - one that the question of its first start kept closed says why, and nothing where the person closed that;
 - the name is over an icon at once, and away while the menu is there, which opens over the icon, also while
   an app opens;
-- Keep in Dock is there after a restart;
+- Keep in Dock is there after a restart, from the first picture of the dock on;
 - the button opens the launcher, and a press on it while the launcher is there closes it;
 - with the compositor's feed cut, the kept apps stay and no dot does; at rest nothing is drawn.
 
@@ -137,6 +137,18 @@ class Dock(Desktop):
         x, y, w, h = ask(self.ctl, {"cmd": "scale"})["outputs"][0]["usable"]
         return SCREEN[1] - (y + h)
 
+    def asked_together(self):
+        """The surfaces that the program asks for before it makes the device for any: later than that the
+        next one waits for the first frame, 2 s here."""
+        asked = []
+        for line in self.text().splitlines():
+            if ": available" in line and "kit: shell trace" in line:
+                return asked
+            m = re.search(r"kit: shell trace \d+ ([\w-]+): show requested", line)
+            if m:
+                asked.append(m[1])
+        return None
+
     def is_there(self):
         return bool(wait_for(lambda: self.node("dock") is not None and self.usable() > 0, 30))
 
@@ -252,12 +264,14 @@ class Dock(Desktop):
 
 
 def as_it_ships():
-    d = Dock()
+    d = Dock(env={"KIT_SHELL_TRACE": "1"})
     try:
         zones = next((l.split("=", 1)[1].split() for l in d.piece if l.startswith("zones")), None)
         check("dock.piece", zones == ["com.rougeos.Shell.menu-bar", "com.rougeos.Shell.dock"], {"zones": zones})
         is_there = d.is_there()
         check("dock.keeps-88-points", is_there and d.usable() == 88, {"there": is_there, "kept": d.usable()})
+        together = d.asked_together()
+        check("dock.keeps-its-room-with-the-bar", {"menu-bar", "dock"} <= set(together or []), {"asked_for_together": together})
         if not is_there:
             print(d.text()[-3000:], flush=True)
             return None
@@ -480,18 +494,24 @@ def after_a_restart():
     finally:
         first.stop("first")
     second = Dock(file=file)
+    want, shown = [id for id in KEPT if id != MAIL], []
+
+    def look():
+        row = second.row()
+        if row and row not in shown:
+            shown.append(row)
+        return row == want
     try:
-        second.is_there()
-        want = [id for id in KEPT if id != MAIL]
-        wait_for(lambda: second.row() == want, 10)
+        wait_for(look, 40, 0.01)
         time.sleep(0.5)
-        check("dock.kept-over-a-restart", second.row() == want, {"row": second.row()})
+        # Never the first ones, for as long as the file is not read.
+        check("dock.kept-over-a-restart", look() and shown == [want], {"row": second.row(), "shown_since_the_start": shown})
     finally:
         second.stop("second")
 
 
 def small():
-    d = Dock(rows=[("size", "small")])
+    d = Dock(rows=[("size", "small")], env={"KIT_SHELL_TRACE": "1"})
     seen = set()
     try:
         end = time.monotonic() + 30
@@ -504,7 +524,9 @@ def small():
         check("dock.small", d.usable() == 76 and bar[3] == 60 and tile[2:4] == [40, 40], {"kept": d.usable(), "bar": bar, "tile": tile})
         # Each area the windows had, from the log: a wrong one is over before it can be asked for.
         areas = re.findall(r"the usable area is now \S+ \d+x(\d+)", d.text())
-        check("dock.the-room-is-right-from-the-first", seen <= {0, 76} and set(areas) <= {"772", "696"}, {"kept_meanwhile": sorted(seen), "areas": areas})
+        together = d.asked_together()
+        check("dock.the-room-is-right-from-the-first", seen <= {0, 76} and set(areas) <= {"772", "696"} and "dock" in (together or []),
+              {"kept_meanwhile": sorted(seen), "areas": areas, "asked_for_together": together})
 
         # A menu while an app opens: the press on it ends that, and gives the keyboard back to a window.
         front = d.open(NOTES)

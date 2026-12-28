@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLiveQuery } from "@rouge-kit/live-query";
 import { controller } from "@rouge-kit/react";
-import { giveTables, type Store } from "@rouge-kit/shell-db";
+import { giveTables, rowsAtStart, type Store } from "@rouge-kit/shell-db";
 import type { FolderPath, StandardFolders } from "@rouge-kit/system";
 import type { DockSize } from "./dockGeometry.ts";
 import {
@@ -15,9 +15,11 @@ import {
 //
 
 export interface DockSettingsController {
-  /** Undefined until the file is read: the room the dock keeps goes by the size, and no window is to
-   *  move for it a moment later. */
+  /** There from the first render on: the room the dock keeps goes by it, and no window is to move for it
+   *  a moment later. Undefined only while the file cannot be read at once. */
   readonly size: DockSize | undefined;
+  /** Whether the store is there: until then nothing else here is as the person set it. */
+  readonly isRead: boolean;
   /** The ids of the kept apps, in their order; those that are not installed too. */
   readonly kept: readonly string[];
   /** Undefined until the file is read. */
@@ -33,10 +35,20 @@ export interface DockSettingsController {
 //
 
 let given: Promise<Store> | undefined;
+let isGiven = false;
+/** What the file held of the settings before the store had it. */
+let atStart: readonly SettingRow[] | undefined;
 
 /** The store, once what the file holds is in. The tables are there, empty, as this returns. */
 function dockStore(): Promise<Store> {
-  given ??= giveTables(DOCK_TABLES);
+  if (!given) {
+    // First: from the next line on the file is the store's.
+    atStart = rowsAtStart("desktop", "dockSettings");
+    given = giveTables(DOCK_TABLES);
+    void given.then(() => {
+      isGiven = true;
+    });
+  }
   return given;
 }
 
@@ -47,7 +59,7 @@ function dockStore(): Promise<Store> {
 export const useDockSettings = controller(function useDockSettings(): DockSettingsController {
   // Before the first query: it makes the tables.
   void dockStore();
-  const [isRead, setIsRead] = useState(false);
+  const [isRead, setIsRead] = useState(isGiven);
   const apps = useLiveQuery("SELECT id, position FROM dockApps", [], ["dockApps"]) as readonly KeptRow[];
   const rows = useLiveQuery("SELECT id, position, view FROM dockFolders", [], ["dockFolders"]) as readonly FolderRow[];
   const settings = useLiveQuery("SELECT id, value FROM dockSettings", [], ["dockSettings"]) as readonly SettingRow[];
@@ -71,5 +83,6 @@ export const useDockSettings = controller(function useDockSettings(): DockSettin
   const onFolderKeep = useCallback(
     (standard: StandardFolders | undefined, path: FolderPath, isKept: boolean) => dockStore().then(store => setFolderKept(store, standard, path, isKept)), [],
   );
-  return { size: isRead ? sizeOf(settings) : undefined, kept, folders: isRead ? folders : undefined, onKeep, onFolderView, onFolderKeep };
+  const known = isRead ? settings : atStart;
+  return { size: known && sizeOf(known), isRead, kept, folders: isRead ? folders : undefined, onKeep, onFolderView, onFolderKeep };
 });
