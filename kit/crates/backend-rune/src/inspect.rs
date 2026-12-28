@@ -101,7 +101,6 @@ impl RuneInspector {
     /// wake. `IDLE_READ` is a frame at 60 Hz, and an unchanged frame count says nothing was drawn
     /// between the two reads. With KIT_SHELL_TRACE each read is said on standard error.
     fn wait_overlay_idle(&self, overlay: &str, timeout_s: f64) -> Result<(), String> {
-        const IDLE_READ: Duration = Duration::from_millis(16);
         let end = Instant::now() + Duration::from_secs_f64(timeout_s);
         let mut before: Option<u64> = None;
         let mut last = Value::Null;
@@ -128,6 +127,9 @@ impl RuneInspector {
         Err(format!("shell surface not idle after {timeout_s} s: {last}"))
     }
 }
+
+/// Between two reads of idle: a frame at 60 Hz.
+const IDLE_READ: Duration = Duration::from_millis(16);
 
 /// What a request takes.
 enum Target {
@@ -599,17 +601,25 @@ impl Inspector for RuneInspector {
         // renderer's own idle sees none of them, and a held click is still to come. Every event,
         // not only the input's: what is drawn to a measured size (`useViewSize`) is not in the
         // window until the app has answered the event that told it the size (T2448).
+        //
+        // Two reads in a row must find it so, with no frame drawn between them, as for a shell
+        // surface (`wait_overlay_idle`): an answer that lands after the renderer said idle is
+        // applied, and nothing outstanding, before the window has drawn it.
         let end = std::time::Instant::now() + Duration::from_secs_f64(timeout_s);
         let mut asked: Option<Instant> = None;
+        let mut before: Option<u64> = None;
         loop {
             answers(end);
             self.wait_windows_idle(surface, end)?;
             let (events, batches) = crate::busy::outstanding();
             let loading = crate::image::loading();
             let held = crate::busy::input_waiting() || crate::busy::input_outstanding() != (0, 0);
-            if (events, batches) == (0, 0) && !loading && !held {
+            let quiet = (events, batches) == (0, 0) && !loading && !held;
+            let frame = self.frames(surface)?;
+            if quiet && before == Some(frame) {
                 return Ok(());
             }
+            before = quiet.then_some(frame);
             if Instant::now() >= end {
                 return match (loading, events) {
                     (true, _) => Err(format!("not idle after {timeout_s} s: a picture is still loading")),
@@ -622,7 +632,7 @@ impl Inspector for RuneInspector {
                 crate::busy::ask();
                 asked = Some(Instant::now());
             }
-            std::thread::sleep(Duration::from_millis(2));
+            std::thread::sleep(IDLE_READ);
         }
     }
 
