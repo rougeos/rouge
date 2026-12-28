@@ -18,8 +18,9 @@ from column import BAR_HEIGHT, SCREEN_WIDTH, WIDTH, Column, ask, ask_ok, check, 
 class Traced(column.Desktop):
     """The desktop with the overlays' own trace in its log."""
 
-    def __init__(self, bundle, env=None, **more):
-        super().__init__(bundle, {**(env or {}), "KIT_OVERLAY_TRACE": "1"}, **more)
+    def __init__(self, bundle, env=None, compositor_env=None, **more):
+        super().__init__(bundle, {**(env or {}), "KIT_OVERLAY_TRACE": "1"},
+                         compositor_env={**(compositor_env or {}), "ROUGE_COMPOSITOR_LOG": "info,rouge_compositor::popup_grab=debug"}, **more)
 
 
 column.Desktop = Traced
@@ -84,7 +85,9 @@ def run(place):
                 walk(child, out)
             return out
         return {"focused": walk(c.d.tree(), []), "windows": c.d.focused(), "question": c.d.node(f"{anchor}-password"),
-                "log": [l[-200:] for l in c.d.text().splitlines() if "overlay-" in l or "popup" in l.lower()][-40:]}
+                "log": [l[-200:] for l in c.d.text().splitlines() if "overlay-" in l or "popup" in l.lower()][-40:],
+                "after": [l[-300:] for l in c.d.text().splitlines()[-25:]],
+                "grabs": [l[-500:] for l in c.d.text().splitlines() if "popup grab" in l]}
 
     def gone_or_dots():
         time.sleep(1)
