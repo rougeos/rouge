@@ -83,8 +83,9 @@ def step(hc, renderer, target, work):
             # The list. One that is no layout is passed over, and the account's own is there once.
             file_says({"layout": "fr"}, {"layout": "none"}, {"layout": "us"}, {"layout": "ch", "variant": "fr"})
             ok = becomes(0, US, FRENCH, SWISS)
+            # (Once for each time that the file is read.)
             passed = c.logged().count("a keyboard layout of the person's list cannot be used, and is passed over")
-            say(ok and passed == 1 and has(c.win, US), f"the bar is told the account's own first, and each other once by its names, but for one that is no layout: {told()}, {passed} in the log")
+            say(ok and passed >= 1 and has(c.win, US), f"the bar is told the account's own first, and each other once by its names, but for one that is no layout: {told()}, {passed} in the log")
             runs = hc.ask(c.ctl, {"cmd": "test_typing"})
             say(not runs["runs"] and not runs["added"], f"with layouts alone no typing method runs, and no app is offered text input: {runs}")
 
