@@ -366,7 +366,11 @@ mod tests {
         let first = "/run/media/ann/3f9a1c2b-41-p1-417";
         let one = |name: &str, folder: &str| (name.to_owned(), vec![folder.to_owned()]);
         // The base's two newer examples of a closing, once its file has them.
-        seen.retain(|(name, _)| name != "state-closing-asking" && name != "state-closing-writing");
+        for newer in ["state-closing-asking", "state-closing-writing"] {
+            let is_there = examples.contains(&format!("\"{newer}\""));
+            assert_eq!(seen.contains(&one(newer, first)), is_there, "{newer}");
+            seen.retain(|(name, _)| name != newer);
+        }
         assert_eq!(
             seen,
             [
