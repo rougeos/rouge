@@ -123,13 +123,10 @@ const EmptyText = tiwi.text`
   text-center
 `;
 
-// The details reach the card's rounded corners at its end: the scroll bar keeps clear of them
-// (scroll-bar-inset-y-[4.5px], the card's 10 pt corner; windowContent.tsx).
 const DetailsScroll = tiwi.scroll`
   grow
   min-h-0
   w-full
-  scroll-bar-inset-y-[4.5px]
 `;
 
 //

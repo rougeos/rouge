@@ -5,7 +5,7 @@ status: in-progress
 owner: t1661-expand
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T13:16Z
+updated: 2026-12-28T13:22Z
 waiting: the owner
 parent: T506
 preview: canvas kit/t1661-expand: Table: rows that open
@@ -25,8 +25,8 @@ For example, a row with two copies expands into two indented rows with their own
 
 ## Done when
 
-- [ ] A pointer can expand and collapse a group in Table with a visible disclosure. The children align under the group's first column and the remaining columns line up.
-- [ ] Keyboard and assistive technology can identify and change expansion. Collapsing a selected child keeps focus in the table. Cover the two-copy and single-copy example and document the public interface.
+- [x] A pointer can expand and collapse a group in Table with a visible disclosure. The children align under the group's first column and the remaining columns line up.
+- [x] Keyboard and assistive technology can identify and change expansion. Collapsing a selected child keeps focus in the table. Cover the two-copy and single-copy example and document the public interface.
 
 ## Log
 
@@ -44,3 +44,27 @@ For example, a row with two copies expands into two indented rows with their own
 - 2026-12-27T04:49Z A disabled parent row stays open or shut as it is (kit-coordinator); written in the prop's comment. Waiting for the owner's answer in the round.
 - 2026-12-27T13:16Z For the merge after the design round (from t642-table-pictures, T1670/T1671): build on kit/t1670-on-41 or the joint tree that has it. Two conflicts: selectable.ts (return commit and keep) and table.tsx.
   - Keep in table.tsx: onContextMenu on RowFrame and on Line; MENU_KEY lines first in onKey; TREE_KEYS with a MENU_KEY form; isOutlined in Rec, the signature and the records' dependencies; useRowMenu gets the order of the rows shown.
+- 2026-12-28T09:52Z The owner settled the look (2026-12-28 09:23Z, in T506, which shows this component):
+  - "Indentation and chevron are good."
+  - "Let's not update the button copy depending on what's selected." (Apps' to carry out.)
+  - Next: merge main, take the round's entries and knobs out, checks each seen red, change note, the whole kit run.
+- 2026-12-28T10:16Z Merged main (T1670) into kit/t1661-expand (1c017a705); the menu key works in a table whose rows open. Behavior checks in part table-rows, change note written (6aaab37e4).
+  - Hosted: typecheck OK, 28 of 28 pass; each of 17 faults put back was seen red (gh-52270677242, and gh-52273361260 for the right-to-left one, whose first try had no catalog and failed on good code).
+  - Next: the whole kit run.
+- 2026-12-28T10:17Z Whole kit run started: 52274056911 on 665ab51251 (kit/t1661-expand, main merged).
+- 2026-12-28T10:25Z 77b151268 adds: an assistive client (AT-SPI) opens and closes a row by its chevron. Hosted: passes (gh-52274179533), seen red with the row never opening and never closing (gh-52274858352). The whole kit run on 77b151268 is running.
+- 2026-12-28T10:46Z Run 52274165806 (77b151268) failed on one thing, read in its whole log: table-heading on the four tables where rows open, the chevron standing between the heading and the icon (the approved look).
+  - 8bd028c40 teaches the check that. On that run's pictures 132 pass, 0 fail. Faults put back, both seen red (gh-52278468276): the chevron's place 4 pt wider, the top rows indented as children.
+  - Whole kit run with x86_64 started on 8bd028c40.
+- 2026-12-28T11:07Z Run 52278769931 (8bd028c40, with x86_64 asked): all green but pictures. The earlier failure had hidden it: the snapshot script stops at its first red check. The chevron, a 20 by 24 pt button, was measured as a text label, so only the middle of its shape was read.
+  - Fixed in the check (measured as an icon button, centred on both axes); checks.mjs passes on that run's pictures at both scales. A hosted job now runs the whole snapshot script, so that nothing further is hidden, and the fault seen red, before the next whole run.
+- 2026-12-28T11:18Z Whole snapshot script on 75afd1cbf: passes, cap-centring too; a chevron put 2 pt low is seen red (gh-52282137215). Whole kit run with x86_64 started on 75afd1cbf.
+- 2026-12-28T11:56Z Green: run 52283865639 on 75afd1cbf1 (arm64 and x86_64, every job; macOS not run, no Rust changed). Merges into main cleanly. Handed to kit-coordinator.
+- 2026-12-28T11:56Z checked: A pointer can expand and collapse a group in Table with a visible disclosure. The children align under the group's first column and the remaining columns line up.
+- 2026-12-28T11:56Z checked: Keyboard and assistive technology can identify and change expansion. Collapsing a selected child keeps focus in the table. Cover the two-copy and single-copy example and document the public interface.
+- 2026-12-28T12:12Z Accepted by kit-coordinator at 75afd1cbf1, goes with the 57th. To do at the next merge of main, not before the landing: a check that focus stays in the table when the chevron closes over a selected child.
+- 2026-12-28T12:46Z Handoff: kit/t1661-expand at 75afd1cbf1, accepted, not on main yet. Left: the focus-on-close check at the next merge of main.
+- 2026-12-28T13:05Z On main with the 57th build (f2a40ee49). Apps is told.
+  - Left before this closes: a check that focus stays in the table when the chevron closes over a selected child.
+- 2026-12-28T13:20Z started
+- 2026-12-28T13:22Z Focus-on-close check written on kit/t1661-focus (74c1badc0), hosted job gh-52303846285. The waiting state can't be cleared by tools/task here: only the owner's thread message, an answered Choice, or done removes it, and none of the first two is mine to make. Marking it done clears it.

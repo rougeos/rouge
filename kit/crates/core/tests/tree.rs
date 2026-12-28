@@ -62,6 +62,18 @@ fn patches_merge_and_remove_props() {
     assert!(t.apply(Op::Patch { id: 99, changes: Map::new(), classes: None }).is_err());
 }
 
+#[test]
+fn what_takes_the_focus_inside_a_hidden_part_is_named_once() {
+    let mut t = Tree::default();
+    apply(&mut t, r#"[["c",1,"view",{"id":"row","assistive_hidden":true}],["c",2,"view",{}],["a",0,1,0],["a",1,2,0]]"#);
+    assert!(t.take_warnings().is_empty());
+    apply(&mut t, r#"[["c",3,"view",{"id":"go","focusable":true}],["a",2,3,0]]"#);
+    let said = t.take_warnings();
+    assert_eq!(said.len(), 1);
+    assert!(said[0].starts_with("row: hidden from assistive technology") && said[0].contains(" go "), "{said:?}");
+    assert!(t.take_warnings().is_empty());
+}
+
 /// The props the log names as left out of elements of `kind`, sorted.
 fn named(t: &mut Tree, kind: &str) -> Vec<String> {
     let start = format!("{kind}: the prop ");

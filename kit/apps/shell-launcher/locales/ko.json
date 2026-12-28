@@ -5,49 +5,67 @@
       "source": "Apps",
       "where": [
         "src/appGrid.tsx:53",
-        "src/appResults.tsx:75"
+        "src/launcherField.tsx:96",
+        "src/launcherResults.tsx:55"
       ],
       "state": "draft",
       "translation": "앱"
     },
-    "kx0s-nyQ": {
-      "source": "Results",
+    "CTqTgrf5": {
+      "source": "Shortcuts",
       "where": [
-        "src/appResults.tsx:74"
+        "src/launcherField.tsx:96",
+        "src/shortcutsList.tsx:104",
+        "src/shortcutsPanel.tsx:119"
       ],
       "state": "draft",
-      "translation": "검색 결과"
-    },
-    "A1taO8QU": {
-      "source": "Search",
-      "where": [
-        "src/launcherField.tsx:64",
-        "src/launcherField.tsx:66"
-      ],
-      "state": "draft",
-      "translation": "검색"
+      "translation": "단축키"
     },
     "UHqhrpbK": {
       "source": "Launcher",
       "where": [
-        "src/launcherPanel.tsx:205"
+        "src/launcherPanel.tsx:208"
       ],
       "state": "draft",
       "unsure": "The panel of apps and search: no settled name.",
       "translation": "앱 실행기"
     },
+    "A1taO8QU": {
+      "source": "Search",
+      "where": [
+        "src/launcherPanel.tsx:212"
+      ],
+      "state": "draft",
+      "translation": "검색"
+    },
     "Lfkmi8xb": {
       "source": "{$name} could not be opened.",
       "where": [
-        "src/launcherPanel.tsx:217"
+        "src/launcherPanel.tsx:226"
       ],
       "state": "draft",
       "translation": "{$name} 앱을 열 수 없습니다."
     },
+    "kx0s-nyQ": {
+      "source": "Results",
+      "where": [
+        "src/launcherResults.tsx:54"
+      ],
+      "state": "draft",
+      "translation": "검색 결과"
+    },
+    "WtWFJ-Mv": {
+      "source": "In {$name}",
+      "where": [
+        "src/launcherResults.tsx:62"
+      ],
+      "state": "draft",
+      "translation": "{$name}에서"
+    },
     "MA3x23Yz": {
       "source": "No Results",
       "where": [
-        "src/launcherPanel.tsx:235"
+        "src/noResults.tsx:40"
       ],
       "state": "draft",
       "translation": "검색 결과 없음"
@@ -67,6 +85,23 @@
       ],
       "state": "draft",
       "translation": "{$count}페이지 중 {$number}페이지"
+    },
+    "BBqGS9fq": {
+      "source": "Desktop",
+      "where": [
+        "src/shortcutsList.tsx:111"
+      ],
+      "state": "draft",
+      "unsure": "The part of the list with the desktop's own shortcuts, not one of the person's desktops.",
+      "translation": "데스크탑"
+    },
+    "ZRYFoRHc": {
+      "source": "Search Shortcuts",
+      "where": [
+        "src/shortcutsPanel.tsx:123"
+      ],
+      "state": "draft",
+      "translation": "단축키 검색"
     }
   }
 }

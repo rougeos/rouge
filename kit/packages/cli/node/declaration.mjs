@@ -25,9 +25,16 @@
 // - `locksScreen`: with `readsShellFeed`, true for the one piece whose menu locks the screen
 //   (T1516; docs/shell-surfaces.md, "The compositor's feed"): `kit-react shell-piece` writes
 //   `may_lock = yes`. Only the menu bar.
+// - `ordersSessionEnd`: with `readsShellFeed`, true for the one piece that asks the other windows
+//   to close before a sign-out, a restart or a shutdown (T933; docs/shell-surfaces.md, "The
+//   compositor's feed"): `kit-react shell-piece` writes `ends = yes`. Only the menu bar.
 // - `drawsLock`: with `hasWindow: false`, true for the one piece that draws the locked screen
 //   (T2218; docs/shell-surfaces.md, "The locked screen"): `kit-react shell-piece` writes
 //   `lock = yes`, and the compositor hands it a line of its own. It has no feed.
+// - `readsAppStates`: with `readsShellFeed`, true for the one piece that is told on its feed how each
+//   app is (its windows, whether it answers, whether it is opening) and may have the compositor end a
+//   program that is no app (T662; docs/shell-surfaces.md, "How each app is"): `kit-react shell-piece`
+//   writes `apps = yes`. Only the desktop's program.
 // - `launcherSurface`: with `readsShellFeed`, the name of the piece's shell surface that is the
 //   launcher's panel, which the compositor itself shows at the launcher's key (T972;
 //   docs/shell-surfaces.md, "The launcher's panel"): `kit-react shell-piece` writes
@@ -37,6 +44,12 @@
 // - `areaSurface`: with `readsShellFeed`, the name of the piece's shell surface that the compositor
 //   shows beside the desktop's end edge as it moves that edge in (T1731; docs/shell-surfaces.md):
 //   `kit-react shell-piece` writes `area = <id>.<name>`. One piece only.
+// - `reservingSurfaces`: with `hasWindow: false`, the names of the piece's shell surfaces that keep
+//   space from windows (`isSpaceReserved`), `["menu-bar", "dock"]`: `kit-react shell-piece` writes
+//   `reserves = yes` and `zones = <id>.<name> <id>.<name>`, and the session's start waits for the
+//   space of every one (T780). A surface that does not always reserve is not named.
+// - `questionSurface`: with `readsShellFeed`, the name of the piece's shell surface that puts the
+//   system's questions about what an app may do to the person (T1734).
 // - `restoresApps`: with `readsShellFeed`, true for the one piece that starts the apps of the last
 //   session again (T426; docs/proposals/restoring-apps.md): `kit-react shell-piece` writes
 //   `restores = yes`. One piece only.
@@ -112,7 +125,7 @@ export const APP_ID_NAMESPACE = "com.rougeos";
 
 /** Every field of the declaration. A package and an app's files in the image refuse any other
  *  (refuseUnknownFields): a new field is added here and in readDeclaration. */
-export const DECLARED_FIELDS = ["id", "name", "summary", "description", "icon", "hasWindow", "hasSurfaces", "readsShellFeed", "takesSystemKeys", "locksScreen", "drawsLock", "restoresApps", "showsAwakeApps", "launcherSurface", "areaSurface", "menuSurface", "switcherSurface", "minSize", "size", "titleBar", "isListedInCanvas", "languages", "runsWithoutWindow", "endsWhenHung", "actions", "opens", "opensWithin", "links", "opensReadOnly", "helper", "permissions"];
+export const DECLARED_FIELDS = ["id", "name", "summary", "description", "icon", "hasWindow", "hasSurfaces", "readsShellFeed", "takesSystemKeys", "readsAppStates", "locksScreen", "ordersSessionEnd", "drawsLock", "restoresApps", "showsAwakeApps", "launcherSurface", "areaSurface", "questionSurface", "menuSurface", "switcherSurface", "reservingSurfaces", "minSize", "size", "titleBar", "isListedInCanvas", "languages", "runsWithoutWindow", "endsWhenHung", "actions", "opens", "opensWithin", "links", "opensReadOnly", "helper", "permissions"];
 
 /** The words of kit.permissions (D450), in the order a package writes them. */
 export const PERMISSIONS = ["microphone", "camera", "files", "notifications", "location"];
@@ -255,6 +268,8 @@ export function readDeclaration(dir = process.cwd()) {
   if (kit.takesSystemKeys === true && kit.readsShellFeed !== true) throw new Error(`${file}: kit.takesSystemKeys comes on the compositor's feed, so it needs kit.readsShellFeed`);
   if (kit.locksScreen !== undefined && typeof kit.locksScreen !== "boolean") throw new Error(`${file}: kit.locksScreen must be true or false`);
   if (kit.locksScreen === true && kit.readsShellFeed !== true) throw new Error(`${file}: kit.locksScreen is asked for on the compositor's feed, so it needs kit.readsShellFeed`);
+  if (kit.ordersSessionEnd !== undefined && typeof kit.ordersSessionEnd !== "boolean") throw new Error(`${file}: kit.ordersSessionEnd must be true or false`);
+  if (kit.ordersSessionEnd === true && kit.readsShellFeed !== true) throw new Error(`${file}: kit.ordersSessionEnd is said on the compositor's feed, so it needs kit.readsShellFeed`);
   if (kit.drawsLock !== undefined && typeof kit.drawsLock !== "boolean") throw new Error(`${file}: kit.drawsLock must be true or false`);
   if (kit.drawsLock === true && kit.hasWindow !== false) throw new Error(`${file}: kit.drawsLock is only for a piece of the desktop (kit.hasWindow false)`);
   if (kit.drawsLock === true && kit.readsShellFeed === true) throw new Error(`${file}: kit.drawsLock: the piece that draws the locked screen is told nothing else, so it has no kit.readsShellFeed`);
@@ -262,6 +277,8 @@ export function readDeclaration(dir = process.cwd()) {
   if (kit.restoresApps === true && kit.readsShellFeed !== true) throw new Error(`${file}: kit.restoresApps is told on the compositor's feed which apps to start, so it needs kit.readsShellFeed`);
   if (kit.showsAwakeApps !== undefined && typeof kit.showsAwakeApps !== "boolean") throw new Error(`${file}: kit.showsAwakeApps must be true or false`);
   if (kit.showsAwakeApps === true && kit.readsShellFeed !== true) throw new Error(`${file}: kit.showsAwakeApps is told on the compositor's feed what keeps the screen on, so it needs kit.readsShellFeed`);
+  if (kit.readsAppStates !== undefined && typeof kit.readsAppStates !== "boolean") throw new Error(`${file}: kit.readsAppStates must be true or false`);
+  if (kit.readsAppStates === true && kit.readsShellFeed !== true) throw new Error(`${file}: kit.readsAppStates comes on the compositor's feed, so it needs kit.readsShellFeed`);
   if (kit.launcherSurface !== undefined) {
     if (typeof kit.launcherSurface !== "string" || !/^[A-Za-z0-9-]{1,64}$/.test(kit.launcherSurface)) throw new Error(`${file}: kit.launcherSurface must be a shell surface's name (letters, digits and -, at most 64)`);
     if (kit.readsShellFeed !== true) throw new Error(`${file}: kit.launcherSurface is told on the compositor's feed what became of it, so it needs kit.readsShellFeed`);
@@ -277,10 +294,21 @@ export function readDeclaration(dir = process.cwd()) {
     if (kit.readsShellFeed !== true) throw new Error(`${file}: kit.areaSurface is asked for on the compositor's feed, so it needs kit.readsShellFeed`);
     if (kit.id === undefined) throw new Error(`${file}: kit.areaSurface is known to the compositor by the app's id and its name, so it needs kit.id`);
   }
+  if (kit.questionSurface !== undefined) {
+    if (typeof kit.questionSurface !== "string" || !/^[A-Za-z0-9-]{1,64}$/.test(kit.questionSurface)) throw new Error(`${file}: kit.questionSurface must be a shell surface's name (letters, digits and -, at most 64)`);
+    if (kit.readsShellFeed !== true) throw new Error(`${file}: kit.questionSurface is told on the compositor's feed when it may be seen, so it needs kit.readsShellFeed`);
+    if (kit.id === undefined) throw new Error(`${file}: kit.questionSurface is known to the compositor by the app's id and its name, so it needs kit.id`);
+  }
   if (kit.menuSurface !== undefined) {
     if (typeof kit.menuSurface !== "string" || !/^[A-Za-z0-9-]{1,64}$/.test(kit.menuSurface)) throw new Error(`${file}: kit.menuSurface must be a shell surface's name (letters, digits and -, at most 64)`);
     if (kit.hasWindow !== false) throw new Error(`${file}: kit.menuSurface is only for a piece of the desktop (kit.hasWindow false)`);
     if (kit.id === undefined) throw new Error(`${file}: kit.menuSurface is known to the compositor by the app's id and its name, so it needs kit.id`);
+  }
+  if (kit.reservingSurfaces !== undefined) {
+    if (!Array.isArray(kit.reservingSurfaces) || kit.reservingSurfaces.length === 0 || kit.reservingSurfaces.some((name) => typeof name !== "string" || !/^[A-Za-z0-9-]{1,64}$/.test(name))) throw new Error(`${file}: kit.reservingSurfaces must be a list of shell surfaces' names (letters, digits and -, at most 64)`);
+    if (kit.hasWindow !== false) throw new Error(`${file}: kit.reservingSurfaces is only for a piece of the desktop (kit.hasWindow false)`);
+    if (kit.id === undefined) throw new Error(`${file}: kit.reservingSurfaces are known to the compositor by the app's id and their names, so they need kit.id`);
+    if (kit.drawsLock === true) throw new Error(`${file}: kit.reservingSurfaces: the piece that draws the locked screen keeps no space from windows (kit.drawsLock)`);
   }
   if (kit.isListedInCanvas !== undefined && typeof kit.isListedInCanvas !== "boolean") throw new Error(`${file}: kit.isListedInCanvas must be true or false`);
   if (kit.runsWithoutWindow !== undefined && typeof kit.runsWithoutWindow !== "boolean") throw new Error(`${file}: kit.runsWithoutWindow must be true or false`);
@@ -372,13 +400,17 @@ export function readDeclaration(dir = process.cwd()) {
     readsShellFeed: kit.readsShellFeed ?? false, takesSystemKeys: kit.takesSystemKeys ?? false, runsWithoutWindow: kit.runsWithoutWindow ?? false,
     ...(kit.endsWhenHung ? { endsWhenHung: true } : {}),
     ...(kit.locksScreen ? { locksScreen: true } : {}),
+    ...(kit.ordersSessionEnd ? { ordersSessionEnd: true } : {}),
     ...(kit.drawsLock ? { drawsLock: true } : {}),
     ...(kit.restoresApps ? { restoresApps: true } : {}),
     ...(kit.showsAwakeApps ? { showsAwakeApps: true } : {}),
+    ...(kit.readsAppStates ? { readsAppStates: true } : {}),
     ...(kit.launcherSurface ? { launcherSurface: kit.launcherSurface } : {}),
     ...(kit.switcherSurface ? { switcherSurface: kit.switcherSurface } : {}),
     ...(kit.areaSurface ? { areaSurface: kit.areaSurface } : {}),
+    ...(kit.questionSurface ? { questionSurface: kit.questionSurface } : {}),
     ...(kit.menuSurface ? { menuSurface: kit.menuSurface } : {}),
+    ...(kit.reservingSurfaces ? { reservingSurfaces: [...kit.reservingSurfaces] } : {}),
     ...(kit.summary ? { summary: kit.summary } : {}),
     ...(kit.description ? { description: kit.description } : {}),
     ...(kit.icon ? { icon: kit.icon } : {}),

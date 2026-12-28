@@ -5,10 +5,10 @@ status: in-progress
 owner: t2306-window-lights
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T06:23Z
+updated: 2026-12-28T12:47Z
 blocked: waiting for the owner's answer
 waiting: the owner
-preview: canvas kit/t2306-window-lights: Window buttons: depth and hover (compare)
+preview: canvas kit/t2306-window-lights: Window buttons: colors (compare)
 ---
 
 ## Goal
@@ -28,33 +28,32 @@ This is a design round: the options are shown side by side first, and nothing ch
 
 ## Choice
 
-The window buttons without their border: which look, and which hover?
+Which colors should the window buttons have?
 
-Open Preview shows them in small windows at the top, beside today's. Move over them, press them, click the window behind. The hover is chosen with the switch above.
+You settled the lit look with no hover effect and asked to tweak the colors.
 
-**The look**
+Open Preview shows five sets, each in light and dark on yellow, blue, green and gray.
 
-- A, lit: a little lighter at the top than at the bottom, with a short soft shadow. My pick. It has the depth you asked for, it stands off the bar with every accent, and it is the same idea as the checkbox round that also waits for you.
-- B, set in: sunk into the bar.
-- C, keycap: a crisp lip along the bottom, and a press takes it down.
+1. Today's steps: the second button is darker than the first, and the third darker again.
+2. Closer: the same, with half the difference, so the three look almost alike.
+3. Wider: each button much darker than the one before; on yellow the third is brown.
+4. Quieter: today's steps in softer, grayer colors, so the content stands out more.
+5. Rich: the second and third button move to a neighboring color (yellow, amber, orange) instead of toward black, so yellow never turns brown. On blue the third is violet, on green it is teal.
+6. Not yet, see my note
 
-**The hover**
+Lean: 5
 
-- 1, sharper signs: signs drawn for this size, all three alike.
-- 2, yours lights up: the button under the pointer gets brighter and its sign is strong, the other two signs are faint. My pick.
-- 3, yours rises: as 2, and it also grows a little.
+## Thread
 
-Below the windows are all states, all accents, the gray version for Quick Look, and the drawings six times larger.
-
-One thing to know: with a very dark accent on a dark bar the third button is faint in all three.
-
-1. A with hover 2
-2. A with hover 3
-3. B with hover 2
-4. C with hover 2
-5. Something else, see my note
-
-Lean: 1
+- 2026-12-28T11:05Z owner: I like the lit design, but without hover effect.
+  - Let's tweak the colors too.
+- 2026-12-28T11:07Z agent, state: working on the colors: the lit look, the signs as before, several color sets to compare
+- 2026-12-28T11:12Z agent, state: color sets drawn; a last look before they are shown
+- 2026-12-28T11:43Z agent, iteration 1: the lit look, with no hover effect, and five color sets to compare
+  - The signs still come while the pointer is over the three, as before this round.
+  - The five: 1 today's steps, 2 closer, 3 wider, 4 quieter, 5 rich. Each in windows on yellow, blue, green and gray.
+  - In every set, today's too, the signs are hard to see on the darkest button; a lighter sign there can follow.
+  - your turn: which set?
 
 ## Done when
 
@@ -72,3 +71,12 @@ Lean: 1
 - 2026-12-28T06:19Z Sent to kit-coordinator for a look before the owner: head f2a2d9dc9, pictures in the worktree's build folder, and the question for the inbox
 - 2026-12-28T06:23Z After the coordinator's look: signs centered exactly, the lit look painted in steps of its own color, its line shortened. Head b6c36c6d6
 - 2026-12-28T06:23Z asked: The window buttons without their border: which look, and which hover? Open Preview shows them in small windows at the top, beside today's. Move over them, press them, click the window behind. The hover is chosen with the switch above. **The look** - A, lit: a little lighter at the top than at the bottom, with a short soft shadow. My pick. It has the depth you asked for, it stands off the bar with every accent, and it is the same idea as the checkbox round that also waits for you. - B, set in: sunk into the bar. - C, keycap: a crisp lip along the bottom, and a press takes it down. **The hover** - 1, sharper signs: signs drawn for this size, all three alike. - 2, yours lights up: the button under the pointer gets brighter and its sign is strong, the other two signs are faint. My pick. - 3, yours rises: as 2, and it also grows a little. Below the windows are all states, all accents, the gray version for Quick Look, and the drawings six times larger. One thing to know: with a very dark accent on a dark bar the third button is faint in all three. (1: A with hover 2; 2: A with hover 3; 3: B with hover 2; 4: C with hover 2; 5: Something else, see my note)
+- 2026-12-28T11:05Z answered: option 5 (Something else, see my note)
+- 2026-12-28T11:07Z Iteration 2 started: the owner likes look A, without a hover effect, and wants the colors tweaked. Main merged; listeners started again
+- 2026-12-28T11:12Z preview: canvas kit/t2306-window-lights: Window buttons: colors (compare)
+- 2026-12-28T11:12Z The owner in the thread, 2026-12-28T11:05Z: 'I like the lit design, but without hover effect. Let's tweak the colors too.' Settled: the lit look
+- 2026-12-28T11:12Z Iteration 2 drawn: lit look only, today's signs on pointer over the group and no other change, five color sets on windows with four accents. Lowest sign contrast (black 55% on the face, at its middle; always the third button of blue, dark): today's steps 1.81, closer 2.17, wider 1.53, quieter 1.85, rich 1.86. All under 3:1, as today's flat buttons are by the same sum
+- 2026-12-28T11:12Z Iteration 2 pushed (head 9195e3778) and sent to kit-coordinator with the sheet's path; not yet posted in the thread
+- 2026-12-28T11:43Z asked: Which colors should the window buttons have? You settled the lit look with no hover effect and asked to tweak the colors. Open Preview shows five sets, each in light and dark on yellow, blue, green and gray. (1: Today's steps: the second button is darker than the first, and the third darker again.; 2: Closer: the same, with half the difference, so the three look almost alike.; 3: Wider: each button much darker than the one before; on yellow the third is brown.; 4: Quieter: today's steps in softer, grayer colors, so the content stands out more.; 5: Rich: the second and third button move to a neighboring color (yellow, amber, orange) instead of toward black, so yellow never turns brown. On blue the third is violet, on green it is teal.; 6: Not yet, see my note)
+- 2026-12-28T12:47Z Handoff: branch kit/t2306-window-lights, head 9195e3778 (pushed). Nothing open but the owner's answer on the colors.
+  - Then: draw the chosen set in the library and the compositor's frames, and record it.

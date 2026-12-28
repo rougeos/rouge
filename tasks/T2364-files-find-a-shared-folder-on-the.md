@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-28
-updated: 2026-12-28T10:57Z
+updated: 2026-12-28T12:32Z
 blocked: Waiting for Kit to confirm how a single video and a project folder reach the editor and how to isolate reads that may stall. OS has the Files proposal for Q164.
 parent: T104
 ---
@@ -42,3 +42,5 @@ This is the design proposal. The preview and implementation follow agreement on 
 - 2026-12-28T10:57Z Read the revised draft. The service distinguishes duplicate labels and can complete one choice without a second password prompt. The requested folder is separate from the share root. Pending writes remain visible through sign-in and the service rejects a reply about an old connection.
   - The desktop can identify busy apps without reading the stalled share. A notice has both names even after the share leaves the list. Sent agreement to OS and asked Kit to confirm file and folder handoff and responsiveness.
 - 2026-12-28T10:57Z blocked: Waiting for Kit to confirm how a single video and a project folder reach the editor and how to isolate reads that may stall. OS has the Files proposal for Q164.
+- 2026-12-28T12:32Z OS measured that four stalled file calls can delay listing Home by more than 15 seconds. A worker thread shares that limit. Draw a share from its state alone and keep operations that can stall out of the local file process.
+  - The chosen folder reached the editor in the sandbox. Waiting for Kit and the single-file result.

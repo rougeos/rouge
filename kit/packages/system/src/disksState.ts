@@ -13,7 +13,8 @@ import { StrangerName } from "./strangerName.ts";
 export type DiskKind = "stick" | "disk" | "card" | "optical";
 
 /** `opening`: under way. `closing`: let go of what is in it now. `failed`: it can be tried again. A
- *  state that is newer than this is `notReadable`. */
+ *  state that is newer than this is `notReadable`. It is no word about damage: never call such a drive
+ *  broken, and never offer to erase it because of this. */
 export type VolumeState = "closed" | "opening" | "open" | "closing" | "encrypted" | "notReadable" | "failed";
 
 export type ReadOnly = "switch" | "fileSystem" | "notClean" | "fault" | "other";

@@ -470,7 +470,8 @@ def installed():
 
 def players():
     """Who may name what."""
-    outside = Player("made-up", an_app("player"), HERE, f"{WORK}/player.py")
+    # Its name comes after the app's: the helper, which has seen neither start, shows the first by name.
+    outside = Player("test-made-up", an_app("player"), HERE, f"{WORK}/player.py")
     app = Player(APP, in_app(), THERE, f"{WORK}/player.py")
     # Files of the person's, in no app's folder, which both players name. The first is read by the
     # player outside itself, so that its refusal is not a file that is not there.

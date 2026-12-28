@@ -29,6 +29,7 @@ with its next piece of work, and reads the result when it is ready. The workflow
    kit/tests/tools/ci wait --all        # blocks until the whole run has ended, x86_64 included
    kit/tests/tools/ci x86               # a new run of the branch with the x86_64 jobs (below)
    kit/tests/tools/ci macos             # ... with the macOS job, and its checks on macOS 27 too; `ci all` with both
+                                     # (main's macOS 27 checks are a run of their own, which `status main` names)
    kit/tests/tools/ci pictures shots    # pictures (arm64) of the newest finished run, into build/shots
    ```
 
@@ -96,9 +97,9 @@ And what a trial of your own does not say by itself:
 
 ## What the jobs run
 
-On `main`, thirty-eight jobs per run: on each architecture the build, fifteen test jobs (unit, unit-rust,
+On `main`, thirty-seven jobs per run: on each architecture the build, fifteen test jobs (unit, unit-rust,
 pictures, conformance in two, ten behaviour shards) and our compositor's build (below, "Our
-compositor"), on arm64 the behaviour check and the debug check, and two macOS jobs (below). On a `kit/` branch, nineteen:
+compositor"), on arm64 the behaviour check and the debug check, and one macOS job (below). On a `kit/` branch, nineteen:
 the arm64 ones, the compositor's build and a few seconds of `plan`, plus the macOS job and the
 x86_64 ones when the branch needs them or asks for them (below, "What runs where"). And, only in a run whose set-up has no prepared image yet, a
 `box image` job per architecture (below). All but the behaviour check and the macOS job run in a
@@ -121,7 +122,7 @@ started from the prepared image when there is one.
 | unit: disks on real mounts | on the runner itself, after the suite (`tests/ci/disks-mounts.sh`): a privileged container of the suite's image mounts small FAT volumes and a bind mount, for what `@rouge-kit/system/disks` gives as an opened volume and that a volume is not held once an app has let go (`packages/system/test/disksMounts.mjs`; T2035) |
 | conformance, conformance-frames | `tests/conformance/run.sh --job NAME`, with the `scroll_trace` the build job made. Two jobs side by side, each with its own session (T2140): `conformance-frames` runs the groups that `FRAMES` in `tests/conformance/run.py` names (the first frames, the lists, `clean-install` and others, about half of the time), `conformance` every other one. Each group's line says how long it took |
 | macos (arm64) | on a hosted macOS runner, from the start of the run (on a branch, only when needed, below): `crates/node-host/build-addon.sh`, the native module for macOS (below) |
-| macos-27 (arm64) | on `main` and with `ci macos`, after the macOS job: its checks once more on macOS 27, with the module it built; decides no run (below) |
+| macos-27 (arm64) | with `ci macos`, after the macOS job: its checks once more on macOS 27, with the module it built; decides no run. On `main`: a run of its own after this one (below) |
 
 The test sessions run with no assistive client reading (`tests/lib/session.sh`: the AT-SPI bus
 is there, IsEnabled false), as a desktop without a screen reader does, and timings are judged on
@@ -328,8 +329,8 @@ workflow's own token, not the agents' shared budget). Its lists:
   After it, in the same job, **clippy** (T1089): every crate of the workspace with its tests and
   tools, a warning as an error, 22 s more on the dependencies just checked (hosted job
   51460858366). A finding is repaired, or gets an `allow` with its reason beside it. Two things it
-  does not see: `kit-web-cef` and `web-probe`, which would download the web engine and compile a
-  TLS library (330 s), and the code that only macOS compiles.
+  does not see: `kit-web-cef`, which would download the web engine and compile a TLS library
+  (330 s), and the code that only macOS compiles.
   Last, **clippy on the system helper's workspace** (`kit/system`, T1374), the same rule. Its
   dependencies are not shared with the build before it, so it downloads and checks them each time:
   17 s with nothing fetched, 2 s when only our own crates are checked again (hosted job
@@ -419,7 +420,7 @@ judged by the jobs that read `apps/`, and nothing is built:
 | Job, on arm64 and on x86_64 at once | What reads `apps/` there |
 | --- | --- |
 | `apps unit` | the whole `unit` suite: the apps' own tests (`npm test`), their types against the framework (`npm run typecheck`, `tsc -p kit`, whose list holds `../apps/*/src`), their translations, the structure rules |
-| `apps apps-screens` | the behaviour part `files-home`, and the conformance group `clean-install` (a fresh copy of the repository, installed, every canvas entry under `kit/` and `apps/` drawn) |
+| `apps apps-screens` | the behaviour parts `files-home` and `settings`, and the conformance group `clean-install` (a fresh copy of the repository, installed, every canvas entry under `kit/` and `apps/` drawn) |
 
 `kit/tests/ci/apps-readers` is the list of what reads `apps/`, and `tests/ci/plan_test.py` is red when
 a file under `kit/` or `tools/` begins to read it and is not there. `apps/` is the repository's
@@ -563,6 +564,9 @@ a release build with the default features, against the pinned renderer, with the
 `kit/rust-toolchain.toml`. It fails the run when the module does not compile or link, and then
 prints the compiler's `error` lines as FAIL lines (`ci status` shows them); otherwise it prints
 one PASS line with the time and the kind of file made (a Mach-O arm64 library).
+
+The checks that follow the build are the steps of the action `.github/actions/kit-mac-checks`, which
+macOS 27 runs too (below).
 
 Its checks, here and on macOS 27, run on the Node we ship, 26.15.0 (T465): `tests/ci/node-mac` fetches
 it from nodejs.org right after the checkout, holds it to its sha256 and puts it first on PATH, in 5 s.
@@ -717,24 +721,38 @@ The job `macos-27 (arm64)` runs every check above once more on macOS 27 (T1034),
 on macOS 15 missed two faults that only 27 shows (T653, T991). The macOS job
 hands it the native module and the flick's window (the artifact `kit-mac-checks`, kept 3 days), so
 one module is judged on both systems. The one Rust that it compiles is `crates/web`, for `macos.web`.
-What a check needs of Swift is compiled there, with Xcode 27.
+What a check needs of Swift is compiled there, with Xcode 27. The checks of both systems are one list,
+the action `.github/actions/kit-mac-checks`, taken from the commit that is checked.
 
-- **When.** On `main`, and on a branch with `kit/tests/tools/ci macos`; not on every branch run. The
-  organization has five macOS runners at a time, for all its repositories. The job takes one of them
-  for about 8 minutes, after the macOS job has ended: 8m24s in the first run on `main`
-  (51491335384), begun 4 s after the module was handed over.
+- **After a run of `main`** they are a run of their own, of the workflow `kit-macos-27` (T2365), which
+  starts when the kit run has ended. Main's next run does not wait for it: inside `kit.yml` it held the
+  next one 7 to 12 minutes (2026-12-28, runs 52272744577 and 52263335227). It has its own queue: one
+  at a time, never cancelled once it runs, and at most one waiting. A newer one takes the waiting place,
+  and that one's commit is then not checked on 27 (`ci status` says `cancelled`).
+- **On a branch** they are the job `macos-27 (arm64)` of the kit run, with `kit/tests/tools/ci macos`;
+  not on every branch run. A branch's code must not run in the other workflow: a `workflow_run` run has
+  `main`'s scope, and with it the right to write `main`'s Actions cache, whatever its token may do.
+  So it takes runs of `main` only.
+- **Reading it.** `ci status main` names it under the kit run: not run yet, running, passed, failed
+  with its FAIL lines, or not checked because the run built no module (its macOS build was red or did
+  not end; no macOS runner is taken then). `ci wait` never waits for it.
+- **Again by hand**, within the three days the artifact is kept:
+  `gh workflow run kit-macos-27.yml -f run=<the kit run's id>`, or `gh run rerun <the comparison's id>`.
+- **The macOS runners.** The organization has five at a time, for all its repositories. The comparison
+  takes one of them for about 8 minutes: 8m24s in the first run on `main` (51491335384).
 - **Its share of the five places.** They give 120 hours a day. On 2026-12-21, 22 and 23, 36, 38 and 9
   runs on `main` had a macOS job; at 8.4 minutes each this one would have taken 5, 5 and 1 of those
   hours, 4% at most. The macOS job itself, on `main` and on branches, took 11, 13 and 41 (34%).
-- **It decides no run.** `ci wait` does not wait for it, and `ci status` prints it with its red lines.
-  A red line of it on `main` gets a task the same day, since nothing else holds it.
+- **It decides no run.** A red line of it on `main` gets a task the same day, since nothing else holds it.
 - **The image.** GitHub's label is `xcode-27`: it names the Xcode and not the system, and there is no
   label for macOS 27. Under this name the system was macOS 26 until September 2026. So the job says
   what it runs on (`macos-27.system`), and is red when that is not macOS 27. On 2026-12-23 it was
   27.0.1, while Apple's newest was 27.2: a fault that came after 27.0.1 does not show there.
-- **A new check** in the macOS job gets a name in the file (`- &mac-<name>`) and a line in this job
-  (`- *mac-<name>`). `ci.mac-module` is red when one is missing.
-- **A check of this job alone**: `os.mac.font-memory` (T1080; `packages/components/test/font_memory_mac.py`).
+- **A new check** is a step of the action, with its name in a `::group::` as the others, `shell: bash`
+  and `if: ${{ !cancelled() }}`, so that a red check before it does not end it. It runs on both systems.
+  A step there has no `timeout-minutes`: perl's `alarm` ends what could hang. `ci.mac-module` is red
+  when a step lacks its `if`.
+- **A check of macOS 27 alone**: `os.mac.font-memory` (T1080; `packages/components/test/font_memory_mac.py`).
   A font registered from its file takes its own size in memory, and not twice that, which a copy
   costs on macOS 27 only (T653). 20 s in the first run on `main`.
 - **What the first run said** (51434409332): 113 checks passed there, and 116 on macOS 15. One was

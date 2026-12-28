@@ -3166,7 +3166,6 @@ dependencies = [
  "kit-backend-rune",
  "kit-core",
  "kit-web",
- "kit-web-cef",
  "libc",
  "serde_json",
 ]

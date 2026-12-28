@@ -191,6 +191,8 @@ The open upstream pull request flatpak#6230 (a configured default data directory
 
 `cache`, `tmp` and `reserved` are btrfs subvolumes, so history and backups leave them out. `reserved` is also marked no-copy-on-write, to hold room set aside for the small database that remembers windows ([D554](../decisions/D554-window-state-reserve.md)). `tmp` is emptied at sign-in and loses files untouched for 30 days. `/tmp` stays private and in memory.
 
+**Ids kept for the image's own apps (T527).** Every id under `com.rougeos` is ours ([D227](../decisions/D227-app-ids-under-com-rougeos.md)). The list is a file of the image, `/usr/share/rouge/flatpak/reserved-ids`. A Flatpak under such an id starts only from the installation that the image carries; a copy from anywhere else is neither installed nor started, and the person reads why. The rule and what it means for tests and developers are in [os/docs/apps.md](../os/docs/apps.md#the-ids-kept-for-the-images-own-apps).
+
 An app of the image has `data`, `cache`, `tmp` and `reserved` there too, made and named to it by the image's launcher at each start; its settings and state stay the session's. It has no sandbox, so the folders are a convention and not a barrier. The rules for both kinds of app are in [os/docs/apps.md](../os/docs/apps.md#the-folders-of-an-app).
 
 ### 4.5 Host session XDG locations
@@ -276,6 +278,7 @@ So two of these are each a complete way out of the sandbox, the session bus and 
 
 - The first time an app is launched, one dialog shows where the app comes from, whether there is a potential risk, and every permission it requests. The user can block each one. The switches start on when the app's publisher is confirmed and off when not; the microphone, the camera and the location always start off (D196, D443).
 - It asks for everything the app's package declares, the microphone and the camera included ([D443](../decisions/D443-what-the-first-dialog-asks.md)). Flatpak has no word for either, so a package says it in a section of ours, `[X-Rouge-Permissions]`, with the reason ([D450](../decisions/D450-a-package-names-the-microphone-in-a-section-of-ours.md)). Other systems pass over that section, so the package stays an ordinary Flatpak. The system carries a list of the well-known apps that do not say it. An app in neither asks once, when it first wants one.
+- **Its look (D269):** the warning stands with the app, before the switches. Each permission is one line, with the app's reason under it in quotation marks. A press counts half a second after the dialog appears, and Return opens the app only when the person started it and the publisher is confirmed ([D269](../decisions/D269-the-first-dialogs-look.md)).
 - It warns when nobody has confirmed who publishes the app. An app that asks for nothing opens without a dialog, unless there is a risk to tell (D443).
 - After that the app causes no permission dialogs: what was allowed is allowed, what was blocked is refused without asking. Two exceptions, by rule:
   - an update that requests new permissions shows the dialog again, with the new ones;

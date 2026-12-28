@@ -2,7 +2,7 @@ import type { ChangeEvent, FC } from 'react'
 import { Button as BaseButton } from '@base-ui/react/button'
 import { Input as BaseInput } from '@base-ui/react/input'
 import tiwi from 'tiwi'
-import { useTranslations } from '../i18n'
+import { useRfdsTranslations } from '../i18n/messages/rfds'
 
 //
 // Props.
@@ -85,7 +85,7 @@ const ClearIcon = tiwi.svg`
 
 export const RfdSearchInput: FC<RfdSearchInputProps> = props => {
   const { value, onChange } = props
-  const t = useTranslations()
+  const t = useRfdsTranslations()
 
   const handleChange = (event: ChangeEvent<HTMLInputElement>): void => {
     onChange(event.target.value)

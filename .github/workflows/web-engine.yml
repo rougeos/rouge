@@ -1,0 +1,115 @@
+# The web engine's extension and the TEST app with a web view (task T1662;
+# os/docs/web-engine-delivery.md), built in a job of their own beside the
+# others, so that an ordinary base run carries none of their 400 MB. base.yml
+# calls it after the x86_64 image, whose job saved the elements this one
+# restores, when something of the engine, the delivery or the apps service
+# changed, or the head commit names [web-engine] (os/tools/ci-plan).
+#
+# Nothing here is published or signed. The engine's files are not our build of
+# Chromium: for tests only (os/elements/delivery/cef-ready-made.bst).
+name: web-engine
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  KERNEL: rouge
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # DL6, on the images of this run (integrity.yml; the group "webengine").
+  tests:
+    needs: repo
+    uses: ./.github/workflows/integrity.yml
+    with:
+      run-id: ${{ github.run_id }}
+      kernel: rouge
+      half: web
+
+  repo:
+    name: repository (x86_64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Prepare runner
+      run: |
+        echo "BST=os/tools/bst --option arch x86_64 --option kernel ${KERNEL}" >> "$GITHUB_ENV"
+        echo "OWN_KEY=own-x86_64-${KERNEL}-$(git ls-files -s os | sha256sum | cut -c1-20)" >> "$GITHUB_ENV"
+        os/tools/ci-keys x86_64 >> "$GITHUB_ENV"
+        CLEANUP=background os/tools/ci-prepare
+    # As base.yml's image job restores them, under the same names. Nothing is
+    # saved here: what this job alone builds is small work beside the archive.
+    - name: Restore Node from GitHub's cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: own-cache-node
+        key: ${{ env.NODE_KEY }}
+        restore-keys: own-x86_64-node-
+    - name: Restore the framework's native module from GitHub's cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: own-cache-kit
+        key: ${{ env.KIT_KEY }}
+        restore-keys: own-x86_64-kit-
+    - name: Restore the framework's build tools from GitHub's cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: own-cache-kitbuild
+        key: ${{ env.KIT_TOOLS_KEY }}
+        restore-keys: own-x86_64-kitbuild-
+    - name: Restore our other elements from GitHub's cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: own-cache
+        key: ${{ env.OWN_KEY }}
+        restore-keys: own-x86_64-${{ env.KERNEL }}-
+    - name: Restore freedesktop-sdk's missing artifacts from GitHub's cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: fdsdk-cache
+        key: ${{ env.FDSDK_KEY }}-run-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: |
+          ${{ env.FDSDK_KEY }}-run-
+          fdsdk-x86_64-
+    - name: Restore freedesktop-sdk's artifacts from GitHub's cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: fdsdk-all-cache
+        key: ${{ env.FDSDK_ALL_KEY }}-run-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: |
+          ${{ env.FDSDK_ALL_KEY }}-run-
+          fdsdk-all-x86_64-
+    - name: Import the cache
+      run: |
+        for d in own-cache-node own-cache-kit own-cache-kitbuild own-cache fdsdk-cache fdsdk-all-cache; do
+          sudo -E os/tools/own-cache import "$d"
+          rm -rf "$d" 2>/dev/null || sudo rm -rf "$d"
+        done
+    - name: Build the repository
+      run: |
+        sudo -E os/tools/bst-fetch-retry $BST --builders 2 build delivery/web-test-repo.bst
+    - name: Take it out
+      run: |
+        mkdir -p out
+        sudo -E $BST artifact checkout --deps none --directory /src/.web-repo delivery/web-test-repo.bst
+        sudo tar -C os/.web-repo --numeric-owner -cf - . | zstd -T0 -3 -q -o out/web-repo-x86_64.tar.zst
+        { sed 's/^/web_repo_ref /' os/.web-repo/web-refs.txt
+          echo "web_repo_bytes=$(sudo du -sb os/.web-repo/web | cut -f1) platform_bytes=$(sudo du -sb os/.web-repo/platform | cut -f1) zst_bytes=$(stat -c %s out/web-repo-x86_64.tar.zst)"
+        } | tee out/web-repo-x86_64.txt
+        sudo rm -rf os/.web-repo
+        df -h /
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: web-repo-x86_64
+        path: out/web-repo-x86_64.*
+        retention-days: 5
+        compression-level: 0
+        if-no-files-found: error

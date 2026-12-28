@@ -60,6 +60,10 @@ export interface BaseProps {
   /** `"mixed"`: neither on nor off (reported as mixed; selects `checked:` styles). */
   "aria-checked"?: boolean | "mixed";
   "aria-disabled"?: boolean;
+  /** Leaves the element and everything inside it out of what assistive technology and agents are
+   *  told: decoration, or a second copy of what another element says. It still draws. Nothing in
+   *  it may take the keyboard's focus: a screen reader would land on nothing (the log names it). */
+  "aria-hidden"?: boolean;
   /** A toggle button's state (reported as checked; selects `checked:` styles). */
   "aria-pressed"?: boolean;
   /** A popup or region this element controls is open (selects `open:` styles). */

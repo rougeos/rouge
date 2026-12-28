@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T11:30Z
+updated: 2026-12-28T12:50Z
 parent: T1709
 ---
 
@@ -23,3 +23,7 @@ Use two Files windows in different folders. New Window should open another visit
 
 - [ ] With two Files windows, the desktop shows the focused window’s File menu. New Window matches its shortcut and opens that window’s current folder.
 - [ ] Changing focus, closing the window or opening a modal question cannot send a stale command to another browser. Check disabled actions and the keyboard on the installed desktop.
+
+## Log
+
+- 2026-12-28T12:50Z Kit confirmed that T741 will bring the focused window’s commands to the desktop menu using DBusMenu. T2366 covers the toolbar below it. Check both Files windows on the installed desktop when available.

@@ -98,8 +98,8 @@
 //!                       whether they are `drawn` now, `square_px`, and how
 //!                       many times their pictures were `made`
 //!   {"cmd":"set_desktop_corners","radius":16,"corners":"top"}  either or
-//!                       both set now: a radius in points (0 or "default":
-//!                       off), "all" or "top"
+//!                       both set now: a radius in points (0: off;
+//!                       "default": the windows' radius), "all" or "top"
 //!   {"cmd":"wallpaper"} what is behind everything (wallpaper.rs): `shows`
 //!                       ("gradient" or "none"), its mean `color`, the kept
 //!                       picture's `size` in pixels, how many were made
@@ -138,7 +138,9 @@
 //! window's corner radius, until the shape protocol), `test_focus` (the
 //! keyboard on a window, mapped or not: the feed's check), `test_ping` (its
 //! client asked whether it answers, mapped or not), `test_keys_held`
-//! (the keyboard held by something that is no menu, T890), `test_lock` (what
+//! (the keyboard held by something that is no menu, T890), `test_text` (the
+//! field of the app with the keyboard, and text put in it: text_input.rs),
+//! `test_lock` (what
 //! else happens to the lock: a sleep, another session in front, ours again;
 //! T1360), `test_lookup`
 //! (what is under the pointer found the quick way and the long one, over the
@@ -283,7 +285,8 @@ enum Request {
     /// whether they are drawn now, a square's side in pixels.
     DesktopCorners,
     /// Either or both set now: `radius` in points (a whole number from 0,
-    /// off, to `RADIUS_MAX`, or "default": off), `corners` "all" or "top".
+    /// off, to `RADIUS_MAX`, or "default": the windows'), `corners` "all" or
+    /// "top".
     SetDesktopCorners { radius: Option<Value>, corners: Option<String> },
     /// The wallpaper (wallpaper.rs): what it shows, its color, its kept picture.
     Wallpaper,
@@ -299,6 +302,14 @@ enum Request {
     Lock,
     Unlock,
     LockState,
+    /// For the check: the app with the keyboard asked for its field, or no more (`ask`); a text put
+    /// in the field of a number (text_input.rs, `Put`); and what that answers, with the field in use.
+    TestText { ask: Option<bool>, field: Option<u64>, #[serde(default)] finished: String, #[serde(default)] unfinished: String, marked: Option<[usize; 2]> },
+    /// A typing method added for the person (`Typing::is_added`); a small one (small_method.rs) turned
+    /// on or off, and what it does with the next questions; `without_sequences`: from now on as on a
+    /// system that has none of dead keys. Answers how many were started and asked, what waits, and what
+    /// it still owes.
+    TestTyping { added: Option<bool>, #[serde(default)] without_sequences: bool, on: Option<bool>, how: Option<crate::small_method::How> },
     /// For the check: `event` sleep, away or front.
     TestLock { event: String },
     /// Test input, refused unless the check turned it on (headless only).
@@ -1046,7 +1057,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             json!({"ok": true, "lock": state.lock.report()})
         }
         Request::Unlock => json!({"ok": false, "error": "not here: only a password opens it"}),
-        Request::LockState => json!({"ok": true, "lock": state.lock.report(), "program": state.lock_program.report()}),
+        Request::LockState => json!({"ok": true, "lock": state.lock.report(), "program": state.lock_program.report(), "between": state.between.report()}),
         Request::Material => json!({
             "ok": true, "drawn": state.material_global.drawn, "stats": state.backend.material_stats(),
             "fill": state.backend.material_fills(), "tint": state.tint.by.map(|[r, g, b]| format!("#{r:02x}{g:02x}{b:02x}")),
@@ -1138,7 +1149,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             let max = crate::corners::RADIUS_MAX;
             let radius = match radius {
                 None => Ok(state.screens[state.main_screen()].desktop_corners.radius),
-                Some(Value::String(d)) if d == "default" => Ok(0),
+                Some(Value::String(d)) if d == "default" => Ok(crate::decorations::FRAME_RADIUS),
                 Some(v) => v
                     .as_u64()
                     .filter(|r| *r <= max as u64)
@@ -1197,6 +1208,8 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             | Request::TestShadow { .. }
             | Request::TestLookup { .. }
             | Request::TestQuietOver
+            | Request::TestText { .. }
+            | Request::TestTyping { .. }
             | Request::TestLock { .. }
             | Request::TestStall { .. }
             | Request::TestRadius { .. }
@@ -1276,6 +1289,32 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             let c = state.lookup_check(step.max(1));
             json!({"ok": true, "points": c.points, "hits": c.hits, "passed": c.passed, "misplaced": c.misplaced, "differ": c.wrong.len(), "wrong": c.wrong.iter().take(5).collect::<Vec<_>>()})
         }
+        Request::TestText { ask, field, finished, unfinished, marked } => {
+            if let Some(ask) = ask {
+                state.text_ask(ask);
+            }
+            let put = crate::text_input::Put { finished: &finished, unfinished: &unfinished, marked: marked.map(|[from, to]| from..to), is_typed: false };
+            let is_put = field.map(|f| state.text_put(f, &put));
+            let field = state.text_field().map(|f| {
+                json!({"number": f.number, "secret": f.kind.is_secret, "sensitive": f.kind.is_sensitive, "refuses_emoji": f.kind.refuses_emoji,
+                       "caret": f.caret.map(|c| [c.loc.x, c.loc.y, c.size.w, c.size.h])})
+            });
+            json!({"ok": true, "put": is_put, "field": field, "inputs": state.text.count()})
+        }
+        Request::TestTyping { added, without_sequences, on, how } => {
+            state.typing.is_added = added.unwrap_or(state.typing.is_added);
+            if without_sequences {
+                state.typing.accents = Default::default();
+            }
+            if let Some(on) = on {
+                state.typing_turns(on);
+            }
+            if let (Some(how), Some(method)) = (how, state.typing.method.as_mut()) {
+                method.how = how;
+            }
+            let t = &state.typing;
+            json!({"ok": true, "on": t.is_on(), "starts": t.starts, "asked": t.asked, "waiting": t.waiting(), "is_busy": t.is_busy(), "is_late": t.is_late()})
+        }
         Request::TestLock { event } => {
             let event = match event.as_str() {
                 "sleep" => crate::lock::Event::Sleep,
@@ -1284,6 +1323,11 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 _ => return (json!({"ok": false, "error": "event is sleep, away or front"}), None),
             };
             state.lock_on(event, "the check");
+            // As where a screen is taken back: its next frame is a whole one.
+            if event == crate::lock::Event::Front {
+                state.backend.redraw_all();
+                state.schedule_redraw();
+            }
             json!({"ok": true, "lock": state.lock.report()})
         }
         Request::TestQuietOver => {

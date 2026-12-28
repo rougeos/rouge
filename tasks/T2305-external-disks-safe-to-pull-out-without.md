@@ -2,10 +2,10 @@
 id: T2305
 title: External disks: safe to pull out without ejecting, and who still uses one
 status: in-progress
-owner: t2034-external-disks
+owner: t2305-disks
 area: os
 created: 2026-12-28
-updated: 2026-12-28T11:59Z
+updated: 2026-12-28T13:59Z
 parent: T2034
 ---
 
@@ -143,3 +143,17 @@ First a design with a trial, at most one page: when a drive at rest can honestly
   - A loss at a rest counts as told only once somebody who is signed in can read it
   - Everything that keeps a volume from its rest is looked at once more right before it is closed
   - 94 unit tests pass. Next: each repair taken out by itself, to see its test fail, then the image test
+- 2026-12-28T12:47Z The session is restarted, so the work stops here for now:
+  - The repair is committed locally on base/disks-refused (d06c074f5), not pushed: 94 unit tests and the source checks pass
+  - Left: three of the repairs still have to be taken out once to see their test fail, and the image test of the commit before (run 52285736142) has to be read
+  - After that the change goes to its readers, then to an image test of its own
+- 2026-12-28T12:56Z started
+- 2026-12-28T12:56Z Taken up again after the restart. First: why the image test of run 52285736142 is red
+- 2026-12-28T12:58Z The desktop's coordinator agrees to the part on two people at one disk, as written, with one wish: the list of who else has the disk open is named in the interface file before it is built, with an example of three people.
+- 2026-12-28T13:00Z The image test's run 52285736142: one row of G29 is red, and it is the test's own reading, not the eject (that ended as failed, as wanted). Being shown in a virtual machine now
+- 2026-12-28T13:00Z Two people at one disk (D456): Kit agrees to the design as written. It is built after the present list, on a branch of its own: first the interface file with its examples, for the coordinator to read, then the code
+- 2026-12-28T13:09Z assigned: t2305-disks
+- 2026-12-28T13:38Z Both outside readings are done. The part that forgives errors gets smaller, and one place alone writes the records.
+  - It comes with the nineteenth image or the one after.
+- 2026-12-28T13:46Z Review points are being repaired. First two unit tests for two old, rare faults, to see them fail; then the smaller form of the code.
+- 2026-12-28T13:59Z Both tests fail on the present code, as they should. The smaller form is written; its tests run next.

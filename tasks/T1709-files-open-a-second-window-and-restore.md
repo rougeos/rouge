@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-28T11:57Z
+updated: 2026-12-28T12:23Z
 blocked: Waiting for the installed desktop check on joint image 18. OS will send observations and pictures for T1709, T1490 and T1706. T2369 covers the desktop menu separately.
 parent: T1490
 preview: canvas kit/t1709-new-window: Apps/Files/New Window
@@ -119,3 +119,4 @@ Keep ordinary activation and folder Open distinct from New Window. T1684 covers 
 - 2026-12-28T11:57Z blocked: Waiting for the first installed image with b34265fc0 to check both windows after sign-in from the desktop launcher. T1490 and T1706 cover both close orders. Kit T2369 covers desktop menu invocation separately.
 - 2026-12-28T11:57Z OS confirmed the eighteenth joint image will include this change. The seventeenth stays at 58f22078d. OS will send the image version, observations and pictures from the installed launcher, both close orders and the two-window sign-in.
 - 2026-12-28T11:57Z blocked: Waiting for the installed desktop check on joint image 18. OS will send observations and pictures for T1709, T1490 and T1706. T2369 covers the desktop menu separately.
+- 2026-12-28T12:23Z Main run 52289559139 completed successfully on b34265fc0. Both unit jobs passed. The separate Apps jobs are branch-only and skipped on main. The installed launcher check on image 18 remains open.

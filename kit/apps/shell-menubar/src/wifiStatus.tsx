@@ -3,11 +3,12 @@
 // before the service's first word, and nothing while its state is not known: an item is a claim.
 import { useState, type FC } from "react";
 import { ethernetPort, wifiZero, type FilledIcon } from "@rouge-kit/icons";
-import { Icon, Menu, Pressable } from "@rouge-kit/components";
+import { Menu } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
 import { useWifi } from "@rouge-kit/shell-controls/useWifi";
 import { wifiEntries, wifiGlyph, wifiPick } from "@rouge-kit/shell-controls/wifiMenu";
-import { tiwi } from "@rouge-kit/style";
+import { WifiPassword } from "@rouge-kit/shell-controls/wifiPassword";
+import { StatusItem } from "./statusItem.tsx";
 
 //
 // Constants.
@@ -27,33 +28,6 @@ interface WifiStatusProps {
 }
 
 //
-// Style.
-//
-
-// The bar's menu title, as the clock's (clock.tsx): it reaches into the bar's spacing, so the glyph
-// stands where it would as a picture alone.
-const ItemBox = tiwi(Pressable)`
-  flex
-  flex-row
-  items-center
-  h-6
-  px-2
-  -ms-2
-  -me-2
-  rounded-md
-  corner-continuous
-  active:bg-white/12
-  open:bg-white/12
-
-  ${{
-    ink: {
-      full: `text-white/90`,
-      secondary: `text-white/58`,
-    },
-  }}
-`;
-
-//
 // Component.
 //
 
@@ -61,7 +35,7 @@ export const WifiStatus: FC<WifiStatusProps> = props => {
   const { isMenuInitiallyOpen } = props;
   const [isMenuOpen, setIsMenuOpen] = useState(!!isMenuInitiallyOpen);
   const controller = useWifi(isMenuOpen);
-  const { shown, isOn } = controller;
+  const { shown, isOn, question } = controller;
   if (shown.kind === "absent" || shown.kind === "unknown") {
     return undefined;
   }
@@ -77,19 +51,20 @@ export const WifiStatus: FC<WifiStatusProps> = props => {
   const glyph = shown.kind === "cable" ? ethernetPort : isUnconnected ? NOT_CONNECTED : wifiGlyph(shown, isOn);
 
   return (
-    <Menu
-      label={label}
-      entries={wifiEntries(controller)}
-      align="end"
-      isInitiallyOpen={isMenuInitiallyOpen}
-      testID="menu-bar-wifi"
-      trigger={
-        <ItemBox label={label} $ink={isUnconnected ? "secondary" : "full"} testID="menu-bar-wifi-item">
-          <Icon icon={glyph} />
-        </ItemBox>
-      }
-      onAction={wifiPick(controller)}
-      onOpenChange={setIsMenuOpen}
-    />
+    <>
+      <Menu
+        label={label}
+        entries={wifiEntries(controller)}
+        align="end"
+        isInitiallyOpen={isMenuInitiallyOpen}
+        testID="menu-bar-wifi"
+        trigger={
+          <StatusItem label={label} icon={glyph} isFaint={isUnconnected} testID="menu-bar-wifi-item" />
+        }
+        onAction={wifiPick(controller)}
+        onOpenChange={setIsMenuOpen}
+      />
+      {question ? <WifiPassword question={question} anchor="menu-bar-wifi" testID="menu-bar-wifi-password" /> : undefined}
+    </>
   );
 };

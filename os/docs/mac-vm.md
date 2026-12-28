@@ -74,7 +74,7 @@ The graphics VM test (`os/tests/integrity.py`, G1 and G2) runs on x86_64 in CI u
 - G7: every check. Each window was drawn by Mesa's llvmpipe (`gpu-software`; Messages under the shipped setting on the CPU). After the switch to the console and back, ours answered in 0.3 s.
 - G8: every check, `gio mime` and both `gio open`s included.
 - G9: the helper (1,842,792 bytes) links glibc and libgcc_s only. `power` gave the no-battery line. `sound` gave a value (`Dummy Output`, volume 1.0, not muted): this VM's PipeWire answers, where on x86_64 in CI the answer has been `noService`.
-- G10: both refusals were `com.rougeos.Launch.Sandboxed`, from the Flatpak proxy's `app-flatpak-com.rougeos.test.Wayland-<n>.scope`. The bus's start was inactive 75 s after its refusal. The session's own `Activate` was taken. (The refusal of a sandboxed caller predates that pin; what aaa818af adds, `Stalled`, is not exercised by G10.)
+- G10: both refusals were `com.rougeos.Launch.Sandboxed`, from the Flatpak proxy's `app-flatpak-org.rouge.Test.Wayland-<n>.scope`. The bus's start was inactive 75 s after its refusal. The session's own `Activate` was taken. (The refusal of a sandboxed caller predates that pin; what aaa818af adds, `Stalled`, is not exercised by G10.)
 
 ### Our packaged apps: `test-delivery RUN_ID`
 

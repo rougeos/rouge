@@ -197,10 +197,35 @@ pub enum Input {
     Key { key: Key, down: bool, repeat: bool, mods: Mods, native: u32, text: Option<String> },
     /// Text from the platform's input method, committed.
     Commit { text: String },
-    /// The input method's composition in progress (empty to clear it); `cursor` in characters.
-    Compose { text: String, cursor: usize },
+    /// The input method's composition in progress (empty to clear it); `cursor` in characters. `parts`: how the
+    /// method splits it, if it says.
+    Compose {
+        text: String,
+        cursor: usize,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        parts: Vec<Part>,
+    },
     /// The surface gained or lost the keyboard.
     Focus { on: bool },
+}
+
+/// A part of a composition, from one character to before another. The chosen one is what the input method's list
+/// is about.
+#[derive(serde::Deserialize, serde::Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Part {
+    pub from: usize,
+    pub to: usize,
+    pub is_chosen: bool,
+}
+
+/// Where a producer's text goes now.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Caret {
+    /// Where the input method's list goes, in the surface's points: left, top, width, height. A place outside
+    /// the surface is moved to its nearest edge.
+    pub place: [f32; 4],
+    /// A password's: no input method gets to read it.
+    pub is_secret: bool,
 }
 
 /// Comes with a frame whose pixels the producer lends for longer than the call, and is dropped when
@@ -239,9 +264,9 @@ pub trait SurfaceHold: Send + Sync {
     /// The producer gave up the keyboard (Tab past its last control, Shift-Tab past its
     /// first): move focus to the next (or previous) element of the window.
     fn focus_next(&self, forward: bool);
-    /// Where the input method's candidate window goes, in the surface's points. Within the surface: a
-    /// place outside it is moved to the nearest edge.
-    fn caret(&self, rect: Option<[f32; 4]>);
+    /// That the producer takes text now, or no more. While it does and the surface has the keyboard, it is sent
+    /// what an input method makes.
+    fn caret(&self, caret: Option<Caret>);
     /// Takes the last picture away, whoever's it was.
     fn clear(&self);
     /// Ends the hold: the last picture stays, and nothing else that this producer showed. Its client is still told

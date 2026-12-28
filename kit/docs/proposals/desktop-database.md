@@ -1,6 +1,6 @@
 # The desktop's one database (T1864)
 
-**State: built are** the package, the notices and the first live value, the sound output; the other values are not moved. [D258](../../../decisions/D258-the-desktop-draws-from-one-database.md) decides that the desktop's program draws from one database in memory, with two files behind it, and that the compositor stays outside. This page says what is in it.
+**State: built are** the package, the notices, what a person sets for the dock and the first live value, the sound output; the other values are not moved. [D258](../../../decisions/D258-the-desktop-draws-from-one-database.md) decides that the desktop's program draws from one database in memory, with two files behind it, and that the compositor stays outside. This page says what is in it.
 
 ## How it works
 
@@ -20,7 +20,7 @@
 | `~/config/desktop/desktop.db` | what a person arranged: dock pins, the Control Center's layout, the launcher's history | yes, with history |
 | none | every copy of a live value | no |
 
-The second file is made when the first table that needs it lands. None does yet: the dock, the layout and the launcher's history are not built. The first of them to be built makes it.
+The second file is there for the dock (T780). The Control Center's layout and the launcher's history are not built.
 
 ## The tables now
 
@@ -29,6 +29,8 @@ The second file is made when the first table that needs it lands. None does yet:
 | `notices` | `id`, `kind`, `app`, `appKey`, `title`, `body`, `actions`, `picture`, `data`, `posted`, `isSeen` | the notices' rules | notices |
 | `told` | `id`, `value` | the notices' rules | notices |
 | `settings` | `id`, `value` (Do Not Disturb) | the notices' rules | notices |
+| `dockApps` | `id` (an app kept in the dock), `position` | the dock (`tables.ts`) | desktop |
+| `dockSettings` | `id`, `value` (`size`; `isArranged`: the person has changed which apps are kept, and until then `dockApps` is empty and the first ones are the program's) | the dock | desktop |
 | `soundOutput` | `id`, `kind` (what `useSystemValue` would say), `isPresent`, `name`, `volume`, `isMuted` | `useSoundOutput.ts` | none |
 
 The file that people have today is read as it is: nothing in it changes.

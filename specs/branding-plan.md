@@ -4,7 +4,7 @@
 
 ## First review
 
-- **Home (T1645).** The owner rejected the pitch, writing and design of the second homepage on December 28. Start from `main`. Show three ways into a single OS feature tour side by side. Open on the desktop, follow an agent looking for the original photo for a book cover, or let families, designers and developers pick a story. Each tour lets the reader restore an earlier poster in Rewind.
+- **Home (T1645).** The third round made the OS look like three apps. Open on the complete desktop, including the menu bar, with the whole computer in view. Let visitors arrange windows, see which app has the microphone, follow an agent working independently and go back an update without losing their work. Show what belongs to each person on a shared machine.
 - **Cosmos (T1663).** The owner asked for different styles side by side. Compare the openings at the same size, with a way to open each at full size. Back and Forward are already in the preview app (T2350).
 - **Feature icons (T2374).** With Kit and Apps, try one SVG per approved feature in a Settings example and in the tour. Reuse the T224 tile, material and small-size checks. Keep this study separate from the outstanding name and localization choices (T1675).
 - **Next.** Settle the home direction before adapting it for other audiences or building out the rest of the site. Leave the guide, audience pages and decision archive available for review on their own branches. Keep previews local under T1647.
@@ -39,15 +39,16 @@ The owner, 2026-12-28: "And yeah I think these classic Apple pages do a better j
 
 ## What is on main
 
+- T2122 keeps page copy with its route, avoids extra font downloads on the home, guide and decision pages and generates decision modules once per build.
 - T1643 and T1644 provide the isolated `web/` workspace, its own lockfile and workflow, and the Cloudflare Workers build. The site uses TanStack Start, Vite, React, Tailwind, Tiwi and Base UI. The brand config and localized strings keep the working name replaceable while Q79 is open.
-- T1650, T1651 and T2350 connect the Tasks app to the local web preview and design thread. T1653 supplies reproducible light and dark captures of Files and Preview.
+- T1650, T1651 and T2350 connect the Tasks app to the local web preview and design thread. T2375 and T2388 cover page previews and slow website starts. T1653 supplies reproducible light and dark captures of Files and Preview.
 - T1646 reads the decision records from git. The raw archive still needs editorial review before publication. T1712 serves phone recovery instructions without JavaScript.
 
 ## After the first review
 
 1. Review the curated decision pages (T1669) and guide (T1649) against the chosen home direction. Keep the source records read-only.
 2. Revisit the audience pages (T1665) and standalone products (T1663). Verify platform and availability claims with their owners. Keep the feature naming and localization choices on T1675.
-3. Make the measured loading and build improvements in T2122. The weekly performance and organization reviews were T2119 and T2120.
+3. Check the loading costs again when the preview routes join the site (T2122). The weekly performance and organization reviews were T2119 and T2120.
 4. Revisit deployment after homepage approval. Check the permanent domain with OS, Apps and Communications before publishing links. Hardware pages follow measured results cleared for publication.
 
 ## Design rounds

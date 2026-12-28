@@ -1,0 +1,215 @@
+{
+  "language": "zh-Hans",
+  "messages": {
+    "ptREeJcr": {
+      "source": "See and change files in your folders",
+      "where": [
+        "src/askedList.tsx:43"
+      ],
+      "state": "draft",
+      "translation": "查看和更改您文件夹中的文件"
+    },
+    "xsjaRO2G": {
+      "source": "Record video with the camera",
+      "where": [
+        "src/askedList.tsx:44"
+      ],
+      "state": "draft",
+      "translation": "使用摄像头录制视频"
+    },
+    "7cO_hXZD": {
+      "source": "Record sound with the microphone",
+      "where": [
+        "src/askedList.tsx:45"
+      ],
+      "state": "draft",
+      "translation": "使用麦克风录音"
+    },
+    "pK1uRYVh": {
+      "source": "Know where you are",
+      "where": [
+        "src/askedList.tsx:46"
+      ],
+      "state": "draft",
+      "translation": "了解你的位置"
+    },
+    "zEQ5gBK7": {
+      "source": "Send you notifications",
+      "where": [
+        "src/askedList.tsx:47"
+      ],
+      "state": "draft",
+      "translation": "向你发送通知"
+    },
+    "z95ZuAAd": {
+      "source": "Keep running when closed",
+      "where": [
+        "src/askedList.tsx:48"
+      ],
+      "state": "draft",
+      "translation": "关闭后继续运行"
+    },
+    "E_3lt8CF": {
+      "source": "“{$reason}”",
+      "where": [
+        "src/askedList.tsx:57",
+        "src/questionNotice.tsx:96"
+      ],
+      "state": "draft",
+      "translation": "“{$reason}”"
+    },
+    "vPGvwLVU": {
+      "source": "This App Asks for More",
+      "where": [
+        "src/questionCard.tsx:173"
+      ],
+      "state": "draft",
+      "translation": "此应用请求更多权限"
+    },
+    "C4M6g0p9": {
+      "source": "Open This App?",
+      "where": [
+        "src/questionCard.tsx:173"
+      ],
+      "state": "draft",
+      "translation": "要打开此应用吗？"
+    },
+    "EdYkfkUc": {
+      "source": "From {$source}",
+      "where": [
+        "src/questionCard.tsx:184"
+      ],
+      "state": "draft",
+      "translation": "来自 {$source}"
+    },
+    "n5SCNUEL": {
+      "source": "Published by {$publisher}, confirmed",
+      "where": [
+        "src/questionCard.tsx:185"
+      ],
+      "state": "draft",
+      "translation": "发布者：{$publisher}（已确认）"
+    },
+    "VFaTveGF": {
+      "source": "Publisher confirmed",
+      "where": [
+        "src/questionCard.tsx:186"
+      ],
+      "state": "draft",
+      "translation": "发布者已确认"
+    },
+    "HXzdwiyU": {
+      "source": "{$name} can use your files the next time you open it.",
+      "where": [
+        "src/questionCard.tsx:194"
+      ],
+      "state": "draft",
+      "translation": "下次打开时，{$name}即可使用您的文件。"
+    },
+    "P2p6E97G": {
+      "source": "Asks for no permissions",
+      "where": [
+        "src/questionCard.tsx:196"
+      ],
+      "state": "draft",
+      "translation": "未请求任何权限"
+    },
+    "qbBDg1Zo": {
+      "source": "Not saved. Try again.",
+      "where": [
+        "src/questionCard.tsx:198",
+        "src/questionNotice.tsx:98"
+      ],
+      "state": "draft",
+      "translation": "未能存储。请重试。"
+    },
+    "3_XRacQ5": {
+      "source": "Not Now",
+      "where": [
+        "src/questionCard.tsx:200"
+      ],
+      "state": "draft",
+      "translation": "以后再说"
+    },
+    "DoPI_oIz": {
+      "source": "Don’t Open",
+      "where": [
+        "src/questionCard.tsx:200"
+      ],
+      "state": "draft",
+      "translation": "不打开"
+    },
+    "DPfwMqDW": {
+      "source": "Done",
+      "where": [
+        "src/questionCard.tsx:204"
+      ],
+      "state": "draft",
+      "translation": "完成"
+    },
+    "1TNIigcr": {
+      "source": "Open",
+      "where": [
+        "src/questionCard.tsx:204"
+      ],
+      "state": "draft",
+      "translation": "打开"
+    },
+    "8Cmm9mQB": {
+      "source": "{$name} wants to record sound with the microphone",
+      "where": [
+        "src/questionNotice.tsx:89"
+      ],
+      "state": "draft",
+      "translation": "{$name}想用麦克风录音"
+    },
+    "OaGi8B66": {
+      "source": "Don’t Allow",
+      "where": [
+        "src/questionNotice.tsx:100"
+      ],
+      "state": "draft",
+      "translation": "不允许"
+    },
+    "h7peZQWL": {
+      "source": "Allow",
+      "where": [
+        "src/questionNotice.tsx:101"
+      ],
+      "state": "draft",
+      "translation": "允许"
+    },
+    "WD58TDgr": {
+      "source": "The publisher of this app isn’t confirmed.",
+      "where": [
+        "src/riskWarning.tsx:71"
+      ],
+      "state": "draft",
+      "translation": "此应用的发布者未经确认。"
+    },
+    "2yk6-W5K": {
+      "source": "Where this app comes from isn’t known.",
+      "where": [
+        "src/riskWarning.tsx:77"
+      ],
+      "state": "draft",
+      "translation": "此应用的来源未知。"
+    },
+    "BpXBll0o": {
+      "source": "Allow this only if you trust the app.",
+      "where": [
+        "src/riskWarning.tsx:83"
+      ],
+      "state": "draft",
+      "translation": "仅在您信任此 App 时才允许。"
+    },
+    "rdY_lIQX": {
+      "source": "Open this app only if you trust it.",
+      "where": [
+        "src/riskWarning.tsx:83"
+      ],
+      "state": "draft",
+      "translation": "仅在信任此应用时打开。"
+    }
+  }
+}
