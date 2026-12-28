@@ -82,7 +82,8 @@
 //   `"windows":[{"window":12,"id":"…","title":"…","front":true}]` (`program` in place of `id` for what is no
 //   app): the person's windows on every desktop, the one used last first, dialogs left out, 64 at most. The program
 //   says `{"bring":12}` for a press of the person's: that window comes forward. What a window is
-//   called is private: no line of a log here has it. It says `{"dock":"look"}` too, as an app that could
+//   called is private: no line of a log here has it. One that is minimized has `"minimized":true`, and
+//   `"picture":[48,30]` where the compositor has a small picture of it, in pixels: the size alone (T2393). It says `{"dock":"look"}` too, as an app that could
 //   not open gets its mark: a dock that hides is shown for a few seconds.
 //
 // - For the piece that may order an end (`ordersSessionEnd`, `ends = yes`; T933), the state line
@@ -270,6 +271,17 @@ export type LeaveOrder = "sleep" | "restart" | "shutDown" | "back";
  *  signed in; anything else. No name goes with it, as anybody can read the locked screen. */
 export type LeaveRefusal = "work" | "people" | "failed";
 
+/** A saved network that the person presses on there, to be joined. */
+export interface JoinOrder {
+  readonly savedId: string;
+  readonly number: number;
+  /** Whether it is too late to begin it: the locked screen says by now, or soon, that it came to nothing. */
+  readonly isLate: () => boolean;
+}
+
+/** What became of it. */
+export type JoinEnd = "done" | "failed";
+
 /** A window of the person's, on any desktop. */
 export interface ToldWindow {
   /** The compositor's number for it, never given to another. */
@@ -281,6 +293,9 @@ export interface ToldWindow {
   readonly isInFront: boolean;
   /** It is in the dock, and not on its desktop. */
   readonly isMinimized: boolean;
+  /** Of a minimized one: the width and height, in pixels, of the small picture that the compositor has of
+   *  it and draws where the dock says (`WindowPicturePlace`, T2393). None: it has none. */
+  readonly picture: readonly [number, number] | undefined;
 }
 
 /** How each app is, all of it at each change. */
@@ -345,6 +360,7 @@ let focus: FocusedApp | undefined;
 const endingListeners = new Set<(ending: Ending) => void>();
 const endRefusedListeners = new Set<() => void>();
 const leaveListeners = new Set<(order: LeaveOrder, number: number) => void>();
+const joinListeners = new Set<(order: JoinOrder) => void>();
 let ending: Ending = { canEnd: false, left: undefined };
 let capsLock: boolean | undefined;
 let launcher: LauncherState | undefined;
@@ -615,15 +631,21 @@ function publishWindows(value: unknown): void {
   windowsListeners.forEach((listener) => listener(toldWindows));
 }
 
+/** A picture's size, or undefined for what is none. */
+function sizeOf(value: unknown): readonly [number, number] | undefined {
+  const [width, height] = Array.isArray(value) ? (value as unknown[]) : [];
+  return typeof width === "number" && typeof height === "number" && width > 0 && height > 0 ? [width, height] : undefined;
+}
+
 /** The windows a line names, or undefined for one that says nothing of them. */
 function windowsOf(value: unknown): readonly ToldWindow[] | undefined {
   if (!Array.isArray(value)) {
     return undefined;
   }
   return value.flatMap((row: unknown) => {
-    const { window, id, program, title, front, minimized } = (row !== null && typeof row === "object" ? row : {}) as Record<string, unknown>;
+    const { window, id, program, title, front, minimized, picture } = (row !== null && typeof row === "object" ? row : {}) as Record<string, unknown>;
     const app = typeof id === "string" ? { id } : typeof program === "number" ? { program } : undefined;
-    return typeof window === "number" && app !== undefined ? [{ window, app, title: typeof title === "string" ? title : "", isInFront: front === true, isMinimized: minimized === true }] : [];
+    return typeof window === "number" && app !== undefined ? [{ window, app, title: typeof title === "string" ? title : "", isInFront: front === true, isMinimized: minimized === true, picture: sizeOf(picture) }] : [];
   });
 }
 
@@ -708,9 +730,18 @@ function openFeed(): void {
       endRefusedListeners.forEach((listener) => listener());
     }
     const order = LEAVE_ORDERS.find((o) => o === message.leave);
-    const { n } = message;
+    const { join, n, by } = message;
+    // By this machine's clock, as the line may have lain here while this program stood still.
+    const isLate = () => typeof by !== "number" || Number(process.hrtime.bigint() / 1_000_000n) > by;
     if (order !== undefined && typeof n === "number") {
-      leaveListeners.forEach((listener) => listener(order, n));
+      if (order !== "back" && isLate()) {
+        sayLeaves("failed", n);
+      } else {
+        leaveListeners.forEach((listener) => listener(order, n));
+      }
+    }
+    if (typeof join === "string" && typeof n === "number") {
+      joinListeners.forEach((listener) => listener({ savedId: join, number: n, isLate }));
     }
     if ("switcher" in message) {
       publishSwitcher(switcherOf(message.switcher));
@@ -929,8 +960,8 @@ export function sayOfOffer(word: "open" | "dismiss"): void {
   }
 }
 
-/** Each thing that the person starts at the locked screen, with the order's number (T2219); returns the way to
- *  stop. */
+/** Each thing that the person starts at the locked screen, with the order's number (T2219), but for one that is
+ *  too late to begin; returns the way to stop. */
 export function watchLeave(listener: (order: LeaveOrder, number: number) => void): () => void {
   openFeed();
   leaveListeners.add(listener);
@@ -940,6 +971,18 @@ export function watchLeave(listener: (order: LeaveOrder, number: number) => void
 /** Says why the one of that number came to nothing. Once another has begun it is passed over. */
 export function sayLeaves(why: LeaveRefusal, number: number): void {
   sayBack("the locked screen could not be told why the computer stays on", { leaves: why, n: number });
+}
+
+/** Each saved network that the person presses on at the locked screen (T2219); returns the way to stop. */
+export function watchJoin(listener: (order: JoinOrder) => void): () => void {
+  openFeed();
+  joinListeners.add(listener);
+  return () => joinListeners.delete(listener);
+}
+
+/** Says what became of the one of that number, as `sayLeaves`. */
+export function sayJoins(end: JoinEnd, number: number): void {
+  sayBack("the locked screen could not be told of its network", { joins: end, n: number });
 }
 
 /** Says of an app that was to be started that it runs, or that it could not be or has ended. */

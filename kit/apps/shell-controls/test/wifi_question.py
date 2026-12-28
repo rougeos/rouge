@@ -141,7 +141,8 @@ def run(place):
         time.sleep(0.4)
         before = app_field().get("value")
         c.d.hold(held, V)
-        want = "from" * 4
+        # What it had copied is one "from", of the two in its field; the password was "froma".
+        want = "from" * 3
         wait_for(lambda: app_field().get("value") == want, 3)
         got = app_field().get("value")
         check(f"{at}.paste.nothing-copied-out-of-a-password", before == "fromfrom" and got == want, {"before": before, "then": got})

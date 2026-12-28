@@ -896,6 +896,7 @@ impl Comp {
             }
             (true, false) => {
                 self.leave_over();
+                self.join_over();
                 self.give_back_to_all();
                 self.between_opened();
             }
