@@ -73,7 +73,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, COMPONENTS_TEST)
 from kitapp import CLI, NODE, App, InspectError, centre, find, ids, pointer  # noqa: E402
 from checks import check, failures  # noqa: E402
-from driving import key as press_key, typed  # noqa: E402
+from driving import typed  # noqa: E402
 from shell import colour_at, log_tail, near, output_size, pixels, shown_surface, sway, window, window_y_once_moved  # noqa: E402
 
 PROGRAM = os.path.join(KIT, "apps", "shell")
@@ -463,40 +463,37 @@ def main():
 
         # The system menu (T2200): a row is there only where it works, and Lock Screen is one
         # order on the feed.
-        def rows():
-            at = find(bar.tree(), "menu-bar-system")["bounds"]  # the bar is at the screen's corner
-            pointer("move", int(at[0] + at[2] / 2), int(at[1] + at[3] / 2))
-            pointer("click")
-            end = time.monotonic() + 5
+        def rows(want=None):
+            found, end = {}, time.monotonic() + 5
             while time.monotonic() < end:
                 menu = find(bar.tree(), "menu-bar-system-menu")
-                if menu is not None:
-                    return items(menu)
+                found = items(menu) if menu is not None else {}
+                if found and (want is None or list(found) == want):
+                    break
                 time.sleep(0.1)
-            return {}
+            return list(found)
 
         def items(node, out=None):
             out = {} if out is None else out
             if node.get("role") == "menuitem":
-                out[node.get("label")] = node["bounds"]
+                out[node.get("label")] = node
             for child in node.get("children", []):
                 items(child, out)
             return out
 
         send(ours, {"focus": None})
+        at = find(bar.tree(), "menu-bar-system")["bounds"]  # the bar is at the screen's corner
+        pointer("move", int(at[0] + at[2] / 2), int(at[1] + at[3] / 2))
+        pointer("click")
         unlockable = rows()
-        press_key("Escape")
-        time.sleep(0.5)
+        # The menu stays open: its rows follow what the compositor says.
         send(ours, {"focus": None, "canLock": True})
-        time.sleep(0.5)
-        lockable = rows()
-        check("menubar.system-menu-rows", list(unlockable) == ["Sleep"] and list(lockable) == ["Sleep", "Lock Screen"],
-              {"with no lock": list(unlockable), "with one": list(lockable)})
+        lockable = rows(["Sleep", "Lock Screen"])
+        check("menubar.system-menu-rows", unlockable == ["Sleep"] and lockable == ["Sleep", "Lock Screen"],
+              {"with no lock": unlockable, "with one": lockable})
         asked, end = b"", time.monotonic() + 5
         if "Lock Screen" in lockable:
-            r = lockable["Lock Screen"]
-            pointer("move", int(r[0] + r[2] / 2), int(r[1] + r[3] / 2))
-            pointer("click")
+            bar.action("menu-bar-system-lock")
             while b'"lock"' not in asked and time.monotonic() < end:
                 if select.select([ours], [], [], 0.2)[0]:
                     asked += ours.recv(4096)
