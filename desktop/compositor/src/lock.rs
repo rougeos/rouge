@@ -1027,10 +1027,15 @@ impl Comp {
     /// `key_input`; `lock_typed` follows): `syms`, as a rule one. While a check
     /// runs, only Escape is taken.
     pub fn lock_key(&mut self, syms: &[Keysym], held: &ModifiersState) -> Did {
+        let is = |key: u32| syms == [Keysym::new(key)] && !(held.ctrl || held.alt || held.logo);
+        // (On a dark screen it only lights it.)
+        let is_lit = !self.lock.rests() && !self.unused.rests();
+        if (is(keysyms::KEY_Tab) || is(keysyms::KEY_ISO_Left_Tab)) && is_lit && self.between.takes_keys() && !self.between.changes() {
+            self.lock_program.bar_opens();
+        }
         if self.lock_program.key(syms, held) {
             return Did::Nothing;
         }
-        let is = |key: u32| syms == [Keysym::new(key)] && !(held.ctrl || held.alt || held.logo);
         if self.between.changes() {
             return if is(keysyms::KEY_Escape) { Did::Emptied } else { Did::Nothing };
         }

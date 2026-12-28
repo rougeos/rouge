@@ -594,6 +594,8 @@ shares no build with the renderer.
     - It is told the lock's state and how many characters are typed, 13 at most, and never which. It has no keyboard and
       no word that opens the screen. Return and a menu's keys it gets only after a press on it, once for each, and
       while it is what is seen. A Return ends its menu, so at worst one is lost to it: the next is the password's.
+    - **Tab goes from the password's field to its bar** (T2219), and the first character typed is back at the field,
+      with the Return after it (step file `lock_bar`).
     - What it may not say ends it, as a window of its does, and 5 s without an answer. It is started again as any piece.
     - Before a sleep, and before the screens go dark, its picture without the time has to be on the screen, or the
       cover, which it is after 0.3 s. Then what it drew before is not shown again afterwards: it has an old time on it.
