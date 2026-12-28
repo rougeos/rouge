@@ -26111,14 +26111,14 @@ def lock_line(renderer, target, work):
         # A touchpad's fingers over it: two that scroll, rest and pinch, and three that swipe to the next desktop.
         told_to(c.ctl, {"cmd": "test_scroll", "source": "finger", "dy": 30})
         d.p("hold"), d.p("pinch")
+        row = ask(c.ctl, {"cmd": "desktops"})
         for kind, *steps in (("hold", {"phase": "begin", "fingers": 2}, {"phase": "end", "cancelled": True}), ("pinch", {"phase": "begin", "fingers": 2}, {"phase": "change", "scale": 1.5}, {"phase": "end"}),
-                             ("swipe", {"phase": "begin", "fingers": 3}, {"phase": "change", "dx": -2, "time_us": 8000}, {"phase": "change", "dx": -15, "time_us": 16000})):
+                             ("swipe", {"phase": "begin", "fingers": 3}, {"phase": "change", "dx": -2, "time_us": 8000}, {"phase": "change", "dx": -15, "time_us": 16000}, {"phase": "end"})):
             for step in steps:
                 told_to(c.ctl, {"cmd": "test_" + kind, **step})
-        moving = ask(c.ctl, {"cmd": "desktops"})["moving"]
-        told_to(c.ctl, {"cmd": "test_swipe", "phase": "end"})
+        went = ask(c.ctl, {"cmd": "desktops"})
         heard = [d.p(of) for of in ("scrolled", "held", "pinched")]
-        say(heard[0] == had and all(h.startswith("begins 0 ") for h in heard[1:]) and moving == [], f"nor is a touchpad's scroll, rest, pinch or swipe: {heard}, {moving}")
+        say(heard[0] == had and all(h.startswith("begins 0 ") for h in heard[1:]) and row == went and went["moving"] == [], f"nor is a touchpad's scroll, rest, pinch or swipe: {heard}, {row} to {went}")
         # A drag from the screen's edge, and one of the window under it by the keys that move a window.
         place = lambda: [window(c.ctl)[k] for k in ("x", "y", "width", "height")]
         was, n, before = place(), int(d.p("pointer").split()[3]), c.win("pointer")
