@@ -3223,6 +3223,33 @@ fn two_apps_share_an_engine() {
     let (only_new, a, b) = seen();
     assert_ne!(only_new, both);
     assert_eq!((a, b), (is(false, false), is(false, false)));
+
+    // An app's translations are an extension of its own, which a start notes
+    // too, and which has no lock file: an update of them alone takes the files
+    // from under an open app, so it says `restart` of that app and no other.
+    let locale = format!("{one}.Locale");
+    let translations = |text: &str| format!("mkdir -p {locale}/files/en; echo {text} > {locale}/files/en/x; printf '[Runtime]\\nname={locale}\\n\\n[ExtensionOf]\\nref=app/{one}/%s/stable\\n' \"$ARCH\" > {locale}/metadata; flatpak build-export --runtime --files=files repo {locale} stable\n");
+    sh(&apps.account, "flatpak config --user --set languages en");
+    let declares = format!("app {one} org.example.Platform 1; mkdir -p {one}/files/engine {one}/files/share/locale; printf '\\n[Extension {ENGINE}]\\ndirectory=engine\\nversion=1\\nno-autodownload=false\\nautodelete=false\\n\\n[Extension {locale}]\\ndirectory=share/locale\\nautodelete=true\\nlocale-subset=true\\n\\n[Rouge Framework]\\nneeds=1.0\\n' >> {one}/metadata; flatpak build-export repo {one} stable\n");
+    publish(&repo, &(translations("Hello") + &declares));
+    apps.ask_all(&|| {}).unwrap();
+    change(&apps, &Ask::Update { id: one.into(), installations: None });
+    let number = 4;
+    start(number, one);
+    let info = session.join(format!(".flatpak/{number}/info"));
+    let noted = std::fs::read_to_string(&info).unwrap().replace("app-extensions=", &format!("app-extensions={locale}={};", commit(&locale)));
+    std::fs::write(&info, noted).unwrap();
+    let (_, a, b) = seen();
+    assert_eq!((a, b), (is(false, false), is(false, false)));
+    let app = commit(one);
+    publish(&repo, &translations("Bonjour"));
+    apps.ask_all(&|| {}).unwrap();
+    let (_, a, b) = seen();
+    assert_eq!((a.0, b.0), (Ok(true), Ok(false)), "its own translations alone are something to fetch");
+    change_and_restart(&apps, &Ask::Update { id: one.into(), installations: None });
+    assert_eq!(commit(one), app, "the app's build is the same");
+    let (_, a, b) = seen();
+    assert_eq!((a, b), (is(false, true), is(false, false)));
 }
 
 /// Both halves, of a change that leaves an open app behind.
