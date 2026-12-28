@@ -2879,6 +2879,8 @@ pub struct ClientState {
     pub came: std::time::Duration,
     /// What it draws with (toolkit.rs).
     pub toolkit: std::sync::Mutex<crate::toolkit::Known>,
+    /// Text may be put in its fields (text_input.rs), as it was known when it connected.
+    pub takes_text: bool,
     /// The app it is, for one from a sandbox's socket (sandbox.rs).
     pub app: Option<Arc<crate::sandbox::App>>,
     /// The app of the image that the unit it ran in when it connected is named

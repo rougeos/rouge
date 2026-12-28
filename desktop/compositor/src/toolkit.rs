@@ -21,10 +21,18 @@
 //!   shown (app_scale.rs).
 //! - **Unknown** is everything else, our own apps too: they get what the
 //!   protocol says, unchanged.
+//!
+//! **Read once more, as an app connects,** for a person who has added a typing
+//! method (T1922, typing.rs): whether text may be put in its fields
+//! (`Marks::takes_text`; docs/proposals/text-insert.md, section 3). Of the
+//! toolkits only Qt takes an offer that comes later, so the connection waits
+//! for the answer before it is let in, `WAIT` at most (`comes`). That is too
+//! early for the toolkit itself: Electron's data file is not there yet.
 
 use std::{
     collections::HashMap,
     io::Read,
+    os::unix::net::UnixStream,
     sync::Mutex,
     time::{Duration, Instant},
 };
@@ -145,6 +153,10 @@ struct Marks {
     wx: bool,
     /// A library that brings SDL into apps whose windows are GTK's.
     brings_sdl: bool,
+    /// What makes the connection in GTK 3, in Qt and in our framework.
+    gdk3: bool,
+    qt_wayland: bool,
+    ours: bool,
 }
 
 impl Marks {
@@ -169,8 +181,19 @@ impl Marks {
             n if n.starts_with("libwx_gtk3") => self.wx = true,
             // GIMP's image library, GEGL, loads two plugins that need it.
             n if n.starts_with("libgegl-0") => self.brings_sdl = true,
+            n if n.starts_with("libgdk-3.so") => self.gdk3 = true,
+            n if n.starts_with("libQt6WaylandClient.so") => self.qt_wayland = true,
+            "kit_node_host.node" => self.ours = true,
             _ => {}
         }
+    }
+
+    /// Whether this was tried with text put in its fields: by the library that makes the connection.
+    /// Not where GTK 4 is, which leaves accents to the desktop once it is offered this. Nor with SDL,
+    /// whose games say that a text field is there, nor with what it and others draw a title bar with.
+    fn takes_text(&self) -> bool {
+        let is_tried = self.gdk3 || self.qt_wayland || self.firefox || self.ours || (self.chromium && !self.embedded);
+        is_tried && !self.gtk4 && !self.own_drawing
     }
 
     fn toolkit(&self) -> Toolkit {
@@ -220,19 +243,19 @@ impl Marks {
     }
 }
 
-fn of_list(list: &str) -> Toolkit {
+fn marks_of(list: &str) -> Marks {
     let mut marks = Marks::default();
     list.lines().for_each(|l| marks.line(l));
-    marks.toolkit()
+    marks
 }
 
-/// Reads a process's list. A process that does not let itself be read is
-/// unknown, as one that has gone.
-fn read(pid: libc::pid_t) -> Toolkit {
+/// Reads a process's list. A process that does not let itself be read has no
+/// marks, as one that has gone.
+fn read(pid: libc::pid_t) -> Marks {
     let mut list = Vec::new();
     match std::fs::File::open(format!("/proc/{pid}/maps")).and_then(|f| f.take(LIST_MAX).read_to_end(&mut list)) {
-        Ok(_) => of_list(&String::from_utf8_lossy(&list)),
-        Err(_) => Toolkit::Unknown,
+        Ok(_) => marks_of(&String::from_utf8_lossy(&list)),
+        Err(_) => Marks::default(),
     }
 }
 
@@ -247,13 +270,20 @@ pub enum Known {
 }
 
 /// An answer: of which read, and how long it took.
-type Answer = (u64, Toolkit, Duration);
+type Answer = (u64, Marks, Duration);
+
+/// Who waits for a read.
+enum Waits {
+    Client(Client),
+    /// A connection that is not let in yet. None: it was, without the answer.
+    Coming(Option<Box<(UnixStream, ClientState)>>),
+}
 
 /// The reads in progress, and where their answers come in.
 pub struct Reads {
     answers: Option<Sender<Answer>>,
     /// Whose each is.
-    of: HashMap<u64, (Client, Option<Key>)>,
+    of: HashMap<u64, (Waits, Option<Key>)>,
     last: u64,
     /// Test only (`ROUGE_COMPOSITOR_TEST_TOOLKIT_MS`): each read takes this
     /// much longer, as one a process holds would.
@@ -264,10 +294,15 @@ impl Reads {
     pub fn new(handle: &smithay::reexports::calloop::LoopHandle<'static, Comp>) -> Reads {
         let (tx, rx) = channel::channel();
         let answers = match handle.insert_source(rx, |event, _, state: &mut Comp| {
-            if let channel::Event::Msg((n, toolkit, took)) = event
-                && let Some((client, _)) = state.toolkits.of.remove(&n)
-            {
-                state.toolkit_is(&client, toolkit, Some(took));
+            let channel::Event::Msg((n, marks, took)) = event else { return };
+            match state.toolkits.of.remove(&n) {
+                Some((Waits::Client(client), _)) => state.toolkit_is(&client, marks.toolkit(), Some(took)),
+                Some((Waits::Coming(Some(coming)), _)) => {
+                    let (stream, data) = *coming;
+                    tracing::debug!("{:?} connects: text {} be put in its fields, read in {:.2} ms", data.process.and_then(Process::pid), if marks.takes_text() { "can" } else { "can't" }, took.as_secs_f64() * 1000.0);
+                    state.let_in(stream, ClientState { takes_text: marks.takes_text(), ..data });
+                }
+                Some((Waits::Coming(None), _)) | None => {}
             }
         }) {
             Ok(_) => Some(tx),
@@ -279,24 +314,25 @@ impl Reads {
         Reads { answers, of: HashMap::new(), last: 0, slow: Duration::ZERO }
     }
 
-    /// Starts reading a client's process; false if it is not.
-    fn start(&mut self, client: &Client, key: Option<Key>, pid: libc::pid_t) -> bool {
+    /// Starts reading a process, with a number for it. Who waits for that is given back if it is not
+    /// started.
+    fn start(&mut self, waits: Waits, key: Option<Key>, pid: libc::pid_t) -> Result<u64, Waits> {
         let room = self.of.len() < READS && self.of.values().filter(|(_, k)| *k == key).count() < READS_EACH;
-        let Some(answers) = self.answers.clone().filter(|_| room) else { return false };
+        let Some(answers) = self.answers.clone().filter(|_| room) else { return Err(waits) };
         self.last += 1;
         let (n, slow) = (self.last, self.slow);
         let started = std::thread::Builder::new().name("toolkit".into()).stack_size(64 << 10).spawn(move || {
             let t = Instant::now();
             std::thread::sleep(slow);
-            let toolkit = read(pid);
-            let _ = answers.send((n, toolkit, t.elapsed()));
+            let marks = read(pid);
+            let _ = answers.send((n, marks, t.elapsed()));
         });
         if let Err(e) = &started {
             tracing::warn!("toolkits: a client's process is not read: {e}");
-            return false;
+            return Err(waits);
         }
-        self.of.insert(n, (client.clone(), key));
-        true
+        self.of.insert(n, (waits, key));
+        Ok(n)
     }
 }
 
@@ -318,6 +354,37 @@ fn known(of: &Mutex<Known>) -> std::sync::MutexGuard<'_, Known> {
 }
 
 impl Comp {
+    /// A program has connected. It is let in now, or once it is known whether text may be put in its
+    /// fields.
+    pub fn comes(&mut self, stream: UnixStream, data: ClientState) {
+        let Some(pid) = data.process.and_then(Process::pid).filter(|_| self.typing.is_added) else { return self.let_in(stream, data) };
+        let key = crate::clients::key_of(&data);
+        match self.toolkits.start(Waits::Coming(Some(Box::new((stream, data)))), key, pid) {
+            Ok(n) => {
+                let timer = self.handle.insert_source(Timer::from_duration(WAIT), move |_, _, state| {
+                    state.comes_unread(n);
+                    TimeoutAction::Drop
+                });
+                if let Err(e) = timer {
+                    tracing::error!("toolkits: nothing ends the wait for one: {e}");
+                    self.comes_unread(n);
+                }
+            }
+            Err(Waits::Coming(Some(coming))) => self.let_in(coming.0, coming.1),
+            Err(_) => {}
+        }
+    }
+
+    /// The wait is over, if it was not before. The read goes on, and counts among the others.
+    fn comes_unread(&mut self, n: u64) {
+        if let Some((Waits::Coming(coming), _)) = self.toolkits.of.get_mut(&n)
+            && let Some(coming) = coming.take()
+        {
+            tracing::info!("toolkit: {:?} not read within {} ms as it connects: no text is put in its fields", coming.1.process.and_then(Process::pid), WAIT.as_millis());
+            self.let_in(coming.0, coming.1);
+        }
+    }
+
     /// A window asks for its first configure: whether its client's toolkit is
     /// known by now. If not, it is asked for, and the configure is sent when
     /// the answer is in (`toolkit_is`).
@@ -336,7 +403,7 @@ impl Comp {
             Known::NotAsked => {}
         }
         // The shell's pieces are ours. (Their connections have no process.)
-        let started = data.process.and_then(Process::pid).is_some_and(|pid| self.toolkits.start(&client, crate::clients::key_of(data), pid));
+        let started = data.process.and_then(Process::pid).is_some_and(|pid| self.toolkits.start(Waits::Client(client.clone()), crate::clients::key_of(data), pid).is_ok());
         if !started {
             *now = Known::Is(Toolkit::Unknown);
             return true;
@@ -383,6 +450,32 @@ mod tests {
 
     fn list(files: &[&str]) -> String {
         files.iter().map(|f| format!("ffff8000-ffff9000 r-xp 00000000 00:2a 1234                       {f}\n")).collect()
+    }
+
+    fn of_list(list: &str) -> Toolkit {
+        marks_of(list).toolkit()
+    }
+
+    #[test]
+    fn text_is_put_only_where_it_was_tried() {
+        const GDK3: &str = "/usr/lib64/libgdk-3.so.0.2404.1";
+        for (files, takes) in [
+            (&[GDK3][..], true),
+            (&["/app/lib/libQt6WaylandClient.so.6"], true),
+            (&["/usr/lib64/firefox/libxul.so", GDK3], true),
+            (&["/opt/x/chrome_100_percent.pak"], true),
+            (&["/usr/lib/rouge/kit_node_host.node"], true),
+            (&["/usr/lib/rouge/kit_node_host.node", "/usr/lib/rouge/libcef.so", "/usr/lib/rouge/chrome_100_percent.pak"], true),
+            (&[], false),
+            (&["/usr/lib64/libgtk-3.so.0"], false),
+            (&["/usr/lib64/libgtk-4.so.1"], false),
+            (&["/usr/lib64/libgtk-4.so.1", GDK3], false),
+            (&["/app/lib/libSDL2-2.0.so.0", GDK3], false),
+            (&["/usr/lib64/libdecor-0.so.0", GDK3], false),
+            (&["/opt/x/chrome_100_percent.pak", "/opt/x/libcef.so"], false),
+        ] {
+            assert_eq!(marks_of(&list(files)).takes_text(), takes, "{files:?}");
+        }
     }
 
     #[test]

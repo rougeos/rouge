@@ -78,6 +78,9 @@ pub enum Waiting {
 
 #[derive(Default)]
 pub struct Typing {
+    /// The person has added a method: who connects from now on is offered text input, if its toolkit was
+    /// tried with it (toolkit.rs). For anybody else nothing changes.
+    pub is_added: bool,
     is_on: bool,
     /// Who is asked. None while `is_on`: it has just ended.
     pub method: Option<Small>,

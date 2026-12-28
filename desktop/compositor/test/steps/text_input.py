@@ -36,16 +36,22 @@ def step(hc, renderer, target, work):
     probes = []
 
     comp, ctl, cenv, log = hc.start(renderer, target, rt, "wayland-no-text", INPUT)
+    hc.ask(ctl, {"cmd": "test_typing", "added": True})
     try:
         a = App(hc, target, cenv, probes)
         a.probe("toplevel 300 200 3355aa")
         r = a.probe("t new 1")
-        say(r == "not offered", f"without the check's word no app is offered it: {r}")
+        say(r == "not offered", f"an app of no toolkit that was tried is not offered it (step text_offer has them all): {r}")
     finally:
         probes.pop().close()
         hc.stop(comp, log)
 
-    comp, ctl, cenv, log = hc.start(renderer, target, rt, "wayland-text", {**INPUT, "ROUGE_COMPOSITOR_TEST_TEXT_INPUT": "1"})
+    comp, ctl, cenv, log = hc.start(renderer, target, rt, "wayland-text", INPUT)
+    hc.ask(ctl, {"cmd": "test_typing", "added": True})
+    # The probe is a GTK 3 app, as far as its files say.
+    cenv = dict(cenv, PROBE_MAPS=os.path.join(rt, "libgdk-3.so.0"))
+    with open(cenv["PROBE_MAPS"], "wb") as f:
+        f.write(b"x" * 4096)
     text = lambda **q: hc.ask(ctl, {"cmd": "test_text", **q})
     field = lambda: text()["field"]
     put = lambda f, **q: text(field=f["number"], **q)["put"]

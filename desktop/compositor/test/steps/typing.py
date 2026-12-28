@@ -15,7 +15,12 @@ def step(hc, renderer, target, work):
     rt = os.path.join(work, f"{renderer}-typing")
     os.mkdir(rt, 0o700)
     say = lambda ok, what: hc.check(ok, f"{renderer}: typing: {what}")
-    comp, ctl, cenv, log = hc.start(renderer, target, rt, "wayland-typing", {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_TEXT_INPUT": "1"})
+    comp, ctl, cenv, log = hc.start(renderer, target, rt, "wayland-typing", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+    hc.ask(ctl, {"cmd": "test_typing", "added": True})
+    # A GTK 3 app, as far as its files say.
+    cenv = dict(cenv, PROBE_MAPS=os.path.join(rt, "libgdk-3.so.0"))
+    with open(cenv["PROBE_MAPS"], "wb") as f:
+        f.write(b"x" * 4096)
     a = hc.Probe(target, cenv)
 
     def ask(cmd, **q):

@@ -73,7 +73,6 @@ hooks! {
     Shut = "ROUGE_COMPOSITOR_TEST_SHUT",
     StoreBytes = "ROUGE_COMPOSITOR_TEST_STORE_BYTES",
     TakenMs = "ROUGE_COMPOSITOR_TEST_TAKEN_MS",
-    TextInput = "ROUGE_COMPOSITOR_TEST_TEXT_INPUT",
     ToolkitMs = "ROUGE_COMPOSITOR_TEST_TOOLKIT_MS",
     TypedMs = "ROUGE_COMPOSITOR_TEST_TYPED_MS",
     // How long a second of unused.rs's times is.
