@@ -6883,6 +6883,7 @@ def ac15(say):
         ("no administrator", ACB, add(ACB, "not it"), refusal("not_allowed")),
         ("a name that somebody has", ACA, add(ACA, "not it", name=ACB), refusal("taken", field="name")),
         ("a name that cannot be", ACA, add(ACA, "not it", name="Dan"), refusal("value", field="name")),
+        ("a name of the system's", ACA, add(ACA, "not it", name="root"), refusal("value", field="name")),
         ("a display name with a double quote", ACA, add(ACA, "not it", display_name='Dan "D"'), {"error": CALLS + "BadRequest", "parameters": {}}),
         ("a first password in a recovery key's form", ACA, add(ACA, "not it", first_password=base64_of(NO_KEY)), refusal("value", field="first_password")),
     ]:

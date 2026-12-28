@@ -1275,10 +1275,14 @@ mod tests {
             assert_eq!(ends(&[(field, good.clone())]), None, "{field} {good}");
         }
         let key = "Y2JkZWZnaGktamtsbnJ0dXYtY2JkZWZnaGktamtsbnJ0dXYtY2JkZWZnaGktamtsbnJ0dXYtY2JkZWZnaGktamtsbnJ0dXY=";
-        for (field, bad) in [("password", json!("")), ("name", json!("")), ("name", json!("Ben")), ("name", json!("../ben")), ("name", json!("root")),
+        for (field, bad) in [("password", json!("")), ("name", json!("")), ("name", json!("Ben")), ("name", json!("../ben")),
                              ("name", long(256)), ("display_name", json!("")), ("display_name", json!("Ben:B")), ("display_name", json!("é".repeat(257))),
                              ("first_password", json!("")), ("first_password", json!(key)), ("first_password", json!("YWFh".repeat(86)))] {
             assert_eq!(ends(&[(field, bad.clone())]), Some(Said::Value(field)), "{field} {bad}");
+        }
+        // The names of the machine that this runs on, if it has any: AC14 asks for root.
+        for name in record::system_names_and_ids().0.iter().filter(|n| util::valid_name(n)) {
+            assert_eq!(ends(&[("name", json!(name))]), Some(Said::Value("name")), "{name}");
         }
         // The first of several, in the order of the call.
         let all = [("password", json!("")), ("name", json!("")), ("display_name", json!("")), ("first_password", json!(""))];
