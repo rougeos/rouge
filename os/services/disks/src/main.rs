@@ -17,6 +17,7 @@ mod file;
 mod hub;
 mod messages;
 mod real;
+mod records;
 mod view;
 
 use std::os::fd::AsRawFd;

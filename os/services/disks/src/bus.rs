@@ -116,6 +116,16 @@ pub fn disks(objects: &Objects, of: &Device, mounts: &[Mounted]) -> Vec<Disk> {
     let all = |interface: &'static str| objects.iter().filter_map(move |(path, o)| Some((path.as_str(), o, o.get(interface)?)));
     let whole: Vec<_> = all(BLOCK).filter(|(_, o, _)| !o.contains_key(PARTITION)).collect();
     let drive = |path: &str| all(DRIVE).find(|(p, ..)| *p == path).map(|(.., d)| d);
+    // One file system on several disks is written to on all of them, and an eject is of
+    // one. So it is not offered, on none of them.
+    let part_of = |block: &Properties, name: &str| of.property(&numbers(block), name);
+    let members: Vec<_> = all(BLOCK).filter(|(.., b)| text(b, "IdType") == "btrfs").map(|(path, o, b)| {
+        (o.get(PARTITION).and_then(|p| self::path(p, "Table")).unwrap_or(path.to_owned()), part_of(b, "ID_FS_UUID"), part_of(b, "ID_FS_UUID_SUB"))
+    }).collect();
+    let is_spread = |disk: &str, block: &Properties| {
+        let (whole, part) = (part_of(block, "ID_FS_UUID"), part_of(block, "ID_FS_UUID_SUB"));
+        text(block, "IdType") == "btrfs" && members.iter().any(|(d, w, p)| d != disk && *w == whole && *p != part)
+    };
     let sibling = |path: &str| drive(path).map(|d| text(d, "SiblingId")).filter(|s| !s.is_empty());
 
     let mut disks = Vec::new();
@@ -132,7 +142,7 @@ pub fn disks(objects: &Objects, of: &Device, mounts: &[Mounted]) -> Vec<Disk> {
         // udisks opens nothing on a disk that it takes for one inside.
         let is_openable = drive_of.is_some_and(|d| is(d, "Removable"));
 
-        let mut is_machines = of.is_held(&name);
+        let (disk, mut is_machines) = (*path, of.is_held(&name));
         let mut volume = |path: &str, object: &HashMap<String, Properties>, block: &Properties, place: u32| -> Option<Volume> {
             let (name, numbers) = (device(block)?, numbers(block));
             let here = mounts.iter().filter(|m| m.numbers == numbers || m.source.strip_prefix("/dev/") == Some(&name));
@@ -140,6 +150,7 @@ pub fn disks(objects: &Objects, of: &Device, mounts: &[Mounted]) -> Vec<Disk> {
             // Also by a part that is not shown.
             is_machines |= of.is_held(&name) || (mount.is_none() && here.count() > 0);
             let content = match text(block, "IdUsage") {
+                _ if is_spread(disk, block) => Content::Unreadable,
                 _ if object.contains_key(FILES) && is_openable => Content::Files,
                 "crypto" => Content::Encrypted,
                 _ => Content::Unreadable,
@@ -173,7 +184,10 @@ pub fn disks(objects: &Objects, of: &Device, mounts: &[Mounted]) -> Vec<Disk> {
         // Also a part that is not shown. Those of the last card are there for a while.
         let parts = all(PARTITION).filter(|(_, _, p)| self::path(p, "Table").as_deref() == Some(*path));
         let told: Vec<_> = parts.filter_map(|(_, o, _)| o.get(BLOCK)).chain([*block]).map(seq_told).collect();
-        let is_whole = told.iter().all(|s| *s == Some(seq)) && of.partitions(&name).iter().all(is_known);
+        // Without udev's word for a file system its name is not known.
+        let parts = all(PARTITION).filter(|(_, _, p)| self::path(p, "Table").as_deref() == Some(*path));
+        let mut files = parts.filter(|(_, o, _)| o.contains_key(FILES)).filter_map(|(_, o, _)| o.get(BLOCK));
+        let is_whole = told.iter().all(|s| *s == Some(seq)) && of.partitions(&name).iter().all(is_known) && files.all(|b| of.is_known(&numbers(b)));
         let is_of_last = told.iter().any(|s| s.is_some_and(|s| s != seq));
         let kind = kind(&name, drive_of, of.is_removable(&name));
         // A disk is switched off only if no other one would go with it, such as
@@ -434,6 +448,10 @@ mod tests {
         }
 
         fn block(&mut self, name: &str, minor: u32, drive: &str, usage: &str, kind: &str) {
+            let known = self.device.udev.join(format!("b8:{minor}"));
+            if !known.exists() {
+                fs::write(known, "").unwrap();
+            }
             let mut bytes = format!("/dev/{name}").into_bytes();
             bytes.push(0);
             let numbers = libc::makedev(8, minor);
@@ -477,6 +495,11 @@ mod tests {
             fs::write(self.device.udev.join(format!("b8:{minor}")), format!("E:ROUGE_EXTERNAL=1\nE:ROUGE_LABEL={label}\n")).unwrap();
         }
 
+        /// A part with btrfs: the file system's ID, and its own in it.
+        fn member(&self, minor: u32, whole: &str, part: &str) {
+            fs::write(self.device.udev.join(format!("b8:{minor}")), format!("E:ID_FS_UUID={whole}\nE:ID_FS_UUID_SUB={part}\n")).unwrap();
+        }
+
         fn read(&self, mounts: &[Mounted]) -> Vec<Disk> {
             let mut all = disks(&self.objects, &self.device, mounts);
             all.sort_by_key(|d| d.seq);
@@ -507,7 +530,11 @@ mod tests {
             list.block(&format!("sda{place}"), place, "a", usage, kind);
             list.part(&format!("sda{place}"), "sda", place);
         }
+        // As at a pull: udev has forgotten it, and udisks not yet.
+        fs::remove_file(list.device.udev.join("b8:2")).unwrap();
+        assert_eq!(list.read(&[]).iter().map(|d| (d.is_whole, d.volumes[0].name.clone())).collect::<Vec<_>>(), [(false, None)]);
         list.label(2, r"MY\x20HOLIDAY");
+        assert!(list.read(&[])[0].is_whole);
         // The system's own disk, on USB too: udev has said nothing of it.
         list.block("sdb", 16, "a", "filesystem", "ext4");
         list.seq("sdb", 16, 40, false);
@@ -530,6 +557,39 @@ mod tests {
         assert!(list.read(&[])[0].is_machines);
     }
 
+    /// btrfs can be one file system on several disks, and is written to on all of them.
+    #[test]
+    fn one_file_system_on_two_disks() {
+        let mut list = List::new("spread");
+        list.drive("a", "Cruzer Blade", "", &[]);
+        for (i, name) in ["sda", "sdb", "sdc"].into_iter().enumerate() {
+            let minor = 16 * i as u32;
+            list.block(name, minor, "a", "", "");
+            list.seq(name, minor, 41 + i as u64, i < 2);
+            list.block(&format!("{name}1"), minor + 1, "a", "filesystem", "btrfs");
+            list.part(&format!("{name}1"), name, 1);
+        }
+        let contents = |list: &List| list.read(&[]).iter().map(|d| d.volumes[0].content).collect::<Vec<_>>();
+        // Three of their own.
+        for (minor, whole, part) in [(1, "x", "1"), (17, "y", "2"), (33, "z", "3")] {
+            list.member(minor, whole, part);
+        }
+        assert_eq!(contents(&list), [Content::Files, Content::Files]);
+        // The first and the second are one.
+        list.member(17, "x", "2");
+        assert_eq!(contents(&list), [Content::Unreadable, Content::Unreadable]);
+        // The first and one of the computer's own.
+        list.member(17, "y", "2");
+        list.member(33, "x", "3");
+        assert_eq!(contents(&list), [Content::Unreadable, Content::Files]);
+        // Two parts of one disk go out together.
+        list.member(33, "z", "3");
+        list.block("sda2", 2, "a", "filesystem", "btrfs");
+        list.part("sda2", "sda", 2);
+        list.member(2, "x", "2");
+        assert_eq!(contents(&list), [Content::Files, Content::Files]);
+    }
+
     #[test]
     fn a_disk_without_parts_and_one_with_nothing() {
         let mut list = List::new("whole");
@@ -547,6 +607,12 @@ mod tests {
         assert_eq!(is(&all[0]), (Some("SanDisk Ultra".into()), Kind::Stick, vec![(0, Content::Files)], true));
         assert_eq!(is(&all[1]), (Some("SanDisk Card".into()), Kind::Card, vec![(0, Content::Unreadable)], false));
         assert_eq!(is(&all[2]), (None, Kind::Stick, vec![(0, Content::Unreadable)], false));
+        // As at a pull: udev has forgotten it, and udisks not yet. It never stays without its
+        // name.
+        list.label(0, "HOLIDAY");
+        assert_eq!(list.read(&[])[0].volumes[0].name, Name::of(b"HOLIDAY"));
+        fs::remove_file(list.device.udev.join("b8:0")).unwrap();
+        assert_eq!(list.read(&[]).iter().map(|d| d.seq).collect::<Vec<_>>(), [42, 43]);
     }
 
     /// The kernel has its partitions at once, and udisks one after the other.

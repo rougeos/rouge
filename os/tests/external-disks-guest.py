@@ -521,13 +521,14 @@ def read_again():
         say("broken files", "the text files read again", f"{rc} {o}")
 
 
-def without(*names):
-    """The image as it would be without these of its text files."""
+def without(*names, instead=None):
+    """The image as it would be without these of its text files, or with another
+    text in one's place."""
     for name in names:
         path, nothing = FILES[name]
         cover = f"{RUN}/no-{name}"
         with open(cover, "w") as f:
-            f.write(nothing)
+            f.write(instead or nothing)
         os.chmod(cover, 0o644)
         rc, o = sh(f"mount --bind {cover} {path}")
         if rc:
@@ -661,11 +662,16 @@ def label(x):
     return f"{x.get('name', {}).get('text', '-')} {x['number']}"
 
 
+def whether(x):
+    """Whether the whole disk can be taken out, in the file's word."""
+    return x.get("taking_out", {}).get("now", "no word")
+
+
 def shown(x):
     """A disk of the file in one line."""
     if x is None:
         return "not listed"
-    parts = [f"{x['kind']}, {label(x)}"]
+    parts = [f"{x['kind']}, {label(x)}, {whether(x)}"]
     parts += [f"used by {x['used_by']}"] if "used_by" in x else []
     parts += [f"closing for {x['closing']['asked_by']}"] if "closing" in x else []
     for v in x["volumes"]:
@@ -771,6 +777,144 @@ def two():
     say("two-file-open", "ann's file", shown(of(ANN, "disks", a)))
     say("two-writes", "ann: reads and writes there", person(ANN, "sh", f"cat {p}/who.txt && echo x > {p}/new.txt && echo wrote")[1])
     say("two-behind-reads", f"bob: ls {p}", person(BOB, "sh", f"ls {shlex.quote(p)}")[1])
+
+
+def said_first():
+    """Every file takes back that the disk can be taken out before anything on it is
+    opened. The opening is held for a moment: whoever says whether it may be does
+    not answer."""
+    d, a = plugged("AAA01")
+    files = lambda: {whether(x) for x in (of(who, "disks", a) for who in (ANN, BOB)) if x}
+    look = lambda: f"{' and '.join(sorted(files()))}, {'mounted' if mount_of(f'{d}1') else 'not mounted'}"
+    before = look()
+    sh("systemctl kill --signal=STOP polkit.service")
+    person(ANN, "service", "Open", json.dumps({"volume": f"{a}-p1"}), unit="first")
+    wait(lambda: files() == {"not_safe"}, 5)
+    time.sleep(1)
+    held = look()
+    sh("systemctl kill --signal=CONT polkit.service")
+    wait(lambda: log_of(ANN, "first"), 20)
+    say("first-said", "before the opening, while it is held, after it", f"{before}; {held}; {look()}")
+    say("first-open", "ann: the opening that was held", words(*told(log_of(ANN, "first"))))
+    eject("first-eject", ANN, d, a)
+
+
+def started_again(a):
+    """The service's next process, and what ann's file says of the disk then."""
+    sh("systemctl kill --signal=KILL rouge-disks.service")
+    wait(lambda: state(ANN) is None, 5)
+    wait(lambda: of(ANN, "disks", a), 20)
+    return of(ANN, "disks", a)
+
+
+def used():
+    """A program of the system's has the disk for itself, and no volume is open."""
+    d, a = plugged("AAA01")
+    fd = os.open(f"/dev/{d}", os.O_RDONLY | os.O_EXCL)
+    eject("used-eject", ANN, d, a)
+    say("used-killed", "ann's file, from the service's next process", shown(started_again(a)))
+    os.close(fd)
+    eject("used-again", ANN, d, a)
+
+
+def inside():
+    """An environment of ann's has the open volume as a mount of its own, where
+    nobody else sees it, and writes there after the volume was closed outside."""
+    d, a = plugged("AAA01")
+    p, log = open_it("inside-open", ANN, a), f"{RUN}/ann/inside.log"
+    sh(f"systemd-run -q --collect --unit=g29-inside --slice=user-{uid(ANN)}-g29.slice --uid={uid(ANN)} --gid={uid(ANN)} -p StandardOutput=file:{log} -- "
+       f"unshare -Urm --propagation private bash -c 'mkdir -p /tmp/g29 && mount --bind {p} /tmp/g29 && echo has it; "
+       f"for i in $(seq 60); do sleep 0.5; echo $i > /tmp/g29/inside.txt && echo wrote; done'")
+    wait(lambda: "has it" in read(log), 10)
+    eject("inside-eject", ANN, d, a)
+    n = read(log).count("wrote")
+    more = wait(lambda: read(log).count("wrote") > n + 1, 10)
+    say("inside-writes", "its writing after that, and ann's file then", f"{'goes on' if more is not None else 'stopped'}; {whether(of(ANN, 'disks', a))}")
+    sh("systemctl stop g29-inside.service")
+    say("inside-over", "when the environment has ended", whether(of(ANN, "disks", a)))
+    eject("inside-again", ANN, d, a)
+
+
+def open_fails():
+    """An opening that is closed again at once, as its folder has an old name. The
+    volume was open for a moment, and nobody knows what was written."""
+    lines = read(FILES["udev"][0]).splitlines(keepends=True)
+    without("udev", instead="".join(x for x in lines if not x.startswith('ENV{ID_FS_LABEL_ENC}="%c-')))
+    d, a = plugged("AAA01")
+    d = replug(d)
+    a = plugged("AAA01")[1]
+    before = whether(of(ANN, "disks", a))
+    open_it("fails-open", ANN, a)
+    x = of(ANN, "disks", a)
+    say("fails-file", "ann's file, before it and after it", f"{before}; {shown(x)}")
+    y = started_again(a)
+    say("fails-killed", "the same, from the service's next process", shown(y))
+    say("fails-since", "the number of that word", "a higher one" if y["taking_out"]["since"] > x["taking_out"]["since"] else "not a higher one")
+    with_files("udev")
+
+
+def rests(a):
+    """What ann's file says of the first volume, and its opening."""
+    v = (of(ANN, "disks", a) or {"volumes": [{}]})["volumes"][0]
+    return v.get("state"), v.get("rest"), v.get("opening")
+
+
+def word(name, a):
+    """Ann's desktop agrees to the next rest, and a rest has ended."""
+    say(f"{name}-word", "ann's desktop: it may rest", person(ANN, "word", f"{a}-p1")[1])
+    wait(lambda: rests(a)[1] != "soon", 10)
+    time.sleep(0.5)
+
+
+def rest():
+    """A volume that nobody uses is closed, but only at the word of its person's
+    desktop, and while nothing holds it. (The desktop's own program that says the
+    word is stopped for this: the test says it in its place.)"""
+    sh(f"{as_user(ANN)} systemctl --user stop rouge-portal.service")
+    d, a = plugged("AAA01")
+    p = call("rest-open", ANN, "Open", volume=f"{a}-p1", rests=True)[1].get("folder", "")
+    say("rest-file", "ann: writes 20 MB there", person(ANN, "big", f"{p}/rested.bin", 20)[1])
+    before = rests(a)
+    wait(lambda: rests(a)[1] == "soon", 30)
+    wait(lambda: rests(a)[1] != "soon", 10)
+    say("rest-silent", "a rest without a word of the desktop", f"{'as before' if rests(a) == before else rests(a)}, {whether(of(ANN, 'disks', a))}")
+    person(ANN, "holder", p, "stays", unit="rest-holder")
+    wait(lambda: "holds" in log_of(ANN, "rest-holder"), 10)
+    word("rest-held", a)
+    say("rest-held", "a rest while a program holds it", f"{'as before' if rests(a) == before else rests(a)}, {whether(of(ANN, 'disks', a))}")
+    stop(ANN, "rest-holder")
+    word("rest-free", a)
+    wait(lambda: whether(of(ANN, "disks", a)) == "safe", 20)
+    say("rest-closed", "a rest that nothing stands against", f"{' '.join(str(x) for x in rests(a)[:2])}, {'mounted' if mount_of(f'{d}1') else 'not mounted'}, {whether(of(ANN, 'disks', a))}, "
+        f"{ended(of(ANN, 'ejected', a))}")
+    notes(rested=a)
+
+
+def rested():
+    """The disk was pulled out while it rested, and is put in again."""
+    say("rested-file", "ann's file of the disk that was pulled out", vanished(of(ANN, "vanished", notes()["rested"])))
+    d, a = plugged("AAA01")
+    say("rested-check", "the file system", sh(f"fsck.fat -n /dev/{d}1")[0])
+    p = open_it("rested-open", ANN, a)
+    say("rested-whole", "the 20 MB", person(ANN, "check", f"{p}/rested.bin", 20)[1])
+    eject("rested-eject", ANN, d, a)
+    sh(f"{as_user(ANN)} systemctl --user start rouge-portal.service")
+
+
+def named():
+    """What a pull does, its two steps held apart: the partitions go first, and the disk
+    a moment later. The notice has the volume's name all the same."""
+    d, a = plugged("AAA01")
+    before = shown(of(ANN, "disks", a))
+    sh(f"partx --delete /dev/{d}")
+    time.sleep(0.7)
+    now = shown(of(ANN, "disks", a))
+    say("named-file", "ann's file, once the partition is gone", f"{'gone' if not os.path.exists(f'/sys/block/{d}/{d}1') else 'still there'}: {'as before' if now == before else now}")
+    with open(f"/sys/block/{d}/device/delete", "w") as f:
+        f.write("1")
+    wait(lambda: of(ANN, "vanished", a), 10)
+    x = of(ANN, "vanished", a) or {"volumes": []}
+    say("named-gone", "the volumes that the notice names", ", ".join(label(v) for v in x["volumes"]))
 
 
 def busy():
@@ -884,6 +1028,17 @@ def plain():
     eject("plain-eject", ANN, d, a)
 
 
+def case():
+    """The same as a hard disk in a USB case. Without our rule, udev asks such a disk
+    for its name at each event, also during an eject, and this one does not know that."""
+    d, a = plugged("PLN01", 0)
+    n = errors(d)
+    p = open_it("case-open", ANN, a, 0)
+    say("case-errors", "errors that it counted during the opening", errors(d) - n)
+    say("case-reads", "ann: reads it", person(ANN, "sh", f"cat {p}/who.txt")[1])
+    eject("case-eject", ANN, d, a)
+
+
 def disc():
     """An optical disc: only its tray is opened."""
     # The machine has a drive of its own inside, with nothing in it.
@@ -978,18 +1133,54 @@ def bad():
     say("bad-write", "ann: 80 MB", person(ANN, "big", f"{p}/bad.bin", 80)[1])
     eject("bad-eject", ANN, d, a)
     eject("bad-again", ANN, d, a)
+    # Whoever signs in after it finds its volume closed, and no word of that eject.
+    sh(f"rouge-accounts signout {BOB}", timeout=200)
+    sign_in(BOB)
+    front(BOB)
+    wait(lambda: of(BOB, "disks", a), 10)
+    say("bad-later", "bob, who has signed in since: his file", f"{ended(of(BOB, 'ejected', a))}; {shown(of(BOB, 'disks', a))}")
+    front(ANN)
     # The next process of the service has to know it too.
-    sh("systemctl kill --signal=KILL rouge-disks.service")
-    wait(lambda: state(ANN) is None, 5)
-    wait(lambda: of(ANN, "disks", a), 20)
+    x = started_again(a)
+    say("bad-killed-before", "ann's file, from that process", f"{ended(of(ANN, 'ejected', a))}; {shown(x)}")
     eject("bad-killed", ANN, d, a)
     say("bad-disk", "the disk", "still on" if os.path.exists(f"/sys/block/{d}") else "gone")
+
+
+def limited(d):
+    """How much may wait in memory for this disk: whether the limit is strict, and it."""
+    strict, most = (read(f"/sys/block/{d}/bdi/{x}").strip() for x in ("strict_limit", "max_bytes"))
+    return f"{strict} {round(int(most) / (1 << 20))} MiB"
+
+
+def limit():
+    """60 MB copied to a disk that takes 10 MB a second: how much may wait in memory
+    for one disk (the image's rule for external disks)."""
+    d, a = plugged("TWO01", 2)
+    own = os.path.basename(os.path.realpath("/dev/disk/by-id/virtio-IN01"))
+    say("limit-set", "whether there is a limit, and which: this disk; the computer's own", f"{limited(d)}; {limited(own).split()[0]}")
+    p = open_it("limit-open", ANN, a, 2)
+    took = person(ANN, "big", f"{p}/limit.bin", 60)[1]
+    seconds = float(re.search(r"([\d.]+) s", took)[1])
+    say("limit-copy", "ann: 60 MB", f"{'as long as the disk needs' if seconds > 3 else 'at once'} ({took})")
+    t = time.monotonic()
+    call("limit-eject", ANN, "Eject", attachment=a)
+    seconds = time.monotonic() - t
+    say("limit-wait", "the eject right after it", f"{'short' if seconds < 4 else 'long'} ({seconds:.1f} s)")
+
+
+def unlimited(d):
+    """As much as the memory holds may wait for this disk, so that an eject lasts."""
+    for name, value in (("strict_limit", "0"), ("max_ratio", "100")):
+        with open(f"/sys/block/{d}/bdi/{name}", "w") as f:
+            f.write(value)
 
 
 def slow():
     """60 MB not written out yet, on a disk that takes 10 MB a second."""
     d, a = plugged("TWO01", 2)
     p = open_it("slow-open", ANN, a, 2)
+    unlimited(d)
     say("slow-write", "ann: 60 MB", person(ANN, "big", f"{p}/slow.bin", 60)[1])
     for n in ("one", "two"):
         person(ANN, "service", "Eject", json.dumps({"attachment": a}), unit=n)
@@ -1090,6 +1281,7 @@ def cut():
     """The disk is pulled out while it is being ejected."""
     d, a = plugged("TWO01", 2)
     p = open_it("cut-open", ANN, a, 2)
+    unlimited(d)
     say("cut-write", "ann: 60 MB", person(ANN, "big", f"{p}/cut.bin", 60)[1])
     person(ANN, "service", "Eject", json.dumps({"attachment": a}), unit="cut")
     time.sleep(1.5)
@@ -1109,6 +1301,7 @@ def killed():
     """The service is ended in the middle of an eject."""
     d, a = plugged("TWO01", 2)
     p = open_it("killed-open", ANN, a, 2)
+    unlimited(d)
     say("killed-write", "ann: 60 MB", person(ANN, "big", f"{p}/killed.bin", 60)[1])
     person(ANN, "service", "Eject", json.dumps({"attachment": a}), unit="killed")
     wait(lambda: "closing" in (of(ANN, "disks", a) or {}), 10)
@@ -1126,6 +1319,7 @@ def signout():
     """Ann signs out while 60 MB wait for a slow disk. Bob finds it."""
     d, a = plugged("TWO01", 2)
     p = open_it("signout-open", ANN, a, 2)
+    unlimited(d)
     say("signout-write", "ann: 60 MB", person(ANN, "big", f"{p}/out.bin", 60)[1])
     rc, o = sh(f"rouge-accounts signout {ANN}", timeout=200)
     say("signout", "ann signs out", rc)
@@ -1140,6 +1334,45 @@ def signout():
     eject("signout-bob-eject", BOB, d, a)
 
 
+def asked(case="asked"):
+    """Questions that the disk does not know, while it is open and nothing is written
+    to it: the test's own, and what the firmware updater asks when it starts. A disk
+    with a memory of its own can tell of a lost write in the same way."""
+    d, a = plugged("AAA01")
+    say(f"{case}-disk", "what the disk says of a memory of its own", read(f"/sys/block/{d}/queue/write_cache"))
+    p = open_it(f"{case}-open", ANN, a)
+    person(ANN, "big", f"{p}/asked.bin", 5)
+    person(ANN, "sh", f"sync -f {p}")
+    time.sleep(4)
+    n = errors(d)
+    for _ in range(3):
+        refused_question(d)
+        time.sleep(1.5)
+    own = errors(d) - n
+    sh("systemctl restart fwupd.service", timeout=120)
+    time.sleep(4)
+    say(f"{case}-errors", "errors that it counted: for the test's questions, and for the firmware updater's", f"{own}, {errors(d) - n - own}")
+    eject(f"{case}-eject", ANN, d, a)
+
+
+def asked_bad():
+    """The same on a disk that has lost a write before."""
+    d, a = plugged("BAD01")
+    p = open_it("asked-bad-open", ANN, a)
+    person(ANN, "sh", f"rm -f {p}/*.bin; sync -f {p}")
+    # Counted from before the copy: no more than 16 MiB wait in memory (T2323), so the
+    # disk refuses the write while the copy is still going, and not at the flush.
+    n = errors(d)
+    person(ANN, "big", f"{p}/bad.bin", 80)
+    person(ANN, "sh", f"sync -f {p}")
+    say("asked-bad-write", "ann: 80 MB, written out", "errors" if errors(d) > n else "no error")
+    for _ in range(3):
+        time.sleep(1.5)
+        refused_question(d)
+    time.sleep(2)
+    eject("asked-bad-eject", ANN, d, a)
+
+
 def sleep_open(case):
     d, a = plugged("AAA01")
     p = open_it(f"{case}-open", ANN, a)
@@ -1148,11 +1381,10 @@ def sleep_open(case):
 
 
 def error(case):
-    """An error that a disk counts while nothing is written, as some good ones do
-    for a sleep: it cannot be told from a lost write, so it is no `done`. After a
-    sleep the file says that this may be why. The sleep is a stand-in, of which
-    the login service gives its word: over a real one, this machine loses the
-    disk."""
+    """An error that a disk counts right after a writing, as some good ones do for a
+    sleep: it cannot be told from a lost write, so it is no `done`. After a sleep the
+    file says that this may be why. The sleep is a stand-in, of which the login
+    service gives its word: over a real one, this machine loses the disk."""
     d, a = plugged("AAA01")
     p = open_it(f"{case}-open", ANN, a)
     person(ANN, "big", f"{p}/word.bin", 5)
@@ -1169,6 +1401,10 @@ def error(case):
         os.remove(f"{drop}/90-g29.conf")
         sh("systemctl daemon-reload")
     n = errors(d)
+    with open(f"{p}/last.txt", "w") as f:
+        f.write("the last")
+        f.flush()
+        os.fsync(f.fileno())
     refused_question(d)
     say(f"{case}-errors", "errors that the question added", errors(d) - n)
     eject(f"{case}-eject", ANN, d, a)
@@ -1221,6 +1457,27 @@ def watched(do, a=None):
     return got, ", then ".join(seen) or "nothing"
 
 
+def during(do, look):
+    """All that LOOK gives while DO runs, each that is not as the one before."""
+    seen, stop = [], threading.Event()
+
+    def watch():
+        while not stop.is_set():
+            x = look()
+            if x not in seen[-1:]:
+                seen.append(x)
+            time.sleep(0.002)
+
+    watcher = threading.Thread(target=watch)
+    watcher.start()
+    try:
+        do()
+    finally:
+        stop.set()
+        watcher.join()
+    return ", then ".join(seen)
+
+
 def parts_again(d):
     """The kernel forgets a disk's partitions and finds them anew."""
     def ask():
@@ -1259,9 +1516,15 @@ def card():
     say("card-again", "its partitions are looked for once more", end)
     say("card-again-file", "ann's file meanwhile", file)
     own_number("card", d)
+    say("card-limit", "how much may wait in memory for it", limited(d))
     p = open_it("card-open", ANN, a)
     say("card-reads", "ann: reads and writes there", person(ANN, "sh", f"cat {p}/who.txt && echo x > {p}/new.txt && echo wrote")[1])
-    eject("card-eject", ANN, d, a)
+
+    def both():
+        file = state(ANN) or {}
+        its = {k: next((x for x in file.get(k, []) if x["attachment"] == a), None) for k in ("ejected", "disks")}
+        return f"{its['ejected']['end'] if its['ejected'] else 'no end'} and {whether(its['disks']) if its['disks'] else 'not listed'}"
+    say("card-together", "ann's file during her eject: its end and the disk's word", during(lambda: eject("card-eject", ANN, d, a), both))
     sh(f"dd if=/dev/zero of=/dev/{d} bs=1M count=8 conv=fsync")
     reader(False)
     wait(lambda: of(ANN, "disks", a) is None, 10)
@@ -1339,6 +1602,16 @@ def role_service(method, parameters):
         print(json.dumps(["no answer", {}]), flush=True)
         return
     print(json.dumps([reply.get("error", "ok").rsplit(".", 1)[-1], reply.get("parameters", {})]), flush=True)
+
+
+def role_word(volume):
+    """What the person's desktop does at the next `soon` of a volume: it says that it
+    may rest, with the number of the file that says so."""
+    def soon():
+        state = json.loads(read(f"/run/rouge/disks/{os.getuid()}/state.json", "{}"))
+        return next((state["written"] for d in state.get("disks", []) for v in d["volumes"] if (v["volume"], v.get("rest")) == (volume, "soon")), None)
+    wait(soon, 60, 0.02)
+    role_service("MayRest", json.dumps({"volume": volume, "written": soon() or 0}))
 
 
 def role_holder(path, mode):

@@ -2104,8 +2104,11 @@ def t_external_disks():
     crit = ("rouge-disks runs as its own user without a capability. The person at the screen finds each external disk in a file of "
             "their own, and none inside the computer; somebody behind finds and opens nothing, and learns nothing. With one volume of "
             "two held, an eject is `busy` and that volume stays as it was. Who lets go at `closing` is waited for; a slow disk is "
-            "written out whole before `done`, and is whole with the disk pulled out at once; a disk that fails to write is never `done`, nor is one "
-            "that counts an error for another reason, and after a sleep the file says that this may be why; "
+            "written out whole before `done`, and is whole with the disk pulled out at once; a copy to it lasts until it is there, but for 16 MiB; whether the whole disk can be taken out is said "
+            "for it in a word, which is taken back before anything on it is opened, and is not `safe` after an eject or an opening that failed, nor while an environment has a mount of its own; a volume that nobody uses is closed when the desktop agrees, "
+            "never while something holds it, and the disk is whole when it is pulled out then; a disk that fails to write is never `done`, nor is one "
+            "that counts an error for another reason right after a writing, and after a sleep the file says that this may be why; "
+            "a question that a disk does not know, asked while nothing is written, changes nothing where the disk has no memory of its own; "
             "one that is pulled out meanwhile is `gone`. A call for a disk that has gone never reaches the next one, also after a sleep. "
             "After a sign-out the disk is closed and the next person can open it. Ended in the middle of an eject, the service starts "
             "again and finds how things are. An app that has looked at a file no longer keeps the disk, because of the desktop's portal. "
@@ -2215,12 +2218,34 @@ def t_external_disks():
         plug("b")
         g("stale")
         v.unplug("b")
-        for name, case, kw in (("a", "read-only", {"serial": "ROA01", "read_only": True}), ("odd", "odd", {}), ("plain", "plain", {}),
+        # Whether the whole disk can be taken out. (After those with the same label twice:
+        # a disk that was ejected keeps its number in the file, and the next one gets another.)
+        for case in ("said-first", "used", "inside", "open-fails"):
+            plug("a")
+            g(case)
+            v.unplug("a")
+        # Pulled out while it rests, without an eject.
+        for case in ("rest", "rested"):
+            plug("a")
+            g(case)
+            v.unplug("a")
+        plug("a")
+        g("named")
+        v.unplug("a")
+        for name, case, kw in (("a", "read-only", {"serial": "ROA01", "read_only": True}), ("odd", "odd", {}), ("plain", "plain", {}), ("plain", "case", {"case": True}),
                                ("disc", "disc", {"read_only": True, "disc": True}), ("bad", "bad", {"bad_sector": (64 << 20) // 512})):
             plug(name, **kw)
             g(case)
             v.unplug(name)
-        # A slow disk: written out whole, and pulled out right after `done`.
+        # A slow disk: a copy lasts as long as the disk needs, and the eject is short.
+        plug("two", write_rate=slow)
+        g("limit")
+        v.unplug("two", write_rate=slow)
+        plug("two")
+        g("whole limit")
+        v.unplug("two")
+        # The same with as much waiting in memory as fits: written out whole, and pulled
+        # out right after `done`.
         plug("two", write_rate=slow)
         g("slow")
         v.unplug("two", write_rate=slow)
@@ -2250,7 +2275,18 @@ def t_external_disks():
         g("rights")
         g("form")
         v.unplug("a")
-        # An error with nothing written, after a sleep and without one.
+        # Questions that a disk does not know, with nothing written, and after a write
+        # that was lost.
+        plug("a", memory=False)
+        g("asked")
+        v.unplug("a")
+        plug("a")
+        g("asked asked-memory")
+        v.unplug("a")
+        plug("bad", bad_sector=(64 << 20) // 512)
+        g("asked-bad")
+        v.unplug("bad")
+        # One right after a writing, after a sleep and without one.
         for case in ("word", "no-word"):
             plug("a")
             g(f"error {case}")
@@ -2274,7 +2310,7 @@ def t_external_disks():
     finally:
         v.stop()
     refused = r"NotAuthorized(CanObtain)?: .*"
-    stick = r"stick, \S.* \d+; "
+    safe, used, unsure = (rf"stick, \S.* \d+, {word}; " for word in ("safe", "not_safe", "not_known"))
     off = r"ok off .*"
     done = r"done, asked by person, power off; not listed"
     want = {
@@ -2288,34 +2324,55 @@ def t_external_disks():
         "file-inside": "0; filesystem", "unit-stranger": "kept from it by the bus",
         "call-root": r"Refused not_allowed .*", "call-word": r"BadRequest .*", "call-extra": r"BadRequest .*",
         "call-nothing": r"Refused gone .*", "call-nothing-behind": r"Refused behind .*",
-        "two-file": stick + r"p1 DATA 1 vfat closed; p2 MORE 1 exfat closed", "two-file-behind": "0 disks",
+        "two-file": safe + r"p1 DATA 1 vfat closed; p2 MORE 1 exfat closed", "two-file-behind": "0 disks",
         "two-behind-open": r"Refused behind .*", "two-behind-eject": r"Refused behind .*",
         "two-open-1": r"ok /run/media/ann/[0-9a-f]{8}-\d+-p1-\d+ .*", "two-again": "True",
-        "two-file-open": stick + r"p1 DATA 1 vfat open; p2 MORE 1 exfat open", "two-writes": r"0: TWO01-1 / wrote",
+        "two-file-open": used + r"p1 DATA 1 vfat open; p2 MORE 1 exfat open", "two-writes": r"0: TWO01-1 / wrote",
         "two-behind-reads": r"[12]: .*Permission denied.*",
-        "busy-eject": r"NotEjected busy p2 .*", "busy-eject-file": r"busy p2, asked by person, power -; " + stick + r"p1 DATA 1 vfat closed; p2 MORE 1 exfat open",
+        "busy-eject": r"NotEjected busy p2 .*", "busy-eject-file": r"busy p2, asked by person, power -; " + used + r"p1 DATA 1 vfat closed; p2 MORE 1 exfat open",
         "busy-left": "the same opening, reads TWO01-2", "busy-reopen": r"ok .*",
         "let-go-eject": off, "let-go-eject-file": done, "let-go-eject-gone": "gone", "let-go-holder": "holds, let go",
+        # Whether the whole disk can be taken out: taken back before anything is opened, and
+        # not said only because every volume is closed.
+        "first-said": "safe, not mounted; not_safe, not mounted; not_safe, mounted", "first-open": r"ok /run/media/ann/\S+", "first-eject": off, "first-eject-file": done,
+        "used-eject": r"NotEjected failed .*", "used-eject-file": "failed, asked by person, power -; " + unsure + r"p1 SAME \d+ vfat closed",
+        "used-killed": unsure + r"p1 SAME \d+ vfat closed", "used-again": off, "used-again-file": done,
+        "inside-eject": r"NotEjected failed .*", "inside-eject-file": "failed, asked by person, power -; " + unsure + r"p1 SAME \d+ vfat closed",
+        "inside-writes": "goes on; not_known", "inside-over": "not_known", "inside-again": off, "inside-again-file": done,
+        "fails-open": r"NotOpened .*", "fails-file": "safe; " + unsure + r"p1 SAME \d+ vfat failed", "fails-killed": unsure + r"p1 SAME \d+ vfat closed",
+        "fails-since": "a higher one",
+        # A volume that nobody uses: closed only at the desktop's word and while nothing holds it.
+        "rest-open": r"ok /run/media/ann/\S+.*", "rest-silent": "as before, not_safe",
+        "rest-held-word": r'\["ok", \{"is_soon": true\}\]', "rest-held": "as before, not_safe",
+        "rest-free-word": r'\["ok", \{"is_soon": true\}\]', "rest-closed": "closed closed, not mounted, safe, no entry",
+        "rested-file": "was open False, was writing no, during a sleep False", "rested-check": "0",
+        "rested-open": r"ok .*", "rested-whole": r"(\d+) of \1 MB whole.*", "rested-eject": off,
+        # A disk that is pulled out keeps the name of its volume.
+        "named-file": "gone: as before", "named-gone": r"SAME \d+",
         # Pulled out, put back, and taken for another one.
         "pull-file": "not listed; was open True, was writing not_known, during a sleep False", "pull-folders": "gone",
         "pull-writer": r"stopped at (write|writing out): .*", "pull-late": r"Refused gone .*",
         "back-attachment": "a new attachment", "back-data": r"(\d+) of \1 MB whole.*", "back-eject": off,
-        "same-file": stick + r"p1 SAME 1 vfat open \| " + stick + r"p1 SAME 2 vfat open", "same-reads": "AAA01-1, BBB01-1",
-        "same-eject-a": off, "same-other": stick + r"p1 SAME 2 vfat open, reads BBB01-1", "same-eject-b": off,
+        "same-file": used + r"p1 SAME 1 vfat open \| " + used + r"p1 SAME 2 vfat open", "same-reads": "AAA01-1, BBB01-1",
+        "same-eject-a": off, "same-other": used + r"p1 SAME 2 vfat open, reads BBB01-1", "same-eject-b": off,
         "stale-names": r".*: the same name", "stale-open": r"Refused gone .*", "stale-eject": r"Refused gone .*",
-        "stale-file": stick + r"p1 SAME \d+ vfat closed", "stale-eject-b": off,
+        "stale-file": safe + r"p1 SAME \d+ vfat closed", "stale-eject-b": off,
         # Kinds of disks.
         "readonly-open": r"ok /run/media/\S+ switch .*", "readonly-write": r"1: .*Read-only file system", "readonly-eject": off,
-        "odd-file": stick + r"p1 \S+ \d+ \S+ not_readable; p2 \S+ \d+ crypto_LUKS encrypted",
+        "odd-file": safe + r"p1 \S+ \d+ \S+ not_readable; p2 \S+ \d+ crypto_LUKS encrypted",
         "odd-open-1": r"Refused not_readable .*", "odd-open-2": r"Refused encrypted .*", "odd-eject": off,
         "plain-open": r"ok /run/media/ann/[0-9a-f]{8}-\d+-p0-\d+ .*", "plain-reads": "0: PLN01-1", "plain-eject": off,
-        "disc-file": r"optical, \S.* \d+; p0 FILM \d+ iso9660 closed", "disc-open": r"ok /run/media/\S+ (file_system|switch) .*",
+        "case-open": r"ok .*", "case-errors": "0", "case-reads": "0: PLN01-1", "case-eject": off, "case-eject-file": done,
+        "disc-file": r"optical, \S.* \d+, safe; p0 FILM \d+ iso9660 closed", "disc-open": r"ok /run/media/\S+ (file_system|switch) .*",
         "disc-reads": "0: DSC01-1", "disc-eject": r"ok on .*", "disc-after": "not listed",
         "two-number": "its own, its own, its own", "disc-number": "its own", "card-number": "its own, its own",
-        "disc-first": r" \| ".join([r"optical, [^;|]* \d+; p0 FILM \d+ iso9660 closed"] * 8),
+        "disc-first": r" \| ".join([r"optical, [^;|]* \d+, safe; p0 FILM \d+ iso9660 closed"] * 8),
         # `done` is said when it is true.
-        "bad-eject": r"NotEjected failed .*", "bad-eject-file": r"failed, asked by person, power -; " + stick + r"p1 BAD \d+ exfat closed",
+        "bad-eject": r"NotEjected failed .*", "bad-eject-file": r"failed, asked by person, power -; " + unsure + r"p1 BAD \d+ exfat closed",
+        "bad-later": "no entry; " + unsure + r"p1 BAD \d+ exfat closed", "bad-killed-before": "no entry; " + unsure + r"p1 BAD \d+ exfat closed",
         "bad-again": r"NotEjected failed .*", "bad-killed": r"NotEjected failed .*", "bad-disk": "still on",
+        "limit-set": r"1 \d\d? MiB; 0", "limit-copy": "as long as the disk needs .*", "limit-eject": "ok off.*", "limit-wait": "short .*",
+        "limit-whole": r"60 of 60 MB whole.*",
         "slow-moves": r"[3-9]|\d\d", "slow-eject": "ok off; ok off; one eject", "slow-whole": r"60 of 60 MB whole.*",
         # Pulled out in the middle of an eject, there are two orders. The disk is seen
         # to be gone first; or the last of it cannot be written first, and it leaves the
@@ -2329,9 +2386,9 @@ def t_external_disks():
         "holds-file": "ann:600 the volume, for the app", "holds-ended": "nothing held",
         "handed-with": off, "handed-back-old": r"ended: .*", "handed-back-new": r"reads: .*", "handed-back-old-still": r"ended: .*",
         # Who is at the screen.
-        "locked-open": r"Refused locked .*", "behind-file-front": r"stick, \S.* \d+; used by ann", "behind-file": stick + r"p1 DATA \d+ vfat closed; p2 MORE \d+ exfat open",
+        "locked-open": r"Refused locked .*", "behind-file-front": r"stick, \S.* \d+, not_safe; used by ann", "behind-file": used + r"p1 DATA \d+ vfat closed; p2 MORE \d+ exfat open",
         "behind-front-open": r"Refused in_use .*", "behind-front-eject": r"Refused in_use .*", "behind-open": r"Refused behind .*", "behind-eject": off,
-        "signout": "0", "signout-closed": r"done, asked by sign_out, power on; " + stick + r"p1 DATA \d+ vfat closed; p2 MORE \d+ exfat closed",
+        "signout": "0", "signout-closed": r"done, asked by sign_out, power on; " + safe + r"p1 DATA \d+ vfat closed; p2 MORE \d+ exfat closed",
         "signout-file": "gone", "signout-data": r"60 of 60 MB whole.*", "signout-bob-eject": off,
         # Each text file, with it and without it.
         "right-bus-with": "0 objects", "right-bus-without": r"[1-9]\d* objects",
@@ -2345,21 +2402,27 @@ def t_external_disks():
         **{f"{x}-{k}": w for x in ("sleep", "swap") for k, w in {
             "slept": "1", "disk": r"a new attachment; .*", "file": r"was open True, was writing not_known, during a sleep True", "folder": "gone",
             "held": r"who.txt from the held folder: (?!AAA01|BBB01).*", "eject": off}.items()},
+        "asked-disk": "write through", "asked-errors": r"3, [1-9]\d*", "asked-eject": off, "asked-eject-file": done,
+        "asked-memory-disk": "write back", "asked-memory-errors": r"3, [1-9]\d*", "asked-memory-eject": r"NotEjected failed .*",
+        "asked-memory-eject-file": r"failed, asked by person, power -; " + unsure + r"p1 SAME \d+ vfat closed",
+        "asked-bad-write": "errors", "asked-bad-eject": r"NotEjected failed .*",
+        "asked-bad-eject-file": r"failed, asked by person, power -; " + unsure + r"p1 BAD \d+ exfat closed",
         "word-slept": "over",
         **{f"{x}-{k}": w for x, slept in (("word", ", after a sleep"), ("no-word", "")) for k, w in {
-            "errors": "1", "eject": r"NotEjected failed .*", "eject-file": rf"failed{slept}, asked by person, power -; " + stick + r"p1 SAME \d+ vfat closed",
+            "errors": "1", "eject": r"NotEjected failed .*", "eject-file": rf"failed{slept}, asked by person, power -; " + unsure + r"p1 SAME \d+ vfat closed",
             "again-eject": off, "again-eject-file": done}.items()},
         # A card in the computer's own reader, which was empty when the service started.
         "card-made": "0", "card-without-driver": "not loaded, not loaded", "card-without": r"(NotOpened|Refused gone) .*",
-        "card-with-driver": "not loaded, loaded", "card-again": "done", "card-blank-file": r"card, [^;]* \d+; p0 - \d+ - not_readable",
+        "card-with-driver": "not loaded, loaded", "card-again": "done", "card-blank-file": r"card, [^;]* \d+, safe; p0 - \d+ - not_readable",
         # One reading each: at no moment something else.
-        **{f"card-{x}file": r"card, [^;]* \d+; p1 EOS \d+ vfat closed" for x in ("without-", "", "again-")}, "card-open": r"ok /run/media/ann/\S+ \(.*",
-        "card-reads": "0: EOS01-1 / wrote", "card-eject": r"ok on .*", "card-eject-file": r"done, asked by person, power on; card, .* vfat closed",
+        **{f"card-{x}file": r"card, [^;]* \d+, safe; p1 EOS \d+ vfat closed" for x in ("without-", "", "again-")}, "card-open": r"ok /run/media/ann/\S+ \(.*",
+        "card-reads": "0: EOS01-1 / wrote", "card-limit": r"1 \d\d? MiB", "card-eject": r"ok on .*", "card-eject-file": r"done, asked by person, power on; card, .*, safe; p1 EOS \d+ vfat closed",
+        "card-together": "no end and not_safe, then done and safe",
         # And the file of whoever asked says it each time.
         **{f"{x}-eject{y}-file": done for x, y in (("back", ""), ("same", "-a"), ("same", "-b"), ("stale", "-b"), ("readonly", ""), ("odd", ""),
                                                    ("plain", ""), ("behind", ""), ("signout-bob", ""), ("sleep", ""), ("swap", ""))},
         "killed-again-file": done, "handed-with-file": done, "disc-eject-file": r"done, asked by person, power on; .*",
-        "end-unit": "active, started again 2 times", "end-memory": r"\d+ [1-3]?\d", "end-names": "0",
+        "end-unit": "active, started again 4 times", "end-memory": r"\d+ [1-3]?\d", "end-names": "0",
     }
     wrong = [f"{k}: {said.get(k)!r}, not {w}" for k, w in want.items() if not re.fullmatch(w, said.get(k) or "", re.S)]
     wrong += [f"{k}: {x}" for k, x in said.items() if k.startswith("broken ")]
