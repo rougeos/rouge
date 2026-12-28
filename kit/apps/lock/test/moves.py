@@ -30,13 +30,15 @@ from upower import FAKE_POWER, UPower  # noqa: E402
 
 BUILT = os.path.join(APP, "dist", "app.mjs")
 CLI = os.path.join(KIT, "packages", "cli", "node", "cli.mjs")
-W, H = 1200, 800
+W, H = 640, 560  # small: a painter in software is to draw a move in many frames
 COVER = (15, 15, 18)  # desktop/compositor/src/lock.rs, COLOR
-# The field's middle, and its left end in its place and grown (packages/lock-look: places.ts, SIGN_IN's `zoom`). Where
-# its light is half there is up to 2 points inside, and 5 where it is blurred, as the end is round.
+# The field's middle, and its left end in its place and grown (packages/lock-look: places.ts, SIGN_IN's `zoom`).
 FIELD_Y = H - round(H * 0.1) - 212 + 156 + 14
-PLACE = W / 2 - 124
+PLACE = W // 2 - 124
 GROWN = W / 2 - 124 * 1.1
+# What is looked at of it: from beside its left end to within it, as high as it is anywhere on its way.
+X, WIDE = PLACE - 56, 70
+ROWS = 3, round((FIELD_Y - H / 2) * 0.1) + 6
 # A shared runner is slow: how long something may take that is not timed here.
 SOON = 20
 
@@ -97,10 +99,11 @@ def run(work, renderer):
 
     def field():
         """Where the field's left end is, and over how many points it goes from dark to light. None: the cover is seen."""
-        row = png_rows(told(cmd="picture", rect=[0, FIELD_Y, W, 1])["png"])
-        if near(pixel(row, 420, 0), COVER) and near(pixel(row, 486, 0), COVER):
+        rows = png_rows(told(cmd="picture", rect=[X, FIELD_Y - ROWS[0], WIDE, sum(ROWS)])["png"])
+        if near(pixel(rows, 0, ROWS[0]), COVER) and near(pixel(rows, WIDE - 4, ROWS[0]), COVER):
             return None
-        light = [sum(pixel(row, x, 0)) for x in range(420, 490)]
+        # At each place the lightest of the rows: the field goes down as it grows.
+        light = [max(sum(pixel(row, x, 0)) for row in ([r] for r in rows)) for x in range(WIDE)]
         low, high = light[0], light[-1]
         if high - low < 60:
             return (0.0, 0.0)  # no field there
@@ -108,7 +111,7 @@ def run(work, renderer):
         def where(share):
             want = low + (high - low) * share
             i = next(i for i in range(1, len(light)) if light[i] >= want)
-            return 420.5 + i - (light[i] - want) / max(light[i] - light[i - 1], 1)
+            return X + 0.5 + i - (light[i] - want) / max(light[i] - light[i - 1], 1)
         return (round(where(0.5), 1), round(where(0.8) - where(0.2), 1))
 
     def follows(name, seconds=1.5):
@@ -134,9 +137,10 @@ def run(work, renderer):
     below = lambda: told(cmd="picture", rect=[0, H // 2, W, H // 2])["png"]
     hold = lambda at: told(cmd="test_lock_move", at=at)
     in_place = lambda s: s[0] is not None and abs(s[0][0] - PLACE) <= 2 and s[0][1] < 4
-    is_grown = lambda s: s[0] is not None and -1 <= s[0][0] - GROWN <= 5 and s[0][1] > 8
+    is_grown = lambda s: s[0] is not None and -2 <= s[0][0] - GROWN <= 4 and s[0][1] > 10
     is_gone = is_grown if has_moves else in_place
-    goes_on = lambda seen, way: all(a and b and (b[0] - a[0]) * way >= -1 for (a, _), (b, _) in zip(seen, seen[1:]))
+    # (By a point and a half: blurred, where it ends goes by the light around it too, which the flakes on their way change.)
+    goes_on = lambda seen, way: all(a and b and (b[0] - a[0]) * way >= -1.5 for (a, _), (b, _) in zip(seen, seen[1:]))
 
     def opens():
         hold(None)
@@ -171,18 +175,20 @@ def run(work, renderer):
         check(f"lock-moves.{renderer}.the-first-picture-is-ready", is_gone(back[0]) and goes_on(back, 1) and in_place(back[-1]) and below() == home,
               {"the field": back, "the locked screen again": below() == home})
 
-        # Turned round on its way. (A slow machine may be at the end of it already: then again.)
+        # Turned round on its way, both ways. (A slow machine may be at the end of it already: then again.)
         if has_moves:
-            for _ in range(5):
-                told(cmd="unlock")
-                wait_for(lambda: (at := field()) and at[0] < PLACE - 3, 5, 0)
-                told(cmd="lock")
-                turned = follows("turns")
-                far = min(turned, key=lambda s: s[0] or (0, 0))
-                if not is_grown(far):
-                    break
-            i = turned.index(far)
-            check(f"lock-moves.{renderer}.turns-round-where-it-is", not is_grown(far) and goes_on(turned[:i + 1], -1) and goes_on(turned[i:], 1) and in_place(turned[-1]), {"the field": turned, "the farthest": far})
+            for name, there, back, way, is_at_its_end in (("opening", "unlock", "lock", -1, is_grown), ("locking", "lock", "unlock", 1, in_place)):
+                for _ in range(5):
+                    told(cmd=there)
+                    wait_for(lambda: (at := field()) and (at[0] - (PLACE if way < 0 else GROWN)) * way > 4, 5, 0)
+                    told(cmd=back)
+                    turned = follows(f"turned-{name}")
+                    far = max(turned, key=lambda s: (s[0] or (0, 0))[0] * way)
+                    if not is_at_its_end(far):
+                        break
+                i, to = turned.index(far), in_place if way < 0 else is_grown
+                check(f"lock-moves.{renderer}.turned-round-{name}-it-goes-back-from-there", not is_at_its_end(far) and goes_on(turned[:i + 1], way) and goes_on(turned[i:], -way) and to(turned[-1]),
+                      {"the field": turned, "the farthest": far})
 
         # Locked with no move.
         for event in ("sleep", "away"):

@@ -3,6 +3,7 @@
 // bar at the top right". Every value is made up.
 import type { FC } from "react";
 import { entry, isSnapshot } from "@rouge-kit/canvas";
+import { SIGN_IN } from "@rouge-kit/lock-look";
 import { fake, Fakes } from "@rouge-kit/react";
 import type { SystemChange } from "@rouge-kit/shell-menubar/overlay";
 import type { Between, LockState } from "./lockLine.ts";
@@ -10,6 +11,7 @@ import { LockScreen } from "./lockScreen.tsx";
 import { lockTimeAt } from "./lockTimeAt.ts";
 import { useBattery } from "./useBattery.ts";
 import { useFieldHint } from "./useFieldHint.ts";
+import { useLockMove } from "./useLockMove.ts";
 import { useLockTime } from "./useLockTime.ts";
 import { useLevel } from "./useLevel.ts";
 import { useNetwork } from "./useNetwork.ts";
@@ -55,6 +57,8 @@ interface ScreenProps {
   readonly change?: SystemChange;
   /** Given: there is a way to another person. */
   readonly between?: Partial<Between>;
+  /** How far it is on its way into the desktop, 0 to 1. The compositor fades all of it over that. */
+  readonly gone?: number;
   readonly isOther?: boolean;
 }
 
@@ -63,10 +67,11 @@ interface ScreenProps {
 //
 
 const Screen: FC<ScreenProps> = props => {
-  const { state, change, between, isOther } = props;
+  const { state, change, between, gone, isOther } = props;
+  const leaving = gone === undefined ? undefined : { ...SIGN_IN, at: gone, isFadedAround: true };
 
   return (
-    <Fakes fakes={[...fakes, fake(useLevel, () => ({ change, isShown: change !== undefined }))]}>
+    <Fakes fakes={[...fakes, fake(useLevel, () => ({ change, isShown: change !== undefined })), fake(useLockMove, () => ({ leaving }))]}>
       <LockScreen w={W} h={H} state={{ ...LOCKED, ...state, between: between && { ...BETWEEN, ...between } }} isMain={!isOther} onSubmit={noop} onChoose={noop} />
     </Fakes>
   );
@@ -91,6 +96,9 @@ export const Muted = entry("Volume, muted", () => <Screen change={{ kind: "volum
 export const Brightness = entry("Brightness, after its key", () => <Screen change={{ kind: "brightness", level: 0.75 }} />, OPTIONS);
 export const Resting = entry("Nobody sees it: no time", () => <Screen state={{ isResting: true }} />, OPTIONS);
 export const OtherDisplay = entry("Another display", () => <Screen isOther />, OPTIONS);
+
+export const HalfGone = entry("Half way into the desktop", () => <Screen gone={0.5} />, OPTIONS);
+export const Gone = entry("While the desktop is open: as the next lock begins", () => <Screen gone={1} state={{ stage: "open", isResting: true }} />, OPTIONS);
 
 export const Others = entry("Somebody else can come", () => <Screen between={{}} />, OPTIONS);
 export const Unpicked = entry("Nobody picked it: no field", () => <Screen between={{ hasField: false }} />, OPTIONS);
