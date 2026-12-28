@@ -21,6 +21,7 @@
     "opens",
     "opensReadOnly",
     "opensWithin",
+    "permissions",
     "readsShellFeed",
     "restoresApps",
     "runsWithoutWindow",

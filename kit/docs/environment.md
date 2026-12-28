@@ -55,7 +55,7 @@ the backend, whatever the app.
 | `KIT_VLIST_MAX` | `packages/react/src/virtualList.tsx` | The most rows a virtual list keeps mounted. Default 200; `0` means no limit. |
 | `KIT_LAUNCHED_AT` | `packages/react/src/reconciler.ts` | Set by the launcher (wall-clock milliseconds) so the app can report its start-up time. Not set by hand. |
 | `KIT_WEB_DATA` | `crates/node-host/src/web.rs` | Where the web engine keeps its files. Default: `web` in the app's own cache, or a new folder for the run (`docs/web-view.md`, "Where the engine keeps its files"). |
-| `KIT_WEB_ENGINE` | `crates/node-host/src/web.rs` | Linux: the web engine's program, until it has a package (T1662). Without it a page has stopped. |
+| `KIT_WEB_ENGINE` | `crates/node-host/src/web.rs` | The web engine's program, until it has a package (T1662). Without it a page has stopped. |
 | `KIT_CEF_DIR`, `KIT_WEB_HELPER`, `KIT_WEB_FLAGS` | `crates/web-cef` | The stand-in web engine's distribution folder, its helper executable, and extra engine flags (`docs/web-view.md`, `crates/web-cef/fetch.sh`). |
 
 ### The memory pools

@@ -93,6 +93,7 @@ mod shortcut_key;
 mod socket_file;
 mod state;
 mod swipe;
+mod switcher;
 mod test_hooks;
 mod toolkit;
 mod touchpad;
