@@ -55,7 +55,7 @@ def send(s, method, parameters=None, more=False):
 
 def leader(where):
     """Writes each state it is told to where/state, the first one of each
-    pause to where/first too, and makes the calls it
+    pause to where/first too, with what was available then, and makes the calls it
     finds in where/order, the answer to where/answer. While where/hold is
     there it stays away from the socket."""
 
@@ -88,7 +88,7 @@ def leader(where):
                     message, buf = buf.split(b"\0", 1)
                     told = json.loads(message)["parameters"]
                     if told["paused"] and not paused:
-                        put("first", json.dumps(told))
+                        put("first", json.dumps(dict(told, available=meminfo("MemAvailable"))))
                     paused = told["paused"]
                     put("state", json.dumps(told))
             if os.path.exists(f"{where}/order"):
@@ -421,18 +421,23 @@ class Test:
         rc, out = self.user("stop", hog, timeout=10)
         self.check("manager-refuses-a-stop", rc > 0, out[-200:])
         # A paused app's memory is pushed to the compressed swap: pausing
-        # alone frees nothing.
-        pushed = self.wait(lambda: int(self.of(hog, "memory.swap.current") or 0) >= 100 << 20
-                           and meminfo("MemAvailable") >= 800, 40)
-        self.check("pushed-out", pushed,
-                   f"swapped {int(self.of(hog, 'memory.swap.current') or 0) >> 20} MiB, resident "
-                   f"{int(self.of(hog, 'memory.current') or 0) >> 20} MiB, available {meminfo('MemAvailable')} MiB, {self.state()}")
-        # Where it ends: either there is 1 GiB to have, or pushing out comes
-        # to give nothing more while short, and the desktop is told. How long
-        # that takes is the machine's; which of the two, the load's.
+        # alone frees nothing. Where that ends: either there is 1 GiB to have,
+        # or it comes to give nothing more while short, and the desktop is
+        # told. How long it takes is the machine's; which of the two, the
+        # load's.
         settled = self.wait(lambda: meminfo("MemAvailable") >= 1024 or self.state().get("enough") is False, 90)
+        # Judged there, against what was available when the pause was first
+        # told of. With nothing pushed out the two figures are about the same:
+        # the app is frozen and takes and gives nothing. (What the kernel
+        # swapped out on its own before the pause counts as swapped here too,
+        # so that figure alone says nothing.)
+        now, began = meminfo("MemAvailable"), first_told["available"]
+        swapped = int(self.of(hog, "memory.swap.current") or 0) >> 20
+        self.check("pushed-out", settled and swapped >= 100 and now - began >= 200,
+                   f"swapped {swapped} MiB, resident {int(self.of(hog, 'memory.current') or 0) >> 20} MiB, "
+                   f"available {began} MiB at the pause and {now} MiB now, {self.state()}")
         self.check("enough-in-the-end", settled and self.paused_with(hog),
-                   f"available {meminfo('MemAvailable')} MiB, enough: {self.state().get('enough')}")
+                   f"available {now} MiB, enough: {self.state().get('enough')}")
         # A paused group cannot be renamed by its owner, so its path holds.
         rc, out = run("setpriv", f"--reuid={self.uid}", f"--regid={self.uid}", "--clear-groups", "python3", "-I", "-c",
                       "import os,sys; os.rename(*sys.argv[1:])", self.group(hog), self.group(hog) + ".away")
