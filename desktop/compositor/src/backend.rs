@@ -436,6 +436,14 @@ impl Backend {
         }
     }
 
+    /// What is held of the desktop to draw a move of the lock from (render.rs): how many pictures.
+    pub fn move_pictures(&self) -> usize {
+        match self {
+            Backend::Headless(h) => h.heads.iter().map(|(_, head)| head.shrink.move_pictures()).sum(),
+            Backend::Udev(u) => u.heads.iter().map(|head| head.shrink.move_pictures()).sum(),
+        }
+    }
+
     /// The first screen's gradient (wallpaper.rs): what the control socket reports.
     pub fn wallpaper_stats(&self) -> crate::wallpaper::Stats {
         let pixman = match self {
@@ -1238,12 +1246,32 @@ impl Comp {
 
     /// The output as RGBA8 rows from the top: what was composed last
     /// (headless), or the scene drawn again in full with the screen's
-    /// renderer (on a screen, whose buffers belong to KMS).
-    pub fn picture(&mut self, screen: ScreenId) -> Result<(u32, u32, Vec<u8>), String> {
+    /// renderer (on a screen, whose buffers belong to KMS). `is_captured`: drawn
+    /// again, as something that takes pictures of the screen may have it.
+    pub fn picture(&mut self, screen: ScreenId, is_captured: bool) -> Result<(u32, u32, Vec<u8>), String> {
         let scale = self.screens[screen].output.current_scale().fractional_scale();
         let pointer = self.scene_pointer(screen);
-        let input = scene_input!(self, screen, pointer);
+        let mut input = scene_input!(self, screen, pointer);
+        if is_captured && let Some(cover) = self.lock.cover_captured(scale) {
+            (input.cover, input.lock, input.moved, input.pointer) = (Some(cover), None, None, None);
+        }
         match &mut self.backend {
+            Backend::Headless(h) if is_captured => {
+                let head = head_of(&mut h.heads, screen);
+                let size = head.size;
+                let data = match &mut h.gfx {
+                    HeadlessGfx::Gles { renderer, .. } => {
+                        let c = compose_gles(renderer, &input, &mut head.shrink, false);
+                        snapshot::<_, GlesRenderbuffer>(renderer, size, scale, &c.elems)
+                    }
+                    HeadlessGfx::Pixman { renderer } => {
+                        // SAFETY: as below, on a screen.
+                        let c = unsafe { compose_pixman(renderer, &input, &mut head.shrink, false) };
+                        snapshot::<_, pixman::Image<'static, 'static>>(renderer, size, scale, &c.elems)
+                    }
+                };
+                Ok((size.w as u32, size.h as u32, data?))
+            }
             Backend::Headless(h) => {
                 let head = head_of(&mut h.heads, screen);
                 let size = head.size;

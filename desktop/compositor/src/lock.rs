@@ -726,8 +726,18 @@ impl Lock {
     }
 
     pub fn cover(&self, scale: f64) -> Option<CoverDraw<'_>> {
+        (self.cover.strength > 0.0).then(|| self.cover_of(scale))
+    }
+
+    /// The cover as a picture, a recording or a shared screen has it: whole, from the order to lock until
+    /// the screen is open again. A move is for nobody but who is in front of the screen.
+    pub fn cover_captured(&self, scale: f64) -> Option<CoverDraw<'_>> {
+        (self.stage != Stage::Open).then(|| CoverDraw { strength: 1.0, ..self.cover_of(scale) })
+    }
+
+    fn cover_of(&self, scale: f64) -> CoverDraw<'_> {
         let c = &self.cover;
-        (c.strength > 0.0).then(|| CoverDraw {
+        CoverDraw {
             id: &c.id,
             commit: c.commit,
             strength: c.strength,
@@ -736,7 +746,7 @@ impl Lock {
             field: c.fields.iter().find(|((at, _), _)| *at == scale && self.field.place != Place::Nothing),
             name: c.names.iter().find(|((at, of), _)| *at == scale && Some(of) == self.name.as_ref()),
             others: c.others.iter().find(|((at, of), _)| *at == scale && Some(*of) == self.others),
-        })
+        }
     }
 
     /// The frame of the scene made last is handed to `screen`. One with

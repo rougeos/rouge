@@ -2988,6 +2988,10 @@ fn soft_levels(sigma: f64) -> (u32, f32, f64) {
 }
 
 impl Soft {
+    pub fn pictures(&self) -> usize {
+        self.levels.len()
+    }
+
     /// `src` blurred by `sigma` of its pixels, of at most `most`, for which its pictures are made at once.
     /// `is`: which picture `src` is, so that the same one is not blurred twice.
     pub fn make(&mut self, r: &mut GlesRenderer, src: &GlesTexture, is: CommitCounter, sigma: f64, most: f64) -> Result<Softened, String> {

@@ -1,0 +1,352 @@
+"""The moves between the desktop and the locked screen (T2220; src/lock_move.rs): with so much of the lock
+there (0 to 1), how large the desktop is, how blurred and how much of it is seen. By a window's edge: where
+it lies, how wide it runs out, and how far its two sides are apart, which is as much of the desktop as is
+seen, whatever is drawn over both.
+
+The moves are held (`test_lock_move`) where a picture is judged, and run where their time is."""
+import math
+import os
+import signal
+import time
+
+SECONDS = (60, 75)
+
+SIZE, BLUR = 0.94, 8.0  # lock_move.rs, of the whole lock: the desktop's size, and its blur in points
+REDUCED_S, TURNED_S = 0.18, 0.6
+RED, GREEN, BLUE = (255, 0, 0), (0, 255, 0), (32, 64, 160)
+
+
+def size_at(s):
+    return 1 - (1 - SIZE) * s
+
+
+def seen_at(s, is_dark):
+    """How much of the desktop: it goes dark as the lock comes, and does not as it goes."""
+    return (1 - s) ** 2 if is_dark else 1 - s
+
+
+def edge(rows, y, x, reach, channel):
+    """The edge near `x` in the line `y`: where it is, its width as a standard deviation, in pixels, and its
+    height, from left to right."""
+    x0, x1 = max(round(x - reach), 0), min(round(x + reach), len(rows[0]) // 4)
+    v = [channel(tuple(rows[y][i * 4:i * 4 + 3])) for i in range(x0, x1)]
+    side = max(len(v) // 12, 2)
+    base, top = sum(v[:side]) / side, sum(v[-side:]) / side
+    if abs(top - base) < 6:
+        return None, None, top - base
+
+    def crosses(part):
+        want = base + part * (top - base)
+        for i, (a, b) in enumerate(zip(v, v[1:])):
+            if (a - want) * (b - want) <= 0 and a != b:
+                return x0 + i + 0.5 + (want - a) / (b - a)
+        return math.nan
+
+    return crosses(0.5), (crosses(0.8413) - crosses(0.1587)) / 2, top - base
+
+
+def red_of(p):
+    return p[0] - p[1]
+
+
+def step(hc, renderer, target, work):
+    rt = os.path.join(work, renderer + "-lock-moves")
+    os.mkdir(rt, 0o700)
+    say = lambda ok, what: hc.check(bool(ok), f"{renderer}: {what} (T2220)")
+    is_card = renderer == "gles"
+    ask, told_to, wait_for = hc.ask, hc.told_to, hc.wait_for
+    W, H = hc.SIZE
+
+    def state(c):
+        return ask(c.ctl, {"cmd": "lock_state"})
+
+    def hold(c, at, **of):
+        told_to(c.ctl, {"cmd": "test_lock_move", "at": at, **of})
+
+    def looked(c, at, **of):
+        """The picture of a move that is held there."""
+        assert wait_for(lambda: abs(state(c)["lock"]["seen"] - at) < 1e-6, 3, 0.02), f"held at {at}: {state(c)['lock']}"
+        time.sleep(0.1)
+        return c.look(**of)
+
+    def opens(c):
+        hold(c, None)
+        told_to(c.ctl, {"cmd": "unlock"})
+        assert hc.stage_is(c.ctl, "open") and wait_for(lambda: state(c)["lock"]["seen"] == 0, 3, 0.02), f"it does not open: {state(c)['lock']}"
+
+    def locks(c):
+        """At rest, locked, by no move."""
+        told_to(c.ctl, {"cmd": "test_lock", "event": "sleep"})
+        assert wait_for(lambda: state(c)["lock"]["shown"], 3)
+
+    def begins(c, way, at, **of):
+        """The move of that way, held there."""
+        (opens if way == "locking" else locks)(c)
+        hold(c, at, **of)
+        told_to(c.ctl, {"cmd": "lock" if way == "locking" else "unlock"})
+        assert c.stage() == way, f"{way}: {c.stage()}"
+
+    def judged(c, scale, w, at, is_dark, moves=True, on=None):
+        """Whether the desktop is as it is to be there: the window's left edge. And what was seen."""
+        rows = looked(c, at, **({"output": on} if on else {}))
+        size, blur = (size_at(at), BLUR * at * size_at(at)) if moves else (1.0, 0.0)
+        x = (W / 2 + (w["x"] - W / 2) * size) * scale
+        y = round((H / 2 + (w["y"] + w["height"] / 2 - H / 2) * size) * scale)
+        where, wide, high = edge(rows, y, x, (4 * blur + 6) * scale, red_of)
+        want = seen_at(at, is_dark) * 255
+        ok = abs(high - want) <= 4 and where is not None and abs(where - x) <= 0.8
+        # (Under about a pixel, what is blurred is seen through what is not: it has no one width.)
+        if ok and moves and blur * scale > 1:
+            ok = abs(wide - blur * scale) <= 0.15 * blur * scale + 0.3
+        elif ok and not moves:
+            ok = wide < 0.6
+        numbers = ", ".join("-" if v is None else f"{v:.2f}" for v in (where, wide, high))
+        return ok, f"{numbers} (want {x:.2f}, {blur * scale:.2f}, {want:.0f})"
+
+    # Its look: where the cover alone is over it.
+    with hc.lock_with(renderer, target, rt, "wayland-lock-moves", "right", env={"ROUGE_COMPOSITOR_TEST_FLIPS": "1"}) as c:
+        told_to(c.ctl, {"cmd": "test_motion", "x": 1, "y": H - 1})
+        for scale, way in ((1, "exact"), (1.25, "exact"), (1.5, "shrink"), (2, "exact")):
+            told_to(c.ctl, {"cmd": "set_scale", "scale": scale, "way": way})
+            W, H = hc.SIZE[0] / scale, hc.SIZE[1] / scale
+            time.sleep(0.3)
+            w = hc.window(c.ctl)
+            desktop = [bytes(r) for r in c.look()]
+            for stage in ("locking", "opening"):
+                all_ok, said = True, []
+                for at in (0.25, 0.5, 0.75):
+                    begins(c, stage, at)
+                    # (The last of the way that goes dark is too weak to be measured.)
+                    if (stage, at) != ("locking", 0.75):
+                        ok, what = judged(c, scale, w, at, stage == "locking", moves=is_card)
+                        all_ok, said = all_ok and ok, [*said, f"{at}: {what}"]
+                    pictures = state(c)["move_pictures"]
+                    all_ok = all_ok and (pictures >= 2) == is_card
+                look = "is smaller and blurred by as much as the lock is there" if is_card else "with no card it fades where it is"
+                say(all_ok, f"scale {scale} ({way}), {stage}, the desktop {look}: {'; '.join(said)}")
+            begins(c, "opening", 0.0)
+            looked(c, 0.0)
+            say(wait_for(lambda: [bytes(r) for r in c.look()] == desktop, 2, 0.05), f"scale {scale} ({way}): at the end of its way it is the desktop at rest, to the pixel")
+            opens(c)
+            rest = 1 if is_card and way == "shrink" else 0
+            say(wait_for(lambda: state(c)["move_pictures"] == rest, 2, 0.05), f"scale {scale} ({way}): open, nothing is held for a move: {state(c)['move_pictures']}")
+            locks(c)
+            say(state(c)["move_pictures"] == 0 and hc.beside_cover(c.look(), scale) is None, f"scale {scale} ({way}): locked, no picture of the desktop is held, and none is seen: {state(c)['move_pictures']}")
+            opens(c)
+        told_to(c.ctl, {"cmd": "set_scale", "scale": 1, "way": "exact"})
+        W, H = hc.SIZE
+
+        # It is the desktop itself, and no picture kept of it.
+        w = hc.window(c.ctl)
+        middle = (w["x"] + w["width"] // 2, w["y"] + w["height"] // 2)
+        at_middle = lambda: hc.pixel(looked(c, 0.25), *middle)
+        locks(c)
+        c.win("repaint xrgb ff00ff00")
+        hold(c, 0.25)
+        told_to(c.ctl, {"cmd": "unlock"})
+        first = at_middle()
+        c.win("repaint xrgb ffff0000")
+        then = wait_for(lambda: (p := at_middle())[0] > 150 and p, 2, 0.05)
+        say(first[1] > 150 and first[0] < 20 and then, f"a window that changed while it was locked opens as it is now, and changes on the way: {first}, then {then}")
+        begins(c, "locking", 0.25)
+        first = at_middle()
+        c.win("repaint xrgb ff00ff00")
+        then = wait_for(lambda: (p := at_middle())[1] > 100 and p, 2, 0.05)
+        say(first[0] > 100 and then, f"and one that changes while it locks is seen to: {first}, then {then}")
+        c.win("repaint xrgb ffff0000")
+
+        # What takes pictures of the screen has the cover, from the order on until it is open again.
+        kept = []
+        for stage, at in (("locking", 0.0), ("locking", 0.3), ("opening", 0.3), ("opening", 0.98)):
+            begins(c, stage, at)
+            looked(c, at)
+            kept.append(hc.beside_cover(c.look(captured=True)))
+        opens(c)
+        is_open = [bytes(r) for r in c.look(captured=True)] == [bytes(r) for r in c.look()]
+        say(kept == [None] * 4 and is_open, f"a capture has the whole cover through both moves, and the desktop once it is open: {kept}, {is_open}")
+
+        # What does not wait for a move ends one, wherever it is.
+        for event in ("sleep", "away"):
+            for stage in ("locking", "opening"):
+                begins(c, stage, 0.5)
+                looked(c, 0.5)
+                told_to(c.ctl, {"cmd": "test_lock", "event": event})
+                now = c.stage()
+                if event == "away":
+                    told_to(c.ctl, {"cmd": "test_lock", "event": "front"})
+                shown = wait_for(lambda: state(c)["lock"]["shown"], 3)
+                beside = hc.beside_cover(c.look())
+                say(now == "locked" and shown and beside is None, f"{event} in the middle of {stage}: locked at once, with the cover alone: {now}, {beside}")
+
+        # As it runs: no more of the desktop from frame to frame, by the clock; and turned round.
+        def runs(*orders, until):
+            """The strength of the frames, from the first order to the last stage; and how long that took."""
+            t0, looks, orders = time.monotonic(), [], list(orders)
+            while time.monotonic() - t0 < 6:
+                if orders and time.monotonic() - t0 >= orders[0][0]:
+                    told_to(c.ctl, {"cmd": orders.pop(0)[1]})
+                    last = time.monotonic()
+                now = state(c)["lock"]
+                looks.append((time.monotonic() - t0, now["seen"]))
+                if not orders and now["stage"] == until:
+                    return looks, time.monotonic() - last
+                time.sleep(0.004)
+            raise AssertionError(f"never {until}: {looks[-3:]}")
+
+        # (A look may be of the frame before: a refresh and a half more than the time between two.)
+        jumps = lambda looks: [(round(t1, 3), a, b) for (t0, a), (t1, b) in zip(looks, looks[1:]) if abs(b - a) > 8 * (t1 - t0 + 0.025)]
+        opens(c)
+        done = c.win.p.stdin
+        done.write("paced 100000 900\n")
+        done.flush()
+        looks, took = runs((0, "lock"), until="locked")
+        drew = c.win.p.stdout.readline().split()
+        v = [s for _, s in looks]
+        say(v == sorted(v) and hc.LOCKING_S - 0.05 <= took <= hc.LOCKING_S + hc.LATE_S and not jumps(looks), f"locking takes {took:.2f} s and only goes on, the window drawing ({drew}): {v[::max(1, len(v) // 8)]}")
+        say(drew[:1] == ["done"] and int(drew[1]) >= 10, f"the window draws on behind it: {drew}")
+        looks, took = runs((0, "unlock"), until="open")
+        v = [s for _, s in looks]
+        say(v == sorted(v, reverse=True) and hc.OPENING_S - 0.05 <= took <= hc.OPENING_S + hc.LATE_S and not jumps(looks), f"opening takes {took:.2f} s and only goes on: {v[::max(1, len(v) // 8)]}")
+        for first, second, until, at in (("lock", "unlock", "open", 0.25), ("unlock", "lock", "locked", 0.35)):
+            (opens if first == "lock" else locks)(c)
+            looks, took = runs((0, first), (at, second), until=until)
+            v = [s for _, s in looks]
+            far = max(v) if first == "lock" else min(v)
+            say(0.05 < far < 0.95 and not jumps(looks) and TURNED_S - 0.05 <= took <= TURNED_S + hc.LATE_S,
+                f"{first}, and {second} on the way: it turns round where it is and is there {took:.2f} s after: to {far:.2f}, jumps {jumps(looks)}")
+
+        # With no memory for its picture it fades, in the same time, and the way that the screen is drawn stays.
+        for scale, way in ((1, "exact"), (1.5, "shrink")):
+            told_to(c.ctl, {"cmd": "set_scale", "scale": scale, "way": way})
+            W, H = hc.SIZE[0] / scale, hc.SIZE[1] / scale
+            time.sleep(0.3)
+            w, n = hc.window(c.ctl), c.logged().count("the lock's move: no picture")
+            begins(c, "opening", 0.5, refused=True)
+            ok, what = judged(c, scale, w, 0.5, False, moves=False)
+            said = c.logged().count("the lock's move: no picture") - n
+            ways = [o["way"] for o in ask(c.ctl, {"cmd": "scale"})["outputs"]]
+            say(ok and said == int(is_card) and ways == [way], f"scale {scale} ({way}), no memory for its picture: it fades where it is, said once: {what}, {said}, {ways}")
+            hold(c, None, refused=True)
+            assert hc.stage_is(c.ctl, "open")
+            _, took = runs((0, "lock"), until="locked")
+            say(took <= hc.LOCKING_S + hc.LATE_S, f"scale {scale} ({way}): and it locks in its time: {took:.2f} s")
+            opens(c)
+        told_to(c.ctl, {"cmd": "set_scale", "scale": 1, "way": "exact"})
+        W, H = hc.SIZE
+
+        # Two screens, each by its own scale; and one that comes or goes on the way.
+        second = lambda: told_to(c.ctl, {"cmd": "test_screen_add", "width": 1600, "height": 600, "scale": 2})["output"]
+        both = second()
+        main = next(o["name"] for o in ask(c.ctl, {"cmd": "scale"})["outputs"] if o["name"] != both)
+        blue_of = lambda p: p[2]
+
+        def ends(name, width, at):
+            """The left end of a screen's desktop, over black: whether it is where it is to be."""
+            x = width / 2 * (1 - size_at(at))
+            where = edge(looked(c, at, output=name), 300, x, x, blue_of)[0]
+            return where is not None and abs(where - x) <= 1.0, where
+
+        begins(c, "opening", 0.5)
+        if is_card:
+            (ok1, where1), (ok2, where2) = ends(main, 800, 0.5), ends(both, 1600, 0.5)
+            say(ok1 and ok2, f"on two screens of two scales the desktop is as large on each: its end at {where1}, {where2}")
+        told_to(c.ctl, {"cmd": "test_screen_remove", "output": both})
+        n = state(c)["move_pictures"]
+        begins(c, "locking", 0.3)
+        looked(c, 0.3)
+        both = second()
+        time.sleep(0.3)
+        rows = looked(c, 0.3, output=both)
+        high = max(hc.pixel(rows, 400, 300)) - max(hc.COVER)
+        say(high <= seen_at(0.3, True) * max(hc.BG) + 3, f"a screen that comes while it locks shows no more of the desktop than the other: {high}")
+        hold(c, None)
+        ok = hc.stage_is(c.ctl, "locked") and wait_for(lambda: state(c)["lock"]["shown"], 2)
+        beside = [hc.beside_cover(c.look(output=name), scale) for name, scale in ((main, 1), (both, 2))]
+        say(ok and beside == [None, None], f"and locked is said with the cover on both: {beside}")
+        opens(c)
+        told_to(c.ctl, {"cmd": "lock"})
+        time.sleep(0.3)
+        t0 = time.monotonic()
+        told_to(c.ctl, {"cmd": "test_screen_remove", "output": both})
+        ok = hc.stage_is(c.ctl, "locked") and wait_for(lambda: state(c)["lock"]["shown"], 2)
+        took = time.monotonic() - t0
+        say(ok and took <= hc.LOCKING_S - 0.3 + hc.LATE_S and n <= 6, f"one that goes while it locks is not waited for, and its pictures go with it: {took:.2f} s, {n}")
+
+    # With less motion it fades, where it is, and is there soon.
+    with hc.lock_with(renderer, target, rt, "wayland-lock-moves-reduced", "right", env={"ROUGE_REDUCED_MOTION": "1"}) as c:
+        w = hc.window(c.ctl)
+        all_ok, said = True, []
+        for stage in ("locking", "opening"):
+            begins(c, stage, 0.5)
+            ok, what = judged(c, 1, w, 0.5, stage == "locking", moves=False)
+            all_ok, said = all_ok and ok and state(c)["move_pictures"] == 0, [*said, what]
+        say(all_ok, f"with reduced motion the desktop fades where it is, and nothing blurs: {'; '.join(said)}")
+        opens(c)
+        t0 = time.monotonic()
+        told_to(c.ctl, {"cmd": "lock"})
+        ok, took = hc.stage_is(c.ctl, "locked"), time.monotonic() - t0
+        say(ok and took <= REDUCED_S + 0.4, f"and in {REDUCED_S} s: {took:.2f}")
+
+    # With the program that draws the locked screen: as much of the desktop is seen, whatever becomes of it.
+    with hc.lock_draws(renderer, target, rt, "wayland-lock-moves-drawn", "right") as (c, born):
+        w = hc.window(c.ctl)
+        inside = (w["x"] + w["width"] // 2, w["y"] + w["height"] // 2)
+        d = born()
+        d.up()
+
+        def drawn(want=True):
+            """Its picture is over the desktop, or is not. (Its blue is, over a red that has none.)"""
+            def look():
+                if want:
+                    d.answers()
+                return (hc.pixel(c.look(), *inside)[2] > 50) == want
+            return bool(wait_for(look, 5, 0.03))
+
+        assert wait_for(lambda: d.answers().get("stage") == "open", 5)
+        for stage, is_dark in (("locking", True), ("opening", False)):
+            hold(c, None)
+            if stage == "opening":
+                locks(c)
+                assert drawn(), "the program's picture is not seen at rest"
+            hold(c, 0.5)
+            told_to(c.ctl, {"cmd": "lock" if stage == "locking" else "unlock"})
+            there = drawn()
+            ok, with_it = judged(c, 1, w, 0.5, is_dark, moves=is_card)
+            if stage == "locking":
+                d.p("layer-unmap one")
+                gone = drawn(False)
+                still, without = judged(c, 1, w, 0.5, is_dark, moves=is_card)
+                d.p("layer-map one %d %d 2040a0 argb" % hc.SIZE)
+            else:
+                os.kill(d.pid, signal.SIGKILL)
+                gone = drawn(False)
+                still, without = judged(c, 1, w, 0.5, is_dark, moves=is_card)
+            say(there and gone and ok and still, f"{stage}, as much of the desktop is seen with the program's picture and once that has gone: {with_it}; {without}")
+            if stage == "locking":
+                hold(c, None)
+                assert wait_for(lambda: d.answers().get("stage") == "locked", 5)
+                told_to(c.ctl, {"cmd": "unlock"})
+                assert wait_for(lambda: d.answers().get("stage") == "open", 5)
+        # One that stands still: by the compositor's clock, and no more of the desktop at any look.
+        opens(c)
+        d = born()
+        d.up()
+        assert wait_for(lambda: d.answers().get("stage") == "open", 5)
+        os.kill(d.pid, signal.SIGSTOP)
+        try:
+            t0, highs = time.monotonic(), []
+            told_to(c.ctl, {"cmd": "lock"})
+            while c.stage() != "locked" and time.monotonic() - t0 < 5:
+                rows = c.look()
+                highs.append(red_of(hc.pixel(rows, *inside)))
+            took = time.monotonic() - t0
+            shown = wait_for(lambda: state(c)["lock"]["shown"], 2)
+            beside = hc.beside_cover(c.look())
+            say(shown and beside is None and took <= hc.LOCKING_S + hc.LATE_S and all(b <= a + 2 for a, b in zip(highs, highs[1:])),
+                f"with a program that stands still it locks in {took:.2f} s, with less of the desktop at each look: {highs[::max(1, len(highs) // 8)]}, {beside}")
+            t0 = time.monotonic()
+            told_to(c.ctl, {"cmd": "unlock"})
+            ok, took = hc.stage_is(c.ctl, "open"), time.monotonic() - t0
+            say(ok and took <= hc.OPENING_S + hc.LATE_S, f"and opens in {took:.2f} s")
+        finally:
+            os.kill(d.pid, signal.SIGCONT)

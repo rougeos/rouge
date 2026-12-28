@@ -234,8 +234,9 @@ enum Request {
     /// Each screen's desktops, and the one it shows (desktops.rs).
     Desktops,
     /// The output's last frame as a PNG; `rect` (x, y, width, height in pixels): only that part
-    /// of it, cut to the output (a check sampling frames quickly).
-    Picture { rect: Option<[i32; 4]>, output: Option<String> },
+    /// of it, cut to the output (a check sampling frames quickly). `captured`: as something that
+    /// takes pictures of the screen may have it, drawn again.
+    Picture { rect: Option<[i32; 4]>, output: Option<String>, #[serde(default)] captured: bool },
     Frames { output: Option<String> },
     /// What a frame is made of (cost.rs): `mode` "off", "times" or "pixels" switches the
     /// looking; without it, what was counted. Nothing drawn changes.
@@ -1074,7 +1075,10 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             json!({"ok": true, "lock": state.lock.report()})
         }
         Request::Unlock => json!({"ok": false, "error": "not here: only a password opens it"}),
-        Request::LockState => json!({"ok": true, "lock": state.lock.report(), "program": state.lock_program.report(), "between": state.between.report()}),
+        Request::LockState => json!({
+            "ok": true, "lock": state.lock.report(), "program": state.lock_program.report(), "between": state.between.report(),
+            "move_pictures": state.backend.move_pictures(),
+        }),
         Request::Material => json!({
             "ok": true, "drawn": state.material_global.drawn, "stats": state.backend.material_stats(),
             "fill": state.backend.material_fills(), "tint": state.tint.by.map(|[r, g, b]| format!("#{r:02x}{g:02x}{b:02x}")),
@@ -1684,7 +1688,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             }
         }
         Request::Picture { .. } if !state.backend.is_active() => json!({"ok": false, "error": "the session is paused"}),
-        Request::Picture { rect, output } => {
+        Request::Picture { rect, output, captured } => {
             let screen = match shown_screen(state, output.as_deref()) {
                 Ok(screen) => screen,
                 Err(e) => return (json!({"ok": false, "error": e}), None),
@@ -1701,7 +1705,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 }
                 (cw as u32, ch as u32, out)
             };
-            match state.picture(screen).map(cut).and_then(|(w, h, data)| Ok((w, h, crate::render::encode_png(w, h, &data)?))) {
+            match state.picture(screen, captured).map(cut).and_then(|(w, h, data)| Ok((w, h, crate::render::encode_png(w, h, &data)?))) {
                 Err(e) => json!({"ok": false, "error": e}),
                 Ok((w, h, png)) => {
                     return (json!({"ok": true, "width": w, "height": h, "bytes": png.len(), "launcher_frames": state.launcher.frames()}), Some(png));

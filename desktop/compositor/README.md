@@ -607,6 +607,21 @@ shares no build with the renderer.
   - **The cover** is a plain color, a padlock and the password's field, drawn by the compositor. It comes and goes on the
     compositor's own clock, whatever the clients do. While locked the desktop is not drawn at all, so nothing
     of it can be seen through anything, and no frame is drawn while nothing changes.
+  - **The moves** (T2220; `src/lock_move.rs`; the look is kit/design/lock-screen.md, section 4). As the lock comes the
+    desktop goes to 0.94 of its size about the middle of the screen, blurs up to 8 points and goes dark. As it opens the
+    desktop comes back the same way, and does not go dark.
+    - It is the desktop itself: each frame draws its windows as they are then into one picture, which is what is sized
+      and blurred. That picture is let go with the first frame that has the cover alone, or the desktop at rest.
+    - How far it is, is by the clock alone. An order while it opens, and the right password while it locks, turn it
+      round where it is, at the speed that it has. A sleep, dark screens and another session in front end it: the
+      cover is whole at once.
+    - With reduced motion it is a fade of 0.18 s. Without a graphics card, or where there is no memory for the picture,
+      it fades in the time of the move.
+    - As much of the desktop is seen with the lock program's picture over it as with the cover alone, so a program that
+      ends in the middle uncovers nothing.
+    - What takes a picture of the screen may have the whole cover, from the order on until the screen is open again
+      (`Lock::cover_captured`). Nothing but the test tool can take one today.
+    - What a frame of it costs: `test/blur-trial.py --headless --move`.
   - **"Locked" is said** (the log's line, `shown` in `lock_state`) once a frame with the cover alone was on the
     screen.
   - **Every start on a screen is a locked one**, after a crash too, but for one with a permission to open.
@@ -637,7 +652,7 @@ shares no build with the renderer.
     order. So a piece that orders again and again does not lock the screen each time it has opened. A press that no
     device made (a screen reader's action) does not count yet: such a person has the key.
   - **Not yet**: waits after wrong passwords (step 4 of the page), a lock program in the image (step 5: `kit/apps/lock`)
-    and the moves of the approved look (step 9). Nothing writes the permission yet either (T1306). So until then the
+    and the part of the moves that is inside the locked screen (step 9). Nothing writes the permission yet either (T1306). So until then the
     test session starts with `--start open`: an order or a sleep locks it, and the control socket opens it too.
   - **The program that draws the locked screen** (T2218; `src/lock_program.rs`, whose top has its line and its rules;
     `docs/proposals/lock-line.md`) is the piece whose file says `lock = yes`, one alone. Its surfaces are over the

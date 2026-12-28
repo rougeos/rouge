@@ -746,6 +746,11 @@ impl ShrinkCache {
         self.filters.inner = None;
     }
 
+    /// The desktop's picture, and those of its blur.
+    pub fn move_pictures(&self) -> usize {
+        usize::from(self.picture.gles.is_some()) + self.moving.soft.pictures()
+    }
+
     /// The whole cover is up: nothing is kept to draw the desktop from.
     fn lets_go(&mut self) {
         self.moving = Moving::default();
@@ -1794,14 +1799,14 @@ where
     Some(Composed { elems, inner: None, failed: None, whole: false })
 }
 
-/// What is over the desktop, front to back, and the desktop's own scene: with the cover up the pointer is
-/// over that, as it is on the locked screen, and does not go with the desktop.
+/// What is over the desktop, front to back, and the desktop's own scene: on a move of the lock the pointer
+/// is over that, as it is on the locked screen, and does not go with the desktop.
 fn over_desktop<'a, R>(r: &mut R, s: &'a SceneInput<'a>) -> (Vec<OutElem<R>>, std::borrow::Cow<'a, SceneInput<'a>>)
 where
     R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
 {
-    if s.cover.is_none() {
+    if s.cover.is_none() && s.moved.is_none() {
         return (cover(r, s), std::borrow::Cow::Borrowed(s));
     }
     let mut over = cursor(r, s, s.output.current_scale().fractional_scale());
@@ -1814,9 +1819,12 @@ where
 pub fn compose_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache, screen: bool) -> Composed<GlesRenderer> {
     cache.seen_through.clear();
     if let Some(c) = covered(r, s) {
-        // (Nothing of a window is held on under it, nor the desktop's picture.)
+        // (Nothing of a window is held on under it, nor the desktop's picture. A capture's cover is up
+        // through a move that goes on.)
         cache.entering_gles.clear();
-        cache.lets_go();
+        if screen {
+            cache.lets_go();
+        }
         return c;
     }
     let (over, s) = over_desktop(r, s);
@@ -1836,7 +1844,9 @@ pub unsafe fn compose_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: 
     if let Some(c) = covered(r, s) {
         // (As above.)
         cache.entering_pixman.clear();
-        cache.lets_go();
+        if screen {
+            cache.lets_go();
+        }
         return c;
     }
     let (over, s) = over_desktop(r, s);
