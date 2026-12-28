@@ -5,7 +5,7 @@ status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-28
-updated: 2026-12-28T06:09Z
+updated: 2026-12-28T06:12Z
 parent: T2034
 ---
 
@@ -37,3 +37,9 @@ First a design with a trial, at most one page: when a drive at rest can honestly
 - 2026-12-28T06:09Z Begun with the design and its trial; nothing is built into the service yet
   - Read first: the library on who holds a thing (T113, parked on base/who) and the rule that a message names the app (D88)
   - Next: a virtual stick pulled out at rest, for FAT, exFAT, NTFS and a Linux file system
+- 2026-12-28T06:12Z From Apps' research into what people report on other systems, taken as requirements for the design:
+  - Previews, folder watchers and search give way first, and never reopen a drive behind a notice that it is safe.
+  - Writing that is being finished, work that is open, and "not known" are told apart.
+  - "Safe" is said of the whole drive, and withdrawn before a new use begins, other signed-in people included.
+  - After an app has quit in the ordinary way the eject is tried again on the same drive only; a cancelled save stops it.
+  - Names and the question to quit are in the desktop's own dialog, not in Files (D173).
