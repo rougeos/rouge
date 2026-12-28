@@ -83,7 +83,7 @@ def step(hc, renderer, target, work):
         say(closes(plain) == 1, f"a second order while one stands asks nobody again: {closes(plain)} closes")
 
         # A window that opens meanwhile is not asked, and counts for its app.
-        plain("d open more 100 80 aaaa22")
+        plain("extra 1 100 80 aaaa22 newbind")
         time.sleep(0.3)
         plain("drop-main")
         time.sleep(0.5)
