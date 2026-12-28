@@ -191,7 +191,7 @@ try:
 
     # Whose it is, and what is shown.
     chat = App("Chat")
-    chat.icon(Title="Chat\n\u202e 3 new", Status="Active", Id="org.example.Bank", IconPixmap=pixmap((16, 16, [255, 9, 9, 9]), (32, 32, [255, 1, 2, 3])))
+    chat.icon(Title="Chat\n\u202e3 new", Status="Active", Id="org.example.Bank", IconPixmap=pixmap((16, 16, [255, 9, 9, 9]), (32, 32, [255, 1, 2, 3])))
     said = chat.do(register="/a")
     took = helper.until(shows(chat, "Chat 3 new"))
     icon = (of(helper.icons, chat) or [{}])[0]

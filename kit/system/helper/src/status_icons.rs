@@ -303,7 +303,7 @@ impl Desk {
     fn waiting(&self) -> impl Iterator<Item = (Instant, u64)> {
         let read: Vec<&str> = self.icons.values().filter(|icon| icon.is_read).map(|icon| icon.app.as_str()).collect();
         let is_full = read.len() >= READS;
-        let of = move |(id, icon): (&u64, &Icon)| Some((icon.wanted?.max(icon.from), *id)).filter(|_| !is_full && !read.contains(&icon.app.as_str()));
+        let of = move |(id, icon): (&u64, &Icon)| (!is_full && !read.contains(&icon.app.as_str())).then_some((icon.wanted?.max(icon.from), *id));
         self.icons.iter().filter_map(of)
     }
 
