@@ -75,6 +75,8 @@ HELPERS = [h for h in (os.environ.get("KIT_SYSTEM_HELPER"), os.path.join(KIT, "t
                        os.path.join(KIT, "system", "target", "release", "kit-system")) if h]
 HELPER = next((h for h in HELPERS if os.access(h, os.X_OK)), None)
 SCREEN, PLATE = (1200, 800), (560, 488)
+# The material's opaque form, in light.
+OPAQUE = (0xE5, 0xE5, 0xE5)
 # The side, in pixels, that the row of apps has its icons read ahead at (shell-switcher's useIconsAhead.ts).
 ROW_SIDE = 96
 LOGO, SPACE, ESC, ENTER, DOWN, BACKSPACE, PAGE_DOWN = 125, 57, 1, 28, 108, 14, 109
@@ -280,6 +282,24 @@ def blurred(d, on):
     d.is_ready()
     time.sleep(0.5)
     return heard
+
+
+def blur_behind(d, surface, place, edge):
+    """Whether the desktop is blurred behind the plate of the program's `surface`. `place`: where it is in that
+    surface, and its corners' radius; `edge`: where on the screen a window behind it ends at its end side.
+    With the blur on, the compositor is told that place, paints the plate's background, and no step is seen
+    at the edge; with it off, the plate is the opaque color there; on again, as before."""
+    told, seen = lambda: (d.app.call("window").get("material") or {}).get(surface) or {}, []
+    for on in (True, False, True):
+        ask(d.ctl, {"cmd": "set_material", "on": on})
+        heard = bool(wait_for(lambda: told().get("drawn") is on, 5, 0.02))
+        time.sleep(0.4)
+        rows, now = d.picture(), told()
+        sides = [pixel(rows, edge[0] + by, edge[1]) for by in (-3, 2)]
+        seen.append({"heard": heard, "rects": now.get("rects"), "fill": now.get("fill"), "sides": sides, "step": max(abs(a - b) for a, b in zip(*sides))})
+    on, off, again = seen
+    is_blurred = [s["heard"] and s["rects"] == [place] and bool(s["fill"]) and s["step"] <= 4 and s["sides"][0] != OPAQUE for s in (on, again)]
+    return all(is_blurred) and off["heard"] and off["sides"] == [OPAQUE, OPAQUE], {"place": place, "edge": edge, "on": on, "off": off, "on again": again}
 
 
 def first_pictures(d, scale=1.0):
