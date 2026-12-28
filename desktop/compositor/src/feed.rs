@@ -164,7 +164,12 @@
 //!   for an app in a sandbox
 //!   `"client":{"sandbox":{"engine":"org.flatpak","app":"…","instance":"…"}}`.
 //!   The address is the app's claim: whoever reads it asks the bus whether that
-//!   connection is this client's. No other piece is told.
+//!   connection is this client's. `"window":12` is the window's number.
+//!   It says, by the rules above, `{"app_menu":"press","window":12,"n":5}` when the
+//!   person has chosen an item of that window's menus, `n` being its own number for
+//!   that, and is answered with a line of its own: `{"app_menu":"now","n":5}` once the
+//!   app has the keyboard and the press, or `{"app_menu":"refused","n":5}`. No other
+//!   piece is told, or heard.
 //! - **The launcher** (T972, launcher.rs): the piece whose file gives a
 //!   `launcher` has `"launcher":"closed"` or `"launcher":"opened"` in its state
 //!   line: whether its panel is on the screen. So it says from the first line
@@ -240,7 +245,7 @@ use crate::{
     apps::{self, Which},
     awake::{Say, id_of},
     edge, restore,
-    state::{ClientState, Comp, WinData},
+    state::{ClientState, Comp, WinData, win_id},
 };
 
 /// The environment variable that names the piece's descriptor.
@@ -445,6 +450,7 @@ impl Conn {
                     Said::Switcher(_) => self.switcher,
                     Said::Apps(_) => self.apps,
                     Said::Restore(_) => self.restores,
+                    Said::AppMenu(_) => self.app_menus,
                     Said::Lock(_) => self.may_lock,
                     Said::End(_) => self.ends,
                     Said::Area(_) | Said::Motion(_) | Said::Desktop(_) => self.area,
@@ -647,6 +653,8 @@ enum Said {
     Apps(apps::Say),
     /// Of a piece with `restores = yes` (restore.rs).
     Restore(restore::Say),
+    /// Of the piece that shows the apps' menus (app_menus.rs).
+    AppMenu(crate::app_menus::Say),
     /// Of the piece that may lock the screen (lock.rs).
     Lock(Order),
     /// Of the piece that may order the closing before an end (closing.rs).
@@ -849,7 +857,7 @@ impl Comp {
         let queue = Queue::new(self.feed_line(kind));
         let conn = Conn { stream, queue, watch: None, generation, keys, awake, launcher, restores, app_menus, may_lock, area, apps, ends, switcher, questions, is_heard: false, heard: Vec::new(), is_current: false, unread_since: None };
         self.feed.conns.insert(i, conn);
-        if awake || launcher || restores || may_lock || area || apps || ends || switcher || questions {
+        if awake || launcher || restores || app_menus || may_lock || area || apps || ends || switcher || questions {
             self.feed_listen(i);
         }
         self.feed_flush(i);
@@ -895,6 +903,7 @@ impl Comp {
                         Said::Switcher(_) => {}
                         Said::Apps(s) => _ = apps.insert(s),
                         Said::Restore(s) => restore.push(s),
+                        Said::AppMenu(s) => self.app_menu_said(i, generation, &s),
                         Said::Lock(_) => locks = true,
                         Said::End(o) => ends.push(o.end),
                         Said::Area(s) => self.edge_said(s),
@@ -1040,7 +1049,7 @@ impl Comp {
         for s in said {
             match s {
                 Said::Awake(s) => awake.push(s),
-                Said::Launcher(_) | Said::Switcher(_) | Said::Area(_) | Said::Desktop(_) | Said::Question(_) => {}
+                Said::Launcher(_) | Said::Switcher(_) | Said::AppMenu(_) | Said::Area(_) | Said::Desktop(_) | Said::Question(_) => {}
                 Said::Motion(m) => self.motion_said(m.motion == Motion::Reduced),
                 Said::Apps(s) => _ = apps.insert(s),
                 Said::Restore(s) => restore.push(s),
@@ -1178,8 +1187,13 @@ impl Comp {
 
     /// A line to piece `i`: its order of an end was not taken.
     pub fn feed_end_refused(&mut self, i: usize) {
+        self.feed_event(i, &serde_json::json!({"end": "refused"}));
+    }
+
+    /// A line of its own to piece `i`, beside its state.
+    pub fn feed_event(&mut self, i: usize, line: &serde_json::Value) {
         let Some(c) = self.feed.conns.get_mut(&i) else { return };
-        c.queue.push_event(serde_json::json!({"end": "refused"}).to_string());
+        c.queue.push_event(line.to_string());
         if c.watch.is_none() {
             self.feed_flush(i);
         }
@@ -1439,6 +1453,7 @@ impl Comp {
             }
         }
         if app_menus && let Some(s) = self.feed_focused() {
+            v["focus"]["window"] = self.window_for_surface(s).map(|w| win_id(&w)).into();
             v["focus"]["client"] = crate::app_menus::client_told(s);
             if let Some(menus) = crate::app_menus::menus_of(s) {
                 v["focus"]["menus"] = serde_json::json!({"service": menus.service, "path": menus.path});
