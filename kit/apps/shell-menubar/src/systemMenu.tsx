@@ -1,6 +1,9 @@
 // The system menu, at the bar's very start: the equivalent of the Apple menu (owner, 2026-12-22, in
 // T430's thread: "We'll need an equivalent of the Apple menu all the way to the left."; T2200).
 //
+// The order is macOS's: Sleep with Restart and Shut Down, Lock Screen with Sign Out (owner, in
+// T2200's thread: "Let's match the macOS order").
+//
 // A row has an ellipsis only where a question will come before it acts. Lock Screen is not there
 // where the screen cannot be locked. We have no mark of our own: the icon set's asterisk stands in
 // (owner, 2026-12-22: "we'll go with the asterisk for the left menu icon as a temporary
@@ -53,12 +56,11 @@ export const SystemMenu: FC<SystemMenuProps> = props => {
     { value: "about", label: t`About This Computer` },
     { value: "settings", label: t`Settings…` },
     { separator: true },
-    ...(canLock ? [{ value: "lock", label: t`Lock Screen`, shortcut: "Ctrl+Meta+Q" }] : []),
     { value: "sleep", label: t`Sleep` },
-    { separator: true },
     { value: "restart", label: asked.includes("restart") ? t`Restart…` : t`Restart` },
     { value: "shutDown", label: asked.includes("shutDown") ? t`Shut Down…` : t`Shut Down` },
     { separator: true },
+    ...(canLock ? [{ value: "lock", label: t`Lock Screen`, shortcut: "Ctrl+Meta+Q" }] : []),
     { value: "signOut", label: asked.includes("signOut") ? t`Sign Out ${personName}…` : t`Sign Out ${personName}` },
   ];
 
